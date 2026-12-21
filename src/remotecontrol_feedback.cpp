@@ -1254,274 +1254,270 @@ static bool fbComposeAssignValue(const QJsonObject &a, QString *value,
     return true;
 }
 
-// ANTS-1962 — feedback_log. ANTS-4513 — every write goes through the store
-// (FeedbackStore::write, § 4.4); the text edits are FeedbackFile's, unchanged.
-QJsonDocument RemoteControl::cmdFeedbackLog(const QJsonObject &req) {
-    FeedbackPath fp;
-    if (!resolveFeedbackPath(req, QStringLiteral("feedback_log"), fp))
-        return QJsonDocument(fp.err);
-    const QString &resolved = fp.resolved;
-
-    const QString op = req.value(QStringLiteral("op")).toString();
-    // ANTS-4513 § 4.6 — ops that kept a file tidy or served format version 1.
-    // The store made each unnecessary, so each refuses and writes nothing.
-    static const QStringList kRetired = {
-        QStringLiteral("compact_resolved"), QStringLiteral("compact_shipped"),
-        QStringLiteral("prune_tracking"),   QStringLiteral("append_tracking"),
-        QStringLiteral("migrate_v2"),       QStringLiteral("set_format_version")};
-    if (kRetired.contains(op)) {
-        return QJsonDocument(mcp::refusal(
-            QStringLiteral("retired"),
-            QStringLiteral("feedback_log: op \"%1\" is retired. The feedback "
-                           "corpus now lives in the roadmap store (ANTS-4513), "
-                           "which made it unnecessary.").arg(op)));
-    }
-    if (op != QStringLiteral("append_finding") &&
-        op != QStringLiteral("assign_id") &&
-        op != QStringLiteral("assign_id_batch") &&   // ANTS-4671
-        op != QStringLiteral("set_title") &&
-        op != QStringLiteral("reimport")) {           // ANTS-4513 § 4.5
-        return QJsonDocument(mcp::refusal(
-            QStringLiteral("bad_mode"),
-            QStringLiteral("feedback_log: op must be \"append_finding\", "
-                           "\"assign_id\", \"assign_id_batch\", \"set_title\" "
-                           "or \"reimport\"")));
-    }
-    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
-    const QString leaf = feedbackCallerLeaf(req);
-    auto withPath = [&](QJsonObject out) {
+// What one feedback_log call carries to its op: the request, the resolved
+// feedback path, and the pieces every op reads from them.
+struct FbLogCall {
+    const QJsonObject &req;
+    const FeedbackPath &fp;
+    QString op;
+    bool dryRun;
+    QString leaf;
+    QJsonDocument withPath(QJsonObject out) const {
         out[QStringLiteral("ok")]   = true;
         out[QStringLiteral("op")]   = op;
-        out[QStringLiteral("path")] = resolved;
+        out[QStringLiteral("path")] = fp.resolved;
         if (fp.derived) fbMarkDerived(out, fp.derivedReason);  // ANTS-3376
         return QJsonDocument(out);
-    };
-
-    // ANTS-4513 § 4.5 — settle a hand-edited export by keeping the file's text.
-    if (op == QStringLiteral("reimport")) {
-        QJsonObject refusal;
-        const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
-        if (!store) return QJsonDocument(refusal);
-        const FeedbackStore::Result r = FeedbackStore::reimport(
-            *store, resolved, req.value(QStringLiteral("confirm")).toBool());
-        if (!r.code.isEmpty())
-            return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
-                QStringLiteral("feedback_log: reimport on an absent file"),
-                resolved, leaf));
-        QJsonObject out;
-        out[QStringLiteral("changed")]  = r.changed;
-        out[QStringLiteral("imported")] = r.imported;
-        return withPath(out);
     }
+};
 
-    // ANTS-4646(b) — set_title: rewrite the H1's project name. The FILENAME is
-    // derived from caller_cwd's leaf and is always right; the H1 was writable
-    // by no op, so a rename left the title contradicting the filename.
-    if (op == QStringLiteral("set_title")) {
-        const QString wanted =
-            req.value(QStringLiteral("title")).toString().trimmed();
-        if (wanted.isEmpty()) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("feedback_log: set_title requires a non-empty "
-                               "\"title\" (the project name, not the whole "
-                               "heading)")));
-        }
-        QJsonObject refusal;
-        const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
-        if (!store) return QJsonDocument(refusal);
-        FeedbackFile::SetTitleResult tr;
-        const FeedbackStore::Result r = FeedbackStore::write(
-            *store, resolved, QString(), dryRun,
-            [&](const QString &in, bool, QString *text) {
-                tr = FeedbackFile::setTitle(in, wanted);
-                *text = tr.newContent;
-                return tr.code.isEmpty();
-            });
-        if (r.code == QStringLiteral("edit_refused")) {
-            return QJsonDocument(mcp::refusal(
-                tr.code,
-                QStringLiteral("feedback_log: set_title found no `# ` heading "
-                               "in \"%1\" — the format fixes the H1's "
-                               "position and this verb will not invent one")
-                    .arg(resolved)));
-        }
-        if (!r.code.isEmpty())
-            return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
-                QStringLiteral("feedback_log: set_title on an absent file "
-                               "(nothing to retitle)"), resolved, leaf));
-        QJsonObject out;
-        out[QStringLiteral("dry_run")]   = dryRun;
-        // `changed:false` on an already-correct title is a SUCCESS, not a
-        // refusal — a rename script must be re-runnable.
-        out[QStringLiteral("changed")]   = tr.changed;
-        out[QStringLiteral("old_title")] = tr.oldTitle;
-        out[QStringLiteral("new_title")] = tr.newTitle;
-        return withPath(out);
+// ANTS-4513 § 4.5 — settle a hand-edited export by keeping the file's text.
+static QJsonDocument fbLogReimport(const FbLogCall &c) {
+    const QJsonObject &req = c.req;
+    const QString &resolved = c.fp.resolved;
+    const QString &leaf = c.leaf;
+    QJsonObject refusal;
+    const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
+    if (!store) return QJsonDocument(refusal);
+    const FeedbackStore::Result r = FeedbackStore::reimport(
+        *store, resolved, req.value(QStringLiteral("confirm")).toBool());
+    if (!r.code.isEmpty())
+        return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
+            QStringLiteral("feedback_log: reimport on an absent file"),
+            resolved, leaf));
+    QJsonObject out;
+    out[QStringLiteral("changed")]  = r.changed;
+    out[QStringLiteral("imported")] = r.imported;
+    return c.withPath(out);
+}
+
+// ANTS-4646(b) — set_title: rewrite the H1's project name. The FILENAME is
+// derived from caller_cwd's leaf and is always right; the H1 was writable
+// by no op, so a rename left the title contradicting the filename.
+static QJsonDocument fbLogSetTitle(const FbLogCall &c) {
+    const QJsonObject &req = c.req;
+    const QString &resolved = c.fp.resolved;
+    const bool dryRun = c.dryRun;
+    const QString &leaf = c.leaf;
+    const QString wanted =
+        req.value(QStringLiteral("title")).toString().trimmed();
+    if (wanted.isEmpty()) {
+        return QJsonDocument(mcp::refusal(
+            QStringLiteral("bad_args"),
+            QStringLiteral("feedback_log: set_title requires a non-empty "
+                           "\"title\" (the project name, not the whole "
+                           "heading)")));
     }
+    QJsonObject refusal;
+    const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
+    if (!store) return QJsonDocument(refusal);
+    FeedbackFile::SetTitleResult tr;
+    const FeedbackStore::Result r = FeedbackStore::write(
+        *store, resolved, QString(), dryRun,
+        [&](const QString &in, bool, QString *text) {
+            tr = FeedbackFile::setTitle(in, wanted);
+            *text = tr.newContent;
+            return tr.code.isEmpty();
+        });
+    if (r.code == QStringLiteral("edit_refused")) {
+        return QJsonDocument(mcp::refusal(
+            tr.code,
+            QStringLiteral("feedback_log: set_title found no `# ` heading "
+                           "in \"%1\" — the format fixes the H1's "
+                           "position and this verb will not invent one")
+                .arg(resolved)));
+    }
+    if (!r.code.isEmpty())
+        return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
+            QStringLiteral("feedback_log: set_title on an absent file "
+                           "(nothing to retitle)"), resolved, leaf));
+    QJsonObject out;
+    out[QStringLiteral("dry_run")]   = dryRun;
+    // `changed:false` on an already-correct title is a SUCCESS, not a
+    // refusal — a rename script must be re-runnable.
+    out[QStringLiteral("changed")]   = tr.changed;
+    out[QStringLiteral("old_title")] = tr.oldTitle;
+    out[QStringLiteral("new_title")] = tr.newTitle;
+    return c.withPath(out);
+}
 
-    // ANTS-4671 — assign_id_batch: the single op's body with the content
-    // threaded through one write. Per-assignment failures land in skipped[]
-    // and cost only their own assignment, because a heading is matched
-    // verbatim and one mistyped heading must not cost the batch the rest.
-    if (op == QStringLiteral("assign_id_batch")) {
-        const QJsonArray assignments =
-            req.value(QStringLiteral("assignments")).toArray();
-        if (assignments.isEmpty()) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("feedback_log: assign_id_batch requires a "
-                               "non-empty \"assignments\" array")));
-        }
-        if (assignments.size() > kMaxBatchEntries)
-            return QJsonDocument(batchTooLarge(
-                QStringLiteral("feedback_log: \"assignments\""), assignments.size()));
-        QJsonObject refusal;
-        const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
-        if (!store) return QJsonDocument(refusal);
+// ANTS-4671 — assign_id_batch: the single op's body with the content
+// threaded through one write. Per-assignment failures land in skipped[]
+// and cost only their own assignment, because a heading is matched
+// verbatim and one mistyped heading must not cost the batch the rest.
+static QJsonDocument fbLogAssignIdBatch(const FbLogCall &c) {
+    const QJsonObject &req = c.req;
+    const QString &resolved = c.fp.resolved;
+    const bool dryRun = c.dryRun;
+    const QString &leaf = c.leaf;
+    const QJsonArray assignments =
+        req.value(QStringLiteral("assignments")).toArray();
+    if (assignments.isEmpty()) {
+        return QJsonDocument(mcp::refusal(
+            QStringLiteral("bad_args"),
+            QStringLiteral("feedback_log: assign_id_batch requires a "
+                           "non-empty \"assignments\" array")));
+    }
+    if (assignments.size() > kMaxBatchEntries)
+        return QJsonDocument(batchTooLarge(
+            QStringLiteral("feedback_log: \"assignments\""), assignments.size()));
+    QJsonObject refusal;
+    const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
+    if (!store) return QJsonDocument(refusal);
 
-        QJsonArray applied, skipped;
-        bool anyChange = false;
-        const FeedbackStore::Result r = FeedbackStore::write(
-            *store, resolved, QString(), dryRun,
-            [&](const QString &in, bool, QString *text) {
-                QString content = in;
-                int index = -1;
-                for (const QJsonValue &av : assignments) {
-                    ++index;
-                    const QJsonObject a = av.toObject();
-                    auto skip = [&](const QJsonObject &e) {
-                        QJsonObject row = e;
-                        row[QStringLiteral("index")]   = index;
-                        row[QStringLiteral("heading")] =
-                            a.value(QStringLiteral("heading")).toString();
-                        skipped.append(row);
-                    };
-                    const QString heading =
+    QJsonArray applied, skipped;
+    bool anyChange = false;
+    const FeedbackStore::Result r = FeedbackStore::write(
+        *store, resolved, QString(), dryRun,
+        [&](const QString &in, bool, QString *text) {
+            QString content = in;
+            int index = -1;
+            for (const QJsonValue &av : assignments) {
+                ++index;
+                const QJsonObject a = av.toObject();
+                auto skip = [&](const QJsonObject &e) {
+                    QJsonObject row = e;
+                    row[QStringLiteral("index")]   = index;
+                    row[QStringLiteral("heading")] =
                         a.value(QStringLiteral("heading")).toString();
-                    if (heading.trimmed().isEmpty()) {
-                        skip(mcp::refusal(QStringLiteral("bad_args"),
-                             QStringLiteral("feedback_log: assign_id requires a "
-                                            "non-empty \"heading\" (the target "
-                                            "`### ` finding line)")));
-                        continue;
-                    }
-                    QString value, note;
-                    bool isClosure = false;
-                    QJsonObject cerr;
-                    if (!fbComposeAssignValue(a, &value, &isClosure, &note, &cerr)) {
-                        skip(cerr);
-                        continue;
-                    }
-                    FeedbackFile::AssignTarget tgt;
-                    tgt.heading     = heading;
-                    tgt.headingLine = a.value(QStringLiteral("heading_line")).toInt(-1);
-                    tgt.value       = value;
-                    tgt.isClosure   = isClosure;
-                    tgt.note        = note;
-                    const FeedbackFile::AssignResult ar =
-                        FeedbackFile::assignId(content, tgt);
-                    if (!ar.code.isEmpty()) {
-                        skip(fbAssignRefusal(ar, heading));
-                        continue;
-                    }
-                    // Each assignment sees the previous one's result, so two
-                    // to one finding behave as two separate calls would.
-                    content = ar.newContent;
-                    if (ar.changed) anyChange = true;
-                    QJsonObject row;
-                    row[QStringLiteral("index")]    = index;
-                    row[QStringLiteral("heading")]  = ar.heading;
-                    row[QStringLiteral("line")]     = ar.line;
-                    row[QStringLiteral("value")]    = ar.value;
-                    row[QStringLiteral("inserted")] = ar.inserted;
-                    row[QStringLiteral("changed")]  = ar.changed;
-                    if (ar.noteWritten) row[QStringLiteral("note_written")] = true;
-                    applied.append(row);
+                    skipped.append(row);
+                };
+                const QString heading =
+                    a.value(QStringLiteral("heading")).toString();
+                if (heading.trimmed().isEmpty()) {
+                    skip(mcp::refusal(QStringLiteral("bad_args"),
+                         QStringLiteral("feedback_log: assign_id requires a "
+                                        "non-empty \"heading\" (the target "
+                                        "`### ` finding line)")));
+                    continue;
                 }
-                *text = std::move(content);
-                return !applied.isEmpty();
-            });
-        // ANTS-4470's rule, kept: an all-failed batch is a refusal, not a
-        // success reporting nothing.
-        if (r.code == QStringLiteral("edit_refused")) {
-            QJsonObject e = mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("feedback_log: assign_id_batch applied no "
-                               "assignment — every one was refused"));
-            rcSetAllRefusedSkipped(e, skipped);
-            return QJsonDocument(e);
-        }
-        if (!r.code.isEmpty())
-            return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
-                QStringLiteral("feedback_log: assign_id_batch on an absent file"),
-                resolved, leaf));
-        QJsonObject out;
-        out[QStringLiteral("dry_run")]       = dryRun;
-        out[QStringLiteral("applied")]       = applied;
-        out[QStringLiteral("applied_count")] = applied.size();
-        out[QStringLiteral("skipped")]       = skipped;
-        out[QStringLiteral("skipped_count")] = skipped.size();
-        out[QStringLiteral("changed")]       = anyChange;
-        return withPath(out);
+                QString value, note;
+                bool isClosure = false;
+                QJsonObject cerr;
+                if (!fbComposeAssignValue(a, &value, &isClosure, &note, &cerr)) {
+                    skip(cerr);
+                    continue;
+                }
+                FeedbackFile::AssignTarget tgt;
+                tgt.heading     = heading;
+                tgt.headingLine = a.value(QStringLiteral("heading_line")).toInt(-1);
+                tgt.value       = value;
+                tgt.isClosure   = isClosure;
+                tgt.note        = note;
+                const FeedbackFile::AssignResult ar =
+                    FeedbackFile::assignId(content, tgt);
+                if (!ar.code.isEmpty()) {
+                    skip(fbAssignRefusal(ar, heading));
+                    continue;
+                }
+                // Each assignment sees the previous one's result, so two
+                // to one finding behave as two separate calls would.
+                content = ar.newContent;
+                if (ar.changed) anyChange = true;
+                QJsonObject row;
+                row[QStringLiteral("index")]    = index;
+                row[QStringLiteral("heading")]  = ar.heading;
+                row[QStringLiteral("line")]     = ar.line;
+                row[QStringLiteral("value")]    = ar.value;
+                row[QStringLiteral("inserted")] = ar.inserted;
+                row[QStringLiteral("changed")]  = ar.changed;
+                if (ar.noteWritten) row[QStringLiteral("note_written")] = true;
+                applied.append(row);
+            }
+            *text = std::move(content);
+            return !applied.isEmpty();
+        });
+    // ANTS-4470's rule, kept: an all-failed batch is a refusal, not a
+    // success reporting nothing.
+    if (r.code == QStringLiteral("edit_refused")) {
+        QJsonObject e = mcp::refusal(
+            QStringLiteral("bad_args"),
+            QStringLiteral("feedback_log: assign_id_batch applied no "
+                           "assignment — every one was refused"));
+        rcSetAllRefusedSkipped(e, skipped);
+        return QJsonDocument(e);
     }
+    if (!r.code.isEmpty())
+        return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
+            QStringLiteral("feedback_log: assign_id_batch on an absent file"),
+            resolved, leaf));
+    QJsonObject out;
+    out[QStringLiteral("dry_run")]       = dryRun;
+    out[QStringLiteral("applied")]       = applied;
+    out[QStringLiteral("applied_count")] = applied.size();
+    out[QStringLiteral("skipped")]       = skipped;
+    out[QStringLiteral("skipped_count")] = skipped.size();
+    out[QStringLiteral("changed")]       = anyChange;
+    return c.withPath(out);
+}
 
-    if (op == QStringLiteral("assign_id")) {
-        const QString heading =
-            req.value(QStringLiteral("heading")).toString();
-        if (heading.trimmed().isEmpty()) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("feedback_log: assign_id requires a non-empty "
-                               "\"heading\" (the target `### ` finding line)")));
-        }
-        // ANTS-4671 — composition, validation and the control-char folds live
-        // in fbComposeAssignValue so this op and assign_id_batch cannot answer
-        // one assignment differently.
-        QString value, note;
-        bool hasClosure = false;
-        {
-            QJsonObject cerr;
-            if (!fbComposeAssignValue(req, &value, &hasClosure, &note, &cerr))
-                return QJsonDocument(cerr);
-        }
-        QJsonObject refusal;
-        const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
-        if (!store) return QJsonDocument(refusal);
-
-        FeedbackFile::AssignTarget tgt;
-        tgt.heading     = heading;
-        tgt.headingLine = req.value(QStringLiteral("heading_line")).toInt(-1);
-        tgt.value       = std::move(value);
-        tgt.isClosure   = hasClosure;
-        tgt.note        = std::move(note);
-        FeedbackFile::AssignResult ar;
-        const FeedbackStore::Result r = FeedbackStore::write(
-            *store, resolved, QString(), dryRun,
-            [&](const QString &in, bool, QString *text) {
-                ar = FeedbackFile::assignId(in, tgt);
-                *text = ar.newContent;
-                return ar.code.isEmpty();
-            });
-        if (r.code == QStringLiteral("edit_refused"))
-            return QJsonDocument(fbAssignRefusal(ar, heading));
-        if (!r.code.isEmpty())
-            return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
-                QStringLiteral("feedback_log: assign_id on an absent file"),
-                resolved, leaf));
-        QJsonObject out;
-        out[QStringLiteral("dry_run")]     = dryRun;
-        out[QStringLiteral("heading")]     = ar.heading;
-        out[QStringLiteral("line")]        = ar.line;
-        out[QStringLiteral("value")]       = ar.value;
-        out[QStringLiteral("inserted")]    = ar.inserted;
-        out[QStringLiteral("changed")]     = ar.changed;
-        // ANTS-3571 — echo whether a note bullet was rendered.
-        if (ar.noteWritten) out[QStringLiteral("note_written")] = true;
-        out[QStringLiteral("bytes_delta")] = static_cast<qint64>(ar.bytesDelta);
-        return withPath(out);
+// assign_id: fill one finding's Proposed ID line.
+static QJsonDocument fbLogAssignId(const FbLogCall &c) {
+    const QJsonObject &req = c.req;
+    const QString &resolved = c.fp.resolved;
+    const bool dryRun = c.dryRun;
+    const QString &leaf = c.leaf;
+    const QString heading =
+        req.value(QStringLiteral("heading")).toString();
+    if (heading.trimmed().isEmpty()) {
+        return QJsonDocument(mcp::refusal(
+            QStringLiteral("bad_args"),
+            QStringLiteral("feedback_log: assign_id requires a non-empty "
+                           "\"heading\" (the target `### ` finding line)")));
     }
+    // ANTS-4671 — composition, validation and the control-char folds live
+    // in fbComposeAssignValue so this op and assign_id_batch cannot answer
+    // one assignment differently.
+    QString value, note;
+    bool hasClosure = false;
+    {
+        QJsonObject cerr;
+        if (!fbComposeAssignValue(req, &value, &hasClosure, &note, &cerr))
+            return QJsonDocument(cerr);
+    }
+    QJsonObject refusal;
+    const auto store = fbOpenStore(QStringLiteral("feedback_log"), &refusal);
+    if (!store) return QJsonDocument(refusal);
 
+    FeedbackFile::AssignTarget tgt;
+    tgt.heading     = heading;
+    tgt.headingLine = req.value(QStringLiteral("heading_line")).toInt(-1);
+    tgt.value       = std::move(value);
+    tgt.isClosure   = hasClosure;
+    tgt.note        = std::move(note);
+    FeedbackFile::AssignResult ar;
+    const FeedbackStore::Result r = FeedbackStore::write(
+        *store, resolved, QString(), dryRun,
+        [&](const QString &in, bool, QString *text) {
+            ar = FeedbackFile::assignId(in, tgt);
+            *text = ar.newContent;
+            return ar.code.isEmpty();
+        });
+    if (r.code == QStringLiteral("edit_refused"))
+        return QJsonDocument(fbAssignRefusal(ar, heading));
+    if (!r.code.isEmpty())
+        return QJsonDocument(fbStoreRefusal(r, QStringLiteral("feedback_log"),
+            QStringLiteral("feedback_log: assign_id on an absent file"),
+            resolved, leaf));
+    QJsonObject out;
+    out[QStringLiteral("dry_run")]     = dryRun;
+    out[QStringLiteral("heading")]     = ar.heading;
+    out[QStringLiteral("line")]        = ar.line;
+    out[QStringLiteral("value")]       = ar.value;
+    out[QStringLiteral("inserted")]    = ar.inserted;
+    out[QStringLiteral("changed")]     = ar.changed;
+    // ANTS-3571 — echo whether a note bullet was rendered.
+    if (ar.noteWritten) out[QStringLiteral("note_written")] = true;
+    out[QStringLiteral("bytes_delta")] = static_cast<qint64>(ar.bytesDelta);
+    return c.withPath(out);
+}
+
+// append_finding: add a block of findings to the file (or create it).
+static QJsonDocument fbLogAppendFinding(const FbLogCall &c) {
+    const QJsonObject &req = c.req;
+    const QString &resolved = c.fp.resolved;
+    const bool dryRun = c.dryRun;
+    const QString &leaf = c.leaf;
     // append_finding. date: default to today; an explicit value must match
     // YYYY-MM-DD.
     QString date = req.value(QStringLiteral("date")).toString();
@@ -1607,7 +1603,62 @@ QJsonDocument RemoteControl::cmdFeedbackLog(const QJsonObject &req) {
     out[QStringLiteral("bytes_appended")] = bytesAppended;
     out[QStringLiteral("date")]           = date;
     out[QStringLiteral("created")]        = r.created;   // would-create on a dry run
-    return withPath(out);
+    return c.withPath(out);
+}
+
+// The ops feedback_log takes, in one place: the dispatch and the "op must be"
+// refusal both read this list.
+struct FbLogOp {
+    const char *name;
+    QJsonDocument (*run)(const FbLogCall &);
+};
+static const FbLogOp kFbLogOps[] = {
+    {"append_finding",  fbLogAppendFinding},
+    {"assign_id",       fbLogAssignId},
+    {"assign_id_batch", fbLogAssignIdBatch},   // ANTS-4671
+    {"set_title",       fbLogSetTitle},
+    {"reimport",        fbLogReimport},        // ANTS-4513 § 4.5
+};
+
+static QString fbLogOpNamesForRefusal() {
+    QStringList quoted;
+    for (const FbLogOp &o : kFbLogOps)
+        quoted.append(QStringLiteral("\"%1\"").arg(QLatin1String(o.name)));
+    const QString last = quoted.takeLast();
+    return quoted.join(QStringLiteral(", ")) + QStringLiteral(" or ") + last;
+}
+
+// ANTS-1962 — feedback_log. ANTS-4513 — every write goes through the store
+// (FeedbackStore::write, § 4.4); the text edits are FeedbackFile's, unchanged.
+QJsonDocument RemoteControl::cmdFeedbackLog(const QJsonObject &req) {
+    FeedbackPath fp;
+    if (!resolveFeedbackPath(req, QStringLiteral("feedback_log"), fp))
+        return QJsonDocument(fp.err);
+
+    const QString op = req.value(QStringLiteral("op")).toString();
+    // ANTS-4513 § 4.6 — ops that kept a file tidy or served format version 1.
+    // The store made each unnecessary, so each refuses and writes nothing.
+    static const QStringList kRetired = {
+        QStringLiteral("compact_resolved"), QStringLiteral("compact_shipped"),
+        QStringLiteral("prune_tracking"),   QStringLiteral("append_tracking"),
+        QStringLiteral("migrate_v2"),       QStringLiteral("set_format_version")};
+    if (kRetired.contains(op)) {
+        return QJsonDocument(mcp::refusal(
+            QStringLiteral("retired"),
+            QStringLiteral("feedback_log: op \"%1\" is retired. The feedback "
+                           "corpus now lives in the roadmap store (ANTS-4513), "
+                           "which made it unnecessary.").arg(op)));
+    }
+    for (const FbLogOp &o : kFbLogOps) {
+        if (op != QLatin1String(o.name)) continue;
+        const FbLogCall call{req, fp, op,
+                             req.value(QStringLiteral("dry_run")).toBool(),
+                             feedbackCallerLeaf(req)};
+        return o.run(call);
+    }
+    return QJsonDocument(mcp::refusal(
+        QStringLiteral("bad_mode"),
+        QStringLiteral("feedback_log: op must be %1").arg(fbLogOpNamesForRefusal())));
 }
 
 // ----- ANTS-1963 — spec_log MCP tool --------------------------------

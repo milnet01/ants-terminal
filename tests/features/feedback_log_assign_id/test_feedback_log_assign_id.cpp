@@ -471,8 +471,29 @@ TEST(FeedbackAssignId, SchemaDeclaresOp) {
 TEST(FeedbackAssignId, DispatchWired) {
     const std::string rc = ants_test::slurpRemoteControl();
     ASSERT_FALSE(rc.empty());
-    EXPECT_NE(rc.find("op == QStringLiteral(\"assign_id\")"), std::string::npos);
+    EXPECT_NE(rc.find("{\"assign_id\",       fbLogAssignId}"), std::string::npos);
     EXPECT_NE(rc.find("FeedbackFile::assignId("), std::string::npos);
+}
+
+// ANTS-7437 (F353) — one function per op, and one list of the allowed ops that
+// both the dispatch and the refusal read.
+TEST(FeedbackAssignId, Ants7437OneFunctionPerOpAndOneOpList) {
+    const std::string rc = ants_test::slurpRemoteControl();
+    ASSERT_FALSE(rc.empty());
+    for (const char *fn : {"fbLogAppendFinding", "fbLogAssignId", "fbLogAssignIdBatch",
+                           "fbLogSetTitle", "fbLogReimport"}) {
+        EXPECT_FALSE(ants_test::slurpFunctionBody(
+                         rc, std::string("static QJsonDocument ") + fn + "(").empty())
+            << fn << " must be its own function";
+    }
+    EXPECT_EQ(ants_test::countOccurrences(rc, "kFbLogOps[] = {"), 1u);
+    const std::string handler = ants_test::slurpFunctionBody(
+        rc, "QJsonDocument RemoteControl::cmdFeedbackLog(");
+    ASSERT_FALSE(handler.empty());
+    EXPECT_NE(handler.find("kFbLogOps"), std::string::npos);
+    EXPECT_EQ(handler.find("op == QStringLiteral"), std::string::npos)
+        << "cmdFeedbackLog dispatches through the op list, not per-op branches";
+    EXPECT_LT(handler.size(), 2500u) << "cmdFeedbackLog stays a dispatcher";
 }
 
 // ANTS-3631 — the guard becomes exactly-one-of THREE. It is counted rather
