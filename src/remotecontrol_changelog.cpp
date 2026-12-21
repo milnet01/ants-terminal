@@ -18,6 +18,7 @@
 #include <QSaveFile>
 #include <QSet>
 
+#include <memory>
 #include <optional>
 
 using namespace rcdetail;  // ANTS-3833
@@ -312,14 +313,65 @@ void clSetScrubbed(QJsonObject &out, const QStringList &scrubbed) {
         out["scrubbed_params"] = QJsonArray::fromStringList(scrubbed);
 }
 
-QJsonDocument clReadFile(const QString &path, QString *content) {
+// Reads the changelog, or returns the refusal naming `tool` (a null document
+// on success). Shared by changelog_log's ops and changelog_query.
+QJsonDocument clReadFile(const QString &path, QString *content,
+                         const QString &tool = QStringLiteral("changelog_log")) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return clErr(QStringLiteral("changelog_read_failed"),
-            QStringLiteral("changelog_log: could not read \"%1\"").arg(path));
+            QStringLiteral("%1: could not read \"%2\"").arg(tool, path));
     }
     *content = QString::fromUtf8(f.readAll());
     return {};
+}
+
+// ANTS-7436 — the head of every changelog_log write reply: ok, the op, and the
+// changelog's file name.
+QJsonObject clReplyHeader(const QString &op, const QString &clPath) {
+    QJsonObject out;
+    out["ok"]   = true;
+    out["op"]   = op;
+    out["file"] = clPath.section('/', -1);
+    return out;
+}
+
+// ANTS-7436 — the roadmap read changelog_log's two roadmap-citing paths share:
+// find the ROADMAP.md, open it, then fetch its bullets through `fetch` (the
+// caller's roadmapBullets, which is a private member). Each caller decides what
+// a missing, unreadable or refused roadmap means.
+enum class ClRoadmapRead { Ok, NoRoadmap, ReadFailed, Refused };
+struct ClRoadmap {
+    ClRoadmapRead status = ClRoadmapRead::NoRoadmap;
+    QString path;
+    QVector<RoadmapParse::BulletRecord> bullets;
+    QJsonDocument refusal;   // set when status is Refused
+};
+template <typename Fetch>
+ClRoadmap clReadRoadmap(const QString &callerCanonical, Fetch &&fetch) {
+    ClRoadmap r;
+    r.path = findRoadmapUnder(callerCanonical);
+    if (r.path.isEmpty()) return r;
+    // ANTS-3863 — the read is the provider's, and openFailed() forces the open.
+    auto rmText = RoadmapSource::RoadmapText::fromFile(r.path);
+    if (rmText.openFailed()) {
+        r.status = ClRoadmapRead::ReadFailed;
+        return r;
+    }
+    // ANTS-3793 — the store when this project is migrated, the file's text
+    // when it is not; a refusal is surfaced rather than served from markdown.
+    RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
+    QString err;
+    r.bullets = fetch(rmText, &why, &err);
+    if (why != RoadmapSource::ReadError::None) {
+        QJsonObject srcOut;
+        rcRoadmapSourceRefused(srcOut, why, err);
+        r.refusal = QJsonDocument(srcOut);
+        r.status  = ClRoadmapRead::Refused;
+        return r;
+    }
+    r.status = ClRoadmapRead::Ok;
+    return r;
 }
 
 QJsonDocument clAtomicWrite(const QString &path, const QByteArray &utf8) {
@@ -405,6 +457,38 @@ QJsonDocument clFindChangelog(const QJsonObject &req, const QString &callerRaw,
     return {};
 }
 
+// ANTS-7436 — the first check of every changelog_log write: `caller_cwd`.
+QJsonDocument clRequireCaller(const QJsonObject &req, QString *callerRaw) {
+    *callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
+    if (callerRaw->isEmpty()) {
+        return clErr(QStringLiteral("missing_field"),
+            QStringLiteral("changelog_log: caller_cwd is required"));
+    }
+    return {};
+}
+
+// ANTS-7436 — what a changelog_log write holds from its opening to its reply.
+struct ClWriteOpening {
+    QString callerCanonical;
+    QString clPath;
+    bool dryRun = false;                  // ANTS-2136
+    std::unique_ptr<FileTurn> turn;       // ANTS-6468 — one writer at a time
+};
+
+// The opening add and add_batch share: find the changelog, read `dry_run`,
+// take the file's turn. Returns the refusal to send, or a null document.
+QJsonDocument clOpenForWrite(const QJsonObject &req, const QString &callerRaw,
+                             ClWriteOpening *open) {
+    if (const QJsonDocument e = clFindChangelog(
+            req, callerRaw, &open->callerCanonical, &open->clPath);
+        !e.isNull())
+        return e;
+    open->dryRun = req.value(QStringLiteral("dry_run")).toBool();
+    open->turn.reset(new FileTurn(changelogTurn(open->clPath)));
+    if (!open->turn->held()) return clBusy();
+    return {};
+}
+
 // ANTS-5246 — op:"amend": one phrase under [Unreleased]. There is no route to
 // a released section, because those are frozen records: a caller naming one is
 // told so rather than having `version` ignored.
@@ -431,10 +515,7 @@ QJsonDocument clAmend(const QJsonObject &req, const QString &clPath, bool dryRun
         markdown, oldText, newText, req.value(QStringLiteral("id")).toString());
     if (!res.ok) return clErr(res.code, res.error);
 
-    QJsonObject out;
-    out["ok"]      = true;
-    out["op"]      = QStringLiteral("amend");
-    out["file"]    = clPath.section('/', -1);
+    QJsonObject out = clReplyHeader(QStringLiteral("amend"), clPath);
     out["section"] = QStringLiteral("Unreleased");
     out["line"]    = res.line;
     out["changed"] = res.changed;
@@ -501,10 +582,7 @@ QJsonDocument clNormalize(const QString &clPath, bool dryRun) {
         return a;
     };
 
-    QJsonObject out;
-    out["ok"]           = true;
-    out["op"]           = QStringLiteral("normalize");
-    out["file"]         = clPath.section('/', -1);
+    QJsonObject out = clReplyHeader(QStringLiteral("normalize"), clPath);
     out["changed"]      = res.changed;
     out["order_before"] = orderArr(res.order_before);
     out["order_after"]  = orderArr(res.order_after);
@@ -564,10 +642,7 @@ QJsonDocument clRelease(const QJsonObject &req, const QString &clPath, bool dryR
         : ChangelogLog::closeUnreleased(clMarkdown, version, relDate, theme);
     if (!res.ok) return clErr(res.code, res.error);
 
-    QJsonObject out;
-    out["ok"]            = true;
-    out["op"]            = QStringLiteral("release");
-    out["file"]          = clPath.section('/', -1);
+    QJsonObject out = clReplyHeader(QStringLiteral("release"), clPath);
     if (dated) {
         out["dated"]  = true;
         out["merged"] = res.merged;
@@ -704,10 +779,7 @@ QJsonDocument clAddSubsection(const QJsonObject &req, const QString &clPath,
 
     const QString heading = QStringLiteral("### %1 %2 — %3")
                                 .arg(date, category, headline.trimmed());
-    QJsonObject out;
-    out["ok"]       = true;
-    out["op"]       = QStringLiteral("add_subsection");
-    out["file"]     = clPath.section('/', -1);
+    QJsonObject out = clReplyHeader(QStringLiteral("add_subsection"), clPath);
     out["category"] = category;
     out["date"]     = date;
     out["heading"]  = heading;
@@ -795,10 +867,7 @@ QJsonDocument clInsertEntry(const QString &op, ClEntry entry, const QString &clP
     }
     const QString &echoLine = routedInsert.echoLine;
 
-    QJsonObject out;
-    out["ok"]               = true;
-    out["op"]               = op;
-    out["file"]             = clPath.section('/', -1);
+    QJsonObject out = clReplyHeader(op, clPath);
     out["category"]         = category;
     out["line"]             = res.line;
     out["created_category"] = res.created_category;
@@ -950,13 +1019,12 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
                        (m_changelogCacheMtimeMs == mtime) && mtime != 0 &&
                        (nowMs - m_changelogCacheStampMs <= kRoadmapCacheTtlMs);
     if (!fresh) {
-        QFile f(clPath);
         // ANTS-6989 — an unreadable file would parse as empty: no entries.
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-            return clErr(QStringLiteral("changelog_read_failed"),
-                         QStringLiteral("changelog_query: could not read \"%1\"")
-                             .arg(clPath));
-        const QString md = QString::fromUtf8(f.readAll());
+        QString md;
+        if (const QJsonDocument e =
+                clReadFile(clPath, &md, QStringLiteral("changelog_query"));
+            !e.isNull())
+            return e;
         // Prefix P = project roadmap prefix (ANTS-3533 § 3). Sniff from
         // the ROADMAP.md at the repo root; fall back to "ANTS".
         const QString roadmapPath = findRoadmapUnder(callerCanonical);
@@ -1061,13 +1129,12 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
                 kinds.insert(k);
             }
         }
-        QFile f(clPath);
         // ANTS-6637 — an unreadable file would lint as empty: a clean pass.
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-            return clErr(QStringLiteral("changelog_read_failed"),
-                         QStringLiteral("changelog_query: could not read \"%1\"")
-                             .arg(clPath));
-        const QString md = QString::fromUtf8(f.readAll());
+        QString md;
+        if (const QJsonDocument e =
+                clReadFile(clPath, &md, QStringLiteral("changelog_query"));
+            !e.isNull())
+            return e;
         const QString relPath = QDir(callerCanonical).relativeFilePath(clPath);
         QList<DocFinding::Finding> fs = ChangelogQuery::lint(
             md, relPath, hasVersionFilter ? versionFilter : QString());
@@ -1317,12 +1384,9 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
 // splices it under the right category in `## [Unreleased]`. m_main-
 // independent (caller_cwd + filesystem only), same as the flip path.
 QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    if (callerRaw.isEmpty()) {
-        return clErr(QStringLiteral("missing_field"),
-            QStringLiteral("changelog_log: caller_cwd is required"));
-    }
+    QString callerRaw;
+    if (const QJsonDocument e = clRequireCaller(req, &callerRaw); !e.isNull())
+        return e;
     QString op =
         req.value(QStringLiteral("op")).toString(QStringLiteral("add"));
     // ANTS-4475 — accept the sibling verb's spelling. roadmap_log calls this
@@ -1337,9 +1401,6 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
     if (op == QStringLiteral("append"))       op = QStringLiteral("add");
     else if (op == QStringLiteral("append_batch"))
                                               op = QStringLiteral("add_batch");
-    // ANTS-2136 — dry_run preview: compute the would-be insert without
-    // touching CHANGELOG.md (parity with roadmap_log dry_run).
-    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
     // ANTS-2044 — batch path: N entries, one read + one atomic commit.
     if (op == QStringLiteral("add_batch")) {
         return cmdChangelogLogAddBatch(req);
@@ -1358,15 +1419,15 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
                 .arg(op));
     }
 
-    QString callerCanonical, clPath;
-    if (const QJsonDocument e =
-            clFindChangelog(req, callerRaw, &callerCanonical, &clPath);
+    ClWriteOpening opening;
+    if (const QJsonDocument e = clOpenForWrite(req, callerRaw, &opening);
         !e.isNull())
         return e;
-    // ANTS-6468 — one writer at a time, from the read to the write.
-    const FileTurn turn = changelogTurn(clPath);
-    if (!turn.held())
-        return clBusy();
+    const QString &callerCanonical = opening.callerCanonical;
+    const QString &clPath = opening.clPath;
+    // ANTS-2136 — dry_run preview: compute the would-be insert without
+    // touching CHANGELOG.md (parity with roadmap_log dry_run).
+    const bool dryRun = opening.dryRun;
 
     if (op == QStringLiteral("amend")) return clAmend(req, clPath, dryRun);
 
@@ -1392,37 +1453,27 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
                 QStringLiteral("changelog_log: op:\"add_from_roadmap\" "
                                "requires `id` (the [PROJ-NNNN] to cite)"));
         }
-        const QString rmPath = findRoadmapUnder(callerCanonical);
-        if (rmPath.isEmpty()) {
+        const ClRoadmap rm = clReadRoadmap(callerCanonical,
+            [this, &callerCanonical](RoadmapSource::RoadmapText &text,
+                                     RoadmapSource::ReadError *why,
+                                     QString *err) {
+                return roadmapBullets(callerCanonical, text,
+                                      /*includeArchive=*/false, why, err);
+            });
+        const QString &rmPath = rm.path;
+        if (rm.status == ClRoadmapRead::NoRoadmap) {
             return clErr(QStringLiteral("no_roadmap"),
                 QStringLiteral("changelog_log: op:\"add_from_roadmap\" "
                                "needs a ROADMAP.md under \"%1\"")
                     .arg(callerCanonical));
         }
-        // ANTS-3863 — the read is the provider's now, and it happens only as
-        // far as the path needs: this site wants a bullet's id, so on a
-        // migrated project it never reaches the body at all. openFailed()
-        // forces the open, which is what keeps this refusal where it was.
-        auto rmText = RoadmapSource::RoadmapText::fromFile(rmPath);
-        if (rmText.openFailed()) {
+        if (rm.status == ClRoadmapRead::ReadFailed) {
             return clErr(QStringLiteral("roadmap_read_failed"),
                 QStringLiteral("changelog_log: could not read \"%1\"")
                     .arg(rmPath));
         }
-        // ANTS-3793 — the store when this project is migrated, the file's text
-        // when it is not. A refusal is surfaced rather than served from
-        // markdown: citing a bullet resolved from a source we were told not to
-        // trust is how a wrong id reaches the CHANGELOG.
-        RoadmapSource::ReadError srcWhy = RoadmapSource::ReadError::None;
-        QString srcErr;
-        const auto bullets = roadmapBullets(callerCanonical, rmText,
-                                            /*includeArchive=*/false,
-                                            &srcWhy, &srcErr);
-        if (srcWhy != RoadmapSource::ReadError::None) {
-            QJsonObject srcOut;
-            rcRoadmapSourceRefused(srcOut, srcWhy, srcErr);
-            return QJsonDocument(srcOut);
-        }
+        if (rm.status == ClRoadmapRead::Refused) return rm.refusal;
+        const auto &bullets = rm.bullets;
         const RoadmapParse::BulletRecord *match = nullptr;
         for (const auto &cand : bullets) {
             if (cand.id == id) { match = &cand; break; }
@@ -1608,12 +1659,9 @@ static void reportCreatedCategoryOnFirstEntry(QJsonArray &applied) {
 // Each entry routes or inserts exactly as op:"add" would (ANTS-5098), and
 // the file reads in input order (ANTS-4854). m_main-independent.
 QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    if (callerRaw.isEmpty()) {
-        return clErr(QStringLiteral("missing_field"),
-            QStringLiteral("changelog_log: caller_cwd is required"));
-    }
+    QString callerRaw;
+    if (const QJsonDocument e = clRequireCaller(req, &callerRaw); !e.isNull())
+        return e;
     if (!req.value(QStringLiteral("entries")).isArray() ||
         req.value(QStringLiteral("entries")).toArray().isEmpty()) {
         return clErr(QStringLiteral("bad_args"),
@@ -1631,18 +1679,14 @@ QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
                            "entries per call; got %2").arg(kMaxBatchEntries)
                                                    .arg(entries.size()));
     }
-    // ANTS-2136 — dry_run preview, parity with the single op.
-    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
-
-    QString callerCanonical, clPath;
-    if (const QJsonDocument e =
-            clFindChangelog(req, callerRaw, &callerCanonical, &clPath);
+    ClWriteOpening opening;
+    if (const QJsonDocument e = clOpenForWrite(req, callerRaw, &opening);
         !e.isNull())
         return e;
-    // ANTS-6468 — one writer at a time, from the read to the write.
-    const FileTurn turn = changelogTurn(clPath);
-    if (!turn.held())
-        return clBusy();
+    const QString &callerCanonical = opening.callerCanonical;
+    const QString &clPath = opening.clPath;
+    // ANTS-2136 — dry_run preview, parity with the single op.
+    const bool dryRun = opening.dryRun;
 
     // Parse ROADMAP once, only if any entry is id-only (add_from_roadmap).
     QVector<RoadmapParse::BulletRecord> roadmapBullets;
@@ -1657,27 +1701,19 @@ QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
         }
     }
     if (roadmapNeeded) {
-        const QString rmPath = findRoadmapUnder(callerCanonical);
-        if (!rmPath.isEmpty()) {
-            auto rmText = RoadmapSource::RoadmapText::fromFile(rmPath);
-            // ANTS-3863 — the same shape the QFile::open() guard had: this
-            // block is entered only when the roadmap is readable.
-            if (!rmText.openFailed()) {
-                // ANTS-3793 — store-or-markdown. `this->` because the local
-                // above shadows the member with the same name.
-                RoadmapSource::ReadError srcWhy =
-                    RoadmapSource::ReadError::None;
-                QString srcErr;
-                roadmapBullets = this->roadmapBullets(
-                    callerCanonical, rmText, /*includeArchive=*/false,
-                    &srcWhy, &srcErr);
-                if (srcWhy != RoadmapSource::ReadError::None) {
-                    QJsonObject srcOut;
-                    rcRoadmapSourceRefused(srcOut, srcWhy, srcErr);
-                    return QJsonDocument(srcOut);
-                }
-                roadmapPresent = true;
-            }
+        // A missing or unreadable roadmap just leaves the entries uncited.
+        ClRoadmap rm = clReadRoadmap(callerCanonical,
+            [this, &callerCanonical](RoadmapSource::RoadmapText &text,
+                                     RoadmapSource::ReadError *why,
+                                     QString *err) {
+                return this->roadmapBullets(
+                    callerCanonical, text, /*includeArchive=*/false, why,
+                    err);
+            });
+        if (rm.status == ClRoadmapRead::Refused) return rm.refusal;
+        if (rm.status == ClRoadmapRead::Ok) {
+            roadmapBullets = std::move(rm.bullets);
+            roadmapPresent = true;
         }
     }
 
@@ -1817,10 +1853,7 @@ QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
         }
     }
 
-    QJsonObject out;
-    out["ok"]               = true;
-    out["op"]               = QStringLiteral("add_batch");
-    out["file"]             = clPath.section('/', -1);
+    QJsonObject out = clReplyHeader(QStringLiteral("add_batch"), clPath);
     out["applied"]          = applied;
     out["applied_count"]    = applied.size();
     out["skipped"]          = skipped;

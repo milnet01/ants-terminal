@@ -1925,3 +1925,42 @@ TEST(changelog_log_writer, Ants7292BulletStyleIgnoresAHeadingInACodeBlock) {
         "## [1.0.0] - 2026-01-01\n");
     EXPECT_FALSE(ChangelogLog::unreleasedBulletStyle(md, QStringLiteral("Fixed")).bold);
 }
+
+// ANTS-7436 — the changelog verbs' repeated openings each live in one helper.
+TEST(changelog_log_writer, Ants7436OpeningsAreOneHelperEach) {
+    const std::string src = ants_test::stripComments(ants_test::slurpRemoteControl());
+    ASSERT_FALSE(src.empty());
+    // F339 — one "open the changelog or refuse changelog_read_failed".
+    EXPECT_EQ(ants_test::countOccurrences(src, "\"changelog_read_failed\""), 1u);
+    // F342 — one reply header, not hand-built in each op.
+    const std::string header = ants_test::slurpFunctionBody(src, "QJsonObject clReplyHeader(");
+    ASSERT_FALSE(header.empty());
+    EXPECT_NE(header.find("out[\"file\"]"), std::string::npos);
+    for (const char *fn : {"QJsonDocument clAmend(", "QJsonDocument clNormalize(",
+                           "QJsonDocument clRelease(", "QJsonDocument clAddSubsection(",
+                           "RemoteControl::cmdChangelogLogAddBatch("}) {
+        const std::string body = ants_test::slurpFunctionBody(src, fn);
+        ASSERT_FALSE(body.empty()) << fn;
+        EXPECT_NE(body.find("clReplyHeader("), std::string::npos) << fn;
+        EXPECT_EQ(body.find("out[\"file\"]"), std::string::npos) << fn;
+    }
+    // F340 — one roadmap read, in clReadRoadmap.
+    EXPECT_NE(ants_test::slurpFunctionBody(src, "ClRoadmap clReadRoadmap(")
+                  .find("RoadmapText::fromFile("), std::string::npos);
+    for (const char *fn : {"RemoteControl::cmdChangelogLog(",
+                           "RemoteControl::cmdChangelogLogAddBatch("}) {
+        const std::string body = ants_test::slurpFunctionBody(src, fn);
+        EXPECT_NE(body.find("clReadRoadmap("), std::string::npos) << fn;
+        EXPECT_EQ(body.find("fromFile("), std::string::npos) << fn;
+    }
+    // F341 — the two write entry points open through the shared helpers.
+    for (const char *fn : {"RemoteControl::cmdChangelogLog(",
+                           "RemoteControl::cmdChangelogLogAddBatch("}) {
+        const std::string body = ants_test::slurpFunctionBody(src, fn);
+        ASSERT_FALSE(body.empty()) << fn;
+        EXPECT_NE(body.find("clRequireCaller("), std::string::npos) << fn;
+        EXPECT_NE(body.find("clOpenForWrite("), std::string::npos) << fn;
+        EXPECT_EQ(body.find("caller_cwd"), std::string::npos) << fn;
+        EXPECT_EQ(body.find("clFindChangelog("), std::string::npos) << fn;
+    }
+}
