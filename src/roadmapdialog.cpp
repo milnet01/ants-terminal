@@ -1436,8 +1436,10 @@ QString cardRows(const RoadmapParse::BulletRecord &rec, bool expanded,
     // other emits (rec.status is one of four hardcoded emoji today, but
     // every sibling field defensively escapes; do the same so a future
     // parser change can't turn this into a CWE-79 vector).
-    html += QStringLiteral("<span class=\"rm-state\">%1</span>")
-                .arg(htmlEscape(rec.status));
+    // The card's scroll anchor lives here: Qt's HTML importer drops an id on a
+    // <tr>, so scanRenderedCards() finds the card by this <a name> instead.
+    html += QStringLiteral("<a name=\"rm-%1\"><span class=\"rm-state\">%2</span>")
+                .arg(htmlEscape(rec.id), htmlEscape(rec.status));
     // ANTS-3793 § 2.3 — a store-served project shows its OWN legend, and
     // shows none when it has stored none. Every markdown-served project
     // keeps the compile-time table, which is most of them during the
@@ -1449,7 +1451,7 @@ QString cardRows(const RoadmapParse::BulletRecord &rec, bool expanded,
         html += QStringLiteral("<span class=\"rm-state-label\">%1</span>")
                     .arg(htmlEscape(stateLabel));
     }
-    html += QStringLiteral("</td>");
+    html += QStringLiteral("</a></td>");
 
     // Col 2 (kind) — Kind chip; empty cell when there's no Kind: line.
     html += QStringLiteral("<td colspan=\"%1\" class=\"rm-col-kind%2\">")
@@ -2703,7 +2705,7 @@ void RoadmapDialog::showEvent(QShowEvent *event) {
 namespace {
 
 // ANTS-1264 — scan the rendered roadmap document for card anchors
-// (`rm-<id>`, emitted by renderCardsHtml as `<tr id="rm-...">`),
+// (`rm-<id>`, emitted by renderCardsHtml as `<a name="rm-...">` in the card's first cell),
 // returning each card's id and its pixel top in document coordinates (the
 // vertical-scrollbar value that puts that card at the viewport top).
 // Section headers carry positional `roadmap-toc-N` anchors which are not

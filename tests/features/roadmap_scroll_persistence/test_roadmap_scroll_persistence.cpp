@@ -6,7 +6,19 @@
 // present-slug sets (the deterministic contract), and source-greps
 // roadmapdialog.cpp for the capture-on-close / restore-on-show wiring.
 
+#include "config.h"
 #include "roadmapdialog.h"
+
+#include "../../_support/xdg_guard.h"
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonObject>
+#include <QScrollBar>
+#include <QTemporaryDir>
+#include <QTextBrowser>
 
 #include <QSet>
 #include <QString>
@@ -106,6 +118,55 @@ TEST(RoadmapScrollPersistence, Inv6SourceWiring) {
         << "the ctor must restore the project's scroll anchors";
     EXPECT_FALSE(has("setRoadmapScrollAnchors"))
         << "the global anchors are a read-only seed (ANTS-5214)";
+}
+
+// INV-7 — end to end (ANTS-7916): the rendered page carries the card anchors, so
+// closing a scrolled dialog saves a card and its section, and reads nothing.
+TEST(RoadmapScrollPersistence, Inv7ClosingAScrolledDialogSavesTheCard) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    guard.setTestMode(false);
+    guard.setEnv("XDG_CONFIG_HOME", dir.filePath(QStringLiteral("config")).toUtf8());
+    guard.setEnv("XDG_DATA_HOME", dir.filePath(QStringLiteral("data")).toUtf8());
+    const QString path = dir.filePath(QStringLiteral("ROADMAP.md"));
+    QByteArray md = "# ROADMAP\n\n## Now\n\n";
+    for (int i = 1; i <= 80; ++i)
+        md += "- 📋 [ANTS-" + QByteArray::number(9000 + i) + "] **Planned thing "
+              + QByteArray::number(i) + ".**\n  Kind: fix.\n";
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        ASSERT_EQ(f.write(md), md.size());
+    }
+
+    Config cfg;
+    RoadmapDialog dlg(path, QStringLiteral("light"), nullptr, &cfg);
+    dlg.resize(900, 500);
+    dlg.show();
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 600)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+
+    auto *viewer = dlg.findChild<QTextBrowser *>();
+    ASSERT_NE(viewer, nullptr);
+    auto *vbar = viewer->verticalScrollBar();
+    ASSERT_GT(vbar->maximum(), 0) << "80 cards did not overflow the viewport";
+    vbar->setValue(vbar->maximum() / 2);
+
+    const int reads = dlg.sourceReadsForTest();
+    dlg.done(QDialog::Accepted);
+    EXPECT_EQ(dlg.sourceReadsForTest(), reads) << "closing re-read the roadmap";
+
+    const QJsonObject state =
+        cfg.roadmapViewState(QFileInfo(path).canonicalFilePath());
+    const QJsonObject scroll = state.value(QStringLiteral("scroll")).toObject();
+    ASSERT_FALSE(scroll.isEmpty()) << "closing saved no scroll anchor";
+    const QJsonObject a = scroll.begin()->toObject();
+    EXPECT_TRUE(a.value(QStringLiteral("id")).toString().startsWith(QStringLiteral("ANTS-9")))
+        << "the saved anchor names no card";
+    EXPECT_EQ(a.value(QStringLiteral("slug")).toString(), QStringLiteral("now"));
 }
 
 }  // namespace
