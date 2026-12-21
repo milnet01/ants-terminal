@@ -2223,8 +2223,10 @@ TEST(RoadmapMigrateVerb, Ants4694ProseHeavyMigrationExplainsItsItemCount) {
         << "the numbers that misled a reporter must carry their meaning";
     EXPECT_TRUE(hint.contains(QStringLiteral("not")))
         << "got: " << hint.toStdString();
-    EXPECT_TRUE(hint.contains(QString::number(elements)))
-        << "the hint must name the element count it is explaining: "
+    // ANTS-7915 — the hint's count is the non-item rows, not elements_written
+    // (which also counts the item row).
+    EXPECT_TRUE(hint.contains(QStringLiteral("%1 non-item").arg(elements - items)))
+        << "the hint must name the non-item element count it is explaining: "
         << hint.toStdString();
 }
 
@@ -2243,6 +2245,47 @@ TEST(RoadmapMigrateVerb, Ants4694ItemHeavyMigrationIsQuiet) {
     ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool());
     ASSERT_EQ(env.value(QStringLiteral("items_inserted")).toInt(), 1);
     EXPECT_LE(env.value(QStringLiteral("elements_written")).toInt(), 1);
+    EXPECT_FALSE(env.contains(QStringLiteral("coverage_hint")));
+}
+
+// ANTS-7915 — the trigger compares NON-ITEM elements with items. Two items and
+// two narration rows is one more row than items in elements_written, yet no
+// reader is misled: no hint.
+TEST(RoadmapMigrateVerb, Ants7915HintCountsOnlyNonItemElements) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QByteArray md =
+        "<!-- ants-roadmap-format: 1 -->\n"
+        "\n"
+        "# Demo — Roadmap\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- \xF0\x9F\x93\x8B [DEMO-0001] **First.**\n"
+        "  Layman: A thing.\n"
+        "  Kind: implement.\n"
+        "  Source: test.\n"
+        "\n"
+        "- \xF0\x9F\x93\x8B [DEMO-0002] **Second.**\n"
+        "  Layman: Another thing.\n"
+        "  Kind: implement.\n"
+        "  Source: test.\n"
+        "\n"
+        "Exit criteria are judged by hand.\n"
+        "\n"
+        "| Phase | Gate |\n"
+        "| --- | --- |\n"
+        "| One | manual |\n";
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), md);
+    ASSERT_FALSE(root.isEmpty());
+    const QJsonObject env =
+        RoadmapMigrateVerb::run(dir.filePath(QStringLiteral("store.sqlite")),
+                                request(root));
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << env.value(QStringLiteral("error")).toString().toStdString();
+    ASSERT_EQ(env.value(QStringLiteral("items_inserted")).toInt(), 2);
+    ASSERT_EQ(env.value(QStringLiteral("elements_written")).toInt(), 4)
+        << "precondition: 2 items + 2 non-item rows";
     EXPECT_FALSE(env.contains(QStringLiteral("coverage_hint")));
 }
 

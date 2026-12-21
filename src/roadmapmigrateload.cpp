@@ -1275,6 +1275,7 @@ bool Loader::rebuildElements() {
             return fail(QStringLiteral("element names an unknown section '%1'")
                             .arg(e.sectionSlug));
         nextPosition[sid] = std::max(nextPosition.value(sid, 0), e.position + 1);
+        ++out.nonItemElements;
         if (unchangedSections.contains(sid))
             continue;
         if (!store.addElement(sid, e.position, e.kind, e.payload, &err))

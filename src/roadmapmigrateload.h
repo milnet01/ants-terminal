@@ -140,6 +140,9 @@ struct Outcome {
     // sections § 2.6 left as they were, because their stored rows already
     // matched.
     int     elementsUnchanged = 0;
+    // ANTS-7915 — the plan's non-item elements (narration, tables), written or
+    // unchanged alike; `elementsWritten` and `elementsUnchanged` also count item rows.
+    int     nonItemElements = 0;
     // ANTS-4490 (ANTS-3855 § 2.4) — `sectionsWritten`'s partner. `0 written`
     // alone is illegible: it is the proof of an idempotent re-run and reads as
     // a counter that never moved. Every HEADED plan section takes one branch or

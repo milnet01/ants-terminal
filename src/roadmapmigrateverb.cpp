@@ -577,8 +577,8 @@ void setCounts(QJsonObject &env, const RoadmapMigrateLoad::Outcome &out,
     {
         const int itemRows = out.itemsInserted + out.itemsUpdated
                            + out.itemsUnchanged;
-        // ANTS-7315 — every planned element row, written or left unchanged.
-        const int elements = out.elementsWritten + out.elementsUnchanged;
+        // ANTS-7915 — non-item rows only; elements_written also counts items.
+        const int elements = out.nonItemElements;
         if (elements > itemRows) {
             env[QStringLiteral("coverage_hint")] = QStringLiteral(
                 "%1 item(s) and %2 non-item element(s). The item count is NOT "
