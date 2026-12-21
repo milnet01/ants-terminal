@@ -668,6 +668,6 @@ TEST(TestAuditSynth, Ants5102ReportCountIsCapped) {
     const auto r = TestAuditEngine::synthesize(req);
     ASSERT_TRUE(r.ok) << r.error.toStdString();
     EXPECT_EQ(r.chunksTotal, 1005) << "the true count is still reported";
-    EXPECT_LE(r.reportsRead, 1000);
+    EXPECT_LE(r.reportsCovered, 1000);
     EXPECT_TRUE(r.truncated) << "a capped read must say so";
 }

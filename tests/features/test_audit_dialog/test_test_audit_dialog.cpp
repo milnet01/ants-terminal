@@ -179,7 +179,7 @@ TEST(TestAuditDialog, INV3_ReportsWrittenAndSynthesized) {
         EXPECT_TRUE(QFileInfo(absDir + QChar('/') + c.id + ".md").exists())
             << "report file missing for " << c.id.toStdString();
     EXPECT_TRUE(dlg.lastSynth().ok) << dlg.lastSynth().code.toStdString();
-    EXPECT_EQ(dlg.lastSynth().reportsRead, dlg.chunks().size());
+    EXPECT_EQ(dlg.lastSynth().reportsCovered, dlg.chunks().size());
 }
 
 // INV-4 — prompt capped with a marker when bodies exceed the budget.

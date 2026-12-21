@@ -18,7 +18,7 @@ smoke assertion.
   chunk's `sourcePaths` fenced via `BriefDispatch::inlineBodies`.
 - **INV-3** — `onAllReportsCollected` writes each verbatim chunk report
   under `.audit_cache/test_audit_<token>/` and calls `synthesize` with
-  that reports dir; `lastSynth().reportsRead` equals the chunk count. The
+  that reports dir; `lastSynth().reportsCovered` equals the chunk count. The
   writes, prune and synthesis run on a worker thread (ANTS-7320).
 - **INV-4** — the composed user prompt is capped at `kPromptCapBytes`
   (200 KiB) with a truncation marker when a chunk's inlined bodies
