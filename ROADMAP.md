@@ -111020,7 +111020,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7462] **Split indiereviewengine.cpp into partition-walking and corroboration/synthesis files.**
+- ✅ [ANTS-7462] **Split indiereviewengine.cpp into partition-walking and corroboration/synthesis files.**
   Review type: Debt.
   Area: indie-review engine (indiereviewengine.cpp); problem type:
   oversized or tangled code.
@@ -111031,6 +111031,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     public header
   How to prove: Existing tests stay green and the build wiring and
   source-scrape anchors point at the new files.
+  Shipped de5c9d0a4: corroboration, synthesis prompt and fold-in
+  template moved to src/indiereviewcorroborate.cpp; header unchanged.
   **Layman:** One large file holds two unrelated jobs, so a reader changing one wades through the other. Splitting it makes it easier to work on.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111144,7 +111146,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7467] **Rename main.cpp i, share one hook-entry builder, state the drift-check request is unused, align antshelper usage text.**
+- ✅ [ANTS-7467] **Rename main.cpp i, share one hook-entry builder, state the drift-check request is unused, align antshelper usage text.**
   Review type: Debt.
   Area: main/claudesetup/antshelper; problem type: misleading names and
   duplicated logic.
@@ -111162,6 +111164,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     one usage text
   How to prove: a source scrape for the removed copies and the usage text;
   a test that --help lists the - form; existing tests stay green.
+  Shipped 483b785c5: main.cpp i removed; one ants::commandHook in
+  src/hookentry.h for claudesetup and mcporientation; driftCheck's
+  unused request stated; --help lists the - form.
   **Layman:** Small leftovers in the startup and helper code: a misleading variable name, three copies of one config shape, an unread request and a help text that omits an option. Fixing them removes traps.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111195,7 +111200,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7862] **task_priors' spec and ADR walks reuse invariant_check's scanSpecDir.**
+- ✅ [ANTS-7862] **task_priors' spec and ADR walks reuse invariant_check's scanSpecDir.**
   cmdTaskPriors (src/remotecontrol_state.cpp) walks the specs folder and
   docs/decisions with its own copy of the open-read-skip loop that
   invariant_check's scanSpecDir now holds (duplicate_blocks dup:caf226fc9b19,
@@ -111203,11 +111208,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the ADR-index skip, so a shared walker would take a per-file callback.
   Considered review 2026-12-16 (user asked): moved to planned — both
   walkers exist; the shared walker takes a per-file callback.
+  Shipped ecacb34ba: forEachSpecFile walker shared by invariant_check's
+  scanSpecDir and task_priors' spec and ADR walks.
   **Layman:** Two features read the spec files with near-identical code; share one reader.
   Kind: refactor.
   Source: claude-config-share-the-machine-2026-12-07.
 
-- 📋 [ANTS-7863] **workspace_search and cited_by resolve caller_cwd the way the other verbs do.**
+- 🚫 [ANTS-7863] **workspace_search and cited_by resolve caller_cwd the way the other verbs do.**
   rcSearchRoot (src/remotecontrol_workspace.cpp, ANTS-7468) takes the raw
   caller_cwd as the root and canonicalises it. Every other project verb goes
   through ants::resolveCallerCwdRoot (resolveRootOrGlobal), which can map a
@@ -111217,6 +111224,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   co_change_family and find_sources accept ~global).
   Considered review 2026-12-16 (user asked): moved to planned — the
   decision is internal: one caller_cwd resolver for every project verb.
+  Dropped 2026-12-21: the premise does not hold.
+  ants::resolveCallerCwdRoot canonicalises a non-empty caller_cwd and
+  returns it; it never maps a subdirectory to a project root, so
+  rcSearchRoot and resolveRootOrGlobal give the same root in every case
+  (sentinel, real path, empty, unresolvable). Checked in
+  src/remotecontrol_roots.cpp.
   **Layman:** Two search tools work out which project you are in slightly differently from the rest; make them agree.
   Kind: fix.
   Source: batch-25-fold-2026-12-07.
@@ -111275,7 +111288,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: session-471-2026-12-19.
 
-- 📋 [ANTS-7990] **Share the op:record argument checks of build_status and test_results.**
+- ✅ [ANTS-7990] **Share the op:record argument checks of build_status and test_results.**
   duplicate_blocks found two near-copies in src/remotecontrol_coldeyes.cpp
   while ANTS-7434 landed: cmdBuildStatus and cmdTestResults each resolve the
   root, check op is read or record, and refuse a non-integer exit_code and a
@@ -111284,18 +111297,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   exit code and output.
   How to prove: the build_status and test_results suites stay green; a
   scrape test that each handler calls the helper.
+  Shipped 22b640ffe + e4456f8e7: checkRootAndOp and parseRecordArgs shared by
+  build_status and test_results.
   **Layman:** Two status tools check their inputs with copied code, so a fix can reach only one. This keeps one copy.
   Kind: refactor.
   Source: duplicate_blocks-2026-12-21 (ANTS-7434 diff read).
   Lanes: coldeyes.
 
-- 📋 [ANTS-7991] **mcpprojection.cpp copies present keys by hand where ants::copyPresentKeys now exists.**
+- ✅ [ANTS-7991] **mcpprojection.cpp copies present keys by hand where ants::copyPresentKeys now exists.**
   While folding F361 (ANTS-7435), the arguments lane found the floor-3 and
   floor-4 projection loops in src/mcpprojection.cpp copying each key that
   src holds into out by hand, the shape src/jsonpresentkeys.h now owns.
   Fix: call ants::copyPresentKeys there.
   How to prove: the projection tests stay green; a scrape test that the
   loops are gone.
+  Shipped 58fb56bda: floors 3 and 4 call ants::copyPresentKeys.
   **Layman:** One more spot copies data by hand where a shared helper now exists. This makes it use the helper.
   Kind: refactor.
   Source: ANTS-7435 lane D, 2026-12-21.
