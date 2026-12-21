@@ -56,8 +56,8 @@ and ctest commands are wrapped in `timeout`, so an overrun exits 124 and the
 step FAILS. This is the invariant the whole item turns on: a red run is seen,
 a cancelled one is not.
 
-**INV-3 — the ASan ccache is saved even when the job does not complete.** An
-`actions/cache/save` step guarded by `if: always()` runs after the build, so a
+**INV-3 — the ASan ccache is saved even when the job does not complete.** A
+`ci-cache` call with `mode: save`, guarded by `if: always()`, runs after the build, so a
 later overrun cannot rob the next run of its cache and deepen the spiral.
 
 **INV-4 — the per-step budgets sum below the job cap.** If they did not, the
@@ -92,14 +92,14 @@ last completing run (34840052353); tests 3m42s; cppcheck 3m17s.
 
 **INV-7 — `build-test`'s Build and `ctest` are wrapped in `timeout`.**
 
-**INV-8 — `build-test`'s ccache is saved by an `actions/cache/save` step guarded
-`if: always()`.**
+**INV-8 — `build-test`'s ccache is saved by a `ci-cache` call with
+`mode: save`, guarded by `if: always()`.**
 
 **INV-9 — `build-test`'s step budgets sum below its job cap.**
 
 **INV-10 — cppcheck runs in its own `cppcheck` job, not in `build-test`.** That
 job runs it multi-threaded (`-j`) with a `--cppcheck-build-dir` saved by
-`actions/cache/save`, wrapped in `timeout`, and its step budgets sum below its
+a `ci-cache` call with `mode: save`, wrapped in `timeout`, and its step budgets sum below its
 cap.
 
 ## What this check does NOT cover, stated so it is not mistaken for coverage

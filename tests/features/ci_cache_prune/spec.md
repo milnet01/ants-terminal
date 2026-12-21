@@ -14,11 +14,14 @@ entry with the prefix. The older ones are dead weight.
 
 ## The invariants
 
-**INV-1 — every cache save is followed by a prune of the same prefix.** In
-`.github/workflows/ci.yml`, each `actions/cache/save` step is followed, in
-the same job, by a step running `tools/ci-prune-caches.sh` with that save's
-key prefix and its full key. That job grants `actions: write`, which the
-delete call needs.
+**INV-1 — every cache save is followed by a prune of the same prefix.** The
+save and the prune are two steps of the local action
+`.github/actions/ci-cache` (ANTS-7997), which every job calls with
+`mode: save`. The prune step runs `tools/ci-prune-caches.sh` with the save's
+key prefix and its full key, and both steps run on `always()`. Each job calling
+it with `mode: save` runs on `always()`, grants `actions: write`, which the
+delete call needs, and has a prefix no other job uses. No job keeps an
+`actions/cache` step of its own.
 
 **INV-2 — the prune never deletes the only cache.** When the kept key is not
 among the listed entries, which is what a failed save looks like, the script
@@ -36,9 +39,9 @@ cache problem must not turn a run red that built and tested cleanly.
 
 `test_ci_cache_prune.cpp`, in the `test_claude` bundle.
 
-- INV-1: scrapes `ci.yml`. For each save step it finds the key, and requires
-  a later step block in the same job that runs the script with the key's
-  prefix, and `actions: write` in that job.
+- INV-1: scrapes the action file (save key, prune key and prefix, `always()`
+  guards) and `ci.yml` (each `mode: save` call: `always()`, `actions: write`,
+  a prefix of its own, no inline `actions/cache` step).
 - INV-2, INV-3, INV-4: run the script against a fake `gh` placed first on
   `PATH`. The fake prints a canned listing and records each delete.
 

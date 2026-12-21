@@ -14,10 +14,10 @@ own.** A line starting with `echo` is a message, not a run, and is skipped.
 **INV-2 — the guard has one `podman run`, and it executes
 `tools/ci_workflow.py run "$job"`.**
 
-**INV-4 — the ccache restore, save and prune steps are identical across the
-jobs that keep a cache, apart from the key prefix.** Restore and save are
-compared in `build-test`, `build-asan` and `qt62-baseline`; the prune step in
-those and `cppcheck` too.
+**INV-4 — the ccache restore, save and prune recipe has one copy
+(ANTS-7997).** `build-test`, `build-asan`, `qt62-baseline` and `cppcheck` each
+call `.github/actions/ci-cache` once with `mode: restore` and once with
+`mode: save`, and carry no `actions/cache` or prune step of their own.
 
 **INV-5 — the five release files are listed identically** in release.yml
 (`UPLOADS` and `WANT`), release-audit.yml and packaging/release.sh, once the

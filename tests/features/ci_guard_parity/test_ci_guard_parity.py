@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """The podman guard runs ci.yml's own job steps. See spec.md beside this."""
-import json
 import os
 import re
 import subprocess
@@ -66,34 +65,20 @@ for job in GUARDED_JOBS:
               f"INV-3 {job}: mounted at /src/{got.group(1)}, ci.yml builds in "
               f"{want.group(1)}")
 
-# INV-4 (ANTS-7451) — the ccache restore, save and prune recipe is the same in
-# every job that keeps a cache. Only the key prefix may differ, so a change to
-# one copy that misses another fails here.
+# INV-4 (ANTS-7451, ANTS-7997) — the ccache restore, save and prune recipe has
+# one copy, the local action .github/actions/ci-cache. Every job that keeps a
+# cache calls it for restore and for save, and none carries the recipe itself.
 CACHE_JOBS = ("build-test", "build-asan", "qt62-baseline", "cppcheck")
-
-
-def cache_step_shape(step, prefix):
-    body = {k: v for k, v in step.items() if k != "name"}
-    return json.dumps(body, sort_keys=True).replace(prefix, "@PREFIX@")
-
-
-shapes = {}  # step kind -> {job: shape}
 for job in CACHE_JOBS:
     steps = ci["jobs"][job]["steps"]
-    prunes = [s for s in steps if s.get("name", "").startswith("Prune older caches")]
-    check(len(prunes) == 1, f"INV-4 {job} has one cache prune step")
-    if len(prunes) != 1:
-        continue
-    prefix = prunes[0]["env"]["CACHE_PREFIX"]
-    for kind in ("Restore ccache", "Save ccache", "Prune older caches"):
-        found = [s for s in steps if s.get("name", "").startswith(kind)]
-        if kind == "Prune older caches" or job != "cppcheck":
-            check(len(found) == 1, f"INV-4 {job} has one '{kind}' step")
-            if len(found) == 1:
-                shapes.setdefault(kind, {})[job] = cache_step_shape(found[0], prefix)
-for kind, by_job in shapes.items():
-    check(len(set(by_job.values())) == 1,
-          f"INV-4 '{kind}' is identical in {sorted(by_job)} apart from its prefix")
+    calls = [s.get("with", {}).get("mode") for s in steps
+             if s.get("uses") == "./.github/actions/ci-cache"]
+    check(sorted(calls) == ["restore", "save"],
+          f"INV-4 {job} calls the cache action once to restore and once to save (got {calls})")
+    inline = [s.get("name") for s in steps
+              if str(s.get("uses", "")).startswith("actions/cache")
+              or "ci-prune-caches.sh" in str(s.get("run", ""))]
+    check(not inline, f"INV-4 {job} has no cache step of its own (found {inline})")
 
 # INV-5 (ANTS-7451) — the five files a release carries are listed in four
 # places. Each must hold the same five, after the version spellings are unified.

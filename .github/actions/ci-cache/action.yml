@@ -1,0 +1,58 @@
+name: CI cache
+description: >
+  Restore a job's cache, or save it and prune the older entries. One copy for
+  every job that keeps a cache (ccache, cppcheck's analysis). Contract:
+  tests/features/ci_cache_prune/ and tests/features/ci_asan_budget/.
+
+inputs:
+  mode:
+    description: "restore, before the build; save, after it"
+    required: true
+  path:
+    description: Directory the cache holds
+    required: true
+  prefix:
+    description: >
+      Key prefix of this job's cache, up to the commit SHA. One prefix per
+      job, never shared, or two jobs overwrite each other.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Restore and save are SPLIT (ANTS-4533, ANTS-5188): the combined action
+    # saves from an implicit post-step, and that post-step is skipped when the
+    # job is cancelled, so every timed-out run left the cache frozen at the
+    # last run that completed.
+    - name: Restore cache
+      if: inputs.mode == 'restore'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        # Exact key per-SHA → 100% hit on a re-run of the same commit;
+        # restore-keys cascades to the latest cache of this job for
+        # incremental compiles on a new SHA.
+        key: ${{ inputs.prefix }}${{ github.sha }}
+        restore-keys: |
+          ${{ inputs.prefix }}
+
+    - name: Save cache
+      # always(): must survive the overrun it exists to prevent recurring.
+      if: always() && inputs.mode == 'save'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.prefix }}${{ github.sha }}
+
+    - name: Prune older caches
+      # ANTS-5532 — keys are per-SHA and cannot be overwritten, so each push
+      # adds an entry; only the newest is ever restored. Deletes nothing
+      # unless the save above landed. Contract: tests/features/ci_cache_prune/.
+      # The token test keeps tools/ci_workflow.py from running it locally.
+      if: always() && github.token != '' && inputs.mode == 'save'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CACHE_PREFIX: ${{ inputs.prefix }}
+        CACHE_KEY: ${{ inputs.prefix }}${{ github.sha }}
+      run: bash tools/ci-prune-caches.sh "$CACHE_PREFIX" "$CACHE_KEY"

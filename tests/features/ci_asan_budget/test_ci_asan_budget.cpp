@@ -181,13 +181,13 @@ TEST(CiAsanBudget, Inv3CcacheIsSavedEvenWhenTheJobDoesNotComplete) {
     const std::string job = asanJob(ants_test::slurpFile(SRC_CI_WORKFLOW_PATH));
     ASSERT_FALSE(job.empty());
 
-    ASSERT_NE(job.find("actions/cache/save@"), std::string::npos)
-        << "build-asan uses actions/cache's implicit post-step to save. That "
+    ASSERT_NE(job.find("mode: save"), std::string::npos)
+        << "build-asan has no explicit cache save step (ci-cache action, mode: save); the implicit post-step saves. That "
            "post-step is SKIPPED when the job is cancelled, so a timed-out run "
            "leaves the cache frozen at the last completing run and every later "
            "build starts colder — measured 11m29s -> 16m42s in six hours.";
 
-    const std::string block = stepBlockContaining(job, "actions/cache/save@");
+    const std::string block = stepBlockContaining(job, "mode: save");
     ASSERT_FALSE(block.empty()) << "the ccache save is not inside a named step";
     EXPECT_TRUE(has(block, "if: always()"))
         << "the ccache save step is not guarded `if: always()`, so it does not "
@@ -244,9 +244,9 @@ TEST(CiAsanBudget, Inv7ReleaseJobOverrunFailsRatherThanCancels) {
 TEST(CiAsanBudget, Inv8ReleaseCcacheIsSavedEvenWhenTheJobDoesNotComplete) {
     const std::string job = jobBlock(ants_test::slurpFile(SRC_CI_WORKFLOW_PATH), "build-test");
     ASSERT_FALSE(job.empty());
-    const std::string block = stepBlockContaining(job, "actions/cache/save@");
+    const std::string block = stepBlockContaining(job, "mode: save");
     ASSERT_FALSE(block.empty())
-        << "build-test saves its ccache only through actions/cache's implicit "
+        << "build-test has no explicit ccache save step (ci-cache action, mode: save); the implicit "
            "post-step, which is SKIPPED when the job is cancelled (ANTS-5188).";
     EXPECT_TRUE(has(block, "if: always()")) << block;
 }
@@ -296,7 +296,7 @@ TEST(CiAsanBudget, Inv10CppcheckRunsInItsOwnGuardedJob) {
         << "the cppcheck invocation is not wrapped in `timeout`";
     EXPECT_TRUE(has(job, "-j ")) << "cppcheck is not multi-threaded";
     EXPECT_TRUE(has(job, "--cppcheck-build-dir")) << "cppcheck keeps no analysis cache";
-    EXPECT_TRUE(has(job, "actions/cache/save@")) << "the cppcheck cache is never saved";
+    EXPECT_TRUE(has(job, "mode: save")) << "the cppcheck cache is never saved";
     const int cap = jobCapMinutes(job), budget = stepBudgetMinutes(job);
     ASSERT_GT(cap, 0) << "the cppcheck job declares no timeout-minutes";
     EXPECT_LT(budget, cap);

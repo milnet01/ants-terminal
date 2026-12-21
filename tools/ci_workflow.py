@@ -46,6 +46,8 @@ ACTIONS = {
     "actions/cache/restore": "the job's CCACHE_DIR persists between local runs",
     "actions/cache/save": "the job's CCACHE_DIR persists between local runs",
 }
+# `uses: ./dir` is a composite action of this repository: its steps are planned
+# in its place, with the caller's `with:` as `inputs`.
 
 # The job's `env` applies as written, CCACHE_* included: they point ccache at
 # ${{ github.workspace }}/.ccache (ignored by git), a cache separate from this
@@ -147,9 +149,21 @@ def load():
         return yaml.safe_load(f)
 
 
-def expand(text, where):
-    """Substitute the one expression a run step may use; refuse the rest."""
-    text = text.replace("${{ github.workspace }}", ROOT)
+def expand_inputs(text, inputs, where):
+    """Substitute `${{ inputs.X }}` from a local action's inputs."""
+    if inputs is None:
+        return text
+
+    def value(m):
+        if m.group(1) not in inputs:
+            raise Refused(f"{where}: no input {m.group(1)}")
+        return inputs[m.group(1)]
+    return re.sub(r"\$\{\{\s*inputs\.([\w-]+)\s*\}\}", value, text)
+
+
+def expand(text, where, inputs=None):
+    """Substitute the expressions a run step may use; refuse the rest."""
+    text = expand_inputs(text, inputs, where).replace("${{ github.workspace }}", ROOT)
     left = re.search(r"\$\{\{[^}]*\}\}", text)
     if left:
         raise Refused(f"{where}: no local meaning for {left.group(0)}")
@@ -178,43 +192,106 @@ def plan(job_id):
                for k, v in (wf.get("env") or {}).items()}
     job_env.update({k: expand(str(v), f"{job_id}.env.{k}")
                     for k, v in (job.get("env") or {}).items()})
-    steps = []
-    for i, step in enumerate(job.get("steps") or []):
+    return plan_steps(job.get("steps"), job_id, job_env)
+
+
+def plan_steps(steps, job_id, job_env, inputs=None, always=False, prefix=""):
+    """[Step] for a list of steps. `inputs` is set inside a local action:
+    the values its caller passed, which `${{ inputs.X }}` and `if:` read.
+    `always` is true when the caller's step runs after a failure too."""
+    out = []
+    for i, step in enumerate(steps or []):
         name = step.get("name") or f"step {i + 1}"
-        where = f"{job_id} / {name}"
+        where = f"{job_id} / {prefix}{name}"
         unknown(step, STEP_KEYS, where)
         cond = str(step.get("if", "")).strip()
+        if inputs is not None:
+            cond = settle_inputs(cond, inputs, where)
+            if cond is None:  # the action's own mode test: this step is not for this call
+                continue
         if cond in STEP_CONDITIONS:
             holds, why = STEP_CONDITIONS[cond]
             if not holds():
-                steps.append(Step(name, "skip", why, False, {}, ROOT))
+                out.append(Step(prefix + name, "skip", why, False, {}, ROOT))
                 continue
             # It holds, so the step runs as an ordinary one: an always() inside
             # the condition is dropped. Only a bare `if: always()` keeps it.
             cond = ""
         elif cond not in ("", "always()"):
             raise Refused(f"{where}: no local meaning for if: {cond}")
+        runs_always = always or cond == "always()"
         if "uses" in step:
             action = step["uses"].split("@")[0]
+            if action.startswith("./"):
+                out.extend(plan_local_action(step, action, where, job_id, job_env,
+                                             inputs, cond, runs_always, prefix + name))
+                continue
             if action not in ACTIONS:
                 raise Refused(f"{where}: no local meaning for uses: {action}")
-            steps.append(Step(name, "skip", ACTIONS[action],
-                              cond == "always()", {}, ROOT))
+            out.append(Step(prefix + name, "skip", ACTIONS[action], runs_always,
+                            {}, ROOT))
             continue
         if step.get("shell", "bash") != "bash":
             raise Refused(f"{where}: shell {step['shell']} is not bash")
         env = dict(job_env)
-        env.update({k: expand(str(v), f"{where} env.{k}")
+        env.update({k: expand(str(v), f"{where} env.{k}", inputs)
                     for k, v in (step.get("env") or {}).items()})
         cwd = os.path.join(ROOT, expand(step.get("working-directory", "."),
-                                        where))
-        for var in RUNNER_VAR.findall(step["run"]):
+                                        where, inputs))
+        script = expand(step["run"], where, inputs)
+        for var in RUNNER_VAR.findall(script):
             if var not in RUNNER_ENV:
                 raise Refused(f"{where}: no local meaning for ${var}")
-        steps.append(Step(name, "run", expand(step["run"], where),
-                          cond == "always()", env, cwd,
-                          BASH_EXPLICIT if "shell" in step else BASH_DEFAULT))
-    return steps
+        out.append(Step(prefix + name, "run", script, runs_always, env, cwd,
+                        BASH_EXPLICIT if "shell" in step else BASH_DEFAULT))
+    return out
+
+
+def settle_inputs(cond, inputs, where):
+    """`cond` with an action's `inputs.X == 'v'` terms decided, or None when
+    one is false. Any other term is left for the caller's tables."""
+    kept = []
+    for term in (t.strip() for t in cond.split(" && ")):
+        m = re.fullmatch(r"inputs\.([\w-]+) == '([^']*)'", term)
+        if not m:
+            kept.append(term)
+        elif m.group(1) not in inputs:
+            raise Refused(f"{where}: no input {m.group(1)}")
+        elif inputs[m.group(1)] != m.group(2):
+            return None
+    return " && ".join(kept)
+
+
+def plan_local_action(step, action, where, job_id, job_env, outer_inputs, cond,
+                      always, prefix):
+    """The steps of a composite action in this repository, `uses: ./dir`."""
+    unknown(step, {"name", "uses", "with", "if"}, where)
+    if cond not in ("", "always()"):
+        raise Refused(f"{where}: no local meaning for if: {cond} on a local action")
+    path = os.path.normpath(os.path.join(ROOT, action))
+    if os.path.commonpath([ROOT, path]) != ROOT:
+        raise Refused(f"{where}: {action} is outside the repository")
+    try:
+        with open(os.path.join(path, "action.yml"), encoding="utf-8") as f:
+            spec = yaml.safe_load(f)
+    except OSError as e:
+        raise Refused(f"{where}: cannot read {action}/action.yml: {e.strerror}")
+    unknown(spec, {"name", "description", "inputs", "runs"}, f"{where} ({action})")
+    runs = spec.get("runs") or {}
+    if runs.get("using") != "composite" or set(runs) - {"using", "steps"}:
+        raise Refused(f"{where}: {action} is not a plain composite action")
+    declared = spec.get("inputs") or {}
+    given = {k: expand_inputs(str(v), outer_inputs, where)
+             for k, v in (step.get("with") or {}).items()}
+    extra = [k for k in given if k not in declared]
+    if extra:
+        raise Refused(f"{where}: {action} has no input {', '.join(extra)}")
+    for k, decl in declared.items():
+        if k not in given:
+            if "default" not in (decl or {}):
+                raise Refused(f"{where}: input {k} of {action} is required")
+            given[k] = str(decl["default"])
+    return plan_steps(runs.get("steps"), job_id, job_env, given, always, prefix + " / ")
 
 
 def builds(step):

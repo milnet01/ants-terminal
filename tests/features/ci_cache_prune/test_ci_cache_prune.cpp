@@ -10,6 +10,7 @@
 #include <QProcessEnvironment>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <regex>
 #include <string>
 #include <vector>
@@ -116,48 +117,84 @@ PruneRun runPrune(const std::string &listing, const std::string &keep,
     return r;
 }
 
+// The local cache action's file, beside ci.yml's workflows/ folder.
+std::string cacheActionText() {
+    std::string path = SRC_CI_WORKFLOW_PATH;
+    const std::size_t at = path.rfind("workflows/");
+    if (at == std::string::npos) return {};
+    return ants_test::slurpFile(path.substr(0, at) + "actions/ci-cache/action.yml");
+}
+
+// The `- name:` step block of the action (steps indented four spaces) holding
+// `needle`.
+std::string actionStepWith(const std::string &action, const std::string &needle) {
+    const std::size_t at = action.find(needle);
+    if (at == std::string::npos) return {};
+    const std::size_t begin = action.rfind("\n    - name:", at);
+    const std::size_t end = action.find("\n    - name:", at);
+    if (begin == std::string::npos) return {};
+    return action.substr(begin, end == std::string::npos ? std::string::npos
+                                                         : end - begin);
+}
+
 }  // namespace
 
 // INV-1 — every cache save is followed by a prune of the same prefix, in a
-// job that grants actions: write.
+// job that grants actions: write. The save and the prune live in one local
+// action (ANTS-7997), so the action must hold both and every save call must
+// go through it.
 TEST(CiCachePrune, Inv1EverySaveIsFollowedByAPrune) {
     const std::string wf = ants_test::slurpFile(SRC_CI_WORKFLOW_PATH);
     ASSERT_FALSE(wf.empty()) << SRC_CI_WORKFLOW_PATH;
+    const std::string action = cacheActionText();
+    ASSERT_FALSE(action.empty()) << ".github/actions/ci-cache/action.yml not found";
+
+    const std::string key = "${{ inputs.prefix }}${{ github.sha }}";
+    const std::string save = actionStepWith(action, "actions/cache/save@");
+    ASSERT_FALSE(save.empty()) << "the action never saves";
+    EXPECT_TRUE(has(save, "key: " + key)) << "save key not per-SHA:\n" << save;
+    EXPECT_TRUE(has(save, "if: always()")) << save;
+
+    const std::string prune = actionStepWith(action, "tools/ci-prune-caches.sh");
+    ASSERT_FALSE(prune.empty())
+        << "no prune in the action\n  Each push saves a new per-SHA entry and keys "
+           "cannot be overwritten, so without a prune the job's entries pile up "
+           "until GitHub evicts another job's cache (ANTS-5532).";
+    EXPECT_TRUE(has(prune, "CACHE_KEY: " + key))
+        << "the prune keeps a different key than the save:\n" << prune;
+    EXPECT_TRUE(has(prune, "CACHE_PREFIX: ${{ inputs.prefix }}\n"))
+        << "the prune names a different prefix than the save:\n" << prune;
+    EXPECT_TRUE(has(prune, "if: always()"))
+        << "the prune is skipped on a failed build, though the save runs:\n" << prune;
+    EXPECT_TRUE(has(prune, "inputs.mode == 'save'")) << prune;
+    EXPECT_TRUE(has(save, "inputs.mode == 'save'")) << save;
 
     int saves = 0;
+    std::vector<std::string> prefixes;
     for (const std::string &job : jobBlocks(wf)) {
-        for (std::size_t at = job.find("actions/cache/save@");
+        EXPECT_FALSE(has(job, "actions/cache")) << "a job keeps a cache step of its own:\n" << job;
+        for (std::size_t at = job.find("uses: ./.github/actions/ci-cache");
              at != std::string::npos;
-             at = job.find("actions/cache/save@", at + 1)) {
+             at = job.find("uses: ./.github/actions/ci-cache", at + 1)) {
+            const std::string step = stepAt(job, at);
+            if (!has(step, "mode: save")) continue;
             ++saves;
-            const std::string key = keyOf(stepAt(job, at));
-            ASSERT_FALSE(key.empty()) << "a cache save with no key:\n" << job;
-            const std::size_t sha = key.rfind("${{ github.sha }}");
-            ASSERT_NE(sha, std::string::npos) << "save key not per-SHA: " << key;
-            const std::string prefix = key.substr(0, sha);
-
-            const std::size_t prune = job.find("tools/ci-prune-caches.sh", at);
-            ASSERT_NE(prune, std::string::npos)
-                << "no prune after the save of " << key
-                << "\n  Each push saves a new per-SHA entry and keys cannot be "
-                   "overwritten, so without a prune the job's entries pile up "
-                   "until GitHub evicts another job's cache (ANTS-5532).";
-            const std::string step = stepAt(job, prune);
-            EXPECT_TRUE(has(step, "CACHE_KEY: " + key))
-                << "the prune after " << key << " keeps a different key:\n" << step;
-            EXPECT_TRUE(has(step, "CACHE_PREFIX: " + prefix + "\n"))
-                << "the prune after " << key << " names a different prefix:\n"
-                << step;
+            std::smatch m;
+            ASSERT_TRUE(std::regex_search(step, m, std::regex(R"(prefix:\s*(\S[^\n]*))")))
+                << "a cache save with no prefix:\n" << step;
+            prefixes.push_back(m[1].str());
             EXPECT_TRUE(has(step, "if: always()"))
-                << "the prune after " << key << " is skipped on a failed build, "
-                   "though the save before it runs:\n" << step;
+                << "the save call is skipped on a failed build:\n" << step;
             EXPECT_TRUE(has(job, "actions: write"))
-                << "the job saving " << key << " cannot delete caches without "
+                << "the job saving " << m[1].str() << " cannot delete caches without "
                    "`actions: write`";
         }
     }
     EXPECT_GE(saves, 4) << "fewer cache saves than build-test, build-asan, "
                            "qt62-baseline and cppcheck carry";
+    std::sort(prefixes.begin(), prefixes.end());
+    EXPECT_EQ(std::adjacent_find(prefixes.begin(), prefixes.end()), prefixes.end())
+        << "two jobs share a key prefix, so they overwrite each other's cache";
 }
 
 // INV-2 — a kept key missing from the listing (a failed save) deletes nothing.

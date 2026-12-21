@@ -137,6 +137,12 @@ with tempfile.TemporaryDirectory() as tmp:
              "jobs:\n  j:\n    steps:\n      - uses: someone/new-action@v1\n"),
             ("unknown expression",
              "jobs:\n  j:\n    steps:\n      - run: echo ${{ github.sha }}\n"),
+            ("local action that is not there",
+             "jobs:\n  j:\n    steps:\n      - uses: ./.github/actions/nope\n"),
+            ("input the local action does not declare",
+             "jobs:\n  j:\n    steps:\n      - uses: ./.github/actions/ci-cache\n"
+             "        with:\n          mode: save\n          path: x\n"
+             "          prefix: p\n          extra: 1\n"),
             ("unknown if",
              "jobs:\n  j:\n    steps:\n      - if: success()\n        run: true\n"),
             ("unknown job if",
@@ -208,12 +214,39 @@ with tempfile.TemporaryDirectory() as tmp:
     check(rc != 0 and "MARK-PIPEFAIL-RAN" not in out,
           f"INV-8 a `shell: bash` step runs with pipefail (got {rc}: {out[-200:]})")
 
-# INV-7 — every ci.yml step that calls the cache prune is GitHub-only.
-prunes = [st for j in ci["jobs"].values() for st in j.get("steps", [])
+# INV-7 — every step that calls the cache prune is GitHub-only. The prune lives
+# in the local cache action, which ci.yml's jobs call.
+with open(os.path.join(ROOT, ".github", "actions", "ci-cache", "action.yml")) as f:
+    cache_action = yaml.safe_load(f)
+prunes = [st for st in cache_action["runs"]["steps"]
           if "ci-prune-caches.sh" in str(st.get("run", ""))]
-check(len(prunes) >= 1 and all(str(st.get("if", "")).strip() == GITHUB_ONLY
-                               for st in prunes),
-      "INV-7 every cache-prune step in ci.yml carries the GitHub-only condition")
+prunes += [st for j in ci["jobs"].values() for st in j.get("steps", [])
+           if "ci-prune-caches.sh" in str(st.get("run", ""))]
+check(len(prunes) >= 1 and all(
+        GITHUB_ONLY in str(st.get("if", "")).replace("&& inputs.mode == 'save'", "").strip()
+        and str(st.get("if", "")).strip().startswith(GITHUB_ONLY) for st in prunes),
+      "INV-7 every cache-prune step carries the GitHub-only condition")
+
+# INV-9 — a local composite action is planned in place of its call: the steps
+# its `inputs.mode` test selects, each named after the call, and the prune
+# skipped as GitHub-only.
+with tempfile.TemporaryDirectory() as tmp:
+    wf = os.path.join(tmp, "ci.yml")
+    for mode, want, absent in (("restore", "Restore cache", "Save cache"),
+                               ("save", "Save cache", "Restore cache")):
+        with open(wf, "w") as f:
+            f.write("jobs:\n  j:\n    steps:\n      - name: C\n"
+                    "        if: always()\n        uses: ./.github/actions/ci-cache\n"
+                    f"        with:\n          mode: {mode}\n          path: x\n"
+                    "          prefix: ${{ runner.os }}-p-\n")
+        rc, out = runner("plan", "j", workflow=wf)
+        check(rc == 0 and f"C / {want}" in out and f"C / {absent}" not in out,
+              f"INV-9 mode {mode} plans '{want}' only (got {rc}: {out[-300:]})")
+        check(("C / Prune older caches" in out) == (mode == "save")
+              and (mode != "save" or "GitHub's cache store" in out),
+              f"INV-9 mode {mode}: the prune is planned only on save, as GitHub-only")
+        check(mode != "save" or "[skip always] C / Save cache" in out,
+              "INV-9 the caller's if: always() reaches the action's steps")
 
 # INV-6 — ci.yml's perf step carries the condition, so the hook skips it.
 perf = [st for st in ci["jobs"]["build-test"]["steps"]

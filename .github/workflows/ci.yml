@@ -123,17 +123,11 @@ jobs:
           version: 1.0
 
       - name: Restore ccache (release)
-        # ANTS-5188 — restore/save SPLIT, as in build-asan: the combined action
-        # saves from an implicit post-step that is skipped on cancellation.
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: restore
           path: ${{ github.workspace }}/.ccache
-          # Exact key per-SHA → 100% hit on a re-run of the same commit;
-          # restore-keys cascades to the latest release-build cache for
-          # incremental compiles on a new SHA.
-          key: ${{ runner.os }}-ccache-release-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-ccache-release-
+          prefix: ${{ runner.os }}-ccache-release-
 
       - name: Configure (Release + ccache compiler launcher)
         run: |
@@ -162,24 +156,14 @@ jobs:
             build/.ninja_log | sort -rn | awk 'NR <= 20'
 
       - name: Save ccache (release)
-        # always(): must survive the overrun it exists to prevent recurring.
+        # always(): the cache is saved, and older entries pruned, even when the
+        # build overran; the action says why.
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: save
           path: ${{ github.workspace }}/.ccache
-          key: ${{ runner.os }}-ccache-release-${{ github.sha }}
-
-      - name: Prune older caches (release)
-        # ANTS-5532 — keys are per-SHA and cannot be overwritten, so each push
-        # adds an entry; only the newest is ever restored. Deletes nothing
-        # unless the save above landed. Contract: tests/features/ci_cache_prune/.
-        # The token test keeps tools/ci_workflow.py from running it locally.
-        if: always() && github.token != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_PREFIX: ${{ runner.os }}-ccache-release-
-          CACHE_KEY: ${{ runner.os }}-ccache-release-${{ github.sha }}
-        run: bash tools/ci-prune-caches.sh "$CACHE_PREFIX" "$CACHE_KEY"
+          prefix: ${{ runner.os }}-ccache-release-
 
       - name: ccache stats (release)
         if: always()
@@ -329,21 +313,11 @@ jobs:
           version: 1.0
 
       - name: Restore ccache (asan)
-        # See "Restore ccache (release)" above re: v5.0.5 Node-20 warning.
-        # ANTS-4533 — restore/save are SPLIT here, unlike build-test. The
-        # combined action saves from an implicit post-step, and that post-step
-        # is skipped when the job is cancelled, so every timed-out run left the
-        # cache frozen at the last run that completed. Saving explicitly right
-        # after the build breaks that spiral.
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: restore
           path: ${{ github.workspace }}/.ccache
-          # Separate key from release: different compile flags
-          # (-fsanitize=address,undefined, -O1, -g) hash to different
-          # ccache entries — sharing the release cache would 100% miss.
-          key: ${{ runner.os }}-ccache-asan-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-ccache-asan-
+          prefix: ${{ runner.os }}-ccache-asan-
 
       - name: Configure (Debug + ASan/UBSan + ccache compiler launcher)
         run: |
@@ -372,25 +346,14 @@ jobs:
             build-asan/.ninja_log | sort -rn | awk 'NR <= 20'
 
       - name: Save ccache (asan)
-        # `always()` is the point of the split: this must survive the overrun
-        # it exists to prevent recurring.
+        # always(): the cache is saved, and older entries pruned, even when the
+        # build overran; the action says why.
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: save
           path: ${{ github.workspace }}/.ccache
-          key: ${{ runner.os }}-ccache-asan-${{ github.sha }}
-
-      - name: Prune older caches (asan)
-        # ANTS-5532 — keys are per-SHA and cannot be overwritten, so each push
-        # adds an entry; only the newest is ever restored. Deletes nothing
-        # unless the save above landed. Contract: tests/features/ci_cache_prune/.
-        # The token test keeps tools/ci_workflow.py from running it locally.
-        if: always() && github.token != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_PREFIX: ${{ runner.os }}-ccache-asan-
-          CACHE_KEY: ${{ runner.os }}-ccache-asan-${{ github.sha }}
-        run: bash tools/ci-prune-caches.sh "$CACHE_PREFIX" "$CACHE_KEY"
+          prefix: ${{ runner.os }}-ccache-asan-
 
       - name: ccache stats (asan)
         if: always()
@@ -512,16 +475,11 @@ jobs:
           version: 1.0
 
       - name: Restore ccache (qt62)
-        # Split restore/save, per ANTS-4533's finding on build-asan: the
-        # combined action saves from an implicit post-step that is SKIPPED on
-        # cancellation, so a timed-out run leaves the cache frozen at the last
-        # run that completed.
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: restore
           path: ${{ github.workspace }}/.ccache
-          key: ${{ runner.os }}-ccache-qt62-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-ccache-qt62-
+          prefix: ${{ runner.os }}-ccache-qt62-
 
       - name: Configure (Release, tests ON)
         run: |
@@ -541,24 +499,14 @@ jobs:
         run: timeout 25m cmake --build build-qt62 --parallel
 
       - name: Save ccache (qt62)
-        # always(): must survive the overrun it exists to prevent recurring.
+        # always(): the cache is saved, and older entries pruned, even when the
+        # build overran; the action says why.
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: save
           path: ${{ github.workspace }}/.ccache
-          key: ${{ runner.os }}-ccache-qt62-${{ github.sha }}
-
-      - name: Prune older caches (qt62)
-        # ANTS-5532 — keys are per-SHA and cannot be overwritten, so each push
-        # adds an entry; only the newest is ever restored. Deletes nothing
-        # unless the save above landed. Contract: tests/features/ci_cache_prune/.
-        # The token test keeps tools/ci_workflow.py from running it locally.
-        if: always() && github.token != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_PREFIX: ${{ runner.os }}-ccache-qt62-
-          CACHE_KEY: ${{ runner.os }}-ccache-qt62-${{ github.sha }}
-        run: bash tools/ci-prune-caches.sh "$CACHE_PREFIX" "$CACHE_KEY"
+          prefix: ${{ runner.os }}-ccache-qt62-
 
       - name: ccache stats (qt62)
         if: always()
@@ -594,12 +542,11 @@ jobs:
           version: 1.0
 
       - name: Restore cppcheck analysis cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: restore
           path: ${{ github.workspace }}/.cppcheck-build
-          key: ${{ runner.os }}-cppcheck-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-cppcheck-
+          prefix: ${{ runner.os }}-cppcheck-
 
       # Scope covers tests/ as well as src/ (ANTS-4788). cppcheck cannot parse
       # the TEST()/HYGIENE_TEST()/RQ_TEST() macros, so syntaxError is suppressed
@@ -638,21 +585,11 @@ jobs:
                    -I src src/ tests/
 
       - name: Save cppcheck analysis cache
-        # always(): keep the analysis even when the guarded step overruns.
+        # always(): the cache is saved, and older entries pruned, even when the
+        # build overran; the action says why.
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: ./.github/actions/ci-cache
         with:
+          mode: save
           path: ${{ github.workspace }}/.cppcheck-build
-          key: ${{ runner.os }}-cppcheck-${{ github.sha }}
-
-      - name: Prune older caches (cppcheck)
-        # ANTS-5532 — keys are per-SHA and cannot be overwritten, so each push
-        # adds an entry; only the newest is ever restored. Deletes nothing
-        # unless the save above landed. Contract: tests/features/ci_cache_prune/.
-        # The token test keeps tools/ci_workflow.py from running it locally.
-        if: always() && github.token != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_PREFIX: ${{ runner.os }}-cppcheck-
-          CACHE_KEY: ${{ runner.os }}-cppcheck-${{ github.sha }}
-        run: bash tools/ci-prune-caches.sh "$CACHE_PREFIX" "$CACHE_KEY"
+          prefix: ${{ runner.os }}-cppcheck-

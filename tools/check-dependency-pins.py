@@ -37,7 +37,9 @@ FETCH_RE = re.compile(
 def read_pins(root):
     """Return (pins, findings). A pin is {repo, where, version, sha}."""
     pins, findings = [], []
-    for wf in sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.yml"))):
+    # Local composite actions carry pins too (.github/actions/<name>/action.yml).
+    for wf in sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.yml"))
+                     + glob.glob(os.path.join(root, ".github", "actions", "*", "action.yml"))):
         rel = os.path.relpath(wf, root)
         with open(wf, encoding="utf-8") as f:
             for n, line in enumerate(f, 1):

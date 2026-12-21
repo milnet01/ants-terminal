@@ -27,7 +27,7 @@ set and `DISPLAY`, `BASH_ENV` and `ANTS_GATE_SKIPPED` are not; `timeout <duratio
 step a later step runs only if it has `if: always()`; the run exits non-zero.
 
 **INV-4 — what has no local meaning is refused, not guessed.** Each of these
-makes `plan` exit 3: an unknown `uses:` action; an unknown `${{ }}`
+makes `plan` exit 3: an unknown `uses:` action, or a `uses: ./dir` whose `action.yml` is missing, not a plain composite, or called with an input it does not declare; an unknown `${{ }}`
 expression; a step `if:` other than `always()` or the ones INV-6 and INV-7 name; a key the runner does not
 understand at workflow, job or step level. A job's `permissions` is understood:
 it scopes GitHub's token, which no local run holds (`defaults`, `strategy`,
@@ -64,6 +64,14 @@ the developer's own `gh` login.
 `shell:` key runs as GitHub's `bash -e`, without pipefail, so `false | true`
 passes. A step with `shell: bash` runs with `-eo pipefail`, so the same line
 fails the step.
+
+**INV-9 — a local composite action is run as its steps (ANTS-7997).** A step
+`uses: ./dir` is replaced in the plan by the steps of `dir/action.yml`, each
+named `<call name> / <step name>`. The caller's `with:` fills `${{ inputs.X }}`
+and the `inputs.X == 'v'` terms of an `if:`; a step whose term is false is
+left out. The caller's `if: always()` applies to every step. `ci.yml`'s cache
+steps are one such action (`.github/actions/ci-cache`), so INV-7's prune is
+read from the action file.
 
 ## Not covered
 
