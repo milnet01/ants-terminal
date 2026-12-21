@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QPromise>
 #include <QSet>
 #include <QThreadPool>
 #include <QRegularExpression>
@@ -69,7 +70,7 @@ QString SessionManager::sessionPath(const QString &tabId) {
     return sessionPathIn(sessionDir(), tabId);
 }
 
-// One cell on disk: codepoint, fg, bg, then a flags byte. restore()'s
+// One cell on disk: codepoint, fg, bg, then a flags byte. decode()'s
 // readCells lambda reads the same order and bits, and firstLineWithin()
 // sizes the stream with kCellBytes.
 constexpr qint64 kCellBytes = sizeof(uint32_t) + 2 * sizeof(QRgb) + sizeof(uint8_t);
@@ -105,7 +106,7 @@ static void writeCells(QDataStream &out, QByteArray &scratch, int count, Cells c
 }
 
 // One line's combining table: entry count, then each column and its marks.
-// restore()'s readCombining lambda reads it back.
+// decode()'s readCombining lambda reads it back.
 static void writeCombining(QDataStream &out, const CombiningMap::Map &combining) {
     out << static_cast<int32_t>(combining.size());
     for (const auto &[col, cps] : combining) {
@@ -390,6 +391,13 @@ bool SessionManager::readTrailer(QDataStream &in, uint32_t version, SessionPeek 
     return in.status() == QDataStream::Ok;
 }
 
+struct SessionManager::DecodedSession {
+    int rows = 0, cols = 0, curRow = 0, curCol = 0;
+    std::vector<TermLine> scrollback;
+    std::vector<TermLine> screen;  // at most rows lines, each at most cols cells
+    SessionPeek tail;
+};
+
 bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
                              QString *cwd, QString *pinnedTitle) {
     // Clear optional out-params up front so callers reading them after
@@ -397,19 +405,25 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
     // when the on-disk format lacks it.
     if (cwd) *cwd = QString();
     if (pinnedTitle) *pinnedTitle = QString();
+    Decoded session = decode(input);
+    if (!session) return false;
+    commit(grid, std::move(session), cwd, pinnedTitle);
+    return true;
+}
 
+SessionManager::Decoded SessionManager::decode(const QByteArray &input) {
     QByteArray raw;
-    if (!unpack(input, &raw)) return false;
+    if (!unpack(input, &raw)) return {};
 
     QDataStream in(&raw, QIODevice::ReadOnly);
     in.setVersion(QDataStream::Qt_6_0);
     StreamHeader h;
-    if (!readHeader(in, &h)) return false;
+    if (!readHeader(in, &h)) return {};
     const int rows = h.rows, cols = h.cols;
 
     // ANTS-5031 — parse everything into locals first; the grid is touched
-    // only once the whole stream has been read. Resizing up front left a
-    // refused stream's tab part-restored.
+    // only once the whole stream has been read (commit). Resizing up front
+    // left a refused stream's tab part-restored.
 
     // Decode one cell from writeCells()' block — same order and flag bits.
     // ANTS-7323 — a line's cells arrive as one raw read, so a truncated stream
@@ -487,15 +501,16 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
     // Read and restore scrollback lines
     int32_t sbSize;
     in >> sbSize;
-    if (in.status() != QDataStream::Ok || sbSize < 0 || sbSize > kMaxRestoreScrollbackLines) return false;
+    if (in.status() != QDataStream::Ok || sbSize < 0 || sbSize > kMaxRestoreScrollbackLines) return {};
 
-    std::vector<TermLine> scrollback;
+    auto out = std::make_shared<DecodedSession>();
+    std::vector<TermLine> &scrollback = out->scrollback;
     // ANTS-7323 — a scrollback line takes at least 9 stream bytes (cell count,
     // wrapped flag, combining count), which bounds the reserve for a lying count.
     scrollback.reserve(std::min<qint64>(sbSize, (raw.size() - in.device()->pos()) / 9));
     for (int i = 0; i < sbSize; ++i) {
         TermLine line;
-        if (!readLine(line, /*hasWrapped=*/true, kMaxRestoreLineCells)) return false;
+        if (!readLine(line, /*hasWrapped=*/true, kMaxRestoreLineCells)) return {};
         scrollback.push_back(std::move(line));
     }
 
@@ -507,38 +522,43 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
     // session saved from a >500-row grid — exactly the tall 4K/ultrawide setups
     // the ANTS-1658 dimension bump (2000) was meant to support.
     if (in.status() != QDataStream::Ok || screenRows < 0 ||
-        screenRows > kMaxRestoreRows) return false;
+        screenRows > kMaxRestoreRows) return {};
 
     // Rows past this grid's height are read and dropped, for a grid saved taller.
-    std::vector<TermLine> screen;
     for (int row = 0; row < screenRows; ++row) {
         TermLine line;
-        if (!readLine(line, /*hasWrapped=*/false, cols)) return false;
-        if (row < rows) screen.push_back(std::move(line));
+        if (!readLine(line, /*hasWrapped=*/false, cols)) return {};
+        if (row < rows) out->screen.push_back(std::move(line));
     }
 
-    SessionPeek tail;
-    if (!readTrailer(in, h.version, &tail)) return false;
+    if (!readTrailer(in, h.version, &out->tail)) return {};
+    out->rows = rows;
+    out->cols = cols;
+    out->curRow = h.curRow;
+    out->curCol = h.curCol;
+    return out;
+}
 
-    // Commit: the whole stream parsed.
-    grid->resize(rows, cols);
-    for (TermLine &line : scrollback)
+void SessionManager::commit(TerminalGrid *grid, Decoded session,
+                            QString *cwd, QString *pinnedTitle) {
+    DecodedSession &s = *session;
+    grid->resize(s.rows, s.cols);
+    for (TermLine &line : s.scrollback)
         grid->pushScrollbackLine(std::move(line));
-    for (int row = 0; row < static_cast<int>(screen.size()); ++row) {
+    for (int row = 0; row < static_cast<int>(s.screen.size()); ++row) {
         TermLine &dst = grid->editScreenLine(row);
-        for (int col = 0; col < static_cast<int>(screen[row].cells.size()); ++col)
-            dst.cells[col] = screen[row].cells[col];
-        dst.combining = std::move(screen[row].combining);
+        for (int col = 0; col < static_cast<int>(s.screen[row].cells.size()); ++col)
+            dst.cells[col] = s.screen[row].cells[col];
+        dst.combining = std::move(s.screen[row].combining);
     }
-    grid->setCursorPosition(std::clamp(h.curRow, 0, rows - 1),
-                            std::clamp(h.curCol, 0, cols - 1));
-    if (!tail.title.isEmpty())
-        grid->setTitle(tail.title);
+    grid->setCursorPosition(std::clamp(s.curRow, 0, s.rows - 1),
+                            std::clamp(s.curCol, 0, s.cols - 1));
+    if (!s.tail.title.isEmpty())
+        grid->setTitle(s.tail.title);
     if (cwd)
-        *cwd = std::move(tail.cwd);
+        *cwd = std::move(s.tail.cwd);
     if (pinnedTitle)
-        *pinnedTitle = std::move(tail.pinnedTitle);
-    return true;
+        *pinnedTitle = std::move(s.tail.pinnedTitle);
 }
 
 bool SessionManager::peek(const QByteArray &data, SessionPeek *out) {
@@ -551,7 +571,7 @@ bool SessionManager::peek(const QByteArray &data, SessionPeek *out) {
     StreamHeader h;
     if (!readHeader(in, &h)) return false;
 
-    // restore()'s readLine and readCombining, with the same caps, skipping
+    // decode()'s readLine and readCombining, with the same caps, skipping
     // the bytes they would decode. A skip cut short is a truncated stream.
     auto skip = [&in](int bytes) { return in.skipRawData(bytes) == bytes; };
     auto skipLine = [&](bool hasWrapped) -> bool {
@@ -597,6 +617,20 @@ QThreadPool &savePool() {
     static const bool configured = [] {
         pool.setMaxThreadCount(1);
         pool.setExpiryTimeout(-1);
+        return true;
+    }();
+    (void)configured;
+    return pool;
+}
+
+// ANTS-7934 — one worker for readSessionAsync, so at most one decoded
+// history is held beside the grids at a time, as when decodes ran on the GUI
+// thread. Its own pool, so a read the GUI thread waits for (wakeRestoredTab)
+// never queues behind unrelated global-pool work.
+QThreadPool &wakePool() {
+    static QThreadPool pool;
+    static const bool configured = [] {
+        pool.setMaxThreadCount(1);
         return true;
     }();
     (void)configured;
@@ -686,24 +720,43 @@ bool SessionManager::writeBlob(const QString &path, const QString &tmpPath,
 
 bool SessionManager::loadSession(const QString &tabId, TerminalGrid *grid,
                                  QString *cwd, QString *pinnedTitle) {
-    QString path = sessionPath(tabId);
-    if (path.isEmpty()) return false;
+    Decoded session = readSession(tabId);
+    if (!session) return false;
+    commit(grid, std::move(session), cwd, pinnedTitle);
+    return true;
+}
+
+SessionManager::Decoded SessionManager::readSession(const QString &tabId) {
+    const QString path = sessionPath(tabId);
+    if (path.isEmpty()) return {};
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return false;
-    // ANTS-5031 — keep a file restore() refuses. The caller still opens the
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    // ANTS-5031 — keep a file decode() refuses. The caller still opens the
     // tab under this id, so its next save would overwrite the only copy.
-    const bool ok = file.size() <= MAX_RESTORE_FILE_BYTES  // before reading
-                    && restore(grid, file.readAll(), cwd, pinnedTitle);
-    if (!ok) {
+    Decoded session;
+    if (file.size() <= MAX_RESTORE_FILE_BYTES)  // before reading
+        session = decode(file.readAll());
+    if (!session) {
         const QString aside = rotateCorruptFileAside(path);
         if (aside.isEmpty())
-            qWarning("SessionManager::loadSession: %s was refused and could "
+            qWarning("SessionManager::readSession: %s was refused and could "
                      "not be copied aside", qUtf8Printable(path));
         else
-            qWarning("SessionManager::loadSession: %s was refused; kept as %s",
+            qWarning("SessionManager::readSession: %s was refused; kept as %s",
                      qUtf8Printable(path), qUtf8Printable(aside));
     }
-    return ok;
+    return session;
+}
+
+QFuture<SessionManager::Decoded> SessionManager::readSessionAsync(const QString &tabId) {
+    auto promise = std::make_shared<QPromise<Decoded>>();
+    QFuture<Decoded> future = promise->future();
+    promise->start();
+    wakePool().start([promise, tabId]() {
+        promise->addResult(readSession(tabId));
+        promise->finish();
+    });
+    return future;
 }
 
 bool SessionManager::peekSession(const QString &tabId, SessionPeek *out) {

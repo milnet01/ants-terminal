@@ -1070,8 +1070,10 @@ void MainWindow::onTabChanged(int index) {
     // allowlist button — funnels through a single refresh point so
     // nothing bleeds from the previous tab. See
     // refreshStatusBarForActiveTab() for the lifecycle contract.
-    // ANTS-5225 — first, so everything below sees the tab's running shell.
-    wakeRestoredTab(terminalAtTab(index));
+    // ANTS-5225, ANTS-7934 — a sleeping tab's history is decoded on a worker
+    // so the switch does not freeze the window; wakeRestoredTab starts its
+    // shell and refreshes the title and status bar when it lands.
+    beginTabWake(terminalAtTab(index));
     auto *t = focusedTerminal();
     if (t) {
         t->setFocus();

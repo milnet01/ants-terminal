@@ -23,6 +23,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **Opening a tab restored from last time no longer freezes the window while its history loads** (ANTS-7934)
+  The history is read and decoded in the background; the window stays
+  responsive and the tab shows its history and prompt when it is ready.
+  The window's own pause per wake fell from about 156 ms to 3 ms at 50,000
+  lines of history, and from 385 ms to 8 ms at 120,000 (bench_session_save,
+  2026-12-21).
+
 - **cc-job's help says that subagents share their session's `clean --mine`, so a lane of a multi-agent run cleans its own jobs by name.**
 
 - **`roadmap_log op:"create_section"` accepts `####` lines in `intro_body`, as `set_intro` does, and `op:"convert"` marks every shortened list with both `<list>_truncated` and `<list>_shown`.** (ANTS-7429)

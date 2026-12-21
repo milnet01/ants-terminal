@@ -17,7 +17,7 @@
 
 
 static std::string extractFnBody(const std::string &src, const char *qualName) {
-    std::string pat = std::string("(?:QByteArray|bool|void|QString)\\s+") +
+    std::string pat = std::string("(?:QByteArray|bool|void|QString|SessionManager::Decoded)\\s+") +
                       qualName + R"(\s*\([\s\S]*?\)\s*(?:const\s*)?\{)";
     std::regex re(pat);
     std::smatch m;
@@ -69,9 +69,9 @@ static int runMain() {
         ++failures;
     };
 
-    const std::string resBody = extractFnBody(cpp, "SessionManager::restore");
+    const std::string resBody = extractFnBody(cpp, "SessionManager::decode");
     if (resBody.empty()) {
-        fail("precondition: SessionManager::restore body not located.");
+        fail("precondition: SessionManager::decode body not located.");
         std::fprintf(stderr,
             "\n%d invariant(s) failed — see "
             "tests/features/session_cell_loop_stream_status/spec.md\n",

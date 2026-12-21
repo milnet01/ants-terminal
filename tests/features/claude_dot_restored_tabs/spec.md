@@ -42,6 +42,8 @@ restored tab's shell (ANTS-5225), via the `slurpFunctionBody` helper
   `m_claudeTabTracker->trackShell(` — without this, the regression
   returns silently and the per-tab dots stay dark on restored shells.
 - **WI-2** body still contains the `startShell(` call.
-- **WI-3** body calls `setShellPid(` after `startShell(` — without
-  this, `ClaudeIntegration` never polls the restored focused tab and
-  the context gauge stays hidden (ANTS-5733).
+- **WI-3** body calls `refreshStatusBarForActiveTab(` after
+  `startShell(`, and that refresh calls `setShellPid(t->shellPid())` —
+  without this, `ClaudeIntegration` never polls the restored focused tab
+  and the context gauge stays hidden (ANTS-5733). The wake reruns the
+  tab-switch refresh because it can finish after the switch (ANTS-7934).

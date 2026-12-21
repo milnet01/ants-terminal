@@ -224,6 +224,32 @@ int main(int argc, char **argv) {
     }
     restoreMs /= iterations;
 
+    // ANTS-7934 — a wake decodes on a worker (decode) and only commits the
+    // result on the GUI thread; wake_gui is that commit, restore was the
+    // whole wake on the GUI thread before.
+    double decodeMs = 0, wakeGuiMs = 0;
+    for (int i = 0; i < iterations; ++i) {
+        TerminalGrid target(rows, cols);
+        target.setMaxScrollback(lines);
+        t.start();
+        SessionManager::Decoded decoded = SessionManager::decode(blob);
+        decodeMs += double(t.nsecsElapsed()) / 1e6;
+        if (!decoded) {
+            std::fprintf(stderr, "bench_session_save: decode refused the blob\n");
+            return 1;
+        }
+        t.start();
+        SessionManager::commit(&target, std::move(decoded));
+        wakeGuiMs += double(t.nsecsElapsed()) / 1e6;
+        if (target.scrollbackSize() < filled) {
+            std::fprintf(stderr, "bench_session_save: commit restored %d of %d lines\n",
+                         target.scrollbackSize(), filled);
+            return 1;
+        }
+    }
+    decodeMs /= iterations;
+    wakeGuiMs /= iterations;
+
     // ANTS-5225 — what startup pays per saved tab now: the title, cwd and
     // pin, read without building the history.
     double peekMs = 0;
@@ -249,6 +275,8 @@ int main(int argc, char **argv) {
     std::printf("save_async_caller,%.4f,0\n", asyncCallerMs);
     std::printf("restore,%.4f,%lld\n", restoreMs, (long long)blob.size());
     std::printf("peek,%.4f,%lld\n", peekMs, (long long)blob.size());
+    std::printf("decode_worker,%.4f,%lld\n", decodeMs, (long long)blob.size());
+    std::printf("wake_gui,%.4f,0\n", wakeGuiMs);
     std::printf("scrollback_lines,%d,0\n", filled);
 
     AntsPerf::reportLowerBetter("session.serialize_ms", serializeMs, "ms");
@@ -262,5 +290,6 @@ int main(int argc, char **argv) {
     AntsPerf::reportLowerBetter("session.write_ms", writeMs, "ms");
     AntsPerf::reportLowerBetter("session.restore_ms", restoreMs, "ms");
     AntsPerf::reportLowerBetter("session.peek_ms", peekMs, "ms");
+    AntsPerf::reportLowerBetter("session.wake_gui_ms", wakeGuiMs, "ms");
     return 0;
 }

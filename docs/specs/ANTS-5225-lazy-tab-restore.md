@@ -114,22 +114,37 @@ TerminalWidget *wakeTerminalAtTab(int index);
 `wakeRestoredTab` removes `t` from `m_sleepingTabs` first, so a re-entrant
 call is a no-op. It then runs today's per-tab order:
 
-1. `loadSession(tabId, grid)`. A refusal moves the file aside
-   (`session_restore_refusal`) and the tab carries on empty. The cwd and
-   pin are the peeked ones (INV-1 makes them equal).
+1. The tab's history: the result of the decode `beginTabWake` started,
+   waited for if it has not finished, or else `readSession(tabId)`. A
+   decoded history is put on the grid with `commit`. A refusal moves the
+   file aside (`session_restore_refusal`) and the tab carries on empty.
+   The cwd and pin are the peeked ones (INV-1 makes them equal).
 2. `clearScreenContent()`.
 3. `forceRecalcSize()`.
 4. `startShell(startDir, m_config.shellCommand())`, where `startDir` is
    the saved cwd when that directory exists. On failure, stop here.
 5. `update()` and `trackTerminalShell(t)`.
-6. If `t` is `focusedTerminal()`: `m_claudeIntegration->setShellPid`
-   with its PID (ANTS-5733).
+6. If `t` is `focusedTerminal()`: `onTitleChanged` and
+   `refreshStatusBarForActiveTab`, which gives `m_claudeIntegration` the
+   shell's PID (ANTS-5733).
 
-It is called from:
+ANTS-7934 — `SessionManager::restore` is `decode`, which touches no grid
+and runs on any thread, then `commit`. `readSession(tabId)` is
+`loadSession` without the grid. `readSessionAsync` runs it on a
+one-thread pool of its own. `beginTabWake(t)` starts that read for a
+sleeping tab, once, and calls `wakeRestoredTab(t)` on the GUI thread when
+it lands, unless the window or the tab has gone.
+
+`beginTabWake` is called from:
 
 - `onTabChanged`, before anything else in it reads the terminal. That
   covers a click, the tab switcher, the tab list panel, `select-window`,
-  and Qt choosing a neighbour when the current tab closes.
+  and Qt choosing a neighbour when the current tab closes. The tab shows
+  empty until its history lands.
+- The deferred block of `restoreSessions` (§ 4.2).
+
+`wakeRestoredTab` is called directly, so the shell runs on return, from:
+
 - `setTabTitleForRemote`, which both the Rename Tab menu and `set-title`
   reach, so a pin set on a sleeping tab is saved by its next blob write.
 - `RemoteControl`, through `wakeTerminalAtTab`, at every site that
@@ -176,18 +191,20 @@ resolves tabs through it.
   cell count over `kMaxRestoreLineCells`.
 
 - **INV-3** — `restoreSessions` loads no tab's history and starts no
-  shell itself. `loadSession` and `startShell` are reached on restore only
-  through `wakeRestoredTab`.
+  shell itself. A tab's history is put on its grid, and `startShell` is
+  reached on restore, only through `wakeRestoredTab`.
   *Test:* scrape: the `restoreSessions` body contains `peekSession(` and
-  `wakeRestoredTab(`, and neither `loadSession(` nor `startShell(`; the
-  `wakeRestoredTab` body contains `loadSession(` before `startShell(`,
-  before `trackTerminalShell(`, before `setShellPid(`.
+  `beginTabWake(`, and neither `loadSession(` nor `startShell(`; the
+  `wakeRestoredTab` body contains `SessionManager::commit(` before
+  `startShell(`, before `trackTerminalShell(`, before
+  `refreshStatusBarForActiveTab(`, whose body contains
+  `setShellPid(t->shellPid())`.
   *Breaks when:* a later edit restores history eagerly in the startup
   loop.
 
 - **INV-4** — A sleeping tab wakes when it becomes current, when it is
   renamed, or when a remote-control command names its index.
-  *Test:* scrape: `onTabChanged` calls `wakeRestoredTab(` before its first
+  *Test:* scrape: `onTabChanged` calls `beginTabWake(` before its first
   `focusedTerminal()`; `setTabTitleForRemote` calls `wakeRestoredTab(`;
   `src/remotecontrol*.cpp` contains `wakeTerminalAtTab(` and no
   `terminalAtTab(`.
@@ -216,12 +233,31 @@ resolves tabs through it.
   *Breaks when:* a non-default `tab_title_format` relabels the tab
   "Shell" every 2 s.
 
+- **INV-8** (ANTS-7934) — A tab switch and startup decode a sleeping tab's
+  history off the GUI thread, and that decode gives what `loadSession`
+  puts on a grid.
+  *Test:* `LazyTabRestore.Inv8WakeReadsHistoryOffTheGuiThread`: a scrape
+  that `onTabChanged` and `restoreSessions` call `beginTabWake(` and not
+  `wakeRestoredTab(`, and that `beginTabWake` calls `readSessionAsync(`;
+  then a saved file read by `readSessionAsync` and `commit` matches the
+  same file read by `loadSession` in title, cwd, pin and scrollback
+  codepoints, and a tab with no file decodes to nothing.
+  *Breaks when:* `onTabChanged` calls `wakeRestoredTab` again, which
+  freezes the window for the whole decode.
+
 ## 6. Failure modes
 
 - **The file changes or vanishes between peek and wake.** The wake's
   `loadSession` refuses or finds nothing; the tab opens empty with a
   fresh shell, and a refused file is kept aside. That is today's outcome
   for a refused file.
+- **Keys typed while a woken tab's history is still decoding** (ANTS-7934)
+  are dropped: the tab has no shell yet, and `TerminalWidget::ptyWrite`
+  sends nothing without one. The decode takes a few hundred milliseconds at
+  most at the default scrollback.
+- **The tab or the window closes while its history decodes.** The decode
+  finishes on its worker and its result is dropped; a refused file is
+  still copied aside.
 - **The saved cwd no longer exists at wake.** `startShell` gets an empty
   start directory, as today.
 - **The shell fails to start at wake.** The tab is no longer asleep and
@@ -237,12 +273,15 @@ resolves tabs through it.
 - `tests/features/lazy_tab_restore/` (new, label `features`): INV-1, INV-2
   and INV-6 as behavioural gtest cases on `SessionManager`; INV-3, INV-4,
   INV-5 and INV-7 as scrapes over the `MainWindow` and `RemoteControl`
-  sources. Its `spec.md` cites this document's invariants rather than
+  sources; INV-8 as both. Its `spec.md` cites this document's invariants rather than
   restating them. Each case is seen to fail against the pre-change code,
   or against a mutant where the pre-change code has no such surface.
 - `tests/perf/bench_session_save.cpp` gains a `peek` phase reporting
   `session.peek_ms` beside `session.restore_ms`, so §2's figures come from
   a shipped bench rather than the scratch program.
+- ANTS-7934: the same bench reports `session.wake_gui_ms`, the GUI-thread
+  share of a wake (`commit`), beside `session.restore_ms`, the whole
+  decode a wake ran on the GUI thread before.
 - The existing scrape tests whose anchors move are in §11.
 
 ## 8. Alternatives considered (and rejected)
@@ -282,6 +321,7 @@ resolves tabs through it.
 | INV-5 | `tests/features/lazy_tab_restore` (scrape) |
 | INV-6 | `tests/features/lazy_tab_restore` (cleanup case) |
 | INV-7 | `tests/features/lazy_tab_restore` (scrape) |
+| INV-8 | `tests/features/lazy_tab_restore` (scrape and decode comparison) |
 | Startup cost per tab | Partial: `bench_session_save` reports `session.peek_ms`; it runs under the `perf` preset, outside the push gate |
 
 ## 11. Cross-doc impact
@@ -326,4 +366,4 @@ This changes what a terminal does at launch, so it reaches a user at their
 next launch, by nature: a running terminal has already restored its tabs.
 The code runs in the terminal process, because it builds the terminal's own
 tabs. It holds no state beyond `m_sleepingTabs`, which empties as tabs wake,
-so it has no stop/start control.
+and the decode a wake has in flight, so it has no stop/start control.

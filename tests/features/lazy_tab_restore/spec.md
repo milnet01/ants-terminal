@@ -12,5 +12,8 @@ The contract is
   `tab_order.txt`, under a temporary `XDG_DATA_HOME`.
 - **INV-3**, **INV-4**, **INV-5** and **INV-7** — source scrapes, with
   comments stripped, over the `MainWindow` and `RemoteControl` sources.
+- **INV-8** — a scrape that tab switches and startup wake through
+  `beginTabWake`, then `readSessionAsync` and `commit` compared with
+  `loadSession` on one saved file.
 
 Not covered: the 100 MiB file-size refusal, which needs a file that large.

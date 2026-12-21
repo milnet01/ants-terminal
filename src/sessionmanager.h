@@ -2,6 +2,9 @@
 
 #include <QString>
 #include <QByteArray>
+#include <QFuture>
+
+#include <memory>
 
 class QDataStream;
 class TerminalGrid;
@@ -42,6 +45,15 @@ public:
     static bool restore(TerminalGrid *grid, const QByteArray &data,
                         QString *cwd = nullptr,
                         QString *pinnedTitle = nullptr);
+    // ANTS-7934 — restore() in two halves. decode() parses a stream into
+    // locals and touches no grid, so it is safe on any thread; null on any
+    // input restore() refuses. commit() puts a decoded session on a grid and
+    // fills the out-params as restore() does.
+    struct DecodedSession;  // defined in sessionmanager.cpp
+    using Decoded = std::shared_ptr<DecodedSession>;
+    static Decoded decode(const QByteArray &data);
+    static void commit(TerminalGrid *grid, Decoded session,
+                       QString *cwd = nullptr, QString *pinnedTitle = nullptr);
     // ANTS-5225 — the title, cwd and pin restore() would return, read
     // without building lines or touching a grid. Accepts exactly the input
     // restore() accepts.
@@ -75,6 +87,11 @@ public:
     static bool loadSession(const QString &tabId, TerminalGrid *grid,
                             QString *cwd = nullptr,
                             QString *pinnedTitle = nullptr);
+    // ANTS-7934 — loadSession without the grid: tabId's file decoded, or null
+    // when it has none or it is refused, a refused file being copied aside.
+    // Safe on any thread. readSessionAsync runs it on a worker, one at a time.
+    static Decoded readSession(const QString &tabId);
+    static QFuture<Decoded> readSessionAsync(const QString &tabId);
     // ANTS-5225 — peek() on tabId's file. A refused file stays where it is;
     // the loadSession that later wakes the tab moves it aside.
     static bool peekSession(const QString &tabId, SessionPeek *out);

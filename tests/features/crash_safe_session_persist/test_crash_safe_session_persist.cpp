@@ -236,7 +236,7 @@ TEST(CrashSafeSessionPersist, Inv10_restoreRemovesNoSessionFile) {
     expect(!body.empty(), "ANTS-1159-INV-10: restoreSessions body extracted");
     // ANTS-5225 — a restored tab's history loads in wakeRestoredTab.
     const std::string wake = extractBody(cp, "void MainWindow::wakeRestoredTab");
-    expect(contains(wake, "SessionManager::loadSession"),
+    expect(contains(wake, "SessionManager::commit"),
            "ANTS-1159-INV-10: the extracted wake body is the restore path");
     expect(!contains(body, "removeSession"),
            "ANTS-1159-INV-10: restoreSessions deletes a saved tab before it is re-saved");

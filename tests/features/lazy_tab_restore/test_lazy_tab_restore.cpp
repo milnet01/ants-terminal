@@ -1,6 +1,6 @@
 // ANTS-5225 — feature-conformance test; see spec.md. INV-1, INV-2 and INV-6
 // are behavioural on SessionManager; INV-3, INV-4, INV-5 and INV-7 scrape the
-// MainWindow and RemoteControl sources.
+// MainWindow and RemoteControl sources; INV-8 (ANTS-7934) does both.
 
 #include "sessionmanager.h"
 #include "terminalgrid.h"
@@ -14,6 +14,8 @@
 #include <QByteArray>
 #include <QDataStream>
 #include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QString>
 #include <QTemporaryDir>
@@ -204,6 +206,74 @@ TEST(LazyTabRestore, Inv1PeekSessionMatchesLoadSession) {
     EXPECT_EQ(peeked.pinnedTitle, QStringLiteral("file-pin"));
 }
 
+// INV-8 — a tab switch and startup read a sleeping tab's history on a worker;
+// the read gives what loadSession puts on a grid.
+TEST(LazyTabRestore, Inv8WakeReadsHistoryOffTheGuiThread) {
+    const std::string src = mainWindow();
+    for (const char *fn : {"void MainWindow::onTabChanged(",
+                           "void MainWindow::restoreSessions("}) {
+        const std::string b = body(src, fn);
+        ASSERT_FALSE(b.empty()) << fn;
+        EXPECT_NE(b.find("beginTabWake("), std::string::npos) << fn;
+        EXPECT_EQ(b.find("wakeRestoredTab("), std::string::npos)
+            << fn << " decodes a tab's history on the GUI thread";
+    }
+    EXPECT_NE(body(src, "void MainWindow::beginTabWake(").find("readSessionAsync("),
+              std::string::npos);
+
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard xdg;
+    xdg.setTestMode(false);
+    xdg.setEnv("XDG_DATA_HOME", tmp.path().toUtf8());
+
+    const QString id = QStringLiteral("ants-7934-async");
+    TerminalGrid source(6, 20);
+    feed(source, "\x1b]0;async-title\x07");
+    for (int i = 0; i < 40; ++i)
+        feed(source, "line-" + QByteArray::number(i) + "\r\n");
+    SessionManager::saveSession(id, &source, QStringLiteral("/async/cwd"),
+                                QStringLiteral("async-pin"));
+
+    TerminalGrid loaded(24, 80);
+    QString loadCwd, loadPin;
+    ASSERT_TRUE(SessionManager::loadSession(id, &loaded, &loadCwd, &loadPin));
+
+    SessionManager::Decoded decoded = SessionManager::readSessionAsync(id).result();
+    ASSERT_TRUE(decoded);
+    TerminalGrid woken(24, 80);
+    QString cwd, pin;
+    SessionManager::commit(&woken, std::move(decoded), &cwd, &pin);
+    EXPECT_EQ(cwd, loadCwd);
+    EXPECT_EQ(pin, loadPin);
+    EXPECT_EQ(woken.windowTitle(), loaded.windowTitle());
+    ASSERT_EQ(woken.scrollbackSize(), loaded.scrollbackSize());
+    ASSERT_GT(woken.scrollbackSize(), 0);
+    for (int i = 0; i < woken.scrollbackSize(); ++i) {
+        const std::vector<Cell> &a = woken.scrollbackLine(i), &b = loaded.scrollbackLine(i);
+        ASSERT_EQ(a.size(), b.size()) << "line " << i;
+        for (size_t c = 0; c < a.size(); ++c)
+            EXPECT_EQ(a[c].codepoint, b[c].codepoint) << "line " << i << " col " << c;
+    }
+
+    EXPECT_FALSE(SessionManager::readSessionAsync(QStringLiteral("ants-7934-none")).result())
+        << "a tab with no file decoded to a session";
+
+    // A refused file decodes to nothing and is copied aside, as loadSession's is.
+    const QString refused = QStringLiteral("ants-7934-refused");
+    {
+        QFile f(SessionManager::sessionPath(refused));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("not a session");
+    }
+    EXPECT_FALSE(SessionManager::readSessionAsync(refused).result())
+        << "a refused file decoded to a session";
+    const QFileInfo refusedFile(SessionManager::sessionPath(refused));
+    const QStringList aside = refusedFile.dir().entryList(
+        {refusedFile.fileName() + QStringLiteral(".corrupt-*")});
+    EXPECT_EQ(aside.size(), 1) << "the refused file was not copied aside";
+}
+
 // INV-6 — a file tab_order.txt names never ages out; an unlisted one does.
 TEST(LazyTabRestore, Inv6ListedFilesNeverAgeOut) {
     QTemporaryDir tmp;
@@ -235,7 +305,7 @@ TEST(LazyTabRestore, Inv3RestoreLoadsNothingItself) {
     const std::string restore = body(src, "void MainWindow::restoreSessions(");
     ASSERT_FALSE(restore.empty());
     EXPECT_NE(restore.find("peekSession("), std::string::npos);
-    EXPECT_NE(restore.find("wakeRestoredTab("), std::string::npos);
+    EXPECT_NE(restore.find("beginTabWake("), std::string::npos);
     EXPECT_EQ(restore.find("loadSession("), std::string::npos)
         << "restoreSessions loads a tab's history itself";
     EXPECT_EQ(restore.find("startShell("), std::string::npos)
@@ -243,10 +313,10 @@ TEST(LazyTabRestore, Inv3RestoreLoadsNothingItself) {
 
     const std::string wake = body(src, "void MainWindow::wakeRestoredTab(");
     ASSERT_FALSE(wake.empty());
-    const size_t load = wake.find("loadSession(");
+    const size_t load = wake.find("SessionManager::commit(");
     const size_t start = wake.find("startShell(");
     const size_t track = wake.find("trackTerminalShell(");
-    const size_t pid = wake.find("setShellPid(");
+    const size_t pid = wake.find("refreshStatusBarForActiveTab(");
     ASSERT_NE(load, std::string::npos);
     ASSERT_NE(start, std::string::npos);
     ASSERT_NE(track, std::string::npos);
@@ -254,6 +324,9 @@ TEST(LazyTabRestore, Inv3RestoreLoadsNothingItself) {
     EXPECT_LT(load, start);
     EXPECT_LT(start, track);
     EXPECT_LT(track, pid);
+    EXPECT_NE(body(src, "void MainWindow::refreshStatusBarForActiveTab(")
+                  .find("setShellPid(t->shellPid())"), std::string::npos)
+        << "the wake's status-bar refresh no longer gives Claude the shell PID";
 }
 
 // INV-4 — a tab wakes when it becomes current, is renamed, or is named by
@@ -262,7 +335,7 @@ TEST(LazyTabRestore, Inv4EveryNamedRouteWakes) {
     const std::string src = mainWindow();
     const std::string changed = body(src, "void MainWindow::onTabChanged(");
     ASSERT_FALSE(changed.empty());
-    const size_t wake = changed.find("wakeRestoredTab(");
+    const size_t wake = changed.find("beginTabWake(");
     ASSERT_NE(wake, std::string::npos);
     EXPECT_LT(wake, changed.find("focusedTerminal()"));
 

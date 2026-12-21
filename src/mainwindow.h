@@ -37,6 +37,7 @@ class ClaudeIntegration;
 #include "tokenusageengine.h"   // ANTS-5311 — PeerUsage in tokenSavingsSummary()
 #include "updatedialog.h"       // ANTS-5560 — UpdateDialog::Release member
 #include "dialogfocus.h"        // ANTS-7331 — ShownDialogs member
+#include "sessionmanager.h"     // ANTS-7934 — SleepingTab's decode future
 class ClaudeTabTracker;
 class ClaudeSessionRequests;
 class ClaudeBgTaskTracker;
@@ -317,8 +318,12 @@ private:
     void saveAllSessions(bool force = false);
     void restoreSessions();
     // ANTS-5225 — loads a sleeping restored tab's history and starts its
-    // shell; a no-op for any other tab.
+    // shell; a no-op for any other tab. Waits for a decode beginTabWake
+    // started.
     void wakeRestoredTab(TerminalWidget *t);
+    // ANTS-7934 — decodes a sleeping tab's history on a worker, then calls
+    // wakeRestoredTab when it lands; a no-op for any other tab.
+    void beginTabWake(TerminalWidget *t);
     // ANTS-1159 — cheap tab-order-only save, called on every tab
     // create / close / reorder so the tab list survives a crash
     // even when the periodic timer hasn't ticked yet. Subset of
@@ -760,8 +765,13 @@ private:
     QHash<QWidget *, QString> m_tabTitlePins;
 
     // ANTS-5225 — restored tabs whose history is not loaded and whose shell
-    // has not started. An entry leaves at wake or at tab close.
-    struct SleepingTab { QString tabId; QString cwd; };
+    // has not started. An entry leaves at wake or at tab close. `decode` is
+    // valid once beginTabWake has started reading the history (ANTS-7934).
+    struct SleepingTab {
+        QString tabId;
+        QString cwd;
+        QFuture<SessionManager::Decoded> decode;
+    };
     QHash<TerminalWidget *, SleepingTab> m_sleepingTabs;
 
     // ANTS-5645 — each tab's whole title, as setTabLabel last wrote it.

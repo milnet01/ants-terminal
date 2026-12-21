@@ -221,7 +221,7 @@ void MainWindow::restoreSessions() {
         SessionPeek saved;
         if (!SessionManager::peekSession(tabId, &saved))
             wakeNow.append(terminal);
-        sleeping.insert(terminal, {tabId, saved.cwd});
+        sleeping.insert(terminal, {tabId, saved.cwd, {}});
 
         // The pin takes precedence over the shell-derived window title —
         // the whole point of the manual rename is that it sticks until the
@@ -290,9 +290,9 @@ void MainWindow::restoreSessions() {
         // onTabChanged wakes the tab it switches to; setCurrentIndex emits
         // nothing when idx is already current, so wake it here too.
         m_tabWidget->setCurrentIndex(idx);
-        wakeRestoredTab(terminalAtTab(idx));
+        beginTabWake(terminalAtTab(idx));
         for (TerminalWidget *t : wakeNow)
-            wakeRestoredTab(t);
+            beginTabWake(t);
         if (auto *t = focusedTerminal())
             t->setFocus();
     });
@@ -303,13 +303,36 @@ TerminalWidget *MainWindow::wakeTerminalAtTab(int index) {
     return terminalAtTab(index);
 }
 
+void MainWindow::beginTabWake(TerminalWidget *t) {
+    const auto it = m_sleepingTabs.find(t);
+    if (it == m_sleepingTabs.end() || it->decode.isValid()) return;
+    QFuture<SessionManager::Decoded> decode =
+        SessionManager::readSessionAsync(it->tabId);
+    it->decode = decode;
+    // `this` as the context drops the call if the window closes first; the
+    // guard, if the tab does. A wake that already ran makes it a no-op.
+    // then() runs this at once when the read has already finished, so the
+    // wake is queued: it always runs after this call returns, and never
+    // while then() is still running on a future the wake destroys.
+    decode.then(this, [this, guard = QPointer<TerminalWidget>(t)](
+                          const SessionManager::Decoded &) {
+        QMetaObject::invokeMethod(this, [this, guard] {
+            if (guard) wakeRestoredTab(guard);
+        }, Qt::QueuedConnection);
+    });
+}
+
 void MainWindow::wakeRestoredTab(TerminalWidget *t) {
     if (!m_sleepingTabs.contains(t)) return;
     // Taken first, so a re-entrant call is a no-op.
     const SleepingTab tab = m_sleepingTabs.take(t);
 
-    // A refused file is moved aside and the tab carries on empty.
-    SessionManager::loadSession(tab.tabId, t->grid());
+    // ANTS-7934 — the history beginTabWake is decoding, waited for when a
+    // caller needs the shell now; otherwise it is read here. A refused file
+    // is moved aside and the tab carries on empty.
+    SessionManager::Decoded saved = tab.decode.isValid()
+        ? tab.decode.result() : SessionManager::readSession(tab.tabId);
+    if (saved) SessionManager::commit(t->grid(), std::move(saved));
     // Clear screen buffer so new shell starts with a clean display
     // (scrollback history is preserved from the restore above)
     t->grid()->clearScreenContent();
@@ -328,9 +351,12 @@ void MainWindow::wakeRestoredTab(TerminalWidget *t) {
     // on every tab carried across a restart.
     trackTerminalShell(t);
 
-    // ANTS-5733 — a tab already current gets no tab switch after its shell
-    // starts, so nothing else gives ClaudeIntegration this PID; without it
-    // the poll stays stopped.
-    if (t == focusedTerminal() && m_claudeIntegration && t->shellPid() > 0)
-        m_claudeIntegration->setShellPid(t->shellPid());
+    // ANTS-5733, ANTS-7934 — a tab already current gets no tab switch after
+    // its shell starts, so its title and status bar are refreshed here; the
+    // refresh gives ClaudeIntegration this PID, without which the poll stays
+    // stopped.
+    if (t == focusedTerminal()) {
+        onTitleChanged(t->shellTitle());
+        refreshStatusBarForActiveTab();
+    }
 }

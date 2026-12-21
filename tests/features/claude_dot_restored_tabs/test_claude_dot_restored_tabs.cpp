@@ -50,12 +50,16 @@ void testWiring() {
     // PID reaches ClaudeIntegration. The tab is made current before its
     // shell starts, so the tab-switch handler saw PID 0 and stopped the
     // poll; without this the context gauge never appeared after a
-    // relaunch until the user switched tabs.
+    // relaunch until the user switched tabs. Since ANTS-7934 the wake
+    // reruns the tab-switch refresh, which sets the PID.
     const size_t start = body.find("startShell(");
-    const size_t wire = body.find("setShellPid(");
+    const size_t wire = body.find("refreshStatusBarForActiveTab(");
     expect(wire != std::string::npos && start != std::string::npos
                && wire > start,
-           "WI-3 wakeRestoredTab calls setShellPid after startShell");
+           "WI-3 wakeRestoredTab refreshes the status bar after startShell");
+    expect(ants_test::slurpFunctionBody(mwc, "void MainWindow::refreshStatusBarForActiveTab(")
+                   .find("setShellPid(t->shellPid())") != std::string::npos,
+           "WI-3 the status-bar refresh gives ClaudeIntegration the shell PID");
 }
 
 int runMain() {

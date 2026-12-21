@@ -26,7 +26,7 @@ static std::string extractFnBody(const std::string &src, const char *qualName) {
     // QByteArray, bool, or void; the function may have parameters
     // spread across multiple lines (so consume non-greedy to the
     // first `{`).
-    std::string pat = std::string("(?:QByteArray|bool|void|QString)\\s+") +
+    std::string pat = std::string("(?:QByteArray|bool|void|QString|SessionManager::Decoded)\\s+") +
                       qualName + R"(\s*\([\s\S]*?\)\s*(?:const\s*)?\{)";
     std::regex re(pat);
     std::smatch m;
@@ -109,8 +109,9 @@ static int runMain() {
 
     // INV-2 — restore peeks magic and verifies the hash, in unpack(), the
     // decoder restore() and peek() share (ANTS-5225).
-    if (extractFnBody(cpp, "SessionManager::restore").find("unpack(") == std::string::npos)
-        fail("precondition: SessionManager::restore no longer calls unpack().");
+    // restore() parses through decode() (ANTS-7934).
+    if (extractFnBody(cpp, "SessionManager::decode").find("unpack(") == std::string::npos)
+        fail("precondition: SessionManager::decode no longer calls unpack().");
     const std::string resBody = extractFnBody(cpp, "SessionManager::unpack");
     if (resBody.empty()) {
         fail("precondition: SessionManager::unpack body not located.");

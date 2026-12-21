@@ -33,8 +33,9 @@ false-positives on legitimate session files (real sessions are
 ## Invariants
 
 **INV-1 — `restore` pre-validates the length prefix.** Source-grep
-against `src/sessionmanager.cpp`: `SessionManager::restore` calls
-`unpack`, the decoder it shares with `peek` (ANTS-5225), and the
+against `src/sessionmanager.cpp`: `SessionManager::decode` (`restore`'s
+parse half, ANTS-7934) calls `unpack`, the decoder it shares with `peek`
+(ANTS-5225), and the
 `SessionManager::unpack` body MUST contain a manual big-endian uint32 reconstruction from the first
 4 bytes of `compressed` AND a `return false` on the threshold. We
 look for either `<< 24` shift-and-or pattern over `compressed.constData()`

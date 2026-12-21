@@ -2,7 +2,7 @@
 
 ## Contract
 
-Inside `SessionManager::restore`, the cell-decoding helper
+Inside `SessionManager::decode`, `restore`'s parse half (ANTS-7934), the cell-decoding helper
 (`readCells`, which reads a line's cells as one raw block) MUST return
 false on a short read or stream-status failure, and every
 caller MUST short-circuit the surrounding loop on that false. The
@@ -42,7 +42,7 @@ declare a return type of `-> bool` and contain at least one
 `return false` (status check) and a final `return true`.
 
 **INV-2 — Every `readCells` call site checks the result.**
-Source-grep: every `readCells(...)` invocation in `restore` MUST be
+Source-grep: every `readCells(...)` invocation in `decode` MUST be
 guarded by `if (!readCells(...))` returning false from the surrounding
 function. Bare `readCells(x);` statements (return-value discarded) are
 not allowed — they're the pre-fix shape that led to silent corruption.
