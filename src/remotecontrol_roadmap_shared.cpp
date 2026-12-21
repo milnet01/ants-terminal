@@ -1,4 +1,4 @@
-// ANTS-3833 TU 3/30 — despite the name, roadmap WRITE code: the pass-headings
+// ANTS-3833 TU 3/30 — shared roadmap code: the pass-headings
 // write ops, the store access every roadmap verb shares (roadmapStoreOrNull,
 // roadmapBullets, roadmapWriteTarget), the write-reply fields and the rl*
 // helpers the write TUs share. The read surface (cmdRoadmapQuery) is in

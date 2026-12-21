@@ -17,7 +17,7 @@ worth closing.
 
 ## Surface
 
-- `src/remotecontrol_roadmap_query.cpp` — the `kModes` validation block in
+- `src/remotecontrol_roadmap_shared.cpp` — the `kModes` validation block in
   `cmdRoadmapQuery`; adds `hint` beside the existing `accepted`.
 
 ## Cases

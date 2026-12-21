@@ -1397,7 +1397,7 @@ public:
     // with, so a test can reach the cap without 250 MiB of real history. Must be
     // called BEFORE the first verb, since the store is opened lazily and cached.
     // See tests/features/roadmap_write_history/spec.md.
-    // Defined in remotecontrol_roadmap_query.cpp, not inline: it discards the
+    // Defined in remotecontrol_roadmap_shared.cpp, not inline: it discards the
     // cached store, and ~unique_ptr<RoadmapStore> needs the complete type, which
     // this header does not have (see m_roadmapStore's comment).
     void setRoadmapHistoryCapForTest(qint64 bytes);

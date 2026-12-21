@@ -509,7 +509,7 @@ set_target_properties(ants_roadmapparse_lib PROPERTIES POSITION_INDEPENDENT_CODE
 set(ANTS_RC_SOURCES_REL
     src/remotecontrol.cpp
     src/remotecontrol_terminal.cpp
-    src/remotecontrol_roadmap_query.cpp
+    src/remotecontrol_roadmap_shared.cpp
     # ANTS-5319 — TU 3 reached INV-6's 6,000-line cap, so it was cut in two at a
     # member boundary, as ANTS-4620 cut TU 5. The SECOND half goes HERE, not at
     # the end, so no member moves behind a TU that used to follow it.

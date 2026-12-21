@@ -1400,7 +1400,7 @@ TEST(RoadmapReadSeam, Ants3863Inv7NoQStringMarkdownOverloadSurvives) {
         QStringLiteral("remotecontrol.h"),
         QStringLiteral("remotecontrol_internal.h"),
         QStringLiteral("remotecontrol_terminal.cpp"),
-        QStringLiteral("remotecontrol_roadmap_query.cpp"),
+        QStringLiteral("remotecontrol_roadmap_shared.cpp"),
         QStringLiteral("roadmapdialog.h"),
         QStringLiteral("roadmapdialog.cpp"),
     };

@@ -6,7 +6,7 @@
 spells the `<major>.<minor>[.<SUB>]` shape. The heading pattern, the designator
 check, `passIdFromDesignator`, `designatorFromPassId` and the malformed-pass
 refusal build from it. `roadmapparse.cpp`, `passheadingwrite.cpp` and
-`remotecontrol_roadmap_query.cpp` spell the SUB class `[A-Za-z][A-Za-z0-9]*`
+`remotecontrol_roadmap_shared.cpp` spell the SUB class `[A-Za-z][A-Za-z0-9]*`
 once between them.
 
 **INV-2 — link keys come from the type.** `RoadmapLinks::keyFor` reports a
