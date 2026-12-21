@@ -10,6 +10,7 @@
 #include "filecontentcache.h"  // ANTS-5056 — shared, locked file cache
 #include "roadmapfoldin.h"  // ANTS-3497 — shared renderId() for padded, project-prefixed IDs
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
+#include "paralleleach.h"  // ANTS-7953
 
 #include <QByteArray>
 #include <QChar>
@@ -25,9 +26,6 @@
 #include <QStringList>
 
 #include <algorithm>
-#include <atomic>
-#include <system_error>
-#include <thread>
 #include <vector>
 
 namespace DebtSweepEngine {
@@ -428,25 +426,11 @@ struct MarkedFile {
 void blameEach(const QString &projectPath, std::vector<MarkedFile> &files) {
     constexpr unsigned kBlameThreads = 4;
     std::vector<QStringList> failures(files.size());
-    std::atomic<size_t> next{0};
-    const auto blameRest = [&]() {
-        for (size_t i; (i = next++) < files.size();) {
-            tGitFailures = &failures[i];
-            files[i].times = blameCommitterTimes(projectPath, files[i].rel,
-                                                 files[i].hitLines);
-        }
-    };
     QStringList *const callerFailures = tGitFailures;
-    std::vector<std::thread> workers;
-    for (unsigned t = 1; t < kBlameThreads && t < files.size(); ++t) {
-        try {
-            workers.emplace_back(blameRest);
-        } catch (const std::system_error &) {
-            break;   // no thread to be had: this thread blames the rest
-        }
-    }
-    blameRest();
-    for (std::thread &w : workers) w.join();
+    parallelEach(files.size(), kBlameThreads, [&](size_t i) {
+        tGitFailures = &failures[i];
+        files[i].times = blameCommitterTimes(projectPath, files[i].rel, files[i].hitLines);
+    });
     tGitFailures = callerFailures;
     if (callerFailures)
         for (const QStringList &f : failures) *callerFailures << f;

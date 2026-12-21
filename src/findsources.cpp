@@ -3,6 +3,7 @@
 #include "findsources.h"
 #include "codewalk.h"           // ANTS-4120 — the generated-file predicate
 #include "fileoutline.h"        // isCFamilyExt — the one C-family list
+#include "paralleleach.h"      // ANTS-7953
 #include "projectsettings.h"   // ANTS-3489 — source_roots / test_roots override
 
 #include <QDir>
@@ -12,9 +13,6 @@
 
 #include <algorithm>
 
-#include <atomic>
-#include <system_error>
-#include <thread>
 #include <vector>
 
 namespace FindSources {
@@ -356,28 +354,15 @@ Result findSources(const QString &topic,
         QVector<int> tokenHits;
     };
     std::vector<Scored> scored(static_cast<size_t>(candidates.size()));
-    std::atomic<qsizetype> next{0};
-    const auto scoreRest = [&] {
-        for (qsizetype i; (i = next++) < candidates.size();) {
-            Scored &s = scored[static_cast<size_t>(i)];
-            const QString &rel = candidates.at(i);
-            s.tokenHits.fill(0, tokens.size());
-            s.nameMatches = scoreName(rel, needles, &s.tokenHits, &s.nameEvidence);
-            s.bodyHits = scoreBody(rootCanonical + QLatin1Char('/') + rel, needles,
-                                   opts.contentByteCap, &s.tokenHits, &s.bodyEvidence);
-        }
-    };
     constexpr unsigned kScoreThreads = 4;
-    std::vector<std::thread> workers;
-    for (unsigned t = 1; t < kScoreThreads && qsizetype(t) < candidates.size(); ++t) {
-        try {
-            workers.emplace_back(scoreRest);
-        } catch (const std::system_error &) {
-            break;   // no thread to be had: this thread scores the rest
-        }
-    }
-    scoreRest();
-    for (std::thread &w : workers) w.join();
+    parallelEach(scored.size(), kScoreThreads, [&](size_t i) {
+        Scored &s = scored[i];
+        const QString &rel = candidates.at(qsizetype(i));
+        s.tokenHits.fill(0, tokens.size());
+        s.nameMatches = scoreName(rel, needles, &s.tokenHits, &s.nameEvidence);
+        s.bodyHits = scoreBody(rootCanonical + QLatin1Char('/') + rel, needles,
+                               opts.contentByteCap, &s.tokenHits, &s.bodyEvidence);
+    });
 
     // Hits per token, by file name or body. Only zero is read: it makes the
     // token an unmatched term.

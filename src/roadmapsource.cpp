@@ -3,6 +3,7 @@
 #include "roadmapsource.h"
 
 #include "boundedreadline.h" // readTight() — no cap-sized buffer per line
+#include "paralleleach.h"    // ANTS-7953
 #include "roadmapindex.h"    // RoadmapIndex::uniqueSlug() — the stateful slugger
 #include "roadmaprender.h"   // bulletText() — ANTS-3808 § 2.4's export
 
@@ -15,7 +16,6 @@
 #include <algorithm>
 #include <atomic>
 #include <deque>
-#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -186,35 +186,19 @@ constexpr unsigned kMaxReadThreads = 4;
 
 // recordFor() over `pending`, in its order. Each item's render and parse reads
 // only that item and immutable statics (Qt locks a QRegularExpression's
-// compiled pattern and keeps its JIT stack per thread), so a large project is
-// split into contiguous slices, one per thread, each writing its own slots.
+// compiled pattern and keeps its JIT stack per thread), so a large project's
+// items are spread over a few threads, each writing its own slots.
 QVector<BulletRecord> buildRecords(const QVector<PendingRecord> &pending,
                                    const RoadmapParse::IdFormat &fmt,
                                    const QString &dialect) {
     const qsizetype n = pending.size();
     std::vector<std::optional<BulletRecord>> built(static_cast<size_t>(n));
-    const auto buildSlice = [&](qsizetype from, qsizetype to) {
-        for (qsizetype i = from; i < to; ++i) {
-            const PendingRecord &p = pending.at(i);
-            built[size_t(i)] = recordFor(*p.item, p.heading, p.level, p.slug, fmt, dialect);
-        }
-    };
     const unsigned threads = n < kThreadedReadFloor
         ? 1u : std::clamp(std::thread::hardware_concurrency(), 1u, kMaxReadThreads);
-    const qsizetype slice = (n + threads - 1) / threads;
-    std::vector<std::thread> workers;
-    for (unsigned t = 1; t < threads; ++t) {
-        const qsizetype from = std::min(n, t * slice);
-        const qsizetype to   = std::min(n, from + slice);
-        try {
-            workers.emplace_back(buildSlice, from, to);
-        } catch (const std::system_error &) {
-            buildSlice(from, to);   // no thread to be had: do the slice here
-        }
-    }
-    buildSlice(0, std::min(n, slice));
-    for (std::thread &w : workers)
-        w.join();
+    parallelEach(built.size(), threads, [&](size_t i) {
+        const PendingRecord &p = pending.at(qsizetype(i));
+        built[i] = recordFor(*p.item, p.heading, p.level, p.slug, fmt, dialect);
+    });
 
     QVector<BulletRecord> out;
     out.reserve(n);

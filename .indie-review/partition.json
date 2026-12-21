@@ -700,6 +700,7 @@
         "src/guithread.h",
         "src/hostexec.h",
         "src/pathvalidation.cpp",
+        "src/paralleleach.h",
         "src/pathvalidation.h",
         "src/processdrain.cpp",
         "src/processdrain.h",
