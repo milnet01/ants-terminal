@@ -406,6 +406,696 @@ RlChangelogEvidence rlReadChangelog(const QString &root, const RlCiter &citer) {
     return ev;
 }
 
+// place_by_release's refusal: rlErr, plus a hint when there is one.
+QJsonDocument pbErr(const QString &code, const QString &message,
+                    const QString &hint = QString()) {
+    QJsonObject env = rlErr(code, message).object();
+    if (!hint.isEmpty()) env[QStringLiteral("hint")] = hint;
+    return QJsonDocument(env);
+}
+
+struct RlPlaceArgs {
+    bool dryRun = false;
+    int sampleLimit = 50;
+    QString unknownTitle;   // § 2.3a — empty: the unknown section is off
+    bool commitEvidence = true;
+};
+
+std::optional<QJsonDocument> rlReadPlaceArgs(const QJsonObject &req, RlPlaceArgs *args) {
+    // § 2.1 — dry run first is enforced. Only the wrapper's plan_id re-dispatch
+    // carries the mark, and the wrapper strips it from every direct request.
+    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+    if (!dryRun && !req.value(QLatin1String(kPlanApplyKey)).toBool())
+        return pbErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: place_by_release moves most of a "
+                           "project's items in one call, so it applies only a "
+                           "plan from its own dry run"),
+            QStringLiteral("Send dry_run:true, read the plan, then send its "
+                           "plan_id to apply it."));
+    args->dryRun = dryRun;
+    if (req.contains(QStringLiteral("sample_limit"))) {
+        const QJsonValue v = req.value(QStringLiteral("sample_limit"));
+        const double d = v.toDouble(-1);
+        // Range first: int(d) on a value outside int's range is UB.
+        if (!v.isDouble() || d < 1 || d > 200 || d != double(int(d)))
+            return pbErr(QStringLiteral("bad_args"),
+                QStringLiteral("roadmap_log: sample_limit is a whole number "
+                               "from 1 to 200"));
+        args->sampleLimit = int(d);
+    }
+    // § 2.3a — opt-in: where shipped items with no evidence go.
+    if (req.contains(QStringLiteral("unknown_section"))) {
+        const QJsonValue v = req.value(QStringLiteral("unknown_section"));
+        args->unknownTitle = v.toString().trimmed();
+        const QString &unknownTitle = args->unknownTitle;
+        if (!v.isString() || unknownTitle.isEmpty() || unknownTitle.size() > 200 ||
+            unknownTitle.contains(QLatin1Char('\n')))
+            return pbErr(QStringLiteral("bad_args"),
+                QStringLiteral("roadmap_log: unknown_section is a one-line section "
+                               "title of at most 200 characters"));
+    }
+
+    // § 2.1 — false: commits place nothing; an untagged one still holds back.
+    if (req.contains(QStringLiteral("commit_evidence"))) {
+        const QJsonValue v = req.value(QStringLiteral("commit_evidence"));
+        if (!v.isBool())
+            return pbErr(QStringLiteral("bad_args"),
+                QStringLiteral("roadmap_log: commit_evidence is true or false"));
+        args->commitEvidence = v.toBool();
+    }
+    return std::nullopt;
+}
+
+// Writes rows under key, marking it truncated when total says rows were cut.
+void rlCapped(QJsonObject &out, const QString &key, const QJsonArray &rows, int total) {
+    out[key] = rows;
+    if (total > rows.size()) out[key + QStringLiteral("_truncated")] = true;
+}
+
+// A section the plan names: an existing row by its index in document order,
+// or the index-th section this run creates.
+struct RlSectionRef {
+    int index = -1;
+    bool created = false;
+};
+
+// One place_by_release run: the evidence it read, and the plan it builds from
+// that evidence, phase by phase, before anything is written.
+class RlPlaceRun {
+public:
+    struct Marker { bool placedBy = false; bool movedAfter = false; };
+    struct Placement { QString version, source; };
+    struct Unplaced { qint64 pk; QString reason; };
+    struct Retitle { int idx; QString title, slug; };
+    struct Created { QString version, title, slug, afterSlug, beforeSlug; };
+    struct Move { qint64 pk; QString version, source; int fromIdx; RlSectionRef dest; };
+
+    RlPlaceRun(const RlPlaceArgs &args, const QVector<RoadmapStore::SectionRow> &secs,
+               const QHash<qint64, RoadmapStore::ItemWrite> &items,
+               const RlChangelogEvidence &cl, const RlTagEvidence &tags)
+        : args(args), secs(secs), items(items), cl(cl), tags(tags) {}
+
+    // ---- The section tree, in document order --------------------------------
+    // Items in document order, each one's § 2.4 marker, and every released version.
+    void indexDocument(const QVector<RoadmapStore::PlacementEvent> &history) {
+        for (int i = 0; i < secs.size(); ++i) idxOf.insert(secs.at(i).sectionId, i);
+
+        // Items in document order: by section order, then position.
+        order.reserve(items.size());
+        for (auto it = items.cbegin(); it != items.cend(); ++it) order << it.key();
+        std::sort(order.begin(), order.end(), [&](qint64 a, qint64 b) {
+            const auto &ia = itemAt(a), &ib = itemAt(b);
+            const int sa = idxOf.value(ia.sectionId, int(secs.size()));
+            const int sb = idxOf.value(ib.sectionId, int(secs.size()));
+            if (sa != sb) return sa < sb;
+            if (ia.position != ib.position) return ia.position < ib.position;
+            return a < b;
+        });
+        for (const qint64 pk : std::as_const(order)) ++ownItems[itemAt(pk).sectionId];
+
+        // § 2.4 — the marker, read back.
+        {
+            QHash<qint64, int> lastPlaced, lastSection;
+            int n = 0;
+            for (const RoadmapStore::PlacementEvent &h : history) {
+                ++n;
+                if (h.field == QLatin1String("placed_by")) lastPlaced[h.itemPk] = n;
+                else lastSection[h.itemPk] = n;
+            }
+            for (auto it = lastPlaced.cbegin(); it != lastPlaced.cend(); ++it)
+                markers[it.key()] = {true, lastSection.value(it.key(), 0) > it.value()};
+        }
+
+        released = cl.versions;   // § 2.3
+        for (auto it = tags.tagDate.cbegin(); it != tags.tagDate.cend(); ++it)
+            released.insert(it.key());
+    }
+
+    // ---- § 2.2 — where each shipped item belongs ----------------------------
+    void placeShippedItems() {
+        for (const qint64 pk : std::as_const(order)) {
+            const RoadmapStore::ItemWrite &it = itemAt(pk);
+            if (it.status != QLatin1String("shipped")) continue;   // INV-5
+            QString statusV = rlStatusVersion(it.extras.value(QStringLiteral("source_status")).toString(),
+                                              released);
+            if (statusV.isEmpty()) statusV = rlStatusVersion(it.resolution, released);
+            QStringList cited = cl.cited.value(it.id);
+            std::sort(cited.begin(), cited.end(), rlVersionLess);
+            if (cited.size() > 1) ++multiCited;
+            const QString clV  = cited.value(0);
+            const bool commitEvidence = args.commitEvidence;
+            const bool leads   = commitEvidence && tags.versionOf.contains(it.id);
+            const QString tagV = !commitEvidence ? QString()
+                               : leads ? tags.versionOf.value(it.id) : tags.mentionOf.value(it.id);
+
+            // The sources in rank order; the first that speaks wins.
+            const std::pair<QString, QString> spoke[] = {
+                {QStringLiteral("status"), statusV}, {QStringLiteral("changelog"), clV},
+                {leads ? QStringLiteral("tag") : QStringLiteral("mention"), tagV}};
+            int speaking = 0;
+            bool agree = true;
+            for (const auto &[source, v] : spoke) {
+                if (v.isEmpty()) continue;
+                if (++speaking == 1) placement.insert(pk, {v, source});
+                else if (v != placement.value(pk).version) agree = false;
+            }
+            if (speaking == 0) {
+                if (cl.unreleased.contains(it.id) || tags.untagged.contains(it.id)) {
+                    unplaced.push_back({pk, QStringLiteral("unreleased")});
+                } else if (args.unknownTitle.isEmpty()) {
+                    unplaced.push_back({pk, QStringLiteral("no_evidence")});
+                } else {
+                    noEvidence << pk;
+                }
+                continue;
+            }
+            if (speaking < 2) continue;
+            ++bothCount;
+            const auto pair = [&](const QString &key, const QString &a, const QString &b) {
+                if (!a.isEmpty() && !b.isEmpty() && a != b) ++byPair[key];
+            };
+            pair(QStringLiteral("status_changelog"), statusV, clV);
+            pair(QStringLiteral("status_tag"), statusV, tagV);
+            pair(QStringLiteral("changelog_tag"), clV, tagV);
+            if (agree) continue;
+            ++differCount;
+            if (disagreementSample.size() < args.sampleLimit) {
+                QJsonObject d;
+                d[QStringLiteral("id")] = it.id;
+                if (!statusV.isEmpty()) d[QStringLiteral("status")]    = statusV;
+                if (!clV.isEmpty())     d[QStringLiteral("changelog")] = clV;
+                if (!tagV.isEmpty())    d[QStringLiteral("tag")]       = tagV;
+                disagreementSample.append(d);
+            }
+        }
+    }
+
+    // ---- § 2.3 — release sections ------------------------------------------
+    void chooseReleaseSections() {
+        for (int i = 0; i < secs.size(); ++i) {
+            if (secs.at(i).level != 2) continue;
+            const QString v = RoadmapIndex::versionOfTitle(secs.at(i).title);
+            if (!v.isEmpty() && !v.endsWith(QLatin1String(".x"))) versionLed.insert(i, v);
+        }
+        for (auto it = versionLed.cbegin(); it != versionLed.cend(); ++it)
+            subtrees.insert(it.key(), rcSubtreeIds(secs, it.key()));
+        ledOrder = versionLed.keys();
+        std::sort(ledOrder.begin(), ledOrder.end());
+
+        // Rule 1 — a version-led section holding an item this op placed there.
+        for (const int i : std::as_const(ledOrder)) {
+            const QString v = versionLed.value(i);
+            if (!released.contains(v) || established.contains(v)) continue;
+            for (const qint64 pk : std::as_const(order))
+                if (markers.value(pk).placedBy && subtrees[i].contains(itemAt(pk).sectionId)) {
+                    established.insert(v, i);
+                    break;
+                }
+        }
+        for (auto it = placement.cbegin(); it != placement.cend(); ++it)
+            if (humanPlaced(it.key(), it->version)) humanCandidate.insert(it.key());
+        QSet<QString> wanted;
+        for (auto it = placement.cbegin(); it != placement.cend(); ++it)
+            if (!humanCandidate.contains(it.key())) wanted.insert(it->version);
+        wantedOrder = QStringList(wanted.cbegin(), wanted.cend());
+        std::sort(wantedOrder.begin(), wantedOrder.end(), rlVersionLess);
+
+        for (const QString &v : std::as_const(wantedOrder)) {
+            if (established.contains(v)) {
+                releaseIdx.insert(v, established.value(v));
+                reuseRule.insert(v, QStringLiteral("established"));
+                continue;
+            }
+            const int found = reusableSection(v);
+            if (found >= 0) {
+                releaseIdx.insert(v, found);
+                reuseRule.insert(v, QStringLiteral("reusable"));
+            } else {
+                toCreate << v;
+            }
+        }
+    }
+
+    // Retitles — every version-led section for a released version that is not
+    // its release section.
+    std::optional<QJsonDocument> planRetitles() {
+        QSet<int> releaseSet;
+        for (auto it = releaseIdx.cbegin(); it != releaseIdx.cend(); ++it) releaseSet.insert(it.value());
+
+        // Every slug the project will hold, so a retitle or creation can refuse a
+        // collision rather than invent a suffix (retitle_section's rule).
+        for (const auto &s : secs) slugs.insert(s.slug);
+
+        for (const int i : std::as_const(ledOrder)) {
+            if (!released.contains(versionLed.value(i)) || releaseSet.contains(i)) continue;
+            const RoadmapStore::SectionRow &s = secs.at(i);
+            const QString title = rlWaveTitle(s.title);
+            // An archive's slugs carry its `M-N-` prefix (rotate_minor); keep it.
+            const QString oldBase = RoadmapIndex::slugifyHeading(s.title);
+            const QString prefix = (s.slug != oldBase && s.slug.endsWith(oldBase))
+                ? s.slug.left(s.slug.size() - oldBase.size()) : QString();
+            const QString slug = prefix + RoadmapIndex::slugifyHeading(title);
+            slugs.remove(s.slug);
+            if (slug.isEmpty() || slugs.contains(slug))
+                return pbErr(QStringLiteral("bad_args"),
+                    QStringLiteral("roadmap_log: retitling \"%1\" to \"%2\" gives the "
+                                   "slug \"%3\", which another section holds; nothing "
+                                   "was written").arg(s.title, title, slug));
+            slugs.insert(slug);
+            retitleOf.insert(i, int(retitles.size()));
+            retitles.push_back({i, title, slug});
+        }
+        return std::nullopt;
+    }
+
+    // Rule 3 — new sections, placed by ANTS-1878 § 2.3a among the live level-2
+    // titles as they stand after the retitles, plus those already created.
+    // `layout` is the final section order.
+    std::optional<QJsonDocument> planNewReleaseSections() {
+        for (int i = 0; i < secs.size(); ++i) layout << RlSectionRef{i, false};
+        for (const QString &v : std::as_const(toCreate)) {
+            QString date = tags.tagDate.value(v);
+            if (date.isEmpty()) date = cl.headingDate.value(v);
+            const QString title = date.isEmpty()
+                ? QStringLiteral("%1 — released").arg(v)
+                : QStringLiteral("%1 — released %2").arg(v, date);
+            const QString slug = RoadmapIndex::slugifyHeading(title);
+            if (slugs.contains(slug))
+                return pbErr(QStringLiteral("bad_args"),
+                    QStringLiteral("roadmap_log: the new release section \"%1\" would "
+                                   "take the slug \"%2\", which another section holds; "
+                                   "nothing was written").arg(title, slug));
+            slugs.insert(slug);
+
+            QVector<int> h2;   // positions in `layout`
+            QStringList h2Versions;
+            for (int p = 0; p < layout.size(); ++p) {
+                if (!isLive2(layout.at(p))) continue;
+                h2 << p;
+                h2Versions << RoadmapIndex::versionOfTitle(titleOf(layout.at(p)));
+            }
+            const RlReleasePlace place =
+                rlReleasePlacement(h2Versions, v, /*fallbackToEnd=*/true);
+            Created c{v, title, slug, QString(), QString()};
+            const int afterPos  = place.after  >= 0 ? h2.at(place.after)  : -1;
+            const int beforePos = place.before >= 0 ? h2.at(place.before) : -1;
+            int insertAt = int(layout.size());
+            if (beforePos >= 0) {
+                insertAt   = beforePos;
+                c.beforeSlug = slugOf(layout.at(beforePos));
+            } else if (afterPos >= 0) {
+                c.afterSlug = slugOf(layout.at(afterPos));
+                insertAt    = pastDeeper(afterPos);
+            }
+            addCreated(c, insertAt);
+        }
+        for (int k = 0; k < created.size(); ++k) createdOf.insert(created.at(k).version, k);
+        return std::nullopt;
+    }
+
+    // § 2.3a — the unknown section: the first level-2 section titled exactly
+    // `unknownTitle`, or one created after the last version-led live level-2
+    // section once some item needs it (ensureUnknownCreated).
+    void findUnknownSection() {
+        if (noEvidence.isEmpty()) return;
+        for (int i = 0; i < secs.size() && !unknown; ++i)
+            if (secs.at(i).level == 2 && titleNow(i) == args.unknownTitle)
+                unknown = RlSectionRef{i, false};
+        if (unknown) unknownSubtree = rcSubtreeIds(secs, unknown->index);
+    }
+
+    // ---- The moves -----------------------------------------------------------
+    std::optional<QJsonDocument> planMoves() {
+        for (const qint64 pk : std::as_const(order)) {
+            const auto p = placement.constFind(pk);
+            if (p == placement.cend()) continue;
+            const qint64 sid = itemAt(pk).sectionId;
+            const int rIdx = releaseIdx.value(p->version, -1);
+            if (rIdx >= 0 && subtrees[rIdx].contains(sid)) { ++alreadyPlaced; continue; }
+            if (humanCandidate.contains(pk)) {
+                unplaced.push_back({pk, QStringLiteral("human_placed")});
+                continue;
+            }
+            const RlSectionRef dest = rIdx >= 0
+                ? RlSectionRef{rIdx, false}
+                : RlSectionRef{createdOf.value(p->version, -1), true};
+            moves.push_back({pk, p->version, p->source, idxOf.value(sid, -1), dest});
+        }
+        // § 2.3a — after the release moves, so `moves` keeps them first.
+        for (const qint64 pk : std::as_const(noEvidence)) {
+            const qint64 sid = itemAt(pk).sectionId;
+            if (unknownSubtree.contains(sid)) { ++alreadyPlaced; continue; }
+            if (humanPlaced(pk, QString())) {
+                unplaced.push_back({pk, QStringLiteral("human_placed")});
+                continue;
+            }
+            if (const auto refused = ensureUnknownCreated()) return *refused;
+            moves.push_back({pk, QString(), QStringLiteral("none"), idxOf.value(sid, -1),
+                             *unknown});
+        }
+        for (const Move &m : std::as_const(moves)) ++leaving[itemAt(m.pk).sectionId];
+        return std::nullopt;
+    }
+
+    bool anythingToWrite() const {
+        return !moves.isEmpty() || !created.isEmpty() || !retitles.isEmpty();
+    }
+
+    // ---- One write: commitAndRender's mutate step -----------------------------
+    bool write(RoadmapStore &store, qint64 projectId, HistoryContext &hist,
+               bool *overCap, QString *e) const {
+        for (const Retitle &r : std::as_const(retitles))
+            if (!store.setSectionSlug(secs.at(r.idx).sectionId, r.slug, e)) return false;
+        QHash<int, qint64> createdId;
+        for (int k = 0; k < created.size(); ++k) {
+            const auto id = store.addSection(projectId, created.at(k).slug,
+                                             created.at(k).title, 2, 0, std::nullopt, e);
+            if (!id) return false;
+            createdId.insert(k, *id);
+        }
+        // Renumber in `layout` order, writing only rows that change.
+        for (int p = 0; p < layout.size(); ++p) {
+            const RlSectionRef en = layout.at(p);
+            if (en.created) {
+                if (!store.updateSection(createdId.value(en.index), created.at(en.index).title,
+                                         2, p, std::nullopt, e))
+                    return false;
+                continue;
+            }
+            const RoadmapStore::SectionRow &s = secs.at(en.index);
+            if (s.position == p && !retitleOf.contains(en.index)) continue;
+            if (!store.updateSection(s.sectionId, titleNow(en.index), s.level, p, s.parentId, e))
+                return false;
+        }
+        QHash<qint64, int> nextPos;
+        for (const Move &m : std::as_const(moves)) {
+            const qint64 dest = m.dest.created ? createdId.value(m.dest.index)
+                                               : secs.at(m.dest.index).sectionId;
+            if (!nextPos.contains(dest)) {
+                int maxPos = -1;
+                if (!m.dest.created) {
+                    const auto els = store.listElements(dest, e);
+                    if (!els) return false;
+                    for (const RoadmapStore::ElementRow &el : *els)
+                        maxPos = std::max(maxPos, el.position);
+                }
+                nextPos.insert(dest, maxPos);
+            }
+            const RoadmapStore::ItemWrite &it = itemAt(m.pk);
+            if (it.sectionId != 0 && !store.unfileItem(m.pk, e)) return false;
+            if (!store.fileItem(m.pk, dest, ++nextPos[dest], e)) return false;
+            // § 2.4 — the `section` row amend_field writes, then the marker.
+            hist.record(m.pk, QStringLiteral("section"),
+                        m.fromIdx >= 0 ? secs.at(m.fromIdx).slug : QString(),
+                        slugOf(m.dest));
+            hist.record(m.pk, QStringLiteral("placed_by"), QString(),
+                        QStringLiteral("place_by_release"));
+            if (!rlStampModified(store, m.pk, e)) return false;
+        }
+        // § 2.4 — the marker is what every later run reads, and over the cap
+        // rlFlushHistory() would drop it while reporting success.
+        if (!hist.pending.isEmpty() && store.historyWouldExceedCap(hist.pendingBytes())) {
+            *overCap = true;
+            *e = QStringLiteral("place_by_release: its history rows would exceed the "
+                                "store's history cap, and without them a later run "
+                                "cannot tell its own placements from a human's");
+            return false;
+        }
+        return rlFlushHistory(store, hist, e);
+    }
+
+    // ---- § 2.6 — the reply ---------------------------------------------------
+    // The items: moved, placed by each source, and left where they are.
+    void replyItems(QJsonObject &env) const {
+        const int sampleLimit = args.sampleLimit;
+        QJsonArray moved;
+        for (const Move &m : std::as_const(moves)) {
+            if (moved.size() >= sampleLimit) break;
+            QJsonObject o;
+            o[QStringLiteral("id")]      = itemAt(m.pk).id;
+            o[QStringLiteral("from")]    = m.fromIdx >= 0 ? secs.at(m.fromIdx).slug : QString();
+            o[QStringLiteral("to")]      = slugOf(m.dest);
+            o[QStringLiteral("version")] = m.version.isEmpty() ? QJsonValue(QJsonValue::Null)
+                                                               : QJsonValue(m.version);
+            o[QStringLiteral("source")]  = m.source;
+            moved.append(o);
+        }
+        env[QStringLiteral("moved_count")] = int(moves.size());
+        rlCapped(env, QStringLiteral("moved"), moved, int(moves.size()));
+        env[QStringLiteral("already_placed_count")] = alreadyPlaced;
+        // Every placed item but the ones a human placed, moved or already there.
+        QJsonObject bySource{{QStringLiteral("status"), 0}, {QStringLiteral("changelog"), 0},
+                             {QStringLiteral("tag"), 0}, {QStringLiteral("mention"), 0}};
+        for (auto it = placement.cbegin(); it != placement.cend(); ++it)
+            if (!humanCandidate.contains(it.key()))
+                bySource[it->source] = bySource.value(it->source).toInt() + 1;
+        env[QStringLiteral("placed_by_source")] = bySource;
+
+        QJsonArray unplacedRows;
+        QJsonObject byReason{{QStringLiteral("unreleased"), 0}, {QStringLiteral("no_evidence"), 0},
+                             {QStringLiteral("human_placed"), 0}};
+        for (const Unplaced &u : std::as_const(unplaced)) {
+            byReason[u.reason] = byReason.value(u.reason).toInt() + 1;
+            if (unplacedRows.size() >= sampleLimit) continue;
+            const int si = idxOf.value(itemAt(u.pk).sectionId, -1);
+            QJsonObject o;
+            o[QStringLiteral("id")]      = itemAt(u.pk).id;
+            o[QStringLiteral("reason")]  = u.reason;
+            o[QStringLiteral("section")] = si >= 0 ? slugNow(si) : QString();
+            unplacedRows.append(o);
+        }
+        env[QStringLiteral("unplaced_count")] = int(unplaced.size());
+        rlCapped(env, QStringLiteral("unplaced"), unplacedRows, int(unplaced.size()));
+        env[QStringLiteral("unplaced_by_reason")] = byReason;
+    }
+
+    // The sections: created, reused, retitled and emptied.
+    void replySections(QJsonObject &env) const {
+        const int sampleLimit = args.sampleLimit;
+        // ANTS-7350 — the sections_* arrays obey sample_limit too. Uncut, an
+        // array's length is its count, so *_count is sent only beside a cut one.
+        const auto cappedSections = [&](const QString &key, const QJsonArray &rows) {
+            QJsonArray kept;
+            for (const QJsonValue &v : rows) {
+                if (kept.size() >= sampleLimit) break;
+                kept.append(v);
+            }
+            rlCapped(env, key, kept, int(rows.size()));
+            if (rows.size() > sampleLimit) env[key + QStringLiteral("_count")] = int(rows.size());
+        };
+        QJsonArray createdRows;
+        for (const Created &c : std::as_const(created)) {
+            QJsonObject o;
+            o[QStringLiteral("slug")]          = c.slug;
+            o[QStringLiteral("title")]         = c.title;
+            o[QStringLiteral("after_section")] = c.afterSlug;
+            if (!c.beforeSlug.isEmpty()) o[QStringLiteral("before_section")] = c.beforeSlug;
+            createdRows.append(o);
+        }
+        cappedSections(QStringLiteral("sections_created"), createdRows);
+        QJsonArray reusedRows;
+        for (const QString &v : std::as_const(wantedOrder)) {
+            if (!releaseIdx.contains(v)) continue;
+            QJsonObject o;
+            o[QStringLiteral("slug")]    = slugNow(releaseIdx.value(v));
+            o[QStringLiteral("version")] = v;
+            o[QStringLiteral("rule")]    = reuseRule.value(v);
+            reusedRows.append(o);
+        }
+        cappedSections(QStringLiteral("sections_reused"), reusedRows);
+        QJsonArray retitledRows;
+        for (const Retitle &r : std::as_const(retitles)) {
+            QJsonObject o;
+            o[QStringLiteral("from_slug")] = secs.at(r.idx).slug;
+            o[QStringLiteral("to_slug")]   = r.slug;
+            o[QStringLiteral("from")]      = secs.at(r.idx).title;
+            o[QStringLiteral("to")]        = r.title;
+            retitledRows.append(o);
+        }
+        cappedSections(QStringLiteral("sections_retitled"), retitledRows);
+        QJsonArray emptied;
+        for (int i = 0; i < secs.size(); ++i) {
+            const int own = ownItems.value(secs.at(i).sectionId);
+            if (own > 0 && leaving.value(secs.at(i).sectionId) == own) emptied.append(slugNow(i));
+        }
+        cappedSections(QStringLiteral("sections_emptied"), emptied);
+    }
+
+    // Where the sources disagreed, and which sources were read.
+    void replyEvidence(QJsonObject &env) const {
+        QJsonObject dis;
+        dis[QStringLiteral("both_count")]   = bothCount;
+        dis[QStringLiteral("differ_count")] = differCount;
+        QJsonObject pairs;
+        for (auto it = byPair.cbegin(); it != byPair.cend(); ++it) pairs[it.key()] = it.value();
+        dis[QStringLiteral("by_pair")]      = pairs;
+        dis[QStringLiteral("sample")]       = disagreementSample;
+        if (differCount > disagreementSample.size()) dis[QStringLiteral("sample_truncated")] = true;
+        env[QStringLiteral("disagreements")]     = dis;
+        env[QStringLiteral("multi_cited_count")] = multiCited;
+        QJsonObject sources;
+        sources[QStringLiteral("changelog")] =
+            cl.relPath.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(cl.relPath);
+        sources[QStringLiteral("changelog_format")] =
+            cl.format.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(cl.format);
+        sources[QStringLiteral("stable_tags")] = tags.stableTags;
+        sources[QStringLiteral("commit_evidence")] = args.commitEvidence;
+        env[QStringLiteral("sources")] = sources;
+    }
+
+private:
+    // A reference into `items`, never QHash::value()'s copy of a whole row: the
+    // plan's loops read it per item per section. Every pk is one of its keys;
+    // the end check is for GCC, which cannot prove it (ANTS-6818).
+    const RoadmapStore::ItemWrite &itemAt(qint64 pk) const {
+        static const RoadmapStore::ItemWrite kAbsent{};
+        const auto it = items.constFind(pk);
+        return it != items.constEnd() ? *it : kAbsent;
+    }
+
+    // § 2.4 — an item stays as human_placed when someone moved it after this
+    // op placed it, or filed it unmarked in an established release section
+    // other than its own version's. The release moves and § 2.3a's
+    // no-evidence moves share this one rule.
+    bool humanPlaced(qint64 pk, const QString &version) {
+        const Marker m = markers.value(pk);
+        if (m.placedBy) return m.movedAfter;
+        const qint64 sid = itemAt(pk).sectionId;
+        for (auto e = established.cbegin(); e != established.cend(); ++e)
+            if (e.key() != version && subtrees[e.value()].contains(sid)) return true;
+        return false;
+    }
+
+    // Rule 2 — every item left in its subtree after the moves belongs to v
+    // or was placed by a human. -1 when no version-led section qualifies.
+    int reusableSection(const QString &v) {
+        for (const int i : std::as_const(ledOrder)) {
+            if (versionLed.value(i) != v || rlIsRangeTitle(secs.at(i).title)) continue;
+            bool ok = true;
+            for (const qint64 pk : std::as_const(order)) {
+                if (!subtrees[i].contains(itemAt(pk).sectionId)) continue;
+                if (humanCandidate.contains(pk)) continue;
+                const auto p = placement.constFind(pk);
+                if (p == placement.cend()) { ok = false; break; }   // stays, not v
+                // A placed item for another release moves out.
+            }
+            if (ok) return i;
+        }
+        return -1;
+    }
+
+    QString titleNow(int i) const {
+        return retitleOf.contains(i) ? retitles.at(retitleOf.value(i)).title : secs.at(i).title;
+    }
+    QString slugNow(int i) const {
+        return retitleOf.contains(i) ? retitles.at(retitleOf.value(i)).slug : secs.at(i).slug;
+    }
+    QString titleOf(RlSectionRef s) const {
+        return s.created ? created.at(s.index).title : titleNow(s.index);
+    }
+    QString slugOf(RlSectionRef s) const {
+        return s.created ? created.at(s.index).slug : slugNow(s.index);
+    }
+    bool isLive2(RlSectionRef s) const {
+        return s.created || (!secs.at(s.index).sourcePath && secs.at(s.index).level == 2);
+    }
+
+    // The `layout` position just past the entry at `afterPos` and its deeper
+    // sections (ANTS-4848), in its own file.
+    int pastDeeper(int afterPos) const {
+        int insertAt = afterPos + 1;
+        const RlSectionRef anchor = layout.at(afterPos);
+        for (int p = afterPos + 1; p < layout.size(); ++p) {
+            const RlSectionRef e = layout.at(p);
+            if (e.created) break;
+            if (!anchor.created && secs.at(e.index).sourcePath != secs.at(anchor.index).sourcePath)
+                continue;
+            if (secs.at(e.index).level <= 2) break;
+            insertAt = p + 1;
+        }
+        return insertAt;
+    }
+
+    RlSectionRef addCreated(const Created &c, int insertAt) {
+        created.push_back(c);
+        const RlSectionRef ref{int(created.size()) - 1, true};
+        layout.insert(insertAt, ref);
+        return ref;
+    }
+
+    std::optional<QJsonDocument> ensureUnknownCreated() {
+        if (unknown) return std::nullopt;
+        const QString &unknownTitle = args.unknownTitle;
+        const QString slug = RoadmapIndex::slugifyHeading(unknownTitle);
+        if (slug.isEmpty() || slugs.contains(slug))
+            return pbErr(QStringLiteral("bad_args"),
+                QStringLiteral("roadmap_log: the unknown section \"%1\" would take the "
+                               "slug \"%2\", which another section holds; nothing was "
+                               "written").arg(unknownTitle, slug));
+        slugs.insert(slug);
+        int afterPos = -1, lastLive2 = -1;
+        for (int p = 0; p < layout.size(); ++p) {
+            if (!isLive2(layout.at(p))) continue;
+            lastLive2 = p;
+            if (!RoadmapIndex::versionOfTitle(titleOf(layout.at(p))).isEmpty()) afterPos = p;
+        }
+        if (afterPos < 0) afterPos = lastLive2;
+        Created c{QString(), unknownTitle, slug, QString(), QString()};
+        int insertAt = int(layout.size());
+        if (afterPos >= 0) {
+            c.afterSlug = slugOf(layout.at(afterPos));
+            insertAt    = pastDeeper(afterPos);
+        }
+        unknown = addCreated(c, insertAt);
+        return std::nullopt;
+    }
+
+    const RlPlaceArgs &args;
+    const QVector<RoadmapStore::SectionRow> &secs;
+    const QHash<qint64, RoadmapStore::ItemWrite> &items;
+    const RlChangelogEvidence &cl;
+    const RlTagEvidence &tags;
+
+    QHash<qint64, int> idxOf;          // section id -> index in `secs`
+    QVector<qint64> order;             // items in document order
+    QHash<qint64, int> ownItems;       // section -> items filed directly in it
+    QHash<qint64, Marker> markers;
+    QSet<QString> released;
+
+    QHash<qint64, Placement> placement;
+    QVector<Unplaced> unplaced;
+    QVector<qint64> noEvidence;        // § 2.3a's candidates, in document order
+    int bothCount = 0, differCount = 0, multiCited = 0;
+    QHash<QString, int> byPair{{QStringLiteral("status_changelog"), 0},
+                               {QStringLiteral("status_tag"), 0},
+                               {QStringLiteral("changelog_tag"), 0}};
+    QJsonArray disagreementSample;
+
+    QHash<int, QString> versionLed;    // section index -> numbered version
+    QHash<int, QSet<qint64>> subtrees;
+    QList<int> ledOrder;
+    QHash<QString, int> established;
+    QSet<qint64> humanCandidate;
+    QStringList wantedOrder;
+    QHash<QString, int> releaseIdx;    // version -> existing section index
+    QHash<QString, QString> reuseRule;
+    QStringList toCreate;
+
+    QSet<QString> slugs;
+    QVector<Retitle> retitles;
+    QHash<int, int> retitleOf;
+    QVector<RlSectionRef> layout;
+    QVector<Created> created;
+    QHash<QString, int> createdOf;
+    std::optional<RlSectionRef> unknown;
+    QSet<qint64> unknownSubtree;
+
+    QVector<Move> moves;
+    int alreadyPlaced = 0;
+    QHash<qint64, int> leaving;
+};
+
+
 }  // namespace
 
 RlReleasePlace rcdetail::rlReleasePlacement(const QStringList &versions,
@@ -433,55 +1123,9 @@ RlReleasePlace rcdetail::rlReleasePlacement(const QStringList &versions,
 }
 
 QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req) {
-    const auto pbErr = [](const QString &code, const QString &message,
-                          const QString &hint = QString()) {
-        QJsonObject env = rlErr(code, message).object();
-        if (!hint.isEmpty()) env[QStringLiteral("hint")] = hint;
-        return QJsonDocument(env);
-    };
-
-    // § 2.1 — dry run first is enforced. Only the wrapper's plan_id re-dispatch
-    // carries the mark, and the wrapper strips it from every direct request.
-    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
-    if (!dryRun && !req.value(QLatin1String(kPlanApplyKey)).toBool())
-        return pbErr(QStringLiteral("bad_args"),
-            QStringLiteral("roadmap_log: place_by_release moves most of a "
-                           "project's items in one call, so it applies only a "
-                           "plan from its own dry run"),
-            QStringLiteral("Send dry_run:true, read the plan, then send its "
-                           "plan_id to apply it."));
-    int sampleLimit = 50;
-    if (req.contains(QStringLiteral("sample_limit"))) {
-        const QJsonValue v = req.value(QStringLiteral("sample_limit"));
-        const double d = v.toDouble(-1);
-        // Range first: int(d) on a value outside int's range is UB.
-        if (!v.isDouble() || d < 1 || d > 200 || d != double(int(d)))
-            return pbErr(QStringLiteral("bad_args"),
-                QStringLiteral("roadmap_log: sample_limit is a whole number "
-                               "from 1 to 200"));
-        sampleLimit = int(d);
-    }
-    // § 2.3a — opt-in: where shipped items with no evidence go.
-    QString unknownTitle;
-    if (req.contains(QStringLiteral("unknown_section"))) {
-        const QJsonValue v = req.value(QStringLiteral("unknown_section"));
-        unknownTitle = v.toString().trimmed();
-        if (!v.isString() || unknownTitle.isEmpty() || unknownTitle.size() > 200 ||
-            unknownTitle.contains(QLatin1Char('\n')))
-            return pbErr(QStringLiteral("bad_args"),
-                QStringLiteral("roadmap_log: unknown_section is a one-line section "
-                               "title of at most 200 characters"));
-    }
-
-    // § 2.1 — false: commits place nothing; an untagged one still holds back.
-    bool commitEvidence = true;
-    if (req.contains(QStringLiteral("commit_evidence"))) {
-        const QJsonValue v = req.value(QStringLiteral("commit_evidence"));
-        if (!v.isBool())
-            return pbErr(QStringLiteral("bad_args"),
-                QStringLiteral("roadmap_log: commit_evidence is true or false"));
-        commitEvidence = v.toBool();
-    }
+    RlPlaceArgs args;
+    if (const auto refused = rlReadPlaceArgs(req, &args)) return *refused;
+    const bool dryRun = args.dryRun;
 
     QString root, roadmapPath;
     QJsonDocument refusal;
@@ -497,18 +1141,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
     QString err;
     const auto sectionsOpt = store.listSectionsOrdered(projectId, &err);
     if (!sectionsOpt) return pbErr(QStringLiteral("store_failed"), err);
-    const QVector<RoadmapStore::SectionRow> &secs = *sectionsOpt;
     const auto itemsOpt = store.readItems(projectId, &err);
     if (!itemsOpt) return pbErr(QStringLiteral("store_failed"), err);
     const QHash<qint64, RoadmapStore::ItemWrite> &items = *itemsOpt;
-    // A reference into `items`, never QHash::value()'s copy of a whole row: the
-    // loops below read it per item per section. Every pk is one of its keys;
-    // the end check is for GCC, which cannot prove it (ANTS-6818).
-    const auto itemAt = [&items](qint64 pk) -> const RoadmapStore::ItemWrite & {
-        static const RoadmapStore::ItemWrite kAbsent{};
-        const auto it = items.constFind(pk);
-        return it != items.constEnd() ? *it : kAbsent;
-    };
     const auto historyOpt = store.placementHistory(projectId, &err);
     if (!historyOpt) return pbErr(QStringLiteral("store_failed"), err);
 
@@ -522,434 +1157,25 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
             QStringLiteral("roadmap_log: place_by_release could not read the tags "
                            "— %1").arg(tags.error));
 
-    // ---- The section tree, in document order --------------------------------
-    QHash<qint64, int> idxOf;
-    for (int i = 0; i < secs.size(); ++i) idxOf.insert(secs.at(i).sectionId, i);
-    const auto subtreeOf = [&](int idx) { return rcSubtreeIds(secs, idx); };
-
-    // Items in document order: by section order, then position.
-    QVector<qint64> order;
-    order.reserve(items.size());
-    for (auto it = items.cbegin(); it != items.cend(); ++it) order << it.key();
-    std::sort(order.begin(), order.end(), [&](qint64 a, qint64 b) {
-        const auto &ia = itemAt(a), &ib = itemAt(b);
-        const int sa = idxOf.value(ia.sectionId, int(secs.size()));
-        const int sb = idxOf.value(ib.sectionId, int(secs.size()));
-        if (sa != sb) return sa < sb;
-        if (ia.position != ib.position) return ia.position < ib.position;
-        return a < b;
-    });
-    QHash<qint64, int> ownItems;   // section -> items filed directly in it
-    for (const qint64 pk : std::as_const(order)) ++ownItems[itemAt(pk).sectionId];
-
-    // § 2.4 — the marker, read back.
-    struct Marker { bool placedBy = false; bool movedAfter = false; };
-    QHash<qint64, Marker> markers;
-    {
-        QHash<qint64, int> lastPlaced, lastSection;
-        int n = 0;
-        for (const RoadmapStore::PlacementEvent &h : *historyOpt) {
-            ++n;
-            if (h.field == QLatin1String("placed_by")) lastPlaced[h.itemPk] = n;
-            else lastSection[h.itemPk] = n;
-        }
-        for (auto it = lastPlaced.cbegin(); it != lastPlaced.cend(); ++it)
-            markers[it.key()] = {true, lastSection.value(it.key(), 0) > it.value()};
-    }
-
-    QSet<QString> released = cl.versions;   // § 2.3
-    for (auto it = tags.tagDate.cbegin(); it != tags.tagDate.cend(); ++it)
-        released.insert(it.key());
-
-    // ---- § 2.2 — where each shipped item belongs ----------------------------
-    struct Placement { QString version, source; };
-    QHash<qint64, Placement> placement;
-    struct Unplaced { qint64 pk; QString reason; };
-    QVector<Unplaced> unplaced;
-    QVector<qint64> noEvidence;   // § 2.3a's candidates, in document order
-    int bothCount = 0, differCount = 0, multiCited = 0;
-    QHash<QString, int> byPair{{QStringLiteral("status_changelog"), 0},
-                               {QStringLiteral("status_tag"), 0},
-                               {QStringLiteral("changelog_tag"), 0}};
-    QJsonArray disagreementSample;
-    for (const qint64 pk : std::as_const(order)) {
-        const RoadmapStore::ItemWrite &it = itemAt(pk);
-        if (it.status != QLatin1String("shipped")) continue;   // INV-5
-        QString statusV = rlStatusVersion(it.extras.value(QStringLiteral("source_status")).toString(),
-                                          released);
-        if (statusV.isEmpty()) statusV = rlStatusVersion(it.resolution, released);
-        QStringList cited = cl.cited.value(it.id);
-        std::sort(cited.begin(), cited.end(), rlVersionLess);
-        if (cited.size() > 1) ++multiCited;
-        const QString clV  = cited.value(0);
-        const bool leads   = commitEvidence && tags.versionOf.contains(it.id);
-        const QString tagV = !commitEvidence ? QString()
-                           : leads ? tags.versionOf.value(it.id) : tags.mentionOf.value(it.id);
-
-        // The sources in rank order; the first that speaks wins.
-        const std::pair<QString, QString> spoke[] = {
-            {QStringLiteral("status"), statusV}, {QStringLiteral("changelog"), clV},
-            {leads ? QStringLiteral("tag") : QStringLiteral("mention"), tagV}};
-        int speaking = 0;
-        bool agree = true;
-        for (const auto &[source, v] : spoke) {
-            if (v.isEmpty()) continue;
-            if (++speaking == 1) placement.insert(pk, {v, source});
-            else if (v != placement.value(pk).version) agree = false;
-        }
-        if (speaking == 0) {
-            if (cl.unreleased.contains(it.id) || tags.untagged.contains(it.id)) {
-                unplaced.push_back({pk, QStringLiteral("unreleased")});
-            } else if (unknownTitle.isEmpty()) {
-                unplaced.push_back({pk, QStringLiteral("no_evidence")});
-            } else {
-                noEvidence << pk;
-            }
-            continue;
-        }
-        if (speaking < 2) continue;
-        ++bothCount;
-        const auto pair = [&](const QString &key, const QString &a, const QString &b) {
-            if (!a.isEmpty() && !b.isEmpty() && a != b) ++byPair[key];
-        };
-        pair(QStringLiteral("status_changelog"), statusV, clV);
-        pair(QStringLiteral("status_tag"), statusV, tagV);
-        pair(QStringLiteral("changelog_tag"), clV, tagV);
-        if (agree) continue;
-        ++differCount;
-        if (disagreementSample.size() < sampleLimit) {
-            QJsonObject d;
-            d[QStringLiteral("id")] = it.id;
-            if (!statusV.isEmpty()) d[QStringLiteral("status")]    = statusV;
-            if (!clV.isEmpty())     d[QStringLiteral("changelog")] = clV;
-            if (!tagV.isEmpty())    d[QStringLiteral("tag")]       = tagV;
-            disagreementSample.append(d);
-        }
-    }
-
-    // ---- § 2.3 — release sections ------------------------------------------
-    QHash<int, QString> versionLed;   // section index -> numbered version
-    for (int i = 0; i < secs.size(); ++i) {
-        if (secs.at(i).level != 2) continue;
-        const QString v = RoadmapIndex::versionOfTitle(secs.at(i).title);
-        if (!v.isEmpty() && !v.endsWith(QLatin1String(".x"))) versionLed.insert(i, v);
-    }
-    QHash<int, QSet<qint64>> subtrees;
-    for (auto it = versionLed.cbegin(); it != versionLed.cend(); ++it)
-        subtrees.insert(it.key(), subtreeOf(it.key()));
-    QList<int> ledOrder = versionLed.keys();
-    std::sort(ledOrder.begin(), ledOrder.end());
-
-    // Rule 1 — a version-led section holding an item this op placed there.
-    QHash<QString, int> established;
-    for (const int i : std::as_const(ledOrder)) {
-        const QString v = versionLed.value(i);
-        if (!released.contains(v) || established.contains(v)) continue;
-        for (const qint64 pk : std::as_const(order))
-            if (markers.value(pk).placedBy && subtrees[i].contains(itemAt(pk).sectionId)) {
-                established.insert(v, i);
-                break;
-            }
-    }
-    // § 2.4 — an item stays as human_placed when someone moved it after this
-    // op placed it, or filed it unmarked in an established release section
-    // other than its own version's. The release moves and § 2.3a's
-    // no-evidence moves share this one rule.
-    const auto humanPlaced = [&](qint64 pk, const QString &version) {
-        const Marker m = markers.value(pk);
-        if (m.placedBy) return m.movedAfter;
-        const qint64 sid = itemAt(pk).sectionId;
-        for (auto e = established.cbegin(); e != established.cend(); ++e)
-            if (e.key() != version && subtrees[e.value()].contains(sid)) return true;
-        return false;
-    };
-    QSet<qint64> humanCandidate;
-    for (auto it = placement.cbegin(); it != placement.cend(); ++it)
-        if (humanPlaced(it.key(), it->version)) humanCandidate.insert(it.key());
-    QSet<QString> wanted;
-    for (auto it = placement.cbegin(); it != placement.cend(); ++it)
-        if (!humanCandidate.contains(it.key())) wanted.insert(it->version);
-    QStringList wantedOrder(wanted.cbegin(), wanted.cend());
-    std::sort(wantedOrder.begin(), wantedOrder.end(), rlVersionLess);
-
-    QHash<QString, int> releaseIdx;     // version -> existing section index
-    QHash<QString, QString> reuseRule;
-    QStringList toCreate;
-    for (const QString &v : std::as_const(wantedOrder)) {
-        if (established.contains(v)) {
-            releaseIdx.insert(v, established.value(v));
-            reuseRule.insert(v, QStringLiteral("established"));
-            continue;
-        }
-        // Rule 2 — every item left in its subtree after the moves belongs to v
-        // or was placed by a human.
-        int found = -1;
-        for (const int i : std::as_const(ledOrder)) {
-            if (versionLed.value(i) != v || rlIsRangeTitle(secs.at(i).title)) continue;
-            bool ok = true;
-            for (const qint64 pk : std::as_const(order)) {
-                if (!subtrees[i].contains(itemAt(pk).sectionId)) continue;
-                if (humanCandidate.contains(pk)) continue;
-                const auto p = placement.constFind(pk);
-                if (p == placement.cend()) { ok = false; break; }   // stays, not v
-                // A placed item for another release moves out.
-            }
-            if (ok) { found = i; break; }
-        }
-        if (found >= 0) {
-            releaseIdx.insert(v, found);
-            reuseRule.insert(v, QStringLiteral("reusable"));
-        } else {
-            toCreate << v;
-        }
-    }
-    QSet<int> releaseSet;
-    for (auto it = releaseIdx.cbegin(); it != releaseIdx.cend(); ++it) releaseSet.insert(it.value());
-
-    // Every slug the project will hold, so a retitle or creation can refuse a
-    // collision rather than invent a suffix (retitle_section's rule).
-    QSet<QString> slugs;
-    for (const auto &s : secs) slugs.insert(s.slug);
-
-    // Retitles — every version-led section for a released version that is not
-    // its release section.
-    struct Retitle { int idx; QString title, slug; };
-    QVector<Retitle> retitles;
-    QHash<int, int> retitleOf;
-    for (const int i : std::as_const(ledOrder)) {
-        if (!released.contains(versionLed.value(i)) || releaseSet.contains(i)) continue;
-        const RoadmapStore::SectionRow &s = secs.at(i);
-        const QString title = rlWaveTitle(s.title);
-        // An archive's slugs carry its `M-N-` prefix (rotate_minor); keep it.
-        const QString oldBase = RoadmapIndex::slugifyHeading(s.title);
-        const QString prefix = (s.slug != oldBase && s.slug.endsWith(oldBase))
-            ? s.slug.left(s.slug.size() - oldBase.size()) : QString();
-        const QString slug = prefix + RoadmapIndex::slugifyHeading(title);
-        slugs.remove(s.slug);
-        if (slug.isEmpty() || slugs.contains(slug))
-            return pbErr(QStringLiteral("bad_args"),
-                QStringLiteral("roadmap_log: retitling \"%1\" to \"%2\" gives the "
-                               "slug \"%3\", which another section holds; nothing "
-                               "was written").arg(s.title, title, slug));
-        slugs.insert(slug);
-        retitleOf.insert(i, int(retitles.size()));
-        retitles.push_back({i, title, slug});
-    }
-    const auto titleNow = [&](int i) {
-        return retitleOf.contains(i) ? retitles.at(retitleOf.value(i)).title : secs.at(i).title;
-    };
-    const auto slugNow = [&](int i) {
-        return retitleOf.contains(i) ? retitles.at(retitleOf.value(i)).slug : secs.at(i).slug;
-    };
-
-    // Rule 3 — new sections, placed by ANTS-1878 § 2.3a among the live level-2
-    // titles as they stand after the retitles, plus those already created.
-    // `layout` is the final section order: an existing index, or -(k+1) for
-    // the k-th created section.
-    QVector<int> layout;
-    for (int i = 0; i < secs.size(); ++i) layout << i;
-    struct Created { QString version, title, slug, afterSlug, beforeSlug; };
-    QVector<Created> created;
-    const auto entryLive2 = [&](int e) {
-        return e < 0 || (!secs.at(e).sourcePath && secs.at(e).level == 2);
-    };
-    const auto entryTitle = [&](int e) {
-        return e < 0 ? created.at(-e - 1).title : titleNow(e);
-    };
-    const auto entrySlug = [&](int e) {
-        return e < 0 ? created.at(-e - 1).slug : slugNow(e);
-    };
-    // The `layout` position just past the entry at `afterPos` and its deeper
-    // sections (ANTS-4848), in its own file.
-    const auto pastDeeper = [&](int afterPos) {
-        int insertAt = afterPos + 1;
-        const int anchor = layout.at(afterPos);
-        for (int p = afterPos + 1; p < layout.size(); ++p) {
-            const int e = layout.at(p);
-            if (e < 0) break;
-            if (anchor >= 0 && secs.at(e).sourcePath != secs.at(anchor).sourcePath) continue;
-            if (secs.at(e).level <= 2) break;
-            insertAt = p + 1;
-        }
-        return insertAt;
-    };
-    for (const QString &v : std::as_const(toCreate)) {
-        QString date = tags.tagDate.value(v);
-        if (date.isEmpty()) date = cl.headingDate.value(v);
-        const QString title = date.isEmpty()
-            ? QStringLiteral("%1 — released").arg(v)
-            : QStringLiteral("%1 — released %2").arg(v, date);
-        const QString slug = RoadmapIndex::slugifyHeading(title);
-        if (slugs.contains(slug))
-            return pbErr(QStringLiteral("bad_args"),
-                QStringLiteral("roadmap_log: the new release section \"%1\" would "
-                               "take the slug \"%2\", which another section holds; "
-                               "nothing was written").arg(title, slug));
-        slugs.insert(slug);
-
-        QVector<int> h2;   // positions in `layout`
-        QStringList h2Versions;
-        for (int p = 0; p < layout.size(); ++p) {
-            if (!entryLive2(layout.at(p))) continue;
-            h2 << p;
-            h2Versions << RoadmapIndex::versionOfTitle(entryTitle(layout.at(p)));
-        }
-        const RlReleasePlace place =
-            rlReleasePlacement(h2Versions, v, /*fallbackToEnd=*/true);
-        Created c{v, title, slug, QString(), QString()};
-        const int afterPos  = place.after  >= 0 ? h2.at(place.after)  : -1;
-        const int beforePos = place.before >= 0 ? h2.at(place.before) : -1;
-        int insertAt = int(layout.size());
-        if (beforePos >= 0) {
-            insertAt   = beforePos;
-            c.beforeSlug = entrySlug(layout.at(beforePos));
-        } else if (afterPos >= 0) {
-            c.afterSlug = entrySlug(layout.at(afterPos));
-            insertAt    = pastDeeper(afterPos);
-        }
-        created.push_back(c);
-        layout.insert(insertAt, -int(created.size()));
-    }
-    QHash<QString, int> createdOf;
-    for (int k = 0; k < created.size(); ++k) createdOf.insert(created.at(k).version, k);
-
-    // § 2.3a — the unknown section: the first level-2 section titled exactly
-    // `unknownTitle`, or one created after the last version-led live level-2
-    // section once some item needs it.
-    int unknownIdx = -1, unknownCreated = -1;
-    QSet<qint64> unknownSubtree;
-    if (!noEvidence.isEmpty()) {
-        for (int i = 0; i < secs.size() && unknownIdx < 0; ++i)
-            if (secs.at(i).level == 2 && titleNow(i) == unknownTitle) unknownIdx = i;
-        if (unknownIdx >= 0) unknownSubtree = subtreeOf(unknownIdx);
-    }
-    const auto ensureUnknownCreated = [&]() -> std::optional<QJsonDocument> {
-        if (unknownIdx >= 0 || unknownCreated >= 0) return std::nullopt;
-        const QString slug = RoadmapIndex::slugifyHeading(unknownTitle);
-        if (slug.isEmpty() || slugs.contains(slug))
-            return pbErr(QStringLiteral("bad_args"),
-                QStringLiteral("roadmap_log: the unknown section \"%1\" would take the "
-                               "slug \"%2\", which another section holds; nothing was "
-                               "written").arg(unknownTitle, slug));
-        slugs.insert(slug);
-        int afterPos = -1, lastLive2 = -1;
-        for (int p = 0; p < layout.size(); ++p) {
-            if (!entryLive2(layout.at(p))) continue;
-            lastLive2 = p;
-            if (!RoadmapIndex::versionOfTitle(entryTitle(layout.at(p))).isEmpty()) afterPos = p;
-        }
-        if (afterPos < 0) afterPos = lastLive2;
-        Created c{QString(), unknownTitle, slug, QString(), QString()};
-        int insertAt = int(layout.size());
-        if (afterPos >= 0) {
-            c.afterSlug = entrySlug(layout.at(afterPos));
-            insertAt    = pastDeeper(afterPos);
-        }
-        created.push_back(c);
-        unknownCreated = int(created.size()) - 1;
-        layout.insert(insertAt, -int(created.size()));
-        return std::nullopt;
-    };
-
-    // ---- The moves -----------------------------------------------------------
-    struct Move { qint64 pk; QString version, source; int fromIdx; int destIdx; int destCreated; };
-    QVector<Move> moves;
-    int alreadyPlaced = 0;
-    for (const qint64 pk : std::as_const(order)) {
-        const auto p = placement.constFind(pk);
-        if (p == placement.cend()) continue;
-        const qint64 sid = itemAt(pk).sectionId;
-        const int rIdx = releaseIdx.value(p->version, -1);
-        if (rIdx >= 0 && subtrees[rIdx].contains(sid)) { ++alreadyPlaced; continue; }
-        if (humanCandidate.contains(pk)) {
-            unplaced.push_back({pk, QStringLiteral("human_placed")});
-            continue;
-        }
-        moves.push_back({pk, p->version, p->source, idxOf.value(sid, -1), rIdx,
-                         rIdx >= 0 ? -1 : createdOf.value(p->version, -1)});
-    }
-    // § 2.3a — after the release moves, so `moves` keeps them first.
-    for (const qint64 pk : std::as_const(noEvidence)) {
-        const qint64 sid = itemAt(pk).sectionId;
-        if (unknownSubtree.contains(sid)) { ++alreadyPlaced; continue; }
-        if (humanPlaced(pk, QString())) {
-            unplaced.push_back({pk, QStringLiteral("human_placed")});
-            continue;
-        }
-        if (const auto refused = ensureUnknownCreated()) return *refused;
-        moves.push_back({pk, QString(), QStringLiteral("none"), idxOf.value(sid, -1),
-                         unknownIdx, unknownIdx >= 0 ? -1 : unknownCreated});
-    }
-    QHash<qint64, int> leaving;
-    for (const Move &m : std::as_const(moves)) ++leaving[itemAt(m.pk).sectionId];
+    RlPlaceRun run(args, *sectionsOpt, items, cl, tags);
+    run.indexDocument(*historyOpt);
+    run.placeShippedItems();
+    run.chooseReleaseSections();
+    if (const auto refused = run.planRetitles()) return *refused;
+    if (const auto refused = run.planNewReleaseSections()) return *refused;
+    run.findUnknownSection();
+    if (const auto refused = run.planMoves()) return *refused;
 
     // ---- One write -----------------------------------------------------------
     HistoryContext hist;
     hist.changedAt = rlHistoryStamp();
     bool overCap = false;
     const auto mutate = [&](QString *e) -> bool {
-        for (const Retitle &r : std::as_const(retitles))
-            if (!store.setSectionSlug(secs.at(r.idx).sectionId, r.slug, e)) return false;
-        QHash<int, qint64> createdId;
-        for (int k = 0; k < created.size(); ++k) {
-            const auto id = store.addSection(projectId, created.at(k).slug,
-                                             created.at(k).title, 2, 0, std::nullopt, e);
-            if (!id) return false;
-            createdId.insert(k, *id);
-        }
-        // Renumber in `layout` order, writing only rows that change.
-        for (int p = 0; p < layout.size(); ++p) {
-            const int en = layout.at(p);
-            if (en < 0) {
-                if (!store.updateSection(createdId.value(-en - 1), created.at(-en - 1).title,
-                                         2, p, std::nullopt, e))
-                    return false;
-                continue;
-            }
-            const RoadmapStore::SectionRow &s = secs.at(en);
-            if (s.position == p && !retitleOf.contains(en)) continue;
-            if (!store.updateSection(s.sectionId, titleNow(en), s.level, p, s.parentId, e))
-                return false;
-        }
-        QHash<qint64, int> nextPos;
-        for (const Move &m : std::as_const(moves)) {
-            const qint64 dest = m.destIdx >= 0 ? secs.at(m.destIdx).sectionId
-                                               : createdId.value(m.destCreated);
-            if (!nextPos.contains(dest)) {
-                int maxPos = -1;
-                if (m.destIdx >= 0) {
-                    const auto els = store.listElements(dest, e);
-                    if (!els) return false;
-                    for (const RoadmapStore::ElementRow &el : *els)
-                        maxPos = std::max(maxPos, el.position);
-                }
-                nextPos.insert(dest, maxPos);
-            }
-            const RoadmapStore::ItemWrite &it = itemAt(m.pk);
-            if (it.sectionId != 0 && !store.unfileItem(m.pk, e)) return false;
-            if (!store.fileItem(m.pk, dest, ++nextPos[dest], e)) return false;
-            // § 2.4 — the `section` row amend_field writes, then the marker.
-            hist.record(m.pk, QStringLiteral("section"),
-                        m.fromIdx >= 0 ? secs.at(m.fromIdx).slug : QString(),
-                        m.destIdx >= 0 ? slugNow(m.destIdx) : created.at(m.destCreated).slug);
-            hist.record(m.pk, QStringLiteral("placed_by"), QString(),
-                        QStringLiteral("place_by_release"));
-            if (!rlStampModified(store, m.pk, e)) return false;
-        }
-        // § 2.4 — the marker is what every later run reads, and over the cap
-        // rlFlushHistory() would drop it while reporting success.
-        if (!hist.pending.isEmpty() && store.historyWouldExceedCap(hist.pendingBytes())) {
-            overCap = true;
-            *e = QStringLiteral("place_by_release: its history rows would exceed the "
-                                "store's history cap, and without them a later run "
-                                "cannot tell its own placements from a human's");
-            return false;
-        }
-        return rlFlushHistory(store, hist, e);
+        return run.write(store, projectId, hist, &overCap, e);
     };
 
     QJsonObject env;
-    const bool anything = !moves.isEmpty() || !created.isEmpty() || !retitles.isEmpty();
+    const bool anything = run.anythingToWrite();
     RoadmapRender::Outcome outcome;
     if (anything) {
         QString writeErr;
@@ -965,119 +1191,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
     env[QStringLiteral("ok")] = true;
     env[QStringLiteral("op")] = QStringLiteral("place_by_release");
     if (dryRun) env[QStringLiteral("dry_run")] = true;
-    const auto capped = [&](QJsonObject &out, const QString &key, const QJsonArray &rows,
-                            int total) {
-        out[key] = rows;
-        if (total > rows.size()) out[key + QStringLiteral("_truncated")] = true;
-    };
-
-    QJsonArray moved;
-    for (const Move &m : std::as_const(moves)) {
-        if (moved.size() >= sampleLimit) break;
-        QJsonObject o;
-        o[QStringLiteral("id")]      = itemAt(m.pk).id;
-        o[QStringLiteral("from")]    = m.fromIdx >= 0 ? secs.at(m.fromIdx).slug : QString();
-        o[QStringLiteral("to")]      = m.destIdx >= 0 ? slugNow(m.destIdx)
-                                                      : created.at(m.destCreated).slug;
-        o[QStringLiteral("version")] = m.version.isEmpty() ? QJsonValue(QJsonValue::Null)
-                                                           : QJsonValue(m.version);
-        o[QStringLiteral("source")]  = m.source;
-        moved.append(o);
-    }
-    env[QStringLiteral("moved_count")] = int(moves.size());
-    capped(env, QStringLiteral("moved"), moved, int(moves.size()));
-    env[QStringLiteral("already_placed_count")] = alreadyPlaced;
-    // Every placed item but the ones a human placed, moved or already there.
-    QJsonObject bySource{{QStringLiteral("status"), 0}, {QStringLiteral("changelog"), 0},
-                         {QStringLiteral("tag"), 0}, {QStringLiteral("mention"), 0}};
-    for (auto it = placement.cbegin(); it != placement.cend(); ++it)
-        if (!humanCandidate.contains(it.key()))
-            bySource[it->source] = bySource.value(it->source).toInt() + 1;
-    env[QStringLiteral("placed_by_source")] = bySource;
-
-    QJsonArray unplacedRows;
-    QJsonObject byReason{{QStringLiteral("unreleased"), 0}, {QStringLiteral("no_evidence"), 0},
-                         {QStringLiteral("human_placed"), 0}};
-    for (const Unplaced &u : std::as_const(unplaced)) {
-        byReason[u.reason] = byReason.value(u.reason).toInt() + 1;
-        if (unplacedRows.size() >= sampleLimit) continue;
-        const int si = idxOf.value(itemAt(u.pk).sectionId, -1);
-        QJsonObject o;
-        o[QStringLiteral("id")]      = itemAt(u.pk).id;
-        o[QStringLiteral("reason")]  = u.reason;
-        o[QStringLiteral("section")] = si >= 0 ? slugNow(si) : QString();
-        unplacedRows.append(o);
-    }
-    env[QStringLiteral("unplaced_count")] = int(unplaced.size());
-    capped(env, QStringLiteral("unplaced"), unplacedRows, int(unplaced.size()));
-    env[QStringLiteral("unplaced_by_reason")] = byReason;
-
-    // ANTS-7350 — the sections_* arrays obey sample_limit too. Uncut, an
-    // array's length is its count, so *_count is sent only beside a cut one.
-    const auto cappedSections = [&](const QString &key, const QJsonArray &rows) {
-        QJsonArray kept;
-        for (const QJsonValue &v : rows) {
-            if (kept.size() >= sampleLimit) break;
-            kept.append(v);
-        }
-        capped(env, key, kept, int(rows.size()));
-        if (rows.size() > sampleLimit) env[key + QStringLiteral("_count")] = int(rows.size());
-    };
-    QJsonArray createdRows;
-    for (const Created &c : std::as_const(created)) {
-        QJsonObject o;
-        o[QStringLiteral("slug")]          = c.slug;
-        o[QStringLiteral("title")]         = c.title;
-        o[QStringLiteral("after_section")] = c.afterSlug;
-        if (!c.beforeSlug.isEmpty()) o[QStringLiteral("before_section")] = c.beforeSlug;
-        createdRows.append(o);
-    }
-    cappedSections(QStringLiteral("sections_created"), createdRows);
-    QJsonArray reusedRows;
-    for (const QString &v : std::as_const(wantedOrder)) {
-        if (!releaseIdx.contains(v)) continue;
-        QJsonObject o;
-        o[QStringLiteral("slug")]    = slugNow(releaseIdx.value(v));
-        o[QStringLiteral("version")] = v;
-        o[QStringLiteral("rule")]    = reuseRule.value(v);
-        reusedRows.append(o);
-    }
-    cappedSections(QStringLiteral("sections_reused"), reusedRows);
-    QJsonArray retitledRows;
-    for (const Retitle &r : std::as_const(retitles)) {
-        QJsonObject o;
-        o[QStringLiteral("from_slug")] = secs.at(r.idx).slug;
-        o[QStringLiteral("to_slug")]   = r.slug;
-        o[QStringLiteral("from")]      = secs.at(r.idx).title;
-        o[QStringLiteral("to")]        = r.title;
-        retitledRows.append(o);
-    }
-    cappedSections(QStringLiteral("sections_retitled"), retitledRows);
-    QJsonArray emptied;
-    for (int i = 0; i < secs.size(); ++i) {
-        const int own = ownItems.value(secs.at(i).sectionId);
-        if (own > 0 && leaving.value(secs.at(i).sectionId) == own) emptied.append(slugNow(i));
-    }
-    cappedSections(QStringLiteral("sections_emptied"), emptied);
-
-    QJsonObject dis;
-    dis[QStringLiteral("both_count")]   = bothCount;
-    dis[QStringLiteral("differ_count")] = differCount;
-    QJsonObject pairs;
-    for (auto it = byPair.cbegin(); it != byPair.cend(); ++it) pairs[it.key()] = it.value();
-    dis[QStringLiteral("by_pair")]      = pairs;
-    dis[QStringLiteral("sample")]       = disagreementSample;
-    if (differCount > disagreementSample.size()) dis[QStringLiteral("sample_truncated")] = true;
-    env[QStringLiteral("disagreements")]     = dis;
-    env[QStringLiteral("multi_cited_count")] = multiCited;
-    QJsonObject sources;
-    sources[QStringLiteral("changelog")] =
-        cl.relPath.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(cl.relPath);
-    sources[QStringLiteral("changelog_format")] =
-        cl.format.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(cl.format);
-    sources[QStringLiteral("stable_tags")] = tags.stableTags;
-    sources[QStringLiteral("commit_evidence")] = commitEvidence;
-    env[QStringLiteral("sources")] = sources;
+    run.replyItems(env);
+    run.replySections(env);
+    run.replyEvidence(env);
     if (anything) {
         rlAttachHistoryNote(env, store, hist);
         rcRoadmapWriteFields(env, outcome, dryRun);   // ANTS-4463
