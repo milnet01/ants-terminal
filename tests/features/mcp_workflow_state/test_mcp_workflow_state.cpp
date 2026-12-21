@@ -148,3 +148,18 @@ TEST(McpWorkflowState, Ants6639NonIntegerStepRefused) {
     EXPECT_TRUE(ok.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(ok).toJson().toStdString();
 }
+
+// ANTS-7434 — workflow_state, build_status and test_results share one
+// integer check, so a fix to it reaches all three.
+TEST(McpWorkflowState, Ants7434OneIntegerCheck) {
+    const std::string rc = ants_test::slurpRemoteControl();
+    EXPECT_EQ(ants_test::countOccurrences(rc, "static bool isExactInt("), 1u);
+    for (const char *fn : {"RemoteControl::cmdWorkflowState",
+                           "RemoteControl::cmdBuildStatus",
+                           "RemoteControl::cmdTestResults"}) {
+        const std::string body = ants_test::slurpFunctionBody(rc, fn);
+        EXPECT_NE(body.find("isExactInt("), std::string::npos) << fn;
+        EXPECT_EQ(body.find("toDouble() != "), std::string::npos)
+            << fn << ": a hand-written copy of the check";
+    }
+}

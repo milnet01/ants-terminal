@@ -431,6 +431,12 @@ static QJsonObject smErr(const QString &code, const QString &msg,
     return o;
 }
 
+// ANTS-6639 — toInt() answers 0 for a fraction or a value past int, so only a
+// value that survives the round trip counts as an integer.
+static bool isExactInt(const QJsonValue &v) {
+    return v.isDouble() && v.toDouble() == v.toInt();
+}
+
 }  // namespace rcdetail
 
 QJsonDocument RemoteControl::cmdSessionMemory(const QJsonObject &req) {
@@ -700,10 +706,7 @@ QJsonDocument RemoteControl::cmdWorkflowState(const QJsonObject &req)
     // Validate required fields: step (int) and phase (non-empty string).
     const QJsonValue stepVal = req.value(QStringLiteral("step"));
     const QString    phase   = req.value(QStringLiteral("phase")).toString();
-    // ANTS-6639 — toInt() answers 0 for a fraction or a value past int, so a
-    // round trip that changes the value refuses rather than storing it.
-    if (!stepVal.isDouble() || stepVal.toDouble() != stepVal.toInt()
-        || phase.isEmpty()) {
+    if (!isExactInt(stepVal) || phase.isEmpty()) {
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("workflow_state: set requires step (int) "
                            "and phase (non-empty string)")));
@@ -911,9 +914,8 @@ QJsonDocument RemoteControl::cmdBuildStatus(const QJsonObject &req) {
     if (op == QLatin1String("record")) {
         // Validate args.
         const QJsonValue exitV = req.value(QStringLiteral("exit_code"));
-        // ANTS-6639 — toInt() answers 0 for a fraction or a value past int,
-        // which would record a failed build as exit 0.
-        if (!exitV.isDouble() || exitV.toDouble() != exitV.toInt()) {
+        // A fraction would otherwise record a failed build as exit 0.
+        if (!isExactInt(exitV)) {
             return QJsonDocument(mcp::refusal(
                 QStringLiteral("bad_args"),
                 QStringLiteral("build_status: \"exit_code\" must be an "
@@ -998,7 +1000,7 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
                                "on op=record (read-only argument)")));
         }
         const QJsonValue exitV = req.value(QStringLiteral("exit_code"));
-        if (!exitV.isDouble() || exitV.toDouble() != exitV.toInt()) {
+        if (!isExactInt(exitV)) {
             return QJsonDocument(mcp::refusal(
                 QStringLiteral("bad_args"),
                 QStringLiteral("test_results: \"exit_code\" must be "
