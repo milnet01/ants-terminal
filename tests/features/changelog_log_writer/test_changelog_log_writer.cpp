@@ -1968,10 +1968,16 @@ TEST(changelog_log_writer, Ants7436OpeningsAreOneHelperEach) {
 // ANTS-7994 — both changelog verbs refuse a missing or bad caller_cwd through
 // the one pair of helpers; neither hand-builds the refusal.
 TEST(changelog_log_writer, Ants7994CallerRefusalsAreOneBuilder) {
+    // The counts read the changelog TU alone: other verbs' files use the
+    // same code and wording through their own resolvers.
+    const std::string changelogTu = ants_test::stripComments(ants_test::slurpFile(
+        (QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+         + QStringLiteral("/../../../src/remotecontrol_changelog.cpp")).toStdString()));
+    ASSERT_FALSE(changelogTu.empty());
+    EXPECT_EQ(ants_test::countOccurrences(changelogTu, "\"caller_cwd_required\""), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(changelogTu, "does not canonicalise"), 1u);
     const std::string src = ants_test::stripComments(ants_test::slurpRemoteControl());
     ASSERT_FALSE(src.empty());
-    EXPECT_EQ(ants_test::countOccurrences(src, "\"caller_cwd_required\""), 1u);
-    EXPECT_EQ(ants_test::countOccurrences(src, "does not canonicalise"), 1u);
     const std::string query = ants_test::slurpFunctionBody(
         src, "RemoteControl::cmdChangelogQuery(");
     ASSERT_FALSE(query.empty());

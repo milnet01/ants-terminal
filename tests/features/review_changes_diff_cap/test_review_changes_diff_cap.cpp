@@ -311,7 +311,7 @@ TEST(ReviewChangesDiffCap, GenerationCheckGatesStaleRender) {
     // likely spelling; the others are accepted so a differently-named
     // but equivalent counter still passes.
     static const std::regex reBump(
-        R"(\+\+\s*[A-Za-z0-9_]*(generation|epoch|sequence|seq)[A-Za-z0-9_]*\b)"
+        R"(\+\+\s*(?:[A-Za-z0-9_]+(?:\.|->))*[A-Za-z0-9_]*(generation|epoch|sequence|seq)[A-Za-z0-9_]*\b)"
         R"(|\b[A-Za-z0-9_]*(generation|epoch|sequence|seq)[A-Za-z0-9_]*\s*\+\+)",
         std::regex::icase);
     if (!std::regex_search(body, reBump))

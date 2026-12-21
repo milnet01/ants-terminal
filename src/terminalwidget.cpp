@@ -56,6 +56,7 @@
 #include <QThread>
 #include <QThreadPool>
 #include <QPromise>
+#include <QFuture>
 
 #include <algorithm>
 #include <limits>
