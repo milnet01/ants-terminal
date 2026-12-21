@@ -27,7 +27,8 @@ never matches the finding pattern.
 `test/x.cpp`, as it does for `src/tests/x.cpp`.
 
 **INV-7 — an audit report or findings sidecar over the read cap is refused.**
-`summariseSarif` returns nothing, and `readFindingsSidecar` marks the
+`summariseSarif` and `summariseSemgrepJson` return nothing, and
+`readFindingsSidecar` marks the
 sidecar present but not valid, for a file over
 `AuditCache::kMaxReportBytes`; the same content under the cap is read.
 

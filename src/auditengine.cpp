@@ -1376,8 +1376,10 @@ std::optional<AuditSummary> summariseSemgrepJson(
     const QString &levelFloor) {
     QFile f(jsonPath);
     if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
-    const QByteArray raw = f.readAll();
+    // ANTS-7958 — the SARIF reader's cap; one byte past it refuses the file.
+    const QByteArray raw = f.read(AuditCache::kMaxReportBytes + 1);
     f.close();
+    if (raw.size() > AuditCache::kMaxReportBytes) return std::nullopt;
 
     QJsonParseError pe;
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);

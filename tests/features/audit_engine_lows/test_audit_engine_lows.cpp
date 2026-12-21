@@ -150,4 +150,13 @@ TEST(AuditEngineLows, Ants7382ReportsOverTheCapAreRefused) {
         AuditCache::readFindingsSidecar(canon, QStringLiteral("findings-x.json"));
     EXPECT_TRUE(big.present);
     EXPECT_FALSE(big.valid) << "a findings sidecar over the cap was read and loaded";
+
+    // ANTS-7958 — a Semgrep JSON report gets the same cap.
+    const QString sem = dir.filePath(QStringLiteral("semgrep-x.json"));
+    const QByteArray semBody = R"({"results":[{"check_id":"r","path":"a.cpp","start":{"line":1},"extra":{"severity":"WARNING","message":"m"}}],"errors":[]})";
+    ASSERT_TRUE(writeText(sem, semBody));
+    ASSERT_TRUE(AuditEngine::summariseSemgrepJson(sem, 10, QStringLiteral("note")).has_value());
+    ASSERT_TRUE(writeText(sem, semBody + pad));
+    EXPECT_FALSE(AuditEngine::summariseSemgrepJson(sem, 10, QStringLiteral("note")).has_value())
+        << "a Semgrep report over the cap was read and summarised";
 }
