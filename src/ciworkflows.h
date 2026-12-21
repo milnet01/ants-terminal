@@ -14,6 +14,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+#include <optional>
+
 namespace CiWorkflows {
 
 struct Step {
@@ -25,6 +28,10 @@ struct Step {
     QString cachePath;      // `with: path:` (ANTS-6739)
     QStringList envKeys;
     double budgetMin = -1;  // smaller of timeout-minutes and a leading shell guard; -1 unknown
+    // ANTS-8000 — on a step of a local composite action (Job::actionSteps):
+    // the job step that called it, by display name and `if:`.
+    QString calledBy;
+    QString callerIf;
     // GitHub's display name: `name:`, else "Run <uses>", else "Run <first run line>".
     QString displayName() const;
     // displayName() == apiName, without building the name.
@@ -45,6 +52,10 @@ struct Job {
     double budgetMin = -1;  // timeout-minutes; -1 absent or unreadable
     QStringList envKeys;
     QList<Step> steps;
+    // ANTS-8000 — the steps of the local composite actions (`uses: ./…`)
+    // the job's steps call, one level deep, inputs filled in from the
+    // caller's `with:`. Only the cache checks read them.
+    QList<Step> actionSteps;
 };
 
 struct Workflow {
@@ -80,8 +91,12 @@ Result read(const QString &root);
 // The largest workflow file read (ANTS-6637), in bytes from disk and in
 // characters for parseInto's text; a larger one is listed unread.
 inline constexpr qint64 kMaxFileBytes = 1024 * 1024;
-// One file's text; `rel` names it in `unread`.
-void parseInto(Result &out, const QString &rel, const QString &text);
+// A project-relative file's text, or nothing when it cannot be read.
+using FileReader = std::function<std::optional<QString>(const QString &rel)>;
+// One file's text; `rel` names it in `unread`. With `readFile`, a step
+// calling a local composite action reads that action's steps through it.
+void parseInto(Result &out, const QString &rel, const QString &text,
+               const FileReader &readFile = {});
 
 // The workflow files as given commits held them, by SHA (ANTS-6417).
 using BySha = QHash<QString, Result>;

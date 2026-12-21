@@ -406,6 +406,99 @@ QString matrixNamePattern(const QString &name, const QVariant &strategy) {
     return QRegularExpression::anchoredPattern(pattern + QRegularExpression::escape(name.mid(at)));
 }
 
+// A step's own fields, as written: name, uses, run, if and with's key and path.
+Step stepFields(const QVariantMap &sm) {
+    Step s;
+    s.name = text(sm.value(QStringLiteral("name")));
+    s.uses = text(sm.value(QStringLiteral("uses")));
+    s.run = text(sm.value(QStringLiteral("run")));
+    s.ifExpr = text(sm.value(QStringLiteral("if")));
+    const QVariantMap with = sm.value(QStringLiteral("with")).toMap();
+    s.cacheKey = text(with.value(QStringLiteral("key")));
+    s.cachePath = text(with.value(QStringLiteral("path")));
+    return s;
+}
+
+// ANTS-8000 — fills `${{ inputs.<name> }}` in a value, or a bare
+// `inputs.<name>` in an `if:` as a quoted literal. An input with no value
+// stays as written, and so does one set by an expression in an `if:`, where
+// its value is unknown.
+QString fillInputs(const QString &s, const QHash<QString, QString> &inputs, bool inIf) {
+    static const QRegularExpression wrapped(
+        QStringLiteral(R"(\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\})"));
+    static const QRegularExpression bare(QStringLiteral(R"((?<![\w.])inputs\.([A-Za-z0-9_-]+))"));
+    QString out;
+    qsizetype at = 0;
+    for (auto it = (inIf ? bare : wrapped).globalMatch(s); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        out += s.mid(at, m.capturedStart() - at);
+        const auto v = inputs.constFind(m.captured(1));
+        if (v == inputs.cend() || (inIf && v->contains(QLatin1String("${{")))) out += m.captured(0);
+        else if (inIf) out += QLatin1Char('\'') + QString(*v).replace(QLatin1String("'"), QLatin1String("''")) + QLatin1Char('\'');
+        else out += *v;
+        at = m.capturedEnd();
+    }
+    return out + s.mid(at);
+}
+
+// An `if:` that compares two different literals with `==`, or equal ones
+// with `!=`, never runs. GitHub compares strings ignoring case. One holding
+// `||` or a `!` negation is not judged.
+bool neverRuns(const QString &ifExpr) {
+    static const QRegularExpression negation(QStringLiteral("!(?!=)"));
+    if (ifExpr.contains(QLatin1String("||")) || negation.match(ifExpr).hasMatch()) return false;
+    static const QRegularExpression cmp(
+        QStringLiteral(R"('((?:[^']|'')*)'\s*(==|!=)\s*'((?:[^']|'')*)')"));
+    for (auto it = cmp.globalMatch(ifExpr); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        const bool same = m.captured(1).compare(m.captured(3), Qt::CaseInsensitive) == 0;
+        if (same != (m.captured(2) == QLatin1String("=="))) return true;
+    }
+    return false;
+}
+
+// ANTS-8000 — the steps of the local composite action `caller` names
+// (`uses: ./dir` reads dir/action.yml or action.yaml), appended to
+// j.actionSteps. An action file that cannot be read or parsed is unread; an
+// action that is not composite has no steps to read.
+void appendActionSteps(Job &j, const Step &caller, const QVariantMap &with,
+                       const FileReader &readFile, Result &out) {
+    const QString dir = QDir::cleanPath(caller.uses.mid(2));
+    const QString base = dir.isEmpty() || dir == QLatin1String(".") ? QString() : dir + QLatin1Char('/');
+    const QString yml = base + QStringLiteral("action.yml");
+    std::optional<QString> body;
+    if (!dir.startsWith(QLatin1String("..")) && !QDir::isAbsolutePath(dir)) {
+        body = readFile(yml);
+        if (!body) body = readFile(base + QStringLiteral("action.yaml"));
+    }
+    std::optional<Parser> p;
+    if (body && body->size() <= kMaxFileBytes) p.emplace(*body);
+    const QVariant root = p ? p->parse() : QVariant();
+    if (!p || !p->ok() || root.typeId() != QMetaType::QVariantMap) {
+        addUnread(out.unread, yml, j.id, QStringLiteral("file"));
+        return;
+    }
+    const QVariantMap top = root.toMap();
+    const QVariantMap runs = top.value(QStringLiteral("runs")).toMap();
+    if (text(runs.value(QStringLiteral("using"))) != QLatin1String("composite")) return;
+    QHash<QString, QString> inputs;
+    const QVariantMap declared = top.value(QStringLiteral("inputs")).toMap();
+    for (auto it = declared.cbegin(); it != declared.cend(); ++it)
+        if (const QVariantMap d = it.value().toMap(); d.contains(QStringLiteral("default")))
+            inputs.insert(it.key(), text(d.value(QStringLiteral("default"))));
+    for (auto it = with.cbegin(); it != with.cend(); ++it) inputs.insert(it.key(), text(it.value()));
+    for (const auto elems = runs.value(QStringLiteral("steps")).toList(); const QVariant &sv : elems) {
+        Step a = stepFields(sv.toMap());
+        a.ifExpr = fillInputs(a.ifExpr, inputs, true);
+        if (neverRuns(a.ifExpr)) continue;
+        a.cacheKey = fillInputs(a.cacheKey, inputs, false);
+        a.cachePath = fillInputs(a.cachePath, inputs, false);
+        a.calledBy = caller.displayName();
+        a.callerIf = caller.ifExpr;
+        j.actionSteps.append(a);
+    }
+}
+
 }  // namespace
 
 QString Step::displayName() const {
@@ -434,7 +527,7 @@ double shellGuardMinutes(const QString &run) {
     return unit == QLatin1Char('s') ? n / 60.0 : unit == QLatin1Char('h') ? n * 60.0 : n;
 }
 
-void parseInto(Result &out, const QString &rel, const QString &body) {
+void parseInto(Result &out, const QString &rel, const QString &body, const FileReader &readFile) {
     // ANTS-6637 — the parse rescans text per nesting level; a file past the
     // cap is no workflow anyone wrote, and is unread rather than parsed.
     if (body.size() > kMaxFileBytes) {
@@ -473,20 +566,15 @@ void parseInto(Result &out, const QString &rel, const QString &body) {
         for (const auto elems = jm.value(QStringLiteral("steps")).toList();
              const QVariant &sv : elems) {
             const QVariantMap sm = sv.toMap();
-            Step s;
-            s.name = text(sm.value(QStringLiteral("name")));
-            s.uses = text(sm.value(QStringLiteral("uses")));
-            s.run = text(sm.value(QStringLiteral("run")));
-            s.ifExpr = text(sm.value(QStringLiteral("if")));
-            const QVariantMap with = sm.value(QStringLiteral("with")).toMap();
-            s.cacheKey = text(with.value(QStringLiteral("key")));
-            s.cachePath = text(with.value(QStringLiteral("path")));
+            Step s = stepFields(sm);
             s.envKeys = keysOf(sm.value(QStringLiteral("env")));
             const double own = budgetOf(sm, out, rel, j.id,
                 QStringLiteral("steps[%1].timeout-minutes").arg(j.steps.size()));
             const double guard = isBlock(sm.value(QStringLiteral("run"))) ? -1 : shellGuardMinutes(s.run);
             s.budgetMin = own < 0 ? guard : guard < 0 ? own : std::min(own, guard);
             j.steps.append(s);
+            if (readFile && s.uses.startsWith(QLatin1String("./")))
+                appendActionSteps(j, s, sm.value(QStringLiteral("with")).toMap(), readFile, out);
         }
         w.jobs.append(j);
     }
@@ -503,6 +591,17 @@ QStringList files(const QString &root) {
 Result read(const QString &root) {
     Result out;
     const QDir dir(root + QLatin1Char('/') + kDirRel);
+    // ANTS-8000 — each local action file once, however many steps call it.
+    QHash<QString, std::optional<QString>> actions;
+    const FileReader readAction = [&](const QString &rel) {
+        if (const auto it = actions.constFind(rel); it != actions.cend()) return *it;
+        std::optional<QString> body;
+        QFile f(root + QLatin1Char('/') + rel);
+        if (f.open(QIODevice::ReadOnly) && f.size() <= kMaxFileBytes)
+            body = QString::fromUtf8(f.readAll());
+        actions.insert(rel, body);
+        return body;
+    };
     for (const QString &f : files(root)) {
         const QString rel = kDirRel + QLatin1Char('/') + f;
         QFile file(dir.filePath(f));
@@ -510,7 +609,7 @@ Result read(const QString &root) {
             addUnread(out.unread, rel, QString(), QStringLiteral("file"));
             continue;
         }
-        parseInto(out, rel, QString::fromUtf8(file.readAll()));
+        parseInto(out, rel, QString::fromUtf8(file.readAll()), readAction);
     }
     return out;
 }

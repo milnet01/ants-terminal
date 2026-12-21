@@ -248,6 +248,18 @@ their `name:`, `uses:`, `run:` (single line or `|` block), `if:`,
   counts. A guard anywhere else in the command (after `&&`, in a `|`
   block, inside a script) is not read. Such a step that ran its full
   budget fails rather than being cancelled, and counts as reaching it.
+- **A step calling a local composite action** (`uses: ./dir`) also reads
+  `dir/action.yml`, else `action.yaml`, one level deep (ANTS-8000). Its
+  steps' `${{ inputs.<name> }}` values, and bare `inputs.<name>` in an
+  `if:`, take the caller's `with:` value, else the input's `default:`. A
+  step whose filled-in `if:` compares two different literals never runs and
+  is dropped. An input set by an expression (`${{ matrix.mode }}`) is left
+  unfilled in an `if:`, so its step is kept. Only `cache_key_shared` and `cache_save_skipped` read these
+  steps. A save there runs after a failed job step when the calling step's
+  `if:` does: an inner step's status functions see only the action's own
+  steps ([actions/runner ADR 1438](https://github.com/actions/runner/blob/main/docs/adrs/1438-conditional-composite.md)).
+  Its finding names the calling step. An action file it cannot read is
+  listed in `unread` under its own path, with `field` `file`.
 
 **A run is judged against its own commit's budgets** (ANTS-6417).
 `CiWorkflows::readAtCommits` reads the files the working tree names, as
@@ -447,6 +459,7 @@ removed and seen to fail before it lands.
 | `McpCiReport.Ants6415*` to `Ants6421*` | § 4.2's `window.files`; § 4.3's `alternating`, `budget_trend` detail and matrix `runner_latest`; § 4.4's `dynamic` runs and budgets at a run's commit |
 | fake-`gh` verb tests | INV-6, INV-8, INV-9, INV-10 |
 | `McpCiReport.Ants6700MatrixExpressionNameMatchesItsLegs` | § 4.4's matrix-expression job names |
+| `McpCiReport.Ants8000LocalActionCacheStepsAreRead` | § 4.4's local composite actions |
 | `McpCiReport.Ants6722ForkReadsTheBranchRemote` | § 4.2's choice of repository; § 4.3's `repo_ambiguous` |
 | `session_orient` block test | INV-7 |
 | source checks, with `tests/features/standalone_mcp_server` | INV-11 |

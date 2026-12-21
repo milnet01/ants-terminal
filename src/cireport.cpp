@@ -660,7 +660,7 @@ void checkCacheKeys(const CiWorkflows::Result &wf, QList<Finding> &out) {
         QStringLiteral("ccache|sccache|build"), QRegularExpression::CaseInsensitiveOption);
     for (const CiWorkflows::Workflow &w : wf.workflows)
         for (const CiWorkflows::Job &j : w.jobs)
-            for (const CiWorkflows::Step &s : j.steps) {
+            for (const CiWorkflows::Step &s : j.steps + j.actionSteps) {   // ANTS-8000
                 if (!savesCache(s) || s.cacheKey.isEmpty()) continue;
                 const int last = int(s.cacheKey.lastIndexOf(QLatin1String("${{")));
                 const QString prefix = last >= 0 ? s.cacheKey.left(last) : s.cacheKey;
@@ -695,16 +695,20 @@ bool runsAfterFailure(QString ifExpr) {
     return afterFailure.match(ifExpr).hasMatch();
 }
 
+// ANTS-8000 — a step of a local composite action runs after a failed job step
+// when the step calling it does: its own status functions see only the
+// action's steps (actions/runner ADR 1438).
 void checkCacheSave(const CiWorkflows::Result &wf, QList<Finding> &out) {
     for (const CiWorkflows::Workflow &w : wf.workflows)
         for (const CiWorkflows::Job &j : w.jobs)
-            for (const CiWorkflows::Step &s : j.steps) {
+            for (const CiWorkflows::Step &s : j.steps + j.actionSteps) {
+                const bool inAction = !s.calledBy.isEmpty();
                 QString why;
                 if (s.uses.startsWith(QLatin1String("actions/cache@")))
                     why = QStringLiteral("The combined actions/cache saves in a post step that does "
                                          "not run when the job fails, so the next run starts cold.");
                 else if (s.uses.startsWith(QLatin1String("actions/cache/save@"))
-                         && !runsAfterFailure(s.ifExpr))
+                         && !runsAfterFailure(inAction ? s.callerIf : s.ifExpr))
                     why = QStringLiteral("This save step's if: does not run after a failure, so a "
                                          "failed step before it skips the save and the next run "
                                          "starts cold.");
@@ -712,7 +716,7 @@ void checkCacheSave(const CiWorkflows::Result &wf, QList<Finding> &out) {
                 Finding f = makeFinding("cache_save_skipped", Severity::Advice);
                 f.workflow = w.name;
                 f.job = j.name;
-                f.step = s.displayName();
+                f.step = inAction ? s.calledBy : s.displayName();
                 f.cites = {kCachesCite};
                 f.message = why;
                 out.append(f);

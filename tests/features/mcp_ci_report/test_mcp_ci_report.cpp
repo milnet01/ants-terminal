@@ -1599,6 +1599,68 @@ TEST(McpCiReport, Ants6739IdenticalDownloadCacheIsQuiet) {
         << "a shared ccache is compiled output";
 }
 
+// ANTS-8000 — a step calling a local composite action (uses: ./dir) runs that
+// action's steps, so the cache checks read them, inputs filled in from the
+// caller's with:. Whether a save there runs after a failed job step is the
+// calling step's if: alone, since an inner step's status functions see only
+// the action's own steps (actions/runner ADR 1438). A step whose if: compares
+// two different literals once filled in (a restore call reaching the save
+// step) never runs.
+TEST(McpCiReport, Ants8000LocalActionCacheStepsAreRead) {
+    const auto checks = [](const char *callerIf, const char *prefixB, const char *modeB) {
+        Project p(/*withWorkflow=*/false, /*withRemote=*/false);
+        p.write(QStringLiteral(".github/actions/cache/action.yml"), QByteArray(
+            "name: cache\ninputs:\n  mode:\n    required: true\n  path:\n    required: true\n"
+            "  prefix:\n    required: true\nruns:\n  using: composite\n  steps:\n"
+            "    - name: Restore cache\n      if: inputs.mode == 'restore'\n"
+            "      uses: actions/cache/restore@v4\n      with:\n        path: ${{ inputs.path }}\n"
+            "        key: ${{ inputs.prefix }}${{ github.sha }}\n"
+            "    - name: Save cache\n      if: inputs.mode == 'save'\n      uses: actions/cache/save@v4\n"
+            "      with:\n        path: ${{ inputs.path }}\n"
+            "        key: ${{ inputs.prefix }}${{ github.sha }}\n"));
+        p.write(QStringLiteral(".github/workflows/ci.yml"), QStringLiteral(
+            "name: CI\njobs:\n"
+            "  a:\n    name: A\n    steps:\n      - name: Save ccache (a)\n%1"
+            "        uses: ./.github/actions/cache\n        with:\n          mode: save\n"
+            "          path: ~/.ccache\n          prefix: ccache-a-\n"
+            "  b:\n    name: B\n    steps:\n      - name: Cache (b)\n%1"
+            "        uses: ./.github/actions/cache\n        with:\n          mode: %3\n"
+            "          path: ~/.ccache\n          prefix: %2\n"
+            "      - uses: ./.github/actions/missing\n")
+            .arg(QLatin1String(callerIf), QLatin1String(prefixB), QLatin1String(modeB)).toUtf8());
+        const CiWorkflows::Result wf = CiWorkflows::read(p.root);
+        return std::make_pair(CiReport::analyse(QJsonObject(), wf, kNow, 30), wf.unread);
+    };
+    const char *always = "        if: always()\n";
+    const auto [shared, unread] = checks(always, "ccache-a-", "save");
+    const QList<QJsonObject> s = ofCheck(shared, "cache_key_shared");
+    ASSERT_EQ(s.size(), 1) << "two jobs save one key prefix through a local action";
+    EXPECT_TRUE(s[0].value("message").toString().contains(QStringLiteral("'ccache-a-'"))) << dump(s[0]);
+    EXPECT_TRUE(ofCheck(shared, "cache_save_skipped").isEmpty())
+        << "the calling step runs after a failure, so the action's save does";
+    EXPECT_TRUE(dump(unread).find(".github/actions/missing") != std::string::npos) << dump(unread);
+
+    const auto [own, u1] = checks(always, "ccache-b-", "save");
+    EXPECT_TRUE(ofCheck(own, "cache_key_shared").isEmpty()) << "one prefix per job";
+
+    const auto [skipped, u2] = checks("", "ccache-b-", "save");
+    const QList<QJsonObject> k = ofCheck(skipped, "cache_save_skipped");
+    ASSERT_EQ(k.size(), 2) << "a calling step with no if: skips the save after a failure";
+    QStringList steps{k[0].value("step").toString(), k[1].value("step").toString()};
+    steps.sort();
+    EXPECT_EQ(steps, (QStringList{QStringLiteral("Cache (b)"), QStringLiteral("Save ccache (a)")}))
+        << "a finding names the step GitHub shows, the one calling the action";
+
+    const auto [restore, u3] = checks("", "ccache-a-", "restore");
+    EXPECT_EQ(ofCheck(restore, "cache_save_skipped").size(), 1)
+        << "a restore call never reaches the save step";
+    EXPECT_TRUE(ofCheck(restore, "cache_key_shared").isEmpty()) << "job B only restores";
+
+    const auto [dynamic, u4] = checks(always, "ccache-a-", "${{ matrix.mode }}");
+    EXPECT_EQ(ofCheck(dynamic, "cache_key_shared").size(), 1)
+        << "a mode set by an expression is unknown, so job B's save is kept";
+}
+
 // ANTS-5706 — op:"checks" answers "what is red on this pull request, and is
 // it red on the base branch too?" in one reply of counts and names.
 TEST(McpCiReport, Ants5706ChecksSummaryAndBaseComparison) {
