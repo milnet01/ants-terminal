@@ -14,6 +14,15 @@ own.** A line starting with `echo` is a message, not a run, and is skipped.
 **INV-2 — the guard has one `podman run`, and it executes
 `tools/ci_workflow.py run "$job"`.**
 
+**INV-4 — the ccache restore, save and prune steps are identical across the
+jobs that keep a cache, apart from the key prefix.** Restore and save are
+compared in `build-test`, `build-asan` and `qt62-baseline`; the prune step in
+those and `cppcheck` too.
+
+**INV-5 — the five release files are listed identically** in release.yml
+(`UPLOADS` and `WANT`), release-audit.yml and packaging/release.sh, once the
+version spellings are unified.
+
 **INV-3 — for each guarded job, `--print` mounts the build volume at
 `/src/<dir>`, where `<dir>` is the `-B` directory of that job's `Configure`
 step in ci.yml.** A CMake cache cannot move between build directories, so a

@@ -104,6 +104,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Qt6 + build deps
+        # The qt62-baseline job in ci.yml installs the same Qt set on the same
+        # runner image to compile-guard this build (docs/standards/ci-build.md
+        # B1); change the two package lists together.
         # Ubuntu 22.04's qt6-base-dev does NOT pull libgl-dev /
         # libfontconfig1-dev / libxkbcommon-dev as transitive
         # dependencies — they show up via find_dependency(...) inside

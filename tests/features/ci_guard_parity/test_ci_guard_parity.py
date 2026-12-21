@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The podman guard runs ci.yml's own job steps. See spec.md beside this."""
+import json
 import os
 import re
 import subprocess
@@ -64,5 +65,71 @@ for job in GUARDED_JOBS:
         check(got.group(1) == want.group(1),
               f"INV-3 {job}: mounted at /src/{got.group(1)}, ci.yml builds in "
               f"{want.group(1)}")
+
+# INV-4 (ANTS-7451) — the ccache restore, save and prune recipe is the same in
+# every job that keeps a cache. Only the key prefix may differ, so a change to
+# one copy that misses another fails here.
+CACHE_JOBS = ("build-test", "build-asan", "qt62-baseline", "cppcheck")
+
+
+def cache_step_shape(step, prefix):
+    body = {k: v for k, v in step.items() if k != "name"}
+    return json.dumps(body, sort_keys=True).replace(prefix, "@PREFIX@")
+
+
+shapes = {}  # step kind -> {job: shape}
+for job in CACHE_JOBS:
+    steps = ci["jobs"][job]["steps"]
+    prunes = [s for s in steps if s.get("name", "").startswith("Prune older caches")]
+    check(len(prunes) == 1, f"INV-4 {job} has one cache prune step")
+    if len(prunes) != 1:
+        continue
+    prefix = prunes[0]["env"]["CACHE_PREFIX"]
+    for kind in ("Restore ccache", "Save ccache", "Prune older caches"):
+        found = [s for s in steps if s.get("name", "").startswith(kind)]
+        if kind == "Prune older caches" or job != "cppcheck":
+            check(len(found) == 1, f"INV-4 {job} has one '{kind}' step")
+            if len(found) == 1:
+                shapes.setdefault(kind, {})[job] = cache_step_shape(found[0], prefix)
+for kind, by_job in shapes.items():
+    check(len(set(by_job.values())) == 1,
+          f"INV-4 '{kind}' is identical in {sorted(by_job)} apart from its prefix")
+
+# INV-5 (ANTS-7451) — the five files a release carries are listed in four
+# places. Each must hold the same five, after the version spellings are unified.
+APP = "@APP@"
+WANTED = {APP, APP + ".zsync", APP + ".manifest", APP + ".manifest.sig", "@ALIAS@"}
+
+
+def release_names(text, pattern):
+    m = re.search(pattern, text, re.S)
+    if not m:
+        return None
+    names = set()
+    for raw in re.findall(r'"([^"]+)"', m.group(1)):
+        raw = raw.replace("Ants_Terminal-${VER}-x86_64.AppImage", APP)
+        raw = raw.replace("Ants_Terminal-${ver}-x86_64.AppImage", APP)
+        raw = raw.replace("${OUTPUT}", APP)
+        raw = raw.replace("Ants_Terminal-x86_64.AppImage", "@ALIAS@")
+        names.add(raw.replace("${ALIAS}", "@ALIAS@"))
+    return names
+
+
+def read(*parts):
+    with open(os.path.join(ROOT, *parts)) as f:
+        return f.read()
+
+
+release_yml = read(".github", "workflows", "release.yml")
+sites = {
+    "release.yml UPLOADS": (release_yml, r"UPLOADS=\((.*?)\)\n"),
+    "release.yml WANT": (release_yml, r"WANT=\((.*?)\)\n"),
+    "release-audit.yml": (read(".github", "workflows", "release-audit.yml"),
+                          r"for want in(.*?); do"),
+    "packaging/release.sh": (read("packaging", "release.sh"), r"for want in(.*?); do"),
+}
+for site, (text, pattern) in sites.items():
+    got = release_names(text, pattern)
+    check(got == WANTED, f"INV-5 {site} lists the five release files (got {got})")
 
 sys.exit(1 if failures else 0)
