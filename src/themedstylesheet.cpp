@@ -22,31 +22,13 @@ QColor menuBarHighlightText(const Theme &theme) {
            ? theme.bgPrimary : theme.textPrimary;
 }
 
-}  // namespace
-
-QString buildAppStylesheet(const Theme &theme) {
-    // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
-    // The `opacity` config key only affects the terminal content area — this is
-    // handled in TerminalWidget::paintEvent via m_backgroundOpacity, which
-    // drives per-pixel terminal-area fillRect alpha, not Qt's whole-window
-    // setWindowOpacity.
-    //
-    // Qt stylesheet cascade: a stylesheet set on QMainWindow applies to its
-    // QObject descendants, which includes child QDialogs — so the dialog
-    // selectors below reach every popup (Settings, Audit, AI, SSH, Claude*,
-    // QMessageBox/QInputDialog/etc.) as long as they were created with the
-    // main window as their parent. Untagged QDialog must therefore stay
-    // anchor-selected here and not rely on dialog-local setStyleSheet().
-    //
-    // Placeholders, filled by the .arg() call at the end in this order:
-    //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border
-    //   %5 accent       %6 textSecondary  %7 menuBarHighlightText(theme)
-    return QString(
-        "QMainWindow { background-color: %1; }"
-        // The QMenuBar rules below are repeated in buildMenuBarStylesheet,
-        // which MainWindow sets on the menu bar itself, so that copy wins:
-        // edit both.
-        "QMenuBar { background-color: %2; color: %3; border-bottom: 1px solid %4; }"
+// The menu bar's rules, shared by the application stylesheet and the
+// stylesheet MainWindow sets on the menu bar itself (which wins), so the two
+// cannot drift. Placeholders: %1 bar background, %2 text, %3 border,
+// %4 accent, %5 highlighted-entry text.
+QString menuBarRules(const Theme &theme) {
+    return QStringLiteral(
+        "QMenuBar { background-color: %1; color: %2; border-bottom: 1px solid %3; }"
         // Explicit base ::item rule prevents Qt from falling back to the
         // native style for the non-selected state. Without it, Qt composites
         // native item drawing under the stylesheet's :selected overlay; on
@@ -67,9 +49,39 @@ QString buildAppStylesheet(const Theme &theme) {
         // structurally by Qt::WA_OpaquePaintEvent on the menubar
         // widget (see construction site) — not by dropping this
         // rule.
-        "QMenuBar::item:hover { background-color: %5; color: %7; }"
-        "QMenuBar::item:selected { background-color: %5; color: %7; }"
-        "QMenuBar::item:pressed { background-color: %5; color: %7; }"
+        "QMenuBar::item:hover { background-color: %4; color: %5; }"
+        "QMenuBar::item:selected { background-color: %4; color: %5; }"
+        "QMenuBar::item:pressed { background-color: %4; color: %5; }"
+    ).arg(theme.bgSecondary.name(),
+          theme.textPrimary.name(),
+          theme.border.name(),
+          theme.accent.name(),
+          menuBarHighlightText(theme).name());
+}
+
+}  // namespace
+
+QString buildAppStylesheet(const Theme &theme) {
+    // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
+    // The `opacity` config key only affects the terminal content area — this is
+    // handled in TerminalWidget::paintEvent via m_backgroundOpacity, which
+    // drives per-pixel terminal-area fillRect alpha, not Qt's whole-window
+    // setWindowOpacity.
+    //
+    // Qt stylesheet cascade: a stylesheet set on QMainWindow applies to its
+    // QObject descendants, which includes child QDialogs — so the dialog
+    // selectors below reach every popup (Settings, Audit, AI, SSH, Claude*,
+    // QMessageBox/QInputDialog/etc.) as long as they were created with the
+    // main window as their parent. Untagged QDialog must therefore stay
+    // anchor-selected here and not rely on dialog-local setStyleSheet().
+    //
+    // Placeholders, filled by the .arg() call at the end in this order:
+    //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border
+    //   %5 accent       %6 textSecondary  %7 menuBarHighlightText(theme)
+    //   %8 menuBarRules(theme)
+    return QString(
+        "QMainWindow { background-color: %1; }"
+        "%8"
         "QMenu { background-color: %2; color: %3; border: 1px solid %4; padding: 4px; }"
         // The item's :selected background is a rectangle filling the
         // full item rect (no border-radius). Prior to 0.7.4 the base
@@ -241,25 +253,12 @@ QString buildAppStylesheet(const Theme &theme) {
           theme.border.name(),                                 // %4
           theme.accent.name(),                                 // %5
           theme.textSecondary.name(),                          // %6
-          menuBarHighlightText(theme).name());                 // %7
+          menuBarHighlightText(theme).name(),                  // %7
+          menuBarRules(theme));                                // %8
 }
 
-// Repeats buildAppStylesheet's QMenuBar rules, whose comments say why each
-// exists; edit both.
 QString buildMenuBarStylesheet(const Theme &theme) {
-    return QStringLiteral(
-        "QMenuBar { background-color: %1; color: %2; "
-        "  border-bottom: 1px solid %3; }"
-        "QMenuBar::item { background-color: transparent; "
-        "  padding: 4px 10px; margin: 0; border-radius: 4px; }"
-        "QMenuBar::item:hover { background-color: %4; color: %5; }"
-        "QMenuBar::item:selected { background-color: %4; color: %5; }"
-        "QMenuBar::item:pressed { background-color: %4; color: %5; }"
-    ).arg(theme.bgSecondary.name(),
-          theme.textPrimary.name(),
-          theme.border.name(),
-          theme.accent.name(),
-          menuBarHighlightText(theme).name());
+    return menuBarRules(theme);
 }
 
 QString buildStatusMessageStylesheet(const Theme &theme) {

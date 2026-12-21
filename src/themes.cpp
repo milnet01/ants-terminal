@@ -40,6 +40,9 @@ double Themes::contrastRatio(const QColor &a, const QColor &b) {
     return wcagContrast(a, b);
 }
 
+// The order is load-bearing: the first entry (Dark) is the application's
+// default theme (Themes::defaultTheme) and the fallback for an unknown name or
+// a user theme missing keys. Keep Dark first.
 static std::vector<Theme> buildThemes() {
     std::vector<Theme> t;
 

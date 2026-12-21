@@ -96,6 +96,19 @@ TEST(MenubarHoverStylesheet, Main) {
              "rendering for the non-selected state (0.6.43 regression)");
     }
 
+    // INV-4b (ANTS-7454): the QMenuBar rules are written once, in the shared
+    // builder both stylesheets use — a second copy could drift from the first.
+    {
+        int hoverRules = 0;
+        for (auto it = std::sregex_iterator(tss.begin(), tss.end(), hoverRule);
+             it != std::sregex_iterator(); ++it)
+            ++hoverRules;
+        if (hoverRules != 1) {
+            fail("INV-4b: QMenuBar::item:hover rule must appear exactly once in "
+                 "themedstylesheet.cpp (shared menuBarRules builder)");
+        }
+    }
+
     // INV-5: setNativeMenuBar(false).
     if (mw.find("m_menuBar->setNativeMenuBar(false)") == std::string::npos) {
         fail("INV-5: setNativeMenuBar(false) missing — a global-menu DE "

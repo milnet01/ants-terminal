@@ -26,7 +26,9 @@ namespace cs = ants::claude_setup;
 
 namespace {
 
-QLabel *wrapped(const QString &text, QWidget *parent) {
+// A word-wrapped label that reads its text as rich text (HTML); callers that
+// show plain text switch it back with setTextFormat(Qt::PlainText).
+QLabel *wrappedRichText(const QString &text, QWidget *parent) {
     auto *l = new QLabel(text, parent);
     l->setWordWrap(true);
     l->setTextFormat(Qt::RichText);
@@ -77,13 +79,13 @@ WelcomeDialog::WelcomeDialog(const QString &themeName, const Options &opts,
     outer->addWidget(scroll, 1);
 
     // 1. Thanks.
-    v->addWidget(wrapped(tr(
+    v->addWidget(wrappedRichText(tr(
         "<h2>Welcome to Ants Terminal</h2>"
         "<p>Thank you for using Ants Terminal. Here is what it can do, and a "
         "few one-click steps to get the most from it.</p>"), body));
 
     // 2. What it does.
-    v->addWidget(wrapped(tr(
+    v->addWidget(wrappedRichText(tr(
         "<h3>What it does</h3>"
         "<p><b>A capable terminal:</b> tabs and split panes, font ligatures and "
         "inline images, search, a command palette, themes, session restore, "
@@ -137,9 +139,9 @@ WelcomeDialog::WelcomeDialog(const QString &themeName, const Options &opts,
     // accept a preview naming the URL and the whole command.
     auto *offer = new QGroupBox(tr("Claude Code"), body);
     auto *ov = new QVBoxLayout(offer);
-    auto *note = wrapped(tr("Claude Code needs a paid Claude plan, such as Pro, "
-                            "Max or Enterprise, or an Anthropic API account. It "
-                            "does not work with the free plan."), offer);
+    auto *note = wrappedRichText(tr("Claude Code needs a paid Claude plan, such as Pro, "
+                                   "Max or Enterprise, or an Anthropic API account. It "
+                                   "does not work with the free plan."), offer);
     note->setObjectName(QStringLiteral("welcomeClaudePlanNote"));
     note->setTextFormat(Qt::PlainText);
     ov->addWidget(note);
@@ -179,8 +181,8 @@ WelcomeDialog::WelcomeDialog(const QString &themeName, const Options &opts,
     // 5. Support.
     auto *support = new QGroupBox(tr("Support Ants Terminal"), body);
     auto *pv = new QVBoxLayout(support);
-    pv->addWidget(wrapped(tr("Ants Terminal is made by one developer. Donations "
-                             "keep it improving — thank you."), support));
+    pv->addWidget(wrappedRichText(tr("Ants Terminal is made by one developer. Donations "
+                                    "keep it improving — thank you."), support));
     auto *links = new QHBoxLayout;
     const struct { const char *name; const char *label; const char *url; } donate[] = {
         {"welcomeDonateGitHub",  "Sponsor on GitHub",  "https://github.com/sponsors/milnet01"},
@@ -226,8 +228,8 @@ std::function<void()> WelcomeDialog::addRow(QVBoxLayout *into, QWidget *owner,
                                             RowAction onClick) {
     auto *line = new QHBoxLayout;
     auto *text = new QVBoxLayout;
-    text->addWidget(wrapped(QStringLiteral("<b>%1</b>").arg(title), owner));
-    auto *state = wrapped(QString(), owner);
+    text->addWidget(wrappedRichText(QStringLiteral("<b>%1</b>").arg(title), owner));
+    auto *state = wrappedRichText(QString(), owner);
     state->setTextFormat(Qt::PlainText);
     text->addWidget(state);
     line->addLayout(text, 1);
@@ -285,7 +287,7 @@ void WelcomeDialog::openPreview(const QString &title, const QString &intro,
     auto c = DialogChrome::install(dlg, m_themeName, /*resizable=*/true,
                                    QStringLiteral("WelcomePreview"));
     auto *lay = new QVBoxLayout(c.contentArea);
-    lay->addWidget(wrapped(intro, dlg));
+    lay->addWidget(wrappedRichText(intro, dlg));
     auto *view = new QPlainTextEdit(text, dlg);
     view->setReadOnly(true);
     lay->addWidget(view, 1);
