@@ -7,6 +7,7 @@
 // the envelope is what makes the test about this op.
 
 #include "remotecontrol.h"
+#include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 
@@ -277,4 +278,21 @@ TEST(FeedbackAssignIdBatch, Inv7BatchArraysAreCapped) {
     EXPECT_TRUE(atCap.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(atCap).toJson().toStdString();
     EXPECT_EQ(readStr(fx.path), QString::fromUtf8(kV2)) << "dry_run wrote the file";
+}
+
+// ANTS-7435 (F357) — the control-character fold is one helper; the three
+// free-text fields of an assignment go through it, no fold is written inline.
+TEST(FeedbackLogAssignIdBatch, Ants7435ControlFoldIsOneHelper) {
+    const std::string src = ants_test::slurpRemoteControl();
+    ASSERT_FALSE(src.empty());
+    EXPECT_EQ(ants_test::countOccurrences(src, "[\\\\x00-\\\\x1F]"), 1u)
+        << "the control-character regex must be written once, in fbSingleLine";
+    const std::string helper = ants_test::slurpFunctionBody(src, "static QString fbSingleLine");
+    EXPECT_NE(helper.find("[\\\\x00-\\\\x1F]"), std::string::npos);
+    const std::string compose =
+        ants_test::slurpFunctionBody(src, "static bool fbComposeAssignValue");
+    ASSERT_FALSE(compose.empty());
+    EXPECT_EQ(ants_test::countOccurrences(compose, "fbSingleLine("), 3u)
+        << "awaiting, closure and note each fold through the helper";
+    EXPECT_EQ(compose.find("QRegularExpression"), std::string::npos);
 }

@@ -1183,6 +1183,14 @@ static bool fbIsAntsId(const QString &id) {
     return re.match(id).hasMatch();
 }
 
+// Control characters become spaces and the ends are trimmed, so a free-text
+// field stays on one line of the feedback file.
+static QString fbSingleLine(QString text) {
+    static const QRegularExpression ctrlRe(QStringLiteral("[\\x00-\\x1F]"));
+    text.replace(ctrlRe, QStringLiteral(" "));
+    return text.trimmed();
+}
+
 // ANTS-4671 — the disposition composition, extracted so op:"assign_id" and
 // op:"assign_id_batch" cannot answer one assignment differently. Every rule
 // here was previously inline in assign_id and is unchanged: exactly one of
@@ -1229,29 +1237,20 @@ static bool fbComposeAssignValue(const QJsonObject &a, QString *value,
         }
         *value = idList.join(QStringLiteral(", "));
     } else if (hasAwaiting) {
-        QString q = a.value(QStringLiteral("awaiting")).toString();
-        static const QRegularExpression awCtrlRe(QStringLiteral("[\\x00-\\x1F]"));
-        q.replace(awCtrlRe, QStringLiteral(" "));
-        q = q.trimmed();
+        const QString q = fbSingleLine(a.value(QStringLiteral("awaiting")).toString());
         *value = q.isEmpty()
                      ? QStringLiteral("_(awaiting reporter)_")
                      : QString::fromUtf8("_(awaiting reporter \xE2\x80\x94 ")
                            + q + QStringLiteral(")_");
     } else {
-        QString reason = a.value(QStringLiteral("closure")).toString();
-        static const QRegularExpression ctrlRe(QStringLiteral("[\\x00-\\x1F]"));
-        reason.replace(ctrlRe, QStringLiteral(" "));
-        reason = reason.trimmed();
+        const QString reason = fbSingleLine(a.value(QStringLiteral("closure")).toString());
         *value = reason.isEmpty()
                      ? QStringLiteral("n/a")
                      : QString::fromUtf8("n/a \xE2\x80\x94 ") + reason;
     }
     *isClosure = hasClosure;
 
-    QString n = a.value(QStringLiteral("note")).toString();
-    static const QRegularExpression noteCtrlRe(QStringLiteral("[\\x00-\\x1F]"));
-    n.replace(noteCtrlRe, QStringLiteral(" "));
-    *note = n.trimmed();
+    *note = fbSingleLine(a.value(QStringLiteral("note")).toString());
     return true;
 }
 
