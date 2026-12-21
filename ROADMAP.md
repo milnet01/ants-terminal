@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7988 -->
+<!-- ants-roadmap-id-high-water: ANTS=7990 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95766,6 +95766,22 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: doom-ants feedback 2026-12-17.
 
+- 🚧 [ANTS-7989] **The status-hook installer gives claude-forward.sh a 2 s timeout, so a loaded machine blocks Claude Code tool calls.**
+  claude-config counted 36 refused calls in 8 days (2026-12-13..21):
+  "PreToolUse:REPL hook error: [claude-forward.sh]: the hook did not finish,
+  so this call was not run". Claude Code fails closed on a PreToolUse hook
+  timeout. hookEntry (src/claudesetup.cpp) writes "timeout": 2; bash plus
+  Python start-up passes 2 s under a quiet-machine build.
+  Fix: status-hook entries get timeout 10 (the script caps its Python step
+  at 1 s), and an install whose entries are still below 10 reads as Partial
+  until Install rewrites them. The git-context hook keeps 2 (its spec pins
+  it). A background send was rejected: PreToolUse/PostToolUse order drives
+  the status bar, and two background senders can arrive swapped.
+  **Layman:** A helper that tells the status bar what Claude is doing sometimes took too long on a busy machine, and Claude Code then refused the action. It now gets enough time.
+  Kind: fix.
+  Source: claude-config-2026-12-21 (CFG-0927).
+  Lanes: claudesetup.
+
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
 - ✅ [ANTS-6994] **source_scrapes names Python code inside a string literal as not covered, so a child script's reads are a named gap.**
@@ -111188,6 +111204,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One test of the model switcher checks the whole file instead of the one function it is about, so it could pass even if that function lost its safety limit.
   Kind: test.
   Source: session-471-2026-12-19.
+
+- 📋 [ANTS-7990] **Share the op:record argument checks of build_status and test_results.**
+  duplicate_blocks found two near-copies in src/remotecontrol_coldeyes.cpp
+  while ANTS-7434 landed: cmdBuildStatus and cmdTestResults each resolve the
+  root, check op is read or record, and refuse a non-integer exit_code and a
+  missing or empty output with the same messages but for the verb name.
+  Fix: one helper taking the verb name, returning the refusal or the parsed
+  exit code and output.
+  How to prove: the build_status and test_results suites stay green; a
+  scrape test that each handler calls the helper.
+  **Layman:** Two status tools check their inputs with copied code, so a fix can reach only one. This keeps one copy.
+  Kind: refactor.
+  Source: duplicate_blocks-2026-12-21 (ANTS-7434 diff read).
+  Lanes: coldeyes.
 
 ### Comments and documents (2026-12-03 review)
 

@@ -942,6 +942,96 @@ TEST(ClaudeSetup, Ants6620StatusHooksNeedOurScriptOnEachEvent) {
            "read Installed; detail: " << st.detail.toStdString();
 }
 
+// ANTS-7989 — Claude Code refuses a tool call whose PreToolUse hook outlives
+// its timeout, and 2 s was too short on a loaded machine. The forwarder's
+// entries get 10 s; an older install still at 2 reads Partial until Install
+// raises it, and a longer timeout the user chose is kept.
+TEST(ClaudeSetup, Ants7989ForwarderTimeoutIsTenSeconds) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    ASSERT_TRUE(installStatusHooks().ok);
+    const QString settings = sb.home + QStringLiteral("/.claude/settings.json");
+    const QString script = ConfigPaths::antsClaudeForwardScript();
+    // Reads every forwarder timeout, or sets them all when `to` is positive.
+    auto timeouts = [&](int to = 0) {
+        QJsonObject root = readJson(settings);
+        QJsonObject hooks = root.value("hooks").toObject();
+        QList<int> seen;
+        for (const QString &event : hooks.keys()) {
+            QJsonArray groups = hooks.value(event).toArray();
+            for (int g = 0; g < groups.size(); ++g) {
+                QJsonObject group = groups[g].toObject();
+                QJsonArray hs = group.value("hooks").toArray();
+                for (int i = 0; i < hs.size(); ++i) {
+                    QJsonObject h = hs[i].toObject();
+                    if (h.value("command").toString() != script) continue;
+                    if (to > 0) h["timeout"] = to;
+                    seen << h.value("timeout").toInt();
+                    hs[i] = h;
+                }
+                group["hooks"] = hs;
+                groups[g] = group;
+            }
+            hooks[event] = groups;
+        }
+        root["hooks"] = hooks;
+        if (to > 0) EXPECT_TRUE(writeFile(settings, QJsonDocument(root).toJson()));
+        return seen;
+    };
+    const QList<int> fresh = timeouts();
+    ASSERT_FALSE(fresh.isEmpty());
+    for (int t : fresh) EXPECT_EQ(t, 10) << "a fresh install";
+
+    timeouts(2);
+    EXPECT_EQ(statusHooksStatus().state, State::Partial)
+        << "an install left at 2 s must not read Installed";
+    ASSERT_TRUE(installStatusHooks().ok);
+    for (int t : timeouts()) EXPECT_EQ(t, 10) << "Install raises an old timeout";
+    EXPECT_EQ(statusHooksStatus().state, State::Installed);
+
+    timeouts(30);
+    EXPECT_EQ(statusHooksStatus().state, State::Installed);
+    ASSERT_TRUE(installStatusHooks().ok);
+    for (int t : timeouts()) EXPECT_EQ(t, 30) << "a longer timeout is the user's";
+
+    // The raise touches only the forwarder's entries: a user's group with no
+    // "hooks" array and a user's own hook stay byte for byte, and a timeout
+    // that is not a number is left alone.
+    timeouts(2);
+    QJsonObject root = readJson(settings);
+    QJsonObject hooks = root.value("hooks").toObject();
+    const QString event = hooks.keys().first();
+    QJsonArray groups = hooks.value(event).toArray();
+    const QJsonObject bare{{"matcher", "x"}};
+    const QJsonObject mine{{"hooks", QJsonArray{QJsonObject{
+        {"type", "command"}, {"command", "/x/user-hook.sh"}, {"timeout", 1}}}}};
+    groups.append(bare);
+    groups.append(mine);
+    hooks[event] = groups;
+    const QString other = hooks.keys().last();
+    QJsonArray otherGroups = hooks.value(other).toArray();
+    QJsonObject g0 = otherGroups[0].toObject();
+    QJsonArray g0hooks = g0.value("hooks").toArray();
+    QJsonObject h0 = g0hooks[0].toObject();
+    h0["timeout"] = QStringLiteral("30");
+    g0hooks[0] = h0;
+    g0["hooks"] = g0hooks;
+    otherGroups[0] = g0;
+    hooks[other] = otherGroups;
+    root["hooks"] = hooks;
+    ASSERT_TRUE(writeFile(settings, QJsonDocument(root).toJson()));
+    ASSERT_NE(event, other);
+
+    ASSERT_TRUE(installStatusHooks().ok);
+    const QJsonObject after = readJson(settings).value("hooks").toObject();
+    const QJsonArray eventAfter = after.value(event).toArray();
+    EXPECT_TRUE(eventAfter.contains(bare)) << "a group with no hooks array is kept as it was";
+    EXPECT_TRUE(eventAfter.contains(mine)) << "the user's own hook keeps its timeout";
+    const QJsonValue kept = after.value(other).toArray()[0].toObject()
+                                .value("hooks").toArray()[0].toObject().value("timeout");
+    EXPECT_EQ(kept, QJsonValue(QStringLiteral("30"))) << "a non-numeric timeout is left alone";
+}
+
 // ANTS-6620 — the source line quotes the script path so the shell expands
 // nothing in it. In double quotes, `$(...)` in an install path ran in every
 // new shell.

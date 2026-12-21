@@ -151,18 +151,64 @@ bool eventRuns(const QJsonArray &entries, const QString &command) {
     return false;
 }
 
+// ANTS-7989 — Claude Code refuses a tool call whose PreToolUse hook outlives
+// its timeout. The forwarder caps its own send at 1 s, but bash and Python
+// start-up on a loaded machine passed a 2 s limit, so it gets 10.
+constexpr int kForwarderTimeoutSec = 10;
+constexpr int kGitContextTimeoutSec = 2;   // the git-context spec's value
+
 // Both shapes fire on every event: Claude Code reads an absent matcher and an
 // empty one alike as "match all". The git-context hook keeps the empty key its
 // spec shows (tests/features/claude_git_context_hook); the status hooks omit it.
-QJsonObject hookEntry(const QString &scriptPath, bool withMatcher) {
+QJsonObject hookEntry(const QString &scriptPath, bool withMatcher, int timeoutSec) {
     QJsonObject hook;
     hook[QStringLiteral("type")] = QStringLiteral("command");
     hook[QStringLiteral("command")] = scriptPath;
-    hook[QStringLiteral("timeout")] = 2;
+    hook[QStringLiteral("timeout")] = timeoutSec;
     QJsonObject wrapper;
     if (withMatcher) wrapper[QStringLiteral("matcher")] = QString();
     wrapper[QStringLiteral("hooks")] = QJsonArray{hook};
     return wrapper;
+}
+
+// ANTS-7989 — a `command` hook whose numeric timeout is below `minSec`. An
+// absent timeout is Claude Code's own default (60 s), and a longer or
+// non-numeric one is the user's to keep.
+bool timeoutTooShort(const QJsonObject &hook, const QString &command, int minSec) {
+    const QJsonValue t = hook.value(QStringLiteral("timeout"));
+    return hook.value(QStringLiteral("command")).toString() == command
+           && t.isDouble() && t.toDouble() < minSec;
+}
+
+bool anyTimeoutTooShort(const QJsonArray &entries, const QString &command, int minSec) {
+    for (const auto &v : entries)
+        for (const auto elems = v.toObject().value(QStringLiteral("hooks")).toArray();
+             const auto &h : elems)
+            if (timeoutTooShort(h.toObject(), command, minSec)) return true;
+    return false;
+}
+
+// Raises each such timeout to `minSec`; true when one changed. A group with
+// nothing to raise is left as it was.
+bool raiseTimeouts(QJsonArray &entries, const QString &command, int minSec) {
+    bool changed = false;
+    for (auto &&groupRef : entries) {
+        QJsonObject group = groupRef.toObject();
+        QJsonArray hs = group.value(QStringLiteral("hooks")).toArray();
+        bool groupChanged = false;
+        for (auto &&hookRef : hs) {
+            QJsonObject h = hookRef.toObject();
+            if (!timeoutTooShort(h, command, minSec)) continue;
+            h[QStringLiteral("timeout")] = minSec;
+            hookRef = h;
+            groupChanged = true;
+        }
+        if (!groupChanged) continue;
+        group[QStringLiteral("hooks")] = hs;
+        groupRef = group;
+        changed = true;
+    }
+    return changed;
 }
 
 QJsonObject readHooks() {
@@ -308,13 +354,23 @@ Status statusHooksStatus() {
     const bool scriptPresent = QFile::exists(scriptPath);
     const QJsonObject hooks = readHooks();
     bool hooksWired = true;   // ANTS-2205 — EVERY event the installer writes
+    bool timeoutsShort = false;   // ANTS-7989
     // ANTS-6620 — runs our script, not merely has the key: the user's own
     // hooks sit on these events too.
-    for (const QString &event : claudeHookEvents())
-        if (!eventRuns(hooks.value(event).toArray(), scriptPath)) {
+    for (const QString &event : claudeHookEvents()) {
+        const QJsonArray entries = hooks.value(event).toArray();
+        if (!eventRuns(entries, scriptPath)) {
             hooksWired = false;
             break;
         }
+        timeoutsShort = timeoutsShort
+            || anyTimeoutTooShort(entries, scriptPath, kForwarderTimeoutSec);
+    }
+    if (scriptPresent && hooksWired && timeoutsShort)
+        return {State::Partial,
+                QStringLiteral("The hook entries have a timeout too short for a "
+                               "busy machine, so Claude Code can refuse a tool "
+                               "call. Install again to update them.")};
     if (scriptPresent && hooksWired)
         return {State::Installed,
                 QStringLiteral("✓ Hooks installed. Status updates in real time.")};
@@ -380,19 +436,23 @@ Outcome installStatusHooks() {
     Outcome read = lockAndReadSettings(settingsPath, writeLock, root);
     if (!read.ok) return read;
     QJsonObject hooks = root.value(QStringLiteral("hooks")).toObject();
-    bool added = false;
+    bool changed = false;
     for (const QString &event : claudeHookEvents()) {
         // Only append where our script is not already referenced, keeping
-        // user-added hooks on the same event intact.
+        // user-added hooks on the same event intact. ANTS-7989 — an entry an
+        // older install wrote gets the longer timeout.
         QJsonArray existing = hooks.value(event).toArray();
-        if (eventRuns(existing, scriptPath)) continue;
-        existing.append(hookEntry(scriptPath, false));
+        if (eventRuns(existing, scriptPath)) {
+            if (!raiseTimeouts(existing, scriptPath, kForwarderTimeoutSec)) continue;
+        } else {
+            existing.append(hookEntry(scriptPath, false, kForwarderTimeoutSec));
+        }
         hooks[event] = existing;
-        added = true;
+        changed = true;
     }
-    // ANTS-5569 — nothing to add, nothing written: a rewrite of an unchanged
-    // file shows up as an edit in a repository that tracks ~/.claude.
-    if (added) {
+    // ANTS-5569 — nothing to add or raise, nothing written: a rewrite of an
+    // unchanged file shows up as an edit in a repository that tracks ~/.claude.
+    if (changed) {
         root[QStringLiteral("hooks")] = hooks;
         Outcome written = writeClaudeSettings(settingsPath, root);
         if (!written.ok) return written;
@@ -460,7 +520,7 @@ Outcome installGitContextHook() {
     // Only append where our script is not already referenced, keeping the
     // user's own UserPromptSubmit hooks intact alongside ours.
     if (!eventRuns(existing, scriptPath)) {
-        existing.append(hookEntry(scriptPath, true));
+        existing.append(hookEntry(scriptPath, true, kGitContextTimeoutSec));
         hooks[QStringLiteral("UserPromptSubmit")] = existing;
         root[QStringLiteral("hooks")] = hooks;
         Outcome written = writeClaudeSettings(settingsPath, root);

@@ -35,6 +35,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Claude Code no longer refuses tool calls on a busy machine because the status-bar hook ran out of time.** (ANTS-7989)
+  The status-bar hook entries Ants Terminal writes to ~/.claude/settings.json
+  now allow 10 seconds instead of 2. An older install shows as needing an update
+  in Settings and the welcome dialog; Install raises the limit and keeps any longer
+  one you set yourself. New Claude Code sessions pick it up.
+
 - **ants-mcpd ranks a terminal socket whose process belongs to another user as live when it picks a terminal, as its socket cleanup already did.** (ANTS-7423)
 
 - **The `audit_run` MCP tool checks the project's shell scripts with shellcheck, skipping the folders the other checks skip and any `exclude_paths`; before, it handed shellcheck a folder, which it cannot read, so it never reported a shell finding.** (ANTS-7984)
