@@ -700,3 +700,20 @@ TEST(ReviewChangesDiffCap, Ants7377UnchangedUntrackedFileIsNotReRead) {
     dialog->close();
     QCoreApplication::processEvents();
 }
+
+// ANTS-7448 — one git-process factory, one cap constant per limit, no
+// unused QTimer include.
+TEST(ReviewChangesDiffCap, GitProcessFactoryAndCapConstantsAreSingle) {
+    const std::string raw = ants_test::slurpFile(SRC_DIFFVIEWER_CPP_PATH);
+    ASSERT_FALSE(raw.empty()) << "cannot read " << SRC_DIFFVIEWER_CPP_PATH;
+    const std::string code = ants_test::stripComments(raw);
+    EXPECT_EQ(ants_test::countOccurrences(code, "new QProcess("), 1u)
+        << "git probes must be made by makeGitProcess alone";
+    EXPECT_EQ(ants_test::countOccurrences(code, "1024LL * 1024"), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(code, "200LL * 1024"), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(code, "1 MiB"), 1u)
+        << "messages must use kMaxProbeLabel";
+    EXPECT_EQ(ants_test::countOccurrences(code, "200 KB"), 1u)
+        << "messages must use kNewFileCapLabel";
+    EXPECT_EQ(raw.find("#include <QTimer>"), std::string::npos);
+}

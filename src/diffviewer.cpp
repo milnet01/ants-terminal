@@ -28,7 +28,6 @@
 #include <QStringLiteral>
 #include <QTextBrowser>
 #include <QTextDocument>
-#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -51,6 +50,27 @@ namespace {
 // hunk.
 QString fileAnchorId(const QString &path) {
     return QStringLiteral("f-") + QString::fromLatin1(path.toUtf8().toHex());
+}
+
+// Size limits shown to the user in the diff text. Each byte count and its
+// label sit together, so a message cannot name a different limit than the
+// code applies.
+constexpr qsizetype kMaxProbeBytes = 1024LL * 1024;   // git output kept per probe
+constexpr QLatin1String kMaxProbeLabel("1 MiB");
+constexpr qint64 kNewFileCapBytes = 200LL * 1024;     // untracked file shown
+constexpr QLatin1String kNewFileCapLabel("200 KB");
+
+// One git child of the dialog's probes: parented to `host`, run in `cwd`
+// with `env`. The caller connects its signals, then starts it.
+QProcess *makeGitProcess(QObject *host, const QString &cwd,
+                         const QProcessEnvironment &env,
+                         const QStringList &args) {
+    auto *p = new QProcess(host);
+    p->setWorkingDirectory(cwd);
+    p->setProcessEnvironment(env);
+    p->setProgram(QStringLiteral("git"));
+    p->setArguments(args);
+    return p;
 }
 
 // ANTS-5128 — owner of the dialog's git probe QProcesses, which cancels
@@ -272,8 +292,8 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
 
     // ANTS-1886 — new (untracked) files: render each as a synthetic
     // addition diff so their content is visible, not just a bare path.
-    // A binary file gets a one-line summary; one over 200 KB is cut at
-    // 200 KB and its hunk header says so.
+    // A binary file gets a one-line summary; one over kNewFileCapBytes is
+    // cut there and its hunk header says so.
     // ANTS-6925 — rendered before Status, so only the files it shows
     // join anchoredPaths; it is appended after Diff.
     QString newFilesHtml;
@@ -302,12 +322,11 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                             .arg(lth.textSecondary.name(), rel.toHtmlEscaped());
                 continue;
             }
-            constexpr qint64 kCap = 200LL * 1024;
-            const QByteArray raw = nf.read(kCap + 1);
+            const QByteArray raw = nf.read(kNewFileCapBytes + 1);
             nf.close();
             shownBytes += raw.size();
-            const bool truncated = (raw.size() > kCap);
-            const QByteArray body = truncated ? raw.left(kCap) : raw;
+            const bool truncated = (raw.size() > kNewFileCapBytes);
+            const QByteArray body = truncated ? raw.left(kNewFileCapBytes) : raw;
             if (body.contains('\0')) {
                 newFilesHtml += QStringLiteral(
                             "<span style='color: %1;'>diff --git a/%2 b/%2"
@@ -327,7 +346,7 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
                         .arg(lth.ansi[4].name())
                         .arg(bodyLines.size())
                         .arg(truncated
-                             ? QStringLiteral(" (truncated at 200 KB)")
+                             ? QStringLiteral(" (truncated at %1)").arg(kNewFileCapLabel)
                              : QString{});
             const QString addColor = lth.ansi[2].name();
             for (const QString &ln : bodyLines)
@@ -520,9 +539,9 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
         }
         if (state->diffTruncated)   // ANTS-5059
             html += QStringLiteral(
-                "<span style='color: %1;'>… diff truncated at 1 MiB — run "
+                "<span style='color: %1;'>… diff truncated at %2 — run "
                 "git diff in a terminal for the rest.</span>\n")
-                .arg(lth.ansi[3].name());
+                .arg(lth.ansi[3].name(), kMaxProbeLabel);
     }
     html += newFilesHtml;   // rendered above, before Status
 
@@ -564,7 +583,7 @@ void wireCopyButton(QPushButton *copyBtn,
         if (!state->diff.isEmpty())
             combined += "# Diff\n" + state->diff;
         if (state->diffTruncated)   // ANTS-5059
-            combined += QStringLiteral("\n[diff truncated at 1 MiB]\n");
+            combined += QStringLiteral("\n[diff truncated at %1]\n").arg(kMaxProbeLabel);
         clipboardguard::writeText(combined,
             clipboardguard::Source::Trusted);
     });
@@ -586,13 +605,8 @@ void startProbe(QDialog *dialog, QObject *probeHost, const QString &cwd,
                 QList<QPointer<QProcess>> &roundProcs,
                 const QStringList &args, QString ProbeState::*slot,
                 ProbeState *st, bool ProbeState::*cut) {
-    constexpr qsizetype kMaxProbeBytes = 1024LL * 1024;
-    auto *p = new QProcess(probeHost);
+    QProcess *p = makeGitProcess(probeHost, cwd, gitEnv, args);
     roundProcs.append(p);
-    p->setWorkingDirectory(cwd);
-    p->setProcessEnvironment(gitEnv);
-    p->setProgram("git");
-    p->setArguments(args);
     QPointer<QProcess> pg = p;
     auto st_ptr = st;  // raw — lifetime is held by the shared_ptr
                        // captured through `finalize`
@@ -1009,13 +1023,10 @@ QDialog *show(QWidget *parent,
     auto enumerate = [dialog, probeHost, gitEnv, watcherGuard](
                                                     const QString &topLevel) {
         if (!watcherGuard || topLevel.isEmpty()) return;
-        auto *ls = new QProcess(probeHost);
-        ls->setWorkingDirectory(topLevel);
-        ls->setProcessEnvironment(gitEnv);
-        ls->setProgram(QStringLiteral("git"));
-        ls->setArguments({QStringLiteral("ls-files"), QStringLiteral("-z"),
-                          QStringLiteral("--cached"), QStringLiteral("--others"),
-                          QStringLiteral("--exclude-standard")});
+        QProcess *ls = makeGitProcess(probeHost, topLevel, gitEnv,
+            {QStringLiteral("ls-files"), QStringLiteral("-z"),
+             QStringLiteral("--cached"), QStringLiteral("--others"),
+             QStringLiteral("--exclude-standard")});
         QPointer<QProcess> lsg = ls;
         QObject::connect(ls,
             QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), dialog,
@@ -1035,13 +1046,9 @@ QDialog *show(QWidget *parent,
     auto reseed = [dialog, probeHost, cwd, gitEnv, gp, watcherGuard,
                    enumerate]() {
         if (gp->resolved) { enumerate(gp->topLevel); return; }
-        auto *rp = new QProcess(probeHost);
-        rp->setWorkingDirectory(cwd);
-        rp->setProcessEnvironment(gitEnv);
-        rp->setProgram(QStringLiteral("git"));
-        rp->setArguments({QStringLiteral("rev-parse"),
-                          QStringLiteral("--absolute-git-dir"),
-                          QStringLiteral("--show-toplevel")});
+        QProcess *rp = makeGitProcess(probeHost, cwd, gitEnv,
+            {QStringLiteral("rev-parse"), QStringLiteral("--absolute-git-dir"),
+             QStringLiteral("--show-toplevel")});
         QPointer<QProcess> rpg = rp;
         QObject::connect(rp,
             QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), dialog,
