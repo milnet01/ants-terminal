@@ -2404,6 +2404,333 @@ void stripToolDetail(QJsonArray &tools) {
     }
 }
 
+// ANTS-7943 — the wire-summary tables leanAlwaysLoadedSchemas applies. They
+// stay in this file: source tests read their text here.
+const QHash<QString, QString> kArgSummary = {
+    {QStringLiteral("caller_cwd"), QStringLiteral("Your $PWD (required); picks the project.")},
+    {QStringLiteral("compact"), QStringLiteral("Drop null, false and empty fields from the reply.")},
+    {QStringLiteral("encoding"), QStringLiteral("\"tabular\" packs object arrays as {__cols__, __rows__}; default \"json\".")},
+    {QStringLiteral("etag_match"), QStringLiteral("Etag from an earlier call with the same arguments; an unchanged result returns {unchanged:true}.")},
+    {QStringLiteral("fields"), QStringLiteral("Return only these top-level reply fields.")},
+    {QStringLiteral("raw"), QStringLiteral("Return the file text verbatim; use it when you will Edit from the output.")},
+    {QStringLiteral("workspace_search/context"), QStringLiteral("Lines of context around each match (0-10).")},
+    {QStringLiteral("workspace_search/enclosing_symbol"), QStringLiteral("Name the function each match is inside.")},
+    {QStringLiteral("workspace_search/exclude_glob"), QStringLiteral("Glob or globs to leave out, written positively (\"docs/**\").")},
+    {QStringLiteral("workspace_search/files_only"), QStringLiteral("Return only the matching files, with hit counts.")},
+    {QStringLiteral("workspace_search/glob"), QStringLiteral("One inclusion glob, e.g. \"*.cpp\" or \"docs/{a,b}.md\".")},
+    {QStringLiteral("workspace_search/headline_only"), QStringLiteral("Rows as {file, line, headline}, without context.")},
+    {QStringLiteral("workspace_search/lane"), QStringLiteral("Subdirectory to search, e.g. \"src\".")},
+    {QStringLiteral("workspace_search/max_match_bytes"), QStringLiteral("Clip each match's text to N bytes (default 512; 0 = no clip).")},
+    {QStringLiteral("file_outline/filter"), QStringLiteral("Keep only symbols whose name contains this text.")},
+    {QStringLiteral("file_outline/max_heading_level"), QStringLiteral("Markdown: drop headings deeper than this level.")},
+    {QStringLiteral("file_outline/max_symbols"), QStringLiteral("Cap on symbols[] (default 200).")},
+    {QStringLiteral("file_outline/paths"), QStringLiteral("Several paths in one call; returns files[].")},
+    {QStringLiteral("file_outline/sizes"), QStringLiteral("Add bytes and lines to each symbol.")},
+    {QStringLiteral("read_region/max_line_bytes"), QStringLiteral("Clip each line to N bytes.")},
+    {QStringLiteral("read_region/section"), QStringLiteral("Markdown heading text or slug; returns that section.")},
+    {QStringLiteral("find_definition/include_body"), QStringLiteral("Return each definition's body inline.")},
+    {QStringLiteral("find_definition/include_locals"), QStringLiteral("Keep local-variable rows when a definition exists.")},
+    {QStringLiteral("file_outline/path"), QStringLiteral("File path, repo-relative or absolute, under the project.")},
+    {QStringLiteral("read_region/start_line"), QStringLiteral("1-based first line.")},
+    {QStringLiteral("read_region/end_line"), QStringLiteral("1-based last line, inclusive (default start_line).")},
+    {QStringLiteral("read_region/symbol"), QStringLiteral("Return this symbol's body.")},
+    {QStringLiteral("find_definition/lang"), QStringLiteral("One language family; auto (default) scans all.")},
+    {QStringLiteral("find_definition/max_results"), QStringLiteral("Cap on definitions[] (default 50).")},
+    {QStringLiteral("find_definition/lane"), QStringLiteral("Only scan this project-relative folder, e.g. \"src/render\".")},
+};
+const QSet<QString> kSharedArgs = {
+    QStringLiteral("fields"), QStringLiteral("compact"),
+    QStringLiteral("encoding"), QStringLiteral("etag_match"),
+};
+// ANTS-5694 — the always-loaded verbs' own descriptions: the
+// purpose, the one usage trap, and (on the two etag
+// verbs) a one-line Etag tip. The kind prefix and the
+// tool_info pointer are added below, as on every verb.
+const QHash<QString, QString> kEagerDescription = {
+    {QStringLiteral("workspace_search"), QStringLiteral("Search a project for a literal string, or a regex with regex:true; use instead of Bash grep -r. ONE pattern, not AND-ed words. caller_cwd picks the tree (any directory). Returns matches[{file, line, text}]. Holding a symbol name? find_caller or trace is cheaper.")},
+    {QStringLiteral("find_definition"), QStringLiteral("Find where a symbol is defined (C++, Python, Lua, Shell, GLSL, CMake, NASM, YAML) instead of grep + Read. Returns definitions[{file, line, signature, kind}]; kind is definition, declaration or local (locals only when nothing else names it, or include_locals).")},
+    {QStringLiteral("file_outline"), QStringLiteral("Outline a file (header comment + symbols {line, kind, name, signature}) instead of a full Read; paths:[...] outlines several. caller_cwd required, or \"~global\". Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
+    {QStringLiteral("read_region"), QStringLiteral("Return an exact slice of a file instead of a Read: a line range, a symbol's body, or a markdown section; exactly one. Several: read_regions. caller_cwd required, or \"~global\" for ~/.claude/. Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
+};
+// ANTS-5271 — the five largest schemas are deferred, but a
+// session that loads one carries it to the end, and most
+// calls use two or three of its arguments. Same treatment,
+// nested item fields included ("verb/parent.child" first).
+// ANTS-4931 — the six verbs whose argument prose was
+// longest after those five (measured 2026-11-04).
+const QSet<QString> kLeanVerbs = {
+    QStringLiteral("roadmap_log"),
+    QStringLiteral("roadmap_query"),
+    QStringLiteral("feedback_log"),
+    QStringLiteral("changelog_log"),
+    QStringLiteral("roadmap_migrate"),
+    QStringLiteral("audit_run"),
+    QStringLiteral("apply_edits"),
+    QStringLiteral("doc_citations"),
+    QStringLiteral("doc_lint"),
+    QStringLiteral("spec_log"),
+    QStringLiteral("invariant_check"),
+};
+const QHash<QString, QString> kLeanSummary = {
+    {QStringLiteral("dry_run"), QStringLiteral("Preview the result without writing (default false).")},
+    {QStringLiteral("roadmap_query/body_from_end"), QStringLiteral("id/ids fetch: keep the END of an over-cap body; max_body_bytes then sizes the tail.")},
+    {QStringLiteral("roadmap_query/body_match"), QStringLiteral("Keep only body lines containing this text (case-insensitive); turns bodies on. A list drops rows with no such line.")},
+    {QStringLiteral("roadmap_query/bullet_fields"), QStringLiteral("Keep only these keys on each bullet. Not with headline_only, export, section_index, bundles or report.")},
+    {QStringLiteral("roadmap_query/id"), QStringLiteral("Fetch one bullet by id (case-sensitive), body included.")},
+    {QStringLiteral("roadmap_query/ids"), QStringLiteral("Fetch up to 100 bullets by id, in document order, each with input_index; misses in missing_ids.")},
+    {QStringLiteral("roadmap_query/limit"), QStringLiteral("Cap on bullets[] (1-500). Omitted, a large reply downshifts to headline rows.")},
+    {QStringLiteral("roadmap_query/max_body_bytes"), QStringLiteral("Body cap: one id up to 1 MiB, ids up to 16 KiB each; on lists it may only lower the 2000 cap.")},
+    {QStringLiteral("roadmap_query/mode"), QStringLiteral("bullets (default), section_index (slugs and counts), headline_only, bundles, report, sources, ledger, or export (every item, whole).")},
+    {QStringLiteral("roadmap_query/offset"), QStringLiteral("0-based start into the filtered bullets; use with limit to page.")},
+    {QStringLiteral("roadmap_query/query"), QStringLiteral("Case-insensitive substring filter on headline, body or id. On section_index it filters section names.")},
+    {QStringLiteral("roadmap_query/regex"), QStringLiteral("Read query as a case-insensitive regular expression.")},
+    {QStringLiteral("roadmap_query/section"), QStringLiteral("Slug of a ## or ### heading; returns its bullets and its subsections' bullets.")},
+    {QStringLiteral("roadmap_query/status"), QStringLiteral("active (planned + in-progress), shipped, all, one lifecycle name or emoji, or an array of them.")},
+    {QStringLiteral("roadmap_log/bullets"), QStringLiteral("append_batch: bullets with append's fields; {{id:N}} in text cites bullet N's new id.")},
+    {QStringLiteral("roadmap_log/bullets.id_hint"), QStringLiteral("Explicit id number; honoured on the first bullet only (counter strategy).")},
+    {QStringLiteral("roadmap_log/bullets.pass"), QStringLiteral("This bullet's pass designator on a pass-headings roadmap; the call-level pass is the fallback.")},
+    {QStringLiteral("roadmap_log/bullets.section"), QStringLiteral("This bullet's section slug. The call-level section is the fallback; omit it when every bullet names one.")},
+    {QStringLiteral("roadmap_log/bullets.stable_id"), QStringLiteral("This bullet's id when id_strategy is stable_prefix; unique within the batch.")},
+    {QStringLiteral("roadmap_log/bullets.status"), RoadmapParse::statusWordsProse() + QStringLiteral("; the call-level status is the fallback.")},
+    {QStringLiteral("roadmap_log/evidence"), QStringLiteral("File paths (screenshots, logs) evidencing the item. Paths only: the list is comma-split.")},
+    {QStringLiteral("roadmap_log/locators"), QStringLiteral("Batch ops: items, each {id|anchor|headline|line_range} plus note, to_status or old_text/new_text. amend_field section: moves every {id}.")},
+    {QStringLiteral("roadmap_log/locators.note"), QStringLiteral("Note appended to this item's body; required on annotate_batch.")},
+    {QStringLiteral("roadmap_log/locators.old_text"), QStringLiteral("amend_batch: the exact text to replace in this item's body.")},
+    {QStringLiteral("roadmap_log/locators.to_status"), QStringLiteral("flip_batch: this item's target status; the call-level to_status is the fallback.")},
+    {QStringLiteral("roadmap_log/new_text"), QStringLiteral("amend_*, set_body, set_intro, set_preamble: the replacement text; empty deletes the match.")},
+    {QStringLiteral("roadmap_log/note"), QStringLiteral("Prose appended to the item's body; required on annotate, optional on flip.")},
+    {QStringLiteral("roadmap_log/old_text"), QStringLiteral("amend_body / amend_headline: exact text; must occur once; matches across wraps. replace_text: every exact occurrence.")},
+    {QStringLiteral("roadmap_log/op"), QStringLiteral("Default append. Each op's arguments, refusals and behaviour: tool_info {name:\"roadmap_log\"}.")},
+    {QStringLiteral("roadmap_log/return"), QStringLiteral("headline_only adds post_bullets to append/flip replies; full echoes the whole rendered bullet.")},
+    {QStringLiteral("roadmap_log/section"), QStringLiteral("Section slug; an unknown slug refuses with candidates[]. replace_text: limits it to this section and its sub-sections.")},
+    {QStringLiteral("roadmap_log/status"), RoadmapParse::statusWordsProse() + QStringLiteral(". replace_text: only items with this status.")},
+    {QStringLiteral("feedback_log/assignments"), QStringLiteral("assign_id_batch: assign_id argument objects applied in one write; failures land in skipped[].")},
+    {QStringLiteral("feedback_log/awaiting"), QStringLiteral("assign_id: a question for the reporter; the finding stays untriaged. One of ids/closure/awaiting.")},
+    {QStringLiteral("feedback_log/confirm"), QStringLiteral("reimport: replace the store's text with the hand-edited file's.")},
+    {QStringLiteral("feedback_log/heading"), QStringLiteral("assign_id: the finding's verbatim ### heading line.")},
+    {QStringLiteral("feedback_log/ids"), QStringLiteral("assign_id: the ANTS-NNNN ids to assign. One of ids/closure/awaiting.")},
+    {QStringLiteral("feedback_log/note"), QStringLiteral("Prose under the heading; on assign_id, a single Note line.")},
+    {QStringLiteral("feedback_log/op"), QStringLiteral("Required. Contributors use append_finding; the rest are maintainer ops. Detail: tool_info.")},
+    {QStringLiteral("feedback_log/path"), QStringLiteral("The feedback file; omitted, derived from caller_cwd's folder name at the shared root.")},
+    {QStringLiteral("feedback_log/title"), QStringLiteral("set_title: the project name, replacing the text after the H1's last em dash.")},
+    {QStringLiteral("roadmap_migrate/accept_deletions"), QStringLiteral("Delete items missing from the file; a store-served project keeps them by default (absent_kept).")},
+    {QStringLiteral("roadmap_migrate/backup"), QStringLiteral("Snapshot the store first (default true); a failed snapshot refuses.")},
+    {QStringLiteral("roadmap_migrate/backup_to"), QStringLiteral("Snapshot path; default pre-migrate.sqlite in the snapshot folder. Overwritten each run.")},
+    {QStringLiteral("roadmap_migrate/confirm"), QStringLiteral("deregister / reroot: confirm while the (old) project root still exists.")},
+    {QStringLiteral("roadmap_migrate/dry_run"), QStringLiteral("Plan and report counts, then roll back.")},
+    {QStringLiteral("roadmap_migrate/export_slug"), QStringLiteral("The project's export key, [a-z0-9-]; defaults to the slugified folder name.")},
+    {QStringLiteral("roadmap_migrate/max_notes"), QStringLiteral("Cap on notes[] rows (default 200, clamped to 1-2000).")},
+    {QStringLiteral("roadmap_migrate/only_ids"), QStringLiteral("Report only these ids in updated_items[]; the migration still runs whole.")},
+    {QStringLiteral("roadmap_migrate/op"), QStringLiteral("migrate (default), deregister (delete the project), init (new roadmap) or reroot (moved root).")},
+    {QStringLiteral("changelog_log/body"), QStringLiteral("Prose under the bullet, stored as sent, so wrap it yourself. On add_from_roadmap it replaces the Layman line.")},
+    {QStringLiteral("changelog_log/bullets"), QStringLiteral("add_subsection: bullets under the prose, each {summary, body?, id?}.")},
+    {QStringLiteral("changelog_log/date"), QStringLiteral("add_subsection / release: YYYY-MM-DD, default today.")},
+    {QStringLiteral("changelog_log/dated"), QStringLiteral("release: close under ## <date>, for a project with no versions.")},
+    {QStringLiteral("changelog_log/entries"), QStringLiteral("add_batch: entries, each {summary + category|kind} or {id} alone; written in input order.")},
+    {QStringLiteral("changelog_log/headline"), QStringLiteral("add_subsection: the dated topic headline.")},
+    {QStringLiteral("changelog_log/max_body_bytes"), QStringLiteral("release: cap on the echoed released_body (default 16384; 0 = no cap).")},
+    {QStringLiteral("changelog_log/op"), QStringLiteral("Default add. Each op's arguments and refusals: tool_info {name:\"changelog_log\"}.")},
+    {QStringLiteral("changelog_log/path"), QStringLiteral("A second, existing changelog (project-relative); omit for the root CHANGELOG.md.")},
+    {QStringLiteral("changelog_log/summary"), QStringLiteral("Bold one-line summary; on add_from_roadmap it replaces the cited headline.")},
+    {QStringLiteral("changelog_log/version"), QStringLiteral("release: the version, without brackets.")},
+    {QStringLiteral("apply_edits/dry_run"), QStringLiteral("Preview without writing; the reply says would_write / would_apply instead of files_written (default false).")},
+    {QStringLiteral("apply_edits/edits"), QStringLiteral("{path?, new} plus {old, replace_all?} or {start_line, end_line, expect_first_line, expect_last_line}; old_string/new_string accepted.")},
+    {QStringLiteral("apply_edits/edits.expect_count"), QStringLiteral("old form only: how many times old must match; another count skips the edit as count_mismatch. Refused with a range.")},
+    {QStringLiteral("apply_edits/edits.expect_first_line"), QStringLiteral("Verbatim text of line start_line; required on a range edit. A mismatch skips it as range_mismatch.")},
+    {QStringLiteral("apply_edits/edits.expect_last_line"), QStringLiteral("Verbatim text of line end_line; required on a range edit, checked with expect_first_line.")},
+    {QStringLiteral("apply_edits/edits.old_text"), QStringLiteral("Alias for old (roadmap_log amend_body's spelling). Sending two spellings refuses bad_op_combo.")},
+    {QStringLiteral("apply_edits/match_wrapped"), QStringLiteral("Let `old` match across different line wraps; a wrap-caused not_found names this flag in its hint (default false).")},
+    {QStringLiteral("apply_edits/path"), QStringLiteral("Default path for every edit that omits one; a per-edit path wins.")},
+    {QStringLiteral("doc_lint/checks"), QStringLiteral("Checkers to run (default all): doc_integrity, doc_citations, doc_dedup, doc_symbols, spec_lint, doc_facts. Unknown refuses.")},
+    {QStringLiteral("doc_lint/dry_run"), QStringLiteral("With fix:true, compute the repair and write nothing; refuses without fix.")},
+    {QStringLiteral("doc_lint/fix"), QStringLiteral("Repair toc_gap findings in place (default false; all else is report-only). Adds fixed[], files_written, fix_errors[].")},
+    {QStringLiteral("doc_lint/max_findings"), QStringLiteral("Cap on findings[] (default 500, 1-5000); counts still cover the whole run.")},
+    {QStringLiteral("doc_citations/quotes"), QStringLiteral("Also check double-quoted spans against the document a nearby backticked path names; adds quotes[], quote_counts (default off).")},
+    {QStringLiteral("spec_log/cells"), QStringLiteral("append_loop on a table log: one string per column, in header order; a wrong count refuses column_mismatch.")},
+    {QStringLiteral("spec_log/dry_run"), QStringLiteral("Return the landing line and would-be file size (bytes) without writing (default false).")},
+    {QStringLiteral("spec_log/preserve_body"), QStringLiteral("set_status only: keep the Status field's continuation lines, rewrite only its first line (default false).")},
+    {QStringLiteral("spec_log/status"), QStringLiteral("set_status: the new value, one line (continuations replaced unless preserve_body). append_status: text added at the field's end.")},
+    {QStringLiteral("invariant_check/files"), QStringLiteral("Project-relative paths to find citing specs for; pass src/foo.cpp, not foo.cpp. Read basename_matches too.")},
+    {QStringLiteral("invariant_check/mode"), QStringLiteral("summary (default: counts, no bodies) or full (adds invariant bodies; can exceed the reply cap).")},
+    {QStringLiteral("invariant_check/paths"), QStringLiteral("Alias for files; sending both refuses bad_op_combo.")},
+    // Its own wording, kept: the shared caller_cwd summary is
+    // shorter and would drop the mismatch refusal.
+    {QStringLiteral("audit_run/caller_cwd"), QStringLiteral("Your $PWD. Mutating verbs refuse on mismatch with the focused tab's cwd (ANTS-1372).")},
+    {QStringLiteral("audit_run/async"), QStringLiteral("Return a job handle at once and poll audit_poll {job_id}; for scope:\"full\" or slow tools (default false).")},
+    {QStringLiteral("audit_run/cap_per_tool_seconds"), QStringLiteral("Per-tool wall-clock cap, 5-300 s (default 30); above ~60 s use async:true. Out of range refuses bad_args.")},
+    {QStringLiteral("audit_run/checks"), QStringLiteral("Check ids for clang-tidy (e.g. [\"bugprone-integer-division\"]); other tools refuse bad_args.")},
+    {QStringLiteral("audit_run/exclude_paths"), QStringLiteral("Path prefixes to leave out (vendored code); exclude_paths_ignored_by names tools that cannot honour it.")},
+    {QStringLiteral("audit_run/save_baseline"), QStringLiteral("Pin this run's findings as the baseline (whole-tree runs only); later runs add since_baseline:{new[], new_count}.")},
+    {QStringLiteral("audit_run/min_confidence"), QStringLiteral("Hide findings scored below this (0-100, default 0 = off) from counts and samples; adds below_confidence_floor_count.")},
+    {QStringLiteral("audit_run/paths"), QStringLiteral("Paths to narrow file-scoped tools to; gitleaks and trivy ignore them. Scope auto only: full or a narrowing scope refuses bad_args.")},
+    {QStringLiteral("audit_run/scope"), QStringLiteral("auto (default), full (whole tracked src/, deterministic), files, since-last-run (adds delta), since-tag:<tag>, branch-diff.")},
+    {QStringLiteral("audit_run/suppressions"), QStringLiteral("auto (default: learned-FP ledger + allowlist), none, or path:<file>.")},
+    {QStringLiteral("audit_run/tools"), QStringLiteral("Subset of cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, mypy; default all but mypy.")},
+};
+// ANTS-7342 — the deferred verbs outside kLeanVerbs: an argument
+// whose text ran past 140 characters gets this one-line summary
+// on the wire ("verb/parent.child" for an item field). A summary
+// is used only where it is shorter, and must fit 140 characters
+// (McpEagerLoad.Ants7342). The snapshot keeps the full text for
+// tool_info.
+const QHash<QString, QString> kDeferredArgSummary = {
+    {QStringLiteral("get_scrollback/since_cursor"), QStringLiteral("Cursor from an earlier reply: return only text appended since (cursor_stale:true means the full window). Switches the reply to JSON.")},
+    {QStringLiteral("last_selection/max_bytes"), QStringLiteral("Cap on the returned text in UTF-8 bytes, after redaction; past it the head is dropped and truncated is true.")},
+    {QStringLiteral("co_change_family/min_run"), QStringLiteral("Shortest word-run accepted (default min(2, stem words)); 1 widens the scan, see tool_info.")},
+    {QStringLiteral("co_change_family/stem"), QStringLiteral("One exemplar name, an identifier or config key matching ^[A-Za-z0-9_.-]+$. Shorthand for a one-element stems; not with stems.")},
+    {QStringLiteral("cited_by/anchors"), QStringLiteral("The changed names: 1-64 literal strings (symbol, flag, config key, env var or path), never regexes.")},
+    {QStringLiteral("cited_by/case"), QStringLiteral("Match case. There is no \"smart\": rg would resolve it over every anchor at once.")},
+    {QStringLiteral("cited_by/scope"), QStringLiteral("Files or dirs to search (default: docs dir, README.md, CLAUDE.md), at most 256. Missing ones are pruned; scope_resolved echoes the rest.")},
+    {QStringLiteral("mutation_probe/transport_budget_sec"), QStringLiteral("Batch-wide deadline in seconds, 0-1800 (0 disables). The default stays under the client's 30-minute idle timeout.")},
+    {QStringLiteral("read_log/max_bytes"), QStringLiteral("Cap on lines[] bytes (default 512 KiB, max 4 MiB). Oldest lines drop first, setting truncated and lines_dropped.")},
+    {QStringLiteral("read_log/since_cursor"), QStringLiteral("The cursor from an earlier reply: read only lines appended since. A stale cursor falls back and sets cursor_stale:true.")},
+    {QStringLiteral("read_regions/items"), QStringLiteral("1-64 slices, each a path plus one selector: symbol, start_line (+ end_line) or section. Each may carry its own etag_match.")},
+    {QStringLiteral("read_regions/path"), QStringLiteral("Default path for every item that omits one; a per-item path wins.")},
+    {QStringLiteral("read_regions/raw"), QStringLiteral("Return the file text verbatim; use it when you will Edit from the output.")},
+    {QStringLiteral("read_spill/row_count"), QStringLiteral("Rows to return (default 100); switches to row mode. rows_are_partial:true means the array was capped before it spilled.")},
+    {QStringLiteral("read_spill/row_offset"), QStringLiteral("0-based first row of the spilled body's main array; switches to row mode. Page on by row_offset + rows.size().")},
+    {QStringLiteral("codebase_index/lane_files"), QStringLiteral("Summary only: add a capped per-lane source_files digest, or a flat one where there is no module map.")},
+    {QStringLiteral("doc_integrity/paths"), QStringLiteral("Files or dirs to check in one run, findings over their union; wins over path. Use it to scope a sweep to the files a run edited.")},
+    {QStringLiteral("doc_symbols/mode"), QStringLiteral("\"locator\": one file:line per distinct symbol, never a guess. About 1 in 8 points at the wrong thing; open it first. Default full.")},
+    {QStringLiteral("doc_symbols/external"), QStringLiteral("Names an outside library defines, as the document writes them; left out of symbols[] and counts.")},
+    {QStringLiteral("doc_symbols/only"), QStringLiteral("Default \"unresolved\": symbols[] lists only unresolved rows; \"all\" adds resolved. Counts stay whole; symbols_filtered_out says what was left.")},
+    {QStringLiteral("spec_lint/since"), QStringLiteral("A git ref: report only findings in what changed since it (untracked files count); counts_out_of_diff covers the rest.")},
+    {QStringLiteral("spec_lint/staged"), QStringLiteral("true: report only findings in what is staged, reading each staged spec's index copy. Not with since.")},
+    {QStringLiteral("spec_conformance/max_cases"), QStringLiteral("Cap on executed cases (default 200, 1-1000; out of range refuses). A capped run returns truncated:true.")},
+    {QStringLiteral("spec_conformance/path"), QStringLiteral("Project-relative path to ONE markdown document to execute. Required.")},
+    {QStringLiteral("doc_dedup/min_similarity"), QStringLiteral("Jaccard threshold for a reported pair (default 0.40, 0-1). Raising it drops true positives.")},
+    {QStringLiteral("doc_dedup/min_words"), QStringLiteral("Minimum words in a compared paragraph (default 15, 1-1000). Keep it low: real duplicates were 19-31 words.")},
+    {QStringLiteral("project_settings/op"), QStringLiteral("Required: get (what is declared and unset), detect (what should be; read-only), init (create, no clobber) or set.")},
+    {QStringLiteral("project_settings/repo_root"), QStringLiteral("op:set. For an outer folder that is not a git repo: its existing child folder holding the clone, which then owns the roadmap.")},
+    {QStringLiteral("feedback_query/include_tracking"), QStringLiteral("Add tracking[]: each maintainer tracking-table row {item, ids, status, notes?}, to see which of your suggestions shipped.")},
+    {QStringLiteral("feedback_query/max_bytes"), QStringLiteral("Cap on the delta bytes (default 512 KiB, max 4 MiB); keeps the head and sets truncated:true.")},
+    {QStringLiteral("feedback_query/path"), QStringLiteral("The feedback file, absolute or caller_cwd-relative. Prefer omitting it: <caller_cwd-leaf>_Ants_MCP_Feedback.md is derived.")},
+    {QStringLiteral("audit_dismiss/message"), QStringLiteral("The finding's message; a leading path:line[:col]: prefix is stripped before hashing. Required unless fingerprint is given.")},
+    {QStringLiteral("audit_dismiss/rule"), QStringLiteral("The check id the finding came from (the tool name for cppcheck, clazy, clang-tidy, mypy, shellcheck). Here or on each entry.")},
+    {QStringLiteral("git_state/hunks"), QStringLiteral("diff: per-file @@ hunk headers instead of --numstat line counts, for splitting a commit.")},
+    {QStringLiteral("last_audit_summary/rule_ids"), QStringLiteral("Keep only top_findings[] with these rule ids (up to 50 findings are scanned, so rare rules appear); counts stay global.")},
+    {QStringLiteral("last_audit_summary/since_commit"), QStringLiteral("Your HEAD SHA: the cached summary returns only if made at that commit in the last 5 min; else fresh:false and why.")},
+    {QStringLiteral("spec_query/id"), QStringLiteral("Spec id: PREFIX-NNNN reads docs/specs/<id>*.md, phase_NN_topic docs/phases/. Optional with path; omit both to list specs.")},
+    {QStringLiteral("spec_query/mode"), QStringLiteral("Omit to parse one spec. \"gate_drift\" (no id or path): gated specs edited since their last review loop. \"list\": the specs dir.")},
+    {QStringLiteral("spec_query/path"), QStringLiteral("Project-relative path to a spec file, read directly (no leading / or ..); id defaults to its basename, and an explicit id wins.")},
+    {QStringLiteral("test_results/detail"), QStringLiteral("op:read: one failing test's name; returns {detail:{name, excerpt}}. A name not in failing_tests[] refuses detail_not_found.")},
+    {QStringLiteral("build_target_for/suites"), QStringLiteral("Read TEST/TEST_F/TEST_P suite names and emit suites[] + ctest_filter; false skips that second file read.")},
+    {QStringLiteral("find_caller/files_only"), QStringLiteral("Return each calling file once {file, count, lines[]} with no context, to read the sites next. callers_count is the true total.")},
+    {QStringLiteral("find_caller/include_body"), QStringLiteral("Add the called symbol's own body to definition (body, body_start_line, body_end_line). Call sites are unchanged.")},
+    {QStringLiteral("find_caller/lane"), QStringLiteral("Scan only this project-relative folder, e.g. \"src/render\"; use it for generic names. An unknown folder scans everything.")},
+    {QStringLiteral("similar_code/include_bodies"), QStringLiteral("Add each match's whole enclosing definition, to copy the idiom in one call. Pair with a small max_results.")},
+    {QStringLiteral("similar_code/query"), QStringLiteral("Alias for shape; sending both refuses bad_op_combo.")},
+    {QStringLiteral("indie_review_corroborate/allow_outside_project"), QStringLiteral("Let reports_dir resolve outside the project (scratch, /tmp); it is still validated and canonicalised. Default false.")},
+    {QStringLiteral("indie_review_corroborate/line_slop"), QStringLiteral("Citations in one file within this many lines agree (adds line_to). Default 0 = exact, reporting near_misses; 2-3 measured useful.")},
+    {QStringLiteral("indie_review_corroborate/reports_dir"), QStringLiteral("Directory of *.md lane reports, top level only (lane = file stem). Project-relative unless allow_outside_project. Not with reports.")},
+    {QStringLiteral("indie_review_dispatch/reports_dir"), QStringLiteral("Project-relative directory for the <lane>.md files; created if missing. Refuses if one already exists there.")},
+    {QStringLiteral("verify_changes/cache_only"), QStringLiteral("Return the cached result, or {cache_miss:true} without running gates. Read-only, so the cwd gate is skipped. Not with force_refresh.")},
+    {QStringLiteral("verify_changes/force_refresh"), QStringLiteral("Skip the build cache and run fresh, e.g. after a system update or a change to a gitignored build input. Default false.")},
+    {QStringLiteral("verify_changes/timeout_sec"), QStringLiteral("Total budget in seconds, split across the gates that run (10-1800, default 1200). The client's own timeout may end it sooner.")},
+    {QStringLiteral("cold_eyes_brief/doc_paths"), QStringLiteral("Project-relative doc paths for the lane; used only when lane is not in the auto-partition.")},
+    {QStringLiteral("cold_eyes_brief/prior_loop_fixes"), QStringLiteral("{title, summary} items fixed in loop 1, rendered as a \"Previously fixed in loop 1 (do not re-raise)\" section.")},
+    {QStringLiteral("session_message/body"), QStringLiteral("op:send: the message, non-empty, at most 4096 bytes (bytes, not characters).")},
+    {QStringLiteral("session_message/subject"), QStringLiteral("op:send: optional one-line subject, sent as the body's first line; counts toward its 4096 bytes.")},
+    {QStringLiteral("session_message/from_session"), QStringLiteral("op:send: optional free-text name of the sending session, at most 128 bytes. Nothing routes on it.")},
+    {QStringLiteral("session_message/limit"), QStringLiteral("inbox/outbox: cap on messages[], at most 200 (0 or less means 200). unacked_count is always the true total.")},
+    {QStringLiteral("session_message/to"), QStringLiteral("send: the recipient's export_slug, a list of them, or \"*\" for every other project; your own is allowed. outbox: filter by slug.")},
+    {QStringLiteral("run_trace/cost"), QStringLiteral("op:finish: append a run-costs.tsv row {verified (required), dismissed, loop, kind, executed, outcome, arm}. Needs transcript or session_id.")},
+    {QStringLiteral("changelog_query/id"), QStringLiteral("One [PROJ-NNNN] id: the entries citing it, ignoring other filters and paging. Absent gives found:false. Not with ids or version_index.")},
+    {QStringLiteral("changelog_query/ids"), QStringLiteral("Batch id lookup, up to 100 (array or comma/space string); case-only mismatches go to missing_ids. Not with id.")},
+    {QStringLiteral("changelog_query/limit"), QStringLiteral("Page size, 1-500, still cut to the soft cap; a cut page gives next_offset, and an entries page may downshift to headline rows.")},
+    {QStringLiteral("changelog_query/mode"), QStringLiteral("entries (default), version_index (versions and counts), headline_only (lean rows) or lint (format findings, no write).")},
+    {QStringLiteral("changelog_query/path"), QStringLiteral("A changelog file, project-relative and existing; omit to find the root CHANGELOG.md from caller_cwd.")},
+    {QStringLiteral("changelog_query/version"), QStringLiteral("One version block: \"0.7.100\" or \"Unreleased\" (any case). Empty means all; an unknown one refuses bad_version.")},
+    {QStringLiteral("tool_info/catalog"), QStringLiteral("Ignore name and return every verb by category, with its selection hint, in one call.")},
+    {QStringLiteral("model_switch_stats/mode"), QStringLiteral("firings (default: firings and a slim near_misses) or near_misses (the full breakdown). How the counts differ: tool_info.")},
+    {QStringLiteral("model_switch_stats/scope"), QStringLiteral("project (default: this project's ledger rows) or global (every project).")},
+    {QStringLiteral("session_message/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
+    {QStringLiteral("project_settings/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
+    {QStringLiteral("audit_dismiss/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
+    {QStringLiteral("run_trace/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
+    {QStringLiteral("audit_falsepos_log/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
+    {QStringLiteral("know_how/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
+    {QStringLiteral("mutation_probe/mutations.expect_occurrences"), QStringLiteral("How many occurrences of old you mean to mutate; a mismatch refuses the mutation. Absent mutates them all. Set it for one site.")},
+    {QStringLiteral("audit_dismiss/entries.message"), QStringLiteral("The finding's message; a leading path:line[:col]: prefix is stripped before hashing. Required unless fingerprint is given.")},
+    {QStringLiteral("audit_dismiss/entries.rule"), QStringLiteral("The check id the finding came from (the tool name for cppcheck, clazy, clang-tidy, mypy, shellcheck). Here or on each entry.")},
+    {QStringLiteral("cold_eyes_brief/prior_loop_fixes.summary"), QStringLiteral("One sentence on what loop 1 changed. An entry whose title and summary are both empty is dropped.")},
+};
+// ANTS-5725 — an always-loaded verb's arguments used in
+// under 5% of its calls go on the wire by name and type
+// only; tool_info and m_toolParamKeys read the saved full
+// list. ANTS-7213 (decision 2026-12-02) — they were left
+// off entirely, and Claude Code's script mode refuses an
+// argument the wire schema does not list. Measured 2026-10-22 with
+// tools/mcp-arg-usage-survey.py; re-run it before adding
+// to or taking from a list. find_definition hides none.
+const QHash<QString, QStringList> kWireHidden = {
+    {QStringLiteral("workspace_search"),
+     {QStringLiteral("case"), QStringLiteral("count_only"),
+      QStringLiteral("dedup"), QStringLiteral("encoding"),
+      QStringLiteral("fields"), QStringLiteral("include_generated"),
+      QStringLiteral("include_hidden"),
+      QStringLiteral("match_wrapped"), QStringLiteral("matches_only"),
+      QStringLiteral("max_bytes"), QStringLiteral("multiline"),
+      QStringLiteral("offset"),
+      QStringLiteral("query"), QStringLiteral("raw"),
+      QStringLiteral("respect_gitignore"), QStringLiteral("timeout_sec"),
+      QStringLiteral("verbose")}},
+    {QStringLiteral("file_outline"),
+     {QStringLiteral("mode"), QStringLiteral("etag_match"),
+      QStringLiteral("etags"), QStringLiteral("max_bytes"),
+      QStringLiteral("raw")}},
+    {QStringLiteral("read_region"),
+     {QStringLiteral("call_sequence"), QStringLiteral("compact"),
+      QStringLiteral("etag_match"), QStringLiteral("fields"),
+      QStringLiteral("max_bytes"), QStringLiteral("raw"),
+      QStringLiteral("tail_lines")}},
+    // ANTS-6760 — two deferred lean verbs, measured
+    // 2026-11-30 over calls since 2026-10-15. roadmap_query
+    // keeps section (4.6%, the core filter) and offset (the
+    // paging hint other replies give) below the line.
+    {QStringLiteral("roadmap_log"),
+     {QStringLiteral("accept_ambiguous_rematch"),
+      QStringLiteral("accept_text_loss"), QStringLiteral("after_section"),
+      QStringLiteral("amendments"), QStringLiteral("anchor"),
+      QStringLiteral("backup_to"), QStringLiteral("before_id"),
+      QStringLiteral("before_section"), QStringLiteral("cells"),
+      QStringLiteral("clear_placeholder_source"),
+      QStringLiteral("commit_evidence"), QStringLiteral("dry_run"),
+      QStringLiteral("element_position"), QStringLiteral("evidence"),
+      QStringLiteral("field"), QStringLiteral("force"),
+      QStringLiteral("header"), QStringLiteral("id_hint"),
+      QStringLiteral("id_prefix"), QStringLiteral("id_strategy"),
+      QStringLiteral("intro_body"), QStringLiteral("legend"),
+      QStringLiteral("level"), QStringLiteral("max_planned"),
+      QStringLiteral("minor"), QStringLiteral("pass"),
+      QStringLiteral("phase"), QStringLiteral("plan_id"),
+      QStringLiteral("planned_filter"),
+      QStringLiteral("position"), QStringLiteral("preamble"),
+      QStringLiteral("prefix_hint"), QStringLiteral("sample_limit"),
+      QStringLiteral("sort_col"), QStringLiteral("stable_id"),
+      QStringLiteral("strip_runs"), QStringLiteral("targets"),
+      QStringLiteral("title"), QStringLiteral("type"),
+      QStringLiteral("unknown_section"), QStringLiteral("value")}},
+    {QStringLiteral("roadmap_query"),
+     {QStringLiteral("body_match_context"),
+      QStringLiteral("body_match_regex"), QStringLiteral("check_sync"),
+      QStringLiteral("encoding"), QStringLiteral("etag_match"),
+      QStringLiteral("filter"), QStringLiteral("include_body"),
+      QStringLiteral("include_narrator_bullets"),
+      QStringLiteral("include_section_etags"),
+      QStringLiteral("include_section_headers"), QStringLiteral("kind"),
+      QStringLiteral("max_results"), QStringLiteral("q"),
+      QStringLiteral("query_headline_only"),
+      QStringLiteral("range"), QStringLiteral("scope"),
+      QStringLiteral("section_etag_match"),
+      QStringLiteral("shipped_since"), QStringLiteral("shipped_until"),
+      QStringLiteral("since"), QStringLiteral("slugs_only"),
+      QStringLiteral("source"), QStringLiteral("source_group"),
+      QStringLiteral("stale_days"), QStringLiteral("until"),
+      QStringLiteral("version"), QStringLiteral("whole_word"),
+      QStringLiteral("with_titles")}},
+};
+
 void leanAlwaysLoadedSchemas(QJsonArray &tools,
                              const QSet<QString> &compactInjected) {
     // ANTS-5628 — an always-loaded verb's schema is paid for by
@@ -2415,463 +2742,137 @@ void leanAlwaysLoadedSchemas(QJsonArray &tools,
     // verbs share. A summary is used only where it is shorter;
     // an argument with no entry keeps its own text. An argument
     // kWireHidden lists goes on the wire without text, so needs no entry.
-    {
-        static const QHash<QString, QString> kArgSummary = {
-            {QStringLiteral("caller_cwd"), QStringLiteral("Your $PWD (required); picks the project.")},
-            {QStringLiteral("compact"), QStringLiteral("Drop null, false and empty fields from the reply.")},
-            {QStringLiteral("encoding"), QStringLiteral("\"tabular\" packs object arrays as {__cols__, __rows__}; default \"json\".")},
-            {QStringLiteral("etag_match"), QStringLiteral("Etag from an earlier call with the same arguments; an unchanged result returns {unchanged:true}.")},
-            {QStringLiteral("fields"), QStringLiteral("Return only these top-level reply fields.")},
-            {QStringLiteral("raw"), QStringLiteral("Return the file text verbatim; use it when you will Edit from the output.")},
-            {QStringLiteral("workspace_search/context"), QStringLiteral("Lines of context around each match (0-10).")},
-            {QStringLiteral("workspace_search/enclosing_symbol"), QStringLiteral("Name the function each match is inside.")},
-            {QStringLiteral("workspace_search/exclude_glob"), QStringLiteral("Glob or globs to leave out, written positively (\"docs/**\").")},
-            {QStringLiteral("workspace_search/files_only"), QStringLiteral("Return only the matching files, with hit counts.")},
-            {QStringLiteral("workspace_search/glob"), QStringLiteral("One inclusion glob, e.g. \"*.cpp\" or \"docs/{a,b}.md\".")},
-            {QStringLiteral("workspace_search/headline_only"), QStringLiteral("Rows as {file, line, headline}, without context.")},
-            {QStringLiteral("workspace_search/lane"), QStringLiteral("Subdirectory to search, e.g. \"src\".")},
-            {QStringLiteral("workspace_search/max_match_bytes"), QStringLiteral("Clip each match's text to N bytes (default 512; 0 = no clip).")},
-            {QStringLiteral("file_outline/filter"), QStringLiteral("Keep only symbols whose name contains this text.")},
-            {QStringLiteral("file_outline/max_heading_level"), QStringLiteral("Markdown: drop headings deeper than this level.")},
-            {QStringLiteral("file_outline/max_symbols"), QStringLiteral("Cap on symbols[] (default 200).")},
-            {QStringLiteral("file_outline/paths"), QStringLiteral("Several paths in one call; returns files[].")},
-            {QStringLiteral("file_outline/sizes"), QStringLiteral("Add bytes and lines to each symbol.")},
-            {QStringLiteral("read_region/max_line_bytes"), QStringLiteral("Clip each line to N bytes.")},
-            {QStringLiteral("read_region/section"), QStringLiteral("Markdown heading text or slug; returns that section.")},
-            {QStringLiteral("find_definition/include_body"), QStringLiteral("Return each definition's body inline.")},
-            {QStringLiteral("find_definition/include_locals"), QStringLiteral("Keep local-variable rows when a definition exists.")},
-            {QStringLiteral("file_outline/path"), QStringLiteral("File path, repo-relative or absolute, under the project.")},
-            {QStringLiteral("read_region/start_line"), QStringLiteral("1-based first line.")},
-            {QStringLiteral("read_region/end_line"), QStringLiteral("1-based last line, inclusive (default start_line).")},
-            {QStringLiteral("read_region/symbol"), QStringLiteral("Return this symbol's body.")},
-            {QStringLiteral("find_definition/lang"), QStringLiteral("One language family; auto (default) scans all.")},
-            {QStringLiteral("find_definition/max_results"), QStringLiteral("Cap on definitions[] (default 50).")},
-            {QStringLiteral("find_definition/lane"), QStringLiteral("Only scan this project-relative folder, e.g. \"src/render\".")},
-        };
-        static const QSet<QString> kSharedArgs = {
-            QStringLiteral("fields"), QStringLiteral("compact"),
-            QStringLiteral("encoding"), QStringLiteral("etag_match"),
-        };
-        // ANTS-5694 — the always-loaded verbs' own descriptions: the
-        // purpose, the one usage trap, and (on the two etag
-        // verbs) a one-line Etag tip. The kind prefix and the
-        // tool_info pointer are added below, as on every verb.
-        static const QHash<QString, QString> kEagerDescription = {
-            {QStringLiteral("workspace_search"), QStringLiteral("Search a project for a literal string, or a regex with regex:true; use instead of Bash grep -r. ONE pattern, not AND-ed words. caller_cwd picks the tree (any directory). Returns matches[{file, line, text}]. Holding a symbol name? find_caller or trace is cheaper.")},
-            {QStringLiteral("find_definition"), QStringLiteral("Find where a symbol is defined (C++, Python, Lua, Shell, GLSL, CMake, NASM, YAML) instead of grep + Read. Returns definitions[{file, line, signature, kind}]; kind is definition, declaration or local (locals only when nothing else names it, or include_locals).")},
-            {QStringLiteral("file_outline"), QStringLiteral("Outline a file (header comment + symbols {line, kind, name, signature}) instead of a full Read; paths:[...] outlines several. caller_cwd required, or \"~global\". Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
-            {QStringLiteral("read_region"), QStringLiteral("Return an exact slice of a file instead of a Read: a line range, a symbol's body, or a markdown section; exactly one. Several: read_regions. caller_cwd required, or \"~global\" for ~/.claude/. Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
-        };
-        // ANTS-5271 — the five largest schemas are deferred, but a
-        // session that loads one carries it to the end, and most
-        // calls use two or three of its arguments. Same treatment,
-        // nested item fields included ("verb/parent.child" first).
-        // ANTS-4931 — the six verbs whose argument prose was
-        // longest after those five (measured 2026-11-04).
-        static const QSet<QString> kLeanVerbs = {
-            QStringLiteral("roadmap_log"),
-            QStringLiteral("roadmap_query"),
-            QStringLiteral("feedback_log"),
-            QStringLiteral("changelog_log"),
-            QStringLiteral("roadmap_migrate"),
-            QStringLiteral("audit_run"),
-            QStringLiteral("apply_edits"),
-            QStringLiteral("doc_citations"),
-            QStringLiteral("doc_lint"),
-            QStringLiteral("spec_log"),
-            QStringLiteral("invariant_check"),
-        };
-        static const QHash<QString, QString> kLeanSummary = {
-            {QStringLiteral("dry_run"), QStringLiteral("Preview the result without writing (default false).")},
-            {QStringLiteral("roadmap_query/body_from_end"), QStringLiteral("id/ids fetch: keep the END of an over-cap body; max_body_bytes then sizes the tail.")},
-            {QStringLiteral("roadmap_query/body_match"), QStringLiteral("Keep only body lines containing this text (case-insensitive); turns bodies on. A list drops rows with no such line.")},
-            {QStringLiteral("roadmap_query/bullet_fields"), QStringLiteral("Keep only these keys on each bullet. Not with headline_only, export, section_index, bundles or report.")},
-            {QStringLiteral("roadmap_query/id"), QStringLiteral("Fetch one bullet by id (case-sensitive), body included.")},
-            {QStringLiteral("roadmap_query/ids"), QStringLiteral("Fetch up to 100 bullets by id, in document order, each with input_index; misses in missing_ids.")},
-            {QStringLiteral("roadmap_query/limit"), QStringLiteral("Cap on bullets[] (1-500). Omitted, a large reply downshifts to headline rows.")},
-            {QStringLiteral("roadmap_query/max_body_bytes"), QStringLiteral("Body cap: one id up to 1 MiB, ids up to 16 KiB each; on lists it may only lower the 2000 cap.")},
-            {QStringLiteral("roadmap_query/mode"), QStringLiteral("bullets (default), section_index (slugs and counts), headline_only, bundles, report, sources, ledger, or export (every item, whole).")},
-            {QStringLiteral("roadmap_query/offset"), QStringLiteral("0-based start into the filtered bullets; use with limit to page.")},
-            {QStringLiteral("roadmap_query/query"), QStringLiteral("Case-insensitive substring filter on headline, body or id. On section_index it filters section names.")},
-            {QStringLiteral("roadmap_query/regex"), QStringLiteral("Read query as a case-insensitive regular expression.")},
-            {QStringLiteral("roadmap_query/section"), QStringLiteral("Slug of a ## or ### heading; returns its bullets and its subsections' bullets.")},
-            {QStringLiteral("roadmap_query/status"), QStringLiteral("active (planned + in-progress), shipped, all, one lifecycle name or emoji, or an array of them.")},
-            {QStringLiteral("roadmap_log/bullets"), QStringLiteral("append_batch: bullets with append's fields; {{id:N}} in text cites bullet N's new id.")},
-            {QStringLiteral("roadmap_log/bullets.id_hint"), QStringLiteral("Explicit id number; honoured on the first bullet only (counter strategy).")},
-            {QStringLiteral("roadmap_log/bullets.pass"), QStringLiteral("This bullet's pass designator on a pass-headings roadmap; the call-level pass is the fallback.")},
-            {QStringLiteral("roadmap_log/bullets.section"), QStringLiteral("This bullet's section slug. The call-level section is the fallback; omit it when every bullet names one.")},
-            {QStringLiteral("roadmap_log/bullets.stable_id"), QStringLiteral("This bullet's id when id_strategy is stable_prefix; unique within the batch.")},
-            {QStringLiteral("roadmap_log/bullets.status"), RoadmapParse::statusWordsProse() + QStringLiteral("; the call-level status is the fallback.")},
-            {QStringLiteral("roadmap_log/evidence"), QStringLiteral("File paths (screenshots, logs) evidencing the item. Paths only: the list is comma-split.")},
-            {QStringLiteral("roadmap_log/locators"), QStringLiteral("Batch ops: items, each {id|anchor|headline|line_range} plus note, to_status or old_text/new_text. amend_field section: moves every {id}.")},
-            {QStringLiteral("roadmap_log/locators.note"), QStringLiteral("Note appended to this item's body; required on annotate_batch.")},
-            {QStringLiteral("roadmap_log/locators.old_text"), QStringLiteral("amend_batch: the exact text to replace in this item's body.")},
-            {QStringLiteral("roadmap_log/locators.to_status"), QStringLiteral("flip_batch: this item's target status; the call-level to_status is the fallback.")},
-            {QStringLiteral("roadmap_log/new_text"), QStringLiteral("amend_*, set_body, set_intro, set_preamble: the replacement text; empty deletes the match.")},
-            {QStringLiteral("roadmap_log/note"), QStringLiteral("Prose appended to the item's body; required on annotate, optional on flip.")},
-            {QStringLiteral("roadmap_log/old_text"), QStringLiteral("amend_body / amend_headline: exact text; must occur once; matches across wraps. replace_text: every exact occurrence.")},
-            {QStringLiteral("roadmap_log/op"), QStringLiteral("Default append. Each op's arguments, refusals and behaviour: tool_info {name:\"roadmap_log\"}.")},
-            {QStringLiteral("roadmap_log/return"), QStringLiteral("headline_only adds post_bullets to append/flip replies; full echoes the whole rendered bullet.")},
-            {QStringLiteral("roadmap_log/section"), QStringLiteral("Section slug; an unknown slug refuses with candidates[]. replace_text: limits it to this section and its sub-sections.")},
-            {QStringLiteral("roadmap_log/status"), RoadmapParse::statusWordsProse() + QStringLiteral(". replace_text: only items with this status.")},
-            {QStringLiteral("feedback_log/assignments"), QStringLiteral("assign_id_batch: assign_id argument objects applied in one write; failures land in skipped[].")},
-            {QStringLiteral("feedback_log/awaiting"), QStringLiteral("assign_id: a question for the reporter; the finding stays untriaged. One of ids/closure/awaiting.")},
-            {QStringLiteral("feedback_log/confirm"), QStringLiteral("reimport: replace the store's text with the hand-edited file's.")},
-            {QStringLiteral("feedback_log/heading"), QStringLiteral("assign_id: the finding's verbatim ### heading line.")},
-            {QStringLiteral("feedback_log/ids"), QStringLiteral("assign_id: the ANTS-NNNN ids to assign. One of ids/closure/awaiting.")},
-            {QStringLiteral("feedback_log/note"), QStringLiteral("Prose under the heading; on assign_id, a single Note line.")},
-            {QStringLiteral("feedback_log/op"), QStringLiteral("Required. Contributors use append_finding; the rest are maintainer ops. Detail: tool_info.")},
-            {QStringLiteral("feedback_log/path"), QStringLiteral("The feedback file; omitted, derived from caller_cwd's folder name at the shared root.")},
-            {QStringLiteral("feedback_log/title"), QStringLiteral("set_title: the project name, replacing the text after the H1's last em dash.")},
-            {QStringLiteral("roadmap_migrate/accept_deletions"), QStringLiteral("Delete items missing from the file; a store-served project keeps them by default (absent_kept).")},
-            {QStringLiteral("roadmap_migrate/backup"), QStringLiteral("Snapshot the store first (default true); a failed snapshot refuses.")},
-            {QStringLiteral("roadmap_migrate/backup_to"), QStringLiteral("Snapshot path; default pre-migrate.sqlite in the snapshot folder. Overwritten each run.")},
-            {QStringLiteral("roadmap_migrate/confirm"), QStringLiteral("deregister / reroot: confirm while the (old) project root still exists.")},
-            {QStringLiteral("roadmap_migrate/dry_run"), QStringLiteral("Plan and report counts, then roll back.")},
-            {QStringLiteral("roadmap_migrate/export_slug"), QStringLiteral("The project's export key, [a-z0-9-]; defaults to the slugified folder name.")},
-            {QStringLiteral("roadmap_migrate/max_notes"), QStringLiteral("Cap on notes[] rows (default 200, clamped to 1-2000).")},
-            {QStringLiteral("roadmap_migrate/only_ids"), QStringLiteral("Report only these ids in updated_items[]; the migration still runs whole.")},
-            {QStringLiteral("roadmap_migrate/op"), QStringLiteral("migrate (default), deregister (delete the project), init (new roadmap) or reroot (moved root).")},
-            {QStringLiteral("changelog_log/body"), QStringLiteral("Prose under the bullet, stored as sent, so wrap it yourself. On add_from_roadmap it replaces the Layman line.")},
-            {QStringLiteral("changelog_log/bullets"), QStringLiteral("add_subsection: bullets under the prose, each {summary, body?, id?}.")},
-            {QStringLiteral("changelog_log/date"), QStringLiteral("add_subsection / release: YYYY-MM-DD, default today.")},
-            {QStringLiteral("changelog_log/dated"), QStringLiteral("release: close under ## <date>, for a project with no versions.")},
-            {QStringLiteral("changelog_log/entries"), QStringLiteral("add_batch: entries, each {summary + category|kind} or {id} alone; written in input order.")},
-            {QStringLiteral("changelog_log/headline"), QStringLiteral("add_subsection: the dated topic headline.")},
-            {QStringLiteral("changelog_log/max_body_bytes"), QStringLiteral("release: cap on the echoed released_body (default 16384; 0 = no cap).")},
-            {QStringLiteral("changelog_log/op"), QStringLiteral("Default add. Each op's arguments and refusals: tool_info {name:\"changelog_log\"}.")},
-            {QStringLiteral("changelog_log/path"), QStringLiteral("A second, existing changelog (project-relative); omit for the root CHANGELOG.md.")},
-            {QStringLiteral("changelog_log/summary"), QStringLiteral("Bold one-line summary; on add_from_roadmap it replaces the cited headline.")},
-            {QStringLiteral("changelog_log/version"), QStringLiteral("release: the version, without brackets.")},
-            {QStringLiteral("apply_edits/dry_run"), QStringLiteral("Preview without writing; the reply says would_write / would_apply instead of files_written (default false).")},
-            {QStringLiteral("apply_edits/edits"), QStringLiteral("{path?, new} plus {old, replace_all?} or {start_line, end_line, expect_first_line, expect_last_line}; old_string/new_string accepted.")},
-            {QStringLiteral("apply_edits/edits.expect_count"), QStringLiteral("old form only: how many times old must match; another count skips the edit as count_mismatch. Refused with a range.")},
-            {QStringLiteral("apply_edits/edits.expect_first_line"), QStringLiteral("Verbatim text of line start_line; required on a range edit. A mismatch skips it as range_mismatch.")},
-            {QStringLiteral("apply_edits/edits.expect_last_line"), QStringLiteral("Verbatim text of line end_line; required on a range edit, checked with expect_first_line.")},
-            {QStringLiteral("apply_edits/edits.old_text"), QStringLiteral("Alias for old (roadmap_log amend_body's spelling). Sending two spellings refuses bad_op_combo.")},
-            {QStringLiteral("apply_edits/match_wrapped"), QStringLiteral("Let `old` match across different line wraps; a wrap-caused not_found names this flag in its hint (default false).")},
-            {QStringLiteral("apply_edits/path"), QStringLiteral("Default path for every edit that omits one; a per-edit path wins.")},
-            {QStringLiteral("doc_lint/checks"), QStringLiteral("Checkers to run (default all): doc_integrity, doc_citations, doc_dedup, doc_symbols, spec_lint, doc_facts. Unknown refuses.")},
-            {QStringLiteral("doc_lint/dry_run"), QStringLiteral("With fix:true, compute the repair and write nothing; refuses without fix.")},
-            {QStringLiteral("doc_lint/fix"), QStringLiteral("Repair toc_gap findings in place (default false; all else is report-only). Adds fixed[], files_written, fix_errors[].")},
-            {QStringLiteral("doc_lint/max_findings"), QStringLiteral("Cap on findings[] (default 500, 1-5000); counts still cover the whole run.")},
-            {QStringLiteral("doc_citations/quotes"), QStringLiteral("Also check double-quoted spans against the document a nearby backticked path names; adds quotes[], quote_counts (default off).")},
-            {QStringLiteral("spec_log/cells"), QStringLiteral("append_loop on a table log: one string per column, in header order; a wrong count refuses column_mismatch.")},
-            {QStringLiteral("spec_log/dry_run"), QStringLiteral("Return the landing line and would-be file size (bytes) without writing (default false).")},
-            {QStringLiteral("spec_log/preserve_body"), QStringLiteral("set_status only: keep the Status field's continuation lines, rewrite only its first line (default false).")},
-            {QStringLiteral("spec_log/status"), QStringLiteral("set_status: the new value, one line (continuations replaced unless preserve_body). append_status: text added at the field's end.")},
-            {QStringLiteral("invariant_check/files"), QStringLiteral("Project-relative paths to find citing specs for; pass src/foo.cpp, not foo.cpp. Read basename_matches too.")},
-            {QStringLiteral("invariant_check/mode"), QStringLiteral("summary (default: counts, no bodies) or full (adds invariant bodies; can exceed the reply cap).")},
-            {QStringLiteral("invariant_check/paths"), QStringLiteral("Alias for files; sending both refuses bad_op_combo.")},
-            // Its own wording, kept: the shared caller_cwd summary is
-            // shorter and would drop the mismatch refusal.
-            {QStringLiteral("audit_run/caller_cwd"), QStringLiteral("Your $PWD. Mutating verbs refuse on mismatch with the focused tab's cwd (ANTS-1372).")},
-            {QStringLiteral("audit_run/async"), QStringLiteral("Return a job handle at once and poll audit_poll {job_id}; for scope:\"full\" or slow tools (default false).")},
-            {QStringLiteral("audit_run/cap_per_tool_seconds"), QStringLiteral("Per-tool wall-clock cap, 5-300 s (default 30); above ~60 s use async:true. Out of range refuses bad_args.")},
-            {QStringLiteral("audit_run/checks"), QStringLiteral("Check ids for clang-tidy (e.g. [\"bugprone-integer-division\"]); other tools refuse bad_args.")},
-            {QStringLiteral("audit_run/exclude_paths"), QStringLiteral("Path prefixes to leave out (vendored code); exclude_paths_ignored_by names tools that cannot honour it.")},
-            {QStringLiteral("audit_run/save_baseline"), QStringLiteral("Pin this run's findings as the baseline (whole-tree runs only); later runs add since_baseline:{new[], new_count}.")},
-            {QStringLiteral("audit_run/min_confidence"), QStringLiteral("Hide findings scored below this (0-100, default 0 = off) from counts and samples; adds below_confidence_floor_count.")},
-            {QStringLiteral("audit_run/paths"), QStringLiteral("Paths to narrow file-scoped tools to; gitleaks and trivy ignore them. Scope auto only: full or a narrowing scope refuses bad_args.")},
-            {QStringLiteral("audit_run/scope"), QStringLiteral("auto (default), full (whole tracked src/, deterministic), files, since-last-run (adds delta), since-tag:<tag>, branch-diff.")},
-            {QStringLiteral("audit_run/suppressions"), QStringLiteral("auto (default: learned-FP ledger + allowlist), none, or path:<file>.")},
-            {QStringLiteral("audit_run/tools"), QStringLiteral("Subset of cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, mypy; default all but mypy.")},
-        };
-        // ANTS-7342 — the deferred verbs outside kLeanVerbs: an argument
-        // whose text ran past 140 characters gets this one-line summary
-        // on the wire ("verb/parent.child" for an item field). A summary
-        // is used only where it is shorter, and must fit 140 characters
-        // (McpEagerLoad.Ants7342). The snapshot keeps the full text for
-        // tool_info.
-        static const QHash<QString, QString> kDeferredArgSummary = {
-            {QStringLiteral("get_scrollback/since_cursor"), QStringLiteral("Cursor from an earlier reply: return only text appended since (cursor_stale:true means the full window). Switches the reply to JSON.")},
-            {QStringLiteral("last_selection/max_bytes"), QStringLiteral("Cap on the returned text in UTF-8 bytes, after redaction; past it the head is dropped and truncated is true.")},
-            {QStringLiteral("co_change_family/min_run"), QStringLiteral("Shortest word-run accepted (default min(2, stem words)); 1 widens the scan, see tool_info.")},
-            {QStringLiteral("co_change_family/stem"), QStringLiteral("One exemplar name, an identifier or config key matching ^[A-Za-z0-9_.-]+$. Shorthand for a one-element stems; not with stems.")},
-            {QStringLiteral("cited_by/anchors"), QStringLiteral("The changed names: 1-64 literal strings (symbol, flag, config key, env var or path), never regexes.")},
-            {QStringLiteral("cited_by/case"), QStringLiteral("Match case. There is no \"smart\": rg would resolve it over every anchor at once.")},
-            {QStringLiteral("cited_by/scope"), QStringLiteral("Files or dirs to search (default: docs dir, README.md, CLAUDE.md), at most 256. Missing ones are pruned; scope_resolved echoes the rest.")},
-            {QStringLiteral("mutation_probe/transport_budget_sec"), QStringLiteral("Batch-wide deadline in seconds, 0-1800 (0 disables). The default stays under the client's 30-minute idle timeout.")},
-            {QStringLiteral("read_log/max_bytes"), QStringLiteral("Cap on lines[] bytes (default 512 KiB, max 4 MiB). Oldest lines drop first, setting truncated and lines_dropped.")},
-            {QStringLiteral("read_log/since_cursor"), QStringLiteral("The cursor from an earlier reply: read only lines appended since. A stale cursor falls back and sets cursor_stale:true.")},
-            {QStringLiteral("read_regions/items"), QStringLiteral("1-64 slices, each a path plus one selector: symbol, start_line (+ end_line) or section. Each may carry its own etag_match.")},
-            {QStringLiteral("read_regions/path"), QStringLiteral("Default path for every item that omits one; a per-item path wins.")},
-            {QStringLiteral("read_regions/raw"), QStringLiteral("Return the file text verbatim; use it when you will Edit from the output.")},
-            {QStringLiteral("read_spill/row_count"), QStringLiteral("Rows to return (default 100); switches to row mode. rows_are_partial:true means the array was capped before it spilled.")},
-            {QStringLiteral("read_spill/row_offset"), QStringLiteral("0-based first row of the spilled body's main array; switches to row mode. Page on by row_offset + rows.size().")},
-            {QStringLiteral("codebase_index/lane_files"), QStringLiteral("Summary only: add a capped per-lane source_files digest, or a flat one where there is no module map.")},
-            {QStringLiteral("doc_integrity/paths"), QStringLiteral("Files or dirs to check in one run, findings over their union; wins over path. Use it to scope a sweep to the files a run edited.")},
-            {QStringLiteral("doc_symbols/mode"), QStringLiteral("\"locator\": one file:line per distinct symbol, never a guess. About 1 in 8 points at the wrong thing; open it first. Default full.")},
-            {QStringLiteral("doc_symbols/external"), QStringLiteral("Names an outside library defines, as the document writes them; left out of symbols[] and counts.")},
-            {QStringLiteral("doc_symbols/only"), QStringLiteral("Default \"unresolved\": symbols[] lists only unresolved rows; \"all\" adds resolved. Counts stay whole; symbols_filtered_out says what was left.")},
-            {QStringLiteral("spec_lint/since"), QStringLiteral("A git ref: report only findings in what changed since it (untracked files count); counts_out_of_diff covers the rest.")},
-            {QStringLiteral("spec_lint/staged"), QStringLiteral("true: report only findings in what is staged, reading each staged spec's index copy. Not with since.")},
-            {QStringLiteral("spec_conformance/max_cases"), QStringLiteral("Cap on executed cases (default 200, 1-1000; out of range refuses). A capped run returns truncated:true.")},
-            {QStringLiteral("spec_conformance/path"), QStringLiteral("Project-relative path to ONE markdown document to execute. Required.")},
-            {QStringLiteral("doc_dedup/min_similarity"), QStringLiteral("Jaccard threshold for a reported pair (default 0.40, 0-1). Raising it drops true positives.")},
-            {QStringLiteral("doc_dedup/min_words"), QStringLiteral("Minimum words in a compared paragraph (default 15, 1-1000). Keep it low: real duplicates were 19-31 words.")},
-            {QStringLiteral("project_settings/op"), QStringLiteral("Required: get (what is declared and unset), detect (what should be; read-only), init (create, no clobber) or set.")},
-            {QStringLiteral("project_settings/repo_root"), QStringLiteral("op:set. For an outer folder that is not a git repo: its existing child folder holding the clone, which then owns the roadmap.")},
-            {QStringLiteral("feedback_query/include_tracking"), QStringLiteral("Add tracking[]: each maintainer tracking-table row {item, ids, status, notes?}, to see which of your suggestions shipped.")},
-            {QStringLiteral("feedback_query/max_bytes"), QStringLiteral("Cap on the delta bytes (default 512 KiB, max 4 MiB); keeps the head and sets truncated:true.")},
-            {QStringLiteral("feedback_query/path"), QStringLiteral("The feedback file, absolute or caller_cwd-relative. Prefer omitting it: <caller_cwd-leaf>_Ants_MCP_Feedback.md is derived.")},
-            {QStringLiteral("audit_dismiss/message"), QStringLiteral("The finding's message; a leading path:line[:col]: prefix is stripped before hashing. Required unless fingerprint is given.")},
-            {QStringLiteral("audit_dismiss/rule"), QStringLiteral("The check id the finding came from (the tool name for cppcheck, clazy, clang-tidy, mypy, shellcheck). Here or on each entry.")},
-            {QStringLiteral("git_state/hunks"), QStringLiteral("diff: per-file @@ hunk headers instead of --numstat line counts, for splitting a commit.")},
-            {QStringLiteral("last_audit_summary/rule_ids"), QStringLiteral("Keep only top_findings[] with these rule ids (up to 50 findings are scanned, so rare rules appear); counts stay global.")},
-            {QStringLiteral("last_audit_summary/since_commit"), QStringLiteral("Your HEAD SHA: the cached summary returns only if made at that commit in the last 5 min; else fresh:false and why.")},
-            {QStringLiteral("spec_query/id"), QStringLiteral("Spec id: PREFIX-NNNN reads docs/specs/<id>*.md, phase_NN_topic docs/phases/. Optional with path; omit both to list specs.")},
-            {QStringLiteral("spec_query/mode"), QStringLiteral("Omit to parse one spec. \"gate_drift\" (no id or path): gated specs edited since their last review loop. \"list\": the specs dir.")},
-            {QStringLiteral("spec_query/path"), QStringLiteral("Project-relative path to a spec file, read directly (no leading / or ..); id defaults to its basename, and an explicit id wins.")},
-            {QStringLiteral("test_results/detail"), QStringLiteral("op:read: one failing test's name; returns {detail:{name, excerpt}}. A name not in failing_tests[] refuses detail_not_found.")},
-            {QStringLiteral("build_target_for/suites"), QStringLiteral("Read TEST/TEST_F/TEST_P suite names and emit suites[] + ctest_filter; false skips that second file read.")},
-            {QStringLiteral("find_caller/files_only"), QStringLiteral("Return each calling file once {file, count, lines[]} with no context, to read the sites next. callers_count is the true total.")},
-            {QStringLiteral("find_caller/include_body"), QStringLiteral("Add the called symbol's own body to definition (body, body_start_line, body_end_line). Call sites are unchanged.")},
-            {QStringLiteral("find_caller/lane"), QStringLiteral("Scan only this project-relative folder, e.g. \"src/render\"; use it for generic names. An unknown folder scans everything.")},
-            {QStringLiteral("similar_code/include_bodies"), QStringLiteral("Add each match's whole enclosing definition, to copy the idiom in one call. Pair with a small max_results.")},
-            {QStringLiteral("similar_code/query"), QStringLiteral("Alias for shape; sending both refuses bad_op_combo.")},
-            {QStringLiteral("indie_review_corroborate/allow_outside_project"), QStringLiteral("Let reports_dir resolve outside the project (scratch, /tmp); it is still validated and canonicalised. Default false.")},
-            {QStringLiteral("indie_review_corroborate/line_slop"), QStringLiteral("Citations in one file within this many lines agree (adds line_to). Default 0 = exact, reporting near_misses; 2-3 measured useful.")},
-            {QStringLiteral("indie_review_corroborate/reports_dir"), QStringLiteral("Directory of *.md lane reports, top level only (lane = file stem). Project-relative unless allow_outside_project. Not with reports.")},
-            {QStringLiteral("indie_review_dispatch/reports_dir"), QStringLiteral("Project-relative directory for the <lane>.md files; created if missing. Refuses if one already exists there.")},
-            {QStringLiteral("verify_changes/cache_only"), QStringLiteral("Return the cached result, or {cache_miss:true} without running gates. Read-only, so the cwd gate is skipped. Not with force_refresh.")},
-            {QStringLiteral("verify_changes/force_refresh"), QStringLiteral("Skip the build cache and run fresh, e.g. after a system update or a change to a gitignored build input. Default false.")},
-            {QStringLiteral("verify_changes/timeout_sec"), QStringLiteral("Total budget in seconds, split across the gates that run (10-1800, default 1200). The client's own timeout may end it sooner.")},
-            {QStringLiteral("cold_eyes_brief/doc_paths"), QStringLiteral("Project-relative doc paths for the lane; used only when lane is not in the auto-partition.")},
-            {QStringLiteral("cold_eyes_brief/prior_loop_fixes"), QStringLiteral("{title, summary} items fixed in loop 1, rendered as a \"Previously fixed in loop 1 (do not re-raise)\" section.")},
-            {QStringLiteral("session_message/body"), QStringLiteral("op:send: the message, non-empty, at most 4096 bytes (bytes, not characters).")},
-            {QStringLiteral("session_message/subject"), QStringLiteral("op:send: optional one-line subject, sent as the body's first line; counts toward its 4096 bytes.")},
-            {QStringLiteral("session_message/from_session"), QStringLiteral("op:send: optional free-text name of the sending session, at most 128 bytes. Nothing routes on it.")},
-            {QStringLiteral("session_message/limit"), QStringLiteral("inbox/outbox: cap on messages[], at most 200 (0 or less means 200). unacked_count is always the true total.")},
-            {QStringLiteral("session_message/to"), QStringLiteral("send: the recipient's export_slug, a list of them, or \"*\" for every other project; your own is allowed. outbox: filter by slug.")},
-            {QStringLiteral("run_trace/cost"), QStringLiteral("op:finish: append a run-costs.tsv row {verified (required), dismissed, loop, kind, executed, outcome, arm}. Needs transcript or session_id.")},
-            {QStringLiteral("changelog_query/id"), QStringLiteral("One [PROJ-NNNN] id: the entries citing it, ignoring other filters and paging. Absent gives found:false. Not with ids or version_index.")},
-            {QStringLiteral("changelog_query/ids"), QStringLiteral("Batch id lookup, up to 100 (array or comma/space string); case-only mismatches go to missing_ids. Not with id.")},
-            {QStringLiteral("changelog_query/limit"), QStringLiteral("Page size, 1-500, still cut to the soft cap; a cut page gives next_offset, and an entries page may downshift to headline rows.")},
-            {QStringLiteral("changelog_query/mode"), QStringLiteral("entries (default), version_index (versions and counts), headline_only (lean rows) or lint (format findings, no write).")},
-            {QStringLiteral("changelog_query/path"), QStringLiteral("A changelog file, project-relative and existing; omit to find the root CHANGELOG.md from caller_cwd.")},
-            {QStringLiteral("changelog_query/version"), QStringLiteral("One version block: \"0.7.100\" or \"Unreleased\" (any case). Empty means all; an unknown one refuses bad_version.")},
-            {QStringLiteral("tool_info/catalog"), QStringLiteral("Ignore name and return every verb by category, with its selection hint, in one call.")},
-            {QStringLiteral("model_switch_stats/mode"), QStringLiteral("firings (default: firings and a slim near_misses) or near_misses (the full breakdown). How the counts differ: tool_info.")},
-            {QStringLiteral("model_switch_stats/scope"), QStringLiteral("project (default: this project's ledger rows) or global (every project).")},
-            {QStringLiteral("session_message/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
-            {QStringLiteral("project_settings/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
-            {QStringLiteral("audit_dismiss/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
-            {QStringLiteral("run_trace/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
-            {QStringLiteral("audit_falsepos_log/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
-            {QStringLiteral("know_how/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
-            {QStringLiteral("mutation_probe/mutations.expect_occurrences"), QStringLiteral("How many occurrences of old you mean to mutate; a mismatch refuses the mutation. Absent mutates them all. Set it for one site.")},
-            {QStringLiteral("audit_dismiss/entries.message"), QStringLiteral("The finding's message; a leading path:line[:col]: prefix is stripped before hashing. Required unless fingerprint is given.")},
-            {QStringLiteral("audit_dismiss/entries.rule"), QStringLiteral("The check id the finding came from (the tool name for cppcheck, clazy, clang-tidy, mypy, shellcheck). Here or on each entry.")},
-            {QStringLiteral("cold_eyes_brief/prior_loop_fixes.summary"), QStringLiteral("One sentence on what loop 1 changed. An entry whose title and summary are both empty is dropped.")},
-        };
-        // ANTS-5725 — an always-loaded verb's arguments used in
-        // under 5% of its calls go on the wire by name and type
-        // only; tool_info and m_toolParamKeys read the saved full
-        // list. ANTS-7213 (decision 2026-12-02) — they were left
-        // off entirely, and Claude Code's script mode refuses an
-        // argument the wire schema does not list. Measured 2026-10-22 with
-        // tools/mcp-arg-usage-survey.py; re-run it before adding
-        // to or taking from a list. find_definition hides none.
-        static const QHash<QString, QStringList> kWireHidden = {
-            {QStringLiteral("workspace_search"),
-             {QStringLiteral("case"), QStringLiteral("count_only"),
-              QStringLiteral("dedup"), QStringLiteral("encoding"),
-              QStringLiteral("fields"), QStringLiteral("include_generated"),
-              QStringLiteral("include_hidden"),
-              QStringLiteral("match_wrapped"), QStringLiteral("matches_only"),
-              QStringLiteral("max_bytes"), QStringLiteral("multiline"),
-              QStringLiteral("offset"),
-              QStringLiteral("query"), QStringLiteral("raw"),
-              QStringLiteral("respect_gitignore"), QStringLiteral("timeout_sec"),
-              QStringLiteral("verbose")}},
-            {QStringLiteral("file_outline"),
-             {QStringLiteral("mode"), QStringLiteral("etag_match"),
-              QStringLiteral("etags"), QStringLiteral("max_bytes"),
-              QStringLiteral("raw")}},
-            {QStringLiteral("read_region"),
-             {QStringLiteral("call_sequence"), QStringLiteral("compact"),
-              QStringLiteral("etag_match"), QStringLiteral("fields"),
-              QStringLiteral("max_bytes"), QStringLiteral("raw"),
-              QStringLiteral("tail_lines")}},
-            // ANTS-6760 — two deferred lean verbs, measured
-            // 2026-11-30 over calls since 2026-10-15. roadmap_query
-            // keeps section (4.6%, the core filter) and offset (the
-            // paging hint other replies give) below the line.
-            {QStringLiteral("roadmap_log"),
-             {QStringLiteral("accept_ambiguous_rematch"),
-              QStringLiteral("accept_text_loss"), QStringLiteral("after_section"),
-              QStringLiteral("amendments"), QStringLiteral("anchor"),
-              QStringLiteral("backup_to"), QStringLiteral("before_id"),
-              QStringLiteral("before_section"), QStringLiteral("cells"),
-              QStringLiteral("clear_placeholder_source"),
-              QStringLiteral("commit_evidence"), QStringLiteral("dry_run"),
-              QStringLiteral("element_position"), QStringLiteral("evidence"),
-              QStringLiteral("field"), QStringLiteral("force"),
-              QStringLiteral("header"), QStringLiteral("id_hint"),
-              QStringLiteral("id_prefix"), QStringLiteral("id_strategy"),
-              QStringLiteral("intro_body"), QStringLiteral("legend"),
-              QStringLiteral("level"), QStringLiteral("max_planned"),
-              QStringLiteral("minor"), QStringLiteral("pass"),
-              QStringLiteral("phase"), QStringLiteral("plan_id"),
-              QStringLiteral("planned_filter"),
-              QStringLiteral("position"), QStringLiteral("preamble"),
-              QStringLiteral("prefix_hint"), QStringLiteral("sample_limit"),
-              QStringLiteral("sort_col"), QStringLiteral("stable_id"),
-              QStringLiteral("strip_runs"), QStringLiteral("targets"),
-              QStringLiteral("title"), QStringLiteral("type"),
-              QStringLiteral("unknown_section"), QStringLiteral("value")}},
-            {QStringLiteral("roadmap_query"),
-             {QStringLiteral("body_match_context"),
-              QStringLiteral("body_match_regex"), QStringLiteral("check_sync"),
-              QStringLiteral("encoding"), QStringLiteral("etag_match"),
-              QStringLiteral("filter"), QStringLiteral("include_body"),
-              QStringLiteral("include_narrator_bullets"),
-              QStringLiteral("include_section_etags"),
-              QStringLiteral("include_section_headers"), QStringLiteral("kind"),
-              QStringLiteral("max_results"), QStringLiteral("q"),
-              QStringLiteral("query_headline_only"),
-              QStringLiteral("range"), QStringLiteral("scope"),
-              QStringLiteral("section_etag_match"),
-              QStringLiteral("shipped_since"), QStringLiteral("shipped_until"),
-              QStringLiteral("since"), QStringLiteral("slugs_only"),
-              QStringLiteral("source"), QStringLiteral("source_group"),
-              QStringLiteral("stale_days"), QStringLiteral("until"),
-              QStringLiteral("version"), QStringLiteral("whole_word"),
-              QStringLiteral("with_titles")}},
-        };
-        // The first key with an entry wins: "verb/parent.child"
-        // (nested only), "verb/arg", then the shared "arg".
-        const auto summaryFor = [](const QStringList &keys) {
-            for (const QString &key : keys) {
-                QString s = kArgSummary.value(key);
-                if (s.isEmpty()) s = kLeanSummary.value(key);
-                if (s.isEmpty()) s = kDeferredArgSummary.value(key);
-                if (!s.isEmpty()) return s;
-            }
-            return QString();
-        };
-        const auto applySummary = [](QJsonObject &p, const QString &s) {
-            if (!s.isEmpty()
-                && s.size() < p.value(QStringLiteral("description"))
-                                  .toString().size())
-                p[QStringLiteral("description")] = s;
-        };
-        // `shared` false: only the verb's own "verb/..." keys, so a
-        // deferred verb keeps its own wording of a shared argument.
-        const auto shorten = [&](QJsonObject &props, const QString &name,
-                                 bool shared) {
-            const QString verb = name + QLatin1Char('/');
-            for (auto pit = props.begin(); pit != props.end(); ++pit) {
-                QJsonObject p = pit.value().toObject();
-                applySummary(p, summaryFor(shared
-                    ? QStringList{verb + pit.key(), pit.key()}
-                    : QStringList{verb + pit.key()}));
-                QJsonObject items =
-                    p.value(QStringLiteral("items")).toObject();
-                QJsonObject inner =
-                    items.value(QStringLiteral("properties")).toObject();
-                if (!inner.isEmpty()) {
-                    for (auto iit = inner.begin(); iit != inner.end(); ++iit) {
-                        QJsonObject q = iit.value().toObject();
-                        // A deferred verb's item field takes only its own
-                        // "verb/parent.child" key, never a top-level one.
-                        applySummary(q, summaryFor(shared
-                            ? QStringList{verb + pit.key() + QLatin1Char('.') + iit.key(),
-                                          verb + iit.key()}
-                            : QStringList{verb + pit.key() + QLatin1Char('.') + iit.key()}));
-                        iit.value() = q;
-                    }
-                    items[QStringLiteral("properties")] = inner;
-                    p[QStringLiteral("items")] = items;
+    // The first key with an entry wins: "verb/parent.child"
+    // (nested only), "verb/arg", then the shared "arg".
+    const auto summaryFor = [](const QStringList &keys) {
+        for (const QString &key : keys) {
+            QString s = kArgSummary.value(key);
+            if (s.isEmpty()) s = kLeanSummary.value(key);
+            if (s.isEmpty()) s = kDeferredArgSummary.value(key);
+            if (!s.isEmpty()) return s;
+        }
+        return QString();
+    };
+    const auto applySummary = [](QJsonObject &p, const QString &s) {
+        if (!s.isEmpty()
+            && s.size() < p.value(QStringLiteral("description"))
+                              .toString().size())
+            p[QStringLiteral("description")] = s;
+    };
+    // `shared` false: only the verb's own "verb/..." keys, so a
+    // deferred verb keeps its own wording of a shared argument.
+    const auto shorten = [&](QJsonObject &props, const QString &name,
+                             bool shared) {
+        const QString verb = name + QLatin1Char('/');
+        for (auto pit = props.begin(); pit != props.end(); ++pit) {
+            QJsonObject p = pit.value().toObject();
+            applySummary(p, summaryFor(shared
+                ? QStringList{verb + pit.key(), pit.key()}
+                : QStringList{verb + pit.key()}));
+            QJsonObject items =
+                p.value(QStringLiteral("items")).toObject();
+            QJsonObject inner =
+                items.value(QStringLiteral("properties")).toObject();
+            if (!inner.isEmpty()) {
+                for (auto iit = inner.begin(); iit != inner.end(); ++iit) {
+                    QJsonObject q = iit.value().toObject();
+                    // A deferred verb's item field takes only its own
+                    // "verb/parent.child" key, never a top-level one.
+                    applySummary(q, summaryFor(shared
+                        ? QStringList{verb + pit.key() + QLatin1Char('.') + iit.key(),
+                                      verb + iit.key()}
+                        : QStringList{verb + pit.key() + QLatin1Char('.') + iit.key()}));
+                    iit.value() = q;
                 }
+                items[QStringLiteral("properties")] = inner;
+                p[QStringLiteral("items")] = items;
+            }
+            pit.value() = p;
+        }
+    };
+    for (int i = 0; i < tools.size(); ++i) {
+        QJsonObject t = tools.at(i).toObject();
+        const QString name =
+            t.value(QStringLiteral("name")).toString();
+        QJsonObject schema =
+            t.value(QStringLiteral("inputSchema")).toObject();
+        QJsonObject props =
+            schema.value(QStringLiteral("properties")).toObject();
+        const QJsonObject before = props;
+        if (t.value(QStringLiteral("_meta")).toObject()
+                 .value(QStringLiteral("anthropic/alwaysLoad"))
+                 .toBool()
+            || kLeanVerbs.contains(name)) {
+            shorten(props, name, true);
+            for (const auto elems = kWireHidden.value(name); const QString &arg : elems) {
+                if (!props.contains(arg)) continue;
+                const QJsonValue type =
+                    props.value(arg).toObject().value(QStringLiteral("type"));
+                QJsonObject bare;
+                if (!type.isUndefined()) bare[QStringLiteral("type")] = type;
+                props[arg] = bare;
+            }
+            // ANTS-4659 — the dispatcher's own `compact`.
+            if (compactInjected.contains(name))
+                props.remove(QStringLiteral("compact"));
+        } else {
+            // ANTS-5714 — every other verb: only the
+            // arguments that mean the same on every verb.
+            // A verb-specific caller_cwd wording is kept;
+            // only the generic dispatcher text is replaced.
+            for (auto pit = props.begin(); pit != props.end(); ++pit) {
+                const QString &arg = pit.key();
+                QJsonObject p = pit.value().toObject();
+                const bool generic =
+                    arg == QLatin1String("caller_cwd")
+                        ? p.value(QStringLiteral("description")).toString()
+                              .contains(kCallerCwdDispatcherPhrase)
+                        : kSharedArgs.contains(arg);
+                if (!generic) continue;
+                // ANTS-6626 — these verbs take a `tab` index instead,
+                // so "(required)" would be wrong on them.
+                applySummary(p,
+                    arg == QLatin1String("caller_cwd") && tabSpecificAcceptsTabIndex(name)
+                        ? QStringLiteral("Your $PWD; picks your tab. Or pass `tab`; one of the two is required.")
+                        : kArgSummary.value(arg));
                 pit.value() = p;
             }
-        };
-        for (int i = 0; i < tools.size(); ++i) {
-            QJsonObject t = tools.at(i).toObject();
-            const QString name =
-                t.value(QStringLiteral("name")).toString();
-            QJsonObject schema =
-                t.value(QStringLiteral("inputSchema")).toObject();
-            QJsonObject props =
-                schema.value(QStringLiteral("properties")).toObject();
-            const QJsonObject before = props;
-            if (t.value(QStringLiteral("_meta")).toObject()
-                     .value(QStringLiteral("anthropic/alwaysLoad"))
-                     .toBool()
-                || kLeanVerbs.contains(name)) {
-                shorten(props, name, true);
-                for (const auto elems = kWireHidden.value(name); const QString &arg : elems) {
-                    if (!props.contains(arg)) continue;
-                    const QJsonValue type =
-                        props.value(arg).toObject().value(QStringLiteral("type"));
-                    QJsonObject bare;
-                    if (!type.isUndefined()) bare[QStringLiteral("type")] = type;
-                    props[arg] = bare;
-                }
-                // ANTS-4659 — the dispatcher's own `compact`.
-                if (compactInjected.contains(name))
-                    props.remove(QStringLiteral("compact"));
-            } else {
-                // ANTS-5714 — every other verb: only the
-                // arguments that mean the same on every verb.
-                // A verb-specific caller_cwd wording is kept;
-                // only the generic dispatcher text is replaced.
-                for (auto pit = props.begin(); pit != props.end(); ++pit) {
-                    const QString &arg = pit.key();
-                    QJsonObject p = pit.value().toObject();
-                    const bool generic =
-                        arg == QLatin1String("caller_cwd")
-                            ? p.value(QStringLiteral("description")).toString()
-                                  .contains(kCallerCwdDispatcherPhrase)
-                            : kSharedArgs.contains(arg);
-                    if (!generic) continue;
-                    // ANTS-6626 — these verbs take a `tab` index instead,
-                    // so "(required)" would be wrong on them.
-                    applySummary(p,
-                        arg == QLatin1String("caller_cwd") && tabSpecificAcceptsTabIndex(name)
-                            ? QStringLiteral("Your $PWD; picks your tab. Or pass `tab`; one of the two is required.")
-                            : kArgSummary.value(arg));
-                    pit.value() = p;
-                }
-                // ANTS-7342 — and its own long arguments.
-                shorten(props, name, false);
-            }
-            schema[QStringLiteral("properties")] = props;
-            t[QStringLiteral("inputSchema")] = schema;
-            const QString desc = kEagerDescription.value(name);
-            if (!desc.isEmpty())
-                t[QStringLiteral("description")] =
-                    QStringLiteral("[%1] %2 %3 via tool_info {name:\"%4\"}.")
-                        .arg(kindForName(name), desc,
-                             kWireHidden.contains(name)
-                                 ? QStringLiteral("Rarer arguments and full per-op detail")
-                                 : QStringLiteral("Full per-op detail"),
-                             name);
-            else if (kWireHidden.contains(name))
-                t[QStringLiteral("description")] =
-                    t.value(QStringLiteral("description")).toString()
-                        .replace(QStringLiteral(" Full per-op detail via tool_info"),
-                                 QStringLiteral(" Rarer arguments and full per-op detail via tool_info"));
-            // ANTS-7342 — a verb whose own arguments are shorter on the
-            // wire says where their full text is. The shared ones are
-            // summarised on every verb and need no pointer.
-            const QString pointer = QStringLiteral("tool_info {name:\"%1\"}").arg(name);
-            const QString wireDesc = t.value(QStringLiteral("description")).toString();
-            if (!wireDesc.contains(pointer)) {
-                for (auto pit = props.constBegin(); pit != props.constEnd(); ++pit) {
-                    if (pit.key() == QLatin1String("caller_cwd")
-                        || kSharedArgs.contains(pit.key())
-                        || pit.value() == before.value(pit.key()))
-                        continue;
-                    t[QStringLiteral("description")] =
-                        wireDesc + QStringLiteral(" Full argument text via %1.").arg(pointer);
-                    break;
-                }
-            }
-            tools.replace(i, t);
+            // ANTS-7342 — and its own long arguments.
+            shorten(props, name, false);
         }
+        schema[QStringLiteral("properties")] = props;
+        t[QStringLiteral("inputSchema")] = schema;
+        const QString desc = kEagerDescription.value(name);
+        if (!desc.isEmpty())
+            t[QStringLiteral("description")] =
+                QStringLiteral("[%1] %2 %3 via tool_info {name:\"%4\"}.")
+                    .arg(kindForName(name), desc,
+                         kWireHidden.contains(name)
+                             ? QStringLiteral("Rarer arguments and full per-op detail")
+                             : QStringLiteral("Full per-op detail"),
+                         name);
+        else if (kWireHidden.contains(name))
+            t[QStringLiteral("description")] =
+                t.value(QStringLiteral("description")).toString()
+                    .replace(QStringLiteral(" Full per-op detail via tool_info"),
+                             QStringLiteral(" Rarer arguments and full per-op detail via tool_info"));
+        // ANTS-7342 — a verb whose own arguments are shorter on the
+        // wire says where their full text is. The shared ones are
+        // summarised on every verb and need no pointer.
+        const QString pointer = QStringLiteral("tool_info {name:\"%1\"}").arg(name);
+        const QString wireDesc = t.value(QStringLiteral("description")).toString();
+        if (!wireDesc.contains(pointer)) {
+            for (auto pit = props.constBegin(); pit != props.constEnd(); ++pit) {
+                if (pit.key() == QLatin1String("caller_cwd")
+                    || kSharedArgs.contains(pit.key())
+                    || pit.value() == before.value(pit.key()))
+                    continue;
+                t[QStringLiteral("description")] =
+                    wireDesc + QStringLiteral(" Full argument text via %1.").arg(pointer);
+                break;
+            }
+        }
+        tools.replace(i, t);
     }
 }
 
