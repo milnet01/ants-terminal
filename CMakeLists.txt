@@ -785,6 +785,7 @@ add_library(ants_mcpcore_lib STATIC
     # without RemoteControl.
     src/githooksreport.cpp
     src/indiereviewengine.cpp
+    src/indiereviewcorroborate.cpp
     src/debtsweepengine.cpp
     # ANTS-1457 — false-positive ledger helper shared across
     # the three AI-reviewer brief-assembly paths.
