@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7997 -->
+<!-- ants-roadmap-id-high-water: ANTS=7998 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -110951,7 +110951,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7459] **Rename misleading roadmap names: file names of the query TUs, shadowing rc local, afterId/afterRow.**
+- ✅ [ANTS-7459] **Rename misleading roadmap names: file names of the query TUs, shadowing rc local, afterId/afterRow.**
   Review type: Debt.
   Area: roadmap verbs (remotecontrol_roadmap_query*.cpp,
   remotecontrol_roadmap_log_batch.cpp); problem type: misleading names.
@@ -110968,11 +110968,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
     anchorId/anchorRow
   How to prove: build stays green with -Wshadow clean for the renamed
   names; existing tests unchanged.
+  Shipped 817baa2e8: RoadmapQueryCall::list() local rc renamed counts;
+  create_section afterId/afterRow renamed anchorId/anchorRow. F281 (file
+  names): ANTS-7998.
   **Layman:** Some names suggest the wrong thing, such as a variable called "after" that really means "before". This renames them so a newcomer is not misled.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7460] **Rename lintGitBroken, size the docs hint from the list and fold the CI lock into FileTurn.**
+- ✅ [ANTS-7460] **Rename lintGitBroken, size the docs hint from the list and fold the CI lock into FileTurn.**
   Review type: Debt.
   Area: remotecontrol_docs.cpp, remotecontrol_ci.cpp; problem type:
   misleading names and duplicated logic.
@@ -110991,11 +110994,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
     already diffe — fix: fold the copies into one shared helper
   How to prove: a source scrape that the new name exists and the copy is
   gone; tests stay green and the hint shows the list size.
+  Shipped 69f451b52: lintGitBroken; the skipped hint sizes from
+  specLintStandardCandidates(); ci_report's LiveLock holds a FileTurn
+  (path constructor, fd()).
   **Layman:** A misleading name, a hard-coded word and a third copy of a lock are tidied. Small, safe cleanups.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7461] **Fold setStatus/appendStatus shared steps and rename appendBlockRow terms in speclog.**
+- ✅ [ANTS-7461] **Fold setStatus/appendStatus shared steps and rename appendBlockRow terms in speclog.**
   Review type: Debt.
   Area: speclog (speclog.cpp); problem type: duplicated logic; misleading
   names.
@@ -111008,6 +111014,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     — fix: rename to cover both kinds
   How to prove: Existing speclog tests stay green; a source-scrape test
   shows the repeated opening is gone.
+  Shipped 318f932c7: editStatusField shared by setStatus/appendStatus;
+  appendBlockRow firstRow/lastRow.
   **Layman:** Two spec-log functions repeat the same code and a name hides what a helper handles. Merging and renaming makes later fixes land once.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111065,7 +111073,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7464] **Share the session file name build and parse, and rename or cache the sessionPath directory creation in sessionmanager.cpp.**
+- ✅ [ANTS-7464] **Share the session file name build and parse, and rename or cache the sessionPath directory creation in sessionmanager.cpp.**
   Review type: Debt.
   Area: sessionmanager / sessionmemoryengine; problem type: duplicated
   logic and names.
@@ -111082,11 +111090,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A source-scrape test shows only one place knows the prefix
   and suffix; a counter on ensurePrivateDir calls during loadTabOrder with
   N ids shows N before and 1 after; existing session tests stay green.
+  Shipped in aefbe5976 (a lane commit race folded it into ANTS-7466's
+  commit): sessionFileName/sessionIdFromFileName/sessionPathIn share one
+  prefix and suffix; loadTabOrder makes the directory once. Proved by
+  source scrape (WI-7464a/b); no ensurePrivateDir counter seam.
   **Layman:** The session file name is built in one place and taken apart by hand-counted offsets in two others, and a path lookup quietly creates a folder every call. Tidying this prevents mis-reads after a rename.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7465] **Fix false setter comments in config.cpp/config.h and share one JSON string-list reader.**
+- ✅ [ANTS-7465] **Fix false setter comments in config.cpp/config.h and share one JSON string-list reader.**
   Review type: Debt.
   Area: config; problem type: false or stale comments and duplicated
   logic.
@@ -111107,11 +111119,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A feature test round-trips a list with an empty string
   through each of the four settings and shows one rule; a scrape shows one
   reader remains; existing config tests stay green.
+  Shipped 3765c0952: storeIfChanged comment names the exceptions; four
+  store-only setters stated; one readStringList drops empty entries for
+  all string lists (StringListGettersDropEmptyEntries, red on the old
+  reader).
   **Layman:** Comments in the settings code overstate what is true, and four copies of a list reader disagree on empty entries. Fixing both makes adding a setting safe.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7466] **Split ProjectSettings detect into named steps with one reason-building and aux-layout path.**
+- ✅ [ANTS-7466] **Split ProjectSettings detect into named steps with one reason-building and aux-layout path.**
   Review type: Debt.
   Area: projectsettings; problem type: oversized or tangled code.
   Findings:
@@ -111121,6 +111137,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     steps with one exit path
   How to prove: The existing project settings tests stay green before and
   after; a function-length check shows detect under the project limit.
+  Shipped aefbe5976: detect split into describeConfigured,
+  scanSourceLayout and three describe* verdict steps with one
+  proposeAuxLayout exit; detect is 31 lines.
   **Layman:** One function has six different exits that each build their own message, so it is hard to follow. Splitting it into named steps makes it readable.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111327,6 +111346,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** The build cache steps are still copied into four CI jobs, now with a check that keeps them identical. One shared step would remove the copies.
   Kind: refactor.
   Source: ANTS-7451 lane, 2026-12-21.
+
+- 📋 [ANTS-7998] **Rename or re-split remotecontrol_roadmap_query.cpp, which holds write code, so file names match their content.**
+  F281 from ANTS-7459, skipped there: the two names are cited by five feature tests, CMakeLists.txt, remotecontrol.h, docs/subsystems.md and many specs, which must move together. Check git log --follow co-change first; moving the shared store and write helpers out may be simpler than renaming.
+  How to prove: build green; source_scrapes and docs point at the new names; check-doc-facts clean.
+  **Layman:** One source file is named as if it answers roadmap questions, but it holds the code that writes the roadmap. A matching name helps the next person find things.
+  Kind: refactor.
+  Source: ANTS-7459 lane, 2026-12-21.
 
 ### Comments and documents (2026-12-03 review)
 
