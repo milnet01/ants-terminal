@@ -265,6 +265,18 @@ TEST(LocalSubagentFramework, Ants6620NoArgumentsGetsTheEnvelope) {
         << "ants-helper with no arguments must return usageFail(...)";
 }
 
+// ANTS-7467 — --help's usage line lists the `-` (force stdin) form the parser
+// accepts and the file header shows. main() is in the helper binary, so this
+// reads the source.
+TEST(LocalSubagentFramework, Ants7467HelpUsageListsTheDashForm) {
+    const std::string src = ants_test::slurpFile(SRC_ANTSHELPERMAIN_CPP);
+    ASSERT_FALSE(src.empty());
+    EXPECT_TRUE(contains(src, "ants-helper drift-check [request-json | -] [--repo-root <path>]\\n"))
+        << "the --help usage line must show the `-` form";
+    EXPECT_FALSE(contains(src, "drift-check [request-json] [--repo-root"))
+        << "no usage text may omit the `-` form";
+}
+
 // ANTS-6620 — the stdin-unreadable check reads the parsed request argument,
 // so `-` after `--repo-root X` counts as well as `-` in argv[2].
 TEST(LocalSubagentFramework, Ants6620DashInAnyPositionForcesStdin) {

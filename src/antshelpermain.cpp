@@ -91,7 +91,7 @@ void printHelp() {
         "ants-helper — local-subagent CLI for Claude Code "
         "(ANTS-1116 v1).\n\n"
         "Usage:\n"
-        "  ants-helper drift-check [request-json] [--repo-root <path>]\n"
+        "  ants-helper drift-check [request-json | -] [--repo-root <path>]\n"
         "  ants-helper list\n"
         "  ants-helper --help | -h\n\n"
         "Subcommands:\n"

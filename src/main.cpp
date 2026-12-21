@@ -338,29 +338,27 @@ int main(int argc, char *argv[]) {
     // connect to a window system; the export needs none. ANTS-6620 — honoured
     // as the first argument only, so another option's value never runs it.
     if (argc > 1 && qstrcmp(argv[1], "--export-roadmaps") == 0) {
-        const int i = 1;
         QCoreApplication core(argc, argv);
-        if (i + 1 >= argc) {
+        if (argc < 3) {
             std::fputs("usage: ants-terminal --export-roadmaps <dir>\n", stderr);
             return 2;
         }
         QTextStream out(stdout);
         return RoadmapExport::runExportCommand(RoadmapStore::defaultPath(),
-                                               QString::fromLocal8Bit(argv[i + 1]), out);
+                                               QString::fromLocal8Bit(argv[2]), out);
     }
     // ANTS-5244 — --import-roadmap, its restore, needs no display either.
     if (argc > 1 && qstrcmp(argv[1], "--import-roadmap") == 0) {
-        const int i = 1;
         QCoreApplication core(argc, argv);
-        if (i + 2 >= argc) {
+        if (argc < 4) {
             std::fputs("usage: ants-terminal --import-roadmap <export.jsonl> <project-root>\n",
                        stderr);
             return 2;
         }
         QTextStream out(stdout);
         return RoadmapExport::runImportCommand(RoadmapStore::defaultPath(),
-                                               QString::fromLocal8Bit(argv[i + 1]),
-                                               QString::fromLocal8Bit(argv[i + 2]), out);
+                                               QString::fromLocal8Bit(argv[2]),
+                                               QString::fromLocal8Bit(argv[3]), out);
     }
 
     // Set default surface format with alpha for per-pixel transparency.

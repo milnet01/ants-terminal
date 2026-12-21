@@ -7,6 +7,7 @@
 
 #include "configbackup.h"
 #include "configpaths.h"
+#include "hookentry.h"
 #include "mcpdversion.h"
 #include "osc133keyfile.h"
 #include "secureio.h"
@@ -161,13 +162,9 @@ constexpr int kGitContextTimeoutSec = 2;   // the git-context spec's value
 // empty one alike as "match all". The git-context hook keeps the empty key its
 // spec shows (tests/features/claude_git_context_hook); the status hooks omit it.
 QJsonObject hookEntry(const QString &scriptPath, bool withMatcher, int timeoutSec) {
-    QJsonObject hook;
-    hook[QStringLiteral("type")] = QStringLiteral("command");
-    hook[QStringLiteral("command")] = scriptPath;
-    hook[QStringLiteral("timeout")] = timeoutSec;
     QJsonObject wrapper;
     if (withMatcher) wrapper[QStringLiteral("matcher")] = QString();
-    wrapper[QStringLiteral("hooks")] = QJsonArray{hook};
+    wrapper[QStringLiteral("hooks")] = QJsonArray{commandHook(scriptPath, timeoutSec)};
     return wrapper;
 }
 
@@ -821,10 +818,7 @@ Outcome installHookPack(const QStringList &packDirs) {
         const QString command = dst + QLatin1Char('/') + QLatin1String(h.script);
         QJsonArray groups = hooks.value(event).toArray();
         if (eventRuns(groups, command)) continue;
-        QJsonObject hook{{QStringLiteral("type"), QStringLiteral("command")},
-                         {QStringLiteral("command"), command}};
-        if (h.timeout > 0) hook[QStringLiteral("timeout")] = h.timeout;
-        QJsonObject group{{QStringLiteral("hooks"), QJsonArray{hook}}};
+        QJsonObject group{{QStringLiteral("hooks"), QJsonArray{commandHook(command, h.timeout)}}};
         if (h.matcher) group[QStringLiteral("matcher")] = QLatin1String(h.matcher);
         groups.append(group);
         hooks[event] = groups;

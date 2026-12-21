@@ -3,6 +3,7 @@
 #include "mcporientation.h"
 #include "antsversion.h"
 #include "configbackup.h"  // ConfigWriteLock
+#include "hookentry.h"
 
 #include "secureio.h"
 
@@ -237,11 +238,7 @@ QString hookCommand(const QString &scriptPath) {
 
 // Build the {"type":"command", "command":"...", "timeout":3} entry.
 QJsonObject hookCommandEntry(const QString &scriptPath) {
-    QJsonObject entry;
-    entry.insert(QStringLiteral("type"), QStringLiteral("command"));
-    entry.insert(QStringLiteral("command"), hookCommand(scriptPath));
-    entry.insert(QStringLiteral("timeout"), 3);
-    return entry;
+    return commandHook(hookCommand(scriptPath), 3);
 }
 
 // INV-3 — sweep every SessionStart entry whose inner `hooks[]` array

@@ -66,6 +66,8 @@ QByteArray readRequest(QIODevice &in, bool *tooLarge);
 // `repoRoot`. Returns the unified envelope. Sets `*exitCodeOut` to
 // the exit code the dispatcher should use:
 //   0 if clean, 3 if drift, 1 if handler error.
+// `request` is accepted for the helper's request contract but no field of it
+// is read yet: the check takes its input from `repoRoot` alone.
 QJsonObject driftCheck(const QJsonObject &request,
                        const QString &repoRoot,
                        int *exitCodeOut = nullptr);
