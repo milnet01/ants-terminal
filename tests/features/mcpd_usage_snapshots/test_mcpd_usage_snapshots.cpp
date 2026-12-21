@@ -336,7 +336,7 @@ TEST(McpdUsageSnapshots, SingleConfigSave) {
 
 // INV-15 (ANTS-7015) — a claim whose fold no save wrote is returned, not
 // released: its files survive, a lock-held snapshot is claimed again by the
-// next reader, and a renamed one stays claimed by this process.
+// next reader, and a renamed one is adopted in place by this process's next fold (ANTS-7945).
 TEST(McpdUsageSnapshots, Ants7015ReturnedClaimIsKept) {
     QTemporaryDir tmp;
     const QString dir = tmp.path();
@@ -354,9 +354,14 @@ TEST(McpdUsageSnapshots, Ants7015ReturnedClaimIsKept) {
     EXPECT_TRUE(exists(dir, QStringLiteral("18-18.lock")));
     EXPECT_TRUE(exists(dir, renamed));
     readPeerSnapshots(dir, true, &deadB, &locksB);
-    EXPECT_EQ(deadB.stems, QStringList{QStringLiteral("18-18")})
+    EXPECT_TRUE(deadB.stems.contains(QStringLiteral("18-18")))
         << "a returned lock-held claim was not claimed again";
+    // ANTS-7945 — this process's own renamed claim is folded again too.
+    EXPECT_TRUE(deadB.stems.contains(QStringLiteral("19-19")))
+        << "a returned renamed claim stayed unfolded while this process ran";
+    EXPECT_EQ(deadB.sessions, 2);
     releaseClaimed(dir, deadB, locksB);
+    EXPECT_FALSE(exists(dir, renamed));
 }
 
 // INV-15 (ANTS-7015) — MainWindow releases claimed snapshots only through
