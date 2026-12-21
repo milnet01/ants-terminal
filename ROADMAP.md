@@ -110164,7 +110164,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7430] **Split the oversized roadmap verb bodies: amend_body steps, sectionIndex, place_by_release, flip_batch, and the lock placement.**
+- ✅ [ANTS-7430] **Split the oversized roadmap verb bodies: amend_body steps, sectionIndex, place_by_release, flip_batch, and the lock placement.**
   Review type: Debt.
   Area: roadmap verbs (remotecontrol_roadmap_log.cpp, _query_verb.cpp,
   _release.cpp, _log_batch.cpp, _migrate.cpp); problem type: oversized or
@@ -110190,6 +110190,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: no behaviour change: the existing roadmap feature suite
   stays green; a scrape check that each function is under an agreed size
   and the lock symbols live in the new file.
+  Resolved (2026-12-21): F299 64f344c90 (lock in
+  remotecontrol_roadmap_lock.cpp), F265 1eef85f5d, F280 b7c698faa, F297
+  88dc86472, F298 50508cdf5. Proved by a 41-call old/new ants-mcpd
+  differential (identical) and the suite; no size scrape test added, as
+  ANTS-7414.
   **Layman:** A few roadmap functions are hundreds of lines long, which makes them hard to change safely. This splits them into named steps without changing behaviour.
   Kind: refactor.
   Source: full-review-2026-12-03.
