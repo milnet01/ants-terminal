@@ -717,6 +717,7 @@
       "summary": "GitHub Actions workflows that build, test, audit and release the project, its funding file and its issue forms.",
       "sourcePaths": [
         ".github/FUNDING.yml",
+        ".github/actions/ci-cache/action.yml",
         ".github/ISSUE_TEMPLATE/bug_report.yml",
         ".github/ISSUE_TEMPLATE/config.yml",
         ".github/ISSUE_TEMPLATE/feature_request.yml",
