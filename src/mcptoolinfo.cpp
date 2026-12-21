@@ -1,5 +1,7 @@
 #include "mcptoolinfo.h"
 
+#include "mcprefusal.h"
+
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QStringList>
@@ -48,12 +50,6 @@ QStringList opSentences(const QString &text, const QString &op,
             out << s;
     }
     return out;
-}
-
-QJsonObject refusal(const QString &code, const QString &error) {
-    return QJsonObject{{QStringLiteral("ok"), false},
-                       {QStringLiteral("code"), code},
-                       {QStringLiteral("error"), error}};
 }
 
 }  // namespace

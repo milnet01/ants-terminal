@@ -766,3 +766,21 @@ TEST(McpReadLog, Ants6642NonRegularDebugLogRefusalNamesThePath) {
     EXPECT_TRUE(out.value("error").toString().contains(logPath))
         << out.value("error").toString().toStdString();
 }
+
+// ANTS-7444 — the private-key marker pattern is typed once, in secretredact.h,
+// and mcp_tool_info uses mcp::refusal rather than a private copy.
+TEST(McpReadLog, Ants7444KeyMarkerPatternHasOneDefinition) {
+    const std::string src = std::string(ANTS_SOURCE_DIR) + "/src/";
+    for (const char *name : {"readlog.cpp", "readregion.cpp", "secretredact.h"}) {
+        const std::string text = ants_test::slurpFile(src + name);
+        ASSERT_FALSE(text.empty()) << name;
+        EXPECT_EQ(text.find("-----BEGIN [^"), std::string::npos) << name;
+        EXPECT_EQ(text.find("-----END [^"), std::string::npos) << name;
+    }
+    const std::string redact = ants_test::slurpFile(src + "secretredact.h");
+    const std::size_t first = redact.find("-----%1 [^");
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(redact.find("-----%1 [^", first + 1), std::string::npos);
+    EXPECT_EQ(ants_test::slurpFile(src + "mcptoolinfo.cpp").find("QJsonObject refusal("),
+              std::string::npos);
+}

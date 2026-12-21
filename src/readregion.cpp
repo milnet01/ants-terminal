@@ -672,15 +672,11 @@ class KeyBlockTracker {
 public:
     bool inside(const QByteArray &raw) {
         if (!raw.contains("PRIVATE KEY")) return m_inBlock;
-        static const QRegularExpression kBegin(
-            QStringLiteral("-----BEGIN [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
-        static const QRegularExpression kEnd(
-            QStringLiteral("-----END [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
         const QString line = QString::fromUtf8(raw);
         using SecretRedact::lastUnquotedMarker;
-        const qsizetype b = lastUnquotedMarker(kBegin, line);
+        const qsizetype b = lastUnquotedMarker(SecretRedact::keyBeginMarker(), line);
         if (!m_inBlock && b < 0) return false;
-        const qsizetype e = lastUnquotedMarker(kEnd, line);
+        const qsizetype e = lastUnquotedMarker(SecretRedact::keyEndMarker(), line);
         if (b >= 0 || e >= 0) m_inBlock = b > e;
         return true;
     }

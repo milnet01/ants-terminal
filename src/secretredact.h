@@ -49,6 +49,27 @@ inline QString stripUrlCredentials(const QString &url)
     return u.toString();
 }
 
+// The marker of a private-key block's `kind` edge (a regex alternation such
+// as "BEGIN", "END" or "(BEGIN|END)"): an OpenSSH or PEM key, or (with
+// " BLOCK") an armoured PGP private key. The one definition every scanner
+// of key-block markers builds from.
+inline QString keyMarkerPattern(const QString &kind)
+{
+    return QStringLiteral("-----%1 [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----").arg(kind);
+}
+
+inline const QRegularExpression &keyBeginMarker()
+{
+    static const QRegularExpression re(keyMarkerPattern(QStringLiteral("BEGIN")));
+    return re;
+}
+
+inline const QRegularExpression &keyEndMarker()
+{
+    static const QRegularExpression re(keyMarkerPattern(QStringLiteral("END")));
+    return re;
+}
+
 namespace detail {
 
 struct Rule {
@@ -80,7 +101,8 @@ inline const std::vector<Rule> &rules()
         // lets `.` cross newlines; the non-greedy `.*?` is anchored by
         // the END marker so we don't swallow neighbouring blocks.
         { QRegularExpression(
-              QStringLiteral("-----BEGIN [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----.*?-----END [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"),
+              keyMarkerPattern(QStringLiteral("BEGIN")) + QStringLiteral(".*?")
+                  + keyMarkerPattern(QStringLiteral("END")),
               QRegularExpression::DotMatchesEverythingOption),
           QStringLiteral("private_key"), 0 },
 
@@ -266,15 +288,11 @@ inline Result scrub(const QString &input)
 // was cut. Returns the number of blocks replaced (0 or 1).
 inline int scrubCutPemHead(QString &text)
 {
-    static const QRegularExpression kEnd(
-        QStringLiteral("-----END [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
-    static const QRegularExpression kBegin(
-        QStringLiteral("-----BEGIN [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
-    const QRegularExpressionMatch end = kEnd.match(text);
+    const QRegularExpressionMatch end = keyEndMarker().match(text);
     if (!end.hasMatch()) return 0;
     // A QString, not a QStringView: match(QStringView) is deprecated from Qt
     // 6.5 and its replacement, matchView, is missing on the 6.2 floor.
-    if (kBegin.match(text.left(end.capturedStart())).hasMatch())
+    if (keyBeginMarker().match(text.left(end.capturedStart())).hasMatch())
         return 0;   // a whole block: scrub() matches it
     text.replace(0, end.capturedEnd(), QStringLiteral("[REDACTED:private_key]"));
     return 1;
@@ -329,7 +347,7 @@ public:
     template <typename OnMarker>
     void feed(const QByteArray &piece, OnMarker &&onMarker) {
         static const QRegularExpression kMarker(
-            QStringLiteral("-----(BEGIN|END) [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
+            keyMarkerPattern(QStringLiteral("(BEGIN|END)")));
         const qsizetype carry = m_carry.size();
         const QByteArray window = m_carry.isEmpty() ? piece : m_carry + piece;
         qsizetype counted = 0;  // bytes of `piece` whose backticks m_ticks holds

@@ -39,6 +39,7 @@ QThreadPool &appendPool() {
     static QThreadPool pool;
     static const bool configured = [] {
         pool.setMaxThreadCount(1);
+        pool.setExpiryTimeout(-1);
         return true;
     }();
     (void)configured;

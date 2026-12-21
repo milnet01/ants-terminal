@@ -74,18 +74,6 @@ struct Kept {
     Pem pem;
 };
 
-// An OpenSSH or PEM key, or (with " BLOCK") an armoured PGP private key.
-const QRegularExpression &pemBegin() {
-    static const QRegularExpression re(
-        QStringLiteral("-----BEGIN [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
-    return re;
-}
-const QRegularExpression &pemEnd() {
-    static const QRegularExpression re(
-        QStringLiteral("-----END [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
-    return re;
-}
-
 // Key-block state across every scanned line, kept or not. A slice
 // starting past byte 0 may start inside a block: its lines stay
 // HeadPending until an END marker (inside) or a BEGIN marker (outside)
@@ -105,8 +93,8 @@ public:
             return m_headPending ? Pem::HeadPending : Pem::Outside;
         }
         using SecretRedact::unquotedMarker;
-        const QRegularExpressionMatch b = unquotedMarker(pemBegin(), line);
-        const QRegularExpressionMatch e = unquotedMarker(pemEnd(), line);
+        const QRegularExpressionMatch b = unquotedMarker(SecretRedact::keyBeginMarker(), line);
+        const QRegularExpressionMatch e = unquotedMarker(SecretRedact::keyEndMarker(), line);
         const int bAt = b.hasMatch() ? b.capturedStart() : -1;
         const int eAt = e.hasMatch() ? e.capturedStart() : -1;
         if (m_headPending) {
@@ -117,8 +105,8 @@ public:
         }
         if (!m_inBlock && bAt < 0) return Pem::Outside;
         using SecretRedact::lastUnquotedMarker;
-        const qsizetype lastB = lastUnquotedMarker(pemBegin(), line);
-        const qsizetype lastE = lastUnquotedMarker(pemEnd(), line);
+        const qsizetype lastB = lastUnquotedMarker(SecretRedact::keyBeginMarker(), line);
+        const qsizetype lastE = lastUnquotedMarker(SecretRedact::keyEndMarker(), line);
         if (lastB >= 0 || lastE >= 0) m_inBlock = lastB > lastE;
         return Pem::Inside;
     }
