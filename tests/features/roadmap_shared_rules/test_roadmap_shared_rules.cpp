@@ -101,7 +101,9 @@ TEST(RoadmapSharedRules, OneSectionWalk) {
     QStringList slugs;
     for (int i = 0; i < lines.size(); ++i) {
         const int level = walk.step(i);
-        if (i == 3) EXPECT_EQ(level, -1) << "a fenced heading is quoted";
+        if (i == 3) {
+            EXPECT_EQ(level, -1) << "a fenced heading is quoted";
+        }
         if (RoadmapIndex::isSectionLevel(level)) slugs << walk.slug();
     }
     EXPECT_EQ(walk.heading(), QStringLiteral("B")) << "an H4 is not a section";
