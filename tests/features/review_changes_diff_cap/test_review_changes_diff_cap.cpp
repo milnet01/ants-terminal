@@ -709,7 +709,8 @@ TEST(ReviewChangesDiffCap, GitProcessFactoryAndCapConstantsAreSingle) {
     const std::string code = ants_test::stripComments(raw);
     EXPECT_EQ(ants_test::countOccurrences(code, "new QProcess("), 1u)
         << "git probes must be made by makeGitProcess alone";
-    EXPECT_EQ(ants_test::countOccurrences(code, "1024LL * 1024"), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(code, "kMaxProbeBytes = 1024LL * 1024"), 1u)
+        << "the probe cap is defined once (kMaxNewFileBytes is a separate cap)";
     EXPECT_EQ(ants_test::countOccurrences(code, "200LL * 1024"), 1u);
     EXPECT_EQ(ants_test::countOccurrences(code, "1 MiB"), 1u)
         << "messages must use kMaxProbeLabel";
