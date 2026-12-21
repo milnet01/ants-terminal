@@ -473,6 +473,103 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
     return QJsonDocument(env);
 }
 
+// One flip_batch locator, read and checked: its fields, its scrubbed and
+// wrapped note, and the status it writes.
+struct FlipBatchLocator {
+    int         index = -1;
+    QString     id, anchor, headline;
+    QJsonArray  range;
+    bool        noAnchor = false;
+    QString     note;
+    QStringList noteScrubbed;
+    QString     toEmoji, toWord;
+    // id, anchor and headline all absent: the line range is the effective
+    // locator, and it may match many bullets.
+    bool        isRange = false;
+};
+
+// Phase 1 of cmdRoadmapLogFlipBatch: resolves every locator against the one
+// walk of each format, into the targets to apply and the locators skipped.
+// `store` is set only when the project is store-served.
+class FlipBatchResolver {
+public:
+    FlipBatchResolver(bool annotateMode, const QString &targetEmoji,
+                      const QString &targetStatusWord,
+                      const QVector<GfmBullet> &gbs,
+                      const QVector<AntsV1Bullet> &vbs,
+                      RoadmapStore *store, qint64 projectId);
+    // A refusal for the whole call (store_failed), else nullopt.
+    std::optional<QJsonDocument> resolveAll(const QJsonArray &locators);
+
+    QVector<FlipBatchTarget> targets;
+    QJsonArray skipped;
+    QSet<int> claimedKeys;  // FlipBatchTarget::claimKey: a bullet flips at most once
+    QHash<int, int> claimedBy;    // claimed key -> the locator index that claimed it
+
+private:
+    std::optional<FlipBatchLocator> readLocator(int li, const QJsonObject &loc);
+    std::optional<QJsonDocument> claimStoreTarget(const FlipBatchLocator &loc);
+    QVector<int> gfmCandidates(const FlipBatchLocator &loc, bool *viaV1);
+    bool antsV1Candidates(const FlipBatchLocator &loc, QVector<int> *candidates);
+    void claimFileTargets(const FlipBatchLocator &loc,
+                          const QVector<int> &candidates, bool viaV1);
+    void skip(int idx, const QString &code, const QString &err);
+    void skipDuplicate(int idx, int key);
+
+    const bool annotateMode;
+    const QString targetEmoji, targetStatusWord;
+    const QVector<GfmBullet> &gbs;
+    const QVector<AntsV1Bullet> &vbs;
+    const bool isGfm;
+    RoadmapStore *const store;
+    const qint64 projectId;
+    // ANTS-7352 — each walk's headline hashes → firstLines in walk order,
+    // filled by the first headline locator that reads that walk.
+    QHash<quint64, QVector<int>> gfmByHeadline, v1ByHeadline;
+    // The file's ids and headlines for rlLocateTarget's in-file-only check,
+    // built once rather than once per locator.
+    QStringList fileIds, fileHeads;
+    HeadlineLocatorIndex headlineIndex;   // ANTS-7349 — filled once, by the first headline locator
+};
+
+// The anchor counter a GFM batch advances; -1 while no anchor is injected.
+struct FlipBatchCounter {
+    qint64  newCounter   = -1;
+    qint64  counterStart = -1;
+    QString counterPath;
+};
+
+// Phase 2's output, keyed by each applied target's firstLine.
+struct FlipBatchApplied {
+    QHash<int, QJsonObject> resultByFirstLine;
+    QHash<int, QString> headlineByFirstLine;  // ANTS-2089 — post_bullets echo
+};
+
+std::optional<QJsonDocument> rlCheckFlipBatchArgs(const QJsonObject &req,
+                                                  bool annotateMode,
+                                                  const QString &opName,
+                                                  QString *targetEmoji,
+                                                  QString *targetStatusWord);
+std::optional<QJsonDocument> rlAssignBatchAnchors(const QJsonObject &req,
+                                                  const QString &callerCanonical,
+                                                  const QString &roadmapPath,
+                                                  const QVector<GfmBullet> &gbs,
+                                                  QVector<FlipBatchTarget> &targets,
+                                                  FlipBatchCounter *counter);
+FlipBatchApplied rlApplyBatchTargets(QStringList &lines,
+                                     const QVector<FlipBatchTarget> &targets,
+                                     const QVector<GfmBullet> &gbs,
+                                     const QVector<AntsV1Bullet> &vbs,
+                                     bool annotateMode);
+QJsonDocument rlWriteBatchFile(const QJsonObject &req, const QString &opName,
+                               bool annotateMode, bool isGfm,
+                               const QString &roadmapPath,
+                               const QString &targetEmoji,
+                               const QStringList &lines,
+                               const FlipBatchResolver &resolved,
+                               const FlipBatchApplied &applied,
+                               const FlipBatchCounter &counter);
+
 }  // namespace
 
 // ANTS-1690 — roadmap_log op:"flip_batch". Flip N bullets to one
@@ -504,67 +601,20 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     const QString opName = annotateMode ? QStringLiteral("annotate_batch")
                                         : QStringLiteral("flip_batch");
 
-    // 1. caller_cwd + to_status (required under flip_batch; refused under
-    //    annotate_batch, which leaves every located item's status untouched).
+    // 1-2. caller_cwd, then to_status and the locators (rlCheckFlipBatchArgs).
     const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
     if (callerRaw.isEmpty())
         return rlErr(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: caller_cwd is required"));
-    const QString toStatus = req.value(QStringLiteral("to_status")).toString();
     QString targetEmoji;
     // ANTS-3809 § 2.2 — the same choice as a lifecycle WORD, which is what
     // setItemField(itemPk, "status", …) takes. Resolved here beside the emoji
     // rather than mapped back from it later, so the two cannot disagree.
     QString targetStatusWord;
-    if (annotateMode) {
-        // Mirrors op:"annotate"'s bad_op_combo rather than ignoring the field:
-        // a caller who passes to_status here means to change status, and
-        // silently dropping it would leave them believing a flip had happened.
-        if (!toStatus.isEmpty())
-            return rlErr(QStringLiteral("bad_op_combo"),
-                QStringLiteral("roadmap_log: to_status is not accepted under "
-                               "op:\"annotate_batch\" — annotate leaves status "
-                               "unchanged; use op:\"flip_batch\" with a "
-                               "per-locator `note` to change status and "
-                               "annotate in one call"));
-    }
-    else if (!toStatus.isEmpty() &&
-             // Same synonyms as op:"flip" (rlCanonicalToStatus: done / wip /
-             // todo …), then the canonical word or emoji.
-             !rcResolveStatus(rlCanonicalToStatus(toStatus),
-                              &targetEmoji, &targetStatusWord))
-        return rlErr(QStringLiteral("bad_status"),
-            QStringLiteral("roadmap_log: unknown to_status \"%1\" — expected %2")
-                .arg(toStatus, rcStatusWords().join(QStringLiteral(" / "))));
-
-    // 2. locators array (required, non-empty).
-    if (!req.value(QStringLiteral("locators")).isArray())
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: op:\"%1\" needs a `locators` "
-                           "array of {id|anchor|headline|line_range} objects")
-                .arg(opName));
+    if (const auto bad = rlCheckFlipBatchArgs(req, annotateMode, opName,
+                                              &targetEmoji, &targetStatusWord))
+        return *bad;
     const QJsonArray locators = req.value(QStringLiteral("locators")).toArray();
-    if (locators.isEmpty())
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: `locators` is empty"));
-    // ANTS-5095 — bounded at amend_batch's cap: each locator walks the file on
-    // the markdown path.
-    if (locators.size() > kRlBatchCap)
-        return rlErr(QStringLiteral("bad_args"),
-            QStringLiteral("roadmap_log: `locators` holds at most %1 entries; "
-                           "got %2").arg(kRlBatchCap).arg(locators.size()));
-    // ANTS-5358 — a locator may carry its own to_status; the call-level one is
-    // the fallback, as `status` is on append_batch. It is required only when
-    // some locator has none.
-    if (!annotateMode && toStatus.isEmpty()) {
-        for (const auto &v : locators) {
-            if (v.toObject().value(QStringLiteral("to_status")).toString().isEmpty())
-                return rlErr(QStringLiteral("missing_field"),
-                    QStringLiteral("roadmap_log: to_status is required under "
-                                   "op:\"flip_batch\" — at call level, or on "
-                                   "every locator"));
-        }
-    }
 
     // 3-4. caller_cwd → ROADMAP.md → its text, read once.
     const RlRoadmapFile located = rlLocateRoadmap(callerRaw);
@@ -650,331 +700,17 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     if (!seamRefusal.isNull())
         return seamRefusal;
 
-    auto headlineHash = [](const QString &h) {
-        return RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(h));
-    };
-    // ANTS-7352 — each walk's headline hashes → firstLines in walk order,
-    // filled by the first headline locator that reads that walk.
-    using HeadlineLines = QHash<quint64, QVector<int>>;
-    HeadlineLines gfmByHeadline, v1ByHeadline;
-    // The firstLines a locator picks from either bullet shape: by id (the
-    // field `idField` names), else by headline, else by a 1-based inclusive
-    // line range. The GFM-only anchor is matched at its call.
-    const auto matchLocator = [&headlineHash](const auto &bullets, auto idField,
-                                              HeadlineLines &byHeadline,
-                                              const QString &id,
-                                              const QString &headline,
-                                              const QJsonArray &range) {
-        QVector<int> picked;
-        if (!id.isEmpty()) {
-            for (const auto &b : bullets)
-                if (b.*idField == id) picked.append(b.firstLine);
-        } else if (!headline.isEmpty()) {
-            if (byHeadline.isEmpty())
-                for (const auto &b : bullets)
-                    byHeadline[headlineHash(b.headline)].append(b.firstLine);
-            picked = byHeadline.value(headlineHash(headline));
-        } else {
-            const int a = range.at(0).toInt(), z = range.at(1).toInt();
-            for (const auto &b : bullets)
-                if (b.firstLine + 1 >= a && b.firstLine + 1 <= z)
-                    picked.append(b.firstLine);
-        }
-        return picked;
-    };
-
     // 6. Phase 1 — resolve every locator against ONE walk. A target
     //    carries everything needed to apply later: line indices, note,
     //    and (GFM) whether anchor injection is wanted.
-    QVector<FlipBatchTarget> targets;
-    QJsonArray skipped;
-    QSet<int> claimedKeys;  // FlipBatchTarget::claimKey: a bullet flips at most once
-    QHash<int, int> claimedBy;    // claimed key -> the locator index that claimed it
-
-
-    // The file's ids and headlines for rlLocateTarget's in-file-only check,
-    // built once rather than once per locator.
-    QStringList fileIds, fileHeads;
-    HeadlineLocatorIndex headlineIndex;   // ANTS-7349 — filled once, by the first headline locator
-    if (writeTarget && !isGfm) {
-        for (const AntsV1Bullet &b : vbs) {
-            fileIds << b.id;
-            fileHeads << b.headline;
-        }
-    }
-
-    auto skip = [&](int idx, const QString &code, const QString &err) {
-        rlSkipLocator(skipped, idx, code, err);
-    };
-    // A locator whose bullet an earlier locator already claimed is reported,
-    // not dropped: the caller asked for two writes and gets one.
-    auto skipDuplicate = [&](int idx, int key) {
-        const int first = claimedBy.value(key, -1);
-        skip(idx, QStringLiteral("duplicate_locator"),
-             QStringLiteral("locator names the same item as locator %1, "
-                            "which already claimed it — the item is written "
-                            "once, by locator %1").arg(first));
-    };
-
-    for (int li = 0; li < locators.size(); ++li) {
-        const QJsonObject loc = locators.at(li).toObject();
-        const QString locId       = loc.value(QStringLiteral("id")).toString();
-        const QString locAnchor   = loc.value(QStringLiteral("anchor")).toString();
-        const QString locHeadline = loc.value(QStringLiteral("headline")).toString();
-        const QJsonArray locRange = loc.value(QStringLiteral("line_range")).toArray();
-        const bool noAnchor       = loc.value(QStringLiteral("no_anchor")).toBool(false);
-        QString note              = loc.value(QStringLiteral("note")).toString();
-        // ANTS-1995 — reject an oversize note before the backtracking scrub.
-        if (note.size() > kRcMaxNoteChars) {
-            skip(li, QStringLiteral("too_large"),
-                 QStringLiteral("note exceeds %1-char cap (got %2)")
-                     .arg(kRcMaxNoteChars).arg(note.size()));
-            continue;
-        }
-        QStringList noteScrubbed;
-        if (!note.isEmpty()) rcScrubLeakedToolXml(note, noteScrubbed);
-        // ANTS-4470 — an annotate with no note writes nothing, which op:
-        // "annotate" refuses outright (missing_field). Here it is refused PER
-        // LOCATOR into skipped[], because that is this op's failure model: one
-        // noteless locator must not cost the batch its other closures. When
-        // every locator is noteless the all-failed path below still fires, so
-        // the whole-call refusal is preserved for the whole-call mistake.
-        if (annotateMode && note.isEmpty()) {
-            skip(li, QStringLiteral("missing_field"),
-                 QStringLiteral("op:\"annotate_batch\" requires a non-empty "
-                                "`note` on every locator — this one has none, "
-                                "and an annotate without a note writes nothing"));
-            continue;
-        }
-        // ANTS-5358 — this locator's own to_status, else the call-level one.
-        QString locEmoji = targetEmoji, locWord = targetStatusWord;
-        const QString locTo = loc.value(QStringLiteral("to_status")).toString();
-        if (!locTo.isEmpty()) {
-            if (annotateMode) {
-                skip(li, QStringLiteral("bad_op_combo"),
-                     QStringLiteral("to_status is not accepted on an "
-                                    "op:\"annotate_batch\" locator — annotate "
-                                    "leaves status unchanged"));
-                continue;
-            }
-            // The single flip's synonyms (done / wip / todo …) resolve here too.
-            if (!rcResolveStatus(rlCanonicalToStatus(locTo), &locEmoji, &locWord)) {
-                skip(li, QStringLiteral("bad_status"),
-                     QStringLiteral("unknown to_status \"%1\" — expected %2")
-                         .arg(locTo, rcStatusWords().join(QStringLiteral(" / "))));
-                continue;
-            }
-        }
-        // ANTS-4549 — per LOCATOR, so one bad note does not cost the batch the
-        // other closures; the same guard op:"flip"/"annotate" runs above.
-        {
-            QString shadowErr;
-            if (rlNoteDeclaresTrailer(note, &shadowErr)) {
-                skip(li, QStringLiteral("body_shadowed"), shadowErr);
-                continue;
-            }
-        }
-        // ANTS-4532 — after the guard above, never before it.
-        note = rlWrapNote(note);
-
-        const bool hasRange = (locRange.size() == 2);
-        if (locId.isEmpty() && locAnchor.isEmpty() &&
-            locHeadline.isEmpty() && !hasRange) {
-            skip(li, QStringLiteral("missing_field"),
-                 QStringLiteral("locator needs one of id / anchor / "
-                                "headline / line_range"));
-            continue;
-        }
-
-        // ANTS-3809 § 2.4 — `line_range` cannot be served by the store.
-        // ANTS-3793 § 2.1.1 fills firstLine with 0 on the store path, so the
-        // predicate `firstLine + 1 >= a` is true for EVERY bullet whenever the
-        // range starts at line 1 — a locator that silently flips the whole
-        // roadmap, strictly worse than one that matches nothing. Refused per
-        // locator, into the skipped[] this op already returns, so a mixed batch
-        // still applies its other locators.
-        //
-        // The three emptiness guards are what keep § 2.4's OTHER ordering rule
-        // intact without duplicating this check in both format branches: a range
-        // is the EFFECTIVE locator only when id / anchor / headline are all
-        // absent (both branches put it last in precedence), so a locator
-        // carrying an `anchor` never reaches here and still gets the ants-v1
-        // branch's bad_op_combo — the format refusal § 2.4 requires ahead of the
-        // store dispatch.
-        if (writeTarget && hasRange && locId.isEmpty() &&
-            locAnchor.isEmpty() && locHeadline.isEmpty()) {
-            skip(li, QStringLiteral("locator_unsupported"),
-                 rlStoreLineRangeMessage());
-            continue;
-        }
-
-        // ANTS-4485 — on a store-backed ants-v1 project an id or headline
-        // locates in the STORE, so an item absent from the file is still
-        // writable. The target has no file line; its claimKey is the item's
-        // negated pk, which no file line can equal.
-        if (writeTarget && !isGfm && locAnchor.isEmpty() &&
-            (!locId.isEmpty() || !locHeadline.isEmpty())) {
-            const LocateOutcome at = rlLocateTarget(
-                *writeTarget->store, writeTarget->projectId, locId, locHeadline,
-                fileIds, fileHeads, &headlineIndex);
-            if (!at.itemPk) {
-                if (at.code == QLatin1String("store_failed"))
-                    return rlErr(at.code, at.error);
-                skip(li, at.code, at.error);
-                continue;
-            }
-            const int key = -int(at.itemPk) - 1;
-            if (claimedKeys.contains(key)) {
-                skipDuplicate(li, key);
-                continue;
-            }
-            FlipBatchTarget t;
-            t.claimKey     = key;
-            t.itemPk       = at.itemPk;
-            t.note         = note;
-            t.noteScrubbed = noteScrubbed;
-            t.locatorIndex = li;
-            t.toEmoji      = locEmoji;
-            t.toWord       = locWord;
-            t.isV1Bullet   = true;
-            t.id           = at.id;
-            t.headline     = at.headline;
-            t.fromStatus   = rcStatusEmoji(at.status);
-            for (const AntsV1Bullet &b : vbs)
-                if (!at.id.isEmpty() && b.id == at.id) t.fromStatus = b.status;
-            claimedKeys.insert(key);
-            claimedBy.insert(key, li);
-            targets.append(t);
-            continue;
-        }
-
-        // Collect candidate firstLines for this locator (precedence
-        // id > anchor > headline > line_range; range may match many).
-        QVector<int> candFirstLines;
-        bool isRange = false;
-        bool locViaV1 = !isGfm;  // ANTS-3565 — this locator resolved via ants-v1
-        if (isGfm) {
-            isRange = locId.isEmpty() && locAnchor.isEmpty() && locHeadline.isEmpty();
-            if (locId.isEmpty() && !locAnchor.isEmpty()) {
-                for (const auto &b : gbs)
-                    if (b.anchor == locAnchor) candFirstLines.append(b.firstLine);
-            } else {
-                candFirstLines = matchLocator(gbs, &GfmBullet::boldId, gfmByHeadline,
-                                              locId, locHeadline, locRange);
-            }
-            // ANTS-3565 — mixed-format fallback: no GFM candidate for an
-            // id/headline locator → try the appended ants-v1 emoji bullets
-            // (anchor is GFM-only). ANTS-3570 extends this to a line_range
-            // locator: an emoji bullet appended into a GFM-majority roadmap
-            // sits on a line no GFM row occupies, so a range that matched zero
-            // GFM rows must still walk the ants-v1 set for a line in-range.
-            if (candFirstLines.isEmpty() && locAnchor.isEmpty()) {
-                candFirstLines = matchLocator(vbs, &AntsV1Bullet::id, v1ByHeadline,
-                                              locId, locHeadline, locRange);
-                if (!candFirstLines.isEmpty()) locViaV1 = true;
-            }
-        } else {  // ants-v1
-            if (!locAnchor.isEmpty()) {
-                // ANTS-3809 § 7 — `line_range` dropped from the advice. It is
-                // refused outright on a migrated project (§ 2.4: the store
-                // path zeroes firstLine, so a range starting at line 1 would
-                // match EVERY bullet), and a migrated project is the only kind
-                // the store path serves — so this hint sent a caller from one
-                // refusal straight into another.
-                skip(li, QStringLiteral("bad_op_combo"),
-                     QStringLiteral("anchor locator unsupported on ants-v1 "
-                                    "— use id or headline"));
-                continue;
-            }
-            isRange = locId.isEmpty() && locHeadline.isEmpty();
-            candFirstLines = matchLocator(vbs, &AntsV1Bullet::id, v1ByHeadline,
-                                          locId, locHeadline, locRange);
-        }
-
-        if (candFirstLines.isEmpty()) {
-            skip(li, QStringLiteral("bullet_not_found"),
-                 QStringLiteral("locator matched zero bullets"));
-            continue;
-        }
-        if (!isRange && candFirstLines.size() > 1) {
-            // ANTS-7902 — the single-item ops' advice and suggestions[]
-            // (the first three matched bullets), from the set that matched.
-            QVector<int> idx;
-            QString advice;
-            QJsonArray suggestions;
-            const auto explain = [&](const auto &bullets) {
-                for (int i = 0; i < bullets.size(); ++i)
-                    if (candFirstLines.contains(bullets.at(i).firstLine)) idx.append(i);
-                advice = rlNarrowAdvice(rlMatchedOf(bullets, idx), locId,
-                                        locAnchor, locHeadline);
-                suggestions = rlFileSuggestions(bullets, idx, locId, locHeadline);
-            };
-            if (locViaV1) explain(vbs); else explain(gbs);
-            rlSkipLocator(skipped, li, QStringLiteral("bullet_ambiguous"),
-                QStringLiteral("locator matched %1 bullets — %2")
-                    .arg(candFirstLines.size()).arg(advice),
-                suggestions);
-            continue;
-        }
-
-        // Materialise a Target per matched bullet (dedup on its line). A
-        // single-bullet locator that repeats an earlier one is skipped as
-        // duplicate_locator; a line_range overlapping earlier locators is
-        // skipped only when every bullet it matched was already claimed.
-        int dupKey = 0, dupCount = 0;
-        for (const int fl : candFirstLines) {
-            if (claimedKeys.contains(fl)) {
-                if (dupCount++ == 0) dupKey = fl;
-                continue;
-            }
-            FlipBatchTarget t;
-            t.claimKey     = fl;
-            t.firstLine    = fl;
-            t.note         = note;
-            t.noteScrubbed = noteScrubbed;
-            t.locatorIndex = li;
-            t.toEmoji      = locEmoji;
-            t.toWord       = locWord;
-            t.isV1Bullet   = locViaV1;
-            if (!locViaV1) {
-                const auto it = std::find_if(gbs.begin(), gbs.end(),
-                    [fl](const GfmBullet &b){ return b.firstLine == fl; });
-                if (it->insideFenced) {
-                    skip(li, QStringLiteral("anchor_unsafe_context"),
-                         QStringLiteral("bullet at line %1 is inside a fenced "
-                                        "code block — refusing").arg(fl + 1)
-                             + rcFenceOpenerHint(it->fenceOpenLine));
-                    continue;
-                }
-                t.headlineLine = it->headlineLine;
-                t.fromStatus   = it->status;
-                t.id           = it->boldId;
-                t.headline     = it->headline;
-                t.anchor       = it->anchor;
-                t.wantAnchor   = !noAnchor && it->boldId.isEmpty() &&
-                                 it->anchor.isEmpty();
-            } else {
-                const auto it = std::find_if(vbs.begin(), vbs.end(),
-                    [fl](const AntsV1Bullet &b){ return b.firstLine == fl; });
-                if (it->insideFenced) {
-                    skip(li, QStringLiteral("anchor_unsafe_context"),
-                         QStringLiteral("bullet at line %1 is inside a fenced "
-                                        "code block — refusing").arg(fl + 1)
-                             + rcFenceOpenerHint(it->fenceOpenLine));
-                    continue;
-                }
-                t.headlineLine = fl;
-                t.fromStatus   = it->status;
-                t.id           = it->id;
-                t.headline     = it->headline;
-            }
-            claimedKeys.insert(fl);
-            claimedBy.insert(fl, li);
-            targets.append(t);
-        }
-        if (dupCount > 0 && (!isRange || dupCount == candFirstLines.size()))
-            skipDuplicate(li, dupKey);
-    }
+    FlipBatchResolver resolver(annotateMode, targetEmoji, targetStatusWord,
+                               gbs, vbs,
+                               writeTarget ? writeTarget->store : nullptr,
+                               writeTarget ? writeTarget->projectId : 0);
+    if (const auto refusal = resolver.resolveAll(locators))
+        return *refusal;
+    QVector<FlipBatchTarget> &targets = resolver.targets;
+    const QJsonArray &skipped = resolver.skipped;
 
     if (targets.isEmpty())
         return rlNothingResolved(opName, annotateMode, skipped,
@@ -1000,51 +736,513 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
 
     // 6.5 Anchor assignment (GFM injections) — deterministic ascending
     //     firstLine order so counter consumption is stable.
-    qint64 newCounter = -1, counterStart = -1;
-    QString counterPath;
-    {
-        QVector<FlipBatchTarget*> injectTargets;
-        for (FlipBatchTarget &t : targets) if (t.wantAnchor) injectTargets.append(&t);
-        if (!injectTargets.isEmpty()) {
-            std::sort(injectTargets.begin(), injectTargets.end(),
-                [](FlipBatchTarget *a, FlipBatchTarget *b){ return a->firstLine < b->firstLine; });
-            QString prefix = req.value(QStringLiteral("prefix_hint")).toString();
-            if (prefix.isEmpty()) {
-                prefix = RoadmapParse::leafIdPrefix(
-                    QFileInfo(callerCanonical).fileName());
-            } else if (const auto bad = rlValidateIdPrefix(   // ANTS-6236
-                           prefix, QStringLiteral("prefix_hint"))) {
-                return *bad;
-            }
-            // ANTS-3350 — beside the RESOLVED roadmap, as op:"append" does.
-            counterPath =
-                RoadmapFoldIn::counterPathIn(QFileInfo(roadmapPath).absolutePath());
-            // An absent or empty counter reads as 0 (RlCounter says why).
-            const RlCounter read = rlReadCounter(counterPath);
-            if (read.failed())
-                return rlErr(QStringLiteral("counter_read_failed"), read.error(counterPath));
-            qint64 counter = read.value;
-            // ANTS-5094 — floor to the anchors already in the file.
-            counter = std::max(counter, rlMaxGfmAnchorForPrefix(gbs, prefix));
-            counterStart = counter;
-            for (FlipBatchTarget *t : injectTargets) {
-                ++counter;
-                t->anchorToInject = prefix.toLower() + QLatin1Char('-') +
-                    QStringLiteral("%1").arg(counter, 4, 10, QLatin1Char('0'));
-            }
-            newCounter = counter;
-        }
-    }
+    FlipBatchCounter counter;
+    if (const auto bad = rlAssignBatchAnchors(req, callerCanonical, roadmapPath,
+                                              gbs, targets, &counter))
+        return *bad;
 
     // 7. Phase 2 — apply DESCENDING firstLine so note inserts only shift
     //    already-applied (lower) targets. Build result in input order.
+    const FlipBatchApplied applied =
+        rlApplyBatchTargets(lines, targets, gbs, vbs, annotateMode);
+
+    // 8-10. write once: the envelope, then the dry run or the writes.
+    return rlWriteBatchFile(req, opName, annotateMode, isGfm, roadmapPath,
+                            targetEmoji, lines, resolver, applied,
+                            counter);
+}
+
+namespace {
+
+// Steps 1-2 of cmdRoadmapLogFlipBatch after caller_cwd: to_status (required
+// under flip_batch; refused under annotate_batch, which leaves every located
+// item's status untouched) and the locators array.
+std::optional<QJsonDocument> rlCheckFlipBatchArgs(const QJsonObject &req,
+                                                  bool annotateMode,
+                                                  const QString &opName,
+                                                  QString *targetEmoji,
+                                                  QString *targetStatusWord) {
+    const QString toStatus = req.value(QStringLiteral("to_status")).toString();
+    if (annotateMode) {
+        // Mirrors op:"annotate"'s bad_op_combo rather than ignoring the field:
+        // a caller who passes to_status here means to change status, and
+        // silently dropping it would leave them believing a flip had happened.
+        if (!toStatus.isEmpty())
+            return rlErr(QStringLiteral("bad_op_combo"),
+                QStringLiteral("roadmap_log: to_status is not accepted under "
+                               "op:\"annotate_batch\" — annotate leaves status "
+                               "unchanged; use op:\"flip_batch\" with a "
+                               "per-locator `note` to change status and "
+                               "annotate in one call"));
+    }
+    else if (!toStatus.isEmpty() &&
+             // Same synonyms as op:"flip" (rlCanonicalToStatus: done / wip /
+             // todo …), then the canonical word or emoji.
+             !rcResolveStatus(rlCanonicalToStatus(toStatus),
+                              targetEmoji, targetStatusWord))
+        return rlErr(QStringLiteral("bad_status"),
+            QStringLiteral("roadmap_log: unknown to_status \"%1\" — expected %2")
+                .arg(toStatus, rcStatusWords().join(QStringLiteral(" / "))));
+
+    // 2. locators array (required, non-empty).
+    if (!req.value(QStringLiteral("locators")).isArray())
+        return rlErr(QStringLiteral("missing_field"),
+            QStringLiteral("roadmap_log: op:\"%1\" needs a `locators` "
+                           "array of {id|anchor|headline|line_range} objects")
+                .arg(opName));
+    const QJsonArray locators = req.value(QStringLiteral("locators")).toArray();
+    if (locators.isEmpty())
+        return rlErr(QStringLiteral("missing_field"),
+            QStringLiteral("roadmap_log: `locators` is empty"));
+    // ANTS-5095 — bounded at amend_batch's cap: each locator walks the file on
+    // the markdown path.
+    if (locators.size() > kRlBatchCap)
+        return rlErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: `locators` holds at most %1 entries; "
+                           "got %2").arg(kRlBatchCap).arg(locators.size()));
+    // ANTS-5358 — a locator may carry its own to_status; the call-level one is
+    // the fallback, as `status` is on append_batch. It is required only when
+    // some locator has none.
+    if (!annotateMode && toStatus.isEmpty()) {
+        for (const auto &v : locators) {
+            if (v.toObject().value(QStringLiteral("to_status")).toString().isEmpty())
+                return rlErr(QStringLiteral("missing_field"),
+                    QStringLiteral("roadmap_log: to_status is required under "
+                                   "op:\"flip_batch\" — at call level, or on "
+                                   "every locator"));
+        }
+    }
+    return std::nullopt;
+}
+
+auto rlHeadlineHash(const QString &h) {
+    return RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(h));
+}
+
+// The firstLines a locator picks from either bullet shape: by id (the
+// field `idField` names), else by headline, else by a 1-based inclusive
+// line range. The GFM-only anchor is matched at its call.
+template <typename Bullet, typename IdField>
+QVector<int> rlMatchLocator(const QVector<Bullet> &bullets, IdField idField,
+                            QHash<quint64, QVector<int>> &byHeadline,
+                            const QString &id, const QString &headline,
+                            const QJsonArray &range) {
+    QVector<int> picked;
+    if (!id.isEmpty()) {
+        for (const auto &b : bullets)
+            if (b.*idField == id) picked.append(b.firstLine);
+    } else if (!headline.isEmpty()) {
+        if (byHeadline.isEmpty())
+            for (const auto &b : bullets)
+                byHeadline[rlHeadlineHash(b.headline)].append(b.firstLine);
+        picked = byHeadline.value(rlHeadlineHash(headline));
+    } else {
+        const int a = range.at(0).toInt(), z = range.at(1).toInt();
+        for (const auto &b : bullets)
+            if (b.firstLine + 1 >= a && b.firstLine + 1 <= z)
+                picked.append(b.firstLine);
+    }
+    return picked;
+}
+
+FlipBatchResolver::FlipBatchResolver(bool annotateMode,
+                                     const QString &targetEmoji,
+                                     const QString &targetStatusWord,
+                                     const QVector<GfmBullet> &gbs,
+                                     const QVector<AntsV1Bullet> &vbs,
+                                     RoadmapStore *store, qint64 projectId)
+    : annotateMode(annotateMode), targetEmoji(targetEmoji),
+      targetStatusWord(targetStatusWord), gbs(gbs), vbs(vbs),
+      isGfm(!gbs.isEmpty()), store(store), projectId(projectId) {
+    if (store && !isGfm) {
+        for (const AntsV1Bullet &b : vbs) {
+            fileIds << b.id;
+            fileHeads << b.headline;
+        }
+    }
+}
+
+void FlipBatchResolver::skip(int idx, const QString &code, const QString &err) {
+    rlSkipLocator(skipped, idx, code, err);
+}
+
+// A locator whose bullet an earlier locator already claimed is reported,
+// not dropped: the caller asked for two writes and gets one.
+void FlipBatchResolver::skipDuplicate(int idx, int key) {
+    const int first = claimedBy.value(key, -1);
+    skip(idx, QStringLiteral("duplicate_locator"),
+         QStringLiteral("locator names the same item as locator %1, "
+                        "which already claimed it — the item is written "
+                        "once, by locator %1").arg(first));
+}
+
+// A locator's fields, note and status, each checked; nullopt when the locator
+// landed in skipped[].
+std::optional<FlipBatchLocator>
+FlipBatchResolver::readLocator(int li, const QJsonObject &loc) {
+    const QString locId       = loc.value(QStringLiteral("id")).toString();
+    const QString locAnchor   = loc.value(QStringLiteral("anchor")).toString();
+    const QString locHeadline = loc.value(QStringLiteral("headline")).toString();
+    const QJsonArray locRange = loc.value(QStringLiteral("line_range")).toArray();
+    const bool noAnchor       = loc.value(QStringLiteral("no_anchor")).toBool(false);
+    QString note              = loc.value(QStringLiteral("note")).toString();
+    // ANTS-1995 — reject an oversize note before the backtracking scrub.
+    if (note.size() > kRcMaxNoteChars) {
+        skip(li, QStringLiteral("too_large"),
+             QStringLiteral("note exceeds %1-char cap (got %2)")
+                 .arg(kRcMaxNoteChars).arg(note.size()));
+        return std::nullopt;
+    }
+    QStringList noteScrubbed;
+    if (!note.isEmpty()) rcScrubLeakedToolXml(note, noteScrubbed);
+    // ANTS-4470 — an annotate with no note writes nothing, which op:
+    // "annotate" refuses outright (missing_field). Here it is refused PER
+    // LOCATOR into skipped[], because that is this op's failure model: one
+    // noteless locator must not cost the batch its other closures. When
+    // every locator is noteless the all-failed path below still fires, so
+    // the whole-call refusal is preserved for the whole-call mistake.
+    if (annotateMode && note.isEmpty()) {
+        skip(li, QStringLiteral("missing_field"),
+             QStringLiteral("op:\"annotate_batch\" requires a non-empty "
+                            "`note` on every locator — this one has none, "
+                            "and an annotate without a note writes nothing"));
+        return std::nullopt;
+    }
+    // ANTS-5358 — this locator's own to_status, else the call-level one.
+    QString locEmoji = targetEmoji, locWord = targetStatusWord;
+    const QString locTo = loc.value(QStringLiteral("to_status")).toString();
+    if (!locTo.isEmpty()) {
+        if (annotateMode) {
+            skip(li, QStringLiteral("bad_op_combo"),
+                 QStringLiteral("to_status is not accepted on an "
+                                "op:\"annotate_batch\" locator — annotate "
+                                "leaves status unchanged"));
+            return std::nullopt;
+        }
+        // The single flip's synonyms (done / wip / todo …) resolve here too.
+        if (!rcResolveStatus(rlCanonicalToStatus(locTo), &locEmoji, &locWord)) {
+            skip(li, QStringLiteral("bad_status"),
+                 QStringLiteral("unknown to_status \"%1\" — expected %2")
+                     .arg(locTo, rcStatusWords().join(QStringLiteral(" / "))));
+            return std::nullopt;
+        }
+    }
+    // ANTS-4549 — per LOCATOR, so one bad note does not cost the batch the
+    // other closures; the same guard op:"flip"/"annotate" runs above.
+    {
+        QString shadowErr;
+        if (rlNoteDeclaresTrailer(note, &shadowErr)) {
+            skip(li, QStringLiteral("body_shadowed"), shadowErr);
+            return std::nullopt;
+        }
+    }
+    // ANTS-4532 — after the guard above, never before it.
+    note = rlWrapNote(note);
+
+    const bool hasRange = (locRange.size() == 2);
+    if (locId.isEmpty() && locAnchor.isEmpty() &&
+        locHeadline.isEmpty() && !hasRange) {
+        skip(li, QStringLiteral("missing_field"),
+             QStringLiteral("locator needs one of id / anchor / "
+                            "headline / line_range"));
+        return std::nullopt;
+    }
+
+    FlipBatchLocator out;
+    out.index        = li;
+    out.id           = locId;
+    out.anchor       = locAnchor;
+    out.headline     = locHeadline;
+    out.range        = locRange;
+    out.noAnchor     = noAnchor;
+    out.note         = note;
+    out.noteScrubbed = noteScrubbed;
+    out.toEmoji      = locEmoji;
+    out.toWord       = locWord;
+    out.isRange      = locId.isEmpty() && locAnchor.isEmpty() && locHeadline.isEmpty();
+    return out;
+}
+
+std::optional<QJsonDocument>
+FlipBatchResolver::resolveAll(const QJsonArray &locators) {
+    for (int li = 0; li < locators.size(); ++li) {
+        const std::optional<FlipBatchLocator> loc =
+            readLocator(li, locators.at(li).toObject());
+        if (!loc) continue;
+
+        // ANTS-3809 § 2.4 — `line_range` cannot be served by the store.
+        // ANTS-3793 § 2.1.1 fills firstLine with 0 on the store path, so the
+        // predicate `firstLine + 1 >= a` is true for EVERY bullet whenever the
+        // range starts at line 1 — a locator that silently flips the whole
+        // roadmap, strictly worse than one that matches nothing. Refused per
+        // locator, into the skipped[] this op already returns, so a mixed batch
+        // still applies its other locators.
+        //
+        // isRange's three emptiness guards are what keep § 2.4's OTHER ordering rule
+        // intact without duplicating this check in both format branches: a range
+        // is the EFFECTIVE locator only when id / anchor / headline are all
+        // absent (both branches put it last in precedence), so a locator
+        // carrying an `anchor` never reaches here and still gets the ants-v1
+        // branch's bad_op_combo — the format refusal § 2.4 requires ahead of the
+        // store dispatch.
+        if (store && loc->isRange) {
+            skip(li, QStringLiteral("locator_unsupported"),
+                 rlStoreLineRangeMessage());
+            continue;
+        }
+
+        // ANTS-4485 — on a store-backed ants-v1 project an id or headline
+        // locates in the STORE, so an item absent from the file is still
+        // writable. The target has no file line; its claimKey is the item's
+        // negated pk, which no file line can equal.
+        if (store && !isGfm && loc->anchor.isEmpty() &&
+            (!loc->id.isEmpty() || !loc->headline.isEmpty())) {
+            if (const auto refusal = claimStoreTarget(*loc))
+                return refusal;
+            continue;
+        }
+
+        // Collect candidate firstLines for this locator (precedence
+        // id > anchor > headline > line_range; range may match many).
+        QVector<int> candidates;
+        bool viaV1 = true;  // ANTS-3565 — this locator resolved via ants-v1
+        if (isGfm)
+            candidates = gfmCandidates(*loc, &viaV1);
+        else if (!antsV1Candidates(*loc, &candidates))
+            continue;
+        claimFileTargets(*loc, candidates, viaV1);
+    }
+    return std::nullopt;
+}
+
+// The store route: an id or headline on a store-backed ants-v1 project.
+std::optional<QJsonDocument>
+FlipBatchResolver::claimStoreTarget(const FlipBatchLocator &loc) {
+    const LocateOutcome at = rlLocateTarget(
+        *store, projectId, loc.id, loc.headline,
+        fileIds, fileHeads, &headlineIndex);
+    if (!at.itemPk) {
+        if (at.code == QLatin1String("store_failed"))
+            return rlErr(at.code, at.error);
+        skip(loc.index, at.code, at.error);
+        return std::nullopt;
+    }
+    const int key = -int(at.itemPk) - 1;
+    if (claimedKeys.contains(key)) {
+        skipDuplicate(loc.index, key);
+        return std::nullopt;
+    }
+    FlipBatchTarget t;
+    t.claimKey     = key;
+    t.itemPk       = at.itemPk;
+    t.note         = loc.note;
+    t.noteScrubbed = loc.noteScrubbed;
+    t.locatorIndex = loc.index;
+    t.toEmoji      = loc.toEmoji;
+    t.toWord       = loc.toWord;
+    t.isV1Bullet   = true;
+    t.id           = at.id;
+    t.headline     = at.headline;
+    t.fromStatus   = rcStatusEmoji(at.status);
+    for (const AntsV1Bullet &b : vbs)
+        if (!at.id.isEmpty() && b.id == at.id) t.fromStatus = b.status;
+    claimedKeys.insert(key);
+    claimedBy.insert(key, loc.index);
+    targets.append(t);
+    return std::nullopt;
+}
+
+// The GFM route: the locator against the GFM walk, falling back to a mixed
+// roadmap's ants-v1 bullets. `*viaV1` says the fallback matched.
+QVector<int> FlipBatchResolver::gfmCandidates(const FlipBatchLocator &loc,
+                                              bool *viaV1) {
+    QVector<int> candFirstLines;
+    *viaV1 = false;
+    if (loc.id.isEmpty() && !loc.anchor.isEmpty()) {
+        for (const auto &b : gbs)
+            if (b.anchor == loc.anchor) candFirstLines.append(b.firstLine);
+    } else {
+        candFirstLines = rlMatchLocator(gbs, &GfmBullet::boldId, gfmByHeadline,
+                                        loc.id, loc.headline, loc.range);
+    }
+    // ANTS-3565 — mixed-format fallback: no GFM candidate for an
+    // id/headline locator → try the appended ants-v1 emoji bullets
+    // (anchor is GFM-only). ANTS-3570 extends this to a line_range
+    // locator: an emoji bullet appended into a GFM-majority roadmap
+    // sits on a line no GFM row occupies, so a range that matched zero
+    // GFM rows must still walk the ants-v1 set for a line in-range.
+    if (candFirstLines.isEmpty() && loc.anchor.isEmpty()) {
+        candFirstLines = rlMatchLocator(vbs, &AntsV1Bullet::id, v1ByHeadline,
+                                        loc.id, loc.headline, loc.range);
+        if (!candFirstLines.isEmpty()) *viaV1 = true;
+    }
+    return candFirstLines;
+}
+
+// The ants-v1 route; false when the locator was skipped.
+bool FlipBatchResolver::antsV1Candidates(const FlipBatchLocator &loc,
+                                         QVector<int> *candidates) {
+    if (!loc.anchor.isEmpty()) {
+        // ANTS-3809 § 7 — `line_range` dropped from the advice. It is
+        // refused outright on a migrated project (§ 2.4: the store
+        // path zeroes firstLine, so a range starting at line 1 would
+        // match EVERY bullet), and a migrated project is the only kind
+        // the store path serves — so this hint sent a caller from one
+        // refusal straight into another.
+        skip(loc.index, QStringLiteral("bad_op_combo"),
+             QStringLiteral("anchor locator unsupported on ants-v1 "
+                            "— use id or headline"));
+        return false;
+    }
+    *candidates = rlMatchLocator(vbs, &AntsV1Bullet::id, v1ByHeadline,
+                                 loc.id, loc.headline, loc.range);
+    return true;
+}
+
+// Turns a file route's candidates into targets: none is bullet_not_found, and
+// several are bullet_ambiguous unless the locator is a line range.
+void FlipBatchResolver::claimFileTargets(const FlipBatchLocator &loc,
+                                         const QVector<int> &candidates,
+                                         bool viaV1) {
+    if (candidates.isEmpty()) {
+        skip(loc.index, QStringLiteral("bullet_not_found"),
+             QStringLiteral("locator matched zero bullets"));
+        return;
+    }
+    if (!loc.isRange && candidates.size() > 1) {
+        // ANTS-7902 — the single-item ops' advice and suggestions[]
+        // (the first three matched bullets), from the set that matched.
+        QVector<int> idx;
+        QString advice;
+        QJsonArray suggestions;
+        const auto explain = [&](const auto &bullets) {
+            for (int i = 0; i < bullets.size(); ++i)
+                if (candidates.contains(bullets.at(i).firstLine)) idx.append(i);
+            advice = rlNarrowAdvice(rlMatchedOf(bullets, idx), loc.id,
+                                    loc.anchor, loc.headline);
+            suggestions = rlFileSuggestions(bullets, idx, loc.id, loc.headline);
+        };
+        if (viaV1) explain(vbs); else explain(gbs);
+        rlSkipLocator(skipped, loc.index, QStringLiteral("bullet_ambiguous"),
+            QStringLiteral("locator matched %1 bullets — %2")
+                .arg(candidates.size()).arg(advice),
+            suggestions);
+        return;
+    }
+
+    // Materialise a Target per matched bullet (dedup on its line). A
+    // single-bullet locator that repeats an earlier one is skipped as
+    // duplicate_locator; a line_range overlapping earlier locators is
+    // skipped only when every bullet it matched was already claimed.
+    int dupKey = 0, dupCount = 0;
+    for (const int fl : candidates) {
+        if (claimedKeys.contains(fl)) {
+            if (dupCount++ == 0) dupKey = fl;
+            continue;
+        }
+        FlipBatchTarget t;
+        t.claimKey     = fl;
+        t.firstLine    = fl;
+        t.note         = loc.note;
+        t.noteScrubbed = loc.noteScrubbed;
+        t.locatorIndex = loc.index;
+        t.toEmoji      = loc.toEmoji;
+        t.toWord       = loc.toWord;
+        t.isV1Bullet   = viaV1;
+        if (!viaV1) {
+            const auto it = std::find_if(gbs.begin(), gbs.end(),
+                [fl](const GfmBullet &b){ return b.firstLine == fl; });
+            if (it->insideFenced) {
+                skip(loc.index, QStringLiteral("anchor_unsafe_context"),
+                     QStringLiteral("bullet at line %1 is inside a fenced "
+                                    "code block — refusing").arg(fl + 1)
+                         + rcFenceOpenerHint(it->fenceOpenLine));
+                continue;
+            }
+            t.headlineLine = it->headlineLine;
+            t.fromStatus   = it->status;
+            t.id           = it->boldId;
+            t.headline     = it->headline;
+            t.anchor       = it->anchor;
+            t.wantAnchor   = !loc.noAnchor && it->boldId.isEmpty() &&
+                             it->anchor.isEmpty();
+        } else {
+            const auto it = std::find_if(vbs.begin(), vbs.end(),
+                [fl](const AntsV1Bullet &b){ return b.firstLine == fl; });
+            if (it->insideFenced) {
+                skip(loc.index, QStringLiteral("anchor_unsafe_context"),
+                     QStringLiteral("bullet at line %1 is inside a fenced "
+                                    "code block — refusing").arg(fl + 1)
+                         + rcFenceOpenerHint(it->fenceOpenLine));
+                continue;
+            }
+            t.headlineLine = fl;
+            t.fromStatus   = it->status;
+            t.id           = it->id;
+            t.headline     = it->headline;
+        }
+        claimedKeys.insert(fl);
+        claimedBy.insert(fl, loc.index);
+        targets.append(t);
+    }
+    if (dupCount > 0 && (!loc.isRange || dupCount == candidates.size()))
+        skipDuplicate(loc.index, dupKey);
+}
+
+// 6.5 — each GFM target that wants an anchor gets the next id, in ascending
+// firstLine order; `out` keeps the counter's path, start and end.
+std::optional<QJsonDocument> rlAssignBatchAnchors(const QJsonObject &req,
+                                                  const QString &callerCanonical,
+                                                  const QString &roadmapPath,
+                                                  const QVector<GfmBullet> &gbs,
+                                                  QVector<FlipBatchTarget> &targets,
+                                                  FlipBatchCounter *out) {
+    QVector<FlipBatchTarget*> injectTargets;
+    for (FlipBatchTarget &t : targets) if (t.wantAnchor) injectTargets.append(&t);
+    if (!injectTargets.isEmpty()) {
+        std::sort(injectTargets.begin(), injectTargets.end(),
+            [](FlipBatchTarget *a, FlipBatchTarget *b){ return a->firstLine < b->firstLine; });
+        QString prefix = req.value(QStringLiteral("prefix_hint")).toString();
+        if (prefix.isEmpty()) {
+            prefix = RoadmapParse::leafIdPrefix(
+                QFileInfo(callerCanonical).fileName());
+        } else if (const auto bad = rlValidateIdPrefix(   // ANTS-6236
+                       prefix, QStringLiteral("prefix_hint"))) {
+            return *bad;
+        }
+        // ANTS-3350 — beside the RESOLVED roadmap, as op:"append" does.
+        out->counterPath =
+            RoadmapFoldIn::counterPathIn(QFileInfo(roadmapPath).absolutePath());
+        // An absent or empty counter reads as 0 (RlCounter says why).
+        const RlCounter read = rlReadCounter(out->counterPath);
+        if (read.failed())
+            return rlErr(QStringLiteral("counter_read_failed"), read.error(out->counterPath));
+        qint64 counter = read.value;
+        // ANTS-5094 — floor to the anchors already in the file.
+        counter = std::max(counter, rlMaxGfmAnchorForPrefix(gbs, prefix));
+        out->counterStart = counter;
+        for (FlipBatchTarget *t : injectTargets) {
+            ++counter;
+            t->anchorToInject = prefix.toLower() + QLatin1Char('-') +
+                QStringLiteral("%1").arg(counter, 4, 10, QLatin1Char('0'));
+        }
+        out->newCounter = counter;
+    }
+    return std::nullopt;
+}
+
+// Phase 2 — applies every target to `lines`, bottom-up.
+FlipBatchApplied rlApplyBatchTargets(QStringList &lines,
+                                     const QVector<FlipBatchTarget> &targets,
+                                     const QVector<GfmBullet> &gbs,
+                                     const QVector<AntsV1Bullet> &vbs,
+                                     bool annotateMode) {
     QVector<FlipBatchTarget> applyOrder = targets;
     std::sort(applyOrder.begin(), applyOrder.end(),
         [](const FlipBatchTarget &a, const FlipBatchTarget &b) {
             return a.firstLine > b.firstLine;
         });
-    QHash<int, QJsonObject> resultByFirstLine;
-    QHash<int, QString> headlineByFirstLine;  // ANTS-2089 — post_bullets echo
+    FlipBatchApplied applied;
     // ANTS-5095 / ANTS-7352 — the phase-1 walks, not one per target. Safe
     // because targets apply bottom-up: an edit to a lower bullet never moves
     // or changes the lines of a bullet above it.
@@ -1075,7 +1273,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             if (!annotateMode)                       // ANTS-4470
                 applyAntsV1Flip(lines, *it, t.toEmoji);
         }
-        headlineByFirstLine.insert(t.firstLine, hlText);
+        applied.headlineByFirstLine.insert(t.firstLine, hlText);
         int noteLine = -1;
         bool noteAlreadyPresent = false;
         if (!t.note.isEmpty())
@@ -1106,16 +1304,28 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             for (const QString &n : t.noteScrubbed) dropped.append(n);
             r["note_scrubbed_params"] = dropped;
         }
-        resultByFirstLine.insert(t.firstLine, r);
+        applied.resultByFirstLine.insert(t.firstLine, r);
     }
+    return applied;
+}
 
+// Steps 8-10 of the markdown path: the reply, and unless dry_run the counter
+// then ROADMAP.md, each written once.
+QJsonDocument rlWriteBatchFile(const QJsonObject &req, const QString &opName,
+                               bool annotateMode, bool isGfm,
+                               const QString &roadmapPath,
+                               const QString &targetEmoji,
+                               const QStringList &lines,
+                               const FlipBatchResolver &resolved,
+                               const FlipBatchApplied &applied,
+                               const FlipBatchCounter &counter) {
     // 8. write once.
     const QString updated = lines.join(QChar('\n'));
 
     // 9. envelope — `flipped` in firstLine-ascending order. Built once for
     // the dry run and the write; each adds its own keys below. Every target
     // on this path is file-located, so each claim key is its line.
-    QList<int> orderedFirstLines = claimedKeys.values();
+    QList<int> orderedFirstLines = resolved.claimedKeys.values();
     std::sort(orderedFirstLines.begin(), orderedFirstLines.end());
     QJsonArray flipped;
     // ANTS-2089 — confirm-after compact echo, built in the same
@@ -1123,14 +1333,14 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     const bool echoHeadline = rcReturnHeadlineOnly(req);
     QJsonArray postBullets;
     for (const int fl : orderedFirstLines) {
-        if (!resultByFirstLine.contains(fl)) continue;
-        const QJsonObject r = resultByFirstLine.value(fl);
+        if (!applied.resultByFirstLine.contains(fl)) continue;
+        const QJsonObject r = applied.resultByFirstLine.value(fl);
         flipped.append(r);
         if (echoHeadline) {
             postBullets.append(rcCompactBullet(
                 r.value(QStringLiteral("id")).toString(),
                 rcStatusWord(r.value(QStringLiteral("to_status")).toString()),
-                headlineByFirstLine.value(fl)));
+                applied.headlineByFirstLine.value(fl)));
         }
     }
 
@@ -1144,10 +1354,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
         out["to_status"] = targetEmoji;
     out["write_path"]    = QStringLiteral("patch");      // ANTS-4464
     out["flipped"]       = flipped;
-    out["skipped"]       = skipped;
-    out["skipped_count"] = skipped.size();
-    if (newCounter >= 0 && newCounter != counterStart)
-        out["counter"] = newCounter;
+    out["skipped"]       = resolved.skipped;
+    out["skipped_count"] = resolved.skipped.size();
+    if (counter.newCounter >= 0 && counter.newCounter != counter.counterStart)
+        out["counter"] = counter.newCounter;
 
     // ANTS-2136 — dry_run preview: every locator has resolved or landed in
     // `skipped`, the surgery is computed in-memory; return the would-be
@@ -1163,8 +1373,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
 
     // 10. counter once, only if an anchor was injected — BEFORE ROADMAP.md
     // (ANTS-5094), so a failure refuses with the file untouched.
-    if (newCounter >= 0 && newCounter != counterStart &&
-        !rlWriteCounter(counterPath, newCounter))
+    if (counter.newCounter >= 0 && counter.newCounter != counter.counterStart &&
+        !rlWriteCounter(counter.counterPath, counter.newCounter))
         return rlErr(QStringLiteral("counter_write_failed"),
             QStringLiteral("roadmap_log: atomic write of .roadmap-counter "
                            "failed"));
@@ -1178,6 +1388,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     if (echoHeadline) out["post_bullets"] = postBullets;
     return QJsonDocument(out);
 }
+
+}  // namespace
 
 // ANTS-1879 INV-10 — shared bullet-formatting helper. Extracted from
 // cmdRoadmapLogAppend's bullet-text block so cmdRoadmapLogAppendBatch
