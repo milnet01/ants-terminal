@@ -37,6 +37,7 @@
 #include <QScopedValueRollback>
 #include <QThread>
 #include <algorithm>
+#include <functional>
 #include <limits>
 #include <vector>
 #include "build_info.h"
@@ -2531,31 +2532,45 @@ struct SpecScanScope {
 
 QString decisionsDir() { return QStringLiteral("docs/decisions"); }
 
-// Each spec in one folder whose text holds any of `terms`, appended to
-// `matched`; `counter` counts the files read.
-void scanSpecDir(const SpecScanScope &scope, const QString &dirRel,
-                 const QString &glob, const QStringList &terms,
-                 QJsonArray &matched, int &counter) {
-    const QString absDir = scope.root + QLatin1Char('/') + dirRel;
+// Calls `onFile(fname, text)` for each readable `glob` file in `absDir`, in
+// name order. `*filesSeen` (when given) counts every file reached, readable or
+// not. The ADR index (README.md) is skipped when `skipDecisionsIndex`. A file
+// over the size limit, or one that will not open, is passed over without a call.
+void forEachSpecFile(const QString &absDir, const QString &glob,
+                     bool skipDecisionsIndex, int *filesSeen,
+                     const std::function<void(const QString &fname,
+                                              const QString &text)> &onFile) {
     QDir dir(absDir);
     if (!dir.exists()) return;
     const QStringList files =
         dir.entryList({glob}, QDir::Files | QDir::Readable, QDir::Name);
     for (const QString &fname : files) {
-        if (dirRel == decisionsDir() && isDecisionsIndex(fname)) continue;
-        ++counter;
-        QFile f(absDir + QLatin1Char('/') + fname);
+        if (skipDecisionsIndex && isDecisionsIndex(fname)) continue;
+        if (filesSeen) ++*filesSeen;
+        QFile f(dir.filePath(fname));
         QString text;
         if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !readSpecFile(f, text))
             continue;
         f.close();
+        onFile(fname, text);
+    }
+}
+
+// Each spec in one folder whose text holds any of `terms`, appended to
+// `matched`; `counter` counts the files read.
+void scanSpecDir(const SpecScanScope &scope, const QString &dirRel,
+                 const QString &glob, const QStringList &terms,
+                 QJsonArray &matched, int &counter) {
+    forEachSpecFile(scope.root + QLatin1Char('/') + dirRel, glob,
+                    dirRel == decisionsDir(), &counter,
+                    [&](const QString &fname, const QString &text) {
         QStringList hits;
         for (const QString &needle : terms) {
             if (text.contains(needle, Qt::CaseSensitive)) {
                 if (!hits.contains(needle)) hits.append(needle);
             }
         }
-        if (hits.isEmpty()) continue;
+        if (hits.isEmpty()) return;
         const QJsonObject parsed = SpecParse::parseSpecBody(text);
         const QJsonArray invs =
             parsed.value(QStringLiteral("invariants")).toArray();
@@ -2572,7 +2587,7 @@ void scanSpecDir(const SpecScanScope &scope, const QString &dirRel,
         if (scope.wantBodies) entry["invariants"] = invs;   // ANTS-3699
         entry["invariants_count"] = invs.size();
         matched.append(entry);
-    }
+    });
 }
 
 // ANTS-1880 — one pass over docs/specs/ (or the project's specs_dir),
@@ -3169,45 +3184,36 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
     {
         QVector<TpScored> hits;
         const QString specsDir = ProjectSettings::specsDirOf(rootCanonical);
-        QDir dir(rootCanonical + QLatin1Char('/') + specsDir);
-        if (dir.exists()) {
-            const QStringList files = dir.entryList(
-                {QStringLiteral("*.md")},
-                QDir::Files | QDir::Readable, QDir::Name);
-            for (const QString &fname : files) {
-                QFile f(dir.filePath(fname));
-                QString body;
-                if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !readSpecFile(f, body))
-                    continue;
-                f.close();
-                QString stem = fname;
-                if (stem.endsWith(QStringLiteral(".md"))) stem.chop(3);
-                int score = tpDistinctNeedles(body.toLower(), terms);
-                // ANTS-6775 — a spec is named <ID>-<topic>.md, so the id is the
-                // stem's leading run, ending at the stem's end or a '-'.
-                const QString stemUpper = stem.toUpper();
-                for (const QString &id : terms.ids) {
-                    if (stemUpper.startsWith(id) &&
-                        (stemUpper.size() == id.size() ||
-                         stemUpper.at(id.size()) == QLatin1Char('-'))) {
-                        score += 5;
-                        break;
-                    }
+        forEachSpecFile(rootCanonical + QLatin1Char('/') + specsDir,
+                        QStringLiteral("*.md"), false, nullptr,
+                        [&](const QString &fname, const QString &body) {
+            QString stem = fname;
+            if (stem.endsWith(QStringLiteral(".md"))) stem.chop(3);
+            int score = tpDistinctNeedles(body.toLower(), terms);
+            // ANTS-6775 — a spec is named <ID>-<topic>.md, so the id is the
+            // stem's leading run, ending at the stem's end or a '-'.
+            const QString stemUpper = stem.toUpper();
+            for (const QString &id : terms.ids) {
+                if (stemUpper.startsWith(id) &&
+                    (stemUpper.size() == id.size() ||
+                     stemUpper.at(id.size()) == QLatin1Char('-'))) {
+                    score += 5;
+                    break;
                 }
-                if (score <= 0) continue;
-                const QJsonObject parsed = SpecParse::parseSpecBody(body);
-                const QString title =
-                    parsed.value(QStringLiteral("title")).toString();
-                QJsonObject e;
-                e["id"]      = stem;
-                e["path"]    = specsDir + QLatin1Char('/') + fname;
-                e["title"]   = title;
-                e["excerpt"] = tpExcerpt(body, terms,
-                                         title.isEmpty() ? stem : title);
-                e["score"]   = score;
-                hits.append({e, score, fname});
             }
-        }
+            if (score <= 0) return;
+            const QJsonObject parsed = SpecParse::parseSpecBody(body);
+            const QString title =
+                parsed.value(QStringLiteral("title")).toString();
+            QJsonObject e;
+            e["id"]      = stem;
+            e["path"]    = specsDir + QLatin1Char('/') + fname;
+            e["title"]   = title;
+            e["excerpt"] = tpExcerpt(body, terms,
+                                     title.isEmpty() ? stem : title);
+            e["score"]   = score;
+            hits.append({e, score, fname});
+        });
         tpEmitRanked(result, hits, QStringLiteral("specs_count"),
                      QStringLiteral("specs"), maxSpecs);
     }
@@ -3333,35 +3339,25 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
     // (4) adrs — docs/decisions/*.md minus README.md, score by needles.
     {
         QVector<TpScored> hits;
-        QDir dir(rootCanonical + QStringLiteral("/docs/decisions"));
-        if (dir.exists()) {
-            const QStringList files = dir.entryList(
-                {QStringLiteral("*.md")},
-                QDir::Files | QDir::Readable, QDir::Name);
-            for (const QString &fname : files) {
-                if (isDecisionsIndex(fname)) continue;
-                QFile f(dir.filePath(fname));
-                QString body;
-                if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !readSpecFile(f, body))
-                    continue;
-                f.close();
-                int score = tpDistinctNeedles(body.toLower(), terms);
-                if (score <= 0) continue;
-                QString title;
-                const QStringList lines = body.split(QLatin1Char('\n'));
-                for (const QString &ln : lines) {
-                    if (ln.startsWith(QStringLiteral("# "))) {
-                        title = ln.mid(2).trimmed();
-                        break;
-                    }
+        forEachSpecFile(rootCanonical + QLatin1Char('/') + decisionsDir(),
+                        QStringLiteral("*.md"), true, nullptr,
+                        [&](const QString &fname, const QString &body) {
+            int score = tpDistinctNeedles(body.toLower(), terms);
+            if (score <= 0) return;
+            QString title;
+            const QStringList lines = body.split(QLatin1Char('\n'));
+            for (const QString &ln : lines) {
+                if (ln.startsWith(QStringLiteral("# "))) {
+                    title = ln.mid(2).trimmed();
+                    break;
                 }
-                QJsonObject e;
-                e["path"]  = QStringLiteral("docs/decisions/") + fname;
-                e["title"] = title;
-                e["score"] = score;
-                hits.append({e, score, fname});
             }
-        }
+            QJsonObject e;
+            e["path"]  = decisionsDir() + QLatin1Char('/') + fname;
+            e["title"] = title;
+            e["score"] = score;
+            hits.append({e, score, fname});
+        });
         tpEmitRanked(result, hits, QStringLiteral("adrs_count"),
                      QStringLiteral("adrs"), maxAdrs);
     }
