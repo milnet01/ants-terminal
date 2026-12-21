@@ -1124,7 +1124,7 @@ def check_scrapes(pre: str, post: str, stem: str) -> int:
             scope = [block_scope, file_scope]
             holders = names_holding_class(code, scope, reader)
 
-            def touches_class(text: str) -> bool:
+            def touches_class(text: str, holders: set[str] = holders) -> bool:
                 return mentions_class(text, reader, holders)
 
             for m in WINDOW_CALL.finditer(mask, s, e):
