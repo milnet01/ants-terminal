@@ -986,7 +986,7 @@ QStringList ClaudeIntegration::ignoredArgKeysFor(
     const QString &toolName, const QJsonObject &argsObj) const {
     QStringList ignoredArgKeys;
     if (m_toolParamKeys.contains(toolName))
-        ignoredArgKeys = mcp::ignoredArgs(
+        ignoredArgKeys = mcp::undeclaredArgs(
             argsObj, m_toolParamKeys.value(toolName),
             honouredDispatchArgs(toolName));
     return ignoredArgKeys;

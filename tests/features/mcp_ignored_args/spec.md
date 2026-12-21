@@ -9,7 +9,7 @@ refuses the call instead; this contract keeps the diff both were built on.
 
 ## Surface
 
-- `src/mcpprojection.{h,cpp}` — `mcp::ignoredArgs(args, known)`: the pure
+- `src/mcpprojection.{h,cpp}` — `mcp::undeclaredArgs(args, known)`: the pure
   diff (Qt6::Core only, in `ants_core_lib`, shared by the dispatch layer and
   this test, mirroring `projectFields` / `offloadRequested`).
 - `src/claudeintegration.{h,cpp}` — `m_toolParamKeys` cache (rebuilt at the
@@ -18,7 +18,7 @@ refuses the call instead; this contract keeps the diff both were built on.
 
 ## Invariants
 
-- **INV-1** — `ignoredArgs` returns, sorted ascending, exactly the keys in
+- **INV-1** — `undeclaredArgs` returns, sorted ascending, exactly the keys in
   `args` that are neither in `known`, nor unconditionally universal, nor in
   the caller-supplied `honoured` set.
 - **INV-2** — a dispatch-layer arg the verb HONOURS is never reported, even
@@ -41,7 +41,7 @@ refuses the call instead; this contract keeps the diff both were built on.
   (ANTS-4524).** It is honoured on every verb now, so no verb can drop it —
   which is what INV-2 claimed all along and what made the original defect
   invisible. The distinction between the two exemptions is the whole lesson
-  here and it is not visible from inside `ignoredArgs`: *exempt because it
+  here and it is not visible from inside `undeclaredArgs`: *exempt because it
   always works* and *exempt because nobody checked* produce the identical
   empty list. `Ants4524FieldsIsUniversalAndNeverFlagged` pins the first;
   `mcp_projection` INV-8 and INV-10 are what make it true.
@@ -52,12 +52,12 @@ refuses the call instead; this contract keeps the diff both were built on.
 - **INV-5** — the `tools/list` handler populates `m_toolParamKeys` from the
   assembled tools array's `inputSchema.properties`, rebuilt in lockstep with
   `m_lastToolsList`.
-- **INV-6** — the dispatch site calls `mcp::ignoredArgs` for a verb whose
+- **INV-6** — the dispatch site calls `mcp::undeclaredArgs` for a verb whose
   schema it knows. What it does with the result is
   `tests/features/mcp_undeclared_args_refused/spec.md`'s.
 
 ## Tests
 
-`test_mcp_ignored_args.cpp` — behavioural coverage of `mcp::ignoredArgs`
+`test_mcp_ignored_args.cpp` — behavioural coverage of `mcp::undeclaredArgs`
 (INV-1..INV-4) plus source-scrapes of `claudeintegration.cpp` for the cache
 population and the dispatch-site check (INV-5, INV-6).

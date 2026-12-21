@@ -1,11 +1,11 @@
 // ANTS-2175 — which arguments a verb does not declare. Behavioural coverage
-// of the pure mcp::ignoredArgs diff (Qt6::Core, in ants_core_lib) plus
+// of the pure mcp::undeclaredArgs diff (Qt6::Core, in ants_core_lib) plus
 // source-scrapes of claudeintegration.cpp for the m_toolParamKeys cache
 // population and the dispatch-site refusal (ANTS-4659).
 // See tests/features/mcp_ignored_args/spec.md.
 
 #include "../../_support/srcgrep.h"
-#include "mcpprojection.h"   // mcp::ignoredArgs
+#include "mcpprojection.h"   // mcp::undeclaredArgs
 
 #include <gtest/gtest.h>
 
@@ -35,7 +35,7 @@ TEST(McpIgnoredArgs, Inv1ReportsUnknownSorted) {
     args[QStringLiteral("aaa")]     = 1;
     args[QStringLiteral("status")]  = QStringLiteral("active"); // known
     const QStringList got =
-        mcp::ignoredArgs(args, roadmapQueryKnown(), QSet<QString>{});
+        mcp::undeclaredArgs(args, roadmapQueryKnown(), QSet<QString>{});
     // "aaa" sorts before "query"; "status" (known) is excluded.
     EXPECT_EQ(got, (QStringList{QStringLiteral("aaa"),
                                 QStringLiteral("query")}));
@@ -59,9 +59,9 @@ TEST(McpIgnoredArgs, Inv2HonouredArgsNeverFlagged) {
         QStringLiteral("etag_match"), QStringLiteral("fields"),
         QStringLiteral("compact"),    QStringLiteral("offload")};
     EXPECT_TRUE(
-        mcp::ignoredArgs(args, roadmapQueryKnown(), honoured).isEmpty());
+        mcp::undeclaredArgs(args, roadmapQueryKnown(), honoured).isEmpty());
     // Even against an empty known set (INV-4 corollary).
-    EXPECT_TRUE(mcp::ignoredArgs(args, QSet<QString>{}, honoured).isEmpty());
+    EXPECT_TRUE(mcp::undeclaredArgs(args, QSet<QString>{}, honoured).isEmpty());
 }
 
 // INV-2b — the remaining per-verb args ARE flagged on a verb that honours
@@ -85,7 +85,7 @@ TEST(McpIgnoredArgs, Inv2bUnhonouredDispatchArgsAreFlagged) {
     for (const char *k : {"caller_cwd", "encoding", "etag_match", "fields",
                           "compact", "offload"})
         args[QString::fromUtf8(k)] = true;
-    EXPECT_EQ(mcp::ignoredArgs(args, QSet<QString>{}, QSet<QString>{}),
+    EXPECT_EQ(mcp::undeclaredArgs(args, QSet<QString>{}, QSet<QString>{}),
               (QStringList{QStringLiteral("etag_match"),
                            QStringLiteral("offload")}));
 }
@@ -99,7 +99,7 @@ TEST(McpIgnoredArgs, Ants4524FieldsIsUniversalAndNeverFlagged) {
     QJsonObject args;
     args[QStringLiteral("fields")] = true;
     args[QStringLiteral("bogus")]  = true;
-    EXPECT_EQ(mcp::ignoredArgs(args, QSet<QString>{}, QSet<QString>{}),
+    EXPECT_EQ(mcp::undeclaredArgs(args, QSet<QString>{}, QSet<QString>{}),
               (QStringList{QStringLiteral("bogus")}));
 }
 
@@ -110,7 +110,7 @@ TEST(McpIgnoredArgs, Inv3AllKnownEmpty) {
     args[QStringLiteral("section")]    = QStringLiteral("x");
     args[QStringLiteral("caller_cwd")] = QStringLiteral("/p");
     EXPECT_TRUE(
-        mcp::ignoredArgs(args, roadmapQueryKnown(), QSet<QString>{}).isEmpty());
+        mcp::undeclaredArgs(args, roadmapQueryKnown(), QSet<QString>{}).isEmpty());
 }
 
 // INV-4 — an empty known set reports every non-universal arg.
@@ -119,7 +119,7 @@ TEST(McpIgnoredArgs, Inv4EmptyKnownReportsNonUniversal) {
     args[QStringLiteral("foo")]        = 1;
     args[QStringLiteral("bar")]        = 2;
     args[QStringLiteral("caller_cwd")] = QStringLiteral("/p");  // universal
-    EXPECT_EQ(mcp::ignoredArgs(args, QSet<QString>{}, QSet<QString>{}),
+    EXPECT_EQ(mcp::undeclaredArgs(args, QSet<QString>{}, QSet<QString>{}),
               (QStringList{QStringLiteral("bar"), QStringLiteral("foo")}));
 }
 
@@ -137,12 +137,21 @@ TEST(McpIgnoredArgs, Inv5CachePopulatedFromSchema) {
                 && src.contains(QStringLiteral("\"properties\"")));
 }
 
-// INV-6 — the dispatch site calls mcp::ignoredArgs for a verb whose schema
+// ANTS-7445 (F481) — the helper is named for what it finds, not for the
+// retired advisory.
+TEST(McpIgnoredArgs, HelperNamedUndeclaredArgs) {
+    const QString src = QString::fromStdString(ants_test::slurpClaudeIntegration());
+    ASSERT_FALSE(src.isEmpty());
+    EXPECT_FALSE(src.contains(QStringLiteral("mcp::ignoredArgs(")));
+    EXPECT_TRUE(src.contains(QStringLiteral("mcp::undeclaredArgs(")));
+}
+
+// INV-6 — the dispatch site calls mcp::undeclaredArgs for a verb whose schema
 // it knows.
 TEST(McpIgnoredArgs, Inv6DispatchInjection) {
     const QString src = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(src.isEmpty());
-    EXPECT_TRUE(src.contains(QStringLiteral("mcp::ignoredArgs(")))
+    EXPECT_TRUE(src.contains(QStringLiteral("mcp::undeclaredArgs(")))
         << "dispatcher must call the shared diff";
     EXPECT_TRUE(src.contains(QStringLiteral("m_toolParamKeys.contains(toolName)")))
         << "the check is gated on a verb whose schema is known";

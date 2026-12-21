@@ -1002,7 +1002,7 @@ private:
     // ANTS-2175 — per-verb declared inputSchema property names, rebuilt in
     // lockstep with m_lastToolsList at the end of the `tools/list` handler.
     // The dispatcher diffs an incoming call's arg keys against this set (plus
-    // the universal dispatch-layer args in mcp::ignoredArgs) and refuses a
+    // the universal dispatch-layer args in mcp::undeclaredArgs) and refuses a
     // call naming an undeclared one (ANTS-4659). Empty until the first
     // tools/list (Claude Code and `ants-mcpd --call` list before any call);
     // while it is empty no call is refused on this ground.

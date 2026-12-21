@@ -8,7 +8,7 @@ the survey behind it are on roadmap item ANTS-4659.
 
 - `src/claudeintegration.cpp` — `handleMcpRequest` refuses; `transformReply`
   applies `compact`.
-- `src/mcpprojection.{h,cpp}` — `mcp::ignoredArgs`, `mcp::isUniversalDispatchArg`.
+- `src/mcpprojection.{h,cpp}` — `mcp::undeclaredArgs`, `mcp::isUniversalDispatchArg`.
 
 ## Invariants
 

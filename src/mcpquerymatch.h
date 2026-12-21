@@ -29,7 +29,7 @@ bool textMatchesQuery(const QString &hay, const QString &needle,
 
 // ANTS-3391 — true when the roadmap bullet object `bullet` matches `needle`
 // on one of the fields QueryMatcher::bulletFields() lists (mcpquerymatch.cpp).
-// Powers the roadmap_query `query` keyword filter. Pure (mirrors ignoredArgs)
+// Powers the roadmap_query `query` keyword filter. Pure (mirrors undeclaredArgs)
 // so the cmdRoadmapQuery list path and the feature test share one matcher.
 // Empty needle → true (an empty substring is contained in everything; the
 // caller gates on non-empty so the filter is a no-op, not a match-all-then-drop).

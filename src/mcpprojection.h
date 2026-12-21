@@ -10,7 +10,7 @@ class QJsonObject;
 
 // ANTS-1720 — how the dispatch layer shapes an MCP reply and checks a call's
 // arguments: the `fields=` projection, compaction, tabular encoding, offload
-// and raw eligibility, read hints, and the argument checks (ignoredArgs,
+// and raw eligibility, read hints, and the argument checks (undeclaredArgs,
 // coerceArgTypes). Pure (Qt6::Core only) so the dispatch layer
 // (ClaudeIntegration) and the feature test share one implementation —
 // mirrors the focusedtest / modelrecommender extraction pattern.
@@ -18,7 +18,7 @@ class QJsonObject;
 namespace mcp {
 
 // The arguments every verb accepts: caller_cwd, encoding, fields and compact.
-// ignoredArgs and the published per-verb argument sets both read this list.
+// undeclaredArgs and the published per-verb argument sets both read this list.
 const QStringList &universalDispatchArgs();
 
 // ANTS-4524 — there is NO `fields=` allowlist. Every verb honours it, the
@@ -207,14 +207,12 @@ bool terseDefault();
 // Return, sorted, the keys in `args` that the verb does not declare: neither
 // in its inputSchema property set (`known`), nor one of the args every verb
 // honours (caller_cwd, encoding, fields, compact), nor in `honoured`.
-// ANTS-4659 — the dispatcher refuses a call that has any (`bad_args`). Until
-// then it ran the call and named them in an `ignored_args` advisory
-// (ANTS-2175), hence the name. An empty `known` reports every non-universal
-// key.
+// ANTS-4659 — the dispatcher refuses a call that has any (`bad_args`). An
+// empty `known` reports every non-universal key.
 // ANTS-4578 — `honoured` names the dispatch-layer args this verb acts on
 // (offload / etag_match), which the dispatcher knows and this pure helper
 // cannot.
-QStringList ignoredArgs(const QJsonObject &args, const QSet<QString> &known,
+QStringList undeclaredArgs(const QJsonObject &args, const QSet<QString> &known,
                         const QSet<QString> &honoured);
 
 // ANTS-6325 — Claude Code sends an argument the wire schema leaves out

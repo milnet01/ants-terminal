@@ -650,7 +650,7 @@ QString tabularize(const QString &responseText) {
 
 namespace {
 
-// universalDispatchArgs() — the args ignoredArgs accepts on EVERY verb, each
+// universalDispatchArgs() — the args undeclaredArgs accepts on EVERY verb, each
 // for a stated reason.
 // Every verb reads `caller_cwd`. `encoding` is applied by the
 // dispatcher with no tool-name predicate (tabularize self-guards per array),
@@ -700,7 +700,7 @@ QJsonObject coerceArgTypes(const QJsonObject &args, const QJsonObject &propertie
     return out;
 }
 
-QStringList ignoredArgs(const QJsonObject &args, const QSet<QString> &known,
+QStringList undeclaredArgs(const QJsonObject &args, const QSet<QString> &known,
                         const QSet<QString> &honoured) {
     QStringList out;
     for (auto it = args.constBegin(); it != args.constEnd(); ++it) {

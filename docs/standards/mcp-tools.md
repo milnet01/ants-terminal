@@ -595,7 +595,7 @@ scrape window.
 ## Project overrides
 
 The dispatch order is load-bearing: the undeclared-argument refusal
-(`mcp::ignoredArgs`, before the verb runs) →
+(`mcp::undeclaredArgs`, before the verb runs) →
 idempotent-read cache → `applyEtagPattern` → `mcp::projectFields` →
 `mcp::compactEnvelope` → `mcp::appendReadHints` → `mcp::tabularize` →
 `mcp::offloadBody` → `<ants_mcp_data>`
