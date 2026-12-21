@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7994 -->
+<!-- ants-roadmap-id-high-water: ANTS=7995 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -111284,6 +111284,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Two changelog commands word the same "tell me your folder" error in their own way. Sharing one keeps the message consistent.
   Kind: refactor.
   Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7995] **Worker threads from TerminalWidget::loadHistory and the audit dialog runOnWorker end before their owner, so tests exit with no leaked QThread.**
+  Under Qt 6.12.1 and GCC 16 (installed 2026-12-14) the build-asan push step failed 46 tests with LSan indirect leaks: a QThread made by QThread::create in TerminalWidget::loadHistory (ANTS-5685) or auditdialog.cpp runOnWorker is still alive at process exit. Every test passed its own checks. CI nightly build-asan, on its older Qt, was green.
+  Stopgap (user, 2026-12-21): tests/lsan-suppressions.txt ignores leak:QThread::QThread and leak:QThread::createThreadImpl. Function names cannot be matched: the fast unwinder stops inside libQt6Core.
+  Fix: each owner stops or joins its worker without blocking the GUI on close, then remove both suppression lines.
+  How to prove: with the two lines removed, the 46 tests pass under the build-asan preset.
+  **Layman:** Two background helpers can still be running when a test ends, which the leak checker reports. They should finish cleanly so the temporary leak-check exception can go.
+  Kind: fix.
+  Source: session-475-push-gate.
 
 ### Comments and documents (2026-12-03 review)
 
