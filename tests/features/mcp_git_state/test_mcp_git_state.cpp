@@ -233,12 +233,20 @@ TEST(McpGitState, WiringContract) {
     expect(contains(gwCpp, "kKillGraceMs"),
            "INV-12b",
            "gitwrap.cpp missing 200 ms grace constant (kKillGraceMs)");
-    expect(contains(gwCpp, ".terminate("),
+    // The kill loop lives once, in ProcessDrain (ANTS-7450); gitwrap calls it
+    // with kKillGraceMs, which selects the terminate-then-kill ladder.
+    std::string drainPath = SRC_GITWRAP_CPP_PATH;
+    drainPath.replace(drainPath.rfind("gitwrap.cpp"), 11, "processdrain.cpp");
+    const std::string drainCpp = ants_test::slurpFile(drainPath.c_str());
+    expect(contains(gwCpp, "ProcessDrain::run("),
            "INV-12c",
-           "gitwrap.cpp does not call QProcess::terminate()");
-    expect(contains(gwCpp, ".kill("),
+           "gitwrap.cpp does not run git through ProcessDrain::run");
+    expect(contains(drainCpp, ".terminate(") && contains(drainCpp, ".kill("),
            "INV-12d",
-           "gitwrap.cpp does not call QProcess::kill()");
+           "processdrain.cpp does not call QProcess::terminate() then kill()");
+    expect(!contains(gwCpp, "waitForReadyRead"),
+           "INV-12e",
+           "gitwrap.cpp has its own read loop again; one loop lives in ProcessDrain");
 
     // INV-13 — CMake wires src/gitwrap.cpp into the build.
     expect(contains(cmake, "src/gitwrap.cpp"),

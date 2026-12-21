@@ -66,3 +66,35 @@ TEST(ProcessDrain, PastTheDeadlineTheProcessIsKilled) {
     EXPECT_LT(clock.elapsed(), 5000);
     EXPECT_EQ(p.state(), QProcess::NotRunning);
 }
+
+// INV-5 (ANTS-7450) — a negative cap keeps every byte, as GitWrap's does.
+// Red on the parent commit: the cap was clamped to 0 and bytes.size() was 0.
+TEST(ProcessDrain, NegativeCapKeepsEverythingHead) {
+    QProcess p;
+    ASSERT_TRUE(startSh(p, kBigBody));
+    const auto r = ProcessDrain::run(p, 30000, -1, ProcessDrain::Keep::Head);
+    EXPECT_EQ(r.bytes.size(), 3000000);
+    EXPECT_FALSE(r.truncated);
+}
+
+TEST(ProcessDrain, NegativeCapKeepsEverythingTail) {
+    QProcess p;
+    ASSERT_TRUE(startSh(p, kBigBody));
+    const auto r = ProcessDrain::run(p, 30000, -1, ProcessDrain::Keep::Tail);
+    EXPECT_EQ(r.bytes.size(), 3000000);
+    EXPECT_FALSE(r.truncated);
+}
+
+// INV-6 (ANTS-7450) — with a terminate grace the child gets SIGTERM first
+// and a stderr cap also drains stderr.
+TEST(ProcessDrain, TermGraceStopsTheChildAndStderrIsCapped) {
+    QProcess p;
+    p.setProcessChannelMode(QProcess::SeparateChannels);
+    p.start(QStringLiteral("/bin/sh"),
+            {QStringLiteral("-c"), QStringLiteral("echo abcdefgh >&2; exec sleep 30")});
+    ASSERT_TRUE(p.waitForStarted(5000));
+    const auto r = ProcessDrain::run(p, 400, 100, ProcessDrain::Keep::Head, 200, 4);
+    EXPECT_TRUE(r.timedOut);
+    EXPECT_EQ(p.state(), QProcess::NotRunning);
+    EXPECT_EQ(r.stderrBytes, QByteArray("abcd"));
+}

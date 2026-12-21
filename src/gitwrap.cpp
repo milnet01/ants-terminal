@@ -1,19 +1,17 @@
 // ANTS-1250 — gitwrap implementation. See gitwrap.h.
 
 #include "gitwrap.h"
+#include "processdrain.h"
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
 
-#include <QElapsedTimer>
 #include <QProcess>
 #include <QRegularExpression>
 
 #include <algorithm>
-#include <limits>
 
 namespace GitWrap {
 
 namespace {
-constexpr int kReadSliceMs = 200;   // ANTS-6512 — one wait between reads
 constexpr int kStartWaitMs = 5000;  // ANTS-6650 — the longest wait for exec
 }  // namespace
 
@@ -43,41 +41,19 @@ Result runWithin(const QString &workingDir, const QStringList &argv,
     }
     r.started = true;
 
-    // ANTS-6512 — read both channels as git writes them, so QProcess never
-    // holds more than one read and the caps bound memory. Past a cap the
-    // bytes are dropped and git runs on to its own exit code. A negative
-    // maxStdoutBytes keeps all of stdout (ANTS-1839).
-    const auto keepHead = [](QByteArray &into, const QByteArray &chunk,
-                             qsizetype cap, bool *truncated) {
-        const qsizetype room = cap - into.size();
-        if (chunk.size() > room && truncated) *truncated = true;
-        if (room > 0) into.append(chunk.constData(), std::min(room, chunk.size()));
-    };
-    const qsizetype outCap = maxStdoutBytes >= 0
-        ? maxStdoutBytes : std::numeric_limits<qsizetype>::max();
-    const auto drain = [&] {
-        keepHead(r.stdoutBytes, p.readAllStandardOutput(), outCap, &r.stdoutTruncated);
-        keepHead(r.stderrTail, p.readAllStandardError(), kStderrCapBytes, nullptr);
-    };
-
-    // ANTS-1250-INV-12: wall-clock kill, kKillGraceMs grace then SIGKILL.
-    QElapsedTimer clock;
-    clock.start();
-    while (p.state() != QProcess::NotRunning) {
-        const qint64 left = budgetMs - clock.elapsed();
-        if (left <= 0) {
-            r.timedOut = true;
-            p.terminate();
-            if (!p.waitForFinished(kKillGraceMs)) {
-                p.kill();
-                p.waitForFinished(kKillGraceMs);
-            }
-            break;
-        }
-        p.waitForReadyRead(static_cast<int>(std::min<qint64>(left, kReadSliceMs)));
-        drain();
-    }
-    drain();   // what arrived last
+    // ANTS-6512 — ProcessDrain reads both channels as git writes them, so
+    // QProcess never holds more than one read and the caps bound memory. Past
+    // a cap the bytes are dropped and git runs on to its own exit code. A
+    // negative maxStdoutBytes keeps all of stdout (ANTS-1839).
+    // ANTS-1250-INV-12: wall-clock kill at budgetMs, SIGTERM, kKillGraceMs
+    // grace, then SIGKILL.
+    ProcessDrain::Result out = ProcessDrain::run(
+        p, std::max(budgetMs, 0), maxStdoutBytes, ProcessDrain::Keep::Head,
+        kKillGraceMs, kStderrCapBytes);
+    r.stdoutBytes = std::move(out.bytes);
+    r.stdoutTruncated = out.truncated;
+    r.stderrTail = std::move(out.stderrBytes);
+    r.timedOut = out.timedOut;
     r.exitCode = p.exitCode();
     r.crashed  = (p.exitStatus() != QProcess::NormalExit) && !r.timedOut;
     // ANTS-7028 — inside a Flatpak, flatpak-spawn starts even when the host

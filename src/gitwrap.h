@@ -2,7 +2,7 @@
 // QProcess::start("git", argv) (the QStringList overload, never the
 // single-string form, never via shell-c interpolation) with a
 // two-tier wall-clock kill (SIGTERM at kWallBudgetMs, SIGKILL after
-// kKillGraceMs) and a stderr cap of kStderrCapBytes.
+// kKillGraceMs, run by ProcessDrain::run) and a stderr cap of kStderrCapBytes.
 //
 // The wrapper is intentionally dumb: it does not know about ops or
 // JSON. Callers build the argv and parse the output.

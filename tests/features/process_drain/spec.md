@@ -22,6 +22,14 @@ the one it chose.
 with a 300 ms deadline, is killed: `timedOut` is true, the call returns
 within 5 s, and the process is no longer running.
 
+**INV-5 — a negative cap keeps every byte**, for `Keep::Head` and
+`Keep::Tail`, with `truncated` false. `GitWrap::run` applies the same rule
+to its stdout cap (ANTS-1839) and runs through this loop (ANTS-7450).
+
+**INV-6 — a terminate grace sends SIGTERM first.** With `termGraceMs` of 0 or
+more the child is sent SIGTERM and SIGKILLed only if it outlives the grace. A
+`stderrCap` of 0 or more also reads stderr, keeping its first bytes.
+
 ## Test
 
 `test_process_drain.cpp` in `test_core` runs `/bin/sh -c` children. Memory

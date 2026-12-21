@@ -31,6 +31,16 @@ TEST(GitWrapStdoutCap, NoTruncationUnderCap) {
     EXPECT_GT(r.stdoutBytes.size(), 0);
 }
 
+// INV-4 (ANTS-7450) — a negative cap keeps all of stdout, the same rule
+// ProcessDrain::run applies. Both paths share one loop now.
+TEST(GitWrapStdoutCap, NegativeCapKeepsEverything) {
+    GitWrap::Result r = GitWrap::run(QDir::tempPath(),
+                                     {QStringLiteral("--version")}, -1);
+    if (!r.started) GTEST_SKIP() << "git not available on PATH";
+    EXPECT_FALSE(r.stdoutTruncated);
+    EXPECT_GT(r.stdoutBytes.size(), 0);
+}
+
 // INV-3 (ANTS-6512) — the cap bounds memory, not just the bytes returned:
 // stdout is read as git writes it, so a 48 MiB diff held to a 64 KiB cap
 // never sits whole in the process.
