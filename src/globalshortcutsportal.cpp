@@ -18,6 +18,12 @@ constexpr const char *kIface       = "org.freedesktop.portal.GlobalShortcuts";
 constexpr const char *kReqIface    = "org.freedesktop.portal.Request";
 // Session interface for the explicit Close call in the destructor.
 constexpr const char *kSessionIface = "org.freedesktop.portal.Session";
+// The Response slots, spelled once for connect and detachResponseSlots: the
+// old-style string must match exactly or the disconnect silently misses.
+constexpr const char *kCreateSessionResponseSlot =
+    SLOT(onCreateSessionResponse(uint, QVariantMap));
+constexpr const char *kBindShortcutsResponseSlot =
+    SLOT(onBindShortcutsResponse(uint, QVariantMap, QDBusMessage));
 }
 
 // Custom D-Bus type: one entry in BindShortcuts' shortcuts array.
@@ -74,9 +80,7 @@ GlobalShortcutsPortal::GlobalShortcutsPortal(QObject *parent)
     m_createSessionTimer.setInterval(kCreateSessionTimeoutMs);
     connect(&m_createSessionTimer, &QTimer::timeout, this, [this] {
         if (!m_sessionPending) return;
-        m_sessionPending = false;
-        detachResponseSlots(m_createSessionReqPath);
-        m_createSessionReqPath.clear();
+        endCreateSession();
         failPermanently(QStringLiteral(
             "CreateSession got no response within %1 s")
             .arg(kCreateSessionTimeoutMs / 1000));
@@ -175,7 +179,7 @@ void GlobalShortcutsPortal::createSession() {
                   QString::fromLatin1(kReqIface),
                   QStringLiteral("Response"),
                   this,
-                  SLOT(onCreateSessionResponse(uint, QVariantMap)));
+                  kCreateSessionResponseSlot);
 
     QVariantMap opts;
     opts[QStringLiteral("handle_token")] = handleToken;
@@ -197,10 +201,7 @@ void GlobalShortcutsPortal::createSession() {
             w->deleteLater();
             // After a timeout the session already failed; don't fail it twice.
             if (r.isError() && m_sessionPending) {
-                m_createSessionTimer.stop();
-                m_sessionPending = false;
-                detachResponseSlots(m_createSessionReqPath);
-                m_createSessionReqPath.clear();
+                endCreateSession();
                 failPermanently(r.error().message());
             }
             // Success path: wait for onCreateSessionResponse.
@@ -209,10 +210,7 @@ void GlobalShortcutsPortal::createSession() {
 
 void GlobalShortcutsPortal::onCreateSessionResponse(uint response,
                                                     const QVariantMap &results) {
-    m_createSessionTimer.stop();
-    detachResponseSlots(m_createSessionReqPath);
-    m_createSessionReqPath.clear();
-    m_sessionPending = false;
+    endCreateSession();
 
     if (response != 0) {
         failPermanently(QStringLiteral(
@@ -259,7 +257,7 @@ void GlobalShortcutsPortal::flushPending() {
                   QString::fromLatin1(kReqIface),
                   QStringLiteral("Response"),
                   this,
-                  SLOT(onBindShortcutsResponse(uint, QVariantMap, QDBusMessage)));
+                  kBindShortcutsResponseSlot);
     m_bindsInFlight.insert(reqPath);
 
     QList<PortalShortcut> shortcuts;
@@ -370,11 +368,20 @@ void GlobalShortcutsPortal::detachResponseSlots(const QString &requestPath) {
                      QString::fromLatin1(kReqIface),
                      QStringLiteral("Response"),
                      this,
-                     SLOT(onCreateSessionResponse(uint, QVariantMap)));
+                     kCreateSessionResponseSlot);
     m_bus.disconnect(QString::fromLatin1(kService),
                      requestPath,
                      QString::fromLatin1(kReqIface),
                      QStringLiteral("Response"),
                      this,
-                     SLOT(onBindShortcutsResponse(uint, QVariantMap, QDBusMessage)));
+                     kBindShortcutsResponseSlot);
+}
+
+// Ends the CreateSession request, however it ended: stops the timeout, drops
+// the Response match and clears the pending flag. The caller reports a failure.
+void GlobalShortcutsPortal::endCreateSession() {
+    m_createSessionTimer.stop();
+    m_sessionPending = false;
+    detachResponseSlots(m_createSessionReqPath);
+    m_createSessionReqPath.clear();
 }

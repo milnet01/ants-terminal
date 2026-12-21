@@ -17,6 +17,24 @@ KWinPositionTracker::KWinPositionTracker(QWidget *trackedWindow)
     : m_window(trackedWindow) {
 }
 
+namespace {
+// The window lookup shared by both scripts: find this process's window, then
+// run `assignGeometry` (JS that sets c.frameGeometry) on it. `assignGeometry`
+// must hold only integers formatted by the caller or fixed text (ANTS-1768).
+QString kwinOwnWindowScript(qint64 pid, const QString &assignGeometry) {
+    return QString(
+        "var clients = workspace.windowList();\n"
+        "for (var i = 0; i < clients.length; i++) {\n"
+        "    var c = clients[i];\n"
+        "    if (c.pid === %1) {\n"
+        "%2"
+        "        break;\n"
+        "    }\n"
+        "}\n"
+    ).arg(pid).arg(assignGeometry);
+}
+}  // namespace
+
 QString kwinMoveScript(qint64 pid, int x, int y) {
     // ANTS-1768 — this script is built by interpolating values straight
     // into KWin JS with no escaping, so EVERY interpolated value MUST be
@@ -27,43 +45,28 @@ QString kwinMoveScript(qint64 pid, int x, int y) {
                   std::is_integral_v<decltype(x)> &&
                   std::is_integral_v<decltype(y)>,
                   "KWin JS interpolation must stay integral-only (ANTS-1768)");
-    return QString(
-        "var clients = workspace.windowList();\n"
-        "for (var i = 0; i < clients.length; i++) {\n"
-        "    var c = clients[i];\n"
-        "    if (c.pid === %1) {\n"
+    return kwinOwnWindowScript(pid, QString(
         "        c.frameGeometry = {\n"
-        "            x: %2,\n"
-        "            y: %3,\n"
+        "            x: %1,\n"
+        "            y: %2,\n"
         "            width: c.frameGeometry.width,\n"
         "            height: c.frameGeometry.height\n"
         "        };\n"
-        "        break;\n"
-        "    }\n"
-        "}\n"
-    ).arg(pid).arg(x).arg(y);
+    ).arg(x).arg(y));
 }
 
 QString kwinCenterScript(qint64 pid) {
     // ANTS-1768 — the same unescaped interpolation as kwinMoveScript.
     static_assert(std::is_integral_v<decltype(pid)>,
                   "KWin JS interpolation must stay integral-only (ANTS-1768)");
-    return QString(
-        "var clients = workspace.windowList();\n"
-        "for (var i = 0; i < clients.length; i++) {\n"
-        "    var c = clients[i];\n"
-        "    if (c.pid === %1) {\n"
+    return kwinOwnWindowScript(pid, QStringLiteral(
         "        var area = workspace.clientArea(workspace.PlacementArea, c);\n"
         "        c.frameGeometry = {\n"
         "            x: area.x + Math.round((area.width - c.frameGeometry.width) / 2),\n"
         "            y: area.y + Math.round((area.height - c.frameGeometry.height) / 2),\n"
         "            width: c.frameGeometry.width,\n"
         "            height: c.frameGeometry.height\n"
-        "        };\n"
-        "        break;\n"
-        "    }\n"
-        "}\n"
-    ).arg(pid);
+        "        };\n"));
 }
 
 QString kwinScriptName(const QString &tag) {

@@ -280,6 +280,22 @@ TEST(KwinPositionTracker, Main) {
     return;
 }
 
+// ANTS-7453 — both scripts share one window lookup.
+TEST(KwinPositionTracker, ScriptsShareOneWindowLookup) {
+    const QString lookup = QStringLiteral("workspace.windowList()");
+    const QString move = kwinMoveScript(42, 10, 20);
+    const QString center = kwinCenterScript(42);
+    EXPECT_EQ(move.count(lookup), 1);
+    EXPECT_EQ(center.count(lookup), 1);
+    EXPECT_TRUE(move.contains(QStringLiteral("c.pid === 42")));
+    EXPECT_TRUE(center.contains(QStringLiteral("c.pid === 42")));
+    EXPECT_TRUE(move.contains(QStringLiteral("x: 10,")));
+    EXPECT_TRUE(move.contains(QStringLiteral("y: 20,")));
+    EXPECT_TRUE(center.contains(QStringLiteral("workspace.clientArea(")));
+    EXPECT_FALSE(move.contains(QStringLiteral("%")));
+    EXPECT_FALSE(center.contains(QStringLiteral("%")));
+}
+
 // INV-7 (ANTS-6625) — two runs with one tag register under different names,
 // so one run's unloadScript cannot drop the other's script mid-flight.
 TEST(KwinPositionTracker, ScriptNameIsUniquePerCall) {

@@ -105,8 +105,25 @@ TEST(PortalFailurePaths, CreateSessionTimesOut) {
 
     const QString response = functionBody(src,
         QStringLiteral("void GlobalShortcutsPortal::onCreateSessionResponse("));
-    EXPECT_TRUE(response.contains(QStringLiteral("m_createSessionTimer.stop();")))
+    EXPECT_TRUE(response.contains(QStringLiteral("endCreateSession();")))
+        << "a Response that arrives does not end the CreateSession request";
+    const QString end = functionBody(src,
+        QStringLiteral("void GlobalShortcutsPortal::endCreateSession()"));
+    ASSERT_FALSE(end.isEmpty()) << "endCreateSession not found";
+    EXPECT_TRUE(end.contains(QStringLiteral("m_createSessionTimer.stop();")))
         << "a Response that arrives does not cancel the timeout";
+}
+
+// ANTS-7453 — the CreateSession teardown and the Response slot strings are
+// written once each.
+TEST(PortalFailurePaths, CreateSessionTeardownAndSlotStringsAreShared) {
+    const QString src = portalSource();
+    EXPECT_EQ(src.count(QStringLiteral("m_createSessionReqPath.clear();")), 1)
+        << "the CreateSession teardown is written out again instead of endCreateSession()";
+    EXPECT_EQ(src.count(QStringLiteral("SLOT(onCreateSessionResponse(")), 1)
+        << "the CreateSession slot string is spelled more than once";
+    EXPECT_EQ(src.count(QStringLiteral("SLOT(onBindShortcutsResponse(")), 1)
+        << "the BindShortcuts slot string is spelled more than once";
 }
 
 // INV-5

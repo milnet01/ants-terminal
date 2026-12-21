@@ -106,6 +106,7 @@ private:
     void flushPending();
     QString predictRequestPath(const QString &handleToken) const;
     void detachResponseSlots(const QString &requestPath);
+    void endCreateSession();
     // ANTS-6190 — the one way any step of the handshake fails.
     void failPermanently(const QString &reason);
 
