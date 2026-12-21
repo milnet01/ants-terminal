@@ -2152,7 +2152,9 @@ QJsonObject adWriteFailed(const QString &path) {
 
 // ANTS-5603 — entries[]: N findings in one lock, one read and one write. A bad
 // entry lands in skipped[] and costs only itself; a batch that applied nothing
-// is a refusal, as on feedback_log's assign_id_batch.
+// is a refusal, as on feedback_log's assign_id_batch. The skipped rows differ:
+// here (and on audit_falsepos_log) a row drops the refusal's `ok`, while
+// assign_id_batch rows keep ok:false.
 QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
                           const QString &path, bool dryRun) {
     for (const char *key : {"fingerprint", "file", "message"}) {
