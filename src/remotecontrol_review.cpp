@@ -1181,21 +1181,22 @@ QJsonObject RemoteControl::tryGetVerifyCacheForTest(
 
 void RemoteControl::putVerifyCacheForTest(
         const QString &key, const QJsonObject &response) {
+    insertVerifyCache(key, response, QDeadlineTimer::current().deadline());
+}
+
+// ANTS-1359 INV-6 — the one insert: the key becomes most recent, and the
+// least recent entry past kVerifyCacheCap is evicted.
+void RemoteControl::insertVerifyCache(const QString &key,
+        const QJsonObject &response, qint64 stampMs) {
     VerifyChangesCacheEntry e;
-    e.stampMs  = QDeadlineTimer::current().deadline();
+    e.stampMs  = stampMs;
     e.key      = key;
     e.response = response;
-    if (!m_verifyCache.contains(key)) {
-        m_verifyCacheLru.prepend(key);
-    } else {
-        m_verifyCacheLru.removeOne(key);
-        m_verifyCacheLru.prepend(key);
-    }
     m_verifyCache.insert(key, e);
-    while (m_verifyCacheLru.size() > kVerifyCacheCap) {
-        const QString evict = m_verifyCacheLru.takeLast();
-        m_verifyCache.remove(evict);
-    }
+    m_verifyCacheLru.removeOne(key);
+    m_verifyCacheLru.prepend(key);
+    while (m_verifyCacheLru.size() > kVerifyCacheCap)
+        m_verifyCache.remove(m_verifyCacheLru.takeLast());
 }
 
 QJsonDocument RemoteControl::cmdVerifyChangesImpl(
@@ -1428,18 +1429,6 @@ QJsonDocument RemoteControl::cmdVerifyChangesImpl(
         && rep.configSource != QLatin1String("none")        // class 2
         && !rep.verifyUntrusted                              // class 3
         && !anyGateNotNaturallyCompleted(rep);              // class 6
-    if (shouldInsert) {
-        VerifyChangesCacheEntry e;
-        e.stampMs  = nowMs;
-        e.key      = key;
-        e.response = env;
-        m_verifyCache.insert(key, e);
-        m_verifyCacheLru.removeOne(key);
-        m_verifyCacheLru.prepend(key);
-        while (m_verifyCacheLru.size() > kVerifyCacheCap) {
-            const QString evict = m_verifyCacheLru.takeLast();
-            m_verifyCache.remove(evict);
-        }
-    }
+    if (shouldInsert) insertVerifyCache(key, env, nowMs);
     return QJsonDocument(env);
 }

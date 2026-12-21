@@ -1909,6 +1909,8 @@ private:
     static constexpr qint64 kVerifyCacheTtlMs = 300'000;   // 5 min
     QJsonDocument cmdVerifyChangesImpl(const QString &root,
                                         const QJsonObject &req);
+    void insertVerifyCache(const QString &key, const QJsonObject &response,
+                           qint64 stampMs);
 
     // ANTS-5144 — non-owning: ants::LocalSocketHub owns the server, and other
     // windows may be serving it.

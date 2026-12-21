@@ -146,6 +146,19 @@ TEST(VerifyChangesBuildCache, ReinsertBumpsToMru) {
         << "kA should have been bumped to MRU";
 }
 
+// ANTS-7434 — the test seam and the real path share one insert, so the
+// tests above exercise the eviction verify_changes runs.
+TEST(VerifyChangesBuildCache, Ants7434SeamCallsTheRealInsert) {
+    const std::string rc = ants_test::slurpRemoteControl();
+    EXPECT_EQ(ants_test::countOccurrences(rc, "m_verifyCacheLru.takeLast()"), 1u);
+    EXPECT_NE(ants_test::slurpFunctionBody(
+                  rc, "void RemoteControl::putVerifyCacheForTest(")
+                  .find("insertVerifyCache("), std::string::npos);
+    EXPECT_NE(ants_test::slurpFunctionBody(
+                  rc, "QJsonDocument RemoteControl::cmdVerifyChangesImpl(")
+                  .find("insertVerifyCache(key, env, nowMs)"), std::string::npos);
+}
+
 // INV-11: reentrancy gate. Set the flag manually; a cmdVerifyChanges
 // call returns verify_in_flight immediately.
 TEST(VerifyChangesBuildCache, ReentrancyRejectedWhenFlagSet) {
