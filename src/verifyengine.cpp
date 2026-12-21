@@ -30,15 +30,6 @@ constexpr int kTimeoutHi     = 1800;
 // minTotalTimeoutSec, both default 10) so timeout-enforcement tests
 // can drop them to 1 without redefining production behaviour.
 
-QString gateName(GateName g) {
-    switch (g) {
-        case GateName::Build: return QStringLiteral("build");
-        case GateName::Tests: return QStringLiteral("tests");
-        case GateName::Lint:  return QStringLiteral("lint");
-    }
-    return {};
-}
-
 bool readFile(const QString &absPath, QByteArray *out) {
     QFile f(absPath);
     if (!f.open(QIODevice::ReadOnly)) return false;
@@ -374,7 +365,12 @@ GateResult runOneGate(const QString &projectPath,
 }  // anonymous
 
 QString gateKey(GateName g) {
-    return gateName(g);
+    switch (g) {
+        case GateName::Build: return QStringLiteral("build");
+        case GateName::Tests: return QStringLiteral("tests");
+        case GateName::Lint:  return QStringLiteral("lint");
+    }
+    return {};
 }
 
 bool readAnchoredConfig(const QString &projectPath, QByteArray *raw) {
