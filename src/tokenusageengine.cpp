@@ -565,22 +565,19 @@ PeerUsage readPeerSnapshots(const QString &dir, bool claimDead,
         // ANTS-6638 — a claim left by a reader that died between its rename
         // and releaseClaimed. Renamed to this reader's suffix, so one reader
         // adopts it; a crash after the save folds it again, as § 5 accepts.
-        // ANTS-7945 — this process's own claim, left by a fold whose save
-        // failed (returnClaimed), is folded again in place by the next fold.
         if (const auto cm = rxClaimed.match(name); cm.hasMatch()) {
             if (!claimDead || !dead || !heldLocks) continue;
             const qint64 pid = cm.captured(2).toLongLong();
-            const bool own = pid == QCoreApplication::applicationPid();
-            if (!own && !pidIsGone(pid)) continue;
+            if (pid == QCoreApplication::applicationPid() || !pidIsGone(pid)) continue;
             const QString stem = cm.captured(1);
             const QString orphan = d.filePath(name);
-            const QString claimed = own ? orphan : d.filePath(stem + suffix);
-            if (!own && !QFile::rename(orphan, claimed)) continue;   // adopted elsewhere
+            const QString claimed = d.filePath(stem + suffix);
+            if (!QFile::rename(orphan, claimed)) continue;   // adopted elsewhere
             QHash<QString, ToolCounter> tools;
             QHash<QString, qint64> bytes;
             QString why;
             if (!readSnapshotFile(claimed, &tools, &bytes, &why)) {
-                if (!own) QFile::rename(claimed, orphan);
+                QFile::rename(claimed, orphan);
                 all.skipped.append(name + QStringLiteral(": ") + why);  // ANTS-7287
                 continue;
             }
