@@ -48,6 +48,8 @@ public:
     static bool peek(const QByteArray &data, SessionPeek *out);
 
     // Session file management
+    // Both create the sessions directory (0700) when it is missing; a caller
+    // building many paths calls sessionDir() once instead of sessionPath() per id.
     static QString sessionDir();
     static QString sessionPath(const QString &tabId);
     static void saveSession(const QString &tabId, const TerminalGrid *grid,

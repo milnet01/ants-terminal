@@ -452,35 +452,47 @@ bool isNoiseDir(const QString &name) {
     return noise.contains(name);
 }
 
-Suggestion detect(const QString &rootCanonical, const ResolvedAux &aux) {
-    Suggestion s;
-    if (rootCanonical.isEmpty()) return s;
-    if (QFileInfo::exists(rootCanonical + QStringLiteral("/.ants/project.json"))) {
-        // Already configured → no directory walk. Load the file to echo its
-        // declared source_roots; never second-guess the layout (ANTS-3369).
-        // An unparseable file → load() returns all-nullopt → wouldUseRoots
-        // nullopt, reason still non-empty (INV-15); detect has no refusal.
-        s.present = true;
-        const Settings declared = load(rootCanonical);
-        if (declared.sourceRoots) {
-            s.wouldUseRoots = declared.sourceRoots;
-            s.reason = QStringLiteral(
-                "settings file present; %1 source_root(s) already declared (%2)")
-                .arg(declared.sourceRoots->size())
-                .arg(declared.sourceRoots->join(QStringLiteral(", ")));
-        } else {
-            s.reason = QStringLiteral(
-                "settings file present; no source_roots declared "
-                "(default src/+tests/ walk in use)");
-        }
-        return s;
-    }
+namespace {
 
+using DirCounts = QList<QPair<QString, int>>;   // top-level dir → admitted count
+
+// What the source walk saw under a project root.
+struct SourceLayout {
+    DirCounts   dirCounts;
+    QStringList excludedDirs;        // ANTS-3369: skipped noise dirs (non-dot)
+    bool        srcDirExists = false;  // ANTS-5668: walked, source or not
+    int         rootLevel    = 0;      // files directly at the repo root
+    int         total        = 0;
+    int         srcCount     = 0;
+    int         testsCount   = 0;
+};
+
+// Already configured → no directory walk. Load the file to echo its declared
+// source_roots; never second-guess the layout (ANTS-3369). An unparseable file
+// → load() returns all-nullopt → wouldUseRoots nullopt, reason still non-empty
+// (INV-15); detect has no refusal.
+Suggestion describeConfigured(const QString &rootCanonical) {
+    Suggestion s;
+    s.present = true;
+    const Settings declared = load(rootCanonical);
+    if (declared.sourceRoots) {
+        s.wouldUseRoots = declared.sourceRoots;
+        s.reason = QStringLiteral(
+            "settings file present; %1 source_root(s) already declared (%2)")
+            .arg(declared.sourceRoots->size())
+            .arg(declared.sourceRoots->join(QStringLiteral(", ")));
+    } else {
+        s.reason = QStringLiteral(
+            "settings file present; no source_roots declared "
+            "(default src/+tests/ walk in use)");
+    }
+    return s;
+}
+
+SourceLayout scanSourceLayout(const QString &rootCanonical) {
+    SourceLayout lay;
     QDir root(rootCanonical);
     int budget = kDetectFileCeiling;
-    QList<QPair<QString, int>> dirCounts;       // top-level dir → admitted count
-    QStringList excludedDirs;                    // ANTS-3369: skipped noise dirs (non-dot)
-    bool srcDirExists = false;                   // ANTS-5668: walked, source or not
     const QFileInfoList dirs = root.entryInfoList(
         QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name);
     // ANTS-4092 — one `git check-ignore` over the surviving candidates, ahead
@@ -495,20 +507,19 @@ Suggestion detect(const QString &rootCanonical, const ResolvedAux &aux) {
         if (isNoiseDir(name)) {
             // Surface the skipped vendored/build dirs (but not dot-dirs) so
             // a caller sees what was discounted — names only, no descent.
-            if (!name.startsWith(QLatin1Char('.'))) excludedDirs << name;
+            if (!name.startsWith(QLatin1Char('.'))) lay.excludedDirs << name;
             continue;
         }
         if (gitIgnored.contains(name)) {  // ANTS-4092
-            excludedDirs << name;
+            lay.excludedDirs << name;
             continue;
         }
-        if (name == QLatin1String("src")) srcDirExists = true;   // ANTS-5668
+        if (name == QLatin1String("src")) lay.srcDirExists = true;   // ANTS-5668
         if (budget <= 0) continue;
         const int c = countSourceFiles(rootCanonical, name, budget);
         budget -= c;
-        if (c > 0) dirCounts.append({name, c});
+        if (c > 0) lay.dirCounts.append({name, c});
     }
-    s.excluded = excludedDirs;
 
     // Files directly at the repo root (depth 0) — counted toward the total;
     // on a miss, rootLevel>0 drives a whole-root ["."] suggestion so they are
@@ -516,133 +527,150 @@ Suggestion detect(const QString &rootCanonical, const ResolvedAux &aux) {
     // walk spent the budget: the budget caps that recursive walk, and this is
     // one directory listing. Skipping it would hide root source from the
     // ["."] branch and suggest subdirectories that leave it unindexed.
-    int rootLevel = 0;
     const QFileInfoList rootFiles =
         root.entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Name);
     for (const QFileInfo &fi : rootFiles)
-        if (CodebaseIndex::isIndexableFile(fi)) ++rootLevel;
+        if (CodebaseIndex::isIndexableFile(fi)) ++lay.rootLevel;
 
-    int total = rootLevel, srcCount = 0, testsCount = 0;
-    for (const auto &p : dirCounts) {
-        total += p.second;
-        if (p.first == QLatin1String("src"))   srcCount   = p.second;
-        if (p.first == QLatin1String("tests")) testsCount = p.second;
+    lay.total = lay.rootLevel;
+    for (const auto &p : lay.dirCounts) {
+        lay.total += p.second;
+        if (p.first == QLatin1String("src"))   lay.srcCount   = p.second;
+        if (p.first == QLatin1String("tests")) lay.testsCount = p.second;
     }
-    s.totalSourceCount   = total;
-    s.defaultSourceCount = srcCount + testsCount;
-    s.countsComputed     = true;   // ANTS-4648 — the walk actually ran
+    return lay;
+}
 
-    if (total == 0) {                                           // empty repo
-        s.reason = QStringLiteral("no source files found under the project root");
-        return s;
+// The default src/+tests/ walk covers enough: echo the default roots that hold
+// source so the zeros/empty reason don't read as a detection failure.
+void describeDefaultWalkCovers(Suggestion &s, const SourceLayout &lay) {
+    QStringList defaults;
+    if (lay.srcCount   > 0) defaults << QStringLiteral("src");
+    if (lay.testsCount > 0) defaults << QStringLiteral("tests");
+    if (!defaults.isEmpty()) s.wouldUseRoots = defaults;
+    // ANTS-5665 — "covers enough" is not "covers all". Source in another
+    // top-level directory is in no index and no review lane, so propose
+    // that directory and name it. Files loose at the repo root are named
+    // too, without proposing ".": that would widen a walk that is mostly
+    // right.
+    QStringList outsideDirs, outsideNamed;
+    for (const auto &p : lay.dirCounts) {
+        if (p.first == QLatin1String("src") || p.first == QLatin1String("tests"))
+            continue;
+        outsideDirs << p.first;
+        outsideNamed << QStringLiteral("%1 (%2)").arg(p.first).arg(p.second);
     }
-    if (s.defaultSourceCount >= kMissRatio * total) {           // default walk covers enough
-        // No override needed — echo the default roots that hold source so
-        // the zeros/empty reason don't read as a detection failure.
-        QStringList defaults;
-        if (srcCount   > 0) defaults << QStringLiteral("src");
-        if (testsCount > 0) defaults << QStringLiteral("tests");
-        if (!defaults.isEmpty()) s.wouldUseRoots = defaults;
-        // ANTS-4093 — propose the aux layout HERE too. It used to run only on
-        // the two miss paths, so a project whose src/ layout is fine got a
-        // reply naming source_roots and nothing else, while docs_dir /
-        // specs_dir / roadmap / changelog / test_roots sat undeclared and
-        // unmentioned — and the cheapest read of that is "nothing to
-        // configure", which leaves the project in the state this verb exists
-        // to end. The probe is a handful of stat calls (proposeAuxLayout).
-        proposeAuxLayout(s, rootCanonical, aux);
-        // …and say what the "no override" verdict is ABOUT. It was only ever
-        // true of source_roots.
-        // ANTS-5665 — "covers enough" is not "covers all". Source in another
-        // top-level directory is in no index and no review lane, so propose
-        // that directory and name it. Files loose at the repo root are named
-        // too, without proposing ".": that would widen a walk that is mostly
-        // right.
-        QStringList outsideDirs, outsideNamed;
-        for (const auto &p : dirCounts) {
-            if (p.first == QLatin1String("src") || p.first == QLatin1String("tests"))
-                continue;
-            outsideDirs << p.first;
-            outsideNamed << QStringLiteral("%1 (%2)").arg(p.first).arg(p.second);
-        }
-        if (rootLevel > 0)
-            outsideNamed << QStringLiteral("the repo root (%1)").arg(rootLevel);
-        if (outsideNamed.isEmpty()) {
-            s.reason = QStringLiteral(
-                "default src/+tests/ walk indexed %1 of %2 source files; "
-                "no source_roots override needed").arg(s.defaultSourceCount).arg(total);
-            return s;
-        }
-        if (!outsideDirs.isEmpty()) {
-            QStringList roots;
-            if (srcCount > 0) roots << QStringLiteral("src");
-            s.sourceRoots = roots + outsideDirs;
-        }
+    if (lay.rootLevel > 0)
+        outsideNamed << QStringLiteral("the repo root (%1)").arg(lay.rootLevel);
+    if (outsideNamed.isEmpty()) {
         s.reason = QStringLiteral(
-            "default src/+tests/ walk indexed %1 of %2 source files; the rest "
-            "sit outside it: %3").arg(s.defaultSourceCount).arg(total)
-            .arg(outsideNamed.join(QStringLiteral(", ")));
-        s.reason += outsideDirs.isEmpty()
-            ? QStringLiteral("; no directory to add to source_roots")
-            : QStringLiteral("; suggesting source_roots that cover those directories");
-        return s;
+            "default src/+tests/ walk indexed %1 of %2 source files; "
+            "no source_roots override needed").arg(s.defaultSourceCount).arg(lay.total);
+        return;
     }
-
-    // A miss with source loose AT the repo root (ANTS-3390) — suggest the
-    // whole-root walk ["."], which walkSubtree noise-prunes exactly as it does
-    // src/ (ANTS-3393). It covers BOTH the depth-0 entrypoint/orchestration
-    // files (RetroArch's retroarch.c etc.) and every first-party subdir in one
-    // entry. A subdirs-only suggestion can't reach root files, and source_roots
-    // REPLACES the src/ default, so dropping them from the suggestion drops
-    // them from the index. This is the rootLevel>0 half of the miss-space;
-    // rootLevel==0 falls through to the subdir list (INV-14/INV-17).
-    if (rootLevel > 0) {
-        s.sourceRoots = QStringList{QStringLiteral(".")};
-        proposeAuxLayout(s, rootCanonical, aux);            // ANTS-3588 (INV-19)
-        s.reason = QStringLiteral(
-            "default src/+tests/ walk indexed %1 of %2 source files; %3 file(s) "
-            "sit loose at the repo root — suggesting the whole-root walk (\".\") "
-            "so they are covered (vendored/build dirs auto-pruned)")
-            .arg(s.defaultSourceCount).arg(total).arg(rootLevel);
-        return s;
+    if (!outsideDirs.isEmpty()) {
+        QStringList roots;
+        if (lay.srcCount > 0) roots << QStringLiteral("src");
+        s.sourceRoots = roots + outsideDirs;
     }
+    s.reason = QStringLiteral(
+        "default src/+tests/ walk indexed %1 of %2 source files; the rest "
+        "sit outside it: %3").arg(s.defaultSourceCount).arg(lay.total)
+        .arg(outsideNamed.join(QStringLiteral(", ")));
+    s.reason += outsideDirs.isEmpty()
+        ? QStringLiteral("; no directory to add to source_roots")
+        : QStringLiteral("; suggesting source_roots that cover those directories");
+}
 
-    // A miss with all uncovered source in subdirs — suggest ALL first-party
-    // source subdirs (every counted dir except the tests default), sorted
-    // count desc / name asc (ANTS-3369: no dominant-cover gate, so a low-count
-    // entry-point dir + a spread layout are both covered).
-    QList<QPair<QString, int>> cands;
-    for (const auto &p : dirCounts)
+// A miss with source loose AT the repo root (ANTS-3390) — suggest the
+// whole-root walk ["."], which walkSubtree noise-prunes exactly as it does
+// src/ (ANTS-3393). It covers BOTH the depth-0 entrypoint/orchestration
+// files (RetroArch's retroarch.c etc.) and every first-party subdir in one
+// entry. A subdirs-only suggestion can't reach root files, and source_roots
+// REPLACES the src/ default, so dropping them from the suggestion drops
+// them from the index. This is the rootLevel>0 half of the miss-space;
+// rootLevel==0 falls through to the subdir list (INV-14/INV-17).
+void describeRootLevelMiss(Suggestion &s, const SourceLayout &lay) {
+    s.sourceRoots = QStringList{QStringLiteral(".")};
+    s.reason = QStringLiteral(
+        "default src/+tests/ walk indexed %1 of %2 source files; %3 file(s) "
+        "sit loose at the repo root — suggesting the whole-root walk (\".\") "
+        "so they are covered (vendored/build dirs auto-pruned)")
+        .arg(s.defaultSourceCount).arg(lay.total).arg(lay.rootLevel);
+}
+
+// A miss with all uncovered source in subdirs — suggest ALL first-party
+// source subdirs (every counted dir except the tests default), sorted
+// count desc / name asc (ANTS-3369: no dominant-cover gate, so a low-count
+// entry-point dir + a spread layout are both covered). Returns false when
+// there is no first-party subdir to suggest.
+bool describeSubdirMiss(Suggestion &s, const SourceLayout &lay) {
+    DirCounts cands;
+    for (const auto &p : lay.dirCounts)
         if (p.first != QLatin1String("tests")) cands.append(p);
     std::sort(cands.begin(), cands.end(), [](const auto &a, const auto &b) {
         return a.second != b.second ? a.second > b.second : a.first < b.first;
     });
     if (cands.isEmpty()) {
         // Defensive fallback (ANTS-3390): rootLevel==0 here — a miss WITH root
-        // source returned ["."] above — and no first-party source subdir, so
+        // source took describeRootLevelMiss — and no first-party source subdir, so
         // all admitted source is under tests/. Near-unreachable via the miss
         // path (that layout has defaultSourceCount==total, so it is not a
         // miss), but keep a non-empty reason (INV-15) rather than fall through.
         s.reason = QStringLiteral(
             "default src/+tests/ walk indexed %1 of %2 source files; no "
             "first-party source subdir to suggest — declare source_roots "
-            "manually").arg(s.defaultSourceCount).arg(total);
-        return s;
+            "manually").arg(s.defaultSourceCount).arg(lay.total);
+        return false;
     }
     QStringList chosen;
     int covered = 0;
+    const bool emptySrc = lay.srcDirExists && lay.srcCount == 0;
     // ANTS-5668 — an existing but empty src/ is a fresh skeleton's code home:
     // it leads the suggestion, so the first file written there is indexed.
-    if (srcDirExists && srcCount == 0) chosen << QStringLiteral("src");
+    if (emptySrc) chosen << QStringLiteral("src");
     for (const auto &p : cands) { chosen << p.first; covered += p.second; }
     s.sourceRoots = chosen;
-    proposeAuxLayout(s, rootCanonical, aux);                // ANTS-3588 (INV-19)
     s.reason = QStringLiteral(
         "default src/+tests/ walk indexed %1 of %2 source files; %3 hold(s) %4")
-        .arg(s.defaultSourceCount).arg(total)
+        .arg(s.defaultSourceCount).arg(lay.total)
         .arg(chosen.join(QStringLiteral(", "))).arg(covered);
-    if (srcDirExists && srcCount == 0)
+    if (emptySrc)
         s.reason += QStringLiteral("; src/ holds no source yet and is kept as the code home");
+    return true;
+}
+
+}  // namespace
+
+Suggestion detect(const QString &rootCanonical, const ResolvedAux &aux) {
+    if (rootCanonical.isEmpty()) return Suggestion{};
+    if (QFileInfo::exists(rootCanonical + QStringLiteral("/.ants/project.json")))
+        return describeConfigured(rootCanonical);
+
+    Suggestion s;
+    const SourceLayout lay = scanSourceLayout(rootCanonical);
+    s.excluded           = lay.excludedDirs;
+    s.totalSourceCount   = lay.total;
+    s.defaultSourceCount = lay.srcCount + lay.testsCount;
+    s.countsComputed     = true;   // ANTS-4648 — the walk actually ran
+
+    if (lay.total == 0) {                                       // empty repo
+        s.reason = QStringLiteral("no source files found under the project root");
+        return s;
+    }
+    bool proposeAux = true;
+    if (s.defaultSourceCount >= kMissRatio * lay.total)         // default walk covers enough
+        describeDefaultWalkCovers(s, lay);
+    else if (lay.rootLevel > 0)
+        describeRootLevelMiss(s, lay);
+    else
+        proposeAux = describeSubdirMiss(s, lay);
+    // ANTS-3588 (INV-19) / ANTS-4093 — every verdict that suggests something
+    // also proposes the aux layout, the covers-enough one included: a
+    // reply naming source_roots and nothing else reads as "nothing to
+    // configure", which leaves the project in the state this verb exists
+    // to end. The probe is a handful of stat calls (proposeAuxLayout).
+    if (proposeAux) proposeAuxLayout(s, rootCanonical, aux);
     return s;
 }
 

@@ -21,6 +21,35 @@
 #include <algorithm>
 #include <atomic>
 
+namespace {
+// A session file is <dir>/session_<id>.dat. Every build and parse of that
+// name goes through the two helpers below.
+constexpr QLatin1String kSessionFilePrefix("session_");
+constexpr QLatin1String kSessionFileSuffix(".dat");
+
+QString sessionFileName(const QString &tabId) {
+    return QString(kSessionFilePrefix) + tabId + kSessionFileSuffix;
+}
+
+// The id inside a session file name, or empty when the name is not exactly
+// session_<id>.dat (a ".dat.corrupt-*" copy, say).
+QString sessionIdFromFileName(const QString &name) {
+    if (!name.startsWith(kSessionFilePrefix) || !name.endsWith(kSessionFileSuffix)) return {};
+    return name.mid(kSessionFilePrefix.size(),
+                    name.size() - kSessionFilePrefix.size() - kSessionFileSuffix.size());
+}
+
+// Path of a tab's session file inside an already-made directory; empty for
+// an id that is not alnum + hyphens (path traversal). Touches no disk.
+QString sessionPathIn(const QString &dir, const QString &tabId) {
+    static const QRegularExpression validId(QStringLiteral("^[a-zA-Z0-9\\-]+$"));
+    if (!validId.match(tabId).hasMatch()) return {};
+    return dir + "/" + sessionFileName(tabId);
+}
+}  // namespace
+
+// Creates the directory (0700) if needed, so call it once per operation and
+// build further paths from the result.
 QString SessionManager::sessionDir() {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
                   + "/ants-terminal/sessions";
@@ -37,10 +66,7 @@ QString SessionManager::sessionDir() {
 }
 
 QString SessionManager::sessionPath(const QString &tabId) {
-    // Validate tabId to prevent path traversal (must be UUID-like: alnum + hyphens)
-    static const QRegularExpression validId(QStringLiteral("^[a-zA-Z0-9\\-]+$"));
-    if (!validId.match(tabId).hasMatch()) return {};
-    return sessionDir() + "/session_" + tabId + ".dat";
+    return sessionPathIn(sessionDir(), tabId);
 }
 
 // One cell on disk: codepoint, fg, bg, then a flags byte. restore()'s
@@ -698,13 +724,10 @@ void SessionManager::removeSession(const QString &tabId) {
 
 QStringList SessionManager::savedSessions() {
     QDir dir(sessionDir());
-    QStringList files = dir.entryList({"session_*.dat"}, QDir::Files, QDir::Time | QDir::Reversed);
+    QStringList files = dir.entryList({QString(kSessionFilePrefix) + QLatin1Char('*') + kSessionFileSuffix}, QDir::Files,
+                                      QDir::Time | QDir::Reversed);
     QStringList ids;
-    for (const QString &f : files) {
-        QString id = f.mid(8); // Remove "session_"
-        id.chop(4);            // Remove ".dat"
-        ids.append(id);
-    }
+    for (const QString &f : files) ids.append(sessionIdFromFileName(f));
     return ids;
 }
 
@@ -733,7 +756,8 @@ bool SessionManager::hasTabOrder() {
 }
 
 QStringList SessionManager::loadTabOrder(int *activeIndex) {
-    QString path = sessionDir() + "/tab_order.txt";
+    const QString dir = sessionDir();  // made once; the ids below only build paths
+    QString path = dir + "/tab_order.txt";
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return {};
 
@@ -768,7 +792,7 @@ QStringList SessionManager::loadTabOrder(int *activeIndex) {
     int savedActive = activeIndex ? *activeIndex : 0;
 
     for (int i = 0; i < ids.size(); ++i) {
-        if (QFile::exists(sessionPath(ids[i]))) {
+        if (QFile::exists(sessionPathIn(dir, ids[i]))) {
             if (i == savedActive)
                 adjustedActive = valid.size();
             valid.append(ids[i]);
@@ -790,7 +814,10 @@ void SessionManager::cleanupOldSessions(int maxAgeDays) {
     // ANTS-6508 — a refused file kept aside (loadSession) ages out with the
     // rest; each copy can be as large as the file it was taken from.
     QFileInfoList files =
-        dir.entryInfoList({"session_*.dat", "session_*.dat.corrupt-*"}, QDir::Files);
+        dir.entryInfoList({QString(kSessionFilePrefix) + QLatin1Char('*') + kSessionFileSuffix,
+                           QString(kSessionFilePrefix) + QLatin1Char('*') + kSessionFileSuffix
+                               + QLatin1String(".corrupt-*")},
+                          QDir::Files);
     QDateTime cutoff = QDateTime::currentDateTime().addDays(-maxAgeDays);
     // ANTS-5225 — a tab that sleeps until opened keeps its file's old mtime,
     // so a file tab_order.txt names is kept whatever its age.
@@ -798,10 +825,7 @@ void SessionManager::cleanupOldSessions(int maxAgeDays) {
     const QSet<QString> keep(listed.cbegin(), listed.cend());
     for (const QFileInfo &fi : files) {
         if (fi.lastModified() >= cutoff) continue;
-        const QString name = fi.fileName();  // session_<id>.dat
-        if (name.endsWith(QLatin1String(".dat"))
-            && keep.contains(name.mid(8, name.size() - 12)))
-            continue;
+        if (keep.contains(sessionIdFromFileName(fi.fileName()))) continue;
         QFile::remove(fi.absoluteFilePath());
     }
     // ANTS-1141 — sweep orphan .tmp files older than 1 day.

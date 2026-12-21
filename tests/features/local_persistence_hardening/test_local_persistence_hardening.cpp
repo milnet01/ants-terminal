@@ -207,6 +207,16 @@ void testWiring() {
     expect(sme.find("ensurePrivateDir(") != std::string::npos,
            "WI-1821d saveStore uses ensurePrivateDir");
 
+    // ANTS-7464 — one place knows the session file prefix and suffix, and
+    // loadTabOrder makes the directory once, not once per id.
+    expect(sm.find("mid(8") == std::string::npos
+               && sm.find("\"/session_\"") == std::string::npos
+               && sm.find("sessionPath(ids[i])") == std::string::npos,
+           "WI-7464a no hand-counted session file offsets or per-id sessionPath");
+    expect(sm.find("sessionIdFromFileName(") != std::string::npos
+               && sm.find("sessionPathIn(dir, ids[i])") != std::string::npos,
+           "WI-7464b parse helper and per-operation directory used");
+
     // ANTS-1822 — cleanup glob scoped to the two owned temp names.
     expect(sm.find("session_*.dat.tmp") != std::string::npos
                && sm.find("tab_order.txt.tmp") != std::string::npos,
