@@ -226,10 +226,10 @@ struct ProbeState {
     // ANTS-6983 — git rev-parse --show-toplevel: the folder the status
     // and diff paths are relative to, so the files are read from it.
     QString topLevel;
-    // One per runAsync(...) call at the end of runProbes. A new probe
-    // bumps this, gets a field above, and joins rawKey, the empty
-    // check and the Copy-Diff payload in finalize (topLevel joins
-    // rawKey only: it is not output to show).
+    // One per runAsync(...) call at the end of startRound. A new probe
+    // bumps this, gets a field above, and joins roundKey, the empty
+    // check and the Copy-Diff payload in renderRound (topLevel joins
+    // roundKey only: it is not output to show).
     int pending = 6;
     quint64 generation = 0;      // ANTS-5059 — which refresh round
     bool diffTruncated = false;  // ANTS-5059 — diff cut at the cap
@@ -646,45 +646,8 @@ void startProbe(QDialog *dialog, QObject *probeHost, const QString &cwd,
     HostExec::start(*p);
 }
 
-}  // namespace
-
-QDialog *show(QWidget *parent,
-              const QString &cwd,
-              const QString &themeName,
-              const QString &roadmapPath) {
-    // Build the dialog BEFORE running any git command. Plain
-    // Qt::Dialog flags — no modality (ApplicationModal was causing
-    // flaky first-open on KWin when combined with the frameless
-    // parent + focus-redirect lambda; the async git probes were
-    // fine, but Qt's modal state transition doesn't compose well
-    // with our chrome-auto-refocus path). Modality is enforced at
-    // the call site by disabling the "Review Changes" button until
-    // the dialog closes — simpler, no Qt modal state machine, and
-    // satisfies the user spec "preventing further clicks until
-    // the dialog is closed" at the binding site (the button).
-    auto *dialog = new QDialog(parent);
-    // ANTS-5128 — the probes live under this host, not directly under the
-    // dialog, so ProbeHost's destructor cancels them while the dialog is
-    // still whole. Recursive findChildren still reports them as the
-    // dialog's (ANTS-5059's parentage contract is unchanged).
-    auto *probeHost = new ProbeHost(dialog);
-    dialog->setObjectName(QStringLiteral("reviewChangesDialog"));
-    dialog->setWindowTitle("Review Changes");
-    dialog->setMinimumSize(600, 400);   // ANTS-5109 — dialogs.md D2
-    dialog->resize(800, 600);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-
-    // ANTS-1765 — frameless theme-aware chrome (D1). Pre-fix this was a
-    // bare QDialog whose title bar fell through to the system colour
-    // scheme. Lay the dialog's content into chrome.contentArea.
-    // ANTS-1842 — resizable + re-center + size persistence (D2–D4). A
-    // wide diff is the canonical case for wanting a bigger window.
-    auto chrome = DialogChrome::install(dialog, themeName,
-                                        /*resizable=*/true,
-                                        QStringLiteral("DiffViewer"));
-    QWidget *content = chrome.contentArea;
-
-    auto *layout = new QVBoxLayout(content);
+// The read-only diff viewer, with file names as in-document links.
+QTextBrowser *makeViewer(QDialog *dialog, const QString &themeName) {
     // ANTS-1965 / ANTS-1966 — QTextBrowser (a QTextEdit subclass, so the
     // scroll-preservation + setHtml logic is unchanged) so file names can
     // be clickable in-document anchors. setOpenLinks(false) keeps a
@@ -710,7 +673,11 @@ QDialog *show(QWidget *parent,
             if (url.scheme().isEmpty() && !url.fragment().isEmpty())
                 viewer->scrollToAnchor(url.fragment());
         });
+    return viewer;
+}
 
+// The ▲ Top button floating over the viewer.
+void installBackToTop(QTextBrowser *viewer, const QString &themeName) {
     // ANTS-1967 — back-to-top overlay. Parented to the viewer's viewport
     // so it floats over the text (viewport children don't scroll with the
     // content). Hidden until the user scrolls down, then pinned top-right.
@@ -772,6 +739,230 @@ QDialog *show(QWidget *parent,
     QObject::connect(backToTop, &QPushButton::clicked, viewer, [viewer]() {
         viewer->verticalScrollBar()->setValue(0);
     });
+}
+
+// Per-dialog state shared by every refresh round, held by std::shared_ptr
+// because the refresh lambdas and probe handlers outlive any one call. The
+// widgets are QPointers, so a closed dialog is seen rather than dereferenced.
+// A round's own state is ProbeState; this is what carries from one round to
+// the next.
+struct ReviewView {
+    QPointer<QDialog> dialog;
+    QPointer<QTextBrowser> viewer;
+    QPointer<QPushButton> copyBtn;
+    QPointer<QLabel> liveStatus;
+    QObject *probeHost = nullptr;   // child of dialog: dies with it
+    QString cwd;
+    QString themeName;
+    QString roadmapPath;
+    QProcessEnvironment gitEnv;     // every probe runs with GIT_OPTIONAL_LOCKS=0
+    // The HTML last put in the viewer. A new render identical to it is
+    // skipped, which keeps selection, cursor and scroll untouched on an idle
+    // refresh. Empty means nothing rendered yet: the first render restores
+    // no scroll position.
+    QString lastHtml;
+    // The last round's raw probe output (plus untracked-file stats): an
+    // unchanged round skips building the HTML at all. ANTS-5059
+    QString lastRaw;
+    // The newest refresh round, so an older round's probes finishing late
+    // cannot overwrite a newer view. ANTS-5059
+    quint64 generation = 0;
+    // ANTS-6620 — the newest round's probe processes. A new round cancels the
+    // one still running, so a change burst that outlasts a probe cannot pile
+    // up git processes; its render would lose to the new round anyway.
+    QList<QPointer<QProcess>> roundProcs;
+};
+
+// Kill and discard the previous round's probe processes.
+void cancelRound(ReviewView &view) {
+    const QList<QPointer<QProcess>> previous = view.roundProcs;
+    view.roundProcs.clear();
+    for (const QPointer<QProcess> &old : previous) {
+        if (!old) continue;
+        old->disconnect();   // first, as in ~ProbeHost
+        if (old->state() != QProcess::NotRunning) {
+            old->kill();
+            old->waitForFinished(200);   // reap the killed child
+        }
+        old->deleteLater();
+    }
+}
+
+// The live-status label: text in the theme's ANSI colour number ansiIndex.
+// ANTS-5109 — theme colours, not literals (dialogs.md D1).
+void setLiveStatus(const ReviewView &view, const QString &text, int ansiIndex) {
+    if (!view.liveStatus) return;
+    view.liveStatus->setText(text);
+    view.liveStatus->setStyleSheet(
+        QStringLiteral("color: %1; font-size: 11px;")
+            .arg(Themes::byName(view.themeName).ansi[ansiIndex].name()));
+}
+
+// A string that changes whenever a probe's output, or an untracked file's
+// content, changes. ANTS-7377 — an untracked file's content is read from
+// disk, not from a probe, so each one's size and mtime join the key.
+QString roundKey(const ProbeState &state, const QStringList &untracked) {
+    QString key = state.status + QChar(0x1f) + state.diff
+        + QChar(0x1f) + state.unpushed + QChar(0x1f) + state.branches
+        + QChar(0x1f) + state.crossUnpushed + QChar(0x1f) + state.topLevel;
+    const QString baseDir = state.topLevel.isEmpty() ? state.cwd : state.topLevel;
+    for (const QString &rel : untracked) {
+        const QFileInfo fi(baseDir + QLatin1Char('/') + rel);
+        key += QChar(0x1f) + QString::number(fi.size()) + QChar(0x1e)
+            + QString::number(fi.lastModified().toMSecsSinceEpoch());
+    }
+    return key;
+}
+
+// Render a finished round into the viewer. Runs once, when the round's last
+// probe finishes.
+void renderRound(ReviewView &view, const std::shared_ptr<ProbeState> &state) {
+    if (!view.dialog || !view.viewer) return;
+    // ANTS-5059 — a newer round has started; its render wins.
+    if (state->generation != view.generation) return;
+    setLiveStatus(view, QStringLiteral("● live — auto-refresh on git changes"), 2);
+
+    // ANTS-5059 — skip the build when no probe's output changed.
+    const QStringList untracked = untrackedFiles(state->status);
+    const QString rawKey = roundKey(*state, untracked);
+    if (!view.lastHtml.isEmpty() && view.lastRaw == rawKey)
+        return;
+    view.lastRaw = rawKey;
+
+    const QString html = renderHtml(state.get(), untracked,
+                                    Themes::byName(view.themeName),
+                                    view.roadmapPath);
+
+    // Keep the scroll position across live refreshes: setHtml resets the
+    // document and snaps the scroll bar to the top, which on a long diff
+    // made the dialog unscrollable. Two layers:
+    //   (1) Skip setHtml when the HTML is byte-identical to the last render
+    //       (the common case). Selection, cursor and scroll stay intact.
+    //   (2) When it changed, read both scroll positions before setHtml and
+    //       restore them after, clamped to the new maximum so a shorter
+    //       render does not over-scroll. Selection is lost here: Qt
+    //       re-parses the HTML into a fresh QTextDocument.
+    if (view.lastHtml == html) {
+        return;
+    }
+    const bool isFirstRender = view.lastHtml.isEmpty();
+    view.lastHtml = html;
+
+    QScrollBar *vbar = view.viewer->verticalScrollBar();
+    QScrollBar *hbar = view.viewer->horizontalScrollBar();
+    const int vPos = (vbar && !isFirstRender) ? vbar->value() : 0;
+    const int hPos = (hbar && !isFirstRender) ? hbar->value() : 0;
+
+    view.viewer->setHtml(html);
+
+    if (vbar && !isFirstRender) vbar->setValue(std::min(vPos, vbar->maximum()));
+    if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));
+
+    if (view.copyBtn) wireCopyButton(view.copyBtn, state);
+}
+
+// Start one refresh round: cancel the previous one, then spawn the six async
+// git probes and return. Called on dialog open, on every watcher change, and
+// on Refresh. Each round gets a fresh ProbeState so a slow probe from an
+// earlier round cannot poison the new render.
+void startRound(const std::shared_ptr<ReviewView> &view) {
+    if (!view->dialog) return;
+    cancelRound(*view);
+    setLiveStatus(*view, QStringLiteral("● refreshing…"), 3);
+
+    auto state = std::make_shared<ProbeState>();
+    state->cwd = view->cwd;
+    state->generation = ++view->generation;   // ANTS-5059
+
+    // finalize and runAsync are built afresh every round, around that
+    // round's state. Per-dialog state goes in ReviewView.
+    //
+    // Finalizer: called once per probe. When pending hits 0, render
+    // the full HTML.
+    auto finalize = [view, state]() {
+        if (--state->pending > 0) return;
+        renderRound(*view, state);
+    };
+
+    // Binds this round's shared pieces to startProbe; called only below.
+    auto runAsync = [&](const QStringList &args, QString ProbeState::*slot,
+                        ProbeState *st, bool ProbeState::*cut = nullptr) {
+        startProbe(view->dialog.data(), view->probeHost, view->cwd,
+                   view->gitEnv, finalize, view->roundProcs,
+                   args, slot, st, cut);
+    };
+
+    // ANTS-6620 — core.quotePath=false: a non-ASCII path is printed as it
+    // is, so the Status, diffstat and `diff --git` header keys all match.
+    // ANTS-6983 — status.relativePaths=false: status paths are repo-root
+    // relative, as the diff's are, when the dialog opens in a subfolder.
+    runAsync({"-c", "core.quotePath=false", "-c", "status.relativePaths=false",
+              "status", "-b", "--short"},
+             &ProbeState::status, state.get());
+    runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
+    runAsync({"-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
+             &ProbeState::diff, state.get(),
+             &ProbeState::diffTruncated);
+    runAsync({"log", "--oneline", "--decorate", "@{u}..HEAD"},   &ProbeState::unpushed, state.get());
+
+    // 0.7.32 — branch-aware sections. for-each-ref reports every
+    // local branch with its upstream + ahead/behind. The
+    // --branches --not --remotes log lists every commit reachable
+    // from any local branch but NOT reachable from any remote-
+    // tracking branch — i.e. unpushed work across every branch,
+    // not just HEAD's lineage. ANTS-5109 — with no remote-tracking refs
+    // at all, --not --remotes excludes nothing and the log is the whole
+    // history, re-read on every refresh; the count caps it.
+    runAsync({"for-each-ref", "refs/heads",
+              "--format=%(refname:short)\t%(upstream:short)\t"
+              "%(upstream:track)\t%(subject)"},
+             &ProbeState::branches, state.get());
+    runAsync({"log", "--branches", "--not", "--remotes",
+              "--oneline", "--decorate", "--max-count=200"},
+             &ProbeState::crossUnpushed, state.get());
+}
+
+}  // namespace
+
+QDialog *show(QWidget *parent,
+              const QString &cwd,
+              const QString &themeName,
+              const QString &roadmapPath) {
+    // Build the dialog BEFORE running any git command. Plain
+    // Qt::Dialog flags — no modality (ApplicationModal was causing
+    // flaky first-open on KWin when combined with the frameless
+    // parent + focus-redirect lambda; the async git probes were
+    // fine, but Qt's modal state transition doesn't compose well
+    // with our chrome-auto-refocus path). Modality is enforced at
+    // the call site by disabling the "Review Changes" button until
+    // the dialog closes — simpler, no Qt modal state machine, and
+    // satisfies the user spec "preventing further clicks until
+    // the dialog is closed" at the binding site (the button).
+    auto *dialog = new QDialog(parent);
+    // ANTS-5128 — the probes live under this host, not directly under the
+    // dialog, so ProbeHost's destructor cancels them while the dialog is
+    // still whole. Recursive findChildren still reports them as the
+    // dialog's (ANTS-5059's parentage contract is unchanged).
+    auto *probeHost = new ProbeHost(dialog);
+    dialog->setObjectName(QStringLiteral("reviewChangesDialog"));
+    dialog->setWindowTitle("Review Changes");
+    dialog->setMinimumSize(600, 400);   // ANTS-5109 — dialogs.md D2
+    dialog->resize(800, 600);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+
+    // ANTS-1765 — frameless theme-aware chrome (D1). Pre-fix this was a
+    // bare QDialog whose title bar fell through to the system colour
+    // scheme. Lay the dialog's content into chrome.contentArea.
+    // ANTS-1842 — resizable + re-center + size persistence (D2–D4). A
+    // wide diff is the canonical case for wanting a bigger window.
+    auto chrome = DialogChrome::install(dialog, themeName,
+                                        /*resizable=*/true,
+                                        QStringLiteral("DiffViewer"));
+    QWidget *content = chrome.contentArea;
+
+    auto *layout = new QVBoxLayout(content);
+    auto *viewer = makeViewer(dialog, themeName);
+    installBackToTop(viewer, themeName);
 
     auto *btnBox = new QHBoxLayout;
     auto *liveStatus = new QLabel(dialog);
@@ -809,26 +1000,16 @@ QDialog *show(QWidget *parent,
     dialog->raise();
     dialog->activateWindow();
 
-    QPointer<QDialog> dlgGuard(dialog);
-    QPointer<QTextBrowser> viewerGuard(viewer);
-    QPointer<QPushButton> copyGuard(copyBtn);
-    QPointer<QLabel> liveStatusGuard(liveStatus);
-
-    // 0.7.37 — last rendered HTML, shared across runProbes invocations.
-    // Used by finalize() to (a) skip setHtml when the new render is
-    // byte-identical to the last one (the common case during idle
-    // live-update tics — preserves selection, cursor, AND scroll
-    // byte-perfectly), and (b) detect "first render" on dialog open
-    // (empty string sentinel — first render restores no scroll
-    // position). User report 2026-04-25: "the constant resetting of
-    // the text means that if I scroll, it resets to the beginning
-    // every refresh."
-    auto lastHtml = std::make_shared<QString>();
-    // ANTS-5059 — the newest refresh round, so an older round's probes
-    // finishing late cannot overwrite a newer view; and the last round's raw
-    // probe output, so an unchanged round skips building the HTML at all.
-    auto generation = std::make_shared<quint64>(0);
-    auto lastRaw = std::make_shared<QString>();
+    // Per-dialog refresh state; startRound works through it.
+    auto view = std::make_shared<ReviewView>();
+    view->dialog = dialog;
+    view->viewer = viewer;
+    view->copyBtn = copyBtn;
+    view->liveStatus = liveStatus;
+    view->probeHost = probeHost;
+    view->cwd = cwd;
+    view->themeName = themeName;
+    view->roadmapPath = roadmapPath;
 
     // ANTS-3509 — every git command this dialog runs sets GIT_OPTIONAL_LOCKS=0
     // so a read-only probe never refreshes/rewrites the index as a side effect
@@ -837,162 +1018,11 @@ QDialog *show(QWidget *parent,
     // would see as a change → re-probe → status → … an endless loop.
     QProcessEnvironment gitEnv = QProcessEnvironment::systemEnvironment();
     gitEnv.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
+    view->gitEnv = gitEnv;
 
-    // 0.7.32 (live updates) — runProbes spawns the six async git
-    // probes and fires-and-forgets. Called once on dialog open, then
-    // again every time the DirTreeWatcher debounce timer fires
-    // OR the user clicks Refresh. Each call constructs a fresh
-    // ProbeState so concurrent in-flight probes from a previous
-    // refresh can't poison the new render.
-    // ANTS-6620 — the newest round's probe processes. A new round cancels
-    // the one still running, so a change burst that outlasts a probe cannot
-    // pile up git processes; its render would lose to the new round anyway.
-    auto roundProcs = std::make_shared<QList<QPointer<QProcess>>>();
-    auto runProbes = [dialog, probeHost, cwd, dlgGuard, viewerGuard, copyGuard,
-                      liveStatusGuard, themeName, lastHtml, gitEnv,
-                      generation, lastRaw, roadmapPath, roundProcs]() {
-        if (!dlgGuard) return;
-        const QList<QPointer<QProcess>> previous = *roundProcs;
-        roundProcs->clear();
-        for (const QPointer<QProcess> &old : previous) {
-            if (!old) continue;
-            old->disconnect();   // first, as in ~ProbeHost
-            if (old->state() != QProcess::NotRunning) {
-                old->kill();
-                old->waitForFinished(200);   // reap the killed child
-            }
-            old->deleteLater();
-        }
-        if (liveStatusGuard) {
-            liveStatusGuard->setText(QStringLiteral("● refreshing…"));
-            // ANTS-5109 — theme colours, not literals (dialogs.md D1).
-            liveStatusGuard->setStyleSheet(
-                QStringLiteral("color: %1; font-size: 11px;")
-                    .arg(Themes::byName(themeName).ansi[3].name()));
-        }
-
-        auto state = std::make_shared<ProbeState>();
-        state->cwd = cwd;
-        quint64 &currentGeneration = *generation;
-        state->generation = ++currentGeneration;   // ANTS-5059
-
-        // finalize and runAsync are built afresh every refresh round, around
-        // that round's `state`. Per-dialog state goes above runProbes.
-        //
-        // Finalizer: called once per probe. When pending hits 0, render
-        // the full HTML.
-        auto finalize = [state, dlgGuard, viewerGuard, copyGuard,
-                         liveStatusGuard, themeName, lastHtml, generation,
-                         lastRaw, roadmapPath]() {
-            if (--state->pending > 0) return;
-            if (!dlgGuard || !viewerGuard) return;
-            // ANTS-5059 — a newer round has started; its render wins.
-            if (state->generation != *generation) return;
-            if (liveStatusGuard) {
-                liveStatusGuard->setText(QStringLiteral(
-                    "● live — auto-refresh on git changes"));
-                liveStatusGuard->setStyleSheet(
-                    QStringLiteral("color: %1; font-size: 11px;")
-                        .arg(Themes::byName(themeName).ansi[2].name()));
-            }
-
-            // ANTS-5059 — skip the build when no probe's output changed.
-            // ANTS-7377 — an untracked file's content is read from disk, not
-            // from a probe, so each one's size and mtime join the key.
-            const QStringList untracked = untrackedFiles(state->status);
-            QString rawKey = state->status + QChar(0x1f) + state->diff
-                + QChar(0x1f) + state->unpushed + QChar(0x1f) + state->branches
-                + QChar(0x1f) + state->crossUnpushed + QChar(0x1f) + state->topLevel;
-            const QString baseDir = state->topLevel.isEmpty() ? state->cwd : state->topLevel;
-            for (const QString &rel : untracked) {
-                const QFileInfo fi(baseDir + QLatin1Char('/') + rel);
-                rawKey += QChar(0x1f) + QString::number(fi.size()) + QChar(0x1e)
-                    + QString::number(fi.lastModified().toMSecsSinceEpoch());
-            }
-            if (!lastHtml->isEmpty() && *lastRaw == rawKey)
-                return;
-            *lastRaw = rawKey;
-
-            const QString html = renderHtml(state.get(), untracked,
-                                            Themes::byName(themeName),
-                                            roadmapPath);
-
-            // 0.7.37 — preserve scroll position across live refreshes. The
-            // 0.7.32 live-update path called setHtml unconditionally on every
-            // probe completion (every git change, every 300ms debounce
-            // window), which resets the QTextEdit document and snaps the
-            // scroll bar back to the top. On a long diff with active live
-            // updates the dialog became unscrollable — every flick of the
-            // wheel races with the next refresh. User report 2026-04-25:
-            // "the constant resetting of the text means that if I scroll, it
-            // resets to the beginning every refresh."
-            //
-            // Two-layer fix:
-            //   (1) Skip setHtml entirely when the rendered HTML is byte-
-            //       identical to the last render (the common case — branch
-            //       metadata refreshes that don't change anything visible).
-            //       Preserves selection, cursor, AND scroll byte-perfectly.
-            //   (2) When content does change, capture vertical/horizontal
-            //       scroll positions before setHtml and restore them
-            //       (clamped to the new max so a shorter render after a
-            //       commit doesn't over-scroll). Selection is lost in this
-            //       branch — Qt re-parses HTML into a fresh QTextDocument —
-            //       but the dialog still feels stable.
-            if (*lastHtml == html) {
-                return;
-            }
-            const bool isFirstRender = lastHtml->isEmpty();
-            *lastHtml = html;
-
-            QScrollBar *vbar = viewerGuard->verticalScrollBar();
-            QScrollBar *hbar = viewerGuard->horizontalScrollBar();
-            const int vPos = (vbar && !isFirstRender) ? vbar->value() : 0;
-            const int hPos = (hbar && !isFirstRender) ? hbar->value() : 0;
-
-            viewerGuard->setHtml(html);
-
-            if (vbar && !isFirstRender) vbar->setValue(std::min(vPos, vbar->maximum()));
-            if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));
-
-            if (copyGuard) wireCopyButton(copyGuard, state);
-        };
-
-        // Binds this round's shared pieces to startProbe; called only below.
-        auto runAsync = [&](const QStringList &args, QString ProbeState::*slot,
-                            ProbeState *st, bool ProbeState::*cut = nullptr) {
-            startProbe(dialog, probeHost, cwd, gitEnv, finalize, *roundProcs,
-                       args, slot, st, cut);
-        };
-
-        // ANTS-6620 — core.quotePath=false: a non-ASCII path is printed as it
-        // is, so the Status, diffstat and `diff --git` header keys all match.
-        // ANTS-6983 — status.relativePaths=false: status paths are repo-root
-        // relative, as the diff's are, when the dialog opens in a subfolder.
-        runAsync({"-c", "core.quotePath=false", "-c", "status.relativePaths=false",
-                  "status", "-b", "--short"},
-                 &ProbeState::status, state.get());
-        runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
-        runAsync({"-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
-                 &ProbeState::diff, state.get(),
-                 &ProbeState::diffTruncated);
-        runAsync({"log", "--oneline", "--decorate", "@{u}..HEAD"},   &ProbeState::unpushed, state.get());
-
-        // 0.7.32 — branch-aware sections. for-each-ref reports every
-        // local branch with its upstream + ahead/behind. The
-        // --branches --not --remotes log lists every commit reachable
-        // from any local branch but NOT reachable from any remote-
-        // tracking branch — i.e. unpushed work across every branch,
-        // not just HEAD's lineage. ANTS-5109 — with no remote-tracking refs
-        // at all, --not --remotes excludes nothing and the log is the whole
-        // history, re-read on every refresh; the count caps it.
-        runAsync({"for-each-ref", "refs/heads",
-                  "--format=%(refname:short)\t%(upstream:short)\t"
-                  "%(upstream:track)\t%(subject)"},
-                 &ProbeState::branches, state.get());
-        runAsync({"log", "--branches", "--not", "--remotes",
-                  "--oneline", "--decorate", "--max-count=200"},
-                 &ProbeState::crossUnpushed, state.get());
-    };  // close runProbes lambda
+    // Spawns one refresh round: called once on dialog open, then on every
+    // DirTreeWatcher debounce and every click on Refresh.
+    auto runProbes = [view]() { startRound(view); };
 
     // Initial probe spawn — populates the dialog right after show().
     runProbes();

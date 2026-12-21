@@ -130,12 +130,12 @@ bool waitForRealRender(QTextBrowser *viewer, int budgetMs) {
     }, budgetMs);
 }
 
-// Extract diffviewer::show's body from the RAW (uncommented) source, so
+// Extract the refresh code (struct ReviewView through diffviewer::show) from the RAW (uncommented) source, so
 // the end anchor `}  // namespace diffviewer` — itself a comment — still
 // matches. Comments are stripped from the EXTRACTED substring afterward,
 // by the one caller that needs a comment-free search space (INV-3).
 std::string showBodyRaw(const std::string &src) {
-    const std::string sig = "QDialog *show(QWidget *parent,";
+    const std::string sig = "struct ReviewView {";
     const auto start = src.find(sig);
     if (start == std::string::npos) return {};
     const auto end = src.find("}  // namespace diffviewer", start);
@@ -289,7 +289,7 @@ TEST(ReviewChangesDiffCap, GenerationCheckGatesStaleRender) {
 
     const std::string bodyRaw = showBodyRaw(raw);
     ASSERT_FALSE(bodyRaw.empty())
-        << "cannot locate `QDialog *show(QWidget *parent,` in "
+        << "cannot locate `struct ReviewView {` in "
         << SRC_DIFFVIEWER_CPP_PATH << " — signature changed, test needs "
            "updating";
     // Comments stripped so a rationale comment naming "generation" (as
@@ -335,16 +335,16 @@ TEST(ReviewChangesDiffCap, GenerationCheckGatesStaleRender) {
              "rendering a round that is no longer the newest, so an older "
              "slow diff can overwrite a newer view (ANTS-5059)");
 
-    const auto setHtmlPos = body.find("viewerGuard->setHtml(");
+    const auto setHtmlPos = body.find("view.viewer->setHtml(");
     if (setHtmlPos == std::string::npos) {
-        fail("cannot locate `viewerGuard->setHtml(` anchor in the "
+        fail("cannot locate `view.viewer->setHtml(` anchor in the "
              "comment-stripped function body");
     } else if (hasGate) {
         const auto gatePos =
             static_cast<std::string::size_type>(gateMatch.position(0));
         if (gatePos >= setHtmlPos)
             fail("the generation/epoch/sequence/seq guard appears AFTER "
-                 "`viewerGuard->setHtml(` — it must gate the render, not "
+                 "`view.viewer->setHtml(` — it must gate the render, not "
                  "follow it (ANTS-5059)");
     }
 

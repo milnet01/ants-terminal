@@ -12,16 +12,13 @@
 #endif
 
 
-// Extract the body of diffviewer::show so each grep below can be
-// scoped to that function. ANTS-1145 (0.7.73): the dialog body
-// moved from MainWindow::showDiffViewer to a free
-// `diffviewer::show(QWidget *, const QString &, const QString &)`
-// in src/diffviewer.cpp. The CMake define `SRC_DIFFVIEWER_CPP_PATH`
-// is repointed at that file — name preserved so the wiring noise
-// stays small. Function end is approximated by the next top-level
-// non-indented `}` followed by an empty line.
+// Extract the refresh code of src/diffviewer.cpp, so each grep below is
+// scoped to it: from `struct ReviewView` (the per-dialog state that holds
+// lastHtml) through renderRound, startRound and diffviewer::show, to the
+// end of the namespace. The CMake define `SRC_DIFFVIEWER_CPP_PATH` points
+// at that file.
 static std::string showDiffViewerBody(const std::string &src) {
-    const std::string sig = "QDialog *show(";
+    const std::string sig = "struct ReviewView {";
     const auto start = src.find(sig);
     if (start == std::string::npos) return {};
     // Heuristic end: closing brace of `namespace diffviewer` block.
@@ -34,7 +31,7 @@ TEST(ReviewChangesScrollPreserve, Main) {
     const std::string mw = ants_test::slurpFile(SRC_DIFFVIEWER_CPP_PATH);
     const std::string body = showDiffViewerBody(mw);
     if (body.empty()) {
-        std::fprintf(stderr, "FAIL: cannot locate diffviewer::show\n");
+        std::fprintf(stderr, "FAIL: cannot locate struct ReviewView\n");
         FAIL();
     }
 
@@ -44,44 +41,46 @@ TEST(ReviewChangesScrollPreserve, Main) {
         ++failures;
     };
 
-    // INV-1: lastHtml shared cache declared with std::make_shared<QString>.
-    std::regex lastHtmlDecl(
-        R"(auto\s+lastHtml\s*=\s*std::make_shared\s*<\s*QString\s*>\s*\(\s*\))");
-    if (!std::regex_search(body, lastHtmlDecl)) {
-        fail("INV-1: showDiffViewer must declare "
-             "`auto lastHtml = std::make_shared<QString>()` — a static or "
-             "per-call local would not survive across runProbes invocations");
+    // INV-1: lastHtml is a member of the per-dialog ReviewView, which show()
+    // creates once with std::make_shared.
+    std::regex lastHtmlDecl(R"(QString\s+lastHtml\s*;)");
+    std::regex viewDecl(
+        R"(auto\s+view\s*=\s*std::make_shared\s*<\s*ReviewView\s*>\s*\(\s*\))");
+    if (!std::regex_search(body, lastHtmlDecl) ||
+        !std::regex_search(body, viewDecl)) {
+        fail("INV-1: lastHtml must be a `QString lastHtml;` member of "
+             "ReviewView, and show() must create one `auto view = "
+             "std::make_shared<ReviewView>()` — a static or per-round "
+             "local would not survive across runProbes invocations");
     }
 
-    // INV-2: lastHtml captured by BOTH runProbes and finalize lambdas.
-    // Match the capture clauses by name. There are exactly two lambdas in
-    // showDiffViewer that need this: the outer runProbes and the inner
-    // finalize.
+    // INV-2: the ReviewView that holds lastHtml is captured by BOTH the
+    // runProbes and finalize lambdas. Match the capture clauses by name.
     std::regex runProbesCap(
-        R"(auto\s+runProbes\s*=\s*\[[^\]]*\blastHtml\b[^\]]*\])");
+        R"(auto\s+runProbes\s*=\s*\[[^\]]*\bview\b[^\]]*\])");
     if (!std::regex_search(body, runProbesCap)) {
-        fail("INV-2: runProbes lambda capture list must include lastHtml — "
+        fail("INV-2: runProbes lambda capture list must include view (which holds lastHtml) — "
              "without it, finalize sees an empty cache on every refresh and "
              "the skip-identical guard never fires");
     }
     std::regex finalizeCap(
-        R"(auto\s+finalize\s*=\s*\[[^\]]*\blastHtml\b[^\]]*\])");
+        R"(auto\s+finalize\s*=\s*\[[^\]]*\bview\b[^\]]*\])");
     if (!std::regex_search(body, finalizeCap)) {
-        fail("INV-2: finalize lambda capture list must include lastHtml");
+        fail("INV-2: finalize lambda capture list must include view (which holds lastHtml)");
     }
 
     // INV-3: skip-identical guard with early return.
     std::regex skipGuard(
-        R"(if\s*\(\s*\*lastHtml\s*==\s*html\s*\)\s*\{\s*return\s*;)");
+        R"(if\s*\(\s*view\.lastHtml\s*==\s*html\s*\)\s*\{\s*return\s*;)");
     if (!std::regex_search(body, skipGuard)) {
-        fail("INV-3: finalize must `if (*lastHtml == html) return;` — "
+        fail("INV-3: finalize must `if (view.lastHtml == html) return;` — "
              "without the early-return setHtml runs on every probe completion "
              "and the scroll bar snaps to the top regardless of whether "
              "anything changed");
     }
 
     // INV-4: scroll-bar value captured BEFORE setHtml. Accept either
-    // the direct form `viewerGuard->verticalScrollBar()->value()` or
+    // the direct form `view.viewer->verticalScrollBar()->value()` or
     // a local-aliased form (`QScrollBar *vbar = ...; vbar->value()`).
     // Order check anchors on whichever is present.
     auto firstOf = [](const std::string &haystack,
@@ -97,16 +96,16 @@ TEST(ReviewChangesScrollPreserve, Main) {
     };
     const auto vbarValuePos = firstOf(body,
         {"verticalScrollBar()->value()", "vbar->value()"});
-    const auto setHtmlPos   = body.find("viewerGuard->setHtml(");
+    const auto setHtmlPos   = body.find("view.viewer->setHtml(");
     if (vbarValuePos == std::string::npos) {
         fail("INV-4: finalize must read the vertical scroll-bar value "
              "(`verticalScrollBar()->value()` or via a `vbar->value()` alias) "
              "to capture the pre-setHtml scroll position");
     } else if (setHtmlPos == std::string::npos) {
-        fail("INV-4: cannot locate `viewerGuard->setHtml(` anchor");
+        fail("INV-4: cannot locate `view.viewer->setHtml(` anchor");
     } else if (vbarValuePos >= setHtmlPos) {
         fail("INV-4: vertical scroll-bar `value()` read must appear BEFORE "
-             "`viewerGuard->setHtml(`. Capturing the value after setHtml "
+             "`view.viewer->setHtml(`. Capturing the value after setHtml "
              "would read the post-reset value (always 0) and the restore "
              "would be a no-op");
     }
@@ -140,16 +139,16 @@ TEST(ReviewChangesScrollPreserve, Main) {
     // INV-6: first-render carve-out gated on `!isFirstRender`.
     if (body.find("isFirstRender") == std::string::npos) {
         fail("INV-6: finalize must declare an `isFirstRender` flag "
-             "(sampled from `lastHtml->isEmpty()` before the cache update) "
+             "(sampled from `view.lastHtml.isEmpty()` before the cache update) "
              "and gate the scroll-restore on `!isFirstRender`. Without "
              "this, the very first render restores a scroll value from "
              "whatever leftover state the QTextEdit had");
     }
     std::regex isFirstRenderInit(
-        R"(isFirstRender\s*=\s*lastHtml->isEmpty\s*\(\s*\))");
+        R"(isFirstRender\s*=\s*view\.lastHtml\.isEmpty\s*\(\s*\))");
     if (!std::regex_search(body, isFirstRenderInit)) {
         fail("INV-6: `isFirstRender` must be initialized from "
-             "`lastHtml->isEmpty()` BEFORE `*lastHtml = html` updates the "
+             "`view.lastHtml.isEmpty()` BEFORE `view.lastHtml = html` updates the "
              "cache, otherwise it's always false");
     }
 
