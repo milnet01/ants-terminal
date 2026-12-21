@@ -1,4 +1,5 @@
 #include "mcpprojection.h"
+#include "jsonpresentkeys.h"
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -323,18 +324,11 @@ QString projectFields(const QString &responseText, const QJsonArray &fields) {
         out.insert(QStringLiteral("ok"), src.value(QStringLiteral("ok")));
     // Floor 3 — a refusal keeps its error and retry hint (ANTS-2112).
     if (refusal) {
-        for (const QString &key : {QStringLiteral("ok"), QStringLiteral("code"),
-                                   QStringLiteral("error"),
-                                   QStringLiteral("retry_after_ms")}) {
-            if (src.contains(key)) out.insert(key, src.value(key));
-        }
+        ants::copyPresentKeys(src, out, {"ok", "code", "error", "retry_after_ms"});
     }
     // Floor 4 — a diagnostic, and the datum it explains, outrank the caller's
     // narrowing (ANTS-4698).
-    for (const QString &key : {QStringLiteral("warning"),
-                               QStringLiteral("parseable_bullets")}) {
-        if (src.contains(key)) out.insert(key, src.value(key));
-    }
+    ants::copyPresentKeys(src, out, {"warning", "parseable_bullets"});
     return rememberReply(out);
 }
 

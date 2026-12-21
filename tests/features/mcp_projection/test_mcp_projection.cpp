@@ -316,6 +316,18 @@ TEST(McpProjection, Inv8NoFieldsAllowlist) {
         << "the `fields=` allowlist must not come back — every verb honours it";
 }
 
+// ANTS-7991 — floors 3 and 4 copy their keys through the shared helper, not
+// by hand.
+TEST(McpProjection, Ants7991FloorsUseSharedPresentKeys) {
+    QFile mp(QString::fromUtf8(SRC_MCPPROJECTION_CPP_PATH));
+    ASSERT_TRUE(mp.open(QIODevice::ReadOnly));
+    const QByteArray src = mp.readAll();
+    EXPECT_TRUE(src.contains("jsonpresentkeys.h"));
+    EXPECT_EQ(src.count("ants::copyPresentKeys("), 2);
+    EXPECT_FALSE(src.contains("if (src.contains(key)) out.insert(key"))
+        << "a floor copies its keys by hand again";
+}
+
 // ANTS-4524 — a 304 is never narrowed. The dispatcher skips projection on the
 // CENTRAL etag short-circuit, but a verb carrying per-run measurements owns
 // its own 304 (mcp-tools.md step 7, spec_conformance) and that one is
