@@ -2230,9 +2230,11 @@ TEST(SpecLint, Ants7281LongGapAnchorsOnALetteredId) {
         "- **INV-1** — a. *Test:* t → ok.\n"
         "- **INV-60b** — b. *Test:* t → ok.\n"), QStringLiteral("g.md"), {});
     ASSERT_EQ(countKind(r, "invariant_id_gap"), 1);
-    for (const auto &f : r.findings)
-        if (f.kind == QLatin1String("invariant_id_gap"))
+    for (const auto &f : r.findings) {
+        if (f.kind == QLatin1String("invariant_id_gap")) {
             EXPECT_EQ(f.line, 6) << f.message.toStdString();
+        }
+    }
 }
 
 // ANTS-7281 — a range bullet outside the Invariants section is an example; it
