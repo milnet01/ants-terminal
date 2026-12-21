@@ -2,6 +2,7 @@
 
 #include "verifyengine.h"
 #include "pathvalidation.h"
+#include "testrunners.h"    // pytestConfigMarker — the one pytest-config rule
 #include "testrescache.h"   // ANTS-4996 — the shared ctest summary matcher
 #include "verifytrust.h"
 #include "projectsettings.h"   // ANTS-3373 — isNoiseDir for orphan-lint pruning
@@ -79,16 +80,6 @@ QList<GateConfig> parseVerifyJson(const QByteArray &raw, bool *parseError) {
     return gates;
 }
 
-// `pyproject.toml` test-section probe — § 2.5 row 6. Cheap substring
-// check: a `[tool.pytest...]` table presence implies the project
-// authored pytest config, so `pytest -q` is the right invocation.
-// Avoids pulling in a TOML parser for one bit of intel.
-bool pyprojectHasPytest(const QString &absPath) {
-    QByteArray raw;
-    if (!readFile(absPath, &raw)) return false;
-    return raw.contains("[tool.pytest");
-}
-
 bool packageJsonHasScript(const QString &absPath, const char *scriptKey) {
     QByteArray raw;
     if (!readFile(absPath, &raw)) return false;
@@ -108,7 +99,6 @@ QList<GateConfig> autoDetect(const QString &projectPath) {
     const QString presets = projectPath + QStringLiteral("/CMakePresets.json");
     const QString pkg = projectPath + QStringLiteral("/package.json");
     const QString cargo = projectPath + QStringLiteral("/Cargo.toml");
-    const QString py = projectPath + QStringLiteral("/pyproject.toml");
 
     if (QFileInfo::exists(cml) && QFileInfo(buildDir).isDir()) {
         GateConfig b; b.name = GateName::Build;
@@ -166,7 +156,8 @@ QList<GateConfig> autoDetect(const QString &projectPath) {
         gates.append(t);
         return gates;
     }
-    if (QFileInfo::exists(py) && pyprojectHasPytest(py)) {
+    // § 2.5 row 6: any pytest config the test runners recognise (one shared rule).
+    if (!TestRunners::pytestConfigMarker(projectPath).isEmpty()) {
         GateConfig t; t.name = GateName::Tests;
         t.command = QStringLiteral("pytest -q");
         t.format  = QStringLiteral("plain");

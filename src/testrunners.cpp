@@ -495,6 +495,16 @@ QStringList names() {
 
 QString allNames() { return names().join(QStringLiteral(", ")); }
 
+QString pytestConfigMarker(const QString &root) {
+    for (const char *marker : {"pytest.ini", "conftest.py"})
+        if (fileExists(root, marker)) return QString::fromLatin1(marker);
+    if (readFile(root + QStringLiteral("/pyproject.toml")).contains("[tool.pytest"))
+        return QStringLiteral("pyproject.toml");
+    if (readFile(root + QStringLiteral("/setup.cfg")).contains("[tool:pytest]"))
+        return QStringLiteral("setup.cfg");
+    return {};
+}
+
 Detection detect(const QString &root) {
     if (fileExists(root, "CMakeLists.txt")) return {Runner::Ctest, QStringLiteral("CMakeLists.txt")};
     if (fileExists(root, "Cargo.toml")) return {Runner::Cargo, QStringLiteral("Cargo.toml")};
@@ -511,12 +521,8 @@ Detection detect(const QString &root) {
         if (names("jest") || pkg.contains(QStringLiteral("jest")))
             return {Runner::Jest, QStringLiteral("package.json")};
     }
-    for (const char *marker : {"pytest.ini", "conftest.py"})
-        if (fileExists(root, marker)) return {Runner::Pytest, QString::fromLatin1(marker)};
-    if (readFile(root + QStringLiteral("/pyproject.toml")).contains("[tool.pytest"))
-        return {Runner::Pytest, QStringLiteral("pyproject.toml")};
-    if (readFile(root + QStringLiteral("/setup.cfg")).contains("[tool:pytest]"))
-        return {Runner::Pytest, QStringLiteral("setup.cfg")};
+    const QString pytestMarker = pytestConfigMarker(root);
+    if (!pytestMarker.isEmpty()) return {Runner::Pytest, pytestMarker};
     return {};
 }
 

@@ -135,6 +135,10 @@ const QVector<FrameworkProbe> &g_kFrameworks() {
         QStringLiteral("**/*.spec.tsx"), QStringLiteral("**/*.test.tsx"),
     };
     static const QVector<FrameworkProbe> v = {
+        // Looser than TestRunners::pytestConfigMarker on purpose: this asks
+        // whether the project looks like Python tests (any pyproject.toml,
+        // setup.py or tox.ini), not whether pytest is configured.
+        // test_polyglot_and_strip pins that.
         {QStringLiteral("pytest"),
          {QStringLiteral("pyproject.toml"), QStringLiteral("pytest.ini"),
           QStringLiteral("setup.py"), QStringLiteral("tox.ini")},

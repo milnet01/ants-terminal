@@ -31,6 +31,12 @@ struct Detection {
     std::optional<Runner> runner;  // empty = none found
     QString evidence;              // root-relative marker, e.g. "go.mod"
 };
+// The root-relative file that shows a project is configured for pytest
+// (pytest.ini, conftest.py, a [tool.pytest] table in pyproject.toml, or a
+// [tool:pytest] section in setup.cfg), else an empty string. The one rule
+// both detect() and VerifyEngine's gate detection use.
+QString pytestConfigMarker(const QString &rootCanonical);
+
 // § 2.2. Reads marker files under rootCanonical; spawns nothing.
 Detection detect(const QString &rootCanonical);
 

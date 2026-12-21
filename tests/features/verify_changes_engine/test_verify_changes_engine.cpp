@@ -93,6 +93,20 @@ TEST(VerifyEngine, Inv1HandRolledConfigWins) {
     EXPECT_EQ(src, QStringLiteral(".ants/verify.json"));
 }
 
+// A pytest.ini alone (no pyproject.toml) selects the pytest gate: the same
+// pytest-config rule TestRunners::detect uses.
+TEST(VerifyEngine, PytestIniAloneAutoDetectsPytestGate) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), "pytest.ini", "[pytest]\n");
+
+    QString src;
+    const auto gates = VerifyEngine::loadGateConfig(tmp.path(), &src);
+    ASSERT_EQ(gates.size(), 1);
+    EXPECT_EQ(gates.first().name, VerifyEngine::GateName::Tests);
+    EXPECT_EQ(gates.first().command, QStringLiteral("pytest -q"));
+}
+
 // ---------------------------------------------------------------------------
 // INV-2 — timeout enforcement.
 // ---------------------------------------------------------------------------

@@ -19,6 +19,13 @@ QString body(const char *rel, const QString &signature) {
     return end < 0 ? QString() : src.mid(start, end - start);
 }
 
+QString wholeFile(const char *rel) {
+    QFile f(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+            + QStringLiteral("/../../../src/") + QString::fromUtf8(rel));
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
+    return QString::fromUtf8(f.readAll());
+}
+
 }  // namespace
 
 // INV-1
@@ -30,4 +37,16 @@ TEST(VerifyAndAuditGuards, LinesSplitBeforeSingleLineCap) {
     ASSERT_GE(split, 0);
     ASSERT_GE(cap, 0);
     EXPECT_LT(split, cap) << "the single-line cap runs before complete lines are split out";
+}
+
+// ANTS-7999: testrunners.cpp holds the one pytest-config rule; verifyengine
+// asks it instead of keeping its own pyproject.toml probe.
+TEST(VerifyAndAuditGuards, PytestConfigRuleLivesInTestRunnersOnly) {
+    const QString runners = wholeFile("testrunners.cpp");
+    const QString verify = wholeFile("verifyengine.cpp");
+    ASSERT_FALSE(runners.isEmpty());
+    ASSERT_FALSE(verify.isEmpty());
+    EXPECT_TRUE(runners.contains(QStringLiteral("[tool.pytest")));
+    EXPECT_FALSE(verify.contains(QStringLiteral("[tool.pytest")));
+    EXPECT_TRUE(verify.contains(QStringLiteral("TestRunners::pytestConfigMarker")));
 }
