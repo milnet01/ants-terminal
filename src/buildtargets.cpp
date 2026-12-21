@@ -16,7 +16,7 @@ namespace {
 // that stops this parser going stale silently.
 const QRegularExpression &declRe() {
     static const QRegularExpression re(QStringLiteral(
-        R"(^[ \t]*(add_library|add_executable|ants_add_[A-Za-z0-9_]*bundle)[ \t]*\(\s*([A-Za-z0-9_.:+-]+))"));
+        R"(^(add_library|add_executable|ants_add_[a-z0-9_]*bundle)$)"));
     return re;
 }
 
@@ -48,7 +48,9 @@ QString peel(QString tok) {
 
 // One command: its name and its arguments, quotes removed and `\"` unescaped.
 struct Command {
-    QString name;
+    QString name;      // lower-cased
+    QString literal;   // as written
+    int line = 0;      // 1-based line of the name
     QStringList args;
 };
 
@@ -58,6 +60,8 @@ QList<Command> commands(const QString &text) {
     QList<Command> out;
     const int n = text.size();
     int i = 0;
+    int line = 1;
+    int lineAt = 0;
     auto skipComment = [&](int at) {
         while (at < n && text.at(at) != QLatin1Char('\n')) ++at;
         return at;
@@ -72,7 +76,11 @@ QList<Command> commands(const QString &text) {
         while (k < n && (text.at(k) == QLatin1Char(' ') || text.at(k) == QLatin1Char('\t'))) ++k;
         if (k >= n || text.at(k) != QLatin1Char('(')) { i = j; continue; }
         Command cmd;
-        cmd.name = text.mid(i, j - i).toLower();
+        line += text.mid(lineAt, i - lineAt).count(QLatin1Char('\n'));
+        lineAt = i;
+        cmd.literal = text.mid(i, j - i);
+        cmd.name = cmd.literal.toLower();
+        cmd.line = line;
         int depth = 1;
         QString tok;
         bool inTok = false;
@@ -191,51 +199,30 @@ QHash<QString, QStringList> pathDefinitions(const QString &cmakeText) {
 }
 
 QList<Target> parse(const QString &cmakeText) {
-    const QStringList lines = cmakeText.split(QLatin1Char('\n'));
     QList<Target> out;
-
-    for (int i = 0; i < lines.size(); ++i) {
-        const auto m = declRe().match(lines.at(i));
-        if (!m.hasMatch()) continue;
-
-        Target t;
-        t.command = m.captured(1);
-        t.name    = m.captured(2);
-        t.line    = i + 1;
-        t.kind    = t.command == QLatin1String("add_library")
-                        ? QStringLiteral("library")
-                    : t.command == QLatin1String("add_executable")
-                        ? QStringLiteral("executable")
-                        : QStringLiteral("bundle");
+    for (const Command &cmd : commands(cmakeText)) {
+        if (!declRe().match(cmd.name).hasMatch() || cmd.args.isEmpty()) continue;
+        static const QRegularExpression kNameRe(
+            QStringLiteral(R"(^[A-Za-z0-9_.:+-]+)"));
+        const auto nameMatch = kNameRe.match(cmd.args.first());
         // A name that is itself a variable reference is a wrapper's own
         // expansion (`add_executable(${name} …)` inside the function body),
         // not a target this project declares.
-        if (t.name.startsWith(QLatin1String("${"))) continue;
+        if (!nameMatch.hasMatch()) continue;
 
-        // Walk to the matching close paren, counting depth from the declaring
-        // line's own text so a one-line `add_library(x STATIC src/a.cpp)`
-        // terminates correctly.
-        int depth = 0;
-        for (int j = i; j < lines.size(); ++j) {
-            QString line = lines.at(j);
-            const int hash = line.indexOf(QLatin1Char('#'));
-            if (hash >= 0) line = line.left(hash);
-
-            for (const QChar c : line) {
-                if (c == QLatin1Char('(')) ++depth;
-                else if (c == QLatin1Char(')')) --depth;
-            }
-
-            static const QRegularExpression kTokSep(
-                QStringLiteral(R"([\s()]+)"));
-            const QStringList toks =
-                line.split(kTokSep, Qt::SkipEmptyParts);
-            for (const QString &raw : toks) {
-                const QString tok = peel(raw);
-                if (looksLikeSource(tok) && !tok.contains(QLatin1Char('$')))
-                    t.sources.append(tok);
-            }
-            if (depth <= 0) break;
+        Target t;
+        t.command = cmd.literal;
+        t.name    = nameMatch.captured(0);
+        t.line    = cmd.line;
+        t.kind    = cmd.name == QLatin1String("add_library")
+                        ? QStringLiteral("library")
+                    : cmd.name == QLatin1String("add_executable")
+                        ? QStringLiteral("executable")
+                        : QStringLiteral("bundle");
+        for (const QString &raw : cmd.args) {
+            const QString tok = peel(raw);
+            if (looksLikeSource(tok) && !tok.contains(QLatin1Char('$')))
+                t.sources.append(tok);
         }
         out.append(t);
     }

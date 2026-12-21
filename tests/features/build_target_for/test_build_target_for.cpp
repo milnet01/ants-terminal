@@ -308,3 +308,18 @@ TEST(BuildTargetFor, Ants6642FifoIsNeverOpened) {
                    .value(QStringLiteral("ok")).toBool() ? 0 : 1;
     }), 0) << "-1: blocked opening a FIFO path; 1: the call did not answer ok";
 }
+
+// ANTS-7441 (F435) — parse() walks commands(), so a quoted # is not a comment
+// and a quoted paren does not end the call early.
+TEST(BuildTargetFor, QuotedHashAndParenStayInsideTheCall) {
+    const QString cm = QStringLiteral(
+        "add_library(mylib STATIC\n"
+        "    \"src/a#b.cpp\" \"x)y\"\n"
+        "    src/c.cpp # trailing comment src/ignored.cpp\n"
+        ")\n");
+    const auto ts = BuildTargets::parse(cm);
+    ASSERT_EQ(ts.size(), 1);
+    EXPECT_EQ(ts.first().sources,
+              (QStringList{QStringLiteral("src/a#b.cpp"),
+                           QStringLiteral("src/c.cpp")}));
+}
