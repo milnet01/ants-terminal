@@ -1041,10 +1041,11 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
             return QJsonDocument(mcp::refusal(
                 QStringLiteral("bad_args"),
                 QStringLiteral("test_results: \"output\" does not look like "
-                               "the output of %1 (ctest --output-on-failure, "
-                               "pytest, jest, vitest, cargo test, go test -v)")
+                               "the output of %1 (runners: %2; run ctest with "
+                               "--output-on-failure and go test with -v)")
                     .arg(runner ? TestRunners::name(*runner)
-                                : QStringLiteral("any known runner"))));
+                                : QStringLiteral("any known runner"),
+                         TestRunners::allNames())));
         }
         tests.exitCode = exitV.toInt();
         if (req.contains(QStringLiteral("started_at_ms"))) {

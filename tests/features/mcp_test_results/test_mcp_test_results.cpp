@@ -11,6 +11,7 @@
 #include "../../_support/srcgrep.h"
 
 #include "remotecontrol.h"
+#include "testrunners.h"
 
 #include <QDir>
 #include <QFile>
@@ -335,8 +336,9 @@ TEST(McpTestResults, Ants5503Inv8RunnerArgument) {
     // Output no runner recognises names the six formats.
     out = callTestResults(rc, td.path(), recordReq(QStringLiteral("hello\n")));
     EXPECT_EQ(out.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
-    EXPECT_TRUE(out.value(QStringLiteral("error")).toString().contains(QStringLiteral("vitest")))
-        << dump(out);
+    // ANTS-7434 — the list comes from TestRunners, so a new runner joins it.
+    EXPECT_TRUE(out.value(QStringLiteral("error")).toString().contains(
+        TestRunners::allNames())) << dump(out);
 
     QJsonObject readWithRunner;
     readWithRunner[QStringLiteral("runner")] = QStringLiteral("go");
