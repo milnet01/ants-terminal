@@ -59,23 +59,6 @@ TEST(AuditFrameworkDetect, DjangoFromManagePy) {
     EXPECT_TRUE(fws.contains("django"));
 }
 
-TEST(AuditFrameworkDetect, RustFromCargoToml) {
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    writeFile(tmp.path(), "Cargo.toml",
-              "[package]\nname = \"foo\"\nversion = \"0.1.0\"\n");
-    const auto fws = AuditHygiene::detectProjectFrameworks(tmp.path());
-    EXPECT_TRUE(fws.contains("rust"));
-}
-
-TEST(AuditFrameworkDetect, GoFromGoMod) {
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    writeFile(tmp.path(), "go.mod", "module foo\n\ngo 1.21\n");
-    const auto fws = AuditHygiene::detectProjectFrameworks(tmp.path());
-    EXPECT_TRUE(fws.contains("go"));
-}
-
 TEST(AuditFrameworkDetect, EmptyProjectReturnsEmpty) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());

@@ -41,8 +41,6 @@ QStringList parseBanditSkipCodes(const QString &pyprojectText);
 //   "django"  — manage.py at projectPath OR "django" in those files
 //   "react"   — package.json dependencies.react / .react-dom
 //   "vue"     — package.json dependencies.vue
-//   "rust"    — Cargo.toml at root
-//   "go"      — go.mod at root
 // Empty list when none match. Pure file IO bounded to projectPath.
 QStringList detectProjectFrameworks(const QString &projectPath);
 

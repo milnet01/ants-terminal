@@ -145,8 +145,6 @@ QStringList detectProjectFrameworks(const QString &projectPath) {
     const QString reqs       = slurpIfExists(root.filePath("requirements.txt"));
     const QString pyproj     = slurpIfExists(root.filePath("pyproject.toml"));
     const QString pkgJson    = slurpIfExists(root.filePath("package.json"));
-    const QString cargoToml  = slurpIfExists(root.filePath("Cargo.toml"));
-    const QString goMod      = slurpIfExists(root.filePath("go.mod"));
     const bool hasManagePy   = fileExists(root.filePath("manage.py"));
 
     auto pyHas = [&](const QString &needle) {
@@ -179,9 +177,6 @@ QStringList detectProjectFrameworks(const QString &projectPath) {
             out << QStringLiteral("vue");
         }
     }
-
-    if (!cargoToml.isEmpty()) out << QStringLiteral("rust");
-    if (!goMod.isEmpty())     out << QStringLiteral("go");
 
     out.removeDuplicates();
     return out;
