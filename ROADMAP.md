@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7995 -->
+<!-- ants-roadmap-id-high-water: ANTS=7997 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -110735,7 +110735,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7449] **Share one private-key marker pattern and stop reusing a severity variable for an internal marker.**
+- ✅ [ANTS-7449] **Share one private-key marker pattern and stop reusing a severity variable for an internal marker.**
   Review type: Debt.
   Area: readlog, readregion, secretredact, buildcache; problem type:
   duplicated logic and misleading names.
@@ -110746,11 +110746,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape test that the pattern text appears once;
   the redaction tests for read_log, read_region and secretredact stay
   green.
+  Shipped 57dc3f442: the marker half shipped with ANTS-7444; buildcache
+  lastSeverity renamed prevLineState.
   **Layman:** The same secret-key pattern is typed out in six places and could drift apart, and one variable holds a value its name does not suggest. One shared definition and a clear name fix both.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7450] **Fold the five child-process read-cap-kill loops into one helper, and align the negative-cap and grace-time meaning.**
+- ✅ [ANTS-7450] **Fold the five child-process read-cap-kill loops into one helper, and align the negative-cap and grace-time meaning.**
   Review type: Debt.
   Area: gitwrap, processdrain; problem type: duplicated logic and
   misleading names.
@@ -110767,11 +110769,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a feature test that a negative cap on each path behaves
   the same (red before: ProcessDrain drops all output); source-scrape test
   that one loop remains.
+  Shipped 32fa9599b: GitWrap runs through ProcessDrain::run (one loop,
+  termGraceMs, stderrCap); a negative cap keeps everything on both
+  (tests red on the old clamp); ProcessDrain::kKillGraceMs renamed
+  kPostKillWaitMs. The workspace rg, auditrunner and auditdialog loops:
+  ANTS-7996.
   **Layman:** Five places run a child process, cap its output and kill it on timeout, and they behave differently. One shared loop with one meaning for each setting prevents lost output.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7451] **Fold the four copies of the ccache restore/save/prune recipe and four copies of the release file list in CI; link release.yml and the qt62 job.**
+- ✅ [ANTS-7451] **Fold the four copies of the ccache restore/save/prune recipe and four copies of the release file list in CI; link release.yml and the qt62 job.**
   Review type: Debt.
   Area: CI workflows (ci.yml, release.yml); problem type: duplicated
   logic.
@@ -110789,6 +110796,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
     packaging/release.sh:550-554 — fix: one source or a parity check
   How to prove: A source-scrape/parity test fails if the four copies
   diverge or if the shared copy is absent; CI still green on a dry run.
+  Shipped 8dc7cd239: ci_guard_parity INV-4 (cache steps identical but
+  the prefix) and INV-5 (five release files in four places), both seen
+  red on a drifted copy; release.yml points at qt62-baseline. A
+  composite action: ANTS-7997.
   **Layman:** The same cache steps and file list are copied in several places in the build files, so a change must be made four times. Sharing them lowers the risk of drift.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110811,7 +110822,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7453] **Share the KWin script window lookup and the portal CreateSession teardown and slot signatures.**
+- ✅ [ANTS-7453] **Share the KWin script window lookup and the portal CreateSession teardown and slot signatures.**
   Review type: Debt.
   Area: kwinpositiontracker, globalshortcutsportal; problem type:
   duplicated logic.
@@ -110828,11 +110839,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
     use the pointer-to-member connect
   How to prove: existing portal/shortcut tests stay green; a source-scrape
   test that each duplicate is gone.
+  Shipped b23acc062 + 129dde6d9: one kwinOwnWindowScript,
+  endCreateSession(), Response slot strings spelled once (not constexpr:
+  SLOT() calls qFlagLocation in Debug).
   **Layman:** Two small helper modules paste the same lines several times. Sharing one copy lowers the chance of mismatched fixes.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7454] **Merge the duplicated QMenuBar rules, state the themes order rule and rename welcomedialog wrapped().**
+- ✅ [ANTS-7454] **Merge the duplicated QMenuBar rules, state the themes order rule and rename welcomedialog wrapped().**
   Review type: Debt.
   Area: themedstylesheet, themes, welcomedialog; problem type: duplicated
   logic, unstated special cases, names.
@@ -110848,11 +110862,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     is rich text
   How to prove: existing theme and stylesheet tests stay green; a
   source-scrape test that the duplicate QMenuBar block is gone.
+  Shipped 6fbb6413e + 24ac29bac: one menuBarRules() joined onto the app
+  stylesheet, themes order comment, wrappedRichText().
   **Layman:** Small clean-ups: a block of colour rules is written twice, one list order matters but is not stated, and one helper name hides that it treats text as markup.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7455] **Clear the clang-tidy no-automatic-move, rounding and global-cache nits in mainwindow_menus, auditdelta, diffviewer, falseposledger and auditrunner.**
+- ✅ [ANTS-7455] **Clear the clang-tidy no-automatic-move, rounding and global-cache nits in mainwindow_menus, auditdelta, diffviewer, falseposledger and auditrunner.**
   Review type: Debt.
   Area: misc (static-analysis nits); problem type: performance/lint nits.
   Findings:
@@ -110871,6 +110887,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     implicitly shared
   How to prove: clang-tidy on the five files no longer reports these
   checks; the full suite stays green.
+  Shipped 182db5b11: std::lround for opacity, const dropped on three
+  returned locals; B052 no longer holds (diffviewer returns no const
+  local).
   **Layman:** A code checker flagged five small spots where the code is slightly wasteful or odd. Tidying them is low-risk and keeps the checker output clean.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110917,7 +110936,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7458] **Rename roadmapfoldin liveRoadmap, which holds a path, to livePath.**
+- ✅ [ANTS-7458] **Rename roadmapfoldin liveRoadmap, which holds a path, to livePath.**
   Review type: Debt.
   Area: roadmap fold-in (src/roadmapfoldin.cpp); problem type: misleading
   names.
@@ -110927,6 +110946,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
     path name through the call chain
   How to prove: A scrape test that the old name is gone; build and fold-in
   tests stay green.
+  Shipped 4a6137c9e: insertThroughStore parameter renamed livePath.
   **Layman:** A variable called "liveRoadmap" actually holds a file path, which confuses readers. Renaming it fixes that.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111293,6 +111313,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Two background helpers can still be running when a test ends, which the leak checker reports. They should finish cleanly so the temporary leak-check exception can go.
   Kind: fix.
   Source: session-475-push-gate.
+
+- 📋 [ANTS-7996] **Fold the read-cap-kill loops in remotecontrol_workspace (rg), auditrunner and auditdialog into ProcessDrain::run.**
+  ANTS-7450 folded GitWrap only. These three use process-group kills, a hard-kill budget and QTimer wiring, so ProcessDrain needs those options first.
+  How to prove: a source scrape that each file calls ProcessDrain::run and has no waitForReadyRead loop; their tests stay green.
+  **Layman:** Three more places still run their own copy of the "read output, cap it, stop on timeout" loop. Moving them onto the shared one keeps all four behaving alike.
+  Kind: refactor.
+  Source: ANTS-7450 lane, 2026-12-21.
+
+- 📋 [ANTS-7997] **Move the CI ccache restore/save/prune steps into one local composite action.**
+  ANTS-7451 added parity checks (ci_guard_parity INV-4) instead, because tools/ci_workflow.py refuses a uses: action it cannot resolve and the ci_cache_prune INV-1 test reads the inlined steps in ci.yml. Both need teaching about .github/actions/ first.
+  How to prove: ci_workflow.py runs a job using the local action; ci_cache_prune reads the action file; CI green.
+  **Layman:** The build cache steps are still copied into four CI jobs, now with a check that keeps them identical. One shared step would remove the copies.
+  Kind: refactor.
+  Source: ANTS-7451 lane, 2026-12-21.
 
 ### Comments and documents (2026-12-03 review)
 
