@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7998 -->
+<!-- ants-roadmap-id-high-water: ANTS=7999 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -111248,8 +111248,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: in-session-2026-12-09.
 
-- 📋 [ANTS-7982] **Drop the rust and go framework labels no semgrep rule pack reads.**
+- ✅ [ANTS-7982] **Drop the rust and go framework labels no semgrep rule pack reads.**
   AuditHygiene::detectProjectFrameworks returns "rust" and "go", but semgrepRulePacks reads only flask, django, react and vue, and nothing else calls detectProjectFrameworks. Found while removing the unused "qt6" label (ANTS-7414 F120). Fix: delete both labels and their header comment lines, or give them a rule pack.
+  Shipped 640a6475f: detectProjectFrameworks no longer returns rust or
+  go; their tests removed.
   **Layman:** The audit names two project types it never uses. Removing them, or using them, keeps the code honest about what it checks.
   Kind: refactor.
   Source: ANTS-7414.
@@ -111273,7 +111275,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-7414.
 
-- 📋 [ANTS-7988] **Make the outcome fill-in throttle test read the fill-in method, not the whole status-bar class.**
+- ✅ [ANTS-7988] **Make the outcome fill-in throttle test read the fill-in method, not the whole status-bar class.**
   tests/features/model_auto_switch_outcome_fillin ThrottleBail looks for
   "void ClaudeStatusBarController::fillPendingLedgerOutcomes()" up to
   "} // anonymous". Neither marker matches today's code (the method takes
@@ -111284,6 +111286,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Fix: read the body with ants_test::slurpFunctionBody, as
   WriteOnlyWhenChanged in the same file does, and see it red with the
   throttle removed. Found while splitting claudestatuswidgets (ANTS-7427).
+  Shipped f05695e9c: ThrottleBail reads fillPendingLedgerOutcomes() with
+  slurpFunctionBody; seen red with the throttle removed.
   **Layman:** One test of the model switcher checks the whole file instead of the one function it is about, so it could pass even if that function lost its safety limit.
   Kind: test.
   Source: session-471-2026-12-19.
@@ -111317,25 +111321,35 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-7435 lane D, 2026-12-21.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-7992] **Share one test-framework detector across testauditengine, testrunners and verifyengine, and derive the test_audit brief byte count from the reply field list.**
+- ✅ [ANTS-7992] **Share one test-framework detector across testauditengine, testrunners and verifyengine, and derive the test_audit brief byte count from the reply field list.**
   Carried from ANTS-7441, whose lane left these two cross-file changes undone.
   - F420 — testauditengine.cpp, testrunners.cpp and verifyengine.cpp each keep a framework detector; they disagree on a bare pyproject.toml, setup.py or tox.ini. Scrape tests pin the detector literals in testauditengine.cpp.
   - F422 — brief() counts bytes over a hand-copied list of reply fields, separate from the one in mcptoolregistry.cpp.
   How to prove: a source scrape shows one detector and one field list; existing test-audit tests stay green.
+  Shipped 9ec82c094 (F422): briefReply() is the one field list for
+  brief() and the test_audit_brief handler. F420 split out as ANTS-7999:
+  the audit probe's looser rule is intended.
   **Layman:** Three test tools each decide on their own which test framework a project uses, and they disagree. One shared check keeps them in step.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7993] **Split diffviewer's show() into a state struct and named steps.**
+- ✅ [ANTS-7993] **Split diffviewer's show() into a state struct and named steps.**
   Carried from ANTS-7448 (F536). show() in src/diffviewer.cpp is about 456 lines; finalize and runAsync nest in runProbes with two long capture lists. Scrape tests pin text inside it (auto runProbes = [, auto finalize = [, viewerGuard->setHtml(). Related: ANTS-7053.
   How to prove: existing Review Changes tests stay green; moved scrape anchors are updated in the same commit.
+  Shipped 98432cd89: show() builds the dialog and calls runProbes; a
+  ReviewView struct and named steps (startRound, renderRound,
+  cancelRound, setLiveStatus, makeViewer, installBackToTop) hold the
+  rest.
   **Layman:** The Review Changes window is built by one very long function. Splitting it makes it easier to change safely.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7994] **changelog_query and the changelog_log entry refuse a missing caller_cwd through clRequireCaller.**
+- ✅ [ANTS-7994] **changelog_query and the changelog_log entry refuse a missing caller_cwd through clRequireCaller.**
   Noticed while doing ANTS-7436: src/remotecontrol_changelog.cpp still builds two caller_cwd refusals by hand, with wording and codes that differ from clRequireCaller. Settle which code each verb should return before folding them.
   How to prove: a scrape shows one caller_cwd refusal builder; changelog tests stay green.
+  Shipped c40694f1d: clRequireCaller(verb) and clCanonicalCaller are the
+  only caller_cwd refusal builders; a missing caller_cwd returns
+  caller_cwd_required (mcp-tools.md) in both verbs.
   **Layman:** Two changelog commands word the same "tell me your folder" error in their own way. Sharing one keeps the message consistent.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111369,6 +111383,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One source file is named as if it answers roadmap questions, but it holds the code that writes the roadmap. A matching name helps the next person find things.
   Kind: refactor.
   Source: ANTS-7459 lane, 2026-12-21.
+
+- 📋 [ANTS-7999] **testrunners and verifyengine share one pytest-config check.**
+  F420 from ANTS-7992. verifyengine checks only pyproject.toml for [tool.pytest; testrunners also accepts pytest.ini, conftest.py and setup.cfg [tool:pytest]. The test-audit probe stays looser on purpose: it asks whether a project looks like Python tests (any pyproject.toml, setup.py or tox.ini), and test_polyglot_and_strip pins that; say so in a comment there.
+  How to prove: a scrape that one helper holds the rule; test_testrunners_detect and the verify tests stay green; a verify test for pytest.ini alone goes red first.
+  **Layman:** Two parts of the app decide "is pytest set up here?" with slightly different rules. One shared rule stops them disagreeing.
+  Kind: refactor.
+  Source: ANTS-7992 lane, 2026-12-21.
 
 ### Comments and documents (2026-12-03 review)
 
