@@ -10,7 +10,6 @@
 #include <QPair>
 #include <QRegularExpression>
 #include <QSet>
-#include <QStringView>
 #include <QVector>
 
 #include "markdownscan.h"
@@ -639,7 +638,7 @@ void checkHeaderBlock(const QStringList &lines, const QVector<bool> &fence,
     auto isFenced = [&fence](int i) { return i < fence.size() && fence[i]; };
     int end = 0;
     while (end < lines.size() &&
-           (isFenced(end) || !lines[end].startsWith(QLatin1String("## "))))
+           (isFenced(end) || !SpecParse::isHeaderBlockEnd(lines[end])))
         ++end;
 
     bool layman = false;
@@ -881,7 +880,7 @@ void checkIdGaps(const QStringList &lines, const QVector<bool> &fence,
         // tombstone does for one id. Read inside the Invariants section only,
         // as the anchor scan reads ids (ANTS-7281), so a range quoted in
         // another section accounts for nothing. Outside fenced code; a range
-        // over 500 is taken for a typo and accounts for nothing.
+        // wider than kMaxExpandedRange is taken for a typo and accounts for nothing.
         {
             static const QRegularExpression rangeRe(QStringLiteral(
                 R"(^\s*[-*]\s+\*\*INV-([0-9]+)\s+(?:to|–|—)\s+INV-([0-9]+)\*\*)"));
@@ -890,7 +889,7 @@ void checkIdGaps(const QStringList &lines, const QVector<bool> &fence,
                 const auto m = rangeRe.match(lines.at(i));
                 if (!m.hasMatch()) continue;
                 const int a = m.captured(1).toInt(), b = m.captured(2).toInt();
-                if (a < b && b - a <= 500)
+                if (a < b && b - a <= kMaxExpandedRange)
                     for (int n = a; n <= b; ++n) have.insert(n);
             }
         }

@@ -971,6 +971,20 @@ TEST(SpecLint, Ants4127Inv7ResolvedCountsSurfacesNotClauses) {
     EXPECT_TRUE(clean.findings.isEmpty()) << "a prose surface is invisible by design";
 }
 
+// ANTS-7439 — one range cap, no unused include, one header-block-end rule.
+TEST(SpecLint, Ants7439NoBareRangeCapNoUnusedIncludeOneBlockEnd) {
+    const std::string raw = ants_test::slurpFile(SRC_SPECLINT_CPP_PATH);
+    ASSERT_FALSE(raw.empty());
+    EXPECT_EQ(raw.find("#include <QStringView>"), std::string::npos);
+    const std::string code = ants_test::stripComments(raw);
+    EXPECT_EQ(ants_test::countOccurrences(code, "500"), 1u)
+        << "only the kMaxExpandedRange definition may spell the cap";
+    const std::string body =
+        ants_test::slurpFunctionBody(raw, "void checkHeaderBlock(");
+    EXPECT_NE(body.find("SpecParse::isHeaderBlockEnd("), std::string::npos);
+    EXPECT_EQ(body.find("startsWith(QLatin1String(\"## \"))"), std::string::npos);
+}
+
 // INV-8 — the engine opens no file: both filesystem sets arrive through Options,
 // and nothing is written or executed anywhere.
 //
