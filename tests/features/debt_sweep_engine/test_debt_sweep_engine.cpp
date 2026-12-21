@@ -19,6 +19,7 @@
 
 #include "debtsweepengine.h"
 #include "../../_support/peak_memory.h"
+#include "../../_support/srcgrep.h"
 
 namespace {
 
@@ -1185,6 +1186,7 @@ TEST(DebtSweepEngine, Ants6646ApplyRefusesMarkerForOtherVariable) {
     f.file        = "src/foo.cpp";
     f.line        = 2;
     f.message     = "Q_UNUSED(stale) — no declaration of stale in this file";
+    f.symbol      = "stale";
     f.autoFixable = true;
 
     const auto v = DebtSweepEngine::applyMechanicalFix(tmp.path(), f);
@@ -1253,3 +1255,60 @@ TEST(DebtSweepEngine, Ants6646ChangelogStaleBulletsSkipsUnresolvableBase) {
     EXPECT_TRUE(out[0].message.contains("src/b.cpp"));
 }
 
+
+// ANTS-7440 — one rule per job: apply reads the variable from the finding's
+// symbol (rewording the message cannot break it), one preview helper, one
+// duplicate-include predicate, orphan scan through scanTrackedSources, and an
+// explicit refusal for a detector the fix chain does not handle.
+TEST(DebtSweepEngine, Ants7440ApplyUsesSymbolNotMessage) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), "src/foo.cpp",
+              "void f(int keep) {\n    Q_UNUSED(keep);\n}\n");
+
+    DebtSweepEngine::Finding f;
+    f.detectorId  = "orphan_q_unused";
+    f.file        = "src/foo.cpp";
+    f.line        = 2;
+    f.message     = "reworded message naming nothing";
+    f.symbol      = "other";
+    f.autoFixable = true;
+    const auto v = DebtSweepEngine::applyMechanicalFix(tmp.path(), f);
+    EXPECT_FALSE(v.applied);
+    EXPECT_EQ(v.errorCode, QString("file_changed"));
+
+    f.symbol = "keep";
+    EXPECT_TRUE(DebtSweepEngine::applyMechanicalFix(tmp.path(), f).applied);
+}
+
+TEST(DebtSweepEngine, Ants7440ApplyRefusesDuplicateInsideIfBlock) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), "src/x.cpp",
+              "#include \"a.h\"\n#ifdef Z\n#include \"a.h\"\n#endif\n");
+    DebtSweepEngine::Finding f;
+    f.detectorId  = "duplicate_include";
+    f.file        = "src/x.cpp";
+    f.line        = 3;
+    f.autoFixable = true;
+    const auto v = DebtSweepEngine::applyMechanicalFix(tmp.path(), f);
+    EXPECT_FALSE(v.applied) << "the scan never flags an include inside #if";
+    EXPECT_EQ(v.errorCode, QString("file_changed"));
+}
+
+TEST(DebtSweepEngine, Ants7440SourceHasOneHelperPerRule) {
+    const std::string src = ants_test::stripComments(
+        ants_test::slurpFile(SRC_DEBTSWEEPENGINE_CPP_PATH));
+    ASSERT_FALSE(src.empty());
+    EXPECT_EQ(ants_test::countOccurrences(src, "preview.left(77)"), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(src, "line.left(77)"), 1u)
+        << "one clipPreview helper";
+    EXPECT_EQ(ants_test::countOccurrences(src, "kNamedRe"), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(src, "kIncludeRe("), 1u)
+        << "one include regex, in the shared duplicateIncludes predicate";
+    const std::string orphan = ants_test::slurpFunctionBody(
+        src, "QList<Finding> detectOrphanQUnused(");
+    ASSERT_FALSE(orphan.empty());
+    EXPECT_NE(orphan.find("scanTrackedSources("), std::string::npos);
+    EXPECT_EQ(orphan.find("ls-files"), std::string::npos);
+}

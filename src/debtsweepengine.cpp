@@ -24,6 +24,7 @@
 #include <QSet>
 #include <QStringList>
 
+#include <algorithm>
 #include <atomic>
 #include <system_error>
 #include <thread>
@@ -195,6 +196,11 @@ bool isFixtureData(const QString &rel) {
            || rel.contains(QStringLiteral("/tests/audit_fixtures/"));
 }
 
+// A source line as it appears in a finding's message: at most 80 characters.
+QString clipPreview(const QString &line) {
+    return line.size() > 80 ? line.left(77) + QStringLiteral("...") : line;
+}
+
 // The per-file code-drift loop: list the tracked .cpp/.h files, read each
 // through the cache, run `scan` on it. `skip`, when set, drops a path before
 // it is read; a new per-file exclusion goes there.
@@ -269,9 +275,7 @@ QList<Finding> detectAddedTodos(
                 fnd.detectorId = QStringLiteral("added_todo");
                 fnd.file       = currentFile;
                 fnd.line       = currentLine;
-                QString preview = line.trimmed();
-                if (preview.size() > 80) preview = preview.left(77) + QStringLiteral("...");
-                fnd.message    = preview;
+                fnd.message    = clipPreview(line.trimmed());
                 out.append(fnd);
             }
             ++currentLine;
@@ -287,90 +291,84 @@ QList<Finding> detectAddedTodos(
 // Code drift (d) — orphan Q_UNUSED / (void)x; markers
 // ---------------------------------------------------------------------------
 
-QList<Finding> detectOrphanQUnused(
-    const QString &projectPath, const ScanOptions & /*opt*/) {
-    const QString files = runGit(
-        projectPath,
-        {QStringLiteral("ls-files"),
-         QStringLiteral("*.cpp"), QStringLiteral("*.h")},
-        kGitStdoutCap);
-    if (files.isEmpty()) return {};
+namespace {
 
+// Per-file scan for orphan Q_UNUSED(x) / (void)x; markers.
+QList<Finding> scanOrphanQUnused(const QString &rel, const QString &body) {
     static const QRegularExpression kQUnusedRe(
         QStringLiteral(R"(Q_UNUSED\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))"));
     static const QRegularExpression kVoidCastRe(
         QStringLiteral(R"(\(void\)\s*([A-Za-z_][A-Za-z0-9_]*)\s*;)"));
 
     QList<Finding> out;
-    int processed = 0;
-    const QStringList paths = files.split('\n', Qt::SkipEmptyParts);
-    for (const QString &rel : paths) {
-        if (++processed > 5000) break;
-        if (isFixtureData(rel)) continue;
-        const QString abs = projectPath + QChar('/') + rel;
-        const QString body = slurpUtf8(abs);
-        if (body.isEmpty()) continue;
-        const QStringList lines = body.split('\n');
+    const QStringList lines = body.split('\n');
 
-        // Per-marker pass: find Q_UNUSED(x) / (void)x;, then check
-        // for any plausible declaration of `x` anywhere in this file.
-        struct Marker { int line{}; QString varname; };
-        QList<Marker> markers;
-        for (int i = 0; i < lines.size(); ++i) {
-            // Skip comment-only lines: doc comments that *name* the markers
-            // (e.g. "// find Q_UNUSED(x) / (void)x;") are documentation, not
-            // live markers — scanning them is a self-match false positive.
-            const QString t = lines.at(i).trimmed();
-            if (t.startsWith(QStringLiteral("//"))
-                || t.startsWith(QStringLiteral("*"))
-                || t.startsWith(QStringLiteral("/*")))
-                continue;
-            auto it = kQUnusedRe.globalMatch(lines.at(i));
-            while (it.hasNext()) {
-                const auto m = it.next();
-                markers.append({i + 1, m.captured(1)});
-            }
-            auto vit = kVoidCastRe.globalMatch(lines.at(i));
-            while (vit.hasNext()) {
-                const auto m = vit.next();
-                markers.append({i + 1, m.captured(1)});
-            }
+    // Per-marker pass: find Q_UNUSED(x) / (void)x;, then check
+    // for any plausible declaration of `x` anywhere in this file.
+    struct Marker { int line{}; QString varname; };
+    QList<Marker> markers;
+    for (int i = 0; i < lines.size(); ++i) {
+        // Skip comment-only lines: doc comments that *name* the markers
+        // (e.g. "// find Q_UNUSED(x) / (void)x;") are documentation, not
+        // live markers — scanning them is a self-match false positive.
+        const QString t = lines.at(i).trimmed();
+        if (t.startsWith(QStringLiteral("//"))
+            || t.startsWith(QStringLiteral("*"))
+            || t.startsWith(QStringLiteral("/*")))
+            continue;
+        auto it = kQUnusedRe.globalMatch(lines.at(i));
+        while (it.hasNext()) {
+            const auto m = it.next();
+            markers.append({i + 1, m.captured(1)});
         }
-        if (markers.isEmpty()) continue;
-
-        for (const Marker &mk : markers) {
-            // Plausible-declaration check. We look for any of:
-            //   - `<typeword> <varname>` (auto/int/bool/.../typename Foo)
-            //   - typed param/decl: `Foo &varname`, `Foo *varname`, etc.
-            //   - lambda capture: `[..., varname, ...]` between `[` `]`
-            // Only SOME declaration has to match. A declaration shape these
-            // patterns miss is the dangerous mistake: it emits an
-            // auto-fixable finding whose fix deletes a valid marker. Matching
-            // too much only hides a real orphan, so the patterns err broad.
-            const QString &v = mk.varname;
-            const QRegularExpression typedDecl(
-                QStringLiteral(R"(\b(?:auto|int|bool|float|double|char|short|long|size_t|int32_t|int64_t|uint32_t|uint64_t|qint8|qint16|qint32|qint64|quint8|quint16|quint32|quint64|qlonglong|qulonglong|qreal|qsizetype|uchar|ushort|uint|ulong|const|volatile|unsigned|signed|void)\b[^;{=,)]*\b%1\b)").arg(QRegularExpression::escape(v)));
-            const QRegularExpression typedCustom(
-                QStringLiteral(R"(\b[A-Z][A-Za-z_0-9]*\s*[*&]?\s*\b%1\b\s*[;,)=])").arg(QRegularExpression::escape(v)));
-            const QRegularExpression lambdaCap(
-                QStringLiteral(R"(\[[^\]]*\b%1\b[^\]]*\])").arg(QRegularExpression::escape(v)));
-            if (typedDecl.match(body).hasMatch() || typedCustom.match(body).hasMatch()
-                || lambdaCap.match(body).hasMatch())
-                continue;  // declared
-
-            Finding fnd;
-            fnd.category    = QStringLiteral("code_drift");
-            fnd.detectorId  = QStringLiteral("orphan_q_unused");
-            fnd.file        = rel;
-            fnd.line        = mk.line;
-            fnd.message     = QStringLiteral(
-                "Q_UNUSED(%1) — no declaration of %1 in this file").arg(v);
-            fnd.suggestedFix = QStringLiteral("<delete the marker line>");
-            fnd.autoFixable = true;
-            out.append(fnd);
+        auto vit = kVoidCastRe.globalMatch(lines.at(i));
+        while (vit.hasNext()) {
+            const auto m = vit.next();
+            markers.append({i + 1, m.captured(1)});
         }
     }
+    if (markers.isEmpty()) return out;
+
+    for (const Marker &mk : markers) {
+        // Plausible-declaration check. We look for any of:
+        //   - `<typeword> <varname>` (auto/int/bool/.../typename Foo)
+        //   - typed param/decl: `Foo &varname`, `Foo *varname`, etc.
+        //   - lambda capture: `[..., varname, ...]` between `[` `]`
+        // Only SOME declaration has to match. A declaration shape these
+        // patterns miss is the dangerous mistake: it emits an
+        // auto-fixable finding whose fix deletes a valid marker. Matching
+        // too much only hides a real orphan, so the patterns err broad.
+        const QString &v = mk.varname;
+        const QRegularExpression typedDecl(
+            QStringLiteral(R"(\b(?:auto|int|bool|float|double|char|short|long|size_t|int32_t|int64_t|uint32_t|uint64_t|qint8|qint16|qint32|qint64|quint8|quint16|quint32|quint64|qlonglong|qulonglong|qreal|qsizetype|uchar|ushort|uint|ulong|const|volatile|unsigned|signed|void)\b[^;{=,)]*\b%1\b)").arg(QRegularExpression::escape(v)));
+        const QRegularExpression typedCustom(
+            QStringLiteral(R"(\b[A-Z][A-Za-z_0-9]*\s*[*&]?\s*\b%1\b\s*[;,)=])").arg(QRegularExpression::escape(v)));
+        const QRegularExpression lambdaCap(
+            QStringLiteral(R"(\[[^\]]*\b%1\b[^\]]*\])").arg(QRegularExpression::escape(v)));
+        if (typedDecl.match(body).hasMatch() || typedCustom.match(body).hasMatch()
+            || lambdaCap.match(body).hasMatch())
+            continue;  // declared
+
+        Finding fnd;
+        fnd.category    = QStringLiteral("code_drift");
+        fnd.detectorId  = QStringLiteral("orphan_q_unused");
+        fnd.file        = rel;
+        fnd.line        = mk.line;
+        fnd.symbol      = v;
+        fnd.message     = QStringLiteral(
+            "Q_UNUSED(%1) — no declaration of %1 in this file").arg(v);
+        fnd.suggestedFix = QStringLiteral("<delete the marker line>");
+        fnd.autoFixable = true;
+        out.append(fnd);
+    }
     return out;
+}
+
+}  // anonymous
+
+QList<Finding> detectOrphanQUnused(
+    const QString &projectPath, const ScanOptions & /*opt*/) {
+    return scanTrackedSources(projectPath, scanOrphanQUnused, isFixtureData);
 }
 
 // ---------------------------------------------------------------------------
@@ -495,8 +493,7 @@ QList<Finding> detectStaleTodos(
             fnd.detectorId = QStringLiteral("stale_todo");
             fnd.file       = rel;
             fnd.line       = ln;
-            QString preview = lines.at(ln - 1).trimmed();
-            if (preview.size() > 80) preview = preview.left(77) + QStringLiteral("...");
+            const QString preview = clipPreview(lines.at(ln - 1).trimmed());
             fnd.message    = QStringLiteral("%1 (unchanged for %2 days)")
                                  .arg(preview)
                                  .arg(ageSec / 86400);
@@ -510,21 +507,23 @@ QList<Finding> detectStaleTodos(
 // Code drift (f) — duplicate #include  [ANTS-1358]
 // ---------------------------------------------------------------------------
 
-namespace detail {
+namespace {
 
-QList<Finding> scanDuplicateIncludes(const QString &relPath,
-                                     const QString &body) {
+// An #include that repeats an earlier one: 0-based line index, the 1-based
+// line of the first copy, and the header as written. Includes inside an
+// #if/#ifdef block are never flagged (the branches may be exclusive). The
+// scan and the fix both ask this, so they cannot disagree.
+struct DuplicateInclude { int idx; int firstLine; QString key; };
+
+QList<DuplicateInclude> duplicateIncludes(const QStringList &lines) {
     static const QRegularExpression kIncludeRe(
         QStringLiteral(R"(^\s*#\s*include\s+(["<][^">]*[">]))"));
-    QList<Finding> out;
+    QList<DuplicateInclude> out;
     QHash<QString, int> firstLineOf;
     int ppDepth = 0;
-    const QStringList lines = body.split('\n');
     for (int i = 0; i < lines.size(); ++i) {
         const QString &raw = lines.at(i);
         const QString t = raw.trimmed();
-        // Track preprocessor conditional nesting so we never flag an
-        // include duplicated across mutually-exclusive #if branches.
         if (t.startsWith(QStringLiteral("#if"))) { ++ppDepth; continue; }
         if (t.startsWith(QStringLiteral("#endif"))) {
             if (ppDepth > 0) --ppDepth;
@@ -540,15 +539,28 @@ QList<Finding> scanDuplicateIncludes(const QString &relPath,
             firstLineOf.insert(key, i + 1);
             continue;
         }
+        out.append({i, it.value(), key});
+    }
+    return out;
+}
+
+}  // anonymous
+
+namespace detail {
+
+QList<Finding> scanDuplicateIncludes(const QString &relPath,
+                                     const QString &body) {
+    QList<Finding> out;
+    for (const DuplicateInclude &d : duplicateIncludes(body.split('\n'))) {
         Finding fnd;
         fnd.category     = QStringLiteral("code_drift");
         fnd.detectorId   = QStringLiteral("duplicate_include");
         fnd.file         = relPath;
-        fnd.line         = i + 1;
+        fnd.line         = d.idx + 1;
         fnd.message      = QStringLiteral(
             "duplicate #include %1 (first at line %2)")
-                               .arg(key)
-                               .arg(it.value());
+                               .arg(d.key)
+                               .arg(d.firstLine);
         fnd.suggestedFix = QStringLiteral("<delete the redundant include line>");
         fnd.autoFixable  = true;
         out.append(fnd);
@@ -735,11 +747,9 @@ QList<Finding> scanDeadBranchAfterReturn(const QString &relPath,
         fnd.detectorId = QStringLiteral("dead_branch_after_return");
         fnd.file       = relPath;
         fnd.line       = j + 1;
-        QString preview = next;
-        if (preview.size() > 80) preview = preview.left(77) + QStringLiteral("...");
         fnd.message    = QStringLiteral(
             "statement after `%1` is unreachable: %2")
-                             .arg(exitLine, preview);
+                             .arg(exitLine, clipPreview(next));
         out.append(fnd);
     }
     return out;
@@ -1441,11 +1451,9 @@ ApplyVerdict applyMechanicalFix(
     if (finding.detectorId == QStringLiteral("orphan_q_unused")) {
         static const QRegularExpression kMarkerRe(
             QStringLiteral(R"(Q_UNUSED\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)|\(void\)\s*([A-Za-z_][A-Za-z0-9_]*)\s*;)"));
-        // ANTS-6646 — the finding's message names the variable; a marker for
-        // a different one now on this line means the file moved under us.
-        static const QRegularExpression kNamedRe(
-            QStringLiteral(R"(Q_UNUSED\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))"));
-        const QString wanted = kNamedRe.match(finding.message).captured(1);
+        // ANTS-6646 — the finding names the variable; a marker for a
+        // different one now on this line means the file moved under us.
+        const QString &wanted = finding.symbol;
         bool onLine = false;
         for (auto it = kMarkerRe.globalMatch(target); it.hasNext() && !onLine;) {
             const auto m = it.next();
@@ -1456,22 +1464,14 @@ ApplyVerdict applyMechanicalFix(
         kept.removeAt(idx);
         rawLines.removeAt(idx);
     } else if (finding.detectorId == QStringLiteral("duplicate_include")) {
-        static const QRegularExpression kIncludeRe(
-            QStringLiteral(R"(^\s*#\s*include\s+(["<][^">]*[">]))"));
-        const auto m = kIncludeRe.match(target);
-        if (!m.hasMatch()) { staleVerdict(); return v; }
-        // Confirm the include is still a duplicate (an earlier line
-        // includes the same header) before deleting.
-        const QString key = m.captured(1);
-        bool earlierDup = false;
-        for (int i = 0; i < idx; ++i) {
-            const auto e = kIncludeRe.match(kept.at(i));
-            if (e.hasMatch() && e.captured(1) == key) { earlierDup = true; break; }
-        }
-        if (!earlierDup) { staleVerdict(); return v; }
+        // The line must still be a duplicate by the scan's own rule.
+        const QList<DuplicateInclude> dups = duplicateIncludes(kept);
+        const bool stillDup = std::any_of(dups.cbegin(), dups.cend(),
+            [idx](const DuplicateInclude &d) { return d.idx == idx; });
+        if (!stillDup) { staleVerdict(); return v; }
         kept.removeAt(idx);
         rawLines.removeAt(idx);
-    } else {  // obsolete_qstring_idiom
+    } else if (finding.detectorId == QStringLiteral("obsolete_qstring_idiom")) {
         // ANTS-7283 — the code only, as the scan reads it: a `//` comment
         // keeps its text.
         const QString code = stripLineComment(target);
@@ -1487,6 +1487,13 @@ ApplyVerdict applyMechanicalFix(
         rewritten += target.mid(code.size());
         kept[idx] = rewritten;
         rawLines[idx] = rewritten.toUtf8();
+    } else {
+        // kFixable names a detector this chain does not handle: refuse it
+        // rather than treat it as an idiom rewrite.
+        v.errorCode = QStringLiteral("not_fixable");
+        v.errorMessage = QStringLiteral(
+            "no fix handler for detector '%1'").arg(finding.detectorId);
+        return v;
     }
 
     const QByteArray newBody = rawLines.join('\n');

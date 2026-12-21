@@ -5136,6 +5136,10 @@ if(ANTS_TESTS)
         SRC_COLDEYESENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/coldeyesengine.cpp"
         SRC_INDIE_REVIEW_ENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/indiereviewengine.cpp"
         SRC_DEBTSWEEPENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/debtsweepengine.cpp")
+    set_property(SOURCE tests/features/debt_sweep_engine/test_debt_sweep_engine.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS
+        # ANTS-7440 — source-scrape: one helper per rule in the engine.
+        SRC_DEBTSWEEPENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/debtsweepengine.cpp")
     set_property(SOURCE tests/features/appimage_openssl3_shim/test_appimage_openssl3_shim.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_MAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp")

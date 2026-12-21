@@ -31,6 +31,7 @@ struct Finding {
     QString file;          // project-relative
     int     line = -1;     // 1-based; -1 for file-level
     QString message;
+    QString symbol;        // the variable an orphan_q_unused marker names; the fix checks it
     QString suggestedFix;
     bool    autoFixable = false;
 };
