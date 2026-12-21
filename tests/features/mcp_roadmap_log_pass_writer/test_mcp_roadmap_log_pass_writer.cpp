@@ -716,3 +716,12 @@ TEST(McpRoadmapLogPassWriter, Ants7272EmptyStatusLineIsSkippedByEveryWriter) {
     EXPECT_EQ(PassHeadingWrite::passStatusWordFor(QStringLiteral("done"), {body}),
               QStringLiteral("shipped"));
 }
+
+// ANTS-7910 — the pass-headings writers (append, append_batch, flip) take the
+// lifecycle emoji as an alias for its word, as the GFM paths do.
+TEST(McpRoadmapLogPassWriter, StatusKeywordTakesTheEmoji) {
+    EXPECT_EQ(PassHeadingWrite::passStatusKeyword(QString::fromUtf8("\xF0\x9F\x93\x8B")),  // 📋
+              QStringLiteral("todo"));
+    EXPECT_EQ(PassHeadingWrite::passStatusKeyword(QString::fromUtf8("\xE2\x9C\x85")),  // ✅
+              QStringLiteral("done"));
+}

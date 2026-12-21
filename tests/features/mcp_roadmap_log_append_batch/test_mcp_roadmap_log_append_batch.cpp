@@ -901,3 +901,38 @@ TEST(McpRoadmapLogAppendBatch, Ants7902RepliesNameTheRealFile) {
             << QJsonDocument(out).toJson().toStdString();
     }
 }
+
+// ANTS-7910 — status takes the lifecycle emoji as an alias for its word, as
+// roadmap_query's filter and op:"flip" already do: op:"append" and
+// op:"append_batch" write the bullet instead of refusing bad_status.
+TEST(McpRoadmapLogAppendBatch, StatusEmojiIsAnAliasForItsWord) {
+    const QString inProgress = QString::fromUtf8("\xF0\x9F\x9A\xA7");  // 🚧
+    QTemporaryDir dir;
+    setupProject(dir);
+    RemoteControl rc(nullptr);
+
+    QJsonObject one;
+    one["caller_cwd"] = dir.path();
+    one["section"]    = QStringLiteral("performance");
+    one["status"]     = inProgress;
+    one["headline"]   = QStringLiteral("Single emoji append.");
+    one["kind"]       = QStringLiteral("implement");
+    one["source"]     = QStringLiteral("test");
+    const QJsonObject single = rc.cmdRoadmapLogAppendForTest(one).object();
+    EXPECT_TRUE(single["ok"].toBool()) << QJsonDocument(single).toJson().toStdString();
+
+    QJsonObject b = bullet("Batch emoji append.");
+    b["status"] = inProgress;
+    const QJsonObject batch = rc.cmdRoadmapLogAppendBatchForTest(
+        baseReq(dir.path(), QJsonArray{b})).object();
+    EXPECT_EQ(batch["applied_count"].toInt(), 1)
+        << QJsonDocument(batch).toJson().toStdString();
+
+    const QString md = readRoadmap(dir.path());
+    EXPECT_TRUE(md.contains(QStringLiteral("- ") + inProgress
+                            + QStringLiteral(" [ANTS-9101] **Single emoji append.**")))
+        << md.toStdString();
+    EXPECT_TRUE(md.contains(QStringLiteral("- ") + inProgress
+                            + QStringLiteral(" [ANTS-9102] **Batch emoji append.**")))
+        << md.toStdString();
+}

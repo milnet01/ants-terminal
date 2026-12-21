@@ -122,9 +122,11 @@ TEST(mcp_roadmap_log_verb, Inv1SchemaDeclared) {
     expect(contains(region, "opEnum.append(\"convert\")"),
            "INV-1: op enum lists convert (ANTS-5253)");
     EXPECT_EQ(0, expect_failures());
-    // ANTS-6907 — the status enums are RoadmapParse::kStatuses' words.
+    // ANTS-6907 — the status enums are RoadmapParse::kStatuses' words, then
+    // (ANTS-7910) their emoji.
     QStringList words;
     for (const auto &st : RoadmapParse::kStatuses) words << QLatin1String(st.word);
+    for (const auto &st : RoadmapParse::kStatuses) words << QString::fromUtf8(st.glyph);
     EXPECT_EQ(roadmapLogEnum(QStringLiteral("status")), words);
     EXPECT_EQ(roadmapLogEnum(QStringLiteral("to_status")), words);
 }

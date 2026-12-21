@@ -310,10 +310,14 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     QJsonArray lifecycleEnum;
                     for (const auto &st : RoadmapParse::kStatuses)
                         lifecycleEnum.append(QLatin1String(st.word));
+                    // ANTS-7910 — and each emoji, an alias every status
+                    // argument accepts.
+                    for (const auto &st : RoadmapParse::kStatuses)
+                        lifecycleEnum.append(QString::fromUtf8(st.glyph));
                     statusProp["enum"] = lifecycleEnum;
                     statusProp["description"] = QStringLiteral(
-                        "Lifecycle status. Mapped to 📋/🚧/✅/💭/🚫 "
-                        "emoji by the verb. `dropped` (🚫) is closed, "
+                        "Lifecycle status, as a word or its 📋/🚧/✅/💭/🚫 "
+                        "emoji; the verb writes the emoji. `dropped` (🚫) is closed, "
                         "deliberately not done. Under op:\"append_batch\" the "
                         "call-level value is the fallback for any bullet "
                         "that carries none, as `pass` is (ANTS-4982). Under "
@@ -826,8 +830,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     toStatusProp["type"] = "string";
                     toStatusProp["enum"] = lifecycleEnum;
                     toStatusProp["description"] = QStringLiteral(
-                        "Target lifecycle status for op:\"flip\". "
-                        "Mapped to 📋/🚧/✅/💭/🚫 emoji by the verb.");
+                        "Target lifecycle status for op:\"flip\", as a word "
+                        "or its emoji; the verb writes the emoji.");
                     QJsonObject idProp;
                     idProp["type"] = "string";
                     idProp["description"] = QStringLiteral(

@@ -117,8 +117,10 @@ int locatePass(const QStringList &lines, const QString &locatorId,
 
 // A pass block's Status keyword and glyph come from RoadmapParse::kStatuses.
 QString passStatusKeyword(const QString &roadmapStatus) {
+    // ANTS-7910: the emoji is an alias for its word.
     for (const RoadmapParse::LifecycleStatus &st : RoadmapParse::kStatuses)
-        if (roadmapStatus == QLatin1String(st.word))
+        if (roadmapStatus == QLatin1String(st.word)
+            || roadmapStatus == QString::fromUtf8(st.glyph))
             return QString::fromLatin1(st.passKeyword);
     return QString();
 }

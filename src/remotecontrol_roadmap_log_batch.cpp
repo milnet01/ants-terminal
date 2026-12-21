@@ -3116,12 +3116,14 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
             continue;
         }
         QString emoji, statusWord;
-        if (!rcResolveStatus(status, &emoji, &statusWord) || statusWord != status) {
+        // ANTS-7910: the emoji is an alias for its word, as in op:"append".
+        if (!rcResolveStatus(status, &emoji, &statusWord)) {
             skip(QStringLiteral("bad_status"),
                  QStringLiteral("unknown status \"%1\" — expected %2")
                      .arg(status, rcStatusWords().join(QLatin1Char('/'))));
             continue;
         }
+        b[QStringLiteral("status")] = statusWord;
         if (!RoadmapParse::canonicalKinds().contains(kind)) {
             skip(QStringLiteral("bad_kind"),
                  QStringLiteral("unknown kind \"%1\"").arg(kind));

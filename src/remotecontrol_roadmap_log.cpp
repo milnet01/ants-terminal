@@ -746,7 +746,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         req.value(QStringLiteral("caller_cwd")).toString();
     const QString section =
         req.value(QStringLiteral("section")).toString();
-    const QString status =
+    QString status =
         req.value(QStringLiteral("status")).toString();
     const QString headline =
         req.value(QStringLiteral("headline")).toString();
@@ -838,15 +838,17 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     }
 
     // ANTS-1424-INV-5: status → emoji map. Word form is the wire
-    // contract; the verb writes the emoji. The map is
-    // RoadmapParse::kStatuses; rcStatusEmoji returns an unknown word unchanged.
-    const QString statusEmoji = rcStatusEmoji(status);
-    if (statusEmoji == status) {
+    // contract; the verb writes the emoji. The map is RoadmapParse::kStatuses.
+    // ANTS-7910: the emoji is accepted as an alias, as roadmap_query's filter
+    // and op:"flip" accept it; everything below sees the word.
+    QString statusEmoji, statusWord;
+    if (!rcResolveStatus(status, &statusEmoji, &statusWord)) {
         return rlErr(QStringLiteral("bad_status"),
             QStringLiteral("roadmap_log: unknown status \"%1\" — expected %2")
                 .arg(rcdetail::sanitiseEcho(status),
                      rcStatusWords().join(QStringLiteral(" / "))));
     }
+    status = statusWord;
 
     // ANTS-1424 — kind enum check, against the one canonical list
     // (RoadmapParse::canonicalKinds) that amend_field also uses.
