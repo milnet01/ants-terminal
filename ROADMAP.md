@@ -108882,10 +108882,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7911] **bench_full_paint's scrolled_back corpus may time the live screen: its wheel scroll is never processed before the frames render.**
+- ✅ [ANTS-7911] **bench_full_paint's scrolled_back corpus may time the live screen: its wheel scroll is never processed before the frames render.**
   Found while building the ANTS-7311 differential harness, which scrolls the same way (8 wheel events via QApplication::sendEvent, then QWidget::render). With no event processing after the wheel events, the view's first line did not change; after about 600 ms of processEvents it did (the scroll is animated). bench_full_paint sends its wheel events and renders straight away, so scrolled_back probably paints the live screen. Not yet confirmed inside the bench itself.
   Fix: process events until the scroll offset settles, then assert the view moved (a VACUOUS exit, as the ink-pixel check does).
   How to prove: print the first visible line, or the scroll offset, before and after the fix.
+  Shipped 2026-12-21 as f201450eb: confirmed (offset 0 before); the
+  bench now settles the scroll (24 lines) and fails VACUOUS when the
+  view did not move.
   **Layman:** One of the speed tests meant to measure drawing while scrolled back may not scroll at all, so its number could describe the normal view instead.
   Kind: fix.
   Source: ants-7311-session-2026-12-10.
@@ -109079,7 +109082,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-7346 review lane 2026-12-16.
 
-- 📋 [ANTS-7945] **A failed config save after a dead-peer fold leaves that helper's savings out of the tokens-saved pill until restart.**
+- ✅ [ANTS-7945] **A failed config save after a dead-peer fold leaves that helper's savings out of the tokens-saved pill until restart.**
   MainWindow::settleClaimedPeers' failed-save branch calls
   TokenUsageEngine::returnClaimed, which only closes the lock fds. A
   snapshot claimed under this process's suffix (.claimed-<pid>) stays,
@@ -109096,6 +109099,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the same process adopted a claim the first still held. A fix must tell
   a held claim from a returned one (e.g. rename back on returnClaimed,
   with the watcher throttle bounding a failing-save loop).
+  Shipped 2026-12-21 as ed84820b9: returnClaimed marks the renamed
+  claims it returns in an in-process set, and readPeerSnapshots adopts
+  its own claim only from that set (INV-10 kept). No file is touched, so
+  a failing save cannot loop. ANTS-5311 INV-15 amended.
   **Layman:** If saving settings fails at the wrong moment, one finished helper's token savings stop showing until the terminal restarts.
   Kind: fix.
   Source: ANTS-7346 review lane 2026-12-16.
@@ -109228,7 +109235,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-7958] **Cap the Semgrep JSON report read in last_audit_summary, as SARIF and the findings sidecar are.**
+- ✅ [ANTS-7958] **Cap the Semgrep JSON report read in last_audit_summary, as SARIF and the findings sidecar are.**
   Found while fixing ANTS-7382 (2026-12-16): summariseSemgrepJson
   (src/auditengine.cpp) reads a semgrep-*.json report whole with
   QFile::readAll, with no size cap; the SARIF reader and the findings
@@ -109237,12 +109244,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   .audit_cache, so check a large real one before choosing its cap.
   How to prove: a test like AuditEngineLows.Ants7382ReportsOverTheCapAreRefused
   for a Semgrep report.
+  Shipped 2026-12-21 as 85b1b402f; the cap is
+  AuditCache::kMaxReportBytes (32 MiB), as for SARIF. No real Semgrep
+  report was on this machine to size against.
   **Layman:** One more kind of audit report is read with no size limit; it should get one too.
   Kind: perf.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-7959] **Bind holders into touches_class in split-motion-check.py so ruff B023 passes.**
+- ✅ [ANTS-7959] **Bind holders into touches_class in split-motion-check.py so ruff B023 passes.**
   ruff check tools/split-motion-check.py reports B023: touches_class, defined inside the loop in check_scrapes, reads the loop variable holders without binding it. Seen 2026-12-16 while working ANTS-7388; it predates that change. Fix: pass holders as a default argument or a parameter, then confirm the --scrapes output is unchanged on past split commits.
+  Shipped 2026-12-21 as 4b4d030a6.
   **Layman:** A lint check flags one helper in a developer script. Making the helper take its value explicitly clears the warning.
   Kind: refactor.
   Source: session-458.

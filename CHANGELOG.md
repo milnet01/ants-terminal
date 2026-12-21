@@ -35,6 +35,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A finished helper's token savings return to the tokens-saved pill at the next fold after a failed config save, not at the next terminal restart.** (ANTS-7945)
+
+- **`last_audit_summary` refuses a Semgrep JSON report over 32 MiB, as it does a SARIF report.** (ANTS-7958)
+
+- **The `scrolled_back` paint benchmark times a view scrolled into the history, and fails when the view did not scroll.** (ANTS-7911)
+
 - **The model and Thinking chips on the status bar no longer blink off and back during a Claude Code session.** (ANTS-8005)
 
 - **The roadmap window reopens at the card you were reading.** (ANTS-7916)
