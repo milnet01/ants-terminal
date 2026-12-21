@@ -22,6 +22,11 @@
 
 namespace {
 
+// One review lane per chunk: the chunk id names it, its paths are the brief.
+ReviewLane laneFor(const TestAuditEngine::Chunk &c) {
+    return ReviewLane{ c.id, c.id, c.paths.join(QChar('\n')) };
+}
+
 QString testAuditSystemPrompt(const QStringList &dims) {
     return QStringLiteral(
                "You are a test-suite auditor. Review the inlined test files "
@@ -110,7 +115,6 @@ TestAuditDialog::partitionRequest(bool withPrePass) const {
     preq.scope      = QStringLiteral("auto");
     preq.dimensions = m_dimensionsCsv.isEmpty() ? QStringLiteral("auto")
                                                 : m_dimensionsCsv;
-    preq.chunkSize  = 12;
     return preq;
 }
 
@@ -167,7 +171,7 @@ QList<ReviewLane> TestAuditDialog::derivePartition() {
     QList<ReviewLane> out;
     out.reserve(m_chunks.size());
     for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
-        out << ReviewLane{ c.id, c.id, c.paths.join(QChar('\n')) };
+        out << laneFor(c);
     return out;
 }
 
@@ -211,13 +215,13 @@ void TestAuditDialog::setChunkLanes() {
     lanes.reserve(m_chunks.size());
     for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
         if (!resuming || wanted.contains(c.id))
-            lanes << ReviewLane{ c.id, c.id, c.paths.join(QChar('\n')) };
+            lanes << laneFor(c);
     // A resume that would skip EVERY chunk (the prior run finished) leaves
     // nothing to dispatch — fall back to a full re-audit rather than stranding
     // the dialog with an empty job set.
     if (lanes.isEmpty())
         for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
-            lanes << ReviewLane{ c.id, c.id, c.paths.join(QChar('\n')) };
+            lanes << laneFor(c);
     setLanes(lanes);
 
     if (resuming && statusLabel())
@@ -556,7 +560,7 @@ void TestAuditDialog::renderResults() {
     QString s;
     if (m_lastSynth.ok) {
         s += tr("Synthesis — %1 reports read.\n\n")
-                 .arg(m_lastSynth.reportsRead);
+                 .arg(m_lastSynth.reportsCovered);
         s += m_lastSynth.prompt;
     } else if (!m_lastSynth.code.isEmpty()) {
         s += tr("Synthesis failed (%1): %2")

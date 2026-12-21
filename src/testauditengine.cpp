@@ -619,6 +619,15 @@ int matchPyStringPrefix(const QString &src, int i) {
 // Word-boundary check — the char before `i` must not be a Python
 // identifier char, otherwise `bar()` would look like a `b`-prefixed
 // string when followed by `"` later. Cheap one-char lookback.
+// Blanks a backslash escape inside a string or char literal: the backslash
+// and the escaped character become spaces, except that an escaped newline
+// (a line continuation) stays a newline so line numbers stay exact.
+void blankEscape(QString &out, QChar escaped) {
+    out.append(QLatin1Char(' '));
+    out.append(escaped == QLatin1Char('\n') ? QLatin1Char('\n')
+                                            : QLatin1Char(' '));
+}
+
 bool isPyPrefixBoundary(const QString &src, int i) {
     if (i == 0) return true;
     const QChar p = src[i - 1];
@@ -711,10 +720,7 @@ QString stripPythonLiteralsAndComments(const QString &src) {
             const QChar quote = (st == StrS) ? QLatin1Char('\'')
                                              : QLatin1Char('"');
             if (c == QLatin1Char('\\') && n1 != QChar()) {
-                // Preserve newline if escape is line-continuation.
-                out.append(QLatin1Char(' '));
-                out.append(n1 == QLatin1Char('\n')
-                           ? QLatin1Char('\n') : QLatin1Char(' '));
+                blankEscape(out, n1);
                 i += 2;
             } else if (c == quote) {
                 st = Normal;
@@ -736,9 +742,7 @@ QString stripPythonLiteralsAndComments(const QString &src) {
             const QChar quote = (st == TripleS) ? QLatin1Char('\'')
                                                 : QLatin1Char('"');
             if (c == QLatin1Char('\\') && n1 != QChar()) {
-                out.append(QLatin1Char(' '));
-                out.append(n1 == QLatin1Char('\n')
-                           ? QLatin1Char('\n') : QLatin1Char(' '));
+                blankEscape(out, n1);
                 i += 2;
             } else if (c == quote && n1 == quote && n2 == quote) {
                 st = Normal;
@@ -866,10 +870,7 @@ QString stripCxxLiteralsAndComments(const QString &src) {
             break;
         case StringLit:
             if (c == QLatin1Char('\\') && n != QChar()) {
-                // Preserve a newline that follows an escape (line cont.).
-                out.append(QLatin1Char(' '));
-                out.append(n == QLatin1Char('\n')
-                           ? QLatin1Char('\n') : QLatin1Char(' '));
+                blankEscape(out, n);
                 ++i;
             } else if (c == QLatin1Char('"')) {
                 st = Normal;
@@ -884,9 +885,7 @@ QString stripCxxLiteralsAndComments(const QString &src) {
             break;
         case CharLit:
             if (c == QLatin1Char('\\') && n != QChar()) {
-                out.append(QLatin1Char(' '));
-                out.append(n == QLatin1Char('\n')
-                           ? QLatin1Char('\n') : QLatin1Char(' '));
+                blankEscape(out, n);
                 ++i;
             } else if (c == QLatin1Char('\'')) {
                 st = Normal;
@@ -2043,7 +2042,7 @@ void renderFullPage(QTextStream &ts, const SynthRequest &req,
           "defence — INV-8):\n\n";
     for (int i = offset; i < end; ++i) {
         fenceChunkReport(ts, reportFiles.at(i), contents.at(i));
-        ++r.reportsRead;
+        ++r.reportsCovered;
     }
     r.chunksReturned = end - offset;
     if (end < reportFiles.size()) {
@@ -2080,7 +2079,7 @@ void renderTopChunks(QTextStream &ts, int limit, const QStringList &reportFiles,
     for (int i = 0; i < n; ++i) {
         const int idx = ranked.at(i).second;
         fenceChunkReport(ts, reportFiles.at(idx), scan.contents.at(idx));
-        ++r.reportsRead;
+        ++r.reportsCovered;
     }
     r.chunksReturned = n;
     r.nextOffset = -1;
@@ -2133,7 +2132,7 @@ SynthResult synthesize(const SynthRequest &req) {
         } else {
             // mode:"summary" — counts + top-N pointers + severity
             // histograms; no fenced bundle. Output target ≤ 16 KiB.
-            r.reportsRead = reportFiles.size();
+            r.reportsCovered = reportFiles.size();
             r.chunksReturned = 0;
             r.nextOffset = -1;
         }

@@ -217,7 +217,9 @@ struct SynthResult {
     QString     code;
     QString     prompt;
     QJsonObject dimensionSummaries;
-    int         reportsRead = 0;
+    // Reports the reply covers: the ones fenced into the prompt in full and
+    // hybrid mode, every report found in summary mode.
+    int         reportsCovered = 0;
     int         byteCount = 0;
     // ANTS-1455 — full-mode pagination fields.
     int         chunksTotal = 0;
