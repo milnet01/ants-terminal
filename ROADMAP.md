@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7990 -->
+<!-- ants-roadmap-id-high-water: ANTS=7991 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -110333,7 +110333,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7435] **Share caller_cwd root lookup, transcript-path lookup, argument forwarding, idle timer and control-character fold.**
+- ✅ [ANTS-7435] **Share caller_cwd root lookup, transcript-path lookup, argument forwarding, idle timer and control-character fold.**
   Review type: Debt.
   Area: remotecontrol_feedback.cpp, runtraceverb.cpp, sessioncostverb.cpp,
   remotecontrol_readability.cpp, remotecontrol_terminal.cpp; problem type:
@@ -110370,6 +110370,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     helper (merged from I280)
   How to prove: source-scrape tests that each copy is gone and callers use
   the shared helper; existing tests stay green.
+  Shipped 2026-12-21: F351 5418d4666, F357 34b6dab84, F360 65cb089c6
+  (comment only: unifying would change a reply), F352 d54465001,
+  F358+F206 a231ccd0e, F361 a2229f20a.
   **Layman:** Several small pieces of logic are copied across the feedback, session cost, readability and terminal verbs. Shared helpers keep them in step.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111221,6 +111224,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: duplicate_blocks-2026-12-21 (ANTS-7434 diff read).
   Lanes: coldeyes.
+
+- 📋 [ANTS-7991] **mcpprojection.cpp copies present keys by hand where ants::copyPresentKeys now exists.**
+  While folding F361 (ANTS-7435), the arguments lane found the floor-3 and
+  floor-4 projection loops in src/mcpprojection.cpp copying each key that
+  src holds into out by hand, the shape src/jsonpresentkeys.h now owns.
+  Fix: call ants::copyPresentKeys there.
+  How to prove: the projection tests stay green; a scrape test that the
+  loops are gone.
+  **Layman:** One more spot copies data by hand where a shared helper now exists. This makes it use the helper.
+  Kind: refactor.
+  Source: ANTS-7435 lane D, 2026-12-21.
+  Lanes: mcp-infra.
 
 ### Comments and documents (2026-12-03 review)
 
