@@ -35,6 +35,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`roadmap_log` accepts a status emoji (📋 🚧 ✅ 💭 🚫) wherever it takes a status word, as `roadmap_query` already did.** (ANTS-7910)
+
+- **`verify_changes` finds a pytest setup in `pytest.ini`, `conftest.py` or `setup.cfg`, not only in `pyproject.toml`, so those projects get the test gate.** (ANTS-7999)
+
 - **build_target_for keeps a quoted # or ) inside a CMake call, so a source named with either maps to its target.** (ANTS-7441)
 
 - **Claude Code no longer refuses tool calls on a busy machine because the status-bar hook ran out of time.** (ANTS-7989)

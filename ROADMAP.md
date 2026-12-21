@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7999 -->
+<!-- ants-roadmap-id-high-water: ANTS=8004 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105603,24 +105603,28 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: in-session-2026-12-09 (ANTS-7905).
 
-- 📋 [ANTS-7909] **Spec ANTS-3601 cites mainwindow.cpp:5129, past the end of the file, and holds one 113-word sentence.**
+- ✅ [ANTS-7909] **Spec ANTS-3601 cites mainwindow.cpp:5129, past the end of the file, and holds one 113-word sentence.**
   check-doc.py on docs/specs/ANTS-3601-deterministic-doc-integrity-check.md
   (2026-12-09): the Handler bullet cites `mainwindow.cpp:5129` for the
   cmdDocsIndex registration, but mainwindow.cpp is shorter than that now.
   It also flags one 113-word sentence (a list written as a sentence).
   Fix: cite the registration by symbol, not line; split the sentence.
   How to prove: check-doc.py reports neither.
+  Shipped 6d5228881: the line citation was already gone (4d7a65a8e); the
+  113-word sentence is now a numbered list.
   **Layman:** One design document points at a line of code that has since moved, and has one sentence too long to read easily.
   Kind: doc-fix.
   Source: in-session-2026-12-09 (ANTS-7908).
 
-- 📋 [ANTS-7910] **roadmap_log refuses a status emoji (📋) that roadmap_query accepts as a filter.**
+- ✅ [ANTS-7910] **roadmap_log refuses a status emoji (📋) that roadmap_query accepts as a filter.**
   roadmap_log op:"append" status:"📋" refused bad_status, "expected planned /
   in-progress / shipped / considered / dropped" (2026-12-09). roadmap_query's
   status filter takes both the names and the emoji, and flip to_status:"✅"
   wrote. One verb family, two vocabularies.
   Fix: roadmap_log's status argument takes the five emoji as aliases.
   How to prove: append status:"📋" writes a planned item.
+  Shipped 4db73a1ae: append, append_batch and the pass-headings writers
+  accept the emoji; schema enums list them. Tests seen red then green.
   **Layman:** One roadmap command accepts the status symbols and another does not; both should.
   Kind: fix.
   Source: in-session-2026-12-09 (ANTS-7908).
@@ -111367,33 +111371,84 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-475-push-gate.
 
-- 📋 [ANTS-7996] **Fold the read-cap-kill loops in remotecontrol_workspace (rg), auditrunner and auditdialog into ProcessDrain::run.**
+- ✅ [ANTS-7996] **Fold the read-cap-kill loops in remotecontrol_workspace (rg), auditrunner and auditdialog into ProcessDrain::run.**
   ANTS-7450 folded GitWrap only. These three use process-group kills, a hard-kill budget and QTimer wiring, so ProcessDrain needs those options first.
   How to prove: a source scrape that each file calls ProcessDrain::run and has no waitForReadyRead loop; their tests stay green.
+  Shipped 96003759d: rg (rcRunRg) folded onto a streaming
+  ProcessDrain::run with grace/stderr-cap/slice options. auditrunner and
+  auditdialog not folded: neither has a blocking read loop (auditrunner
+  runs tools concurrently in one event loop; auditdialog runs on the GUI
+  thread by signals, ANTS-7313), so the premise held for rg only.
   **Layman:** Three more places still run their own copy of the "read output, cap it, stop on timeout" loop. Moving them onto the shared one keeps all four behaving alike.
   Kind: refactor.
   Source: ANTS-7450 lane, 2026-12-21.
 
-- 📋 [ANTS-7997] **Move the CI ccache restore/save/prune steps into one local composite action.**
+- ✅ [ANTS-7997] **Move the CI ccache restore/save/prune steps into one local composite action.**
   ANTS-7451 added parity checks (ci_guard_parity INV-4) instead, because tools/ci_workflow.py refuses a uses: action it cannot resolve and the ci_cache_prune INV-1 test reads the inlined steps in ci.yml. Both need teaching about .github/actions/ first.
   How to prove: ci_workflow.py runs a job using the local action; ci_cache_prune reads the action file; CI green.
+  Shipped 5bdb69de7 + 0213a172c: .github/actions/ci-cache (restore /
+  save+prune); ci_workflow.py plans local composite actions; parity,
+  prune, asan-budget and runner tests moved to the action. First CI run
+  is the live proof.
   **Layman:** The build cache steps are still copied into four CI jobs, now with a check that keeps them identical. One shared step would remove the copies.
   Kind: refactor.
   Source: ANTS-7451 lane, 2026-12-21.
 
-- 📋 [ANTS-7998] **Rename or re-split remotecontrol_roadmap_query.cpp, which holds write code, so file names match their content.**
+- ✅ [ANTS-7998] **Rename or re-split remotecontrol_roadmap_query.cpp, which holds write code, so file names match their content.**
   F281 from ANTS-7459, skipped there: the two names are cited by five feature tests, CMakeLists.txt, remotecontrol.h, docs/subsystems.md and many specs, which must move together. Check git log --follow co-change first; moving the shared store and write helpers out may be simpler than renaming.
   How to prove: build green; source_scrapes and docs point at the new names; check-doc-facts clean.
+  Shipped 1891515d5: renamed to remotecontrol_roadmap_shared.cpp (all of
+  it was shared write code; the read verb already had its own file).
+  Historical specs keep the old name.
   **Layman:** One source file is named as if it answers roadmap questions, but it holds the code that writes the roadmap. A matching name helps the next person find things.
   Kind: refactor.
   Source: ANTS-7459 lane, 2026-12-21.
 
-- 📋 [ANTS-7999] **testrunners and verifyengine share one pytest-config check.**
+- ✅ [ANTS-7999] **testrunners and verifyengine share one pytest-config check.**
   F420 from ANTS-7992. verifyengine checks only pyproject.toml for [tool.pytest; testrunners also accepts pytest.ini, conftest.py and setup.cfg [tool:pytest]. The test-audit probe stays looser on purpose: it asks whether a project looks like Python tests (any pyproject.toml, setup.py or tox.ini), and test_polyglot_and_strip pins that; say so in a comment there.
   How to prove: a scrape that one helper holds the rule; test_testrunners_detect and the verify tests stay green; a verify test for pytest.ini alone goes red first.
+  Shipped ae2f3c948: TestRunners::pytestConfigMarker holds the rule;
+  verifyengine calls it. PytestIniAloneAutoDetectsPytestGate added.
   **Layman:** Two parts of the app decide "is pytest set up here?" with slightly different rules. One shared rule stops them disagreeing.
   Kind: refactor.
   Source: ANTS-7992 lane, 2026-12-21.
+
+- 📋 [ANTS-8000] **ci_report reads cache steps inside local composite actions, so its cache advisories still fire after ANTS-7997.**
+  src/cireport.cpp (cache_key_shared, cache_save_skipped) looks for actions/cache steps in the workflow file. ANTS-7997 moved them into
+  .github/actions/ci-cache/action.yml, so on this repo both advisories now find nothing and stay silent.
+  How to prove: a ci_report test whose workflow calls a local action with a shared key reports cache_key_shared; red before.
+  **Layman:** The CI report tool stopped noticing cache problems on this project, because the cache steps moved to a shared file it does not read.
+  Kind: fix.
+  Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
+
+- 📋 [ANTS-8001] **workflow_no_shell_interpolation also scans .github/actions/.**
+  The guard reads .github/workflows/ only; a ${{ }} expression in a run: step of a local composite action (new in ANTS-7997) is not checked.
+  How to prove: a fixture action with ${{ inputs.x }} in run: fails the guard.
+  **Layman:** A safety check on the CI files does not look at the new shared CI step file yet.
+  Kind: test.
+  Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
+
+- 📋 [ANTS-8002] **AuditDialog::readRecentChangeSets runGit reads through ProcessDrain::run.**
+  It waits with waitForFinished and checks a 64 MiB cap after the fact; ProcessDrain (Head keep, 64 MiB) would cap while reading.
+  Its truncation report changes, so decide what the dialog shows first.
+  How to prove: a scrape that runGit calls ProcessDrain::run; the audit dialog tests stay green.
+  **Layman:** One more place reads a git command's output its own way instead of through the shared reader.
+  Kind: refactor.
+  Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
+
+- 📋 [ANTS-8003] **Spec ANTS-3601 holds an "amendment, 2026-12-17" history note that check-doc.py flags.**
+  check-doc.py advisory (2026-12-21): provenance in the document. Move the history to the spec's loop log or reference.
+  How to prove: check-doc.py reports no history advisory on the file.
+  **Layman:** One design document still carries a note about its own edit history inside the rules.
+  Kind: doc-fix.
+  Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
+
+- 📋 [ANTS-8004] **source_scrapes says when its default 500-row cap cut the answer.**
+  The ANTS-7996 lane got a silently short scrape list on a large file and had to re-ask with limit:5000.
+  How to prove: a call over a file with more than 500 scrapes reports truncated:true and the total.
+  **Layman:** A lookup tool quietly returned only part of its answer on big files, so a helper nearly missed tests it had to update.
+  Kind: fix.
+  Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
 
 ### Comments and documents (2026-12-03 review)
 
