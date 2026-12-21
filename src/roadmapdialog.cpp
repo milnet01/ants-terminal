@@ -36,7 +36,9 @@
 #include <QMenu>
 #include <QPalette>
 #include <QProcess>
-#include <QThread>
+#include <QThreadPool>
+#include <QPromise>
+#include <QFuture>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QResizeEvent>
@@ -3078,26 +3080,27 @@ void RoadmapDialog::refreshLastTouchDatesIfStale() {
             return;
         }
         // ANTS-5047 — the parse walks every blamed line, so it runs on a
-        // worker. The thread deletes itself even if the dialog closes first;
-        // the result connection then simply never fires.
+        // worker. ANTS-7995 — a global-pool thread, which ~QCoreApplication
+        // waits for and deletes; `this` as the context drops the result if
+        // the dialog closes first.
         m_lastTouchParsing = true;
-        auto dates = std::make_shared<QHash<QString, qint64>>();
-        QThread *worker = QThread::create(
-            [blameOut = git->readAllStandardOutput(), dates]() {
-                *dates = lastTouchFromBlame(blameOut);
-            });
-        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-        connect(worker, &QThread::finished, this, [this, dates]() {
+        auto promise = std::make_shared<QPromise<QHash<QString, qint64>>>();
+        promise->future().then(this, [this](const QHash<QString, qint64> &dates) {
             m_lastTouchParsing = false;
             m_lastTouchRan = true;   // answered, even if the answer is "nothing"
-            if (*dates == m_lastTouchDates) return;   // nothing to repaint
-            m_lastTouchDates = *dates;
+            if (dates == m_lastTouchDates) return;   // nothing to repaint
+            m_lastTouchDates = dates;
             // Re-render through the debounce rather than calling rebuild()
             // directly, so a blame landing mid-typing coalesces with the
             // keystroke rebuild instead of racing it.
             scheduleRebuild();
-        }, Qt::QueuedConnection);
-        worker->start();
+        });
+        promise->start();
+        QThreadPool::globalInstance()->start(
+            [blameOut = git->readAllStandardOutput(), promise]() {
+                promise->addResult(lastTouchFromBlame(blameOut));
+                promise->finish();
+            });
     });
     connect(git, &QProcess::errorOccurred, this, [this, git](QProcess::ProcessError e) {
         // ANTS-6217 — the recent-commits rule: only a process that never
