@@ -113,6 +113,45 @@ static void appendPartitionCoverage(
             .arg(cause);
 }
 
+// ANTS-3709, ANTS-6639 — the lanes indie_review_partition reports and
+// indie_review_dispatch accepts, and which source answered, decided once.
+struct ReviewPartition {
+    QList<IndieReviewEngine::Lane> lanes;
+    int mapLaneCount = 0;   // what the override or module map itself yielded
+    bool derived = false;   // the computed partition replaced it
+    // ANTS-4771 — what the computed walk skipped; read only when derived.
+    IndieReviewEngine::UnassignedSources unassigned;
+    QString overrideRejected;   // ANTS-4846 — why the override was ignored
+    bool overrideUsed = false;
+    QString source;   // "computed", "override", "module_map" or "none"
+};
+
+static ReviewPartition resolveReviewPartition(const QString &root) {
+    ReviewPartition p;
+    p.lanes = IndieReviewEngine::derivePartition(root);
+    p.mapLaneCount = p.lanes.size();
+    // ANTS-3709 — no module map is not the same as nothing to review: a
+    // declared partition of at most one lane gives way to a computed one that
+    // finds more, and a good partition is never shadowed.
+    if (p.lanes.size() <= 1) {
+        const auto computed =
+            IndieReviewEngine::deriveComputedPartition(root, &p.unassigned);
+        if (computed.size() > p.lanes.size()) {
+            p.lanes   = computed;
+            p.derived = true;
+        }
+    }
+    p.overrideRejected = IndieReviewEngine::partitionOverrideRejection(root);
+    p.overrideUsed = p.overrideRejected.isEmpty() &&
+        QFileInfo(root + QStringLiteral("/.indie-review/partition.json")).exists();
+    // ANTS-6639 — derivePartition answers from the override first.
+    p.source = p.derived          ? QStringLiteral("computed")
+             : p.overrideUsed     ? QStringLiteral("override")
+             : p.mapLaneCount > 0 ? QStringLiteral("module_map")
+                                  : QStringLiteral("none");
+    return p;
+}
+
 QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
     if (!m_roots) return QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
         QStringLiteral("indie_review_partition: no MainWindow")));
@@ -122,26 +161,8 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
         QStringLiteral("no_project"),
         QStringLiteral("indie_review_partition: no focused project")));
 
-    auto lanes = IndieReviewEngine::derivePartition(root);
-    // ANTS-3709 — no module map is not the same as nothing to review. The
-    // server already holds the file tree, so fall back to a computed
-    // partition rather than returning `[]` and making the caller hand-derive
-    // one. Labelled `derived` so nobody mistakes it for a declared partition;
-    // the sparse hint below still fires, since committing
-    // .indie-review/partition.json remains the fix.
-    bool derived = false;
-    const int mapLaneCount = lanes.size();   // what the map itself yielded
-    // ANTS-4771 — what the computed walk skipped; appendPartitionCoverage
-    // reads it only when the computed partition wins.
-    IndieReviewEngine::UnassignedSources unassigned;
-    if (lanes.size() <= 1) {
-        const auto computed =
-            IndieReviewEngine::deriveComputedPartition(root, &unassigned);
-        if (computed.size() > lanes.size()) {
-            lanes   = computed;
-            derived = true;
-        }
-    }
+    const ReviewPartition rp = resolveReviewPartition(root);
+    const auto &lanes = rp.lanes;
     // ANTS-4100 — a lane's size is not sourcePaths.size(): a module map may
     // name a directory, and one such lane covered 96 files / 21k LoC across
     // crypto, a vault, importers, services and 40 UI modules while presenting
@@ -221,20 +242,15 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
     }
     env["suggested_merges"] = merges;
     // Project-relative path to the partition source (override / module map).
-    // ANTS-4846 — `path` names the source the lanes came from. An override the
-    // parser rejected fell through to the module map while `path` still named
-    // it, so a caller who followed the hint could not tell it had been ignored.
-    const QString overrideRejected =
-        IndieReviewEngine::partitionOverrideRejection(root);
-    if (!overrideRejected.isEmpty()) {
+    // ANTS-4846 — `path` names the source the lanes came from, so an override
+    // the parser rejected is reported rather than named.
+    if (!rp.overrideRejected.isEmpty()) {
         QJsonObject rej;
         rej["path"]   = QStringLiteral(".indie-review/partition.json");
-        rej["reason"] = overrideRejected;
+        rej["reason"] = rp.overrideRejected;
         env["map_rejected"] = QJsonArray{rej};
     }
-    const bool overrideUsed = overrideRejected.isEmpty() &&
-        QFileInfo(root + QStringLiteral("/.indie-review/partition.json")).exists();
-    if (overrideUsed) {
+    if (rp.overrideUsed) {
         env["path"] = QStringLiteral(".indie-review/partition.json");
     } else {
         // ANTS-1292: module map lives in docs/subsystems.md when present.
@@ -247,15 +263,15 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
     }
     // ANTS-3709 — a computed partition is a usable starting point, not a
     // declaration, and the fix is still to commit one.
-    if (derived) {
+    if (rp.derived) {
         env["derived"]      = true;
         env["derived_from"] = QStringLiteral(
             "computed — no module map parsed; source files grouped by "
             "directory (ANTS-3709). Adjust and commit as "
             ".indie-review/partition.json to pin it.");
     }
-    appendPartitionCoverage(env, root, lanes, derived, unassigned);
-    if (lanes.size() <= 1 || derived) {
+    appendPartitionCoverage(env, root, lanes, rp.derived, rp.unassigned);
+    if (lanes.size() <= 1 || rp.derived) {
         env["sparse_partition"]      = true;
         // ANTS-4811 — which STAGE produced nothing, as a field rather than
         // prose. The hint below tells a caller to check for a `## Module map`,
@@ -264,13 +280,8 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
         // hint that describes a precondition already holding sends the reader
         // to verify the wrong thing, and nothing in the envelope separated
         // "no such heading" from "heading found, nothing derived from it".
-        env["map_lane_count"] = mapLaneCount;
-        // ANTS-6639 — derivePartition answers from the override first.
-        env["partition_source"] =
-            derived ? QStringLiteral("computed")
-                    : overrideUsed ? QStringLiteral("override")
-                    : (mapLaneCount > 0 ? QStringLiteral("module_map")
-                                        : QStringLiteral("none"));
+        env["map_lane_count"]   = rp.mapLaneCount;
+        env["partition_source"] = rp.source;
         // ANTS-3567 — symmetry with cmdColdEyesPartition's sparse_partition_hint
         // (ANTS-1634a). When the module-map deriver yields ≤1 lane (no CLAUDE.md
         // `## Module map` of `- <name> — <summary>` subsystems, no
@@ -290,7 +301,7 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
             "partition; or commit "
             "<projectPath>/.indie-review/partition.json to persist an "
             "override.")
-                .arg(mapLaneCount);
+                .arg(rp.mapLaneCount);
     }
     // ANTS-4100 — the verb mirrors the module map's granularity, and a map
     // that lists one directory yields one lane covering the whole application.
@@ -796,14 +807,9 @@ QJsonDocument RemoteControl::cmdIndieReviewDispatch(const QJsonObject &req,
                                    // — § 3.3 footgun.
     }
 
-    // Resolve lanes via derivePartition. ANTS-6639 — with the same computed
-    // fallback indie_review_partition reports (ANTS-3709), so a lane name
+    // ANTS-6639 — the lanes indie_review_partition reports, so a lane name
     // from its reply is known here too.
-    auto allLanes = IndieReviewEngine::derivePartition(root);
-    if (allLanes.size() <= 1) {
-        const auto computed = IndieReviewEngine::deriveComputedPartition(root);
-        if (computed.size() > allLanes.size()) allLanes = computed;
-    }
+    const auto allLanes = resolveReviewPartition(root).lanes;
     if (allLanes.isEmpty()) return QJsonDocument(mcp::refusal(
         QStringLiteral("no_lanes"),
         QStringLiteral("indie_review_dispatch: partition resolved empty "

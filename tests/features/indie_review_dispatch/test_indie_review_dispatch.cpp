@@ -430,15 +430,21 @@ TEST(IndieReviewDispatch, G20_LanesIncludeComputedFallback) {
             ants_test::slurpRemoteControl(),
             "RemoteControl::cmdIndieReviewDispatch");
     ASSERT_FALSE(handler.empty());
-    const auto mapPos  = handler.find("IndieReviewEngine::derivePartition(root)");
-    const auto calcPos = handler.find("IndieReviewEngine::deriveComputedPartition(root)");
+    // ANTS-7434 — through the resolver indie_review_partition uses, so the
+    // fallback rule and the source decision each have one copy.
+    const auto calcPos = handler.find("resolveReviewPartition(root)");
     const auto refuse  = handler.find("unknown lane");
-    ASSERT_NE(mapPos, std::string::npos);
     ASSERT_NE(calcPos, std::string::npos)
         << "G-20: dispatch must compute the fallback partition";
     ASSERT_NE(refuse, std::string::npos);
-    EXPECT_LT(mapPos, calcPos);
     EXPECT_LT(calcPos, refuse) << "G-20: lanes resolve before names are checked";
+    const std::string rc = ants_test::slurpRemoteControl();
+    EXPECT_EQ(ants_test::countOccurrences(
+                  rc, "IndieReviewEngine::deriveComputedPartition("), 1u)
+        << "ANTS-7434: one copy of the fallback rule";
+    EXPECT_EQ(ants_test::countOccurrences(
+                  rc, "IndieReviewEngine::partitionOverrideRejection("), 1u)
+        << "ANTS-7434: one copy of the source decision";
 }
 
 // G-19 (ANTS-5024) — the provider runs cmdIndieReviewDispatch on a worker and

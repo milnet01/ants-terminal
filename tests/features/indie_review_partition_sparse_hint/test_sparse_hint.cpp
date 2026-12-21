@@ -86,13 +86,18 @@ TEST(indie_review_partition_sparse_hint, Ants4846RejectedOverrideIsReported) {
     const std::string body =
         bodyOf(rc, "RemoteControl::cmdIndieReviewPartition");
     expect(!body.empty(), "cmdIndieReviewPartition body present");
-    expect(body.find("IndieReviewEngine::partitionOverrideRejection(root)") !=
+    // ANTS-7434 — resolveReviewPartition decides the source once.
+    const std::string resolver = ants_test::slurpFunctionBody(
+        rc, "static ReviewPartition resolveReviewPartition(");
+    expect(resolver.find("IndieReviewEngine::partitionOverrideRejection(root)") !=
                std::string::npos,
            "ANTS-4846: the reply asks the engine whether the override was used");
     expect(body.find("\"map_rejected\"") != std::string::npos,
            "ANTS-4846: a rejected override is reported as map_rejected");
-    expect(body.find("overrideRejected.isEmpty() &&") != std::string::npos,
+    expect(resolver.find("overrideRejected.isEmpty() &&") != std::string::npos,
            "ANTS-4846: `path` names the override only when it was used");
+    expect(body.find("if (rp.overrideUsed)") != std::string::npos,
+           "ANTS-4846: `path` reads the resolver's decision");
     EXPECT_EQ(0, expect_failures());
 }
 

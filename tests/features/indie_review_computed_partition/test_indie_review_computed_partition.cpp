@@ -631,13 +631,17 @@ TEST(IndieReviewComputedPartition, Inv8HandlerReportsUnassignedForTheCarriedPart
 
     // The reporter must actually be passed to the walk, or it stays empty and
     // every assertion below would pass against a permanently silent envelope.
-    EXPECT_NE(handler.find("deriveComputedPartition(root, &unassigned)"),
+    // ANTS-7434 — the walk runs in resolveReviewPartition.
+    const std::string resolver = ants_test::slurpFunctionBody(
+        rc, "static ReviewPartition resolveReviewPartition(");
+    ASSERT_FALSE(resolver.empty());
+    EXPECT_NE(resolver.find("deriveComputedPartition(root, &p.unassigned)"),
               std::string::npos)
         << "the walk must be given somewhere to record what it skipped";
     // ANTS-6676 — the coverage section lives in appendPartitionCoverage, and
     // the handler hands it the walk's reporter and `derived` once.
-    EXPECT_NE(handler.find("appendPartitionCoverage(env, root, lanes, derived, "
-                           "unassigned)"),
+    EXPECT_NE(handler.find("appendPartitionCoverage(env, root, lanes, rp.derived, "
+                           "rp.unassigned)"),
               std::string::npos)
         << "the handler must hand the walk's reporter to the coverage section";
     const std::string body =
@@ -680,15 +684,20 @@ TEST(IndieReviewComputedPartition, Inv5HandlerLabelsDerivedAndKeepsHint) {
         ants_test::slurpFunctionBody(rc, "RemoteControl::cmdIndieReviewPartition");
     ASSERT_FALSE(body.empty());
 
-    const auto guard = body.find("if (lanes.size() <= 1)");
-    const auto call  = body.find("deriveComputedPartition");
+    // ANTS-7434 — the fallback is decided in resolveReviewPartition.
+    EXPECT_NE(body.find("resolveReviewPartition(root)"), std::string::npos);
+    const std::string resolver = ants_test::slurpFunctionBody(
+        rc, "static ReviewPartition resolveReviewPartition(");
+    ASSERT_FALSE(resolver.empty());
+    const auto guard = resolver.find("if (p.lanes.size() <= 1)");
+    const auto call  = resolver.find("deriveComputedPartition");
     ASSERT_NE(guard, std::string::npos)
         << "the fallback must be gated — a good partition is never shadowed";
     ASSERT_NE(call, std::string::npos);
     EXPECT_LT(guard, call);
     EXPECT_NE(body.find("env[\"derived\"]"), std::string::npos)
         << "a computed guess must not ship as a declared partition";
-    EXPECT_NE(body.find("lanes.size() <= 1 || derived"), std::string::npos)
+    EXPECT_NE(body.find("lanes.size() <= 1 || rp.derived"), std::string::npos)
         << "the sparse hint still applies to a derived partition";
 }
 
