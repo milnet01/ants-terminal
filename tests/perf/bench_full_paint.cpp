@@ -37,6 +37,7 @@
 #include "vtparser.h"
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QRgb>
 #include <QPoint>
@@ -49,6 +50,7 @@
 #include <chrono>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "perf_env.h"
@@ -176,6 +178,26 @@ int main(int argc, char **argv) {
                                Qt::NoScrollPhase, false);
                 QApplication::sendEvent(&w, &ev);
             }
+            // ANTS-7911 — the wheel scroll is animated, so let it land: run
+            // events until the offset has held still for three checks (3 s at
+            // most). A view still on the live screen would time the wrong
+            // thing and look like a good number.
+            QElapsedTimer settle;
+            settle.start();
+            for (int last = -1, still = 0; still < 3 && settle.elapsed() < 3000;) {
+                QApplication::processEvents(QEventLoop::AllEvents, 50);
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                const int now = w.scrollOffset();
+                still = now == last && now > 0 ? still + 1 : 0;
+                last = now;
+            }
+            if (w.scrollOffset() == 0) {
+                std::fprintf(stderr,
+                             "VACUOUS: corpus '%s' did not scroll back — the "
+                             "frame time would measure the live screen.\n", c.name);
+                ++vacuous;
+            }
+            std::fprintf(stderr, "%s: scroll offset %d lines\n", c.name, w.scrollOffset());
         }
 
         QImage img(w.size(), QImage::Format_ARGB32_Premultiplied);
