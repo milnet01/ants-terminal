@@ -108966,7 +108966,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-442-measurement-2026-12-14.
   Lanes: mcp.
 
-- 📋 [ANTS-7934] **Decode a sleeping tab's session on a worker when it wakes, then commit it and start the shell on the GUI thread**
+- ✅ [ANTS-7934] **Decode a sleeping tab's session on a worker when it wakes, then commit it and start the shell on the GUI thread**
   Review type: Codebase.
   Area: sessionmanager / mainwindow_sessions (tab wake); problem type:
   performance.
@@ -108986,6 +108986,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   time of a wake); before and after at 50k and 120k lines, plus the
   lazy_tab_restore tests.
   **Layman:** Opening a tab restored from last time pauses the window while it loads that tab's history. Loading it in the background would keep the window responsive.
+  Shipped 2026-12-21 as fe7794a37: SessionManager::decode/commit, readSessionAsync, MainWindow::beginTabWake.
+  GUI-thread time of a wake (bench_session_save session.wake_gui_ms): 155.9 -> 3.2 ms at 50k lines, 385.4 -> 8.0 ms at 120k.
   Kind: perf.
   Source: full-review-2026-12-03.
 
