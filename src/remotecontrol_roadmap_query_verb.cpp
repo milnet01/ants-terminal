@@ -1117,6 +1117,17 @@ struct RemoteControl::RoadmapQueryCall {
 
     // --- One method per mode or path; each returns the finished reply.
     auto sectionIndex() -> QJsonDocument;
+    // section_index's steps after the tallies, in the order it runs them.
+    auto buildSectionRows(const QHash<QString, RoadmapIndex::SectionCounts> &direct,
+                          const QHash<QString, RoadmapIndex::SectionCounts> &rolled,
+                          bool useRawPredicate, QJsonArray &legacyFormatSections)
+        -> QJsonArray;
+    void warnOnEmptySectionIndex(const QJsonArray &sections);
+    void filterSectionsByQuery(QJsonArray &sections);
+    void emitSectionPage(const QJsonArray &sections);
+    void emitSectionIndexHints(const QJsonArray &legacyFormatSections,
+                               bool useRawPredicate, int rawActiveTotal,
+                               int rawShippedTotal);
     auto bundles() -> QJsonDocument;
     auto sectionOrVersion() -> QJsonDocument;
     auto byId() -> QJsonDocument;
@@ -2971,27 +2982,15 @@ auto RemoteControl::RoadmapQueryCall::fillIndexIfCold() -> std::optional<QJsonDo
     return std::nullopt;
 }
 
-// ANTS-1437 — section_index branch. Returns a compact section
-// index instead of bullets. Both caches (bullets + index) are
-// populated lazily here if cold so the count tally has every
-// bullet to look at.
-auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
-    auto &text = loadedText();
-    if (auto r = fillBulletsIfCold()) return *r;
-    // Lazy-fill the index — same shape as the section-mode branch.
-    if (auto r = fillIndexIfCold()) return *r;
+namespace {
 
-    // ANTS-1437-INV-8 — `unrecognised_format` gate applies before
-    // emission: the bullet-mode gate itself, with its ANTS-1462
-    // header-inventory fallback and ANTS-4861 store exemption. The index
-    // is built above, so the gate's own lazy build finds nothing new.
-    if (auto r = refuseUnrecognisedFormat()) return *r;
-
-    // Tally counts per slug. parseBullets sets sectionSlug on every
-    // record (RoadmapParse::parseBullets). Empty headline + empty id is
-    // a rollup bullet (ANTS-1398-INV-2); INV-6 excludes those.
+// Tally counts per slug. parseBullets sets sectionSlug on every
+// record (RoadmapParse::parseBullets). Empty headline + empty id is
+// a rollup bullet (ANTS-1398-INV-2); INV-6 excludes those.
+QHash<QString, RoadmapIndex::SectionCounts>
+rcTallySections(const QJsonArray &bullets) {
     QHash<QString, RoadmapIndex::SectionCounts> direct;
-    for (const auto &v : std::as_const(rc.m_roadmapCacheBullets)) {
+    for (const auto &v : bullets) {
         const QJsonObject o = v.toObject();
         const QString id    = o.value(QStringLiteral("id")).toString();
         const QString hl    = o.value(QStringLiteral("headline")).toString();
@@ -3012,56 +3011,30 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
         t.total++;
         if (hasId) t.totalWithId++;
     }
+    return direct;
+}
 
-    // ANTS-1442 — INV-10. Roll up child-section tallies into
-    // their parents so level-2 sections show non-zero totals
-    // when bullets live under their level-3 children.
-    const auto rolled = RoadmapIndex::rollupCounts(
-        rc.m_roadmapIndex, direct);
-
-    // INV-4 — emit EVERY indexed section, including empties, under
-    // the default status:all. ANTS-1848 amends ANTS-1437 INV-7: a
-    // status:active / status:shipped query drops sections whose
-    // matching *_id_only tally is 0 (the lean planning call), so the
-    // kept set matches the default bullets[] predicate. See spec.
-    // ANTS-1622 — emit the ID-only parallel counts alongside the
-    // emoji-only ones so callers see whether a section's bullets
-    // would survive the default `bullets[]` ID-filter predicate.
-    // The disagreement was the root of the cross-session bug: a
-    // legacy GFM-task-list section reports `active_count: 11`
-    // here but `roadmap_query(section=…, status="active")`
-    // returns `count: 0` because none of the 11 bullets carry a
-    // [PROJ-NNNN] token. Surfacing `active_count_id_only: 0`
-    // alongside makes that visible without a second call.
-    // ANTS-1907 — `include_section_etags:true` opt-in adds a
-    // `section_etag` field to each emitted section. The etags are
-    // computed lazily by slicing each kept section's bytes through
-    // the same SHA-256 path the section= branch uses; cached by
-    // slug so a follow-up section= call doesn't recompute. Default
-    // false keeps the envelope shape unchanged for back-compat
-    // callers (and skips the per-section slicing cost when the
-    // caller doesn't need the etag yet).
-    const bool includeSectionEtags =
-        req.value(QStringLiteral("include_section_etags")).toBool(false);
-    // ANTS-4467 — see the emission site below for why this exists.
-    const bool slugsOnly =
-        req.value(QStringLiteral("slugs_only")).toBool(false);
-    QString sectionEtagsMarkdown;   // lazy-loaded once per call
-    QVector<int> sectionEtagsLineStarts;   // ANTS-7349 — one walk, every slice
-    bool sectionEtagsMarkdownLoaded = false;
-    // ANTS-2052 — legacy-roadmap fallback for the lean status filter.
-    // On a fully id-less roadmap every section's *_id_only tally is 0,
-    // so the ANTS-1848 predicate below would drop EVERY section and the
-    // flagship session_orient bundle reads as "no active work" even
-    // though the emoji counts are non-zero (RetroArch / Music Production
-    // cross-session reports, 2026-06-10). Worse, a section dropped by the
-    // filter never reaches the per-section legacy_format check further
-    // down, so the caller got sections:[] with no hint at all. Detect the
-    // exact dead-end — the id-only predicate keeps nothing AND the raw
-    // emoji count for the filter is > 0 — and fall back to the raw
-    // active/shipped predicate, flagging the envelope so the caller knows
-    // the surfaced counts are emoji-based, not id-based. raw totals come
-    // from `direct` (un-rolled) so they aren't double-counted by rollup.
+// ANTS-2052 — legacy-roadmap fallback for the lean status filter.
+// On a fully id-less roadmap every section's *_id_only tally is 0,
+// so the ANTS-1848 row predicate would drop EVERY section and the
+// flagship session_orient bundle reads as "no active work" even
+// though the emoji counts are non-zero (RetroArch / Music Production
+// cross-session reports, 2026-06-10). Worse, a section dropped by the
+// filter never reaches the per-section legacy_format check, so the
+// caller got sections:[] with no hint at all. Detect the
+// exact dead-end — the id-only predicate keeps nothing AND the raw
+// emoji count for the filter is > 0 — and fall back to the raw
+// active/shipped predicate, flagging the envelope so the caller knows
+// the surfaced counts are emoji-based, not id-based. raw totals come
+// from `direct` (un-rolled) so they aren't double-counted by rollup.
+struct RcRawFallback {
+    int rawActiveTotal = 0, rawShippedTotal = 0;
+    bool useRawPredicate = false;
+};
+RcRawFallback rcRawFallback(const QHash<QString, RoadmapIndex::SectionCounts> &direct,
+                            const QHash<QString, RoadmapIndex::SectionCounts> &rolled,
+                            const QVector<RoadmapIndex::Section> &index,
+                            const QString &sectionFilter) {
     int rawActiveTotal = 0, rawShippedTotal = 0;
     for (auto it = direct.constBegin(); it != direct.constEnd(); ++it) {
         rawActiveTotal  += it.value().active;
@@ -3071,7 +3044,7 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
     if (sectionFilter == QLatin1String("active") ||
         sectionFilter == QLatin1String("shipped")) {
         int idOnlySurvivors = 0;
-        for (const auto &sec : std::as_const(rc.m_roadmapIndex)) {
+        for (const auto &sec : index) {
             const auto t = rolled.value(sec.slug,
                                         RoadmapIndex::SectionCounts{});
             if ((sectionFilter == QLatin1String("active")  && t.activeWithId  > 0) ||
@@ -3082,8 +3055,114 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
                                  ? rawActiveTotal : rawShippedTotal;
         useRawPredicate = (idOnlySurvivors == 0 && rawTotal > 0);
     }
-    QJsonArray sections;
+    return {rawActiveTotal, rawShippedTotal, useRawPredicate};
+}
+
+// ANTS-1907 — one section's etag. Honours the same per-slug cache as
+// section= so the etag stays stable across mode swaps; on a cache miss
+// the file is read and line-indexed once per call, then sliced per section.
+struct RcSectionEtagSlicer {
+    RcSectionEtagSlicer(RoadmapSource::RoadmapText &t, QHash<QString, QString> &c)
+        : text(t), cache(c) {}
+
+    RoadmapSource::RoadmapText &text;
+    QHash<QString, QString> &cache;
+    QString sectionEtagsMarkdown;   // lazy-loaded once per call
+    QVector<int> sectionEtagsLineStarts;   // ANTS-7349 — one walk, every slice
+    bool sectionEtagsMarkdownLoaded = false;
+
+    QString etagFor(const RoadmapIndex::Section &sec) {
+        QString etag = cache.value(sec.slug);
+        if (etag.isEmpty()) {
+            if (!sectionEtagsMarkdownLoaded) {
+                sectionEtagsMarkdown = text.full();   // ANTS-4433
+                sectionEtagsLineStarts =
+                    RoadmapIndex::lineStarts(sectionEtagsMarkdown);
+                sectionEtagsMarkdownLoaded = true;
+            }
+            if (!sectionEtagsMarkdown.isEmpty()) {
+                const QString slice = RoadmapIndex::sliceSection(
+                    sectionEtagsMarkdown, sectionEtagsLineStarts, sec);
+                etag = rcComputeSectionEtag(slice);
+                cache.insert(sec.slug, etag);
+            }
+        }
+        return etag;
+    }
+};
+
+}  // namespace
+
+// ANTS-1437 — section_index branch. Returns a compact section
+// index instead of bullets. Both caches (bullets + index) are
+// populated lazily here if cold so the count tally has every
+// bullet to look at.
+auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
+    if (auto r = fillBulletsIfCold()) return *r;
+    // Lazy-fill the index — same shape as the section-mode branch.
+    if (auto r = fillIndexIfCold()) return *r;
+
+    // ANTS-1437-INV-8 — `unrecognised_format` gate applies before
+    // emission: the bullet-mode gate itself, with its ANTS-1462
+    // header-inventory fallback and ANTS-4861 store exemption. The index
+    // is built above, so the gate's own lazy build finds nothing new.
+    if (auto r = refuseUnrecognisedFormat()) return *r;
+
+    const auto direct = rcTallySections(rc.m_roadmapCacheBullets);
+
+    // ANTS-1442 — INV-10. Roll up child-section tallies into
+    // their parents so level-2 sections show non-zero totals
+    // when bullets live under their level-3 children.
+    const auto rolled = RoadmapIndex::rollupCounts(
+        rc.m_roadmapIndex, direct);
+    const auto [rawActiveTotal, rawShippedTotal, useRawPredicate] =
+        rcRawFallback(direct, rolled, rc.m_roadmapIndex, sectionFilter);
+
     QJsonArray legacyFormatSections;
+    QJsonArray sections = buildSectionRows(direct, rolled, useRawPredicate,
+                                           legacyFormatSections);
+    warnOnEmptySectionIndex(sections);
+    filterSectionsByQuery(sections);
+
+    out["ok"] = true;
+    out["mode"] = mode;          // explicit in section_index path
+    out["path"] = path;
+    out["filter"] = filterEcho;      // status filter echo (ANTS-1848: now shapes emission)
+    emitSectionPage(sections);
+    emitSectionIndexHints(legacyFormatSections, useRawPredicate,
+                          rawActiveTotal, rawShippedTotal);
+    return QJsonDocument(out);
+}
+
+// INV-4 — emit EVERY indexed section, including empties, under
+// the default status:all. ANTS-1848 amends ANTS-1437 INV-7: a
+// status:active / status:shipped query drops sections whose
+// matching *_id_only tally is 0 (the lean planning call), so the
+// kept set matches the default bullets[] predicate. See spec.
+// ANTS-1622 — emit the ID-only parallel counts alongside the
+// emoji-only ones so callers see whether a section's bullets
+// would survive the default `bullets[]` ID-filter predicate.
+// The disagreement was the root of the cross-session bug: a
+// legacy GFM-task-list section reports `active_count: 11`
+// here but `roadmap_query(section=…, status="active")`
+// returns `count: 0` because none of the 11 bullets carry a
+// [PROJ-NNNN] token. Surfacing `active_count_id_only: 0`
+// alongside makes that visible without a second call.
+// ANTS-1907 — `include_section_etags:true` opt-in adds a
+// `section_etag` field to each emitted section. The etags are
+// computed lazily by slicing each kept section's bytes through
+// the same SHA-256 path the section= branch uses; cached by
+// slug so a follow-up section= call doesn't recompute. Default
+// false keeps the envelope shape unchanged for back-compat
+// callers (and skips the per-section slicing cost when the
+// caller doesn't need the etag yet).
+auto RemoteControl::RoadmapQueryCall::buildSectionRows(
+        const QHash<QString, RoadmapIndex::SectionCounts> &direct,
+        const QHash<QString, RoadmapIndex::SectionCounts> &rolled, bool useRawPredicate, QJsonArray &legacyFormatSections) -> QJsonArray {
+    const bool includeSectionEtags =
+        req.value(QStringLiteral("include_section_etags")).toBool(false);
+    RcSectionEtagSlicer etags{loadedText(), rc.m_roadmapSectionEtags};
+    QJsonArray sections;
     for (const auto &sec : std::as_const(rc.m_roadmapIndex)) {
         const auto t = rolled.value(sec.slug,
                                     RoadmapIndex::SectionCounts{});
@@ -3113,25 +3192,9 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
         obj["direct_active_count"]   = own.active;
         obj["direct_shipped_count"]  = own.shipped;
         obj["direct_total_count"]    = own.total;
-        // ANTS-1907 — per-section etag emission (opt-in). Honours
-        // the same per-slug cache as section= so the etag stays
-        // stable across mode swaps.
+        // ANTS-1907 — per-section etag emission (opt-in).
         if (includeSectionEtags) {
-            QString etag = rc.m_roadmapSectionEtags.value(sec.slug);
-            if (etag.isEmpty()) {
-                if (!sectionEtagsMarkdownLoaded) {
-                    sectionEtagsMarkdown = text.full();   // ANTS-4433
-                    sectionEtagsLineStarts =
-                        RoadmapIndex::lineStarts(sectionEtagsMarkdown);
-                    sectionEtagsMarkdownLoaded = true;
-                }
-                if (!sectionEtagsMarkdown.isEmpty()) {
-                    const QString slice = RoadmapIndex::sliceSection(
-                        sectionEtagsMarkdown, sectionEtagsLineStarts, sec);
-                    etag = rcComputeSectionEtag(slice);
-                    rc.m_roadmapSectionEtags.insert(sec.slug, etag);
-                }
-            }
+            const QString etag = etags.etagFor(sec);
             if (!etag.isEmpty()) obj["section_etag"] = etag;
         }
         // Self-only (un-rolled) check: if this section directly
@@ -3149,24 +3212,28 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
         }
         sections.append(obj);
     }
+    return sections;
+}
 
-    // ANTS-4710 — an UNPARSEABLE roadmap and one with genuinely no
-    // sections answered identically: total:0, no slugs, and nothing in the
-    // envelope marking which. A shared skill prescribes this one call as
-    // the whole answer to "which copy of the roadmap is authoritative", so
-    // an empty index gets reported as "no sections" when the true answer
-    // is "this file is not a roadmap" — a wrong answer with nothing in the
-    // envelope marking it wrong. The list path already warns on this
-    // shape; this is its twin.
-    //
-    // The discriminator is whether any id-bearing bullet parsed. None means
-    // nothing about the file was recognised; some means the file parsed and
-    // simply carries no headings, which is a different and far less
-    // alarming answer.
-    //
-    // Measured BEFORE the query filter below, deliberately: a filter that
-    // matched nothing leaves an empty array for a reason that has nothing
-    // to do with the parse, and that case already ships its own counters.
+// ANTS-4710 — an UNPARSEABLE roadmap and one with genuinely no
+// sections answered identically: total:0, no slugs, and nothing in the
+// envelope marking which. A shared skill prescribes this one call as
+// the whole answer to "which copy of the roadmap is authoritative", so
+// an empty index gets reported as "no sections" when the true answer
+// is "this file is not a roadmap" — a wrong answer with nothing in the
+// envelope marking it wrong. The list path already warns on this
+// shape; this is its twin.
+//
+// The discriminator is whether any id-bearing bullet parsed. None means
+// nothing about the file was recognised; some means the file parsed and
+// simply carries no headings, which is a different and far less
+// alarming answer.
+//
+// Measured BEFORE the query filter, deliberately: a filter that
+// matched nothing leaves an empty array for a reason that has nothing
+// to do with the parse, and that case already ships its own counters.
+void RemoteControl::RoadmapQueryCall::warnOnEmptySectionIndex(
+        const QJsonArray &sections) {
     if (sections.isEmpty()) {
         // Kept, not id-bearing: include_narrator_bullets keeps id-less
         // bullets too, so they count here (ANTS-5927).
@@ -3185,16 +3252,18 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
                   "\"this roadmap has no sections\". Check `source` and the "
                   "file itself before reporting it as sectionless.");
     }
+}
 
-    // ANTS-4610 — narrow by section NAME. Matched against the headline AND
-    // the slug: a caller who has already seen a slug spells the slug, and a
-    // filter that took only one of the two answers half of them. Applied
-    // BEFORE pagination, so it makes room rather than competing with the
-    // soft cap (same order file_outline's `filter` uses).
-    //
-    // An unexplained empty array reads as "this roadmap has no sections",
-    // so the counters ship with it: zero matches has to be distinguishable
-    // from nothing to match against.
+// ANTS-4610 — narrow by section NAME. Matched against the headline AND
+// the slug: a caller who has already seen a slug spells the slug, and a
+// filter that took only one of the two answers half of them. Applied
+// BEFORE pagination, so it makes room rather than competing with the
+// soft cap (same order file_outline's `filter` uses).
+//
+// An unexplained empty array reads as "this roadmap has no sections",
+// so the counters ship with it: zero matches has to be distinguishable
+// from nothing to match against.
+void RemoteControl::RoadmapQueryCall::filterSectionsByQuery(QJsonArray &sections) {
     if (!queryArg.isEmpty()) {
         const int considered = sections.size();
         const mcp::QueryMatcher matcher(queryArg, queryMode);  // ANTS-5104
@@ -3213,41 +3282,42 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
         out["sections_considered"]   = considered;
         out["sections_filtered_out"] = considered - sections.size();
     }
+}
 
-    out["ok"] = true;
-    out["mode"] = mode;          // explicit in section_index path
-    out["path"] = path;
-    out["filter"] = filterEcho;      // status filter echo (ANTS-1848: now shapes emission)
-    // ANTS-1729 — paginate / auto-truncate the section index with the
-    // same PaginationEngine the bullets path uses. Auto-pick (limit
-    // omitted → -1) measure-cuts the slice under the soft cap so a
-    // many-section roadmap stops busting the compact-index budget;
-    // explicit offset/limit let a caller page. legacy_format_sections
-    // stays the full-roadmap hint (a small slug list, not per-page).
-    // ANTS-4467 — `slugs_only:true`: a flat array of slug strings instead
-    // of the section objects.
-    //
-    // Reported by Vestige. On an 84-section roadmap the section_index reply
-    // exceeded the inline budget and offloaded, and the spill kept whole
-    // bodies for a prefix of rows and shape-only {index, bytes} stubs for
-    // the rest — the worst split for an index-shaped reply whose caller
-    // needs ONE key from EVERY row. They got slugs for 8 of 84 from a
-    // ~20 KB call, and fell back to grepping the headings, which rule 18
-    // asks sessions to avoid and which was strictly cheaper here.
-    //
-    // It lands squarely on the append path: roadmap_log's `section`
-    // argument documentation tells callers to get their slugs from this
-    // mode, so the spill broke the documented prerequisite for exactly the
-    // projects big enough to need an index. `fields:["sections"]` did not
-    // help, because the spill is driven by row bodies rather than by
-    // sibling top-level keys.
-    //
-    // 84 slugs is comfortably under 2 KB, so this never spills. It is
-    // deliberately a projection rather than a new mode: same filter, same
-    // drop rules, same ordering — only the row shape changes. Their more
-    // general fix (make the spiller shed FIELDS before it sheds ROWS, as
-    // workspace_search's `downshifted` path does) is the better answer for
-    // every index-shaped reply and is left open on the item.
+// ANTS-1729 — paginate / auto-truncate the section index with the
+// same PaginationEngine the bullets path uses. Auto-pick (limit
+// omitted → -1) measure-cuts the slice under the soft cap so a
+// many-section roadmap stops busting the compact-index budget;
+// explicit offset/limit let a caller page. legacy_format_sections
+// stays the full-roadmap hint (a small slug list, not per-page).
+// ANTS-4467 — `slugs_only:true`: a flat array of slug strings instead
+// of the section objects.
+//
+// Reported by Vestige. On an 84-section roadmap the section_index reply
+// exceeded the inline budget and offloaded, and the spill kept whole
+// bodies for a prefix of rows and shape-only {index, bytes} stubs for
+// the rest — the worst split for an index-shaped reply whose caller
+// needs ONE key from EVERY row. They got slugs for 8 of 84 from a
+// ~20 KB call, and fell back to grepping the headings, which rule 18
+// asks sessions to avoid and which was strictly cheaper here.
+//
+// It lands squarely on the append path: roadmap_log's `section`
+// argument documentation tells callers to get their slugs from this
+// mode, so the spill broke the documented prerequisite for exactly the
+// projects big enough to need an index. `fields:["sections"]` did not
+// help, because the spill is driven by row bodies rather than by
+// sibling top-level keys.
+//
+// 84 slugs is comfortably under 2 KB, so this never spills. It is
+// deliberately a projection rather than a new mode: same filter, same
+// drop rules, same ordering — only the row shape changes. Their more
+// general fix (make the spiller shed FIELDS before it sheds ROWS, as
+// workspace_search's `downshifted` path does) is the better answer for
+// every index-shaped reply and is left open on the item.
+void RemoteControl::RoadmapQueryCall::emitSectionPage(
+        const QJsonArray &sections) {
+    const bool slugsOnly =
+        req.value(QStringLiteral("slugs_only")).toBool(false);
     if (slugsOnly) {
         QJsonArray slugs;
         for (const auto &v : std::as_const(sections))
@@ -3283,6 +3353,11 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
             if (!why.isEmpty()) out["page_reason"] = why;
         }
     }   // ANTS-4467 — end of the !slugsOnly branch
+}
+
+void RemoteControl::RoadmapQueryCall::emitSectionIndexHints(
+        const QJsonArray &legacyFormatSections, bool useRawPredicate,
+        int rawActiveTotal, int rawShippedTotal) {
     // ANTS-1622 — top-level legacy-format hint. Only emitted
     // when at least one section's direct bullets all lack
     // [PROJ-NNNN] ids — staying absent on well-tagged roadmaps
@@ -3299,7 +3374,7 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
     }
     // ANTS-2052 — when the lean id-only predicate would have hidden ALL
     // active/shipped work on an id-less roadmap, we fell back to the raw
-    // emoji predicate above. Flag it at the top level and expose the true
+    // emoji predicate (rcRawFallback). Flag it at the top level and expose the true
     // raw count so a fresh session_orient bundle no longer reads as an
     // empty queue. raw_*_count is emoji-based; the per-section legacy hint
     // already steers a bullets-mode follow-up to include_narrator_bullets.
@@ -3314,7 +3389,6 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
     if (!rc.m_roadmapCacheDuplicateIds.isEmpty()) {
         out["duplicate_ids"] = rc.m_roadmapCacheDuplicateIds;
     }
-    return QJsonDocument(out);
 }
 
 // ANTS-1922 — bundles branch. Groups the active subset (📋/🚧) into
