@@ -592,3 +592,19 @@ TEST(SessionCost, Inv17ShippedPriceFileLoads) {
                           "claude-haiku-5-5"})
         EXPECT_TRUE(p.models.contains(QLatin1String(m))) << m;
 }
+
+// ANTS-7435 (F352) — turning a session id into a transcript path is written
+// once; session_cost and run_trace both call it.
+TEST(SessionCost, Ants7435TranscriptPathHasOneHome) {
+    const std::string cost = ants_test::slurpFile(std::string(ANTS_SRC_DIR) + "/sessioncostverb.cpp");
+    const std::string trace = ants_test::slurpFile(std::string(ANTS_SRC_DIR) + "/runtraceverb.cpp");
+    ASSERT_FALSE(cost.empty());
+    ASSERT_FALSE(trace.empty());
+    // The id pattern and the subagents folder walk live only in the shared helper.
+    EXPECT_EQ(ants_test::countOccurrences(cost, "{8,64}"), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(trace, "{8,64}"), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(trace, "/subagents"), 0u);
+    EXPECT_GE(ants_test::countOccurrences(cost, "transcriptPathFor(folder, sessionId)"), 2u);
+    EXPECT_GE(ants_test::countOccurrences(trace, "SessionCost::transcriptPathFor("), 1u);
+    EXPECT_GE(ants_test::countOccurrences(trace, "SessionCost::isSessionId("), 1u);
+}

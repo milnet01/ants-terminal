@@ -256,6 +256,29 @@ QString folderFor(const QStringList &projectsDirs, const QString &cwd) {
     return {};
 }
 
+bool isSessionId(const QString &id) {
+    static const QRegularExpression sid(QStringLiteral("^[0-9A-Za-z-]{8,64}$"));
+    return sid.match(id).hasMatch();
+}
+
+QFileInfoList agentTranscripts(const QString &folder, const QString &glob) {
+    QFileInfoList out;
+    const QStringList sessions = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &s : sessions)
+        out += QDir(QDir(folder).filePath(s + QStringLiteral("/subagents")))
+                   .entryInfoList({glob}, QDir::Files);
+    return out;
+}
+
+QString transcriptPathFor(const QString &folder, const QString &id) {
+    const QString leaf = id + QStringLiteral(".jsonl");
+    if (id.startsWith(QLatin1String("agent-"))) {
+        const QFileInfoList hit = agentTranscripts(folder, leaf);
+        return hit.isEmpty() ? QString() : hit.first().absoluteFilePath();
+    }
+    return QDir(folder).filePath(leaf);
+}
+
 UsageLine messageUsage(const QJsonObject &entry, bool sidechainIsOwn,
                        QSet<QString> &seen, QJsonObject *usage) {
     if (!sidechainIsOwn && entry.value(QStringLiteral("isSidechain")).toBool())
@@ -612,11 +635,10 @@ QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices
 
 QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
                 const QJsonObject &args, qint64 nowMs, const Prices &prices) {
-    static const QRegularExpression sid(QStringLiteral("^[0-9A-Za-z-]{8,64}$"));
     const QString sessionId = args.value(QStringLiteral("session_id")).toString();
     const bool self = sessionId == QLatin1String("self");
     if (args.contains(QStringLiteral("session_id")) && !self
-        && !sid.match(sessionId).hasMatch())
+        && !isSessionId(sessionId))
         return mcp::refusal("bad_args",
                       QStringLiteral("session_cost: session_id \"%1\" is not a session id")
                           .arg(sessionId));
@@ -627,29 +649,17 @@ QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
         return mcp::refusal("not_found",
                       QStringLiteral("session_cost: no transcript folder for %1").arg(cwd));
 
-    // ANTS-6189 — helper agents' transcripts: <session>/subagents/agent-<id>.jsonl.
-    const auto agentTranscripts = [&folder](const QString &glob) {
-        QFileInfoList out;
-        const QStringList sessions =
-            QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-        for (const QString &s : sessions)
-            out += QDir(QDir(folder).filePath(s + QStringLiteral("/subagents")))
-                       .entryInfoList({glob}, QDir::Files);
-        return out;
-    };
-
     QString path;
     bool inferred = false;
     int othersActive = 0;
     if (sessionId.startsWith(QLatin1String("agent-"))) {
-        const QFileInfoList hit = agentTranscripts(sessionId + QStringLiteral(".jsonl"));
-        if (hit.isEmpty())
+        path = transcriptPathFor(folder, sessionId);
+        if (path.isEmpty())
             return mcp::refusal("not_found",
                           QStringLiteral("session_cost: no helper-agent transcript %1 "
                                          "under %2").arg(sessionId, folder));
-        path = hit.first().absoluteFilePath();
     } else if (!sessionId.isEmpty() && !self) {
-        path = QDir(folder).filePath(sessionId + QStringLiteral(".jsonl"));
+        path = transcriptPathFor(folder, sessionId);
         if (!QFileInfo(path).isFile())
             return mcp::refusal("not_found",
                           QStringLiteral("session_cost: no transcript %1").arg(path));
@@ -660,7 +670,7 @@ QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
         QFileInfoList all = QDir(folder).entryInfoList(
             {QStringLiteral("*.jsonl")}, QDir::Files);
         if (self)
-            all += agentTranscripts(QStringLiteral("agent-*.jsonl"));
+            all += agentTranscripts(folder, QStringLiteral("agent-*.jsonl"));
         std::stable_sort(all.begin(), all.end(), [](const QFileInfo &a, const QFileInfo &b) {
             return a.lastModified() > b.lastModified();
         });

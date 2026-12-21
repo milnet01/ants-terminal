@@ -624,24 +624,16 @@ QJsonObject get(const Paths &p, const QString &id) {
 
 QString transcriptForSession(const QStringList &projectsDirs, const QString &cwd,
                              const QString &sessionId) {
-    static const QRegularExpression sid(QStringLiteral("^[0-9A-Za-z-]{8,64}$"));
-    if (!sid.match(sessionId).hasMatch() || cwd.isEmpty() || projectsDirs.isEmpty())
+    if (!SessionCost::isSessionId(sessionId) || cwd.isEmpty() || projectsDirs.isEmpty())
         return {};
     QString folder = SessionCost::folderFor(projectsDirs, cwd);
     if (folder.isEmpty())
         folder = QDir(projectsDirs.constLast()).filePath(SessionCost::folderNameFor(cwd));
-    const QString leaf = sessionId + QStringLiteral(".jsonl");
     // ANTS-6637 — a helper agent's transcript sits in its session's subagents
-    // folder, where session_cost looks for it (ANTS-6189).
-    if (sessionId.startsWith(QLatin1String("agent-"))) {
-        const QDir dir(folder);
-        for (const QString &s : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            const QString cand = dir.filePath(s + QStringLiteral("/subagents/") + leaf);
-            if (QFileInfo(cand).isFile())
-                return cand;
-        }
-    }
-    return QDir(folder).filePath(leaf);
+    // folder, where session_cost looks for it (ANTS-6189). One not found
+    // there falls back to the plain path, which the caller reports as missing.
+    const QString found = SessionCost::transcriptPathFor(folder, sessionId);
+    return found.isEmpty() ? QDir(folder).filePath(sessionId + QStringLiteral(".jsonl")) : found;
 }
 
 bool transcriptAllowed(const QString &path, const QStringList &projectsDirs) {

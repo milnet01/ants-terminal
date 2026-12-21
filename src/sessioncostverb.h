@@ -6,6 +6,7 @@
 // (docs/standards/mcp-tools.md § Tests). The clock is a parameter so a test
 // can pin it.
 
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QSet>
 #include <QString>
@@ -26,6 +27,19 @@ QString folderNameFor(const QString &cwd);
 // trying `projectsDirs` in order at each level; empty when none has one.
 // session_cost and run_trace both resolve through it (ANTS-6271).
 QString folderFor(const QStringList &projectsDirs, const QString &cwd);
+
+// True when `id` has the shape of a session or helper-agent id.
+bool isSessionId(const QString &id);
+
+// ANTS-6189 — helper agents' transcripts under `folder`, matching `glob`:
+// <session>/subagents/agent-<id>.jsonl.
+QFileInfoList agentTranscripts(const QString &folder, const QString &glob);
+
+// The transcript file for session id `id` in `folder`: a helper agent's
+// (`agent-...`) is the first one found under a session's subagents folder,
+// empty when none exists; any other id is `folder/<id>.jsonl`, whether or
+// not the file exists. session_cost and run_trace both resolve through it (ANTS-7435).
+QString transcriptPathFor(const QString &folder, const QString &id);
 
 // ANTS-6272 — which transcript lines carry a message's usage, for
 // session_cost and run_trace alike. The harness writes one assistant line per
