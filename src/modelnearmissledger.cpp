@@ -123,14 +123,19 @@ namespace {
 // projectScope is non-empty) AND (epoch >= minEpoch when minEpoch > 0).
 // ANTS-1954 — minEpoch mirrors the firing-ledger ANTS-1941 filter so the
 // dominant_blocker reading resets cleanly at each rebuild, not after 24 h.
+// The epoch and project test every reading shares.
+bool inEpochAndScope(const Record &r, const QString &projectScope, int minEpoch) {
+    if (minEpoch > 0 && r.epoch < minEpoch) return false; // pre-epoch excluded
+    return projectScope.isEmpty() || r.project == projectScope;
+}
+
 QList<Record> filterWindow(const QList<Record> &recs,
                            const QString       &projectScope,
                            qint64               nowMs,
                            int                  minEpoch = 0) {
     QList<Record> out;
     for (const Record &r : recs) {
-        if (minEpoch > 0 && r.epoch < minEpoch) continue; // pre-epoch excluded
-        if (!projectScope.isEmpty() && r.project != projectScope) continue;
+        if (!inEpochAndScope(r, projectScope, minEpoch)) continue;
         if (nowMs > 0) {
             const qint64 tsMs = ModelSwitchLedger::parseIso8601Ms(r.ts);
             if (tsMs <= 0) continue;                      // malformed ts → skip
@@ -146,8 +151,7 @@ QList<Record> filterProject(const QList<Record> &recs,
                             int                  minEpoch = 0) {
     QList<Record> out;
     for (const Record &r : recs) {
-        if (minEpoch > 0 && r.epoch < minEpoch) continue;
-        if (!projectScope.isEmpty() && r.project != projectScope) continue;
+        if (!inEpochAndScope(r, projectScope, minEpoch)) continue;
         out.append(r);
     }
     return out;
@@ -268,7 +272,7 @@ QJsonObject statsFull(const QList<Record> &recs,
     if (minEpoch > 0) {
         for (const Record &r : recs)
             if (r.epoch < minEpoch
-                && (projectScope.isEmpty() || r.project == projectScope))
+                && inEpochAndScope(r, projectScope, 0))
                 ++excludedPreEpochCount;
     }
 

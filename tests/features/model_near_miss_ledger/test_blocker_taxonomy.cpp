@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QStringList>
+#include <string>
+#include "../../_support/srcgrep.h"
 
 namespace {
 
@@ -61,4 +63,19 @@ TEST(ModelNearMissLedger, Inv9TaxonomyTokensPresent) {
         EXPECT_TRUE(content.contains(tok.toUtf8()))
             << "Missing v1 blocker token: " << tok.toStdString();
     }
+}
+
+// ANTS-7446 (F487) — the epoch and project filter lives in one predicate that
+// filterWindow, filterProject and the excluded-count in statsFull all call.
+TEST(ModelNearMissLedger, Ants7446EpochProjectFilterExistsOnce) {
+#ifdef ANTS_SRC_DIR
+    const std::string cpp = ants_test::stripComments(
+        ants_test::slurpFile(std::string(ANTS_SRC_DIR) + "/modelnearmissledger.cpp"));
+    EXPECT_EQ(ants_test::countOccurrences(cpp, "r.project == projectScope"), 1u)
+        << "the project test must be written once, in inEpochAndScope";
+    EXPECT_EQ(ants_test::countOccurrences(cpp, "r.project != projectScope"), 0u);
+    EXPECT_GE(ants_test::countOccurrences(cpp, "inEpochAndScope("), 4u);
+#else
+    GTEST_SKIP() << "ANTS_SRC_DIR not defined";
+#endif
 }
