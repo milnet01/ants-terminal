@@ -109,3 +109,24 @@ TEST(AuditDialogGroupKillScrape, EveryKillSiteSignalsTheGroupFirst) {
            "signalling the process group, so a helper the tool forked "
            "survives.";
 }
+
+// ANTS-7914 — closing the dialog mid-run releases each running check through
+// releaseCheckRun (whole group, TERM then KILL), not the leader-only
+// releaseProcess. The destructor cannot be driven without a running check, so
+// this scrapes its body.
+TEST(AuditDialogGroupKillScrape, DestructorReleasesRunningChecksAsAGroup) {
+    const std::string src = ants_test::slurpAuditDialog();
+    ASSERT_FALSE(src.empty());
+    const std::string body =
+        ants_test::slurpFunctionBody(src, "AuditDialog::~AuditDialog(");
+    ASSERT_FALSE(body.empty()) << "~AuditDialog() body not found";
+    const size_t runs = body.find("m_running");
+    const size_t group = body.find("releaseCheckRun(");
+    const size_t leaderOnly = body.find("releaseProcess(");
+    ASSERT_NE(group, std::string::npos)
+        << "ANTS-7914: ~AuditDialog never calls releaseCheckRun";
+    EXPECT_NE(runs, std::string::npos);
+    ASSERT_NE(leaderOnly, std::string::npos);
+    EXPECT_LT(group, leaderOnly)
+        << "running checks must be released as a group before the leader-only sweep";
+}

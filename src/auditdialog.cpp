@@ -262,6 +262,14 @@ AuditDialog::~AuditDialog() {
     // after the members, and ~QProcess emitted finished into this dialog's
     // slots. Detach them first and let each finish on its own; ~QObject drops
     // this dialog's connections before any of them can signal again.
+    // ANTS-7914 — a check's process leads its own group, so it is released
+    // the way a finished or cancelled check is: the group gets TERM, then KILL
+    // once the leader exits or the grace runs out, without waiting here.
+    for (const auto &run : m_running) {
+        QProcess *process = run->process;
+        releaseCheckRun(*run);
+        if (process) process->setParent(nullptr);
+    }
     for (QProcess *p : findChildren<QProcess *>(QString(), Qt::FindDirectChildrenOnly)) {
         p->setParent(nullptr);
         auditdialogdetail::releaseProcess(p);
