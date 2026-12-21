@@ -14,34 +14,16 @@
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
 #endif
 
-namespace {
-
-
-std::string between(const std::string &src, const std::string &begin,
-                    const std::string &end) {
-    const auto b = src.find(begin);
-    if (b == std::string::npos) return {};
-    const auto e = src.find(end, b + begin.size());
-    if (e == std::string::npos) return {};
-    return src.substr(b, e - b);
-}
-
-}  // namespace
-
 // fillPendingLedgerOutcomes exists and is throttled via m_lastPendingFillMs +
 // kPendingFillIntervalMs (the §2.5 cadence — 30 s).
 TEST(ModelAutoSwitchOutcomeFillin, ThrottleBail) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
-    const std::string body = between(
-        src, "void ClaudeStatusBarController::fillPendingLedgerOutcomes()",
-        "} // anonymous"  // sentinel — match end of file or any sentinel block
-    );
-    // If the sentinel didn't match, the method body still appears in src;
-    // search the whole file as a fallback.
-    const std::string scope = body.empty() ? src : body;
-    EXPECT_NE(scope.find("m_lastPendingFillMs"), std::string::npos)
+    const std::string body = ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::fillPendingLedgerOutcomes()");
+    ASSERT_FALSE(body.empty()) << "throttling overload not found";
+    EXPECT_NE(body.find("m_lastPendingFillMs"), std::string::npos)
         << "fill-in must throttle via m_lastPendingFillMs";
-    EXPECT_NE(scope.find("kPendingFillIntervalMs"), std::string::npos)
+    EXPECT_NE(body.find("kPendingFillIntervalMs"), std::string::npos)
         << "fill-in throttle interval must reference kPendingFillIntervalMs";
 }
 
