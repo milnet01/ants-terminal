@@ -400,3 +400,12 @@ TEST(FunctionSizes, Ants7371OutlineOpenStaysInsideTheRoot) {
     EXPECT_FALSE(FunctionSizes::measure(link, lines, &skipped).isEmpty());   // no root: followed
     EXPECT_TRUE(FunctionSizes::measure(link, lines, &skipped, nullptr, root).isEmpty());
 }
+
+// ANTS-7435 (F361) — readability verbs forward through the shared helper.
+TEST(FunctionSizes, Ants7435ReadabilityUsesSharedPresentKeys) {
+    const std::string src = ants_test::slurpFile(ANTS_SRC_DIR "/remotecontrol_readability.cpp");
+    ASSERT_FALSE(src.empty());
+    EXPECT_EQ(src.find("QJsonObject forward("), std::string::npos);
+    EXPECT_EQ(ants_test::countOccurrences(src, "ants::pickPresentKeys("), 4u);
+    EXPECT_NE(src.find("jsonpresentkeys.h"), std::string::npos);
+}

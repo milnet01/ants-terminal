@@ -8,6 +8,7 @@
 #include "remotecontrol_internal.h"
 #include "projectsettings.h"   // ANTS-3771 — the declared id format
 #include "mcpspill.h"        // ANTS-2094 — read_spill
+#include "jsonpresentkeys.h"
 #include "mcpprojection.h"
 #include "mcpquerymatch.h"
 #include "regexharden.h"     // ANTS-6641 — the nested-quantifier refusal
@@ -3409,11 +3410,8 @@ auto RemoteControl::RoadmapQueryCall::bundles() -> QJsonDocument {
     // ANTS-6388 — the bundles envelope is built fresh, so carry the
     // backend witness every other mode stamps onto `out`.
     stampRoadmapSource();
-    for (const char *key : {"source", "file_ahead_of_store",
-                            "file_highest_id", "store_high_water"}) {
-        const QString k = QString::fromLatin1(key);
-        if (out.contains(k)) env[k] = out.value(k);
-    }
+    ants::copyPresentKeys(out, env, {"source", "file_ahead_of_store",
+                                     "file_highest_id", "store_high_water"});
     return QJsonDocument(env);
 }
 

@@ -17,22 +17,9 @@
 #include "commentclaims.h"
 #include "duplicateblocks.h"
 #include "functionsizes.h"
+#include "jsonpresentkeys.h"
 #include "resolvedroot.h"
 #include "sourcescrapes.h"
-
-namespace {
-
-// Copies the named arguments that are present.
-QJsonObject forward(const QJsonObject &req, std::initializer_list<const char *> names) {
-    QJsonObject args;
-    for (const char *n : names) {
-        const QString key = QString::fromLatin1(n);
-        if (req.contains(key)) args[key] = req.value(key);
-    }
-    return args;
-}
-
-} // namespace
 
 QJsonDocument RemoteControl::cmdFunctionSizes(const QJsonObject &req) {
     QJsonObject refusal;
@@ -40,7 +27,7 @@ QJsonDocument RemoteControl::cmdFunctionSizes(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("function_sizes"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(FunctionSizes::run(
-        root, forward(req, {"paths", "top", "per_path", "include_tests", "include_generated"})));
+        root, ants::pickPresentKeys(req, {"paths", "top", "per_path", "include_tests", "include_generated"})));
 }
 
 QJsonDocument RemoteControl::cmdSourceScrapes(const QJsonObject &req) {
@@ -48,7 +35,7 @@ QJsonDocument RemoteControl::cmdSourceScrapes(const QJsonObject &req) {
     const QString root =
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("source_scrapes"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
-    return QJsonDocument(SourceScrapes::run(root, forward(req, {"path", "paths", "limit", "skip_walks"})));
+    return QJsonDocument(SourceScrapes::run(root, ants::pickPresentKeys(req, {"path", "paths", "limit", "skip_walks"})));
 }
 
 QJsonDocument RemoteControl::cmdCommentClaims(const QJsonObject &req) {
@@ -57,7 +44,7 @@ QJsonDocument RemoteControl::cmdCommentClaims(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("comment_claims"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(CommentClaims::run(
-        root, forward(req, {"paths", "limit", "include_tests", "include_generated"})));
+        root, ants::pickPresentKeys(req, {"paths", "limit", "include_tests", "include_generated"})));
 }
 
 QJsonDocument RemoteControl::cmdDuplicateBlocks(const QJsonObject &req) {
@@ -66,6 +53,7 @@ QJsonDocument RemoteControl::cmdDuplicateBlocks(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("duplicate_blocks"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(DuplicateBlocks::run(
-        root, forward(req, {"paths", "min_lines", "similarity", "normalise_names", "top",
-                            "include_tests", "include_generated"})));
+        root, ants::pickPresentKeys(req, {"paths", "min_lines", "similarity",
+                                          "normalise_names", "top", "include_tests",
+                                          "include_generated"})));
 }

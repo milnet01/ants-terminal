@@ -551,6 +551,7 @@
         "src/jsoncanonical.h",
         "src/jsonlfile.cpp",
         "src/jsonlfile.h",
+        "src/jsonpresentkeys.h",
         "src/mcpdeprecation.cpp",
         "src/mcpdeprecation.h",
         "src/mcporientation.cpp",

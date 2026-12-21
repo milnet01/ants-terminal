@@ -6,6 +6,7 @@
 #include <limits>
 #include "remotecontrol.h"
 #include "readregion.h"   // ANTS-4700 — shared clipToBytes
+#include "jsonpresentkeys.h"
 #include "gitrepo.h"      // ANTS-6187 — rcGitDirOf's body
 #include "remotecontrol_internal.h"  // ANTS-3833 — shared rcdetail helpers
 #include "localsockethub.h"  // ANTS-5144 — one listener per path, shared
@@ -1013,17 +1014,12 @@ void rcProjectHeadlineOnly(QJsonArray &arr) {
 // title the 120-character headline cut. headline_only keeps its exact four
 // keys (ANTS-1881 INV-2), so this is a separate projector.
 void rcProjectListDefault(QJsonArray &arr) {
-    static const char *const kGated[] = {"headline_full", "synthetic",
-                                         "id_inferred"};
     for (int i = 0; i < arr.size(); ++i) {
         const QJsonObject src = arr.at(i).toObject();
         QJsonArray one{src};
         rcProjectHeadlineOnly(one);
         QJsonObject p = one.at(0).toObject();
-        for (const char *k : kGated) {
-            const QString key = QLatin1String(k);
-            if (src.contains(key)) p[key] = src.value(key);
-        }
+        ants::copyPresentKeys(src, p, {"headline_full", "synthetic", "id_inferred"});
         arr.replace(i, p);
     }
 }

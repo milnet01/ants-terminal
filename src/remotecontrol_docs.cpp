@@ -3,6 +3,7 @@
 #include "remotecontrol_internal.h"
 #include "codebaseindex.h"
 #include "docsindex.h"
+#include "jsonpresentkeys.h"
 #include "speclint.h"            // ANTS-3662 — spec_lint verb
 #include "gitwrap.h"             // ANTS-5537 — spec_lint diff scope
 #include "specconformance.h"     // ANTS-4108 — spec_conformance verb
@@ -2106,8 +2107,7 @@ QJsonDocument RemoteControl::cmdProjectSettings(const QJsonObject &req) {
     // fall into applyWrite()'s unknown-key passthrough, never validated.
     const QStringList accepted = psLayoutKeys() + psSetOnlyKeys();
     QJsonObject changes;
-    for (const QString &k : accepted)
-        if (req.contains(k)) changes[k] = req.value(k);
+    ants::copyPresentKeys(req, changes, accepted);
 
     // ---- init (create only, no clobber) ----
     if (op == QLatin1String("init")) {

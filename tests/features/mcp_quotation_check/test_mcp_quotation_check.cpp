@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
+#include "jsonpresentkeys.h"
 #include "quotationcheckverb.h"
 
 #include <QDir>
@@ -475,7 +476,9 @@ TEST(QuotationCheck, Inv12NoLineChangesNothingAndShapesRefuse)
     std::ifstream h(std::string(ANTS_SRC_DIR) + "/remotecontrol_quotation_check.cpp");
     std::stringstream hs;
     hs << h.rdbuf();
-    EXPECT_NE(hs.str().find("args[QStringLiteral(\"tolerance\")]"), std::string::npos);
+    // ANTS-7435 — forwarded through pickPresentKeys with the other arguments.
+    const std::string fwd = hs.str().substr(hs.str().find("ants::pickPresentKeys("));
+    EXPECT_NE(fwd.substr(0, fwd.find(';')).find("\"tolerance\""), std::string::npos);
     const std::string ci = ants_test::slurpClaudeIntegration();
     const auto schema = ci.find("t[\"name\"] = \"quotation_check\";");
     ASSERT_NE(schema, std::string::npos);
@@ -483,4 +486,19 @@ TEST(QuotationCheck, Inv12NoLineChangesNothingAndShapesRefuse)
     EXPECT_NE(body.find("props[\"tolerance\"]"), std::string::npos);
     EXPECT_NE(body.find("ip[\"line\"]"), std::string::npos);
     EXPECT_NE(body.find("ip[\"tolerance\"]"), std::string::npos);
+}
+
+// ANTS-7435 (F361) — the "copy the named keys that are present" loop lives
+// once, in jsonpresentkeys.h; the handler calls it and holds no copy.
+TEST(QuotationCheck, Ants7435PresentKeysSharedHelper) {
+    const std::string src = ants_test::slurpFile(ANTS_SRC_DIR "/remotecontrol_quotation_check.cpp");
+    ASSERT_FALSE(src.empty());
+    EXPECT_NE(src.find("ants::pickPresentKeys("), std::string::npos);
+    EXPECT_EQ(ants_test::countOccurrences(src, "req.contains("), 0u);
+
+    const QJsonObject req{{"items", 1}, {"allowed", QJsonValue::Null}, {"other", 2}};
+    const QJsonObject got = ants::pickPresentKeys(req, {"items", "allowed", "tolerance"});
+    EXPECT_EQ(got.size(), 2);
+    EXPECT_TRUE(got.contains(QStringLiteral("allowed")));  // a present null is kept
+    EXPECT_FALSE(got.contains(QStringLiteral("tolerance")));
 }

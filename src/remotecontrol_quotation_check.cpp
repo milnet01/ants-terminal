@@ -12,6 +12,7 @@
 
 #include "remotecontrol.h"
 
+#include "jsonpresentkeys.h"
 #include "quotationcheckverb.h"
 #include "resolvedroot.h"
 
@@ -24,14 +25,8 @@ QJsonDocument RemoteControl::cmdQuotationCheck(const QJsonObject &req) {
 
     // Forwarded only when present: the seam tells an absent `allowed` from an
     // empty one.
-    QJsonObject args;
-    if (req.contains(QStringLiteral("items")))
-        args[QStringLiteral("items")] = req.value(QStringLiteral("items"));
-    if (req.contains(QStringLiteral("allowed")))
-        args[QStringLiteral("allowed")] = req.value(QStringLiteral("allowed"));
-    if (req.contains(QStringLiteral("max_bytes")))
-        args[QStringLiteral("max_bytes")] = req.value(QStringLiteral("max_bytes"));
-    if (req.contains(QStringLiteral("tolerance")))  // ANTS-5732
-        args[QStringLiteral("tolerance")] = req.value(QStringLiteral("tolerance"));
+    // `tolerance` is ANTS-5732.
+    const QJsonObject args =
+        ants::pickPresentKeys(req, {"items", "allowed", "max_bytes", "tolerance"});
     return QJsonDocument(QuotationCheck::run(cwd, args));
 }
