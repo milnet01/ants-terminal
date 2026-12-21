@@ -30,6 +30,11 @@ to its stdout cap (ANTS-1839) and runs through this loop (ANTS-7450).
 more the child is sent SIGTERM and SIGKILLed only if it outlives the grace. A
 `stderrCap` of 0 or more also reads stderr, keeping its first bytes.
 
+**INV-7 — the streaming overload hands stdout to the caller.** Each read goes
+to the caller's sink, in order, and `bytes` stays empty. A sink that returns
+true stops the child as the deadline does, but with `timedOut` false, and is
+not called again. `rcRunRg` reads rg's output through it (ANTS-7996).
+
 ## Test
 
 `test_process_drain.cpp` in `test_core` runs `/bin/sh -c` children. Memory

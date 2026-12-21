@@ -856,17 +856,19 @@ TEST(workspace_search_payload_knobs, Ants6252FilesOnlyWinsOverMatchesOnly) {
 }
 
 // ANTS-6499 — rg's stderr is read inside the drain loop, so QProcess never
-// holds more of it than one slice's worth.
+// holds more of it than one slice's worth. ANTS-7996 — that loop is
+// ProcessDrain::run's, which reads stderr on every pass once given a cap
+// (process_drain INV-6); rcRunRg keeps no read loop of its own.
 TEST(workspace_search_payload_knobs, Ants6499StderrIsDrainedWhileRgRuns) {
     const std::string body = ants_test::slurpFunctionBody(
         ants_test::slurpRemoteControl(), "RgRun rcRunRg(");
     ASSERT_FALSE(body.empty()) << "rcRunRg not found";
-    const auto loop = body.find("while (rg.state() != QProcess::NotRunning)");
-    const auto afterLoop = body.find("if (stop && rg.state()");
-    ASSERT_NE(loop, std::string::npos);
-    ASSERT_NE(afterLoop, std::string::npos);
-    const auto errRead = body.find("readAllStandardError()", loop);
-    EXPECT_LT(errRead, afterLoop) << "stderr is read only after rg exits";
+    EXPECT_NE(body.find("ProcessDrain::run("), std::string::npos)
+        << "rcRunRg does not run rg through ProcessDrain::run";
+    EXPECT_NE(body.find(".stderrCap = kWorkspaceSearchStderrCapBytes"), std::string::npos)
+        << "rcRunRg does not have ProcessDrain read stderr while rg runs";
+    EXPECT_EQ(body.find("waitForReadyRead"), std::string::npos)
+        << "rcRunRg has its own read loop again; the one loop is ProcessDrain's";
 }
 
 // ANTS-7168 — a reply that builds no rows says hidden folders were skipped

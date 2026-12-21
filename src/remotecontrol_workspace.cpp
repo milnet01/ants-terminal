@@ -390,7 +390,8 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
     // then grant 200 ms grace, then kill(). ANTS-5052 — stdout is drained as
     // rg writes it, and rg is stopped the same way once it has written more
     // than stdoutCapBytes. ANTS-5127 — each complete line goes to onLine as it
-    // arrives; only the unfinished line is held.
+    // arrives; only the unfinished line is held. ProcessDrain::run owns the
+    // read-and-stop loop (ANTS-7996).
     QByteArray pending;
     qint64 written = 0;
     // Takes one read of stdout. Returns true once the ceiling is passed, or
@@ -412,7 +413,7 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
             // so a ceiling passed later in this chunk was never reached.
             if (stopRequested && *stopRequested) {
                 pending.clear();
-                out.stoppedEarly = !out.hardKilled;  // a budget kill came first
+                out.stoppedEarly = true;
                 return true;
             }
         }
@@ -421,45 +422,24 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
         return capped;
     };
     // ANTS-6499 — stderr fills QProcess's buffer while rg runs too, so it is
-    // read on every pass; only the first kWorkspaceSearchStderrCapBytes stay.
-    const auto takeErr = [&](const QByteArray &chunk) {
-        const qsizetype room = kWorkspaceSearchStderrCapBytes - out.stderrTail.size();
-        if (room > 0) out.stderrTail.append(chunk.constData(), qMin(room, chunk.size()));
-    };
-    QElapsedTimer clock;
-    clock.start();
-    bool stop = false;
-    while (rg.state() != QProcess::NotRunning) {
-        const qint64 left = budgetMs - clock.elapsed();
-        if (left <= 0) {
-            out.hardKilled = true;
-            stop = true;
-            break;
-        }
-        rg.waitForReadyRead(static_cast<int>(qMin<qint64>(left, kRgReadSliceMs)));
-        takeErr(rg.readAllStandardError());
-        if (take(rg.readAllStandardOutput())) {
-            stop = true;
-            break;
-        }
-    }
-    if (stop && rg.state() != QProcess::NotRunning) {
-        rg.terminate();
-        if (!rg.waitForFinished(kWorkspaceSearchKillGraceMs)) {
-            rg.kill();
-            rg.waitForFinished(kWorkspaceSearchKillGraceMs);
-        }
-    }
-    if (!out.outputCapped && !out.stoppedEarly)
-        take(rg.readAllStandardOutput());  // what arrived last
+    // read on every pass. ANTS-1248-INV-8: only the first
+    // kWorkspaceSearchStderrCapBytes stay, and the CALLER decides whether to
+    // emit them — emitting on success leaks path enumeration.
+    const ProcessDrain::Result drained = ProcessDrain::run(
+        rg, budgetMs, take,
+        {.termGraceMs = kWorkspaceSearchKillGraceMs,
+         .stderrCap = kWorkspaceSearchStderrCapBytes,
+         .postKillWaitMs = kWorkspaceSearchKillGraceMs,
+         .readSliceMs = kRgReadSliceMs});
+    out.hardKilled = drained.timedOut;
+    // A stop asked for in the read after a budget kill: the kill came first.
+    if (out.hardKilled) out.stoppedEarly = false;
+    out.stderrTail = drained.stderrBytes;
     // rg --json ends every line, so a remainder is a line cut at the ceiling.
     // It is handed on as the truncated buffer's last line was; the parse drops
     // it if it is not a whole event.
     if (!pending.isEmpty()) onLine(pending);
 
-    // ANTS-1248-INV-8: stderr cap. Read up to 4 KiB; the CALLER decides
-    // whether to emit it — emitting on success leaks path enumeration.
-    takeErr(rg.readAllStandardError());
     out.exitCode    = rg.exitCode();
     out.crashed     = (rg.exitStatus() != QProcess::NormalExit)
                       && !out.hardKilled && !out.outputCapped && !out.stoppedEarly;

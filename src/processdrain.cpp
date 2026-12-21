@@ -9,8 +9,6 @@
 namespace ProcessDrain {
 
 namespace {
-constexpr int kReadSliceMs = 200;
-
 // Appends the part of `chunk` that fits under `limit`; flags a cut.
 void keepHead(QByteArray &into, const QByteArray &chunk, qsizetype limit, bool *truncated) {
     const qsizetype room = limit - into.size();
@@ -21,52 +19,79 @@ void keepHead(QByteArray &into, const QByteArray &chunk, qsizetype limit, bool *
 
 Result run(QProcess &p, int timeoutMs, qsizetype cap, Keep keep,
            int termGraceMs, qsizetype stderrCap) {
-    Result r;
+    QByteArray bytes;
+    bool truncated = false;
     const bool unlimited = cap < 0;
     const qsizetype headLimit = unlimited ? std::numeric_limits<qsizetype>::max() : cap;
     const auto take = [&](const QByteArray &chunk) {
-        if (chunk.isEmpty()) return;
         if (keep == Keep::Head) {
-            keepHead(r.bytes, chunk, headLimit, &r.truncated);
-            return;
+            keepHead(bytes, chunk, headLimit, &truncated);
+            return false;
         }
         // Trimmed at twice the cap, so the copy-down stays rare.
-        r.bytes.append(chunk);
-        if (!unlimited && r.bytes.size() > 2 * cap) {
-            r.bytes.remove(0, r.bytes.size() - cap);
-            r.truncated = true;
+        bytes.append(chunk);
+        if (!unlimited && bytes.size() > 2 * cap) {
+            bytes.remove(0, bytes.size() - cap);
+            truncated = true;
         }
+        return false;
     };
-    const auto drain = [&] {
-        take(p.readAllStandardOutput());
-        if (stderrCap >= 0) keepHead(r.stderrBytes, p.readAllStandardError(), stderrCap, nullptr);
+    Result r = run(p, timeoutMs, take,
+                   StreamOptions{.termGraceMs = termGraceMs, .stderrCap = stderrCap});
+    if (keep == Keep::Tail && !unlimited && bytes.size() > cap) {
+        bytes.remove(0, bytes.size() - cap);
+        truncated = true;
+    }
+    r.bytes = std::move(bytes);
+    r.truncated = truncated;
+    return r;
+}
+
+Result run(QProcess &p, int timeoutMs, const StdoutSink &onStdout,
+           const StreamOptions &opts) {
+    Result r;
+    bool stopAsked = false;  // onStdout returned true: no more stdout is read
+    const auto takeStdout = [&] {
+        const QByteArray chunk = p.readAllStandardOutput();
+        if (!chunk.isEmpty() && onStdout(chunk)) stopAsked = true;
+    };
+    const auto takeStderr = [&] {
+        if (opts.stderrCap >= 0)
+            keepHead(r.stderrBytes, p.readAllStandardError(), opts.stderrCap, nullptr);
+    };
+    // SIGKILL at once, or SIGTERM first when there is a grace.
+    const auto stop = [&] {
+        if (p.state() == QProcess::NotRunning) return;
+        if (opts.termGraceMs >= 0) {
+            p.terminate();
+            if (p.waitForFinished(opts.termGraceMs)) return;
+        }
+        p.kill();
+        p.waitForFinished(opts.postKillWaitMs);
     };
     QElapsedTimer clock;
     clock.start();
     while (p.state() != QProcess::NotRunning) {
-        int slice = kReadSliceMs;
+        int slice = opts.readSliceMs;
         if (timeoutMs >= 0) {
             const qint64 left = timeoutMs - clock.elapsed();
             if (left <= 0) {
                 r.timedOut = true;
-                if (termGraceMs >= 0) {
-                    p.terminate();
-                    if (p.waitForFinished(termGraceMs)) break;
-                }
-                p.kill();
-                p.waitForFinished(kPostKillWaitMs);
+                stop();
                 break;
             }
-            slice = static_cast<int>(std::min<qint64>(left, kReadSliceMs));
+            slice = static_cast<int>(std::min<qint64>(left, opts.readSliceMs));
         }
         p.waitForReadyRead(slice);
-        drain();
+        takeStdout();
+        takeStderr();
+        if (stopAsked) {
+            stop();
+            break;
+        }
     }
-    drain();  // what arrived last
-    if (keep == Keep::Tail && !unlimited && r.bytes.size() > cap) {
-        r.bytes.remove(0, r.bytes.size() - cap);
-        r.truncated = true;
-    }
+    if (!stopAsked) takeStdout();  // what arrived last
+    takeStderr();
     return r;
 }
 

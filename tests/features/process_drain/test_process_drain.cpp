@@ -98,3 +98,37 @@ TEST(ProcessDrain, TermGraceStopsTheChildAndStderrIsCapped) {
     EXPECT_EQ(p.state(), QProcess::NotRunning);
     EXPECT_EQ(r.stderrBytes, QByteArray("abcd"));
 }
+
+// INV-7 (ANTS-7996) — the streaming run hands every read of stdout to the
+// sink, in order, and keeps none of it itself.
+TEST(ProcessDrain, StreamHandsEveryReadToTheSink) {
+    QProcess p;
+    ASSERT_TRUE(startSh(p, kBigBody + QStringLiteral("; printf END")));
+    QByteArray seen;
+    const auto r = ProcessDrain::run(p, 30000, [&](const QByteArray &chunk) {
+        seen.append(chunk);
+        return false;
+    }, {});
+    EXPECT_EQ(seen.size(), 3000003);
+    EXPECT_TRUE(seen.endsWith("END"));
+    EXPECT_TRUE(r.bytes.isEmpty());
+    EXPECT_FALSE(r.timedOut);
+}
+
+// INV-7 — a sink that returns true stops the child well before the deadline,
+// is not called again, and the run does not count as timed out.
+TEST(ProcessDrain, SinkStopEndsTheChild) {
+    QProcess p;
+    ASSERT_TRUE(startSh(p, QStringLiteral("printf go; exec sleep 30")));
+    int calls = 0;
+    QElapsedTimer clock;
+    clock.start();
+    const auto r = ProcessDrain::run(p, 30000, [&](const QByteArray &) {
+        ++calls;
+        return true;
+    }, {.termGraceMs = 200, .postKillWaitMs = 200, .readSliceMs = 50});
+    EXPECT_LT(clock.elapsed(), 5000);
+    EXPECT_EQ(calls, 1);
+    EXPECT_FALSE(r.timedOut);
+    EXPECT_EQ(p.state(), QProcess::NotRunning);
+}

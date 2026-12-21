@@ -237,8 +237,11 @@ TEST(McpWorkspaceSearch, WiringContract) {
            "INV-10a",
            "remotecontrol.cpp missing 2 s hard-kill timer for rg "
            "(QTimer::singleShot(2000, ...) or kWorkspaceSearchHardKillMs)");
+    // ANTS-7996 — rcRunRg hands ProcessDrain::run a terminate grace, which
+    // sends SIGTERM before SIGKILL.
     expect(contains(rcCpp, "->terminate(") ||
-           contains(rcCpp, ".terminate("),
+           contains(rcCpp, ".terminate(") ||
+           contains(rcCpp, ".termGraceMs = kWorkspaceSearchKillGraceMs"),
            "INV-10b",
            "remotecontrol.cpp does not call QProcess::terminate() on "
            "the rg child — INV-5 violated");
