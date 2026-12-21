@@ -210,3 +210,69 @@ TEST(VtparserPrintRunCoalesce, Main) {
 
 }
 
+
+// INV-8 (ANTS-7935) — a run of other scripts fed whole leaves the grid as a
+// byte-by-byte feed does, combining marks included: Cyrillic, CJK and emoji
+// (wide), combining marks, a wide character at the right edge, and every
+// byte a run must stop at — invalid and overlong forms, a surrogate, a C1
+// control in UTF-8 form, and a character cut by a feed boundary.
+TEST(VtparserPrintRunCoalesce, Inv8Utf8RunMatchesByteFeed) {
+    const std::string text =
+        "\xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82 "  // Привет
+        "\xe4\xb8\x96\xe7\x95\x8c"                            // 世界
+        "\xf0\x9f\x98\x80"                                    // 😀
+        "e\xcc\x81 a\xcc\x81\xcc\xa3 "                        // é, ạ́ (combining)
+        "\xc2\xa0\xc2\xa9 ";                                  // NBSP, ©
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"text", text + text + text},
+        {"wide_at_edge", std::string(16, 'x') + "\xe4\xb8\x96" + text},
+        {"overlong", text + "\xc0\x80" + text},
+        {"surrogate", text + "\xed\xa0\x80" + text},
+        {"c1_nel_utf8", text + "\xc2\x85" + text},
+        {"stray_continuation", text + "\x80\xbf" + text},
+        {"truncated_lead", text + "\xe4\xb8" + "x" + text},
+        {"sgr_between", text + "\x1b[31m" + text + "\x1b[0m\r\n" + text},
+    };
+    for (const auto &[name, input] : cases) {
+        for (int cols : {17, 80}) {
+            TerminalGrid bulk(6, cols);
+            TerminalGrid scalar(6, cols);
+            feedBytes(bulk, input, false);
+            feedBytes(scalar, input, true);
+            const std::string tag = name + "/" + std::to_string(cols);
+            GridDiff d = diffGrids(bulk, scalar, tag);
+            for (const auto &l : d.lines) ADD_FAILURE() << l;
+            for (int r = 0; r < bulk.rows(); ++r)
+                EXPECT_EQ(bulk.screenLine(r).combining.view(),
+                          scalar.screenLine(r).combining.view())
+                    << tag << " row " << r << " combining marks differ";
+        }
+    }
+
+    // A character split across two feeds still prints once, whole.
+    TerminalGrid split(6, 80), whole(6, 80);
+    VtParser p([&split](const VtAction &a) { split.processAction(a); });
+    const std::string halfA = "\xd0\x9f\xd1", halfB = "\x80\xd0\xb8";  // При
+    p.feed(halfA.data(), static_cast<int>(halfA.size()));
+    p.feed(halfB.data(), static_cast<int>(halfB.size()));
+    feedBytes(whole, halfA + halfB, true);
+    for (const auto &l : diffGrids(split, whole, "split_feed").lines) ADD_FAILURE() << l;
+}
+
+// INV-9 (ANTS-7935) — a line of other scripts is carried as one Print
+// action, not one per character.
+TEST(VtparserPrintRunCoalesce, Inv9Utf8LineIsOneAction) {
+    std::string line;
+    for (int i = 0; i < 64; ++i)
+        line += "\xd0\x9f\xe4\xb8\x96\xf0\x9f\x98\x80 ";  // П世😀 + space
+    int prints = 0, chars = 0;
+    VtParser p([&](const VtAction &a) {
+        if (a.type != VtAction::Print) return;
+        ++prints;
+        forEachPrintCodepoint(a, [&chars](uint32_t) { ++chars; });
+    });
+    p.feed(line.data(), static_cast<int>(line.size()));
+    EXPECT_EQ(chars, 64 * 4);
+    EXPECT_EQ(prints, 1) << "a line of " << chars << " characters took "
+                         << prints << " Print actions";
+}

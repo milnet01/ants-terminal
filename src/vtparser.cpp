@@ -102,6 +102,46 @@ std::size_t scanSafeAsciiRun(const std::uint8_t *data, std::size_t len) noexcept
     return len;
 }
 
+// ANTS-7935 — the longest prefix of [data, data+len) that the Ground state
+// would print one codepoint at a time: printable ASCII and complete, valid
+// UTF-8 characters at or above U+00A0, under feedByte's validity rules (no
+// overlong form, surrogate or value past U+10FFFF). It stops at a control,
+// DEL, a C1 codepoint, an invalid byte and a character the buffer cuts off,
+// all of which feedByte handles. Returns 0 unless the prefix holds a
+// multi-byte character, so a pure-ASCII stretch stays scanSafeAsciiRun's.
+std::size_t scanUtf8PrintRun(const std::uint8_t *data, std::size_t len) noexcept {
+    std::size_t i = 0;
+    bool multibyte = false;
+    while (i < len) {
+        const std::uint8_t b = data[i];
+        if (b >= 0x20 && b < 0x7F) {
+            i += scanSafeAsciiRun(data + i, len - i);
+            continue;
+        }
+        std::size_t n;
+        std::uint32_t cp;
+        if ((b & 0xE0) == 0xC0) { n = 2; cp = b & 0x1F; }
+        else if ((b & 0xF0) == 0xE0) { n = 3; cp = b & 0x0F; }
+        else if ((b & 0xF8) == 0xF0) { n = 4; cp = b & 0x07; }
+        else break;
+        if (n > len - i) break;
+        bool continued = true;
+        for (std::size_t k = 1; k < n; ++k) {
+            const std::uint8_t c = data[i + k];
+            if ((c & 0xC0) != 0x80) { continued = false; break; }
+            cp = (cp << 6) | (c & 0x3F);
+        }
+        // Below U+00A0 is a C1 control or an overlong 2-byte form.
+        if (!continued || cp < 0xA0 || (n == 3 && cp < 0x800) ||
+            (n == 4 && cp < 0x10000) || (cp >= 0xD800 && cp <= 0xDFFF) ||
+            cp > 0x10FFFF)
+            break;
+        multibyte = true;
+        i += n;
+    }
+    return multibyte ? i : 0;
+}
+
 } // namespace
 
 VtParser::VtParser(ActionCallback callback)
@@ -132,6 +172,20 @@ void VtParser::feed(const char *data, int length) {
                 m_callback(std::move(a));
                 i += static_cast<int>(run);
                 if (i >= length) break;
+            }
+            // ANTS-7935 — text in other scripts, as one run too, rather
+            // than one VtAction (and one callback) per character.
+            const std::size_t text = scanUtf8PrintRun(
+                reinterpret_cast<const std::uint8_t *>(data + i),
+                static_cast<std::size_t>(length - i));
+            if (text > 0) {
+                VtAction a;
+                a.type = VtAction::Print;
+                a.printRun = data + i;
+                a.printRunLen = static_cast<int>(text);
+                m_callback(std::move(a));
+                i += static_cast<int>(text);
+                continue;
             }
         } else if (m_utf8Remaining == 0 &&
                    (m_state == IgnoreString || stringBuffer(m_state) != nullptr)) {

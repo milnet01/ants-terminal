@@ -35,20 +35,21 @@ static std::vector<VtAction> parseAll(const std::string &data,
     std::vector<VtAction> out;
     // Since 0.7.17, VtParser's SIMD fast path emits printable-ASCII runs
     // as a single Print action carrying `printRun` + `printRunLen` (a
-    // pointer into the feed buffer). The byte-by-byte feed strategy
-    // still emits one Print per byte via the scalar path. To keep
-    // action-stream equivalence contract intact across chunk strategies,
-    // canonicalize runs back to per-byte Print actions at sink time. We
-    // also MUST copy run bytes here — `printRun` points into the feed
-    // buffer and is only valid during the callback.
+    // pointer into the feed buffer), and since ANTS-7935 runs of other
+    // printable text too. The byte-by-byte feed strategy still emits one
+    // Print per character via the scalar path. To keep action-stream
+    // equivalence contract intact across chunk strategies, canonicalize
+    // runs back to per-character Print actions at sink time. We also MUST
+    // copy run bytes here — `printRun` points into the feed buffer and is
+    // only valid during the callback.
     VtParser parser([&out](const VtAction &a) {
         if (a.type == VtAction::Print && a.printRun != nullptr) {
-            for (int i = 0; i < a.printRunLen; ++i) {
+            forEachPrintCodepoint(a, [&out](uint32_t cp) {
                 VtAction b;
                 b.type = VtAction::Print;
-                b.codepoint = static_cast<uint8_t>(a.printRun[i]);
+                b.codepoint = cp;
                 out.push_back(b);
-            }
+            });
             return;
         }
         out.push_back(a);
@@ -312,12 +313,12 @@ static std::vector<VtAction> expandBatches(const std::vector<VtBatchPtr> &batche
     for (const auto &b : batches) {
         for (const VtAction &a : b->actions) {
             if (a.type == VtAction::Print && a.printRun != nullptr) {
-                for (int i = 0; i < a.printRunLen; ++i) {
+                forEachPrintCodepoint(a, [&out](uint32_t cp) {
                     VtAction one;
                     one.type = VtAction::Print;
-                    one.codepoint = static_cast<uint8_t>(a.printRun[i]);
+                    one.codepoint = cp;
                     out.push_back(one);
-                }
+                });
                 continue;
             }
             out.push_back(a);
@@ -338,17 +339,17 @@ static constexpr int kGridRows = 6;
 static constexpr int kGridCols = 17;  // odd and small: runs wrap often
 
 // The reference: the bytes parsed in one feed, each coalesced run split
-// into one scalar Print per byte (the pre-run threaded path), so every
-// printable byte goes through handlePrint rather than handleAsciiPrintRun.
+// into one scalar Print per character (the pre-run threaded path), so every
+// printable character goes through handlePrint rather than handlePrintRun.
 static void applyDirect(TerminalGrid &grid, const std::string &data) {
     VtParser parser([&grid](const VtAction &a) {
         if (a.type == VtAction::Print && a.printRun != nullptr) {
-            for (int i = 0; i < a.printRunLen; ++i) {
+            forEachPrintCodepoint(a, [&grid](uint32_t cp) {
                 VtAction one;
                 one.type = VtAction::Print;
-                one.codepoint = static_cast<uint8_t>(a.printRun[i]);
+                one.codepoint = cp;
                 grid.processAction(one);
-            }
+            });
             return;
         }
         grid.processAction(a);

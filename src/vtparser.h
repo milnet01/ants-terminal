@@ -10,7 +10,7 @@ struct VtAction {
     enum Type {
         Print,          // Regular character to display. Either single `codepoint`
                         // (UTF-8 decoded, may be wide / combining) or a run of
-                        // printable-ASCII bytes pointed to by `printRun`.
+                        // printable text pointed to by `printRun`.
         Execute,        // C0 control char (BEL, BS, HT, LF, CR, etc.)
         CsiDispatch,    // CSI sequence complete (cursor move, erase, SGR, etc.)
         EscDispatch,    // ESC sequence complete
@@ -24,8 +24,12 @@ struct VtAction {
     // For Print coalesced runs: pointer into the caller's feed() buffer +
     // length. Only valid for the duration of the ActionCallback invocation;
     // consumers must copy bytes out before returning if they need them later.
-    // When `printRun != nullptr`, `codepoint` is zero and the consumer must
-    // treat this as a run of printable-ASCII bytes (each in [0x20..0x7E]).
+    // When `printRun != nullptr`, `codepoint` is zero and the run is UTF-8:
+    // printable-ASCII bytes (each in [0x20..0x7E]) and complete, valid
+    // multi-byte characters at or above U+00A0 (ANTS-7935). It holds no
+    // control, C1 codepoint, invalid byte or cut-off character, so each
+    // character it holds is one the scalar path would print as its own
+    // Print action. forEachPrintCodepoint() decodes it.
     //
     // LIFETIME WARNING: consumers that store VtActions past the callback
     // must copy the run's bytes somewhere they own and repoint `printRun`
@@ -55,6 +59,31 @@ struct VtAction {
     // state the stream never specified) can detect + refuse it. ANTS-1827.
     bool paramsTruncated = false;
 };
+
+// ANTS-7935 — the codepoint of the run character at `p`, advancing `p`
+// past it. Valid only on a print run's bytes, which are known-good UTF-8.
+inline uint32_t takeRunCodepoint(const unsigned char *&p) {
+    uint32_t cp = *p++;
+    if (cp < 0x80) return cp;
+    const int extra = cp < 0xE0 ? 1 : cp < 0xF0 ? 2 : 3;
+    cp &= 0x3Fu >> extra;
+    for (int k = 0; k < extra; ++k)
+        cp = (cp << 6) | (*p++ & 0x3Fu);
+    return cp;
+}
+
+// ANTS-7935 — calls f(codepoint) for each character a Print action prints,
+// single or run, in order: the action stream as the scalar path emits it.
+template <typename F>
+void forEachPrintCodepoint(const VtAction &a, F &&f) {
+    if (a.printRun == nullptr) {
+        f(a.codepoint);
+        return;
+    }
+    const auto *p = reinterpret_cast<const unsigned char *>(a.printRun);
+    const auto *end = p + a.printRunLen;
+    while (p < end) f(takeRunCodepoint(p));
+}
 
 // VT100/xterm escape sequence parser — state machine based on
 // Paul Williams' DEC-compatible parser model.

@@ -90,8 +90,8 @@ struct VtBatch {
     // index in `actions`, ascending. The GUI hands each to processAction so
     // the image is not decoded on the GUI thread.
     std::vector<std::pair<std::size_t, std::shared_ptr<const PredecodedImage>>> images;
-    // A Print action in `actions` may carry a coalesced printable-ASCII run
-    // (`printRun` + `printRunLen`, see VtParser). Its `printRun` points into
+    // A Print action in `actions` may carry a coalesced run of printable
+    // text (`printRun` + `printRunLen`, see VtAction). Its `printRun` points into
     // `rawBytes`, which therefore must not be modified once the batch is
     // built. VtBatchBuilder::takeInto sets the pointers after `rawBytes` has
     // been moved into its final heap batch, and the batch then travels by
@@ -104,14 +104,14 @@ Q_DECLARE_METATYPE(VtBatchPtr)
 
 // Collects one batch's parsed actions and raw bytes on the worker thread.
 //
-// VtParser's SIMD fast path reports a printable-ASCII run as one Print
-// action whose `printRun` points into the buffer handed to feed(), which
-// is gone once onPtyData returns. Copying a run out byte by byte (one
-// ~160-byte VtAction per byte) undid the parser's coalescing, so the
+// VtParser reports a run of printable text as one Print action whose
+// `printRun` points into the buffer handed to feed(), which is gone once
+// onPtyData returns. Copying a run out character by character (one
+// ~160-byte VtAction each) undid the parser's coalescing, so the
 // builder keeps the run as an offset into the raw bytes it already holds
 // and resolves it to a pointer only in takeInto, once those bytes sit in
 // the batch that ships. A run whose bytes are not inside the current feed
-// buffer falls back to per-byte Print actions.
+// buffer falls back to one Print action per character.
 //
 // Use: beginFeed(data) before VtParser::feed(data.constData(), ...), add()
 // from the parser callback, endFeed() after it, takeInto() to fill a batch.
@@ -156,12 +156,12 @@ public:
                 m_actions.push_back(std::move(run));
                 return;
             }
-            for (int i = 0; i < a.printRunLen; ++i) {  // not in the feed buffer
+            forEachPrintCodepoint(a, [this](uint32_t cp) {  // not in the feed buffer
                 VtAction b;
                 b.type = VtAction::Print;
-                b.codepoint = static_cast<uint8_t>(a.printRun[i]);
+                b.codepoint = cp;
                 m_actions.push_back(std::move(b));
-            }
+            });
             return;
         }
         m_actions.push_back(std::move(a));

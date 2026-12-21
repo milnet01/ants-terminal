@@ -23,20 +23,22 @@ the application-level invariant those mechanics must preserve.
 
 ### Worker batches
 
-The worker (`VtStream`) keeps the parser's coalescing: a printable-ASCII
-run travels in its `VtBatch` as one Print action whose `printRun` points
+The worker (`VtStream`) keeps the parser's coalescing: a run of printable
+text (ASCII, and since ANTS-7935 other UTF-8 at or above U+00A0) travels
+in its `VtBatch` as one Print action whose `printRun` points
 into the batch's own `rawBytes`. `VtBatchBuilder` records the run as an
 offset while the read buffer is alive and resolves the pointer in
 `takeInto`, once the bytes sit in the heap batch that ships, so the
 pointer survives the queued hop to the GUI thread. The GUI applies the
-run with one `TerminalGrid::processAction` call (`handleAsciiPrintRun`).
+run with one `TerminalGrid::processAction` call (`handlePrintRun`).
 
 So the contract is pinned twice more, through `VtBatchBuilder` itself.
 Each read is a fresh buffer freed right after it is fed, and the batches
 are moved before they are read, as in `VtStream`:
 
 - **Action stream.** The batches' actions, concatenated, with every run
-  expanded to one Print per byte, equal the byte-by-byte parse (the
+  expanded to one Print per character (`forEachPrintCodepoint`), equal
+  the byte-by-byte parse (the
   comparison below).
 - **Terminal state.** Applying the batches to a `TerminalGrid` leaves it
   identical to a grid fed the direct parse with every run split into

@@ -2745,7 +2745,7 @@ void TerminalWidget::applyBatchActions(const VtBatchPtr &batch) {
     // ANTS-1061 — hand each action the image the worker decoded from it.
     // A coalesced print run arrives as one action whose printRun points into
     // batch->rawBytes (VtBatchBuilder); processAction hands it to
-    // handleAsciiPrintRun in one call.
+    // handlePrintRun in one call.
     auto image = batch->images.cbegin();
     for (std::size_t i = 0; i < batch->actions.size(); ++i) {
         const PredecodedImage *predecoded = nullptr;

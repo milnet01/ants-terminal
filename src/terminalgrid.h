@@ -745,9 +745,13 @@ private:
     void swapDefaultColours(CellColor fgFrom, CellColor fgTo,
                             CellColor bgFrom, CellColor bgTo);
     void handlePrint(uint32_t cp);
-    // Fast path for the VtParser SIMD coalesced Print run. Every byte in
-    // [data, data+len) is in [0x20..0x7E] (the parser's scanSafeAsciiRun
-    // contract), so width=1, no combining, no UTF-8 decode. Avoids the
+    // ANTS-7935 — a coalesced Print run (VtAction::printRun): its ASCII
+    // stretches go to handleAsciiPrintRun, each other character to
+    // handlePrint.
+    void handlePrintRun(const char *data, int len);
+    // Fast path for an ASCII stretch of a Print run. Every byte in
+    // [data, data+len) is in [0x20..0x7E] (handlePrintRun splits the run
+    // there), so width=1, no combining, no UTF-8 decode. Avoids the
     // wcwidth() call and cell() clamping overhead per byte; splits the
     // run into per-row spans so markScreenDirty / combining.erase fire
     // once per row instead of once per byte.

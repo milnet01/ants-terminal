@@ -23,6 +23,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Text in other alphabets is parsed in runs, as plain English text already was** (ANTS-7935)
+  A line of Cyrillic, Chinese or emoji now travels from the parser to the
+  screen as one record instead of one per character, so busy non-English
+  output uses far less memory. On the CJK throughput corpus the records fell
+  from 1,572,864 to 524,288 (bench_vt_throughput, 2026-12-21).
+
 - **Opening a tab restored from last time no longer freezes the window while its history loads** (ANTS-7934)
   The history is read and decoded in the background; the window stays
   responsive and the tab shows its history and prompt when it is ready.

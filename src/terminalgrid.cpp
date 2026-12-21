@@ -450,7 +450,7 @@ void TerminalGrid::processAction(const VtAction &action,
     switch (action.type) {
     case VtAction::Print:
         if (action.printRun != nullptr) {
-            handleAsciiPrintRun(action.printRun, action.printRunLen);
+            handlePrintRun(action.printRun, action.printRunLen);
         } else {
             handlePrint(action.codepoint);
         }
@@ -504,9 +504,30 @@ void TerminalGrid::breakWidePairsAround(int row, int startCol, int endCol) {
     }
 }
 
+void TerminalGrid::handlePrintRun(const char *data, int len) {
+    // ANTS-7935 — a run holds printable ASCII and valid UTF-8 at or above
+    // U+00A0, and no control or DEL (VtAction::printRun), so each byte below
+    // 0x80 is printable ASCII. Its ASCII stretches take the batched path;
+    // every other character goes through handlePrint, as its own Print
+    // action did.
+    const auto *p = reinterpret_cast<const unsigned char *>(data);
+    const auto *end = p + len;
+    while (p < end) {
+        const auto *ascii = p;
+        while (ascii < end && *ascii < 0x80) ++ascii;
+        if (ascii > p) {
+            handleAsciiPrintRun(reinterpret_cast<const char *>(p),
+                                static_cast<int>(ascii - p));
+            p = ascii;
+            continue;
+        }
+        handlePrint(takeRunCodepoint(p));
+    }
+}
+
 void TerminalGrid::handleAsciiPrintRun(const char *data, int len) {
     // Precondition: every byte in [data, data+len) is in [0x20..0x7E].
-    // The parser's SIMD scanSafeAsciiRun establishes this. The fast
+    // handlePrintRun passes only the run's ASCII stretches. The fast
     // path therefore skips per-byte wcwidth(), combining-char checks,
     // wide-char handling, and cell() clamping.
     //

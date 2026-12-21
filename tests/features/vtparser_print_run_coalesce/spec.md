@@ -98,10 +98,26 @@ char via the coalesced path must clear them — matching the
 `combining.erase(cursorCol)` call in `handlePrint`. The test seeds a
 combining mark, then overwrites with an ASCII run.
 
+**INV-8 — A run of other scripts matches byte-by-byte feed (ANTS-7935).**
+The parser also carries printable text outside ASCII as one run: printable
+ASCII and complete, valid UTF-8 characters at or above U+00A0. Feed
+Cyrillic, CJK, emoji, combining marks and a wide character at the right
+edge, at 17 and 80 columns, with each byte a run must stop at planted
+between copies: an overlong form, a surrogate, NEL in UTF-8 form (a C1
+control), stray continuation bytes, a lead byte with its character cut
+short, and an SGR sequence. Cells, cursor and combining marks match the
+one-byte feed. A character split across two
+feeds prints once, whole.
+
+**INV-9 — A line of other scripts is one Print action (ANTS-7935).**
+64 repeats of `П世😀 ` fed at once arrive as one Print action carrying
+all 256 characters.
+
 ## Scope
 
 ### In scope
-- Byte-identical grid state after any safe-ASCII input.
+- Byte-identical grid state after any safe-ASCII input, and after any
+  run of other printable text (INV-8).
 - Correct wrap behavior across the right-edge boundary (delayed-wrap
   semantics identical to the scalar path).
 - Correct behavior when a run straddles two or more rows.
