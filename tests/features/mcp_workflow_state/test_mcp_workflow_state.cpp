@@ -158,8 +158,25 @@ TEST(McpWorkflowState, Ants7434OneIntegerCheck) {
                            "RemoteControl::cmdBuildStatus",
                            "RemoteControl::cmdTestResults"}) {
         const std::string body = ants_test::slurpFunctionBody(rc, fn);
-        EXPECT_NE(body.find("isExactInt("), std::string::npos) << fn;
         EXPECT_EQ(body.find("toDouble() != "), std::string::npos)
             << fn << ": a hand-written copy of the check";
+    }
+    EXPECT_NE(ants_test::slurpFunctionBody(rc, "RemoteControl::cmdWorkflowState")
+                  .find("isExactInt("), std::string::npos);
+    EXPECT_NE(ants_test::slurpFunctionBody(rc, "parseRecordArgs")
+                  .find("isExactInt("), std::string::npos);
+}
+
+// ANTS-7990 — build_status and test_results share one set of op and
+// op=record argument checks.
+TEST(McpWorkflowState, Ants7990RecordArgChecksAreShared) {
+    const std::string rc = ants_test::slurpRemoteControl();
+    EXPECT_EQ(ants_test::countOccurrences(rc, "static RecordArgs parseRecordArgs("), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(rc, "must be non-empty for"), 1u);
+    for (const char *fn : {"RemoteControl::cmdBuildStatus",
+                           "RemoteControl::cmdTestResults"}) {
+        const std::string body = ants_test::slurpFunctionBody(rc, fn);
+        EXPECT_NE(body.find("parseRecordArgs("), std::string::npos) << fn;
+        EXPECT_NE(body.find("checkRootAndOp("), std::string::npos) << fn;
     }
 }

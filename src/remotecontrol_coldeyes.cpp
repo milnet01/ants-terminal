@@ -895,48 +895,75 @@ void RemoteControl::enrichLikelyFixes(QJsonArray &errors,
     }
 }
 
-QJsonDocument RemoteControl::cmdBuildStatus(const QJsonObject &req) {
-    const QString rootCanonical = resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
+// ANTS-7990 — the argument checks build_status and test_results share.
+// `verb` names the tool in the refusal text.
+
+// Refuses an unresolved root or an `op` that is not read or record; otherwise
+// returns nothing and fills `op` (default "read").
+static std::optional<QJsonDocument> checkRootAndOp(
+    const QString &verb, const QJsonObject &req, const QString &root,
+    QString &op) {
+    if (root.isEmpty()) {
         return QJsonDocument(mcp::refusal(
             QStringLiteral("no_project"),
-            QStringLiteral("build_status: project root unresolved")));
+            QStringLiteral("%1: project root unresolved").arg(verb)));
     }
-    const QString op = req.value(QStringLiteral("op")).toString(
-        QStringLiteral("read"));
+    op = req.value(QStringLiteral("op")).toString(QStringLiteral("read"));
     if (op != QLatin1String("read") && op != QLatin1String("record")) {
         return QJsonDocument(mcp::refusal(
             QStringLiteral("bad_mode"),
-            QStringLiteral("build_status: \"op\" must be \"read\" or "
-                           "\"record\"")));
+            QStringLiteral("%1: \"op\" must be \"read\" or \"record\"")
+                .arg(verb)));
     }
+    return std::nullopt;
+}
+
+// What op=record needs from both tools: an exact-integer `exit_code` and a
+// non-empty string `output`. Either `refusal` is set, or the rest is.
+struct RecordArgs {
+    std::optional<QJsonDocument> refusal;
+    int exitCode = 0;
+    QString output;
+};
+
+static RecordArgs parseRecordArgs(const QString &verb, const QJsonObject &req) {
+    RecordArgs out;
+    const auto refuse = [&](const QString &msg) {
+        out.refusal = QJsonDocument(
+            mcp::refusal(QStringLiteral("bad_args"), verb + QStringLiteral(": ") + msg));
+        return out;
+    };
+    const QJsonValue exitV = req.value(QStringLiteral("exit_code"));
+    // A fraction would otherwise record a failed run as exit 0.
+    if (!isExactInt(exitV))
+        return refuse(QStringLiteral("\"exit_code\" must be an integer "
+                                     "(required for op=record)"));
+    const QJsonValue outV = req.value(QStringLiteral("output"));
+    if (!outV.isString())
+        return refuse(QStringLiteral("\"output\" must be a string "
+                                     "(required for op=record)"));
+    out.output = outV.toString();
+    if (out.output.isEmpty())
+        return refuse(QStringLiteral("\"output\" must be non-empty for "
+                                     "op=record"));
+    out.exitCode = exitV.toInt();
+    return out;
+}
+
+QJsonDocument RemoteControl::cmdBuildStatus(const QJsonObject &req) {
+    const QString rootCanonical = resolveRootCanonical(m_roots, req);
+    QString op;
+    if (const auto refused = checkRootAndOp(
+            QStringLiteral("build_status"), req, rootCanonical, op))
+        return *refused;
 
     if (op == QLatin1String("record")) {
         // Validate args.
-        const QJsonValue exitV = req.value(QStringLiteral("exit_code"));
-        // A fraction would otherwise record a failed build as exit 0.
-        if (!isExactInt(exitV)) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("build_status: \"exit_code\" must be an "
-                               "integer (required for op=record)")));
-        }
-        const QJsonValue outV = req.value(QStringLiteral("output"));
-        if (!outV.isString()) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("build_status: \"output\" must be a "
-                               "string (required for op=record)")));
-        }
-        const QString output = outV.toString();
-        if (output.isEmpty()) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("build_status: \"output\" must be "
-                               "non-empty for op=record")));
-        }
+        const RecordArgs args = parseRecordArgs(QStringLiteral("build_status"), req);
+        if (args.refusal) return *args.refusal;
+        const QString &output = args.output;
         BuildCache::ParsedBuild build = BuildCache::parseBuildOutput(output);
-        build.exitCode = exitV.toInt();
+        build.exitCode = args.exitCode;
         if (req.contains(QStringLiteral("started_at_ms"))) {
             build.startedAtMs = static_cast<qint64>(
                 req.value(QStringLiteral("started_at_ms")).toDouble(0));
@@ -978,19 +1005,10 @@ QJsonDocument RemoteControl::cmdBuildStatus(const QJsonObject &req) {
 
 QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
     const QString rootCanonical = resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
-        return QJsonDocument(mcp::refusal(
-            QStringLiteral("no_project"),
-            QStringLiteral("test_results: project root unresolved")));
-    }
-    const QString op = req.value(QStringLiteral("op")).toString(
-        QStringLiteral("read"));
-    if (op != QLatin1String("read") && op != QLatin1String("record")) {
-        return QJsonDocument(mcp::refusal(
-            QStringLiteral("bad_mode"),
-            QStringLiteral("test_results: \"op\" must be \"read\" or "
-                           "\"record\"")));
-    }
+    QString op;
+    if (const auto refused = checkRootAndOp(
+            QStringLiteral("test_results"), req, rootCanonical, op))
+        return *refused;
 
     if (op == QLatin1String("record")) {
         if (req.contains(QStringLiteral("detail"))) {
@@ -999,27 +1017,9 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
                 QStringLiteral("test_results: \"detail\" not allowed "
                                "on op=record (read-only argument)")));
         }
-        const QJsonValue exitV = req.value(QStringLiteral("exit_code"));
-        if (!isExactInt(exitV)) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("test_results: \"exit_code\" must be "
-                               "an integer (required for op=record)")));
-        }
-        const QJsonValue outV = req.value(QStringLiteral("output"));
-        if (!outV.isString()) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("test_results: \"output\" must be a "
-                               "string (required for op=record)")));
-        }
-        const QString output = outV.toString();
-        if (output.isEmpty()) {
-            return QJsonDocument(mcp::refusal(
-                QStringLiteral("bad_args"),
-                QStringLiteral("test_results: \"output\" must be "
-                               "non-empty for op=record")));
-        }
+        const RecordArgs args = parseRecordArgs(QStringLiteral("test_results"), req);
+        if (args.refusal) return *args.refusal;
+        const QString &output = args.output;
         // ANTS-5503 — parse as the named runner, else as the one the output
         // looks like.
         std::optional<TestRunners::Runner> runner;
@@ -1047,7 +1047,7 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
                                 : QStringLiteral("any known runner"),
                          TestRunners::allNames())));
         }
-        tests.exitCode = exitV.toInt();
+        tests.exitCode = args.exitCode;
         if (req.contains(QStringLiteral("started_at_ms"))) {
             tests.startedAtMs = static_cast<qint64>(
                 req.value(QStringLiteral("started_at_ms")).toDouble(0));
