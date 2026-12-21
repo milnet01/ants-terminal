@@ -697,6 +697,18 @@ TEST(McpOrientation_Ants3562, SplitTreeInstallGuardPresent) {
         << "the split-tree guard must run before the settings.json merge";
 }
 
+// ANTS-7445 (F477) — the merge is named steps: read, shape check, write, and
+// the outcome of a write, not one long body.
+TEST(McpOrientation_Ants7445, MergeSettingsSplitIntoNamedSteps) {
+    const QString src = slurp(SRC_MCPORIENTATION_CPP);
+    ASSERT_FALSE(src.isEmpty()) << "could not read " SRC_MCPORIENTATION_CPP;
+    for (const char *name : {"readSettingsFile(", "hooksShapeIsMergeable(",
+                             "canonicalSessionStartEntry(",
+                             "writeSettingsIfUnchanged(", "outcomeAfterWrite("}) {
+        EXPECT_TRUE(src.contains(QString::fromLatin1(name))) << name;
+    }
+}
+
 TEST(McpOrientation_Inv7, SelectionHintFormat) {
     const QString src = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(src.isEmpty())

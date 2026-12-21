@@ -285,13 +285,139 @@ int removeAllAntsEntries(QJsonArray &sessionStart) {
 // could not be read or parsed).
 enum class MergeOutcome { Kept, Added, Removed, ParseFail, WriteFail, Created };
 
+// Reads settings.json into `root` and keeps the bytes read in `raw` (the
+// write step compares them to the file's later state). False means the file
+// could not be read or parsed; `warn` says why.
+bool readSettingsFile(const QString &settingsPath, QJsonObject &root,
+                      QByteArray &raw, QString *warn) {
+    QFile f(settingsPath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (warn) {
+            *warn = QStringLiteral("could not open settings.json: %1")
+                    .arg(settingsPath);
+        }
+        return false;
+    }
+    raw = f.readAll();
+    f.close();
+    if (raw.trimmed().isEmpty()) return true;
+    QJsonParseError pe;
+    QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+        // INV-13 — refuse to overwrite a broken settings.json.
+        if (warn) {
+            *warn = QStringLiteral(
+                "settings.json failed to parse (%1) — Ants "
+                "will not overwrite. Fix the file or delete "
+                "it to retry the merge.").arg(pe.errorString());
+        }
+        return false;
+    }
+    root = doc.object();
+    return true;
+}
+
+// ANTS-5104 — refuse a hooks value of the wrong type. toObject() and
+// toArray() read it as empty, so the write would silently drop the user's
+// value: the same clobber INV-13 refuses for unparseable JSON.
+bool hooksShapeIsMergeable(const QJsonValue &hooksValue,
+                           const QJsonValue &startValue, QString *warn) {
+    if ((!hooksValue.isUndefined() && !hooksValue.isObject()) ||
+        (!startValue.isUndefined() && !startValue.isArray())) {
+        if (warn) {
+            *warn = QStringLiteral(
+                "settings.json \"hooks\" is not an object, or its "
+                "\"SessionStart\" is not an array — Ants will not overwrite. "
+                "Fix the value to retry the merge.");
+        }
+        return false;
+    }
+    return true;
+}
+
+// The one SessionStart entry Ants installs.
+QJsonObject canonicalSessionStartEntry(const QString &scriptPath) {
+    QJsonObject canonical;
+    QJsonArray inner;
+    inner.append(hookCommandEntry(scriptPath));
+    canonical.insert(QStringLiteral("hooks"), inner);
+    // ANTS-5693 — once per conversation: a resumed transcript already
+    // holds the banner, and a compaction is not a new conversation. An
+    // older entry without the matcher is not canonical, so it is
+    // replaced once and kept after that.
+    canonical.insert(QStringLiteral("matcher"), QStringLiteral("startup|clear"));
+    return canonical;
+}
+
+// Writes `root` to settings.json atomically. `raw` is what the merge read
+// (empty when the file did not exist). False is a write failure; `warn`
+// says which.
+bool writeSettingsIfUnchanged(const QString &settingsPath,
+                              const QJsonObject &root, bool fileExisted,
+                              const QByteArray &raw, QString *warn) {
+    QFileInfo fi(settingsPath);
+    QDir dir;
+    if (!dir.mkpath(fi.absolutePath())) {
+        if (warn) {
+            *warn = QStringLiteral("could not create settings dir: %1")
+                    .arg(fi.absolutePath());
+        }
+        return false;
+    }
+    QSaveFile saver(settingsPath);
+    if (!saver.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (warn) {
+            *warn = QStringLiteral("could not open settings.json "
+                                   "for write: %1").arg(settingsPath);
+        }
+        return false;
+    }
+    const QByteArray out = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (saver.write(out) != out.size()) {
+        if (warn) *warn = QStringLiteral("short write to %1").arg(settingsPath);
+        return false;
+    }
+    if (g_beforeCommitHook) g_beforeCommitHook();
+    // ANTS-6471 — Claude Code writes this file too and takes no lock. If it
+    // changed since our read, back off: renaming now would drop its edit.
+    // This shrinks the window to this check; it cannot close it.
+    const QFileInfo now(settingsPath);
+    QFile again(settingsPath);
+    const bool unchanged = fileExisted
+        ? (again.open(QIODevice::ReadOnly) && again.readAll() == raw)
+        : !now.exists();
+    if (!unchanged) {
+        saver.cancelWriting();
+        if (warn) {
+            *warn = QStringLiteral("%1 changed while Ants was merging; "
+                                   "the next launch retries").arg(settingsPath);
+        }
+        return false;
+    }
+    if (!saver.commit()) {
+        if (warn) {
+            *warn = QStringLiteral("commit failed for %1").arg(settingsPath);
+        }
+        return false;
+    }
+    if (!setOwnerOnlyPerms(settingsPath))
+        warnNotOwnerOnly(settingsPath, "Claude Code settings");
+    return true;
+}
+
+// What a merge that wrote the file reports: a new file is Created, an add
+// is Added, and a remove is Removed only if it took an entry out.
+MergeOutcome outcomeAfterWrite(bool fileExisted, bool add, int entriesRemoved) {
+    if (!fileExisted) return MergeOutcome::Created;
+    if (add) return MergeOutcome::Added;
+    return entriesRemoved > 0 ? MergeOutcome::Removed : MergeOutcome::Kept;
+}
+
 MergeOutcome mergeSettings(const QString &settingsPath,
                            const QString &scriptPath,
                            bool add,
                            QString *warn) {
-    QFile f(settingsPath);
-    QJsonObject root;
-    const bool fileExisted = f.exists();
+    const bool fileExisted = QFile::exists(settingsPath);
     // Nothing to remove from a non-existent file.
     if (!fileExisted && !add) return MergeOutcome::Kept;
 
@@ -308,50 +434,16 @@ MergeOutcome mergeSettings(const QString &settingsPath,
         return MergeOutcome::WriteFail;
     }
 
+    QJsonObject root;
     QByteArray raw;
-    if (fileExisted) {
-        if (!f.open(QIODevice::ReadOnly)) {
-            if (warn) {
-                *warn = QStringLiteral("could not open settings.json: %1")
-                        .arg(settingsPath);
-            }
-            return MergeOutcome::ParseFail;
-        }
-        raw = f.readAll();
-        f.close();
-        if (!raw.trimmed().isEmpty()) {
-            QJsonParseError pe;
-            QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);
-            if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
-                // INV-13 — refuse to overwrite a broken settings.json.
-                if (warn) {
-                    *warn = QStringLiteral(
-                        "settings.json failed to parse (%1) — Ants "
-                        "will not overwrite. Fix the file or delete "
-                        "it to retry the merge.").arg(pe.errorString());
-                }
-                return MergeOutcome::ParseFail;
-            }
-            root = doc.object();
-        }
-    }
+    if (fileExisted && !readSettingsFile(settingsPath, root, raw, warn))
+        return MergeOutcome::ParseFail;
 
-    // ANTS-5104 — refuse a hooks value of the wrong type. toObject() and
-    // toArray() read it as empty, so the write below would silently drop the
-    // user's value: the same clobber INV-13 refuses for unparseable JSON.
     const QJsonValue hooksValue = root.value(QStringLiteral("hooks"));
     const QJsonValue startValue =
         hooksValue.toObject().value(QStringLiteral("SessionStart"));
-    if ((!hooksValue.isUndefined() && !hooksValue.isObject()) ||
-        (!startValue.isUndefined() && !startValue.isArray())) {
-        if (warn) {
-            *warn = QStringLiteral(
-                "settings.json \"hooks\" is not an object, or its "
-                "\"SessionStart\" is not an array — Ants will not overwrite. "
-                "Fix the value to retry the merge.");
-        }
+    if (!hooksShapeIsMergeable(hooksValue, startValue, warn))
         return MergeOutcome::ParseFail;
-    }
     const QJsonObject original = root;
 
     QJsonObject hooks = hooksValue.toObject();
@@ -367,18 +459,7 @@ MergeOutcome mergeSettings(const QString &settingsPath,
     // canonical one: then it stays where it is. Sweeping and re-appending
     // moved it behind any hook listed after it, and that move alone
     // rewrote the file on every launch.
-    QJsonObject canonical;
-    {
-        QJsonArray inner;
-        inner.append(hookCommandEntry(scriptPath));
-        canonical.insert(QStringLiteral("hooks"), inner);
-        // ANTS-5693 — once per conversation: a resumed transcript already
-        // holds the banner, and a compaction is not a new conversation. An
-        // older entry without the matcher is not canonical, so it is
-        // replaced once and kept after that.
-        canonical.insert(QStringLiteral("matcher"),
-                         QStringLiteral("startup|clear"));
-    }
+    const QJsonObject canonical = canonicalSessionStartEntry(scriptPath);
     QJsonArray probe = sessionStart;
     const bool alreadyCanonical =
         add && removeAllAntsEntries(probe) == 1 && sessionStart.contains(canonical);
@@ -397,58 +478,9 @@ MergeOutcome mergeSettings(const QString &settingsPath,
     // makes to the same file can be lost.
     if (fileExisted && root == original) return MergeOutcome::Kept;
 
-    // Write back atomically.
-    QFileInfo fi(settingsPath);
-    QDir dir;
-    if (!dir.mkpath(fi.absolutePath())) {
-        if (warn) {
-            *warn = QStringLiteral("could not create settings dir: %1")
-                    .arg(fi.absolutePath());
-        }
+    if (!writeSettingsIfUnchanged(settingsPath, root, fileExisted, raw, warn))
         return MergeOutcome::WriteFail;
-    }
-    QSaveFile saver(settingsPath);
-    if (!saver.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        if (warn) {
-            *warn = QStringLiteral("could not open settings.json "
-                                   "for write: %1").arg(settingsPath);
-        }
-        return MergeOutcome::WriteFail;
-    }
-    const QByteArray out = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    if (saver.write(out) != out.size()) {
-        if (warn) *warn = QStringLiteral("short write to %1").arg(settingsPath);
-        return MergeOutcome::WriteFail;
-    }
-    if (g_beforeCommitHook) g_beforeCommitHook();
-    // ANTS-6471 — Claude Code writes this file too and takes no lock. If it
-    // changed since our read, back off: renaming now would drop its edit.
-    // This shrinks the window to this check; it cannot close it.
-    const QFileInfo now(settingsPath);
-    QFile again(settingsPath);
-    const bool unchanged = fileExisted
-        ? (again.open(QIODevice::ReadOnly) && again.readAll() == raw)
-        : !now.exists();
-    if (!unchanged) {
-        saver.cancelWriting();
-        if (warn) {
-            *warn = QStringLiteral("%1 changed while Ants was merging; "
-                                   "the next launch retries").arg(settingsPath);
-        }
-        return MergeOutcome::WriteFail;
-    }
-    if (!saver.commit()) {
-        if (warn) {
-            *warn = QStringLiteral("commit failed for %1").arg(settingsPath);
-        }
-        return MergeOutcome::WriteFail;
-    }
-    if (!setOwnerOnlyPerms(settingsPath))
-        warnNotOwnerOnly(settingsPath, "Claude Code settings");
-
-    if (!fileExisted) return MergeOutcome::Created;
-    if (add) return MergeOutcome::Added;
-    return removed > 0 ? MergeOutcome::Removed : MergeOutcome::Kept;
+    return outcomeAfterWrite(fileExisted, add, removed);
 }
 
 }  // namespace
