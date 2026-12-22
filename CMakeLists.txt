@@ -1323,55 +1323,28 @@ target_link_libraries(ants-terminal PRIVATE
 # every .cpp inside reuses it — REUSE_FROM is avoided because per-lib
 # compile flags drift (ANTS_LUA_PLUGINS / ANTS_WAYLAND_LAYER_SHELL /
 # OpenGLWidgets define) would invalidate a single shared PCH.
-# ANTS-2107 — drop stale precompiled headers when the compiler changes.
-#
-# A GCC 15 update left ~368 MB cmake_pch.hxx.gch files, built by the previous
-# compiler, in place. GCC warned (-Winvalid-pch) and then SIGBUSed cc1plus
-# inside its own diagnostic printer during a parallel build. CMake does not
-# key a PCH on the compiler's identity, so nothing regenerated them and the
-# only remedy was knowing to delete them by hand.
-#
-# A PCH is a cache, so deleting one is always safe: the worst case here is a
-# slower build, never a wrong one.
-set(_ants_toolchain_id
-    "${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}")
-# A distro rebuild can replace cc1plus without changing the version, and GCC
-# then rejects the PCH as "created by a different GCC executable" (seen
-# 2026-10-08). Key on the executable's mtime and size as well.
+# ANTS-2107, ANTS-7986 — rebuild the precompiled headers when the compiler
+# changes. GCC rejects one another build of itself made ("created by a different
+# GCC executable"), and a GCC 15 update crashed cc1plus on them. Neither CMake
+# nor ccache notices: a distro rebuild of GCC can keep the version, the file date
+# and the size. So every precompiled header includes this file, whose text
+# follows cc1plus's contents. Read at configure time.
+set(_ants_toolchain_id "${CMAKE_CXX_COMPILER_ID}${CMAKE_CXX_COMPILER_VERSION}")
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     execute_process(
         COMMAND ${CMAKE_CXX_COMPILER} -print-prog-name=cc1plus
         OUTPUT_VARIABLE _ants_cc1plus OUTPUT_STRIP_TRAILING_WHITESPACE
         ERROR_QUIET)
     if(_ants_cc1plus AND EXISTS "${_ants_cc1plus}")
-        file(TIMESTAMP "${_ants_cc1plus}" _ants_cc1plus_mtime "%s" UTC)
-        file(SIZE "${_ants_cc1plus}" _ants_cc1plus_size)
-        string(APPEND _ants_toolchain_id
-            "-${_ants_cc1plus_mtime}-${_ants_cc1plus_size}")
+        file(SHA256 "${_ants_cc1plus}" _ants_cc1plus_hash)
+        string(APPEND _ants_toolchain_id "_${_ants_cc1plus_hash}")
     endif()
 endif()
-set(_ants_toolchain_stamp "${CMAKE_BINARY_DIR}/ants-toolchain-id.txt")
-set(_ants_toolchain_prev "")
-if(EXISTS "${_ants_toolchain_stamp}")
-    file(READ "${_ants_toolchain_stamp}" _ants_toolchain_prev)
-    string(STRIP "${_ants_toolchain_prev}" _ants_toolchain_prev)
-endif()
-if(NOT _ants_toolchain_prev STREQUAL _ants_toolchain_id)
-    # An empty previous value is a fresh build tree, not a bump — there is
-    # nothing stale to drop, and saying so would be noise.
-    if(NOT _ants_toolchain_prev STREQUAL "")
-        message(STATUS
-            "ants: C++ compiler changed (${_ants_toolchain_prev} -> "
-            "${_ants_toolchain_id}) — dropping stale precompiled headers")
-        file(GLOB_RECURSE _ants_stale_pch
-             "${CMAKE_BINARY_DIR}/CMakeFiles/*/cmake_pch.hxx.gch"
-             "${CMAKE_BINARY_DIR}/CMakeFiles/*/cmake_pch.hxx.pch")
-        if(_ants_stale_pch)
-            file(REMOVE ${_ants_stale_pch})
-        endif()
-    endif()
-    file(WRITE "${_ants_toolchain_stamp}" "${_ants_toolchain_id}\n")
-endif()
+string(MAKE_C_IDENTIFIER "${_ants_toolchain_id}" _ants_toolchain_id)
+set(ANTS_TOOLCHAIN_HEADER "${CMAKE_BINARY_DIR}/ants_toolchain.h")
+# A declaration, not a comment or a macro: ccache hashes preprocessed text.
+file(CONFIGURE OUTPUT "${ANTS_TOOLCHAIN_HEADER}"
+     CONTENT "#pragma once\nstruct AntsToolchain_${_ants_toolchain_id};\n")
 
 # ANTS-2107 — the Qt headers src/ and tests/ include most often, not the
 # QtCore/QtGui/QtWidgets aggregates. Measured 2026-10-19 on 16 sampled TUs:
@@ -1404,13 +1377,15 @@ set(ANTS_QT_PCH_HEADERS
 )
 
 function(ants_apply_qt_pch tgt)
-    target_precompile_headers(${tgt} PRIVATE ${ANTS_QT_PCH_HEADERS})
+    target_precompile_headers(${tgt} PRIVATE
+        "${ANTS_TOOLCHAIN_HEADER}" ${ANTS_QT_PCH_HEADERS})
 endfunction()
 
 ants_apply_qt_pch(ants-terminal)
 ants_apply_qt_pch(ants_core_lib)
 # ANTS-4932 — no QtGui / QtWidgets here: INV-1 keeps this library window-free.
-target_precompile_headers(ants_mcpcore_lib PRIVATE <QtCore/QtCore>)
+target_precompile_headers(ants_mcpcore_lib PRIVATE
+    "${ANTS_TOOLCHAIN_HEADER}" <QtCore/QtCore>)
 ants_apply_qt_pch(ants_vt_lib)
 ants_apply_qt_pch(ants_chrome_lib)
 ants_apply_qt_pch(ants_claude_lib)
@@ -1537,7 +1512,8 @@ target_link_libraries(ants-mcpd PRIVATE
     ants_warnings
     ants_link_hardening
 )
-target_precompile_headers(ants-mcpd PRIVATE <QtCore/QtCore>)
+target_precompile_headers(ants-mcpd PRIVATE
+    "${ANTS_TOOLCHAIN_HEADER}" <QtCore/QtCore>)
 set_target_properties(ants-mcpd PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(LUA_FOUND)
     target_compile_definitions(ants-mcpd PRIVATE ANTS_LUA_PLUGINS=1)
@@ -1808,7 +1784,8 @@ if(ANTS_TESTS)
             ${B_LIBS} ants_warnings GTest::gtest Qt6::Core)
         target_include_directories(${name} PRIVATE
             ${CMAKE_SOURCE_DIR}/tests)
-        target_precompile_headers(${name} PRIVATE <QtCore/QtCore>)
+        target_precompile_headers(${name} PRIVATE
+            "${ANTS_TOOLCHAIN_HEADER}" <QtCore/QtCore>)
         ants_discover_bundle_tests(${name})
     endfunction()
 
