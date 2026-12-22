@@ -69,8 +69,8 @@ I4. **Status-bar push buttons** with English labels are out of
 ## Test surface
 
 `tests/features/a11y_chrome_names/test_a11y_chrome_names.cpp`
-constructs an offscreen `MainWindow`, walks the chrome widget tree,
-and asserts:
+constructs an offscreen `TitleBar` and `CommandPalette` (no
+`MainWindow`), walks their widget trees, and asserts:
 
 T1. `centerBtn` exists, has accessibleName `Center window` and a
     non-empty accessibleDescription.
@@ -90,12 +90,12 @@ T5. `commandPaletteInput` exists, has accessibleName
 T6. `commandPaletteList` exists (after the palette has rendered at
     least once) and has accessibleName `Command palette results`.
 
-T7. **Coverage sweep.** Every `QAbstractButton` whose top-level
-    parent is the MainWindow's TitleBar OR is reachable from the
-    MainWindow's status bar carries either a non-empty
-    `accessibleName()` OR a non-empty `text()`. This is the AT-SPI
-    introspection lane: it catches a future contributor adding a
-    glyph-only button to the chrome without a name.
+T7. **Coverage sweep.** Every `QAbstractButton` under the TitleBar or
+    the CommandPalette carries either a non-empty `accessibleName()`
+    OR a non-empty `text()`, and every `QLineEdit` under them a
+    non-empty `accessibleName()`. This is the AT-SPI introspection
+    lane: it catches a glyph-only control added to that chrome without
+    a name. The status bar is built by `MainWindow` and is not swept.
 
 T8. Source-grep: `titlebar.cpp` holds each button's `objectName`
     literal (I2). One builder sets every button's names, so T1–T4

@@ -80,27 +80,21 @@ decrement a previous-render's pending counter, race the two
 finalizers, and render the union of both probe sets (including
 stale data).
 
-### Invariant 7 — QFileSystemWatcher armed on .git paths
+### Invariant 7 — live refresh watches the tree with DirTreeWatcher
 
-The dialog must construct a `QFileSystemWatcher` watching:
+The dialog constructs a `DirTreeWatcher` (raw inotify, ANTS-3509).
+`QFileSystemWatcher`'s directory watch does not fire on a content edit of a
+child file. The watch set is seeded from a gitignore-aware
+`git ls-files --exclude-standard`, mapped to directories, plus the git
+directory that `git rev-parse` reports and its `refs/heads`,
+`refs/remotes` and `logs`. `DirTreeWatcher::changed` re-runs the probes.
 
-- the working directory itself (untracked-file additions),
-- `.git` (the directory),
-- `.git/HEAD`, `.git/index`, `.git/refs/heads`,
-  `.git/refs/remotes`, `.git/logs/HEAD`.
+### Invariant 8 — re-seed only when the tree may have grown
 
-`fileChanged` and `directoryChanged` signals connect through a
-debounce `QTimer` (single-shot, ~300 ms) that calls runProbes
-on timeout. The 300 ms window collapses the burst of
-fileChanged events that `git pull` / `git fetch` fire.
-
-### Invariant 8 — atomic-rename re-watch
-
-QFileSystemWatcher loses the watch on a file that's atomically
-replaced (rename(2) — git's standard pattern for HEAD/index/
-logs/HEAD updates). On `fileChanged`, the source must re-add
-the path if the file still exists. Without this, the watcher
-fires once per file and then goes silent.
+On a change the dialog re-seeds the watch set only when
+`takeTreeMayHaveGrown()` says so (ANTS-5109); Refresh always re-seeds and
+re-probes. Probes set `GIT_OPTIONAL_LOCKS=0`, so a read-only status cannot
+rewrite `.git/index` and wake the watcher again.
 
 ### Invariant 9 — manual Refresh button bypasses debounce
 
@@ -117,16 +111,17 @@ actually wired up (not just stale).
 
 ## How this test anchors to reality
 
-Source-grep on `src/mainwindow.cpp`:
+Source-grep on `src/diffviewer.cpp`:
 
 1. ProbeState struct contains `branches` and `crossUnpushed`
-   QString members and the pending count is 5.
+   QString members and the pending count is initialised.
 2. Two `runAsync` calls reference the new git args
    (`for-each-ref`, `--branches --not --remotes`) and the
    matching ProbeState slot pointers.
 3. Finalize emits both new section headers.
 4. Copy handler concatenates both new sections.
-5. Empty-state guard mentions all five fields.
+5. The empty-state guard tests `unpushed`, `branches` and `crossUnpushed`
+   together.
 
 ## Regression history
 

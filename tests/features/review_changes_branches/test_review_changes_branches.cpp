@@ -77,8 +77,10 @@ TEST(ReviewChangesBranches, Main) {
            "I4/copy-handler-includes-cross-branch");
 
     // I5 — empty-state guard mentions all 5 fields.
-    expect(contains(src, "state->branches.isEmpty()") &&
-               contains(src, "state->crossUnpushed.isEmpty()"),
+    // The guard expression itself: each field is also tested elsewhere.
+    expect(contains(ants_test::squashWhitespace(ants_test::stripComments(src)),
+                    "state->unpushed.isEmpty() && state->branches.isEmpty() && "
+                    "state->crossUnpushed.isEmpty()) {"),
            "I5/empty-state-guard-checks-new-fields");
 
     // I6 — runProbes lambda exists and reconstructs a fresh

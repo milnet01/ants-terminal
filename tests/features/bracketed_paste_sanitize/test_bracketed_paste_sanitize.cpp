@@ -64,5 +64,7 @@ TEST(BracketedPasteSanitize, Inv4PerformPasteWrapsTheStrippedPaste) {
     const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
         SRC_TERMINALWIDGET_CPP_PATH, "void TerminalWidget::performPaste("));
     ASSERT_FALSE(body.empty()) << "performPaste body not found";
-    EXPECT_NE(body.find("stripBracketedPasteMarkers(data)"), std::string::npos);
+    // What gets wrapped, not only that the call is made.
+    EXPECT_NE(body.find("+ stripBracketedPasteMarkers(data) +"), std::string::npos)
+        << "INV-4: the bytes between the markers are not the stripped paste";
 }

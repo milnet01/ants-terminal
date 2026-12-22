@@ -45,5 +45,5 @@ real child shows what its environment held.
 `CLAUDE_CODE_` variable outside that set still does. INV-1 is about entries
 lost to a size limit; these are removed on purpose.
 
-The test sets two identity keys and a made-up `CLAUDE_CODE_` setting, and
-expects the child to print the first two empty and the third intact.
+The test sets all seven identity keys and a made-up `CLAUDE_CODE_` setting,
+and expects the child to print the seven empty and the setting intact.

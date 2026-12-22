@@ -74,6 +74,11 @@ TEST(HookPackInstall, Inv16CopiesPackAndMatchesInstallScript) {
                     .toJson().contains(user.toUtf8()))
         << "the user's own SessionStart hook was dropped";
 
+    // A second run leaves settings.json byte-identical.
+    const QByteArray before = readFile(settingsPath(sb));
+    ASSERT_TRUE(installHookPack({kPackDir}).ok);
+    EXPECT_EQ(readFile(settingsPath(sb)), before);
+
     // Parity: install-hooks.sh, run against a copy of the same starting file
     // with the same hooks dir, writes the same hooks object.
     const QString jq = QStandardPaths::findExecutable(QStringLiteral("jq"));
@@ -92,11 +97,6 @@ TEST(HookPackInstall, Inv16CopiesPackAndMatchesInstallScript) {
     EXPECT_EQ(readJson(other).value("hooks").toObject(), root.value("hooks").toObject())
         << "C++: " << qPrintable(compact(root.value("hooks").toObject()))
         << "\nscript: " << qPrintable(compact(readJson(other).value("hooks").toObject()));
-
-    // A second run leaves settings.json byte-identical.
-    const QByteArray before = readFile(settingsPath(sb));
-    ASSERT_TRUE(installHookPack({kPackDir}).ok);
-    EXPECT_EQ(readFile(settingsPath(sb)), before);
 }
 
 // INV-16 — a settings.json that does not parse is refused and left alone.

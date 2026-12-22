@@ -28,7 +28,8 @@ The fix feeds the paste to the PTY in slices as the write queue drains
   the bytes queued behind that paste stay within `Pty::MAX_PENDING_WRITE_BYTES`.
   Past that it is dropped and logged ("queued behind a stalled paste"); a
   smaller write after it still lands. The paste itself is never capped.
-  Behavioural: the child sleeps before reading, so the paste stalls.
+  Behavioural: the child reads nothing until the test releases it, so the
+  paste stalls.
 
 ## Red proof
 

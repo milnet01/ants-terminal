@@ -136,6 +136,30 @@ TEST(ReviewChangesScrollPreserve, Main) {
              "the bar to 0 after)");
     }
 
+    // INV-4 / INV-5 for the horizontal bar, and INV-6's gate on both pairs.
+    const std::string code = ants_test::squashWhitespace(
+        ants_test::stripComments(body));
+    const auto html = code.find("view.viewer->setHtml(");
+    for (const char *capture : {
+             "const int vPos = (vbar && !isFirstRender) ? vbar->value() : 0;",
+             "const int hPos = (hbar && !isFirstRender) ? hbar->value() : 0;"}) {
+        if (code.find(capture) >= html) {
+            std::fprintf(stderr, "  missing before setHtml: %s\n", capture);
+            fail("INV-4/INV-6: a scroll value is not captured, gated on "
+                 "!isFirstRender, before setHtml");
+        }
+    }
+    for (const char *restore : {
+             "if (vbar && !isFirstRender) vbar->setValue(std::min(vPos, vbar->maximum()));",
+             "if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));"}) {
+        const auto at = code.find(restore);
+        if (at == std::string::npos || at <= html) {
+            std::fprintf(stderr, "  missing after setHtml: %s\n", restore);
+            fail("INV-5/INV-6: a scroll value is not restored, clamped and "
+                 "gated on !isFirstRender, after setHtml");
+        }
+    }
+
     // INV-6: first-render carve-out gated on `!isFirstRender`.
     if (body.find("isFirstRender") == std::string::npos) {
         fail("INV-6: finalize must declare an `isFirstRender` flag "

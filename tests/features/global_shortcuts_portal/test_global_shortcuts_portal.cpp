@@ -113,15 +113,19 @@ TEST(GlobalShortcutsPortal, Main) {
 
     // (6) CMakeLists.txt: source is listed + Qt6::DBus is linked + source
     //     sits next to other src/*.cpp sources in the ants-terminal target.
-    std::regex src(R"(src/globalshortcutsportal\.cpp)");
-    if (!std::regex_search(cmake, src)) {
+    // Both sit in ants_core_lib, which ants-terminal links; CMake comments
+    // are dropped first.
+    const std::string code =
+        std::regex_replace(cmake, std::regex(R"(#[^\n]*)"), "");
+    if (ants_test::regionBetween(code, "add_library(ants_core_lib STATIC", ")")
+            .find("src/globalshortcutsportal.cpp") == std::string::npos) {
         fail("CMakeLists.txt: src/globalshortcutsportal.cpp not added to "
-             "ants-terminal sources");
+             "ants_core_lib sources");
     }
-    std::regex dbusLink(R"(Qt6::DBus)");
-    if (!std::regex_search(cmake, dbusLink)) {
-        fail("CMakeLists.txt: Qt6::DBus link missing — required by "
-             "globalshortcutsportal.cpp");
+    if (ants_test::regionBetween(code, "target_link_libraries(ants_core_lib", ")")
+            .find("Qt6::DBus") == std::string::npos) {
+        fail("CMakeLists.txt: ants_core_lib does not link Qt6::DBus — required "
+             "by globalshortcutsportal.cpp");
     }
 
     // (7) Header establishes the class name and the required public
@@ -135,6 +139,16 @@ TEST(GlobalShortcutsPortal, Main) {
     }
     if (hdr.find("bindShortcut(") == std::string::npos) {
         fail("globalshortcutsportal.h: bindShortcut() public method missing");
+    }
+    // bindShortcut is the only public way to register a shortcut.
+    const std::string publicPart = ants_test::regionBetween(
+        ants_test::stripComments(hdr), "public:", "signals:");
+    const std::regex registrar(R"(\b(bind|register)\w*\s*\()");
+    if (std::distance(std::sregex_iterator(publicPart.begin(), publicPart.end(),
+                                           registrar),
+                      std::sregex_iterator()) != 1) {
+        fail("globalshortcutsportal.h: bindShortcut() is not the only public "
+             "registration method");
     }
     if (hdr.find("isAvailable()") == std::string::npos) {
         fail("globalshortcutsportal.h: isAvailable() static method missing");

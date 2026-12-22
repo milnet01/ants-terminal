@@ -83,5 +83,8 @@ against `src/mainwindow.cpp` + `src/mainwindow.h`:
 - **C-2 (I-3)**: `m_allTerminals` is declared `mutable`.
 - **C-3 (I-2)**: `liveTerminals` contains `removeIf` with a
   null-predicate.
+- **I-1**: no `&QObject::destroyed` slot in the MainWindow sources names
+  `m_allTerminals` or calls `.data()`.
+- **I-4**: the `~MainWindow` body does not name `m_allTerminals`.
 
 Pure grep — no build-time runtime dependency. Fast.

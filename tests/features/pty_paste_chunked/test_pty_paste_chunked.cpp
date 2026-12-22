@@ -144,12 +144,12 @@ TEST(PtyPasteChunked, Main) {
 // is stalled while the test queues behind it.
 namespace {
 
-std::atomic<bool> g_backlogDropped{false};
+std::atomic<int> g_backlogDrops{0};
 
 void captureBacklogDrop(QtMsgType type, const QMessageLogContext &ctx,
                         const QString &msg) {
     if (msg.contains(QLatin1String("behind a stalled paste")))
-        g_backlogDropped = true;
+        ++g_backlogDrops;
     if (g_previousHandler) g_previousHandler(type, ctx, msg);
 }
 
@@ -161,6 +161,7 @@ int runBacklogCap() {
         return expect_finish();
     }
     const QString out = dir.path() + "/received.bin";
+    const QString release = dir.path() + "/go";
     const QString script = dir.path() + "/child.sh";
     {
         QFile f(script);
@@ -168,7 +169,11 @@ int runBacklogCap() {
             expect(false, "ANTS-5415-setup", "could not write child.sh");
             return expect_finish();
         }
-        f.write("#!/bin/sh\nstty raw -echo\nprintf READY\nsleep 3\nexec cat > '" +
+        // Reads nothing until the test creates the release file (bounded, so
+        // a failed run cannot leave the child waiting for ever).
+        f.write("#!/bin/sh\nstty raw -echo\nprintf READY\ni=0\n"
+                "while [ ! -e '" + release.toLocal8Bit() + "' ] && [ $i -lt 3000 ]; "
+                "do sleep 0.01; i=$((i+1)); done\nexec cat > '" +
                 out.toLocal8Bit() + "'\n");
     }
     ::chmod(script.toLocal8Bit().constData(), 0755);
@@ -179,7 +184,7 @@ int runBacklogCap() {
     const QByteArray over(qsizetype(64) * 1024, 'b');  // takes it past the cap
     const QByteArray tail("END");                // still fits after the drop
 
-    g_backlogDropped = false;
+    g_backlogDrops = 0;
     g_previousHandler = qInstallMessageHandler(captureBacklogDrop);
     {
         VtStream stream;
@@ -198,7 +203,16 @@ int runBacklogCap() {
             stream.writePaste(paste);
             stream.write(fits);
             stream.write(over);
+            stream.writePaste(over);  // a second paste is capped the same way
             stream.write(tail);
+            // Both drops are reported as the queue is filled; only then may
+            // the child start reading.
+            pumpUntil(5000, [] { return g_backlogDrops.load() >= 2; });
+            {
+                QFile go(release);
+                expect(go.open(QIODevice::WriteOnly), "ANTS-5415-setup",
+                       "could not create the release file");
+            }
 
             const qint64 want = paste.size() + fits.size() + tail.size();
             pumpUntil(30000, [&] { return QFileInfo(out).size() >= want; });
@@ -215,8 +229,9 @@ int runBacklogCap() {
         }
     }
     qInstallMessageHandler(g_previousHandler);
-    expect(g_backlogDropped.load(), "ANTS-5415-INV-5",
-           "the dropped write was not reported");
+    expect(g_backlogDrops.load() == 2, "ANTS-5415-INV-5",
+           "want the dropped write and the dropped second paste reported; got " +
+               std::to_string(g_backlogDrops.load()));
     return expect_finish();
 }
 

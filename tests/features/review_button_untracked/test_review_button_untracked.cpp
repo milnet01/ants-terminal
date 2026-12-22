@@ -69,9 +69,13 @@ TEST(ReviewButtonUntracked, Main) {
     // I5 — call site uses the helper and dropped the carve-out.
     {
         const std::string src = ants_test::slurpMainWindow();
-        expect(contains(src, "parseReviewPorcelain"),
+        const std::string body = ants_test::slurpFunctionBody(
+            ants_test::stripComments(src),
+            "void MainWindow::refreshReviewButton(");
+        expect(contains(body, "ants::parseReviewPorcelain(raw)"),
                "I5/callsite-uses-helper");
-        expect(!contains(src, "ln.startsWith(\"?? \")"),
+        // Any spelling of the carve-out has to name the untracked marker.
+        expect(!body.empty() && !contains(body, "\"??"),
                "I5/carve-out-removed");
     }
     EXPECT_EQ(0, expect_failures());

@@ -390,8 +390,49 @@ void checkExitCodeKeptWhenReapLags() {
            "the child was not reaped at EOF, so its zombie stays until the tab closes");
 }
 
+// INV-4 — the poll is bounded: a child that outlives it is reported as not
+// reaped, once, and keeps its pid for the destructor.
+void checkReapGivesUpAfterItsWindow() {
+    QTemporaryDir dir;
+    if (!dir.isValid()) {
+        expect(false, "ANTS-6658-INV-4-setup", "could not create QTemporaryDir");
+        return;
+    }
+    const QString script = writeExecutableScript(
+        dir, "very_late_exit.sh",
+        "#!/bin/sh\nexec </dev/null >/dev/null 2>&1\nsleep 2\nexit 7\n");
+    if (script.isEmpty()) {
+        expect(false, "ANTS-6658-INV-4-setup", "could not write very_late_exit.sh");
+        return;
+    }
+
+    Pty pty;
+    int finishedCount = 0;
+    int exitCode = -2;
+    QObject::connect(&pty, &Pty::finished, [&](int code) {
+        ++finishedCount;
+        exitCode = code;
+    });
+    if (!pty.start(script)) {
+        expect(false, "ANTS-6658-INV-4-setup", "Pty::start(very_late_exit.sh) failed");
+        return;
+    }
+    QElapsedTimer clock;
+    clock.start();
+    while (finishedCount == 0 && clock.elapsed() < 3000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+
+    expect(finishedCount == 1 && exitCode == -1, "ANTS-6658-INV-4",
+           "want one finished(-1) once the reap window has passed; got " +
+               std::to_string(finishedCount) + " with code " +
+               std::to_string(exitCode));
+    expect(pty.childPid() > 0, "ANTS-6658-INV-4",
+           "the pid of a child not yet reaped was dropped");
+}
+
 int runMain() {
     expect_reset();
+    checkReapGivesUpAfterItsWindow();
     checkPauseHonouredAtOnce();
     checkNoDoubleFinishedAfterEof();
     checkNoZombieStealAfterEof();

@@ -46,6 +46,7 @@
 #include "../../_support/expect.h"
 
 #include <QFile>
+#include <QRegularExpression>
 #include <QString>
 
 #include <cstdio>
@@ -191,6 +192,14 @@ TEST(HelpAboutMenu, Main) {    auto loadFile = [](const QString &path) -> QStrin
                           "of truth; hardcoded literals drift on every "
                           "bump"));
 
+    // Invariant 5 and spec anchor 3 — each body carries its link.
+    expect(aboutQtBlock.contains(
+               QStringLiteral("href=\\\"https://www.qt.io/licensing/")),
+           "I5d/about-qt-links-to-licensing");
+    expect(aboutBlock.contains(QStringLiteral(
+               "href=\\\"https://github.com/milnet01/ants-terminal")),
+           "I3b/about-ants-links-to-github");
+
     // Invariant 6 — no hardcoded 0.7. version literal inside the handler.
     //   The only "0." literals allowed near this code are in adjacent
     //   comments or separate menus; scoping to aboutBlock catches a
@@ -262,9 +271,9 @@ TEST(HelpAboutMenu, Main) {    auto loadFile = [](const QString &path) -> QStrin
     // The OK button must be wired to dlg->close() — the missing wire is
     // exactly what makes a button "do nothing." Match against the
     // plain QPushButton::clicked → QDialog::close shape.
-    expect(aboutSrc.contains(
-               QStringLiteral("&QPushButton::clicked")) &&
-           aboutSrc.contains(QStringLiteral("&QDialog::close")),
+    expect(aboutSrc.contains(QRegularExpression(QStringLiteral(
+               "connect\\(\\s*\\w+,\\s*&QPushButton::clicked,\\s*\\w+,"
+               "\\s*&QDialog::close\\s*\\)"))),
            "I4h/ok-connected-to-close",
            QStringLiteral("Plain QPushButton::clicked must be connected to "
                           "QDialog::close so clicking OK closes the dialog."));

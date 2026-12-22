@@ -58,12 +58,11 @@ TEST(CrashSafeSessionPersist, Inv1_timerMemberDeclaredAndInitialised) {
 
     expect(contains(h, "m_sessionSaveTimer"),
            "ANTS-1159-INV-1: m_sessionSaveTimer declared in mainwindow.h");
-    // 30000 ms must appear near the timer setup. Looser grep:
-    // either "setInterval(30000)" or "->start(30000)" or "m_sessionSaveTimer"
-    // co-located with the literal somewhere in mainwindow.cpp.
+    // The interval must be set on this timer: a bare 30000 can be anyone's.
+    const std::string code = ants_test::stripComments(cp);
     const bool hasInterval =
-        contains(cp, "30000")
-        && (contains(cp, "m_sessionSaveTimer") || contains(cp, "sessionSaveTimer"));
+        contains(code, "m_sessionSaveTimer->setInterval(30000)")
+        || contains(code, "m_sessionSaveTimer->start(30000)");
     expect(hasInterval,
            "ANTS-1159-INV-1: mainwindow.cpp configures m_sessionSaveTimer with 30000 ms");
     EXPECT_EQ(0, expect_failures()) << "Inv1_timerMemberDeclaredAndInitialised failed";
@@ -180,7 +179,8 @@ TEST(CrashSafeSessionPersist, Inv7_closeEventStopsTimer) {
     const std::string body = extractBody(cp, "void MainWindow::closeEvent");
     expect(!body.empty(), "ANTS-1159-INV-7: closeEvent body extracted");
 
-    // The body must call ->stop() on m_sessionSaveTimer BEFORE saveAllSessions().
+    // The body must still save (INV-8), and call ->stop() on
+    // m_sessionSaveTimer BEFORE saveAllSessions().
     const auto stopPos = body.find("m_sessionSaveTimer");
     const auto savePos = body.find("saveAllSessions");
     bool stopFirst = false;
@@ -196,17 +196,6 @@ TEST(CrashSafeSessionPersist, Inv7_closeEventStopsTimer) {
     EXPECT_EQ(0, expect_failures()) << "Inv7_closeEventStopsTimer failed";
 }
 
-TEST(CrashSafeSessionPersist, Inv8_closeEventStillSaves) {
-    expect_reset();
-    const std::string cp = ants_test::slurpMainWindow();
-    ASSERT_FALSE(cp.empty()) << "ANTS-1159-INV-8: read mainwindow.cpp";
-
-    const std::string body = extractBody(cp, "void MainWindow::closeEvent");
-    expect(contains(body, "saveAllSessions"),
-           "ANTS-1159-INV-8: closeEvent still calls saveAllSessions (no regression)");
-    EXPECT_EQ(0, expect_failures()) << "Inv8_closeEventStillSaves failed";
-}
-
 TEST(CrashSafeSessionPersist, Inv9_saveTabOrderOnlyShortCircuitGuards) {
     expect_reset();
     const std::string cp = ants_test::slurpMainWindow();
@@ -219,7 +208,8 @@ TEST(CrashSafeSessionPersist, Inv9_saveTabOrderOnlyShortCircuitGuards) {
     // m_uptimeTimer.elapsed() < 5000 check.
     expect(contains(body, "sessionPersistence"),
            "ANTS-1159-INV-9: saveTabOrderOnly guards on sessionPersistence()");
-    expect(contains(body, "m_uptimeTimer") && contains(body, "5000"),
+    expect(contains(ants_test::stripComments(body),
+                    "m_uptimeTimer.elapsed() < 5000"),
            "ANTS-1159-INV-9: saveTabOrderOnly guards on 5 s uptime floor");
     EXPECT_EQ(0, expect_failures()) << "Inv9_saveTabOrderOnlyShortCircuitGuards failed";
 }

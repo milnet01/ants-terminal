@@ -12,6 +12,8 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
@@ -132,7 +134,22 @@ TEST(KwinPositionTracker, Main) {
     leakHits += scanForOldName("mainwindow.h", mwH);
     leakHits += scanForOldName("mainwindow.cpp", mwCpp);
     leakHits += scanForOldName("CMakeLists.txt", cmake);
-    if (leakHits > 0) FAIL();
+    // The rest of src/, and packaging/ apart from the release notes, which
+    // record the rename.
+    for (const char *root : {SRC_DIR, SRC_DIR "/../packaging"}) {
+        QDirIterator it(QString::fromUtf8(root), QDir::Files,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            if (path.endsWith(QStringLiteral("/changelog")) ||
+                path.endsWith(QStringLiteral(".metainfo.xml")))
+                continue;
+            leakHits += scanForOldName(path.toStdString(),
+                ants_test::slurpFile(path.toStdString()));
+        }
+    }
+    if (leakHits > 0)
+        fail("INV-3", "the old class name is still used");
 
     // INV-4: KWin-presence guard. ANTS-1142 (0.7.69) lifted the
     // KDE_FULL_SESSION / XDG_CURRENT_DESKTOP env-var checks out
@@ -152,10 +169,10 @@ TEST(KwinPositionTracker, Main) {
             "(ANTS-1142 lift)");
     // Scope ordering checks to runKWinScript's body, the one chain
     // setPosition() and MainWindow both use.
-    const size_t fnStart = source.find("void runKWinScript(");
-    if (fnStart == std::string::npos)
+    const std::string fnBody = ants_test::slurpFunctionBody(
+        ants_test::stripComments(source), "void runKWinScript(");
+    if (fnBody.empty())
         fail("INV-4", "runKWinScript() definition not found");
-    const std::string fnBody = source.substr(fnStart);
     {
         const size_t firstGuard = fnBody.find("kwinPresent(");
         const std::regex tempCtor(R"(QTemporaryFile\s+\w+\()");
@@ -189,12 +206,12 @@ TEST(KwinPositionTracker, Main) {
                 "setPosition() wrote a temp file despite both env vars unset");
     }
 
-    // INV-5: qScopeGuard reference + dismiss() in same function.
-    if (!contains(source, "qScopeGuard") &&
-        !contains(source, "QScopeGuard"))
-        fail("INV-5", "qScopeGuard not used");
-    if (!contains(source, "dismiss()"))
-        fail("INV-5", "dismiss() not called");
+    // INV-5: the guard removes the file, and is dismissed in the same function.
+    if (!std::regex_search(fnBody, std::regex(
+            R"(qScopeGuard\s*\(\s*\[[^\]]*\]\s*\{[^}]*QFile::remove\s*\()")))
+        fail("INV-5", "the qScopeGuard body does not call QFile::remove");
+    if (!contains(fnBody, "cleanup.dismiss();"))
+        fail("INV-5", "dismiss() not called in runKWinScript()");
 
     // INV-5b: qScopeGuard *call* line < first QTemporaryFile
     // *constructor* line (both scoped to the function body and
@@ -231,10 +248,8 @@ TEST(KwinPositionTracker, Main) {
             const std::string body = ants_test::slurpFile(
                 (std::string(SRC_DIR) + "/" + name.toStdString()).c_str());
             if (contains(body, "/tmp/kwin_pos_ants")) {
-                std::fprintf(stderr,
-                    "[INV-6] FAIL: hardcoded /tmp/kwin_pos_ants path in %s\n",
-                    name.toUtf8().constData());
-                FAIL();
+                ADD_FAILURE() << "[INV-6] hardcoded /tmp/kwin_pos_ants path in "
+                              << name.toStdString();
             }
         }
     }
@@ -268,12 +283,48 @@ TEST(KwinPositionTracker, Main) {
         }
         // Restore PATH for any post-test work.
         setenv("PATH", savedPath.constData(), 1);
-        if (after.size() > before.size()) {
-            std::fprintf(stderr,
-                "[INV-5c] FAIL: %lld new temp files left behind on failure path\n",
-                static_cast<long long>(after.size() - before.size()));
-            FAIL();
-        }
+        if (after.size() > before.size())
+            ADD_FAILURE() << "[INV-5c] " << (after.size() - before.size())
+                          << " new temp files left behind on failure path";
+    }
+
+    // Positive control for INV-4b and INV-5c: with the gate open a script file
+    // is written, and a failing dbus-send still sees it go. The stand-in
+    // records that the file it was handed existed.
+    {
+        QTemporaryDir bin;
+        ASSERT_TRUE(bin.isValid());
+        const QString marker = bin.path() + QStringLiteral("/saw-script");
+        QFile fake(bin.path() + QStringLiteral("/dbus-send"));
+        ASSERT_TRUE(fake.open(QIODevice::WriteOnly));
+        fake.write("#!/bin/sh\n"
+                   "for a; do case \"$a\" in string:*kwin_pos_ants_*.js)\n"
+                   "  [ -f \"${a#string:}\" ] && echo yes > '" +
+                   marker.toLocal8Bit() + "';;\n"
+                   "esac; done\nexit 1\n");
+        fake.close();
+        ASSERT_TRUE(fake.setPermissions(QFile::ReadOwner | QFile::WriteOwner |
+                                        QFile::ExeOwner));
+
+        setenv("KDE_FULL_SESSION", "true", 1);
+        EXPECT_TRUE(kwinPresent()) << "[INV-4] the gate stays shut under KDE";
+        const QByteArray savedPath = qgetenv("PATH");
+        setenv("PATH", bin.path().toLocal8Bit().constData(), 1);
+        QWidget dummy;
+        KWinPositionTracker tracker(&dummy);
+        tracker.setPosition(7, 7);
+        const auto pending = [&] {
+            return !QFileInfo::exists(marker) ||
+                   !tempEntriesByGlob(QStringLiteral("kwin_pos_ants_*")).isEmpty();
+        };
+        for (int i = 0; i < 500 && pending(); ++i)
+            QCoreApplication::processEvents(QEventLoop::AllEvents |
+                                            QEventLoop::WaitForMoreEvents, 10);
+        setenv("PATH", savedPath.constData(), 1);
+        EXPECT_TRUE(QFileInfo::exists(marker))
+            << "[INV-5c] setPosition() wrote no script file for dbus-send";
+        EXPECT_TRUE(tempEntriesByGlob(QStringLiteral("kwin_pos_ants_*")).isEmpty())
+            << "[INV-5c] the script file outlived a failed dbus-send";
     }
 
     std::fprintf(stderr, "OK — KWinPositionTracker INVs hold.\n");

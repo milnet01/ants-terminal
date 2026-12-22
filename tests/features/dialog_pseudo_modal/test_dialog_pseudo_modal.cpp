@@ -20,6 +20,7 @@
 #include <QWidget>
 
 #include <cstdio>
+#include <regex>
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
@@ -98,12 +99,8 @@ TEST(DialogPseudoModal, Main) {    const std::string focusHdr = ants_test::slurp
             const bool got = shouldSuppressEventForDialog(outside, ev);
             delete ev;
             if (!got) {
-                std::fprintf(stderr,
-                    "[INV-2a] FAIL: event type %d on outside widget should suppress\n",
-                    static_cast<int>(t));
-                delete dlg;
-                delete outside;
-                FAIL();
+                ADD_FAILURE() << "[INV-2a] event type " << static_cast<int>(t)
+                              << " on outside widget should suppress";
             }
         }
         delete outside;
@@ -162,12 +159,8 @@ TEST(DialogPseudoModal, Main) {    const std::string focusHdr = ants_test::slurp
             const bool got = shouldSuppressEventForDialog(outside, ev);
             delete ev;
             if (got) {
-                std::fprintf(stderr,
-                    "[INV-2d] FAIL: non-mouse/key event type %d should NOT suppress\n",
-                    static_cast<int>(t));
-                delete dlg;
-                delete outside;
-                FAIL();
+                ADD_FAILURE() << "[INV-2d] non-mouse/key event type "
+                              << static_cast<int>(t) << " should NOT suppress";
             }
         }
         delete outside;
@@ -232,32 +225,32 @@ TEST(DialogPseudoModal, Main) {    const std::string focusHdr = ants_test::slurp
     {
         QEvent *ev = makeEvent(QEvent::MouseButtonPress);
         if (shouldSuppressEventForDialog(nullptr, ev)) {
-            delete ev;
             fail("INV-2g", "nullptr watched should not suppress");
         }
         auto *w = new QWidget;
         w->show();
         QApplication::processEvents();
         if (shouldSuppressEventForDialog(w, nullptr)) {
-            delete ev;
-            delete w;
             fail("INV-2g", "nullptr event should not suppress");
         }
         delete ev;
         delete w;
     }
 
-    // INV-3: mouse/key suppression wired through eventFilter.
-    if (!contains(source, "shouldSuppressEventForDialog"))
-        fail("INV-3",
-            "eventFilter does not invoke shouldSuppressEventForDialog");
-    if (!contains(source, "return true;"))
-        fail("INV-3",
-            "eventFilter has no `return true` to swallow events");
+    // INV-3 and INV-4 read the eventFilter body, comments stripped.
+    const std::string filter = ants_test::slurpFunctionBody(
+        ants_test::stripComments(source), "bool MainWindow::eventFilter(");
 
-    // INV-4: shared eventFilter — both helpers referenced in the
-    // same TU.
-    if (!contains(source, "shouldRefocusOnDialogClose"))
+    // INV-3: mouse/key suppression wired through eventFilter, and the
+    // suppress branch itself swallows the event.
+    if (!std::regex_search(filter, std::regex(
+            R"(dialogfocus::shouldSuppressEventForDialog\(watched, event\)\)\s*\{\s*return true;)")))
+        fail("INV-3",
+            "eventFilter does not return true when "
+            "shouldSuppressEventForDialog says to swallow the event");
+
+    // INV-4: one eventFilter serves both helpers.
+    if (!contains(filter, "shouldRefocusOnDialogClose"))
         fail("INV-4",
             "eventFilter does not invoke shouldRefocusOnDialogClose (ANTS-1050)");
 

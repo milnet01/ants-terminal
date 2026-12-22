@@ -113,7 +113,7 @@ opened and when the user clicked on Help > Check for Updates."):
 ## Architectural invariants enforced by tests
 
 `tests/features/github_status_bar/test_github_status_bar.cpp` —
-source-grep harness, no Qt link.
+source-grep harness, plus a direct run of `SelfUpdate::compareSemver`.
 
 - **INV-1** `MainWindow` has a `QLabel *m_repoVisibilityLabel` and,
   since ANTS-1124, a `QAction *m_updateAvailableAction`.

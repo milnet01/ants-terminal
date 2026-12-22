@@ -42,7 +42,7 @@ static std::string extractBlockAfter(const std::string &src, const std::string &
 }
 
 TEST(FocusRedirectMenuGuard, Main) {
-    const std::string mw = ants_test::slurpMainWindow();
+    const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);
@@ -120,6 +120,16 @@ TEST(FocusRedirectMenuGuard, Main) {
         fail("INV-5: parent-chain QDialog skip removed — dialog internal focus will be hijacked");
     if (outerBlock.find("CommandPalette") == std::string::npos)
         fail("INV-5: parent-chain CommandPalette skip removed");
+    if (outerBlock.find("inherits(\"QMenu\")") == std::string::npos ||
+        outerBlock.find("inherits(\"QMenuBar\")") == std::string::npos)
+        fail("INV-5: parent-chain QMenu/QMenuBar skip removed");
+    for (const char *input : {"QLineEdit", "QTextEdit", "QPlainTextEdit"}) {
+        if (outerBlock.find(std::string("qobject_cast<") + input + " *>(w)") ==
+                std::string::npos) {
+            std::fprintf(stderr, "  missing: %s\n", input);
+            fail("INV-5: parent-chain text-input skip removed");
+        }
+    }
 
     if (failures > 0) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);

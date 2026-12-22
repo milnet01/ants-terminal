@@ -68,8 +68,3 @@ failure. Silent behavior on Ctrl+Alt+O is disconcerting when the user
 doesn't know the integration isn't installed — the hint
 "(enable shell integration)" in the failure toast is load-bearing
 UX guidance.
-
-### (7) CMakeLists.txt wires the test target
-
-The test is built as `test_osc133_last_command` with `features;fast`
-labels and TIMEOUT 10, matching the existing pattern.

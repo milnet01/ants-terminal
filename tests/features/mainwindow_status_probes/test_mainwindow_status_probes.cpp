@@ -11,12 +11,8 @@
 namespace {
 
 QString source() {
-    return QString::fromStdString(ants_test::slurpMainWindow());
-}
-
-QString window(const QString &src, const QString &anchor, int span) {
-    const int at = src.indexOf(anchor);
-    return at < 0 ? QString() : src.mid(at, span);
+    return QString::fromStdString(
+        ants_test::stripComments(ants_test::slurpMainWindow()));
 }
 
 QString functionBody(const QString &src, const QString &signature) {
@@ -38,8 +34,9 @@ QString functionBody(const QString &src, const QString &signature) {
 
 // INV-1
 TEST(MainwindowStatusProbes, ResumeQuotesSessionId) {
-    const QString w = window(source(),
-        QStringLiteral("&ClaudeProjectsDialog::resumeSession"), 700);
+    const QString w = QString::fromStdString(ants_test::regionBetween(
+        source().toStdString(), "&ClaudeProjectsDialog::resumeSession",
+        "});"));
     ASSERT_FALSE(w.isEmpty()) << "resumeSession handler not found";
     EXPECT_TRUE(w.contains(QStringLiteral("shellQuote(sessionId)")));
 }
@@ -52,8 +49,10 @@ TEST(MainwindowStatusProbes, ReviewProbeIsKeyedAndBounded) {
         QStringLiteral("void MainWindow::refreshReviewButton()"));
     ASSERT_FALSE(body.isEmpty()) << "refreshReviewButton not found";
     EXPECT_TRUE(body.contains(QStringLiteral("m_reviewProbeCwd = cwd")));
-    EXPECT_TRUE(body.contains(QStringLiteral("m_reviewProbeCwd != cwd")));
-    EXPECT_TRUE(body.contains(QStringLiteral("stillCurrent")))
+    EXPECT_TRUE(body.contains(
+        QStringLiteral("if (m_reviewProbeCwd != cwd) reviewBtn->hide();")))
+        << "another tab's probe leaves this tab's button on screen";
+    EXPECT_TRUE(body.contains(QStringLiteral("if (btn && stillCurrent)")))
         << "a finished probe applies its result whichever tab is active";
     EXPECT_TRUE(body.contains(QStringLiteral("guard->kill()")))
         << "a probe that never exits holds the in-flight flag forever";

@@ -65,5 +65,3 @@ The Quake groupbox includes a status QLabel that branches on
 or "Portal unavailable" with a one-line hint about installing
 xdg-desktop-portal backends. Static-query based, because portal
 availability is a per-session property that doesn't change at runtime.
-
-### (8) CMakeLists.txt wires the test target with features;fast label

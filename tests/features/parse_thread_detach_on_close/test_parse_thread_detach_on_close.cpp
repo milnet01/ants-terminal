@@ -67,6 +67,8 @@ TEST(ParseThreadDetachOnClose, Inv3NoUnboundedWaitAfterTimeout) {
 TEST(ParseThreadDetachOnClose, Inv4AlreadyFinishedThreadIsDeleted) {
     const std::string branch = timeoutBranch(destructorBody());
     ASSERT_FALSE(branch.empty()) << "setup: the wait(2000) timeout branch not found";
-    EXPECT_NE(branch.find("isFinished()"), std::string::npos)
+    EXPECT_NE(ants_test::squashWhitespace(branch).find(
+                  "if (m_parseThread->isFinished()) m_parseThread->deleteLater();"),
+              std::string::npos)
         << "INV-4: a worker that ended before the connection would be leaked";
 }

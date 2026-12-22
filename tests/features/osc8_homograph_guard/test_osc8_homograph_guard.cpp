@@ -13,6 +13,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QKeyEvent>
@@ -123,8 +124,10 @@ struct QuickSelectHarness {
         w.grid()->resize(6, 60);
         for (const char *scheme : kSchemes)
             QDesktopServices::setUrlHandler(QString::fromLatin1(scheme), &recorder, "open");
-        const std::string link = std::string("\x1B]8;;") + url + "\x07" + text +
-                                 "\x1B]8;;\x07\r\n";
+        // A null url prints `text` alone, with no link round it.
+        const std::string link =
+            url ? std::string("\x1B]8;;") + url + "\x07" + text + "\x1B]8;;\x07\r\n"
+                : std::string(text) + "\r\n";
         parser.feed(link.data(), static_cast<int>(link.size()));
     }
     ~QuickSelectHarness() {
@@ -186,6 +189,15 @@ TEST(Osc8HomographGuard, Inv9QuickSelectOpensMailtoLinkAsAClickDoes) {
         << "quick-select did not open the mailto: link a click opens";
     EXPECT_EQ(h.recorder.opened.front().toString().toStdString(),
               "mailto:someone@example.com");
+}
+
+// INV-9 — a plain-text SHA is copied, not opened.
+TEST(Osc8HomographGuard, Inv9QuickSelectCopiesAPlainTextSha) {
+    QApplication::clipboard()->clear();
+    QuickSelectHarness h(nullptr, "commit 1a2b3c4d5e6f");
+    h.pickOnlyLabel(QMessageBox::Cancel);
+    EXPECT_EQ(QApplication::clipboard()->text().toStdString(), "1a2b3c4d5e6f");
+    EXPECT_TRUE(h.recorder.opened.empty()) << "quick-select opened a plain-text match";
 }
 
 // AUTOMOC: Osc8UrlRecorder is a QObject declared in this file.

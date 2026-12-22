@@ -87,7 +87,14 @@ TEST(PortalSessionClose, Main) {
     // not Session).
     expect(contains(dtor, "QDBusMessage::createMethodCall("),
            "I2/dispatches-via-createMethodCall");
-    expect(contains(dtor, "kSessionIface"),
+    // The call's own arguments: the portal service, the session's path.
+    const std::string args =
+        ants_test::regionBetween(dtor, "createMethodCall(", ");");
+    expect(contains(args, "QString::fromLatin1(kService)"),
+           "I2/sent-to-the-portal-service");
+    expect(contains(args, "m_sessionHandle"),
+           "I2/sent-to-the-session-handle-path");
+    expect(contains(args, "kSessionIface"),
            "I2/uses-kSessionIface-constant");
     expect(contains(dtor, "QStringLiteral(\"Close\")"),
            "I2/calls-Close-member");

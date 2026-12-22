@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
+#include <regex>
 #include <string>
 
 namespace {
@@ -59,7 +60,13 @@ TEST(MainwindowStateSync, AutoProfileCacheGenerationIsPerWindow) {
     ASSERT_FALSE(b.empty()) << "checkAutoProfileRules not found";
     EXPECT_TRUE(has(b, "m_autoProfileRulesGenSeen"))
         << "INV-3: the last-seen rules generation is not per window";
-    EXPECT_FALSE(has(b, "static quint64"))
+    EXPECT_TRUE(has(b, "currentGen != m_autoProfileRulesGenSeen"))
+        << "INV-3: the generation is not compared with the window's member";
+    // The only statics allowed: the property name and the pattern caches. Any
+    // other one, however its type is spelled, is state two windows share.
+    const std::regex other(
+        R"(\bstatic\s+(?!constexpr char kAutoProfileProperty|QHash<QString, QRegularExpression>|QSet<QString> s_warnedInvalid))");
+    EXPECT_FALSE(std::regex_search(b, other))
         << "INV-3: a shared last-seen generation makes two windows clear the "
            "caches on every tick";
 }
@@ -84,8 +91,11 @@ TEST(MainwindowStateSync, TurningAutoColourSchemeOnAppliesItNow) {
         reapply.find("if (m_config.autoColorScheme() != m_autoColorSchemeSeen)");
     ASSERT_NE(check, std::string::npos)
         << "INV-5: reapplyConfig must notice the setting changed";
-    EXPECT_NE(reapply.find("onSystemColorSchemeChanged();", check), std::string::npos)
+    EXPECT_TRUE(std::regex_search(reapply, std::regex(
+        R"(if \(m_config\.autoColorScheme\(\) != m_autoColorSchemeSeen\)\s*\{?\s*onSystemColorSchemeChanged\(\);)")))
         << "INV-5: a changed setting must run the slot at once";
+    EXPECT_EQ(ants_test::countOccurrences(reapply, "onSystemColorSchemeChanged("), 1u)
+        << "INV-5: a theme picked while the setting stays on is overwritten";
     const std::string slot = body("void MainWindow::onSystemColorSchemeChanged(");
     const std::size_t seen =
         slot.find("m_autoColorSchemeSeen = m_config.autoColorScheme();");

@@ -23,7 +23,18 @@ bool has(const std::string &text, const char *needle) {
 TEST(PluginTabTitleEvents, TitleChangeFires) {
     const std::string b = body("void MainWindow::connectTerminal(");
     ASSERT_FALSE(b.empty()) << "connectTerminal not found";
-    EXPECT_TRUE(has(b, "fireEvent(PluginEvent::TitleChanged, title)"));
+    const std::string handler = ants_test::slurpFunctionBody(
+        ants_test::stripComments(b), "&TerminalWidget::titleChanged");
+    const std::size_t fire =
+        handler.find("fireEvent(PluginEvent::TitleChanged, title)");
+    ASSERT_NE(fire, std::string::npos)
+        << "the titleChanged handler no longer tells the plugins";
+    // At the lambda's own depth: inside no branch, the pinned-label one
+    // included.
+    int depth = 0;
+    for (std::size_t i = 0; i < fire; ++i)
+        depth += handler[i] == '{' ? 1 : handler[i] == '}' ? -1 : 0;
+    EXPECT_EQ(depth, 1) << "a pinned tab's title change no longer reaches the plugins";
 }
 
 // INV-2

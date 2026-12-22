@@ -64,6 +64,9 @@ TEST(MainwindowCommandSafety, SshTimerIsGuarded) {
         QStringLiteral("void MainWindow::onSshConnect("));
     ASSERT_FALSE(body.isEmpty()) << "onSshConnect not found";
     EXPECT_TRUE(body.contains(QStringLiteral("QPointer<TerminalWidget>")));
+    EXPECT_TRUE(body.contains(
+        QStringLiteral("if (guard) guard->writeCommand(sshCommand);")))
+        << "the SSH timer writes through the guard without checking it";
     EXPECT_FALSE(body.contains(QStringLiteral("[t, sshCommand]")))
         << "the SSH timer still captures a raw terminal pointer";
 }

@@ -91,7 +91,9 @@ Source-grep + behavioural where the harness can reach.
   `CMakeLists.txt`, and `packaging/` for the literal
   `XcbPositionTracker` matching in **zero** lines (modulo
   INV-1's rename-history-comment carve-out — only lines
-  starting with `//` or ` * ` may mention the old name).
+  starting with `//` or ` * ` may mention the old name — and
+  the release notes, `packaging/debian/changelog` and the
+  metainfo file, which record the rename).
 
 - **INV-4** KWin-presence guard. `runKWinScript()` returns early
   unless `kwinPresent()` is true. `kwinPresent()`, an inline function
