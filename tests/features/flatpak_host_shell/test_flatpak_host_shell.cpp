@@ -72,12 +72,27 @@ static int runMain() {
     if (!has("\"flatpak-spawn\"")) {
         fail("INV-2: argv[0] literal \"flatpak-spawn\" must appear");
     }
-    if (!has("\"--host\"")) {
-        fail("INV-2: argv must include a literal \"--host\" token");
+    // The argv build alone, comments stripped: a comment there quotes "--".
+    const std::string code = ants_test::stripComments(src);
+    const std::string argvBuild = ants_test::regionBetween(
+        code, "argv[i++] = \"flatpak-spawn\";", "execvpe(\"flatpak-spawn\"");
+    const auto hostPos = argvBuild.find("argv[i++] = \"--host\";");
+    const auto dirPos = argvBuild.find("argv[i++] = flatpakDirArg;");
+    const auto sepPos = argvBuild.find("argv[i++] = \"--\";");
+    const auto shellPos = argvBuild.find("argv[i++] = shellCStr;");
+    // The first store after argv[0] is --host.
+    if (hostPos == std::string::npos ||
+        argvBuild.find("argv[i++]", 1) != hostPos) {
+        fail("INV-2: \"--host\" must be the first argument after argv[0]");
     }
-    if (!has("\"--\"")) {
+    if (sepPos == std::string::npos || shellPos == std::string::npos ||
+        sepPos > shellPos) {
         fail("INV-2: argv must include a \"--\" separator before the "
              "shell path");
+    }
+    if (dirPos == std::string::npos || hostPos > dirPos || dirPos > sepPos) {
+        fail("INV-4: the --directory argument must come after --host and "
+             "before the \"--\" separator");
     }
 
     // INV-3 — TERM family crosses the sandbox via --env=.
@@ -124,7 +139,8 @@ static int runMain() {
     // The --directory handling must be conditional — appending it
     // unconditionally with an empty workDir would make flatpak-spawn
     // try to cd into "", which errors.
-    if (!has("workDir.isEmpty()")) {
+    if (ants_test::slurpFunctionBody(code, "if (!workDir.isEmpty())")
+            .find("\"--directory=%s\"") == std::string::npos) {
         fail("INV-4: --directory insertion must be gated on "
              "!workDir.isEmpty()");
     }

@@ -662,6 +662,10 @@ public:
     // "internal metadata, do not hand-edit."
     static constexpr int kSchemaVersion = 1;
 
+    // Test seam: the wait before a deferred save is retried; 0 keeps the
+    // built-in delay.
+    void setSaveRetryDelayForTest(int ms) { m_saveRetry.delayMs = ms; }
+
 private:
     struct NoLoad {};
     explicit Config(NoLoad) {}   // defaults(): skips load()
@@ -689,6 +693,7 @@ private:
         bool scheduled = false;
         bool fullWait = false;
         int  retries = 0;   // consecutive; reset by a save that gets the lock
+        int  delayMs = 0;   // see setSaveRetryDelayForTest
         std::unique_ptr<QObject> context;   // owns the retry timer
         SaveRetry();
         SaveRetry(const SaveRetry &);

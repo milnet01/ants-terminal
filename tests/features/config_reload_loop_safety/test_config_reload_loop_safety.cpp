@@ -179,8 +179,8 @@ void testInv1b_setterShapesIdempotent() {
     expectIdempotent("INV-1b: setSessionLogging idempotent (bool)",
                      [](Config &c) { c.setSessionLogging(true); });
 
-    expectIdempotent("INV-1b: setFontSize idempotent (int + qBound)",
-                     [](Config &c) { c.setFontSize(14); });
+    expectIdempotent("INV-1b: setScrollbackLines idempotent (int + qBound)",
+                     [](Config &c) { c.setScrollbackLines(20000); });
 
     expectIdempotent("INV-1b: setOpacity idempotent (double + qBound)",
                      [](Config &c) { c.setOpacity(0.85); });
@@ -309,10 +309,16 @@ void testInv3_reentrancyGuard() {
     // Flag is set on entry.
     expect(contains(body, "m_inConfigReload = true;"),
            "INV-3: onConfigFileChanged sets m_inConfigReload = true on entry");
-    // Flag is cleared on the next event-loop tick.
-    expect(contains(body, "QTimer::singleShot(0, this,")
-               && contains(body, "m_inConfigReload = false;"),
-           "INV-3: m_inConfigReload cleared via QTimer::singleShot(0)");
+    // Flag is cleared on the next event-loop tick. The own-write early return
+    // holds an identical clear, so look at the last one, after the re-apply.
+    const auto reapplyPos = body.rfind("reapplyConfig();");
+    const auto clearPos = body.rfind("QTimer::singleShot(0, this,");
+    expect(reapplyPos != std::string::npos && clearPos != std::string::npos
+               && clearPos > reapplyPos
+               && body.find("m_inConfigReload = false;", clearPos)
+                      != std::string::npos,
+           "INV-3: m_inConfigReload cleared via QTimer::singleShot(0) after "
+           "the settings are re-applied");
 }
 
 void testInv4_failedBlockSignalsRemoved() {

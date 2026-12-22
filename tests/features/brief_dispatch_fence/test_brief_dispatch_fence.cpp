@@ -134,13 +134,14 @@ TEST(BriefDispatchFence, Ants7129SanitisesNewlineInPathAndLabel) {
 TEST(BriefDispatchFence, Ants1991InlineBodiesByteCap) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
-    // 200 copies of a 3-byte UTF-8 char = 600 bytes but only 200 QChars.
+    // 200 copies of a 3-byte UTF-8 char = 600 bytes but only 200 QChars. The
+    // cap sits between the two, so a length counted in QChars would not clip.
     const QString multibyte = QString(200, QChar(0x20AC));  // €, 3 bytes each
     ASSERT_TRUE(writeFile(dir.path() + QStringLiteral("/m.txt"), multibyte));
     const QString out = BriefDispatch::inlineBodies(
-        dir.path(), {QStringLiteral("m.txt")}, /*perFileCapBytes=*/120);
-    EXPECT_TRUE(out.contains(QStringLiteral("[truncated at 120 bytes]")))
-        << "a 600-byte doc must be truncated under a 120-byte cap";
+        dir.path(), {QStringLiteral("m.txt")}, /*perFileCapBytes=*/300);
+    EXPECT_TRUE(out.contains(QStringLiteral("[truncated at 300 bytes]")))
+        << "a 600-byte doc must be truncated under a 300-byte cap";
 }
 
 // INV-11 — refactored assembleBriefForDispatch still fence-hardens a

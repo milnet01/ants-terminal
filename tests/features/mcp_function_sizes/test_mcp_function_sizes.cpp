@@ -70,6 +70,20 @@ TEST(FunctionSizes, Inv1RankedLongestFirst) {
                   .value(QStringLiteral("functions_measured")).toInt(), 2);
 }
 
+// INV-1 — equal lengths rank by file, then by body_start.
+TEST(FunctionSizes, Inv1TiesRankByFileThenBodyStart) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("src/b.cpp"), "int bee(int x) {\n    return x;\n}\n");
+    writeFile(dir.filePath("src/a.cpp"),
+              "int zed(int x) {\n    return x;\n}\n"
+              "int abe(int x) {\n    return x;\n}\n");
+    const QJsonArray rows = call(dir).value(QStringLiteral("functions")).toArray();
+    QStringList order;
+    for (const QJsonValue v : rows)
+        order << v.toObject().value(QStringLiteral("symbol")).toString();
+    EXPECT_EQ(order.join(QLatin1Char(' ')), QStringLiteral("zed abe bee"));
+}
+
 TEST(FunctionSizes, Inv2BraceBodyEndsAtItsBrace) {
     QTemporaryDir dir;
     writeFile(dir.filePath("src/a.cpp"), kCpp);
@@ -331,9 +345,15 @@ TEST(FunctionSizes, Inv8Wiring) {
                                        "registerToolProvider(")
                   .find("CallerCwdContract::Required"),
               std::string::npos);
-    const auto scoped = reg.find("registerProjectScopedVerbs");
-    ASSERT_NE(scoped, std::string::npos);
-    EXPECT_LT(scoped, at);
+    // The entry sits in the forwards list, which registerProjectScopedVerbs
+    // runs. test_mcp_undeclared_args_refused owns the closed-schema check.
+    EXPECT_NE(ants_test::slurpFunctionBody(
+                  reg, "void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {")
+                  .find("registerToolProvider(\"function_sizes\""),
+              std::string::npos);
+    EXPECT_NE(ants_test::slurpFunctionBody(reg, "void registerProjectScopedVerbs(")
+                  .find("registerRcForwards(sink, rc);"),
+              std::string::npos);
     EXPECT_NE(ci.find("toolName == QStringLiteral(\"function_sizes\"))"), std::string::npos);
     const auto schema = ci.find("t[\"name\"] = \"function_sizes\";");
     ASSERT_NE(schema, std::string::npos);
@@ -370,7 +390,9 @@ TEST(FunctionSizes, Inv12PerPathTopAppliesToEachPath) {
 }
 
 // INV-11 (ANTS-6501) — a file over CodeWalk::kMaxFileBytes is never read; the
-// reply counts it in scanned.skipped_too_large.
+// reply counts it in scanned.skipped_too_large. A file that grows past the
+// limit between the walk and the read is not covered here: nothing can write
+// to it at that point without a seam in the walk.
 TEST(FunctionSizes, Inv11OversizedFileIsSkippedAndCounted) {
     QTemporaryDir dir;
     writeFile(dir.filePath("src/a.cpp"), kCpp);

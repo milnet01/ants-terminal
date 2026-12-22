@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <fstream>
 #include <iterator>
@@ -16,6 +17,7 @@
 
 
 #include <gtest/gtest.h>
+#include <QTemporaryDir>
 #ifndef TRANSFORMER_PATH
 #error "TRANSFORMER_PATH compile definition required"
 #endif
@@ -48,6 +50,14 @@ static std::string luaSha256(const std::string &manifest) {
         "0123456789abcdefABCDEF", from);
     if (to == std::string::npos) to = manifest.size();
     return manifest.substr(from, to - from);
+}
+
+// The whole lua module, from its `- name: lua` up to the next module.
+static std::string luaBlock(const std::string &manifest) {
+    const auto lua = manifest.find("- name: lua");
+    if (lua == std::string::npos) return {};
+    const auto end = manifest.find("- name: ", lua + 1);
+    return manifest.substr(lua, end == std::string::npos ? end : end - lua);
 }
 
 // Run a shell command, capture stdout. Returns exit status; appends
@@ -144,6 +154,12 @@ static int runMain() {
             fail("INV-3: Lua tarball sha256 changed (should be byte-identical to dev)");
         }
     }
+    {
+        const std::string devLua = luaBlock(readFile(DEV_MANIFEST_PATH));
+        if (devLua.empty() || luaBlock(out) != devLua) {
+            fail("INV-3: the lua module must be byte-identical to the dev manifest's");
+        }
+    }
     // Lua before ants-terminal — same ordering as dev manifest.
     auto luaPos = out.find("- name: lua");
     auto antsPos = out.find("- name: ants-terminal");
@@ -182,9 +198,9 @@ static int runMain() {
     }
 
     // INV-6 — invalid VERSION rejected.
-    {
+    for (const char *bogus : {"not-a-version", "1.2", "1.2.3.4"}) {
         std::string bogusOut;
-        int rc2 = runCaptureBoth(script + " not-a-version", bogusOut);
+        int rc2 = runCaptureBoth(script + " " + bogus, bogusOut);
         if (rc2 == 0) {
             fail("INV-6: transformer must exit non-zero when given "
                  "an invalid VERSION argument");
@@ -207,9 +223,39 @@ static int runMain() {
         if (mout.find("<component") == std::string::npos) {
             fail("INV-7: `--metainfo` output must be a metainfo <component>");
         }
-        if (mout.find("preview channel") != std::string::npos) {
-            fail("INV-7: `--metainfo` must strip the channel-opener "
-                 "'preview channel' placeholder <release>");
+    }
+    // The shipped metainfo may hold no placeholder, so strip one from a
+    // fixture tree: a copy of the script reads the metainfo beside it.
+    {
+        namespace fs = std::filesystem;
+        QTemporaryDir tmp;
+        const fs::path root = tmp.path().toStdString();
+        const fs::path flatpak = root / "packaging" / "flatpak";
+        const fs::path linuxDir = root / "packaging" / "linux";
+        fs::create_directories(flatpak);
+        fs::create_directories(linuxDir);
+        const fs::path copy = flatpak / fs::path(script).filename();
+        fs::copy_file(script, copy);
+        const std::string placeholder =
+            "    <release version=\"9.9.0\" date=\"2026-01-02\">\n"
+            "      <description><p>This opens the 9.9 preview channel.</p></description>\n"
+            "    </release>\n";
+        const std::string real =
+            "    <release version=\"9.8.0\" date=\"2026-01-01\">\n"
+            "      <description><p>Real notes.</p></description>\n"
+            "    </release>\n";
+        const std::string head = "<component>\n  <releases>\n";
+        const std::string tail = "  </releases>\n</component>\n";
+        {
+            std::ofstream f(linuxDir /
+                            "za.co.antsprojectshub.AntsTerminal.metainfo.xml");
+            f << head << placeholder << real << tail;
+        }
+        std::string fout;
+        const int rc4 = runCapture("bash '" + copy.string() + "' 1.2.3 --metainfo", fout);
+        if (rc4 != 0 || fout != head + real + tail) {
+            fail("INV-7: `--metainfo` must drop the channel-opener placeholder "
+                 "<release> and keep every other line");
         }
     }
 

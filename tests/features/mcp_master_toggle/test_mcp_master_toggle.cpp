@@ -77,6 +77,15 @@ TEST(McpMasterToggle, INV2_StartupGate) {
     ASSERT_NE(gate, std::string::npos);
     ASSERT_NE(bind, std::string::npos);
     EXPECT_LT(gate, bind) << "the claudeMcpEnabled() gate must precede the bind";
+    // Both sit inside the gated block, not merely after the read.
+    const std::string code = ants_test::stripComments(mw);
+    EXPECT_NE(code.find("const bool mcpOn = m_config.claudeMcpEnabled();"),
+              std::string::npos);
+    const std::string gated =
+        ants_test::slurpFunctionBody(code, "if (mcpOn)");
+    EXPECT_TRUE(has(gated, "startMcpServer(")) << "the bind left the gated block";
+    EXPECT_TRUE(has(gated, "qputenv(\"ANTS_MCP_SOCKET\""))
+        << "the socket export left the gated block";
 }
 
 // INV-3 — orientation install gated on the master; master-off uninstalls.
@@ -144,6 +153,14 @@ TEST(McpMasterToggle, INV6_SettingsMasterCheckbox) {
     EXPECT_TRUE(has(sd, "m_claudeMcpEnabled = new QCheckBox"));
     EXPECT_TRUE(has(sd, "{&D::m_claudeMcpEnabled, &C::claudeMcpEnabled, &C::setClaudeMcpEnabled}"));
     EXPECT_TRUE(has(sd, "mirrorMcpMaster"));
+    // Written in applySettings: it runs the table that row belongs to.
+    const std::string code = ants_test::stripComments(sd);
+    EXPECT_TRUE(has(ants_test::slurpFunctionBody(code, "SettingsDialog::generalChecks()"),
+                    "&D::m_claudeMcpEnabled"));
+    const std::string apply =
+        ants_test::slurpFunctionBody(code, "void SettingsDialog::applySettings()");
+    EXPECT_TRUE(has(apply, "generalChecks()"));
+    EXPECT_TRUE(has(apply, "(m_config->*row.set)(now);"));
     const auto general = sd.find("void SettingsDialog::setupGeneralTab");
     const auto created = sd.find("m_claudeMcpEnabled = new QCheckBox");
     const auto nextTab = sd.find("void SettingsDialog::setupAppearanceTab");

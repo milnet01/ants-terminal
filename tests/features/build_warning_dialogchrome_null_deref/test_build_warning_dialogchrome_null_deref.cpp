@@ -15,12 +15,6 @@ TEST(BuildWarningDialogChromeNullDeref, PragmaGuardPresent) {
     const std::string src = ants_test::slurpFile(SRC_DIALOGCHROME_CPP);
     ASSERT_FALSE(src.empty()) << "could not read " << SRC_DIALOGCHROME_CPP;
 
-    // INV-4 (contract §4) — the runtime null guards the pragma stands in
-    // for must still be present; the pragma silences the diagnostic, not
-    // the check.
-    EXPECT_NE(src.find("if (!m_dlg) return;"), std::string::npos)
-        << "recenter()/positionGrip() must keep their null-m_dlg guard";
-
     // INV-2 (contract §2) — the pragma block opens behind a GCC-only guard
     // so clang builds don't warn on an unknown pragma.
     const auto guardPos =
@@ -64,4 +58,24 @@ TEST(BuildWarningDialogChromeNullDeref, PragmaGuardPresent) {
     ASSERT_NE(privatePos, std::string::npos);
     EXPECT_LT(privatePos, pushPos)
         << "pragma push must sit inside the ChromeGuard method cluster";
+
+    // INV-4 (contract §4) — each method the pragma covers keeps its own
+    // runtime null guard, inside the push/pop pair.
+    const std::string code = ants_test::stripComments(src);
+    const auto codePush = code.find("#  pragma GCC diagnostic push");
+    const auto codePop = code.find("#  pragma GCC diagnostic pop", codePush);
+    ASSERT_NE(codePop, std::string::npos);
+    const struct { const char *method; const char *guard; } kGuards[] = {
+        {"void recenter(", "if (!m_dlg) return;"},
+        {"void positionGrip(", "if (!m_grip || !m_dlg) return;"},
+        {"void saveSize(", "|| !m_dlg) return;"},
+    };
+    for (const auto &g : kGuards) {
+        const auto at = code.find(g.method);
+        EXPECT_TRUE(at > codePush && at < codePop)
+            << g.method << ") must sit between the pragma push and pop";
+        EXPECT_NE(ants_test::slurpFunctionBody(code, g.method).find(g.guard),
+                  std::string::npos)
+            << g.method << ") lost its null guard: " << g.guard;
+    }
 }

@@ -110,8 +110,8 @@ that is not a JSON object, is written from memory as before. Test:
 `save()` returns true only when it wrote `config.json`. It returns false
 when a latched load failure skips it, when a held lock defers it, and
 when the write fails. Test: `Ants7015SaveReportsWhetherItWrote` covers a
-written save, a skipped one and a deferred one; nothing tests a failed
-write.
+written save, a skipped one, a deferred one, a failed flush and a failed
+rename.
 
 ## How this test anchors to reality
 

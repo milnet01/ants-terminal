@@ -207,6 +207,16 @@ void testWiring() {
     expect(sme.find("ensurePrivateDir(") != std::string::npos,
            "WI-1821d saveStore uses ensurePrivateDir");
 
+    // Neither function may call mkpath, however the call is spelled.
+    const std::string dirBody = ants_test::slurpFunctionBody(
+        ants_test::stripComments(sm), "QString SessionManager::sessionDir()");
+    expect(!dirBody.empty() && dirBody.find("mkpath(") == std::string::npos,
+           "WI-1821e sessionDir calls no mkpath");
+    const std::string storeBody = ants_test::slurpFunctionBody(
+        ants_test::stripComments(sme), "QString saveStore(const QString &path");
+    expect(!storeBody.empty() && storeBody.find("mkpath(") == std::string::npos,
+           "WI-1821f saveStore calls no mkpath");
+
     // ANTS-7464 — one place knows the session file prefix and suffix, and
     // loadTabOrder makes the directory once, not once per id.
     expect(sm.find("mid(8") == std::string::npos

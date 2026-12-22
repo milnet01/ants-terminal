@@ -43,7 +43,9 @@ bool globMatch(const QString &glob, const QString &path);
 
 // Runs the whole call below the root. Returns either the § 2.4 envelope,
 // with `results` trimmed to max_bytes, or a refusal
-// {ok:false, code:"bad_args", error}.
-QJsonObject run(const QString &root, const QJsonObject &args);
+// {ok:false, code:"bad_args", error}. A test lowers heldBudget so that small
+// subjects exercise the cache's limit.
+QJsonObject run(const QString &root, const QJsonObject &args,
+                qsizetype heldBudget = kMaxHeldSubjectBytes);
 
 } // namespace QuotationCheck

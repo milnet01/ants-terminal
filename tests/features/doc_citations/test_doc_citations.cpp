@@ -14,7 +14,9 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -389,12 +391,25 @@ TEST(DocCitations, Inv16NoWritesNoState) {
     fx.write(QStringLiteral("src/a.cpp"), "one\ntwo\n");
     const QString doc = fx.doc("src/a.cpp:1 and src/gone.cpp:2 and `6.2:1`\n");
 
-    const QStringList before = QDir(fx.root).entryList(QDir::AllEntries | QDir::Hidden
-                                                       | QDir::NoDotAndDotDot);
+    // Every entry below the root, with its size and modification time.
+    const auto listing = [&] {
+        QStringList out;
+        QDirIterator it(fx.root, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            it.next();
+            const QFileInfo info = it.fileInfo();
+            out << it.filePath() + QStringLiteral(" %1 %2")
+                       .arg(info.isDir() ? 0 : info.size())
+                       .arg(info.lastModified().toMSecsSinceEpoch());
+        }
+        out.sort();
+        return out;
+    };
+    const QStringList before = listing();
     const QJsonObject one = DocCitations::check(fx.root, doc, DocCitations::Options{});
     const QJsonObject two = DocCitations::check(fx.root, doc, DocCitations::Options{});
-    const QStringList after = QDir(fx.root).entryList(QDir::AllEntries | QDir::Hidden
-                                                      | QDir::NoDotAndDotDot);
+    const QStringList after = listing();
 
     expect(one == two, "INV-16: identical returns for an unchanged fixture",
            render(one) + QStringLiteral(" != ") + render(two));
@@ -1417,6 +1432,7 @@ TEST(DocCitations, Ants4664WrappedQuotationSpansAreDetected) {
         << "three wrapped quotations — and NOT a fourth manufactured out of "
            "the prose between the two that share a paragraph";
 
+    ASSERT_EQ(qs.size(), 3) << "a count with no rows would skip the loop below";
     for (const QJsonValue &v : qs) {
         const QJsonObject q = v.toObject();
         EXPECT_EQ(q.value(QStringLiteral("status")).toString(),

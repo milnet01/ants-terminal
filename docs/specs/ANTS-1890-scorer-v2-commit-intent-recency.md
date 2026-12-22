@@ -331,8 +331,7 @@ records but do not change its file format or API).
   `n >= 1`; `weightForTurnIndex(total-1, total) == 3.0` for
   `total >= 2`; `weightForTurnIndex(0, 1) == 1.0`. Undefined for
   `total < 1` (caller short-circuits on empty windows). *Test:*
-  `RecencyWeightingMonotone`, `RecencyWeightingEndpoints`,
-  `RecencyWeightingSingleton`.
+  `RecencyWeightingMonotone`, `RecencyWeightingEndpoints`.
 - **INV-4** — recency weighting applies *only* to `fileWriteCount`
   and `avgLen` (count-based); `toolDiversity` and `planKeyword` stay
   unweighted. The weighted-writes threshold is `>= 8` (v1's `>= 4`
@@ -387,10 +386,9 @@ records but do not change its file format or API).
   `m_lastOverrideMsByProject.value(B, -1)` returns `-1` for the
   unknown key, so `decide()` sees `msSinceLastOverride=-1` and the
   cool-down does not block). *Test:*
-  `tests/features/model_auto_switch/` — `OverrideCoolDownIsPerProject`
-  (gate behavioural; lives alongside INV-6 where the per-project
-  interpretation is a property of how `decide()` reads
-  `gate.msSinceLastOverride`, not of how the cache is populated).
+  `tests/features/model_auto_switch_outcome_fillin/` —
+  `OverrideCacheSeededOnConstruction` (the per-project lookup, `-1` for
+  an unknown project).
 - **INV-9** — security: `hasCommitIntent` and `weightForTurnIndex` are
   pure (`const QString &` / primitives in, primitives out), reside in
   `ants_claude_lib` alongside the rest of `ModelRecommender`, and take

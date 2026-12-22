@@ -81,6 +81,17 @@ in any caller's text lands as `\x0a` and cannot start a forged line
 (CWE-117). No call site escapes on its own. Test:
 `WriteEscapesEveryMessage`.
 
+### Invariant 6 — the `autoswitch` category is wired
+
+`autoswitch` round-trips through the category name table and
+`ANTS_DEBUG=autoswitch` parses to that bit alone (ANTS-1976). Test:
+`AutoSwitchCategoryRoundTrips`.
+
+### Invariant 7 — secret shapes are redacted before they are written
+
+A message holding a secret shape reaches the file redacted. Test:
+`SecretShapesAreRedactedBeforeTheyAreWritten`.
+
 ## How this test anchors to reality
 
 The test:

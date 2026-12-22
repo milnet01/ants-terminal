@@ -22,6 +22,8 @@
 #include "../../_support/srcgrep.h"
 #include "antsversion.h"
 
+#include <sys/stat.h>
+
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
@@ -58,6 +60,22 @@ bool writeFileBytes(const QString &path, const QByteArray &body) {
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
     return f.write(body) == body.size();
+}
+
+// Binds a unix socket at `path` for the script's `[ -S ]` test. False only
+// when python3 cannot be started; a timeout or a failed bind fails the test.
+bool bindSocket(const QString &path) {
+    QProcess maker;
+    maker.start("python3", {"-c",
+        QStringLiteral("import socket,sys;"
+                       "s=socket.socket(socket.AF_UNIX);"
+                       "s.bind(sys.argv[1])"),
+        path});
+    if (!maker.waitForStarted(5000)) return false;
+    QString why;
+    EXPECT_TRUE(ants_test::waitForHelper(maker, &why)) << qPrintable(why);
+    EXPECT_EQ(maker.exitCode(), 0) << maker.readAllStandardError().constData();
+    return true;
 }
 
 QString scriptPathIn(const QString &home) {
@@ -119,21 +137,25 @@ TEST(McpOrientation_Inv1, IdempotentRewrite) {
     ASSERT_TRUE(r1.ok);
 
     const QByteArray before = readFileBytes(scriptPathIn(tmp.path()));
-    QFileInfo fi(scriptPathIn(tmp.path()));
-    const auto mtimeBefore = fi.lastModified();
+    const QByteArray path = QFile::encodeName(scriptPathIn(tmp.path()));
+    struct stat stBefore{};
+    ASSERT_EQ(::stat(path.constData(), &stBefore), 0);
 
-    // Brief sleep so a second write would have a distinguishable mtime.
+    // Brief sleep so a second write would move the change time.
     QThread::msleep(20);
 
     auto r2 = MO::installAt(tmp.path());
     ASSERT_TRUE(r2.ok);
 
     const QByteArray after = readFileBytes(scriptPathIn(tmp.path()));
-    QFileInfo fi2(scriptPathIn(tmp.path()));
     EXPECT_EQ(before, after);
-    // Marker version matched AND body byte-identical → no rewrite →
-    // mtime unchanged.
-    EXPECT_EQ(fi.lastModified(), fi2.lastModified());
+    // Marker version matched AND body byte-identical → no rewrite: a
+    // replaced file has a new inode, one written in place a new change time.
+    struct stat stAfter{};
+    ASSERT_EQ(::stat(path.constData(), &stAfter), 0);
+    EXPECT_EQ(stBefore.st_ino, stAfter.st_ino);
+    EXPECT_EQ(stBefore.st_ctim.tv_sec, stAfter.st_ctim.tv_sec);
+    EXPECT_EQ(stBefore.st_ctim.tv_nsec, stAfter.st_ctim.tv_nsec);
 }
 
 // INV-1 (ANTS-2038) — a marker-present file at the SAME version but
@@ -381,11 +403,25 @@ TEST(McpOrientation_Inv4, SettingsMergePreservesUnrelated) {
 // INV-5 — disable removes the Ants entry (but not unrelated ones).
 TEST(McpOrientation_Inv5, DisableRemovesEntry) {
     QTemporaryDir tmp;
+    ASSERT_TRUE(writeFileBytes(settingsPathIn(tmp.path()), R"({
+      "theme": "custom",
+      "hooks": {"SessionStart": [
+        {"hooks": [{"type":"command",
+                    "command":"/usr/local/bin/some-other-tool"}]}
+      ]}
+    })"));
     ASSERT_TRUE(MO::installAt(tmp.path()).ok);
     EXPECT_EQ(countAntsEntries(readSettings(tmp.path())), 1);
 
     ASSERT_TRUE(MO::uninstallAt(tmp.path()).ok);
-    EXPECT_EQ(countAntsEntries(readSettings(tmp.path())), 0);
+    const auto root = readSettings(tmp.path());
+    EXPECT_EQ(countAntsEntries(root), 0);
+    EXPECT_EQ(root.value("theme").toString(), "custom");
+    const auto ss = root.value("hooks").toObject().value("SessionStart").toArray();
+    ASSERT_EQ(ss.size(), 1) << "the other tool's SessionStart entry was removed";
+    EXPECT_EQ(ss.at(0).toObject().value("hooks").toArray().at(0).toObject()
+                  .value("command").toString(),
+              "/usr/local/bin/some-other-tool");
 }
 
 // INV-9 — running the installed script without a socket exits 0
@@ -458,20 +494,16 @@ TEST(McpOrientation_Inv10, ScriptOutputByteCap) {
     // creation? Cheapest: use python to bind a unix socket if available.
     // For this fast test we skip if no quick way; replace the script's
     // guard via an `ANTS_MCP_SOCKET_TEST_FORCE` override.
-    QProcess maker;
-    maker.start("python3", {"-c",
-        QStringLiteral("import socket,os,sys;"
-                       "s=socket.socket(socket.AF_UNIX);"
-                       "s.bind(sys.argv[1]);"
-                       "print('ok')").toUtf8(),
-        fakeSocket});
-    if (!maker.waitForStarted(1000) || !maker.waitForFinished(2000)) {
+    if (!bindSocket(fakeSocket))
         GTEST_SKIP() << "python3 unavailable for socket fixture";
-    }
+    ASSERT_FALSE(::testing::Test::HasFailure());
 
     QProcess p;
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert("ANTS_MCP_SOCKET", fakeSocket);
+    // The script reads the project dir and HOME; keep the host's out.
+    env.insert("CLAUDE_PROJECT_DIR", tmp.path());
+    env.insert("HOME", tmp.path());
     p.setProcessEnvironment(env);
     p.start("bash", {scriptPathIn(tmp.path())});
     QString why;                                         // ANTS-4651
@@ -530,16 +562,9 @@ TEST(McpOrientation_Ants1971, ConditionalFeedbackHint) {
     ASSERT_TRUE(MO::installAt(tmp.path()).ok);
 
     const QString fakeSocket = tmp.path() + QStringLiteral("/ants-mcp.sock");
-    QProcess maker;
-    maker.start("python3", {"-c",
-        QStringLiteral("import socket,os,sys;"
-                       "s=socket.socket(socket.AF_UNIX);"
-                       "s.bind(sys.argv[1]);"
-                       "print('ok')").toUtf8(),
-        fakeSocket});
-    if (!maker.waitForStarted(1000) || !maker.waitForFinished(2000)) {
+    if (!bindSocket(fakeSocket))
         GTEST_SKIP() << "python3 unavailable for socket fixture";
-    }
+    ASSERT_FALSE(::testing::Test::HasFailure());
 
     // A project dir WITHOUT a feedback file → no hint.
     QTemporaryDir noFeedback;
@@ -581,6 +606,9 @@ TEST(McpOrientation_Inv11, SettingsPermsOwnerOnly) {
     ASSERT_TRUE(fi.exists());
     QFile::Permissions p = fi.permissions();
     // Owner read+write must be on; group + other must be off.
+    // Qt reports the owner bits again as the current user's.
+    EXPECT_EQ(p, QFile::Permissions(QFile::ReadOwner | QFile::WriteOwner
+                                    | QFile::ReadUser | QFile::WriteUser));
     EXPECT_TRUE(p.testFlag(QFile::ReadOwner));
     EXPECT_TRUE(p.testFlag(QFile::WriteOwner));
     EXPECT_FALSE(p.testFlag(QFile::ReadGroup));
@@ -771,6 +799,24 @@ TEST(McpOrientation_Inv6, SelectionHintCoverage) {
     }
     EXPECT_GE(nameTotal, 60);
     EXPECT_GE(hintTotal, 60);
+    // Per tool: each descriptor sets its hint before it is appended. The
+    // total below cannot see one tool's hint traded for another's.
+    QRegularExpression toolRx(
+        R"RX((\w+)\["name"\]\s*=\s*(?:QStringLiteral\()?"([a-z_0-9]+)")RX");
+    int tools = 0;
+    auto sites = toolRx.globalMatch(src);
+    while (sites.hasNext()) {
+        const auto m = sites.next();
+        const QString var = m.captured(1);
+        const qsizetype from = m.capturedEnd();
+        const qsizetype end = src.indexOf(
+            QStringLiteral("tools.append(%1);").arg(var), from);
+        ++tools;
+        EXPECT_TRUE(end > from && src.mid(from, end - from).contains(
+                        var + QStringLiteral("[\"selection_hint\"]")))
+            << m.captured(2).toStdString() << " has no selection_hint";
+    }
+    EXPECT_GE(tools, 60) << "the descriptor scrape stopped matching";
     // ≤ 4 difference accounts for non-tool [name] sites
     // (serverInfo + props + env-row) and the matching env-row
     // selection_hint site (1).

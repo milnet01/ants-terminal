@@ -45,31 +45,18 @@ namespace {
 
 
 
-// Fork a child that tries to acquire ConfigWriteLock on `path` and
-// exits with code 0 if it acquired, 1 if it did not. The child uses
-// a SHORT-DEADLINE wrapper because the production helper waits 5 s,
-// which is too long for tests. We instead reach for a private
-// fast-path: directly call flock(LOCK_EX | LOCK_NB) once and report.
-//
-// This isolates "can a sibling process acquire?" from "the helper's
-// 5-second deadline" — both invariants matter, but the deadline is
-// not the test we want to wait on.
+// Fork a child that constructs a ConfigWriteLock on `path` with the short GUI
+// timeout, and exits 0 if it acquired, 1 if it did not. _exit, not exit: the
+// child must not run the bundle's atexit handlers or flush its stdio copy.
 int childTryLock(const QString &path) {
     pid_t pid = ::fork();
     if (pid == 0) {
-        // Child.
-        const std::string lockPath =
-            (path + QStringLiteral(".lock")).toLocal8Bit().toStdString();
-        // O_NOFOLLOW: refuse to open through a symlink (defence-in-depth;
-        // the lock file lives in a private QTemporaryDir so no attacker can
-        // pre-place one, but the flag costs nothing). NOT O_EXCL: the parent
-        // ConfigWriteLock legitimately pre-creates this file and the child
-        // must open the *existing* file to contend on the flock (ANTS-1380).
-        int fd = ::open(lockPath.c_str(),
-                        O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-        if (fd < 0) std::exit(2);
-        int rc = ::flock(fd, LOCK_EX | LOCK_NB);
-        std::exit(rc == 0 ? 0 : 1);
+        bool acquired = false;
+        {
+            ConfigWriteLock lock(path, ConfigWriteLock::kGuiTimeoutMs);
+            acquired = lock.acquired();
+        }
+        ::_exit(acquired ? 0 : 1);
     }
     int status = 0;
     ::waitpid(pid, &status, 0);

@@ -524,56 +524,63 @@ TEST(KnowHow, StaleAfterNinetyDays) {
 
 // INV-10 — the file is owner-only and a newer one is refused.
 TEST(KnowHow, FileModeAndNewerSchema) {
-    Fixture f;
-    ASSERT_TRUE(isOk(f.add(QStringLiteral("t"))));
-    EXPECT_EQ(modeOf(f.path), 0600);
-    {
-        // A second connection keeps the sidecars alive after the write closes.
-        Peer peer(f.path);
-        ASSERT_EQ(peer.count(QStringLiteral("SELECT count(*) FROM know_how")), 1);
-        ASSERT_TRUE(QFile::setPermissions(f.path, QFile::ReadOwner | QFile::WriteOwner
-                                                      | QFile::ReadGroup | QFile::ReadOther));
-        ASSERT_TRUE(isOk(f.add(QStringLiteral("u"))));
-        EXPECT_EQ(modeOf(f.path), 0600) << "a write left a wider mode in place";
-        ASSERT_TRUE(QFileInfo::exists(f.path + QStringLiteral("-wal")));
-        ASSERT_TRUE(QFileInfo::exists(f.path + QStringLiteral("-shm")));
-        EXPECT_EQ(modeOf(f.path + QStringLiteral("-wal")), 0600);
-        EXPECT_EQ(modeOf(f.path + QStringLiteral("-shm")), 0600);
-    }
+    // Each scenario is a lambda, so a failed ASSERT ends only that one.
+    [&] {
+        Fixture f;
+        ASSERT_TRUE(isOk(f.add(QStringLiteral("t"))));
+        EXPECT_EQ(modeOf(f.path), 0600);
+        {
+            // A second connection keeps the sidecars alive after the write closes.
+            Peer peer(f.path);
+            ASSERT_EQ(peer.count(QStringLiteral("SELECT count(*) FROM know_how")), 1);
+            ASSERT_TRUE(QFile::setPermissions(f.path, QFile::ReadOwner | QFile::WriteOwner
+                                                          | QFile::ReadGroup | QFile::ReadOther));
+            ASSERT_TRUE(isOk(f.add(QStringLiteral("u"))));
+            EXPECT_EQ(modeOf(f.path), 0600) << "a write left a wider mode in place";
+            ASSERT_TRUE(QFileInfo::exists(f.path + QStringLiteral("-wal")));
+            ASSERT_TRUE(QFileInfo::exists(f.path + QStringLiteral("-shm")));
+            EXPECT_EQ(modeOf(f.path + QStringLiteral("-wal")), 0600);
+            EXPECT_EQ(modeOf(f.path + QStringLiteral("-shm")), 0600);
+        }
+    }();
 
     // A newer file: every op refuses, and the bytes stay as they were.
-    Fixture newer;
-    // A real store, so a build that ignored the version would answer rather than
-    // fail on a missing table.
-    ASSERT_TRUE(isOk(newer.add(QStringLiteral("existing"))));
-    {
-        Peer peer(newer.path);
-        ASSERT_TRUE(peer.exec(QStringLiteral("PRAGMA user_version = %1")
-                                  .arg(KnowHowStore::kSchemaVersion + 1)));
-    }
-    QFile file(newer.path);
-    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
-    const QByteArray bytes = file.readAll();
-    file.close();
-    EXPECT_EQ(code(newer.add(QStringLiteral("t"))), QStringLiteral("io_error"));
-    EXPECT_EQ(code(newer.find(QStringLiteral("t"))), QStringLiteral("io_error"));
-    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
-    EXPECT_EQ(file.readAll(), bytes);
-    file.close();
+    [&] {
+        Fixture newer;
+        // A real store, so a build that ignored the version would answer rather than
+        // fail on a missing table.
+        ASSERT_TRUE(isOk(newer.add(QStringLiteral("existing"))));
+        {
+            Peer peer(newer.path);
+            ASSERT_TRUE(peer.exec(QStringLiteral("PRAGMA user_version = %1")
+                                      .arg(KnowHowStore::kSchemaVersion + 1)));
+        }
+        QFile file(newer.path);
+        ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        file.close();
+        EXPECT_EQ(code(newer.add(QStringLiteral("t"))), QStringLiteral("io_error"));
+        EXPECT_EQ(code(newer.find(QStringLiteral("t"))), QStringLiteral("io_error"));
+        ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+        EXPECT_EQ(file.readAll(), bytes);
+        file.close();
+    }();
 
     // § 6 — a corrupt file refuses and is not recreated, which would drop entries.
-    Fixture corrupt;
-    ASSERT_TRUE(QDir().mkpath(QFileInfo(corrupt.path).absolutePath()));
-    QFile bad(corrupt.path);
-    ASSERT_TRUE(bad.open(QIODevice::WriteOnly));
-    const QByteArray junk(8192, 'j');
-    bad.write(junk);
-    bad.close();
-    const QJsonObject refused = corrupt.add(QStringLiteral("t"));
-    EXPECT_EQ(code(refused), QStringLiteral("io_error")) << dump(refused);
-    EXPECT_TRUE(refused.value(QStringLiteral("error")).toString().contains(corrupt.path));
-    ASSERT_TRUE(bad.open(QIODevice::ReadOnly));
-    EXPECT_EQ(bad.readAll(), junk);
+    [&] {
+        Fixture corrupt;
+        ASSERT_TRUE(QDir().mkpath(QFileInfo(corrupt.path).absolutePath()));
+        QFile bad(corrupt.path);
+        ASSERT_TRUE(bad.open(QIODevice::WriteOnly));
+        const QByteArray junk(8192, 'j');
+        bad.write(junk);
+        bad.close();
+        const QJsonObject refused = corrupt.add(QStringLiteral("t"));
+        EXPECT_EQ(code(refused), QStringLiteral("io_error")) << dump(refused);
+        EXPECT_TRUE(refused.value(QStringLiteral("error")).toString().contains(corrupt.path));
+        ASSERT_TRUE(bad.open(QIODevice::ReadOnly));
+        EXPECT_EQ(bad.readAll(), junk);
+    }();
 }
 
 // INV-11 — limits refuse rather than truncate.
@@ -652,8 +659,9 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
     const QByteArray marker = "PURGE-MARKER";
     const QString secretBody = QString::fromLatin1(marker + '-').repeated(800);
 
+    // Each scenario is a lambda, so a failed ASSERT ends only that one.
     // Every connection closed: the marker's bytes are gone, the current body stays.
-    {
+    [&] {
         Fixture f;
         ASSERT_TRUE(isOk(f.add(QStringLiteral("t"), secretBody)));
         ASSERT_TRUE(isOk(f.update(QStringLiteral("t"), QStringLiteral("clean text"))));
@@ -668,11 +676,11 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
         const QJsonObject got = f.get(QStringLiteral("t"), true);
         EXPECT_EQ(bodyOf(got), QStringLiteral("clean text"));
         EXPECT_TRUE(got.value(QStringLiteral("history")).toArray().isEmpty());
-    }
+    }();
 
     // An idle second connection: the checkpoint still runs, and the marker goes
     // while that connection stays open. Only this case fails with no checkpoint.
-    {
+    [&] {
         Fixture f;
         ASSERT_TRUE(isOk(f.add(QStringLiteral("t"), secretBody)));
         Peer idle(f.path);
@@ -684,10 +692,10 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
         ASSERT_TRUE(purged.value(QStringLiteral("file_scrubbed")).isBool());
         EXPECT_TRUE(purged.value(QStringLiteral("file_scrubbed")).toBool()) << dump(purged);
         EXPECT_FALSE(f.onDisk(marker)) << "the WAL still holds it: the checkpoint did not truncate";
-    }
+    }();
 
     // A second connection inside a read transaction: the reply says so.
-    {
+    [&] {
         Fixture f;
         ASSERT_TRUE(isOk(f.add(QStringLiteral("t"), secretBody)));
         Peer reader(f.path);
@@ -700,10 +708,10 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
         EXPECT_FALSE(purged.value(QStringLiteral("file_scrubbed")).toBool()) << dump(purged);
         EXPECT_TRUE(purged.contains(QStringLiteral("note")));
         reader.exec(QStringLiteral("COMMIT"));
-    }
+    }();
 
     // The whole topic: row and history go, and its place under the cap is free.
-    {
+    [&] {
         Fixture f;
         ASSERT_TRUE(isOk(f.add(QStringLiteral("t"), secretBody)));
         ASSERT_TRUE(isOk(f.update(QStringLiteral("t"), QStringLiteral("two"))));
@@ -720,10 +728,10 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
             Peer peer(f.path);
             EXPECT_EQ(peer.count(QStringLiteral("SELECT count(*) FROM know_how_history")), 0);
         }
-    }
+    }();
 
     // What purge refuses changes nothing, and the log holds no text of the entry.
-    {
+    [&] {
         Fixture f;
         ASSERT_TRUE(isOk(f.add(QStringLiteral("t"), QStringLiteral("old body"), QStringLiteral("old title"))));
         ASSERT_TRUE(isOk(f.update(QStringLiteral("t"), QStringLiteral("new body"))));
@@ -776,11 +784,11 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
         ASSERT_TRUE(isOk(f.purge(QStringLiteral("t"), 2)));
         EXPECT_EQ(peer.count(QStringLiteral("SELECT count(*) FROM know_how_purge_log")), KnowHowStore::kPurgeLogKept);
         EXPECT_EQ(peer.count(QStringLiteral("SELECT count(*) FROM know_how_purge_log WHERE topic = 't' AND revision IS NULL")), 1);
-    }
+    }();
 
     // The control: with secure_delete OFF, the same sequence leaves the marker in
     // the file, so the raw read above can fail.
-    {
+    [&] {
         Fixture f;
         ASSERT_TRUE(QDir().mkpath(QFileInfo(f.path).absolutePath()));
         {
@@ -797,7 +805,7 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
             ASSERT_TRUE(peer.exec(QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE)")));
         }
         EXPECT_TRUE(f.onDisk(marker)) << "the control lost the marker, so the clean reads prove nothing";
-    }
+    }();
 
     // This machine's SQLite is built with SECURE_DELETE, so the bytes stay clean
     // here with the pragma gone. The source check is what sees it go.

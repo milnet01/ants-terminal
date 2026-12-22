@@ -88,7 +88,8 @@ cover `fenceOpenerChar` and the masking policy through their own behaviour.
   **The boundary test is computed once per line** (ANTS-6634), so a stray
   backtick above a large boundary-free block costs linear time, not
   runs × lines. *Test:* `MarkdownScanSpans.StrayBacktickAboveALargeTableIsLinear`
-  — a 20 000-row table under one stray run → one span per row, under a second.
+  — a 20 000-row table under one stray run → one span per row, in under twice the
+  time of the stray line and the table scanned apart, plus 50 ms.
   Pass 2 finds a closer by length, not by walking every later run (ANTS-6988),
   so many unpaired runs of mixed length cost linear time too. *Test:*
   `MarkdownScanSpans.ManyUnpairedRunsOfMixedLengthAreNotQuadratic` — 4 000

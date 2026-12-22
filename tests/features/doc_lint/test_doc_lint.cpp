@@ -340,8 +340,8 @@ TEST(DocLint, Inv9WholeDocumentAlarmsSurvive) {
     o.checks = {kCitations};
     const DocLint::Result r = DocLint::run({closed, examples, fence}, o);
 
-    ASSERT_EQ(1, countKind(r, kCitations, QStringLiteral("unterminated_fence"))) << render(r);
-    ASSERT_EQ(1, countKind(r, kCitations, QStringLiteral("unterminated_examples"))) << render(r);
+    EXPECT_EQ(1, countKind(r, kCitations, QStringLiteral("unterminated_fence"))) << render(r);
+    EXPECT_EQ(1, countKind(r, kCitations, QStringLiteral("unterminated_examples"))) << render(r);
     for (const DocFinding::Finding &f : r.findings) {
         if (f.kind == QStringLiteral("unterminated_fence")) {
             EXPECT_EQ(fence, f.file);
@@ -589,7 +589,7 @@ TEST(DocLint, Inv23DuplicateInvariantNamesBoth) {
     const DocFinding::Finding &f = r.findings.at(0);
     EXPECT_EQ(doc, f.file);
     EXPECT_EQ(9, f.line) << "filed at the SECOND definition";
-    EXPECT_TRUE(f.message.contains(QStringLiteral("3")))
+    EXPECT_TRUE(f.message.contains(QStringLiteral("already defined at line 3")))
         << "message must name the first definition's line: " << render(r);
 }
 
@@ -648,12 +648,14 @@ TEST(DocLint, Inv25VersionDriftReadsOnlyClaims) {
     o.projectVersion = QStringLiteral("1.2.3");
     const DocLint::Result r = DocLint::run({doc, changelog}, o);
 
-    ASSERT_EQ(1, countKind(r, kDocFacts, QStringLiteral("version_drift"))) << render(r);
-    const DocFinding::Finding &f = r.findings.at(0);
-    EXPECT_EQ(doc, f.file);
-    EXPECT_EQ(3, f.line) << "filed at the first (mismatched) claim";
-    for (const DocFinding::Finding &g : r.findings)
-        EXPECT_NE(changelog, g.file) << "CHANGELOG.md is never checked: " << render(r);
+    EXPECT_EQ(1, countKind(r, kDocFacts, QStringLiteral("version_drift"))) << render(r);
+    if (!r.findings.isEmpty()) {
+        const DocFinding::Finding &f = r.findings.at(0);
+        EXPECT_EQ(doc, f.file);
+        EXPECT_EQ(3, f.line) << "filed at the first (mismatched) claim";
+        for (const DocFinding::Finding &g : r.findings)
+            EXPECT_NE(changelog, g.file) << "CHANGELOG.md is never checked: " << render(r);
+    }
 
     DocLint::Options empty = o;
     empty.projectVersion.clear();
@@ -691,13 +693,15 @@ TEST(DocLint, Inv27VerbArgsTopLevelOnly) {
                     QStringLiteral("caller_cwd"), QStringLiteral("fields")}}};
     const DocLint::Result r = DocLint::run({doc}, o);
 
-    ASSERT_EQ(1, countKind(r, kDocFacts, QStringLiteral("verb_arg_unknown"))) << render(r);
-    const DocFinding::Finding &f = r.findings.at(0);
-    EXPECT_EQ(doc, f.file);
-    EXPECT_EQ(3, f.line) << "filed at (a)";
-    EXPECT_TRUE(f.message.contains(QStringLiteral("sectoin")))
-        << "message must name the unknown key: " << render(r);
-    EXPECT_EQ(3, r.stats.verbCallsChecked) << "(a), (b) and (c) — " << render(r);
+    EXPECT_EQ(1, countKind(r, kDocFacts, QStringLiteral("verb_arg_unknown"))) << render(r);
+    if (!r.findings.isEmpty()) {
+        const DocFinding::Finding &f = r.findings.at(0);
+        EXPECT_EQ(doc, f.file);
+        EXPECT_EQ(3, f.line) << "filed at (a)";
+        EXPECT_TRUE(f.message.contains(QStringLiteral("sectoin")))
+            << "message must name the unknown key: " << render(r);
+        EXPECT_EQ(3, r.stats.verbCallsChecked) << "(a), (b) and (c) — " << render(r);
+    }
 
     DocLint::Options noSchema = baseOpts(fx);
     noSchema.checks = {kDocFacts};

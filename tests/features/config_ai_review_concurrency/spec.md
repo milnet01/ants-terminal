@@ -15,5 +15,6 @@ transient RAM budget (spec § 4).
 ## Test notes
 
 Behavioural: constructs a sandboxed `Config` under a temp
-`XDG_CONFIG_HOME`, drives the setter across the boundary, reads back.
+`XDG_CONFIG_HOME`, drives the setter across the boundary and reads back, then
+plants out-of-range stored values and reads them through the getter.
 Label `features;fast`.

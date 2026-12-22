@@ -112,11 +112,10 @@ Runtime portion:
 1. Build a path in `QStandardPaths::TempLocation`.
 2. Construct a `ConfigWriteLock` A — assert `A.acquired() == true`.
 3. In a nested scope, construct ConfigWriteLock B on the same path.
-4. To make the test fast, fork a child process (instead of waiting
-   the full 5-second timeout in-process). The child constructs a
-   ConfigWriteLock and reports `acquired()`. Parent asserts the
-   child reported false. (Threads share fds → flock semantics
-   collapse; processes are the only honest test.)
+4. To make the test fast, fork a child process. The child constructs a
+   ConfigWriteLock with the short GUI timeout, not the 5-second default,
+   and reports `acquired()`. Parent asserts the child reported false.
+   (A second process shows the lock serialises processes.)
 5. Destruct A. Construct C in the same path — assert C.acquired().
 
 Source-grep portion: I3 to I7 above.
