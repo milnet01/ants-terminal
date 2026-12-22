@@ -47,7 +47,7 @@ One JSON object per queued item, at `extras.colony`:
     "commit": "0123abc",
     "changes": [
       {"kind": "name", "old": "a.b", "new": "a.c", "language": "lua"},
-      {"kind": "behaviour", "sites": ["src/x.cpp"], "reader": "orchestrator", "language": null}
+      {"kind": "behaviour", "sites": ["src/x.cpp"], "reader": "<a named person>", "language": null}
     ]
   }
 }
@@ -82,7 +82,7 @@ std::optional<QVector<ColonyRow>> colonyRows(qint64 projectId, const QString &id
 bool setColonyRecord(qint64 itemPk, const QJsonObject &record, QString *error = nullptr);
 ```
 
-Every other path is made blind to it at three points:
+Every other path is made blind to it at these points:
 
 - The row reader behind `readItem()` and `readItems()` drops `colony` from
   `ItemWrite::extras`. The migration's comparison, history rows and every
@@ -90,8 +90,10 @@ Every other path is made blind to it at three points:
 - `setItemField(…, "extras", …)` and `setColonyRecord()` each re-read the
   column inside their own transaction and change only their own half. So a
   writer holding an older copy of `extras` cannot erase a claim.
-- `RoadmapExport` drops it. A claim is a fact about running sessions on one
-  machine, and a rebuild elsewhere must not inherit it.
+- `RoadmapExport` drops it, on export and on rebuild. A claim is a fact about
+  running sessions on one machine, and a rebuild elsewhere must not inherit it.
+- `contentDigest()` hashes `extras` without it. The publish stamp compares that
+  digest, so a claim would otherwise read as a roadmap change.
 
 The column stays canonical JSON (ANTS-3756 INV-21), so the write is a
 read, change and `canonicalJson()` under `BEGIN IMMEDIATE`. ADR-0005 names
@@ -118,9 +120,10 @@ that root and never an argument, so a worker cannot name another's.
 | `remove` | orchestrator | `id` | Drops a `queued` or `reported` record |
 | `list` | either | `id` (optional) | Reads; see below |
 
-`outcome` is `done`, `blocked` or `failed`. `commit` is required for `done`.
-`summary` is required. An owner may `release` only a `claimed` task: once
-reported, the orchestrator decides.
+`outcome` is `done`, `blocked` or `failed`. `summary` is required. `done` also
+requires `commit` and `changes`, where `[]` declares nothing. A `changes` entry
+outside § 2.1's two shapes is `bad_args`. An owner may `release` only a
+`claimed` task: once reported, the orchestrator decides.
 
 **A claim is safe to repeat.** A worker that already holds a claim gets it
 back, with `resumed:true`, when it claims with no `id` or the same one. A lost
@@ -149,11 +152,11 @@ record.
 
 | Code | When |
 |---|---|
-| `worktree_write` | A worker calls `queue` or `remove` |
+| `worktree_write` | A worker calls `queue` or `remove`. The message leaves it to the orchestrator; it does not say to pass the main checkout |
 | `not_a_worktree` (new) | The orchestrator calls `claim`, `heartbeat` or `report` |
-| `not_queued` (new) | `id` has no record, or `claim` names a `reported` task |
+| `not_queued` (new) | `id` has no record and `claim_lost` does not apply, or `claim` names a `reported` task |
 | `claim_held` (new) | `claim` names a task another worker holds, or a second task while holding one; `queue` or `remove` names a `claimed` task; `queue` names a `reported` one. Carries `held_id` and `owner` |
-| `claim_lost` (new) | A worker's `heartbeat`, `report` or `release` names a task whose record is not `claimed` by it. The worker stops |
+| `claim_lost` (new) | A worker's `heartbeat`, `report` or `release` names a task that is not `claimed` by it, or has no record. The worker stops |
 | `item_closed` (new) | `queue`, or `claim` with an `id`, names a shipped or dropped item |
 | `bullet_not_found` | `id` names no item |
 | `project_not_registered` | The store holds no row for the project |
@@ -172,7 +175,7 @@ paths and opens none.
 `src/colonyqueue.{h,cpp}` holds the rules: one function per op, each given a
 `RoadmapStore &`, the project id, the owner and the time. Each writing op runs
 its read, decision and write between `RoadmapStore::begin()` and `commit()`.
-It joins the core library, so `test_core` links it without `RemoteControl`.
+It joins `ants_roadmapstore_lib`, which `ants-mcpd` and `test_core` both link.
 `src/remotecontrol_colony.cpp` resolves the caller, reads the clock once and
 shapes the reply.
 
@@ -207,13 +210,15 @@ shapes the reply.
   a copy read before the claim, and a re-run of `roadmap_migrate`, which also
   reports no change or conflict on `extras`. *Test:*
   `tests/features/colony_queue`, one leg each, on an item that also carries
-  another `extras` key; that key survives `setColonyRecord()` too.
-  *Breaks when:* a writer replaces the whole column.
-- **INV-8** — A claim is published nowhere. The rendered roadmap and the export
-  are the same bytes before and after `queue`, `claim` and `report`, and the
-  item's `last_modified`, `provenance` and history are unchanged. *Test:*
-  `tests/features/colony_queue`. *Breaks when:* the row reader or the export
-  passes the key through, or the write goes through `writeItemColumn()`.
+  another `extras` key, one the migration's source yields; that key survives
+  `setColonyRecord()` too. *Breaks when:* a writer replaces the whole column, or
+  the row reader passes the key through.
+- **INV-8** — A claim is published nowhere. The rendered roadmap, the export and
+  `contentDigest()` are the same bytes before and after `queue`, `claim` and
+  `report`, and the item's `last_modified`, `provenance` and history are
+  unchanged. A rebuild from an export that carries the key stores none. *Test:*
+  `tests/features/colony_queue`. *Breaks when:* the export, the rebuild or the
+  digest passes the key through, or the write goes through `writeItemColumn()`.
 - **INV-9** — The stored column stays canonical JSON after every op. *Test:*
   `tests/features/colony_queue`, by raw SQL against `canonicalJson()` of the
   parsed value, on an item whose other key sorts after `colony`.
@@ -249,9 +254,8 @@ running state and so no stop control: with no orchestrator or worker calling
 it, nothing runs.
 
 An `ants-mcpd` or terminal built before this feature reads the same store
-without § 2.2's guards. Its re-migration can report an `extras` conflict and
-its export can carry the key. Neither loses roadmap text. Rebuild and
-reconnect before a Colony run.
+without § 2.2's guards. Its writes can erase a claim and its export can carry
+the key. Neither loses roadmap text. Rebuild and reconnect before a Colony run.
 
 ## 7. Alternatives considered (and rejected)
 
@@ -278,7 +282,8 @@ reconnect before a Colony run.
 ## 9. Cross-doc impact
 
 - `docs/standards/roadmap-data-model.md` § 4.3: the reserved `colony` key.
-- `docs/standards/mcp-error-codes.md`: the five new codes.
+- `docs/standards/mcp-error-codes.md`: the five new codes, and the remedy
+  `worktree_write` has here.
 - `docs/standards/mcp-behavioural-notes.md`: a section for the verb.
 - `docs/decisions/0005-colony-multi-session-orchestration.md` D4: the write is
   a canonical rewrite, not `json_set`, and the expiry is derived.
