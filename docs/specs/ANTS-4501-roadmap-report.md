@@ -248,6 +248,14 @@ revisions in 3.9 s, 2179 of 2179 items dated, **0 undated** — and the 1754
 `shipped` writes equal the store's own `status='shipped'` count exactly, which is
 the walk agreeing with the store rather than approximating it.
 
+**The walk stops once no date is missing** (ANTS-7950). The missing dates are
+read before it starts: every NULL `created`, and every NULL `shipped` on a
+shipped item. Only a first sighting is recorded, so no later commit can change
+the answer, and the reply says `stopped_early: true`. An id no commit shows
+keeps the walk going to the end of the history. A pass-headings roadmap is
+always walked whole: a renamed pass may take an older date from a later commit.
+*Test:* `RoadmapBackfill.Ants7950StopsOnceEveryMissingDateIsFound`.
+
 **A third refusal, `git_failed`**, joins the two above: git failed to start,
 exited non-zero, or ran past the wall budget. A partial walk is
 indistinguishable from a complete one at the caller, and every id whose commit

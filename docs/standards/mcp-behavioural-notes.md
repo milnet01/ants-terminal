@@ -899,7 +899,8 @@ which heading you expect it under.
   whose current status is not shipped, so a reopened item is not silently
   re-closed from the ✅ still sitting in its history; and it does not touch
   `last_modified` at all. `dry_run` reports the counts the real run would
-  write. Measured on Ants Terminal 2026-08-20: 1525 revisions in 3.9 s,
+  write. The walk stops once no date is missing and says `stopped_early`
+  (ANTS-7950). Measured on Ants Terminal 2026-08-20: 1525 revisions in 3.9 s,
   2179 of 2179 items dated, 0 undated. Refusals: `not_a_git_repo`,
   `project_not_registered`, `git_failed`.
 - **`roadmap_log op:"place_by_release"` (ANTS-5315)** — a ONE-OFF that files

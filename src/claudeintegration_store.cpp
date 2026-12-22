@@ -430,6 +430,7 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "first commit showing the bullet and `shipped` the "
                         "first showing it ✅. Takes `caller_cwd` and "
                         "`dry_run`; returns `revisions_walked`, "
+                        "`stopped_early` (no date was left to find), "
                         "`created_written`, `shipped_written`, "
                         "`undated_count` (+ capped `undated[]`), "
                         "`shipped_undated_count` (+ `shipped_undated[]`) and "

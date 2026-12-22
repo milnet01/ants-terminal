@@ -585,9 +585,17 @@ TEST(RoadmapBackfill, Ants5405PassHeadingsDatesFromTheEnclosingPass) {
     const QString root = seedPassRepo(guard, tmp, passes(head, "planned (2026-01-05)"),
                                       passes(head, "shipped (2026-02-10)"), &projectId);
     ASSERT_FALSE(root.isEmpty());
+    // ANTS-7950 — every date is found by the second commit, but a pass walk
+    // still reads the third: a renamed pass there could carry an older date.
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"),
+                          passes(head, "shipped (2026-02-10)") + "Prose.\n"));
+    ASSERT_TRUE(git(root, {QStringLiteral("commit"), QStringLiteral("-qam"),
+                           QStringLiteral("prose")},
+                    QStringLiteral("2026-03-01T10:00:00 +0000")));
 
     const QJsonObject resp = runBackfill(root);
     ASSERT_VERB_OK(resp);
+    EXPECT_EQ(resp.value(QStringLiteral("revisions_walked")).toInt(), 3);
     EXPECT_EQ(resp.value(QStringLiteral("dialect")).toString().toStdString(),
               std::string("pass-headings"));
     const Dates shipped = datesOf(projectId, QStringLiteral("PASS-59-72"));
@@ -681,4 +689,58 @@ TEST(RoadmapBackfill, Ants6640ArchiveDirectoryWalksArchiveNamesOnly) {
     ASSERT_TRUE(quoted.found);
     EXPECT_TRUE(quoted.createdNull)
         << "dated from a README's fenced example: " << quoted.created.toStdString();
+}
+
+// ANTS-7950 — the walk ends once no date is missing, so a long later history
+// costs nothing, and it writes the dates a whole walk would.
+TEST(RoadmapBackfill, Ants7950StopsOnceEveryMissingDateIsFound) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = -1;
+    const QString root = seedRepo(guard, tmp, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    // Two later commits: one re-adds a shipped bullet, one only adds prose.
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"),
+                          fixtureV2() + bullet("\xE2\x9C\x85", "DEMO-0007", "The item that ships.")));
+    ASSERT_TRUE(git(root, {QStringLiteral("commit"), QStringLiteral("-qam"),
+                           QStringLiteral("again")},
+                    QStringLiteral("2026-03-01T10:00:00 +0000")));
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), fixtureV2() + "Prose.\n"));
+    ASSERT_TRUE(git(root, {QStringLiteral("commit"), QStringLiteral("-qam"),
+                           QStringLiteral("prose")},
+                    QStringLiteral("2026-03-02T10:00:00 +0000")));
+
+    // DEMO-0099 is in no revision, so while its date is missing the walk
+    // cannot stop.
+    const QJsonObject whole = runBackfill(root, /*dryRun=*/true);
+    ASSERT_VERB_OK(whole);
+    EXPECT_EQ(whole.value(QStringLiteral("revisions_walked")).toInt(), 4);
+    EXPECT_FALSE(whole.contains(QStringLiteral("stopped_early")));
+    EXPECT_EQ(whole.value(QStringLiteral("undated_count")).toInt(), 1);
+    {
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store != nullptr);
+        QString err;
+        const auto pk = store->findItem(projectId, QStringLiteral("DEMO-0099"), &err);
+        ASSERT_TRUE(pk.has_value()) << err.toStdString();
+        ASSERT_TRUE(store->setItemField(*pk, QStringLiteral("created"),
+                                        QStringLiteral("2026-01-01"), &err))
+            << err.toStdString();
+    }
+
+    const QJsonObject resp = runBackfill(root);
+    ASSERT_VERB_OK(resp);
+    EXPECT_EQ(resp.value(QStringLiteral("revisions_walked")).toInt(), 2)
+        << "walked on after the last missing date was found";
+    EXPECT_TRUE(resp.value(QStringLiteral("stopped_early")).toBool());
+    EXPECT_EQ(resp.value(QStringLiteral("undated_count")).toInt(), 0);
+    EXPECT_EQ(resp.value(QStringLiteral("created_written")).toInt(),
+              whole.value(QStringLiteral("created_written")).toInt());
+    EXPECT_EQ(resp.value(QStringLiteral("shipped_written")).toInt(),
+              whole.value(QStringLiteral("shipped_written")).toInt());
+    const Dates shippedItem = datesOf(projectId, QStringLiteral("DEMO-0007"));
+    EXPECT_EQ(shippedItem.created.toStdString(), std::string(kAddedDate));
+    EXPECT_EQ(shippedItem.shipped.toStdString(), std::string(kShippedDate));
 }

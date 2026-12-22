@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8006 -->
+<!-- ants-roadmap-id-high-water: ANTS=8007 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -109157,7 +109157,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-7349-followup-2026-12-16.
   Lanes: roadmap.
 
-- 📋 [ANTS-7950] **Make roadmap_log op:backfill_dates finish on a long roadmap history: its one git log walk outruns the 50 s budget.**
+- ✅ [ANTS-7950] **Make roadmap_log op:backfill_dates finish on a long roadmap history: its one git log walk outruns the 50 s budget.**
   Measured 2026-12-16 on Ants Terminal (7127 commits): a dry run refuses
   git_failed "git log exceeded the 50 s walk budget". The walk's own
   command, git log --reverse -p -U0 --diff-merges=first-parent over
@@ -109175,6 +109175,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   remotecontrol_roadmap_backfill.cpp is next. Measured here: one git
   show per blob costs 2.6 ms of process start; git cat-file --batch
   reads 20 blobs in 4 ms against 53 ms for 20 shows.
+  Shipped 2026-12-22 (see the ANTS-7950 commit): the walk stops once no
+  date is missing. On a store copy it reads 1527 of about 4500 revisions
+  in 16 s and dates every item; before, it refused at 50 s.
   **Layman:** Filling in old dates from git history now takes longer than the tool allows on this project, so it gives up. This makes it fast enough to finish.
   Kind: perf.
   Source: session-458-2026-12-16.
@@ -111529,6 +111532,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Building the program printed two harmless compiler warnings; this silences them so real ones stand out.
   Kind: fix.
   Source: in-session-2026-12-22.
+
+- ✅ [ANTS-8007] **Closing a tab or dialog while its background read runs no longer aborts on Qt 6.4.**
+  Scheduled CI run 51001833439 on 33464a09b failed four GUI tests in the
+  ASan job: each passed, then aborted at exit with ASSERT "context" in
+  qfuture_impl.h. QFuture::then(context, fn) on Qt 6.4.2 asserts when the
+  worker finishes after the context is destroyed; Qt 6.12 does not, so it
+  never showed locally. Release builds drop the call instead.
+  Fixed in 826166823: onFutureFinished (src/futurecallback.h) wraps
+  QFutureWatcher; loadHistory, beginTabWake and the roadmap blame parse
+  use it, and a test refuses a new .then(this in src/.
+  **Layman:** If you closed a tab while the program was still loading its command history, a test build on older Qt could crash. It now ignores the late result safely.
+  Kind: fix.
+  Source: ci-run-51001833439-2026-12-22.
 
 ### Comments and documents (2026-12-03 review)
 

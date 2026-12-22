@@ -23,6 +23,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_log op:"backfill_dates"` stops reading git history once every missing date is found.** (ANTS-7950)
+  A long history finishes inside the time limit. The reply says
+  `stopped_early`.
+
 - **Looking up one roadmap section loads only that section's items, cutting the lookup's work by about a fifth** (ANTS-7948)
 
 - **The full help for the roadmap-writing tool is about a third shorter, so looking it up costs fewer tokens** (ANTS-7942)
@@ -51,6 +55,8 @@ for security-relevant changes.
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
 
 ### Fixed
+
+- **Closing a tab or the roadmap window while its background read is still running is safe on Qt 6.4.** (ANTS-8007)
 
 - **`ci_report` reads cache steps inside a local composite action (`uses: ./…`), so its cache advisories fire for projects that share their cache steps that way.** (ANTS-8000)
 

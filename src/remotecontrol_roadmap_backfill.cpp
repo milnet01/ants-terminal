@@ -23,6 +23,8 @@
 #include <QSet>
 #include <QTemporaryFile>
 
+#include <utility>
+
 using namespace rcdetail;
 
 // ------------------------------------------------------------- ANTS-4501 ----
@@ -55,6 +57,7 @@ struct RlBackfillWalk {
     QHash<QString, QString> firstSeen;      // id -> YYYY-MM-DD, first appearance
     QHash<QString, QString> firstShipped;   // id -> YYYY-MM-DD, first ✅
     int     revisions = 0;
+    bool    stoppedEarly = false;   // every wanted date was found
     bool    failed    = false;
     QString error;
 };
@@ -63,6 +66,12 @@ struct RlBackfillWalk {
 // line: a renamed heading, or a block moved. Its status at that revision is
 // not in the diff, so the one revision's file is read to learn it.
 struct RlPassLookup { QString hash, path, date, id; };
+
+// ANTS-7950 — the dates still missing. The walk removes each id as it dates it
+// and stops when both sets are empty: only a first sighting is recorded, so
+// later commits cannot change the answer. A pass-headings walk never stops
+// early: a queued RlPassLookup may still replace a date with an older one.
+struct RlWantedDates { QSet<QString> seen, shipped; };
 
 // Only a line that could BEGIN a bullet reaches the grammar. Both readers key
 // on the list marker, so a prose line citing an id in passing — a body
@@ -134,7 +143,8 @@ bool rlPassStatusIsDone(const QString &line) {
 }
 
 RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspecs,
-                                 int budgetMs, bool passHeadings) {
+                                 int budgetMs, bool passHeadings,
+                                 RlWantedDates wanted) {
     RlBackfillWalk w;
     // ANTS-5405 — on a pass-headings roadmap the id sits on the `#### Pass`
     // heading and a flip changes only the Status line below it, so a -U0 diff
@@ -194,6 +204,15 @@ RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspe
     const RoadmapParse::IdFormat idFormat =
         ProjectSettings::idFormatFor(root);   // ANTS-3771
 
+    const auto noteSeen = [&](const QString &id, const QString &date) {
+        if (!w.firstSeen.contains(id)) w.firstSeen.insert(id, date);
+        wanted.seen.remove(id);
+    };
+    const auto noteShipped = [&](const QString &id, const QString &date) {
+        if (!w.firstShipped.contains(id)) w.firstShipped.insert(id, date);
+        wanted.shipped.remove(id);
+    };
+
     QString curDate;
     QStringList added;   // this commit's added bullet lines, discarded per commit
 
@@ -222,11 +241,9 @@ RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspe
                  RoadmapParse::parseBullets(added.join(QLatin1Char('\n')),
                                             idFormat)) {
             if (b.id.isEmpty() || curDate.isEmpty()) continue;
-            if (!w.firstSeen.contains(b.id))
-                w.firstSeen.insert(b.id, curDate);
-            if (b.status == QString::fromUtf8(RoadmapParse::kEmojiDone) &&
-                !w.firstShipped.contains(b.id))
-                w.firstShipped.insert(b.id, curDate);
+            noteSeen(b.id, curDate);
+            if (b.status == QString::fromUtf8(RoadmapParse::kEmojiDone))
+                noteShipped(b.id, curDate);
         }
         added.clear();
     };
@@ -236,6 +253,10 @@ RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspe
         if (line.startsWith(QChar(0x01))) {
             flush();
             closeHeading();
+            if (!passHeadings && wanted.seen.isEmpty() && wanted.shipped.isEmpty()) {
+                w.stoppedEarly = true;
+                return;
+            }
             const QString rest = line.mid(1);
             const int sp = rest.indexOf(QLatin1Char(' '));
             curHash = (sp < 0) ? rest.trimmed() : rest.left(sp);
@@ -268,14 +289,13 @@ RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspe
                 closeHeading();
                 curPass = id;   // a heading added in this hunk owns what follows
                 headingNoStatus = id;
-                if (!w.firstSeen.contains(id)) w.firstSeen.insert(id, curDate);
+                noteSeen(id, curDate);
                 return;
             }
             const bool done = rlPassStatusIsDone(body);
             if (done || body.contains(QLatin1String("**Status**"), Qt::CaseInsensitive))
                 headingNoStatus.clear();   // its Status line is in the diff
-            if (!curPass.isEmpty() && !w.firstShipped.contains(curPass) && done)
-                w.firstShipped.insert(curPass, curDate);
+            if (!curPass.isEmpty() && done) noteShipped(curPass, curDate);
             return;
         }
         if (!line.startsWith(QLatin1Char('+')) ||
@@ -293,14 +313,14 @@ RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspe
         // is a memmove of the remainder and turns an 8.5 MB stream into
         // gigabytes of copying.
         int start = 0, nl;
-        while ((nl = pending.indexOf('\n', start)) >= 0) {
+        while (!w.stoppedEarly && (nl = pending.indexOf('\n', start)) >= 0) {
             consume(pending.mid(start, nl - start));
             start = nl + 1;
         }
         pending.remove(0, start);
     };
 
-    while (true) {
+    while (!w.stoppedEarly) {
         if (clock.elapsed() > budgetMs) {
             p.kill();
             p.waitForFinished(500);
@@ -320,11 +340,15 @@ RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspe
             break;
         }
     }
+    if (w.stoppedEarly) p.kill();
     p.waitForFinished(1000);
-    if (!pending.isEmpty()) consume(pending);   // a final line with no newline
-    flush();
+    if (!w.stoppedEarly) {
+        if (!pending.isEmpty()) consume(pending);   // a final line with no newline
+        flush();
+    }
 
-    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
+    if (!w.stoppedEarly &&
+        (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0)) {
         w.failed = true;
         w.error  = QStringLiteral("git log exited %1: %2")
                        .arg(p.exitCode())
@@ -405,8 +429,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogBackfillDates(const QJsonObject &req) 
                            "root-relative, so there is nothing to walk").arg(root));
     }
 
-    // ANTS-5095 — 50 s, under a 60 s client timeout. The walk is measured at
-    // ~4 s here; the budget bounds a pathological repository. At 180 s a walk
+    // ANTS-5095 — 50 s, under a 60 s client timeout. The walk stops at
+    // the last missing date (ANTS-7950); the budget bounds a repository where
+    // that date is far along a long history, or never found. At 180 s a walk
     // could finish after the client had already reported the call failed and
     // then write the store, so the caller saw a failure that had in fact
     // succeeded. Nothing is written until the walk completes.
@@ -421,21 +446,27 @@ QJsonDocument RemoteControl::cmdRoadmapLogBackfillDates(const QJsonObject &req) 
     }
     const bool passHeadings = dialect == QLatin1String("pass-headings");
 
+    QString err;
+    const auto targets = store.itemsForDateBackfill(projectId, &err);
+    if (!targets)
+        return rlErr(QStringLiteral("store_failed"), err);
+    RlWantedDates wanted;
+    for (const RoadmapStore::DateTarget &t : *targets) {
+        if (t.createdIsNull) wanted.seen.insert(t.id);
+        if (t.shippedIsNull && t.status == QLatin1String("shipped"))
+            wanted.shipped.insert(t.id);
+    }
+
     QElapsedTimer wall;
     wall.start();
     const RlBackfillWalk walk =
-        rlWalkGitForDates(root, pathspecs, 50000, passHeadings);
+        rlWalkGitForDates(root, pathspecs, 50000, passHeadings, std::move(wanted));
     if (walk.failed) {
         return rlErr(QStringLiteral("git_failed"),
             QStringLiteral("roadmap_log: backfill_dates could not walk the "
                            "history — %1").arg(walk.error));
     }
     const qint64 walkMs = wall.elapsed();
-
-    QString err;
-    const auto targets = store.itemsForDateBackfill(projectId, &err);
-    if (!targets)
-        return rlErr(QStringLiteral("store_failed"), err);
 
     // Decide every write before opening a transaction, so `dry_run` reports the
     // real run's counts rather than a second estimate of them.
@@ -506,6 +537,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogBackfillDates(const QJsonObject &req) 
     env[QStringLiteral("op")]              = QStringLiteral("backfill_dates");
     env[QStringLiteral("project_root")]    = root;
     env[QStringLiteral("revisions_walked")] = walk.revisions;
+    if (walk.stoppedEarly) env[QStringLiteral("stopped_early")] = true;   // ANTS-7950
     env[QStringLiteral("dialect")]         = dialect;   // ANTS-5405
     env[QStringLiteral("walk_ms")]         = double(walkMs);
     env[QStringLiteral("items")]           = int(targets->size());
