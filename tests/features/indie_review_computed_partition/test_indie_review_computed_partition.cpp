@@ -758,6 +758,65 @@ TEST(IndieReviewComputedPartition, Ants6182ReplyNamesWhatNoLaneCovers) {
     EXPECT_NE(body.find("env[\"too_coarse\"] = !coarseLanes.isEmpty()"), std::string::npos);
 }
 
+// ANTS-7847 — .cts, .mts and style sheets are review material: they join lanes
+// and are counted there.
+TEST(IndieReviewComputedPartition, Ants7847ModuleScriptsAndStyleSheetsJoinLanes) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProse(tmp, QStringList{
+        QStringLiteral("src/ipc/preload.cts"),
+        QStringLiteral("src/ipc/main.mts"),
+        QStringLiteral("src/ui/styles.css"),
+        QStringLiteral("src/ui/vendor.min.css"),   // generated: in no lane
+    });
+
+    IndieReviewEngine::UnassignedSources dropped;
+    const auto lanes = IndieReviewEngine::deriveComputedPartition(root, &dropped);
+    const auto *ipc = laneNamed(lanes, QStringLiteral("src/ipc"));
+    const auto *ui  = laneNamed(lanes, QStringLiteral("src/ui"));
+    ASSERT_NE(ipc, nullptr);
+    ASSERT_NE(ui, nullptr) << "a directory of style sheets is a lane";
+    EXPECT_EQ(IndieReviewEngine::laneFileCount(root, *ipc), 2);
+    EXPECT_EQ(IndieReviewEngine::laneFileCount(root, *ui), 1);
+    EXPECT_EQ(dropped.count, 0);
+}
+
+// ANTS-7864 — a script at the project root, outside every source root, is
+// counted under "."; a gitignored one is not.
+TEST(IndieReviewComputedPartition, Ants7864RootFilesOutsideRootsAreCounted) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_EQ(QProcess::execute(QStringLiteral("git"),
+                                {QStringLiteral("-C"), root,
+                                 QStringLiteral("init"), QStringLiteral("-q")}), 0)
+        << "git is required for this case";
+    writeFile(root, QStringLiteral(".ants/project.json"),
+              "{\"source_roots\":[\"routes\"]}\n");
+    writeFile(root, QStringLiteral("routes/api.py"), "x = 1\n");
+    writeFile(root, QStringLiteral("templates/index.html"), "<p></p>\n");
+    writeFile(root, QStringLiteral("app.py"), "x = 1\n");
+    writeFile(root, QStringLiteral("config.py"), "x = 1\n");
+    writeFile(root, QStringLiteral("README.md"), "# no code\n");
+    writeFile(root, QStringLiteral(".gitignore"), "config.py\n");
+
+    const QMap<QString, int> outside = IndieReviewEngine::codeOutsideRoots(root);
+    EXPECT_EQ(outside.value(QStringLiteral(".")), 1) << "app.py alone";
+    EXPECT_EQ(outside.value(QStringLiteral("templates")), 1);
+}
+
+// ANTS-7865 — the oversized fields are in every reply, so `fields` can name
+// them on a partition with no lane over the line budget.
+TEST(IndieReviewComputedPartition, Ants7865OversizedFieldsAreAlwaysPresent) {
+    // The handler needs a MainWindow, so its wiring is read from the source.
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(), "RemoteControl::cmdIndieReviewPartition");
+    EXPECT_NE(body.find("env[\"oversized\"] = !oversizedLanes.isEmpty()"),
+              std::string::npos);
+    EXPECT_NE(body.find("env[\"oversized_lanes\"] = ol;\n    if (!oversizedLanes.isEmpty())"),
+              std::string::npos);
+}
+
 // ANTS-7831 — a tests/ directory below the top level is a test tree too, with
 // or without declared test_roots: UT_MonsterHunt's analysis/mapcheck/tests
 // came back unlabelled. A nested specs/ stays unlabelled: docs/specs is prose.

@@ -81,7 +81,7 @@ struct AppendResult {
     bool    ok = false;
     QString code;          // "" on success; else "bad_args" / "write_failed"
     QString message;       // human-readable detail (refusal envelope `error`)
-    qint64  bytesAppended = 0;   // on-disk bytes of the record ("\n"+json+"\n")
+    qint64  bytesAppended = 0;   // on-disk bytes written
     bool    created = false;     // file did not exist before this call
     QString timestamp;           // effective (possibly defaulted) date
 };
@@ -95,8 +95,8 @@ struct AppendResult {
 // canonicalReviewKinds() check — isValid does NOT cover review_kind).
 // Trims claim/rationale to the read caps (280 / 1024 UTF-16 units),
 // then bound-checks the encoded record < 3.5 KiB. Writes via true
-// O_APPEND (QIODevice::Append) of "\n"+compact-json+"\n" — never a
-// read-modify-write. Creates an absent file (mode 0644). Refuses
+// O_APPEND (QIODevice::Append) of compact-json+"\n", with a "\n" first when
+// the file's last line is unterminated — never a read-modify-write. Creates an absent file (mode 0644). Refuses
 // appending through a non-regular file (symlink/dir/FIFO).
 // Never throws. `e.timestamp` empty ⇒ caller should default to today
 // before calling (the handler does); appendEntry validates whatever

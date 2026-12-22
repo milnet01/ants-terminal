@@ -112,20 +112,17 @@ not reused. The standard mandates true append: `open(O_APPEND)` + a single
 "Future C++ writer" note). The record bytes are:
 
 ```
-"\n" + <compact-json> + "\n"
+<compact-json> + "\n"          (with a "\n" first when the file is unterminated)
 ```
 
-- **Leading `\n`** is the self-healing prefix (§ Atomic append): on a clean
-  file it produces a skippable blank line; on a torn-mid-write file it
-  terminates the orphan line so the new record starts clean (INV-2).
+- **Leading `\n`** *(amendment, 2026-12-23 — ANTS-7966)* is the self-healing
+  prefix, written only when the file is non-empty and its last byte is not
+  `\n` (a torn write or a hand edit). It terminates the orphan line so the new
+  record starts clean (INV-2). Otherwise records sit one per line, with no
+  blank line between them. `bytes_appended` (§ 2.8 / INV-11) counts it when
+  written.
 - **Trailing `\n`** ends the record so the file always terminates in a
-  newline. Both newlines are deliberate (the standard's recipe is
-  `printf '\n%s\n'`): adjacent records are therefore **blank-line-separated**
-  (record N's trailing `\n` + record N+1's leading `\n` → one blank line),
-  which `loadEntries` reads line-by-line (`falseposledger.cpp:186-189`,
-  chomping the trailing `\n`) and skips as an empty line (`parseLine`,
-  `falseposledger.cpp:100`). `bytes_appended` (§ 2.8 / INV-11) counts both
-  newlines.
+  newline.
 - **`<compact-json>`** is `QJsonDocument(obj).toJson(QJsonDocument::Compact)`
   — one physical line. `Compact` escapes embedded control chars (`\n`, `\r`,
   …) as JSON escapes in **every** string field — `claim`, `rationale`, and
@@ -152,7 +149,8 @@ not reused. The standard mandates true append: `open(O_APPEND)` + a single
    (`falseposledger.cpp:43` — `if (in.size() <= cap) return in;`); an
    at-or-under-cap value (including one that already ends in `…`) is written
    unchanged.
-2. **Bound-check** the *final* encoded record (`"\n" + json + "\n"`, UTF-8
+2. **Bound-check** the *final* encoded record (`"\n" + json + "\n"`, the
+   leading newline counted whether or not it is written; UTF-8
    bytes). The read caps do **not** mathematically guarantee the < 3.5 KiB
    on-disk bound: 1024 UTF-16 units of BMP-range CJK encode to ~3 KB of UTF-8,
    plus `claim`, JSON structure, and the optional tags can exceed 3584 bytes.
@@ -186,7 +184,7 @@ struct AppendResult {
     QString code;          // "" on success; else bad_args / write_failed
                            // (no_project is handler-side, not emitted here)
     QString message;
-    qint64  bytesAppended = 0;   // on-disk bytes ("\n"+json+"\n")
+    qint64  bytesAppended = 0;   // on-disk bytes written
     bool    created = false;     // file did not exist before
     QString timestamp;           // the effective (possibly defaulted) date
 };
@@ -229,7 +227,7 @@ Success: `{ok:true, path, bytes_appended, created, timestamp, review_kind}`.
 `path` is the **absolute** resolved ledger path
 `<root>/.ants_review_falsepos.jsonl` (parity with `feedback_log`, which
 returns the absolute resolved `path`). `bytes_appended` is the on-disk byte
-count (`"\n"+json+"\n"`, including both newlines); `created` is true when the
+count of what was written; `created` is true when the
 file was absent before; `timestamp` echoes the effective (possibly defaulted)
 date so the caller need not re-derive it. Only `review_kind` and `timestamp`
 are echoed (not `lane`/`topic`/`logged_by`): those two are the fields the verb
@@ -269,13 +267,12 @@ Refusal: `{ok:false, code, error}` with `code` ∈ {`bad_args`, `no_project`,
   here). *Test:* append to a pre-populated ledger; the prior bytes of the file (`afterA` in `AppendIsStrictSuffix`)
   are byte-identical and the appended record is the remaining suffix
   (`audit_falsepos_log` INV-1).
-- **INV-2** — each appended record is bracketed by a leading `\n` and a
-  trailing `\n` (so adjacent records are blank-line-separated). Appending to a
-  file whose last line lacks a trailing newline (torn write) terminates the
-  orphan and the new record parses cleanly via `loadEntries`. *Test:* seed a
-  file ending in a partial JSON line with no `\n`; after append, `loadEntries`
-  returns the new entry (orphan skipped) and the on-disk bytes show the
-  leading + trailing `\n` (INV-2).
+- **INV-2** — each appended record ends in `\n`, and appending leaves no blank
+  line between records. Appending to a file whose last line lacks a trailing
+  newline (torn write) first terminates the orphan, and the new record parses
+  cleanly via `loadEntries`. *Test:* `SelfHealsTornTail` seeds a partial JSON
+  line with no `\n`; `Ants7966NoBlankLinesBetweenRecords` appends a batch and
+  then one record and reads no blank line (INV-2).
 - **INV-3** — the JSON record is a single physical line; an embedded control
   char (`\n`/`\r`/…) in **any** string field (`claim`, `rationale`, `lane`,
   `topic`, `logged_by`) is JSON-escaped by `toJson(Compact)`, not written raw,
@@ -311,8 +308,7 @@ Refusal: `{ok:false, code, error}` with `code` ∈ {`bad_args`, `no_project`,
   won't break it. A same-shape all-ASCII record (well under the bound) is the
   passing control (INV-7).
 - **INV-8** — appending when the ledger is absent creates it (mode 0644),
-  returns `created:true`, and the leading-`\n` blank first line is skipped by
-  `loadEntries`, which returns the one written entry. *Test:* append into an
+  returns `created:true`, and `loadEntries` returns the one written entry. *Test:* append into an
   empty `QTemporaryDir`; file exists 0644, `loadEntries` size == 1,
   `created:true` (INV-8).
 - **INV-9** — if the ledger path exists and is not a regular file (symlink /
@@ -328,7 +324,7 @@ Refusal: `{ok:false, code, error}` with `code` ∈ {`bad_args`, `no_project`,
   (INV-10).
 - **INV-11** — success envelope carries `{ok, path, bytes_appended, created,
   timestamp, review_kind}`; `bytes_appended` is the byte length of the record
-  *this call* wrote (`"\n"+json+"\n"`), computed in-process — NOT a
+  *this call* wrote, computed in-process — NOT a
   before/after file-size diff (which a concurrent appender could inflate).
   *Test:* envelope fields present and `bytes_appended` equals the length of
   the record string the call built (the primary oracle). As a secondary check

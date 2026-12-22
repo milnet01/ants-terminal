@@ -65,12 +65,13 @@ bool isGeneratedSource(const QString &fileName) {
         if (fileName.startsWith(p)) return true;
 
     // Suffix-shaped generators: shader byte arrays (glslc/spirv `-mfs`),
-    // protobuf/gRPC, flex/bison, and the `*_generated.<ext>` convention.
+    // protobuf/gRPC, flex/bison, minified web files, and the `*_generated.<ext>` convention.
     static const QStringList kSuffixes = {
         QStringLiteral(".spv.h"),  QStringLiteral(".spv.hpp"),
         QStringLiteral(".pb.h"),   QStringLiteral(".pb.cc"),
         QStringLiteral(".yy.cc"),  QStringLiteral(".tab.cc"),
         QStringLiteral(".ttf.h"),  QStringLiteral(".moc"),
+        QStringLiteral(".min.js"), QStringLiteral(".min.css"),
     };
     for (const QString &s : kSuffixes)
         if (fileName.endsWith(s, Qt::CaseInsensitive)) return true;

@@ -374,6 +374,18 @@ bool underIgnoredDir(const QString &rel, const QSet<QString> &ignored) {
     return false;
 }
 
+// ANTS-7847 — a style sheet is review material, though the codebase index has
+// no outline mode for it and so does not admit it.
+bool isStyleSheetSuffix(const QString &suffixLower) {
+    return suffixLower == QLatin1String("css");
+}
+
+// The files a lane holds and counts.
+bool isLaneSource(const QFileInfo &fi) {
+    return CodebaseIndex::isIndexableFile(fi)
+        || isStyleSheetSuffix(fi.suffix().toLower());
+}
+
 // ANTS-4786 — one definition of "the files a lane covers", so laneFileCount
 // and unassignedForLanes cannot disagree about what counts as covered. Paths
 // are canonical, which is what makes set subtraction against a fresh walk
@@ -381,7 +393,7 @@ bool underIgnoredDir(const QString &rel, const QSet<QString> &ignored) {
 // `anySuffix` drops the index's suffix gate: the question is then "which files
 // does this lane name", not "which can it count" (ANTS-5640).
 // ANTS-7356 — `indexable` (optional, with anySuffix) also receives the files
-// the suffix gate admits, so one walk answers both questions.
+// isLaneSource admits, so one walk answers both questions.
 void collectLaneFiles(const QString &projectPath, const Lane &lane,
                       QSet<QString> *out, int cap, bool anySuffix = false,
                       QSet<QString> *indexable = nullptr) {
@@ -394,7 +406,7 @@ void collectLaneFiles(const QString &projectPath, const Lane &lane,
         if (!PathValidation::isInsideProject(projectPath, canon)) continue;
         const QFileInfo fi(canon);
         if (fi.isFile()) {
-            const bool admitted = CodebaseIndex::isIndexableFile(fi);
+            const bool admitted = isLaneSource(fi);
             if ((anySuffix || admitted) && !isGeneratedSource(fi.fileName())) {
                 out->insert(canon);
                 if (indexable && admitted) indexable->insert(canon);
@@ -405,7 +417,7 @@ void collectLaneFiles(const QString &projectPath, const Lane &lane,
         PrunedWalk::walkFiles(canon, isPartitionNoiseDir, [&](const QString &f) {
             if (out->size() >= cap) return false;
             const QFileInfo ffi(f);
-            const bool admitted = CodebaseIndex::isIndexableFile(ffi);
+            const bool admitted = isLaneSource(ffi);
             if (!anySuffix && !admitted) return true;
             if (isGeneratedSource(ffi.fileName())) return true;
             const QString rel = f.startsWith(rootCanon + QLatin1Char('/'))
@@ -427,7 +439,7 @@ void collectLaneFiles(const QString &projectPath, const Lane &lane,
 // project that describes its layout in prose gets zero lanes even though the
 // server already holds the file tree. Walk the declared source_roots
 // (.ants/project.json, ANTS-2160) — else src/, else the project root — and
-// group the indexable files by containing directory. A mediocre computed
+// group the source files by containing directory. A mediocre computed
 // partition beats an empty one: the caller can adjust it and commit the
 // result as .indie-review/partition.json. Deterministic (QMap ordering +
 // sorted paths), so re-derivations agree, which multi-loop review depends on.
@@ -469,7 +481,7 @@ QList<Lane> deriveComputedPartition(const QString &projectPath,
             // "source" on purpose (see UnassignedSources in the header), so a
             // config file is dropped here. Report it.
             const QString suffix = fi.suffix().toLower();
-            if (!CodebaseIndex::isIndexableFile(fi)) {
+            if (!isLaneSource(fi)) {
                 if (unassigned) {
                     ++unassigned->count;
                     ++unassigned->bySuffix[suffix];
@@ -537,6 +549,15 @@ QMap<QString, int> codeOutsideRoots(const QString &projectPath) {
     const QStringList dirs = top.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
     const QSet<QString> ignored = ignoredDirPrefixes(projectPath, dirs);
     constexpr int kMaxEntries = 20000;
+    const auto isCode = [](const QFileInfo &fi) {
+        const QString suffix = fi.suffix().toLower();
+        if (CodebaseIndex::isIndexableSuffix(suffix) || isStyleSheetSuffix(suffix)
+            || suffix == QLatin1String("sh") || suffix == QLatin1String("bash"))
+            return true;
+        if (!suffix.isEmpty()) return false;
+        QFile f(fi.filePath());
+        return f.open(QIODevice::ReadOnly) && f.read(2) == "#!";
+    };
     for (const QString &dir : dirs) {
         if (roots.contains(dir) || (isPartitionNoiseDir(dir) && !kHiddenCode.contains(dir))
             || underIgnoredDir(dir + QLatin1Char('/'), ignored))
@@ -545,19 +566,20 @@ QMap<QString, int> codeOutsideRoots(const QString &projectPath) {
         PrunedWalk::walkFiles(top.filePath(dir), isPartitionNoiseDir, [&](const QString &abs) {
             const QString rel = abs.mid(projectPath.size() + 1);
             if (underIgnoredDir(rel, ignored)) return true;
-            const QFileInfo fi(abs);
-            const QString suffix = fi.suffix().toLower();
-            bool code = CodebaseIndex::isIndexableSuffix(suffix)
-                || suffix == QLatin1String("sh") || suffix == QLatin1String("bash");
-            if (!code && suffix.isEmpty()) {
-                QFile f(abs);
-                code = f.open(QIODevice::ReadOnly) && f.read(2) == "#!";
-            }
-            if (code) ++files;
+            if (isCode(QFileInfo(abs))) ++files;
             return true;
         }, kMaxEntries);
         if (files > 0) out.insert(dir, files);
     }
+    // ANTS-7864 — the root's own files are in no walked directory either.
+    const QStringList rootFiles = top.entryList(QDir::Files, QDir::Name);
+    const QSet<QString> ignoredFiles =
+        ProjectSettings::gitIgnoredPaths(projectPath, rootFiles);
+    int atRoot = 0;
+    for (const QString &name : rootFiles)
+        if (!ignoredFiles.contains(name) && isCode(QFileInfo(top.filePath(name))))
+            ++atRoot;
+    if (atRoot > 0) out.insert(QStringLiteral("."), atRoot);
     return out;
 }
 
@@ -1023,7 +1045,9 @@ QHash<QString, QString> buildBasenameIndex(const QString &projectPath) {
         if (!abs.startsWith(rootCanon + QLatin1Char('/'))) return true;
         const QString rel = abs.mid(rootCanon.size() + 1);
         const QFileInfo fi(abs);
-        if (!CodebaseIndex::isIndexableSuffix(fi.suffix().toLower())) return true;
+        const QString suffix = fi.suffix().toLower();
+        if (!CodebaseIndex::isIndexableSuffix(suffix) && !isStyleSheetSuffix(suffix))
+            return true;
         if (isGeneratedSource(fi.fileName())) return true;
         if (inNoiseDir(rel)) return true;
         if (underIgnoredDir(rel, ignoredDirs)) return true;

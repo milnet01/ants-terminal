@@ -803,7 +803,8 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
         env["ok"] = false;
         env["code"] = QStringLiteral("bad_args");
         env["error"] = QStringLiteral(
-            "read_region: exactly one of {line range, symbol, section} required");
+            "read_region: exactly one of {start_line (+ optional end_line), "
+            "symbol, section} required");
         return env;
     }
     if (opts.hasLine && (opts.startLine < 1 || opts.endLine < opts.startLine)) {
@@ -1100,6 +1101,22 @@ QJsonObject readOneRegion(const QJsonObject &item,
         opts.endLine   = endV.isDouble() ? endV.toInt() : opts.startLine;
     }
     QJsonObject result = extract(check.resolved, opts);
+    // ANTS-7866 — with no one selector, name the keys sent that mean nothing:
+    // {start, end} is the usual slip.
+    if (int(opts.hasLine) + int(!opts.symbol.isEmpty())
+            + int(!opts.section.isEmpty()) != 1) {
+        static const QStringList kItemKeys = {
+            QStringLiteral("path"), QStringLiteral("symbol"), QStringLiteral("section"),
+            QStringLiteral("start_line"), QStringLiteral("end_line"),
+            QStringLiteral("etag_match")};
+        QStringList unknown = item.keys();
+        unknown.removeIf([](const QString &k) { return kItemKeys.contains(k); });
+        if (!unknown.isEmpty())
+            result[QStringLiteral("error")] =
+                result.value(QStringLiteral("error")).toString()
+                + QStringLiteral("; unknown item key(s): ")
+                + unknown.join(QStringLiteral(", "));
+    }
     // Reframe the echoed absolute path to project-relative for stable,
     // launch-location-independent paths.
     if (result.value(QStringLiteral("ok")).toBool()) {

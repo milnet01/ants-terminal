@@ -35,8 +35,9 @@ using namespace rcdetail;  // ANTS-3833
 // `derived` says the computed partition is the one the reply carries.
 //
 // ANTS-4771 — the computed walk admits only files
-// CodebaseIndex::isIndexableFile accepts, which is narrower than
-// "source" by design, so the files it drops are reported rather than lost.
+// CodebaseIndex::isIndexableFile accepts and style sheets, which is narrower
+// than "source" by design, so the files it drops are reported rather than
+// lost.
 // ANTS-4786 — the DECLARED partition needs the same answer and could not
 // give it: the walk's reporter is populated only when the computed walk runs,
 // so on the map-driven path — the normal path here and on every migrated
@@ -69,7 +70,8 @@ static void appendPartitionCoverage(
             env["outside_roots"] = o;
             env["outside_roots_hint"] = QStringLiteral(
                 "these directories hold code in no lane, because the walk covers "
-                "only the source roots; name them in source_roots, or in "
+                "only the source roots (`.` counts the project root's own "
+                "files); name them in source_roots, or in "
                 ".indie-review/partition.json");
         }
     }
@@ -92,10 +94,10 @@ static void appendPartitionCoverage(
     const QString cause =
         derived
             ? QStringLiteral(
-                  "the computed partition admits only the suffixes the "
-                  "codebase index can outline — shell, and any language "
-                  "this project builds on that the index does not read, "
-                  "land here; build and CI files can share a lane of their "
+                  "the computed partition admits only style sheets and the "
+                  "suffixes the codebase index can outline — any other "
+                  "language this project builds on lands here; build and CI "
+                  "files can share a lane of their "
                   "own in .indie-review/partition.json")
             : QStringLiteral(
                   "the partition this project declares does not name them "
@@ -332,11 +334,12 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
     // already branches on too_coarse keeps its meaning, and the two causes send
     // you to different splits — too many files is a partition problem, too many
     // lines in few files is a cohesion problem inside them.
+    // ANTS-7865 — always present, as too_coarse is.
+    env["oversized"] = !oversizedLanes.isEmpty();
+    QJsonArray ol;
+    for (const QString &n : std::as_const(oversizedLanes)) ol.append(n);
+    env["oversized_lanes"] = ol;
     if (!oversizedLanes.isEmpty()) {
-        env["oversized"] = true;
-        QJsonArray ol;
-        for (const QString &n : std::as_const(oversizedLanes)) ol.append(n);
-        env["oversized_lanes"] = ol;
         env["oversized_hint"]  = QStringLiteral(
             "%1 lane(s) exceed %2 lines each (see per-lane `total_lines`). "
             "file_count cannot see this: a lane that is one large module "

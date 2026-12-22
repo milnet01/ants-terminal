@@ -280,6 +280,33 @@ TEST(WorkspaceSearchPhraseHint, Ants6958HiddenGlobHintNeedsATrueZero) {
     }
 }
 
+// ANTS-7870 — a literal `a|b` that finds nothing is told to pass regex:true, in
+// every mode, with or without spaces around it. `||` is code, not alternation.
+TEST(WorkspaceSearchPhraseHint, Ants7870LiteralPipeNamesRegexTrue) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    {
+        QFile f(root + QStringLiteral("/notes7870.txt"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("alpha\nbeta\n");
+    }
+    RemoteControl rc(nullptr);
+    const auto hint = [&](const char *pattern, const char *mode = "") {
+        QJsonObject req{{QStringLiteral("caller_cwd"), root},
+                        {QStringLiteral("pattern"), QString::fromLatin1(pattern)}};
+        if (*mode) req[QString::fromLatin1(mode)] = true;
+        return rc.cmdWorkspaceSearch(req).object().value(QStringLiteral("hint")).toString();
+    };
+    const QString want = QStringLiteral("regex:true for alternation");
+    for (const char *mode : {"", "count_only", "files_only", "matches_only"})
+        EXPECT_TRUE(hint("alpha|beta", mode).contains(want)) << "mode '" << mode << "'";
+    EXPECT_TRUE(hint("gamma ray|delta").contains(want));
+    EXPECT_FALSE(hint("gamma || delta").contains(want));
+}
+
 // ANTS-5139 — `\b(TODO|FIXME|TBD|XXX)\b` drew a regex_advisory naming TBD as
 // a short bare term, though the boundaries around the group anchor every
 // alternative. A pattern that is not wrapped whole is still judged per piece.

@@ -497,12 +497,13 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             std::sort(idsSorted.begin(), idsSorted.end());
             env["pre_pass_chunk_ids"] = QJsonArray::fromStringList(idsSorted);
             env["pre_pass_cached"] = r.prePassCached || prePassOmittedBySize;
-            if (prePassOmittedBySize) {
-                // ANTS-2070 — tell the caller why the map is absent and how
-                // big it was, so it knows to fetch per-chunk via brief.
-                env["pre_pass_omitted"] = true;
+            // ANTS-7871 — always present, like additional_frameworks: an
+            // absent field reads as "not checked".
+            env["pre_pass_omitted"] = prePassOmittedBySize;
+            // ANTS-2070 — how big the omitted map was, so the caller knows to
+            // fetch per-chunk via brief.
+            if (prePassOmittedBySize)
                 env["pre_pass_omitted_bytes"] = prePassJson.size();
-            }
             env["partition_token"] = r.partitionToken;
             env["offset"]    = r.offset;
             env["limit"]     = r.limit;

@@ -625,6 +625,7 @@ struct WsSearch {
     QJsonDocument filesOnlyReply(const ScanState &scan) const;
     QJsonObject rowsEnvelope(const QJsonObject &req, ScanState &scan) const;
     void stampHints(QJsonObject &out, const QJsonArray &matches) const;
+    bool literalPipeZero() const;
     void finishRowsReply(QJsonObject &out, const QJsonObject &req,
                          const QJsonArray &matches) const;
 };
@@ -1616,6 +1617,12 @@ void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
         out["timeout_fallback_skipped"] = fallbackSkipped;
     // ANTS-4753 — first in the normal path's hint chain, which yields to it.
     if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);
+    // ANTS-7870 — `a|b` searched as text is the usual wasted first call, so
+    // every mode's zero reply says it.
+    if (!hiddenGlobZero && literalPipeZero())
+        out["hint"] = QStringLiteral(
+            "`|` is matched as a literal character with regex:false; pass "
+            "regex:true for alternation.");
     // ANTS-6188 — a zero or a cut-off reply says what the walk left out.
     if (!include_hidden && (nothingFound || truncated)) {
         QJsonArray hiddenDirs;
@@ -1837,6 +1844,14 @@ int annotateEnclosing(QJsonArray &matches, OutlineCache &outlines) {
     return enclosingAnnotated;
 }
 
+// ANTS-7870 — nothing found for a literal pattern holding one unescaped `|`.
+// `||` is left out: it is code, not an alternation. The entity hint outranks it.
+bool WsSearch::literalPipeZero() const {
+    static const QRegularExpression pipe(QStringLiteral(R"((?<![\\|])\|(?!\|))"));
+    return nothingFound && !isRegex && !rcContainsHtmlEntity(pattern)
+        && pipe.match(pattern).hasMatch();
+}
+
 // The zero-match hints and the advisories a rows reply carries.
 void WsSearch::stampHints(QJsonObject &out, const QJsonArray &matches) const {
     // Zero-match hints. The chain sets `hint` at most once; the first branch
@@ -1845,9 +1860,10 @@ void WsSearch::stampHints(QJsonObject &out, const QJsonArray &matches) const {
     //      diagnosis about the PATTERN can be right.
     //   2. ANTS-4420 HTML entity: the most specific diagnosis; when the
     //      pattern also has whitespace, the entity is the actual defect.
-    //   3. ANTS-2045 multi-word: a query is matched as ONE pattern, not as
+    //   3. ANTS-7870 a `|` searched literally.
+    //   4. ANTS-2045 multi-word: a query is matched as ONE pattern, not as
     //      AND-ed terms, so a natural-language phrase finds nothing.
-    //   4. ANTS-3466 regex metacharacters with regex:false.
+    //   5. ANTS-3466 other regex metacharacters with regex:false.
     // Pure response-shaping; search semantics are unchanged.
     if (hiddenGlobZero) {
         // echoEffectiveArgs stamps it below, as it does on every mode's reply.
@@ -1858,6 +1874,9 @@ void WsSearch::stampHints(QJsonObject &out, const QJsonArray &matches) const {
             "mean the literal characters (< > & \") ? Searching HTML/XML "
             "source is where this slip happens, and a zero-match reply is the "
             "one case with no other signal to re-examine the pattern.");
+    }
+    else if (literalPipeZero()) {
+        // echoEffectiveArgs stamps it, as it does the hidden-path hint.
     }
     else if (nothingFound && pattern.trimmed().contains(QChar(' '))) {
         out["hint"] = isRegex

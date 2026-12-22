@@ -10,9 +10,10 @@ Round-trips verified through `ants::falsepos::loadEntries`.
 
 - **INV-1** — appending to a pre-populated ledger leaves every prior byte
   unchanged; the new record is a strict byte-suffix of the file.
-- **INV-2** — each record is bracketed by a leading + trailing `\n`; appending
-  to a file ending in a partial (un-terminated) line still parses the new
-  record cleanly via `loadEntries` (orphan skipped).
+- **INV-2** — each record ends in `\n` and appends leave no blank line between
+  records (ANTS-7966); appending to a file ending in a partial
+  (un-terminated) line writes a `\n` first, so the new record parses cleanly
+  via `loadEntries` (orphan skipped).
 - **INV-3** — an embedded newline in `claim`/`rationale`/`lane` is JSON-escaped
   (record stays one physical line); `loadEntries` round-trips it.
 - **INV-4** — absent/empty `claim` or `rationale` → `bad_args`, file untouched.

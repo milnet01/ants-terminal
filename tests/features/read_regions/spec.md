@@ -22,7 +22,9 @@ etag_match?}`. caller_cwd Required.
   re-sends only the changed slices).
 - **RR-3 per-item failure isolation** — a bad/missing item path yields a
   per-item `{ok:false, code}` (e.g. `not_found`) while the batch stays
-  `ok:true` and the other items resolve.
+  `ok:true` and the other items resolve. An item without exactly one selector
+  is refused naming `start_line` / `end_line` and any key it sent that the
+  verb does not read (ANTS-7866).
 - **RR-4 arg validation** — a missing or empty `items` array refuses with
   `bad_args`; more than 64 items refuses with `too_many_items`.
 - **RR-5 shared budget** — one `max_bytes` budget (default 512 KiB, 4 MiB

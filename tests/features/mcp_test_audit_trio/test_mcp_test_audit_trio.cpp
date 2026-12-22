@@ -185,6 +185,16 @@ TEST(mcp_test_audit_trio, Inv10PaginationFields) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-7871 — pre_pass_omitted is set on every partition reply, not only when
+// the map was left out.
+TEST(mcp_test_audit_trio, Ants7871PrePassOmittedIsAlwaysPresent) {
+    expect_reset();
+    const std::string mw = ants_test::slurpMainWindow();
+    expect(contains(mw, "env[\"pre_pass_omitted\"] = prePassOmittedBySize;"),
+           "ANTS-7871: pre_pass_omitted emitted false as well as true");
+    EXPECT_EQ(0, expect_failures());
+}
+
 // INV-13 — pre_pass_findings JSON shape carries no matched text.
 TEST(mcp_test_audit_trio, Inv13PrePassNoMatchedText) {
     expect_reset();

@@ -175,6 +175,27 @@ TEST(AuditFalseposLog, SelfHealsTornTail) {
         << "leading newline must terminate the orphan";
 }
 
+// INV-2 (ANTS-7966) — a batch and then a single append leave one record per
+// line, with no blank line anywhere.
+TEST(AuditFalseposLog, Ants7966NoBlankLinesBetweenRecords) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    RemoteControl rc(nullptr);
+    QJsonObject batch;
+    batch["caller_cwd"]  = dir.path();
+    batch["review_kind"] = "audit";
+    batch["entries"] = QJsonArray{
+        QJsonObject{{"claim", "first claim"}, {"rationale", "first why"}},
+        QJsonObject{{"claim", "second claim"}, {"rationale", "second why"}}};
+    ASSERT_TRUE(rc.cmdAuditFalseposLog(batch).object().value("ok").toBool());
+    ASSERT_TRUE(rc.cmdAuditFalseposLog(baseReq(dir)).object().value("ok").toBool());
+
+    const QByteArray on = readAll(ledgerPath(dir));
+    EXPECT_FALSE(on.startsWith('\n')) << "blank first line";
+    EXPECT_FALSE(on.contains("\n\n")) << "blank line between records";
+    EXPECT_EQ(on.count('\n'), 3);
+    EXPECT_EQ(ants::falsepos::loadEntries(dir.path()).size(), 3);
+}
+
 // INV-3 — embedded newline in claim/rationale/lane is JSON-escaped; one line.
 TEST(AuditFalseposLog, EmbeddedNewlineEscaped) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
@@ -184,7 +205,7 @@ TEST(AuditFalseposLog, EmbeddedNewlineEscaped) {
     req["lane"]      = "auth\ninjected";
     ASSERT_TRUE(rc.cmdAuditFalseposLog(req).object().value("ok").toBool());
 
-    // Exactly one JSON line (the record): file is "\n"+json+"\n", so splitting
+    // Exactly one JSON line (the record): file is json+"\n", so splitting
     // on '\n' yields one non-empty physical line.
     const QByteArray on = readAll(ledgerPath(dir));
     int nonEmpty = 0;
