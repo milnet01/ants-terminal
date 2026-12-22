@@ -25,7 +25,7 @@
 
 <p align="center">
   <img src="docs/screenshots/01-main-terminal.png"
-       alt="Ants Terminal running a shell, with the tab bar and status bar visible"
+       alt="Ants Terminal with a Claude Code session adding a command to a small project. The bottom bar shows that Claude is editing, which model it uses, and how full its memory is"
        width="900">
 </p>
 
@@ -100,9 +100,14 @@ a running total of what the tools have saved you this session.
 
 - **See its status** — the bottom bar shows what Claude is up to right now,
   plus how full its memory ("context") is getting.
-- **See which model it's using** — a small badge shows the model (Haiku,
-  Sonnet or Opus) and how hard it's set to think, for the tab you're
-  looking at.
+- **See which model it's using** — a small badge shows the Claude model
+  and how hard it's set to think, for the tab you're looking at.
+- **Know when it needs you** — each Claude tab carries a coloured dot. Red
+  means Claude is waiting for your answer. View → Tab List Panel shows your
+  tabs as a list down the side, coloured the same way.
+- **Start each session up to date** — a session you start in an Ants tab is
+  named after its project, and Claude Code updates itself first. (You can
+  turn the update off in Settings.)
 - **Browse & resume sessions** (Ctrl+Shift+J) — every Claude project and
   session, with a one-click resume, continue, or fork.
 - **Choose what Claude may run without asking** (Ctrl+Shift+L) — edit the
@@ -126,11 +131,11 @@ a running total of what the tools have saved you this session.
   that block. The drawing is Ants' copy of
   [Intelligent UI](https://github.com/razorback16/cc-intelligent-ui) by
   razorback16; see [its folder](claude-plugins/ants-intelligent-ui/).
-- **Add a ready-made way of working** — turn on *Add the Claude Code
-  workflow pack* in Settings → General. It gives Claude Code skills that
-  write, test, document and check code with a check at each step, plus
-  standards and a starter layout for new projects. It makes tasks use
-  noticeably more tokens: Ants warns you before it installs anything, and
+- **Add a ready-made way of working** (coming in the next release) — turn on
+  *Add the Claude Code workflow pack* in Settings → General. It gives Claude
+  Code skills that write, test, document and check code with a check at each
+  step, plus standards and a starter layout for new projects. It makes tasks
+  use noticeably more tokens: Ants warns you before it installs anything, and
   the [pack's README](share/ants-terminal/claude-workflow/plugins/ants-workflow/README.md)
   lists each skill's cost.
 

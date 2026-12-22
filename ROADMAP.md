@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8018 -->
+<!-- ants-roadmap-id-high-water: ANTS=8020 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147290,6 +147290,31 @@ reports are asked for separately, each time.
   Kind: package.
   Source: in-session-2026-12-22 (website screenshots of 0.7.117).
   Lanes: packaging.
+
+- 📋 [ANTS-8019] **The Project Audit window shows whole buttons and readable severity colours.**
+  Seen in the released 0.7.117 at the window's own size (1050x750), dark theme:
+  after a run twelve buttons share one row, so their labels are clipped at both
+  ends ("ave baselin", "xport HTM"); the check list is wider than its scroll
+  area, which hides half of every switch; Severity::Blocker's #8B0000 text is
+  close to unreadable on the dark background; the progress bar's percentage is
+  pale text on a pale bar; and the BLK, CRT, MAJ, MIN and INF pills use white
+  on yellow and orange. Once fixed and released, re-shoot
+  docs/screenshots/03-project-audit.png with results showing.
+  **Layman:** After an audit runs, button names are cut off, the on/off switches are half hidden, and dark red text is hard to see on a dark theme.
+  Kind: fix.
+  Source: in-session-2026-12-22 (store screenshots of 0.7.117).
+  Lanes: auditdialog.
+
+- 📋 [ANTS-8020] **The Project Audit window recognises a Python project from pyproject.toml or a package folder.**
+  AuditDialog::detectProject looks for .py files only in the project folder and
+  its src/ folder, so a project laid out as <name>/<name>/*.py with a
+  pyproject.toml at the top is detected as "Git" alone, and ruff, bandit, mypy
+  and pylint are never offered. The same goes for shell scripts under tools/ or
+  scripts/. Seen 2026-12-22 in the released 0.7.117.
+  **Layman:** Opening the audit in an ordinary Python project should offer the Python checks.
+  Kind: fix.
+  Source: in-session-2026-12-22 (store screenshots of 0.7.117).
+  Lanes: auditdialog.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 

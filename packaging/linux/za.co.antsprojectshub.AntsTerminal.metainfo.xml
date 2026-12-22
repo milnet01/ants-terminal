@@ -89,16 +89,16 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>Main terminal — custom title bar, tab gradient, status bar</caption>
-      <image type="source" width="2103" height="1137">https://raw.githubusercontent.com/milnet01/ants-terminal/main/docs/screenshots/01-main-terminal.png</image>
+      <caption>A Claude Code session, with its status, model and memory use in the bottom bar</caption>
+      <image type="source" width="1920" height="1200">https://raw.githubusercontent.com/milnet01/ants-terminal/main/docs/screenshots/01-main-terminal.png</image>
     </screenshot>
     <screenshot>
-      <caption>Review Changes dialog — per-file diff and apply flow</caption>
-      <image type="source" width="2110" height="1140">https://raw.githubusercontent.com/milnet01/ants-terminal/main/docs/screenshots/02-review-changes.png</image>
+      <caption>Review Changes — what changed in the project's files, in one coloured view</caption>
+      <image type="source" width="946" height="856">https://raw.githubusercontent.com/milnet01/ants-terminal/main/docs/screenshots/02-review-changes.png</image>
     </screenshot>
     <screenshot>
-      <caption>Project Audit panel — clazy, cppcheck, and grep findings with SARIF export</caption>
-      <image type="source" width="2103" height="1137">https://raw.githubusercontent.com/milnet01/ants-terminal/main/docs/screenshots/03-project-audit.png</image>
+      <caption>Project Audit — pick the code checks to run</caption>
+      <image type="source" width="1484" height="940">https://raw.githubusercontent.com/milnet01/ants-terminal/main/docs/screenshots/03-project-audit.png</image>
     </screenshot>
   </screenshots>
 
