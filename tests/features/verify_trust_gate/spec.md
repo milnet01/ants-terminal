@@ -46,6 +46,8 @@ callers (nullptr client) see no behavior change. Phase 2 wires
   load (trust falls closed) and `saveToDisk` no-ops so the older
   client cannot downgrade-clobber the newer file. A missing `version`
   defaults to the current schema (back-compat with hand-edits).
+- **TF-12** A trust file with no `version` key has its entries honoured, as
+  TF-4's back-compat clause says.
 - **TF-7** (ANTS-5082) `first_trusted` is the date an entry was first
   trusted. A save keeps the date each loaded SHA and repo entry carries,
   re-trusting an existing SHA keeps it too, and only a new entry gets a

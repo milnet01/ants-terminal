@@ -10,8 +10,8 @@
 
 #include "../../_support/expect.h"
 
+#include <filesystem>
 #include <string>
-
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
@@ -77,6 +77,12 @@ static int runMain() {
            "I2/ConfigWriteLock-non-copyable-assign");
     expect(contains(backup, "::flock("),
            "I2/ConfigWriteLock-uses-POSIX-flock");
+    // The destructor owns the release: its own body must unlock and close.
+    const std::string dtor =
+        ants_test::slurpFunctionBody(backup, "~ConfigWriteLock()");
+    expect(contains(dtor, "::flock(m_fd, LOCK_UN)")
+               && contains(dtor, "::close(m_fd)"),
+           "I2/ConfigWriteLock-destructor-releases-the-fd");
 
     // I3 — every rotation caller includes configbackup.h.
     expect(contains(config, "#include \"configbackup.h\""),
@@ -85,6 +91,20 @@ static int runMain() {
            "I3/claudeallowlist.cpp-includes-configbackup");
     expect(contains(settings, "#include \"configbackup.h\""),
            "I3/settingsdialog.cpp-includes-configbackup");
+    // The rest of the callers, found rather than listed.
+    int callers = 0;
+    const std::filesystem::path srcDir =
+        std::filesystem::path(SRC_CONFIGBACKUP_H_PATH).parent_path();
+    for (const auto &entry : std::filesystem::directory_iterator(srcDir)) {
+        if (entry.path().extension() != ".cpp") continue;
+        const std::string text = ants_test::slurpFile(entry.path().string());
+        if (!contains(text, "rotateCorruptFileAside(")) continue;
+        ++callers;
+        const std::string name = "I3/" + entry.path().filename().string()
+                                 + "-includes-configbackup";
+        expect(contains(text, "#include \"configbackup.h\""), name.c_str());
+    }
+    expect(callers >= 3, "I3/rotation-callers-were-found");
 
     // I4 — perms-helper callers retain the secureio.h include. Each
     // of these files calls setOwnerOnlyPerms (config.cpp + allowlist

@@ -76,7 +76,8 @@ TEST(RoadmapQueryKeywordFilter, Inv4NoMatch) {
 TEST(RoadmapQueryKeywordFilter, Inv5HandlerWiring) {
     const QString rc = QString::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(rc.isEmpty());
-    EXPECT_TRUE(rc.contains(QStringLiteral("applyQueryFilter")))
+    // The call, not the declaration or the definition of the same name.
+    EXPECT_TRUE(rc.contains(QStringLiteral("applyQueryFilter(filtered);")))
         << "query filter helper must be applied in cmdRoadmapQuery";
     // ANTS-5104 — the shared matcher, compiled once per filter. A per-bullet
     // bulletMatchesQuery / textMatchesQuery call recompiles the query for
@@ -105,7 +106,15 @@ TEST(RoadmapQueryKeywordFilter, Inv5HandlerWiring) {
 TEST(RoadmapQueryKeywordFilter, Inv6SchemaDeclaresQuery) {
     const QString ci = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(ci.isEmpty());
-    EXPECT_TRUE(ci.contains(QStringLiteral("props[\"query\"]")))
+    // roadmap_query's own block: other tools declare a `query` too.
+    const int start = ci.indexOf(
+        QStringLiteral("roadmapTool[\"name\"] = \"roadmap_query\";"));
+    ASSERT_GE(start, 0);
+    const int end =
+        ci.indexOf(QStringLiteral("tools.append(roadmapTool);"), start);
+    ASSERT_GT(end, start);
+    EXPECT_TRUE(ci.mid(start, end - start)
+                    .contains(QStringLiteral("props[\"query\"]")))
         << "roadmap_query inputSchema must declare the query property";
 }
 

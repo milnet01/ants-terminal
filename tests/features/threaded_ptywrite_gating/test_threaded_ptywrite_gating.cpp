@@ -108,6 +108,24 @@ static int runMain() {
         ++failures;
     }
 
+    // (4) ptyWrite itself must hand every write to the worker: its one early
+    //     return is the missing-stream guard.
+    const std::string body = ants_test::slurpFunctionBody(
+        src, "void TerminalWidget::ptyWrite(");
+    const std::regex anyReturn(R"(\breturn\b)");
+    const auto returns = std::distance(
+        std::sregex_iterator(body.begin(), body.end(), anyReturn),
+        std::sregex_iterator());
+    if (body.find("if (!m_vtStream) return;") == std::string::npos
+        || returns != 1
+        || !std::regex_search(body, std::regex(
+               R"(invokeMethod\(\s*m_vtStream\s*,\s*"write"\s*,)"))) {
+        std::fprintf(stderr,
+                     "FAIL: ptyWrite() no longer forwards every write to "
+                     "m_vtStream's \"write\" slot\n");
+        ++failures;
+    }
+
     if (failures) {
         std::fprintf(stderr, "\n%d assertion(s) failed\n", failures);
         return 1;

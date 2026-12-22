@@ -170,7 +170,9 @@ TEST(RoadmapStoreSchema, Inv11ClosedEnumsRejectedByTheEngine) {
         QSqlQuery q(RoadmapStoreTestAccess::db(f.store));
         q.prepare(sql);
         q.addBindValue(p);
-        return !q.exec();
+        // Refused by the CHECK, not by some other fault in the statement.
+        return !q.exec()
+               && q.lastError().text().contains(QStringLiteral("CHECK constraint"));
     };
     const QString base = QStringLiteral(
         "INSERT INTO item (project_id, id, id_origin, status, headline, kind, "
@@ -192,6 +194,8 @@ TEST(RoadmapStoreSchema, Inv11ClosedEnumsRejectedByTheEngine) {
         "INSERT INTO element (section_id, position, kind, payload) VALUES (?, 99, 'nonsense', 'x')"));
     e.addBindValue(s);
     EXPECT_FALSE(e.exec()) << "element.kind enum";
+    EXPECT_TRUE(e.lastError().text().contains(QStringLiteral("CHECK constraint")))
+        << e.lastError().text().toStdString();
 
     QSqlQuery r(RoadmapStoreTestAccess::db(f.store));
     r.prepare(QStringLiteral(
@@ -199,6 +203,8 @@ TEST(RoadmapStoreSchema, Inv11ClosedEnumsRejectedByTheEngine) {
     r.addBindValue(a);
     r.addBindValue(b);
     EXPECT_FALSE(r.exec()) << "relationship.type enum";
+    EXPECT_TRUE(r.lastError().text().contains(QStringLiteral("CHECK constraint")))
+        << r.lastError().text().toStdString();
 }
 
 // INV-6 — relates-to stored once, normalised on STABLE identity.
@@ -1163,6 +1169,14 @@ TEST(RoadmapStoreSchema, Ants4503CapPredicateUsesTheSameUnit) {
     const qint64 p  = f.project(QStringLiteral("alpha"));
     const qint64 s  = f.section(p);
     const qint64 pk = f.item(p, s, QStringLiteral("A-1"), 0);
+
+    // A stored row the units disagree on: "f" + U+1F4CB + "x" is 6 bytes and 4
+    // UTF-16 units, so 5 more passes the cap of 10 in bytes only.
+    ASSERT_TRUE(f.store.appendHistory(pk, QStringLiteral("2026-08-28T00:00:00Z"),
+                                      0, QStringLiteral("f"), oldV, QStringLiteral("x"), &err))
+        << err.toStdString();
+    EXPECT_TRUE(f.store.historyWouldExceedCap(5))
+        << "the stored total is not measured in UTF-8 bytes";
 
     // "kind" (4) + U+1F4CB (4) + U+1F4CB (4) = 12 bytes > 10; as UTF-16 units it
     // is 8 and would fit.

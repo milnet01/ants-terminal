@@ -419,7 +419,10 @@ TEST(RoadmapStoreUpgrade, Inv1ClimbsAscendingAndStampsOnce) {
     ASSERT_EQ(userVersion(f.store), RoadmapStore::kSchemaVersion);
 
     const QVector<Upgrade> ladder = {
-        Upgrade{3, {QStringLiteral("CREATE INDEX idx_up_marker ON project(up_marker)")}},
+        Upgrade{3, {QStringLiteral("CREATE INDEX idx_up_marker ON project(up_marker)"),
+                    // The version rung 3 sees: a stamp after rung 2 shows here.
+                    QStringLiteral("CREATE TABLE seen AS SELECT user_version AS v "
+                                   "FROM pragma_user_version")}},
         Upgrade{2, {QStringLiteral("ALTER TABLE project ADD COLUMN up_marker TEXT")}},
     };
 
@@ -430,6 +433,13 @@ TEST(RoadmapStoreUpgrade, Inv1ClimbsAscendingAndStampsOnce) {
     EXPECT_TRUE(hasColumn(f.store, QStringLiteral("project"), QStringLiteral("up_marker")));
     EXPECT_TRUE(hasIndex(f.store, QStringLiteral("idx_up_marker")));
     EXPECT_EQ(userVersion(f.store), 3);
+    {
+        QSqlQuery seen(RoadmapStoreTestAccess::db(f.store));
+        ASSERT_TRUE(seen.exec(QStringLiteral("SELECT v FROM seen")));
+        ASSERT_TRUE(seen.next());
+        EXPECT_EQ(seen.value(0).toInt(), RoadmapStore::kSchemaVersion)
+            << "the version was stamped between rungs, not once after the last";
+    }
     ASSERT_TRUE(f.store.commit(&err)) << err.toStdString();
     EXPECT_EQ(userVersion(f.store), 3);
 }
@@ -512,6 +522,8 @@ TEST(RoadmapStoreUpgrade, Inv3RungFailureLeavesNothingBehind) {
     err.clear();
     EXPECT_FALSE(RoadmapStore::applyUpgrades(RoadmapStoreTestAccess::db(f.store), 1, 2, ladder, &err));
     EXPECT_TRUE(namesBothVersions(err, 1, 2));
+    EXPECT_TRUE(hasColumn(f.store, QStringLiteral("project"), QStringLiteral("up_marker")))
+        << "the rung's first statement never ran, so the rollback removes nothing";
 
     ASSERT_TRUE(f.store.rollback(&err)) << err.toStdString();
     EXPECT_FALSE(hasColumn(f.store, QStringLiteral("project"), QStringLiteral("up_marker")));
@@ -535,6 +547,12 @@ TEST(RoadmapStoreUpgrade, Inv3bNoTransactionControlInApplyUpgrades) {
         EXPECT_FALSE(code.contains(kw))
             << "applyUpgrades() runs inside the CALLER's transaction; it must not "
             << kw.toStdString();
+    }
+    // Qt's own spellings of the same thing.
+    for (const QString &call : {QStringLiteral("transaction("), QStringLiteral(".commit("),
+                                QStringLiteral(".rollback(")}) {
+        EXPECT_FALSE(code.contains(call))
+            << "applyUpgrades() must not call " << call.toStdString();
     }
 }
 

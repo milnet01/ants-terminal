@@ -210,8 +210,9 @@ exclusion to widen, so the difference is a render defect.
 #### 2.1.1 What the projection excludes, and three fields § 2.6 misses
 
 ANTS-3758 § 2.6 enumerates three families and is cited rather than restated:
-(1) items the render excludes by design — `visibility = 'internal'` and
-`status = 'dropped'`, both of which the `item` DDL's CHECKs admit; (2) record
+(1) items the render excludes by design — `visibility = 'internal'`, which the
+`item` DDL's CHECK admits (a `dropped` item renders since ANTS-4977 and is
+compared); (2) record
 kinds markdown does not carry — `history`, `rel`, `citation`, `feedback_ref`
 and the `id_prefix` high-water; (3) per-item fields the export emits and
 markdown has no carrier for — `id_origin`, `provenance`, `created` /
@@ -394,7 +395,7 @@ Concretely the fixture carries:
 | **element kinds** | one `narration` element **and one `table`**, the table carrying a cell with a literal `\|` — the kinds serialise by opposite rules (ANTS-3758 § 2.2, now pinned by its INV-15), and a fixture with narration alone cannot tell the render's table serialiser from the verbatim replay ANTS-3832 fixed. The pipe is the leg that matters: it is the one cell content whose spelling differs between store and file, so it is where a non-invertible escaping shows up as an INV-1 loss. Surrounding whitespace deliberately is **not** a fixture leg — both boundaries trim, so no supported write path can store it |
 | legend | a stored legend over all five statuses (§ 2.1.1) |
 | file heads | each file's head intro as a migrated store holds it: the format marker and the render's generated-file notice (`RoadmapRender::generatedNotice()`), which a re-load keeps; and a synthetic root section for the archive file, as the live file has |
-| **family 1** | one `visibility = 'internal'` item and one `status = 'dropped'` item, filed LAST in the section above: a hidden item's position is not carried by markdown, so an element after it renumbers on re-load |
+| **family 1** | one `visibility = 'internal'` item, filed LAST in the section above: a hidden item's position is not carried by markdown, so an element after it renumbers on re-load. A `status = 'dropped'` item is filed before it, fully populated, and compared |
 | **family 3** | the first carried item also holds `resolution`, `priority`, `milestone` and a migration-shaped `extras` key (`source_kind`), so every projected item still carries every field INV-1 names |
 | **links** | one authored link line and one `Dependencies:` line between the two carried items, in the same project |
 
@@ -642,7 +643,7 @@ a narrowed rewrite is a new contract.
   asserts every **item** field INV-1's *Breaks when* names is present on
   **each** projected `item` record, which § 2.1.2 makes satisfiable by requiring
   both fixture items to carry all of them; asserts the **exclusion arms ran** —
-  the `internal` and `dropped` items absent from the projected set, and
+  the `internal` item absent from the projected set, and
   `resolution` / `priority` / `milestone` / `extras` absent from the record of
   the item that carries them; and asserts the two non-item breaks separately —
   that the element sequence is order-sensitive, and that the archive section's

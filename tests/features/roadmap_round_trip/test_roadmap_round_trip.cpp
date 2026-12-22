@@ -387,13 +387,17 @@ std::unique_ptr<Source> makeSource() {
     if (!check(s.relateItems(QStringLiteral("blocked-by"), f->f1, f->f2, &err), "relateItems"))
         return nullptr;
 
-    // Family 1: neither renders. Filed LAST in the section: a hidden item's
+    // A dropped item renders, as 🚫 (ANTS-4977), so it is compared.
+    auto dropped = mkItem(f->projectId, QStringLiteral("F-4"), *work, 4);
+    dropped.status = QStringLiteral("dropped");
+    dropped.body = QStringLiteral("Dropped body prose.");
+    dropped.lanes = {QStringLiteral("core")};
+    dropped.evidence = {QStringLiteral("docs/c.png")};
+    // Family 1: does not render. Filed LAST in the section: a hidden item's
     // position is not carried by markdown, so an element after it renumbers on
     // re-load, which is the format's and not a render loss.
-    auto internal = mkItem(f->projectId, QStringLiteral("F-3"), *work, 4);
+    auto internal = mkItem(f->projectId, QStringLiteral("F-3"), *work, 5);
     internal.visibility = QStringLiteral("internal");
-    auto dropped = mkItem(f->projectId, QStringLiteral("F-4"), *work, 5);
-    dropped.status = QStringLiteral("dropped");
     if (!check(s.putItem(internal, &err).has_value(), "putItem(F-3)")
         || !check(s.putItem(dropped, &err).has_value(), "putItem(F-4)"))
         return nullptr;
@@ -438,15 +442,19 @@ struct Projected {
 };
 
 bool excludedItem(const QJsonObject &o) {
-    return o.value(QStringLiteral("visibility")).toString() == QLatin1String("internal")
-           || o.value(QStringLiteral("status")).toString() == QLatin1String("dropped");
+    return o.value(QStringLiteral("visibility")).toString() == QLatin1String("internal");
 }
 
-Projected project(const QByteArray &ndjson) {
+QVector<QJsonObject> parseLines(const QByteArray &ndjson) {
     QVector<QJsonObject> all;
     for (const QByteArray &line : ndjson.split('\n'))
         if (!line.trimmed().isEmpty())
             all.append(QJsonDocument::fromJson(line).object());
+    return all;
+}
+
+Projected project(const QByteArray &ndjson) {
+    const QVector<QJsonObject> all = parseLines(ndjson);
 
     // Family 1 takes an item's element and every rel naming it with it.
     QSet<QString> gone;
@@ -600,7 +608,28 @@ TEST(RoadmapRoundTrip, Inv3OracleDiscriminates) {
         EXPECT_FALSE(o.value(QStringLiteral("extras")).toObject().contains(QStringLiteral("source_kind")));
         EXPECT_FALSE(excludedItem(o)) << "a family-1 item survived the projection";
     }
-    EXPECT_EQ(items, 2) << "both carried items, and only them";
+    EXPECT_EQ(items, 3) << "the carried items and the dropped one, and only them";
+
+    // Each exclusion had something to exclude: the absences above are checked
+    // on projected records, so assert the unprojected ones hold each family.
+    bool internalSeen = false, family3Seen = false, sourceKindSeen = false;
+    for (const QJsonObject &o : parseLines(rt.a)) {
+        internalSeen = internalSeen || excludedItem(o);
+        family3Seen = family3Seen || (o.contains(QStringLiteral("resolution"))
+                                      && o.contains(QStringLiteral("milestone"))
+                                      && o.contains(QStringLiteral("priority")));
+        sourceKindSeen = sourceKindSeen
+            || o.value(QStringLiteral("extras")).toObject().contains(QStringLiteral("source_kind"));
+    }
+    EXPECT_TRUE(internalSeen) << "the fixture reaches no family-1 item";
+    EXPECT_TRUE(family3Seen) << "the fixture reaches no family-3 keys";
+    EXPECT_TRUE(sourceKindSeen) << "the fixture reaches no family-3 extras key";
+    bool family2Seen = false;   // the re-load writes records of its own
+    for (const QJsonObject &o : parseLines(rt.a) + parseLines(rt.b))
+        family2Seen = family2Seen || family2().contains(o.value(QStringLiteral("t")).toString());
+    EXPECT_TRUE(family2Seen) << "neither export reaches family 2";
+    for (const QJsonObject &o : project(rt.b).records)
+        EXPECT_FALSE(family2().contains(o.value(QStringLiteral("t")).toString()));
 
     // The archive section's `source` key is present and non-null.
     bool archive = false;
@@ -614,4 +643,15 @@ TEST(RoadmapRoundTrip, Inv3OracleDiscriminates) {
     QStringList reversed = a.lines;
     std::reverse(reversed.begin(), reversed.end());
     EXPECT_NE(a.lines, reversed);
+
+    // And the projection keeps export order: two swapped input lines show.
+    QByteArrayList raw = rt.a.split('\n');
+    QVector<int> itemLines;
+    for (int i = 0; i < raw.size(); ++i)
+        if (QJsonDocument::fromJson(raw[i]).object().value(QStringLiteral("t")).toString()
+            == QLatin1String("item"))
+            itemLines.append(i);
+    ASSERT_GE(itemLines.size(), 2);
+    raw.swapItemsAt(itemLines[0], itemLines[1]);
+    EXPECT_NE(project(raw.join('\n')).lines, a.lines);
 }

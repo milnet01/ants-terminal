@@ -355,7 +355,7 @@ TEST(SessionCost, Inv11ToolsAndServers) {
     const QJsonObject r = SessionCost::analyse(f.path, 8);
 
     const QJsonArray tools = r.value("tools").toArray();
-    ASSERT_EQ(tools.size(), 2);
+    EXPECT_EQ(tools.size(), 2);
     const QJsonObject a = tools.at(0).toObject();  // largest rent first
     EXPECT_EQ(a.value("name").toString(), "mcp__ants__a");
     EXPECT_EQ(a.value("server").toString(), "ants");
@@ -371,7 +371,7 @@ TEST(SessionCost, Inv11ToolsAndServers) {
     EXPECT_EQ(suAnts.value("tool_count").toInt(), 1);
     EXPECT_EQ(suAnts.value("bytes").toInt(), defBytes(f.a));
     const QJsonArray later = su.value("loaded_later").toArray();
-    ASSERT_EQ(later.size(), 1);
+    EXPECT_EQ(later.size(), 1);
     EXPECT_EQ(later.at(0).toObject().value("server").toString(), "ants");
     EXPECT_EQ(later.at(0).toObject().value("tool_count").toInt(), 1);
     EXPECT_EQ(later.at(0).toObject().value("bytes").toInt(), defBytes(f.b));
@@ -405,6 +405,28 @@ TEST(SessionCost, Inv11ToolsAndServers) {
     EXPECT_EQ(rent.value("hooks").toInt(), 600);
     EXPECT_EQ(rent.value("deferred_tools").toInt(), 120);
     EXPECT_EQ(rent.value("total").toInt(), 850 + antsDefs + builtinDefs + 600 + 120);
+}
+
+// INV-13 — hook_success is hook text too, and a line with no rendered text is
+// skipped.
+TEST(SessionCost, Inv13HookSuccessAndUnrenderedLines) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath("s.jsonl");
+    const auto unrendered = [](const char *type) {
+        return QJsonObject{{"type", "attachment"},
+                           {"attachment", QJsonObject{{"type", type}, {"hookName", "Stop"}}},
+                           {"renderedRole", "system"}, {"rendered", QJsonArray{}}};
+    };
+    QByteArray t;
+    t += line(attachment(QJsonObject{{"type", "hook_success"}, {"hookName", "Stop"}}, 30));
+    t += line(unrendered("hook_additional_context"));
+    t += line(unrendered("deferred_tools_delta"));
+    t += line(assistant("m1", 0, 1000, 0, 1));
+    ASSERT_TRUE(writeFile(path, t));
+    const QJsonObject r = SessionCost::analyse(path, 8);
+    EXPECT_EQ(r.value("hooks").toObject().value("count").toInt(), 1);
+    EXPECT_EQ(r.value("hooks").toObject().value("bytes").toInt(), 30);
+    EXPECT_EQ(r.value("deferred_tools").toObject().value("count").toInt(), 0);
 }
 
 // INV-15
@@ -442,9 +464,16 @@ TEST(SessionCost, Inv6Registration) {
         ants_test::regionBetween(reg, "registerToolProvider(\"session_cost\"", ";");
     ASSERT_FALSE(entry.empty());
     EXPECT_NE(entry.find("CallerCwdContract::Required"), std::string::npos);
-    const auto scoped = reg.find("registerProjectScopedVerbs");
-    ASSERT_NE(scoped, std::string::npos);
-    EXPECT_LT(scoped, at);
+    // registerProjectScopedVerbs registers the plain forwards through
+    // registerRcForwards(); the last definition of that name is its body.
+    EXPECT_NE(ants_test::slurpFunctionBody(reg, "void registerProjectScopedVerbs(")
+                  .find("registerRcForwards(sink, rc);"),
+              std::string::npos);
+    const auto forwards = reg.rfind("void registerRcForwards(");
+    ASSERT_NE(forwards, std::string::npos);
+    EXPECT_NE(ants_test::slurpFunctionBody(reg.substr(forwards), "void registerRcForwards(")
+                  .find("registerToolProvider(\"session_cost\""),
+              std::string::npos);
     EXPECT_NE(ci.find("toolName == QStringLiteral(\"session_cost\"))"), std::string::npos);
     const auto schema = ci.find("t[\"name\"] = \"session_cost\";");
     ASSERT_NE(schema, std::string::npos);
@@ -529,6 +558,7 @@ TEST(SessionCost, Inv17CostFromThePriceFile) {
     const QJsonObject cost = r.value("cost").toObject();
     EXPECT_TRUE(cost.value("estimate").toBool());
     EXPECT_EQ(cost.value("prices_read").toString(), "2026-11-18");
+    EXPECT_EQ(cost.value("prices_file").toString(), dir.filePath("prices.json"));
     EXPECT_TRUE(cost.value("unpriced").toArray().isEmpty());
 }
 
@@ -581,6 +611,17 @@ TEST(SessionCost, Inv19IncludeAgentsSumsTheirCost) {
                                            0, prices);
     EXPECT_NEAR(r.value("cost_usd").toDouble(), 1, 1e-9);
     EXPECT_NEAR(r.value("agents").toObject().value("cost_usd").toDouble(), 2, 1e-9);
+
+    // One helper with an unpriced model: no sum, and the model is named.
+    QJsonObject u = priced("u1", "m-unknown", 10, 0, 0, 0, 0);
+    u["isSidechain"] = true;
+    ASSERT_TRUE(writeFile(folder + "/main1234/subagents/agent-b7487c40babb.jsonl", line(u)));
+    const QJsonObject agents =
+        SessionCost::run({dir.path()}, cwd,
+                         {{"session_id", "main1234"}, {"include_agents", true}}, 0, prices)
+            .value("agents").toObject();
+    EXPECT_TRUE(agents.value("cost_usd").isNull());
+    EXPECT_EQ(agents.value("unpriced").toArray(), (QJsonArray{"m-unknown"}));
 }
 
 // INV-17 — the shipped price file loads and prices the models this machine runs.

@@ -10,6 +10,7 @@
 #include "roadmapstore.h"
 
 #include <QDir>
+#include <QRegularExpression>
 #include <QFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -127,7 +128,12 @@ TEST(RoadmapStoreSandbox, Inv5EveryBundleMainArmsIt) {
         EXPECT_TRUE(src.contains(QStringLiteral("qputenv(\"XDG_DATA_HOME\"")))
             << name.toStdString() << " does not sandbox XDG_DATA_HOME — every "
             << "bundle it is main() for can reach the user's real data directory";
-        EXPECT_TRUE(src.contains(QStringLiteral("QTemporaryDir")))
+        // The directory handed to XDG_DATA_HOME must itself be a
+        // QTemporaryDir; another one in the same file does not count.
+        static const QRegularExpression perProcess(QStringLiteral(
+            "QTemporaryDir\\s+(\\w+);[\\s\\S]*?"
+            "qputenv\\(\"XDG_DATA_HOME\",\\s*\\1\\.path\\(\\)"));
+        EXPECT_TRUE(perProcess.match(src).hasMatch())
             << name.toStdString() << " must sandbox to a PER-PROCESS directory: "
             << "ctest runs the bundles in parallel and a shared one would let "
             << "two processes see each other's files";

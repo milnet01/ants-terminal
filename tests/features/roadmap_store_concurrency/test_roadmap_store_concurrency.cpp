@@ -16,6 +16,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStringList>
@@ -248,7 +249,8 @@ TEST(RoadmapStoreConcurrency, OpenDoesNotContendWithAnActiveWriter) {
     err.clear();
     EXPECT_TRUE(second.open(&err))
         << "opening must not wait on the write lock: " << err.toStdString();
-    EXPECT_LT(clock.elapsed(), 1000)
+    // Half the lock deadline: well clear of a slow open, well short of a wait.
+    EXPECT_LT(clock.elapsed(), RoadmapStore::kBusyTimeoutMs / 2)
         << "and it must not have got there by waiting out a retry loop";
 
     QSqlQuery r(RoadmapStoreTestAccess::db(holder));
@@ -286,7 +288,7 @@ TEST(RoadmapStoreConcurrency, NewerStoreRefusedWithoutWaitingOnWriter) {
     // ANTS-5643 — the refusal names its remedy, so a session meeting it
     // after a schema bump knows to restart its MCP client.
     EXPECT_TRUE(err.contains(QStringLiteral("/mcp"))) << err.toStdString();
-    EXPECT_LT(clock.elapsed(), 1000)
+    EXPECT_LT(clock.elapsed(), RoadmapStore::kBusyTimeoutMs / 2)
         << "the refusal waited for the write lock instead of reading user_version";
 
     QSqlQuery r(RoadmapStoreTestAccess::db(holder));
@@ -302,7 +304,16 @@ TEST(RoadmapStoreConcurrency, OpenCreatesTheStoreFileFirst) {
     const int fn = text.indexOf(QStringLiteral("bool RoadmapStore::open("));
     ASSERT_GE(fn, 0);
     const int end = text.indexOf(QStringLiteral("\n}\n"), fn);
-    const QString body = text.mid(fn, end - fn);
+    QString body = text.mid(fn, end - fn);
+    body.remove(QRegularExpression(QStringLiteral("//[^\n]*")));
+    // The create must run for a missing file and narrow what it made; a mode
+    // check on the opened store cannot tell, open() re-applies it afterwards.
+    EXPECT_TRUE(body.contains(QRegularExpression(QStringLiteral(
+        "if\\s*\\(\\s*!QFileInfo::exists\\(m_path\\)\\s*\\)\\s*\\{\\s*"
+        "QFile created\\(m_path\\);\\s*"
+        "if\\s*\\(\\s*created\\.open\\([^)]*NewOnly\\)\\s*\\)\\s*\\{\\s*"
+        "if\\s*\\(\\s*!setOwnerOnlyPerms\\(created\\)\\s*\\)"))))
+        << "a missing store file is not created owner-only before SQLite";
     const int create = body.indexOf(QStringLiteral("QIODevice::NewOnly"));
     const int sqlOpen = body.indexOf(QStringLiteral("m_db.open()"));
     ASSERT_GE(sqlOpen, 0);

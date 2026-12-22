@@ -133,6 +133,13 @@ static int runMain() {
             fail("INV-2: pre-flight check before qUncompress does not "
                  "reference MAX_UNCOMPRESSED. Inline numeric literals here "
                  "drift from the named cap.");
+        // INV-1 — the threshold refuses; comments are dropped first.
+        const std::string code =
+            std::regex_replace(before, std::regex(R"(//[^\n]*)"), "");
+        if (!std::regex_search(code, std::regex(
+                R"(>\s*MAX_UNCOMPRESSED\s*\)\s*\{?\s*return\s+false)")))
+            fail("INV-1: no `return false` on a claim over MAX_UNCOMPRESSED "
+                 "before qUncompress.");
     }
 
     // INV-4 — short-payload guard.

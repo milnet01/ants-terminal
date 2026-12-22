@@ -113,7 +113,9 @@ RoadmapStore::ItemWrite item(qint64 projectId, qint64 sectionId, int position,
 // Every compared field of one record, as text, so a mismatch names the field
 // rather than reporting "records differ".
 //
-// 21 fields — the 23 BulletRecord members minus `firstLine`/`lastLine`, which
+// 22 fields — BulletRecord's members minus `composedTrailers`, which the two
+// backends differ on by design and INV-2 asserts separately, and minus
+// `firstLine`/`lastLine`, which
 // INV-2 declares as differences and this file asserts to be 0 on the store path
 // instead of comparing. (§ 2.1.1 counts 22 members over 21 declaration lines;
 // it was measured before ANTS-3808's `headlineEnd` landed, so the live figures
@@ -126,7 +128,7 @@ QString describe(const BulletRecord &r) {
                "sectionLevel=[%10] sectionSlug=[%11] anchor=[%12] "
                "synthetic=[%13] format=[%14] boldId=[%15] sourceStatus=[%16] "
                "source=[%17] idToken=[%18] passDesignator=[%19] "
-               "headlineEnd=[%20]\nbody=[%21]")
+               "headlineEnd=[%20]\nbody=[%21]\nbodyProse=[%22]")
         .arg(r.id, r.status, r.headline, r.headlineFull, r.kind,
              r.lanes.join(QLatin1Char('|')), r.evidence.join(QLatin1Char('|')),
              r.layman, r.sectionHeading)
@@ -136,7 +138,8 @@ QString describe(const BulletRecord &r) {
              r.format, r.boldId, r.sourceStatus, r.source, r.idToken,
              r.passDesignator)
         .arg(r.headlineEnd)
-        .arg(r.body);
+        .arg(r.body)
+        .arg(r.bodyProse);
 }
 
 }  // namespace
@@ -221,8 +224,11 @@ TEST(RoadmapReadSeam, Inv1DispatchMarker) {
                                                      &why, &err);
         ASSERT_TRUE(after.has_value()) << err.toStdString();
         EXPECT_EQ(why, ReadError::None);
-        ASSERT_EQ(after->size(), 1);
-        EXPECT_EQ(after->front().id, QStringLiteral("DEMO-0001"));
+        // Not fatal: the cases below do not depend on this count.
+        EXPECT_EQ(after->size(), 1);
+        if (!after->isEmpty()) {
+            EXPECT_EQ(after->front().id, QStringLiteral("DEMO-0001"));
+        }
     }
 
     // The lookup is keyed on the CANONICAL root, so a non-normalised spelling
@@ -634,10 +640,17 @@ TEST(RoadmapReadSeam, Inv2BackendsAgree) {
         // INV-2 asserts, so comparing sorted sets would drop it.
         EXPECT_EQ(describe(fromStore->at(i)), describe(fromMarkdown.at(i)))
             << "record " << i << " differs between the backends";
-        // The two declared differences, asserted rather than compared.
+        // The declared differences, asserted rather than compared.
         EXPECT_EQ(fromStore->at(i).firstLine, 0);
         EXPECT_EQ(fromStore->at(i).lastLine, 0);
+        EXPECT_TRUE(fromMarkdown.at(i).composedTrailers.isEmpty())
+            << "markdown lines are all authored";
     }
+    // The id-less item has no stored body, so the render composed its Kind:.
+    EXPECT_TRUE(std::any_of(fromStore->cbegin(), fromStore->cend(), [](const BulletRecord &r) {
+        return r.headline.startsWith(QStringLiteral("Idless"))
+               && r.composedTrailers.contains(QStringLiteral("kind"));
+    })) << "the store path does not say which trailers it composed";
 
     // The fixture's own point, restated as assertions so a change that made
     // BOTH backends wrong in the same way still reddens — the loop above can
@@ -869,8 +882,8 @@ TEST(RoadmapReadSeam, Inv3Ceiling) {
     ASSERT_NE(store, nullptr);
 
     // Exactly at the ceiling — accepted, which is what pins `>` rather than
-    // `>=`. The read materialises every body, so this is also the case that
-    // would red if the gate were tested after the bodies were already resident.
+    // `>=`. Nothing here observes whether the gate runs before the bodies are
+    // read.
     const qint64 projectId =
         makeSizedProject(*store, dir.path(), RoadmapSource::kItemCeiling);
     ASSERT_NE(projectId, 0);
@@ -911,7 +924,13 @@ TEST(RoadmapReadSeam, Inv3Ceiling) {
 TEST(RoadmapReadSeam, Ants3793LatencyCaseIsPerfLabelled) {
     QFile f(QStringLiteral(ANTS_SLOW_TEST_TIMEOUTS_CMAKE));
     ASSERT_TRUE(f.open(QIODevice::ReadOnly)) << "cannot read the ctest property file";
-    const QString text = QString::fromUtf8(f.readAll());
+    QString text = QString::fromUtf8(f.readAll());
+    text.remove(QRegularExpression(QStringLiteral("^\\s*#[^\\n]*"),
+                                   QRegularExpression::MultilineOption));
+    EXPECT_TRUE(text.contains(QRegularExpression(QStringLiteral(
+        "set_tests_properties\\(\\s*RoadmapReadSeam\\.Inv3Latency\\s+"
+        "PROPERTIES\\s+LABELS\\s+\"perf\""))))
+        << "the timing case has lost its perf label";
     ASSERT_TRUE(text.contains(QStringLiteral("RoadmapReadSeam.Inv3Latency")))
         << "the p95 benchmark's perf label names a case that no longer exists, "
            "so it is now running unlabelled in the default suite";
@@ -1489,7 +1508,11 @@ TEST(RoadmapReadSeam, Ants4426AppendAdvisoryReadsNoBody) {
     }
     const QString stripped = code.join(QLatin1Char('\n'));
 
-    EXPECT_FALSE(stripped.contains(QStringLiteral("storeText.full()")))
+    // Any spelling of a whole-file read, under any variable name. The one
+    // provider these TUs construct is the store block's.
+    EXPECT_FALSE(stripped.contains(QStringLiteral("readAll(")));
+    EXPECT_LE(stripped.count(QStringLiteral("RoadmapText::fromFile")), 1);
+    EXPECT_FALSE(stripped.contains(QStringLiteral(".full()")))
         << "roadmap_log's store path reads the whole of ROADMAP.md again. The "
            "near-duplicate advisory was its last consumer and now takes its "
            "records from the store (ANTS-4426); a body read here spends the "

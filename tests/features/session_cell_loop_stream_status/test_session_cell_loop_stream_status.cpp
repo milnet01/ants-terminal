@@ -127,9 +127,12 @@ static int runMain() {
     };
     struct GuardedCall { const char *name, *any, *guard; int minCalls; };
     const GuardedCall calls[] = {
-        {"readCells", R"(\breadCells\s*\()", R"(if\s*\(\s*!\s*readCells\s*\()", 1},
+        // The guarded branch must leave the surrounding function.
+        {"readCells", R"(\breadCells\s*\()",
+         R"re(if\s*\(\s*!\s*readCells\s*\((?:[^()]|\([^()]*\))*\)\s*\)\s*(?:\{[^{}]*)?\breturn\s+(?:false|\{\s*\})\s*;)re", 1},
         // Scrollback lines, then screen lines (rows past the grid included).
-        {"readLine", R"(\breadLine\s*\()", R"(if\s*\(\s*!\s*readLine\s*\()", 2},
+        {"readLine", R"(\breadLine\s*\()",
+         R"re(if\s*\(\s*!\s*readLine\s*\((?:[^()]|\([^()]*\))*\)\s*\)\s*(?:\{[^{}]*)?\breturn\s+(?:false|\{\s*\})\s*;)re", 2},
     };
     for (const GuardedCall &c : calls) {
         const int total = countMatches(c.any);

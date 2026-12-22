@@ -231,9 +231,14 @@ TEST(RoadmapReport, Inv9AgeOfOpenMeasuresAgainstTheInjectedToday) {
 // two writes on one real clock land on the same date, so an assertion that a
 // date did or did not move holds either way.
 TEST(RoadmapReport, TodaySeamOverridesAndClears) {
-    const QDate real = QDate::currentDate();
+    // Each real-clock read is bracketed, so a run that crosses midnight holds.
+    const auto readsRealClock = [] {
+        const QDate before = QDate::currentDate();
+        const QDate got = RoadmapClock::today();
+        return got >= before && got <= QDate::currentDate();
+    };
     EXPECT_FALSE(RoadmapClock::todayIsOverridden());
-    EXPECT_EQ(RoadmapClock::today(), real);
+    EXPECT_TRUE(readsRealClock());
 
     RoadmapClock::setTodayForTest(QDate(2001, 2, 3));
     EXPECT_TRUE(RoadmapClock::todayIsOverridden());
@@ -243,7 +248,7 @@ TEST(RoadmapReport, TodaySeamOverridesAndClears) {
     // test cannot leak its date into the next.
     RoadmapClock::setTodayForTest(QDate());
     EXPECT_FALSE(RoadmapClock::todayIsOverridden());
-    EXPECT_EQ(RoadmapClock::today(), real);
+    EXPECT_TRUE(readsRealClock());
 }
 
 // INV-10 — the report writes nothing. Asserted as row counts and the maximum
