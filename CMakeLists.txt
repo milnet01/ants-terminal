@@ -2680,6 +2680,8 @@ if(ANTS_TESTS)
                 # The scrolled-up viewport on a real headless widget.
                 tests/features/scrollback_redraw/test_viewport_stable.cpp
                 tests/features/scrollback_frozen_view/test_frozen_view_widget.cpp
+                # ANTS-8015 — a row of text stays on its cells at every font size.
+                tests/features/shaped_run_cache/test_text_on_cells.cpp
                 # ANTS-5646 — go to a tab by typing its name.
                 tests/features/tab_switcher/test_tab_switcher.cpp
                 # ANTS-6146 — one table of default keyboard shortcuts.

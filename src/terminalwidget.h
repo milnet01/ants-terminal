@@ -669,6 +669,11 @@ public:
     // as rect(). Issues what is pending first, as the pacer's tick would.
     QRegion takeOutputDamageForTest();
     int cellHeightForTest() const { return m_cellHeight; }
+    // Where screen row `row`, column `col` is painted.
+    QRect cellRectForTest(int row, int col) const {
+        return {m_padding + col * m_cellWidth, gridTop() + row * m_cellHeight,
+                m_cellWidth, m_cellHeight};
+    }
     // Shortens the trigger budget's window, so a test need not wait a second.
     void setTriggerWindowMsForTest(int ms) { m_triggerDispatchBudget.windowMs = ms; }
     int kittyScaleCountForTest() const { return m_kittyScaleCount; }

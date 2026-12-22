@@ -620,6 +620,7 @@ void TerminalWidget::updateFontMetrics() {
     // ANTS-3453 — the shaped-run cache holds layouts shaped in the previous
     // font/ascent; a family or size change makes every cached glyph run and
     // its baseline offset stale, so drop them all.
+    m_shapedRunCache.setCellWidth(m_cellWidth);
     m_shapedRunCache.clear();
 }
 
@@ -1601,18 +1602,11 @@ void TerminalWidget::drawTextRuns(QPainter &p, int px_y) {
             for (int i = 0; i < n; ++i) out = Utf16::put(out, scalarOrReplacement(cps[i]));
             runText.resize(out - begin);
         }
-        // ANTS-3453 — resolve the shaped layout from the cache. A hit
-        // skips beginLayout/endLayout (the HarfBuzz pass); a miss shapes
-        // once (unbounded line width so a monospace run never wraps) and
-        // stores. The cached baselineOff reproduces the ANTS-2100 per-run
-        // baseline correction (m_fontAscent − line.ascent()), which pins
-        // every run to the shared cell baseline, so the draw is identical
-        // to the pre-cache path.
+        // ANTS-3453 — a cache hit skips the HarfBuzz pass; a miss shapes once
+        // and stores. The cache keeps the ANTS-2100 baseline correction, which
+        // pins every run to the shared cell baseline.
         const int variant = (run.bold ? 1 : 0) | (run.italic ? 2 : 0);
-        qreal baselineOff = 0;
-        QTextLayout *layout = m_shapedRunCache.layoutFor(
-            runText, variant, *drawFont, m_fontAscent, baselineOff);
-        layout->draw(&p, QPointF(px_x, px_y + baselineOff));
+        m_shapedRunCache.draw(p, QPointF(px_x, px_y), runText, variant, *drawFont, m_fontAscent);
     }
 }
 
