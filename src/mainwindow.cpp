@@ -2695,8 +2695,10 @@ void MainWindow::onTriggerFired(const QString &pattern, const QString &actionTyp
                                  const QString &actionValue) {
     if (actionType == "notify") {
         const QString what = actionValue.isEmpty() ? QStringLiteral("Trigger matched") : actionValue;
-        showDesktopNotification(QStringLiteral("Terminal Trigger"),
-                                QStringLiteral("Pattern '%1' matched: %2").arg(pattern, what));
+        const QString text = QStringLiteral("Pattern '%1' matched: %2").arg(pattern, what);
+        // No tray icon and no notify-send: the status bar still says it.
+        if (!showDesktopNotification(QStringLiteral("Terminal Trigger"), text))
+            showStatusMessage(text);
     } else if (actionType == "sound" || actionType == "bell") {
         QApplication::beep();
     } else if (actionType == "command") {

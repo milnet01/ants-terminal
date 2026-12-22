@@ -7,6 +7,9 @@
 #include <gtest/gtest.h>
 #include "../../_support/xdg_guard.h"
 
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QPointer>
@@ -209,4 +212,11 @@ TEST(AuditChecksConcurrent, ATimeoutKeepsWhatWasFound) {
     EXPECT_TRUE(r.incomplete.contains(QStringLiteral("Timed out (1s)"))) << r.incomplete.toStdString();
     EXPECT_TRUE(r.incomplete.contains(QStringLiteral("20 of 50 files checked, 30 left")))
         << r.incomplete.toStdString();
+    // Both saved reports say so too.
+    const QJsonObject invocation = QJsonDocument::fromJson(dlg.sarifForTest().toUtf8())
+        .object().value(QStringLiteral("runs")).toArray().first().toObject()
+        .value(QStringLiteral("invocations")).toArray().first().toObject();
+    EXPECT_FALSE(invocation.value(QStringLiteral("executionSuccessful")).toBool(true));
+    EXPECT_EQ(invocation.value(QStringLiteral("toolExecutionNotifications")).toArray().size(), 1);
+    EXPECT_TRUE(dlg.htmlForTest().contains(QStringLiteral("20 of 50 files checked")));
 }

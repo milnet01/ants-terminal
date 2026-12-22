@@ -18,6 +18,13 @@
 
 using namespace auditdialogdetail;
 
+namespace {
+// Why a check did not finish, in one line; empty when it did.
+QString unfinishedReason(const CheckResult &r) {
+    return (r.warning ? r.output : r.incomplete).section(QLatin1Char('\n'), 0, 0);
+}
+}  // namespace
+
 // Atomic write + 0600 perms.
 // Both reports may carry secrets surfaced by gitleaks / secrets_scan rules
 // (the whole point of those checks is to find leaked tokens); persisting
@@ -225,6 +232,17 @@ QString AuditDialog::exportSarif() const {
     QJsonObject invocation;
     invocation["workingDirectory"] = QJsonObject{{"uri", srcRootUri}};
     invocation["startTimeUtc"]     = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    // ANTS-7978 — a check that stopped early left some files unread.
+    QJsonArray notes;
+    for (const CheckResult &cr : m_completedResults) {
+        const QString why = unfinishedReason(cr);
+        if (!why.isEmpty())
+            notes.append(QJsonObject{{"level", "warning"},
+                                     {"message", QJsonObject{{"text", cr.checkName + ": " + why}}},
+                                     {"associatedRule", QJsonObject{{"id", cr.checkId}}}});
+    }
+    invocation["executionSuccessful"] = notes.isEmpty();
+    if (!notes.isEmpty()) invocation["toolExecutionNotifications"] = notes;
     QJsonArray invocations; invocations.append(invocation);
     run["invocations"] = invocations;
     // ANTS-1576 — VCS provenance. ANTS-7313 — read once per run on a worker
@@ -257,7 +275,10 @@ QString AuditDialog::exportSarif() const {
 QString AuditDialog::exportHtml() const {
     // Build a compact JSON payload that the page renders client-side.
     QJsonArray findingsJson;
+    QJsonArray unfinished;
     for (const CheckResult &cr : m_completedResults) {
+        const QString why = unfinishedReason(cr);
+        if (!why.isEmpty()) unfinished.append(cr.checkName + ": " + why);
         if (cr.warning) continue;
         for (const Finding &f : cr.findings) {
             if (isSuppressed(f)) continue;
@@ -299,6 +320,7 @@ QString AuditDialog::exportHtml() const {
     meta["detected"]   = detectedText();
     meta["generated"]  = QDateTime::currentDateTime().toString(Qt::ISODate);
     meta["version"]    = QString::fromLatin1(ANTS_VERSION);
+    meta["unfinished"] = unfinished;
     meta["findings"]   = findingsJson;
 
     QString payload = QString::fromUtf8(
@@ -429,6 +451,11 @@ QString AuditDialog::exportHtml() const {
   const SEV_ORDER = { BLOCKER: 4, CRITICAL: 3, MAJOR: 2, MINOR: 1, INFO: 0 };
   const meta = document.getElementById('meta');
   meta.textContent = `Project: ${DATA.project} · Detected: ${DATA.detected} · ants-audit v${DATA.version || '?'} · ${DATA.generated}`;
+  for (const u of DATA.unfinished) {
+    const line = document.createElement('div');
+    line.textContent = 'Did not finish — ' + u;
+    meta.append(line);
+  }
 
   // Group by check.
   const byCheck = new Map();
@@ -676,9 +703,9 @@ QString AuditDialog::claudeReviewHandoff() const {
     QSet<QString> ran;
     for (const CheckResult &r : m_completedResults) {
         ran.insert(r.checkId);
-        const QString why = r.warning ? r.output : r.incomplete;
+        const QString why = unfinishedReason(r);
         if (!why.isEmpty())
-            unchecked += QString("  %1 — %2\n").arg(r.checkName, why.section('\n', 0, 0));
+            unchecked += QString("  %1 — %2\n").arg(r.checkName, why);
     }
     QStringList off;
     for (const AuditCheck &c : m_checks) {

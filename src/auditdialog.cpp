@@ -3036,11 +3036,14 @@ void AuditDialog::onCheckTimedOut(CheckRun &run) {
         onCheckOutputReady(run, QProcess::StandardOutput);
         onCheckOutputReady(run, QProcess::StandardError);
     }
+    // The last line of each stream may be cut.
+    const auto wholeLines = [](const QByteArray &bytes) {
+        return QString::fromUtf8(bytes.first(bytes.lastIndexOf('\n') + 1));
+    };
     QString output;
     if (!run.outputOverflowed)
-        output = AuditEngine::mergeToolChannels(QString::fromUtf8(run.currentOutput),
-                                                QString::fromUtf8(run.currentError));
-    output.truncate(output.lastIndexOf(QLatin1Char('\n')) + 1);   // the last line may be cut
+        output = AuditEngine::mergeToolChannels(wholeLines(run.currentOutput),
+                                                wholeLines(run.currentError));
 
     QString why = QString("Timed out (%1s) — tool-health issue, not a finding")
                       .arg(m_checks[index].timeoutMs / 1000);

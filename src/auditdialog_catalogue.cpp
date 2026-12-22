@@ -77,51 +77,51 @@ void AuditDialog::addGeneralChecks() {
         CheckType::Info, Severity::Info, {}, /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
     });
 
-    if (!offer(hasPath(QStringLiteral("src/auditdialog.cpp")), QStringLiteral("src/auditdialog.cpp"),
-               QStringLiteral("Audit Rule Fixture Coverage")))
-        return;
-    // Self-consistency: every addGrepCheck() id in the AuditDialog sources —
-    // src/auditdialog.cpp and src/auditdialog_*.cpp — must have a fixture
-    // directory under tests/audit_fixtures/<id>/. Catches new rules merged
-    // without regression coverage — the exact gap that slipped through in
-    // 0.6.5 (todo_scan / format_string / hardcoded_ips / weak_crypto shipped
-    // for a cycle with no fixtures). No-op on projects without
-    // src/auditdialog.cpp. ANTS-1677: where that file exists and the grep
-    // yields no ids, the check reports it rather than passing in silence.
-    //
-    // Shape: enumerate `addGrepCheck("<id>", …)` lines, dedup by id (awk
-    // '!seen[$1]++' keeps the first occurrence deterministically — some rules
-    // have two calls for the Qt/non-Qt branches), and report each id without
-    // a matching fixture dir. Output uses the parseFindings()-friendly
-    // `file:line: message` shape so findings link directly to the registration
-    // site.
-    m_checks.append({
-        "audit_fixture_coverage", "Audit Rule Fixture Coverage",
-        "addGrepCheck() rules missing tests/audit_fixtures/<id>/", "General",
-        "[ -f src/auditdialog.cpp ] || exit 0; "
-        "found=$(grep -HnE 'addGrepCheck\\(\"[a-zA-Z_][a-zA-Z0-9_-]*\"' "
-        "    src/auditdialog.cpp src/auditdialog_*.cpp 2>/dev/null); "
-        "if [ -z \"$found\" ]; then "
-        "    echo 'src/auditdialog.cpp:1: no addGrepCheck() rule ids found in "
-        "src/auditdialog.cpp or src/auditdialog_*.cpp'; "
-        "    exit 0; "
-        "fi; "
-        "printf '%s\\n' \"$found\" "
-        "| while IFS= read -r entry; do "
-        "    file=\"${entry%%:*}\"; rest=\"${entry#*:}\"; lineno=\"${rest%%:*}\"; "
-        "    id=$(printf '%s' \"$entry\" "
-        "         | sed -n 's/.*addGrepCheck(\"\\([a-zA-Z_][a-zA-Z0-9_-]*\\)\".*/\\1/p'); "
-        "    [ -z \"$id\" ] && continue; "
-        "    printf '%s\\t%s\\t%s\\n' \"$id\" \"$file\" \"$lineno\"; "
-        "  done "
-        "| awk '!seen[$1]++' "
-        "| while IFS=$'\\t' read -r id file lineno; do "
-        "    [ -d \"tests/audit_fixtures/$id\" ] && continue; "
-        "    printf '%s:%s: rule \"%s\" has no fixture directory "
-        "(tests/audit_fixtures/%s/)\\n' \"$file\" \"$lineno\" \"$id\" \"$id\"; "
-        "  done",
-        CheckType::CodeSmell, Severity::Minor, {}, /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
-    });
+    if (offer(hasPath(QStringLiteral("src/auditdialog.cpp")), QStringLiteral("src/auditdialog.cpp"),
+              QStringLiteral("Audit Rule Fixture Coverage"))) {
+        // Self-consistency: every addGrepCheck() id in the AuditDialog sources —
+        // src/auditdialog.cpp and src/auditdialog_*.cpp — must have a fixture
+        // directory under tests/audit_fixtures/<id>/. Catches new rules merged
+        // without regression coverage — the exact gap that slipped through in
+        // 0.6.5 (todo_scan / format_string / hardcoded_ips / weak_crypto shipped
+        // for a cycle with no fixtures). No-op on projects without
+        // src/auditdialog.cpp. ANTS-1677: where that file exists and the grep
+        // yields no ids, the check reports it rather than passing in silence.
+        //
+        // Shape: enumerate `addGrepCheck("<id>", …)` lines, dedup by id (awk
+        // '!seen[$1]++' keeps the first occurrence deterministically — some rules
+        // have two calls for the Qt/non-Qt branches), and report each id without
+        // a matching fixture dir. Output uses the parseFindings()-friendly
+        // `file:line: message` shape so findings link directly to the registration
+        // site.
+        m_checks.append({
+            "audit_fixture_coverage", "Audit Rule Fixture Coverage",
+            "addGrepCheck() rules missing tests/audit_fixtures/<id>/", "General",
+            "[ -f src/auditdialog.cpp ] || exit 0; "
+            "found=$(grep -HnE 'addGrepCheck\\(\"[a-zA-Z_][a-zA-Z0-9_-]*\"' "
+            "    src/auditdialog.cpp src/auditdialog_*.cpp 2>/dev/null); "
+            "if [ -z \"$found\" ]; then "
+            "    echo 'src/auditdialog.cpp:1: no addGrepCheck() rule ids found in "
+            "src/auditdialog.cpp or src/auditdialog_*.cpp'; "
+            "    exit 0; "
+            "fi; "
+            "printf '%s\\n' \"$found\" "
+            "| while IFS= read -r entry; do "
+            "    file=\"${entry%%:*}\"; rest=\"${entry#*:}\"; lineno=\"${rest%%:*}\"; "
+            "    id=$(printf '%s' \"$entry\" "
+            "         | sed -n 's/.*addGrepCheck(\"\\([a-zA-Z_][a-zA-Z0-9_-]*\\)\".*/\\1/p'); "
+            "    [ -z \"$id\" ] && continue; "
+            "    printf '%s\\t%s\\t%s\\n' \"$id\" \"$file\" \"$lineno\"; "
+            "  done "
+            "| awk '!seen[$1]++' "
+            "| while IFS=$'\\t' read -r id file lineno; do "
+            "    [ -d \"tests/audit_fixtures/$id\" ] && continue; "
+            "    printf '%s:%s: rule \"%s\" has no fixture directory "
+            "(tests/audit_fixtures/%s/)\\n' \"$file\" \"$lineno\" \"$id\" \"$id\"; "
+            "  done",
+            CheckType::CodeSmell, Severity::Minor, {}, /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
+        });
+    }
 }
 
 void AuditDialog::addCoverageLaneChecks() {
@@ -209,45 +209,45 @@ void AuditDialog::addCoverageLaneChecks() {
     const QStringList testDirs{QStringLiteral("tests"), QStringLiteral("test"),
                                QStringLiteral("spec"), QStringLiteral("__tests__"),
                                QStringLiteral("Tests")};
-    if (!offer(std::any_of(testDirs.cbegin(), testDirs.cend(),
-                           [this](const QString &d) { return hasPath(d); }),
-               QStringLiteral("tests/ folder"), QStringLiteral("Test-Health")))
-        return;
-    // Lane 3 — test-health. Surfaces skipped / disabled / xfail / only-
-    // blocks inside tests/ subtrees. An "all green" suite with one of
-    // these sprinkled in is silently lying about coverage. Runs through
-    // a plain grep so the rule pattern is inspectable; its fixtures are
-    // tests/audit_fixtures/test_health/.
-    //
-    // Covers the canonical markers across C++ (GTEST_SKIP(), QSKIP(),
-    // a DISABLED_ test name), Python (pytest.mark.skip/xfail,
-    // unittest.skip/skipIf), Java/Kotlin (@Disabled, @Ignore), Jest/Mocha
-    // (it.skip, it.only, describe.skip, test.only, test.skip, xdescribe,
-    // fdescribe, xit, fit), at a line's start too (ANTS-7163).
-    // The regex is deliberately anchored — bare `skip` in prose won't trip
-    // it, and ANTS-6896: a macro counts only as a call, and xit / fit only
-    // as a bare call, so `CurveFitter::fit(` and `model.fit(` are not skips.
-    m_checks.append({
-        "test_health", "Test-Health (skipped / disabled / only)",
-        "Markers that silently reduce coverage: skipped, disabled, xfail, .only blocks",
-        "General",
-        // Its own list, not kSourceExtensions: the languages whose test
-        // frameworks' skip markers the pattern below knows.
-        "for d in " + testDirs.join(QLatin1Char(' ')) + "; do "
-        "  [ -d \"$d\" ] || continue; "
-        "  grep -rnIE"
-        " --include='*.cpp' --include='*.h' --include='*.c' --include='*.hpp'"
-        " --include='*.py'" + grepIncludes(kJsAndTs) +
-        " --include='*.go' --include='*.rs' --include='*.java' --include='*.kt'"
-        " --include='*.scala' --include='*.rb'"
-        + kGrepExcl +
-        " '(GTEST_SKIP[[:space:]]*\\(|QSKIP[[:space:]]*\\(|\\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\\([^)]*\\bDISABLED_|@Disabled|@Ignore|pytest\\.mark\\.(skip|xfail)|unittest\\.skip|skipIf\\(|skipUnless\\(|(^|[^[:alnum:]_$])(it|describe|test)\\.(skip|only)[[:space:]\\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\\(|\\btodo\\.only)'"
-        " \"$d\" 2>/dev/null; "
-        "done",
-        CheckType::CodeSmell, Severity::Minor, OutputFilter{}, /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
-    });
-    // A comment naming a marker ("see the GTEST_SKIP() below") skips nothing.
-    m_checks.last().codeLinesOnly = true;
+    if (offer(std::any_of(testDirs.cbegin(), testDirs.cend(),
+                          [this](const QString &d) { return hasPath(d); }),
+              QStringLiteral("tests/ folder"), QStringLiteral("Test-Health"))) {
+        // Lane 3 — test-health. Surfaces skipped / disabled / xfail / only-
+        // blocks inside tests/ subtrees. An "all green" suite with one of
+        // these sprinkled in is silently lying about coverage. Runs through
+        // a plain grep so the rule pattern is inspectable; its fixtures are
+        // tests/audit_fixtures/test_health/.
+        //
+        // Covers the canonical markers across C++ (GTEST_SKIP(), QSKIP(),
+        // a DISABLED_ test name), Python (pytest.mark.skip/xfail,
+        // unittest.skip/skipIf), Java/Kotlin (@Disabled, @Ignore), Jest/Mocha
+        // (it.skip, it.only, describe.skip, test.only, test.skip, xdescribe,
+        // fdescribe, xit, fit), at a line's start too (ANTS-7163).
+        // The regex is deliberately anchored — bare `skip` in prose won't trip
+        // it, and ANTS-6896: a macro counts only as a call, and xit / fit only
+        // as a bare call, so `CurveFitter::fit(` and `model.fit(` are not skips.
+        m_checks.append({
+            "test_health", "Test-Health (skipped / disabled / only)",
+            "Markers that silently reduce coverage: skipped, disabled, xfail, .only blocks",
+            "General",
+            // Its own list, not kSourceExtensions: the languages whose test
+            // frameworks' skip markers the pattern below knows.
+            "for d in " + testDirs.join(QLatin1Char(' ')) + "; do "
+            "  [ -d \"$d\" ] || continue; "
+            "  grep -rnIE"
+            " --include='*.cpp' --include='*.h' --include='*.c' --include='*.hpp'"
+            " --include='*.py'" + grepIncludes(kJsAndTs) +
+            " --include='*.go' --include='*.rs' --include='*.java' --include='*.kt'"
+            " --include='*.scala' --include='*.rb'"
+            + kGrepExcl +
+            " '(GTEST_SKIP[[:space:]]*\\(|QSKIP[[:space:]]*\\(|\\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\\([^)]*\\bDISABLED_|@Disabled|@Ignore|pytest\\.mark\\.(skip|xfail)|unittest\\.skip|skipIf\\(|skipUnless\\(|(^|[^[:alnum:]_$])(it|describe|test)\\.(skip|only)[[:space:]\\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\\(|\\btodo\\.only)'"
+            " \"$d\" 2>/dev/null; "
+            "done",
+            CheckType::CodeSmell, Severity::Minor, OutputFilter{}, /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
+        });
+        // A comment naming a marker ("see the GTEST_SKIP() below") skips nothing.
+        m_checks.last().codeLinesOnly = true;
+    }
 }
 
 void AuditDialog::addProjectHygieneChecks() {
@@ -896,6 +896,10 @@ void AuditDialog::addCppChecks() {
             // findings. No `head`: it holds its output back until it ends.
             "mapfile -d '' -t f < <(find . "
             + findNames({QStringLiteral("c"), QStringLiteral("cc"), QStringLiteral("cpp"), QStringLiteral("cxx")})
+            + kFindExcl + " -print0 2>/dev/null);"
+            // A headers-only project has no other file to read.
+            " [ ${#f[@]} -gt 0 ] || mapfile -d '' -t f < <(find . "
+            + findNames({QStringLiteral("h"), QStringLiteral("hh"), QStringLiteral("hpp"), QStringLiteral("hxx")})
             + kFindExcl + " -print0 2>/dev/null); n=${#f[@]};"
             " echo \"" + kFilesCheckedMarker + "0 of $n files\";"
             " for ((i = 0; i < n; i += 20)); do"
@@ -1501,7 +1505,8 @@ void AuditDialog::addLanguageChecks() {
         m_checks.append({
             "mypy", "mypy Type Check",
             hasMypy ? "Static type analysis" : "(mypy not installed)", "Python",
-            "mypy . --ignore-missing-imports 2>&1 | tail -20",
+            "mypy . --ignore-missing-imports --exclude '" + AuditEngine::skippedPathEre() +
+            "' 2>&1 | tail -20",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 20 },
             /*autoSelect=*/false, /*available=*/hasMypy, /*toggle=*/nullptr
         });
@@ -1509,7 +1514,8 @@ void AuditDialog::addLanguageChecks() {
         m_checks.append({
             "ruff", "Ruff Linter",
             hasRuff ? "Fast Python linting" : "(ruff not installed)", "Python",
-            "ruff check . 2>&1 | head -80",
+            "ruff check . --output-format concise --extend-exclude '" +
+            AuditEngine::excludedDirGlobs().join(QLatin1Char(',')) + "' 2>&1 | head -80",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 80 },
             /*autoSelect=*/hasRuff, /*available=*/hasRuff, /*toggle=*/nullptr
         });
@@ -1521,7 +1527,8 @@ void AuditDialog::addLanguageChecks() {
         m_checks.append({
             "eslint", "ESLint Analysis",
             hasNpm ? "Lint JavaScript/TypeScript" : "(npm not installed)", "JavaScript/TypeScript",
-            "npx eslint . --max-warnings=50" + AuditEngine::eslintIgnoreExpr() + " 2>&1 | head -100",
+            // --no-install: npx would otherwise fetch ESLint from the network.
+            "npx --no-install eslint . --max-warnings=50" + AuditEngine::eslintIgnoreExpr() + " 2>&1 | head -100",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 100 },
             /*autoSelect=*/false, /*available=*/hasNpm, /*toggle=*/nullptr
         });
@@ -1610,7 +1617,7 @@ void AuditDialog::addLanguageChecks() {
             hasSC ? "Static analysis for shell scripts" : "(shellcheck not installed)", "Shell",
             // A script may have no extension, only a shebang.
             "find . -type f" + kFindExcl + " \\( -name '*.sh' -o -name '*.bash' -o ! -name '*.*'"
-            " -exec sh -c 'head -n1 \"$1\" | grep -qaE \"^#!.*[/ ](ba)?sh( |$)\"' _ {} \\; \\)"
+            " -exec sh -c 'head -n1 \"$1\" | grep -qaE \"^#!.*[/ ](ba)?sh([[:space:]]|$)\"' _ {} \\; \\)"
             " -exec shellcheck {} + 2>&1 | head -100",
             CheckType::Bug, Severity::Major, { .maxLines = 100 },
             /*autoSelect=*/hasSC, /*available=*/hasSC, /*toggle=*/nullptr

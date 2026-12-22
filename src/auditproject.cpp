@@ -1,6 +1,7 @@
 #include "auditproject.h"
 
 #include "auditengine.h"  // skippedPathEre
+#include "codewalk.h"     // isGeneratedSource
 #include "gitwrap.h"
 
 #include <QDir>
@@ -152,7 +153,8 @@ Detection detect(const QString &projectPath) {
     Language headers;  // ".h", C's or C++'s
     int shebangReads = 0;
     for (const QString &rel : std::as_const(files)) {
-        if (isSkipped(rel)) continue;
+        if (isSkipped(rel) || CodeWalk::isGeneratedSource(rel.section(QLatin1Char('/'), -1)))
+            continue;
         const QFileInfo fi(root + QLatin1Char('/') + rel);
         if (fi.isSymLink() || !fi.isFile()) continue;  // a submodule is a folder
         ++d.fileCount;
