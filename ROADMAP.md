@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8012 -->
+<!-- ants-roadmap-id-high-water: ANTS=8018 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -96155,6 +96155,26 @@ measured Ants adding about 5,250 tokens to every request.
   Source: hearth-feedback-2026-12-22.
   Lanes: mcp.
 
+- ✅ [ANTS-8017] **cc-job wait refuses another project's job, and cc-job tail takes -n.**
+  Every project shares cc-job's names. On 2026-12-22 a start failed with
+  "already running", the wait after it read the other project's job, and a
+  foreign pass was taken as the session's own. `wait` now exits 2 when the job
+  was started by another session in an unrelated folder; `--foreign` waits on it
+  anyway. `tail <name> -n N` works as well as `tail <name> N`.
+  **Layman:** A session can no longer mistake another project's passed check for its own.
+  Kind: fix.
+  Source: claude-config-2026-12-22.
+  Lanes: packaging.
+
+- 📋 [ANTS-8018] **changelog_query lint leaves out shipped items the CHANGELOG describes without their id.**
+  From Groundwork: 25 shipped_not_cited rows, most of them items the CHANGELOG
+  describes in plain words. Match by headline words as well as by id, or report
+  only items with no likely match. Related: ANTS-8012.
+  **Layman:** The release check stops listing finished work the change log already mentions in plain words.
+  Kind: enhancement.
+  Source: groundwork-feedback-2026-12-22.
+  Lanes: mcp.
+
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
 - 📋 [ANTS-6427] **Let `duplicate_blocks`, `function_sizes` and `comment_claims` write a whole-tree result to a spill file and return only a summary.**
@@ -132594,7 +132614,7 @@ a modern terminal" release.
   **Layman:** Save your whole layout of tabs and splits, scrollback included, and reopen it later.
   Kind: implement.
 
-- 📋 [ANTS-5642] **On a recording display, a new split pane opens narrow and the first pane's text clears.**
+- 🚧 [ANTS-5642] **Splitting or closing a pane drops the tab to its right and hides the first pane.**
   Seen 2026-10-10 filming trailer clips with demoreel (1920x1080 private
   X display, no window manager, demo HOME, font_size 22). After
   ./build.sh printed output, Split > Split Horizontal left one wide pane
@@ -132613,6 +132633,10 @@ a modern terminal" release.
   then addWidget(current) hides the original pane and nothing shows it
   again; Split → Close Pane restores it; reproduced with a window manager
   running, so not only the no-WM case (still holds at 6e46ef65).
+  Cause, 2026-12-22 (seen twice in the released 0.7.117): QTabWidget drops a tab
+  by itself when its page is reparented, so splitCurrentPane's removeTab then
+  took out the NEXT tab, whose shell kept running out of reach.
+  cleanupEmptySplitters did the same when a pane closed.
   **Layman:** When you split the window while recording a demo, the new pane comes out thin and the old pane's text vanishes.
   Kind: investigate.
   Source: in-session-2026-10-10 (trailer footage for ants-projects-hub-website).
@@ -147220,6 +147244,52 @@ reports are asked for separately, each time.
   **Layman:** Three finished design documents point at code lines and files that have since moved or never existed; tidy the pointers.
   Kind: doc-fix.
   Source: session-466-check-doc-2026-12-18.
+
+- 📋 [ANTS-8013] **Coloured text uses each theme's own 16 colours instead of one standard set.**
+  Every theme in src/themes.cpp fills Theme::ansi[16], but TerminalGrid draws
+  from s_palette256, whose first 16 entries are inlineimage::kAnsi16. Nothing
+  passes the theme's colours in. Seen 2026-12-22 in the released 0.7.117 with
+  Catppuccin Latte: yellow text was C8C81x, not the theme's DF8E1D. Cells store
+  the resolved colour, so a theme switch must also decide what happens to text
+  already on screen.
+  **Layman:** Red, green, yellow and blue text looks the same in every theme; it should use the chosen theme's colours.
+  Kind: fix.
+  Source: in-session-2026-12-22 (website screenshots of 0.7.117).
+  Lanes: terminalgrid, themes.
+
+- 📋 [ANTS-8014] **The AppImage's Roadmap filter buttons and tab strip follow a dark theme.**
+  The app draws in Fusion with the desktop's palette. The AppImage carries no
+  platform theme, so that palette is Qt's light one, and any part the app
+  stylesheet does not colour stays white: the Roadmap window's Contents, Status,
+  Kind and Reset filters buttons (QToolButton has no rule in
+  src/themedstylesheet.cpp), and the document-mode base line to the right of the
+  last tab (ColoredTabWidget).
+  **Layman:** In the AppImage on a dark theme, some buttons and a line beside the tabs show up white.
+  Kind: fix.
+  Source: in-session-2026-12-22 (website screenshots of 0.7.117).
+  Lanes: chrome, roadmapdialog.
+
+- 📋 [ANTS-8015] **Text spacing stays even at font sizes whose character width is not a whole pixel.**
+  TerminalWidget::updateFontMetrics takes the cell width from
+  QFontMetrics::horizontalAdvance('M'), a whole number, while a run of text is
+  drawn at the font's own advance. Source Code Pro at 12 pt is 9.6 px wide in a
+  10 px cell, so each run falls behind and the next one jumps. Seen 2026-12-22
+  on demoreel's display; 15 pt (exactly 12 px) was even. First step: check
+  whether it shows on the real desktop.
+  **Layman:** At some font sizes the gaps between words look uneven.
+  Kind: investigate.
+  Source: in-session-2026-12-22 (website screenshots of 0.7.117).
+  Lanes: terminalwidget.
+
+- 📋 [ANTS-8016] **The openSUSE package shows the release's own build date.**
+  The 0.7.117 package (released 2026-12-17) shows 2026-07-29 05:35 in the title
+  bar and status bar. cmake/GenerateBuildInfoValues.cmake reads
+  SOURCE_DATE_EPOCH, which the build service sets. Likely cause, not checked:
+  the package's .changes file has no newer entry.
+  **Layman:** The version line in the openSUSE package shows a date months before the release.
+  Kind: package.
+  Source: in-session-2026-12-22 (website screenshots of 0.7.117).
+  Lanes: packaging.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 

@@ -72,6 +72,17 @@ source is `packaging/cc-job/cc-job`.
   windows of jobs `a-b` and `a-2` open.
   *Breaks when:* cleaning one job closes the watch window of another whose
   name begins with it.
+- **INV-17** *(claude-config request, 2026-12-22)* — `wait <name>` exits `2`
+  and reads nothing when the job's record names another session and a folder
+  that is neither the caller's, inside it, nor around it. The message names
+  that folder and `--foreign`, which waits anyway. The owning session, a
+  restarted session in the job's folder, a record with no owner, and a caller
+  with no `CLAUDE_CODE_SESSION_ID` all wait as before. `--help` names it.
+  *Breaks when:* two projects use one job name and one reads the other's pass
+  as its own.
+- **INV-18** *(claude-config request, 2026-12-22)* — `tail <name>` takes its
+  line count bare (`tail x 20`) or as `-n 20`. Anything else exits `2` and
+  leaves the log unread.
 
 The test starts its job through a stand-in `systemd-run`, so it needs no
 `systemd --user`.

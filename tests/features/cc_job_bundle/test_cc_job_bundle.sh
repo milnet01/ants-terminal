@@ -331,6 +331,48 @@ touch -d "40 days ago" "$re/stale.log"
 rerun prune >/dev/null
 [ ! -e "$re/stale.prev" ] || { echo "FAIL INV-15: prune left the .prev behind"; exit 1; }
 
+# INV-17 — wait refuses a job another session started from another folder; the
+# same session, the same folder (or one inside it), --foreign, a record with no
+# owner and a caller with no session id all still wait.
+fj="$prefix/foreign"
+mkdir -p "$fj" "$prefix/mine/sub" "$prefix/theirs"
+echo "all green" >"$fj/gate.log"; echo 0 >"$fj/gate.exit"
+printf 'cwd=%s\nowner=sess-b\n' "$prefix/theirs" >"$fj/gate.info"
+fwait() { # <caller's folder> <caller's session, or empty> <wait args...>
+    local dir=$1 me=$2; shift 2
+    (cd "$dir" && env CC_JOB_DIR="$fj" CLAUDE_CODE_SESSION_ID="$me" PATH="$fake:$PATH" "$bin" wait "$@" 2>&1)
+}
+rc=0; out="$(fwait "$prefix/mine" sess-a gate --summary)" || rc=$?
+[ "$rc" -eq 2 ] || { echo "FAIL INV-17: waiting on another project's job exited $rc, want 2: $out"; exit 1; }
+case "$out" in *"$prefix/theirs"*"--foreign"*) ;; *) echo "FAIL INV-17: the refusal names neither the job's folder nor --foreign: $out"; exit 1 ;; esac
+[ ! -e "$fj/gate.read" ] || { echo "FAIL INV-17: a refused wait counted as reading the log"; exit 1; }
+fwait "$prefix/mine" sess-a gate --foreign >/dev/null || { echo "FAIL INV-17: --foreign did not wait"; exit 1; }
+fwait "$prefix/mine" sess-b gate >/dev/null || { echo "FAIL INV-17: the owner was refused from another folder"; exit 1; }
+fwait "$prefix/theirs" sess-a gate >/dev/null || { echo "FAIL INV-17: a restarted session was refused in the job's own folder"; exit 1; }
+fwait "$prefix/mine" "" gate >/dev/null || { echo "FAIL INV-17: a caller with no session id was refused"; exit 1; }
+printf 'cwd=%s\nowner=sess-b\n' "$prefix/mine" >"$fj/gate.info"
+fwait "$prefix/mine/sub" sess-a gate >/dev/null || { echo "FAIL INV-17: a subfolder of the job's folder was refused"; exit 1; }
+printf 'cwd=%s\nowner=sess-b\n' "$prefix/min" >"$fj/gate.info"
+rc=0; fwait "$prefix/mine" sess-a gate >/dev/null || rc=$?
+[ "$rc" -eq 2 ] || { echo "FAIL INV-17: a folder that only shares a name prefix passed as the job's own"; exit 1; }
+printf 'cwd=%s\n' "$prefix/theirs" >"$fj/gate.info"
+fwait "$prefix/mine" sess-a gate >/dev/null || { echo "FAIL INV-17: a record with no owner was refused"; exit 1; }
+case "$("$bin" --help)" in *"--foreign"*) ;; *) echo "FAIL INV-17: --help omits --foreign"; exit 1 ;; esac
+
+# INV-18 — tail takes its count bare or after -n, and refuses anything else.
+tailj() { env CC_JOB_DIR="$sum" PATH="$fake:$PATH" "$bin" tail build "$@"; }
+want=$'line 29\nline 30'
+[ "$(tailj 2)" = "$want" ] || { echo "FAIL INV-18: tail build 2 printed: $(tailj 2)"; exit 1; }
+[ "$(tailj -n 2 2>&1)" = "$want" ] || { echo "FAIL INV-18: tail build -n 2 printed: $(tailj -n 2 2>&1)"; exit 1; }
+[ "$(tailj | wc -l)" = 32 ] || { echo "FAIL INV-18: a bare tail did not print the whole short log"; exit 1; }
+for bad in "-n" "-n x" "two" "2 3"; do
+    rm -f "$sum/build.read"; rc=0
+    # shellcheck disable=SC2086 # split on purpose: each case is an argument list
+    tailj $bad >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 2 ] || { echo "FAIL INV-18: tail build $bad exited $rc, want 2"; exit 1; }
+    [ ! -e "$sum/build.read" ] || { echo "FAIL INV-18: a refused tail counted as reading the log"; exit 1; }
+done
+
 # INV-16 — clean <name> closes that job's watch window and no other job's.
 # The stand-in systemctl lists three watch units and records each unit a stop
 # names, matching a pattern as systemd does.
@@ -354,4 +396,4 @@ env CC_JOB_DIR="$ww" PATH="$fake:$PATH" "$bin" clean a >/dev/null
 [ "$(cat "$stopped")" = "cc-job-watch-a-123.service" ] ||
     { echo "FAIL INV-16: clean a stopped: $(tr '\n' ' ' <"$stopped")"; exit 1; }
 
-echo "PASS: $bin installs, names its needs, logs under XDG_STATE_HOME, refuses watch without Konsole, forwards exported variables, lists status cheaply, records and cleans by owner, summarises a finished job, prunes old jobs, keeps an unread log on a reused name, closes only its own job's watch window"
+echo "PASS: $bin installs, names its needs, logs under XDG_STATE_HOME, refuses watch without Konsole, forwards exported variables, lists status cheaply, records and cleans by owner, summarises a finished job, prunes old jobs, keeps an unread log on a reused name, closes only its own job's watch window, refuses to wait on another project's job, takes tail -n"

@@ -23,6 +23,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`cc-job wait` refuses a job another project started under the same name, and says where it runs; `--foreign` waits on it anyway. `cc-job tail <name> -n N` works too.** (ANTS-8017)
+
 - **The Claude Code hook pack shows each Bash tip once per session, and no longer installs the unused resume-snapshot hook** (ANTS-8009)
 
 - **While a picture is on screen, new output redraws only the lines that changed instead of the whole window** (ANTS-7957)

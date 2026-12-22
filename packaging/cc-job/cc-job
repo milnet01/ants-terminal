@@ -22,12 +22,15 @@ cc-job start <name> [--watch] -- <command> [args...]
 cc-job status [<name>]      running / finished with exit code / stopped; no name lists
                             running jobs and the newest 20 others
 cc-job status --all         the same for every job, by name
-cc-job tail <name> [lines]  last lines of output (default 40)
-cc-job wait <name> [--summary [lines]] [--grep <regex>]
+cc-job tail <name> [[-n] lines]
+                            last lines of output (default 40)
+cc-job wait <name> [--summary [lines]] [--grep <regex>] [--foreign]
                             block until the job ends, print its status line, then exit
                             with its exit code. --summary adds the last lines of output
                             (default 5); --grep adds the matching lines instead (the
-                            last of them, with --summary)
+                            last of them, with --summary). A job another session
+                            started in another folder is refused, since every project
+                            shares the names; --foreign waits on it anyway
 cc-job watch <name>         open a Konsole window following the output live
 cc-job stop <name>          stop the job
 cc-job clean <name> [--force]
@@ -358,8 +361,28 @@ status_recent() {
     fi
 }
 
+# True when another session started the job from an unrelated folder. The same
+# folder passes, so a restarted session can still wait on its own job.
+foreign_job() {
+    local owner cwd
+    owner=$(info_field "$1" owner); cwd=$(info_field "$1" cwd)
+    [[ -n $owner && -n $cwd && -n ${CLAUDE_CODE_SESSION_ID:-} ]] || return 1
+    [[ $owner != "$CLAUDE_CODE_SESSION_ID" && $PWD/ != "$cwd"/* && $cwd/ != "$PWD"/* ]]
+}
+
+tail_job() {
+    local name=${1:-} lines=40; checkname "$name"; shift
+    [[ -f $JOB_DIR/$name.log ]] || die "no job named '$name'"
+    if [[ ${1:-} == -n ]]; then shift; lines=${1:-}; else lines=${1:-40}; fi
+    if [[ ! $lines =~ ^\+?[0-9]+$ ]] || (($# > 1)); then
+        die "tail takes a number of lines: tail <name> [[-n] lines]"
+    fi
+    tail -n "$lines" "$JOB_DIR/$name.log"; : >"$JOB_DIR/$name.read"
+}
+
 wait_job() {
     local name=${1:-}; checkname "$name"; shift
+    local foreign=0
     # ANTS-5701: a few lines of the log, so a caller need not read all of it.
     local lines="" pattern=""
     while (($#)); do
@@ -368,12 +391,16 @@ wait_job() {
                        if [[ ${2:-} =~ ^[0-9]+$ ]]; then lines=$2; shift; fi ;;
             --grep)    [[ -n ${2:-} ]] || die "--grep needs a regular expression"
                        pattern=$2; shift ;;
-            *)         die "wait takes --summary [lines] and --grep <regex>, not '$1'" ;;
+            --foreign) foreign=1 ;;
+            *)         die "wait takes --summary [lines], --grep <regex> and --foreign, not '$1'" ;;
         esac
         shift
     done
     local log="$JOB_DIR/$name.log"
     [[ -f $log ]] || die "no job named '$name'"
+    if ((!foreign)) && foreign_job "$name"; then
+        die "job '$name' was started by another session in $(info_field "$name" cwd); 'wait $name --foreign' waits on it anyway"
+    fi
     while running "$name"; do sleep 2; done
     status_one "$name"
     if [[ -n $pattern ]]; then
@@ -400,8 +427,7 @@ case $cmd in
         elif (($#)); then checkname "$1"; status_one "$1"
         else status_recent
         fi ;;
-    tail)   checkname "${1:-}"; [[ -f $JOB_DIR/$1.log ]] || die "no job named '$1'"
-            tail -n "${2:-40}" "$JOB_DIR/$1.log"; : >"$JOB_DIR/$1.read" ;;
+    tail)   tail_job "$@" ;;
     wait)   wait_job "$@" ;;
     watch)  checkname "${1:-}"; watch_job "$1" ;;
     stop)   checkname "${1:-}"; systemctl --user stop "$(unit "$1")" && status_one "$1" ;;
