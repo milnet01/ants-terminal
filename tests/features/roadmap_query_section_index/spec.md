@@ -109,6 +109,11 @@ tripping a full bullet payload.
   keeps the exact ANTS-1848 path — `raw_*_count` stay absent.
   Anchor: `ANTS-2052`.
 
+- **ANTS-4710 — an unreadable roadmap is warned about.**
+  `mode:"section_index"` on a roadmap with no headings and no bullets carries
+  a `warning` saying the format is not recognised. *Test:*
+  `Ants4710SectionIndexWarnsOnAnUnparseableRoadmap`.
+
 ## Test scope
 
 Source-scrape against the remotecontrol TUs and

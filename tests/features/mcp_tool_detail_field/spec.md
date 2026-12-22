@@ -33,7 +33,8 @@ behaviours are validated through the source constructs that produce them.
   description.
 - **INV-5** — Each in-scope tool's reconstructed wire `description`
   (runtime `[<kind>]` prefix + short literal + Etag-tip memo on
-  etag-supported tools + the per-op pointer) is ≤ 800 B.
+  etag-supported tools + the per-op pointer) is ≤ 800 B. Asserted by the
+  INV-9 test.
 - **INV-6** — Each in-scope tool's short `description` literal does NOT
   itself begin with `[`, so the runtime `[<kind>]`-prefix loop fires and
   `kindForName` keeps bucketing it (guarded end-to-end by

@@ -3073,6 +3073,9 @@ if(ANTS_TESTS)
                 tests/features/standalone_mcp_server/test_standalone_mcp_server.cpp
                 # ANTS-5506 — ants-mcpd --call, run as a child process.
                 tests/features/mcpd_call/test_mcpd_call.cpp
+                # ANTS-2094, ANTS-6829 — the same binary's offload and tool_info.
+                tests/features/mcp_result_offload/test_mcp_result_offload_wire.cpp
+                tests/features/mcp_tool_info_verb/test_mcp_tool_info_wire.cpp
                 # ANTS-6771 — an unknown op is bad_mode on every multi-op verb.
                 tests/features/mcp_unknown_op_code/test_mcp_unknown_op_code.cpp
                 # ANTS-5485 — removed verbs say what replaced them.
@@ -3517,6 +3520,10 @@ if(ANTS_TESTS)
                 # re-renders on a migrated project. Behavioural through the
                 # verbs, against stores the migration actually built.
                 tests/features/roadmap_write_half/test_roadmap_write_half.cpp
+                # ANTS-7808 — mode:"ledger" through the verb.
+                tests/features/roadmap_ledger/test_roadmap_ledger_verb.cpp
+                # ANTS-4715 — the shipped_since / shipped_until window.
+                tests/features/roadmap_query_shipped_window/test_roadmap_query_shipped_window.cpp
                 # ANTS-4485 — on a store-backed project the locating writes
                 # find their target in the store, not in ROADMAP.md.
                 tests/features/roadmap_store_locate/test_store_locate.cpp
@@ -3923,6 +3930,9 @@ if(ANTS_TESTS)
                         tests/features/mcpd_trust_prompt/test_mcpd_trust_prompt.cpp
                         # ANTS-5506 — ants-mcpd --call.
                         tests/features/mcpd_call/test_mcpd_call.cpp
+                        # ANTS-2094, ANTS-6829 — offload and tool_info on the wire.
+                        tests/features/mcp_result_offload/test_mcp_result_offload_wire.cpp
+                        tests/features/mcp_tool_info_verb/test_mcp_tool_info_wire.cpp
                         # ANTS-6771 — sends an unknown op to each verb.
                         tests/features/mcp_unknown_op_code/test_mcp_unknown_op_code.cpp
                         # ANTS-5506 — doc_facts INV-26/INV-28: cmdDocLint's

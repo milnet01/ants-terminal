@@ -68,12 +68,18 @@ for the matched descriptor. Behavioural cases on a made-up two-op verb:
   refuses `unknown_op` with `ops[]`; a verb with no `op` argument refuses
   `bad_args`.
 
-The wire path is `McpdCall.Ants6829ToolInfoServesOneOp`: through
+The wire path is `mcp_tool_info_verb.Ants6829ToolInfoServesOneOp`: through
 `ants-mcpd --call`, `roadmap_log` with `op:"append"` keeps `before_id`,
 drops `amendments`, and is under half the whole descriptor's size.
 
 **Would break this:** the handler ignoring `op`, or `op` left out of the
 `tool_info` schema, which refuses it as an unknown argument.
+
+## ANTS-5807 — the catalog states concurrency
+
+`tool_info {catalog:true}` says whether two calls to one verb can overlap.
+*Test:* `mcp_tool_info_verb.Ants5807CatalogStatesConcurrency`, through
+`ants-mcpd --call`.
 
 ## ANTS-7946 — only declared arguments
 

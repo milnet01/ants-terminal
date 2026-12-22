@@ -6,6 +6,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
 #include "codebaseindex.h"
 #include "projectsettings.h"
 #include "remotecontrol.h"
@@ -20,6 +21,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -568,7 +570,22 @@ TEST(ProjectSettingsVerb, Inv22GitignoredDirsExcluded) {
     if (!git.waitForFinished(10000) || git.exitCode() != 0)
         GTEST_SKIP() << "git unavailable — the fallback leg above still ran";
 
+    // A `git` first on PATH that logs its arguments, then runs the real one.
+    QTemporaryDir bin;
+    const QString log = bin.filePath(QStringLiteral("calls"));
+    writeFile(bin.filePath(QStringLiteral("git")),
+              QStringLiteral("#!/bin/sh\necho \"$@\" >> '%1'\nexec '%2' \"$@\"\n")
+                  .arg(log, QStandardPaths::findExecutable(QStringLiteral("git"))));
+    ASSERT_TRUE(QFile::setPermissions(bin.filePath(QStringLiteral("git")),
+                                      QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+
     const ProjectSettings::Suggestion s = ProjectSettings::detect(root);
+    QFile calls(log);
+    ASSERT_TRUE(calls.open(QIODevice::ReadOnly)) << "the logging git never ran";
+    EXPECT_EQ(calls.readAll().count("check-ignore"), 1)
+        << "INV-22: git is asked about ignored folders once, not once a folder";
     ASSERT_TRUE(s.sourceRoots.has_value());
     EXPECT_FALSE(s.sourceRoots->contains(QStringLiteral("state")))
         << "a gitignored dir must not be suggested as a source_root";

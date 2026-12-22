@@ -331,3 +331,36 @@ TEST(roadmap_log_prefix, Ants4508PreviewIdIsNotReportedAsAnAllocation) {
         << "a real append still allocates under `id`";
     EXPECT_FALSE(real.contains("would_be_id"));
 }
+
+// ANTS-4377 — `note` is op:"flip"/"annotate"'s parameter and op:"append"
+// takes `body`. Both are top-level optional strings on one verb, differing
+// only by which op consumes them, and the unused one was DISCARDED IN
+// SILENCE: a caller who sent 2.3 KB of body prose as `note` got ok:true with
+// a plausible bytes_written — the headline, Kind and Source lines are real
+// bytes — and a bullet with no body at all. They caught it only because the
+// count looked small against the prose they sent.
+TEST(roadmap_log_prefix, Ants4377NoteOnAppendRefusesInsteadOfDropping) {
+    QTemporaryDir base;
+    const QString dir = makeProject(base, freshRoadmap(), 0);
+    ASSERT_FALSE(dir.isEmpty());
+    RemoteControl rc(nullptr);
+
+    QJsonObject req = appendReq(dir,
+        QStringLiteral("A bullet whose body was sent under the wrong key."));
+    req["note"] = QStringLiteral("Prose the caller believed would land in the "
+                                 "body: the measurement, the reasoning and "
+                                 "the blockers.");
+    const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
+
+    EXPECT_FALSE(out["ok"].toBool()) << "silently dropping it is the defect";
+    EXPECT_EQ(out["code"].toString(), QStringLiteral("bad_op_combo"));
+    EXPECT_TRUE(out["error"].toString().contains(QStringLiteral("body")))
+        << "the refusal must name the parameter the op actually takes";
+
+    // Control — the same call with `body` still works, so this narrows one
+    // wrong key rather than breaking the op.
+    QJsonObject good = appendReq(dir,
+        QStringLiteral("A bullet whose body was sent under the right key."));
+    good["body"] = QStringLiteral("Body prose.");
+    EXPECT_TRUE(rc.cmdRoadmapLogAppendForTest(good).object()["ok"].toBool());
+}

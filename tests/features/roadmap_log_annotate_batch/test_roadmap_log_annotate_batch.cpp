@@ -354,6 +354,89 @@ TEST(roadmap_log_annotate_batch, Inv7MarkdownPathDeclaresPatch) {
               QStringLiteral("patch"));
 }
 
+// INV-1, INV-2, INV-7 — a dry run counts under would_annotate_count, names its
+// write path, writes nothing, and takes headline and line_range locators.
+TEST(roadmap_log_annotate_batch, DryRunTakesHeadlineAndLineRange) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const int third = before.left(before.indexOf("[ANTS-0044]")).count('\n') + 1;
+
+    RemoteControl rc(nullptr);
+    QJsonObject r = batchReq(tmp.path(), QStringLiteral("annotate_batch"), QJsonArray{
+        QJsonObject{{QStringLiteral("headline"), QStringLiteral("First bullet.")},
+                    {QStringLiteral("note"), QStringLiteral("By headline.")}},
+        QJsonObject{{QStringLiteral("line_range"), QJsonArray{third, third}},
+                    {QStringLiteral("note"), QStringLiteral("By range.")}}});
+    r[QStringLiteral("dry_run")] = true;
+    const QJsonObject resp = rc.cmdRoadmapLog(r).object();
+
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("would_annotate_count")).toInt(), 2)
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("write_path")).toString(),
+              QStringLiteral("patch"));
+    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before);
+}
+
+// INV-1 — an `anchor` locator names a GFM bullet by its caret anchor.
+TEST(roadmap_log_annotate_batch, AnchorLocatorAnnotatesThatBullet) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()),
+                          "# Test Roadmap\n\n"
+                          "## Work Items\n\n"
+                          "- [ ] First gfm bullet. ^demo-0001\n"
+                          "- [ ] Second gfm bullet. ^demo-0002\n"
+                          "\n"));
+
+    RemoteControl rc(nullptr);
+    const QJsonObject resp = rc.cmdRoadmapLogFlipBatchForTest(batchReq(
+        tmp.path(), QStringLiteral("annotate_batch"),
+        QJsonArray{QJsonObject{
+            {QStringLiteral("anchor"), QStringLiteral("demo-0002")},
+            {QStringLiteral("note"), QStringLiteral("By anchor.")}}})).object();
+
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("annotated_count")).toInt(), 1);
+    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    EXPECT_GT(md.indexOf("By anchor."), md.indexOf("^demo-0002"))
+        << md.constData();
+}
+
+// INV-6 — annotate_batch on the store path reports the store's status.
+TEST(roadmap_log_annotate_batch, Inv6BatchReportsStoreStatus) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProject(guard, tmp);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(migrate(root));
+
+    RemoteControl rc(nullptr);
+    QJsonObject flip;
+    flip[QStringLiteral("caller_cwd")] = root;
+    flip[QStringLiteral("op")]         = QStringLiteral("flip");
+    flip[QStringLiteral("id")]         = QStringLiteral("ANTS-0042");
+    flip[QStringLiteral("to_status")]  = QStringLiteral("shipped");
+    ASSERT_TRUE(rc.cmdRoadmapLogFlipForTest(flip).object()
+                    .value(QStringLiteral("ok")).toBool());
+    ASSERT_TRUE(writeFile(roadmapPath(root), seedV1()));
+
+    const QJsonObject resp = rc.cmdRoadmapLogFlipBatchForTest(batchReq(
+        root, QStringLiteral("annotate_batch"),
+        QJsonArray{loc(QStringLiteral("ANTS-0042"),
+                       QStringLiteral("Progress note."))})).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("annotated")).toArray().at(0).toObject()
+                  .value(QStringLiteral("to_status")).toString(),
+              QString::fromUtf8("\xE2\x9C\x85"));
+}
+
 // INV-7 — and so does the single-item op, on the same path.
 TEST(roadmap_log_annotate_batch, Inv7SingleAnnotateDeclaresPatch) {
     QTemporaryDir tmp;

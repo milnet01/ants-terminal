@@ -695,6 +695,12 @@ TEST(McpWorkspaceSearch, Ants5226FailedRunNeverAnswersEmpty) {
         }
         ants_test::XdgGuard env;
         env.setEnv("PATH", shimDir.path().toUtf8() + ":" + qgetenv("PATH"));
+        // Only the hang stand-in waits out the budget, so only it is shortened:
+        // the others must reach their own exit first.
+        RemoteControl::s_searchBudgetMsForTest =
+            qstrcmp(body, "exec sleep 30") == 0 ? 100 : 0;
+        const auto restore =
+            qScopeGuard([] { RemoteControl::s_searchBudgetMsForTest = 0; });
         for (const char *mode : {"rows", "files_only", "matches_only", "count_only",
                                  "as_reported"}) {
             QJsonObject req;

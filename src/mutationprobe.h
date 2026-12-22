@@ -185,6 +185,8 @@ inline constexpr int kDefaultTransportBudgetSec = 1500;
 //
 // Stopping before the crossing rather than after it is the point: the partial
 // reply still arrives, so the caller reads the arithmetic off its own run.
-bool budgetExhausted(qint64 elapsedMs, qint64 slowestRunMs, int budgetSec);
+// `msPerSec` is below 1000 only in a test, to scale the budget down.
+bool budgetExhausted(qint64 elapsedMs, qint64 slowestRunMs, int budgetSec,
+                     int msPerSec = 1000);
 
 }  // namespace MutationProbe

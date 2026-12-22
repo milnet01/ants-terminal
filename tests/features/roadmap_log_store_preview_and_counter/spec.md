@@ -67,7 +67,7 @@ envelope carries `counter_mirrored: true` beside `counter_advanced_to` and
 `counter_advanced_past`: the store allocated the id, and the file is a cache
 kept in step for readers that predict the next id. The markdown path, where the
 counter is the allocation source, never carries the marker. *Tests:*
-`RoadmapLogStorePreviewAndCounter.Ants4969StoreCounterMoveIsMarkedMirrored`,
+`RoadmapLogStorePreviewAndCounter.BatchReconcilesTheCounterCache`,
 `McpRoadmapLogAppendBatch.Ants4969MarkdownCounterIsNotMarkedMirrored`.
 
 ## ANTS-4861 — an empty store is answered, not routed around

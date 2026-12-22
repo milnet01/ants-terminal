@@ -16,6 +16,9 @@ every name it was sent in `supplied[]`, canonical name first.
 - **INV-5** — `apply_edits`, per edit: any two of `old`, `old_string`,
   `old_text`, or of `new`, `new_string`, `new_text`.
 
+- **INV-6** (ANTS-4927) — `roadmap_query`'s `q` sent alone filters as
+  `query` does, and the reply echoes it as `query`.
+
 ## Test
 
 `test_mcp_alias_clash.cpp` calls each handler with both names and checks

@@ -264,6 +264,7 @@ TEST(MutationProbe, Ants4401RefusalIsWiredAndDistinguishesTheTwoCauses) {
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
@@ -849,15 +850,19 @@ TEST(MutationProbe, Ants5512ShellStringBuildCommandIsRefused) {
 }
 
 // The deadline's estimate covers the build, the slow half of a compiled mutant.
-// Each build sleeps 1 s: the baseline's and the first mutant's use 2 s of the
-// 3 s budget, and the 1 s estimate no longer fits. Counting only the test would
-// estimate almost nothing, and the second mutant would run.
+// A budget second lasts 200 ms here. Each build sleeps one: the baseline's and
+// the first mutant's use two of the three, and the estimate of one no longer
+// fits. Counting only the test would estimate almost nothing, and the second
+// mutant would run.
 TEST(MutationProbe, Ants5512DeadlineCountsTheBuild) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     seedProject(tmp);
+    RemoteControl::s_probeBudgetSecondMsForTest = 200;
+    const auto restore = qScopeGuard(
+        [] { RemoteControl::s_probeBudgetSecondMsForTest = 1000; });
     const QJsonObject env = probeBuilt(
-        tmp, shArgv(QStringLiteral("sleep 1")), QStringLiteral("echo '1 passed'"),
+        tmp, shArgv(QStringLiteral("sleep 0.2")), QStringLiteral("echo '1 passed'"),
         QJsonArray{mutation(0), mutation(0)}, 3);
     ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(env).toJson().toStdString();

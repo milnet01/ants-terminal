@@ -28,7 +28,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QSet>
 #include <QString>
 #include <QStringLiteral>
@@ -621,13 +620,10 @@ TEST(RoadmapRotateMinor, Inv6DerivedPathAndNeverEmptyLive) {
         << ok.value(QStringLiteral("error")).toString().toStdString();
     const QString derived = ok.value(QStringLiteral("archive_path")).toString();
     EXPECT_EQ(derived, QStringLiteral("docs/roadmap/0.7.md"));
-    // A copy of the version-archive arm of the rule that gates a re-import:
-    // RoadmapMigrateLoad::isPlaceableSourcePath() reads a docs/roadmap/ name
-    // through RoadmapMigrate::parseArchiveName(), whose version pattern is
-    // archiveNameRx(). A minor rotation only ever writes a version archive.
-    static const QRegularExpression placeable(QStringLiteral(
-        "\\Adocs/roadmap/(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.md\\z"));
-    EXPECT_TRUE(placeable.match(derived).hasMatch()) << derived.toStdString();
+    // The rule that gates a re-import, so a re-migration can place what the
+    // rotation wrote.
+    EXPECT_TRUE(RoadmapMigrateLoad::isPlaceableSourcePath(derived))
+        << derived.toStdString();
 }
 
 TEST(RoadmapRotateMinor, Inv6NeverEmptiesTheLiveFile) {

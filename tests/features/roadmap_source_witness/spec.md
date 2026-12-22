@@ -50,13 +50,8 @@ divergence visible, it does not resolve it.
 ## ANTS-4818 — `mode:"report"` answers `check_sync`
 
 Report mode carries `sync_checked` when `check_sync` is requested, and not
-otherwise. *Test:* `Ants4818ReportModeAnswersCheckSync`.
-
-## ANTS-4710 — an unreadable roadmap is warned about
-
-`mode:"section_index"` on a roadmap with no headings and no bullets carries a
-`warning` saying the format is not recognised. *Test:*
-`Ants4710SectionIndexWarnsOnAnUnparseableRoadmap`.
+otherwise. *Test:* `Ants4818ReportModeAnswersCheckSync`. `mode:"ledger"`
+answers it too (ANTS-7184): `Inv4CheckSyncIsQuietOnAnUneditedProject`.
 
 ## INV-6 — a freshly migrated project is not ahead of its own store
 
@@ -99,7 +94,7 @@ line only the render carries — the generated-file banner, say — counted in
 `drift_lines` and in no kind, so a caller could not tell whether rendering was
 safe (AI_Prompts: `drift_lines:1`, every kind 0).
 
-- **`Ants5350RenderOnlyLineIsCountedAsGained`** — migrate, render, then
+- **`Ants5382HeaderOnlyDriftIsFlaggedAndSampled`** — migrate, render, then
   remove only the banner line from the file: `check_sync` reports
   `drift_lines:1`, `drift_gained:1` and `drift_lost:0`. Fails against the
   pre-fix tree, which emitted no `drift_gained`.

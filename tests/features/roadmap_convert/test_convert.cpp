@@ -15,6 +15,7 @@
 #include "roadmapmigrateverb.h"
 #include "roadmapparse.h"
 #include "roadmapstore.h"
+#include "../../_support/roadmapstoreaccess.h"
 #include "roadmapwrite.h"
 
 #include <gtest/gtest.h>
@@ -27,6 +28,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -593,7 +596,8 @@ TEST(RoadmapConvert, orphansListIsCappedAndSaysSo) {
 // ANTS-4491 INV-7's thirdDialectRefused is withdrawn: its fixture is now
 // accepted input (ANTS-6724 § 7).
 
-// ANTS-6724 INV-1
+// ANTS-6724 INV-1, and INV-8: `ok` without accept_text_loss means no Pass
+// heading was counted as lost text.
 TEST(RoadmapConvert, passHeadingsFormatsAgree) {
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;
@@ -834,20 +838,6 @@ TEST(RoadmapConvert, convertIsReversible) {
     EXPECT_EQ(storedFormatOf(root), QStringLiteral("pass-headings"));
 }
 
-// ANTS-6724 INV-8
-TEST(RoadmapConvert, passHeadingNotTextLost) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    const QString root = seedPassProject(guard, tmp);
-    ASSERT_FALSE(root.isEmpty());
-
-    const QJsonObject resp = convert(root);   // no accept_text_loss
-    EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
-        << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_NE(resp.value(QStringLiteral("code")).toString(), QStringLiteral("text_lost"));
-}
-
 // ----------------------------------------------------------------- INV-8 ----
 
 // ANTS-5256 — a convert is a MIGRATION, not authoring, so the render's INV-5
@@ -979,6 +969,41 @@ TEST(RoadmapConvert, dryRunReportsIdOriginPerBullet) {
         EXPECT_GT(row.value(QStringLiteral("line")).toInt(), 0)
             << "a row with no source line cannot be read against the file";
     }
+
+    // INV-11 (ANTS-5258) — the file carries no ids, so every row is `absent`,
+    // and the load matches each to the row the migration made. A fresh id
+    // collides with nothing; a match writes an EXISTING id into the file, so
+    // the report must say which one it claimed.
+
+    // The triage counter, computed over every row rather than the capped echo.
+    EXPECT_GT(ids.value(QStringLiteral("matched")).toInt(), 0)
+        << "no row reported as matched, yet every bullet was migrated first — "
+           "the load's outcome is not reaching the report: "
+        << QJsonDocument(resp).toJson().toStdString();
+    // Nothing here has a duplicate headline, so order-pairing must not fire.
+    EXPECT_EQ(ids.value(QStringLiteral("ambiguous_rematch")).toInt(), 0)
+        << QJsonDocument(resp).toJson().toStdString();
+
+    int matchedRows = 0;
+    for (const auto v : planned) {
+        const QJsonObject row = v.toObject();
+        if (!row.value(QStringLiteral("matched")).toBool())
+            continue;
+        ++matchedRows;
+        // Naming the id is the whole point — a bare `matched:true` tells a
+        // reviewer an existing id was claimed and not WHICH, which is the one
+        // thing they need in order to check it.
+        EXPECT_FALSE(row.value(QStringLiteral("matched_id")).toString().isEmpty())
+            << "matched with no id named: "
+            << QJsonDocument(row).toJson().toStdString();
+        EXPECT_FALSE(
+            row.value(QStringLiteral("matched_headline")).toString().isEmpty())
+            << "matched with no headline named — the reviewer cannot see what "
+               "it matched ON: "
+            << QJsonDocument(row).toJson().toStdString();
+    }
+    EXPECT_EQ(matchedRows, ids.value(QStringLiteral("matched")).toInt())
+        << "the summary count and the rows disagree";
 }
 
 // ANTS-5252 — a bullet that already carries a bracket id reports as `parsed`
@@ -1034,67 +1059,6 @@ TEST(RoadmapConvert, reportDistinguishesExistingIdsFromAllocated) {
     EXPECT_EQ(allocated, 1) << "the id-less bullet was not reported as absent "
                                "from the file: "
                             << QJsonDocument(resp).toJson().toStdString();
-}
-
-// ---------------------------------------------------------------- INV-11 ----
-
-// ANTS-5258 — an id-less bullet the load MATCHES to an existing store row
-// reports that match, and names the id it claimed.
-//
-// This is the arm that needed previewing, and the reason inverts the obvious
-// reading: a freshly allocated id collides with nothing, while a match writes
-// an EXISTING id into the file. If it is the wrong row, every prior citation of
-// that id now resolves to the wrong work — and the output is well-formed either
-// way, so it cannot be reviewed after the fact.
-//
-// The fixture is the stale-mirror shape: migrate first, which allocates a
-// migration-provenance id to each id-less bullet, then convert. The convert
-// re-reads the FILE, which still carries no ids, so every plan row is `absent`
-// — and the load then matches each to the row the migration made.
-TEST(RoadmapConvert, reportNamesMatchedRows) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    const QString root = seed(guard, tmp, gfmRoadmap());
-    ASSERT_FALSE(root.isEmpty());
-    ASSERT_TRUE(migrate(root));
-
-    const QJsonObject resp = convert(root, /*dryRun=*/true);
-    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
-        << QJsonDocument(resp).toJson().toStdString();
-    const QJsonObject ids = resp.value(QStringLiteral("ids")).toObject();
-
-    // The triage counter, computed over every row rather than the capped echo.
-    EXPECT_GT(ids.value(QStringLiteral("matched")).toInt(), 0)
-        << "no row reported as matched, yet every bullet was migrated first — "
-           "the load's outcome is not reaching the report: "
-        << QJsonDocument(resp).toJson().toStdString();
-    // Nothing here has a duplicate headline, so order-pairing must not fire.
-    EXPECT_EQ(ids.value(QStringLiteral("ambiguous_rematch")).toInt(), 0)
-        << QJsonDocument(resp).toJson().toStdString();
-
-    const QJsonArray planned = ids.value(QStringLiteral("planned")).toArray();
-    ASSERT_FALSE(planned.isEmpty());
-    int matchedRows = 0;
-    for (const auto v : planned) {
-        const QJsonObject row = v.toObject();
-        if (!row.value(QStringLiteral("matched")).toBool())
-            continue;
-        ++matchedRows;
-        // Naming the id is the whole point — a bare `matched:true` tells a
-        // reviewer an existing id was claimed and not WHICH, which is the one
-        // thing they need in order to check it.
-        EXPECT_FALSE(row.value(QStringLiteral("matched_id")).toString().isEmpty())
-            << "matched with no id named: "
-            << QJsonDocument(row).toJson().toStdString();
-        EXPECT_FALSE(
-            row.value(QStringLiteral("matched_headline")).toString().isEmpty())
-            << "matched with no headline named — the reviewer cannot see what "
-               "it matched ON: "
-            << QJsonDocument(row).toJson().toStdString();
-    }
-    EXPECT_EQ(matchedRows, ids.value(QStringLiteral("matched")).toInt())
-        << "the summary count and the rows disagree";
 }
 
 // ---------------------------------------------------------------- INV-12 ----
@@ -1556,4 +1520,35 @@ TEST(RoadmapConvert, Ants7429ShortListsMarkedOneWay) {
     EXPECT_EQ(pub.find("_truncated\")]"), std::string::npos)
         << "a list marked by hand; call rcMarkShortList";
     EXPECT_NE(pub.find("rcMarkShortList("), std::string::npos);
+}
+
+// ANTS-5095 — a failed project lookup is a store failure, not an unregistered
+// project. Told "no row", a caller re-runs roadmap_migrate on a project the
+// store already holds, which cannot help.
+TEST(RoadmapConvert, Ants5095StoreErrorIsNotReportedAsUnregistered) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seed(guard, tmp, gfmRoadmap());
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(migrate(root));
+    {
+        auto store = openStore();
+        ASSERT_TRUE(store);
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        ASSERT_TRUE(q.exec(QStringLiteral("ALTER TABLE project RENAME TO project_gone")))
+            << q.lastError().text().toStdString();
+    }
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("op")]         = QStringLiteral("convert");
+    req[QStringLiteral("dry_run")]    = true;
+    const QJsonObject resp = rc.cmdRoadmapLog(req).object();
+    EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
+    EXPECT_NE(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("project_not_registered"))
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("store_failed"))
+        << QJsonDocument(resp).toJson().toStdString();
 }

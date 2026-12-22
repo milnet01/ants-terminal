@@ -203,6 +203,10 @@ TEST(RoadmapLogAmendHeadlineStore, Inv1StoreAmendWritesColumn) {
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
+    // INV-6 — the regression this item exists for is the refusal CODE.
+    EXPECT_NE(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("unsupported_format"))
+        << "a store-backed project must not be refused for being migrated";
     EXPECT_EQ(resp.value(QStringLiteral("headline")).toString(),
               QStringLiteral("A failure fired five times, both times on "
                              "step 1 of the step list."))
@@ -215,31 +219,6 @@ TEST(RoadmapLogAmendHeadlineStore, Inv1StoreAmendWritesColumn) {
     EXPECT_FALSE(has(item->headline.toStdString(), "fired twice"));
     EXPECT_TRUE(has(readAll(roadmapPath(root)).toStdString(), "fired five times"))
         << "and the render published it";
-}
-
-// ---------------------------------------------------------------- INV-6 -----
-
-// Separate from INV-1 because a refusal swapped for a DIFFERENT refusal would
-// satisfy neither, and the regression this item exists for is the CODE.
-TEST(RoadmapLogAmendHeadlineStore, Inv6NoUnsupportedFormatOnStoreProject) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    qint64 projectId = 0;
-    const QString root = seedMigrated(guard, tmp, &projectId);
-    ASSERT_FALSE(root.isEmpty());
-
-    RemoteControl rc(nullptr);
-    const QJsonObject resp =
-        rc.cmdRoadmapLogAmendHeadlineForTest(
-              amendReq(root, QStringLiteral("DEMO-0007"),
-                       QStringLiteral("fired twice"),
-                       QStringLiteral("fired once")))
-            .object();
-
-    EXPECT_NE(resp.value(QStringLiteral("code")).toString(),
-              QStringLiteral("unsupported_format"))
-        << "a store-backed project must not be refused for being migrated";
 }
 
 // ---------------------------------------------------------------- INV-2 -----

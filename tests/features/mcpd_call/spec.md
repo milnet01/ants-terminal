@@ -29,14 +29,6 @@ process — the seam `src/mcpdcall.h` exists for:
 | `UnwrapToolTextStripsTheWrapWhenPresent` | § 2.1 point 4 — a wrapped `<ants_mcp_data>` tool result comes back as the bare JSON. |
 | `UnwrapToolTextLeavesControlPlaneTextUnchanged` | § 2.1 point 4 — text that was never wrapped (a control-plane verb's reply) comes back unchanged. |
 
-Cases for other features, kept here for the process helpers:
-
-| Case | What |
-|---|---|
-| `SpilledReplyKeepsItsHandleAndNamesTheRightRows` | ANTS-5356, ANTS-5363 — over stdio, not `--call`: a spilled `workspace_search` reply keeps its handle under `fields` and `read_spill` pages its rows. |
-| `Ants5807CatalogStatesConcurrency` | `tool_info {catalog:true}` says whether two calls to one verb can overlap. |
-| `Ants6829ToolInfoServesOneOp` | `tool_info {name, op}` returns one op's slice. |
-
 **Isolation.** Every case that starts `ants-mcpd` runs the built binary as a
 child process, named by `ANTS_MCPD_BIN`
 (`tests/features/standalone_mcp_server/mcpd_session.h`). The bundle's shared

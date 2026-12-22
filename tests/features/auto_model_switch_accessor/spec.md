@@ -13,6 +13,7 @@ that accessor, for the callers that read the whole object.
 |---|-----------|------|
 | 1 | No `.cpp` under `src/` reads `"switch_enabled"` out of a JSON object with `.value(`. | `Inv1NoRawKeyRead` |
 | 2 | The accessor and `claudeAutoModel()`'s `switch_enabled` agree, for both values, after a reload. | `Inv2AccessorMatchesEnvelope` |
+| 3 | `claudeAutoModel()` reports `debug`, false on a fresh config and true when `claude.auto_model_debug` is set (ANTS-1976). | `DebugSurfacesAndDefaultsFalse` |
 
 ## How it was shown red
 

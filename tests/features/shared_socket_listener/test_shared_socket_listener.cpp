@@ -557,24 +557,33 @@ static int runClientAgainst(const std::function<void(int)> &answer) {
     return rc;
 }
 
+// The client's chunk wait, lowered for one case.
+struct ShortChunkWait {
+    const int saved = RemoteControl::s_clientChunkWaitMs;
+    ShortChunkWait() { RemoteControl::s_clientChunkWaitMs = 100; }
+    ~ShortChunkWait() { RemoteControl::s_clientChunkWaitMs = saved; }
+};
+
 TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {
+    const ShortChunkWait shortWait;
     const int rc = runClientAgainst([](int cfd) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
         static const char reply[] = "{\"ok\":true}\n";
         (void)!::write(cfd, reply, sizeof(reply) - 1);
     });
     EXPECT_EQ(rc, 0)
-        << "a reply whose first byte took 2.5 s must be read, not reported "
-           "as \"no response\"";
+        << "a reply whose first byte took longer than the chunk wait must be "
+           "read, not reported as \"no response\"";
 }
 
 // ANTS-5138 — a reply that starts and then stalls is not a success.
 TEST(SharedSocketListener, Ants5138StalledReplyExitsNonZero) {
+    const ShortChunkWait shortWait;
     const int rc = runClientAgainst([](int cfd) {
         static const char part[] = "{\"ok\":true";
         (void)!::write(cfd, part, sizeof(part) - 1);
-        // Longer than the client's 2 s wait between chunks.
-        std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+        // Longer than the client's wait between chunks.
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
     });
     EXPECT_EQ(rc, 1) << "a half-written reply was printed as an answer";
 }

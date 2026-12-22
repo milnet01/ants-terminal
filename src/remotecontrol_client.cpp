@@ -80,7 +80,7 @@ int RemoteControl::runClient(const QString &command,
     // that works before it answers (a search, a git fork, a call queued behind
     // the dispatch worker) outran the 2 s wait, and the loop exited with
     // nothing read, printing "no response" while the server was still
-    // answering. Once bytes flow the 2 s wait between chunks stands, so the
+    // answering. Once bytes flow the chunk wait applies between chunks, so the
     // slow-drip bound above is unchanged.
     for (;;) {
         const qint64 remaining = deadline - QDateTime::currentMSecsSinceEpoch();
@@ -96,7 +96,7 @@ int RemoteControl::runClient(const QString &command,
         }
         const int waitMs = resp.isEmpty()
             ? static_cast<int>(remaining)
-            : static_cast<int>(qMin<qint64>(2000, remaining));
+            : static_cast<int>(qMin<qint64>(s_clientChunkWaitMs, remaining));
         if (!socket.waitForReadyRead(waitMs)) {
             // Part of a reply, and the peer is still there: it stalled.
             if (!resp.isEmpty() && socket.state() == QLocalSocket::ConnectedState) {

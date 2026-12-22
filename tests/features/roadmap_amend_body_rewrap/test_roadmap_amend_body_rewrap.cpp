@@ -213,18 +213,7 @@ TEST(RoadmapAmendBodyRewrap, WrappedMatchInAnOutOfRangeBodyIsNotRewrapped) {
     EXPECT_FALSE(resp.contains(QStringLiteral("rewrapped")));
 }
 
-TEST(RoadmapAmendBodyRewrap, SingleLineMatchIsUntouched) {
-    Fx fx; ASSERT_TRUE(fx.ok());
-    RemoteControl rc(nullptr);
-    const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(amendReq(fx.root,
-        QStringLiteral("One more ordinary line"),
-        QStringLiteral("One more perfectly ordinary line"))).object();
-    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(resp.contains(QStringLiteral("rewrapped")));
-    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
-                    "  One more perfectly ordinary line closes the paragraph off neatly here.\n"));
-}
-
+// INV-2 — a match inside one line is not re-wrapped.
 // ANTS-7001 — the reply sizes the whole body before and after, so an echo of
 // only the edited paragraph does not read as the rest of the body dropped.
 TEST(RoadmapAmendBodyRewrap, Ants7001ReplySizesTheWholeBody) {
@@ -235,6 +224,9 @@ TEST(RoadmapAmendBodyRewrap, Ants7001ReplySizesTheWholeBody) {
         QStringLiteral("One more perfectly ordinary line"))).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_FALSE(resp.contains(QStringLiteral("rewrapped")));
+    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
+                    "  One more perfectly ordinary line closes the paragraph off neatly here.\n"));
     const int before = resp.value(QStringLiteral("body_chars_before")).toInt(-1);
     const int after  = resp.value(QStringLiteral("body_chars")).toInt(-1);
     ASSERT_GT(before, 0) << QJsonDocument(resp).toJson().toStdString();

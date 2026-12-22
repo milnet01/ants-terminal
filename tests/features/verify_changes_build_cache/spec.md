@@ -50,9 +50,8 @@ Behavioural feature test for the session-scoped cache wrapping
 - End-to-end `cmdVerifyChanges` driven through a full MainWindow.
   Tests use `cmdVerifyChangesWithRoot(root, req)` against a
   `QTemporaryDir` git project to avoid that cost.
-- Test 13 (TimeoutKilledNotCached) takes ~10 s wall-clock against the
-  real `minTotalTimeoutSec` floor — kept fast by using `/bin/true` for
-  the cheap cases and timing out only one slow test.
+- The real `minTotalTimeoutSec` floor. Test 13 (TimeoutKilledNotCached)
+  lowers it on its own instance with `setVerifyTimeoutFloorForTest(1)`.
 - Trust-modal interaction (`FakeTrustClient` is used for trust-state
   tests; the real modal client is exercised by the
   `verify_trust_gate` test bundle).

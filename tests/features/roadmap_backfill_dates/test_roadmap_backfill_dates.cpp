@@ -324,6 +324,32 @@ TEST(RoadmapBackfill, WalkDatesFromTheAuthorDateOfEachCommit) {
     // § 5 — `last_modified` is not backfilled at all.
     EXPECT_TRUE(shippedItem.modifiedNull)
         << "the backfill wrote `last_modified`, which § 5 excludes outright";
+
+    // ---- INV-3, on the same run. Two rows, and the second is the one a build
+    // passes by accident: the first alone is satisfied by any backfill that
+    // simply finds nothing.
+
+    // Row 1 — an id no revision showed keeps all three columns NULL, and is
+    // COUNTED rather than silently dropped.
+    const Dates unseen = datesOf(projectId, QStringLiteral("DEMO-0099"));
+    ASSERT_TRUE(unseen.found);
+    EXPECT_TRUE(unseen.createdNull)  << "an unmatched id inherited a date";
+    EXPECT_TRUE(unseen.modifiedNull);
+    EXPECT_TRUE(unseen.shippedNull);
+    EXPECT_GE(resp.value(QStringLiteral("undated_count")).toInt(), 1)
+        << "the id it could not date is not reported, so a caller cannot tell "
+           "an empty answer from a complete one";
+
+    // Row 2 — history shows DEMO-0010 closed; the store says it is planned. Its
+    // `created` is written (the walk observed the bullet) and its `shipped` is
+    // NOT, or every reopened item is silently re-closed on every run.
+    const Dates reopened = datesOf(projectId, QStringLiteral("DEMO-0010"));
+    ASSERT_TRUE(reopened.found);
+    EXPECT_EQ(reopened.created.toStdString(), std::string(kAddedDate))
+        << "skipping the whole id leaves every reopened item undated";
+    EXPECT_TRUE(reopened.shippedNull)
+        << "a reopened item was re-closed from git — its ✅ is still in the "
+           "history and nothing but this rule stands between them";
 }
 
 // ------------------------------------------------------------------ INV-2 ---
@@ -366,44 +392,6 @@ TEST(RoadmapBackfill, Inv2NeverOverwritesAndIsReRunnable) {
         EXPECT_EQ(again.shipped.toStdString(), first.shipped.toStdString());
         EXPECT_EQ(again.created.toStdString(), first.created.toStdString());
     }
-}
-
-// ------------------------------------------------------------------ INV-3 ---
-//
-// Two rows, and the second is the one a build passes by accident: the first
-// alone is satisfied by any backfill that simply finds nothing.
-TEST(RoadmapBackfill, Inv3WritesOnlyDatesItObserved) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    qint64 projectId = -1;
-    const QString root = seedRepo(guard, tmp, &projectId);
-    ASSERT_FALSE(root.isEmpty());
-
-    const QJsonObject resp = runBackfill(root);
-    ASSERT_VERB_OK(resp);
-
-    // Row 1 — an id no revision showed keeps all three columns NULL, and is
-    // COUNTED rather than silently dropped.
-    const Dates unseen = datesOf(projectId, QStringLiteral("DEMO-0099"));
-    ASSERT_TRUE(unseen.found);
-    EXPECT_TRUE(unseen.createdNull)  << "an unmatched id inherited a date";
-    EXPECT_TRUE(unseen.modifiedNull);
-    EXPECT_TRUE(unseen.shippedNull);
-    EXPECT_GE(resp.value(QStringLiteral("undated_count")).toInt(), 1)
-        << "the id it could not date is not reported, so a caller cannot tell "
-           "an empty answer from a complete one";
-
-    // Row 2 — history shows DEMO-0010 closed; the store says it is planned. Its
-    // `created` is written (the walk observed the bullet) and its `shipped` is
-    // NOT, or every reopened item is silently re-closed on every run.
-    const Dates reopened = datesOf(projectId, QStringLiteral("DEMO-0010"));
-    ASSERT_TRUE(reopened.found);
-    EXPECT_EQ(reopened.created.toStdString(), std::string(kAddedDate))
-        << "skipping the whole id leaves every reopened item undated";
-    EXPECT_TRUE(reopened.shippedNull)
-        << "a reopened item was re-closed from git — its ✅ is still in the "
-           "history and nothing but this rule stands between them";
 }
 
 // dry_run reports the counts the real run would write, and writes nothing.

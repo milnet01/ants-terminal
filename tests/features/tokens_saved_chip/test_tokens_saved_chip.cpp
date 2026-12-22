@@ -6,6 +6,11 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
+#include "config.h"
+
+#include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -219,4 +224,61 @@ TEST(TokensSavedChip, PeerSnapshotsReadOnlyWhenStale) {
         mw, "void MainWindow::settleClaimedPeers(", "\n}\n");
     EXPECT_TRUE(has(settle, "markPeerUsageStale()"))
         << "TSC-10: the pill keeps counting snapshots a fold released";
+}
+
+// ANTS-3572 — tokens-saved chip flag defaults TRUE (a token-saving surface
+// ships enabled); the three data keys default empty/zero on a fresh config.
+TEST(TokensSavedChip, TokensSavedDefaults) {
+    ants_test::XdgGuard env;
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    env.setEnv("XDG_CONFIG_HOME", dir.path().toUtf8());
+    Config cfg;
+    EXPECT_TRUE(cfg.claudeTokensSavedChipEnabled());
+    EXPECT_TRUE(cfg.claudeTokensSavedMonthly().isEmpty());
+    EXPECT_EQ(cfg.claudeTokensSavedLifetime(), 0);
+    EXPECT_TRUE(cfg.claudeTokensSavedSince().isEmpty());
+}
+
+// ANTS-3572 — the chip flag saves on set (normal idiom); the three DATA
+// setters are store-only, so they persist only after an explicit save()
+// (ANTS-3572 INV-7 — the fold batches all three behind one write).
+TEST(TokensSavedChip, TokensSavedRoundTrip) {
+    ants_test::XdgGuard env;
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    env.setEnv("XDG_CONFIG_HOME", dir.path().toUtf8());
+    {
+        Config cfg;
+        cfg.setClaudeTokensSavedChipEnabled(false);  // saves immediately
+        QJsonObject monthly;
+        monthly["2026-07"] = 5000.0;
+        cfg.setClaudeTokensSavedMonthly(monthly);    // store-only
+        cfg.setClaudeTokensSavedLifetime(123456);    // store-only
+        cfg.setClaudeTokensSavedSince("2026-07-18"); // store-only
+        cfg.save();                        // single write (ANTS-3572 INV-7)
+    }
+    Config cfg2;
+    EXPECT_FALSE(cfg2.claudeTokensSavedChipEnabled());
+    EXPECT_EQ(cfg2.claudeTokensSavedLifetime(), 123456);
+    EXPECT_EQ(static_cast<qint64>(
+                  cfg2.claudeTokensSavedMonthly().value("2026-07").toDouble()),
+              5000);
+    EXPECT_EQ(cfg2.claudeTokensSavedSince(), QString("2026-07-18"));
+}
+
+// ANTS-3572 — the store-only data setters do NOT persist without a save()
+// (proves ANTS-3572 INV-7's "no per-call write" — a bare setter leaves disk untouched).
+TEST(TokensSavedChip, TokensSavedDataSettersAreStoreOnly) {
+    ants_test::XdgGuard env;
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    env.setEnv("XDG_CONFIG_HOME", dir.path().toUtf8());
+    {
+        Config cfg;
+        cfg.setClaudeTokensSavedLifetime(999);  // store-only, no save()
+    }
+    Config cfg2;
+    EXPECT_EQ(cfg2.claudeTokensSavedLifetime(), 0)
+        << "a store-only setter must not persist without an explicit save()";
 }

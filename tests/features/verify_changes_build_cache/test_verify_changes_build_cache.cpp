@@ -465,7 +465,7 @@ TEST(VerifyChangesBuildCache, NonGitNotCached) {
 
 // INV-4 timeout-killed: a gate killed by its per-gate budget is not
 // cached, and the reply names the gate and its budget (ANTS-1525,
-// ANTS-1647). timeout_sec's floor is 10 s, so this case takes ~12 s.
+// ANTS-1647). The 10 s timeout floor is lowered to 1 s on this instance.
 TEST(VerifyChangesBuildCache, TimeoutKilledNotCached) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -475,13 +475,14 @@ TEST(VerifyChangesBuildCache, TimeoutKilledNotCached) {
     })");
 
     RemoteControl rc(nullptr);
+    rc.setVerifyTimeoutFloorForTest(1);
     QJsonObject extra;
-    extra[QStringLiteral("timeout_sec")] = 10;
+    extra[QStringLiteral("timeout_sec")] = 1;
     const QJsonObject env = runVerify(rc, tmp.path(), extra);
     EXPECT_TRUE(env.value(QStringLiteral("tool_timed_out")).toBool());
     EXPECT_EQ(env.value(QStringLiteral("timed_out_gate")).toString(),
               QStringLiteral("build"));
-    EXPECT_EQ(env.value(QStringLiteral("per_gate_timeout_sec")).toInt(), 10);
+    EXPECT_EQ(env.value(QStringLiteral("per_gate_timeout_sec")).toInt(), 1);
     EXPECT_EQ(rc.verifyCacheSizeForTest(), 0)
         << "a timed-out gate is not a deterministic result";
 }

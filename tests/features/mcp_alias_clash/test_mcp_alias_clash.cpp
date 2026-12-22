@@ -9,6 +9,7 @@
 
 #include "remotecontrol.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -53,6 +54,42 @@ TEST(McpAliasClash, RoadmapQuery) {
     expectClash(h, obj({{"status", "all"}, {"filter", "all"}}), {"status", "filter"});
     expectClash(h, obj({{"query", "a"}, {"q", "a"}}), {"query", "q"});
     expectClash(h, obj({{"limit", 5}, {"max_results", 5}}), {"limit", "max_results"});
+}
+
+// ANTS-4927 — `q` alone filters exactly as `query` does. Unrecognised, it
+// returned an unfiltered page, which reads as a result set.
+TEST(McpAliasClash, Ants4927QAliasesQuery) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("<!-- ants-roadmap: 1 -->\n# Roadmap\n\n## Work\n\n"
+            "- \xF0\x9F\x93\x8B [ANTS-0001] **First.**\n  Kind: fix.\n"
+            "  **Layman:** A thing.\n"
+            "- \xF0\x9F\x93\x8B [ANTS-0002] **Second.**\n  Kind: fix.\n"
+            "  **Layman:** A thing.\n");
+    f.close();
+
+    const auto query = [&](const QString &key) {
+        RemoteControl rc(nullptr);
+        QJsonObject req{{QStringLiteral("caller_cwd"), tmp.path()},
+                        {QStringLiteral("status"), QStringLiteral("all")}};
+        if (!key.isEmpty()) req[key] = QStringLiteral("Second");
+        return rc.cmdRoadmapQuery(req).object();
+    };
+    const auto idsOf = [](const QJsonObject &resp) {
+        QStringList out;
+        for (const QJsonValue &v : resp.value(QLatin1String("bullets")).toArray())
+            out << v.toObject().value(QStringLiteral("id")).toString();
+        return out;
+    };
+    ASSERT_EQ(idsOf(query(QString())).size(), 2) << "fixture should carry 2 bullets";
+    ASSERT_EQ(idsOf(query(QStringLiteral("query"))),
+              QStringList{QStringLiteral("ANTS-0002")}) << "control: `query` filters";
+    const QJsonObject viaQ = query(QStringLiteral("q"));
+    EXPECT_EQ(idsOf(viaQ), QStringList{QStringLiteral("ANTS-0002")});
+    EXPECT_EQ(viaQ.value(QStringLiteral("query")).toString(), QStringLiteral("Second"))
+        << "the envelope echoes the applied filter";
 }
 
 TEST(McpAliasClash, WorkspaceSearch) {

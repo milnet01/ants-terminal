@@ -61,10 +61,9 @@ twice in the headline must not be clobbered on a guess.
 - **INV-5** — `dry_run:true` reports the amend without writing the
   column or the file. *Test:* `Inv5DryRunWritesNothing`.
 - **INV-6** — the op no longer refuses `unsupported_format` on a
-  store-backed project. Stated separately from INV-1 because a refusal
-  swapped for a DIFFERENT refusal would satisfy neither, and the
+  store-backed project. Stated separately from INV-1 because the
   regression this item exists for is the code, not the success.
-  *Test:* `Inv6NoUnsupportedFormatOnStoreProject`.
+  *Test:* `Inv1StoreAmendWritesColumn`, which checks the code by name.
 
 ## Out of scope
 

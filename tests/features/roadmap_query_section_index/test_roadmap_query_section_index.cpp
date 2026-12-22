@@ -538,22 +538,8 @@ TEST(roadmap_query_section_index, DispatchForwardsModeArg) {
     const std::string cpp = ants_test::slurpMainWindow();
     expect(contains(cpp, "rcDelegate(rc, &RemoteControl::cmdRoadmapQuery)"),
            "dispatch: roadmap_query registered via the verbatim rcDelegate "
-           "forward, so mode + include_section_headers reach the handler");
-    expect(contains(cpp, "ANTS-3422"),
-           "dispatch: ANTS-3422 verbatim-forward anchor present");
-    EXPECT_EQ(0, expect_failures());
-}
-
-// ANTS-1586 — `include_body` must reach cmdRoadmapQuery or callers
-// passing include_body:true never see the `body` field. Under ANTS-3422
-// the whole args object is forwarded verbatim via rcDelegate, so the arg
-// arrives by construction — assert the verbatim forward is in place.
-TEST(roadmap_query_section_index, DispatchForwardsIncludeBody) {
-    expect_reset();
-    const std::string cpp = ants_test::slurpMainWindow();
-    expect(contains(cpp, "rcDelegate(rc, &RemoteControl::cmdRoadmapQuery)"),
-           "dispatch: roadmap_query registered via the verbatim rcDelegate "
-           "forward, so include_body reaches the handler");
+           "forward, so mode, include_section_headers and include_body "
+           "reach the handler");
     expect(contains(cpp, "ANTS-3422"),
            "dispatch: ANTS-3422 verbatim-forward anchor present");
     EXPECT_EQ(0, expect_failures());
@@ -621,4 +607,40 @@ TEST(roadmap_query_section_index, Inv14SectionIndexPaginates) {
            "INV-14: next_offset emitted when the section index is "
            "truncated");
     EXPECT_EQ(0, expect_failures());
+}
+
+// ANTS-4710 — an unparseable roadmap and a sectionless one must not answer
+// identically.
+//
+// Reported after measuring two projects. Against a git repo whose ROADMAP.md
+// is prose — no headings, no bullets — mode:"section_index" answered total:0
+// with no `slugs` and no `warning`; against a store-backed project it answers
+// with its slugs. So the two cases a caller most needs to separate — "this
+// file is not a roadmap" and "this roadmap has no sections" — differed only
+// in a count that is 0 either way. A shared skill prescribes this one call as
+// the whole answer to which roadmap is authoritative, so it reports "no
+// sections" when the true answer is "unreadable".
+TEST(roadmap_query_section_index, Ants4710SectionIndexWarnsOnAnUnparseableRoadmap) {
+    // Prose: no headings, no bullets, nothing this verb can parse.
+    const QJsonObject out = liveQuery(
+        QByteArrayLiteral("We plan to ship the thing.\n"
+                          "Then we plan to ship the next thing.\n"),
+        {{QStringLiteral("mode"), QStringLiteral("section_index")}});
+
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << "precondition: code="
+        << out.value(QStringLiteral("code")).toString().toStdString();
+    ASSERT_TRUE(out.value(QStringLiteral("sections")).toArray().isEmpty())
+        << "precondition: this fixture has no parseable sections, which is "
+           "the whole case — with sections there is nothing ambiguous to warn "
+           "about";
+    ASSERT_TRUE(out.contains(QStringLiteral("warning")))
+        << "ANTS-4710: total:0 alone cannot tell an unreadable roadmap from a "
+           "sectionless one";
+    EXPECT_TRUE(out.value(QStringLiteral("warning"))
+                    .toString()
+                    .contains(QStringLiteral("format not recognised")))
+        << "this fixture has neither headings nor id-bearing bullets, so the "
+           "warning must name the UNREADABLE case; naming the sectionless one "
+           "here would be a confident wrong answer rather than no answer";
 }

@@ -249,4 +249,8 @@ struct Options {
                                                     qint64 projectId, const QString &id,
                                                     qint64 sectionId);
 
+// True when the render can place a section stored under this project-relative
+// path: an archive name directly inside docs/roadmap/.
+[[nodiscard]] bool isPlaceableSourcePath(const QString &rel);
+
 }  // namespace RoadmapMigrateLoad

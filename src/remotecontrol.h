@@ -139,6 +139,10 @@ public:
                          const QJsonObject &args,
                          const QString &socketPath);
 
+    // How long runClient waits between chunks of a reply that has started.
+    // Tests lower it; nothing else writes it.
+    static inline int s_clientChunkWaitMs = 2000;
+
     // Strips C0 control bytes (0x00..0x1F minus HT/LF/CR), DEL (0x7F),
     // and the UTF-8 encoding of C1 control codepoints U+0080..U+009F
     // (encoded as 0xC2 0x80 .. 0xC2 0x9F) from an rc-socket payload
@@ -1318,6 +1322,15 @@ public:
     }
     bool verifyInFlightForTest() const { return m_verifyInFlight; }
     void setVerifyInFlightForTest(bool v) { m_verifyInFlight = v; }
+    // Lowers verify_changes' timeout floor, so a timeout test need not wait
+    // out the real one.
+    void setVerifyTimeoutFloorForTest(int sec) { m_verifyTimeoutFloorSec = sec; }
+    // Above 0, replaces workspace_search's wall budget, so a hang test need
+    // not wait out the 1 s floor.
+    static inline int s_searchBudgetMsForTest = 0;
+    // How long one second of mutation_probe's transport budget lasts; a test
+    // shortens it to use short builds.
+    static inline int s_probeBudgetSecondMsForTest = 1000;
 
     // ANTS-1433 — test-only seam for the two-stage QSaveFile commit in
     // cmdRoadmapLog. setForceCounterCommitFailForTest(true) forces the
@@ -1910,6 +1923,7 @@ private:
     mutable bool m_focusedTestInFlight = false;
     static constexpr int    kVerifyCacheCap   = 8;
     static constexpr qint64 kVerifyCacheTtlMs = 300'000;   // 5 min
+    int m_verifyTimeoutFloorSec = 0;   // 0: VerifyOptions' own floors
     QJsonDocument cmdVerifyChangesImpl(const QString &root,
                                         const QJsonObject &req);
     void insertVerifyCache(const QString &key, const QJsonObject &response,

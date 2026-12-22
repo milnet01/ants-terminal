@@ -61,3 +61,17 @@ migrates its fixture into that sandboxed store first.
 - **INV-17** (ANTS-7254) — on a store-served pass project, `set_body`,
   `amend_body` and `amend_headline` by `id` reach an item the file has lost,
   as `flip` does (INV-10). Case `Ants7254StorePassEditsLocateByIdInTheStore`.
+- **INV-18** (ANTS-6734 L09-06) — `mode:"report"` and `mode:"bundles"` refuse a
+  list filter `bad_mode_combo`; `bundles` takes `status`. Case
+  `ListFiltersAreRefusedNotIgnored`.
+- **INV-19** (ANTS-6734 L09-11) — an `ids` query from a subdirectory finds an
+  id rotated into the project's `docs/roadmap/`. Case
+  `ArchivedIdFoundFromASubdirectory`.
+- **INV-20** (ANTS-6734 L09-13) — a refusal echoes a bad value capped at 64
+  characters with its control bytes replaced. Case
+  `BadValuesAreCappedAndCleaned`.
+- **INV-21** (ANTS-6734 L09-14) — a fractional `offset` is refused and a huge
+  one pages past the end. Case `FractionalOrHugeOffsetIsNotZero`.
+- **INV-22** (ANTS-6734 L09-25) — a body `Kind:` line naming the requested kind
+  in another spelling does not shadow it. Case
+  `BodyKindInAnotherSpellingDoesNotShadow`.

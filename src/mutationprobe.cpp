@@ -164,10 +164,11 @@ Counts parseCounts(const QString &output) {
     return c;
 }
 
-bool budgetExhausted(qint64 elapsedMs, qint64 slowestRunMs, int budgetSec) {
+bool budgetExhausted(qint64 elapsedMs, qint64 slowestRunMs, int budgetSec,
+                     int msPerSec) {
     if (budgetSec <= 0)    return false;  // disabled
     if (slowestRunMs <= 0) return false;  // nothing measured yet to estimate from
-    return elapsedMs + slowestRunMs > qint64(budgetSec) * 1000;
+    return elapsedMs + slowestRunMs > qint64(budgetSec) * msPerSec;
 }
 
 // ANTS-4401 — see mutationprobe.h. Ordered so the loudest evidence wins: a

@@ -3,9 +3,12 @@
 Source-grep wiring contract for the MCP tokens-saved status-bar chip +
 persisted month / YTD / all-time aggregate. Full design:
 `docs/specs/ANTS-3572-mcp-tokens-saved-status-bar.md`. The pure fold/sum/humanize math is covered by
-`tests/features/token_usage_engine/` (FOLD-*/HUMAN-1); the config-key
-defaults by `tests/features/auto_switch_surfacing/`. This bundle locks the
-cross-file wiring that a pure test can't reach.
+`tests/features/token_usage_engine/` (FOLD-*/HUMAN-1). This bundle locks the
+cross-file wiring that a pure test can't reach, and the config keys:
+`TokensSavedDefaults` (the chip flag defaults on, the three data keys empty),
+`TokensSavedRoundTrip` (they persist after `save()`) and
+`TokensSavedDataSettersAreStoreOnly` (ANTS-3572 INV-7: a data setter alone
+writes nothing).
 
 - **TSC-1 (INV-6)** — `ClaudeIntegration` declares `tokensSavedUpdated(qint64)`
   and `tokenSessionEnding()`; the report-valued (non-zero) `emit
