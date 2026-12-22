@@ -432,7 +432,12 @@ TEST(McpdCall, Inv5DoesNotReadStdinWithAJsonArgument) {
     const CallOutcome r = runMcpdCall(
         {QStringLiteral("--call"), QStringLiteral("spec_lint"), args}, proj,
         env, /*closeStdin=*/false, /*timeoutMs=*/10000);
-    EXPECT_TRUE(r.finished)
+    // The one reply, not merely an exit: a usage error also exits at once.
+    EXPECT_EQ(r.exitCode, 0) << "stderr=" << r.err.toStdString();
+    EXPECT_TRUE(QJsonDocument::fromJson(r.out.trimmed()).object()
+                    .value(QStringLiteral("ok")).toBool())
+        << "stdout=" << r.out.toStdString();
+    ASSERT_TRUE(r.finished)
         << "ants-mcpd --call did not exit within the bound with stdin left "
            "open; a JSON argument must make it answer once and quit without "
            "falling through to the stdio read loop. stdout="

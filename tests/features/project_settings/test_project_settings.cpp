@@ -529,7 +529,14 @@ TEST(ProjectSettings, Ants5728ClaudeChromeForWalksUp) {
     ASSERT_TRUE(tmp.isValid());
     const QString root = canon(tmp);
     QDir().mkpath(root + "/a/b");
-    EXPECT_FALSE(ProjectSettings::claudeChromeFor(root + "/a/b")) << "no file anywhere";
+    // The walk goes to `/`, so this holds only where no folder above the
+    // temporary directory declares anything.
+    bool declaredAbove = false;
+    for (QDir up(root); up.cdUp() && !declaredAbove;)
+        declaredAbove = QFileInfo::exists(up.filePath(QStringLiteral(".ants/project.json")));
+    if (!declaredAbove) {
+        EXPECT_FALSE(ProjectSettings::claudeChromeFor(root + "/a/b")) << "no file anywhere";
+    }
 
     writeFile(root + "/.ants/project.json", QStringLiteral("{\"claude_chrome\":true}"));
     EXPECT_TRUE(ProjectSettings::claudeChromeFor(root));

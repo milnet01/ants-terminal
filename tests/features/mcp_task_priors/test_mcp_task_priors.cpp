@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
+#include "claudeintegration.h"
 #include "remotecontrol.h"
 
 #include <QDir>
@@ -99,7 +100,7 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
            "INV-4", "does not compose over cmdRoadmapQuery");
     expect(has(body, "include_body"),
            "INV-4", "roadmap query does not request include_body");
-    expect(has(body, "500"),
+    expect(has(ants_test::squashWhitespace(body), "rq[\"limit\"] = 500;"),
            "INV-4", "roadmap query limit:500 missing");
     expect(has(body, "cmdGitState"),
            "INV-4", "does not compose over cmdGitState");
@@ -113,12 +114,14 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
     expect(has(body, "tpEmitRanked(") && has(ranker, "a.score > b.score"),
            "INV-5", "descending score sort comparator missing");
 
-    // INV-6 — caps with defaults + clamp.
-    expect(has(body, "max_specs") && has(body, "max_cards") &&
-           has(body, "max_commits") && has(body, "max_adrs"),
-           "INV-6", "one or more cap args missing");
-    expect(has(body, "n > 20"),
-           "INV-6", "cap clamp upper bound (20) missing");
+    // INV-6 — caps with defaults + clamp. CapsDefaultAndClamp drives the
+    // card cap; the other three share its lambda.
+    for (const char *row : {"clampCap(\"max_specs\", 5)",
+                            "clampCap(\"max_cards\", 5)",
+                            "clampCap(\"max_commits\", 5)",
+                            "clampCap(\"max_adrs\", 3)"}) {
+        expect(has(body, row), "INV-6: cap default", row);
+    }
 
     // INV-7 — envelope keys.
     for (const char *k : {"\"terms\"", "\"ids\"", "\"paths\"",
@@ -145,20 +148,20 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
     }
 
     // INV-9 — callerCwdContractFor Required branch.
-    expect(has(ciCpp, "task_priors\"))        return C::Required") ||
-           has(ciCpp, "task_priors\")) return C::Required") ||
-           (has(ciCpp, "task_priors") && has(ciCpp, "C::Required")),
+    expect(ClaudeIntegration::callerCwdContractFor(QStringLiteral("task_priors")) ==
+               ClaudeIntegration::CallerCwdContract::Required,
            "INV-9", "callerCwdContractFor missing task_priors Required");
 
-    // INV-10 — kindForName "context" bucket.
-    expect(has(ciCpp, "task_priors") && has(ciCpp, "\"context\""),
+    // INV-10 — kindForName "context" bucket: task_priors' own branch.
+    const std::string kinds = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ciCpp), "QString kindForName(");
+    expect(has(ants_test::regionBetween(kinds, "\"task_priors\"", "if (name"),
+               "\"context\""),
            "INV-10", "kindForName missing task_priors -> context");
 
-    // INV-11 — token-cost ledger.
-    expect(has(ciCpp, "task_priors\"),        {1200, 6000}") ||
-           has(ciCpp, "task_priors\"), {1200, 6000}") ||
-           (has(ciCpp, "task_priors") && has(ciCpp, "1200") &&
-            has(ciCpp, "6000")),
+    // INV-11 — token-cost ledger: the row itself.
+    expect(has(ants_test::squashWhitespace(ciCpp),
+               "{QStringLiteral(\"task_priors\"), {1200, 6000}}"),
            "INV-11", "token-cost {1200,6000} for task_priors missing");
 
     // INV-12 — tools/list schema.
@@ -303,6 +306,34 @@ TEST(McpTaskPriors, CommonWordsDoNotScoreCards) {
 
     // Nothing but common words: they still find their cards.
     EXPECT_EQ(cardIds(QStringLiteral("common widget")).size(), 20);
+}
+
+// INV-6 — the card cap: default 5, clamped to 1..20.
+TEST(McpTaskPriors, CapsDefaultAndClamp) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QFile f(root + QStringLiteral("/ROADMAP.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QByteArray roadmap = "# Roadmap\n\n## Work\n\n";
+    for (int i = 1; i <= 30; ++i)
+        roadmap += "- 📋 [ANTS-" + QByteArray::number(i) + "] **The zebrafish card "
+                   + QByteArray::number(i) + ".**\n";
+    f.write(roadmap);
+    f.close();
+
+    const auto cards = [&](const QJsonValue &cap) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")]  = root;
+        req[QStringLiteral("description")] = QStringLiteral("zebrafish");
+        if (!cap.isNull()) req[QStringLiteral("max_cards")] = cap;
+        RemoteControl rc(nullptr);
+        return rc.cmdTaskPriors(req).object()
+            .value(QStringLiteral("roadmap_cards")).toArray().size();
+    };
+    EXPECT_EQ(cards(QJsonValue()), 5);
+    EXPECT_EQ(cards(0), 1);
+    EXPECT_EQ(cards(99), 20);
 }
 
 // The `specs_dir` override is honoured, so a project that keeps its specs

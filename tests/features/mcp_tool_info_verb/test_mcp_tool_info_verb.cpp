@@ -36,9 +36,9 @@ const std::string &ciSource() {
 TEST(mcp_tool_info_verb, Inv1DescriptorDeclared) {
     expect_reset();
     const std::string &ci = ciSource();
-    expect(contains(ci, "\"tool_info\""),
-           "INV-1: tool_info name literal present in "
-           "claudeintegration.cpp");
+    // The bare name also appears in the dispatcher and the contract table.
+    expect(contains(ci, "t[\"name\"] = \"tool_info\";"),
+           "INV-1: tool_info descriptor declared in tools/list");
     expect(contains(ci, "ANTS-1399-INV-1"),
            "INV-1 anchor comment present");
     EXPECT_EQ(0, expect_failures());
@@ -62,6 +62,15 @@ TEST(mcp_tool_info_verb, Inv3HandlerEmitsDescriptorSlice) {
     const std::string &ci = ciSource();
     expect(contains(ci, "ANTS-1399-INV-3"),
            "INV-3 anchor comment present");
+    const std::string region = ants_test::stripComments(
+        ants_test::slurpFunctionBody(ci, "QString ClaudeIntegration::toolInfoReply("));
+    ASSERT_FALSE(region.empty());
+    for (const char *row : {"std::as_const(m_lastToolsList)",
+                            "env[\"name\"]        = match.value(",
+                            "env[\"description\"] = match.value(",
+                            "env[\"inputSchema\"] = match.value("}) {
+        expect(contains(region, row), "INV-3: descriptor slice", row);
+    }
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -177,7 +186,11 @@ TEST(mcp_tool_info_verb, Inv9CatalogPropertyDeclared) {
            "INV-9: tool_info descriptor declares a `catalog` property");
     expect(contains(block, "catalogProp[\"type\"] = \"boolean\""),
            "INV-9: `catalog` property is typed boolean");
-    expect(!ants_test::mcpRequiresArg(block, "name"),
+    // The descriptor assigns its schema itself and gives it no `required`
+    // key: name mode needs `name`, catalog mode needs `catalog`.
+    ASSERT_TRUE(contains(block, "t[\"inputSchema\"] = schema;"));
+    expect(!ants_test::mcpRequiresArg(block, "name") &&
+               !contains(ants_test::stripComments(block), "required"),
            "INV-9: `name` is no longer appended to the tool_info "
            "schema's required array");
     EXPECT_EQ(0, expect_failures());

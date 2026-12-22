@@ -20,7 +20,8 @@ Spec: `docs/specs/ANTS-1360-mcp-debug-log-tap-mcp.md`.
   nested objects report `object<N>` without recursion.
   (ArgRedactionShapeOnly, NestedArgsShapeOnly)
 - **INV-7 (dispatch coverage)** — unknown-tool records too.
-  (UnknownToolStillRecorded)
+  (UnknownToolStillRecorded; the dispatch path,
+  UnknownToolDispatchIsRecorded)
 - **INV-8 (cache_hit propagates)** — recorded flag matches input.
   (CacheHitFlagPropagates)
 - **INV-9 (RAM bound)** — implicit via cap test.

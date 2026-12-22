@@ -26,7 +26,8 @@ against the source files, and runs `cmdTaskPriors` on a
   caps results; result buckets sort by score descending. Source:
   ANTS-1306 INV-6/INV-11.
 - **INV-6**: caps `max_specs`/`max_cards`/`max_commits`/`max_adrs`
-  default 5/5/5/3 and clamp to [1,20]. Source: ANTS-1306 INV-12.
+  default 5/5/5/3 and clamp to [1,20]. Source: ANTS-1306 INV-12. Test:
+  `McpTaskPriors.CapsDefaultAndClamp` drives the card cap.
 - **INV-7**: the envelope carries `terms`, `ids`, `paths`, `specs`,
   `specs_count`, `roadmap_cards`, `cards_count`, `commits`,
   `commits_count`, `adrs`, `adrs_count`. Source: ANTS-1306 §3.5.

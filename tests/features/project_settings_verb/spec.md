@@ -138,6 +138,9 @@ the ANTS-2160 suite used for its consumer-wiring check.
   `.ants/project.json`, refuses `settings_exists` (init no-clobber),
   returns `written:false` (init no-op), refuses `unrecognised_format`
   (malformed existing), and uses `bad_args` for set's no-key guard.
+  *Test:* `VerbAndRegistrationWiring` scrapes the registration;
+  `InitAndSetRefusals` drives the four refusal and no-op branches.
+  INV-20's gone path is `DeclaredPathGoneFromDiskIsNamed`.
 
 ## Pre-fix check
 

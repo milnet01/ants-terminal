@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include <regex>
 #include <string>
 
 #ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
@@ -18,19 +19,23 @@
 // kPendingFillIntervalMs (the §2.5 cadence — 30 s).
 TEST(ModelAutoSwitchOutcomeFillin, ThrottleBail) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
-    const std::string body = ants_test::slurpFunctionBody(
-        src, "void ClaudeStatusBarController::fillPendingLedgerOutcomes()");
+    const std::string body = ants_test::squashWhitespace(ants_test::stripComments(
+        ants_test::slurpFunctionBody(
+            src, "void ClaudeStatusBarController::fillPendingLedgerOutcomes()")));
     ASSERT_FALSE(body.empty()) << "throttling overload not found";
-    EXPECT_NE(body.find("m_lastPendingFillMs"), std::string::npos)
-        << "fill-in must throttle via m_lastPendingFillMs";
-    EXPECT_NE(body.find("kPendingFillIntervalMs"), std::string::npos)
-        << "fill-in throttle interval must reference kPendingFillIntervalMs";
+    EXPECT_NE(body.find("nowMs - m_lastPendingFillMs < kPendingFillIntervalMs) "
+                        "{ return; }"),
+              std::string::npos)
+        << "fill-in must bail inside kPendingFillIntervalMs of the last run";
 }
 
 // The pure helper is the entry point — no inline reimplementation.
 TEST(ModelAutoSwitchOutcomeFillin, CallsComputeOutcome) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
-    EXPECT_NE(src.find("ModelSwitchLedger::computeOutcome("), std::string::npos)
+    const std::string fill = ants_test::stripComments(ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::fillPendingLedgerOutcomes(\n"
+             "    const QString &ledgerPath"));
+    EXPECT_NE(fill.find("ModelSwitchLedger::computeOutcome("), std::string::npos)
         << "fill-in must delegate to ModelSwitchLedger::computeOutcome";
     EXPECT_NE(src.find("ModelSwitchLedger::writeRecords("), std::string::npos)
         << "fill-in must persist via writeRecords";
@@ -57,15 +62,25 @@ TEST(ModelAutoSwitchOutcomeFillin, WriteOnlyWhenChanged) {
         << "writeRecords must sit inside an `if (!changed.isEmpty())` guard";
 }
 
+// Contract item 2 — a ledger with nothing pending returns before the
+// per-record work.
+TEST(ModelAutoSwitchOutcomeFillin, NothingPendingReturnsEarly) {
+    const std::string body = ants_test::squashWhitespace(ants_test::stripComments(
+        ants_test::slurpFunctionBody(
+            ants_test::slurpClaudeStatusWidgets(),
+            "void ClaudeStatusBarController::fillPendingLedgerOutcomes(\n"
+            "    const QString &ledgerPath")));
+    const auto bail = body.find("if (!hasPending) return;");
+    ASSERT_NE(bail, std::string::npos) << "the nothing-pending return is gone";
+    EXPECT_LT(bail, body.find("ModelSwitchLedger::computeOutcome("));
+}
+
 // MainWindow wires the fill-in onto the 2 s status timer next to
 // refreshAutoModelSwitch (same connect block).
 TEST(ModelAutoSwitchOutcomeFillin, WiredOnStatusTimer) {
     const std::string src = ants_test::slurpMainWindow();
-    const auto wirePos = src.find("fillPendingLedgerOutcomes");
-    ASSERT_NE(wirePos, std::string::npos)
-        << "fillPendingLedgerOutcomes must be referenced in MainWindow";
-    const size_t start = wirePos > 600 ? wirePos - 600 : 0;
-    const std::string window = src.substr(start, wirePos - start);
-    EXPECT_NE(window.find("m_statusTimer"), std::string::npos)
-        << "fill-in connect must reference m_statusTimer (the 2 s tick)";
+    const std::regex wired(
+        R"(connect\(\s*m_statusTimer,\s*&QTimer::timeout,[^;]*&ClaudeStatusBarController::fillPendingLedgerOutcomes\))");
+    EXPECT_TRUE(std::regex_search(ants_test::stripComments(src), wired))
+        << "fill-in must be connected to m_statusTimer's timeout (the 2 s tick)";
 }

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include <regex>
 #include <string>
 
 #ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
@@ -47,15 +48,17 @@ TEST(ModelAutoSwitchActuator, Inv14BailsWhenDisabled) {
         << "INV-14(a): the tuning knobs must be read via claudeAutoModel()";
     EXPECT_NE(body.find("claudeAutoModelSwitchEnabled()"), std::string::npos)
         << "INV-14(a): must gate on claudeAutoModelSwitchEnabled()";
-    // The bail must precede every other read — the "if (!enabled)
-    // return;" pattern lives near the top.
-    const auto enabledPos = body.find("claudeAutoModelSwitchEnabled()");
-    const auto firstReturn = body.find("return;");
-    ASSERT_NE(firstReturn, std::string::npos);
-    EXPECT_LT(firstReturn, body.find("ModelAutoSwitch::decide("))
-        << "INV-14(a): early-return must precede decide() to avoid "
-           "doing work when disabled";
-    (void)enabledPos;
+    // The disabled arm returns before any transcript is scored or decided on.
+    const std::string flat =
+        ants_test::squashWhitespace(ants_test::stripComments(body));
+    const std::string guard = ants_test::regionBetween(
+        flat, "if (!enabled) {", "ModelRecommender::score(");
+    ASSERT_FALSE(guard.empty())
+        << "INV-14(a): the !enabled bail is gone or follows score()";
+    EXPECT_NE(guard.find("} return; }"), std::string::npos)
+        << "INV-14(a): the disabled arm must return";
+    EXPECT_LT(flat.find("ModelRecommender::score("),
+              flat.find("ModelAutoSwitch::decide("));
 }
 
 // INV-14 (b) — refreshModelChip suppresses the Shape A chip when the
@@ -77,6 +80,11 @@ TEST(ModelAutoSwitchActuator, Inv14ChipSuppressedWhenEnabled) {
     ASSERT_NE(scorePos, std::string::npos);
     EXPECT_LT(switchPos, scorePos)
         << "INV-14(b): suppression gate must precede ModelRecommender::score";
+    EXPECT_NE(ants_test::squashWhitespace(ants_test::stripComments(body))
+                  .find("if (cfg.claudeAutoModelSwitchEnabled()) { "
+                        "m_modelBtn->hide(); m_modelChipPath.clear(); return; }"),
+              std::string::npos)
+        << "INV-14(b): the suppression gate must hide the chip and return";
 }
 
 // ANTS-5754 — the suggestion chip has its own off switch, independent of
@@ -118,19 +126,9 @@ TEST(ModelAutoSwitchActuator, SuggestionChipHasOwnOffSwitch) {
 // INV-14 (c) — the 2 s status timer drives the actuator.
 TEST(ModelAutoSwitchActuator, Inv14WiredOnStatusTimer) {
     const std::string src = ants_test::slurpMainWindow();
-    // Look for the connect line tying m_statusTimer to
-    // refreshAutoModelSwitch — same shape MainWindow uses for the
-    // other status-timer slots.
-    EXPECT_NE(src.find("refreshAutoModelSwitch"), std::string::npos)
-        << "INV-14(c): refreshAutoModelSwitch must be referenced in "
-           "MainWindow (timer wire site)";
-    // Must be near m_statusTimer in the same connect block.
-    const auto wirePos = src.find("refreshAutoModelSwitch");
-    ASSERT_NE(wirePos, std::string::npos);
-    // Scan 600 chars backwards for m_statusTimer.
-    const size_t start = wirePos > 600 ? wirePos - 600 : 0;
-    const std::string window = src.substr(start, wirePos - start);
-    EXPECT_NE(window.find("m_statusTimer"), std::string::npos)
-        << "INV-14(c): refreshAutoModelSwitch connect must reference "
-           "m_statusTimer (the 2 s tick)";
+    const std::regex wired(
+        R"(connect\(\s*m_statusTimer,\s*&QTimer::timeout,[^;]*&ClaudeStatusBarController::refreshAutoModelSwitch\))");
+    EXPECT_TRUE(std::regex_search(ants_test::stripComments(src), wired))
+        << "INV-14(c): refreshAutoModelSwitch must be connected to "
+           "m_statusTimer's timeout (the 2 s tick)";
 }

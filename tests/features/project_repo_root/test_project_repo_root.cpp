@@ -422,6 +422,14 @@ TEST(ProjectRepoRoot, CounterPrefixFromOuterFolder) {
                                              fromOuter, l.outer, nullptr),
               want)
         << "the outer folder would allocate under its own folder-name prefix";
+
+    // The prefix follows the folder: a constant would pass the check above.
+    const QString third = tmp.filePath(QStringLiteral("zebra"));
+    ASSERT_TRUE(QDir().mkpath(third));
+    auto fromThird = RoadmapSource::RoadmapText::fromMemory(QString());
+    EXPECT_NE(rcdetail::rlStoreCounterPrefix(store, kNoRow, QString(),
+                                             fromThird, third, nullptr),
+              want);
 }
 
 // ANTS-6388 — mode:"bundles" names its backend like every other mode.

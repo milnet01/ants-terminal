@@ -38,6 +38,19 @@ TEST(mcp_test_audit_trio, Inv1PartitionNoShell) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// INV-2 — a brief carries paths, never the chunk files' bodies.
+TEST(mcp_test_audit_trio, Inv2BriefIsPathOnly) {
+    const std::string cpp = ants_test::stripComments(
+        ants_test::slurpFile(SRC_TESTAUDITENGINE_CPP_PATH));
+    const std::string body = ants_test::slurpFunctionBody(
+        cpp, "BriefResult brief(const BriefRequest &req)");
+    ASSERT_FALSE(body.empty()) << "INV-2: brief() not found";
+    for (const char *read : {"readAll", "readLine", ".read(", "QFile"}) {
+        EXPECT_EQ(body.find(read), std::string::npos)
+            << "INV-2: brief() reads a file (" << read << ")";
+    }
+}
+
 // INV-3 — fold-in delegates to RoadmapFoldIn (single batched).
 TEST(mcp_test_audit_trio, Inv3FoldInBatchedDelegate) {
     expect_reset();

@@ -58,50 +58,43 @@ void writeLedger(QTemporaryFile &f, const QStringList &lines)
 
 }  // namespace
 
-// INV-7 (a) — the cache is populated incrementally when
-// fillPendingLedgerOutcomes processes a record whose outcome settled
-// with userOverrideWithin5=true. For this test we start with a PENDING
-// record whose post-switch state already shows the override (the
-// computeOutcome call inside fill-in flips pending→false and writes
-// back), and assert the per-project cache entry lands.
-//
-// Simpler shape: an already-settled record. fill-in still iterates
-// (records that aren't pending are skipped from re-computation), so the
-// cache wouldn't pick those up. Instead we use a settled record but
-// route through seedOverrideCacheFromLedger which DOES walk settled
-// records. The fill-in code path's population is covered by the
-// CallsComputeOutcome source-grep in the sibling bundle plus this
-// test's seed call exercising the same population branch (both helpers
-// share the `if (userOverrideWithin5 && !pending) slot=max(slot,ts)`
-// idiom — see the code, both call sites use the same lines).
+// INV-7 (a) — the fill-in populates the cache as a pending record settles to a
+// user override.
 TEST(ModelAutoSwitchOutcomeFillinController, OverrideCachePopulatedByFillIn) {
-    QStatusBar bar;
-    ClaudeStatusBarController controller(&bar, nullptr);
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("HOME", home.path().toUtf8());
 
+    const QString project = home.filePath(QStringLiteral("proj"));
+    const QString sessions = home.filePath(QStringLiteral(".claude/projects/")
+        + ClaudeIntegration::encodeProjectPath(project));
+    ASSERT_TRUE(QDir().mkpath(sessions));
+    // The user moves the model back a minute after the first switch.
+    QFile transcript(sessions + QStringLiteral("/s.jsonl"));
+    ASSERT_TRUE(transcript.open(QIODevice::WriteOnly));
+    transcript.write("{\"type\":\"user\",\"timestamp\":\"2026-05-26T10:01:00Z\","
+                     "\"message\":{\"role\":\"user\",\"content\":\"/model opus\"}}\n");
+    transcript.close();
+
+    const QString ts = QStringLiteral("2026-05-26T10:00:00Z");
     QTemporaryFile f;
-    const QString project = QStringLiteral("/tmp/projA");
+    // The second switch settles the first.
     writeLedger(f, {
-        recordLine(project, QStringLiteral("opus"), QStringLiteral("haiku"),
-                   QStringLiteral("2026-05-26T10:00:00Z"),
-                   /*userOverrideWithin5*/ true,  /*pending*/ false),
+        recordLine(project, QStringLiteral("opus"), QStringLiteral("sonnet"), ts,
+                   /*userOverrideWithin5*/ false, /*pending*/ true),
+        recordLine(project, QStringLiteral("sonnet"), QStringLiteral("haiku"),
+                   QStringLiteral("2026-05-26T10:05:00Z"), false, /*pending*/ true),
     });
 
-    // Cache empty before the call.
+    QStatusBar bar;
+    ClaudeStatusBarController controller(&bar, nullptr);
     EXPECT_EQ(controller.lastOverrideMsForProject(project), -1);
 
-    // seedOverrideCacheFromLedger covers the settled-record population
-    // path (fillPendingLedgerOutcomes uses the same idiom against
-    // pending→settled transitions; the source-grep sibling asserts the
-    // delegate-to-computeOutcome wiring).
-    controller.seedOverrideCacheFromLedger(f.fileName());
+    controller.fillPendingLedgerOutcomes(f.fileName());
 
-    const qint64 cached = controller.lastOverrideMsForProject(project);
-    EXPECT_GT(cached, 0)
-        << "Settled userOverrideWithin5 record must populate the cache";
-    // Expected ms = parseIso8601Ms("2026-05-26T10:00:00Z") = 1779696000000 ms
-    EXPECT_EQ(cached,
-              ModelSwitchLedger::parseIso8601Ms(
-                  QStringLiteral("2026-05-26T10:00:00Z")));
+    EXPECT_EQ(controller.lastOverrideMsForProject(project),
+              ModelSwitchLedger::parseIso8601Ms(ts));
 }
 
 // INV-7 (b) — bootstrap seed. Same fixture; verify the controller

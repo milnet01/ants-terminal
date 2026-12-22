@@ -120,48 +120,49 @@ TEST(PlaintextPromptWarning, INV1_AiDialogWarnsOncePerEndpointStillSends) {
                "second copy of the warning; chat history was:\n"
             << afterSecond.toStdString();
     }
+}
 
-    // --- Case B: https — no warning at all. ---
-    {
-        AiDialog dlg;
-        dlg.setConfig(QStringLiteral("https://%1/v1/chat/completions").arg(host),
-                      QString(), QStringLiteral("gpt-4"), 50);
-        auto *input = dlg.findChild<QLineEdit *>();
-        auto *chat  = dlg.findChild<QTextEdit *>();
-        QPushButton *sendBtn = findButtonByText(&dlg, QStringLiteral("Send"));
-        ASSERT_NE(input, nullptr);
-        ASSERT_NE(chat, nullptr);
-        ASSERT_NE(sendBtn, nullptr);
+// Case B: https — no warning at all.
+TEST(PlaintextPromptWarning, INV1_AiDialogHttpsAddsNoWarning) {
+    const QString host = QStringLiteral("192.0.2.1");   // TEST-NET-1 (RFC 5737)
+    AiDialog dlg;
+    dlg.setConfig(QStringLiteral("https://%1/v1/chat/completions").arg(host),
+                  QString(), QStringLiteral("gpt-4"), 50);
+    auto *input = dlg.findChild<QLineEdit *>();
+    auto *chat  = dlg.findChild<QTextEdit *>();
+    QPushButton *sendBtn = findButtonByText(&dlg, QStringLiteral("Send"));
+    ASSERT_NE(input, nullptr);
+    ASSERT_NE(chat, nullptr);
+    ASSERT_NE(sendBtn, nullptr);
 
-        input->setText(QStringLiteral("https message"));
-        sendBtn->click();
+    input->setText(QStringLiteral("https message"));
+    sendBtn->click();
 
-        EXPECT_FALSE(chat->toPlainText().contains(QStringLiteral("Not encrypted")))
-            << "INV-1: https must never show the plaintext warning; chat "
-               "history was:\n" << chat->toPlainText().toStdString();
-    }
+    EXPECT_FALSE(chat->toPlainText().contains(QStringLiteral("Not encrypted")))
+        << "INV-1: https must never show the plaintext warning; chat "
+           "history was:\n" << chat->toPlainText().toStdString();
+}
 
-    // --- Case C: loopback plain-http — no warning at all. Port nothing
-    // listens on, per the owning spec's § 6 test-endpoint convention. ---
-    {
-        AiDialog dlg;
-        dlg.setConfig(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"),
-                      QString(), QStringLiteral("gpt-4"), 50);
-        auto *input = dlg.findChild<QLineEdit *>();
-        auto *chat  = dlg.findChild<QTextEdit *>();
-        QPushButton *sendBtn = findButtonByText(&dlg, QStringLiteral("Send"));
-        ASSERT_NE(input, nullptr);
-        ASSERT_NE(chat, nullptr);
-        ASSERT_NE(sendBtn, nullptr);
+// Case C: loopback plain-http — no warning at all. Port nothing
+// listens on, per the owning spec's § 6 test-endpoint convention.
+TEST(PlaintextPromptWarning, INV1_AiDialogLoopbackAddsNoWarning) {
+    AiDialog dlg;
+    dlg.setConfig(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"),
+                  QString(), QStringLiteral("gpt-4"), 50);
+    auto *input = dlg.findChild<QLineEdit *>();
+    auto *chat  = dlg.findChild<QTextEdit *>();
+    QPushButton *sendBtn = findButtonByText(&dlg, QStringLiteral("Send"));
+    ASSERT_NE(input, nullptr);
+    ASSERT_NE(chat, nullptr);
+    ASSERT_NE(sendBtn, nullptr);
 
-        input->setText(QStringLiteral("loopback message"));
-        sendBtn->click();
+    input->setText(QStringLiteral("loopback message"));
+    sendBtn->click();
 
-        EXPECT_FALSE(chat->toPlainText().contains(QStringLiteral("Not encrypted")))
-            << "INV-1: a loopback endpoint must never show the plaintext "
-               "warning; chat history was:\n"
-            << chat->toPlainText().toStdString();
-    }
+    EXPECT_FALSE(chat->toPlainText().contains(QStringLiteral("Not encrypted")))
+        << "INV-1: a loopback endpoint must never show the plaintext "
+           "warning; chat history was:\n"
+        << chat->toPlainText().toStdString();
 }
 
 // ANTS-5010 § 3 INV-4 — the bodies of AuditDialog::onBatchTriageClicked,

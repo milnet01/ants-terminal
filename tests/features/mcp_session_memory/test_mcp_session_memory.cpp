@@ -111,9 +111,6 @@ TEST(McpSessionMemory, CmdExtractsAllArgs) {
 // caller_cwd.
 //
 // Regression lock-in: confirm the asymmetric routing is in place.
-// The read-branch substring must appear BEFORE the first
-// RcGate::checkCallerCwd call (i.e. the gate is INSIDE an else
-// branch keyed off the read-op condition).
 TEST(McpSessionMemory, RcGateOnWriteOpsOnly) {
     const std::string rc = ants_test::slurpRemoteControl();
     ASSERT_FALSE(rc.empty());
@@ -134,14 +131,20 @@ TEST(McpSessionMemory, RcGateOnWriteOpsOnly) {
         << "ANTS-1435: isReadOp branch missing — read/write "
            "asymmetry not in place";
 
-    // The isReadOp condition must appear BEFORE the first
-    // RcGate::checkCallerCwd call (the gate is in the else branch).
-    const auto readOpPos  = body.find("isReadOp");
-    const auto rcGatePos  = body.find("RcGate::checkCallerCwd");
-    EXPECT_LT(readOpPos, rcGatePos)
-        << "ANTS-1435: isReadOp must precede RcGate::checkCallerCwd "
-           "(read branch handles caller_cwd directly; write branch "
-           "delegates to gate)";
+    // The one gate call sits in that branch's else arm.
+    const auto branch = body.find("if (isReadOp) {");
+    ASSERT_NE(branch, std::string::npos);
+    const auto elseArm = body.find("\n    } else {", branch);
+    ASSERT_NE(elseArm, std::string::npos);
+    const auto elseEnd = body.find("\n    }\n", elseArm + 1);
+    ASSERT_NE(elseEnd, std::string::npos);
+    const auto rcGatePos = body.find("RcGate::checkCallerCwd");
+    EXPECT_GT(rcGatePos, elseArm)
+        << "ANTS-1435: the gate runs for read ops too";
+    EXPECT_LT(rcGatePos, elseEnd)
+        << "ANTS-1435: the gate sits outside the write arm";
+    EXPECT_EQ(rcGatePos, body.rfind("RcGate::checkCallerCwd"))
+        << "ANTS-1435: a second gate call would cover reads";
 
     // isDir() check on the read branch — INV-4b prevents /etc/passwd
     // from hashing to a real bucket file. The check is the shared

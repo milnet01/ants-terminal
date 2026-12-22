@@ -146,6 +146,14 @@ TEST(McpSpecQuery, WiringContract) {
            "MainWindow registration must delegate to "
            "m_remoteControl->cmdSpecQuery");
 
+    // INV-6 — rcDelegate is what answers kRcUnavailable with no RemoteControl.
+    expect(ants_test::regionBetween(mwCpp, "registerToolProvider(\"spec_query\"", ";")
+               .find("rcDelegate(rc, &RemoteControl::cmdSpecQuery)")
+               != std::string::npos,
+           "INV-6c",
+           "spec_query must register through rcDelegate (the null-RemoteControl "
+           "fallback)");
+
     // INV-7 — tools/list schema entry.
     expect(contains(ciCpp, "t[\"name\"] = \"spec_query\""),
            "INV-7a",
@@ -158,35 +166,29 @@ TEST(McpSpecQuery, WiringContract) {
     // ANTS-3360 made *both* id and path optional (list mode), so the
     // schema must NOT mark `id` required.
     {
-        const auto sqPos = ciCpp.find("t[\"name\"] = \"spec_query\"");
-        ASSERT_NE(sqPos, std::string::npos);
-        const auto sqEnd = ciCpp.find("tools.append(t);", sqPos);
-        ASSERT_NE(sqEnd, std::string::npos);
-        const std::string block = ciCpp.substr(sqPos, sqEnd - sqPos);
-        expect(ants_test::mcpRequiresArg(block, "caller_cwd"),
-               "INV-7b",
-               "spec_query schema must mark \"caller_cwd\" as required");
-        expect(!ants_test::mcpRequiresArg(block, "id"),
-               "INV-7c",
-               "spec_query schema must NOT mark \"id\" as required "
-               "(ANTS-1906 optional id, ANTS-3360 list mode)");
+        // A missing anchor fails here and leaves the later rows running.
+        const std::string block = ants_test::regionBetween(
+            ciCpp, "t[\"name\"] = \"spec_query\"", "tools.append(t);");
+        expect(!block.empty(), "INV-7-block", "spec_query block not found");
+        if (!block.empty()) {
+            expect(ants_test::mcpRequiresArg(block, "caller_cwd"),
+                   "INV-7b",
+                   "spec_query schema must mark \"caller_cwd\" as required");
+            expect(!ants_test::mcpRequiresArg(block, "id"),
+                   "INV-7c",
+                   "spec_query schema must NOT mark \"id\" as required "
+                   "(ANTS-1906 optional id, ANTS-3360 list mode)");
+        }
     }
 
     // INV-8 — Required contract.
     {
-        const auto pos = ciCpp.find(
-            "callerCwdContractFor(const QString &toolName)");
-        ASSERT_NE(pos, std::string::npos);
-        const auto end = ciCpp.find("\n}\n", pos);
-        ASSERT_NE(end, std::string::npos);
-        const std::string fn = ciCpp.substr(pos, end - pos);
+        const std::string fn = ants_test::regionBetween(
+            ciCpp, "callerCwdContractFor(const QString &toolName)", "\n}\n");
         const auto branch = fn.find("\"spec_query\"");
-        ASSERT_NE(branch, std::string::npos)
-            << "spec_query must have an explicit branch in "
-               "callerCwdContractFor";
-        const auto eol = fn.find('\n', branch);
-        ASSERT_NE(eol, std::string::npos);
-        const std::string line = fn.substr(branch, eol - branch);
+        const std::string line = branch == std::string::npos
+            ? std::string()
+            : fn.substr(branch, fn.find('\n', branch) - branch);
         expect(line.find("C::Required;") != std::string::npos,
                "INV-8",
                "spec_query must be classified C::Required");

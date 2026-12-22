@@ -6,6 +6,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/xdg_guard.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -109,8 +111,15 @@ TEST(McpdAboutVersion, Inv3FallsBackToSibling) {
 TEST(McpdAboutVersion, Inv4FallsBackToPath) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
-    const QString expected =
-        QStandardPaths::findExecutable(QStringLiteral("ants-mcpd"));
+    // A binary put on PATH here, so a machine with none installed still
+    // tells a searching locateBinary from one that never searches.
+    const QString onPath = tmp.filePath(QStringLiteral("bin"));
+    ASSERT_TRUE(QDir().mkpath(onPath));
+    const QString expected = onPath + QStringLiteral("/ants-mcpd");
+    makeExecutable(expected);
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", onPath.toUtf8() + ":" + qgetenv("PATH"));
+    // Not tmp.path(): INV-3's sibling rule would look there first.
     EXPECT_EQ(mcpd::locateBinary(tmp.filePath(QStringLiteral("none.json")),
                                  tmp.path()),
               expected);
@@ -178,6 +187,9 @@ TEST(McpdAboutVersion, Inv6ListsARunningCopy) {
     EXPECT_EQ(c->version, mcpd::versionLine());
     EXPECT_FALSE(c->replaced);
     EXPECT_TRUE(c->ancestors.contains(QCoreApplication::applicationPid()));
+    // The walk goes all the way up, not one or two levels.
+    ASSERT_FALSE(c->ancestors.isEmpty());
+    EXPECT_EQ(c->ancestors.last(), 1);
     EXPECT_FALSE(mcpd::isStale(*c, mcpd::versionLine()));
 }
 

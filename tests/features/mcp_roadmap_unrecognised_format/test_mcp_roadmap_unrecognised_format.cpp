@@ -109,6 +109,20 @@ TEST(mcp_roadmap_unrecognised_format, Inv3LogGateAndShape) {
            "INV-3: ANTS-1429 anchor present in cmdRoadmapLog");
     expect(contains(body, "rlUnrecognisedFormat("),
            "INV-3: cmdRoadmapLogAppend runs the shared write gate");
+    // Each of the other write paths calls it too. flip's markdown arm, where
+    // its gate lives, is rlFlipMarkdown.
+    for (const char *fn : {"cmdRoadmapLogAppendBatch(", "cmdRoadmapLogCreateSection(",
+                           "rlFlipMarkdown(const RlFlipCall"}) {
+        const std::string other = ants_test::slurpFunctionBody(
+            cpp, std::string("QJsonDocument RemoteControl::") + fn);
+        EXPECT_NE(other.find("rlUnrecognisedFormat("), std::string::npos)
+            << "INV-3: " << fn << " does not run the shared write gate";
+    }
+    EXPECT_NE(ants_test::slurpFunctionBody(
+                  cpp, "QJsonDocument RemoteControl::cmdRoadmapLogFlip(")
+                  .find("rlFlipMarkdown("),
+              std::string::npos)
+        << "INV-3: flip no longer reaches its gated markdown arm";
     // The write paths share one gate (ANTS-6130). Envelope shape parity —
     // read and write paths both carry path + bytes fields. Inline
     // construction (not via rlErr) is the signal that the parity is
@@ -144,10 +158,12 @@ TEST(mcp_roadmap_unrecognised_format, Inv4HeaderInventoryFallback) {
     expect(contains(body, "buildHeaderInventoryEnvelope"),
            "INV-4 / HI-3: bullets-mode fallback dispatches to "
            "buildHeaderInventoryEnvelope");
-    expect(contains(body, "header_inventory_fallback")
-               || contains(cpp, "header_inventory_fallback"),
-           "INV-4 / HI-3: header_inventory_fallback literal "
-           "present (in fallback envelope or its emitter)");
+    expect(contains(boundedBetween(cpp,
+                                   "QJsonObject buildHeaderInventoryEnvelope(",
+                                   "QString rcStructuralStem("),
+                    "\"header_inventory_fallback\""),
+           "INV-4 / HI-3: the fallback envelope's emitter stamps "
+           "header_inventory_fallback");
     // HI-5: the truly-opaque refusal arm still emits
     // unrecognised_format alongside the fallback.
     expect(contains(body, "\"unrecognised_format\""),

@@ -159,31 +159,26 @@ TEST(McpSubsystem, WiringContract) {
            "m_remoteControl->cmdSubsystem");
 
     // INV-8 — cmdSubsystem dispatches on op ∈ {map, files,
-    // recent_changes} and surfaces both error codes.
-    expect(contains(rcCpp, "\"map\"") &&
-           contains(rcCpp, "\"files\"") &&
-           contains(rcCpp, "\"recent_changes\""),
+    // recent_changes} and surfaces both error codes. Its own body: other
+    // verbs use the same words.
+    const std::string verb = ants_test::slurpFunctionBody(
+        ants_test::stripComments(rcCpp), "RemoteControl::cmdSubsystem(");
+    expect(contains(verb, "\"map\"") &&
+           contains(verb, "\"files\"") &&
+           contains(verb, "\"recent_changes\""),
            "INV-8a",
-           "remotecontrol.cpp does not dispatch on op string literals "
+           "cmdSubsystem does not dispatch on op string literals "
            "{map, files, recent_changes}");
-    expect(contains(rcCpp, "mcp::refusal(\"bad_mode\"") &&
-           contains(rcCpp, "\"unknown_lane\""),
+    expect(contains(verb, "mcp::refusal(\"bad_mode\"") &&
+           contains(verb, "\"unknown_lane\""),
            "INV-8b",
-           "remotecontrol.cpp does not surface {bad_mode, unknown_lane} "
+           "cmdSubsystem does not surface {bad_mode, unknown_lane} "
            "error codes (ANTS-1251 § 5 trailing paragraph)");
 
     // INV-9 — cmdSubsystem composes cmdGitState for recent_changes.
-    {
-        const size_t pos = rcCpp.find("RemoteControl::cmdSubsystem");
-        bool ok = false;
-        if (pos != std::string::npos) {
-            const std::string window = rcCpp.substr(pos);
-            ok = contains(window, "cmdGitState");
-        }
-        expect(ok, "INV-9",
-               "cmdSubsystem body does not compose cmdGitState for "
-               "the recent_changes op (spec § 3 / INV-5)");
-    }
+    expect(contains(verb, "cmdGitState"), "INV-9",
+           "cmdSubsystem body does not compose cmdGitState for "
+           "the recent_changes op (spec § 3 / INV-5)");
 
     // INV-10 — subsystemmap.h exposes Lane / parse / cachedLanes.
     expect(contains(smHdr, "namespace SubsystemMap") &&
@@ -576,8 +571,8 @@ TEST(McpSubsystem, Ants5074ConcurrentAccessDoesNotCorruptOrCrash) {
                 if (which < kStaticFileCount) {
                     const QVector<SubsystemMap::Lane> got =
                         SubsystemMap::cachedLanes(staticPaths[which]);
-                    if (!got.isEmpty() &&
-                        !ants5074::isExactlyLane(got, staticLaneNames[which])) {
+                    // These files never change, so an empty read is a fault too.
+                    if (!ants5074::isExactlyLane(got, staticLaneNames[which])) {
                         mismatches.fetch_add(1, std::memory_order_relaxed);
                     }
                 } else {

@@ -158,6 +158,13 @@ TEST(McpUndeclaredArgsRefused, Inv6UnhonouredDispatchArgumentsAreRefused) {
     expectRefused(s.call(kVerb, {{"etag_match", "abc"}}),
                   {QStringLiteral("etag_match")});
     EXPECT_EQ(s.handlerRuns, 0);
+
+    // ... and accepted on a verb that honours it.
+    const QString reader = QStringLiteral("roadmap_query");
+    Server r(reader);
+    r.listTools();
+    expectRan(r.call(reader, {{"etag_match", "abc"}}));
+    EXPECT_EQ(r.handlerRuns, 1);
 }
 
 // INV-8
@@ -168,7 +175,11 @@ TEST(McpUndeclaredArgsRefused, Inv8EveryListedSchemaIsStrict) {
         .object().value("result").toObject().value("tools").toArray();
     ASSERT_GT(tools.size(), 50) << "precondition: the full tools list";
     for (const QJsonValue &v : tools) {
-        const QJsonObject schema = v.toObject().value("inputSchema").toObject();
+        const QJsonValue listed = v.toObject().value("inputSchema");
+        EXPECT_TRUE(listed.isObject())
+            << v.toObject().value("name").toString().toStdString()
+            << " has no inputSchema";
+        const QJsonObject schema = listed.toObject();
         if (schema.isEmpty()) continue;
         EXPECT_EQ(schema.value("additionalProperties"), QJsonValue(false))
             << v.toObject().value("name").toString().toStdString()
@@ -208,4 +219,9 @@ TEST(McpUndeclaredArgsRefused, Inv9NonObjectArgumentsRefuseNamingTheirType) {
         EXPECT_FALSE(env.contains("arguments_empty")) << shown;
     }
     EXPECT_EQ(s.handlerRuns, 0) << "the verb ran on a non-object `arguments`";
+
+    // A null `arguments` is answered exactly as `{}` is.
+    const QString code = s.callRaw(kVerb, QJsonValue::Null).value("code").toString();
+    EXPECT_NE(code, QStringLiteral("bad_args"));
+    EXPECT_EQ(code, s.callRaw(kVerb, QJsonObject{}).value("code").toString());
 }

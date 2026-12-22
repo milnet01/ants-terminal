@@ -356,6 +356,27 @@ TEST(MutationProbe, Ants4521OccurrenceMismatchRefusesBeforeAnyTestRuns) {
     EXPECT_TRUE(env.value(QStringLiteral("restored_clean")).toBool());
 }
 
+// An inert mutation runs no test.
+TEST(MutationProbe, Inv1InertMutationRunsNoTest) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString src = seedProject(tmp);
+    const QString sentinel = QDir(tmp.path()).filePath(QStringLiteral("ran"));
+
+    QJsonObject absent = mutation(0);
+    absent[QStringLiteral("old")] = QStringLiteral("no such text in the file");
+    const QJsonObject env = probe(tmp, sentinel, absent);
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(onlyResult(env).value(QStringLiteral("outcome")).toString().toStdString(),
+              std::string("inert"));
+    EXPECT_FALSE(QFileInfo::exists(sentinel)) << "an inert mutation ran the test";
+
+    QFile f(src);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll(), QByteArray(kTwoSiteSource));
+}
+
 // EO-2 — an expectation that MATCHES changes nothing: the mutation applies and
 // the test runs exactly as it would without the field.
 TEST(MutationProbe, Ants4521MatchingExpectationRunsNormally) {
@@ -842,8 +863,28 @@ TEST(MutationProbe, Ants5512DeadlineCountsTheBuild) {
         << QJsonDocument(env).toJson().toStdString();
     const QJsonArray rs = env.value(QStringLiteral("results")).toArray();
     ASSERT_EQ(rs.size(), 2);
+    EXPECT_EQ(rs.at(0).toObject().value(QStringLiteral("outcome")).toString().toStdString(),
+              std::string("survived"));
     EXPECT_EQ(rs.at(1).toObject().value(QStringLiteral("outcome")).toString().toStdString(),
               std::string("not_run"));
+}
+
+// A file the probe did not restore is not built.
+TEST(MutationProbe, Ants5512UnrestoredFileIsNotRebuilt) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    seedProject(tmp);
+    // The test command edits the source under the probe.
+    const QJsonObject env = probeBuilt(
+        tmp, shArgv(QString::fromLatin1(kCopyBuild)),
+        QStringLiteral("echo '# edited by hand' > palettes.py"),
+        QJsonArray{mutation(0)});
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_FALSE(env.value(QStringLiteral("restored_clean")).toBool());
+    EXPECT_FALSE(env.value(QStringLiteral("rebuilt_clean")).toBool(true));
+    // The baseline's build and the mutant's, and no third.
+    EXPECT_EQ(readProjectFile(tmp, "builds.log").count('\n'), 2);
 }
 
 // ANTS-5096 — the crash-recovery journal. ants-mcpd runs one process per
@@ -1043,6 +1084,30 @@ TEST(MutationProbe, Ants5096ProbeRecoversBeforeReadingItsBaseline) {
     EXPECT_TRUE(env.value(QStringLiteral("restored_clean")).toBool());
     EXPECT_EQ(slurp(src), original) << "the probe restored to the leftover mutant";
     EXPECT_EQ(journalCount(dir), 0) << "a clean run left its journal behind";
+}
+
+// No mutant goes on disk without a journal to undo it.
+TEST(MutationProbe, Ants5096NoJournalNoMutant) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    // A regular file where the data directory should be: unwritable even as
+    // root.
+    const QString data = tmp.filePath(QStringLiteral("data"));
+    spit(data, "not a directory\n");
+    g.setEnv("XDG_DATA_HOME", data.toUtf8());
+    ASSERT_TRUE(MutationJournal::defaultDir().startsWith(data));
+
+    const QString src = seedProject(tmp);
+    const QString sentinel = QDir(tmp.path()).filePath(QStringLiteral("ran"));
+    const QJsonObject env = probe(tmp, sentinel, mutation(0));
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(onlyResult(env).value(QStringLiteral("outcome")).toString().toStdString(),
+              std::string("write_failed"));
+    EXPECT_FALSE(QFileInfo::exists(sentinel)) << "a test ran against no mutant";
+    EXPECT_EQ(slurp(src), QByteArray(kTwoSiteSource));
 }
 
 // ANTS-6210 — ctest with a filter that selects nothing is an empty run, not an
@@ -1320,7 +1385,16 @@ TEST(MutationProbe, Ants4975BadMutationPathRefusesTheBatch) {
     EXPECT_EQ(code(QStringLiteral("missing.py")), "not_found");
     EXPECT_EQ(code(QStringLiteral("")), "bad_args");
     EXPECT_EQ(code(7), "bad_args");
-    EXPECT_NE(code(QStringLiteral("../outside.py")), "") << "an escaping path refuses";
+    // A real file outside the root: without the escape check it would be read
+    // and probed, not refused as missing.
+    QTemporaryDir outside;
+    ASSERT_TRUE(outside.isValid());
+    seedTwin(outside);
+    const QString escaping = QDir(tmp.path()).relativeFilePath(
+        QDir(outside.path()).filePath(QStringLiteral("twin.py")));
+    ASSERT_TRUE(escaping.startsWith(QStringLiteral("../"))) << escaping.toStdString();
+    EXPECT_EQ(code(escaping), "bad_path") << "an escaping path refuses";
+    EXPECT_EQ(readProjectFile(outside, "twin.py"), QByteArray(kTwinSource));
     EXPECT_EQ(readProjectFile(tmp, "palettes.py"), QByteArray(kTwoSiteSource))
         << "the default-path mutation ran although the batch was refused";
 }

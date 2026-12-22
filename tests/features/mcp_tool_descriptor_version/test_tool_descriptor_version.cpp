@@ -43,8 +43,10 @@ TEST(mcp_tool_descriptor_version, Inv2SemverPolicyDocumented) {
            contains(flat, "SemVer-of-tools policy") ||
            contains(flat, "SemVer- // of tools"),
            "INV-2: SemVer-of-tools policy comment present");
-    expect(contains(cpp, "MAJOR") && contains(cpp, "MINOR") &&
-           contains(cpp, "PATCH"),
+    const std::string policy = ants_test::regionBetween(
+        cpp, "ANTS-1354 — default", "if (!t.contains(");
+    expect(contains(policy, "MAJOR") && contains(policy, "MINOR") &&
+           contains(policy, "PATCH"),
            "INV-2: comment names MAJOR / MINOR / PATCH semantics");
     EXPECT_EQ(0, expect_failures());
 }

@@ -19,6 +19,10 @@ Value shape: `{step:int, phase:str, notes:str[], updated_at_ms:float64}`.
 
 ## Invariants
 
+INV-2, INV-3, INV-6's `get` refusals and INV-8's missing `step` / `phase`
+are driven by `McpWorkflowState.SetGetClearRoundTrip`; INV-7 by
+`Inv7SkillNameRegex`.
+
 - **INV-1** `op:"get"` returns `{ok:true, found:true, state:{…}}` when
   an entry exists and `{ok:true, found:false}` when absent or expired.
 - **INV-2** `op:"set"` stores `{step, phase, notes, updated_at_ms}`

@@ -156,46 +156,44 @@ TEST(McpTestResults, WiringContract) {
         // handler code, so search only the descriptor pieces.
         const std::string desc = ants_test::toolSchemaPiecesText(ciCpp);
         const auto anchorPos = desc.find("ANTS-1300 — test_results");
-        ASSERT_NE(anchorPos, std::string::npos);
+        // ANTS-4919 — a missing anchor fails INV-8 and leaves INV-9 on running.
         // Bound the region to the test_results tool block (anchor → next
         // tools.append) rather than a fixed byte budget: the block grows as
         // schema knobs are added (ANTS-2029), and generic props like
         // "etag_match"/"detail" recur in every tool's schema, so a too-small
         // window under-reaches while a too-large one matches the NEXT tool.
-        const auto blockEnd = desc.find("tools.append(", anchorPos);
-        ASSERT_NE(blockEnd, std::string::npos);
-        const std::string region = desc.substr(anchorPos, blockEnd - anchorPos);
-        expect(ants_test::mcpRequiresArg(region, "caller_cwd"),
-               "INV-8b",
-               "test_results schema must mark \"caller_cwd\" as "
-               "required");
-        expect(contains(region, "\"detail\""),
-               "INV-8c",
-               "test_results schema must declare detail property");
-        expect(contains(region, "etag_match"),
-               "INV-8d",
-               "test_results schema must declare etag_match "
-               "property");
-        expect(contains(region, "\"duration_ms\""),
-               "INV-8e",
-               "test_results schema must declare duration_ms");
+        const auto blockEnd = anchorPos == std::string::npos
+            ? std::string::npos : desc.find("tools.append(", anchorPos);
+        const bool found = blockEnd != std::string::npos;
+        expect(found, "INV-8a-block", "test_results descriptor block not found");
+        const std::string region =
+            found ? desc.substr(anchorPos, blockEnd - anchorPos) : std::string();
+        if (found) {
+            expect(ants_test::mcpRequiresArg(region, "caller_cwd"),
+                   "INV-8b",
+                   "test_results schema must mark \"caller_cwd\" as "
+                   "required");
+            expect(contains(region, "\"detail\""),
+                   "INV-8c",
+                   "test_results schema must declare detail property");
+            expect(contains(region, "etag_match"),
+                   "INV-8d",
+                   "test_results schema must declare etag_match "
+                   "property");
+            expect(contains(region, "\"duration_ms\""),
+                   "INV-8e",
+                   "test_results schema must declare duration_ms");
+        }
     }
 
     // INV-9 — Required contract.
     {
-        const auto pos = ciCpp.find(
-            "callerCwdContractFor(const QString &toolName)");
-        ASSERT_NE(pos, std::string::npos);
-        const auto end = ciCpp.find("\n}\n", pos);
-        ASSERT_NE(end, std::string::npos);
-        const std::string fn = ciCpp.substr(pos, end - pos);
+        const std::string fn = ants_test::regionBetween(
+            ciCpp, "callerCwdContractFor(const QString &toolName)", "\n}\n");
         const auto branch = fn.find("\"test_results\"");
-        ASSERT_NE(branch, std::string::npos)
-            << "test_results must have an explicit branch in "
-               "callerCwdContractFor";
-        const auto eol = fn.find('\n', branch);
-        ASSERT_NE(eol, std::string::npos);
-        const std::string line = fn.substr(branch, eol - branch);
+        const std::string line = branch == std::string::npos
+            ? std::string()
+            : fn.substr(branch, fn.find('\n', branch) - branch);
         expect(line.find("C::Required;") != std::string::npos,
                "INV-9",
                "test_results must be classified C::Required");
@@ -203,8 +201,6 @@ TEST(McpTestResults, WiringContract) {
 
     // INV-10 — kindForName "test" bucket.
     {
-        const auto pos = ciCpp.find("QString kindForName(");
-        ASSERT_NE(pos, std::string::npos);
         // ANTS-3368 — brace-matched body, not a fixed byte window. The old
         // `substr(pos, 8000)` put "test_results" at offset 7987, so adding
         // ONE verb to an earlier branch sliced the token in half and the
@@ -213,19 +209,10 @@ TEST(McpTestResults, WiringContract) {
         // the window to the function itself and cannot drift (ANTS-1348).
         const std::string fn =
             ants_test::slurpFunctionBody(ciCpp, "QString kindForName(");
-        ASSERT_FALSE(fn.empty())
-            << "kindForName's body did not brace-match";
-        const auto branch = fn.find("\"test_results\"");
-        ASSERT_NE(branch, std::string::npos)
-            << "test_results must have an explicit branch in "
-               "kindForName";
         // ANTS-3681 — this branch only, up to the next `if (name ==`, so a
         // neighbouring verb's "test" return cannot satisfy the row.
         const std::string region =
             ants_test::regionBetween(fn, "\"test_results\"", "if (name ==");
-        ASSERT_FALSE(region.empty())
-            << "kindForName's test_results branch is not followed by "
-               "another branch";
         expect(region.find("\"test\"") != std::string::npos,
                "INV-10",
                "kindForName(\"test_results\") must return \"test\"");
@@ -233,12 +220,8 @@ TEST(McpTestResults, WiringContract) {
 
     // INV-11 — isEtagSupportedTool.
     {
-        const auto pos = ciCpp.find(
-            "isEtagSupportedTool(const QString &toolName)");
-        ASSERT_NE(pos, std::string::npos);
-        const auto end = ciCpp.find("\n}\n", pos);
-        ASSERT_NE(end, std::string::npos);
-        const std::string fn = ciCpp.substr(pos, end - pos);
+        const std::string fn = ants_test::regionBetween(
+            ciCpp, "isEtagSupportedTool(const QString &toolName)", "\n}\n");
         expect(fn.find("\"test_results\"") != std::string::npos,
                "INV-11",
                "isEtagSupportedTool must return true for "
@@ -361,6 +344,25 @@ TEST(McpTestResults, Ants5503Inv8OldRecordIsCtest) {
     ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
     EXPECT_EQ(out.value(QStringLiteral("runner")).toString(), QStringLiteral("ctest"));
     EXPECT_EQ(out.value(QStringLiteral("nothing_ran")), QJsonValue(false));
+}
+
+// INV-4 (ANTS-6771) — an unknown op is bad_mode; `detail` on record is
+// refused.
+TEST(McpTestResults, UnknownOpAndDetailOnRecordRefused) {
+    QTemporaryDir td;
+    ASSERT_TRUE(td.isValid());
+    RemoteControl rc(nullptr);
+    QJsonObject bogus;
+    bogus[QStringLiteral("op")] = QStringLiteral("bogus");
+    QJsonObject out = callTestResults(rc, td.path(), bogus);
+    EXPECT_EQ(out.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_mode")) << dump(out);
+
+    QJsonObject req = recordReq(QString::fromUtf8(kPassingCtest));
+    req[QStringLiteral("detail")] = QStringLiteral("Foo.Bar");
+    out = callTestResults(rc, td.path(), req);
+    EXPECT_EQ(out.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_args")) << dump(out);
 }
 
 // ANTS-6639 — an exit_code that is not a whole int is refused, never

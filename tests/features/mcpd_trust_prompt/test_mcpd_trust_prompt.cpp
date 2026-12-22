@@ -256,7 +256,14 @@ TEST(McpdTrustPrompt, Inv4NoTerminalFallsBackWithoutWaiting) {
     const qint64 ms = t.elapsed();
     ASSERT_FALSE(resp.value(QStringLiteral("test_timeout")).toBool()) << dump(resp).toStdString();
     EXPECT_TRUE(resp.value(QStringLiteral("verify_untrusted")).toBool()) << dump(resp).toStdString();
-    EXPECT_LT(ms, 5000) << "verify_changes waited " << ms << " ms with no terminal";
+    // Well under the 120 s prompt wait; a sanitized child is several times
+    // slower.
+#ifdef __SANITIZE_ADDRESS__
+    constexpr qint64 kAtOnceMs = 15000;
+#else
+    constexpr qint64 kAtOnceMs = 5000;
+#endif
+    EXPECT_LT(ms, kAtOnceMs) << "verify_changes waited " << ms << " ms with no terminal";
 }
 
 // INV-5 — a denial is asked once per SHA per ants-mcpd process.

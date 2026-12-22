@@ -109,27 +109,21 @@ TEST(ProjectSettingsVerb, MisplacedLayoutSuggestsSubdir) {
     EXPECT_FALSE(s.reason.isEmpty());
 }
 
-// INV-4 — applyWrite + a real write round-trips through load(); file 0644.
+// INV-4 — op:set writes a file that load() reads back, mode 0644.
 TEST(ProjectSettingsVerb, WriteRoundTripWorldReadable) {
     QTemporaryDir dir;
     const QString root = canon(dir);
     writeFile(root + "/engine/a.c", cFile("a"));
 
-    QString ec, ek, ev;
-    const auto merged = ProjectSettings::applyWrite(
-        QJsonObject{}, jobj({{QStringLiteral("source_roots"),
-                              QJsonArray{QStringLiteral("engine")}}}),
-        root, &ec, &ek, &ev);
-    ASSERT_TRUE(merged.has_value());
+    RemoteControl rc(nullptr);
+    const QJsonObject env = rc.cmdProjectSettings(jobj(
+        {{QStringLiteral("caller_cwd"), root},
+         {QStringLiteral("op"), QStringLiteral("set")},
+         {QStringLiteral("source_roots"), QJsonArray{QStringLiteral("engine")}}})).object();
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
 
     const QString path = root + "/.ants/project.json";
-    QDir().mkpath(root + "/.ants");
-    writeFile(path, QString::fromUtf8(
-        QJsonDocument(*merged).toJson(QJsonDocument::Indented)));
-    ASSERT_TRUE(QFile::setPermissions(
-        path, QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                  | QFileDevice::ReadGroup | QFileDevice::ReadOther));
-
     const ProjectSettings::Settings loaded = ProjectSettings::load(root);
     ASSERT_TRUE(loaded.sourceRoots.has_value());
     EXPECT_EQ(*loaded.sourceRoots, QStringList{QStringLiteral("engine")});
@@ -155,8 +149,9 @@ TEST(ProjectSettingsVerb, MergePreservesUnknownKeys) {
         root, &ec, &ek, &ev);
     ASSERT_TRUE(merged.has_value());
     EXPECT_TRUE(merged->contains(QStringLiteral("source_roots")));
-    EXPECT_TRUE(merged->contains(QStringLiteral("docs_dir")));
-    EXPECT_TRUE(merged->contains(QStringLiteral("future_key")));   // forward-compat
+    EXPECT_EQ(merged->value(QStringLiteral("docs_dir")).toString(),
+              QStringLiteral("docs"));
+    EXPECT_EQ(merged->value(QStringLiteral("future_key")).toInt(), 1);   // forward-compat
 }
 
 // INV-27 (ANTS-6509) — a write whose file would exceed
@@ -626,14 +621,38 @@ TEST(ProjectSettingsVerb, VerbAndRegistrationWiring) {
     EXPECT_TRUE(has(mw, "registerToolProvider(\"project_settings\""));
     EXPECT_TRUE(has(rc, "/.ants/project.json"));
 
-    // INV-5 — init refuses settings_exists (no clobber).
-    EXPECT_TRUE(has(rc, "settings_exists"));
-    // INV-6 — init with nothing to write returns written:false.
-    EXPECT_TRUE(has(rc, "\"written\""));
-    // INV-10 — set on a malformed existing file refuses unrecognised_format.
-    EXPECT_TRUE(has(rc, "unrecognised_format"));
-    // set's "no recognised key" guard uses bad_args.
-    EXPECT_TRUE(has(rc, "bad_args"));
+}
+
+// INV-5 / INV-6 / INV-10 / set's no-key guard: one call per refusal branch.
+TEST(ProjectSettingsVerb, InitAndSetRefusals) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    writeFile(root + "/src/a.c", cFile("a"));
+    const auto call = [&](const char *op, const QString &note = QString()) {
+        RemoteControl remote(nullptr);
+        QJsonObject req = jobj({{QStringLiteral("caller_cwd"), root},
+                                {QStringLiteral("op"), QString::fromLatin1(op)}});
+        if (!note.isEmpty()) req[QStringLiteral("not_a_key")] = note;
+        return remote.cmdProjectSettings(req).object();
+    };
+    const auto code = [](const QJsonObject &o) {
+        return o.value(QStringLiteral("code")).toString().toStdString();
+    };
+
+    // A standard layout: init has nothing to write.
+    const QJsonObject nothing = call("init");
+    EXPECT_TRUE(nothing.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(nothing).toJson().toStdString();
+    EXPECT_FALSE(nothing.value(QStringLiteral("written")).toBool(true));
+    EXPECT_FALSE(QFileInfo::exists(root + "/.ants/project.json"));
+
+    EXPECT_EQ(code(call("set", QStringLiteral("x"))), "bad_args");
+
+    writeFile(root + "/.ants/project.json", QStringLiteral("{}\n"));
+    EXPECT_EQ(code(call("init")), "settings_exists");
+
+    writeFile(root + "/.ants/project.json", QStringLiteral("not json"));
+    EXPECT_EQ(code(call("set")), "unrecognised_format");
 }
 
 // ANTS-4648 — the present:true path returns before the walk (INV-2), so the
@@ -718,6 +737,23 @@ QJsonObject settingsCall(const QString &root, const QString &op) {
 }
 
 }  // namespace
+
+// ANTS-5562 — a declared path that has gone is named by both reads.
+TEST(ProjectSettingsVerb, DeclaredPathGoneFromDiskIsNamed) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    writeFile(root + "/docs/readme.md", QStringLiteral("# d\n"));
+    writeFile(root + "/.ants/project.json",
+              QStringLiteral("{\"docs_dir\": \"docs\"}\n"));
+    ASSERT_TRUE(QDir(root + "/docs").removeRecursively());
+
+    for (const char *op : {"detect", "get"}) {
+        const QJsonObject env = settingsCall(root, QString::fromLatin1(op));
+        EXPECT_TRUE(env.value(QStringLiteral("declared_missing")).toArray()
+                        .contains(QStringLiteral("docs_dir: docs")))
+            << op << ": " << QJsonDocument(env).toJson().toStdString();
+    }
+}
 
 // INV-1 — op:"get" answers the question, and carries no proposal.
 TEST(ProjectSettingsVerb, Ants4903GetIsTheRead) {
@@ -944,4 +980,64 @@ TEST(ProjectSettingsVerb, Ants5665SourceOutsideTheDefaultWalkIsProposed) {
     EXPECT_TRUE(s.reason.contains(QStringLiteral("scripts (2)"))) << s.reason.toStdString();
     EXPECT_FALSE(s.reason.contains(QStringLiteral("no source_roots override needed")))
         << s.reason.toStdString();
+}
+
+// ANTS-5521 (INV-25) — an init with nothing to write still says what is left
+// undeclared and unavailable.
+TEST(ProjectSettingsVerb, Ants5521InitWithNothingToWriteStillSplitsTheKeys) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    writeFile(root + "/src/a.c", cFile("a"));
+    writeFile(root + "/tests/t.c", cFile("t"));
+
+    RemoteControl rc(nullptr);
+    const QJsonObject init = rc.cmdProjectSettings(
+        jobj({{QStringLiteral("caller_cwd"), root},
+              {QStringLiteral("op"), QStringLiteral("init")}})).object();
+    ASSERT_TRUE(init.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(init).toJson().toStdString();
+    ASSERT_FALSE(init.value(QStringLiteral("written")).toBool(true));
+    EXPECT_TRUE(init.contains(QStringLiteral("undeclared")));
+    EXPECT_TRUE(init.contains(QStringLiteral("unavailable")));
+}
+
+// ANTS-5665 (INV-26) — source loose at the repo root is listed and adds no root.
+TEST(ProjectSettingsVerb, Ants5665LooseRootFilesAreListedNotProposed) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    writeFile(root + "/src/a.c", cFile("a"));
+    writeFile(root + "/src/b.c", cFile("b"));
+    writeFile(root + "/src/c.c", cFile("c"));
+    writeFile(root + "/scripts/run.sh", QStringLiteral("#!/bin/sh\necho run\n"));
+    writeFile(root + "/loose.c", cFile("loose"));
+
+    const ProjectSettings::Suggestion s = ProjectSettings::detect(root);
+    ASSERT_TRUE(s.sourceRoots.has_value()) << s.reason.toStdString();
+    EXPECT_EQ(*s.sourceRoots,
+              (QStringList{QStringLiteral("src"), QStringLiteral("scripts")}));
+    EXPECT_TRUE(s.reason.contains(QStringLiteral("the repo root (1)")))
+        << s.reason.toStdString();
+}
+
+// ANTS-6509 (INV-27) — an existing file over the size limit is treated as one
+// that is not a JSON object, and is left as it was.
+TEST(ProjectSettingsVerb, Ants6509OversizedExistingFileIsNotRewritten) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    const QString path = root + "/.ants/project.json";
+    const QString big = QStringLiteral("{\"_comment\": \"")
+        + QString(int(ProjectSettings::kMaxFileBytes), QLatin1Char('n'))
+        + QStringLiteral("\"}");
+    writeFile(path, big);
+    const qint64 before = QFileInfo(path).size();
+
+    RemoteControl rc(nullptr);
+    const QJsonObject reply = rc.cmdProjectSettings(
+        jobj({{QStringLiteral("caller_cwd"), root},
+              {QStringLiteral("op"), QStringLiteral("set")},
+              {QStringLiteral("note"), QStringLiteral("why")}})).object();
+    EXPECT_FALSE(reply.value(QStringLiteral("ok")).toBool(true));
+    EXPECT_EQ(reply.value(QStringLiteral("code")).toString(),
+              QStringLiteral("unrecognised_format"));
+    EXPECT_EQ(QFileInfo(path).size(), before);
 }
