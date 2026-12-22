@@ -518,10 +518,16 @@ a hook of its own gets the skip only if that hook reads the record.
 (a workflow's own `on.push.paths`, say), plus the workflow file, the gate
 script and the host facts. A job that reads the whole tree keeps the
 exact-tree key. A failure is never reused. The hook names each reused job
-with the run and commit it came from. A run whose every job passed or was
-reused counts as full. **A release push runs every job on its exact tree**,
-so a list that misses a file cannot carry the miss into a release. Nothing
-checks that a list is complete.
+with the run and commit it came from. **A release push runs every job on its
+exact tree**, so a list that misses a file cannot carry the miss into a
+release. The gate treats a run as a release push when `ANTS_PUSH_REFS` names a
+tag, and when the hook leaves it unset. Nothing checks that a list is complete.
+
+**A job reused from a different tree is declared like a skipped leg**, in
+`ANTS_GATE_SKIPPED`, so the run writes no record. A record would let a later
+release push of that tree skip the gate, and the job would never have run on
+the released files. A pass needs no declaring only where the job itself ran on
+this same tree.
 
 **A run that skipped any leg is not a full run, and writes no record.** So a
 gate that skips a leg — a cold container, a missing tool — does one of two
@@ -548,7 +554,9 @@ reaches the remote that is not there already, so there is nothing new to
 check. **Another remote does not count**: a commit can reach a fork or a
 backup with `--no-verify`, so being there proves nothing was gated — item
 1's reasoning for the scan, applied to the gate. A tip not on a branch of
-that remote runs the gate as normal.
+that remote runs the gate as normal. **Where the gate reuses jobs, a tag push
+takes this skip only when its tree has a § 7.1 record**: without one, the
+branch push may have reused a job from a different tree.
 
 ## 8. Anti-patterns
 
@@ -658,7 +666,7 @@ never decides. **Nothing checks the other rows mechanically.**
 | § 5 the run is over the pushed commits, not the working tree | **`Partial:`** `~/.claude/githooks/pre-push` and LocalWebServerManager's hook take route 1 unconditionally. **Route 1 is not by itself enough**: the gate runs as `( cd "$WORKTREE" && "$GATE" )`, and an absolute `ants.gate.command` resolves to the script in the real checkout, whose own `cd "$(dirname "$0")/.."` then walks back to the working tree. Measured 2026-09-25 — the gate reported the real repository as its `PWD`, an uncommitted file was present, and the hook exited 0. The machine-wide hook now re-anchors an absolute path inside the repository and refuses one outside it; a hook that does not is still exposed. Everywhere else **nothing**, and this one is invisible from both sides — a gate run over a dirty tree returns an ordinary verdict with no sign that it answered for a tree nobody is pushing. Checked 2026-08-21: no project has a test asserting its hook takes either route |
 | § 6.2 a repository sets `ants.gate.docsGlob` | **nothing blocks.** Unset, the machine-wide hook counts no push as documentation-only and says so on each gated push (`no ants.gate.docsGlob set`), so the cost is time, never coverage. An unset `ants.gate.command` is named only where no gate script is discoverable (`NO LOCAL GATE, BUT THIS REPO HAS A PIPELINE`, then the key). **`ants.gate.docsMode` is named only where the hook's `--docs`/`--lint` grep ALSO finds nothing** — a gate spelling its flag either of those ways gets documentation mode with the key unset, and the push is identical to the configured one |
 | § 7 all three conditions hold before the skip | **nothing** — the shared hook does not implement this skip; DOOM_Ants' and Contact List's own hooks do, and nothing checks theirs. `~/.claude/githooks/pre-push` classifies a push as documentation-only, but it does that to select § 6's documentation mode: it holds no `gh` call, and after classifying it always runs the gate. So condition 1 is checked by nothing, condition 2 is a read of the pipeline's definition, and the skip is taken by hand or not at all |
-| § 7.1 a gate that skips a leg declares it | **nothing** — a gate that skips a leg and exits 0 looks the same as one that ran it |
+| § 7.1 a gate that skips a leg, or reuses a job from a different tree, declares it | **nothing** — a gate that does either and exits 0 without declaring it looks the same as one that ran everything |
 | § 9 speed-ups taken, failing closed | `~/.claude/tools/ci-gate` reports three GitHub rows as advisories: a job with no `timeout-minutes`, and a push or pull-request workflow with no `concurrency` or no cache. A comment line in that workflow naming a cache with `declined`, `by measurement` or `not worth` records the decline, and silences the cache row. Ants MCP's `ci_report` reports the rows § 9 lists for it from the run history. Neither runs on a push. **Nothing** checks the rest, or that a speed-up fails closed |
 
 ## Cold-eyes loop log
