@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8020 -->
+<!-- ants-roadmap-id-high-water: ANTS=8021 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -96175,6 +96175,16 @@ measured Ants adding about 5,250 tokens to every request.
   Source: groundwork-feedback-2026-12-22.
   Lanes: mcp.
 
+- 📋 [ANTS-8021] **changelog_log amend keeps a new bullet at the top level, and normalize merges two blocks of one category.**
+  From Perch: amend with an old_text and new_text that both span into the next
+  bullet writes that bullet back indented by two spaces, so it nests under the
+  one above. normalize had left two "### Changed" blocks unmerged, which is why
+  the span was needed.
+  **Layman:** Editing the change log no longer tucks one entry underneath another.
+  Kind: fix.
+  Source: perch-feedback-2026-12-22.
+  Lanes: mcp.
+
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
 - 📋 [ANTS-6427] **Let `duplicate_blocks`, `function_sizes` and `comment_claims` write a whole-tree result to a spill file and return only a summary.**
@@ -147285,11 +147295,15 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-22 (website screenshots of 0.7.117).
   Lanes: terminalwidget.
 
-- 📋 [ANTS-8016] **The openSUSE package shows the release's own build date.**
+- ✅ [ANTS-8016] **The openSUSE package shows the release's own build date.**
   The 0.7.117 package (released 2026-12-17) shows 2026-07-29 05:35 in the title
   bar and status bar. cmake/GenerateBuildInfoValues.cmake reads
   SOURCE_DATE_EPOCH, which the build service sets. Likely cause, not checked:
   the package's .changes file has no newer entry.
+  Cause: the package's .changes file on the build service held one entry, from
+  2026-07-29 05:35, and a build takes its clock from the newest entry.
+  obs-submit.sh now adds one per version, dated from its commit. Seen on a real
+  build only at the next staging submit.
   **Layman:** The version line in the openSUSE package shows a date months before the release.
   Kind: package.
   Source: in-session-2026-12-22 (website screenshots of 0.7.117).

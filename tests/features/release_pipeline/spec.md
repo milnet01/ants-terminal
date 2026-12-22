@@ -153,8 +153,9 @@ Test surfaces:
   (ANTS-6988). A release submit checks the package out (or updates an
   existing checkout), copies `_service` as written, the spec, the rpmlintrc
   and the repo's patches, drops a patch the repo no longer has, stamps
-  `Version:` from the pinned tag without its `v`, and commits with the
-  message `ants-terminal <tag>`. `--staging` aims `_service` at the commit,
+  `Version:` from the pinned tag without its `v`, opens the package's
+  `.changes` history with one entry per version dated from its commit
+  (ANTS-8016), and commits with the message `ants-terminal <tag>`. `--staging` aims `_service` at the commit,
   gives the version literally, drops `match-tag` and `versionrewrite-*`, and
   submits to `home:milnet:ants-terminal-staging`. Exit 1 with no `osc` call
   when the pinned tag is missing locally or on `_service`'s URL, or the

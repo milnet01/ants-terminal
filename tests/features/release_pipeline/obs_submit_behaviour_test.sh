@@ -91,7 +91,8 @@ new_case() {
         > "$REPO/packaging/opensuse/ants-terminal.spec"
     echo "# rpmlintrc" > "$REPO/packaging/opensuse/ants-terminal-rpmlintrc"
     echo "--- a/x" > "$REPO/packaging/opensuse/keep.patch"
-    g -C "$REPO" init -q && g -C "$REPO" add -A && g -C "$REPO" commit -qm init \
+    g -C "$REPO" init -q && g -C "$REPO" add -A \
+        && GIT_COMMITTER_DATE="2026-12-03T06:05:06+0200" g -C "$REPO" commit -qm init \
         && g -C "$REPO" tag v1.2.3 && g clone -q --bare "$REPO" "$REMOTE" \
         && g -C "$REPO" update-ref refs/remotes/origin/main HEAD \
         || { echo "fixture repo failed" >&2; exit 2; }
@@ -130,14 +131,23 @@ expect "INV-22 _service is committed as written" cmp -s "$REPO/packaging/obs/_se
 expect "INV-22 the rpmlintrc and the repo's patch are carried" \
     test -f "$C/ants-terminal-rpmlintrc" -a -f "$C/keep.patch"
 expect "INV-22 the commit names the tag" grep -qx "ants-terminal v1.2.3" "$CASE/commit_msg"
+expect "INV-22 the package history opens with the tag's date" \
+    test "$(sed -n 2p "$C/ants-terminal.changes")" = "Thu Dec 03 04:05:06 UTC 2026 - Ants Terminal release"
+expect "INV-22 ... and names the version" grep -q '^- Version 1\.2\.3: ' "$C/ants-terminal.changes"
+expect "INV-22 the package history is committed" grep -qx ants-terminal.changes "$CASE/committed_files"
 
 new_case update; C=$(co home:milnet:ants-terminal); mkdir -p "$C/.osc"
-echo "--- old" > "$C/old.patch"
+echo "--- old" > "$C/old.patch"; echo "- Version 1.2.2: old" > "$C/ants-terminal.changes"
 submit; check "INV-22 an existing checkout is updated → exit 0" 0
 expect "INV-22 an existing checkout is updated, not checked out again" \
     nogrep ' checkout ' "$CASE/osc.log"
 expect "INV-22 ... through osc update" grep -q ' update$' "$CASE/osc.log"
 expect "INV-22 a patch deleted from the repo leaves the package" test ! -e "$C/old.patch"
+expect "INV-22 the package history keeps its older entries" \
+    test "$(tail -n 1 "$C/ants-terminal.changes")" = "- Version 1.2.2: old"
+submit
+expect "INV-22 a second submit of a version adds no second entry" \
+    test "$(grep -c '^- Version 1\.2\.3: ' "$C/ants-terminal.changes")" -eq 1
 
 new_case staging; SHA=$(g -C "$REPO" rev-parse HEAD)
 submit --staging "$SHA" 9.9.9; check "INV-22 staging submit → exit 0" 0

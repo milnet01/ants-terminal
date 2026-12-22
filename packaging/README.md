@@ -6,13 +6,9 @@ Flatpak manifest for the cross-distro sandboxed track. Each recipe is
 **self-contained** — drop it into the build tool of your choice and
 it produces a binary package without patching upstream.
 
-> **Version alignment.** The recipes carry the current shipped version
-> (currently 0.7.58 / 0.7.59) in lockstep with `CMakeLists.txt`
-> `project(… VERSION …)`. When bumping the upstream
-> release, update the version string in this file's matching recipe
-> **and** run the tool-specific checksum refresh
-> (`updpkgsums` for Arch, `.changes` edit via `osc vc` for openSUSE,
-> `dch -i` for Debian).
+> **Version alignment.** The recipes carry the version in `CMakeLists.txt`'s
+> `project(… VERSION …)`; `check-version-drift.sh` checks that they match.
+> After a release, run `updpkgsums` for Arch.
 
 ## Layout
 
@@ -94,16 +90,9 @@ rpmbuild -ba ~/rpmbuild/SPECS/ants-terminal.spec
 
 ### Submitting to OBS
 
-openSUSE's convention keeps the release history in a separate
-`ants-terminal.changes` file rather than inline in the spec. Generate
-entries with:
-
-```bash
-cd devel:languages:misc/ants-terminal
-osc vc
-```
-
-Then `osc commit` + `osc sr openSUSE:Factory` once the build is green.
+`packaging/obs/obs-submit.sh` sends a release to the build service and adds
+its entry to the package's `ants-terminal.changes` history. See
+[`obs/README.md`](obs/README.md).
 
 ---
 

@@ -444,6 +444,5 @@ cd ..
 %license %{_libexecdir}/%{name}/LICENSE.demoreel
 
 %changelog
-# openSUSE convention keeps the changelog in a separate .changes file
-# rather than inline in the spec. See packaging/README.md for the OBS
-# workflow (osc service run, .changes update via `osc vc`).
+# Kept in a separate .changes file, which packaging/obs/obs-submit.sh adds
+# each version's entry to.

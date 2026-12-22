@@ -178,7 +178,6 @@ else
 fi
 cp "$SPEC" "$CO/ants-terminal.spec"
 cp "$LINTRC" "$CO/ants-terminal-rpmlintrc"
-[ -f "$HERE/ants-terminal.changes" ] && cp "$HERE/ants-terminal.changes" "$CO/"
 
 # Cleared before copying so a patch DELETED from the repo also disappears from
 # the package — `osc addremove` below then drops it. Without the rm, removing a
@@ -239,6 +238,22 @@ grep -qx "Version:        $VERSION" "$CO/ants-terminal.spec" || {
     exit 1
 }
 echo ">>> stamped Version: $VERSION (from $SOURCE)"
+
+# The build service takes a build's clock from the newest entry in the .changes
+# file, and the app shows that as its build date. So each version gets an entry,
+# dated from its commit.
+CHANGES="$CO/ants-terminal.changes"
+if ! grep -qF -- "- Version $VERSION: " "$CHANGES" 2>/dev/null; then
+    older="$(cat "$CHANGES" 2>/dev/null || true)"
+    dated="$(TZ=UTC LC_ALL=C git -C "$ROOT" log -1 --format=%cd \
+        --date=format-local:'%a %b %d %H:%M:%S UTC %Y' "${STAGING_SHA:-$REV}")"
+    {
+        printf '%s\n' "-------------------------------------------------------------------"
+        printf '%s - Ants Terminal release\n\n' "$dated"
+        printf -- '- Version %s: %s/releases/tag/v%s\n\n%s\n' \
+            "$VERSION" "${URL%.git}" "$VERSION" "$older"
+    } > "$CHANGES"
+fi
 
 cd "$CO"
 osc -A "$API" add _service ants-terminal.spec ants-terminal-rpmlintrc ants-terminal.changes 2>/dev/null || true
