@@ -35,7 +35,8 @@ Use one of:
    investigate, and gives us a structured place to coordinate a fix
    and a CVE request.
 
-2. **Email**. Send a signed, encrypted email to the maintainers. If
+2. **Email**. Send a signed, encrypted email to the maintainers, at the
+   address in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). If
    you need a PGP key, request one on the advisory form above and
    we'll respond out-of-band.
 

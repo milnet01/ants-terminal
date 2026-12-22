@@ -109,30 +109,33 @@ a running total of what the tools have saved you this session.
   named after its project, and Claude Code updates itself first. (You can
   turn the update off in Settings.)
 - **Browse & resume sessions** (Ctrl+Shift+J) — every Claude project and
-  session, with a one-click resume, continue, or fork.
+  session, in one window. **Resume** picks up the session you choose,
+  **Continue** picks up the latest one, and **Fork** starts a copy of it, so
+  the original stays as it was.
 - **Choose what Claude may run without asking** (Ctrl+Shift+L) — edit the
   project's allowlist in a window instead of a settings file.
-- **See what changed before you keep it** — a **Review Changes** button in
-  the bottom bar shows what's changed in the project's files, in one
-  coloured view.
+- **See what changed before you keep it** — when your project uses git, a
+  **Review Changes** button in the bottom bar shows what's changed in its
+  files, in one coloured view.
 - **Paste a screenshot** (Ctrl+Shift+V) — it's saved automatically and the
   file path is dropped into the prompt, so you can paste-and-send an image
   to Claude in one move.
-- **Follow the plan** — when a project keeps a roadmap, a **Roadmap** button
-  in the bottom bar opens it in a searchable window. Items line up in tidy
+- **Follow the plan** — when a project has a to-do list in a file named
+  `ROADMAP.md` ([the format](docs/standards/roadmap-format.md)), a **Roadmap**
+  button in the bottom bar opens it in a searchable window. Items line up in tidy
   columns, you can filter by status and kind of work, and it remembers which
   sections you had open in each project.
 - **See what Claude left running** — a **Background Tasks** button in the
   bottom bar lists the commands Claude started in the background.
 - **Read Claude's answers as pages** — turn on *Draw Claude's answers as
-  pages* in Settings → General. Claude's answers then show as formatted
+  pages* in Settings → Preferences → General. Claude's answers then show as formatted
   pages, with tables, maths and drawings. Each code block gets a **Resume in
   new session** button that opens a new tab with a fresh Claude working on
   that block. The drawing is Ants' copy of
   [Intelligent UI](https://github.com/razorback16/cc-intelligent-ui) by
   razorback16; see [its folder](claude-plugins/ants-intelligent-ui/).
 - **Add a ready-made way of working** (coming in the next release) — turn on
-  *Add the Claude Code workflow pack* in Settings → General. It gives Claude
+  *Add the Claude Code workflow pack* in Settings → Preferences → General. It gives Claude
   Code skills that write, test, document and check code with a check at each
   step, plus standards and a starter layout for new projects. It makes tasks
   use noticeably more tokens: Ants warns you before it installs anything, and
@@ -140,10 +143,11 @@ a running total of what the tools have saved you this session.
   lists each skill's cost.
 
 > Power users: the tools are [Model Context Protocol](https://modelcontextprotocol.io)
-> tools in the `mcp__ants__*` namespace. An optional extra set of Claude Code
-> hooks installs from the welcome window or Preferences, or with
-> `tools/install-hooks.sh` in a source checkout — it needs `jq`, and only acts
-> in folders that contain a `.ants-project` file. Details in [CLAUDE.md](CLAUDE.md).
+> tools in the `mcp__ants__*` namespace. An optional set of Claude Code hooks
+> (small scripts Claude Code runs at set moments) reminds Claude to use them.
+> Install it from the welcome window or Preferences; it needs `jq`. Most of
+> it acts only in folders that contain an empty file named `.ants-project`.
+> [hooks/README.md](hooks/README.md) says what each script does.
 
 ## It's also a great terminal
 
@@ -154,10 +158,10 @@ Even with Claude out of the picture, it's a fast, capable terminal:
 - **Programming-font ligatures** — pairs like `!=` and `=>` drawn as one
   neat symbol — plus italics, fancy underlines, and emoji.
 - **Inline images** — show pictures and charts right in the terminal.
-- **Find things fast** — search everything on screen and in scrollback
-  (Ctrl+Shift+F), a command
-  palette to run any action (Ctrl+Shift+P), and a "hint mode" that lets you
-  open any link or file path on screen with a keypress (Ctrl+Shift+G).
+- **Find things fast** — search everything on screen and in the
+  scrollback, the earlier output you can scroll up to (Ctrl+Shift+F). A
+  command palette runs any action (Ctrl+Shift+P), and a "hint mode" opens any
+  link or file path on screen with a keypress (Ctrl+Shift+G).
 - **Click links and file paths** to open them.
 - **Split a tab into panes** (Split menu), and type into every pane of that
   tab at once with Broadcast Input (Ctrl+Shift+I).
@@ -177,10 +181,12 @@ Even with Claude out of the picture, it's a fast, capable terminal:
 - **Looks the way you like** — 11 built-in colour themes, adjustable
   see-through background, and optional automatic dark/light switching.
 - **Plugins** — extend it with small Lua scripts ([PLUGINS.md](PLUGINS.md)).
-- **Built-in code checker** — Tools → Project Audit runs popular code-quality
-  tools and shows the results in one place. Tools → Review adds a
-  documentation review, a test-suite audit and an independent code review,
-  run through the AI service you connect in Settings.
+- **Built-in code checker** — Tools → Project Audit checks your project and
+  shows the results in one place. Some checks are built in; others use tools
+  such as `cppcheck` or `ruff` when they are installed, and say so when they
+  are not. Tools → Review adds a documentation review, a test-suite audit and
+  an independent code review, run through the AI service you connect in
+  Settings.
 
 (Full keyboard shortcuts are in the command palette, Ctrl+Shift+P. The
 list of supported terminal codes is in
@@ -222,7 +228,8 @@ installer. This link always gives you the newest version:
 
 **[Download Ants Terminal (AppImage, x86_64 Linux)](https://github.com/milnet01/ants-terminal/releases/latest/download/Ants_Terminal-x86_64.AppImage)**
 
-Then make it executable and run it:
+Then open a terminal in the folder you saved it to (often `Downloads`), make
+it executable and run it:
 
 ```bash
 chmod +x Ants_Terminal-x86_64.AppImage
@@ -247,7 +254,7 @@ The AppImage keeps itself up to date. When a new version is out, Ants shows
 it on the menu bar. One click downloads it, checks it really came from this
 project, and swaps it in. Then restart now, or keep working and get the new
 version next time you open Ants. You can turn the startup check off in
-Settings → General.
+Settings → Preferences → General.
 
 On first launch the AppImage adds itself to your app menu, so its icon shows
 in the panel and task manager. The menu entry points at the file where you
@@ -261,6 +268,19 @@ The AppImage needs FUSE, which most desktop systems already have. If it will
 not start and says "Cannot mount AppImage", install your distribution's
 FUSE package (usually `fuse3`). Or start it without FUSE:
 `./Ants_Terminal-x86_64.AppImage --appimage-extract-and-run`.
+
+### Remove it
+
+- **A package:** `sudo zypper rm ants-terminal` (openSUSE),
+  `sudo dnf remove ants-terminal` (Fedora) or
+  `sudo urpme ants-terminal` (Mageia).
+- **The AppImage:** delete the file, then its menu entry:
+  `rm ~/.local/share/applications/za.co.antsprojectshub.AntsTerminal.desktop`.
+- **Built from source:** see the end of the next section.
+
+Your settings stay in `~/.config/ants-terminal/`, and your saved tabs and
+roadmaps in `~/.local/share/ants-terminal/`. Delete those folders too only if
+you want nothing kept.
 
 ### Build it yourself
 
@@ -326,7 +346,7 @@ More build options are in [CONTRIBUTING.md](CONTRIBUTING.md).
    "↓ … saved" counter appears in the bottom bar. Hover over it for month,
    year and all-time totals.
 
-If the tools don't show up, check that **Settings → General → Enable Ants
+If the tools don't show up, check that **Settings → Preferences → General → Enable Ants
 MCP integration** is ticked, then close and reopen Ants.
 
 **Found a problem, or have an idea?** Choose **Help → Report an Issue**. It
@@ -335,7 +355,7 @@ details filled in. You send it from your own GitHub account.
 
 ## Settings
 
-Open **Settings** from the menu, or edit `~/.config/ants-terminal/config.json`
+Open **Settings → Preferences...** from the menu bar, or edit `~/.config/ants-terminal/config.json`
 directly (it's saved so only you can read it). Common things to change:
 
 | Setting | What it does |
@@ -344,7 +364,7 @@ directly (it's saved so only you can read it). Common things to change:
 | Font size | 4–48 points |
 | Opacity | How see-through the background is |
 | Scrollback | How much history to keep (up to 1,000,000 lines) |
-| AI assistant | Connect a local or cloud AI for the built-in chat (Ctrl+Shift+A) |
+| AI assistant | Connect an AI service for the built-in chat (Ctrl+Shift+A) and the reviews. Any service with an OpenAI-style chat address works: Ollama on your own computer, or a cloud service, which may charge you |
 
 ## Privacy & security
 
