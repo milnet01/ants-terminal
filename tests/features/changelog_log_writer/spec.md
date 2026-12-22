@@ -48,7 +48,7 @@ Unreleased section, and `created_category` is reported.
 `bad_category` for a non-canonical category;
 `feature_grouped_section` (INV-11) when the section is feature-grouped.
 The `changelog_log` handler adds `no_changelog`, `id_not_in_roadmap`
-(add_from_roadmap), `missing_field`, and `bad_op_combo`.
+(add_from_roadmap), `missing_field`, and `bad_mode` (unknown op).
 
 ### INV-6 — op:"add" end to end
 

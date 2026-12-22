@@ -10,7 +10,7 @@ on the file-state + bullet-shape detected.
 |-----|---------------------------------------|----------------|
 | 1   | `Inv1FileMissingVsUnreadable`         | Both new codes (`counter_missing`, `stable_prefix_unsupported`) appear; `counter_read_failed` retained. |
 | 2   | `Inv2SnifferContract`                 | `rlDetectStablePrefixId` helper exists with the documented signature. |
-| 3   | `Inv3StablePrefixEnvelope`            | Envelope carries `detected_prefix_example` + `follow_up`. |
+| 3   | `Inv3StablePrefixEnvelope`            | Envelope carries `detected_prefix_example` + `follow_up: "ANTS-1905"`. |
 | 4   | `Inv4CounterMissingHint`              | `echo 0 >` recipe hint literal present. |
 
 ## Pre-fix verification

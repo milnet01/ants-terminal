@@ -17,13 +17,6 @@
 
 namespace dialogfocus {
 
-// Returns true iff a refocus to the active terminal is warranted:
-//   * event is non-null AND event->type() == QEvent::Close
-//   * watched is a QDialog subclass
-//   * after this dialog closes, no other QDialog is still visible
-//     (so a stacked-dialog close doesn't refocus through the
-//     remaining dialog).
-//
 // ANTS-6536 — Qt counts a minimised window as visible, and every chromed
 // dialog can be minimised; one sitting in the taskbar must not hold the
 // terminal's input or focus.
@@ -54,6 +47,12 @@ inline bool visibleDialogBesides(const QWidget *except) {
     return false;
 }
 
+// Returns true iff a refocus to the active terminal is warranted:
+//   * event is non-null AND event->type() == QEvent::Close
+//   * watched is a QDialog subclass
+//   * after this dialog closes, no other QDialog is still visible
+//     (so a stacked-dialog close doesn't refocus through the
+//     remaining dialog).
 inline bool shouldRefocusOnDialogClose(QObject *watched, QEvent *event) {
     if (!event || event->type() != QEvent::Close) return false;
     auto *dlg = qobject_cast<QDialog *>(watched);

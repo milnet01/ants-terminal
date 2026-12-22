@@ -2,13 +2,9 @@
 // Locks the ctest-log parser's failing-test extraction against real ctest
 // output. See spec.md.
 //
-// Why this exists: the per-test regex requires whitespace between the
-// dot-fill and the status marker (`\.+\s+(?:\*\*\*)?`), but real ctest
-// prints the marker flush against the dots (`...***Failed`) — the file's
-// own documented example in testrescache.cpp shows the same shape. So no
-// per-test status line for a failing test ever matches, `failingTests` is
-// always empty, and multi-word statuses (`Exception: SegFault`) fail for
-// the separate reason that the token capture is a single `\S+` token.
+// Why this exists: real ctest prints the status marker flush against the
+// dot-fill (`...***Failed`), and some statuses are several words
+// (`Exception: SegFault`). The per-test pattern must match both.
 
 #include <gtest/gtest.h>
 
@@ -30,8 +26,7 @@ QStringList failureNames(const TRC::ParsedTests &t) {
 }  // namespace
 
 // INV-1 — a real ***Failed line (dots run directly into the marker, no
-// space) yields the test's name in failingTests. Currently red: the
-// per-test regex requires whitespace there, so failingTests is empty.
+// space) yields the test's name in failingTests.
 TEST(TestResCacheParse, Inv1FailedLineNoSpaceBeforeMarker) {
     const QString log = QStringLiteral(R"(Test project /build
     Start 2711: AuditScopeSinceLastRun.Inv10BranchDiffNoMainBranchDemotes

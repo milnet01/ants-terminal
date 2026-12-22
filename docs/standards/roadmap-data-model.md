@@ -478,6 +478,7 @@ an item are that item's `body`; fenced code blocks belong to a `body` or an
 `intro`. Neither is a section element, because both are subordinate to something
 specific rather than interleaved at section level.
 
+<!-- doc-examples: begin -->
 That distinction is load-bearing rather than tidy. Most of the corpus's
 status-marked lines carrying no bold headline are item detail (§ 5.2's table
 row) —
@@ -487,6 +488,7 @@ TC-06-17/18/19` are sub-steps of a parent item, not free-standing content.
 Modelling them as section elements would detach them from the item they
 describe, and the item would then be published without the prose that explains
 it — § 4.3's failure by another route.
+<!-- doc-examples: end -->
 
 ### 5.1 The status legend is structured, not prose
 

@@ -16,12 +16,8 @@ struct ReviewButtonState {
     bool ahead = false;
 };
 
-// ANTS-1874 — untracked entries ('?? path') now count as dirty. The
-// earlier carve-out (user report 2026-05-08) skipped them because the
-// diff viewer would open with nothing to show; ANTS-1886 made the
-// viewer render new files as synthetic addition diffs, so a repo whose
-// only change is a brand-new file Claude just wrote is now genuinely
-// reviewable — the button must light up for it.
+// Untracked entries ('?? path') count as dirty: the diff viewer renders a
+// new file as an addition diff.
 inline ReviewButtonState parseReviewPorcelain(const QByteArray &raw) {
     ReviewButtonState st;
     const QList<QByteArray> lines = raw.split('\n');

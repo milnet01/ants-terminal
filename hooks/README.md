@@ -26,7 +26,7 @@ Design contract: [`docs/specs/ANTS-1252-token-saving-hook-pack.md`](../docs/spec
 `./`/`src`/`tests`/`include` with a `-name`/`-path` primary whose output is
 piped into `xargs grep` (or `rg`/`ag`/`ack`) — gets a PreToolUse
 `additionalContext` reminder to prefer the indexed MCP verbs
-(`mcp__ants__workspace_search` / `find_definition` / `find_sources`). **The
+(`mcp__ants__workspace_search` / `find_definition` / `trace`). **The
 command still runs** — nothing is blocked. It is **not** warned when:
 
 - piped from another command (`cmake … | grep error`),

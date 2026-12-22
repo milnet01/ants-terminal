@@ -161,7 +161,7 @@ QString errorTail(const Call &c) {
     return s.right(kTailChars);
 }
 
-// The first two calls refuse the whole verb; later ones only lose a finding.
+// Sets `res`'s refusal when `c` failed. The caller decides which calls refuse.
 template <class R>
 bool refuseOn(const Call &c, R &res) {
     if (!c.started) { res.refusal = QStringLiteral("runner_missing"); return true; }

@@ -240,6 +240,7 @@ QString langFamily(const QString &lang) {
     return lang == QLatin1String("c") ? QStringLiteral("cpp") : lang;
 }
 
+// What the per-file pass gathers.
 struct Gathered {
     explicit Gathered(qint64 keepRows) : keep(keepRows), defRows(keep), docRows(keep) {}
 
@@ -504,7 +505,6 @@ QVector<QFileInfo> collectFiles(const QString &root, bool *walkCapped) {
     return files;
 }
 
-// What the per-file pass gathers.
 // The last name in `Foo<T>::bar` or `pkg.mod`, with template arguments gone.
 QString lastScopePart(QString receiver) {
     receiver.replace(QLatin1Char('.'), QStringLiteral("::"));
@@ -799,7 +799,8 @@ void appendCoverageGaps(Gathered &g, QJsonArray &notCovered) {
                                       {QStringLiteral("detail"), it.value()}});
 }
 
-// A section's held rows in § 2.2's order, the first `total` found.
+// One section of the reply: `total` counts every row found, and `rows` holds
+// those kept, in § 2.2's order (a RowWindow keeps only the first `keep`).
 struct Section {
     QString key;
     qint64 total;

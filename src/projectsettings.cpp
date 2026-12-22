@@ -298,9 +298,6 @@ namespace {
 
 constexpr int    kDetectFileCeiling = 20000;  // walk safety cap (§5)
 constexpr double kMissRatio         = 0.5;    // default walk must miss > this
-// ANTS-3369 retired kDominanceRatio: on a miss, suggest ALL first-party
-// source subdirs (not a dominant-cover subset) so a low-count entry-point
-// dir + a spread src-less layout are both covered, not silently dropped.
 
 // ANTS-5106 — files VISITED per counting walk, whatever their suffix. The
 // budget below counts only admitted sources, so a subtree of other files

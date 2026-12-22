@@ -408,9 +408,6 @@ void checkNearBudget(const QList<Matched> &jobs, QList<Finding> &out) {
     }
 }
 
-// Where `v` splits into a slower after than before, best: the split whose
-// halves sit closest to their own medians (least total absolute deviation),
-// among those whose after-median is the higher. -1 when none is.
 // How far `v` sits from a single step at `k`: each side's median.
 double stepCost(const QList<double> &v, int k) {
     const double before = median(v.mid(0, k)), after = median(v.mid(k));
@@ -419,6 +416,9 @@ double stepCost(const QList<double> &v, int k) {
     return cost;
 }
 
+// Where `v` splits into a slower after than before, best: the split whose
+// halves sit closest to their own medians (least total absolute deviation),
+// among those whose after-median is the higher. -1 when none is.
 int riseStart(const QList<double> &v) {
     int best = -1;
     double bestCost = 0;
@@ -560,8 +560,6 @@ void checkQueueWait(const QList<Matched> &jobs, QList<Finding> &out) {
     }
 }
 
-// annotation: a warning on a workflow's newest run that names a deprecation
-// or a retiring runner image. Quotes GitHub's text; keeps no list of its own.
 // ANTS-6637 — any run's own `::warning::` writes this text, so it is quoted
 // as data: capped, and with its quotes escaped so it cannot close the quote
 // and read as Ants's own words.
@@ -574,6 +572,8 @@ QString quotedAnnotation(const QString &text) {
     return q.replace(QLatin1Char('"'), QStringLiteral("\\\""));
 }
 
+// annotation: a warning on a workflow's newest run that names a deprecation
+// or a retiring runner image. Quotes GitHub's text; keeps no list of its own.
 void checkAnnotations(const QList<RunRec> &runs, const QJsonObject &annotations,
                       QList<Finding> &out) {
     static const QRegularExpression words(

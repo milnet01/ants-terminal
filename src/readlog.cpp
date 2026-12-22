@@ -296,6 +296,8 @@ QJsonObject filter(const QString &path, const Options &opts) {
     // exactly maxBytes with its newline.
     const qint64 readSize = qint64(maxBytes) + 2;
     while (!f.atEnd()) {
+        // Read at least one line before the budget can stop the loop, so
+        // the cursor always advances.
         if (scanned > 0 && clock.elapsed() > budgetMs) {
             budgetExhausted = true;
             break;

@@ -148,10 +148,12 @@ user-selected modes, both built from the base helpers:
   compose against a fixture lane + a seeded ledger → lane bodies fenced
   whole, only keyword-matching cross-ref sections present, prior-FP text
   present.
+<!-- doc-examples: begin -->
 - **INV-3** — `staleCitations` from the manifest are surfaced as
   accuracy findings without a model round-trip. *Test:* fixture doc
   citing a missing `src/x.cpp:10` → finding present even with an empty
   report.
+<!-- doc-examples: end -->
 - **INV-4** — cross-reference contracts are narrowed to relevant
   sections before the budget check; the composed user prompt is then
   sum-capped at 200 KiB, dropping sliced cross-reference bodies before

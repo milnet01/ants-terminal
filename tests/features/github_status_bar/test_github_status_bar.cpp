@@ -16,7 +16,7 @@
 // INV-8        — gh repo view invoked with the minimal field set.
 // INV-9        — update timer is hourly + a 5 s singleShot first run.
 // INV-10       — checkForUpdates requests releases/latest with UA.
-// INV-11       — update-available label has setOpenExternalLinks(true).
+// INV-11       — update action click routes to handleUpdateClicked.
 // INV-12       — compareSemver returns the right sign for sample inputs.
 //                 (Behavioral — links the source so we can call it.)
 //

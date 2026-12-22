@@ -70,7 +70,9 @@ struct Options {
 //    redacted?}
 // or a refusal {ok:false, code, error}. Refusal codes:
 //   bad_args          — zero/multiple selectors, or start<1 / end<start.
-//   not_found         — file cannot be opened.
+//                       Also tail_lines without `section`.
+//   not_found         — file does not exist.
+//   read_failed       — file exists but cannot be opened.
 //   symbol_not_found  — symbol mode and no outline symbol matches `symbol`.
 //   section_not_found — section mode and no markdown heading slugifies to
 //                       the requested `section` (ANTS-2221); carries

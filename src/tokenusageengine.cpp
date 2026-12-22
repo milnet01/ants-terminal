@@ -66,9 +66,6 @@ const QHash<QString, qint64> &baselineTable() {
     return kBaselines;
 }
 
-// ANTS-3579 — kCharsPerToken moved to the public header (tokenusageengine.h) so
-// the per-project display path + tests reference it by symbol.
-
 }  // namespace
 
 Tracker::Tracker() {
@@ -721,7 +718,7 @@ QJsonObject sessionFieldsJson(const Snapshot &snap) {
     env["total_wrap_bytes"] = snap.totalWrapBytes;
     // ANTS-1432 — Σ(failed_bytes_in + failed_bytes_out) across ALL
     // tools. Net-token-impact for the session is
-    //     total_saved - total_failed_bytes / 4.
+    //     total_saved - total_failed_bytes / kCharsPerToken.
     env["total_failed_bytes"] = snap.totalFailedBytes;
     QJsonArray calls;
     for (const auto &r : snap.calls) {

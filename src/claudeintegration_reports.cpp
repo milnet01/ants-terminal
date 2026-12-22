@@ -1,4 +1,5 @@
-// ANTS-1677 claudeintegration piece 8/9 — the report tool descriptors
+// ANTS-1677 claudeintegration piece 8/9 — tool descriptors in wire order:
+// dependency_inventory .. model_switch_stats
 #include "claudeintegration_internal.h"
 #include "changeloglog.h"
 
@@ -291,7 +292,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["caller_cwd"] = makeWalkCallerCwdProp();
                     props["paths"] = makeWalkPathsProp(QStringLiteral(
                         "Files or directories, project-relative or absolute. Default: "
-                        "source_roots, else src."));
+                        "source_roots, else src, else the root."));
                     {
                         QJsonObject p;
                         p["type"] = "integer";
@@ -399,7 +400,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "path or a project symbol that does not exist. unknown_ticket: an id "
                         "with a roadmap prefix that the roadmap and changelog lack. census_number: ~N, "
                         "N-line, N <plural noun>. Tests and generated files are left out "
-                        "unless asked; paths defaults to source_roots, else src. Findings "
+                        "unless asked; paths defaults to source_roots, else src, else the "
+                        "root. Findings "
                         "are never cut to fit; candidates are cut to the reply's size cap, "
                         "and a hint says how many (ANTS-7813).");
                     QJsonObject schema;
@@ -408,7 +410,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["caller_cwd"] = makeWalkCallerCwdProp();
                     props["paths"] = makeWalkPathsProp(QStringLiteral(
                         "Files or directories, project-relative or absolute. Default: "
-                        "source_roots, else src."));
+                        "source_roots, else src, else the root."));
                     {
                         QJsonObject p;
                         p["type"] = "integer";
@@ -445,14 +447,14 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "group is diverged and diff lists the edited lines. finding_shape: "
                         "copies >= 3 or diverged (coding.md § 1.3). id: dup:<sha1 of the first "
                         "site's text, 12 hex>. Tests and generated files are left out unless "
-                        "asked; paths defaults to source_roots, else src.");
+                        "asked; paths defaults to source_roots, else src, else the root.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
                     props["caller_cwd"] = makeWalkCallerCwdProp();
                     props["paths"] = makeWalkPathsProp(QStringLiteral(
                         "Files or directories, project-relative or absolute. Default: "
-                        "source_roots, else src."));
+                        "source_roots, else src, else the root."));
                     {
                         QJsonObject p;
                         p["type"] = "integer";
@@ -1261,11 +1263,9 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "Not with `op`.");
                     props["arg"] = argProp;
                     schema["properties"] = props;
-                    // ANTS-1985 — neither arg is unconditionally
-                    // required: name-mode needs `name`, catalog-mode
-                    // needs `catalog:true`. The handler enforces the
-                    // choice at runtime, so `required` is empty (was
-                    // `["name"]` pre-1985).
+                    // ANTS-1985 — no `required` key: name-mode needs
+                    // `name`, catalog-mode `catalog:true`, and the
+                    // handler enforces the choice.
                     t["inputSchema"] = schema;
                     tools.append(t);
                 }

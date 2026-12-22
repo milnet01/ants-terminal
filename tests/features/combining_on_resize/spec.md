@@ -43,11 +43,10 @@ combining map.
 - Widening past the original width does not synthesize combining
   entries for the newly-available columns (those columns are blank).
 - Scrollback is treated as immutable; it is not re-copied by resize.
-- The reflow path (width-changing main-screen resize that re-wraps
-  soft-wrapped lines) is covered by the existing reflow merge logic
-  (terminalgrid.cpp — `joinLogical` / `rewrap`), not by this spec.
-  This spec targets the no-reflow copy path that the earlier
-  feature tests do not exercise.
+- Re-wrapping soft-wrapped lines is covered by the reflow merge logic
+  (terminalgrid.cpp — `joinLogical` / `rewrap`), not by this spec. A
+  main-screen width change takes `reflowScreen`, so I1 and I3 exercise that
+  path with unwrapped lines; I2 exercises the alt-screen copy path.
 
 ## Test execution
 

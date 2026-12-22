@@ -8,7 +8,9 @@ class TerminalWidget;
 // ANTS-1078 — QAccessibleInterface adapter that exposes a TerminalWidget's
 // visible viewport to assistive technology (Orca, etc.) as readable text
 // with a caret. Thin glue: all content logic lives in TerminalWidget's
-// accessible*() helpers; this class holds NO per-widget content cache.
+// accessible*() helpers, except that line and paragraph boundaries are
+// decided here (rowAt, isRowBoundary). This class holds NO per-widget
+// content cache.
 // See docs/specs/ANTS-1078-screen-reader-accessibility.md.
 // Qt's accessibility API requires this pairing: the text interface is
 // mixed into a QAccessibleWidget.

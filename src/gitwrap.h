@@ -1,8 +1,9 @@
-// ANTS-1250 — gitwrap: shell-less synchronous git invoker. Wraps
-// QProcess::start("git", argv) (the QStringList overload, never the
-// single-string form, never via shell-c interpolation) with a
-// two-tier wall-clock kill (SIGTERM at kWallBudgetMs, SIGKILL after
-// kKillGraceMs, run by ProcessDrain::run) and a stderr cap of kStderrCapBytes.
+// ANTS-1250 — gitwrap: shell-less synchronous git invoker. Starts git with an
+// argv list (never a single string, never shell-c) through HostExec::start,
+// which goes via flatpak-spawn in a Flatpak. Two-tier wall-clock kill
+// (SIGTERM at the budget — kWallBudgetMs, or runWithin's budgetMs — SIGKILL
+// kKillGraceMs later, run by ProcessDrain::run) and a stderr cap of
+// kStderrCapBytes.
 //
 // The wrapper is intentionally dumb: it does not know about ops or
 // JSON. Callers build the argv and parse the output.

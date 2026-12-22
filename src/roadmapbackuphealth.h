@@ -2,8 +2,8 @@
 //
 // Each backup job (the local snapshot, the claude-config export) writes a
 // small key=value record after every run. assess() reads both and reports the
-// jobs that have never run, are failing, or have not succeeded for more than a
-// week and a day. A notification from the job itself cannot catch a timer that
+// jobs that have never run, are failing, or have not succeeded for longer than
+// kStaleAfterSecs. A notification from the job itself cannot catch a timer that
 // stopped firing; a reader of the record's age can.
 #pragma once
 

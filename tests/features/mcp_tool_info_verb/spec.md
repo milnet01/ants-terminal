@@ -11,8 +11,8 @@ codes the handler emits.
 ## Invariants checked
 
 - **INV-1.** `tool_info` registered as an MCP tool in
-  `claudeintegration.cpp`'s `tools/list` block with `name`
-  required. Its schema's strictness is `mcp_undeclared_args_refused` INV-8.
+  `claudeintegration.cpp`'s `tools/list` block, `name`
+  optional (INV-9). Its schema's strictness is `mcp_undeclared_args_refused` INV-8.
 - **INV-2.** `tools/list` end-of-build site stores `tools`
   into `m_lastToolsList` (anchor: `ANTS-1399-INV-2`).
 - **INV-3.** Handler scans `m_lastToolsList` and emits the

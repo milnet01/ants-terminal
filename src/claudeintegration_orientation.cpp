@@ -1,4 +1,5 @@
-// ANTS-1677 claudeintegration piece 6/9 — the orientation and project tool descriptors
+// ANTS-1677 claudeintegration piece 6/9 — tool descriptors in wire order:
+// session_orient .. caller_cwd_info
 #include "claudeintegration_internal.h"
 #include "testauditengine.h"
 #include "testrunners.h"   // test_results, focused_test: the runner enum
@@ -1289,7 +1290,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         props["max_results"] = p;
                     }
                     {
-                        // ANTS-5712 — find_caller's scope filter. A generic
+                        // ANTS-5712 — the same scope filter find_caller has. A generic
                         // name (`start` had 140 definitions) otherwise buries
                         // the one wanted, and include_body pastes each body.
                         QJsonObject p;
@@ -2027,10 +2028,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["name"] = "audit_run";
                     // The description's and detail's tool names come from
                     // AuditRunner's own lists. The tools, scope, paths and
-                    // exclude_paths descriptions below still name tools by
-                    // hand ("EXCEPT mypy", gitleaks/trivy, the file-scoped
-                    // and native-exclusion lists): a tool added to
-                    // AuditRunner updates them too.
+                    // exclude_paths descriptions below name tools by hand
+                    // ("EXCEPT mypy", gitleaks/trivy, the file-scoped and
+                    // native-exclusion lists): adding a tool to AuditRunner
+                    // means editing those too.
                     const QStringList &known = AuditRunner::kKnownTools();
                     t["description"] = QStringLiteral(
                         "Run the project's external audit tools (")

@@ -5,11 +5,9 @@
 `src/remotecontrol.{h,cpp}`, `src/mainwindow.cpp`.
 
 Source-grep regression test (no runtime), mirrors
-`tests/features/mcp_roadmap_section_slice/`. Verifies the four
+`tests/features/mcp_roadmap_section_slice/`. Verifies the two
 `cold_eyes_*` MCP tools are wired: schema declarations, error-code
 strings, args extraction, INV-11 echo hygiene, provider lambdas.
-
-ANTS-5485 removed `cold_eyes_cross_doc_diff` and `cold_eyes_fold_in`.
 
 ## Cases (REG-1..REG-9)
 

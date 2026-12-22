@@ -30,9 +30,8 @@ struct CoverageMap {
     QStringList ignoreGlobs;              // optional top-level "ignore"
 };
 
-// Read <root>/tests/coverage-map.json. Missing file -> {valid:false,
-// error:"absent"}. Malformed JSON -> error:"bad_json". schema_version
-// != 1 -> error:"bad_schema". Never throws.
+// Read <root>/tests/coverage-map.json. On failure -> valid:false, with
+// `error` set to one of CoverageMap::error's codes. Never throws.
 CoverageMap loadCoverageMap(const QString &rootCanonical);
 
 struct Resolution {

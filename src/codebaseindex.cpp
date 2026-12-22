@@ -29,9 +29,10 @@ namespace CodebaseIndex {
 // by the same rule — declared in codebaseindex.h.
 bool isIndexableSuffix(const QString &suffixLower) {
     // The in-step rule: count → outline → symbol query cover the same files,
-    // kept in step with SymbolQuery::langForExt, except `.lua` and `.pyi`:
-    // it maps both and this gate admits neither. Every family is delegated
-    // to FileOutline rather than re-listed. ANTS-2148 (the C family) and
+    // kept in step with SymbolQuery::langForExt, except `.lua` and `.pyi`
+    // (it maps both, this gate admits neither) and HTML (admitted, not
+    // mapped there). Every family but `py` is delegated to FileOutline.
+    // ANTS-2148 (the C family) and
     // ANTS-2150 (the brace family) each once had to patch a copy here.
     return FileOutline::isCFamilyExt(suffixLower)
         || suffixLower == QLatin1String("py")
@@ -126,8 +127,8 @@ QStringList laneNamesFor(const QString &rootCanonical) {
     return names;
 }
 
-// Deterministic candidate list: src/ (sorted) then tests/ (sorted), relative
-// paths, admitted suffixes only. ANTS-7443 — CodeWalk::walkTree prunes the
+// One root's indexable files: relative paths, sorted.
+// ANTS-7443 — CodeWalk::walkTree prunes the
 // vendored / build-output / virtualenv trees (ANTS-3393) and gives a "."
 // source_root (ANTS-3390) paths with no "./" in front, which findFile's exact
 // match and classifyRole's tests/ prefix both need.

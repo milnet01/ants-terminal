@@ -4,9 +4,7 @@
 //
 // Its own TU for remotecontrol_roadmap_repair.cpp's reason: it is a member that
 // never existed in the pre-split remotecontrol_roadmap_log.cpp, so appending it
-// last cannot violate any pre-split relative order. That is the whole reason —
-// an earlier version of this comment also claimed the log TU sat AT ANTS-3833
-// INV-6's line cap, which was never true of it and is not true now (ANTS-4688).
+// last cannot violate any pre-split relative order.
 //
 // Why the op exists. roadmap_migrate honestly reports markdown_rewritten:false
 // (ANTS-4482 shipped the saying-so half) and nothing owned the DOING half: the
@@ -432,23 +430,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
 
     QString err;
     RoadmapRender::Outcome outcome;
-    // ANTS-5256 — LaymanGate::Exempt, and this is the only call site in the
-    // tree that passes it. A convert is a MIGRATION: the same bullets change
-    // representation and no new claim enters the project, so INV-5's rule about
-    // authoring does not apply to it. It also cannot be satisfied — Layman is
-    // an ants-v1 rule, and the source dialect is one where roadmap-format.md
-    // makes it optional, so enforcing it here demands the destination
-    // dialect's rule of items that exist only in the source dialect, as a
-    // precondition of the call that would make that rule apply.
-    //
-    // Measured (Vestige, 2026-09-21): 460 open items, so the op refused
-    // outright on the one project it was built for. ANTS-4628 narrowed the gate
-    // to touched items specifically to unblock conversion, and a convert
-    // touches everything by construction, so that narrowing cannot reach this.
-    //
-    // The exemption ends here. Every ordinary write afterwards judges these
-    // items normally, so the first edit to one still owes its summary.
-
     // ANTS-5286 — refuse a real convert that would drop text, unless the
     // caller says they inspected it. The warning that shipped first was
     // followed through by default, and the evidence behind it was too large to
@@ -562,6 +543,13 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
         backupFields[QStringLiteral("backup_path_source")] = snap.source;
     }
 
+    // ANTS-5256 — LaymanGate::Exempt, passed by this write and its rehearsal
+    // above and nowhere else. A convert is a migration: the same bullets change
+    // representation and no new claim is authored, so INV-5 does not apply.
+    // Nor could it be met: Layman is an ants-v1 rule, optional in the source
+    // dialect, and a convert touches every item, so the touched-items gate
+    // (ANTS-4628) cannot narrow it. Later ordinary writes judge these items
+    // normally.
     const auto rc = RoadmapWrite::commitAndRender(
         *store, projectId, root, roadmapPath, dryRun, mutate, &outcome, &err,
         RoadmapWrite::LaymanGate::Exempt, RoadmapWrite::DriftBasis::AfterMutation);
@@ -640,12 +628,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
     // Vestige's objection to two capped lists was that a caller reading one
     // and not the other will misread one of them.
     //
-    // On a dry run this IS the deliverable. The op is a one-way bulk rewrite
-    // of a version-controlled public file that moves a counter other documents
-    // cite, and the dry run is the only moment the assignment can be checked
-    // before it becomes permanent. `origin` and `in_file` are the two columns
-    // to scan: a newly assigned id is visible and fixable, a CHANGED one is
-    // invisible and permanent.
+    // `origin` and `in_file` are the columns to scan: a newly assigned id is
+    // visible and fixable, a changed one is invisible and permanent.
     //
     // `origin` reports what the FILE says. "absent" means the bullet carries
     // no id there — the load will either issue one or match an existing store

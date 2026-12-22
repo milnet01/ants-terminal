@@ -78,7 +78,7 @@ The new envelope shapes:
   "detected_prefix_example": "Sh4",
   "hint": "Edit ROADMAP.md directly to add bullets; the verb
            handles ANTS-NNNN-style projects only today.",
-  "follow_up": "ANTS-1877"
+  "follow_up": "ANTS-1905"
 }
 
 // counter_missing
@@ -132,7 +132,7 @@ same ID once a project actually adopts it.
   empty string when none. *Test:* `…::Inv2SnifferContract`.
 - **INV-3** — `stable_prefix_unsupported` envelope carries
   `detected_prefix_example` (the sniffed id) and `follow_up`
-  (string `"ANTS-1877"`). *Test:* `…::Inv3StablePrefixEnvelope`.
+  (string `"ANTS-1905"`). *Test:* `…::Inv3StablePrefixEnvelope`.
 - **INV-4** — `counter_missing` envelope carries a `hint`
   pointing at the `echo 0 > <path>/.roadmap-counter` recipe.
   *Test:* `…::Inv4CounterMissingHint`.

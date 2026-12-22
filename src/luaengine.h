@@ -37,7 +37,9 @@ enum class PluginEvent {
     ThemeChanged,         // Theme switched — payload = theme name
     WindowConfigReloaded, // Settings applied / config.json reloaded
     UserVarChanged,       // OSC 1337;SetUserVar=NAME=value — payload "NAME=value"
-    PaletteAction,        // ants.palette.register() entry triggered — payload = action id
+    PaletteAction,        // ants.palette.register() entry triggered — payload = action id;
+                          // also a run_script trigger action, sent to every
+                          // plugin with payload "actionId\tmatched"
 };
 
 // Lua scripting engine with sandboxed API.
@@ -184,7 +186,7 @@ public:
                          qint64 timeoutMs, int resultCapBytes);
 
     // ANTS-2093 §2.4 — orchestrate runQuery() on a fresh ephemeral worker
-    // thread with a BOUNDED join (timeout + 250 ms grace). A snippet stuck
+    // thread with a BOUNDED join (timeout + kQueryJoinGraceMs). A snippet stuck
     // in an uninterruptible C call (which the hook can't preempt) is
     // DETACHED at the deadline — the call returns query_timeout and the
     // caller's thread resumes; the worker is kept as a zombie while it runs

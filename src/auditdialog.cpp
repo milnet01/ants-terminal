@@ -891,7 +891,7 @@ int AuditDialog::computeConfidence(const Finding &f) {
 }
 
 // ---------------------------------------------------------------------------
-// Suppression file
+// Audit state files
 // ---------------------------------------------------------------------------
 
 QString AuditDialog::suppressionPath() const {
@@ -1469,6 +1469,10 @@ bool AuditDialog::roadmapHeadingExists(const QString &projectPath,
         if (ln == needle) return true;
     return false;
 }
+
+// ---------------------------------------------------------------------------
+// Result consolidation, suppressions and regex hardening
+// ---------------------------------------------------------------------------
 
 // Collapse mypy "Library stubs not installed" findings into a single Info
 // entry listing the packages to install. Bulk-installing is deterministic
@@ -2845,12 +2849,8 @@ void AuditDialog::cancelAudit() {
     }
     m_running.clear();
 
-    // ANTS-1136 — set the snapshot-persisted flag BEFORE
-    // renderResults() so the cancelled-run partial picture
-    // doesn't pollute trend.json. Pre-fix code let
-    // renderResults append a snapshot for an audit that ran
-    // 3 of 28 checks, producing a noise drop on the next
-    // run's trend line — opposite of what trends are for.
+    // ANTS-1136 — finishRun saves no trend snapshot when this is set: a
+    // cancelled run's partial counts would show as a drop.
     m_snapshotPersisted = true;
     finishRun();
     m_statusLabel->setFullText(

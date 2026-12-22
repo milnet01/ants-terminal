@@ -507,9 +507,8 @@ QJsonObject KnowHowStore::sessionOn(QSqlDatabase &db, Access access, const QJson
     };
     if (!db.open())
         return ioFailure(db.lastError().text());
-    // The order matters: a newer file must be left exactly as it was, so nothing
-    // below this version check runs on one. secure_delete is per connection, and
-    // update moves text that purge may later have to erase (§ 4.1).
+    // secure_delete is per connection, and update moves text that purge may
+    // later have to erase (§ 4.1).
     if (const QJsonObject r = execAll(
             db, {{QStringLiteral("PRAGMA busy_timeout = %1").arg(RoadmapStore::kBusyTimeoutMs), {}},
                  {QStringLiteral("PRAGMA secure_delete = ON"), {}},
@@ -522,6 +521,8 @@ QJsonObject KnowHowStore::sessionOn(QSqlDatabase &db, Access access, const QJson
     const auto version = scalar(db, QStringLiteral("PRAGMA user_version"), {}, &failed);
     if (!version)
         return ioFailure(failed.value(QStringLiteral("error")).toString());
+    // The order matters: a newer file must be left exactly as it was, so
+    // nothing below this version check runs on one.
     if (*version > kSchemaVersion)
         return ioFailure(QStringLiteral("schema version %1 is newer than this build's %2")
                              .arg(*version).arg(kSchemaVersion));

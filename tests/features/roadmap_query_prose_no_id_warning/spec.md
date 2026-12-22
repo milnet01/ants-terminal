@@ -48,7 +48,8 @@ path in the remotecontrol TUs.
   fires identically for `status:'all'` and every granular filter.
   Anchor: `out["parseable_bullets"] = 0` in the remotecontrol TUs.
 - **INV-3 — filter-independence.** The `parseable_bullets:0` branch is
-  gated only on the file-level scan + the two opt-in flags
+  gated only on the file-level scan, a source other than the store
+  (`m_roadmapCacheSource != "store"`) and the two opt-in flags
   (`!includeNarratorBullets && !includeSectionHeaders`); it does **not**
   reference the post-status pre-prune count (`n.beforeIdPrune`), which is
   exactly the
@@ -61,9 +62,8 @@ path in the remotecontrol TUs.
 ## Test scope
 
 Source-scrape against the remotecontrol TUs for the anchor strings and
-key code patterns. A runtime test would require a RemoteControl +
-Roadmap fixture (out of scope here, matching the sibling
-`roadmap_query_narrator_filter` / `mcp_roadmap_status_filter` tests).
+key code patterns. The warnings below are also tested at runtime through
+`cmdRoadmapQuery`.
 
 ## ANTS-4971 — name the filter that emptied the set
 

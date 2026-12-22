@@ -1165,9 +1165,11 @@ std::unique_ptr<ants::RootProvider> MainWindow::makeRootProvider(
 // ANTS-1396 — contract split, by caller_cwd:
 //   1. caller_cwd is empty  → fall back to focusedTerminal()
 //      (preserves the pre-ANTS-1392 contract for tools invoked
-//      without the arg).
+//      without the arg). ServerCwd, which only a host with no tabs
+//      reports, is grouped here with EmptyFallback.
 //   2. caller_cwd given, matches a tab → return that tab.
-//   3. caller_cwd given, NO matching tab → return nullptr (do NOT
+//   3. caller_cwd given, NO matching tab (NoMatch), or a path that does
+//      not exist (Unresolvable) → return nullptr (do NOT
 //      fall back to focused). A caller that names a specific cwd
 //      is asking for *that* project's data; silently substituting
 //      whatever happens to be focused leaks cross-project data
@@ -1177,7 +1179,7 @@ std::unique_ptr<ants::RootProvider> MainWindow::makeRootProvider(
 //
 // Callers null-check the return.
 TerminalWidget *MainWindow::terminalForCaller(const QString &callerCwd) const {
-    // ANTS-1401 — single source of truth. The four-case decision tree
+    // ANTS-1401 — single source of truth. The decision tree
     // ANTS-1396 introduced now lives in `ants::resolveCallerCwdRoot`
     // (declared in resolvedroot.h, defined alongside the
     // `resolveRootCanonical` overloads in remotecontrol.cpp). This

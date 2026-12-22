@@ -3,13 +3,16 @@
 // Four-verb trio mirrors cold_eyes / indie_review / debt_sweep:
 //   partition → brief → synthesis_prompt → fold_in
 //
-// v1 scope (this implementation):
+// Scope:
 //   * Framework detection (pytest / vitest / jest / libcheck / ctest /
 //     cargo / go).
 //   * File-tree walk + glob match.
-//   * Hardcoded pre-pass pattern set (no project-internal JSON yet;
-//     v2 ships docs/standards/test-audit-grep-patterns.json).
-//   * Chunk packing depth-first, size [4, 30] (default 12).
+//   * Hardcoded pre-pass pattern set, mirrored by
+//     docs/standards/test-audit-grep-patterns.json; the drift-guard test
+//     tests/features/test_audit_pattern_drift/ asserts kDimensions() and
+//     prePassPatterns() match it (ANTS-1450).
+//   * Chunk packing depth-first, size [4, 30] (default 12), closed early
+//     by a per-chunk byte budget (ANTS-4113, kChunkByteBudgetDefault).
 //   * partition_token via qHash (NOT SHA-256 — staleness only, per
 //     user decision 2026-05-17). Brief stamps a 5 s recheck
 //     rate-limit per token (INV-15) but runs no recheck yet;
@@ -25,12 +28,8 @@
 //     ONLY — no matched text (INV-13).
 //   * Pagination per ANTS-1436 on chunks[].
 //
-// v2 status (ANTS-1450):
-//   * SHIPPED: in-tree source-of-truth resource
-//     docs/standards/test-audit-grep-patterns.json + drift-guard test
-//     (tests/features/test_audit_pattern_drift/) asserting kDimensions()
-//     and prePassPatterns() match it exactly.
-//   * DEFERRED (ANTS-1706): mtime-walk recursive scan + inotify (current
+// Not built:
+//   * (ANTS-1706) mtime-walk recursive scan + inotify (current
 //     shallow recheck has documented limitation; INV-15), pre_pass token
 //     recompute in brief/synth, and envelope byte-cap cascade for
 //     pre_pass_findings on large suites.

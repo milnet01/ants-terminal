@@ -30,8 +30,7 @@ using namespace mainwindowdetail;
 // ANTS-1146 — MCP-provider plumbing for ClaudeIntegration.
 // Provides the scrollback / cwd / lastCommand / git-status /
 // environment lookups MCP needs from MainWindow's tab/terminal
-// state, then starts the hook server. Split out from
-// setupClaudeIntegration because it isn't status-bar chrome.
+// state, then starts the hook server. Called by setupClaudeServices().
 void MainWindow::setupClaudeMcpProviders() {
     // Read at call time: m_remoteControl is built later in the constructor.
     const mcp::RemoteControlGetter rcGetter = [this] { return m_remoteControl; };
@@ -117,7 +116,7 @@ void MainWindow::setupClaudeMcpProviders() {
     // ignoring the rest) and returns the tool's response as a JSON
     // string. `get_session_info` is intentionally not registered —
     // it reads ClaudeIntegration's own state and is dispatched
-    // inline (see claudeintegration.cpp handleMcpRequest).
+    // inline (see claudeintegration.cpp mcpToolsCall).
     // ANTS-1301 — recent_errors. Scans the focused terminal's recent
     // scrollback for structured errors (compiler/lint/lua/test/python).
     // TabSpecific like get_text/get_scrollback; delegates to

@@ -1,4 +1,5 @@
-// ANTS-1677 claudeintegration piece 4/9 — the code navigation tool descriptors
+// ANTS-1677 claudeintegration piece 4/9 — tool descriptors in wire order:
+// find_sources .. apply_edits, and trace
 #include "claudeintegration_internal.h"
 #include "mutationprobe.h"   // ANTS-5804 — kDefaultTransportBudgetSec
 
@@ -232,7 +233,8 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                 // this over Bash/Read for code searches.
                 QJsonObject wsTool;
                 wsTool["name"] = "workspace_search";
-                // On the wire, kEagerDescription (claudeintegration.cpp) replaces this text.
+                // On the wire, kEagerDescription (claudeintegration.cpp) replaces this
+                // text; tool_info still serves it.
                 wsTool["description"] = QStringLiteral(
                     "Search the project for code matching a literal string "
                     "or regex — prefer over `Bash grep -r` (saves "

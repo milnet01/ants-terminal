@@ -507,15 +507,12 @@ TEST(CitedBy, Inv13EmptyAnchorRefuses) {
 // ANTS-5052 — the rg stdout byte ceiling.
 //
 // rcRunRg (the one rg call site this verb shares with cmdWorkspaceSearch and
-// cmdCoChangeFamily) waits for rg to finish and takes its whole stdout,
-// bounded only by rg's wall-time budget. RemoteControl::setRgStdoutCapOverride
-// is a test-only seam (STUB today: sets a field rcRunRg never reads) that lets
-// a small fixture reach a small ceiling. Once the fix reads stdout while rg
-// runs and kills it past the ceiling, cited_by must treat that the same way
-// it treats a hard-killed run (INV-10 above): refuse, never return a partial
-// cell set. These cases build their own RemoteControl directly rather than
-// through this file's `run()` helper, because `run()` does not expose a way
-// to set the override.
+// cmdCoChangeFamily) reads rg's stdout while it runs and kills it past a byte
+// ceiling, which RemoteControl::setRgStdoutCapOverride lowers so a small
+// fixture can reach it. cited_by treats that like a hard-killed run (INV-10
+// above): refuse, never return a partial cell set. These cases build their own
+// RemoteControl directly rather than through this file's `run()` helper,
+// because `run()` does not expose a way to set the override.
 //
 // SCOPE: only the byte-ceiling half is locked here — line-by-line parsing and
 // rg --count are filed separately (ANTS-5052 roadmap item).

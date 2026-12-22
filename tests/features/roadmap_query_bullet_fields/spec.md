@@ -17,8 +17,7 @@ within each bullet.
 
 ## Contract
 
-- **INV-1** — `bullet_fields` keeps exactly the named keys on each bullet, in
-  the order named. A key no row carries is omitted, never emitted null: these
+- **INV-1** — `bullet_fields` keeps exactly the named keys on each bullet. A key no row carries is omitted, never emitted null: these
   rows are already gated, so absence is the normal case.
 - **INV-2** — `kind` is obtainable. That is the reported gap.
 - **INV-3** — a requested name that no row carries is reported in

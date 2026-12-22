@@ -90,6 +90,8 @@ QString base36Lower(quint64 v, int n = 10) {
     if (v == 0) {
         out.append(QLatin1Char('0'));
     } else {
+        // A 64-bit value has at most 13 base-36 digits, so at the default n
+        // this bound never stops the loop; right(n) below does the cutting.
         while (v != 0 && out.size() < n + 6) {
             out.prepend(QLatin1Char(kChars[v % 36]));
             v /= 36;
@@ -279,58 +281,20 @@ bool stripInlineEmoji(QString &head, QString &status) {
 //
 // Each pattern's comment moved with it; later ANTS changes added more.
 
-// ANTS-4065 § 2.2 — UN-ANCHORED, exactly as rxLanes() was by ANTS-2058 and for
-// the same measured reason: 99 bullets in this project alone write the field
-// inline (`… not in this fold. Kind: doc-fix.`), and the old `^\\s*` anchor read
-// every one of them as declaring nothing. `makeItem()` then defaulted the kind
-// to `implement` — silently, which is the loss that spec exists to stop.
+// Un-anchored (ANTS-4065 § 2.2): bullets write the field inline
+// (`… not in this fold. Kind: doc-fix.`). Because it is un-anchored:
 //
-// ANTS-3722's negative lookbehind comes with the un-anchoring, because the two
-// are one change: a bullet that QUOTES the trailer key is talking ABOUT it,
-// never declaring it, and without the guard "the `Kind:` trailer" parses as
-// `kind = "trailer"`. rxLanes() already paid for that regression once.
+//   - a key inside backticks declares nothing (ANTS-3722): the bullet quotes
+//     the label rather than declaring it. PCRE2 lookbehinds are fixed-length,
+//     so the guard is spelled once per offset the label can sit at;
+//   - it is case-sensitive, or prose ("…changed the kind: of work…") would
+//     declare. A hand-typed `kind:` does not parse (INV-9);
+//   - the bold spelling `**Kind:**` parses like the plain one (ANTS-4077);
+//   - a key followed by a second colon declares nothing (ANTS-4608), so a C++
+//     scope such as `Kind::` is not read as a trailer. Every trailer pattern
+//     below carries this `(?!:)`.
 //
-// CaseInsensitiveOption is DROPPED, reversing ANTS-3407 for this one label.
-// That option and the anchor were safe together; un-anchored, case tolerance
-// matches prose ("…changed the kind: of work we do…") as a declaration, which
-// is why rxLanes() has never had it. The cost is that a hand-typed `kind:` stops
-// parsing, and § 2.2 accepts it: once a project is migrated the render is the
-// sole writer, so only pre-migration files carry a hand-typed label. INV-9 pins
-// the behaviour so the reversal is tested rather than assumed.
-//
-// MultilineOption is retained for parity with rxLanes() and is inert now that
-// `^` is gone — the `\\n` stop comes from the character class.
-//
-// ANTS-4077 — the BOLD spelling is accepted too, exactly as rxLayman() has
-// accepted it since ANTS-1861. 20 bullets in this project declare
-// `**Kind:** fix.` and every one was read as declaring nothing; un-anchoring
-// alone made that worse, matching inside the label and capturing the closing
-// `**` plus the prose after it into extras.source_kind. The contract is PARITY
-// with the plain spelling — a qualifier-bearing value still runs to the first
-// period in both, so no qualifier-stripping rule is introduced here.
-//
-// THREE lookbehinds, because one cannot see past the asterisks. PCRE2 requires
-// each to be fixed-length, so the backtick guard is spelled once per offset the
-// label can sit at: `` `Kind: ``, `` `*Kind: `` and `` `**Kind: ``. Without the
-// last two, ``  `**Kind:** implement.` `` — a bullet QUOTING the trailer, which
-// the bullets documenting this format do constantly — parses as a declaration.
-// ANTS-4608 — every trailer pattern below carries a `(?!:)` lookahead after
-// its colon: a key followed by a SECOND colon declares nothing. A C++ scope
-// operator is not a trailer, and `roadmap-format.md` § 3.5 names the label
-// `Kind: <kind>.` — `Kind::` is a different token these patterns were
-// matching inside, because they are deliberately un-anchored (ANTS-2058) so
-// an inline trailer is found mid-line.
-//
-// In this codebase the collision is routine: any symbol whose scope name ends
-// in a key word hits it. Two symptoms, and the quiet one is worse. A note
-// naming such a symbol was refused `body_shadowed` — correctly about the
-// consequence, since a re-parse really would have taken the rest of the line
-// as the column. And a scoped symbol INSIDE a value silently truncated it at
-// the stop marker, which no refusal announces.
-//
-// It cannot weaken the guard: a genuine declaration is `Key: value`, which
-// the lookahead still matches, and the bold form `**Key:**` has an asterisk
-// after the colon rather than a colon.
+// The value runs to the first period or the end of the line.
 const QRegularExpression &rxKind() {
     static const QRegularExpression rx(
         QStringLiteral("(?<!`)(?<!`\\*)(?<!`\\*\\*)"
@@ -338,55 +302,13 @@ const QRegularExpression &rxKind() {
         QRegularExpression::MultilineOption);
     return rx;
 }
-// ANTS-2058 — no `^` anchor. Bullets routinely write their metadata
-// inline as one prose sentence (`Kind: refactor. Lanes: backend tests.
-// Source: …`), so `Lanes:` lands mid-line, not at a line start, and a
-// `^` anchor would return lanes:[] for every inline bullet. Match
-// `Lanes:` anywhere; a following declaration on the same line ends the
-// value (see the extraction site).
-// ANTS-3407 — deliberately NOT CaseInsensitive (unlike the anchored
-// Layman:/Evidence: labels). Because this pattern is un-anchored,
-// case-insensitivity would match a lowercase "lanes:" occurring mid-prose
-// (e.g. "split the review lanes: audit, tests.") and mis-extract it as
-// metadata. Canonical `Lanes:` is the only form the writer emits.
-// ANTS-3722 — but NOT when the label is inside backticks. Un-anchoring is
-// still right (ANTS-2058's inline trailer is real), so the guard is the
-// narrowest thing that separates the two: a bullet that QUOTES the trailer
-// keys is talking ABOUT them, never declaring them. Reading ANTS-3696's own
-// body back returned lanes:["`/`Source:` trailer below the"], captured out
-// of the sentence "the `Layman:`/`Kind:`/`Lanes:`/`Source:` trailer" — and
-// the corpus most likely to write that sentence is the one documenting the
-// roadmap format, i.e. exactly the bullets a lane filter should trust.
-// ANTS-4077 — the bold spelling, and the widened backtick guard, both for the
-// same reasons rxKind() gained them; the two keys are written side by side on
-// one line and only one of them parsing is the shape this fixes. Measured over
-// the corpus 2026-08-09: 3 lines write `**Lanes:**` (which used to land the
-// closing `**` in the first lane, so a bullet declaring `**Lanes:** core`
-// reported a lane named `** core`), and 2 quote `` `**Lanes:**` `` while
-// writing about the format.
+// Un-anchored (ANTS-2058), with rxKind()'s backtick guard, case sensitivity,
+// bold spelling and second-colon rule. A following declaration on the same
+// line ends the value (see the extraction site).
 //
-// ANTS-4597 — the capture runs to end-of-line and the extraction site ends the
-// value at its SENTENCE stop, BEFORE splitTrailerList() sees the text. It used
-// to be the non-greedy `(.+?)` closed by `[\\.\\n]` that ANTS-4596 removed
-// from rxLayman(), and for THIS key the first period is usually a dot inside a
-// filename rather than the sentence stop — so the list ended there and lost
-// every member after it.
-//
-// A truncated LIST is worse than a truncated string: `remotecontrol.cpp,
-// AuditDialog, RoadmapDialog, MainWindow, …` yielded the single lane
-// `remotecontrol`, and the render then emits that short list terminated by a
-// full stop, which reads as a correct declaration.
-//
-// Measured by running BOTH parsers over the machine-global store 2026-08-20 —
-// this file at HEAD~ and at HEAD, over the 1126 bodies carrying a `Lanes:`
-// declaration, rather than against the stored column, which also carries
-// ANTS-4542's repair and would credit it here. 15 bullets parse differently,
-// 5 gain whole members (ANTS-1117 goes 1 lane -> 6, ANTS-1125 2 -> 5), 302
-// characters are recovered and NOTHING loses a member.
-//
-// This is ANTS-3382's reasoning a third time — its comment on rxEvidence()
-// already says a `[^\\.\\n]` stop "would truncate at the extension" — after
-// ANTS-3764 applied it to `Source:` and ANTS-4596 to `Layman:`.
+// The capture runs to end-of-line and the extraction site ends the value at its
+// SENTENCE stop, before splitTrailerList() sees it (ANTS-4597): the first
+// period in a lane list is often a dot inside a filename.
 const QRegularExpression &rxLanes() {
     static const QRegularExpression rx(
         QStringLiteral("(?<!`)(?<!`\\*)(?<!`\\*\\*)"
@@ -538,35 +460,6 @@ const QRegularExpression &rxTrailerLabelAnywhere() {
     return rx;
 }
 
-// ANTS-4065 § 2.2 / INV-11 — the same fill, taking the LAST occurrence.
-//
-// Match precedence became load-bearing the moment rxKind() lost its anchor.
-// bulletText() appends `it.body` BEFORE the trailer lines, so in a rendered
-// bullet a mid-prose `Kind:` always sits ahead of the canonical one; a
-// first-match read would adopt the stale prose value on every re-import and
-// break § 2.6's round trip on `kind`, a governed column. The trailer wins
-// because it is the occurrence the render authored.
-//
-// ANTS-4497 — all five keys route through this now. The comment here read
-// "only `kind` uses this; the other four stay on matchIn()" until 2026-08-19,
-// which had been false since that item shipped: first-match is beaten by any
-// EARLIER mention, so on those four the defect was worse, not absent.
-//
-// ANTS-4086 — plain last-match was not enough. `roadmap_log op:annotate`
-// appends notes to the END of a body, below the trailer, so a later note
-// mentioning the label in running text became the last match and displaced the
-// real declaration. Measured on the first real Phase D import: 56 bullets carry
-// more than one `Kind:`, and 4 imported the wrong kind.
-//
-// Two rules, and the order between them is the fix. `isCandidate` filters
-// first; `anchored` orders what survives. The reverse loses ANTS-3754, where a
-// paragraph wrapped onto the label so BOTH the real `Kind: doc.` and the
-// artefact `Kind:), § 3.1's …` are line-initial and the artefact is later —
-// ordering alone cannot separate them, only the vocabulary can.
-//
-// With nothing recognised the last match is returned RAW rather than nothing,
-// so makeItem()'s unmapped branch still records the value it could not read.
-// The predicate chooses among candidates; it never discards evidence.
 using CandidatePred = bool (*)(const QString &);
 
 // ANTS-4504 — a length-preserving view of `body` in which every inline code
@@ -792,6 +685,18 @@ void appendWrapContinuation(TrailerMatch &cur, const QRegularExpressionMatch &m,
     }
 }
 
+// The LAST candidate wins (ANTS-4065 § 2.2 / INV-11): bulletText() puts the
+// body before the trailer lines, so a mid-prose key sits ahead of the
+// canonical one, which the render authored. All five keys are read this way.
+//
+// An anchored candidate beats an unanchored one (ANTS-4086), because
+// `roadmap_log op:annotate` appends notes below the trailer. `isCandidate`
+// filters first and `anchored` orders what survives, never the reverse: a
+// wrapped paragraph can leave a line-initial artefact later than the real
+// declaration (ANTS-3754), and only the vocabulary separates the two. With
+// nothing recognised the last match is returned raw, so makeItem() still
+// records the value it could not read.
+//
 // `key` is the literal every match of `rx` contains, matched with `cs`. It
 // must end in ':' (findTrailerKey).
 TrailerMatch matchLastIn(const QRegularExpression &rx, QStringView key,
@@ -1114,12 +1019,6 @@ struct CompiledIdFormat {
     }
 };
 
-// Everything the bullet's own text decides. `head` is the bullet line with its
-// `- ` marker and status marker already removed — the caller strips those,
-// because the STRIP is what tells the two document formats apart and, on the
-// native path, its FAILURE is what makes a marker-less bullet produce no
-// record at all. `rec.status`, the section fields and the line span are the
-// caller's; every other member is assigned here.
 // What a bullet's head says about its id. resolveHeadline reads `boldId`
 // and `declaredRest`; fillBulletRecord copies the rest onto the record.
 struct IdResolution {
@@ -1579,6 +1478,12 @@ std::optional<HeadlineResolution> resolveHeadline(const QString &head,
 
 TrailerValues trailerValuesMasked(const QString &body, const QString &masked);
 
+// Everything the bullet's own text decides. `head` is the bullet line with its
+// `- ` marker and status marker already removed — the caller strips those,
+// because the STRIP is what tells the two document formats apart and, on the
+// native path, its FAILURE is what makes a marker-less bullet produce no
+// record at all. `rec.status`, the section fields, the anchor and the line
+// span are the caller's; every other member is assigned here.
 void fillBulletRecord(BulletRecord &rec, const QString &head, const QString &body,
                       bool gfmHere, const CompiledIdFormat &decl) {
     IdResolution ids = resolveId(head, body, gfmHere, decl);
@@ -2134,18 +2039,10 @@ TrailerValues trailerValuesMasked(const QString &body, const QString &masked) {
                              body, masked, &isRecognisedKind);
     out.kind.value = out.kind.value.trimmed();
 
-    // ANTS-4065 INV-11 — "this holds for all five keys — `kind`, `source`,
-    // `layman`, `lanes`, `evidence` — not for `Kind:` alone". Only `kind` was
-    // built; the other four took matchIn()'s FIRST match until 2026-08-19, and
-    // § 2.2 says the defect is WORSE on them, because first-match is beaten by
-    // any EARLIER mention rather than only a later one. A bullet quoting a
-    // sample above its own trailers imported the illustration's values, and a
-    // headline naming a key captured the rest of the headline (ANTS-4497).
-    //
-    // No predicate on these four: the vocabulary filter is `kind`'s alone,
+    // ANTS-4065 INV-11 / ANTS-4497 — all five keys take the last match. No
+    // predicate on the other four: the vocabulary filter is `kind`'s alone,
     // because only that column has a closed value set. matchLastIn() still
-    // prefers a LINE-INITIAL match and falls back to the last mid-line one,
-    // which is the half of INV-11 that does the work here.
+    // prefers a LINE-INITIAL match and falls back to the last mid-line one.
     out.layman = matchLastIn(rxLayman(), u"Layman:",
                              Qt::CaseInsensitive, body, masked);
     stopAtKeyAndChopPeriod(out.layman, rxTrailerKeyAfterLayman());

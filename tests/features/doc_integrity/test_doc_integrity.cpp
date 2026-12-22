@@ -625,7 +625,7 @@ TEST(DocIntegrity, HeadingSequenceSwappedSiblings) {
                            QStringLiteral("5.7 is out of order")));
 }
 
-// INV-17 — a genuine hole (no sibling ever fills it) IS a gap, named.
+// INV-17b — a genuine hole (no sibling ever fills it) IS a gap, named.
 TEST(DocIntegrity, HeadingSequenceRealGap) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -811,7 +811,7 @@ TEST(DocIntegrity, CrlfDocumentReadsAsItsLfTwin) {
 // (the defect recurred once already, reintroduced by a commit that added a
 // dependency without touching the frontmatter).
 
-// INV-23 — a verb the body calls and the frontmatter never granted is reported
+// INV-23b — a verb the body calls and the frontmatter never granted is reported
 // once, naming the verb.
 TEST(DocIntegrity, UngrantedToolReported) {
     QTemporaryDir tmp;
@@ -832,7 +832,7 @@ TEST(DocIntegrity, UngrantedToolReported) {
                            QStringLiteral("mcp__ants__doc_citations")));
 }
 
-// INV-24 — one finding per verb, at its first mention, however often the body
+// INV-24b — one finding per verb, at its first mention, however often the body
 // repeats it. A skill naming its main verb a dozen times must not produce a
 // dozen findings, or the check becomes the noise class it exists to avoid.
 TEST(DocIntegrity, UngrantedToolDeduplicatesPerVerb) {
@@ -855,7 +855,7 @@ TEST(DocIntegrity, UngrantedToolDeduplicatesPerVerb) {
     }
 }
 
-// INV-25 — the quiet cases, each of which would make this check unusable if it
+// INV-25b — the quiet cases, each of which would make this check unusable if it
 // fired: a doc with no frontmatter at all (almost every doc in a docs tree), a
 // skill that declares no allowed-tools key (nothing to contradict), a verb
 // mentioned only inside a fence, and a verb named in a DIFFERENT frontmatter

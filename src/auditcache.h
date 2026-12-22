@@ -92,8 +92,8 @@ Manifest loadManifest(const QString &canonProject);
 //
 // Returns a RecordedRun with `ok==true` on success. On any failure
 // (mkdir denied, save failure), `ok` is false; the caller's RunResult
-// should keep `cachePath` empty + retain its `/tmp` fallback for
-// `sarifPath`.
+// should keep `cachePath` empty + retain its fallback file (the user's
+// cache folder, else /tmp) for `sarifPath`.
 //
 // `priorRunOut` is filled with the manifest's pre-existing
 // `last_run` (so the caller can surface it as `RunResult.priorRun`).

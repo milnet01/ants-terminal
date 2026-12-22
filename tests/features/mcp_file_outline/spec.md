@@ -15,7 +15,7 @@ in-tree `auditdialog.cpp` (INV-3 floor check).
 |---|-----------|
 | 1 | `cmdFileOutline(const QJsonObject &req)` is declared public on `RemoteControl` in `src/remotecontrol.h`. |
 | 2 | `cmdFileOutline` body in the remotecontrol TUs carries `// ANTS-1249-INV-` anchors for INV-1, INV-2, INV-10. (The remaining INV-3 to INV-9 anchors live in `fileoutline.cpp` because that is where the regex set + header-doc cap + line cap actually fire.) |
-| 3 | `src/fileoutline.cpp` contains the six regex builders — `rxCppMember`, `rxCppType`, `rxCppFunc`, `rxCppQt`, `rxPy`, `rxMdHeading` — each a `static const QRegularExpression` with `.optimize()` called once. The per-line byte cap (`kMaxLineBytes`) and header-doc cap (`kHeaderDocByteCap`) are present. |
+| 3 | `src/fileoutline.cpp` contains the regex builders `rxCppMember`, `rxCppType`, `rxCppFunc`, `rxCppQt` and `rxPy`, each a `static const QRegularExpression` with `.optimize()` called once, and finds Markdown headings with `MarkdownScan::atxHeading`. The per-line byte cap (`kMaxLineBytes`) and header-doc cap (`kHeaderDocByteCap`) are present. |
 | 4 | The IPC dispatcher in `RemoteControl::dispatch` routes `"file-outline"` to `cmdFileOutline`. |
 | 5 | The MCP `tools/list` block in `src/claudeintegration.cpp` registers a `"file_outline"` entry with an `inputSchema` declaring `path` + `mode`, `include_doc_comment`, `max_symbols`, and the ANTS-2223 multi-path props `paths` + `etags`. `path` is no longer in `required` (the `paths` form satisfies the verb without it). |
 | 6 | The MCP `tools/call` dispatcher finds the tool in the `m_toolProviders` registry; it has no per-tool clause (ANTS-1253). |

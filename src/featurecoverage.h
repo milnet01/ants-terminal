@@ -2,10 +2,10 @@
 //
 // Split out from auditdialog.cpp so the parsers can be driven from a
 // headless feature test without linking QtWidgets or the full dialog
-// machinery. The AuditDialog callbacks that run the actual checks do
-// the file I/O and compose these functions.
+// machinery. The runners at the bottom do the file I/O and compose
+// these functions.
 //
-// Two independent lanes live here:
+// Three independent lanes live here:
 //
 //   Lane 1 — spec ↔ code drift. For each `tests/features/*/spec.md`,
 //   extract backtick-fenced identifier-shaped tokens; the caller
@@ -17,6 +17,9 @@
 //   bullets by their `### Subsection`, and for each Added/Fixed
 //   bullet ask whether any feature-test spec title matches. Surfaces
 //   release-note claims that never got a locking test.
+//
+//   Lane 3 — contract doc ↔ code literal drift, over `docs/standards/`
+//   and `docs/specs/`.
 
 #pragma once
 
@@ -47,7 +50,10 @@ struct SpecToken {
 // fragments with whitespace, and short tokens are rejected.
 //
 // Tokens in `kSpecStopwords` (ubiquitous type/keyword names that would
-// never usefully drift) are dropped. Duplicates are collapsed to the
+// never usefully drift) are dropped, and so are Qt-scoped API names,
+// lint rule codes, version placeholders (`X.Y.Z`), roadmap item ids,
+// test-family shorthand (`Inv4`) and `key:value` text. A `file:line`
+// citation is cut to the file. Duplicates are collapsed to the
 // first-seen line — the caller reports drift once per token, not once
 // per mention.
 QList<SpecToken> extractSpecTokens(const QString &specText);
@@ -61,12 +67,15 @@ QList<SpecToken> findDriftTokens(
     const std::function<bool(const QString &)> &existsInSource);
 
 // ANTS-3600 — a fence-aware, path-widened variant of extractSpecTokens for
-// the contract-doc drift lane. Two differences from extractSpecTokens:
-//   1. the token charset adds `/` so slash-paths (`archived/unknown`,
-//      `tools/e2e/cases.sh`) are captured;
-//   2. lines inside fenced code blocks are skipped (a fenced example is an
-//      illustration, not a contract claim) — fence state comes from the
-//      shared MarkdownScan scanner, and back-ticked URLs are dropped.
+// the contract-doc drift lane. It differs from extractSpecTokens:
+//   - the token charset adds `/` so slash-paths (`archived/unknown`,
+//     `tools/e2e/cases.sh`) are captured;
+//   - lines inside fenced code blocks are skipped (a fenced example is an
+//     illustration, not a contract claim) — fence state comes from the
+//     shared MarkdownScan scanner;
+//   - back-ticked URLs and `head:literal` citations are dropped;
+//   - the non-name shapes (item ids, test-family names, `key:value`) are
+//     not filtered, and a `file:line` citation is not cut to the file.
 // Distinct function so the existing tests/features drift lane's token shape is
 // untouched. See docs/specs/ANTS-3600-audit-lane-contract-doc-literal.md § 2.4.
 QList<SpecToken> extractDocLiteralTokens(const QString &docText);
@@ -129,10 +138,8 @@ QString extractChangelogEntryId(const QString &bulletText);
 // ---------------------------------------------------------------------------
 // Reusable project-walk helpers (ANTS-1113 v1).
 //
-// Lifted out of runSpecDriftCheck so DebtSweepEngine and other
-// downstream callers (audit-rule writers, future MCP tools) can reuse
-// the same blob-builder + identifier-existence check without copying
-// the extension list, skip-dir set, or fallback rules.
+// The blob-builder and identifier-existence check the drift lanes share:
+// one extension list, skip-dir set and fallback rule.
 //
 // Pure Qt::Core; safe to call from any thread that owns its own QFile
 // handles. No caching layer — caller decides whether to memoise.
@@ -158,10 +165,8 @@ QString extractChangelogEntryId(const QString &bulletText);
 // spec-cited test-case name (verified ANTS-2113), so the message — not the
 // scope — was the bug.
 // ANTS-3600 — options controlling what buildProjectSourceBlob concatenates.
-// The defaults reproduce the pre-ANTS-3600 whole-tree-including-`.md`
-// behaviour, which is what the remaining 1-arg call-site (DebtSweepEngine)
-// still wants. ANTS-4098 moved runSpecDriftCheck onto the 2-arg form so it
-// gets the path manifest too.
+// The defaults take the whole tree, `.md` bodies included (bar the files
+// named above), with no path manifest.
 struct BlobOptions {
     bool includeMarkdownContents = true;   // false → exclude *.md bodies
     bool appendPathManifest      = false;  // true  → append every walked
@@ -185,9 +190,8 @@ QString buildProjectSourceBlob(const QString &projectPath,
 // isn't present in the blob). The `.` fallback only applies when the
 // tail is at least 4 chars and starts with a letter, and the token is not a
 // path or a known file extension (ANTS-6389) — prevents matching file
-// extensions like `*.cpp` → `cpp`. (ANTS-2113 H2 weighed identifier-boundary
-// matching here but deferred it — on this repo it surfaces imprecise spec
-// wording, not real drift; see ROADMAP.)
+// extensions like `*.cpp` → `cpp`. This is substring matching;
+// runSpecDriftCheck matches whole words instead.
 bool existsInSource(const QString &blob, const QString &token);
 
 // ANTS-5067 — the same predicate, answered against a prebuilt index instead of
@@ -240,8 +244,8 @@ bool existsInSource(const SourceIndex &index, const QString &token);
 
 // Lane 1 — spec ↔ code drift. Walks `<projectPath>/tests/features/*/spec.md`,
 // extracts identifier tokens, reports the ones that match nothing in the
-// whole-tree blob — neither any file's text nor (ANTS-4098) any file's
-// project-relative path, so a spec citing a file that exists is not drift.
+// whole-tree blob as a whole word (ANTS-2122) — neither any file's text
+// nor (ANTS-4098) any file's project-relative path, so a spec citing a file that exists is not drift.
 // Silently returns "" for projects without the `tests/features/` convention
 // or without a `src/` tree.
 QString runSpecDriftCheck(const QString &projectPath);

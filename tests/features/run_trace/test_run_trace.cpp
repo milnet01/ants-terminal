@@ -125,7 +125,7 @@ QJsonObject basicArgs(int lanes = 3) {
 
 QString code(const QJsonObject &r) { return r.value(QStringLiteral("code")).toString(); }
 
-// Local-time ISO stamp in the harness's shape.
+// UTC ISO stamp in the harness's shape.
 QString utcStamp(const QDateTime &t) {
     return t.toUTC().toString(Qt::ISODateWithMs);
 }

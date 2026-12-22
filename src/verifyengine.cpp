@@ -23,7 +23,7 @@ namespace VerifyEngine {
 
 namespace {
 
-constexpr int kHardByteCap   = 16 * 1024;   // INV-3 floor
+constexpr int kHardByteCap   = 16 * 1024;   // INV-3 byte ceiling
 constexpr int kMaxLogLinesHi = 500;
 constexpr int kMaxLogLinesLo = 10;
 constexpr int kTimeoutHi     = 1800;
@@ -168,7 +168,7 @@ QList<GateConfig> autoDetect(const QString &projectPath) {
 }
 
 // Trim `lines` down to fit within `maxLines` and `kHardByteCap` bytes
-// (the byte cap acts as a floor per INV-3 — when both bind, the byte
+// (the byte cap is a ceiling per INV-3 — when both bind, the byte
 // cap wins and we drop more lines than `maxLines` would alone).
 // Single lines longer than the byte cap are mid-truncated with a
 // `… [N bytes elided] …` marker.

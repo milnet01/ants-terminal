@@ -263,7 +263,7 @@ Result score(const QString &transcriptPath, Tier homeTier)
     }
     // ANTS-1916 — a /model command newer than the last assistant turn is the
     // real current model. tierFromModelId() substring-matches on the tier
-    // name, so the raw "haiku"/"sonnet"/"opus" arg flows through unchanged.
+    // name, so the raw argument flows through unchanged.
     // Fixes the stale model-state chip AND the auto-switch thrash (the
     // switcher's gate.current no longer lags a turn behind the actuator).
     if (!pendingModelTier.isEmpty()) {
@@ -287,7 +287,7 @@ Result score(const QString &transcriptPath, Tier homeTier)
     // --- extract features ---
     // ANTS-1890 (INV-4): count-based features (fileWriteCount, avgLen) are
     // recency-weighted via weightForTurnIndex(idx, total) so a tail of
-    // recent activity is not drowned by 19 old turns. toolDiversity (set
+    // recent activity is not drowned by the window's older turns. toolDiversity (set
     // cardinality) and planKeyword (window-wide OR) stay UNWEIGHTED —
     // weighting is meaningless for them. fileWriteCount also stays as an
     // unweighted int so the `fileWriteCount == 0` mechanical-feature

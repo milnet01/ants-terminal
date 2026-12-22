@@ -149,6 +149,9 @@ bool skipForUnlisted(const QString &path, const QString &recipeText) {
            recipeText.contains(path);
 }
 
+// The unlisted-file scan passes over C-style comment lines: a version quoted
+// there is prose, not a place to bump. `#` lines (shell, CMake, Python) are
+// still reported as candidates.
 bool isCommentLine(const QString &line) {
     const QString t = line.trimmed();
     return t.startsWith(QLatin1String("//")) || t.startsWith(QLatin1Char('*')) ||

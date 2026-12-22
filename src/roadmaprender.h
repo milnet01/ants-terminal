@@ -192,7 +192,7 @@ struct Outcome {
     // and a benign restyle never lands here, so it is counted apart.
     int         externalRestructuredLines = 0;
     int         externalTextLines     = 0;
-    QStringList externalLostText;              // capped; see kLostTextCap
+    QStringList externalLostText;              // capped by roadmapwrite.cpp's kLostTextCap
     bool        externalLostTextTruncated = false;
     // ANTS-4947 — where the overwritten file was kept, absolute, one entry per
     // file. Only the LOST arm fills this: a restyled or repunctuated line

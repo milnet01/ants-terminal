@@ -396,6 +396,7 @@ QString withIdMark(const QString &text, const QString &markLine) {
     const int i = RoadmapParse::headLineWith(lines, RoadmapParse::kGeneratedNoticeTag);
     if (i < 0)
         return text;
+    // The literal repeats roadmapparse.cpp's kIdMarkOpen, which is private there.
     const bool had = i + 1 < lines.size()
         && lines.at(i + 1).startsWith(QLatin1String("<!-- ants-roadmap-id-high-water:"));
     if (had && markLine.isEmpty())

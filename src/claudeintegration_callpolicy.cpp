@@ -143,8 +143,6 @@ QString ClaudeIntegration::wrapMcpDataRaw(const QString &toolName,
         .arg(nonce, safeTool, payload);
 }
 
-// --- ANTS-1404 — per-tool caller_cwd contract ---
-
 // ANTS-1351 + ANTS-1397 § 2.4 — inline verb-in-flight gate
 // implementations. Single QMutex around a QHash keyed by
 // (verb, canonicalProjectRoot). Stale-slot reaper sweeps entries
@@ -192,9 +190,8 @@ QString ClaudeIntegration::auditJobRegister(
         else
             ++it;
     }
-    // (2) Still at the cap → evict the oldest TERMINAL entry (by startedMs
-    // — the only timestamp stored; a deliberate simplification, harmless on
-    // the 16-entry single-project cap). A running entry is never evicted.
+    // (2) Still at the cap → evict the oldest TERMINAL entry by startedMs.
+    // A running entry is never evicted.
     if (m_auditJobs.size() >= kAuditJobsMax) {
         QString victim;
         qint64  oldest = 0;
@@ -285,6 +282,8 @@ QJsonObject ClaudeIntegration::auditJobPollEnvelope(
     }
     return env;
 }
+
+// --- ANTS-1404 — per-tool caller_cwd contract ---
 
 ClaudeIntegration::CallerCwdContract
 ClaudeIntegration::callerCwdContractFor(const QString &toolName) {

@@ -153,7 +153,7 @@ void AuditDialog::buildDebtSweepTab() {
     connect(m_debtDeferAllBtn, &QPushButton::clicked, this, [this]() {
         if (m_debtFindings.isEmpty()) return;
         // ANTS-6982 — the list the prompts show, kept: a background re-scan
-        // can replace m_debtFindings while they are open (row 295).
+        // can replace m_debtFindings while they are open.
         const QList<DebtSweepEngine::Finding> deferred = m_debtFindings;
         // ANTS-3346 — a raw scan is a mix of real, FP-prone, and mechanical
         // findings; folding the whole lot into ROADMAP writes every one as a

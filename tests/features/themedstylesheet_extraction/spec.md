@@ -21,8 +21,8 @@ exercised without instantiating any QWidget).
   `buildStatusProcessStylesheet`, `buildGitSeparatorStylesheet`,
   `buildChipStylesheet`).
 - **INV-2** `src/themedstylesheet.cpp` contains the migrated QSS
-  selectors byte-for-byte (app-level QSS landmarks, SVG
-  data-URI markers, chip QSS markers). `QProgressBar::chunk` is
+  selectors byte-for-byte (app-level QSS landmarks, chip QSS
+  markers). `QProgressBar::chunk` is
   excluded from this list — non-distinctive marker shared with
   `claudestatuswidgets.cpp` (ANTS-1146).
 - **INV-3** `mainwindow.cpp` no longer contains the migrated QSS
@@ -51,7 +51,7 @@ exercised without instantiating any QWidget).
   `themedstylesheet::*` from this test, asserting the returned
   `QString` for a fixed theme contains expected substrings:
   - `buildAppStylesheet(...)`: `QMainWindow { background-color:`,
-    `QPushButton:hover:enabled`, `data:image/svg+xml;utf8`.
+    `QPushButton:hover:enabled`.
   - `buildChipStylesheet(theme, "#00ff00", 4)`: `color: #00ff00`,
     `margin: 2px 6px 2px 4px`, `border-radius: 3px`,
     `font-weight: 600`.

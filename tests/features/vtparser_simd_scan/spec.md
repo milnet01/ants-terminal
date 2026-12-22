@@ -40,7 +40,7 @@ runs and escape bytes.
 
 ## Invariant
 
-For the sixteen-case corpus defined in `test_vtparser_simd.cpp` (covering
+For the corpus defined in `test_vtparser_simd.cpp` (covering
 plain ASCII, runs with embedded escapes, UTF-8 multibyte, C0 controls,
 DEL, CSI sequences with parameters, OSC sequences with BEL and ST
 terminators, and boundary-aligned interesting bytes at every offset

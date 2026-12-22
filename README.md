@@ -145,7 +145,7 @@ a running total of what the tools have saved you this session.
 > Power users: the tools are [Model Context Protocol](https://modelcontextprotocol.io)
 > tools in the `mcp__ants__*` namespace. An optional set of Claude Code hooks
 > (small scripts Claude Code runs at set moments) reminds Claude to use them.
-> Install it from the welcome window or Preferences; it needs `jq`. Most of
+> Install it from the welcome window or Settings → Preferences; it needs `jq`. Most of
 > it acts only in folders that contain an empty file named `.ants-project`.
 > [hooks/README.md](hooks/README.md) says what each script does.
 
@@ -186,7 +186,7 @@ Even with Claude out of the picture, it's a fast, capable terminal:
   such as `cppcheck` or `ruff` when they are installed, and say so when they
   are not. Tools → Review adds a documentation review, a test-suite audit and
   an independent code review, run through the AI service you connect in
-  Settings.
+  Settings, not through Claude Code.
 
 (Full keyboard shortcuts are in the command palette, Ctrl+Shift+P. The
 list of supported terminal codes is in
@@ -368,7 +368,8 @@ directly (it's saved so only you can read it). Common things to change:
 
 ## Privacy & security
 
-- Your settings file and any saved keys are readable only by you.
+- Your settings file, which holds any AI service key you save, is readable only
+  by you.
 - The built-in tools for Claude work entirely on your computer.
 - **When it opens, Ants asks GitHub whether a newer version exists** (you
   can also check any time from Help → Check for Updates). If GitHub's `gh`
@@ -378,19 +379,21 @@ directly (it's saved so only you can read it). Common things to change:
 - Nothing else goes online unless you set it up or ask for it: the optional
   AI features once you connect an AI service, SSH connections you open,
   updates you click, and links you follow.
-- The private channel Claude Code talks to can only be reached by your own
-  user account.
+- The local socket Claude Code's helper, `ants-mcpd`, uses to reach Ants can
+  only be opened by your own user account.
 - Plugins run in a locked-down sandbox and can't freeze the terminal.
 - Full details in [SECURITY.md](SECURITY.md).
 
 ## For developers
 
 Ants Terminal is a from-scratch VT100/xterm terminal in C++/Qt6 with no
-terminal-library dependencies. The architecture, the per-subsystem map (also
-served live via the `subsystem` MCP tool), and the build/MCP authoring
-contracts live in [CLAUDE.md](CLAUDE.md) and
+terminal-library dependencies. The per-subsystem map is
+[docs/subsystems.md](docs/subsystems.md), building is covered in
+[docs/build-and-ci.md](docs/build-and-ci.md), and the coding rules are in
 [docs/standards/](docs/standards/). Specs are in [docs/specs/](docs/specs/),
 decision records in [docs/decisions/](docs/decisions/).
+[CLAUDE.md](CLAUDE.md) holds instructions for AI coding sessions, and some of
+it applies only to the maintainer's machine.
 
 Before contributing, read [CONTRIBUTING.md](CONTRIBUTING.md) and
 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md); report security issues via

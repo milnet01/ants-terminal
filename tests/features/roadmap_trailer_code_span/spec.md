@@ -38,11 +38,8 @@ text and opens nothing; a span may cross a newline but never a blank line or a
 fence line; a backtick run inside a fenced block is not a delimiter. The
 bold-headline matcher (ANTS-4066) uses the same mask (ANTS-6962).
 
-**Fenced blocks are deliberately NOT masked.** A fence mask is computed because
-`codeSpans()` requires one, but a key on a fenced line keeps parsing as it does
-today. That is a sibling defect of the same class with no measurement behind
-it, and widening the blast radius of a corpus-moving change to cover it is not
-this item's job.
+**Fenced blocks are masked too** (INV-10 to INV-12): a trailer key on a
+fenced line is a quoted example.
 
 ## Invariants
 

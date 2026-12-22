@@ -385,7 +385,7 @@ QString resolveCompileCommands(const QString &projectRoot) {
 
 namespace {
 
-}  // namespace (close anon for the public sourceForCheck/computeDedup)
+}  // namespace
 
 // File-scope helpers carried over from auditdialog.cpp. Now public
 // so the dialog can call them too — closes the silent-divergence
@@ -521,8 +521,6 @@ int computeConfidence(const Finding &f) {
 
     return std::clamp(score, 0, 100);
 }
-
-// (anon namespace already closed above, before sourceForCheck.)
 
 QString mergeToolChannels(const QString &stdoutStr, const QString &stderrStr) {
     // See header for the parity rationale (ANTS-2118). The stdout-empty test

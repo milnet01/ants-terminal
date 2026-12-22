@@ -889,13 +889,6 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     // handled in TerminalWidget::paintEvent via m_backgroundOpacity, which
     // drives per-pixel terminal-area fillRect alpha, not Qt's whole-window
     // setWindowOpacity.
-    //
-    // Qt stylesheet cascade: a stylesheet set on QMainWindow applies to its
-    // QObject descendants, which includes child QDialogs — so the dialog
-    // selectors below reach every popup (Settings, Audit, AI, SSH, Claude*,
-    // QMessageBox/QInputDialog/etc.) as long as they were created with the
-    // main window as their parent. Untagged QDialog must therefore stay
-    // anchor-selected here and not rely on dialog-local setStyleSheet().
 
     // ANTS-1147 — QSS string-building moved into themedstylesheet::
     // helpers; the side-effecting setStyleSheet / setBackgroundFill /
@@ -3175,9 +3168,8 @@ void MainWindow::onSystemColorSchemeChanged() {
         showStatusMessage("Theme auto-switched to " + themeName, 3000);
     }
 #endif
-    // Pre-Qt-6.5: slot is wired only above the version guard, so this body
-    // is unreachable on those builds. Keeping the signature available in
-    // both branches avoids a header version check too.
+    // Before Qt 6.5 only the m_autoColorSchemeSeen line above runs: the
+    // signal is not wired, but reapplyConfig still calls this (ANTS-6989).
 }
 
 // --- Auto-Profile Switching ---

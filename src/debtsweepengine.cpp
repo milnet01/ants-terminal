@@ -887,9 +887,8 @@ QList<Finding> detectRoadmapShippedWithoutCommit(
     addedShipped.subtract(removedShipped);
     if (addedShipped.isEmpty()) return {};  // nothing freshly shipped in-window
 
-    // U+2705 ✅ embedded directly; QString literal is UTF-16 so the
-    // emoji is one code-point match. (Earlier UTF-8-byte variant
-    // `kShippedRe` was dead — removed.)
+    // U+2705 ✅ embedded directly; a QString literal is UTF-16, so the
+    // emoji is one code-point match.
     static const QRegularExpression kShippedReUtf16(
         QStringLiteral("^- ✅ \\[(ANTS-\\d+)\\]"));
 

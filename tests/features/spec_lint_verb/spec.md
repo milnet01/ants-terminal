@@ -3,10 +3,10 @@
 Contract for `tests/features/spec_lint_verb/test_spec_lint_verb.cpp`. Owning
 spec: [`docs/specs/ANTS-3662-spec-lint-greppable-half-spec.md`](../../../docs/specs/ANTS-3662-spec-lint-greppable-half-spec.md).
 
-The handler needs a live `MainWindow`, so this lane splits the way ANTS-3601 and
-ANTS-3661's verb lanes do: behavioural rows drive the pure helpers
-(`SpecLint::check`, `RemoteControl::specLintBuildResponse`), and wiring rows
-source-scrape the registration sites.
+Behavioural rows drive the pure helpers (`SpecLint::check`,
+`RemoteControl::specLintBuildResponse`) and the handler on a
+`RemoteControl` with no `MainWindow`; wiring rows source-scrape the
+registration sites.
 
 ## What each row locks
 
@@ -48,10 +48,10 @@ assertion is that the key is *absent*; a test written against
 `auto_fixable:false` passes against a non-conforming serialiser and fails
 against a conforming one.
 
-## The five-clause fixture
+## The clause fixture
 
-`Inv4CommandClauseIsACandidate` feeds five clauses and expects exactly two to
-fire. The three that do not are the point, and each is excluded by a **different
+`Inv4CommandClauseIsACandidate` feeds several clauses and expects the ones marked
+`yes` to fire. The ones that do not are the point, and each is excluded by a **different
 half** of the heuristic:
 
 | Clause | Fires | Excluded by |
@@ -61,12 +61,13 @@ half** of the heuristic:
 | `` `tests/features/spec_lint/` covers it `` | no | The trailing-alphanumeric rule **again** — the trailing prose excludes it whatever the vocabulary says, so this clause does **not** test the vocabulary. |
 | ``run `ctest -R spec_lint`.`` | yes | — trailing punctuation is not an expectation. |
 | `` `tests/features/spec_lint/` `` | no | The fixed vocabulary, and only that. A bare path span with nothing after it. |
+| `` `grep -c foo src/` `` followed by a `*Breaks when:*` line | yes | — that line is not the command's result (ANTS-5758). |
 
 ## Verified RED before the implementation landed
 
 | # | Mutation | Result |
 |---|---|---|
 | M1 | Set `autoFixable = true` on the candidate finding | RED — the `EXPECT_FALSE(f.autoFixable)` row fails. |
-| M2 | Widen the command test from the vocabulary to "the span contains `/`" | RED — the bare-path clause fires, giving 3 candidates where 2 are expected. **Survived the first run**, when the fixture's only path clause had trailing prose and was therefore excluded by the *expectation* rule rather than by the vocabulary — leaving the vocabulary's tightness untested. The bare-path clause was added for exactly this. |
-| M3 | Treat any trailing text as an expectation (drop the alphanumeric rule) | RED — the `ctest` clause stops firing, giving 1 where 2 is expected. |
+| M2 | Widen the command test from the vocabulary to "the span contains `/`" | RED — the bare-path clause fires, giving one candidate too many. **Survived the first run**, when the fixture's only path clause had trailing prose and was therefore excluded by the *expectation* rule rather than by the vocabulary — leaving the vocabulary's tightness untested. The bare-path clause was added for exactly this. |
+| M3 | Treat any trailing text as an expectation (drop the alphanumeric rule) | RED — the `ctest` clause stops firing, giving one candidate too few. |
 | M4 | Emit `sections_checked` only when true | RED — `Inv7`'s `contains("sections_checked")` row fails, which is the whole reason the field is never omitted. |

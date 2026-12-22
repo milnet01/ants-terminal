@@ -758,8 +758,6 @@ TEST(McpOrientation_Inv6, SelectionHintCoverage) {
     const QString src = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(src.isEmpty());
 
-    // Net counts: 70 name hits − 3 exclusions = 67 tools;
-    // 68 selection_hint hits − 1 exclusion = 67 hints.
     QRegularExpression nameRx(R"(\[\"name\"\]\s*=\s*)");
     QRegularExpression hintRx(R"(\[\"selection_hint\"\]\s*=\s*)");
     int nameTotal = 0, hintTotal = 0;

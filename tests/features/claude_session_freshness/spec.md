@@ -205,11 +205,7 @@ was ever opened.
   still returns empty. *Test:*
   `ClaudeSessionFreshness.MtimeShortCircuit`.
 
-INV-17 through INV-19 are expected to fail against the current
-implementation — the loop opens every candidate regardless of mtime
-order, so the forged content timestamp wins. INV-20 through INV-22
-are guards: they carry no forged fixture and must pass both before
-and after a fix.
+INV-20 through INV-22 are guards: they carry no forged fixture.
 
 ## 8. ANTS-5092 — an empty cwd reads another project's session
 

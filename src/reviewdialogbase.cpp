@@ -329,11 +329,10 @@ void ReviewDialogBase::startDispatch() {
         updateDispatchEnabled();
         return;
     }
-    // ANTS-1843 — refresh the partition ONCE here so the per-lane loop
-    // below composes briefs against a single consistent snapshot. Without
-    // this, TestAuditDialog::briefFor re-partitioned lazily mid-loop on a
-    // stale_partition (post-restart cache miss), diverging the token/lanes
-    // from jobs already enqueued.
+    // ANTS-1843 — refresh the partition ONCE here, so each lane's brief,
+    // composed when its job starts, reads one consistent snapshot. A lazy
+    // re-partition after a job is enqueued would diverge the token and
+    // lanes from it.
     // ANTS-7320 — the button stays off until the preparation finishes.
     m_preparing = true;
     updateDispatchEnabled();

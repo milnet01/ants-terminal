@@ -10,14 +10,10 @@
 // empty strings become ''. Strings made entirely of safe characters are
 // returned as-is so ordinary paths don't accumulate cosmetic quoting.
 //
-// Switched from a
-// denylist regex to a whitelist. The previous denylist
-// `[\s'"\\$`!#&|;(){}]` missed glob wildcards (`*`, `?`), redirection
-// (`<`, `>`), and bracket-expansion specials (`[`, `]`), so a path
-// containing `*` reached the shell unquoted and underwent globbing.
-// Whitelist closes the class — anything not `[A-Za-z0-9_\-./:@%+,]+`
-// gets quoted. Single quotes inside the value are escaped as `'\''`
-// (close-quote, escaped quote, reopen-quote) — POSIX shell standard.
+// The set is a whitelist, so every shell special is quoted without being
+// listed: anything not `[A-Za-z0-9_\-./:@%+,]+` gets quoted. A single quote
+// inside the value is escaped as `'\''` (close-quote, escaped quote,
+// reopen-quote) — POSIX shell standard.
 //
 // ANTS-5060 — anchored with \A and \z, not ^ and $: `$` also matches before
 // a final newline, so "host\n" came back unquoted and split the command.

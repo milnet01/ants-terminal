@@ -1,4 +1,5 @@
-// ANTS-1677 claudeintegration piece 7/9 — the roadmap and store tool descriptors
+// ANTS-1677 claudeintegration piece 7/9 — tool descriptors in wire order:
+// roadmap_log .. session_cost
 #include "claudeintegration_internal.h"
 #include "roadmapparse.h"
 
@@ -2658,19 +2659,11 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "roadmap_exists, backup_failed, write_failed. caller_cwd "
                         "Required.");
                     // ANTS-1453 — selection_hint: one sentence on WHEN to
-                    // reach for this verb rather than what it does.
-                    // ANTS-4480 (reported by AI Prompts and Fin Break, the same
-                    // day, having each lost most of a session to it) — this read
-                    // "Use ONCE per project", which is the line a session reads
-                    // when deciding whether to call the verb at all. Both read it
-                    // as one-shot-and-dangerous and did not re-run: one nearly
-                    // stopped at "already migrated, nothing to do" (the re-run it
-                    // almost skipped reconciled 3 drifted items), the other hand-
-                    // edited a 616 KB generated ROADMAP.md instead. Re-ingesting
-                    // IS the routine drift repair and the hint now says so.
-                    // Two house rules bind this string and both are tested:
-                    // ≤ 240 chars (McpSelectionHint HINT-3) and it must open
-                    // with "Use " (McpOrientation_Inv7.SelectionHintFormat).
+                    // reach for this verb. Tested: at most 240 chars
+                    // (McpSelectionHint HINT-3) and it opens with "Use "
+                    // (McpOrientation_Inv7.SelectionHintFormat).
+                    // ANTS-4480 — say that re-running is the routine drift
+                    // repair, or a session reads the verb as one-shot.
                     t["selection_hint"] = QStringLiteral(
                         "Use it once to move a project onto the roadmap store, "
                         "and again to reconcile real drift. dry_run:true first: "

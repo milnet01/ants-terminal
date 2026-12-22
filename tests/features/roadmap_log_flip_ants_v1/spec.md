@@ -24,8 +24,9 @@ project's own roadmap.
   (MAME Curator HIGH, cross-session report 2026-06-10).
 - **INV-2 / flip is GFM-first, ants-v1 fallback.** When
   `walkGfmBullets` returns ≥ 1 bullet, the GFM path runs (no
-  behaviour change from ANTS-1428). When GFM returns zero AND
-  `walkAntsV1Bullets` returns ≥ 1, the ants-v1 path runs.
+  behaviour change from ANTS-1428). When the locator matches no GFM
+  bullet (including when GFM returns zero) AND `walkAntsV1Bullets`
+  finds it, the ants-v1 path runs (ANTS-3561).
   Neither path → `unrecognised_format` refusal (existing behaviour
   with refreshed error message naming both formats).
 - **INV-3 / `anchor` locator rejected on ants-v1.** Caret anchors

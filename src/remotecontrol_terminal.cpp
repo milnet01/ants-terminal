@@ -1157,7 +1157,7 @@ QJsonDocument RemoteControl::cmdTokenUsage(const QJsonObject &req,
     // ANTS-3572 — read the persisted aggregate (stored + live session) BEFORE
     // any reset folds the session into storage, so the fields already include
     // the session about to be folded (a follow-up call then returns the same
-    // lifetime). m_main is non-owning/non-null by contract; guard defensively.
+    // lifetime). m_main is non-owning and may be null.
     // ANTS-4684 — a REFUSED marshal is not a zero summary. § 2.5 forbids
     // answering from a default here: the caller would read "no savings" where
     // the truth is "nobody looked", and this verb exists to report a number.

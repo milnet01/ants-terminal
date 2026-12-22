@@ -68,12 +68,11 @@ QString buildAppStylesheet(const Theme &theme) {
     // drives per-pixel terminal-area fillRect alpha, not Qt's whole-window
     // setWindowOpacity.
     //
-    // Qt stylesheet cascade: a stylesheet set on QMainWindow applies to its
-    // QObject descendants, which includes child QDialogs — so the dialog
-    // selectors below reach every popup (Settings, Audit, AI, SSH, Claude*,
-    // QMessageBox/QInputDialog/etc.) as long as they were created with the
-    // main window as their parent. Untagged QDialog must therefore stay
-    // anchor-selected here and not rely on dialog-local setStyleSheet().
+    // MainWindow::applyTheme sets this sheet on qApp, so the dialog selectors
+    // below reach every popup (Settings, Audit, AI, SSH, Claude*,
+    // QMessageBox/QInputDialog/etc.) whatever its parent. Untagged QDialog
+    // must therefore stay anchor-selected here and not rely on dialog-local
+    // setStyleSheet().
     //
     // Placeholders, filled by the .arg() call at the end in this order:
     //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border

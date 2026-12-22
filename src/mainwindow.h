@@ -660,8 +660,7 @@ private:
     void setupPlugins();
     // ANTS-1146 — MCP-provider plumbing for ClaudeIntegration
     // (scrollback / cwd / lastCommand / git-status / environment
-    // providers + startHookServer). Split from setupClaudeIntegration
-    // because it's not status-bar chrome.
+    // providers + startHookServer). Called by setupClaudeServices().
     void setupClaudeMcpProviders();
     // ANTS-6185 / ANTS-7070 — the tab-reading MCP providers, registered there.
     // ANTS-7332 — replies through `reply`, maybe after a worker job.
@@ -683,8 +682,8 @@ private:
     // ClaudeTaskListTracker. Non-modal, mirrors showBgTasksDialog.
     void showTaskListDialog();
     // Ask RemoteControl::roadmapFileFor for the active tab's roadmap
-    // and show/hide the Roadmap button. Called from the central
-    // refreshStatusBarForActiveTab tick.
+    // and show/hide the Roadmap button. Called by the 2 s status timer,
+    // refreshStatusBarForActiveTab, showRoadmapDialog and at start-up.
     void refreshRoadmapButton();
     // Open the Roadmap dialog against m_roadmapPath. Non-modal so the
     // user can keep typing in the terminal while reading.

@@ -140,6 +140,7 @@ struct ChildLaunch {
 
 ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir) {
     // HostExec::inFlatpak() tests the same two signals; keep the two in step.
+    // It is spelled out here because flatpak_host_shell INV-1 pins this form.
     inFlatpak =
         ::getenv("FLATPAK_ID") != nullptr ||
         ::access("/.flatpak-info", F_OK) == 0;
@@ -150,7 +151,7 @@ ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir) {
                              "--directory=%s", workDirArgBytes.constData());
         }
         // ANTS-1900 — flatpak-spawn does NOT inherit the caller's env
-        // (same reason TERM* + workDir are forwarded explicitly above),
+        // (same reason kTermOverrides and workDir go into the argv),
         // so the ANTS_MCP_SOCKET path mainwindow.cpp exported via
         // qputenv after startMcpServer (ANTS-1897 INV-14) never reaches
         // the host shell. Without this forward, a flatpak-installed Ants

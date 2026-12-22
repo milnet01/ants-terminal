@@ -539,14 +539,10 @@ TEST(workspace_search_payload_knobs, Ants4388DistinctMatchMode) {
 // ---------------------------------------------------------------------------
 // ANTS-5052 — the rg stdout byte ceiling.
 //
-// rcRunRg waits for rg to finish and takes readAllStandardOutput() whole,
-// bounded only by rg's wall-time budget. `setRgStdoutCapOverride` (STUB,
-// src/remotecontrol.h) exists so a test can reach a small ceiling with a
-// small fixture rather than needing a multi-GB tree to blow the real
-// default. Today the override sets `m_rgStdoutCapOverride`, which nothing
-// reads: `rcRunRg` never sees it, `RgRun::outputCapped` is never set, and
-// none of the three envelopes below folds it into `truncated`. So every
-// case in this section is expected RED against the current tree.
+// rcRunRg reads rg's stdout while it runs and kills it past a byte ceiling,
+// and each of the three envelopes below folds `RgRun::outputCapped` into
+// `truncated`. `setRgStdoutCapOverride` (src/remotecontrol.h) lowers the
+// ceiling so a small fixture can reach it.
 //
 // SCOPE (ANTS-5052 roadmap item): only the byte-ceiling half is locked
 // here. Line-by-line parsing, `rg --count` for the counting modes, and
@@ -561,9 +557,8 @@ namespace {
 // One file with kAnts5052Lines matching lines, each long enough that a
 // tiny byte ceiling is exceeded many times over well before the file (and
 // well before max_results, default 50) is exhausted. Deliberately fewer
-// than max_results so a red run in the default row-mode case (INV-3 below)
-// cannot be explained by the pre-existing max_results truncation path —
-// only the (unwired) output cap can explain it.
+// than max_results, so truncation in the default row-mode case (INV-3 below)
+// can only come from the output cap, not from max_results.
 constexpr int kAnts5052Lines = 30;
 constexpr qint64 kAnts5052SmallCapBytes = 300;
 

@@ -475,7 +475,7 @@ public:
     }
 
     // ANTS-1404 — return the classification for `toolName`. Static
-    // table inside claudeintegration.cpp. ANTS-1520 flipped the
+    // table inside claudeintegration_callpolicy.cpp. ANTS-1520 flipped the
     // fall-through default to Required so a new tool fails CLOSED:
     // an unclassified name refuses without caller_cwd rather than
     // silently anchoring to the focused tab. See docs/specs/ANTS-1404-per-tool-caller-cwd-contracts.md.
@@ -574,7 +574,7 @@ public:
     // invoked from the dispatch site (private member access);
     // reset/buildReport are exposed for RemoteControl::cmdTokenUsage
     // and for tests. Reset additionally fires on MCP `initialize`
-    // (Claude Code session start) — wired in handleMcpRequest.
+    // (Claude Code session start) — wired in mcpInitialize.
     TokenUsageEngine::Snapshot tokenUsageReport(bool includeZero) const {
         return m_tokenUsage.buildReport(includeZero);
     }
@@ -1127,7 +1127,7 @@ private:
 
 
     // Private helpers — the test-only methods in the public section
-    // delegate here, and the dispatch site in handleMcpRequest uses them
+    // delegate here, and the dispatch site in mcpToolsCall uses them
     // directly.
     static bool isIdempotentReadTool(const QString &toolName);
     static QString idempotentReadCacheKey(

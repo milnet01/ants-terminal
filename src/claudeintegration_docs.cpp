@@ -1,4 +1,5 @@
-// ANTS-1677 claudeintegration piece 5/9 — the document and index tool descriptors
+// ANTS-1677 claudeintegration piece 5/9 — tool descriptors in wire order:
+// codebase_index .. last_audit_summary
 #include "claudeintegration_internal.h"
 
 #include <QJsonArray>
@@ -582,14 +583,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "`since` (bad_mode_combo); false is the same as absent.");
                     props["since"]  = slSince;
                     props["staged"] = slStaged;
-                    // ANTS-4663 — this schema is
-                    // additionalProperties:false, so `fields=` was not
-                    // merely unhonoured on a corpus run, it was
-                    // undeclared: a strict client refuses it before the
-                    // dispatcher is reached. Declared here with the full
-                    // description; ANTS-4524 later made the property
-                    // universal, and the injection skips a schema that
-                    // already carries its own.
+                    // ANTS-4663 — declared by hand to carry the full
+                    // `fields` description: decorateToolDescriptors would
+                    // add only a terse one, and keeps a schema's own.
                     props["fields"]  = makeFieldsProp();   // ANTS-1720
                     props["compact"] = makeCompactProp();  // ANTS-2091
                     schema["properties"] = props;
@@ -786,8 +782,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "INV-N defined twice, leaked tool-call markup, a version claim that "
                     "disagrees with the project version, an MCP call example passing an "
                     "argument the verb does not take — run it alone with "
-                    "checks:[\"doc_facts\"]). One walk and one shared read serve the four "
-                    "native checkers, so this is cheaper than the five calls it replaces. "
+                    "checks:[\"doc_facts\"]). One walk and one shared read serve the "
+                    "native checkers, so this is cheaper than the calls it replaces. "
                     "Narrow with checks[]; an unknown name refuses bad_args rather than "
                     "reading as all six. findings[] is in a TOTAL order (file, line, "
                     "verb, kind, message) so two runs diff cleanly, and max_findings "
@@ -805,7 +801,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "caller_cwd required.");
                 docLint["selection_hint"] = QStringLiteral(
                     "Use before any documentation review or pre-pass: it runs the whole "
-                    "deterministic layer in one call, where the five verbs it composes "
+                    "deterministic layer in one call, where the verbs it composes "
                     "each re-walk the same tree when called separately.");
                 {
                     QJsonObject schema;
@@ -2435,8 +2431,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "Empty array equivalent to absent.");
                     // ANTS-1406 — `since_commit` short-circuit. When
                     // set, returns the cached snapshot only if it was
-                    // produced at-or-after the supplied SHA (exact-match
-                    // semantics) AND within a 5-minute freshness window.
+                    // produced at exactly the supplied SHA AND within a 5-minute
+                    // freshness window.
                     // Otherwise returns {ok:true, fresh:false,
                     // since_commit, last_run_commit?, last_run_age_ms,
                     // reason:"commit_drift" | "stale_mtime" |

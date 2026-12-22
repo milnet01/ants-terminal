@@ -52,7 +52,7 @@ to the user's configured floor.
 - **INV-1** `score(transcriptPath)` returns `SONNET_TIER` when the
   transcript file does not exist or has 0 assistant turns.
 - **INV-2** Returns `OPUS_TIER` when a plan_keyword is present AND
-  file_write_count ≥ 4 across the last 20 turns.
+  weighted_file_write_count ≥ 8 across the last 20 turns.
 - **INV-3** Returns `HAIKU_TIER` when file_write_count == 0 AND
   tool_diversity ≤ 2 across the last 20 turns.
 - **INV-4** The chip is hidden when the recommended tier matches the

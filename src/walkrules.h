@@ -1,6 +1,9 @@
 // ANTS-5734 § 2.5 — the directory-walk rules SymbolQuery (src/symbolquery.cpp),
 // SimilarCode (src/similarcode.cpp) and the trace engine (src/trace/) share, so
 // the walks cannot drift.
+// The file sets can still differ: in a git checkout the trace engine takes
+// git's file list, so ignored files are left out, while SymbolQuery and
+// SimilarCode walk the directory.
 // Header-only: ants_trace_lib uses them without linking ants_mcpcore_lib.
 
 #pragma once

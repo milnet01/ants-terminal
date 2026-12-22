@@ -89,8 +89,8 @@ Orphans scanScrollbackForOrphans(const TerminalGrid &grid) {
 // line 0 and the cell-19 cont on line 1.
 TEST(WideCharResize, TwentyCellRowResizeTo19) {
     // wcwidth() (used by TerminalGrid::handlePrint) only reports CJK as
-    // width-2 under a UTF-8 locale; pin it so the wide-char premise below
-    // holds regardless of the inherited CI environment.
+    // width-2 under a UTF-8 locale; take LC_CTYPE from the environment, which
+    // must name a UTF-8 locale for the wide-char premise below to hold.
     std::setlocale(LC_CTYPE, "");
     Harness h(24, 20);
     // 10 × U+4F60 ("you") = 10 wide chars = 20 cells.

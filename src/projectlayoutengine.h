@@ -137,7 +137,8 @@ struct LayoutEnvelope {
     //    re-added to `discovered[]` (the dir itself already is).
     //  - ANTS-1574 — when docs/standards/ is ABSENT, top-level docs/*.md
     //    files whose names match STANDARD|DESIGN|STYLE|GUIDE (case-
-    //    insensitive, >= 100 lines) populate this list as a fallback;
+    //    insensitive, at least kStandardsFallbackMinLines lines) populate
+    //    this list as a fallback;
     //    those fallback hits ARE folded into `discovered[]` too.
     QStringList    standardsFiles;
     // ANTS-5106 — how many standards files the scan found. Above
@@ -153,8 +154,8 @@ struct LayoutEnvelope {
 };
 
 // Walks the well-known path set under `absoluteCwd`, populates
-// the envelope. Read-only operation; allocates O(file size) for
-// the ROADMAP bullet-count pass. See spec § Scan logic for the
+// the envelope. Read-only operation; the ROADMAP bullet count
+// streams the whole file (ANTS-6510). See spec § Scan logic for the
 // probe ordering and behaviour-when-absent rules.
 LayoutEnvelope scanLayout(const QString &absoluteCwd);
 
@@ -166,11 +167,11 @@ LayoutEnvelope scanLayout(const QString &absoluteCwd);
 QJsonObject    toJson(const LayoutEnvelope &env);
 LayoutEnvelope fromJson(const QJsonObject &obj);
 
-// True when the cache is missing, has expired (`nowMs -
-// scannedAtMs > ttlDays * 86_400_000`), or any probed path's
-// mtime is newer than `cached.scannedAtMs`. Directory probes
-// use the directory's own mtime (entry-level change), not a
-// recursive scan — see spec § Scan logic.
+// True when the cache is missing; has expired (`nowMs - scannedAtMs >
+// ttlDays * 86_400_000`); was made by an older probe set (kProbeSetVersion);
+// a probed path's mtime is newer than `cached.scannedAtMs`; or a discovered
+// path is gone. Directory probes use the directory's own mtime (entry-level
+// change), not a recursive scan — see spec § Scan logic.
 bool isStale(const LayoutEnvelope &cached, qint64 nowMs);
 
 }  // namespace ProjectLayoutEngine

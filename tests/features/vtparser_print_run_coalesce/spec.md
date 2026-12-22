@@ -13,8 +13,8 @@ The contract is **grid-state equivalence**: for any input byte sequence
 `S`, running `VtParser::feed(S, |S|)` through `TerminalGrid` (which
 triggers the SIMD + batched-write path whenever `S` contains safe-ASCII
 runs) produces the exact same post-feed state as feeding `S` one byte at
-a time (which bypasses the SIMD path entirely and exercises
-`handlePrint` for every byte).
+a time (where each printable ASCII byte arrives as a one-byte run, so
+for ASCII the two feeds differ in run length, not in code path).
 
 "Exact same state" means:
 

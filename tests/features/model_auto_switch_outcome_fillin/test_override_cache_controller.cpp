@@ -1,6 +1,6 @@
 // ANTS-1890 INV-7 behavioural tests — controller-side override cool-down
 // cache. Companion to the source-grep tests in
-// test_model_auto_switch_outcome_fillin.cpp (which lives in test_core);
+// test_model_auto_switch_outcome_fillin.cpp (which lives in test_claude);
 // these tests instantiate a live ClaudeStatusBarController (only available
 // in test_claude where ants_claude_lib + GUI libs link) and exercise the
 // cache via the two seams the spec named:

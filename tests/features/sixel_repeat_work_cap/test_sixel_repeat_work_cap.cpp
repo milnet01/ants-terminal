@@ -51,8 +51,8 @@ TEST(SixelRepeatWorkCap, Main) {
     // budget pass; only a whole-payload write budget can catch this.
     //
     // The budget for this shape is imgWidth * 1 band * 256 column
-    // steps; each group charges 4096, so this overshoots it well
-    // over threefold while still
+    // steps; each group charges 4096, so this overshoots it by
+    // about half while still
     // returning quickly against the pre-fix decoder — the full-length
     // form of this payload is what hangs, and is deliberately not used.
     {

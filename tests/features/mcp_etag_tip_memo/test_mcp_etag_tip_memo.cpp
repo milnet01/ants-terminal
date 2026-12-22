@@ -61,9 +61,8 @@ TEST(mcp_etag_tip_memo, Inv3IdempotentSentinel) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-4 — eight etag-supporting tools — sanity check that
-// isEtagSupportedTool's whitelist still names all eight (the memo
-// is meaningless if a tool was dropped from the whitelist).
+// INV-4 — sanity check that the source still names these etag-supporting
+// tools (the memo is meaningless if one was dropped from the whitelist).
 TEST(mcp_etag_tip_memo, Inv4EtagSupportedToolWhitelistIntact) {
     expect_reset();
     const std::string ci = ants_test::slurpClaudeIntegration();

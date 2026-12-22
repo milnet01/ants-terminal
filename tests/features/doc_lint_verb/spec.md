@@ -41,9 +41,7 @@ fixture.
 
 ## Why INV-2's refusal arm is a scrape
 
-`cmdDocLint` resolves the project root before it validates `checks[]`, so a
-handler called without a `MainWindow` refuses `bad_path` and never reaches the
-`bad_args` branch. The arm is therefore a source assertion, and it asserts the
+The arm is a source assertion, and it asserts the
 **guard** rather than the identifier — see the mutation table below for why that
 distinction had to be made.
 

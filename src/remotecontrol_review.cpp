@@ -241,7 +241,8 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
         merges.append(mo);
     }
     env["suggested_merges"] = merges;
-    // Project-relative path to the partition source (override / module map).
+    // Project-relative partition source: the override, else the module map
+    // file. With `derived` set, no lane came from it.
     // ANTS-4846 — `path` names the source the lanes came from, so an override
     // the parser rejected is reported rather than named.
     if (!rp.overrideRejected.isEmpty()) {
@@ -1279,6 +1280,8 @@ QJsonDocument RemoteControl::cmdVerifyChangesImpl(
         else      opts.trustClient = &probeDeny;
     }
 
+    // The Step and class numbers below are those of
+    // docs/specs/ANTS-1359-verify-changes-session-build-cache.md.
     // Step 5 — pre-run git snapshot.
     const VerifyGitSnapshot preSnapshot = collectGitSnapshot(root);
     // force_refresh skips the lookup (step 8) and still inserts (INV-8).

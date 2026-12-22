@@ -294,24 +294,14 @@ void AuditDialog::addProjectHygieneChecks() {
         CheckType::CodeSmell, Severity::Minor, {}, /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
     });
 
-    // 0.6.22 — `bash -c` / `sh -c` with a non-literal argument is a classic
-    // command-injection sink whenever the argument incorporates user-controlled
-    // data (project paths, config file fields, commit messages, clipboard).
-    // Match the typical Qt pattern `QProcess::start(..., {"-c", <ident>})` and
-    // the C-level `execl("/bin/sh", ..., "-c", <ident>)` — both funnel into
-    // the same risk. A string literal after `-c` is safe (the command is
-    // hard-coded); an identifier/expression is the red flag.
+    // `bash -c` / `sh -c` with a non-literal argument is a command-injection
+    // sink when the argument carries user-controlled data (project paths,
+    // config file fields, commit messages, clipboard). A string literal after
+    // `-c` is safe; an identifier or expression is the red flag.
     //
-    // Tradeoff: catches legitimate cases where the non-literal has already
-    // been sanitised (allowlist-validated, shell-escaped, etc). Severity Minor
-    // signals "review needed, not auto-fix"; the grep-noise filter strips
-    // test/example files.
-    // bash -c / sh -c with non-literal — 2026-04-16 triage saw the one
-    // finding (mainwindow.cpp:3065 on `actionValue` from `auto_profile_rules`)
-    // as a FP: Config is the project's declared trust boundary (STANDARDS.md
-    // §Security), and plugin manifests / auto_profile_rules are the same
-    // trust tier. Context-window filter suppresses when the non-literal
-    // originates from `m_config.` in ±5 lines.
+    // Severity Minor: it also catches arguments already sanitised, so it means
+    // "review needed". Config is a trust boundary, so the context-window filter
+    // suppresses a hit whose argument comes from config within ±5 lines.
     addGrepCheck("bash_c_non_literal", "bash -c / sh -c With Non-Literal Argument",
                  "Passing a non-literal to shell -c — review for command-injection risk",
                  "Security",
@@ -904,6 +894,7 @@ void AuditDialog::addCppChecks() {
         // ANTS-3367 — shared probe (was an inline copy of the build-dir
         // list, now AuditEngine::resolveBuildDir).
         const QString tidyBuildDir = AuditEngine::resolveBuildDir(m_projectPath);
+        // Only the first 15 .cpp files `find` returns are checked.
         const QString tidyCmd = tidyBuildDir.isEmpty()
             ? QString("echo 'clang-tidy: no compile_commands.json found — "
                       "build the project first (CMAKE_EXPORT_COMPILE_COMMANDS=ON)'")
@@ -918,7 +909,7 @@ void AuditDialog::addCppChecks() {
             ? QString("(clang-tidy not installed)")
             : (tidyBuildDir.isEmpty()
                 ? QString("(no compile_commands.json — build the project first)")
-                : QString("Modernize, readability, performance checks"));
+                : QString("Modernize, readability, performance checks (first 15 .cpp files)"));
         m_checks.append({
             "clang_tidy", "clang-tidy Analysis", tidyDesc, "C/C++",
             tidyCmd,
@@ -1414,7 +1405,8 @@ void AuditDialog::addLanguageChecks() {
         const bool hasPylint = toolExists("pylint");
         m_checks.append({
             "pylint", "Pylint Analysis",
-            hasPylint ? "Error-level checks" : "(pylint not installed)", "Python",
+            // Only the first 20 .py files `find` returns are linted.
+            hasPylint ? "Error-level checks (first 20 .py files)" : "(pylint not installed)", "Python",
             "find . -name '*.py'" + kFindExcl + " | head -20"
             " | xargs pylint --errors-only 2>&1 | head -100",
             CheckType::Bug, Severity::Major, { .maxLines = 100 },

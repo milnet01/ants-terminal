@@ -3,8 +3,7 @@
 // Pure-function namespace for reading, filtering, and formatting
 // `.ants_review_falsepos.jsonl` at project root. Consumed by
 // IndieReviewEngine, ColdEyesEngine, and TestAuditEngine
-// brief-assembly paths so a re-run of the four sweep skills
-// (/audit, /cold-eyes, /indie-review, /test-audit) does not
+// brief-assembly paths so a re-run of a review sweep does not
 // re-litigate findings the user already classified false-positive.
 //
 // Standard:  docs/standards/audit-false-positives.md

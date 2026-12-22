@@ -6,8 +6,7 @@
 command invoked when the user hits **Connect** in the SSH manager.
 When `controlMaster=true`, the command MUST carry three `-o` options
 so OpenSSH reuses a live session for repeat connects to the same
-host; when `false` (the default), the command MUST be byte-identical
-to the pre-0.7.1 output.
+host; when `false` (the default), the command MUST carry none of them.
 
 | Scenario | `-o ControlMaster=auto` | `-o ControlPath=…` | `-o ControlPersist=10m` |
 |----------|------------------------|--------------------|-------------------------|
@@ -22,10 +21,8 @@ convention of global options preceding the destination.
 ## Invariants
 
 - **INV-1** — default and `toSshCommand(false)` produce zero
-  `Control*` tokens. Existing bookmarks that predate this feature
-  (or users who explicitly disable multiplexing via
-  `ssh_control_master=false` in `config.json`) see the legacy
-  command verbatim.
+  `Control*` tokens, for a user who disables multiplexing via
+  `ssh_control_master=false` in `config.json`.
 - **INV-2** — `toSshCommand(true)` emits `-o ControlMaster=auto`,
   `-o ControlPath=<resolved $HOME>/.ssh/cm-%r@%h:%p`, and
   `-o ControlPersist=10m`.
@@ -63,8 +60,8 @@ The feature is opt-in via `config.json` (`ssh_control_master`,
 default `true`) because some sites forbid ControlMaster by policy
 (lingering sockets retain cached credentials; `ControlPersist` means
 the socket outlives the first tab's window close). Default-on
-matches kitty's precedent; users who disable it get byte-identical
-legacy behaviour.
+matches kitty's precedent; users who disable it get a command
+with no `Control*` option.
 
 ## Scope
 

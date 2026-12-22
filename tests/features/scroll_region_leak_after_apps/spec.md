@@ -75,9 +75,5 @@ the user reports — text NOT reaching the bottom — at the level of
 Standalone C++ test linking only `terminalgrid.cpp` + `vtparser.cpp`
 (GUI-free), modelled on `tests/features/scroll_region_rotate/`. The
 test feeds escape sequences via `VtParser` → `TerminalGrid` and
-inspects `m_scrollTop`, `m_scrollBottom`, and `cellAt(row, col)`.
+inspects `scrollTop()`, `scrollBottom()`, and `cellAt(row, col)`.
 Exit 0 = invariants hold, non-zero = regression.
-
-Note: `scrollTop()` / `scrollBottom()` accessors do not exist today;
-the test reads them indirectly via `cellAt` content inspection plus
-a behavioural probe (print N lines, observe where text lands).

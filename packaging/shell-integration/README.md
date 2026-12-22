@@ -97,6 +97,9 @@ likely the key file is missing or empty. Check with
 - **Per-machine key**: one key file per user. If you ssh to a remote box
   and want shell integration there too, copy the key file to the remote —
   the local terminal verifies, but the remote shell needs the key to sign.
+  Forward `TERM_PROGRAM` as well, or the hook no-ops there (see the gate
+  below): `SendEnv TERM_PROGRAM` in your ssh config and
+  `AcceptEnv TERM_PROGRAM` in the server's `sshd_config`.
 
 - **Replay scope**: the HMAC binds to a per-prompt UUID (regenerated on
   every PROMPT_COMMAND firing), so a captured HMAC for prompt N can't be

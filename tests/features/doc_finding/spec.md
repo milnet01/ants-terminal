@@ -22,8 +22,7 @@ three do not each invent a shape, and so the composer normalises nothing.
   QtCore, asserted as an allow-list by set equality.
   *Test:* `DocFinding.Inv4CoreOnlyHeader`.
 - **INV-5** — every checker engine takes its document as text, never as a
-  path it opens. *Test:* `DocFinding.Inv5EnginesTakeTextNotPaths` —
-  **currently skipped**, see below.
+  path it opens. *Test:* `DocFinding.Inv5EnginesTakeTextNotPaths`.
 
 ## Two rows that carry the weight
 
@@ -39,15 +38,6 @@ different `checks[]` set renumbers identical findings. This is the line an
 obvious serialiser adds, and it reached a sibling spec's `fixed[]` array
 before cold-eyes loop 4 caught it, so the assertion is against a mistake
 that has actually been made rather than a hypothetical one.
-
-## Why INV-5 skips rather than passes
-
-The scrape targets `src/docdedup.cpp`, `src/docsymbols.cpp` and
-`src/speclint.cpp`, none of which exist until ANTS-3660/3661/3662 land. A
-scrape over absent files finds no violations and reports green, which is
-false assurance of the precise kind this suite is meant to prevent. It
-skips with the unblocking condition named, and turns real with the first
-engine.
 
 ## Verified RED
 

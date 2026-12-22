@@ -91,8 +91,7 @@ QJsonObject noteToJson(const RoadmapMigrate::Note &n) {
 // uniform across the file rather than a per-line problem.
 //
 // Rows are keyed by (code, detail, source_index) and keep first-appearance
-// order. A row of one keeps the old shape exactly, so a genuine one-off is
-// untouched; a merged row carries `count`, up to kMaxNoteSampleLines non-zero
+// order. A row of one keeps its `line` and `id`; a merged row carries `count`, up to kMaxNoteSampleLines non-zero
 // `sample_lines` and non-empty `sample_ids` (ANTS-4656), and NO `line` or `id`,
 // because it has no single line or item and must not claim one. Every row carries `count`, so when nothing was DROPPED the counts
 // sum to `notes_count` and the collapse is checkably lossless in aggregate.
@@ -170,8 +169,8 @@ void setNotes(QJsonObject &env, const QVector<RoadmapMigrate::Note> &notes,
     for (auto it = summary.constBegin(); it != summary.constEnd(); ++it)
         summaryObj[it.key()] = it.value();
     env[QStringLiteral("notes_summary")] = summaryObj;
-    // The EFFECTIVE bound, after run()'s clamp — a caller passing 5000 receives
-    // 2000 rows and has no other way to learn its argument was reduced.
+    // The EFFECTIVE bound, after run()'s clamp — a caller asking for more than
+    // kMaxNoteEntries has no other way to learn its argument was reduced.
     env[QStringLiteral("max_notes")] = maxNotes;
 }
 

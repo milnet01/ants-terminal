@@ -57,10 +57,10 @@ directly.
    `nullopt` / `why == None` before the migration commits, engaged after. The
    marker is resolved per CALL; a cached one would serve markdown for the rest
    of a session to a project migrated in between.
-3. **A loaded pass-headings project** → markdown, `why == None`. A store row
-   existing does not imply this path can serve the project: the migration reads
-   all three dialects and the store backend serves `ants-v1` only. Refusing here
-   would break every migrated GFM or pass-headings project.
+3. **A loaded github-task-list project** → markdown, `why == None`. A store
+   row existing does not imply this path can serve the project: the store
+   backend serves only the dialects it can render back (`ants-v1` and
+   pass-headings). Refusing here would break every migrated GFM project.
 4. **A store file that will not open** → refuse, `why == StoreFailed`. A
    corrupted store that quietly falls back is a store nobody notices is corrupt.
 5. **A loaded project whose roadmap text is empty** → refuse,
@@ -88,10 +88,9 @@ that is the invariant's substance rather than a testing convenience: a migrated
 project's `ROADMAP.md` **is** the render's output, so the rendered text is what
 the markdown backend will actually be handed.
 
-Equality over the 20 compared fields; `firstLine` and `lastLine` are asserted to
+Equality over every compared field; `firstLine` and `lastLine` are asserted to
 be **0** on the store path rather than compared — a store has no lines to number
-and no walk can invent them. That is what "field-for-field over 22 members with
-two declared differences" means operationally.
+and no walk can invent them.
 
 The fixture carries the shapes the field table says a naive implementation gets
 wrong: an item whose `id` column is empty (renders no bracket, so `id`,

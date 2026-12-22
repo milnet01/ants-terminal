@@ -418,8 +418,9 @@ public:
     // (its SCAN-cutoff meaning, set at the handler's out["truncated"]=truncated
     // — capJsonArrayToBytes overwrites truncated to true on a trim and clears
     // nothing on a fit, so the honest value is recomputed here). The projector
-    // is a callback (not the TU-local rcApplyHeadlineOnly) purely so a pure
-    // test can drive this socket-free, mirroring capJsonArrayToBytes.
+    // is a callback because this header cannot include
+    // remotecontrol_internal.h, which declares rcApplyHeadlineOnly; a pure
+    // test can then drive this socket-free, mirroring capJsonArrayToBytes.
     static inline void downshiftMatches(
             QJsonObject &out, bool alreadyLean, bool scanTruncated, int maxBytes,
             const std::function<void(QJsonArray &)> &leanProjector) {
@@ -655,7 +656,7 @@ public:
 
     // ANTS-1249: file outline (regex scanner over a file, returns
     // header_doc + symbols[] for cpp / py / md / unknown). Shares
-    // the pathInRepoRoot helper with cmdWorkspaceSearch.
+    // PathValidation::validatePath with cmdWorkspaceSearch.
     // See docs/specs/ANTS-1249-file-outline-mcp-tool.md.
     QJsonDocument cmdFileOutline(const QJsonObject &req);
     // ANTS-3745 — build_target_for: which build target owns a source, plus

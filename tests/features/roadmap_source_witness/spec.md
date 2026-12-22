@@ -37,6 +37,27 @@ project and neither is detectable this cheaply. Reconciling the two backends is
 ANTS-4141's job and needs the render fixed first — this feature makes the
 divergence visible, it does not resolve it.
 
+## INV-4 — `check_sync` answers by content
+
+- **INV-4** — `check_sync` compares the render with the file.
+  - A hand status flip, which moves no id, gives `file_in_sync:false` with
+    `drift_lines`. *Test:* `Inv4CheckSyncSeesAHandFlipTheIdWitnessCannot`.
+  - An unedited project gives `file_in_sync:true`, `sync_checked:true` and
+    no drift counters. *Test:* `Inv4CheckSyncIsQuietOnAnUneditedProject`.
+  - With no store, `sync_checked` is false and `file_in_sync` is absent.
+    *Test:* `Inv4CheckSyncSaysNobodyLookedOnMarkdown`.
+
+## ANTS-4818 — `mode:"report"` answers `check_sync`
+
+Report mode carries `sync_checked` when `check_sync` is requested, and not
+otherwise. *Test:* `Ants4818ReportModeAnswersCheckSync`.
+
+## ANTS-4710 — an unreadable roadmap is warned about
+
+`mode:"section_index"` on a roadmap with no headings and no bullets carries a
+`warning` saying the format is not recognised. *Test:*
+`Ants4710SectionIndexWarnsOnAnUnparseableRoadmap`.
+
 ## INV-6 — a freshly migrated project is not ahead of its own store
 
 - **INV-6** — Immediately after a migration, with no append in between, the

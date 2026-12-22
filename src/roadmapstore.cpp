@@ -205,10 +205,7 @@ private:
     bool m_open = false;
 };
 
-// The item columns a field-at-a-time write may target. File-scope rather than
-// a static inside setItemField() because ANTS-3765's clearItemField() gates on
-// the same list, and two copies of an allowlist is one allowlist that will
-// disagree with itself.
+// The item columns a field-at-a-time write may target.
 bool isWritableItemField(const QString &field) {
     static const QStringList writable = {
         QStringLiteral("headline"), QStringLiteral("layman"), QStringLiteral("status"),
@@ -534,8 +531,8 @@ bool RoadmapStore::snapshotTo(const QString &destPath, QString *error) {
         return fail(QStringLiteral("VACUUM INTO %1 failed: %2").arg(tmp, why));
     }
 
-    // Mode 0600, like the store itself and like the weekly snapshot: one file
-    // here holds every project's roadmap on this machine.
+    // Mode 0600 again, in case the file was replaced since it was created
+    // above: one file here holds every project's roadmap on this machine.
     if (!QFile::setPermissions(tmp, QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
         QFile::remove(tmp);
         return fail(QStringLiteral("cannot set 0600 on %1").arg(tmp));
@@ -746,6 +743,25 @@ std::optional<int> readUserVersion(QSqlDatabase &db) {
 
 // ANTS-7093 — the DDL a brand-new store is built from, at kSchemaVersion.
 //
+// THE TEXT BELOW IS PART OF THE SCHEMA. SQLite stores a CREATE TABLE
+// verbatim, comments included, and an ALTER splices in only the column
+// definition it is handed. So two rules follow (INV-3 checks them):
+//
+//   1. A new column's rationale goes HERE, above the array — not as a `--`
+//      comment beside it. Such a comment would exist in a DDL-built store
+//      and not in a climbed one, and the two could never compare equal under
+//      any normalisation.
+//   2. No EXISTING character of a shipped CREATE TABLE may change — comments
+//      included. The ONLY permitted edit is appending a new column
+//      definition last, which is exactly what a rung reproduces. A climbed
+//      store replays the frozen text of the version that created it, so
+//      editing a word *inside* one forks the two stores permanently for no
+//      schema benefit.
+//
+// So `section.source_path`'s frozen comment below, which says a later column is
+// "an ALTER in a rung rather than an edit here", is wrong: a bump is BOTH, as
+// two expressions of one change (ANTS-3781 § 2.1).
+//
 // ANTS-3815 § 2.1 — `project.source_format` records which roadmap dialect the
 // migration read this project's LIVE roadmap (source index 0) in. '' means
 // "not recorded" and is not a format: it is what a version-1 row takes when
@@ -755,37 +771,7 @@ std::optional<int> readUserVersion(QSqlDatabase &db) {
 // APPENDED LAST in the CREATE TABLE, and that is a rule rather than a layout
 // preference: ALTER TABLE ADD COLUMN can only append, so the climbed store's
 // column order is fixed for it and a DDL grouping this beside `root` would
-// build a different table. INV-3 is what reds it. Every future column
-// inherits the constraint.
-//
-// THE TEXT BELOW IS PART OF THE SCHEMA. SQLite stores a CREATE TABLE
-// verbatim, comments included, and an ALTER splices in only the column
-// definition it is handed. So two rules follow, both discovered by INV-3
-// reddening on the first run of this bump, which is exactly the disagreement
-// it exists to find:
-//
-//   1. A new column's rationale goes HERE, above the array — not as a `--`
-//      comment beside it, the way `section.source_path` below could still
-//      afford at version 1. Such a comment would exist in a DDL-built store
-//      and not in a climbed one, and the two could never compare equal under
-//      any normalisation.
-//   2. No EXISTING character of a shipped CREATE TABLE may change — comments
-//      included. The ONLY permitted edit is appending a new column
-//      definition last, which is exactly what a rung reproduces and
-//      therefore the one edit the two stores can agree on. Stated that way
-//      round deliberately: read as a blanket "this text can never change",
-//      the rule would forbid the very append a bump is here to make. A
-//      climbed store replays the frozen text of the version that created it,
-//      so editing a word *inside* one forks the two stores permanently for
-//      no schema benefit.
-//
-// Rule 2 has one live consequence. `section.source_path`'s comment below says
-// a later column is "an ALTER in a rung RATHER THAN an edit here". That is
-// wrong — ANTS-3781 § 2.1 requires a bump to be BOTH, as two expressions of
-// one change, and ANTS-3815 is the first to make them. ANTS-3815 § 8
-// scheduled that sentence for correction in place; it cannot be corrected in
-// place, because it lives inside SQL that shipped at version 1. This
-// paragraph is the correction.
+// build a different table. Every future column inherits the constraint.
 //
 // ANTS-5366 § 2.1 — `project.deregistered_at`, appended last at version 4.
 // NULL means registered. deregisterProject() sets it instead of deleting
@@ -2377,7 +2363,8 @@ namespace {
 // createSchema(), children first. There is no ON DELETE CASCADE, so this order
 // IS the contract: deleteItem() and deregisterProject() delete these before
 // the item, and itemIsReferenced() checks the ones that make an item
-// referenced. A new such table goes here.
+// referenced. A new such table goes here, and in itemIsReferenced()'s own SQL
+// if it makes an item referenced.
 //
 // `byItem` scopes the rows to one item (`?` = its item_pk). `byProject`
 // scopes them to one project: `{items}` and `{sections}` stand for that

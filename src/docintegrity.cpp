@@ -1081,6 +1081,9 @@ QList<Finding> check(const QString &rootCanonical, const QStringList &relDocs,
         // whose items are all plain text (e.g. `- §1 Problem`) offers nothing
         // to match and would report every section missing (ANTS-3634).
         if (d.tocEndLine >= 0 && !d.tocEntries.isEmpty()) {
+            // doclint.cpp regex-parses this message and the missing-section
+            // one below (isDuplicateEntryGap, isMissingSectionGap): change
+            // wording on both sides.
             QHash<QString, int> firstSeen;
             for (const auto &e : d.tocEntries) {
                 if (firstSeen.contains(e.first)) {

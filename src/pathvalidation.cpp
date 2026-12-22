@@ -32,7 +32,8 @@ bool hasFeedbackSuffix(const QString &path) {
 }
 
 // The hint, when one applies, is chosen in a fixed order, first match wins:
-// `lane`, then an absolute path handed to a read verb, then a feedback file.
+// `lane`, then an absolute path handed to a read verb (a feedback file
+// excepted), then a feedback file.
 // A new hint goes in its place in that order, not at the end.
 QJsonObject makeErr(const QString &toolName, const QString &paramName,
                     const QString &reason,
@@ -78,7 +79,7 @@ QJsonObject makeErr(const QString &toolName, const QString &paramName,
     // outline and read_region exist to avoid, and it scales badly: a
     // handed-over report of a few thousand lines enters context whole.
     //
-    // Three conditions, and each is doing work. ABSOLUTE, because ANTS-4421's
+    // Each condition is doing work. ABSOLUTE, because ANTS-4421's
     // reasoning below holds for a relative `../` — a session already anchored
     // here, reaching out, is attempting a traversal and gets no recipe.
     // EXISTS, because the hint claims the file is readable from another root;
@@ -139,31 +140,14 @@ QJsonObject makeErr(const QString &toolName, const QString &paramName,
 // prefix comparison.
 bool anchoredUnder(const QString &candidate, const QString &root);
 
-// ANTS-3430 — the conventional cross-session feedback file lives one level
-// ABOVE the project root (<shared>/<proj>_Ants_MCP_Feedback.md). It is a
-// world-readable shared coordination file that legitimately lives outside
-// every project dir, so the general project-scoped verbs (read_region,
-// file_outline, read_regions, workspace_search, apply_edits) are permitted
-// to reach it. Supersedes ANTS-3419, which kept the bad_path refusal and
-// only added a redirecting hint to feedback_query / feedback_log.
+// ANTS-3430 — the cross-session feedback file
+// (<shared>/<proj>_Ants_MCP_Feedback.md) lives above the project root, so the
+// project-scoped verbs that validate paths here may reach it.
 //
-// ANTS-3616 — the exception is now anchored to a DIRECTORY as well as a
-// basename suffix. It used to key on the suffix alone, with no anchoring
-// of any kind, so it admitted the suffix at any depth from any directory:
-// `../../../anywhere/X_Ants_MCP_Feedback.md` passed. Since apply_edits
-// runs through this same chokepoint, that made "ends with
-// _Ants_MCP_Feedback.md" a filesystem-wide WRITE primitive.
-//
-// The bound is "the file sits in an ANCESTOR directory of the project
-// root" — not, as first written, "the root's immediate parent". The
-// convention names the parent, but `rootCanonical` here is the caller's
-// cwd (resolveRootCanonical returns rr.cwd; it does NOT walk up to a git
-// root), so a session invoked from a SUBDIRECTORY of its project has a
-// root one or more levels below the shared dir. A parent-only rule would
-// lock exactly those sessions out of their own feedback file. The
-// ancestor chain keeps them working while still excluding every sibling
-// and unrelated tree — `<shared>/elsewhere/deep/` is not an ancestor of
-// `<shared>/project`, so it stays refused.
+// ANTS-3616 — the file must have the suffix AND sit in the root itself or an
+// ancestor of it. The suffix alone would let apply_edits write such a name
+// anywhere on the filesystem. Ancestors rather than only the parent, because
+// the root is the caller's cwd, which may be a subdirectory of the project.
 //
 // `absPath` must be the resolved/cleaned absolute path, NOT the caller's
 // raw string: the directory test is meaningless on `../x.md`.

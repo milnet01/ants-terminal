@@ -1093,7 +1093,7 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
                 env["ok"]     = true;
                 QJsonObject d;
                 d["name"]    = pf.name;
-                d["excerpt"] = pf.fullExcerpt;  // replace with full body
+                d["excerpt"] = pf.fullExcerpt;  // the full body, not the short one
                 env["detail"] = d;
                 return QJsonDocument(env);
             }

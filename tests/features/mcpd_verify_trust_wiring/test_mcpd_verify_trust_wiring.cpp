@@ -1,15 +1,11 @@
 // mcpd_verify_trust_wiring — MC-5. Contract: spec.md here, extending the
 // MC-numbering `tests/features/verify_trust_gate/spec.md` reserves.
 //
-// Why this exists: src/mcpdmain.cpp:91 constructs ants-mcpd's RemoteControl
-// (`RemoteControl rc(nullptr, nullptr, &roots);`) and never calls
-// setVerifyTrustClient on it, so VerifyEngine::loadGateConfig's null-client
-// back-compat branch (src/verifyengine.cpp:426-430 — "honour it
-// unconditionally") fires on every verify_changes call ants-mcpd serves,
-// for every project. An untrusted repo's bespoke `.ants/verify.json` build
-// command runs with no trust prompt and no auto-detect fallback, on the one
-// host (Claude Code talks to ants-mcpd, not the GUI terminal's own MCP path)
-// that actually matters for a cloned-repo attack.
+// Why this exists: VerifyEngine::loadGateConfig honours a bespoke
+// `.ants/verify.json` unconditionally when it has no trust client, so
+// ants-mcpd's RemoteControl must be given one through setVerifyTrustClient.
+// ants-mcpd is the host Claude Code talks to, so it is the one a cloned-repo
+// attack reaches.
 
 #include "../standalone_mcp_server/mcpd_session.h"
 #include "../../_support/xdg_guard.h"
@@ -88,10 +84,8 @@ TEST(McpdVerifyTrustWiring, UntrustedBespokeConfigDoesNotRun) {
         << "ants-mcpd never replied: "
         << QJsonDocument(resp).toJson().toStdString();
 
-    // The defect: with no VerifyTrust client wired, loadGateConfig's
-    // null-client back-compat branch honours the bespoke config
-    // unconditionally, so the marker gets created and the response reports
-    // the bespoke config as the (trusted) source.
+    // Without a VerifyTrust client, loadGateConfig honours the bespoke config,
+    // the marker gets created and the response reports it as the source.
     EXPECT_FALSE(QFileInfo::exists(marker))
         << "the untrusted bespoke build command ran through ants-mcpd - "
            "response: " << QJsonDocument(resp).toJson().toStdString();

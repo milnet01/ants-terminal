@@ -1147,7 +1147,6 @@ private:
     // the multi-second typing freeze. The cache keys shaped layouts by (run
     // text, font variant) so an unchanged run is drawn straight from a cached
     // layout with no re-shape. Cleared on font change (updateFontMetrics).
-    // Mutable so paintEvent's const-correctness is preserved.
     mutable ShapedRunCache m_shapedRunCache;
 
     // ANTS-1779 — paint-cycle run buffers hoisted to members. Pre-fix
@@ -1156,8 +1155,7 @@ private:
     // every row of every frame reallocated the run vector plus a fresh
     // codepoints vector per run. Hoisting the run list and a flat
     // codepoints arena to members (cleared per row, capacity retained)
-    // reuses the allocation across rows and frames. Mutable so
-    // paintEvent's const-correctness is preserved.
+    // reuses the allocation across rows and frames.
     struct PaintTextRun {
         int startCol = 0;
         int cpStart = 0;   // offset into m_paintCps

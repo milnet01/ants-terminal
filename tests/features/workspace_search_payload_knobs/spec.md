@@ -18,12 +18,7 @@ Locks the invariants in `docs/specs/ANTS-1876-workspace-search-payload-knobs.md`
 | INV-6 | `Inv6EchoActivationGated`, `Inv6NoEchoOnError`  | Envelope echo only when feature active + ok:true. |
 | INV-7 | `Inv7ToolsListEnumerates`                       | Both `props["max_match_bytes"]` and `props["headline_only"]` exist in the `workspace_search` `tools/list` block. |
 
-## Pre-fix verification
-
-Before the fix lands, the literals `"max_match_bytes"` and
-`"headline_only"` are absent from `cmdWorkspaceSearch` /
-`tools/list` builder, and the clip helper (`rcClipMatchBytes` or
-equivalent) is undefined. After the fix the tests turn GREEN.
+## Fail-first basis
 
 **ANTS-3548 fail-first basis:** the amendment's literals already exist,
 so its RED proof is different — pre-3548 `maxMatchBytes` inits to `0`
@@ -53,13 +48,7 @@ the ANTS-4901 cases in `workspace_search_enclosing_symbol`.
 | `Ants5052CountOnlyReportsOutputCap` | `count_only` reports `truncated:true` once the output ceiling is hit. |
 | `Ants5052FilesOnlyReportsOutputCap` | `files_only` reports `truncated:true` once the output ceiling is hit. |
 | `Ants5052DefaultModeReportsOutputCap` | The default row mode reports `truncated:true` once the ceiling is hit, even when `max_results` would not otherwise have been reached. |
-| `Ants5052GuardNoOverrideReturnsEverything` | Guard, must hold before and after the fix: with no override, every match comes back, `truncated` stays false, and `count_only`'s `count` equals the real match total. |
-
-**Pre-fix state:** `setRgStdoutCapOverride` is a stub — it sets a field
-`rcRunRg` never reads, and `RgRun::outputCapped` is never set. None of
-the three envelopes above folds an output-cap signal into `truncated`
-today, so every case except the guard is expected to fail against the
-current tree.
+| `Ants5052GuardNoOverrideReturnsEverything` | Guard: with no override, every match comes back, `truncated` stays false, and `count_only`'s `count` equals the real match total. |
 
 **Out of scope for this section**, filed separately: line-by-line
 parsing of rg's stdout, `rg --count` for the counting modes, and

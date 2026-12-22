@@ -116,7 +116,9 @@ bool recordsNoEntryDecision(const QString &body);
 //                            so [Unreleased] was not moved under it
 //
 // A citation is an id on a bullet's lines, its indented continuations
-// included (ANTS-6282), or on a `###` heading line, in any section. An id
+// included (ANTS-6282), on a dated topic's flush-left prose, on the fenced
+// lines of an open entry or topic, or on a `###` heading line, in any
+// section. An id
 // straight after "part of" names an open epic, not a claim it shipped:
 // cited_not_shipped skips it unless the same line also names it plainly
 // (ANTS-6831, as cut-release 0f). `version` picks the section

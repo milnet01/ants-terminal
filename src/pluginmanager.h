@@ -158,8 +158,9 @@ private:
     // ANTS-5107 — true while `info`'s files are those its abandoned worker
     // was loaded from. A change clears the record, so the plugin loads.
     bool stillWedged(const PluginInfo &info);
-    // ANTS-5107 — one log line per plugin that dropped log or notify
-    // messages over its rate cap since the last report.
+    // ANTS-5107 — log lines per plugin for what was dropped since the last
+    // report: one for log and notify messages, one for ants.send calls
+    // (ANTS-6507), one for events (ANTS-7375).
     void reportDroppedMessages();
 
     static constexpr int kTeardownMs = 2000;     // INV-4 teardown deadline

@@ -958,11 +958,6 @@ QJsonDocument RemoteControl::cmdCurrentState(const QJsonObject &req) {
             QStringLiteral("current_state: project root unresolved")));
     }
 
-    // ANTS-1569: response envelope named `result` (not `env`) so the
-    // first occurrence of the cmdTokenUsage success-path anchor in
-    // this file stays inside cmdTokenUsage — its INV-4 source-scrape
-    // test in tests/features/token_usage_no_ci_diagnostic relies on
-    // that anchor.
     QJsonObject result;
     result["ok"] = true;
 
@@ -2011,23 +2006,10 @@ bool readSpecFile(QFile &f, QString &body) {
 // ANTS-4352 — mode:"gate_drift": which gated specs have been EDITED since
 // their last review loop.
 //
-// A spec was stamped Reviewed on one date; two days later a different roadmap
-// item rewrote one of its sections while closing a defect elsewhere — a
-// legitimate commit nobody read cold. The stamp stayed. The eventual re-gate
-// found 20 verified defects across three loops, two of which would have
-// shipped a contrast regression into the only appearance mode low-vision
-// users have.
-//
-// The failure is silent AND self-concealing: the document asserts it was
-// reviewed, that assertion is what the next session trusts, and the
-// invalidating edit sits in another item's commit where nobody looks.
-//
-// Both halves were already visible here — the loop log is parsed, and git is
-// reachable — so this is a join, not new knowledge. `commits_since` is the
-// part that makes it actionable rather than merely alarming: it is what
-// distinguishes the gate's OWN fix pass (which does not re-arm the gate) from
-// an authoring edit by another item (which does), and in the reported case
-// the commit subject was itself the whole diagnosis.
+// An edit after the review leaves the spec's Reviewed stamp standing, and may
+// sit in another item's commit. `commits_since` is what tells the gate's own
+// fix pass (which does not re-arm the gate) from another item's authoring
+// edit (which does).
 //
 // ANTS-7002 — the loop log is found by its `## ` heading, not by the first
 // "loop log" in the body: a Status line saying "Loop log at end" made the
@@ -2596,10 +2578,8 @@ void scanSpecDir(const SpecScanScope &scope, const QString &dirRel,
 // so the fallback (ANTS-4644) and near-miss (ANTS-4566) passes cannot disturb
 // the first pass's answer.
 //
-// ANTS-4376 — the specs glob was once hard-coded `ANTS-*.md`, so the verb
-// saw NOTHING on any project whose id prefix is not ANTS, and `matched_count:0`
-// with `ok:true` read as "no spec governs these files". Scan every `*.md` in
-// the specs folder, as spec_query does.
+// ANTS-4376 — scan every `*.md` in the specs folder, as spec_query does: a
+// project's id prefix is not fixed.
 SpecScanResult scanSpecs(const SpecScanScope &scope, const QStringList &terms) {
     SpecScanResult r;
     scanSpecDir(scope, scope.specsDir, QStringLiteral("*.md"), terms, r.matched,
@@ -3306,6 +3286,8 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
             }
         };
         if (!terms.paths.isEmpty()) {
+            // Each path costs its own `git log`, so only the first five are
+            // read.
             int used = 0;
             for (const QString &p : terms.paths) {
                 if (used >= 5) break;

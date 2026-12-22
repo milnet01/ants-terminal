@@ -192,7 +192,8 @@ SubsectionResult insertUnreleasedSubsection(const QString &markdown,
                                             const QStringList &bulletBlocks);
 
 // ANTS-4363 — CLOSE `## [Unreleased]` into a version block: rename it to
-// `## [X.Y.Z] - <date>` and open a fresh empty `## [Unreleased]` above. This
+// `## [X.Y.Z] <dash> <date>`, with the dash the newest release heading uses
+// (" - " when none has one), and open a fresh empty `## [Unreleased]` above. This
 // is the one changelog edit every release makes, and the only one the verb
 // did not own — so a file the verb otherwise writes had its version headings
 // typed by hand, at the highest-stakes moment. A project whose release

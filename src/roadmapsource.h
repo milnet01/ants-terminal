@@ -41,7 +41,8 @@ using RoadmapParse::BulletRecord;
 enum class ReadError {
     None,
     StoreFailed,        // the store file exists and will not open
-    SourceUnrecognised, // migrated, but its ROADMAP.md is absent, empty
+    SourceUnrecognised, // the project root does not resolve; or
+                        // migrated, but its ROADMAP.md is absent, empty
                         // or unparseable — the STORE is fine, and
                         // reporting this as StoreFailed would send the
                         // user to fix the wrong file (§ 2.2's table)

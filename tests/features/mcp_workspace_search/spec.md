@@ -6,12 +6,9 @@ pattern with structured `{matches[], truncated, elapsed_ms}` results.
 
 Specs of record: `docs/specs/ANTS-1248-workspace-search-mcp-tool-ripgrep.md` (introduction, 10 INVs)
 and `docs/specs/ANTS-1452-workspace-search-opts-gitignored-hidden.md` (`respect_gitignore` + `include_hidden`
-opt-ins, 6 additional INVs). This test file pins the source-grep
-invariants only; runtime/process behaviour of ripgrep itself is the
-kernel of the ANTS-1248 cold-eyes pass and is left to manual
-smoke-test (no need to spawn a child process from the test suite —
-adds ~200 ms latency per ctest cycle for a deterministic shape we
-can grep for).
+opt-ins, 6 additional INVs). The numbered rows below are
+source-grep; the behaviour cases named further down run the verb and
+ripgrep on fixture trees.
 
 ## Invariants
 
@@ -22,9 +19,9 @@ can grep for).
 | 3 | `rg` is invoked with shell-less argv — `QProcess::start(\"rg\", QStringList...)` (the two-argument form), **not** `QProcess::start(\"bash -c ...\")`, **not** the single-string `start(\"...\")` overload, **not** `system(`, **not** `popen(`. Source-grep negative check. |
 | 4 | The IPC dispatcher in `RemoteControl::dispatch` routes `\"workspace-search\"` to `cmdWorkspaceSearch`. |
 | 5 | The MCP `tools/list` block in `src/claudeintegration.cpp` registers a `\"workspace_search\"` entry with an `inputSchema` that declares `properties.pattern` plus `regex`, `lane`, `glob`, `max_results`, `context`, `case`. ANTS-1256 parity: the schema is not the shared `emptySchema`. |
-| 6 | The MCP `tools/call` dispatcher in `src/claudeintegration.cpp` has an `else-if (toolName == \"workspace_search\" && m_workspaceSearchProvider)` clause that extracts `arguments` and forwards. |
-| 7 | `ClaudeIntegration` declares `setWorkspaceSearchProvider(std::function<QString(const QJsonObject&)>)` in `src/claudeintegration.h` and a matching `m_workspaceSearchProvider` member. Signature is the full-`QJsonObject` shape (matches `cmdGetText` provider widening idiom). |
-| 8 | `MainWindow::setupClaudeMcpProviders` in `src/mainwindow.cpp` calls `setWorkspaceSearchProvider` with a lambda that delegates to `m_remoteControl->cmdWorkspaceSearch`. Falls back to the same `\"remote-control unavailable\"` JSON when `m_remoteControl` is null. |
+| 6 | The `tools/list` schema in the claudeintegration sources has a `"workspace_search"` entry. |
+| 7 | `ClaudeIntegration` declares `registerToolProvider` and the `m_toolProviders` registry, with `ToolHandler` aliasing `mcp::ToolHandler`, a `std::function<QString(const QJsonObject&)>` (ANTS-1253). |
+| 8 | `src/mcptoolregistry.cpp` registers `"workspace_search"` with `registerToolProvider` and delegates to `cmdWorkspaceSearch`. |
 | 9 | The body uses ripgrep flags `--json`, `--no-heading`, `--line-number`, `--threads`. These appear in the argv literally. `--max-columns` does not: rg ignores it under `--json` (ANTS-5530). The thread count itself is `kWorkspaceSearchThreads` (4 since ANTS-3732, was 1) and is deliberately NOT asserted — it is a tuning value, not a contract. |
 | 10 | Hard kill is wired via `QTimer::singleShot(2000` (or equivalent constant naming) sending `terminate()`, then a 200 ms grace before `kill()` — INV-5 in the spec. |
 | 1452-1 | `--no-ignore-vcs` and the bare `--no-ignore` umbrella appear in `remotecontrol.cpp`, gated on `respect_gitignore`. (ANTS-1452 INV-1). |
@@ -69,9 +66,7 @@ passed in, rather than classified there.
 
 ## Out of scope
 
-- Runtime correctness of the ripgrep child process. Manual smoke
-  during /release; the ANTS-1248 spec's perf canary covers this
-  if it ever lands as an automated test.
+- Ripgrep's own correctness.
 - Path-traversal / regex-DoS exploit attempts — the spec already
   audited these surfaces via cold-eyes; no fuzz harness here.
 - Output-shape JSON validation. The `{matches[], truncated,

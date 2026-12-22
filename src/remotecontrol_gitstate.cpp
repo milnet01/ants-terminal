@@ -16,9 +16,8 @@
 
 using namespace rcdetail;  // ANTS-3833
 
-// ANTS-1250: git_state — single tool collapsing status / log / diff
-// behind an `op` discriminator. Saves ~240 permanent schema tokens
-// vs three separate tools (cold-eyes pass 2). All git invocations go
+// ANTS-1250: git_state — one tool over status / log / diff / rename_sweep /
+// hooks, behind an `op` discriminator. All git invocations go
 // through gitwrap (shell-less argv, 5 s + 200 ms kill, 4 KiB stderr
 // cap). Argv-injection guards: strict regex on `range`, `--`
 // separator before user-derived positional args, `./` prefix on

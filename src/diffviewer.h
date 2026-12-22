@@ -1,12 +1,9 @@
 // diffviewer — Review Changes dialog (ANTS-1145, 0.7.73).
 //
-// Carved out of MainWindow::showDiffViewer (~430 LoC) as the
-// simplest of the three L6 LoC carve-outs from the 2026-05-01
-// indie-review sweep. The dialog runs six async git probes on a
-// supplied working directory, renders coloured HTML, owns its own
-// DirTreeWatcher (raw inotify, ANTS-3509) + debounce timer for live
-// updates across git operations, preserves scroll position across refreshes, and
-// supports a Copy-Diff payload covering all five sections.
+// The dialog runs async git probes on a supplied working directory, renders
+// coloured HTML, owns its own DirTreeWatcher (raw inotify, ANTS-3509, which
+// debounces) for live updates across git operations, preserves scroll position
+// across refreshes, and offers a Copy-Diff payload of the git output.
 //
 // The dialog is parented to `parent` with WA_DeleteOnClose, so it
 // destroys itself on close. The caller wires its own destroyed()

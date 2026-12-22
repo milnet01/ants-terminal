@@ -110,23 +110,16 @@ void resetHintLatch() {
 
 namespace {
 
-// ANTS-4524 — the COMPACTION table. `fields=` used to share it and no longer
-// does: it is honoured on every verb, declared on every schema, and gated by
-// nothing (see the header). Compaction cannot follow it, because it has a
-// DEFAULT — claude.mcp_terse_responses sets mcp::terseDefault() ON at startup
-// — and a transform nobody asked for is what shipped ANTS-4673, folding away
-// spec_lint's flag saying a check had never run.
+// The default-compaction table, read by isDefaultCompactTool: on a
+// defaultCompact row an ABSENT `compact` falls back to mcp::terseDefault()
+// (claude.mcp_terse_responses sets it at startup). An EXPLICIT compact is
+// honoured on every verb, listed or not (ANTS-4659); `fields=` never reads
+// this table.
 //
-// So one row per verb, and the row answers two questions:
-//
-//   membership     — the verb's own schema writes `compact`. An EXPLICIT
-//                    compact is honoured on every verb, listed or not
-//                    (ANTS-4659).
-//   defaultCompact — an ABSENT `compact` falls back to mcp::terseDefault().
-//                    isDefaultCompactTool. Do not answer it by copying the
-//                    row above: a false/empty field a caller BRANCHES on
-//                    (spec_lint's sections_checked, feedback_query's
-//                    delta_present) must survive for a caller who never asked.
+// A false row behaves like no row and records why the verb stays uncompacted
+// by default: a false/empty field a caller BRANCHES on (spec_lint's
+// sections_checked, feedback_query's delta_present) must survive for a caller
+// who never asked (ANTS-4673).
 struct DispatchProjection {
     const char *tool;
     bool defaultCompact;
@@ -175,15 +168,14 @@ const DispatchProjection kDispatchProjection[] = {
     // reads as a dispatcher-wide convenience from the schema and this was the
     // one verb in its family that did not take it.
     //
-    // Membership only. Compaction BY DEFAULT no, for the reason the two rows
+    // Compaction BY DEFAULT no, for the reason the two rows
     // above give: the bulk is findings[], whose rows compaction cannot touch,
     // and the envelope's zeroed counts and heading_sequence_suppressed are
     // exactly the shape ANTS-4673 folded away — a caller who did not ask must
     // keep them.
     { "doc_integrity",          false },
     // ANTS-7819 — doc_citations, doc_integrity's sibling, for the same parity
-    // and with the same answer: membership only, as its zeroed counts are
-    // answers.
+    // and with the same answer: false, as its zeroed counts are answers.
     { "doc_citations",          false },
 };
 
@@ -239,6 +231,7 @@ bool isOffloadEligible(const QString &toolName) {
         || toolName == QStringLiteral("doc_symbols")
         || toolName == QStringLiteral("doc_integrity")
         || toolName == QStringLiteral("duplicate_blocks")
+        // Eligible, but mcp::offloadThresholdFor never spills trace.
         || toolName == QStringLiteral("trace")
         || toolName == QStringLiteral("find_caller")
         || toolName == QStringLiteral("subsystem");

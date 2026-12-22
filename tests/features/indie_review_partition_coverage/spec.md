@@ -20,7 +20,7 @@ to nobody, so there is no run in which its absence shows up as anything.
 as a reviewable source file is already decided in three places
 `IndieReviewEngine::deriveComputedPartition` consults — the noise-directory
 filter, the generated-file filter, and `CodebaseIndex::isIndexableSuffix`,
-which is deliberately narrower than "source" and excludes shell and CSS. A
+which is narrower than "source". A
 test replicating that would be a fourth copy, and would drift from the
 engine's answer the first time any of the three changed. Calling the engine
 means a change to what counts as reviewable moves this test with it.

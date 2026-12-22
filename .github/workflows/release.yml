@@ -162,7 +162,7 @@ jobs:
           # search path. Our installed icon names follow the
           # `ants-terminal-<size>.png` pattern, but the .desktop's
           # `Icon=ants-terminal` line does not include a size. Provide
-          # a top-level `ants-terminal.png` symlink to the 256px icon
+          # a top-level `ants-terminal.png` copy of the 256px icon
           # so AppImage clients display a thumbnail in file managers.
           cp AppDir/usr/share/icons/hicolor/256x256/apps/ants-terminal.png \
              AppDir/ants-terminal.png
@@ -171,7 +171,7 @@ jobs:
 
       - name: Download linuxdeploy + Qt plugin (pinned, sha256-checked)
         run: |
-          # Both tools run in a job that can write releases, so each is
+          # Both tools build the file that gets signed and published, so each is
           # pinned to a tagged release (pinned 2026-11-27) and checked
           # against its recorded sha256; a mismatch stops the job before
           # either runs. Not `continuous`: it is rebuilt in place, so no
@@ -195,8 +195,7 @@ jobs:
           QMAKE: /usr/lib/qt6/bin/qmake6
           # OUTPUT controls the final AppImage filename.
           OUTPUT: Ants_Terminal-${{ steps.tag.outputs.version }}-x86_64.AppImage
-          # linuxdeploy emits noise about already-bundled libs at info
-          # level; silence it to keep CI logs scannable.
+          # Stops linuxdeploy stripping symbols from what it bundles.
           NO_STRIP: "1"
           # By default linuxdeploy-plugin-qt bundles only the `xcb`
           # platform plugin. Add `offscreen` so the AppImage can run
@@ -342,7 +341,7 @@ jobs:
             echo "Created release ${REF} with ${UPLOADS[*]}"
           fi
 
-      # ANTS-4583 — assert the release really carries both artefacts.
+      # ANTS-4583 — assert the release really carries its files.
       # Uploading and *having uploaded* are different claims, and until
       # this step existed nothing checked the second one: a release with
       # no binary looked identical to a healthy one from the outside, and

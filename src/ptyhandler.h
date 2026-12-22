@@ -112,13 +112,10 @@ private:
     qsizetype writeSome(const char *buf, qsizetype len);
 
     int m_masterFd = -1;
-    // ANTS-4456 — atomic because the two threads genuinely disagree about
-    // this. terminalwidget.h used to justify the cross-thread read with
-    // "written once during forkpty() and never changes afterwards", which
-    // is false: onReadReady is the read-notifier slot, runs on the parse
-    // worker, and clears this to -1 when the child is reaped at EOF. The
-    // GUI-side readers open /proc/<pid>, so a read that misses the clear
-    // consults a PID the kernel may already have recycled. Relaxed
+    // ANTS-4456 — atomic because two threads use it: reapAndFinish, on the
+    // parse worker, sets it to -1 once the child is reaped, while GUI-side
+    // readers open /proc/<pid>. A read that misses the clear consults a PID
+    // the kernel may already have recycled. Relaxed
     // ordering is enough — the value stands alone and guards no other
     // state. Contract: tests/features/pty_childpid_atomic/spec.md.
     std::atomic<pid_t> m_childPid{-1};

@@ -61,7 +61,7 @@ namespace {
 
 // Reference implementation: what the Shift+Enter handler MUST produce,
 // per spec §1 and §2. This is the contract expressed as code. The
-// production code at terminalwidget.cpp:1433-1449 must be
+// Shift+Enter branch of TerminalWidget::encodeEarlyKey must be
 // byte-equivalent to this function for both branches.
 QByteArray referenceShiftEnterSequence(bool bracketedPaste) {
     if (bracketedPaste) {

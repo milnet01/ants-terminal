@@ -1,12 +1,14 @@
-# Minimal CI: compile-check + run the audit-rule regression suite.
-# Runs on push to main and on every PR so regressions to the rule regexes
-# are caught before merge.
+# Minimal CI: compile-check + run the test suite.
+# Runs on push to main and on every PR so regressions are caught before merge.
 #
-# Hardening notes (matches audit STANDARDS.md §Supply chain):
+# Hardening notes (docs/standards/security.md § 8, supply chain):
 #   • `permissions: contents: read` — override the overbroad default token.
+#     Jobs that prune caches add `actions: write` and pass `github.token` to
+#     the ci-cache action's script.
 #   • Third-party actions pinned by 40-char SHA with `# vX.Y.Z` for humans.
 #     Tags are mutable; SHAs are not (cf. tj-actions/changed-files, 2025).
-#   • No secrets referenced; no `pull_request_target`; no self-hosted runners.
+#   • No repository secrets referenced; no `pull_request_target`; no
+#     self-hosted runners.
 #
 # ANTS-1549 speedups (2026-05-18):
 #   • ccache via actions/cache — incremental builds skip unchanged TUs.
@@ -67,34 +69,21 @@ jobs:
     permissions:
       contents: read
       actions: write
-    # Bumped 15→25 (2026-05-13) as the test corpus crossed the prior
-    # cap. Reference: ANTS-1248 finished in 13m38s; ANTS-1254 build
-    # cancelled at 15m24s with 269/275 TUs done, so realistic floor is
-    # ~17m. 25 leaves headroom for two more feature-test packs without
-    # another bump. Runner is the GitHub-hosted ubuntu-24.04 (4 vCPU /
-    # 16 GiB). ANTS-4653: the configure steps set ANTS_COMPILE_POOL=4, where
-    # the in-tree formula alone gives 2 on 4 vCPU; the heaviest ASan compile
-    # peaks at 2.0 GB (measured 2026-09-28), so four fit in 16 GiB.
-    #
-    # ANTS-5188 — this cap is now a BACKSTOP above the per-step guards below,
-    # as build-asan's is (ANTS-4533). At 25 it was the only guard, and it
-    # cancelled this job during cppcheck on every push: a cancel reads as
-    # neither red nor green and skips the ccache save, so each build started
-    # colder (5m37s -> 17m54s). tests/features/ci_asan_budget/ locks it.
+    # ANTS-5188 — this cap is a BACKSTOP above the per-step guards below, as
+    # build-asan's is (ANTS-4533). A job it kills reads neither red nor green
+    # and skips the ccache save; tests/features/ci_asan_budget/ locks it.
+    # Runner is the GitHub-hosted ubuntu-24.04 (4 vCPU / 16 GiB). ANTS-4653:
+    # the configure steps set ANTS_COMPILE_POOL=4, where the in-tree formula
+    # alone gives 2 on 4 vCPU; the heaviest ASan compile peaks at 2.0 GB
+    # (measured 2026-09-28), so four fit in 16 GiB.
     timeout-minutes: 40
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      # ANTS-4652 — 500M was thrashing. build-test's own stats step reported
-      # `Cache size (GB): 0.5 / 0.5 (99.98%)` with `Cleanups: 14` in ONE run:
-      # the cache filled and evicted DURING the build, which is why an 85% hit
-      # rate still cost ~500 s of compile. CLAUDE.md records the same trap at
-      # the other end — locally, 5 GiB self-evicts on this Qt codebase. The
-      # measurement that says whether 2G is enough is the next run's
-      # `Cleanups:` line; non-zero means raise it again.
-      # ANTS-1383 — the eight test bundles gained a PCH each, up to about
-      # 57 MB compressed, on a cache already at 2.0 / 2.0. The repository's
-      # Actions caches share a 10 GB limit: every ccache cap plus the other
-      # caches must stay under it.
+      # ANTS-4652 — too small a cap evicts objects during the build. Raise it
+      # if the stats step's `Cleanups:` line is non-zero.
+      # ANTS-1383 — the test bundles each have a PCH, which needs room too. The
+      # repository's Actions caches share a 10 GB limit, and the ccache caps
+      # alone come to nearly all of it; past it GitHub evicts older entries.
       CCACHE_MAXSIZE: 2500M
       CCACHE_COMPRESS: "1"
       # ANTS-5531 — without these ccache will not store a precompiled header,
@@ -172,15 +161,12 @@ jobs:
 
       - name: Run tests
         working-directory: build
-        # ANTS-5188 — was serial, measured 3m42s. -j2 matches build-asan and the
-        # pre-push hook; --timeout 300 turns a hung test into one failure. The
-        # step budget is ~2x the serial cost, so it holds even without speedup.
+        # --timeout 300 turns a hung test into one failure; the step budget is
+        # ~2x the serial cost, so it holds even without speedup.
         # ANTS-5375 — perf-labelled tests run in their own serial step below,
         # so a wall-clock budget never shares the machine with this run.
-        # -j4 (2026-11-05): one test per vCPU here, and the user's cap on the
-        # workstation, where the push gate replays this step. Measured on the
-        # workstation: 203 s at -j2, 92-97 s at -j4, three -j4 runs all green.
-        # On GitHub: 187 s at -j2, 115-118 s at -j4 (2026-11-05).
+        # -j4: one test per vCPU here, and the user's cap on the workstation,
+        # where the push gate replays this step.
         run: timeout 8m ctest -j4 --output-on-failure --timeout 300 -LE perf
 
       # ANTS-5375 — the pre-push hook sets ANTS_PUSH_GATE=1: a wall-clock
@@ -231,8 +217,8 @@ jobs:
       # but here it fails CI when any packaging file disagrees with
       # CMakeLists.txt project(VERSION). Closes the "rule exists but
       # nobody ran it" gap that let 0.6.23 ship with four stale
-      # packaging files. Script is the single source of truth;
-      # src/auditdialog.cpp invokes the same script.
+      # packaging files. Script is the single source of truth; the audit
+      # catalogue, ants-helper and the debt sweep invoke the same script.
       - name: Check packaging version drift
         run: bash packaging/check-version-drift.sh
 
@@ -276,18 +262,10 @@ jobs:
     timeout-minutes: 75
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      # ANTS-4652 — 500M was thrashing. build-test's own stats step reported
-      # `Cache size (GB): 0.5 / 0.5 (99.98%)` with `Cleanups: 14` in ONE run:
-      # the cache filled and evicted DURING the build, which is why an 85% hit
-      # rate still cost ~500 s of compile. CLAUDE.md records the same trap at
-      # the other end — locally, 5 GiB self-evicts on this Qt codebase. The
-      # measurement that says whether 2G is enough is the next run's
-      # `Cleanups:` line; non-zero means raise it again.
-      # ANTS-5189 — it was not, for this job: after one cold -g1 build (run
-      # 36124635817) the stats read `Cache size (GB): 2.0 / 2.0 (99.95%)`, so
-      # the build evicts its own objects. The next nightly's size line says
-      # whether 4G holds it.
-      # ANTS-1383 — plus the test bundles' PCHs; see build-test's note.
+      # ANTS-4652, ANTS-5189 — too small a cap makes one cold build evict its
+      # own objects. Raise it if the stats step shows `Cleanups:` above zero.
+      # ANTS-1383 — 0.5G of it is for the test bundles' PCHs; see build-test's
+      # note.
       CCACHE_MAXSIZE: 4500M
       CCACHE_COMPRESS: "1"
       # ANTS-5531 — without these ccache will not store a precompiled header,
@@ -360,48 +338,21 @@ jobs:
         # ANTS-5190 — verbose: the uncacheable calls are split by reason.
         run: ccache --show-stats --verbose
 
-      - name: Run audit-rule tests under sanitizers
+      - name: Run tests under sanitizers
         working-directory: build-asan
         env:
           # ANTS-3847 — leak detection on, with the suppression file the debug
-          # preset loads. The whole sanitized suite passed this way on
-          # 2026-09-11; with it off, four leaks went unseen for weeks.
+          # preset loads.
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/lsan-suppressions.txt:print_suppressions=0
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-        # ANTS-4533 — was serial: 922s for 3650 tests on a 4-vCPU runner,
-        # dominated by per-process startup under ASan rather than by any one
-        # test. -j2 matches the pre-push hook (ANTS-3761) and the workstation
-        # preset's caution; --timeout 300 turns a hung test into one failed
-        # test instead of the whole budget.
-        #
-        # MEASURED, first green run: 922s serial -> 704s at -j2. That is
-        # 1.31x, not the ~2x a halving would predict, so this suite does not
-        # parallelise cleanly and raising -j further is unproven rather than
-        # obviously better. The first budget here was 12m and finished with
-        # 16s to spare, which is a coin flip rather than a gate; 16m was ~1.4x
-        # the measured cost. Re-measure before narrowing it again.
-        #
-        # ANTS-5011 — re-measured 2026-09-10: the suite grew, passing runs took
-        # 14m49s to 15m35s, and three runs were killed at exactly 16m. 22m is
-        # ~1.4x the slowest passing run.
-        #
-        # ANTS-5014 — -LE perf skips the benchmarks, as the pre-push hook's
-        # sanitized leg does. Measured 2026-09-11: they cost 285 s of a 1121 s
-        # serial sanitized run, and a benchmark under ASan measures the
-        # sanitizer.
-        #
-        # ANTS-5680 — re-measured 2026-10-13 over the nightlies: passing runs
-        # took 889s to 1222s, and the 10-12 and 10-13 runs were killed at
-        # exactly 22m with every finished test passing. 30m was ~1.4x the
-        # slowest passing run.
-        #
-        # ANTS-6398 — the nightlies of 11-01 to 11-04 took 1166 s to 1585 s
-        # at -j2, up to 88% of the 30m budget. -j4 did NOT shorten it here:
-        # 1288 s at -j2 against 1237 s at -j4 on 2026-11-05 (runs 41990732360,
-        # 41993542921), likely because the 4 vCPUs are 2 cores. -j4 stays for
-        # the push gate, which replays this step: 532 s on the workstation.
-        # 38m is ~1.4x the slowest passing run, as ANTS-5680 sized it.
+        # --timeout 300 turns a hung test into one failed test instead of the
+        # whole budget. -LE perf skips the benchmarks, as the pre-push hook's
+        # sanitized leg does: under ASan a benchmark measures the sanitizer.
+        # ANTS-6398 — -j4 does not shorten this on GitHub, likely because the
+        # 4 vCPUs are 2 cores; it stays for the push gate, which replays this
+        # step. 38m is ~1.4x the slowest passing run (ANTS-5680); re-measure
+        # before narrowing it.
         run: timeout 38m ctest -j4 --output-on-failure --timeout 300 -LE perf
 
       - name: Smoke-test binary init paths

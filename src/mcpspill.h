@@ -98,7 +98,7 @@ QString offloadBody(const QString &toolName, const QString &body,
 // read_spill byte-paging slice (INV-5/INV-6).
 struct SpillSlice {
     bool    ok = false;
-    QString code;          // bad_args / not_found when !ok
+    QString code;          // not_found when !ok
     QString content;       // UTF-8 char-boundary slice [offset, offset+n)
     qint64  offset = 0;
     qint64  bytes = 0;     // == content UTF-8 length

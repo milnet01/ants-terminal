@@ -98,9 +98,11 @@ when you next edit it.
 **Project-local — this documents an Ants MCP contract and has no global
 counterpart.**
 
+<!-- doc-examples: begin -->
 A doc that *explains* citations has to write ones that point nowhere —
 `src/foo.cpp:12` in a grammar table, `src/gone.cpp:1` in a fixture. To a
 checker those are indistinguishable from real rot. Mark the passage:
+<!-- doc-examples: end -->
 
 ```
 <!-- doc-examples: begin -->

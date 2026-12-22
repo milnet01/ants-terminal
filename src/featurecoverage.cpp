@@ -618,9 +618,9 @@ bool existsInSource(const QString &blob, const QString &token) {
     });
 }
 
-// ANTS-5067 — index construction. The two character classes below are the
-// whole of the exactness argument: a token drawn only from a class can occur
-// in the blob only inside a maximal run of that class, so the runs are a
+// ANTS-5067 — index construction. The two character classes, `idChar` and
+// `pathChar`, are the whole of the exactness argument: a token drawn only
+// from a class can occur in the blob only inside a maximal run of that class, so the runs are a
 // complete haystack for it. `pathChar` is the wider class and subsumes
 // `idChar`, which is why a token is tested against the identifier runs first
 // (smaller haystack) and the path runs second.
@@ -828,14 +828,6 @@ QSet<QString> loadAllowlist(const QString &projectPath) {
     return allow;
 }
 
-// ANTS-3849 — one contract-doc directory's scan. Split out of the former
-// combined runner so the two lanes below report as separate audit categories.
-// Measured on this corpus the specs half carries ~1,100 findings against the
-// standards half's ~64, and a single shared category made the readable half
-// unreadable: anything genuine in it was invisible under by-construction
-// noise. The extraction contract is shared; the scope differs, and the specs
-// lane also skips design discussion (skipSpecDesign, ANTS-4994).
-
 // ANTS-4994 — a spec heading whose section is design discussion by name:
 // what was wrong, what is not built, what was turned down. A name there need
 // not exist in source. Leading numbering ("1.", "4.a", "§ 5") is ignored.
@@ -862,6 +854,10 @@ static bool isSupersededSpec(const QStringList &lines) {
     return false;
 }
 
+// ANTS-3849 — one contract-doc directory's scan, so the standards and specs
+// lanes report as separate audit categories: together, the specs findings
+// buried the standards ones. The extraction contract is shared; the specs lane
+// also skips design discussion (skipSpecDesign, ANTS-4994).
 static QString contractDocDriftIn(const QString &projectPath,
                                   const QString &sub,
                                   bool skipSpecDesign = false) {

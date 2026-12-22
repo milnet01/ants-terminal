@@ -51,7 +51,8 @@ void TerminalGrid::handleOscImage(const std::string &payload) {
 
     // Default size in cells. The grid does not know the font's cell size
     // (the widget does), so it assumes an 8x16-pixel cell; a width= or
-    // height= argument below overrides the result.
+    // height= argument below overrides the result. The default height is
+    // capped at half the screen, so an image never fills it.
     constexpr int kAssumedCellPxW = 8;
     constexpr int kAssumedCellPxH = 16;
     int cellW = std::min(img.width() / kAssumedCellPxW, m_cols - m_cursorCol);

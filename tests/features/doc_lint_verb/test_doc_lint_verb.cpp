@@ -1,6 +1,5 @@
 // ANTS-3663 — doc_lint VERB conformance test. Phase-1 rows: INV-2, INV-8,
-// INV-11, INV-13. `RemoteControl::cmdDocLint` itself needs a live MainWindow, so
-// behavioural rows drive the pure helper (and the engine, for the half INV-2
+// INV-11, INV-13. Behavioural rows drive the pure helper (and the engine, for the half INV-2
 // asserts about narrowing) while wiring rows source-scrape the registration
 // sites — the pattern ANTS-3601's, ANTS-3661's and ANTS-3660's verb tests use.
 //
@@ -10,11 +9,7 @@
 // two injected inputs (§ 2.6), which only a real MainWindow (or, here,
 // ants-mcpd, which wires the same provider in src/mcpdmain.cpp) supplies — so
 // both drive a real ants-mcpd child process via ants_test::McpdSession, the
-// same harness tests/features/mcpd_call/ uses. THE CODE DOES NOT EXIST YET at
-// the time these rows were written: DocLint::Options carries no
-// projectVersion or verbArgs member, and "doc_facts" is not in
-// DocLint::checkNames() — see the ANTS-3663 bug description for the exact
-// interface these rows are written against.
+// same harness tests/features/mcpd_call/ uses.
 //
 // ANTS-5294 adds INV-29..31 (`staged:true`, spec § 2.7). They drive
 // `cmdDocLint` end to end on a bare RemoteControl against real git

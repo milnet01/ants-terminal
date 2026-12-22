@@ -167,8 +167,8 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
                                    const Combining &combining) {
     switch (m_request.format) {
     case Format::Text: {
-        // exportAsText joins lines with '\n' after dropping trailing empty
-        // lines, so an empty line's separator is written only once a later
+        // Lines are joined with '\n' and trailing empty lines are dropped,
+        // so an empty line's separator is written only once a later
         // non-empty line proves it is not trailing.
         QString line = cellLineText(cells, combining, m_cols);
         while (line.endsWith(' ')) line.chop(1);

@@ -42,14 +42,12 @@ QString resolveRootCanonical(const ants::RootProvider *roots) {
 // Mutating verbs continue to enforce strict match via RcGate (ANTS-1372);
 // read verbs just route, without refusing on mismatch.
 //
-// ANTS-1401 refactor: body is now a wrapper around `resolveCallerCwdRoot`,
-// the single source of truth shared with `MainWindow::terminalForCaller`
-// and the `caller_cwd_info` MCP verb (ANTS-1400). Pre-refactor mapping:
-//   EmptyFallback              → focused-tab root
-//   ExplicitMatch / NoMatch    → canonical caller_cwd (no tab walk —
-//                                this overload trusts the caller's
-//                                claim; tab-finding is the other
-//                                wrapper's job)
+// ANTS-1401 — wraps `resolveCallerCwdRoot`, shared with
+// `MainWindow::terminalForCaller` and the `caller_cwd_info` MCP verb.
+// By its `source`:
+//   EmptyFallback / ServerCwd  → resolveRootCanonical(roots)
+//   ExplicitMatch / NoMatch    → canonical caller_cwd (no tab walk: this
+//                                overload trusts the caller's claim)
 //   Unresolvable               → empty string
 QString resolveRootCanonical(const ants::RootProvider *roots,
                              const QJsonObject &req) {

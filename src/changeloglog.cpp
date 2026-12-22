@@ -240,7 +240,7 @@ int firstInterleavedProseLine(const QStringList &lines,
 
 // ANTS-3416 — detect a FEATURE-GROUPED `## [Unreleased]` section: one whose
 // direct `### ` children are dated topic headings
-// (`### <id> — <topic> (<date>)`, newest-first) with `**Bold**` category
+// (`### YYYY-MM-DD …`, newest-first) with `**Bold**` category
 // runs (`**Fixed**`, `**Security:**`) beneath them — the MAME Curator house
 // style — rather than flat Keep-a-Changelog `### <category>` blocks.
 // changelog_log models `### ` as the category slot, so a flat-category
@@ -256,12 +256,11 @@ int firstInterleavedProseLine(const QStringList &lines,
 //       canonical heading means it is a flat (possibly messy) category
 //       layout, handled by the normal insert + the ANTS-2125 advisory, not
 //       feature-grouped;
-//   (3) ≥1 flush-left `**Bold**` run line (the category runs sit one level
-//       BELOW the topic heading). A normal bullet `- **summary**` trims to a
-//       leading `-`, not `**`, so it never trips this.
-//       ANTS-4946 — OR every `### ` heading is a dated topic. MAME Curator's
-//       topics carry plain prose and no bold run, so (3) alone missed them
-//       and the flat writer created its category heading at the section end.
+//   (3) ≥1 `**Bold**` run at the start of a line, either flush-left (a category
+//       run one level BELOW the topic heading) or in a list item
+//       (`- **summary**`, ANTS-3803, the shape op:add_subsection writes).
+//       ANTS-4946 — OR every `### ` heading is a dated topic: MAME Curator's
+//       topics carry plain prose and no bold run.
 //
 // A dated topic is `### YYYY-MM-DD …`, by isDatedTopic, the rule
 // changelog_query reads it by (ANTS-7292).

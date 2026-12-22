@@ -3,8 +3,7 @@
 **Theme:** `project_conventions` MCP tool wiring + curated-table drift
 guard (ANTS-1307). Full spec: `docs/specs/ANTS-1307-project-conventions-mcp-compact.md`.
 
-Source-grep harness for the wiring (same GUI-coupling constraint as
-`task_priors` / `current_state`), plus a **behavioural drift guard**:
+Source-grep harness for the wiring, plus a **behavioural drift guard**:
 every `source` path baked into the curated table must exist on disk
 (ANTS-1307 INV-5). The drift guard fails on broken code — rename
 `coding.md` without updating the table and this test goes red.
@@ -30,7 +29,7 @@ every `source` path baked into the curated table must exist on disk
 - **INV-7**: the envelope carries `task_type`, `conventions`,
   `conventions_count`, `sources`, `sources_count`. Source: ANTS-1307
   §3.4 / INV-8.
-- **INV-8**: `MainWindow` registers `project_conventions` via
+- **INV-8**: `src/mcptoolregistry.cpp` registers `project_conventions` via
   `registerToolProvider` with `CallerCwdContract::Required`. Source:
   ANTS-1307 INV-9.
 - **INV-9**: `callerCwdContractFor` classifies `project_conventions`
@@ -43,8 +42,13 @@ every `source` path baked into the curated table must exist on disk
   with a `task_type` enum prop, a `selection_hint`, and
   `task_type` + `caller_cwd` required. Source: ANTS-1307 INV-13.
 
+## Behavioural cases
+
+With a `caller_cwd` the verb runs on a `RemoteControl` built with no
+`MainWindow`, so the `Ants4460` cases call it against a temporary project:
+a row whose `source` is absent there is dropped, and one that exists is kept.
+
 ## Out of scope
 
-Behavioural exercise of the verb (requires a live MainWindow for root
-resolution). The curated rule *text* is reviewed by humans against the
-cited `source` doc; the test guards only that the sources exist.
+The curated rule *text* is reviewed by humans against the cited `source`
+doc.

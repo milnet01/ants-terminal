@@ -1143,7 +1143,6 @@ TEST(ChangelogQueryLint, Ants7104BareHeadingAndFencedBodyReadAsEntriesMode) {
     EXPECT_TRUE(ids.contains(QStringLiteral("ANTS-4")));
 }
 
-// A malformed window refuses before the store is touched.
 // ANTS-6649 row 1335 — a deregistered project has no roadmap (ANTS-5366
 // § 2.3), so the release checks skip it as unregistered rather than checking
 // the CHANGELOG against the items deregistering deleted.
@@ -1185,6 +1184,7 @@ TEST(ChangelogQueryHandler, Ants6649DeregisteredProjectSkipsReleaseChecks) {
               QStringLiteral("this project is not registered in the roadmap store"));
 }
 
+// A malformed window refuses before the store is touched.
 TEST(ChangelogQueryHandler, Ants5507ReleaseSinceMustBeADate) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());

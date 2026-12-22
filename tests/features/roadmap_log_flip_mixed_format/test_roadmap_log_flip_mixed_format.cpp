@@ -178,8 +178,7 @@ TEST(roadmap_log_flip_mixed_format, Inv4GfmBulletStillFlips) {
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << "a GFM bullet must still flip in a mixed file; got code="
         << resp.value(QStringLiteral("code")).toString().toStdString();
-    // The GFM flip path carries no `format` field (only the ants-v1 path
-    // stamps format:"ants-v1"); assert the GFM identity via its bold-ID echo.
+    // Assert the GFM identity via its bold-ID echo.
     EXPECT_EQ(resp.value(QStringLiteral("id")).toString(),
               QStringLiteral("G1"));
     EXPECT_EQ(resp.value(QStringLiteral("to_status")).toString(),

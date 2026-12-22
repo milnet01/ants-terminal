@@ -11,8 +11,8 @@
 //         - "standards": docs/standards/*.md
 //         - "decisions": docs/decisions/*.md
 //         - "plugins":   PLUGINS.md (if present)
-//         - "audit-infra": docs/audit/ or docs/private/audit/, when it
-//           holds two or more .md files
+//         - "audit-infra": docs/audit/, docs/private/audit/ or
+//           docs/internal/audit/, when it holds two or more .md files
 //         - "spec/ANTS-NNNN": one lane per active spec (📋/🚧)
 //       Optional override: <projectPath>/.cold-eyes/partition.json.
 //       Spec lanes are capped at kMaxSpecLanes (ANTS-1319 INV-2).
@@ -83,7 +83,9 @@ struct PartitionResult {
     QList<Lane> lanes;
     QString     overridePath;   // ".cold-eyes/partition.json" or "<default>"
     Scope       scope = Scope::Default;
-    int         scopedCount = 0;  // # of spec lanes considered before INV-2 cap
+    // Spec lanes considered before the INV-2 cap. With an override file, or
+    // under ContractsOnly, the number of lanes returned instead.
+    int         scopedCount = 0;
     bool        truncated = false;  // true if INV-2 cap hit
     // ANTS-1412 — surface malformed `.cold-eyes/partition.json` to the
     // caller. Empty when the override file is absent OR was loaded
@@ -121,10 +123,12 @@ struct PriorLoopFix {
 struct BriefManifest {
     QString     brief;
     QStringList docPaths;
-    QStringList crossReferenceDocs;  // INV-4 fixed contract trio + CHANGELOG
+    // INV-4 fixed contract trio + CHANGELOG; for a spec lane, also the specs
+    // its header names (ANTS-1440).
+    QStringList crossReferenceDocs;
     // ANTS-3526 — the subset of crossReferenceDocs that are large append-only
-    // logs (file size > kLargeCrossRefBytes, e.g. ROADMAP.md / CHANGELOG.md at
-    // 1-2 MB / 20-25K lines). A drift-check against a monotonically-growing log
+    // logs (file size > kLargeCrossRefBytes, coldeyesengine.cpp; e.g.
+    // ROADMAP.md / CHANGELOG.md). A drift-check against a monotonically-growing log
     // is a targeted lookup, never a whole-file read, so the brief lists these
     // under a distinct "SEARCH, do not full-read" section and the Instructions
     // tell the reviewer to grep/read_region them. The ANTS-3521 measurement

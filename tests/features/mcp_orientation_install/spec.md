@@ -46,8 +46,8 @@ Cases:
 - `DisableRemovesEntry` — uninstall removes the marker-bearing
   entry but preserves the rest.
 - `SelectionHintCoverage` — source-grep on
-  `src/claudeintegration.cpp` proves 67/67 descriptors carry a
-  selection_hint.
+  the claudeintegration sources checks that tool `["name"]` and
+  `["selection_hint"]` assignments stay matched.
 - `SelectionHintFormat` — source-grep proves every hint starts
   with "Use " (case-insensitive) + is ≤ 280 chars.
 - `ScriptExitZero` — running the installed script with no

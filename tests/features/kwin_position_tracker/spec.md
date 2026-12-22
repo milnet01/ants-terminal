@@ -93,14 +93,13 @@ Source-grep + behavioural where the harness can reach.
   INV-1's rename-history-comment carve-out — only lines
   starting with `//` or ` * ` may mention the old name).
 
-- **INV-4** KWin-presence guard. `setPosition()` returns early
-  when neither `KDE_FULL_SESSION=true` nor
-  `XDG_CURRENT_DESKTOP` contains `KDE`. Asserted by source-grep
-  for the literal `KDE_FULL_SESSION` and `XDG_CURRENT_DESKTOP`
-  references inside `setPosition()`'s body. Guard placement is
-  **before** any temp-file write — verified by source-grep
-  that the first `qgetenv` call appears before the first
-  `QTemporaryFile` reference in the function.
+- **INV-4** KWin-presence guard. `runKWinScript()` returns early
+  unless `kwinPresent()` is true. `kwinPresent()`, an inline function
+  in the header, reads `KDE_FULL_SESSION` and `XDG_CURRENT_DESKTOP`.
+  Asserted by source-grep for both literals in the header, and that
+  `kwinPresent(` comes before the first `QTemporaryFile` in
+  `runKWinScript()`'s body. `setPosition()` reaches the guard by
+  calling `runKWinScript()`.
 
 - **INV-4b** Behavioural drive of the bail. With both
   `KDE_FULL_SESSION` and `XDG_CURRENT_DESKTOP` unset
@@ -116,7 +115,7 @@ Source-grep + behavioural where the harness can reach.
   technically present in source but not actually bailing at
   runtime.
 
-- **INV-5** `QScopeGuard` cleanup. The function references
+- **INV-5** `QScopeGuard` cleanup. `runKWinScript()` references
   `qScopeGuard` (or `QScopeGuard`) from `<QScopeGuard>`. The
   guard's body calls `QFile::remove` on the script path. The
   guard is **dismissed** (`dismiss()`) inside the
@@ -126,11 +125,11 @@ Source-grep + behavioural where the harness can reach.
 
 - **INV-5b** Scope-guard ordering. The `qScopeGuard` line
   appears **before** the `QTemporaryFile` open in source order
-  inside `setPosition()`, so a future restructure that buries
+  inside `runKWinScript()`, so a future restructure that buries
   the guard inside an `if` branch trips this check. Asserted
   by source-grep ordering: line number of the first
   `qScopeGuard` < line number of the first `QTemporaryFile`
-  in the function body. (Same trick INV-4 uses for the env-
+  in the function body. (Same trick INV-4 uses for the
   guard placement.)
 
 - **INV-5c** Behavioural drive of the cleanup. On the

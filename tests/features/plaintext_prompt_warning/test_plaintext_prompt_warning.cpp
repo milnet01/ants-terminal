@@ -4,12 +4,6 @@
 // the full contract; this directory's own spec.md explains why these two
 // surfaces live here rather than extending an existing paired test file.
 //
-// Stub source-first: LlmClient::plaintextPromptWarning currently always
-// returns an empty QString (src/llmclient.cpp), so both tests below are
-// expected to fail RED — INV-1 because no "System" warning message is ever
-// appended, INV-2 because none of the three AuditDialog call sites yet
-// calls the predicate at all.
-//
 // INV-1 AiDialog::sendRequest warns once per new endpoint, still sends.
 // INV-2 AuditDialog::onBatchTriageClicked / onDebtTriageClicked /
 //       requestAiTriage each call LlmClient::plaintextPromptWarning.

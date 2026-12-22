@@ -380,6 +380,7 @@ and bullet `Kind:` / `Source:` are `review-fix` and
   on the first line; subsequent file blocks are prefixed with
   `=== file: <path> ===`; final block is `=== ROADMAP slice ===`.
   Never reads files outside projectPath.
+<!-- doc-examples: begin -->
 - **INV-4.** `extractFileLineCitations` returns at least one
   citation for a report containing `src/foo.cpp:42`, with
   `file == "src/foo.cpp"` and `line == 42`. Returns empty list
@@ -397,6 +398,7 @@ and bullet `Kind:` / `Source:` are `review-fix` and
   reviewer is taken at its word about whether a finding is
   file-level or line-specific. Callers wanting laxer matching
   pass a custom `minLanes=1`.
+<!-- doc-examples: end -->
 - **INV-7.** `synthesisPrompt` emits a prompt containing every
   `lane` key from the input map as a `## Lane: X` header.
 - **INV-8.** `templateIndieReviewFoldInBlock` first line is
@@ -413,10 +415,12 @@ and bullet `Kind:` / `Source:` are `review-fix` and
   `McpProviderRegistry::Inv7AtLeastTwelveRegisterCalls` test
   (relaxed in 0.7.87 to `>= 12`) continues to pass without
   modification.
+<!-- doc-examples: begin -->
 - **INV-10.** `indie_review_corroborate` round-trip: feed JSON
   `{lane1: report1, lane2: report2}` where both reports cite
   `src/foo.cpp:42`; the response contains a finding with
   `citing_lanes == ["lane1","lane2"]`.
+<!-- doc-examples: end -->
 
 ## 5. Memory + perf budget
 

@@ -173,16 +173,8 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
             mode);
     });
 
-    // ANTS-1195 — emoji/CJK + Nerd Font fallback used to be probed
-    // here and stored in m_fallbackFont / m_nerdFallbackFont, but
-    // the paint loop never consulted those members (zombie feature
-    // surfaced by indie-review #3 Lane D). Today the implicit
-    // FontConfig substitution chain handles missing-glyph fallback
-    // automatically on Linux/macOS — the explicit ceremony was
-    // dead code. If a future change wants explicit per-codepoint
-    // routing (faster than FontConfig query per glyph), wire it in
-    // where the shaped-run cache picks each run's font, not via the
-    // unused-flag pattern this code originally took.
+    // ANTS-1195 — missing-glyph fallback (emoji, CJK, Nerd Font) is left to
+    // the font system's own substitution.
 
     // Cursor blink timer
     m_cursorTimer.setInterval(530);
@@ -1011,10 +1003,6 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
     // SourceOver against undefined would mix unpredictable values into the alpha.
     // Source guarantees `bgFill.alpha()` lands as-is. The trailing flip back to
     // SourceOver lets every cell + glyph layer above this composite normally.
-    // ANTS-1206 — pre-fix comment claimed the rationale was "QOpenGLWidget
-    // reuses its FBO across frames"; that hasn't been true since 0.7.44 (GL
-    // path retired). Updated to describe the current QWidget backing-store +
-    // translucent-compositor reasoning.
     QColor bgFill = f.defaultBg;
     f.effectiveAlpha = static_cast<int>(255 * m_backgroundOpacity);
     if (f.effectiveAlpha < 255)
@@ -2317,10 +2305,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
 
 void TerminalWidget::resizeEvent(QResizeEvent *event) {
     // QWidget::resizeEvent reflows the backing-store at the new size.
-    // ANTS-1206 — pre-fix comment cited QOpenGLWidget FBO recreation
-    // as the reason for the explicit base-class call; that hasn't
-    // been true since 0.7.44 (GL path retired). The base-class call
-    // is still needed for QWidget's own resize bookkeeping (geometry
+    // The base-class call is needed for QWidget's own resize bookkeeping (geometry
     // hooks, child layout dispatch, accessibility size events).
     QWidget::resizeEvent(event);
     m_spanCacheDirty = true;
@@ -2509,7 +2494,7 @@ QRect TerminalWidget::rowBand(int row) const {
 
 // ANTS-3464 — the rows this batch changed, read from the grid's dirty bits
 // without clearing them, plus what changes pixels and sets no bit. Anything
-// a row band cannot describe is a full repaint (spec § 2.1, F1 to F8).
+// a row band cannot describe is a full repaint (spec § 2.1, F1 to F9).
 // Damage accumulates until issueOutputDamage, so a paint in between (a
 // cursor blink clears every dirty bit) loses nothing.
 void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
@@ -2719,7 +2704,8 @@ TerminalWidget::BatchStart TerminalWidget::beginBatch(const VtBatchPtr &batch) {
     // in scrollback. Diff against the monotonic scrollbackPushed() counter
     // so the math is stable even when the scrollback is full.
     uint64_t pushedBefore = m_grid->scrollbackPushed();
-    // ANTS-1118 diagnostic: snapshot pre-batch state.
+    // Pre-batch state. anchorScrollToBatch uses sbSizeBefore to count lines
+    // dropped from the front; the ANTS-1118 log reads these too.
     const int sbSizeBefore = m_grid->scrollbackSize();
     const int scrollOffsetBefore = m_scrollOffset;
     const bool wasPinned = m_scrollOffset > 0;
@@ -4073,10 +4059,9 @@ bool TerminalWidget::mouseReportingActive() const {
 
 // ANTS-1752 — single SGR/X10 mouse-report encoder. Shared by
 // sendMouseEvent (clicks / drags / motion) and wheelEvent (wheel
-// buttons 64-67) so the encode + the 0.7.53 X10 223-clamp live in ONE
-// place. `button` is the base xterm button code; modifier + motion bits
-// are added here exactly as the pre-refactor sendMouseEvent did, so the
-// emitted bytes are unchanged for existing callers.
+// buttons 64-67). `button` is the base xterm button code;
+// encodeMouseReport adds the modifier and motion bits and applies the X10
+// 223-clamp.
 void TerminalWidget::emitMouseReport(int button, int col, int row,
                                      int mods, bool press, bool release) {
     if (!hasPty()) return;
@@ -6076,6 +6061,8 @@ void TerminalWidget::checkForClaudePermissionPrompt() {
 
     int scrollbackSize = m_grid->scrollbackSize();
     int totalLines = scrollbackSize + m_grid->rows();
+    // The tool header sits above the command's details, so its search (Step 2)
+    // reaches further back than kLookbackLines.
     int scanStart = std::max(0, totalLines - 30);
 
     // Step 1: Find the Claude Code prompt footer: a line holding one of

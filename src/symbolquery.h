@@ -3,7 +3,8 @@
 // Bounded recursive regex scan over a project's source tree, answering
 // the two most-frequent code-navigation questions — "where is `Foo`
 // defined?" and "what calls `Foo`?" — without a clangd / tree-sitter /
-// build-system dependency. C++ / Python / Lua / Shell aware.
+// build-system dependency. Reads C++, Python, Lua, shell, the brace family
+// (Lang::Generic), CMake, NASM, YAML and GLSL.
 //
 // Sibling to fileoutline.{h,cpp} (single-file outline); this one walks
 // the tree. Qt6::Core only, no GUI deps — lives in ants_core_lib so it
