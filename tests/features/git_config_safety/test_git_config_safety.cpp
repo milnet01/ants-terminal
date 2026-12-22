@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -25,8 +26,8 @@ void writeFile(const QString &path, const QByteArray &bytes) {
     f.write(bytes);
 }
 
-// A repository with one commit and one uncommitted change of the same size,
-// and a program that leaves a marker when it runs.
+// A repository with one commit, one uncommitted change of the same size and one
+// unchanged file, and a program that leaves a marker when it runs.
 struct Fixture {
     QTemporaryDir tmp;
     QString repo = tmp.filePath(QStringLiteral("repo"));
@@ -42,8 +43,9 @@ struct Fixture {
 
     void makeRepo(const QString &dir) {
         writeFile(dir + QStringLiteral("/f.txt"), "one\n");
+        writeFile(dir + QStringLiteral("/same.txt"), "same\n");
         git(dir, {"init", "-q"});
-        git(dir, {"add", "f.txt"});
+        git(dir, {"add", "."});
         git(dir, {"commit", "-qm", "x"});
         writeFile(dir + QStringLiteral("/f.txt"), "two\n");
     }
@@ -91,6 +93,15 @@ struct Fixture {
         QFile::remove(marker);
         call();
         return QFile::exists(marker);
+    }
+
+    // A new time on the unchanged file makes the next status rewrite the index,
+    // which is what runs an index hook.
+    void touchUnchangedFile(int daysAgo) const {
+        QFile f(repo + QStringLiteral("/same.txt"));
+        ASSERT_TRUE(f.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(f.setFileTime(QDateTime::currentDateTime().addDays(-daysAgo),
+                                  QFileDevice::FileModificationTime));
     }
 
     void attribute(const char *line) const {
@@ -171,9 +182,10 @@ TEST(GitConfigSafety, Inv1RepositoryProgramsDoNotRun) {
         Fixture f;
         QDir().mkpath(f.repo + QStringLiteral("/.git/hooks"));
         t.plant(f);
-        // Guarded first: a plain status may write the index and hide the change.
+        f.touchUnchangedFile(1);
         EXPECT_FALSE(f.ranDuring([&] { EXPECT_FALSE(f.guarded(t.call).isEmpty()); }))
             << "the repository's program ran";
+        f.touchUnchangedFile(2);
         const bool isThreat = f.ranDuring([&] { f.git(f.repo, t.call); });
         EXPECT_TRUE(isThreat || t.newGitOnly)
             << "the fixture is no threat: plain git did not run the program";
