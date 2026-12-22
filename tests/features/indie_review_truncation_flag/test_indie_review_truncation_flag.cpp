@@ -74,4 +74,18 @@ TEST(IndieReviewTruncationFlag, Inv4GatedEmission) {
         << "Expected the `!truncatedLanes.isEmpty()` gate in "
            "cmdIndieReviewCorroborate; found "
         << hits;
+
+    // The three fields are written inside that gate and nowhere else.
+    const std::string body = ants_test::stripComments(
+        fnWindow(rc, "RemoteControl::corroborateWithRoot"));
+    const std::string gated = ants_test::slurpFunctionBody(
+        body, "if (!truncatedLanes.isEmpty())");
+    ASSERT_FALSE(gated.empty()) << "the gate is not in corroborateWithRoot";
+    for (const char *key : {"env[\"truncated\"]", "env[\"truncated_lanes\"]",
+                            "env[\"truncated_at_bytes\"]"}) {
+        EXPECT_NE(gated.find(key), std::string::npos) << key << " is outside the gate";
+        EXPECT_EQ(ants_test::countOccurrences(body, key),
+                  ants_test::countOccurrences(gated, key))
+            << key << " is also written unconditionally";
+    }
 }

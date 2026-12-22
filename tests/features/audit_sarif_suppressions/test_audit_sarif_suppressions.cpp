@@ -147,8 +147,11 @@ TEST(AuditSarifSuppressions, Main) {
         // array can attach.
         // Specifically, no `if (... isSuppressed(... )) continue;` line
         // should appear inside the exportSarif body.
+        // `.` stops at a newline, and may cross the parentheses of a call.
         std::regex suppressContinue(
-            R"(if\s*\([^)]*[Ss]uppress[^)]*\)\s*continue)");
+            R"(if\s*\(.*[Ss]uppress.*\)\s*\{?\s*continue)");
+        if (!std::regex_search("if (isSuppressed(f.dedupKey)) continue;", suppressContinue))
+            fail("INV-5: the drop pattern no longer matches the line it bans.");
         if (std::regex_search(sarifBody, suppressContinue)) {
             fail("INV-5: exportSarif body still drops suppressed findings "
                  "via a `continue` on isSuppressed/m_suppressedKeys check. "

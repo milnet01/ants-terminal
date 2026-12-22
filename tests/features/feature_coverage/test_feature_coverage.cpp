@@ -192,6 +192,16 @@ void testChangelogSectionTagging() {
     }
 }
 
+// INV-11 — a bullet above the first `### ` heading has no section.
+void testChangelogBulletBeforeAnySection() {
+    const QList<ChangelogBullet> b = FeatureCoverage::extractTopVersionBullets(
+        "## [1.0.0]\n\n- Loose bullet.\n\n### Added\n\n- Added bullet.\n");
+    CHECK(b.size() == 2, "changelog.noSection size");
+    if (b.size() == 2) {
+        CHECK(b[0].section.isEmpty(), "changelog.noSection [0] (INV-11)");
+    }
+}
+
 void testChangelogSkipUnreleased() {
     // ANTS-2007 — skipUnreleased anchors on the first RELEASED version so the
     // coverage check doesn't flag in-progress (unreleased) items.
@@ -388,7 +398,9 @@ void testChangelogCoverageByEntryId() {
               "## [1.2.0] - 2026-08-01\n"
               "### Added\n"
               "- **Overspend nudges land before payday** (FIBR-0042)\n"
-              "- **Receipts export as one bundle** (FIBR-9999)\n");
+              "- **Receipts export as one bundle** (FIBR-9999)\n"
+              "- **Alert threshold evaluation is quicker**\n"
+              "- **Dark mode for the settings page**\n");
     writeFile(root + "/tests/features/spending_alerts/spec.md",
               "# Alert threshold evaluation pipeline\n\n"
               "Locks the behaviour shipped as FIBR-0042.\n");
@@ -398,6 +410,11 @@ void testChangelogCoverageByEntryId() {
           "changelogCoverage.idCovered (INV-21)");
     CHECK(out.contains(QStringLiteral("FIBR-9999")),
           "changelogCoverage.idUncoveredStillReported (INV-22)");
+    // Without an id the title words still decide.
+    CHECK(!out.contains(QStringLiteral("quicker")),
+          "changelogCoverage.noIdMatchedByTitle (INV-22)");
+    CHECK(out.contains(QStringLiteral("Dark mode")),
+          "changelogCoverage.noIdUnmatchedReported (INV-22)");
 }
 
 } // namespace
@@ -504,6 +521,7 @@ static int runMain() {
     testChangelogNoHeader();
     testChangelogTopSectionOnly();
     testChangelogSectionTagging();
+    testChangelogBulletBeforeAnySection();
     testChangelogSkipUnreleased();
     testChangelogLeadingDashStripped();
     testChangelogLineNumbering();

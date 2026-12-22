@@ -111,6 +111,7 @@ TEST(AuditRunOutputCap, Ants7197MovedToolIsFoundAgain) {
         firstStatus = runFakeShellcheck(toolDir, projectDir, 16)
                           .byTool.value(QStringLiteral("shellcheck")).status;
     }   // the first fake's folder is gone now
+    ASSERT_EQ(firstStatus, QStringLiteral("ok"));
     QTemporaryDir toolDir;
     ASSERT_TRUE(toolDir.isValid());
     const auto r = runFakeShellcheck(toolDir, projectDir, 16);

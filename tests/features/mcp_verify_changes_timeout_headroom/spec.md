@@ -15,11 +15,16 @@ bidirectional plumb coverage.
 
 - **INV-1** — A 1 s `sleep 1` gate under `opts.timeoutSec=3` runs to
   completion (not killed).
-- **INV-2** — The gate's `durationSec < timeout_sec` on the headroom
-  path (proves natural completion, not kill-on-expiry).
+- **INV-2** — On the headroom path the gate carries no "timeout"
+  `skippedReason` (proves natural completion, not kill-on-expiry; no
+  wall-clock bound is asserted).
 - **INV-3** — `gateResult.exitCode == 0` and `gateResult.passed ==
   true` on the headroom path.
 - **INV-4** — The `verify_changes` tool description names both the
   literal "tool-side" and "transport" keywords in proximity (within
   300 chars) so a Claude reader sees the asymmetry up front. (Source-
   scrape.)
+- **INV-A** (ANTS-1628) — the success envelope carries `wall_clock_ms`,
+  `pre_gate_ms` and `gate_ms`. (Source-scrape.)
+- **INV-B** (ANTS-1628) — the tool description names those three fields in
+  its phase-timing block. (Source-scrape.)

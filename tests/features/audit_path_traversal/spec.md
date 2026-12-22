@@ -98,8 +98,10 @@ The following five call sites in `src/auditdialog.cpp` must use
 
 Plus the `dropIfContextContains` regex-capture file read.
 
-Asserted via source-grep: the regex `m_projectPath\s*\+\s*"/"\s*\+\s*f\.file`
-must not appear anywhere in `auditdialog.cpp`.
+Asserted via source-grep over the AuditDialog sources: no hand join of
+`m_projectPath` with `f.file` or `relPath` (a `+ "/" +` concat in any spacing
+or slash spelling, or `QDir(m_projectPath).filePath`), and each of the five
+function bodies calls `resolveProjectPath(`.
 
 ## How this test anchors to reality
 

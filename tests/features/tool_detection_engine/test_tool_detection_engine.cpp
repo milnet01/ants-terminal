@@ -21,6 +21,28 @@
 
 namespace TDE = ToolDetectionEngine;
 
+namespace {
+
+bool writeTool(const QString &path) {
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    f.write("#!/bin/sh\n");
+    f.close();
+    return f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                            | QFileDevice::ExeOwner);
+}
+
+// Restores the default miss TTL however the test leaves.
+struct MissTtlGuard {
+    explicit MissTtlGuard(qint64 ms) { TDE::setMissTtlMs(ms); }
+    ~MissTtlGuard() {
+        TDE::setMissTtlMs(-1);
+        TDE::clearCache();
+    }
+};
+
+}  // namespace
+
 
 // TDE-1
 TEST(ToolDetectionEngine, EmptyToolReturnsFalse) {
@@ -47,14 +69,21 @@ TEST(ToolDetectionEngine, KnownToolResolvesAndCaches) {
 
 // TDE-3
 TEST(ToolDetectionEngine, UnknownToolNegativeCaches) {
+    QTemporaryDir bin;
+    ASSERT_TRUE(bin.isValid());
+    ants_test::XdgGuard scope;  // restores PATH at scope exit
+    scope.setEnv("PATH", bin.path().toLocal8Bit() + ":" + qgetenv("PATH"));
     TDE::clearCache();
     const QString fake = "ants-1286-fake-binary-nonsense";
     EXPECT_FALSE(TDE::exists(fake));
     const int afterFirst = TDE::cacheSize();
     EXPECT_EQ(afterFirst, 1) << "unknown tool should still cache the result";
-    EXPECT_FALSE(TDE::exists(fake));
+    // Installed now, inside the default miss TTL: the cached miss still answers.
+    ASSERT_TRUE(writeTool(bin.path() + "/" + fake));
+    EXPECT_FALSE(TDE::exists(fake)) << "a cached miss was probed again";
     EXPECT_EQ(TDE::cacheSize(), afterFirst)
         << "repeat unknown probe must not grow the cache";
+    TDE::clearCache();
 }
 
 // TDE-4
@@ -69,7 +98,7 @@ TEST(ToolDetectionEngine, PathChangeInvalidates) {
     const QString hAfter = TDE::currentPathHash();
     EXPECT_NE(hBefore, hAfter) << "PATH change must change hash";
     // Next call sees the new hash and resets the cache.
-    (void)TDE::exists("sh");
+    EXPECT_FALSE(TDE::exists("sh")) << "a hit cached under the old PATH survived";
     EXPECT_LE(TDE::cacheSize(), 1)
         << "cache should have been reset on PATH change (INV-2)";
 }
@@ -95,14 +124,25 @@ TEST(ToolDetectionEngine, ClearCacheResets) {
 
 // TDE-7 — INV-1: cache hits perform zero I/O.
 TEST(ToolDetectionEngine, RepeatProbesAreFree) {
+    QTemporaryDir bin;
+    ASSERT_TRUE(bin.isValid());
+    ants_test::XdgGuard scope;  // restores PATH at scope exit
+    scope.setEnv("PATH", bin.path().toLocal8Bit() + ":" + qgetenv("PATH"));
+    const QString tool = QStringLiteral("ants-1286-then-removed");
+    ASSERT_TRUE(writeTool(bin.path() + "/" + tool));
     TDE::clearCache();
-    (void)TDE::exists("sh");  // warm
+    ASSERT_TRUE(TDE::exists(tool));  // warm
+    // Gone from disk: only a probe that does no I/O still finds it.
+    ASSERT_TRUE(QFile::remove(bin.path() + "/" + tool));
+    int hits = 0;
     QElapsedTimer t;
     t.start();
     for (int i = 0; i < 1000; ++i) {
-        (void)TDE::exists("sh");
+        hits += TDE::exists(tool) ? 1 : 0;
     }
     const qint64 elapsedMs = t.elapsed();
+    TDE::clearCache();
+    EXPECT_EQ(hits, 1000) << "a repeat probe went back to the disk (INV-1)";
     // 200 ms ceiling, not 50 ms: 1000 cache hits are microseconds of real
     // work, but a loaded CI runner / sanitiser build can stretch the
     // wall-clock window well past 50 ms without any I/O actually
@@ -120,21 +160,13 @@ TEST(ToolDetectionEngine, MissExpiresSoInstalledToolIsFound) {
     ants_test::XdgGuard scope;  // restores PATH at scope exit
     scope.setEnv("PATH", bin.path().toLocal8Bit() + ":" + qgetenv("PATH"));
     TDE::clearCache();
-    TDE::setMissTtlMs(0);
+    const MissTtlGuard ttl(0);
     const QString tool = QStringLiteral("ants-5110-installed-later");
     EXPECT_FALSE(TDE::exists(tool));
 
-    QFile f(bin.path() + "/" + tool);
-    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    f.write("#!/bin/sh\n");
-    f.close();
-    ASSERT_TRUE(f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                                 | QFileDevice::ExeOwner));
+    ASSERT_TRUE(writeTool(bin.path() + "/" + tool));
 
-    const bool found = TDE::exists(tool);
-    TDE::setMissTtlMs(-1);
-    TDE::clearCache();
-    EXPECT_TRUE(found) << "a not-found result was cached for good";
+    EXPECT_TRUE(TDE::exists(tool)) << "a not-found result was cached for good";
 }
 
 // TDE-8 — INV-8 source-grep: AuditDialog::toolExists delegates.
@@ -164,7 +196,15 @@ TEST(ToolDetectionEngine, MissAgeUsesAMonotonicClock) {
     const std::string src = ants_test::stripComments(ants_test::slurpFile(
         here.substr(0, here.rfind('/')) + "/../../../src/tooldetectionengine.cpp"));
     ASSERT_FALSE(src.empty());
-    EXPECT_EQ(src.find("currentMSecsSinceEpoch"), std::string::npos)
-        << "the miss TTL is measured on the wall clock";
-    EXPECT_NE(src.find("steady_clock"), std::string::npos);
+    for (const char *wall : {"currentMSecsSinceEpoch", "currentSecsSinceEpoch",
+                             "system_clock", "currentDateTime", "toMSecsSinceEpoch"})
+        EXPECT_EQ(src.find(wall), std::string::npos)
+            << "the miss TTL is measured on the wall clock: " << wall;
+    const std::string resolve = ants_test::slurpFunctionBody(
+        src, "QString resolve(const QString &tool)");
+    ASSERT_FALSE(resolve.empty());
+    EXPECT_NE(resolve.find("now = steadyNowMs()"), std::string::npos)
+        << "resolve() does not age a miss by the monotonic clock";
+    EXPECT_NE(ants_test::slurpFunctionBody(src, "qint64 steadyNowMs()")
+                  .find("steady_clock"), std::string::npos);
 }

@@ -201,6 +201,9 @@ TEST(VerifyEngine, Inv3LogCappingByteCapBeatsLineCap) {
     const auto bytes = g->logTail.toUtf8().size();
     EXPECT_LE(bytes, 16 * 1024)
         << "logTail exceeded 16 KiB byte cap: " << bytes;
+    // Cut to the cap, not dropped: nearly full, ending on the last line.
+    EXPECT_GT(bytes, 15 * 1024) << "the byte cap threw the tail away";
+    EXPECT_TRUE(g->logTail.endsWith(QString(200, QLatin1Char('.'))));
 }
 
 // ---------------------------------------------------------------------------
@@ -436,10 +439,12 @@ TEST(VerifyEngine, Inv10OrphanedSourceLint) {
         QStringLiteral("src/foo.cpp"),   // referenced   → not orphaned
         QStringLiteral("src/bar.cpp"),   // only in build/ (pruned) → orphaned
         QStringLiteral("baz.cc"),        // referenced in .cmake → not orphaned
-        QStringLiteral("qux.cpp")};      // nowhere      → orphaned
+        QStringLiteral("qux.cpp"),       // nowhere      → orphaned
+        QStringLiteral("qux.cpp")};      // duplicates are preserved
     const QStringList orphans =
         VerifyEngine::findUnreferencedSources(root, added);
     EXPECT_EQ(orphans, (QStringList{QStringLiteral("src/bar.cpp"),
+                                    QStringLiteral("qux.cpp"),
                                     QStringLiteral("qux.cpp")}));
 
     // Empty input → empty (fast path, no tree walk).
@@ -511,9 +516,9 @@ TEST(VerifyEngine, Inv11TimedOutGateReapsBackgroundedChild) {
            "(last /proc state: " << state.toStdString() << ") — "
            "runOneGate killed only the gate shell, not what it started";
 
-    // Always reap: never leave a leaked `sleep 30` running regardless of
-    // which branch above executed.
-    ::kill(static_cast<pid_t>(pid), SIGKILL);
+    // Never leave a leaked `sleep 30` running. Only while it still runs: a
+    // reaped pid can belong to another process by now.
+    if (!gone) ::kill(static_cast<pid_t>(pid), SIGKILL);
 }
 
 // ---------------------------------------------------------------------------
@@ -535,7 +540,7 @@ TEST(VerifyEngine, Inv12TimeoutSendsTermBeforeKillToDescendant) {
     // single blocking syscall.
     const QString script = QStringLiteral(
         "#!/bin/sh\n"
-        "trap 'echo term > \"%1\"; exit 0' TERM\n"
+        "trap 'sleep 0.3; echo term > \"%1\"; exit 0' TERM\n"
         "sleep 30 &\n"
         "wait\n").arg(markerPath);
     writeFile(tmp.path(), "trap_child.sh", script.toUtf8());
@@ -585,8 +590,9 @@ TEST(VerifyEngine, Inv12TimeoutSendsTermBeforeKillToDescendant) {
         << ") — the descendant never received SIGTERM, so a build tool "
            "trapping TERM gets no chance to clean up before SIGKILL";
 
-    // Always reap the descendant regardless of which branch above executed.
-    ::kill(static_cast<pid_t>(descPid), SIGKILL);
+    // Reap a descendant TERM never reached. One that wrote its marker has
+    // exited, and its pid may be reused.
+    if (!markerSeen) ::kill(static_cast<pid_t>(descPid), SIGKILL);
 }
 
 // ---------------------------------------------------------------------------

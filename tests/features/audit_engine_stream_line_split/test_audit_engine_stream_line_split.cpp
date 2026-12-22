@@ -61,8 +61,7 @@ TEST(AuditEngineStreamLineSplit, Inv2MaxLinesAndPredicateFilters) {
 
     // We should see at most 10 kept lines and NONE of them should
     // contain "line 3" (drop predicate) or lack "keepneedle".
-    EXPECT_LE(r.count, 10);
-    EXPECT_GT(r.count, 0);
+    EXPECT_EQ(r.count, 10);
     const QStringList kept = r.body.split('\n', Qt::SkipEmptyParts);
     EXPECT_EQ(kept.size(), r.count);
     for (const QString &k : kept) {

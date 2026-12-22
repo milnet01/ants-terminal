@@ -116,9 +116,9 @@ TEST(AuditRunnerGroupKill, PerToolCapStopsTheWholeToolTree) {
 
     const bool gone = ants_test::pollProcessGone(static_cast<pid_t>(sleeperPid));
 
-    // Clean up regardless of outcome — never leak a 300s sleeper into the
-    // test host, red or green.
-    ::kill(static_cast<pid_t>(sleeperPid), SIGKILL);
+    // Never leak a 300s sleeper into the test host. Only while it still
+    // runs: a reaped pid can belong to another process by now.
+    if (!gone) ::kill(static_cast<pid_t>(sleeperPid), SIGKILL);
 
     EXPECT_TRUE(gone)
         << "ANTS-5038: fake mypy's sleeper pid " << sleeperPid
@@ -208,7 +208,7 @@ TEST(AuditRunnerGroupKill, HelperIgnoringSigtermDiesWhenLeaderExitsFirst) {
     ASSERT_TRUE(ok) << "test setup: pid file did not contain a number";
 
     const bool gone = ants_test::pollProcessGone(static_cast<pid_t>(helperPid));
-    ::kill(static_cast<pid_t>(helperPid), SIGKILL);   // never leak it
+    if (!gone) ::kill(static_cast<pid_t>(helperPid), SIGKILL);   // never leak it
     EXPECT_TRUE(gone)
         << "ANTS-6622: helper pid " << helperPid << " ignored SIGTERM and "
            "outlived the run; the reap killed only a group whose leader was "

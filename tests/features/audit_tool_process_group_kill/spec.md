@@ -54,6 +54,11 @@ tool's helpers behind stacks their memory onto the next check.
   a `QDialog`; no test in this tree constructs one to drive a real check
   run).
 
+- **INV-4 — a crashed tool keeps both output channels (ANTS-6198).**
+  `runAudit` records a tool that dies on a signal as `crashed`, with stdout
+  and stderr merged. Test surface: `test_auditrunner_group_kill.cpp`
+  (`CrashedToolKeepsBothOutputChannels`).
+
 ## Scope
 
 ### In scope

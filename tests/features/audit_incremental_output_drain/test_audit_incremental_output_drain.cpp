@@ -136,6 +136,18 @@ TEST(AuditIncrementalOutputDrain, Main) {
             finishedBody.begin(), finishedBody.end(), liveReadAll);
         auto end = std::sregex_iterator();
         const auto count = std::distance(begin, end);
+        // Every live read tops up the buffer; none replaces it.
+        std::regex tailDrain(
+            R"(currentOutput\.append\(\s*run\.process->readAllStandardOutput\s*\(\s*\))");
+        const auto drained = std::distance(
+            std::sregex_iterator(finishedBody.begin(), finishedBody.end(), tailDrain), end);
+        if (count != drained) {
+            fail("INV-5: onCheckFinished reads the live process other than "
+                 "to append it to currentOutput.");
+        }
+        if (finishedBody.find("if (run.outputOverflowed)") == std::string::npos) {
+            fail("INV-6: onCheckFinished does not report an overflowed run.");
+        }
         if (count > 1) {
             fail("INV-5: more than one process->readAllStandardOutput() "
                  "call inside onCheckFinished — likely a regression to the "
@@ -152,6 +164,7 @@ TEST(AuditIncrementalOutputDrain, Main) {
         const std::string body = extractFnBody(cpp, fn);
         if (body.empty()) continue;
         if (body.find("MAX_TOOL_OUTPUT_BYTES") != std::string::npos &&
+            body.find("outputOverflowed = true") != std::string::npos &&
             body.find("kill") != std::string::npos) {
             killInDrain = true;
             break;

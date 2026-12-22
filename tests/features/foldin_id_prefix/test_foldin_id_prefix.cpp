@@ -133,8 +133,8 @@ TEST(FoldInIdPrefix, IsValidIdPrefixGrammar) {
 
 // INV-7 (ANTS-3498) — TestAuditEngine::foldIn honours an explicit id_prefix
 // override (winning over the ROADMAP sniff), and refuses a letter-free one
-// with bad_args before any counter touch. Uses dry_run so no ROADMAP write is
-// needed; the block still renders for inspection.
+// with bad_args before any counter touch. The accepted leg is a dry_run, whose
+// block renders for inspection; the refused leg is a write run.
 TEST(FoldInIdPrefix, TestAuditFoldInHonoursIdPrefixOverride) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -166,9 +166,18 @@ TEST(FoldInIdPrefix, TestAuditFoldInHonoursIdPrefixOverride) {
     // A letter-free override is refused with bad_args, no write.
     TestAuditEngine::FoldInRequest bad = req;
     bad.idPrefix = QStringLiteral("2026");
+    bad.dryRun   = false;   // a write run would touch the counter
+    ASSERT_FALSE(QFile::exists(tmp.filePath(".roadmap-counter")));
+    QFile rm(tmp.filePath("ROADMAP.md"));
+    ASSERT_TRUE(rm.open(QIODevice::ReadOnly));
+    const QByteArray before = rm.readAll();
+    rm.close();
     const auto rb = TestAuditEngine::foldIn(bad);
     EXPECT_FALSE(rb.ok);
     EXPECT_EQ(rb.code, QStringLiteral("bad_args"));
+    EXPECT_FALSE(QFile::exists(tmp.filePath(".roadmap-counter")));
+    ASSERT_TRUE(rm.open(QIODevice::ReadOnly));
+    EXPECT_EQ(rm.readAll(), before);
 }
 
 // ANTS-4387 — an id rotated into docs/roadmap/*.md must be distinguishable

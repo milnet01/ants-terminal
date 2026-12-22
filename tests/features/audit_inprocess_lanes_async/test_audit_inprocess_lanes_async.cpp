@@ -56,6 +56,15 @@ bool waitFor(const std::atomic<bool> &flag, int ms) {
     return flag.load();
 }
 
+// True once the worker has dropped its copy of the lanes, which it does as it
+// exits. The caller has cleared its own list first.
+template <typename T>
+bool workerGone(const std::shared_ptr<T> &captured, int ms = 5000) {
+    for (int waited = 0; waited < ms && captured.use_count() > 1; waited += 10)
+        std::this_thread::sleep_for(10ms);
+    return captured.use_count() == 1;
+}
+
 // The text from `from` up to the first `to` after it; empty if either is absent.
 std::string between(const std::string &s, const std::string &from,
                     const std::string &to) {
@@ -182,8 +191,9 @@ TEST(AuditInprocessLanesAsync, Inv5AbandonedWorkerStartsNoFurtherLane) {
     EXPECT_EQ(out[0].status, QStringLiteral("timed_out"));
     EXPECT_EQ(out[1].status, QStringLiteral("timed_out"))
         << "INV-5: a lane after a timed-out lane must be timed_out";
-    ASSERT_TRUE(waitFor(*oneReturned, 5000)) << "setup: lane one never returned";
-    std::this_thread::sleep_for(300ms);
+    lanes.clear();
+    ASSERT_TRUE(workerGone(twoCalls)) << "setup: the abandoned worker never exited";
+    EXPECT_TRUE(oneReturned->load()) << "setup: lane one never returned";
     EXPECT_EQ(twoCalls->load(), 0) << "INV-5: the abandoned worker ran lane two";
 }
 
@@ -199,7 +209,9 @@ TEST(AuditInprocessLanesAsync, Inv6NoBudgetCallsNoLane) {
             }});
 
         const QList<InProcessLaneOutcome> out = runInProcessLanes(lanes, laneRoot(), budget);
-        std::this_thread::sleep_for(100ms);
+        lanes.clear();
+        // Any worker that was started has finished once its lanes are gone.
+        ASSERT_TRUE(workerGone(calls)) << "setup: a worker never exited";
         ASSERT_EQ(out.size(), 2) << "INV-6: expected one outcome per lane, budget " << budget;
         for (const InProcessLaneOutcome &o : out)
             EXPECT_EQ(o.status, QStringLiteral("timed_out")) << "INV-6, budget " << budget;
@@ -289,8 +301,8 @@ TEST(AuditInprocessLanesAsync, Inv9AbandonedWorkerSkipsTheNextRunsLanes) {
             listed = true;
     EXPECT_TRUE(listed) << "INV-9: the skipped lane is not listed in toolsSkipped";
 
-    ASSERT_TRUE(waitFor(*returned, 5000)) << "setup: the blocked lane never returned";
-    std::this_thread::sleep_for(200ms);  // the worker's exit follows the lane's return
+    stuck.clear();
+    ASSERT_TRUE(workerGone(returned)) << "setup: the abandoned worker never exited";
     const AuditRunner::RunResult after = run();
     EXPECT_EQ(after.byTool.value(QStringLiteral("spec_code_drift")).status,
               QStringLiteral("ok"))

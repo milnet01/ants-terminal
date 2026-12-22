@@ -89,6 +89,13 @@ TEST(AuditFpLedger, AppendDedups) {
     ASSERT_TRUE(ants::auditfp::appendEntry(dir.path(), e))
         << "second append of same fingerprint is a no-op that still succeeds";
     EXPECT_EQ(ants::auditfp::loadEntries(dir.path()).size(), 1);
+    // loadEntries folds repeats, so count the rows the file holds.
+    QFile f(dir.path() + "/.audit_cache/learned-fp.jsonl");
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    int rows = 0;
+    for (const QByteArray &line : f.readAll().split('\n'))
+        if (!line.trimmed().isEmpty() && !line.startsWith('#')) ++rows;
+    EXPECT_EQ(rows, 1) << "the second append wrote another row";
 }
 
 // INV-8 (ANTS-5603) — a later row for a fingerprint supersedes the earlier one.
@@ -178,7 +185,8 @@ TEST(AuditFpLedger, GuiAndRunnerParseToolLinesAlike) {
          {QStringLiteral("src/my file.cpp:12:3: warning: bogus thing"),
           QStringLiteral("  src/foo.cpp:42: style: indented finding")}) {
         const QList<Finding> gui = AuditEngine::parseFindings(line, check);
-        ASSERT_EQ(gui.size(), 1) << line.toStdString();
+        EXPECT_EQ(gui.size(), 1) << line.toStdString();
+        if (gui.size() != 1) continue;  // still report the other line
         EXPECT_FALSE(gui.first().file.startsWith(QLatin1Char(' ')))
             << line.toStdString();
         EXPECT_TRUE(gui.first().file.endsWith(QLatin1String(".cpp")))

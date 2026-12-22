@@ -83,31 +83,23 @@ TEST(AuditToolCrashDistinct, Main) {
 
     // INV-3 — warning emission for the crash path. Accept either form:
     //   (a) direct `r.warning = true` inside the function body, OR
-    //   (b) a call to a helper (e.g. `makeToolHealthWarning(...)`) and
-    //       the helper itself contains the assignment.
+    //   (b) a call to makeToolHealthWarning, whose own body sets it.
+    const std::string helper = ants_test::stripComments(ants_test::slurpFunctionBody(
+        cpp, "static CheckResult makeToolHealthWarning("));
+    const bool callsHelper = body.find("makeToolHealthWarning(") != std::string::npos;
     if (!body.empty()) {
-        bool sawWarningEmission = false;
-        if (body.find("warning = true") != std::string::npos ||
-            body.find("warning   = true") != std::string::npos) {
-            sawWarningEmission = true;
-        } else {
-            // Helper-extracted form. Look for any `Warning(` / `Health(`
-            // helper call inside the body, and verify the helper sets
-            // .warning = true at file scope.
-            std::regex helperCall(
-                R"((make[A-Za-z]*Warning|emit[A-Za-z]*Warning|Health[A-Za-z]*)\s*\()");
-            if (std::regex_search(body, helperCall)) {
-                std::regex helperBody(
-                    R"((make[A-Za-z]*Warning|emit[A-Za-z]*Warning|Health[A-Za-z]*)[\s\S]{0,800}warning\s*=\s*true)");
-                if (std::regex_search(cpp, helperBody))
-                    sawWarningEmission = true;
-            }
-        }
-        if (!sawWarningEmission) {
+        const std::regex warns(R"(warning\s*=\s*true)");
+        if (!std::regex_search(body, warns) &&
+            !(callsHelper && std::regex_search(helper, warns))) {
             fail("INV-3: no `warning = true` emission (direct or via a "
                  "helper) reachable from onCheckFinished. The crash "
                  "branch must mark the row as a warning so the renderer "
                  "styles it distinctly.");
+        }
+        // The tool's own stderr is what says why it died.
+        const std::regex appended(R"(msg\s*\+=[^;]*\berrOut\b)");
+        if (!std::regex_search(body, appended)) {
+            fail("INV-3: the crash warning does not append the tool's stderr.");
         }
         bool sawCrashWord =
             body.find("crashed") != std::string::npos ||
@@ -122,22 +114,13 @@ TEST(AuditToolCrashDistinct, Main) {
 
     // INV-4 — Severity::Info on tool-health warnings. The crash and
     // non-zero-exit branches must demote severity so they don't sort
-    // to the top of the report. Look for `Severity::Info` inside the
-    // body.
-    if (!body.empty() && body.find("Severity::Info") == std::string::npos) {
-        // Helper-extracted form is also acceptable — accept any of:
-        //   - direct r.severity = Severity::Info inside the function body, OR
-        //   - call to a helper that contains the assignment (most
-        //     auditdialog.cpp helpers will be visible at file scope, so
-        //     just grep the whole .cpp for the helper definition).
-        std::regex helperWithInfo(
-            R"(makeToolHealthWarning[\s\S]{0,500}Severity::Info)");
-        if (!std::regex_search(cpp, helperWithInfo)) {
-            fail("INV-4: tool-health warning rows are not demoted to "
-                 "Severity::Info. Without this, a Major-severity check "
-                 "that crashed sorts to the top of the report next to "
-                 "real findings.");
-        }
+    // to the top of the report: directly, or in makeToolHealthWarning.
+    if (!body.empty() && body.find("Severity::Info") == std::string::npos &&
+        !(callsHelper && helper.find("Severity::Info") != std::string::npos)) {
+        fail("INV-4: tool-health warning rows are not demoted to "
+             "Severity::Info. Without this, a Major-severity check "
+             "that crashed sorts to the top of the report next to "
+             "real findings.");
     }
 
     if (failures > 0) {

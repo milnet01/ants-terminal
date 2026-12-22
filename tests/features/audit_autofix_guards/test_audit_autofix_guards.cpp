@@ -42,8 +42,9 @@ TEST(AuditAutofixGuards, AutoFixUsesCurrentStateAndReadsLittle) {
     ASSERT_GE(lineGuard, 0) << "a finding with no line still triggers a file read";
     ASSERT_GE(read, 0);
     EXPECT_LT(lineGuard, read);
-    EXPECT_TRUE(body.contains(QStringLiteral("kMaxAutoFixFileBytes")))
-        << "auto-fix reads a flagged file of any size";
+    const int cap = body.indexOf(QStringLiteral("size() <= kMaxAutoFixFileBytes"));
+    ASSERT_GE(cap, 0) << "auto-fix reads a flagged file of any size";
+    EXPECT_LT(cap, read) << "the size cap is checked after the read";
 }
 
 // INV-3

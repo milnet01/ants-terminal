@@ -23,7 +23,7 @@ line N-1. A comment-only line carrying either marker reaches
 
 **INV-5 — suppressed findings are not counted as shown ones.**
 `AuditEngine::capFindings` caps only unsuppressed findings and keeps the
-suppressed ones (the SARIF export reports them). `AuditDialog::renderResults`
+suppressed ones (the SARIF export reports them). `AuditDialog::countFindings`
 counts the findings this run's suppressions hid for its noise floor, not the
 keys in `.audit_suppress`.
 

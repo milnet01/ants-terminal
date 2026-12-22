@@ -57,14 +57,15 @@ int runGitIn(const QString &dir, const QStringList &args,
              const QStringList &extraEnv = {}) {
     QProcess p;
     p.setWorkingDirectory(dir);
-    if (!extraEnv.isEmpty()) {
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        for (const QString &kv : extraEnv) {
-            const int eq = kv.indexOf(QChar('='));
-            env.insert(kv.left(eq), kv.mid(eq + 1));
-        }
-        p.setProcessEnvironment(env);
+    // The host's git config (signing, hooks, templates) stays out.
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
+    for (const QString &kv : extraEnv) {
+        const int eq = kv.indexOf(QChar('='));
+        env.insert(kv.left(eq), kv.mid(eq + 1));
     }
+    p.setProcessEnvironment(env);
     p.start(QStringLiteral("git"), args);
     if (!p.waitForStarted(2000)) return -1;
     if (!p.waitForFinished(15000)) { p.kill(); return -1; }
@@ -121,6 +122,8 @@ TEST(DebtSweepEngine, Inv9ApplyNotFixableNoOp) {
     EXPECT_FALSE(v.applied);
     EXPECT_EQ(v.errorCode, QString("not_fixable"));
     EXPECT_FALSE(v.errorMessage.isEmpty());
+    EXPECT_EQ(slurp(tmp.path() + "/src/foo.cpp"),
+              QStringLiteral("int main() { return 0; }\n"));
 }
 
 TEST(DebtSweepEngine, Inv13aApplyFileChanged) {
@@ -544,7 +547,31 @@ TEST(DebtSweepEngine, ScanAllHonoursIncludeFlags) {
               "- INV-1. uncovered\n");
     writeFile(tmp.path(), "tests/features/foo/test_foo.cpp", "// nothing\n");
 
+    // Give every disabled category something it would report: dead code, a
+    // pin that disagrees with its manifest, and an item shipped with no
+    // commit naming it.
+    if (!gitAvailable()) GTEST_SKIP() << "git not available";
+    const QString dir = tmp.path();
+    writeFile(dir, "src/x.cpp", "void f() {\n    return;\n    g();\n}\n");
+    writeFile(dir, "requirements.txt", "rich==13.7.0\n");
+    writeFile(dir, "build.sh", "pip install rich==13.5.0\n");
+    writeFile(dir, "ROADMAP.md", "- 📋 [ANTS-2] planned\n");
+    ASSERT_EQ(runGitIn(dir, {"init", "-q"}), 0);
+    runGitIn(dir, {"config", "user.email", "t@example.com"});
+    runGitIn(dir, {"config", "user.name", "Test"});
+    ASSERT_EQ(runGitIn(dir, {"add", "-A"}), 0);
+    ASSERT_EQ(runGitIn(dir, {"-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"}), 0);
+    writeFile(dir, "ROADMAP.md", "- ✅ [ANTS-2] shipped\n");
+    ASSERT_EQ(runGitIn(dir, {"-c", "commit.gpgsign=false", "commit", "-q", "-am", "flip"}), 0);
+
     DebtSweepEngine::ScanOptions opt;
+    opt.sinceRef             = "HEAD~1";
+    QStringList everything;
+    for (const auto &f : DebtSweepEngine::scanAll(dir, opt)) everything << f.category;
+    for (const char *category : {"code_drift", "doc_drift", "packaging_drift"}) {
+        ASSERT_TRUE(everything.contains(category)) << category << " has no input";
+    }
+
     opt.includeCodeDrift     = false;
     opt.includeDocDrift      = false;
     opt.includePackagingDrift = false;
@@ -707,6 +734,14 @@ TEST(DebtSweepEngine, Inv18DeadBranchAfterReturn) {
     EXPECT_EQ(DebtSweepEngine::detail::scanDeadBranchAfterReturn(
                   "x", "switch (x) {\ncase 1:\n    break;\ncase 2:\n    g();\n}\n")
                   .size(), 0);
+
+    // A default label, a goto label and a preprocessor line are reachable.
+    for (const char *src : {"switch (x) {\ncase 1:\n    break;\ndefault:\n    g();\n}\n",
+                            "void f() {\n    return;\nretry:\n    g();\n}\n",
+                            "void f() {\n#if A\n    return;\n#endif\n    g();\n}\n"}) {
+        EXPECT_EQ(DebtSweepEngine::detail::scanDeadBranchAfterReturn("x", src)
+                      .size(), 0) << src;
+    }
 }
 
 TEST(DebtSweepEngine, Inv18DeadBranchBracelessBodyNotFlagged) {

@@ -38,9 +38,9 @@
 namespace {
 
 // INV-1 helper — true iff every "scanAll(" occurrence in `src` sits inside
-// a QThread::create( lambda body: the nearest PRECEDING "QThread::create("
-// must still have an unclosed brace scope (net '{' - '}' balance >= 1)
-// at the point of the call. A brace-balance check rather than a fixed-byte
+// a QThread::create( lambda body: the brace opening the nearest PRECEDING
+// "QThread::create(" must not have been closed again before the call.
+// Brace matching rather than a fixed-byte
 // window because the lambda body can grow without invalidating the check;
 // it tolerates any correct implementation using the project's own
 // QThread::create idiom without pinning a capture list or variable name.
@@ -61,19 +61,19 @@ bool allScanAllCallsInsideWorker(const std::string &src, std::string &detail,
                       "directly, i.e. the GUI thread.";
             return false;
         }
+        const std::size_t open = src.find('{', threadPos);
         int depth = 0;
-        for (std::size_t i = threadPos; i < pos; ++i) {
+        bool closed = false;
+        for (std::size_t i = open; i < pos; ++i) {
             if (src[i] == '{') ++depth;
-            else if (src[i] == '}') --depth;
+            else if (src[i] == '}' && --depth == 0) { closed = true; break; }
         }
-        if (depth < 1) {
+        if (open > pos || closed) {
             detail = "scanAll( at byte offset " + std::to_string(pos) +
                       " follows a QThread::create( at offset " +
-                      std::to_string(threadPos) + ", but the brace balance "
-                      "between them is " + std::to_string(depth) +
-                      " (<1) — the worker lambda (or some enclosing scope "
-                      "opened after QThread::create() has already closed "
-                      "before this call, so it is not running inside it.";
+                      std::to_string(threadPos) + ", but that lambda's body "
+                      "does not enclose this call, so it is not running "
+                      "inside it.";
             return false;
         }
         pos += needle.size();

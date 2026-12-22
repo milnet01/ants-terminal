@@ -69,6 +69,9 @@ TEST(AuditDialogRenderHardening, VerdictBadgeTitleIsDoubleQuoted) {
     EXPECT_FALSE(contains(src, "title='AI triage:"))
         << "verdict-badge title must not be single-quoted (toHtmlEscaped leaves "
            "' unescaped, allowing attribute breakout)";
+    // The double-quoted form is the one written.
+    EXPECT_TRUE(contains(src, "title=\\\"AI triage:"))
+        << "the verdict-badge title is not double-quoted";
     // The escaping of the untrusted reasoning is still applied.
     EXPECT_TRUE(contains(src, "f.aiReasoning.left(160).toHtmlEscaped()"))
         << "the untrusted reasoning must still be HTML-escaped";

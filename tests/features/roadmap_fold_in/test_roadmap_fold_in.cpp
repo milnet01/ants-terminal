@@ -383,6 +383,11 @@ TEST(RoadmapFoldIn, Inv8InsertAfterHeading) {
     const int bPos = after.indexOf("### 🔍 Audit fold-in (2026-05-13)");
     const int nextPos = after.indexOf("## 0.7.87 — shipped");
     ASSERT_GT(hPos, -1);
+    // Straight after the heading line, past one blank at most.
+    const int below = after.indexOf('\n', hPos) + 1;
+    EXPECT_TRUE(bPos == below || (bPos == below + 1 && after.at(below) == '\n'))
+        << "the block is not on the line after the heading:\n"
+        << after.toStdString();
     ASSERT_GT(bPos, hPos);
     ASSERT_GT(nextPos, bPos);
 }
@@ -768,10 +773,13 @@ TEST(CallerCwdGate, EnvelopeKeyOrderMatchesAnts1295) {
 
 namespace {
 
+// The file without its comments, so a comment naming a thing cannot stand in
+// for the code.
 QByteArray slurpAbsolute(const QString &path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
+    return QByteArray::fromStdString(
+        ants_test::stripComments(f.readAll().toStdString()));
 }
 
 int countOccurrences(const QByteArray &hay, const QByteArray &needle) {
@@ -788,8 +796,8 @@ int countOccurrences(const QByteArray &hay, const QByteArray &needle) {
 // workflow_state). ANTS-5485 removed plan_template and the two debt_sweep
 // writers, taking the count from 6 to 3.
 TEST(Ants1372SourceGrep, S1CheckCallerCwdCallSitesPresent) {
-    const QByteArray src =
-        QByteArray::fromStdString(ants_test::slurpRemoteControl());
+    const QByteArray src = QByteArray::fromStdString(
+        ants_test::stripComments(ants_test::slurpRemoteControl()));
     ASSERT_FALSE(src.isEmpty()) << "could not read the remotecontrol TUs";
     const int n = countOccurrences(src, "RcGate::checkCallerCwd");
     EXPECT_GE(n, 3) << "expected ≥3 gate call sites (one per remaining "
@@ -847,10 +855,13 @@ TEST(Ants1372SourceGrep, S5AuditLogLineWired) {
         + QStringLiteral("/remotecontrolgate.cpp");
     const QByteArray src = slurpAbsolute(gate);
     ASSERT_FALSE(src.isEmpty()) << "could not read " << gate.toStdString();
-    EXPECT_TRUE(src.contains("[ANTS-1372]"))
-        << "expected audit-log marker '[ANTS-1372]' in gate cpp";
-    EXPECT_TRUE(src.contains("qWarning"))
-        << "expected qWarning() call in gate cpp";
+    // The warning sits in the check itself, on its mismatch path.
+    const std::string body = ants_test::slurpFunctionBody(src.toStdString(),
+                                                          "checkCallerCwd(");
+    const std::size_t mismatch = body.find("QStringLiteral(\"cwd_mismatch\")");
+    ASSERT_NE(mismatch, std::string::npos) << "checkCallerCwd's mismatch path not found";
+    EXPECT_NE(body.find("qWarning(\"[ANTS-1372]", mismatch), std::string::npos)
+        << "a cwd_mismatch refusal is not logged";
 }
 
 // ===========================================================================

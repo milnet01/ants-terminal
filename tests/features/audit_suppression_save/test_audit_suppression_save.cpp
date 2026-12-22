@@ -11,7 +11,8 @@
 namespace {
 
 QString auditSource() {
-    return QString::fromStdString(ants_test::slurpAuditDialog());
+    return QString::fromStdString(
+        ants_test::stripComments(ants_test::slurpAuditDialog()));
 }
 
 QString functionBody(const QString &src, const QString &signature) {
@@ -122,7 +123,18 @@ TEST(AuditSuppressionSave, NoiseFloorCountsThisRunsSuppressions) {
     const QString body = functionBody(auditSource(),
         QStringLiteral("void AuditDialog::renderResults()"));
     ASSERT_FALSE(body.isEmpty()) << "renderResults not found";
-    EXPECT_FALSE(body.contains(QStringLiteral("totalSuppressed = m_suppressedKeys.size()")))
+    // renderResults' counts come from countFindings, over this run's findings.
+    const QString counts = functionBody(auditSource(),
+        QStringLiteral("AuditDialog::SummaryCounts AuditDialog::countFindings() const"));
+    ASSERT_FALSE(counts.isEmpty()) << "countFindings not found";
+    EXPECT_TRUE(counts.contains(QStringLiteral("if (ff.suppressed) { ++c.suppressed; continue; }")))
+        << "the suppressed count is not the findings this run hid";
+    EXPECT_FALSE(counts.contains(QStringLiteral("m_suppressedKeys")));
+    const QString floor = functionBody(auditSource(),
+        QStringLiteral("QString AuditDialog::noiseFloorLineHtml("));
+    ASSERT_FALSE(floor.isEmpty()) << "noiseFloorLineHtml not found";
+    EXPECT_TRUE(floor.contains(QStringLiteral("c.total + c.suppressed")));
+    EXPECT_FALSE(floor.contains(QStringLiteral("m_suppressedKeys")))
         << "the noise floor counts keys in .audit_suppress, not findings it hid";
 }
 
@@ -131,8 +143,40 @@ TEST(AuditSuppressionSave, FailedSaveStopsTheCaller) {
     const QString src = auditSource();
     EXPECT_TRUE(src.contains(QStringLiteral("bool AuditDialog::saveSuppression(")))
         << "saveSuppression cannot tell its caller the save failed";
-    EXPECT_TRUE(src.contains(QStringLiteral("if (!saveSuppression(key, ruleId, reason)) return;")))
-        << "the caller reports Suppressed after a failed save";
+    const QString caller = functionBody(src,
+        QStringLiteral("void AuditDialog::onResultAnchorClicked("));
+    ASSERT_FALSE(caller.isEmpty()) << "onResultAnchorClicked not found";
+    const int stop = caller.indexOf(
+        QStringLiteral("if (!saveSuppression(key, ruleId, reason)) return;"));
+    const int learned = caller.indexOf(QStringLiteral("ants::auditfp::appendEntry("));
+    ASSERT_GE(stop, 0) << "the caller reports Suppressed after a failed save";
+    ASSERT_GE(learned, 0);
+    EXPECT_LT(stop, learned) << "a failed save still records a learned false positive";
+}
+
+// INV-2 — both write paths check what they wrote.
+TEST(AuditSuppressionSave, BothSavePathsCheckTheirWrites) {
+    const QString body = functionBody(auditSource(),
+        QStringLiteral("bool AuditDialog::saveSuppression("));
+    ASSERT_FALSE(body.isEmpty()) << "saveSuppression not found";
+    EXPECT_TRUE(body.contains(QStringLiteral("saved = sf.write(body) == body.size() && sf.commit()")))
+        << "the rewrite ignores a short write";
+    EXPECT_TRUE(body.contains(QStringLiteral("f.write(line) == line.size() && f.flush()")))
+        << "the append ignores a short write or a failed flush";
+}
+
+// INV-3 — the export's totals come from what is left after suppression.
+TEST(AuditSuppressionSave, ClaudeExportCountsOnlyWhatItShows) {
+    const QString body = functionBody(auditSource(),
+        QStringLiteral("QString AuditDialog::claudeReviewHandoff() const"));
+    ASSERT_FALSE(body.isEmpty()) << "claudeReviewHandoff not found";
+    EXPECT_TRUE(body.contains(QStringLiteral("shown.size() + r.omittedCount")))
+        << "a check's total counts suppressed findings";
+    const int tag = body.indexOf(QStringLiteral("int corroborated = 0;"));
+    ASSERT_GE(tag, 0);
+    EXPECT_TRUE(body.mid(tag, body.indexOf(QStringLiteral("corroTag ="), tag) - tag)
+                    .contains(QStringLiteral(": shown)")))
+        << "the corroborated tag counts suppressed findings";
 }
 
 // INV-7 — ANTS-6385: a baseline in another format is not read as v2.
@@ -145,4 +189,9 @@ TEST(AuditSuppressionSave, OldBaselineIsNotReadAsCurrent) {
     ASSERT_GE(version, 0) << "loadBaseline never checks the baseline's version";
     ASSERT_GE(insert, 0);
     EXPECT_LT(version, insert) << "the version is checked after the keys are loaded";
+    EXPECT_TRUE(body.contains(QStringLiteral("setFullText(outdatedBaselineText())")))
+        << "an ignored old baseline is not reported";
+    const QString text = functionBody(auditSource(),
+        QStringLiteral("QString AuditDialog::outdatedBaselineText()"));
+    EXPECT_TRUE(text.contains(QStringLiteral("save a new one")));
 }
