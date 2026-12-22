@@ -14,8 +14,7 @@
 // the Ants theme's pale colour: the welcome dialog was nearly unreadable
 // (ANTS-5575). Settings, Audit and the review dialogs share the pattern.
 
-#include "themedstylesheet.h"
-#include "themes.h"
+#include "../../_support/app_sheet.h"
 #include "welcomedialog.h"
 
 #include <QApplication>
@@ -29,14 +28,7 @@
 
 namespace {
 
-struct AppSheet {
-    QString previous = qApp->styleSheet();
-    AppSheet() {
-        qApp->setStyleSheet(themedstylesheet::buildAppStylesheet(
-            Themes::byName(QStringLiteral("Dark"))));
-    }
-    ~AppSheet() { qApp->setStyleSheet(previous); }
-};
+using ants_test::AppSheet;
 
 // The dialog's colour 3px left of the scroll area, and inside its viewport
 // 3px in from the top-right corner.

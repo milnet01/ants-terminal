@@ -167,6 +167,11 @@ ColoredTabBar::ColoredTabBar(QWidget *parent) : QTabBar(parent) {}
 ColoredTabWidget::ColoredTabWidget(QWidget *parent)
     : QTabWidget(parent), m_bar(new ColoredTabBar(this)) {
     setTabBar(m_bar);
+    // Document mode drops the frame round the page. It also switches on a base
+    // line beside the tabs, drawn in the desktop's palette: a white line on a
+    // dark theme (ANTS-8014). So turn that off again, after it.
+    setDocumentMode(true);
+    m_bar->setDrawBase(false);
 }
 
 void ColoredTabWidget::tabInserted(int index) {

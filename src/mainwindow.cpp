@@ -381,7 +381,6 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     m_coloredTabBar = m_tabWidget->coloredTabBar();
     m_tabWidget->setTabsClosable(true);
     m_tabWidget->setMovable(true);
-    m_tabWidget->setDocumentMode(true);
     connect(m_tabWidget, &QTabWidget::tabCloseRequested, this, &MainWindow::closeTab);
     connect(m_tabWidget, &QTabWidget::currentChanged, this, &MainWindow::onTabChanged);
 

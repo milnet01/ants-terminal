@@ -27,7 +27,7 @@ TEST(MainwindowStateSync, PromotedPaneKeepsTheCurrentTab) {
     const std::string b = body("void MainWindow::cleanupEmptySplitters(");
     ASSERT_FALSE(b.empty()) << "cleanupEmptySplitters not found";
     const std::size_t saved = b.find("m_tabWidget->currentWidget()");
-    const std::size_t removed = b.find("m_tabWidget->removeTab(tabIdx)");
+    const std::size_t removed = b.find("replaceTabPage(*m_tabWidget, tabIdx");
     const std::size_t restored = b.find("m_tabWidget->setCurrentWidget(");
     ASSERT_NE(removed, std::string::npos);
     ASSERT_NE(saved, std::string::npos)

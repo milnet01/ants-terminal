@@ -10,7 +10,9 @@
 
 #include "config.h"
 #include "roadmapdialog.h"
+#include "titlebar.h"
 
+#include "../../_support/app_sheet.h"
 #include "../../_support/xdg_guard.h"
 
 #include <QCheckBox>
@@ -18,6 +20,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLineEdit>
@@ -477,4 +480,31 @@ TEST(RoadmapFilterBar, StatusBoxesKeepTheirWords) {
         EXPECT_EQ(cb->text(), QString::fromUtf8(w.text)) << w.name;
         EXPECT_EQ(cb->accessibleName(), QString::fromUtf8(w.a11y)) << w.name;
     }
+}
+
+// ANTS-8014. The desktop palette here is light, as in the AppImage, so a
+// button the stylesheet misses draws light on a dark dialog.
+TEST(RoadmapFilterBar, ButtonsFollowTheThemeNotTheDesktopPalette) {
+    Harness h;
+    Config cfg;
+    const ants_test::AppSheet sheet;
+    ASSERT_GT(QApplication::palette().color(QPalette::Button).lightness(), 128);
+    RoadmapDialog dlg(h.path, QStringLiteral("Dark"), nullptr, &cfg);
+    dlg.show();
+    QCoreApplication::processEvents();
+    for (const char *n : {"roadmap-toc-toggle-button", "roadmap-filter-status-button",
+                          "roadmap-filter-kind-button", "roadmap-filter-reset-button"}) {
+        QToolButton *b = btn(dlg, n);
+        ASSERT_NE(b, nullptr) << n;
+        const QImage img = b->grab().toImage();
+        // Inside the left edge, clear of the border and the text.
+        const QColor back = img.pixelColor(4, img.height() / 2);
+        EXPECT_LT(back.lightness(), 100) << n << " draws " << back.name().toStdString();
+    }
+    // The window's own title buttons are QToolButtons too, and keep their size.
+    const QList<TitleBar *> bars = dlg.findChildren<TitleBar *>();
+    ASSERT_EQ(bars.size(), 1);
+    const QList<QToolButton *> title = bars.first()->findChildren<QToolButton *>();
+    ASSERT_FALSE(title.isEmpty());
+    for (const QToolButton *b : title) EXPECT_EQ(b->size(), QSize(32, 28));
 }

@@ -1,8 +1,7 @@
 // ANTS-7301 — a selected list row keeps its text under the pointer.
 // Contract: spec.md beside this file.
 
-#include "themedstylesheet.h"
-#include "themes.h"
+#include "../../_support/app_sheet.h"
 
 #include <QApplication>
 #include <QHoverEvent>
@@ -14,14 +13,7 @@
 
 namespace {
 
-struct AppSheet {
-    QString previous = qApp->styleSheet();
-    AppSheet() {
-        qApp->setStyleSheet(themedstylesheet::buildAppStylesheet(
-            Themes::byName(QStringLiteral("Dark"))));
-    }
-    ~AppSheet() { qApp->setStyleSheet(previous); }
-};
+using ants_test::AppSheet;
 
 // The distinct colours inside a row: one means no text shows.
 int coloursIn(const QImage &img, QRect r) {

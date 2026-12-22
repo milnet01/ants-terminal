@@ -132614,7 +132614,7 @@ a modern terminal" release.
   **Layman:** Save your whole layout of tabs and splits, scrollback included, and reopen it later.
   Kind: implement.
 
-- 🚧 [ANTS-5642] **Splitting or closing a pane drops the tab to its right and hides the first pane.**
+- ✅ [ANTS-5642] **Splitting or closing a pane drops the tab to its right and hides the first pane.**
   Seen 2026-10-10 filming trailer clips with demoreel (1920x1080 private
   X display, no window manager, demo HOME, font_size 22). After
   ./build.sh printed output, Split > Split Horizontal left one wide pane
@@ -132637,6 +132637,10 @@ a modern terminal" release.
   by itself when its page is reparented, so splitCurrentPane's removeTab then
   took out the NEXT tab, whose shell kept running out of reach.
   cleanupEmptySplitters did the same when a pane closed.
+  Shipped: panemove::replaceTabPage takes the tab out before any pane moves,
+  and insertPane shows the pane it moved. Checked in the built app on a hidden
+  display (split, close pane). Still open for the website session: a
+  split-panes clip once this is released.
   **Layman:** When you split the window while recording a demo, the new pane comes out thin and the old pane's text vanishes.
   Kind: investigate.
   Source: in-session-2026-10-10 (trailer footage for ants-projects-hub-website).
@@ -147257,7 +147261,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-22 (website screenshots of 0.7.117).
   Lanes: terminalgrid, themes.
 
-- 📋 [ANTS-8014] **The AppImage's Roadmap filter buttons and tab strip follow a dark theme.**
+- ✅ [ANTS-8014] **The AppImage's Roadmap filter buttons and tab strip follow a dark theme.**
   The app draws in Fusion with the desktop's palette. The AppImage carries no
   platform theme, so that palette is Qt's light one, and any part the app
   stylesheet does not colour stays white: the Roadmap window's Contents, Status,

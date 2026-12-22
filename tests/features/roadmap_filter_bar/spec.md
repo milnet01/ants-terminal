@@ -35,6 +35,7 @@ chrome change rather than a rewrite, and the first row below is what proves it.
 | `OpenSectionsAreRememberedPerProject` | A section opened in one project's roadmap is open when that project is reopened with a fresh `Config`, and a same-named section in another project's roadmap stays closed. The open cards and the per-tab scroll anchors are saved with them, per project (ANTS-5214). |
 | `ControlsAreKeyboardReachable` | The three buttons take strong focus and the two filter buttons carry a menu, so the collapse costs no keyboard access. |
 | `TabWalksTheFilterRowInReadingOrder` | Tab goes search box → density combo → Contents → Status → Kind → Reset filters → contents pane. The checkboxes sit in popup menus, other windows that a tab order cannot reach, so their buttons take their places in it (ANTS-6647). |
+| `ButtonsFollowTheThemeNotTheDesktopPalette` | With the app stylesheet on and a light desktop palette, Contents, Status, Kind and Reset filters draw a dark background in the Dark theme, and the title bar's own buttons keep their size (ANTS-8014). |
 | `ReArmedResetViewStaysArmedForItsOwnWindow` | Reset View armed, confirmed and armed again is still armed after the first arm's three seconds, so a timeout left from an earlier arm cannot turn the confirming click into a first click (ANTS-6647). |
 
 ## What is NOT locked

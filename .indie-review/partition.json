@@ -61,6 +61,7 @@
         "src/mainwindow.cpp",
         "src/mainwindow_menus.cpp",
         "src/mainwindow_tabs.cpp",
+        "src/panemove.h",
         "src/mainwindow_sessions.cpp",
         "src/mainwindow_mcp.cpp",
         "src/scrollbackreply.h",

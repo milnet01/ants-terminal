@@ -2677,6 +2677,8 @@ if(ANTS_TESTS)
                 tests/features/status_info_window/test_status_info_window.cpp
                 tests/features/review_changes_click/test_review_changes_click.cpp
                 tests/features/tab_color/test_tab_color.cpp
+                # ANTS-5642 — splitting or closing a pane keeps the other tabs.
+                tests/features/split_keeps_tabs/test_split_keeps_tabs.cpp
                 # ANTS-5645 — the side tab list panel.
                 tests/features/tab_list_panel/test_tab_list_panel.cpp
                 # ANTS-6742 — window size in columns × rows.

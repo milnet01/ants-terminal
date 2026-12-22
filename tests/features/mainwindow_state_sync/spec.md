@@ -7,7 +7,7 @@ only that part.
 
 **INV-1 — a background tab stays in the background.** In
 `MainWindow::cleanupEmptySplitters`, promoting a tab root's last pane records
-`m_tabWidget->currentWidget()` before `removeTab` and restores it afterwards
+`m_tabWidget->currentWidget()` before `replaceTabPage` and restores it afterwards
 with `setCurrentWidget`. It never calls `setCurrentIndex(tabIdx)`, which
 switched the user to the tab whose shell had exited.
 

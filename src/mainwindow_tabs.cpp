@@ -4,6 +4,7 @@
 #include "guithread.h"       // ANTS-4682 — ants::onGuiThread in inline verbs
 #include "themes.h"             // ANTS-1325: include directly where Themes:: is called
 #include "coloredtabbar.h"
+#include "panemove.h"
 #include "terminalwidget.h"
 #include "dialogchrome.h"
 #include "remotecontrol.h"
@@ -618,8 +619,7 @@ void MainWindow::splitCurrentPane(Qt::Orientation orientation) {
             // Different orientation — need to nest a new splitter
             auto *newSplitter = new QSplitter(orientation);
             parentSplitter->insertWidget(idx, newSplitter);
-            current->setParent(nullptr);
-            newSplitter->addWidget(current);
+            panemove::insertPane(*newSplitter, 0, current);
             newSplitter->addWidget(newTerm);
         }
     } else {
@@ -632,16 +632,10 @@ void MainWindow::splitCurrentPane(Qt::Orientation orientation) {
         // The session id, pin and full title are keyed on the tab root; left
         // on `current` they were lost, and the label reset to "Shell".
         moveTabRootKeys(current, splitter);
-        const QString label = m_tabWidget->tabText(tabIdx);
-        const QColor colour = m_coloredTabBar ? m_coloredTabBar->tabColor(tabIdx) : QColor();
-
-        current->setParent(nullptr);
-        splitter->addWidget(current);
-        splitter->addWidget(newTerm);
-
-        m_tabWidget->removeTab(tabIdx);
-        m_tabWidget->insertTab(tabIdx, splitter, label);
-        if (colour.isValid()) m_coloredTabBar->setTabColor(tabIdx, colour);
+        panemove::replaceTabPage(*m_tabWidget, tabIdx, splitter, [&] {
+            panemove::insertPane(*splitter, 0, current);
+            splitter->addWidget(newTerm);
+        });
         m_tabWidget->setCurrentIndex(tabIdx);
     }
 
@@ -742,8 +736,7 @@ void MainWindow::cleanupEmptySplitters(QWidget *tabRoot) {  // NOLINT(misc-no-re
 
         if (parentSplitter) {
             int idx = parentSplitter->indexOf(splitter);
-            child->setParent(nullptr);
-            parentSplitter->insertWidget(idx, child);
+            panemove::insertPane(*parentSplitter, idx, child);
             splitter->setParent(nullptr);
             splitter->deleteLater();
         } else {
@@ -751,17 +744,14 @@ void MainWindow::cleanupEmptySplitters(QWidget *tabRoot) {  // NOLINT(misc-no-re
             int tabIdx = m_tabWidget->indexOf(splitter);
             if (tabIdx >= 0) {
                 moveTabRootKeys(splitter, child);
-                const QString label = m_tabWidget->tabText(tabIdx);
-                const QColor colour = m_coloredTabBar ? m_coloredTabBar->tabColor(tabIdx) : QColor();
                 // ANTS-6636 — a shell exiting in a background tab must not
                 // switch the user to that tab.
                 QWidget *wasCurrent = m_tabWidget->currentWidget();
 
-                child->setParent(nullptr);
-                splitter->setParent(nullptr);
-                m_tabWidget->removeTab(tabIdx);
-                m_tabWidget->insertTab(tabIdx, child, label);
-                if (colour.isValid()) m_coloredTabBar->setTabColor(tabIdx, colour);
+                panemove::replaceTabPage(*m_tabWidget, tabIdx, child, [&] {
+                    child->setParent(nullptr);
+                    splitter->setParent(nullptr);
+                });
                 m_tabWidget->setCurrentWidget(wasCurrent == splitter ? child : wasCurrent);
                 splitter->deleteLater();
             }

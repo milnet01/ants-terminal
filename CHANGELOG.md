@@ -66,6 +66,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Splitting a tab or closing a pane keeps every other tab open and every pane showing** (ANTS-5642)
+  A split tab also keeps its tooltip and progress icon.
+
+- **In the AppImage, the Roadmap window's filter buttons and the space beside the tabs follow a dark theme** (ANTS-8014)
+
 - **`source_scrapes` reads JavaScript and TypeScript tests, and warns when most tests are in a language it cannot read** (ANTS-8010)
   A `readFileSync` or `readFile` of a project file is a reader, and `includes`,
   `indexOf`, `expect(…).toContain`/`toMatch` and a regex's `test` on its text

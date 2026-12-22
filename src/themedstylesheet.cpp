@@ -145,8 +145,16 @@ QString buildAppStylesheet(const Theme &theme) {
         // here. Colors match the terminal's active theme.
         "QDialog { background-color: %2; color: %3; }"
         "QLabel { color: %3; background: transparent; }"
-        "QPushButton { background-color: %1; color: %3;"
+        // RoadmapDialog's filter buttons are QToolButtons and take the same
+        // look (ANTS-8014): unstyled, they drew in the desktop's palette,
+        // white in the AppImage. Picked by object name: title bars, tab strips
+        // and search boxes hold tool buttons that must keep their own size.
+        "QPushButton, QToolButton[objectName^=\"roadmap-\"] { background-color: %1; color: %3;"
         "  border: 1px solid %4; padding: 6px 14px; border-radius: 4px; min-width: 60px; }"
+        "QToolButton[objectName^=\"roadmap-\"]:checked { background-color: %4; }"
+        "QToolButton[objectName^=\"roadmap-\"]:focus { border-color: %5; }"
+        // Status and Kind carry their own arrow in the text.
+        "QToolButton[objectName^=\"roadmap-\"]::menu-indicator { image: none; }"
         // The status bar gives a button less height than 6px padding needs,
         // which cut the tails off p and g at a 10 pt desktop font (user,
         // 2026-11-15). 3px leaves the text its full line height.
@@ -161,10 +169,13 @@ QString buildAppStylesheet(const Theme &theme) {
         // but without this gate the hover highlight lied and made the
         // user think the button should work. See
         // tests/features/review_changes_clickable/spec.md.
-        "QPushButton:hover:enabled { background-color: %5; color: %2; border-color: %5; }"
-        "QPushButton:pressed:enabled { background-color: %4; }"
+        "QPushButton:hover:enabled, QToolButton[objectName^=\"roadmap-\"]:hover:enabled {"
+        "  background-color: %5; color: %2; border-color: %5; }"
+        "QPushButton:pressed:enabled, QToolButton[objectName^=\"roadmap-\"]:pressed:enabled {"
+        "  background-color: %4; }"
         "QPushButton:default { border: 1px solid %5; }"
-        "QPushButton:disabled { color: %6; border-color: %4; background-color: %2; }"
+        "QPushButton:disabled, QToolButton[objectName^=\"roadmap-\"]:disabled {"
+        "  color: %6; border-color: %4; background-color: %2; }"
         // ANTS-1893 — chip-pulse on the per-tab model+thinking chip
         // (`m_modelStateBtn`). Dynamic `pulse=true` property + style
         // unpolish/polish triggers this rule for 600 ms after an
