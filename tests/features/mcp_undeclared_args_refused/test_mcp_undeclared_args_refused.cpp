@@ -138,13 +138,25 @@ TEST(McpUndeclaredArgsRefused, Inv4CompactWorksOutsideTheDefaultTable) {
 
 // INV-5
 TEST(McpUndeclaredArgsRefused, Inv5ToolInfoShowsCompactOnEveryVerb) {
-    Server s;
+    const QString verb = QStringLiteral("doc_dedup");   // writes no `compact`
+    Server s(verb);
     s.listTools();
-    const QJsonObject props = s.call(QStringLiteral("tool_info"), {{"name", kVerb}})
+    const QJsonObject props = s.call(QStringLiteral("tool_info"), {{"name", verb}})
         .value("inputSchema").toObject().value("properties").toObject();
-    ASSERT_TRUE(props.contains("checks")) << "precondition: this is doc_lint's schema";
+    ASSERT_FALSE(props.isEmpty()) << "precondition: the verb has a schema";
     ASSERT_TRUE(props.value("compact").isObject());
     EXPECT_EQ(props.value("compact").toObject().value("type").toString(),
+              QStringLiteral("boolean"));
+
+    // doc_lint's `compact` is left out of tools/list to save its size, so
+    // tool_info leaves it out too (ANTS-7946); asked by name, it answers.
+    Server lean;
+    lean.listTools();
+    EXPECT_FALSE(lean.call(QStringLiteral("tool_info"), {{"name", kVerb}})
+                     .value("inputSchema").toObject().value("properties").toObject()
+                     .contains("compact"));
+    EXPECT_EQ(lean.call(QStringLiteral("tool_info"), {{"name", kVerb}, {"arg", "compact"}})
+                  .value("schema").toObject().value("type").toString(),
               QStringLiteral("boolean"));
 }
 

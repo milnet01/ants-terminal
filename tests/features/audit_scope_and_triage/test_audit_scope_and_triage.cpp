@@ -41,8 +41,11 @@ TEST(AuditScopeAndTriage, GitFailureIsReported) {
     EXPECT_TRUE(body.contains(QStringLiteral("out.error = runGit(")));
     EXPECT_TRUE(body.contains(QStringLiteral("QStringLiteral(\"hash-object\")")))
         << "a repository without HEAD~N gets no diff at all";
-    EXPECT_TRUE(body.contains(QStringLiteral("p->kill()")))
+    // ProcessDrain::run stops a git that runs past its time.
+    EXPECT_TRUE(body.contains(QStringLiteral("ProcessDrain::run(")))
         << "a timed-out git is left running";
+    EXPECT_TRUE(body.contains(QStringLiteral("if (read.timedOut)")))
+        << "a timed-out git reads as no changes";
 }
 
 // INV-3

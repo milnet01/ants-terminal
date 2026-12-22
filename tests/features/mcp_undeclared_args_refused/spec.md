@@ -28,7 +28,8 @@ name opens with its number.
   (`kDefaultCompaction`). There, an absent `compact` or `compact:false`
   leaves the reply whole.
 - **INV-5** — `tool_info {name}` shows `compact` among the arguments of a verb
-  whose own schema does not write it.
+  whose own schema does not write it, unless `tools/list` leaves it out for that
+  verb (ANTS-7946). There, `tool_info {name, arg:"compact"}` still answers.
 - **INV-6** — `offload` and `etag_match` are refused on a verb that does not
   honour them, and accepted on one that does. The test uses `doc_lint`, which
   honours `offload` and not `etag_match`.

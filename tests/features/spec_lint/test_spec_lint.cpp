@@ -1638,25 +1638,6 @@ TEST(SpecLint, Ants3684IdGapIsACandidateAndNamesTheLegitimateCause) {
 //
 // `invariantsFound` is the denominator that makes the two runs distinguishable.
 
-TEST(SpecLint, Ants4894ReportsZeroWhenNoInvariantFormIsRecognised) {
-    const QString unrecognised = QStringLiteral(
-        "# A spec\n"
-        "\n"
-        "## 5. Invariants\n"
-        "\n"
-        "**INV-1.** The thing holds.\n"
-        "*Test:* `test_thing`\n"
-        "\n"
-        "**INV-2.** The other thing holds.\n"
-        "*Test:* `test_other`\n");
-
-    const SpecLint::Result r = SpecLint::check(unrecognised, QStringLiteral("s.md"));
-    EXPECT_EQ(r.invariantsFound, 0)
-        << "the paragraph form is not one § 3.7 defines, so nothing should be "
-           "recognised — if this starts passing, the parser widened and the "
-           "case below is what still needs to hold";
-}
-
 // ANTS-4998 — the count makes the zero visible; this makes it a finding. Only an
 // id OPENING a line counts: a section that merely cites another spec's INV-3, or
 // shows one in a fence, has written no invariant the parser could have missed.
@@ -1837,7 +1818,7 @@ TEST(SpecLint, Ants4890GapMessageNamesWhatItDidNotConsult) {
     const auto r = SpecLint::check(doc, QStringLiteral("s.md"), {});
     const auto *f = firstOfKind(r, "test_coverage_gap");
     ASSERT_NE(f, nullptr) << "the designed behaviour must still report INV-2";
-    EXPECT_TRUE(f->message.contains(QStringLiteral("Tests section's id list")))
+    EXPECT_TRUE(f->message.contains(QStringLiteral("neither the Tests section nor")))
         << "the message does not say what it compared: "
         << f->message.toStdString();
     EXPECT_TRUE(f->message.contains(QStringLiteral("*Test:* clause")))

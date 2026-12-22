@@ -118,7 +118,7 @@ TEST(AuditDialogLows, SemgrepSendsNoMetrics) {
 TEST(AuditDialogLows, FilterTypingIsDebounced) {
     const QString region = between(auditSource(),
         QStringLiteral("connect(m_filterInput, &QLineEdit::textChanged"),
-        QStringLiteral("filterRow->addWidget(m_filterInput"));
+        QStringLiteral("filterLines->addWidget(m_filterInput"));
     ASSERT_FALSE(region.isEmpty()) << "filter input handler not found";
     EXPECT_FALSE(region.contains(QStringLiteral("renderResults()")))
         << "every keystroke re-renders the whole result list";
