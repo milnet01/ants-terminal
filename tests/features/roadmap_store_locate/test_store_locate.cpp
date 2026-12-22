@@ -167,7 +167,24 @@ bool dropFromFile(const QString &root, const QStringList &ids) {
         }
         if (!skipping) kept << ln;
     }
-    return writeFile(roadmapOf(root), kept.join(QLatin1Char('\n')).toUtf8());
+    if (!writeFile(roadmapOf(root), kept.join(QLatin1Char('\n')).toUtf8()))
+        return false;
+    // A layout these line rules no longer match would leave the item in.
+    const QByteArray left = readAll(roadmapOf(root));
+    for (const QString &id : ids)
+        if (left.contains(QByteArray("[") + id.toUtf8() + ']')) return false;
+    return true;
+}
+
+// The stored body and layman, joined, to show a write reached the store.
+QString proseOf(qint64 projectId, const QString &id) {
+    auto store = openStore(RoadmapStore::Access::Interactive);
+    if (!store) return QString();
+    QString err;
+    const auto pk = store->findItem(projectId, id, &err);
+    if (!pk) return QString();
+    const auto item = store->readItem(*pk, &err);
+    return item ? item->body + QLatin1Char('\n') + item->layman : QString();
 }
 
 QString statusOf(qint64 projectId, const QString &id) {
@@ -239,6 +256,7 @@ TEST(roadmap_store_locate, queryableIsWritable) {
     ASSERT_TRUE(dropFromFile(root, {id}));
     const QJsonObject flip = rc.cmdRoadmapLogFlipForTest(flipReq(root, id)).object();
     EXPECT_TRUE(flip.value(QStringLiteral("ok")).toBool()) << "flip: " << dump(flip);
+    EXPECT_EQ(statusOf(pid, id), QStringLiteral("in-progress"));
 
     ASSERT_TRUE(dropFromFile(root, {id}));
     QJsonObject loc;
@@ -252,11 +270,13 @@ TEST(roadmap_store_locate, queryableIsWritable) {
     ASSERT_TRUE(dropFromFile(root, {id}));
     const QJsonObject body = rc.cmdRoadmapLogSetBodyForTest(setBodyReq(root, id)).object();
     EXPECT_TRUE(body.value(QStringLiteral("ok")).toBool()) << "set_body: " << dump(body);
+    EXPECT_TRUE(proseOf(pid, id).contains(QStringLiteral("A replaced body.")));
 
     ASSERT_TRUE(dropFromFile(root, {id}));
     const QJsonObject field =
         rc.cmdRoadmapLogAmendFieldForTest(amendFieldReq(root, id)).object();
     EXPECT_TRUE(field.value(QStringLiteral("ok")).toBool()) << "amend_field: " << dump(field);
+    EXPECT_TRUE(proseOf(pid, id).contains(QStringLiteral("A replaced summary.")));
 
     EXPECT_EQ(statusOf(pid, id), QStringLiteral("shipped"));
 }
@@ -359,6 +379,7 @@ TEST(roadmap_store_locate, markdownUnchanged) {
         ASSERT_FALSE(want.isEmpty()) << "missing golden " << path.toStdString();
         EXPECT_EQ(got.toStdString(), want.toStdString()) << c.name;
     }
+    if (record) GTEST_SKIP() << "goldens rewritten; nothing was compared";
 }
 
 // INV-5 — a headline matching two stored items refuses bullet_ambiguous and
@@ -423,7 +444,9 @@ TEST(roadmap_store_locate, lineRangeRefusedEverywhere) {
     field.remove(QStringLiteral("id"));
     field[QStringLiteral("line_range")] = range;
     const QJsonObject d = rc.cmdRoadmapLogAmendFieldForTest(field).object();
-    EXPECT_FALSE(d.value(QStringLiteral("ok")).toBool()) << "amend_field: " << dump(d);
+    // amend_field locates by id only, so without one it refuses as missing.
+    EXPECT_EQ(d.value(QStringLiteral("code")).toString(),
+              QStringLiteral("missing_field")) << "amend_field: " << dump(d);
 
     EXPECT_EQ(readAll(roadmapOf(root)), before);
 }

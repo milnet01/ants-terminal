@@ -5,6 +5,15 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "claudeintegration.h"
+#include "remotecontrol.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -31,6 +40,52 @@ size_t countOccurrences(const std::string &hay, const std::string &needle) {
         pos += needle.size();
     }
     return n;
+}
+
+
+// A rollup, a narrator, and three rows of which two share an id.
+QJsonObject liveQuery(const QJsonObject &extra) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write("# Roadmap\n\n## Work\n\n"
+            "- \xF0\x9F\x93\x8B\n"
+            "- \xF0\x9F\x93\x8B Trust-model gaps in IPC sockets.\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9201] **First item.**\n  Kind: fix.\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9202] **Twin item.**\n  Kind: fix.\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9202] **Twin item again.**\n  Kind: fix.\n");
+    f.close();
+    RemoteControl rc(nullptr);
+    QJsonObject req = extra;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    return rc.cmdRoadmapQuery(req).object();
+}
+
+QJsonArray rowsOf(const QJsonObject &resp) {
+    return resp.value(QStringLiteral("bullets")).toArray();
+}
+
+QStringList idsOf(const QJsonObject &resp) {
+    QStringList out;
+    for (const auto &v : rowsOf(resp))
+        out << v.toObject().value(QStringLiteral("id")).toString();
+    return out;
+}
+
+QJsonObject lean(QJsonObject extra = {}) {
+    extra[QStringLiteral("mode")] = QStringLiteral("headline_only");
+    return extra;
+}
+
+// Every row carries exactly the four headline_only keys.
+void expectFourKeys(const QJsonObject &resp) {
+    const QStringList want{QStringLiteral("headline_oneline"),
+                           QStringLiteral("id"),
+                           QStringLiteral("section_slug"),
+                           QStringLiteral("status")};
+    EXPECT_FALSE(rowsOf(resp).isEmpty());
+    for (const auto &v : rowsOf(resp))
+        EXPECT_EQ(v.toObject().keys(), want);
 }
 
 }  // namespace
@@ -62,6 +117,7 @@ TEST(roadmap_query_headline_only, Inv2KeySetExactlyFour) {
            contains(cpp, "projectHeadlineOnly"),
            "INV-2: projection helper named in cmdRoadmapQuery "
            "(rcProjectHeadlineOnly or projectHeadlineOnly)");
+    expectFourKeys(liveQuery(lean()));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -77,6 +133,17 @@ TEST(roadmap_query_headline_only, Inv2RollupEmpty) {
     expect(contains(cpp, "headline_only") ||
            contains(cpp, "rcProjectHeadlineOnly"),
            "INV-2: rollup-aware projection path present");
+    const QJsonObject r =
+        liveQuery(lean({{QStringLiteral("include_section_headers"), true}}));
+    int rollups = 0;
+    for (const auto &v : rowsOf(r)) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("headline_oneline")).toString().isEmpty()) {
+            ++rollups;
+            EXPECT_TRUE(o.value(QStringLiteral("id")).toString().isEmpty());
+        }
+    }
+    EXPECT_EQ(rollups, 1);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -93,6 +160,16 @@ TEST(roadmap_query_headline_only, Inv2NarratorHeadlineNonEmpty) {
     expect(contains(cpp, "headline_oneline"),
            "INV-2: projection reads headline_oneline (narrator "
            "case derives from headline non-emptiness)");
+    const QJsonObject r =
+        liveQuery(lean({{QStringLiteral("include_narrator_bullets"), true}}));
+    int narrators = 0;
+    for (const auto &v : rowsOf(r)) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("id")).toString().isEmpty()
+            && !o.value(QStringLiteral("headline_oneline")).toString().isEmpty())
+            ++narrators;
+    }
+    EXPECT_EQ(narrators, 1);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -110,6 +187,8 @@ TEST(roadmap_query_headline_only, Inv2FieldsDoesNotNarrowBullets) {
     expect(contains(cpp, "\"headline_only\""),
            "INV-2: mode driven projection (mode value validated "
            "before fields= projection)");
+    expectFourKeys(liveQuery(
+        lean({{QStringLiteral("fields"), QJsonArray{QStringLiteral("id")}}})));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -123,6 +202,9 @@ TEST(roadmap_query_headline_only, Inv3CombinatorIdParity) {
     expect(contains(cpp, "m_roadmapCacheBullets"),
            "INV-3: emit path walks m_roadmapCacheBullets (shared "
            "iteration order with bullets-mode)");
+    const QStringList full = idsOf(liveQuery({}));
+    EXPECT_EQ(full.size(), 3);
+    EXPECT_EQ(idsOf(liveQuery(lean())), full);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -139,6 +221,8 @@ TEST(roadmap_query_headline_only, Inv4SameModeShortCircuit) {
            "INV-4: etag allowlist gate present");
     expect(contains(cpp, "\"roadmap_query\""),
            "INV-4: roadmap_query in the etag allowlist");
+    EXPECT_TRUE(ClaudeIntegration::isEtagSupportedTool(
+        QStringLiteral("roadmap_query")));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -168,6 +252,10 @@ TEST(roadmap_query_headline_only, Inv5CombinatorCoverageSourceGrep) {
     expect(contains(cpp, "rcProjectHeadlineOnly") ||
            contains(cpp, "projectHeadlineOnly"),
            "INV-5: shared projection helper named");
+    expectFourKeys(liveQuery(lean(
+        {{QStringLiteral("section"), QStringLiteral("work")}})));
+    expectFourKeys(liveQuery(lean(
+        {{QStringLiteral("id"), QStringLiteral("ANTS-9201")}})));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -274,5 +362,7 @@ TEST(roadmap_query_headline_only, Inv8DuplicateIdsParity) {
     expect(contains(cpp, "m_roadmapCacheDuplicateIds"),
            "INV-8: shared duplicate_ids cache referenced from "
            "the bullets-emission branches");
+    const QJsonObject r = liveQuery(lean());
+    EXPECT_FALSE(r.value(QStringLiteral("duplicate_ids")).toArray().isEmpty());
     EXPECT_EQ(0, expect_failures());
 }

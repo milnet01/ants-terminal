@@ -5,6 +5,13 @@
 #include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
+#include "remotecontrol.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -15,6 +22,36 @@ namespace {
 
 bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
+}
+
+
+// A rollup (status emoji only), a narrator (prose, no id) and a real item.
+QJsonObject liveQuery(const QJsonObject &extra) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write("# Roadmap\n\n## Work\n\n"
+            "- \xF0\x9F\x93\x8B\n"
+            "- \xF0\x9F\x93\x8B Trust-model gaps in IPC sockets.\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9201] **A real item.**\n"
+            "  Kind: fix.\n");
+    f.close();
+    RemoteControl rc(nullptr);
+    QJsonObject req = extra;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    return rc.cmdRoadmapQuery(req).object();
+}
+
+// Unnumbered rows in the reply: rollups have no headline, narrators have one.
+int unnumbered(const QJsonObject &resp, bool narrator) {
+    int n = 0;
+    for (const auto &v : resp.value(QStringLiteral("bullets")).toArray()) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("id")).toString().isEmpty()
+            && o.value(QStringLiteral("headline")).toString().isEmpty() != narrator)
+            ++n;
+    }
+    return n;
 }
 
 }  // namespace
@@ -62,7 +99,8 @@ TEST(roadmap_query_narrator_filter, Inv3SingleDropHelper) {
 // INV-4 — schema advertises the new property.
 TEST(roadmap_query_narrator_filter, Inv4SchemaAdvertises) {
     expect_reset();
-    const std::string cpp = ants_test::slurpClaudeIntegration();
+    const std::string ci = ants_test::slurpClaudeIntegration();
+    const std::string cpp = ants_test::mcpToolDescriptor(ci, "roadmap_query");
     expect(contains(cpp, "include_narrator_bullets"),
            "INV-4: claudeintegration's tools/list descriptor "
            "advertises include_narrator_bullets");
@@ -107,4 +145,20 @@ TEST(roadmap_query_narrator_filter, Inv6EchoOnlyWhenSet) {
            contains(cpp, "emitBulletPage(filtered, counts, /*inSection=*/false);"),
            "the section and full-file arms both call emitBulletPage");
     EXPECT_EQ(0, expect_failures());
+}
+
+// INV-7 — the two opt-ins are independent, over all four combinations.
+TEST(roadmap_query_narrator_filter, Inv7FlagCombinations) {
+    for (const bool headers : {false, true}) {
+        for (const bool narrators : {false, true}) {
+            const QJsonObject r = liveQuery(
+                {{QStringLiteral("include_section_headers"), headers},
+                 {QStringLiteral("include_narrator_bullets"), narrators}});
+            ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool());
+            EXPECT_EQ(unnumbered(r, false), headers ? 1 : 0)
+                << headers << narrators;
+            EXPECT_EQ(unnumbered(r, true), narrators ? 1 : 0)
+                << headers << narrators;
+        }
+    }
 }

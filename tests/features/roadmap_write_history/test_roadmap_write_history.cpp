@@ -473,6 +473,14 @@ TEST(RoadmapWriteHistory, Inv4RollbackLeavesNoRows) {
                                          QStringLiteral("planned"),
                                          QStringLiteral("shipped"), &err))
             << err.toStdString();
+        // The row is there to be rolled back.
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        ASSERT_TRUE(q.prepare(QStringLiteral(
+            "SELECT COUNT(*) FROM history WHERE item_pk = ?")));
+        q.addBindValue(pk);
+        ASSERT_TRUE(q.exec() && q.next()) << q.lastError().text().toStdString();
+        ASSERT_EQ(q.value(0).toInt(), before + 1);
+        q.finish();
         ASSERT_TRUE(store->rollback(&err)) << err.toStdString();
     }
 
@@ -495,6 +503,13 @@ TEST(RoadmapWriteHistory, Inv5AtTheCapTheWriteStandsAndTheEnvelopeSaysSo) {
 
     const qint64 pk = pkOf(QStringLiteral("DEMO-0007"), projectId);
     ASSERT_GT(pk, 0);
+
+    // How many rows one such flip records, measured on the twin item.
+    const int rowsBefore = historyRowCount();
+    ASSERT_TRUE(runFlip(root, QStringLiteral("DEMO-0008"))
+                    .value(QStringLiteral("ok")).toBool());
+    const int perFlip = historyRowCount() - rowsBefore;
+    ASSERT_GT(perFlip, 0);
     const int before = historyOf(pk).size();
 
     // A cap of 1 byte: the seeded row already exceeds it, so the op's batch
@@ -517,7 +532,8 @@ TEST(RoadmapWriteHistory, Inv5AtTheCapTheWriteStandsAndTheEnvelopeSaysSo) {
            "envelope with no history_note is indistinguishable from a write that "
            "recorded its revision";
     EXPECT_TRUE(resp.value(QStringLiteral("history_note")).toString()
-                    .contains(QStringLiteral("row(s) not recorded")))
+                    .contains(QStringLiteral("; %1 history row(s) not recorded")
+                                  .arg(perFlip)))
         << "history_note: "
         << resp.value(QStringLiteral("history_note")).toString().toStdString();
 }
@@ -558,6 +574,25 @@ TEST(RoadmapWriteHistory, Inv6AppendWritesNoHistory) {
         << "a CREATION recorded history. Its old value does not exist — a row "
            "claiming a transition from '' invents a state the item was never in, "
            "and the item's own row is the record that it was created";
+
+    // The batch form creates items the same way, and records nothing either.
+    QJsonObject bullet = req;
+    bullet.remove(QStringLiteral("caller_cwd"));
+    bullet.remove(QStringLiteral("op"));
+    bullet.remove(QStringLiteral("section"));
+    bullet[QStringLiteral("headline")] = QStringLiteral("A batch-created item.");
+    const QJsonObject batch = rc.cmdRoadmapLogAppendBatchForTest(
+        {{QStringLiteral("caller_cwd"), root},
+         {QStringLiteral("op"), QStringLiteral("append_batch")},
+         {QStringLiteral("section"), QStringLiteral("work")},
+         {QStringLiteral("bullets"), QJsonArray{bullet}}}).object();
+    ASSERT_TRUE(batch.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(batch).toJson(QJsonDocument::Compact).toStdString();
+    const QJsonArray ids = batch.value(QStringLiteral("ids")).toArray();
+    ASSERT_EQ(ids.size(), 1);
+    const qint64 batchPk = pkOf(ids.at(0).toString(), projectId);
+    ASSERT_GT(batchPk, 0);
+    EXPECT_TRUE(historyOf(batchPk).isEmpty());
 }
 
 // ------------------------------------------------------------------ INV-8 ---

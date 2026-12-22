@@ -196,8 +196,9 @@ TEST(RoadmapSourceWitness, Inv3FileAheadOfStoreWarns) {
         << "DEMO-4242 is in the file and not in the store; a reader given "
            "ok:true and no warning has no way to learn that";
     EXPECT_EQ(out.value(QStringLiteral("file_highest_id")).toInt(), 4242);
-    EXPECT_LT(out.value(QStringLiteral("store_high_water")).toInt(), 4242)
-        << "both numbers are reported so the gap is visible, not inferred";
+    // Both numbers are reported so the gap is visible, not inferred.
+    ASSERT_TRUE(out.contains(QStringLiteral("store_high_water")));
+    EXPECT_EQ(out.value(QStringLiteral("store_high_water")).toInt(), 1);
 }
 
 // ---------------------------------------------------------------- INV-4 -----
@@ -473,9 +474,18 @@ TEST(RoadmapSourceWitness, Inv6FreshlyMigratedProjectIsNotAheadOfItsStore) {
         << "the store holds every id the file declares — warning that the file "
            "is ahead tells a session its migration silently wrote nothing\n"
         << QJsonDocument(out).toJson().toStdString();
-    EXPECT_GE(out.value(QStringLiteral("store_high_water")).toInt(),
-              out.value(QStringLiteral("file_highest_id")).toInt())
-        << "and the two numbers must agree, since they describe the same ids";
+    // A healthy envelope carries neither number, so the agreement is read
+    // from the store: it holds the file's only id, DEMO-0001.
+    RoadmapStore store(RoadmapStore::defaultPath(),
+                       RoadmapStore::kDefaultHistoryCapBytes,
+                       RoadmapStore::Access::Interactive);
+    QString err;
+    ASSERT_TRUE(store.open(&err)) << err.toStdString();
+    const auto pid = store.projectIdForRoot(root, &err);
+    ASSERT_TRUE(pid) << err.toStdString();
+    const auto held = store.maxAllocatedId(*pid, QStringLiteral("DEMO"), &err);
+    ASSERT_TRUE(held) << err.toStdString();
+    EXPECT_GE(*held, 1);
 }
 
 // ANTS-5350 — a line only the render carries is counted, as drift_gained.
@@ -593,11 +603,46 @@ TEST(RoadmapSourceWitness, Ants5382BodyDriftSamplesBothSides) {
     bool paired = false;
     for (const auto &v : out.value(QStringLiteral("drift_sample")).toArray()) {
         const QJsonObject row = v.toObject();
-        if (row.value(QStringLiteral("file")).toString() == lines.at(bullet))
+        if (row.value(QStringLiteral("file")).toString() == lines.at(bullet)) {
             paired = true;
+            EXPECT_EQ(row.value(QStringLiteral("render")).toString(), rendered);
+        }
     }
     EXPECT_TRUE(paired) << "the edited line must appear in the sample\n"
                         << QJsonDocument(out).toJson().toStdString();
+}
+
+// ANTS-5382c — the sample stops at ten, a line only the file has carries no
+// render side, and the same drift samples the same lines on every call.
+TEST(RoadmapSourceWitness, Ants5382SampleIsCappedAndStable) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    XdgRedirect redirect(tmp.path());
+    const QString root = tmp.filePath(QStringLiteral("proj"));
+    const QString path = root + QStringLiteral("/ROADMAP.md");
+    ASSERT_TRUE(writeFile(path, roadmapText()));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
+    ASSERT_TRUE(renderStore(root));
+
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    QByteArray text = f.readAll();
+    f.close();
+    for (int i = 0; i < 12; ++i)
+        text += "\nZanzibar quokka number " + QByteArray::number(i) + " only here.\n";
+    ASSERT_TRUE(writeFile(path, text));
+
+    const QJsonArray first =
+        checkSync(root).value(QStringLiteral("drift_sample")).toArray();
+    ASSERT_EQ(first.size(), 10);
+    for (const auto &v : first) {
+        const QJsonObject row = v.toObject();
+        EXPECT_TRUE(row.value(QStringLiteral("file")).toString().contains(
+            QStringLiteral("Zanzibar")));
+        EXPECT_TRUE(row.value(QStringLiteral("render")).toString().isEmpty());
+    }
+    EXPECT_EQ(checkSync(root).value(QStringLiteral("drift_sample")).toArray(),
+              first);
 }
 
 // ANTS-5381 — on the drifted arm, `drift_cause` names the side that moved

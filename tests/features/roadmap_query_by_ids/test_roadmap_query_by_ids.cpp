@@ -8,6 +8,14 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "remotecontrol.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -34,6 +42,36 @@ size_t at(const std::string &hay, const std::string &needle) {
     return hay.find(needle);
 }
 
+
+// One planned and one shipped bullet, each with a body line.
+QJsonObject liveQuery(const QJsonObject &extra) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write("# Roadmap\n\n## Work\n\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9401] **Open.**\n  Open body.\n"
+            "- \xE2\x9C\x85 [ANTS-9402] **Done.**\n  Done body.\n");
+    f.close();
+    RemoteControl rc(nullptr);
+    QJsonObject req = extra;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    return rc.cmdRoadmapQuery(req).object();
+}
+
+QStringList strings(const QJsonObject &resp, const char *key) {
+    QStringList out;
+    for (const auto &v : resp.value(QLatin1String(key)).toArray())
+        out << v.toString();
+    return out;
+}
+
+QStringList bulletValues(const QJsonObject &resp, const char *key) {
+    QStringList out;
+    for (const auto &v : resp.value(QStringLiteral("bullets")).toArray())
+        out << v.toObject().value(QLatin1String(key)).toString();
+    return out;
+}
+
 }  // namespace
 
 // INV-1 — ids read from req as a JSON array with per-element hygiene.
@@ -46,6 +84,19 @@ TEST(roadmap_query_by_ids, Inv1IdsReadAndHygiene) {
            "INV-1: cmdRoadmapQuery reads ids from req");
     expect(contains(cpp, "idsArg"),
            "INV-1: idsArg variable named");
+    // Per-element hygiene, and an empty array means the ordinary list.
+    const QJsonObject dirty = liveQuery(
+        {{QStringLiteral("ids"),
+          QJsonArray{QStringLiteral("A\x01" "B"), QString(100, QLatin1Char('x'))}}});
+    const QStringList missing = strings(dirty, "missing_ids");
+    ASSERT_EQ(missing.size(), 2);
+    EXPECT_EQ(missing.at(0), QStringLiteral("A?B"));
+    EXPECT_EQ(missing.at(1).size(), 64);
+    const QJsonObject empty =
+        liveQuery({{QStringLiteral("ids"), QJsonArray()}});
+    EXPECT_TRUE(empty.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(empty.contains(QStringLiteral("missing_ids")));
+    EXPECT_FALSE(bulletValues(empty, "id").isEmpty());
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -71,6 +122,15 @@ TEST(roadmap_query_by_ids, Inv2BypassesStatusAndPagination) {
                statusFilter != std::string::npos &&
                idsBranch < statusFilter,
            "INV-2: ids branch must run BEFORE the status filter");
+    // Both rows come back in document order, whatever status and limit say.
+    const QJsonObject r = liveQuery(
+        {{QStringLiteral("ids"), QJsonArray{QStringLiteral("ANTS-9402"),
+                                            QStringLiteral("ANTS-9401")}},
+         {QStringLiteral("status"), QStringLiteral("planned")},
+         {QStringLiteral("limit"), 1}});
+    EXPECT_EQ(bulletValues(r, "id"),
+              (QStringList{QStringLiteral("ANTS-9401"),
+                           QStringLiteral("ANTS-9402")}));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -114,6 +174,15 @@ TEST(roadmap_query_by_ids, Inv5BodyDefaultOn) {
                     "if (hasIncludeBodyArg && !includeBody) "
                     "rcStripBodyFields(matches)"),
            "INV-5: ids fetch keeps body unless include_body:false");
+    // Each targeted selector returns the body unasked.
+    for (const QJsonObject &sel :
+         {QJsonObject{{QStringLiteral("id"), QStringLiteral("ANTS-9401")}},
+          QJsonObject{{QStringLiteral("ids"),
+                       QJsonArray{QStringLiteral("ANTS-9401")}}}}) {
+        const QStringList bodies = bulletValues(liveQuery(sel), "body");
+        ASSERT_EQ(bodies.size(), 1);
+        EXPECT_TRUE(bodies.at(0).contains(QStringLiteral("Open body")));
+    }
     EXPECT_EQ(0, expect_failures());
 }
 

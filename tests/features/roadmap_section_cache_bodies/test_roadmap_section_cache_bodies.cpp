@@ -76,9 +76,12 @@ TEST(RoadmapSectionCacheBodies, Inv1CacheHoldsNoBodies) {
     const QJsonArray cached =
         rc.sectionCacheEntryForTest(QStringLiteral("section-one"));
     ASSERT_FALSE(cached.isEmpty()) << "INV-1: the section was not cached";
-    for (const auto &v : cached)
+    for (const auto &v : cached) {
         EXPECT_FALSE(v.toObject().contains(QStringLiteral("body")))
             << "INV-1: a cached bullet carries its body";
+        EXPECT_FALSE(v.toObject().contains(QStringLiteral("body_truncated")));
+        EXPECT_FALSE(v.toObject().contains(QStringLiteral("composed_trailers")));
+    }
 }
 
 // INV-2
@@ -87,6 +90,8 @@ TEST(RoadmapSectionCacheBodies, Inv2BodiesOnWarmCache) {
     ASSERT_TRUE(fx.ok);
     RemoteControl rc(nullptr);
     rc.cmdRoadmapQuery(fx.req(false));
+    ASSERT_FALSE(rc.sectionCacheEntryForTest(
+        QStringLiteral("section-one")).isEmpty()) << "the cache is cold";
     const QJsonObject resp = rc.cmdRoadmapQuery(fx.req(true)).object();
     EXPECT_TRUE(bodyOf(resp, QStringLiteral("TEST-0001")).contains(
         QStringLiteral("zebraword")))
@@ -99,6 +104,8 @@ TEST(RoadmapSectionCacheBodies, Inv3BodyQueryOnWarmCache) {
     ASSERT_TRUE(fx.ok);
     RemoteControl rc(nullptr);
     rc.cmdRoadmapQuery(fx.req(false));
+    ASSERT_FALSE(rc.sectionCacheEntryForTest(
+        QStringLiteral("section-one")).isEmpty()) << "the cache is cold";
     const QJsonObject resp =
         rc.cmdRoadmapQuery(fx.req(false, QStringLiteral("zebraword"))).object();
     const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();

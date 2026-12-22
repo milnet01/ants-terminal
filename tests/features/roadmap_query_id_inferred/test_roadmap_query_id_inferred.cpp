@@ -154,7 +154,10 @@ TEST(roadmap_query_id_inferred, Inv7FollowsTheIdNotTheBullet) {
         << "INV-7: the reported id came from a bracket token";
 }
 
-#if defined(ANTS_RC_SOURCES)
+#ifndef ANTS_RC_SOURCES
+#error "ANTS_RC_SOURCES is not defined: INV-8 cannot read the sources"
+#endif
+
 // INV-8 — every roadmap_query bullet-fill site that emits `bold_id` also
 // emits `id_inferred`, so a new fill site cannot carry one without the other.
 TEST(roadmap_query_id_inferred, Inv8EveryFillSiteEmitsTheField) {
@@ -172,7 +175,6 @@ TEST(roadmap_query_id_inferred, Inv8EveryFillSiteEmitsTheField) {
         << inferredSites << " id_inferred sites — a bullet-fill path is "
            "missing the field";
 }
-#endif
 
 // INV-9 — the flag REACHES THE CALLER. INV-8 proves the emit line exists in
 // the source; it cannot prove the field survives into the envelope, and

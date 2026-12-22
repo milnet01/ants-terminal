@@ -32,9 +32,8 @@ id/ids fetch sees the larger body. RAM is bounded by the roadmap file size
 
 ### INV-1 — id fetch honours max_body_bytes
 
-`cmdRoadmapQuery({id, max_body_bytes: 6000, include_body: true})` against a
-bullet whose body exceeds 2000 chars returns a `body` longer than the 2000
-default cap (up to the requested 6000).
+`cmdRoadmapQuery({id, max_body_bytes: 2500, include_body: true})` against a
+bullet whose body exceeds 2500 chars returns a `body` of exactly 2500.
 
 ### INV-2 — ids[] fetch honours max_body_bytes
 

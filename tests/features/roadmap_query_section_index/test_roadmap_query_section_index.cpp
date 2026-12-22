@@ -7,6 +7,14 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "remotecontrol.h"
+
+#include <QByteArray>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <QHash>
 #include <QString>
@@ -47,6 +55,37 @@ int countOccurrences(const std::string &hay, const std::string &needle) {
     return n;
 }
 
+
+// cmdRoadmapQuery on `md`, written to a fresh ROADMAP.md.
+QJsonObject liveQuery(const QByteArray &md, QJsonObject req) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write(md);
+    f.close();
+    RemoteControl rc(nullptr);
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    return rc.cmdRoadmapQuery(req).object();
+}
+
+const QByteArray kSections =
+    "# Roadmap\n\n## Work\n\n"
+    "- \xF0\x9F\x93\x8B [ANTS-9601] **One.**\n"
+    "- \xF0\x9F\x93\x8B [ANTS-9602] **Two.**\n"
+    "- \xE2\x9C\x85 [ANTS-9603] **Three.**\n\n"
+    "## Empty\n";
+
+QJsonObject sectionRow(const QJsonObject &resp, const QString &slug) {
+    for (const auto &v : resp.value(QStringLiteral("sections")).toArray())
+        if (v.toObject().value(QStringLiteral("slug")).toString() == slug)
+            return v.toObject();
+    return {};
+}
+
+QJsonObject indexReq() {
+    return {{QStringLiteral("mode"), QStringLiteral("section_index")}};
+}
+
 }  // namespace
 
 // INV-1 — default mode is unchanged; the `mode` arg is opt-in.
@@ -61,6 +100,12 @@ TEST(roadmap_query_section_index, Inv1ModeOptIn) {
     expect(contains(cpp, "if (hasModeArg) out[\"mode\"]"),
            "INV-1: mode echo gated by hasModeArg in bullet-mode "
            "return paths");
+    const QStringList plain = liveQuery(kSections, {}).keys();
+    QStringList bullets = liveQuery(
+        kSections, {{QStringLiteral("mode"), QStringLiteral("bullets")}}).keys();
+    EXPECT_TRUE(bullets.removeOne(QStringLiteral("mode")));
+    EXPECT_EQ(bullets, plain);
+    EXPECT_FALSE(plain.contains(QStringLiteral("mode")));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -76,6 +121,17 @@ TEST(roadmap_query_section_index, Inv2UnknownModeRejected) {
     // bad_status and bad_section use (ANTS-6240) before echoing it.
     expect(contains(cpp, "sanitiseEcho(req.value(QStringLiteral(\"mode\"))"),
            "INV-2: mode echo goes through sanitiseEcho");
+    for (const QString &mode :
+         {QStringLiteral("foo"), QString(200, QLatin1Char('z')) + QChar(0x1b)}) {
+        const QJsonObject r =
+            liveQuery(kSections, {{QStringLiteral("mode"), mode}});
+        EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_mode"));
+        const QString error = r.value(QStringLiteral("error")).toString();
+        EXPECT_TRUE(error.contains(mode.left(3))) << error.toStdString();
+        EXPECT_FALSE(error.contains(QChar(0x1b)));
+        EXPECT_FALSE(error.contains(QString(100, QLatin1Char('z'))));
+    }
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -87,6 +143,10 @@ TEST(roadmap_query_section_index, Inv3SectionPlusModeRejected) {
            "INV-3: bad_mode_combo guard anchor present");
     expect(contains(cpp, "bad_mode_combo"),
            "INV-3: bad_mode_combo error code present");
+    QJsonObject req = indexReq();
+    req[QStringLiteral("section")] = QStringLiteral("work");
+    EXPECT_EQ(liveQuery(kSections, req).value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_mode_combo"));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -99,6 +159,12 @@ TEST(roadmap_query_section_index, Inv4EmitEverySection) {
            "not bullets tally)");
     expect(contains(cpp, "for (const auto &sec : std::as_const(rc.m_roadmapIndex))"),
            "INV-4: walks the full index (catches empty sections)");
+    QJsonObject req = indexReq();
+    req[QStringLiteral("status")] = QStringLiteral("all");
+    const QJsonObject row =
+        sectionRow(liveQuery(kSections, req), QStringLiteral("empty"));
+    ASSERT_FALSE(row.isEmpty()) << "the empty section was dropped";
+    EXPECT_EQ(row.value(QStringLiteral("total_count")).toInt(-1), 0);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -145,6 +211,15 @@ TEST(roadmap_query_section_index, Inv5CountsUseSamePredicate) {
            "INV-5: the section tally classifies through rcStatusClass");
     expect(contains(cpp, "t.active++") && contains(cpp, "t.shipped++"),
            "INV-5: tally increments per status");
+    const int active = sectionRow(liveQuery(kSections, indexReq()),
+                                  QStringLiteral("work"))
+                           .value(QStringLiteral("active_count")).toInt(-1);
+    EXPECT_EQ(active, 2);
+    EXPECT_EQ(liveQuery(kSections,
+                        {{QStringLiteral("section"), QStringLiteral("work")},
+                         {QStringLiteral("status"), QStringLiteral("active")}})
+                  .value(QStringLiteral("count")).toInt(-1),
+              active);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -170,6 +245,11 @@ TEST(roadmap_query_section_index, Inv8UnrecognisedFormatGate) {
     // as bullet mode.
     expect(contains(cpp, "kRoadmapMinParseableSize"),
            "INV-8: gate predicate present");
+    QByteArray prose = "# Roadmap\n\n";
+    for (int i = 0; i < 40; ++i)
+        prose += "This project keeps its plans as running prose.\n";
+    EXPECT_EQ(liveQuery(prose, indexReq()).value(QStringLiteral("code")).toString(),
+              QStringLiteral("unrecognised_format"));
     EXPECT_EQ(0, expect_failures());
 }
 

@@ -4,8 +4,8 @@ See `docs/specs/ANTS-1398-roadmap-query-filters-out-section.md`.
 
 ## Test scope
 
-Source-scrape regression locks the rollup-filter behaviour of
-`cmdRoadmapQuery` and the `include_section_headers` opt-in flag.
+Live `cmdRoadmapQuery` calls on a seeded roadmap check INV-2, 3a, 3b and 5;
+source scrapes check the rest.
 Matches the source-scrape style of the sibling
 `mcp_roadmap_status_filter` test for ANTS-1247.
 

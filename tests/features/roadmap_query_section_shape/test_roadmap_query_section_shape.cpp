@@ -9,6 +9,14 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "remotecontrol.h"
+
+#include <QByteArray>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -31,6 +39,32 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+
+// cmdRoadmapQuery on `md`, written to a fresh ROADMAP.md.
+QJsonObject liveQuery(const QByteArray &md, QJsonObject req) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write(md);
+    f.close();
+    RemoteControl rc(nullptr);
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    return rc.cmdRoadmapQuery(req).object();
+}
+
+// One section of `body`, queried by slug under status:"planned".
+QJsonObject sectionReply(const QByteArray &body) {
+    return liveQuery("# Roadmap\n\n## Work\n\n"
+                     "- \xF0\x9F\x93\x8B [ANTS-9701] **One.**\n\n"
+                     "## Target\n\n" + body,
+                     {{QStringLiteral("section"), QStringLiteral("target")},
+                      {QStringLiteral("status"), QStringLiteral("planned")}});
+}
+
+QString shapeOf(const QJsonObject &r) {
+    return r.value(QStringLiteral("section_shape")).toString();
+}
+
 }  // namespace
 
 // INV-1 — table detection: `|`-leading content line → "table".
@@ -43,6 +77,9 @@ TEST(roadmap_query_section_shape, Inv1TableDetection) {
            "INV-1: ANTS-1696 anchor present in remotecontrol.cpp");
     expect(contains(cpp, "QLatin1String(\"table\")"),
            "INV-1: table shape literal emitted");
+    const QJsonObject r = sectionReply("\n| a | b |\n\n|---|---|\n");
+    EXPECT_EQ(shapeOf(r), QStringLiteral("table"));
+    EXPECT_EQ(r.value(QStringLiteral("non_bullet_lines")).toInt(), 2);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -52,6 +89,8 @@ TEST(roadmap_query_section_shape, Inv2ProseFallback) {
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "QLatin1String(\"prose\")"),
            "INV-2: prose shape literal emitted");
+    EXPECT_EQ(shapeOf(sectionReply("Plans are written as prose here.\n")),
+              QStringLiteral("prose"));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -78,6 +117,11 @@ TEST(roadmap_query_section_shape, Inv4HintConditionalOnParseEmpty) {
            "INV-4: section_shape envelope field emitted");
     expect(contains(cpp, "out[\"non_bullet_lines\"]"),
            "INV-4: non_bullet_lines envelope field emitted");
+    // Bullets exist, the status filter drops them: no shape hint.
+    const QJsonObject r =
+        sectionReply("- \xE2\x9C\x85 [ANTS-9702] **Done.**\n\nA note.\n");
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(r.contains(QStringLiteral("section_shape")));
     EXPECT_EQ(0, expect_failures());
 }
 

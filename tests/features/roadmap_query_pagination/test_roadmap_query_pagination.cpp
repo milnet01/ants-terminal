@@ -46,6 +46,33 @@ QJsonArray makeBullets(int n, int payloadBytes = 100) {
     return arr;
 }
 
+
+// Three planned and two shipped bullets, queried through the live verb.
+QJsonObject liveQuery(const QJsonObject &extra) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write("# Roadmap\n\n## Work\n\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9301] **One.**\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9302] **Two.**\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9303] **Three.**\n"
+            "- \xE2\x9C\x85 [ANTS-9304] **Four.**\n"
+            "- \xE2\x9C\x85 [ANTS-9305] **Five.**\n");
+    f.close();
+    RemoteControl rc(nullptr);
+    QJsonObject req = extra;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    return rc.cmdRoadmapQuery(req).object();
+}
+
+// Puts the process-wide offload settings back; the default is off.
+struct OffloadRestore {
+    const bool enabled = mcp::offloadDefault();
+    const int threshold = mcp::offloadThresholdBytes();
+    const int head = mcp::offloadHeadBytes();
+    ~OffloadRestore() { mcp::setOffloadConfig(enabled, threshold, head); }
+};
+
 }  // namespace
 
 // INV-1 / engine — small array, no caller args, no truncation.
@@ -112,6 +139,7 @@ TEST(roadmap_query_pagination, Inv5OffsetPastEndEmpty) {
 // keeps the caller's limit in the echo. Before ANTS-5651 the 400 rows here
 // (~70 KB) came back whole and the dispatch offloaded them.
 TEST(roadmap_query_pagination, Inv9ExplicitLimitCutToSoftCap) {
+    const OffloadRestore restore;
     mcp::setOffloadConfig(true, 16384, 2048);
     const int budget = PaginationEngine::softCapBytes()
                      - PaginationEngine::kEnvelopeOverheadBytes;
@@ -132,6 +160,7 @@ TEST(roadmap_query_pagination, Inv9ExplicitLimitCutToSoftCap) {
 
 // INV-9 — the cut measures from `offset`, not from the start of the list.
 TEST(roadmap_query_pagination, Inv9ExplicitLimitCutFromOffset) {
+    const OffloadRestore restore;
     mcp::setOffloadConfig(true, 16384, 2048);
     const auto arr = makeBullets(450);
     const auto r = PaginationEngine::pageBullets(arr, 100, 400);
@@ -156,6 +185,7 @@ TEST(roadmap_query_pagination, Inv9ExplicitLimitKeepsOneOversizedRow) {
 // INV-9 clamp — limit above 500 is clamped to 500. Rows small enough that
 // 500 fit under the byte cut, so the clamp is what bounds the page.
 TEST(roadmap_query_pagination, Inv9LimitClampedTo500) {
+    const OffloadRestore restore;
     mcp::setOffloadConfig(true, 16384, 2048);
     QJsonArray arr;
     for (int i = 0; i < 600; ++i) arr.append(i % 10);
@@ -176,6 +206,7 @@ TEST(roadmap_query_pagination, Inv12AutoPageFitsUnderOffloadThreshold) {
     ASSERT_LT(fullBytes, PaginationEngine::kSoftCapBytes
                              - PaginationEngine::kEnvelopeOverheadBytes);
 
+    const OffloadRestore restore;
     mcp::setOffloadConfig(true, 16384, 2048);
     const auto r = PaginationEngine::pageBullets(arr, 0, -1);
     EXPECT_TRUE(r.truncated);
@@ -223,6 +254,14 @@ TEST(roadmap_query_pagination, Inv8BadArgsAnchors) {
            "INV-8: bad_args message for offset");
     expect(contains(cpp, "limit must be a positive integer"),
            "INV-8: bad_args message for limit");
+    const struct { const char *key; QJsonValue value; } bad[] = {
+        {"limit", 0}, {"limit", QStringLiteral("bar")}, {"offset", -1}};
+    for (const auto &c : bad) {
+        const QJsonObject r = liveQuery({{QLatin1String(c.key), c.value}});
+        EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_args"))
+            << c.key;
+    }
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -302,6 +341,7 @@ TEST(roadmap_query_pagination, SchemaPaginationPropsAdvertised) {
 // so: 500 asked, 86 back, and only truncated/next_offset to show for it read
 // as the limit being ignored.
 TEST(roadmap_query_pagination, Ants7829ShortPageSaysWhy) {
+    const OffloadRestore restore;
     mcp::setOffloadConfig(true, 16384, 2048);
     const auto arr = makeBullets(450);
     const auto cut = PaginationEngine::pageBullets(arr, 0, 400);
@@ -339,4 +379,14 @@ TEST(roadmap_query_pagination, Ants7829ShortPageSaysWhy) {
     EXPECT_TRUE(o.value(QStringLiteral("page_reason")).toString().contains(
         QStringLiteral("offset:%1").arg(o.value(QStringLiteral("next_offset")).toInt())))
         << QJsonDocument(o).toJson().left(600).constData();
+}
+
+// `total` counts the rows the filter kept, not the roadmap's.
+TEST(roadmap_query_pagination, TotalCountsFilteredRows) {
+    const QJsonObject r = liveQuery({{QStringLiteral("status"),
+                                      QStringLiteral("planned")},
+                                     {QStringLiteral("limit"), 1}});
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(r.value(QStringLiteral("total")).toInt(), 3);
+    EXPECT_EQ(r.value(QStringLiteral("count")).toInt(), 1);
 }

@@ -198,7 +198,9 @@ bool dropCounterRow(const QString &prefixKey) {
             QSqlQuery q(db);
             q.prepare(QStringLiteral("DELETE FROM id_prefix WHERE prefix = ?"));
             q.addBindValue(prefixKey);
-            ok = q.exec();
+            // A DELETE that matches nothing also succeeds; the leg needs the
+            // row to have been there.
+            ok = q.exec() && q.numRowsAffected() == 1;
             db.close();
         } else {
             ADD_FAILURE() << "probe open: " << db.lastError().text().toStdString();
@@ -336,10 +338,15 @@ TEST(RoadmapSynthId, synthIdsUnique) {
         seen.insert(it.value());
     }
     EXPECT_EQ(seen.size(), ids.size());
-    store.reset();
+}
 
-    // --- leg 3: a fresh project whose SOURCE already carries an -S id and
-    // whose store holds nothing for it. Only the plan-side term sees it.
+// Leg 3, on its own so a failure in leg 2's setup cannot hide it: a project
+// whose SOURCE already carries an -S id and whose store holds nothing for it.
+// Only the plan-side term sees it.
+TEST(RoadmapSynthId, synthIdsClearSourceSuffix) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
     const QString other = seed(guard, tmp,
                                declared("DEMO-S0007", "An -S id already in the file.")
                                    + idless("Invented beside it."),
@@ -401,6 +408,11 @@ TEST(RoadmapSynthId, synthIdAddressable) {
     EXPECT_TRUE(rResp.value(QStringLiteral("ok")).toBool())
         << "a synthesised id must be fetchable: "
         << QJsonDocument(rResp).toJson().toStdString();
+    // An unknown id also replies ok, with nothing found.
+    ASSERT_TRUE(rResp.value(QStringLiteral("found")).toBool());
+    EXPECT_EQ(rResp.value(QStringLiteral("bullets")).toArray().at(0).toObject()
+                  .value(QStringLiteral("id")).toString(),
+              QStringLiteral("DEMO-S0001"));
 
     QJsonObject annotate;
     annotate[QStringLiteral("caller_cwd")] = root;

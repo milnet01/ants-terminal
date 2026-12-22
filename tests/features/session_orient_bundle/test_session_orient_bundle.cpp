@@ -3,6 +3,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
 
 #include "remotecontrol.h"
 #include "rootprovider.h"
@@ -60,6 +61,34 @@ QJsonObject activeBulletAfterAFullPage(const QByteArray &cards) {
     return out.value(QStringLiteral("active_bullet")).toObject();
 }
 
+
+// session_orient over a fresh project whose ROADMAP.md holds `roadmap`, or
+// has none when it is empty. XDG is redirected so nothing real is touched.
+QJsonObject orientOn(const QByteArray &roadmap) {
+    QTemporaryDir tmp;
+    if (!tmp.isValid()) return {};
+    ants_test::XdgGuard guard;
+    for (const char *var : {"XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"})
+        guard.setEnv(var, tmp.filePath(QStringLiteral("xdg")).toUtf8());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    if (!roadmap.isEmpty()) {
+        QFile f(root + QStringLiteral("/ROADMAP.md"));
+        if (!f.open(QIODevice::WriteOnly) || f.write(roadmap) != roadmap.size())
+            return {};
+    }
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    return rc.cmdSessionOrient({{QStringLiteral("caller_cwd"), root}}).object();
+}
+
+// Prose with no section heading and no bullet: roadmap_query refuses it.
+QByteArray unreadableRoadmap() {
+    QByteArray b = "# Roadmap\n\n";
+    for (int i = 0; i < 40; ++i)
+        b += "This project keeps its plans as running prose.\n";
+    return b;
+}
+
 }  // namespace
 
 // ANTS-6349 — the in-progress item is found wherever it sits, not only on the
@@ -87,9 +116,11 @@ TEST(session_orient_bundle, Inv1EnvelopeShape) {
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "cmdSessionOrient"),
            "INV-1: cmdSessionOrient symbol present");
-    expect(contains(cpp, "\"current_state\"") &&
-           contains(cpp, "\"project_layout\"") &&
-           contains(cpp, "\"sections_index\""),
+    const std::string body =
+        ants_test::slurpFunctionBody(cpp, "cmdSessionOrient");
+    expect(contains(body, "\"current_state\"") &&
+           contains(body, "\"project_layout\"") &&
+           contains(body, "\"sections_index\""),
            "INV-1: bundle envelope includes the three composed-verb keys");
     EXPECT_EQ(0, expect_failures());
 }
@@ -155,8 +186,13 @@ TEST(session_orient_bundle, Inv5ToolsListDescribesBundle) {
     const std::string ci = ants_test::slurpClaudeIntegration();
     // Descriptor block must reference the verb name AND its three
     // composed children for caller orientation.
-    expect(contains(ci, "\"session_orient\""),
-           "INV-5: tools/list builder names session_orient");
+    const std::string region =
+        ants_test::mcpToolDescriptor(ci, "session_orient");
+    ASSERT_FALSE(region.empty());
+    expect(contains(region, "current_state") &&
+           contains(region, "project_layout") &&
+           contains(region, "active roadmap"),
+           "INV-5: the session_orient descriptor names its three parts");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -176,6 +212,9 @@ TEST(session_orient_bundle, Inv6PartialUpstreamFailure) {
                contains(body, "ok && "),
                "INV-6: bundle top-level ok aggregates upstream ok values");
     }
+    const QJsonObject r = orientOn(unreadableRoadmap());
+    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool(true))
+        << QJsonDocument(r).toJson().left(1500).constData();
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -194,6 +233,10 @@ TEST(session_orient_bundle, Ants3587AbsentRoadmapKeepsOkAddsNotice) {
            "ANTS-3587: absent-optional artifacts surfaced via notices[]");
     expect(contains(body, "noteOrFail"),
            "ANTS-3587: upstreams routed through the absent-optional helper");
+    const QJsonObject r = orientOn(QByteArray());
+    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(r).toJson().left(1500).constData();
+    EXPECT_FALSE(r.value(QStringLiteral("notices")).toArray().isEmpty());
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -233,8 +276,8 @@ TEST(session_orient_bundle, Inv8CodebaseIndexRefreshTrimmed) {
                contains(body, "\"codebase_index\""),
                "INV-8: bundle invokes cmdCodebaseIndex under a "
                "codebase_index key (eager refresh at session start)");
-        expect(contains(body, "generated_at_ms") &&
-               contains(body, "refreshed_files"),
+        expect(contains(body, "remove(QStringLiteral(\"generated_at_ms\"))") &&
+               contains(body, "remove(QStringLiteral(\"refreshed_files\"))"),
                "INV-8: volatile fields stripped from the embedded "
                "summary (ETag stability)");
     }

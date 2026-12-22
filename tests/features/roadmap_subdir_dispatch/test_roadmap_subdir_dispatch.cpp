@@ -194,6 +194,17 @@ TEST(RoadmapSubdirDispatch, Inv2WriteFromASubdirectoryGoesThroughTheStore) {
     EXPECT_FALSE(resp.contains(QStringLiteral("line")))
         << "the append spliced the markdown file instead of writing to the "
            "store: " << QJsonDocument(resp).toJson().toStdString();
+    // And the item is in the store.
+    RoadmapStore store(RoadmapStore::defaultPath(),
+                       RoadmapStore::kDefaultHistoryCapBytes,
+                       RoadmapStore::Access::Interactive);
+    QString err;
+    ASSERT_TRUE(store.open(&err)) << err.toStdString();
+    const auto pid = store.projectIdForRoot(root, &err);
+    ASSERT_TRUE(pid) << err.toStdString();
+    EXPECT_TRUE(store.findItem(*pid, resp.value(QStringLiteral("id")).toString(),
+                               &err))
+        << QJsonDocument(resp).toJson().toStdString();
 }
 
 // ----------------------------------------------------------------- INV-3 ----
