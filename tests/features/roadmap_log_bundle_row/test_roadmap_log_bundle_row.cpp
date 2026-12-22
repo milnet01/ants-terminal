@@ -242,10 +242,12 @@ TEST(RoadmapLogBundleRow, Inv7CreateTable) {
 TEST(RoadmapLogBundleRow, Inv8NoTableNoHeader) {
     QTemporaryDir dir;
     writeRoadmap(dir.path(), roadmapNoTable());
+    const QString before = readRoadmap(dir.path());
     RemoteControl rc(nullptr);
     const auto out = rc.cmdRoadmapLogBundleRowForTest(
         baseReq(dir.path(), {"1", "abc", "first"})).object();
     EXPECT_EQ(out["code"].toString(), QStringLiteral("no_table"));
+    EXPECT_EQ(readRoadmap(dir.path()), before) << "a refusal wrote the file";
 }
 
 // INV-9 — default append goes after the last data row, before next heading.

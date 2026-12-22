@@ -85,6 +85,13 @@ TEST(ReadRegionCallSequence, OrderedStagesAndAccessors) {
     const QStringList acc = accessorsOf(env);
     EXPECT_TRUE(acc.contains(QStringLiteral("m_directionalLight")));    // member
     EXPECT_TRUE(acc.contains(QStringLiteral("getCascadedShadowMap"))); // getter
+    QStringList sorted = acc;
+    sorted.sort();
+    EXPECT_EQ(acc, sorted);
+    // Each entry carries the line of its call.
+    const QJsonObject first =
+        env.value("call_sequence").toArray().at(0).toObject();
+    EXPECT_EQ(first.value("line").toInt(), 2);
 }
 
 // INV-2 — call_sequence is opt-in: absent the flag, the response carries no
@@ -122,6 +129,7 @@ TEST(ReadRegionCallSequence, CommentAndTypeCtorSuppressed) {
         "    prepare();\n"
         "    Engine(cfg);\n"                      // capitalised type ctor
         "    auto s = QString(raw);\n"            // capitalised type ctor
+        "    Q_ASSERT(s.size());\n"              // macro
         "    /* block that mentions\n"
         "       code (spanning lines) */\n"
         "    finalize();\n"
@@ -147,6 +155,7 @@ TEST(ReadRegionCallSequence, CommentAndTypeCtorSuppressed) {
     // Capitalised type constructions / functional casts are suppressed.
     EXPECT_FALSE(seq.contains(QStringLiteral("Engine")));
     EXPECT_FALSE(seq.contains(QStringLiteral("QString")));
+    EXPECT_FALSE(seq.contains(QStringLiteral("Q_ASSERT")));
 }
 
 // INV-3 — wiring: cmdReadRegion threads call_sequence into Options and the

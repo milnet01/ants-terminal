@@ -126,6 +126,7 @@ TEST(ReadRegionMdSection, BodyBySlug) {
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_EQ(env.value("start_line").toInt(), 8);
     EXPECT_EQ(env.value("end_line").toInt(), 13);  // before "## 5 Examples"
+    EXPECT_EQ(env.value("section").toString().toStdString(), "4-2-emission-model");
     EXPECT_EQ(env.value("section_slug").toString().toStdString(),
               "4-2-emission-model");
     const QString body = joinLines(env);
@@ -179,6 +180,23 @@ TEST(ReadRegionMdSection, FenceAware) {
     EXPECT_TRUE(body.contains(QStringLiteral("# not a heading")));
     EXPECT_TRUE(body.contains(QStringLiteral("Trailing example prose.")));
     EXPECT_FALSE(body.contains(QStringLiteral("## 6 Cleanup")));
+}
+
+// A `~~~` fence hides a heading as a backtick one does.
+TEST(ReadRegionMdSection, TildeFenceAware) {
+    QTemporaryDir dir;
+    const char *doc =
+        "# Spec\n"
+        "## One\n"
+        "~~~\n"
+        "## not a heading\n"
+        "~~~\n"
+        "After the fence.\n"
+        "## Two\n";
+    const QJsonObject env = extractFrom(writeDoc(dir, "t.md"), doc, "one");
+    ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_EQ(env.value("start_line").toInt(), 2);
+    EXPECT_EQ(env.value("end_line").toInt(), 6);
 }
 
 // MD-6 — unknown slug refuses with section_not_found.

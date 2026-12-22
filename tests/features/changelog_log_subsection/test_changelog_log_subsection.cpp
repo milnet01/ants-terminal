@@ -187,6 +187,9 @@ TEST(changelog_log_subsection, Inv7HandlerWrites) {
     EXPECT_EQ(resp.value(QStringLiteral("date")).toString(),
               QStringLiteral("2026-07-24"));
     EXPECT_GT(resp.value(QStringLiteral("bytes_written")).toInt(), 0);
+    EXPECT_GT(resp.value(QStringLiteral("line")).toInt(), 0);
+    EXPECT_TRUE(resp.value(QStringLiteral("heading")).toString().contains(
+        QStringLiteral("Shiny feature (PROJ-9)")));
     // ANTS-7279 — the reply names the section it wrote, as op:"add" does,
     // and says it wrote on a real run too.
     EXPECT_EQ(resp.value(QStringLiteral("section")).toString(), QStringLiteral("Unreleased"));
@@ -219,6 +222,9 @@ TEST(changelog_log_subsection, Inv8DryRunWritesNothing) {
     EXPECT_TRUE(resp.value(QStringLiteral("dry_run")).toBool());
     EXPECT_FALSE(resp.value(QStringLiteral("written")).toBool());
     EXPECT_GT(resp.value(QStringLiteral("line")).toInt(), 0);
+    EXPECT_TRUE(resp.value(QStringLiteral("heading")).toString().contains(
+        QStringLiteral("A fix")));
+    EXPECT_GT(resp.value(QStringLiteral("bytes")).toInt(), 0);
     // The file is byte-identical to the input.
     EXPECT_EQ(readFileStd(clPath(tmp.path())), std::string(kFlat));
 }

@@ -154,6 +154,31 @@ TEST(FeedbackAssignIdNote, LiveIdsPlusNoteWritesNote) {
     EXPECT_FALSE(md.contains(QStringLiteral("relaunch Ants\nto pick it up")));
 }
 
+// A note that folds to nothing, or none at all, is reported nowhere.
+TEST(FeedbackAssignIdNote, LiveBlankNoteIsNotReported) {
+    for (const bool sendNote : {true, false}) {
+        QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+        const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
+        ASSERT_TRUE(writeStr(p, fixture()));
+
+        RemoteControl rc(nullptr);
+        QJsonObject req;
+        req["op"]         = "assign_id";
+        req["path"]       = p;
+        req["caller_cwd"] = dir.path();
+        req["heading"]    = kHeading;
+        req["ids"]        = QJsonArray{QStringLiteral("ANTS-3571")};
+        if (sendNote) req["note"] = " \n\t ";
+
+        const QJsonObject env = rc.cmdFeedbackLog(req).object();
+        ASSERT_TRUE(env.value("ok").toBool())
+            << env.value("error").toString().toStdString();
+        EXPECT_FALSE(env.contains("note_written")) << "sendNote=" << sendNote;
+        EXPECT_FALSE(readStr(p).contains(QStringLiteral("- **Note:**")))
+            << "sendNote=" << sendNote;
+    }
+}
+
 // Schema — the note property description names assign_id (ANTS-3571).
 TEST(FeedbackAssignIdNote, SchemaDocumentsAssignIdNote) {
         const QString ci = QString::fromUtf8(QByteArray::fromStdString(ants_test::slurpClaudeIntegration()));
