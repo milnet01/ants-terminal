@@ -16,7 +16,11 @@
 TEST(McpUnknownOpCode, Inv1EveryMultiOpVerbAnswersBadMode) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
-    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    // ANTS-7987 — one folder down: feedback_log derives its file from the
+    // folders beside caller_cwd, and beside `tmp` are other processes' own.
+    ASSERT_TRUE(QDir(tmp.path()).mkdir(QStringLiteral("project")));
+    const QString root =
+        QFileInfo(tmp.filePath(QStringLiteral("project"))).canonicalFilePath();
     ants_test::McpdSession session(root, tmp.filePath(QStringLiteral("unknown-op.sock")));
     ASSERT_TRUE(session.started());
 

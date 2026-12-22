@@ -412,9 +412,12 @@ TEST(ClaudeContextMeter, Inv14MeterFollowsTheSessionAfterClear) {
         proc.waitForFinished(3000);
     });
     const pid_t child = static_cast<pid_t>(proc.processId());
+    // Its own argv[0]: before the exec the child still shows this binary's
+    // argv, which also contains "claude" (ANTS-7973).
+    const QByteArray argv0 = QFile::encodeName(fakeClaude) + '\0';
     ASSERT_TRUE(QTest::qWaitFor([&]() {
         QFile f(QStringLiteral("/proc/%1/cmdline").arg(child));
-        return f.open(QIODevice::ReadOnly) && f.readAll().contains("claude");
+        return f.open(QIODevice::ReadOnly) && f.readAll().startsWith(argv0);
     }, 3000));
 
     const QString projDir = tmp.path() + "/.claude/projects/" +

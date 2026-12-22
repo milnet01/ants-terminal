@@ -389,14 +389,12 @@ int inv8FindClaudeChildFromWorkerThread() {
 }
 
 int inv9FindClaudeChildAfterForkingThreadExits() {
-    // ANTS-1867: the load-bearing case. A child whose forking thread has
-    // EXITED is orphaned from every /proc/<pid>/task/<tid>/children (the
-    // tid is gone) but still carries ppid == this process. The per-thread
-    // children union therefore misses it; only the /proc ppid scan finds
-    // it. This is the exact shape of Qt's QProcess transient launcher
-    // thread on CI's Qt build — inv7 was red there because the union
-    // short-cut skipped the scan. Reproduced deterministically here by
-    // forking from a QThread that then exits before detection runs.
+    // ANTS-1867: a child whose forking thread has exited. Whether the kernel
+    // then lists it under a live thread's `children` file is the kernel's
+    // choice (Linux 7.3 does, so the union finds it); either way it must be
+    // found. So the /proc ppid scan behind the union is proven apart, through
+    // a map only the scan reads: a childless process as the shell, and a map
+    // naming the claude child as its own.
     const QString sleepBin = QStandardPaths::findExecutable("sleep");
     if (sleepBin.isEmpty()) {
         std::fprintf(stderr, "[inv9] no 'sleep' on PATH — skipping\n");
@@ -433,8 +431,22 @@ int inv9FindClaudeChildAfterForkingThreadExits() {
     QThread::msleep(50);  // let the kernel retire the dead tid
 
     const pid_t c = child.load();
-    pid_t found = -1;
-    if (c > 0) found = ClaudeIntegration::findClaudeChildPid(::getpid());
+    pid_t found = -1, scanned = -1, unscanned = -1;
+    bool mapped = false;
+    QProcess bare;
+    bare.start(sleepBin, {QStringLiteral("30")});
+    if (c > 0 && bare.waitForStarted(3000)) {
+        waitForCmdlineReady(c);
+        found = ClaudeIntegration::findClaudeChildPid(::getpid());
+        mapped = ClaudeIntegration::procChildren().value(::getpid()).contains(c);
+        const pid_t shell = static_cast<pid_t>(bare.processId());
+        std::optional<ClaudeIntegration::ProcChildren> map =
+            ClaudeIntegration::ProcChildren{{shell, {c}}};
+        scanned = ClaudeIntegration::findClaudeChildPid(shell, true, &map);
+        unscanned = ClaudeIntegration::findClaudeChildPid(shell, false, &map);
+    }
+    bare.kill();
+    bare.waitForFinished(3000);
 
     if (c > 0) {  // reap the orphaned child
         ::kill(c, SIGKILL);
@@ -442,11 +454,12 @@ int inv9FindClaudeChildAfterForkingThreadExits() {
         ::waitpid(c, &status, 0);
     }
 
-    const bool ok = (c > 0 && found == c);
+    const bool ok = (c > 0 && found == c && mapped && scanned == c && unscanned == 0);
     std::fprintf(stderr,
                  "[inv9 findclaudechildpid-orphaned-after-thread-exit] "
-                 "child=%d found=%d  %s\n",
-                 static_cast<int>(c), static_cast<int>(found),
+                 "child=%d found=%d mapped=%d scanned=%d unscanned=%d  %s\n",
+                 static_cast<int>(c), static_cast<int>(found), mapped,
+                 static_cast<int>(scanned), static_cast<int>(unscanned),
                  ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }

@@ -42,5 +42,6 @@ defects turned a refusal into data loss.
 Behavioural against `SessionManager` and `TerminalGrid`, headless. INV-A
 builds a legacy blob with no checksum, so the cut is found only while
 parsing. INV-B isolates the sessions directory with `QStandardPaths` test
-mode. INV-C passes small caps, so the test stays small. INV-E saves a
+mode. INV-C passes one small cap at a time, so the test stays small and each
+cap is seen to trim. INV-E saves a
 grid, then rewrites the legacy blob's header to a smaller grid.

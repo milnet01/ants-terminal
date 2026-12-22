@@ -227,7 +227,10 @@ TEST(McpdCall, SpilledReplyKeepsItsHandleAndNamesTheRightRows) {
     ASSERT_TRUE(session.started());
     const QJsonObject base{{"caller_cwd", proj}, {"query", "Spill"}};
 
-    const QJsonObject spilled = session.call(QStringLiteral("workspace_search"), base);
+    // ANTS-7979 — the first call also waits for the server to start, which on a
+    // loaded machine outlasted call()'s 20 s; the search itself is cut at 5 s.
+    const QJsonObject spilled =
+        session.call(QStringLiteral("workspace_search"), base, 45000);
     ASSERT_TRUE(spilled.value(QStringLiteral("offloaded")).toBool())
         << "the fixture must spill: " << QJsonDocument(spilled).toJson().toStdString();
     // The hint says where a row page lands, since that is not the source key.

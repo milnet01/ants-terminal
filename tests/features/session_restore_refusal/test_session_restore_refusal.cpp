@@ -5,6 +5,7 @@
 #include "terminalgrid.h"
 #include "vtparser.h"
 
+#include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
@@ -201,6 +202,19 @@ TEST(SessionRestoreRefusal, Ants6508OldCopiesAsideAreSwept) {
     removeMatching(dir, stem);
 }
 
+// INV-C — the caps a caller gets by default are the ones restore() enforces.
+TEST(SessionRestoreRefusal, InvCDefaultCapsAreRestoresLimits) {
+    const std::string header = ants_test::stripComments(
+        ants_test::slurpFile(
+            (QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+             + QStringLiteral("/../../../src/sessionmanager.h")).toStdString()));
+    const auto at = header.find("static QByteArray serialize(");
+    ASSERT_NE(at, std::string::npos);
+    const std::string decl = header.substr(at, header.find(';', at) - at);
+    EXPECT_NE(decl.find("= MAX_RESTORE_RAW_BYTES"), std::string::npos) << decl;
+    EXPECT_NE(decl.find("= MAX_RESTORE_FILE_BYTES"), std::string::npos) << decl;
+}
+
 // INV-C — serialize writes only what restore accepts, keeping the newest
 // scrollback lines.
 TEST(SessionRestoreRefusal, InvCSaveKeepsNewestLinesWithinCaps) {
@@ -209,18 +223,27 @@ TEST(SessionRestoreRefusal, InvCSaveKeepsNewestLinesWithinCaps) {
     feed(source, numberedLines(3000));
     ASSERT_GT(source.scrollbackSize(), 2900);
 
-    // 100 KiB of stream holds roughly ninety 80-cell lines.
-    constexpr qint64 kCap = 100LL * 1024;
-    const QByteArray blob = SessionManager::serialize(&source, {}, {}, kCap, kCap);
-    EXPECT_LE(blob.size(), kCap);
+    // One cap at a time, so each is what trims. 100 KiB of stream holds
+    // roughly ninety 80-cell lines; 4 KiB of file, a few hundred.
+    constexpr qint64 kEnvelopeHeader = 4 + 4 + 32 + 4;
+    const struct { const char *name; qint64 raw, file; } caps[] = {
+        {"stream cap", 100LL * 1024, SessionManager::MAX_RESTORE_FILE_BYTES},
+        {"file cap", SessionManager::MAX_RESTORE_RAW_BYTES, 4LL * 1024}};
+    for (const auto &cap : caps) {
+        SCOPED_TRACE(cap.name);
+        const QByteArray blob =
+            SessionManager::serialize(&source, {}, {}, cap.raw, cap.file);
+        EXPECT_LE(blob.size(), cap.file);
+        EXPECT_LE(qUncompress(blob.mid(kEnvelopeHeader)).size(), cap.raw);
 
-    TerminalGrid target(5, 80);
-    target.setMaxScrollback(5000);
-    ASSERT_TRUE(SessionManager::restore(&target, blob));
-    EXPECT_GT(target.scrollbackSize(), 0);
-    EXPECT_LT(target.scrollbackSize(), source.scrollbackSize())
-        << "the stream cap was ignored";
-    EXPECT_EQ(rowText(target.scrollbackLine(target.scrollbackSize() - 1)),
-              rowText(source.scrollbackLine(source.scrollbackSize() - 1)))
-        << "the kept lines must be the newest ones";
+        TerminalGrid target(5, 80);
+        target.setMaxScrollback(5000);
+        ASSERT_TRUE(SessionManager::restore(&target, blob));
+        ASSERT_GT(target.scrollbackSize(), 0);
+        EXPECT_LT(target.scrollbackSize(), source.scrollbackSize())
+            << "the cap was ignored";
+        EXPECT_EQ(rowText(target.scrollbackLine(target.scrollbackSize() - 1)),
+                  rowText(source.scrollbackLine(source.scrollbackSize() - 1)))
+            << "the kept lines must be the newest ones";
+    }
 }

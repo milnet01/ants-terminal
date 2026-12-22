@@ -166,6 +166,7 @@ TEST(roadmap_log_fence_span, Inv4IndentedFenceUnderBulletStillMasks) {
         "\n"
         "     ```\n"
         "     - \xF0\x9F\x93\x8B [ANTS-0043] **Sample text, not a bullet.**\n"
+        "       Sample body.\n"
         "     ```\n"
         "\n")));
 
@@ -178,7 +179,9 @@ TEST(roadmap_log_fence_span, Inv4IndentedFenceUnderBulletStillMasks) {
     inner[QStringLiteral("new_text")] = QStringLiteral("Edited");
     const QJsonObject innerResp =
         rc.cmdRoadmapLogAmendBodyForTest(inner).object();
-    EXPECT_FALSE(innerResp.value(QStringLiteral("ok")).toBool())
+    // The code, not only ok:false: an unmatched old_text is refused too.
+    EXPECT_EQ(innerResp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("anchor_unsafe_context"))
         << "an indented fence under a list item must still mask its body";
 
     // …and the closer releases the real bullet after it.
