@@ -174,8 +174,9 @@ case-sensitive and not wrap-tolerant. The reply carries `amended[]` ({id,
 hits}), `amended_count` and `replacements`; a dry run returns the same list
 and writes nothing. Refusals write nothing: `body_match_not_found` when nothing
 in scope matches, `section_not_found` with `candidates[]`, `bad_args` on an
-unknown status, `too_many_matches` above 500 items, and the trailer guard
-(`body_shadowed`). Store-only, as `amend_batch` is. *Tests:* the
+unknown status, `too_many_matches` above 500 items, the trailer guard
+(`body_shadowed`), and `bad_op_combo` on an item locator (`id`, `anchor`,
+`headline`, `locators`), which would not narrow the edit (ANTS-7939). Store-only, as `amend_batch` is. *Tests:* the
 `RoadmapLogReplaceText.*` cases.
 
 ## ANTS-7272 — an unknown before_id is echoed safely

@@ -461,7 +461,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "hand: an INV-N with no test-surface clause (invariant_no_test), a gap "
                     "in the doc's own id sequence (invariant_id_gap \u2014 a CANDIDATE since ANTS-3684: a spec carrying a subset of a parent's invariants keeps the parent's ids, and renumbering would break the citation), a cold-eyes loop-log "
                     "row with no outcome (loop_row_no_outcome), an invariant the Tests "
-                    "section names no coverage for (test_coverage_gap) or a Tests section "
+                    "section and `What checks this` table name no coverage for (test_coverage_gap) or a Tests section "
                     "stating coverage in notation that cannot be expanded, such as "
                     "INV-1/2, or a range reaching an undeclared id; a range of declared "
                     "ids is expanded (test_coverage_unverifiable) \u2014 both ANTS-4623, "

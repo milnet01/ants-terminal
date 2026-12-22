@@ -1241,8 +1241,14 @@ auto RemoteControl::RoadmapQueryCall::parseStatus() -> std::optional<QJsonDocume
     // on this verb's own advertised lean-planning call it hands a planning
     // session a list of already-shipped ids. Both together refuse (above).
     QJsonValue statusVal = req.value(QStringLiteral("status"));
-    if (!statusVal.isArray() && statusVal.toString().isEmpty())
+    if (statusVal.isUndefined() || statusVal.isNull()
+        || (statusVal.isString() && statusVal.toString().isEmpty()))
         statusVal = req.value(QStringLiteral("filter"));
+    // ANTS-7857 — any other shape (an object, a number) read as no filter and
+    // was answered with every item.
+    const bool unreadableStatus =
+        !(statusVal.isUndefined() || statusVal.isNull()
+          || statusVal.isString() || statusVal.isArray());
     // ANTS-5695 — the emoji the rendered roadmap shows mean their names, so
     // a caller copying one from the file is not refused. A trailing U+FE0F
     // (variation selector) is ignored.
@@ -1302,7 +1308,7 @@ auto RemoteControl::RoadmapQueryCall::parseStatus() -> std::optional<QJsonDocume
         if (filterSet.isEmpty()) badStatus = true;
     } else {
         unknownStatus = statusArg;
-        badStatus = !kAcceptedStatusFilters.contains(filter);
+        badStatus = unreadableStatus || !kAcceptedStatusFilters.contains(filter);
     }
     if (badStatus) {
         // ANTS-3698 — status or its alias.
@@ -1311,6 +1317,10 @@ auto RemoteControl::RoadmapQueryCall::parseStatus() -> std::optional<QJsonDocume
         out["error"] = QStringLiteral("unknown status filter: %1").arg(verbatim);
         out["code"] = QStringLiteral("bad_status");
         out["accepted"] = QJsonArray::fromStringList(kAcceptedStatusFilters);
+        if (unreadableStatus)
+            out["error"] = QStringLiteral(
+                "status (or its alias filter) takes one status word or an "
+                "array of them; nothing was filtered");
         // ANTS-7849 — a spelling roadmap_log's to_status takes (in_progress,
         // wip, done…) names the filter word it means.
         const QString meant = rcdetail::rlCanonicalToStatus(unknownStatus);

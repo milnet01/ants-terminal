@@ -479,6 +479,57 @@ TEST(roadmap_log_flip_batch, Inv8DryRunWritesNothing) {
         << "create_section dry_run must leave ROADMAP.md byte-identical";
 }
 
+// ANTS-7929 — a call-level note reaches every bullet with no note of its own.
+TEST(roadmap_log_flip_batch, Ants7929CallLevelNoteReachesEveryBullet) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject own = locId(QStringLiteral("ANTS-0043"));
+    own[QStringLiteral("note")] = QStringLiteral("Its own note.");
+    QJsonObject req = batchReq(tmp.path(), QStringLiteral("shipped"),
+                               QJsonArray{locId(QStringLiteral("ANTS-0042")), own});
+    req[QStringLiteral("note")] = QStringLiteral("Shared note.");
+    const QJsonObject resp = rc.cmdRoadmapLogFlipBatchForTest(req).object();
+    ASSERT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 2);
+
+    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const auto shared = md.find("Shared note.");
+    ASSERT_NE(shared, std::string::npos);
+    EXPECT_LT(md.find("[ANTS-0042]"), shared);
+    EXPECT_LT(shared, md.find("[ANTS-0043]"));
+    EXPECT_EQ(md.find("Shared note.", shared + 1), std::string::npos)
+        << "a locator's own note wins over the call-level one";
+    EXPECT_NE(md.find("Its own note."), std::string::npos);
+}
+
+// ANTS-7947 — a preview says what it would append, never that it did.
+TEST(roadmap_log_flip_batch, Ants7947DryRunNamesTheNoteInTheFutureTense) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    RemoteControl rc(nullptr);
+
+    QJsonObject loc = locId(QStringLiteral("ANTS-0042"));
+    loc[QStringLiteral("note")] = QStringLiteral("Previewed.");
+    QJsonObject req = batchReq(tmp.path(), QStringLiteral("shipped"),
+                               QJsonArray{loc});
+    req[QStringLiteral("dry_run")] = true;
+    const QJsonObject row = rc.cmdRoadmapLogFlipBatchForTest(req).object()
+        .value(QStringLiteral("flipped")).toArray().at(0).toObject();
+    EXPECT_TRUE(row.value(QStringLiteral("note_would_append")).toBool());
+    EXPECT_FALSE(row.contains(QStringLiteral("note_appended")));
+
+    req.remove(QStringLiteral("locators"));
+    req[QStringLiteral("op")]   = QStringLiteral("flip");
+    req[QStringLiteral("id")]   = QStringLiteral("ANTS-0042");
+    req[QStringLiteral("note")] = QStringLiteral("Previewed.");
+    const QJsonObject one = rc.cmdRoadmapLogFlipForTest(req).object();
+    EXPECT_TRUE(one.value(QStringLiteral("note_would_append")).toBool());
+    EXPECT_FALSE(one.contains(QStringLiteral("note_appended")));
+}
+
 // INV (source) — dispatch routes flip_batch + schema advertises it.
 TEST(roadmap_log_flip_batch, SourceSurface) {
     expect_reset();

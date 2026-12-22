@@ -1768,7 +1768,9 @@ QJsonObject rcdetail::rlFlipReply(const RlFlipReplyArgs &a) {
     if (!a.fromStatus.isEmpty()) out["from_status"] = a.fromStatus;
     if (!a.toStatus.isEmpty())   out["to_status"]   = a.toStatus;
     if (a.noteGiven) {
-        out["note_appended"] = !a.noteAlreadyPresent;
+        // ANTS-4463 — a preview never claims the append happened.
+        out[a.dryRun ? QStringLiteral("note_would_append")
+                     : QStringLiteral("note_appended")] = !a.noteAlreadyPresent;
         out["note_line"]     = a.noteLine + 1;
         if (a.noteAlreadyPresent) out["note_already_present"] = true;
     }
@@ -4586,6 +4588,17 @@ QJsonDocument RemoteControl::cmdRoadmapLogReplaceText(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: op:\"replace_text\" needs a non-empty "
                            "`old_text` and `new_text`")));
+    // ANTS-7939 — an item locator narrows nothing here, so it is refused
+    // rather than dropped: the caller meant one item and would edit them all.
+    for (const char *key : {"id", "anchor", "headline", "locators"}) {
+        if (req.contains(QLatin1String(key)))
+            return QJsonDocument(mcp::refusal(QStringLiteral("bad_op_combo"),
+                QStringLiteral("roadmap_log: op:\"replace_text\" takes no `%1` — "
+                               "it edits every body in scope. Narrow it with "
+                               "`section` or `status`, or use op:\"amend_body\" "
+                               "for one item. Nothing was written.")
+                    .arg(QLatin1String(key))));
+    }
     QString newText = req.value(QStringLiteral("new_text")).toString();
     if (oldText.size() > kRcMaxNoteChars || newText.size() > kRcMaxNoteChars)
         return QJsonDocument(mcp::refusal(QStringLiteral("too_large"),

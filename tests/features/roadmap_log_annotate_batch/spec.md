@@ -60,7 +60,8 @@ Mirrors `op:"annotate"`'s existing refusal.
 
 ### INV-4 — a noteless locator is skipped, per locator
 
-A locator with no `note` writes nothing, so it is refused into
+A locator with no `note`, on a call with no call-level `note` to fall back
+on (ANTS-7929), writes nothing, so it is refused into
 `skipped[]` with `missing_field` while every other locator still
 applies — this op's failure model. When *every* locator is noteless the
 all-failed refusal still fires, preserving the whole-call refusal for

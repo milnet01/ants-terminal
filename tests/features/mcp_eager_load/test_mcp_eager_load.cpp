@@ -339,6 +339,53 @@ TEST(McpEagerLoad, Ants5714SharedArgumentsAreShortOnEveryVerb) {
         << "tool_info no longer carries fields' full description";
 }
 
+// ANTS-7946 — every argument tool_info lists is one tools/list declares, so a
+// client that checks arguments against that list accepts the call.
+TEST(McpEagerLoad, Ants7946ToolInfoListsOnlyDeclaredArguments) {
+    ClaudeIntegration ci;
+    const QJsonArray tools =
+        mcpCall(ci, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})")
+            .value(QStringLiteral("tools")).toArray();
+    ASSERT_FALSE(tools.isEmpty());
+
+    int slices = 0;
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        const QString name = t.value(QStringLiteral("name")).toString();
+        const QJsonObject wire = t.value(QStringLiteral("inputSchema"))
+            .toObject().value(QStringLiteral("properties")).toObject();
+        QStringList ops{QString()};   // empty: the whole descriptor
+        for (const auto elems = wire.value(QStringLiteral("op")).toObject()
+                 .value(QStringLiteral("enum")).toArray(); const QJsonValue &op : elems)
+            ops << op.toString();
+        for (const QString &op : std::as_const(ops)) {
+            QJsonObject args{{QStringLiteral("name"), name}};
+            if (!op.isEmpty()) args[QStringLiteral("op")] = op;
+            const QJsonObject request{
+                {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                {QStringLiteral("id"), 2},
+                {QStringLiteral("method"), QStringLiteral("tools/call")},
+                {QStringLiteral("params"), QJsonObject{
+                    {QStringLiteral("name"), QStringLiteral("tool_info")},
+                    {QStringLiteral("arguments"), args}}}};
+            const QJsonObject info =
+                mcpCall(ci, QJsonDocument(request).toJson(QJsonDocument::Compact));
+            const QJsonObject props = QJsonDocument::fromJson(
+                    info.value(QStringLiteral("content")).toArray().at(0).toObject()
+                        .value(QStringLiteral("text")).toString().toUtf8())
+                .object().value(QStringLiteral("inputSchema")).toObject()
+                .value(QStringLiteral("properties")).toObject();
+            ASSERT_FALSE(props.isEmpty()) << name.toStdString() << " " << op.toStdString();
+            ++slices;
+            for (auto it = props.constBegin(); it != props.constEnd(); ++it)
+                EXPECT_TRUE(wire.contains(it.key()))
+                    << name.toStdString() << " " << op.toStdString() << ": "
+                    << it.key().toStdString() << " is not declared on the wire";
+        }
+    }
+    EXPECT_GT(slices, static_cast<int>(tools.size())) << "no per-op slice was read";
+}
+
 // ANTS-6325 — Claude Code sends an argument the wire schema leaves out as text,
 // so "20" and "true" must reach the verb as the types the full schema declares.
 TEST(McpEagerLoad, Ants6325HiddenArgumentSentAsTextIsHonoured) {

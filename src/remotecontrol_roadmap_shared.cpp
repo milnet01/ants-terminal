@@ -887,7 +887,16 @@ QJsonDocument rcdetail::cmdRoadmapLogPassFlipBatch(
     };
 
     // INV-14 — nothing applied → file untouched.
-    if (flipped.isEmpty()) return envelope(-1, 0);
+    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+    if (flipped.isEmpty() || dryRun) {
+        QJsonObject out = envelope(-1, 0).object();
+        if (dryRun) {   // the keys rlWriteBatchFile's preview carries
+            out["dry_run"]          = true;
+            out["would_flip_count"] = out.take(QStringLiteral("flipped_count"));
+            out["bytes"]            = static_cast<qint64>(md.toUtf8().size());
+        }
+        return QJsonDocument(out);
+    }
     const qint64 sizeBefore = QFileInfo(roadmapPath).size();   // ANTS-3702
     if (!rcAtomicWriteRoadmap(roadmapPath, md))
         return rcPassErr(opName, QStringLiteral("roadmap_write_failed"),

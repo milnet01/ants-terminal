@@ -173,3 +173,26 @@ TEST(RoadmapQueryStatusHint, Inv7WriteSpellingNamesTheFilterWord) {
     EXPECT_TRUE(r.value(QStringLiteral("error")).toString().contains(QStringLiteral("in-progress")));
     EXPECT_FALSE(query(tmp, QStringLiteral("bogus")).contains(QStringLiteral("did_you_mean")));
 }
+
+// INV-8
+TEST(RoadmapQueryStatusHint, Inv8UnreadableShapeRefuses) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME", QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QJsonValue shapes[] = {
+        QJsonObject{{QStringLiteral("status"), QJsonArray{QStringLiteral("planned")}}}, 5};
+    for (const char *key : {"filter", "status"}) {
+        for (const QJsonValue &shape : shapes) {
+            QJsonObject req;
+            req[QStringLiteral("caller_cwd")] = tmp.path();
+            req[QLatin1String(key)]           = shape;
+            query(tmp, QStringLiteral("all"));   // writes the ROADMAP.md
+            RemoteControl rc(nullptr);
+            const QJsonObject r = rc.cmdRoadmapQueryForTest(req).object();
+            EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
+                      QStringLiteral("bad_status"))
+                << key << ": " << QJsonDocument(r).toJson().toStdString();
+        }
+    }
+}

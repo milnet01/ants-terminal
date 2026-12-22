@@ -92,6 +92,10 @@ category.
 - **`ChangelogQueryLint.Ants5507VersionPicksTheCitedSectionAndATaggedSectionIsClean`**
   — `version` moves the cited check to that section, and a tag whose section
   exists is no finding.
+- **`ChangelogQueryLint.Ants7874SinceWidensTheCitedCheck`** — with
+  `citedSince` set and no `version`, `cited_not_shipped` covers
+  `[Unreleased]` and every section dated on or after it, and no older one.
+  The handler sets it only when the call passes `since`.
 - **`ChangelogQueryLint.Ants6831PartOfIdIsNotAShippingClaim`** — an unshipped
   id straight after "part of" (any case, in backticks or a link) is not
   `cited_not_shipped`; the same id cited plainly, on its own line or beside

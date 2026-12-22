@@ -427,7 +427,9 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
         // No `line` / `note_line`: a store has no lines (ANTS-3793 INV-2's
         // declared field difference) and the render decides placement.
         if (!t.note.isEmpty()) {
-            o["note_appended"] = !st.noteAlreadyPresent;
+            // ANTS-4463 — a preview never claims the append happened.
+            o[dryRun ? QStringLiteral("note_would_append")
+                     : QStringLiteral("note_appended")] = !st.noteAlreadyPresent;
             if (st.noteAlreadyPresent) o["note_already_present"] = true;
         }
         if (!t.noteScrubbed.isEmpty()) {
@@ -560,7 +562,7 @@ FlipBatchApplied rlApplyBatchTargets(QStringList &lines,
                                      const QVector<FlipBatchTarget> &targets,
                                      const QVector<GfmBullet> &gbs,
                                      const QVector<AntsV1Bullet> &vbs,
-                                     bool annotateMode);
+                                     bool annotateMode, bool dryRun);
 QJsonDocument rlWriteBatchFile(const QJsonObject &req, const QString &opName,
                                bool annotateMode, bool isGfm,
                                const QString &roadmapPath,
@@ -614,7 +616,19 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     if (const auto bad = rlCheckFlipBatchArgs(req, annotateMode, opName,
                                               &targetEmoji, &targetStatusWord))
         return *bad;
-    const QJsonArray locators = req.value(QStringLiteral("locators")).toArray();
+    // ANTS-7929 — a call-level `note` is the fallback for a locator with none,
+    // as `to_status` is. Filled in here so every write path below sees it.
+    QJsonObject batch = req;
+    QJsonArray locators = req.value(QStringLiteral("locators")).toArray();
+    if (const QString note = req.value(QStringLiteral("note")).toString(); !note.isEmpty()) {
+        for (qsizetype i = 0; i < locators.size(); ++i) {
+            QJsonObject loc = locators.at(i).toObject();
+            if (!loc.value(QStringLiteral("note")).toString().isEmpty()) continue;
+            loc[QStringLiteral("note")] = note;
+            locators[i] = loc;
+        }
+        batch[QStringLiteral("locators")] = locators;
+    }
 
     // 3-4. caller_cwd → ROADMAP.md → its text, read once.
     const RlRoadmapFile located = rlLocateRoadmap(callerRaw);
@@ -661,7 +675,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                                    "pass one call-level to_status, one call per "
                                    "target status"));
         }
-        return cmdRoadmapLogPassFlipBatch(req, roadmapPath, markdown,
+        return cmdRoadmapLogPassFlipBatch(batch, roadmapPath, markdown,
                                           annotateMode);
     }
     const RoadmapParse::IdFormat batchFlipIdFormat = rlDecl(callerCanonical);
@@ -744,7 +758,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     // 7. Phase 2 — apply DESCENDING firstLine so note inserts only shift
     //    already-applied (lower) targets. Build result in input order.
     const FlipBatchApplied applied =
-        rlApplyBatchTargets(lines, targets, gbs, vbs, annotateMode);
+        rlApplyBatchTargets(lines, targets, gbs, vbs, annotateMode,
+                            req.value(QStringLiteral("dry_run")).toBool());
 
     // 8-10. write once: the envelope, then the dry run or the writes.
     return rlWriteBatchFile(req, opName, annotateMode, isGfm, roadmapPath,
@@ -1236,7 +1251,7 @@ FlipBatchApplied rlApplyBatchTargets(QStringList &lines,
                                      const QVector<FlipBatchTarget> &targets,
                                      const QVector<GfmBullet> &gbs,
                                      const QVector<AntsV1Bullet> &vbs,
-                                     bool annotateMode) {
+                                     bool annotateMode, bool dryRun) {
     QVector<FlipBatchTarget> applyOrder = targets;
     std::sort(applyOrder.begin(), applyOrder.end(),
         [](const FlipBatchTarget &a, const FlipBatchTarget &b) {
@@ -1295,7 +1310,9 @@ FlipBatchApplied rlApplyBatchTargets(QStringList &lines,
             r["anchor"]          = t.anchorToInject;
         }
         if (!t.note.isEmpty()) {
-            r["note_appended"] = !noteAlreadyPresent;
+            // ANTS-4463 — a preview never claims the append happened.
+            r[dryRun ? QStringLiteral("note_would_append")
+                     : QStringLiteral("note_appended")] = !noteAlreadyPresent;
             r["note_line"]     = noteLine + 1;
             if (noteAlreadyPresent) r["note_already_present"] = true;
         }

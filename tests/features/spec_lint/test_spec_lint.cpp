@@ -1376,6 +1376,24 @@ TEST(SpecLint, Ants4623ReportsAnInvariantNoTestSectionNames) {
     EXPECT_TRUE(r.testCoverageChecked);
 }
 
+// ANTS-7836 — a row of the What checks this table covers its ids, unless it
+// says nothing catches the breach.
+TEST(SpecLint, Ants7836ChecksTableCoversItsIds) {
+    const QString doc = parityDoc(
+        QStringLiteral("- **INV-1** — one. *Test:* a.\n"
+                       "- **INV-2** — two. *Test:* b.\n"
+                       "- **INV-3** — three. *Test:* c.\n"),
+        QStringLiteral("INV-1 is covered by the fixture.\n\n"
+                       "## 10. What checks this\n\n"
+                       "| Rule | What catches a breach |\n"
+                       "|------|-----------------------|\n"
+                       "| INV-2 | `tests/test_two.cpp` |\n"
+                       "| INV-3 | **nothing** — needs a display |\n"));
+    const auto r = SpecLint::check(doc, QStringLiteral("s.md"), {});
+    ASSERT_EQ(1, countKind(r, "test_coverage_gap"));
+    EXPECT_TRUE(firstOfKind(r, "test_coverage_gap")->message.contains(QStringLiteral("INV-3")));
+}
+
 // The control. Full coverage must be silent, or the check is noise.
 TEST(SpecLint, Ants4623SilentWhenEveryInvariantIsNamed) {
     const QString doc = parityDoc(

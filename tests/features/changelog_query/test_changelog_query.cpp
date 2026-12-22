@@ -1016,6 +1016,28 @@ TEST(ChangelogQueryLint, Ants5507VersionPicksTheCitedSectionAndATaggedSectionIsC
     EXPECT_EQ(releaseLineOf(QStringLiteral("- **Old work.** (ANTS-3)")), fs.at(0).line);
 }
 
+// ANTS-7874 — a named window checks every section dated inside it, not only
+// [Unreleased].
+TEST(ChangelogQueryLint, Ants7874SinceWidensTheCitedCheck) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-03-04\n\n"
+        "### Added\n\n- **In the window.** (ANTS-3)\n\n## [1.1.0] - 2026-01-02\n\n"
+        "### Added\n\n- **Before it.** (ANTS-4)\n");
+    ChangelogQuery::ReleaseFacts f;
+    f.statusById.insert(QStringLiteral("ANTS-3"), QStringLiteral("in-progress"));
+    f.statusById.insert(QStringLiteral("ANTS-4"), QStringLiteral("in-progress"));
+    const auto run = [&](const QString &version) {
+        return ChangelogQuery::releaseLint(md, QStringLiteral("ANTS"),
+            QStringLiteral("CHANGELOG.md"), version, f);
+    };
+    EXPECT_EQ(0, run(QString()).size()) << "no window: [Unreleased] only";
+    f.citedSince = QDate(2026, 3, 4);
+    const auto fs = run(QString());
+    ASSERT_EQ(1, fs.size()) << lintShape(fs).join(QLatin1Char(' ')).toStdString();
+    EXPECT_TRUE(fs.at(0).message.startsWith(QStringLiteral("ANTS-3 ")));
+    EXPECT_EQ(0, run(QStringLiteral("Unreleased")).size()) << "a named version wins";
+}
+
 // ANTS-6831 — an id straight after "part of" names the open epic a bullet
 // belongs to, not a claim that it shipped (cut-release 0f). A plain citation
 // of the same id elsewhere in the section is still a claim.

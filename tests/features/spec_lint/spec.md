@@ -126,6 +126,14 @@ notation that cannot be expanded (`INV-3/4`) is still unverifiable. Tests:
 `SpecLint.Ants6160DeclaredRangeIsExpanded`,
 `SpecLint.Ants4623RangeNotationIsUnverifiableNotAGap`.
 
+## ANTS-7836 — a coverage table counts
+
+A `What checks this` table row covers the ids in its first cell, a range
+expanded, unless its second cell says `nothing`. The comparison still runs
+only when the Tests section names an id. Under diff scope, a change to the
+table's section keeps a `test_coverage_gap`. Test:
+`SpecLint.Ants7836ChecksTableCoversItsIds`.
+
 ## ANTS-6972 — fenced headings are not the Invariants section
 
 A heading inside a fenced block neither opens the Invariants section nor ends

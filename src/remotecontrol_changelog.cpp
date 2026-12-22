@@ -1180,10 +1180,12 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
             }
             RoadmapSource::ReadError storeWhy = RoadmapSource::ReadError::None;
             QString skipped;
-            const auto facts = clReleaseFacts(
+            auto facts = clReleaseFacts(
                 roadmapStoreOrNull(&storeWhy, nullptr),
                 rcProjectRootFor(callerCanonical), pr, &since, &skipped);
             if (facts) {
+                // ANTS-7874 — a named window widens the cited check too.
+                if (!sinceArg.isEmpty()) facts->citedSince = since;
                 // Format findings first, then these: emission order is the order
                 // a reader works through them.
                 const QList<DocFinding::Finding> rf = ChangelogQuery::releaseLint(
