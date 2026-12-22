@@ -97,7 +97,16 @@ int RemoteControl::runClient(const QString &command,
         const int waitMs = resp.isEmpty()
             ? static_cast<int>(remaining)
             : static_cast<int>(qMin<qint64>(2000, remaining));
-        if (!socket.waitForReadyRead(waitMs)) break;
+        if (!socket.waitForReadyRead(waitMs)) {
+            // Part of a reply, and the peer is still there: it stalled.
+            if (!resp.isEmpty() && socket.state() == QLocalSocket::ConnectedState) {
+                fprintf(stderr,
+                        "ants-terminal --remote: the reply stopped part-way for %d ms; "
+                        "aborting\n", waitMs);
+                return 1;
+            }
+            break;
+        }
         resp += socket.readAll();
         if (resp.contains('\n')) break;
         if (resp.size() > kMaxResponseBytes) {

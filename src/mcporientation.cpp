@@ -6,6 +6,7 @@
 #include "hookentry.h"
 
 #include "secureio.h"
+#include "shellutils.h"
 
 #include <QByteArray>
 #include <QDebug>
@@ -219,19 +220,11 @@ void moveLegacyScript(const QString &legacy, const QString &current) {
     QDir().rmdir(QFileInfo(legacy).absolutePath());  // only when now empty
 }
 
-// Bash-quote a path: wrap in single quotes; any embedded `'` becomes
-// `'\''`. Required because a home or config folder may hold a space —
-// unquoted, bash would split there. ANTS-1901.
-QString bashQuote(const QString &s) {
-    QString escaped = s;
-    escaped.replace(QLatin1Char('\''), QLatin1String("'\\''"));
-    return QLatin1Char('\'') + escaped + QLatin1Char('\'');
-}
-
 // Build the `command` value Ants writes into settings.json. The path
-// is bash-single-quoted so spaces survive hook-runner tokenisation.
+// is single-quoted, so a space in it survives hook-runner tokenisation
+// (ANTS-1901).
 QString hookCommand(const QString &scriptPath) {
-    return QStringLiteral("bash ") + bashQuote(scriptPath);
+    return QStringLiteral("bash ") + singleQuote(scriptPath);
 }
 
 // Build the {"type":"command", "command":"...", "timeout":3} entry.

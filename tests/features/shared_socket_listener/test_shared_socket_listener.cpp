@@ -576,5 +576,5 @@ TEST(SharedSocketListener, Ants5138StalledReplyExitsNonZero) {
         // Longer than the client's 2 s wait between chunks.
         std::this_thread::sleep_for(std::chrono::milliseconds(3000));
     });
-    EXPECT_GT(rc, 0) << "a half-written reply was reported as success";
+    EXPECT_EQ(rc, 1) << "a half-written reply was printed as an answer";
 }

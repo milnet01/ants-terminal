@@ -6,6 +6,7 @@
 #include "localsockethub.h"
 #include "mcpdsocket.h"  // the client's server peer-UID check
 #include "secureio.h"    // ensureSocketDir
+#include "shellutils.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -219,9 +220,7 @@ QString ClaudeSessionRequests::refusalCode(const QJsonObject &req, const QString
 }
 
 QString ClaudeSessionRequests::commandLine(const QString &path) {
-    QString quoted = path;
-    quoted.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
-    return QStringLiteral("claude -- \"$(cat -- '") + quoted + QStringLiteral("')\"\n");
+    return QStringLiteral("claude -- \"$(cat -- ") + singleQuote(path) + QStringLiteral(")\"\n");
 }
 
 QJsonObject ClaudeSessionRequests::handleRequest(const QByteArray &line) {

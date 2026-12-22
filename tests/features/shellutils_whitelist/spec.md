@@ -75,8 +75,9 @@ shell lines.
 
 ## Architectural invariants
 
-1. **Single source of truth.** Callers should go through
-   `shellQuote(QString)`. No test checks this.
+1. **Single source of truth.** Callers go through `shellQuote(QString)`, or
+   `singleQuote(QString)` where the quotes must always be there. No test
+   checks this.
 
 2. **No regex-builder API leaks.** The internal whitelist regex stays
    `static const` inside the function body so the compiled regex is
