@@ -33,6 +33,10 @@ exactly that union, so the caller's first orienting call was wasted.
   `did_you_mean` naming the filter word it maps to, also in `error`.
   *Test:* `Inv7WriteSpellingNamesTheFilterWord`.
 
+- **INV-8** (ANTS-7857) — a `status` or `filter` that is neither a word nor
+  an array (`filter:{status:[…]}`, a number) refuses `bad_status` rather than
+  reading as `all`. *Test:* `Inv8UnreadableShapeRefuses`.
+
 A `section_index` call takes the union of the elements' aggregates, as a
 single granular value collapses to its aggregate there.
 

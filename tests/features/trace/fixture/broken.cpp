@@ -1,8 +1,4 @@
-// INV-15: a Qt signals: block parses with errors; afterError follows it.
-class Widget : public QObject {
-    Q_OBJECT
-signals:
-    void changed();
-};
+// INV-15: the line below does not parse; afterError follows it.
+int broken = (1 + ;
 
 int afterError() { return 1; }

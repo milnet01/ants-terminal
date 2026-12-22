@@ -6,6 +6,7 @@
 // listings.
 
 #include <QByteArray>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -24,8 +25,10 @@ using Done = std::function<void(int exitCode, const QByteArray &out,
 // 180 s; `done` runs on `owner`'s thread once it ends, never after
 // `owner` is destroyed. It gets no input, so a question fails instead of
 // waiting, and no API-key or Bedrock/Vertex variables, which plugin
-// commands do not need (as Hearth runs them, HRTH-0059).
-void run(QObject *owner, const QStringList &args, const Done &done);
+// commands do not need (as Hearth runs them, HRTH-0059). An empty
+// `workingDir` is Ants' own.
+void run(QObject *owner, const QStringList &args, const Done &done,
+         const QString &workingDir = {});
 
 struct Listed {
     bool found = false;
@@ -34,6 +37,16 @@ struct Listed {
 
 // An id in `claude plugin list --json` (one entry per scope).
 Listed pluginIn(const QByteArray &json, const QString &id);
+
+// Where a plugin is installed: its scope, and the project folder for a
+// `project` or `local` one. `claude` uninstalls those only from that folder
+// (checked 2026-12-23, Claude Code 2.1.356).
+struct Install {
+    QString scope;
+    QString projectPath;
+};
+// Each place `claude plugin list --json` lists an id.
+QList<Install> pluginInstalls(const QByteArray &json, const QString &id);
 // A name in `claude plugin marketplace list --json`.
 bool marketplaceIn(const QByteArray &json, const QString &name);
 // That marketplace's installLocation, or empty when it is not listed.

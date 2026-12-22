@@ -998,6 +998,9 @@ private:
     // descriptors are built from compile-time literals so the
     // snapshot never goes stale in practice.
     mutable QJsonArray m_lastToolsList;
+    // ANTS-7946 — verbs tools/list declared without `compact`; tool_info
+    // leaves it out for them too.
+    mutable QSet<QString> m_compactOffWire;
 
     // ANTS-2175 — per-verb declared inputSchema property names, rebuilt in
     // lockstep with m_lastToolsList at the end of the `tools/list` handler.

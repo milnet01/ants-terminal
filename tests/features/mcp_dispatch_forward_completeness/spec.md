@@ -22,11 +22,13 @@ reported the missing field.
 ### INV-1 — every schema-advertised prop is read by the dispatch lambda
 
 For each tool registered in `claudeintegration.cpp` via
-`t["name"] = "TOOL"` … `tools.append(t)`, collect the set of property
-names declared as `props["X"] = …`. For each such tool, locate the
-matching `registerToolProvider("TOOL", [...]{ … })` block in
-`mainwindow.cpp` and assert that the lambda body reads each property
-via `args.value("X")` (literal or `QStringLiteral` wrapper).
+`<var>["name"] = "TOOL"` … `tools.append(<var>)`, whatever the variable is
+called, collect the set of property names declared as `props["X"] = …`. For
+each such tool, locate the matching
+`registerToolProvider("TOOL", [...]{ … })` block in `mainwindow.cpp` and
+assert that the lambda body reads each property via `args.value("X")`
+(literal or `QStringLiteral` wrapper). A lambda that hands `args` to a
+`MainWindow::mcpX` method is judged on that method's body (ANTS-7854).
 
 ### INV-2 — direct-args lambdas count as forwarding everything
 
@@ -37,9 +39,9 @@ redundant. Such lambdas are exempt from INV-1's per-prop assertion.
 
 ### INV-3 — transport-handled props are exempt
 
-`etag_match` is consumed by `ClaudeIntegration::applyEtagPattern` at
-the dispatcher layer before the lambda runs. Lambdas may legitimately
-ignore it.
+`etag_match` is consumed by `ClaudeIntegration::applyEtagPattern`, and
+`fields` and `compact` are applied to the reply, at the dispatcher layer.
+Lambdas may legitimately ignore them.
 
 ### INV-4 — explicit allow-list for known-good ignored props
 

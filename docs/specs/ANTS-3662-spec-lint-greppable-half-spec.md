@@ -58,7 +58,7 @@ Each check is deterministic and produces `DocFinding::Finding` (ANTS-3664) with
 | `invariant_id_gap` | the doc's own `INV-N` sequence skips a number with no tombstone; a `- **INV-a to INV-b**` bullet accounts for its range (ANTS-6765) |
 | `loop_row_no_outcome` | a cold-eyes loop-log row has counts and an empty outcome cell |
 | `command_test_no_expectation` | *(candidate)* a `*Test:*` clause is a command but states nothing it should return |
-| `test_coverage_gap` | *(candidate)* the Tests section names some declared `INV-N` ids but not this one (ANTS-4623) |
+| `test_coverage_gap` | *(candidate)* the Tests section names some declared `INV-N` ids but not this one (ANTS-4623), and no *What checks this* row covers it (ANTS-7836) |
 | `test_coverage_unverifiable` | *(candidate)* the Tests section writes coverage in a notation the comparison cannot expand (ANTS-4623) |
 
 **The required-section list is read, never assumed — and read from a
@@ -487,7 +487,7 @@ holds:
 | `invariant_no_test`, `command_test_no_expectation`, `test_surface_absent`, `test_surface_unresolved`, `test_surface_unwired` | a touched line lies in that invariant's block |
 | `invariant_id_gap` | the missing number is on a removed anchor line and on no added one, or the anchor right after the gap is on an added line |
 | `missing_section` | the file is new, or a removed line is a heading that matches the missing entry |
-| `test_coverage_gap` | a touched line lies in the Tests section, or in that invariant's block |
+| `test_coverage_gap` | a touched line lies in the Tests section, the *What checks this* section, or that invariant's block |
 | `test_coverage_unverifiable` | a touched line lies in the Tests section |
 | `loop_row_no_outcome` | the row's own line is touched |
 | any kind this table does not name | always |

@@ -242,6 +242,28 @@ TEST_F(TraceServe, Ants6344FieldLineBreakAfterNestedStringParses) {
     EXPECT_EQ(arr(r, "callers").size(), 1) << dump(r);
 }
 
+// ANTS-7846 — Qt's keyword macros are not C++ to the grammar; a file using
+// them parses clean, and a call behind `emit` is still a caller.
+TEST_F(TraceServe, Ants7846QtKeywordsParseClean) {
+    ASSERT_TRUE(write(QStringLiteral("panel.h"),
+                      "class Panel : public QObject {\n"
+                      "    Q_OBJECT\n"
+                      "    Q_PROPERTY(int width READ width)\n"
+                      "signals:\n"
+                      "    void qtProbe();\n"
+                      "private slots:\n"
+                      "    void poll();\n"
+                      "};\n"));
+    ASSERT_TRUE(write(QStringLiteral("panel.cpp"),
+                      "void Panel::poll() {\n"
+                      "    if (ready)\n"
+                      "        emit qtProbe();\n"
+                      "}\n"));
+    const QJsonObject r = traceSymbol(QStringLiteral("qtProbe"));
+    EXPECT_FALSE(notCovered(r, QStringLiteral("parse_error")).has_value()) << dump(r);
+    EXPECT_EQ(arr(r, "callers").size(), 1) << dump(r);
+}
+
 // ANTS-6209 — a name followed by `(` that did not parse as a call says so.
 TEST_F(TraceServe, Ants6209MacroArgumentIsAPossibleCall) {
     const QJsonObject r = traceSymbol(QStringLiteral("macroArgFn"));

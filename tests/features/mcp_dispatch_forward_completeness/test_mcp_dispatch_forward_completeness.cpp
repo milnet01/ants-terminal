@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cctype>
 #include <cstddef>
 #include <set>
 #include <sstream>
@@ -28,21 +29,32 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+bool isIdentChar(char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+}
+
 // Extract the set of property names declared inside a tool's
-// registration block (between `t["name"] = "X"` and the matching
-// `tools.append(t)`). Each declaration looks like:
+// registration block (between `<var>["name"] = "X"` and the matching
+// `tools.append(<var>)`). Each declaration looks like:
 //   props["foo"] = fooProp;
-// We scan brace-balanced from the name match to the next
-// `tools.append(t)` and collect every `props["IDENT"]` token.
+// ANTS-7854 — the descriptor's variable is whatever it is called: the
+// terminal-state schemas use lastCmdTool, getTextTool and the like.
 std::set<std::string> collectProps(const std::string &src,
                                    const std::string &toolName) {
     std::set<std::string> out;
-    const std::string nameAnchor = "t[\"name\"] = \"" + toolName + "\"";
-    const std::size_t startPos = src.find(nameAnchor);
-    if (startPos == std::string::npos) return out;
-    const std::size_t endPos = src.find("tools.append(t)", startPos);
-    if (endPos == std::string::npos) return out;
-    const std::string block = src.substr(startPos, endPos - startPos);
+    const std::string nameAnchor = "[\"name\"] = \"" + toolName + "\"";
+    std::string block;
+    for (std::size_t at = src.find(nameAnchor);
+         at != std::string::npos && block.empty();
+         at = src.find(nameAnchor, at + 1)) {
+        std::size_t varStart = at;
+        while (varStart > 0 && isIdentChar(src[varStart - 1])) --varStart;
+        if (varStart == at) continue;
+        const std::string append =
+            "tools.append(" + src.substr(varStart, at - varStart) + ")";
+        const std::size_t endPos = src.find(append, at);
+        if (endPos != std::string::npos) block = src.substr(at, endPos - at);
+    }
 
     // Scan for every `props["IDENT"]` token. Hand-rolled rather than
     // regex to keep the test free of <regex>.
@@ -154,6 +166,25 @@ bool isPassThroughLambda(const std::string &body) {
     return false;
 }
 
+// ANTS-7854 — the MainWindow::mcpX method a lambda hands its `args` to, or
+// "" when it hands them to none. Such a lambda forwards nothing itself: what
+// reads the props is the method.
+std::string mainWindowHandler(const std::string &lambda) {
+    for (std::size_t at = lambda.find("mcp"); at != std::string::npos;
+         at = lambda.find("mcp", at + 1)) {
+        if (at > 0 && (isIdentChar(lambda[at - 1]) || lambda[at - 1] == ':'))
+            continue;
+        std::size_t end = at + 3;
+        if (end >= lambda.size()
+            || !std::isupper(static_cast<unsigned char>(lambda[end])))
+            continue;
+        while (end < lambda.size() && isIdentChar(lambda[end])) ++end;
+        if (lambda.compare(end, 5, "(args") == 0)
+            return lambda.substr(at, end - at);
+    }
+    return {};
+}
+
 // Collapse all runs of ASCII whitespace (space / tab / newline / CR)
 // to a single space. Used to make the args.value / args.contains
 // matcher tolerant of the codebase's multi-line argument-formatting
@@ -213,7 +244,9 @@ bool readsArgValue(const std::string &collapsedBody,
 // Transport-handled props — consumed by ClaudeIntegration before the
 // lambda runs.
 bool isTransportHandled(const std::string &prop) {
-    return prop == "etag_match";
+    // `fields` and `compact` are applied to the reply by the dispatcher, on
+    // every verb (ANTS-4524, ANTS-4659).
+    return prop == "etag_match" || prop == "fields" || prop == "compact";
 }
 
 // (tool, prop) pairs the test deliberately ignores. Empty as of
@@ -270,20 +303,30 @@ TEST(McpDispatchForwardCompleteness, EveryPropReadInLambda) {
             // assert.
             continue;
         }
-        const std::string body = extractLambdaBody(mw, tool);
+        std::string body = extractLambdaBody(mw, tool);
         if (body.empty()) {
             ADD_FAILURE() << "tool \"" << tool
                           << "\" registers in claudeintegration.cpp "
                              "but no lambda body found in mainwindow.cpp";
             continue;
         }
-        // INV-2 — pass-through lambdas implicitly forward every prop.
-        if (isPassThroughLambda(body)) continue;
+        const std::string handler = mainWindowHandler(body);
+        if (!handler.empty()) {
+            body = ants_test::slurpFunctionBody(
+                mw, "MainWindow::" + handler + "(");
+            if (body.empty()) {
+                ADD_FAILURE() << "no body found for MainWindow::" << handler;
+                continue;
+            }
+        }
 
-        // Pre-collapse the body so the args.value matcher tolerates
-        // multi-line argument formatting (the codebase's
-        // claudeintegration / mainwindow style wraps long calls).
+        // Pre-collapse the body so both matchers tolerate multi-line
+        // argument formatting (the codebase's claudeintegration /
+        // mainwindow style wraps long calls).
         const std::string collapsedBody = collapseWhitespace(body);
+
+        // INV-2 — pass-through lambdas implicitly forward every prop.
+        if (isPassThroughLambda(collapsedBody)) continue;
 
         for (const auto &prop : props) {
             // INV-3 — transport-handled props are exempt.

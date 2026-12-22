@@ -23,6 +23,10 @@ per-locator `note` and `no_anchor`.
   `missing_field` / `duplicate_locator`) while every resolvable locator
   still applies;
   `flipped_count + skipped_count` accounts for all inputs.
+- **ANTS-7929** — a call-level `note` is appended to every located bullet
+  whose locator has no `note` of its own, here and under `annotate_batch`.
+- **ANTS-7947** — under `dry_run` a row carries `note_would_append` and no
+  `note_appended`, on the single `flip` too.
 - **INV-4** — refuses `missing_field` when `locators` is absent/empty or
   `to_status` is absent; refuses `bad_status` on an unknown `to_status`.
 - **INV-5** — a `line_range:[start,end]` locator flips every bullet whose

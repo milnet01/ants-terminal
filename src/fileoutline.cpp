@@ -574,7 +574,8 @@ QString genericLangName(const QString &ext) {
     if (ext == QLatin1String("js") || ext == QLatin1String("jsx") ||
         ext == QLatin1String("mjs") || ext == QLatin1String("cjs"))
         return QStringLiteral("javascript");
-    if (ext == QLatin1String("ts") || ext == QLatin1String("tsx"))
+    if (ext == QLatin1String("ts") || ext == QLatin1String("tsx") ||
+        ext == QLatin1String("mts") || ext == QLatin1String("cts"))
         return QStringLiteral("typescript");
     if (ext == QLatin1String("java"))  return QStringLiteral("java");
     if (ext == QLatin1String("cs"))    return QStringLiteral("csharp");

@@ -7,15 +7,20 @@
 // On: copy the pack to userCopyDir(), which outlives this Ants (an AppImage's
 // own folder goes when it exits), add that copy as Claude Code's
 // "ants-workflow" marketplace, and install the plugin for the user. Off:
-// uninstall the plugin. The marketplace is Ants' own when Claude Code lists
-// its installLocation as userCopyDir(): only then is it re-copied on and
-// removed off, with its plugin cache and the copy. One the user added
-// elsewhere is refreshed, never copied over or removed. Each step runs only
-// after the one before it succeeded.
+// uninstall the plugin at every scope Claude Code lists it. The marketplace
+// is Ants' own when Claude Code lists its installLocation as userCopyDir():
+// only then is it re-copied on and removed off, with its plugin cache and the
+// copy. One the user added elsewhere is refreshed, never copied over or
+// removed. Each step runs only after the one before it succeeded.
 
+#include "claudeplugincli.h"
+
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QStringList>
+
+#include <functional>
 
 class Config;
 
@@ -44,6 +49,10 @@ signals:
 
 private:
     void install();
+    // Uninstalls the plugin at each of `left` in turn, then runs `done`. The
+    // first failure ends the switch, still on.
+    void uninstallEach(QList<ants::claude_plugin::Install> left,
+                       const std::function<void()> &done);
     void finish(bool on, const QString &status);
 
     Config *m_config;

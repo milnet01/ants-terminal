@@ -977,6 +977,11 @@ STUB
         "[ants:inbox] 2 unread messages from other sessions"*) pass "ANTS-5553 announces 2 unread" ;;
         *) fail "ANTS-5553 expected an [ants:inbox] line for 2 unread, got: $out" ;;
     esac
+    # ANTS-7856 — session_message refuses a call without caller_cwd.
+    case "$out" in
+        *"caller_cwd:\"$ib_tmp\""*) pass "ANTS-7856 the plain line names caller_cwd" ;;
+        *) fail "ANTS-7856 the plain line names no caller_cwd: $out" ;;
+    esac
     out="$(run_inbox '{"ok":true,"op":"inbox","unacked_count":1,"messages":[]}' '{}')"
     case "$out" in
         "[ants:inbox] 1 unread message from"*) pass "ANTS-5553 singular for 1 unread" ;;
@@ -1015,10 +1020,11 @@ STUB
         # sees plus context telling Claude to read the mail first.
         out="$(run_inbox '{"ok":true,"unacked_count":2}' \
                '{"hook_event_name":"SessionStart","session_id":"s5619"}')"
-        if printf '%s' "$out" | jq -e '
+        if printf '%s' "$out" | jq -e --arg c "$ib_tmp" '
               (.systemMessage | startswith("[ants:inbox] 2 unread messages"))
               and .hookSpecificOutput.hookEventName == "SessionStart"
-              and (.hookSpecificOutput.additionalContext | contains("op:\"inbox\""))' >/dev/null 2>&1; then
+              and (.hookSpecificOutput.additionalContext
+                   | contains("op:\"inbox\" and caller_cwd:\"" + $c + "\""))' >/dev/null 2>&1; then
             pass "ANTS-5619 SessionStart answers with systemMessage + additionalContext"
         else
             fail "ANTS-5619 SessionStart JSON wrong: $out"

@@ -344,6 +344,17 @@ TEST(McpRoadmapLogPassWriter, Inv7FlipBatchPartial) {
     QJsonObject a; a[QStringLiteral("id")] = QStringLiteral("PASS-1-1"); locs.append(a);
     QJsonObject b; b[QStringLiteral("id")] = QStringLiteral("PASS-9-9"); locs.append(b);
     fb[QStringLiteral("locators")] = locs;
+
+    // A dry run previews the same flips and writes nothing.
+    const QByteArray before = readFile(rmPath(tmp.path()));
+    QJsonObject preview = fb;
+    preview[QStringLiteral("dry_run")] = true;
+    const QJsonObject would = rc.cmdRoadmapLogFlipBatchForTest(preview).object();
+    EXPECT_TRUE(would.value(QStringLiteral("dry_run")).toBool());
+    EXPECT_EQ(would.value(QStringLiteral("would_flip_count")).toInt(), 1);
+    EXPECT_FALSE(would.contains(QStringLiteral("flipped_count")));
+    EXPECT_EQ(readFile(rmPath(tmp.path())), before);
+
     const QJsonObject out = rc.cmdRoadmapLogFlipBatchForTest(fb).object();
 
     ASSERT_TRUE(okOf(out)) << "code=" << code(out).toStdString();

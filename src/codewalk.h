@@ -61,7 +61,8 @@ Result collectFromArgs(const QString &rootCanonical, const QJsonObject &args,
                        const QString &verb);
 
 // ANTS-4120 — the generated-file predicate, by file name: Qt's moc_/ui_/qrc_
-// outputs, shader byte arrays, protobuf, flex/bison and `*_generated.<ext>`.
+// outputs, shader byte arrays, protobuf, flex/bison, minified web files and
+// `*_generated.<ext>`.
 // The one copy of the list; every caller uses it.
 bool isGeneratedSource(const QString &fileName);
 

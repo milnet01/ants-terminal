@@ -58,7 +58,7 @@ inherent and unchanged.
 
 | Verb | Phase | Return |
 |---|---|---|
-| `test_audit_partition` | Probe framework + enumerate test files; pack into chunks. | `{ok, framework, test_globs[], chunks[], total_files, chunks_count, dimensions_active[], pre_pass_findings_by_chunk{}?, pre_pass_cached, pre_pass_chunk_ids[], pre_pass_omitted?, pre_pass_omitted_bytes?, additional_frameworks[], chunk_byte_budget, chunks_closed_by_bytes, partition_token, byte_count, offset, limit, total, truncated, next_offset}` |
+| `test_audit_partition` | Probe framework + enumerate test files; pack into chunks. | `{ok, framework, test_globs[], chunks[], total_files, chunks_count, dimensions_active[], pre_pass_findings_by_chunk{}?, pre_pass_cached, pre_pass_chunk_ids[], pre_pass_omitted, pre_pass_omitted_bytes?, additional_frameworks[], chunk_byte_budget, chunks_closed_by_bytes, partition_token, byte_count, offset, limit, total, truncated, next_offset}` |
 | `test_audit_brief` (lane=chunk_id) | Structured per-chunk manifest. | `{ok, chunk_id, source_paths[], dimensions[], framework_context{}, pre_pass_findings[], prior_false_positives[], byte_count}` |
 | `test_audit_synthesis_prompt` (removed in ANTS-5485) | Render cross-chunk dedup + triage prompt. | `{ok, prompt, mode, dimension_summaries{}, top_dimensions[], file_index[], severity_histograms{}, reports_read, chunks_total, chunks_returned, truncated, truncated_by_limit, next_offset, byte_count}` (synth emits `next_offset` unconditionally, `-1` when no more pages; partition's is `null` then) |
 | `test_audit_fold_in` (removed in ANTS-5485) | Render actionable findings via `RoadmapFoldIn::*` direct calls. | `{ok, block, allocated_ids[], written, written_count, failed_count, partial, release_block_heading, bytes_written, dry_run?, counter_path?}` |
@@ -151,8 +151,9 @@ file would take it past `chunk_byte_budget` bytes *(amendment, 2026-12-17 — AN
 across the whole partition, not the page.
 
 `additional_frameworks` and `next_offset` are always present *(amendment, 2026-12-17 — ANTS-7814)*:
-`[]` and `null` when there is nothing to report. A `fields` list
-naming either then always matches.
+`[]` and `null` when there is nothing to report. So is `pre_pass_omitted`,
+`false` when the map was not left out for size *(amendment, 2026-12-23 — ANTS-7871)*.
+A `fields` list naming any of them then always matches.
 
 ### 2.3 `test_audit_brief` request/response
 

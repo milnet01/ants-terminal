@@ -163,6 +163,11 @@ QHash<QString, QStringList> pathDefinitions(const QString &cmakeText) {
         const QStringList &a = c.args;
         if (c.name == QLatin1String("set") && !a.isEmpty()) {
             vars[a.first()] = expand(a.mid(1));
+        } else if (c.name == QLatin1String("file") && a.size() >= 3
+                   && (a.at(0) == QLatin1String("TO_CMAKE_PATH")
+                       || a.at(0) == QLatin1String("TO_NATIVE_PATH"))) {
+            // ANTS-7837 — the same path in another spelling.
+            vars[a.at(2)] = expand({a.at(1)});
         } else if (c.name == QLatin1String("list") && a.size() >= 2) {
             const QString op = a.at(0), name = a.at(1);
             if (op == QLatin1String("APPEND")) {

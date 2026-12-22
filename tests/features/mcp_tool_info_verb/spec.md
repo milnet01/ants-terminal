@@ -75,6 +75,13 @@ drops `amendments`, and is under half the whole descriptor's size.
 **Would break this:** the handler ignoring `op`, or `op` left out of the
 `tool_info` schema, which refuses it as an unknown argument.
 
+## ANTS-7946 — only declared arguments
+
+The whole descriptor and every `op` slice list only arguments `tools/list`
+declares, so `compact` is left out for a verb whose wire schema drops it.
+`arg:"compact"` still answers. Case
+`McpEagerLoad.Ants7946ToolInfoListsOnlyDeclaredArguments`.
+
 ## ANTS-7342 — one argument
 
 `tool_info {name, arg}` returns `mcp::toolInfoForArg` (`src/mcptoolinfo.h`):

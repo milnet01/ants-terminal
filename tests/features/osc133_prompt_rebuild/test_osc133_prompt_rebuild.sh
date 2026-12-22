@@ -13,7 +13,7 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # An empty config dir, so the user's real key file is never read.
-export TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY=ants7310-test-key XDG_CONFIG_HOME="$tmp/cfg"
+export TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY=ants7310-test-key XDG_CONFIG_HOME="$tmp/cfg"
 
 # INV-1 — the theme rebuilds PS1, showing $?, on every prompt. Its trailing ;
 # is legal bash that a "; "-joined PROMPT_COMMAND would break.

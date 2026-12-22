@@ -22,7 +22,7 @@ sourced (ANTS-7310).
 ## How it is tested
 
 `test_osc133_prompt_rebuild.sh` runs each shell interactively on piped
-input, with `TERM_PROGRAM=ants-terminal`, a test key and an empty config
+input, with `TERM_PROGRAM=AntsTerminal`, a test key and an empty config
 dir, then counts the markers in what it printed. The zsh half is skipped,
 with a message, when zsh is not installed. The whole test is skipped when
 neither `ants-osc133-sign` nor `python3` is on PATH.

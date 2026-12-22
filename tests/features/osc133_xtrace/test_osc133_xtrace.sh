@@ -12,7 +12,7 @@ fi
 
 key=ants7252-test-key-must-not-print
 # An empty config dir, so the user's real key file is never read.
-export TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="$key" XDG_CONFIG_HOME=/nonexistent-ants-test
+export TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY="$key" XDG_CONFIG_HOME=/nonexistent-ants-test
 
 check() {  # <shell-label> <sequence and trace>
     if ! grep -q 'ahmac=[0-9a-f]\{64\}' <<<"$2"; then

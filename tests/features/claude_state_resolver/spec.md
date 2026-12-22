@@ -20,6 +20,9 @@ See `docs/specs/ANTS-1873-single-source-truth-claude-state.md` for the full cont
 - ANTS-5718 / ANTS-6666 — an `AskUserQuestion` or `ExitPlanMode` call
   in flight is `AwaitingInput`; both names match without case, like the
   Bash check (`Inv5bChoiceToolsAwaitInput`).
+- ANTS-7840 — `stateName()`, `tab_list`'s `claude_state` word, is
+  `prompting` wherever `display()` is `AwaitingInput`, else the base state
+  (`Ants7840StateNameFollowsTheTab`).
 - INV-8, INV-9, INV-10 — source-grep against
   `src/claudestatuswidgets.cpp`.
 - INV-11 — regression-locked by the existing claude-status test

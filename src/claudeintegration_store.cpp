@@ -394,7 +394,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "\"annotate_batch\" (ANTS-4470) is annotate over "
                         "flip_batch's `locators[]`, each with its own `note`, "
                         "in one atomic commit. `to_status` refuses "
-                        "bad_op_combo. A locator without `note` goes to "
+                        "bad_op_combo. A locator with no `note`, its own or "
+                        "call-level, goes to "
                         "`skipped[]`; if all lack one the call refuses. The "
                         "reply lists `annotated` / `annotated_count` / "
                         "`would_annotate_count`; each row's `to_status` is "
@@ -542,7 +543,9 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "located bullet's body: the usual \"Resolved (date): "
                         "…\" / \"Progress (date): …\" line. Required under "
                         "op:\"annotate\" (status untouched); optional under "
-                        "op:\"flip\". Scrubbed of leaked tool-call XML like "
+                        "op:\"flip\". Under op:\"flip_batch\" and "
+                        "op:\"annotate_batch\" it is appended to every locator "
+                        "that carries no `note` of its own. Scrubbed of leaked tool-call XML like "
                         "op:\"append\"'s body; pre-wrap to ~70 columns. A "
                         "trailer key (`Kind:`, `Layman:`, `Source:`, "
                         "`Lanes:`, `Evidence:`) may appear only first on its "
@@ -663,7 +666,7 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                             "Optional per-locator resolution note appended "
                             "to this bullet's body (scrubbed like a flip "
                             "note). Lets each bundle bullet carry its own "
-                            "closure line.");
+                            "closure line; it replaces the call-level `note`.");
                         locItemProps["note"] = p;
                     }
                     {

@@ -392,6 +392,8 @@ QString MainWindow::mcpGetText(const QJsonObject &args) {
     QJsonObject req;
     if (args.value("tab").isDouble())   req["tab"]   = args.value("tab").toInt();
     if (args.value("lines").isDouble()) req["lines"] = args.value("lines").toInt();
+    if (args.value("max_bytes").isDouble())
+        req["max_bytes"] = args.value("max_bytes").toInt();
     // ANTS-1392 — forward caller_cwd so cmdGetText's
     // tab-resolution falls through to terminalForCaller when
     // `tab` is omitted.

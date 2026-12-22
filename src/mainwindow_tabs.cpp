@@ -12,6 +12,7 @@
 #include "rootprovider.h"      // ANTS-4932 § 2.4
 #include "claudeallowlist.h"
 #include "claudeintegration.h"
+#include "claudestateresolver.h"
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
 #include "sessionmanager.h"
@@ -102,18 +103,28 @@ QList<TerminalWidget *> MainWindow::liveTerminals() const {
     return live;
 }
 
-// The scroll-scan path's "Add to allowlist" button, shown when `terminal`'s
-// own scrollback scan finds a Claude Code permission prompt. The hook path
-// builds its own (ClaudeStatusBarController::showPermissionPrompt).
+// `terminal`'s own scrollback scan found a Claude Code permission prompt: light
+// its tab, and show the "Add to allowlist" button when it is the tab in front.
+// The hook path builds its own (ClaudeStatusBarController::showPermissionPrompt).
 void MainWindow::showScrollScanPermissionButton(TerminalWidget *terminal,
                                                 const QString &rawRule) {
-    // Only show for the currently active tab
-    if (terminal != focusedTerminal() && terminal != currentTerminal()) return;
-
     // Normalize and generalize the detected rule
     QString rule = ClaudeAllowlistDialog::normalizeRule(rawRule);
     QString gen = ClaudeAllowlistDialog::generalizeRule(rule);
     if (!gen.isEmpty()) rule = gen;
+
+    // The terminal pointer says which tab to light, so no session_id routing
+    // is needed (unlike the hook path). A background tab lights too: the
+    // scanner emits once per prompt, so a dropped signal is never resent
+    // (ANTS-7843). The rule goes with it, or this would wipe the one the hook
+    // path kept for the tab's prompt buttons.
+    pid_t scrollScanAwaitingPid =
+        (terminal && m_claudeTabTracker) ? terminal->shellPid() : pid_t(0);
+    if (scrollScanAwaitingPid > 0)
+        m_claudeTabTracker->markShellAwaitingInput(scrollScanAwaitingPid, true, rule);
+
+    // The button is for the tab in front only.
+    if (terminal != focusedTerminal() && terminal != currentTerminal()) return;
 
     // Remove any existing allowlist button to prevent accumulation.
     // Must use QWidget* not QPushButton* — the hook path
@@ -137,16 +148,6 @@ void MainWindow::showScrollScanPermissionButton(TerminalWidget *terminal,
     addBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     // ANTS-5753 — at the left end, so the pills do not shift.
     statusBar()->insertPermanentWidget(0, addBtn);
-
-    // Scroll-scan permission detection always belongs to the terminal
-    // whose scrollback was scanned — `terminal` here is a direct
-    // pointer, so we capture its shell PID and flag that tab's
-    // tracker entry as awaiting input. No session_id routing needed
-    // (unlike the hook path); the terminal pointer IS the route.
-    pid_t scrollScanAwaitingPid =
-        (terminal && m_claudeTabTracker) ? terminal->shellPid() : pid_t(0);
-    if (scrollScanAwaitingPid > 0)
-        m_claudeTabTracker->markShellAwaitingInput(scrollScanAwaitingPid, true);
 
     // Every way the prompt ends takes the button down the same way.
     auto retract = [this, addBtn, scrollScanAwaitingPid]() {
@@ -396,6 +397,14 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     connect(terminal, &TerminalWidget::claudePermissionDetected, this,
             [this, terminal](const QString &rawRule) {
         showScrollScanPermissionButton(terminal, rawRule);
+    });
+    // ANTS-7843 — a background tab has no button to put its light out. A
+    // question now on screen keeps the tab lit.
+    connect(terminal, &TerminalWidget::claudePermissionCleared, this,
+            [this, terminal]() {
+        const pid_t pid = m_claudeTabTracker ? terminal->shellPid() : pid_t(0);
+        if (pid > 0 && !terminal->claudeQuestionActive())
+            m_claudeTabTracker->markShellAwaitingInput(pid, false);
     });
 
     // ANTS-1858 — AskUserQuestion / selection-prompt detection. Unlike
@@ -1335,28 +1344,16 @@ QJsonArray MainWindow::tabsAsJson() const {
         t["shell_pid"] = qint64(shellPid);
         bool claudeRunning = false;
         if (m_claudeTabTracker && shellPid > 0) {
-            // ANTS-1865 — surface the per-tab Claude glyph state so dot /
-            // prompt-state behaviour is programmatically verifiable instead
-            // of needing the user to eyeball the tab strip. `claude_state`
-            // is the transcript-derived base state; `awaiting_input` /
-            // `plan_mode` / `auditing` are the overlays that (together with
-            // the base) determine the resolved dot, so a caller can compute
-            // the expected glyph without the resolver.
+            // ANTS-1865 — the Claude state each tab shows, so a caller can
+            // check it without looking at the tab strip. claude_state and
+            // awaiting_input go through the resolver that colours the tab
+            // (ANTS-7840); plan_mode and auditing are its other overlays.
             const auto ss = m_claudeTabTracker->shellState(shellPid);
+            const claudestate::Resolved resolved = claudestate::fromShell(ss);
             claudeRunning = (ss.state != ClaudeState::NotRunning);
-            // Local snake_case mapping (no default → a new enum value trips
-            // -Wswitch here, mirroring claudeStateName in claudestatuswidgets).
-            QString stateName;
-            switch (ss.state) {
-                case ClaudeState::NotRunning: stateName = QStringLiteral("not_running"); break;
-                case ClaudeState::Idle:       stateName = QStringLiteral("idle");        break;
-                case ClaudeState::Thinking:   stateName = QStringLiteral("thinking");    break;
-                case ClaudeState::ToolUse:    stateName = QStringLiteral("tool_use");    break;
-                case ClaudeState::Compacting: stateName = QStringLiteral("compacting");  break;
-            }
-            if (stateName.isEmpty()) stateName = QStringLiteral("idle");
-            t["claude_state"] = stateName;
-            t["awaiting_input"] = ss.awaitingInput;
+            t["claude_state"] = claudestate::stateName(resolved);
+            t["awaiting_input"] =
+                claudestate::display(resolved) == claudestate::Display::AwaitingInput;
             // Lean envelope: emit the boolean/string overlays only when set.
             if (ss.planMode) t["plan_mode"] = true;
             if (ss.auditing) t["auditing"] = true;

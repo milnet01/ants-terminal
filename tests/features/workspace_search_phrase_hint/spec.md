@@ -24,9 +24,9 @@ name is cited elsewhere, so the contract grew here instead (ANTS-4755).
   judged per alternative, so `tan|cosine` and `(tan)|\b(TBD)\b` still name
   `tan`. *Test:* `WorkspaceSearchPhraseHint.Ants5139BoundedGroupIsAnchored`.
 - **INV-4 (ANTS-3466)** — A zero-match `regex:false` pattern with no
-  whitespace that carries regex metacharacters, alternation `|` and escaped
-  punctuation such as `\.` among them, gets a `hint` asking "did you mean
-  regex:true?".
+  whitespace that carries regex metacharacters, escaped punctuation such as
+  `\.` among them, gets a `hint` asking "did you mean regex:true?". An
+  unescaped `|` gets INV-8's hint instead.
   *Tests:* `WorkspaceSearchPhraseHint.Ants3466MetacharRegexFalseHint`,
   `WorkspaceSearchPhraseHint.Ants6346EscapedPunctuationIsARegexSign`.
 - **INV-5 (ANTS-4420)** — A zero-match pattern containing a terminated HTML
@@ -44,11 +44,17 @@ name is cited elsewhere, so the contract grew here instead (ANTS-4755).
     search whose every hit is empty-width, found something and gets no
     advisory. *Test:* `WorkspaceSearchPhraseHint.Ants6958HiddenGlobHintNeedsATrueZero`.
 - **INV-7** — `hint` is set at most once. The zero-match branches run in
-  order — hidden path (INV-6), HTML entity (INV-5), phrase (INV-1), regex
-  metacharacters (INV-4) — and the first that applies wins. `regex_advisory`
+  order — hidden path (INV-6), HTML entity (INV-5), literal `|` (INV-8),
+  phrase (INV-1), regex metacharacters (INV-4) — and the first that applies
+  wins. `regex_advisory`
   is a separate key and can appear beside any of them. *Tests:* the ordering
   assertions in `WorkspaceSearchPhraseHint.Ants4420HtmlEntityHint` and
   `WorkspaceSearchPhraseHint.Ants4753HiddenGlobHint`.
+
+- **INV-8 (ANTS-7870)** — A zero-match `regex:false` pattern holding an
+  unescaped `|`, not part of `||`, gets a `hint` naming `regex:true` for
+  alternation, in every mode.
+  *Test:* `WorkspaceSearchPhraseHint.Ants7870LiteralPipeNamesRegexTrue`.
 
 ## How it is tested
 

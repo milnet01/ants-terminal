@@ -404,13 +404,11 @@ bool buildRecord(const LedgerEntry &in, QByteArray *out, QString *message) {
 
     const QByteArray json =
         QJsonDocument(o).toJson(QJsonDocument::Compact);
-    QByteArray record;
-    record.reserve(json.size() + 2);
-    record.append('\n');   // self-healing leading newline (standard recipe)
-    record.append(json);
+    QByteArray record = json;
     record.append('\n');   // trailing newline (file ends in \n)
 
-    if (record.size() >= kMaxRecordBytes) {
+    // One byte spare for the newline appendRecords may put in front.
+    if (record.size() + 1 >= kMaxRecordBytes) {
         *message = QStringLiteral(
             "record exceeds 3.5 KiB after trim — shorten rationale");
         return false;
@@ -451,6 +449,16 @@ AppendResult appendRecords(const QString &projectPath,
     }
     r.created = !exists;
 
+    // ANTS-7966 — a newline goes first only when the last line is unterminated
+    // (a torn write, a hand edit): records sit one per line, no blank between.
+    bool unterminated = false;
+    if (exists && st.st_size > 0) {
+        QFile tail(path);
+        if (tail.open(QIODevice::ReadOnly) && tail.seek(st.st_size - 1))
+            unterminated = tail.read(1) != "\n";
+    }
+    if (unterminated) ++total;
+
     // ANTS-2227 — dry_run: the record is fully built + bound-checked and the
     // create/append decision is made; return the would-be result without the
     // O_APPEND write.
@@ -469,8 +477,11 @@ AppendResult appendRecords(const QString &projectPath,
         return r;
     }
     bool written = true;
-    for (const QByteArray &record : records)
-        written = written && f.write(record) == record.size();
+    for (const QByteArray &record : records) {
+        const QByteArray bytes = unterminated ? '\n' + record : record;
+        unterminated = false;
+        written = written && f.write(bytes) == bytes.size();
+    }
     const bool flushed = f.flush();
     f.close();
     if (!written || !flushed) {

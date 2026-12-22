@@ -63,10 +63,11 @@ of the surface.
   *Breaks when:* the fallback overwrites a good partition, or ships
   unlabelled.
 
-- **INV-6** (the suffix filter reports what it drops) — the walk admits only
-  suffixes `CodebaseIndex::isIndexableSuffix` accepts, which is deliberately
-  narrower than "source" so that count → outline → symbol query cover the
-  same files. When an `UnassignedSources *` is passed,
+- **INV-6** (the suffix filter reports what it drops) — the walk admits the
+  files `CodebaseIndex::isIndexableFile` accepts, a rule deliberately narrower
+  than "source" so that count → outline → symbol query cover the same files,
+  plus style sheets (`.css`), which are review material the index cannot
+  outline (ANTS-7847; `Ants7847ModuleScriptsAndStyleSheetsJoinLanes`). When an `UnassignedSources *` is passed,
   `deriveComputedPartition` records every file that gate skipped, as a total
   and per lowercased suffix. Noise directories and generated sources are
   eliminated BEFORE the gate, so build output cannot bury the signal.
@@ -114,6 +115,9 @@ of the surface.
 reaches first: `kMaxFilesPerLane` files or `kMaxReviewableLinesPerLane` lines. A
 single file over the line budget keeps its own lane. A derived reply names code
 in top-level directories outside the source roots in `outside_roots`, and the
-first files the suffix filter dropped in `unassigned_sample`. `too_coarse` and
-`too_coarse_lanes` are in every reply. *Test:* `Ants6182ChunksKeepToTheLineBudget`,
-`Ants6182ReplyNamesWhatNoLaneCovers`.
+first files the suffix filter dropped in `unassigned_sample`. `too_coarse`,
+`too_coarse_lanes`, `oversized` and `oversized_lanes` are in every reply.
+`outside_roots` counts code files at the project root under `.`, git-ignored
+ones excepted. *Test:* `Ants6182ChunksKeepToTheLineBudget`,
+`Ants6182ReplyNamesWhatNoLaneCovers`, `Ants7864RootFilesOutsideRootsAreCounted`,
+`Ants7865OversizedFieldsAreAlwaysPresent`.

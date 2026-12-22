@@ -1109,6 +1109,37 @@ TEST(RoadmapWriteHalf, Ants4463DryRunEmitsNoPastTenseFields) {
 }
 
 
+// ANTS-7947 — the same rule inside flip_batch's per-item rows, on the store path.
+TEST(RoadmapWriteHalf, Ants7947FlipBatchPreviewNamesTheNoteInTheFutureTense) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+
+    const QJsonObject added = rc.cmdRoadmapLogAppendForTest(
+        appendReq(root, QStringLiteral("A bullet to flip."))).object();
+    ASSERT_TRUE(added.value(QStringLiteral("ok")).toBool());
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("op")]         = QStringLiteral("flip_batch");
+    req[QStringLiteral("to_status")]  = QStringLiteral("shipped");
+    req[QStringLiteral("locators")]   = QJsonArray{QJsonObject{
+        {QStringLiteral("id"), added.value(QStringLiteral("id"))},
+        {QStringLiteral("note"), QStringLiteral("Previewed.")}}};
+    req[QStringLiteral("dry_run")]    = true;
+    const QJsonObject dry = rc.cmdRoadmapLogFlipBatchForTest(req).object();
+    ASSERT_TRUE(dry.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(dry).toJson().toStdString();
+    const QJsonObject row =
+        dry.value(QStringLiteral("flipped")).toArray().at(0).toObject();
+    EXPECT_TRUE(row.value(QStringLiteral("note_would_append")).toBool());
+    EXPECT_FALSE(row.contains(QStringLiteral("note_appended")));
+}
+
 // ------------------------------------------------- ANTS-4462 / ANTS-4465 ----
 
 // The publish reports the hand-edits it overwrote.

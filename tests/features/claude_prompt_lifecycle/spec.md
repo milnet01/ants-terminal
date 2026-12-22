@@ -68,16 +68,19 @@ The tracker's rule-retention contract is exercised behaviourally.
   `deleteLater()`d; `newlyFocusedPid <= 0` (teardown) deletes everything.
   Closes the gap formerly listed under "Out of scope".
 
-## Out of scope
-
-- The scroll-scan permission path (`mainwindow.cpp`
-  `claudePermissionDetected`) is active-tab-only and never creates a
-  background prompt, so it is not re-shown on switch.
+- **INV-7 (ANTS-7843 — the scroll scan lights a background tab)** —
+  `MainWindow::showScrollScanPermissionButton` flags the scanned
+  terminal's shell as awaiting input, with its rule, before it returns for
+  a tab that is not in front. The status-bar button stays with the tab in
+  front; INV-5 paints the prompt when the user switches to the tab.
+  `connectTerminal` clears the flag on that terminal's
+  `claudePermissionCleared`, unless a question is now active there. Without
+  Ants' hooks this scan is what lights the tab.
 
 ## Acceptance
 
 `ctest -L features -R ClaudePromptLifecycle` exits zero. Reverting the
 per-shell dedup (deleting all anchors), the pid property, the
-owning-terminal scoping, the rule retention, the tab-switch rebuild, or the
-hide-not-delete of still-pending background anchors (INV-6) each fails the
-matching invariant.
+owning-terminal scoping, the rule retention, the tab-switch rebuild, the
+hide-not-delete of still-pending background anchors (INV-6), or the
+background tab's light (INV-7) each fails the matching invariant.

@@ -9,6 +9,7 @@
 
 #include "docfinding.h"
 
+#include <QDate>
 #include <QHash>
 #include <QList>
 #include <QPair>
@@ -99,6 +100,7 @@ struct ReleaseFacts {
     QStringList shippedSince;            // ids the store dates shipped on or after the window start
     QStringList decided;                 // of those, ids whose body records "no CHANGELOG entry"
     QString     latestTag;               // newest stable tag's X.Y.Z; "" when none
+    QDate       citedSince;              // set when the caller named a window (ANTS-7874)
 };
 
 // True when a roadmap body records the `Release note (…): no CHANGELOG entry`
@@ -122,7 +124,8 @@ bool recordsNoEntryDecision(const QString &body);
 // straight after "part of" names an open epic, not a claim it shipped:
 // cited_not_shipped skips it unless the same line also names it plainly
 // (ANTS-6831, as cut-release 0f). `version` picks the section
-// cited_not_shipped checks; empty means [Unreleased].
+// cited_not_shipped checks. Empty means [Unreleased], plus every section
+// dated on or after `facts.citedSince` when that is set.
 QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &idPrefix,
                                        const QString &relPath, const QString &version,
                                        const ReleaseFacts &facts);

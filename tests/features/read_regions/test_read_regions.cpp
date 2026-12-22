@@ -406,6 +406,21 @@ TEST(ReadRegions, Ants4721NonObjectItemNamesTheShape) {
     EXPECT_EQ(str.value("index").toInt(), 2);
 }
 
+// RR-3 (ANTS-7866) — {path, start, end} is refused with the key names the verb
+// reads and the ones it was sent instead.
+TEST(ReadRegions, Ants7866SelectorRefusalNamesTheKeys) {
+    Fixture fx;
+    QJsonObject slip;
+    slip["path"]  = QStringLiteral("src/a.cpp");
+    slip["start"] = 1;
+    slip["end"]   = 2;
+    const QJsonObject env = runRegions(fx.root, QJsonArray{slip});
+    const std::string err = env.value("results").toArray().at(0).toObject()
+                                .value("error").toString().toStdString();
+    EXPECT_NE(err.find("start_line (+ optional end_line)"), std::string::npos) << err;
+    EXPECT_NE(err.find("unknown item key(s): end, start"), std::string::npos) << err;
+}
+
 // RR-11 (ANTS-6642) — extractBatch's redactSecrets blanks secrets in every
 // item and each item counts its own; cmdReadRegions passes the
 // claude.mcp_redact_secrets switch.

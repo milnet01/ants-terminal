@@ -539,12 +539,17 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
     QString section;
     bool inBullet = false;  // ANTS-6282 — a bullet's indented lines cite too, as in parse()
     bool inTopic = false;   // ANTS-6933 — so does a dated topic's flush-left prose
+    bool checked = false;   // does cited_not_shipped read this section
     for (int i = 0; i < lines.size(); ++i) {
         const QString &l = lines.at(i);
         QString ver, date;
         bool unreleased = false;
         if (parseVersionHeading(l, ver, date, unreleased)) {
             section = ver;
+            // ANTS-7874 — an invalid date compares below every valid one.
+            checked = ver == wanted ||
+                      (version.isEmpty() && facts.citedSince.isValid() &&
+                       QDate::fromString(date.left(10), Qt::ISODate) >= facts.citedSince);
             versions.insert(ver);
             if (unreleased) unreleasedLine = i + 1;
             inBullet = false;
@@ -568,7 +573,7 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
         }
         for (const QString &id : extractIds(l, idPrefix)) {
             cited.insert(id);
-            if (section != wanted || onlyPartOf(l, id)) continue;
+            if (!checked || onlyPartOf(l, id)) continue;
             const QString status = facts.statusById.value(id);
             if (status == QLatin1String("shipped")) continue;
             add(i + 1, QStringLiteral("cited_not_shipped"),

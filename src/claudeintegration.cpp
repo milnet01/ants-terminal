@@ -2482,7 +2482,7 @@ const QHash<QString, QString> kLeanSummary = {
     {QStringLiteral("roadmap_log/locators.old_text"), QStringLiteral("amend_batch: the exact text to replace in this item's body.")},
     {QStringLiteral("roadmap_log/locators.to_status"), QStringLiteral("flip_batch: this item's target status; the call-level to_status is the fallback.")},
     {QStringLiteral("roadmap_log/new_text"), QStringLiteral("amend_*, set_body, set_intro, set_preamble: the replacement text; empty deletes the match.")},
-    {QStringLiteral("roadmap_log/note"), QStringLiteral("Prose appended to the item's body; required on annotate, optional on flip.")},
+    {QStringLiteral("roadmap_log/note"), QStringLiteral("Prose appended to the item's body; required on annotate, optional on flip. Batch ops: for locators with no note.")},
     {QStringLiteral("roadmap_log/old_text"), QStringLiteral("amend_body / amend_headline: exact text; must occur once; matches across wraps. replace_text: every exact occurrence.")},
     {QStringLiteral("roadmap_log/op"), QStringLiteral("Default append. Each op's arguments, refusals and behaviour: tool_info {name:\"roadmap_log\"}.")},
     {QStringLiteral("roadmap_log/return"), QStringLiteral("headline_only adds post_bullets to append/flip replies; full echoes the whole rendered bullet.")},
@@ -2715,8 +2715,10 @@ const QHash<QString, QStringList> kWireHidden = {
       QStringLiteral("with_titles")}},
 };
 
-void leanAlwaysLoadedSchemas(QJsonArray &tools,
-                             const QSet<QString> &compactInjected) {
+// Returns the verbs whose wire schema it left without `compact`.
+QSet<QString> leanAlwaysLoadedSchemas(QJsonArray &tools,
+                                      const QSet<QString> &compactInjected) {
+    QSet<QString> compactOffWire;
     // ANTS-5628 — an always-loaded verb's schema is paid for by
     // every session at start, so on the wire each of its argument
     // descriptions becomes a one-line summary. The snapshot
@@ -2799,8 +2801,10 @@ void leanAlwaysLoadedSchemas(QJsonArray &tools,
             // ANTS-4659 — the dispatcher's own `compact`. The
             // server still accepts it (mcp::universalDispatchArgs),
             // though the schema no longer declares it.
-            if (compactInjected.contains(name))
+            if (compactInjected.contains(name)) {
                 props.remove(QStringLiteral("compact"));
+                compactOffWire.insert(name);
+            }
         } else {
             // ANTS-5714 — every other verb: only the
             // arguments that mean the same on every verb.
@@ -2860,6 +2864,7 @@ void leanAlwaysLoadedSchemas(QJsonArray &tools,
         }
         tools.replace(i, t);
     }
+    return compactOffWire;
 }
 
 }  // namespace
@@ -2945,7 +2950,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
     const QSet<QString> compactInjected = decorateToolDescriptors(tools);
     snapshotToolsList(tools);
     stripToolDetail(tools);
-    leanAlwaysLoadedSchemas(tools, compactInjected);
+    m_compactOffWire = leanAlwaysLoadedSchemas(tools, compactInjected);
 
     // ANTS-1502 — two-tier discovery. When the caller
     // requests `_meta.shape == "lite"`, return a compact
@@ -3167,6 +3172,19 @@ QString ClaudeIntegration::toolInfoReply(const QJsonObject &argsObj) const {
                 d.value(QStringLiteral("name")).toString();
             available.append(n);
             if (n == reqName) match = d;
+        }
+        // ANTS-7946 — never list an argument tools/list left out: a client
+        // that checks arguments against that list refuses the call. `arg`
+        // asks by name, so it still answers.
+        if (m_compactOffWire.contains(reqName)
+            && argsObj.value(QStringLiteral("arg")).toString().isEmpty()) {
+            QJsonObject schema =
+                match.value(QStringLiteral("inputSchema")).toObject();
+            QJsonObject props =
+                schema.value(QStringLiteral("properties")).toObject();
+            props.remove(QStringLiteral("compact"));
+            schema[QStringLiteral("properties")] = props;
+            match[QStringLiteral("inputSchema")] = schema;
         }
         if (match.isEmpty()) {
             env["ok"]        = false;

@@ -34,3 +34,9 @@ demand.
 - **INV-5** — The pack in the source tree has a marketplace naming
   `ants-workflow`, and no file names this machine's folders (`/home/<user>`,
   `/mnt/<Drive>`). *Test:* `Inv5ShippedPackNamesNoMachineFolder`.
+- **INV-6** — Off uninstalls the plugin at every scope Claude Code lists it
+  (`user`, `project`, `local`), a project's from that project's folder,
+  which is the only place `claude` accepts it (ANTS-7971). A listed project
+  whose folder is gone is passed over. A failing uninstall leaves the switch
+  on and runs nothing after it.
+  *Test:* `Inv6OffUninstallsAtEachListedScope`.

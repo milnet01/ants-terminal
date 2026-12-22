@@ -21,7 +21,7 @@
 #
 # This hook does nothing (preserves vanilla shell behaviour) when:
 #   - there is no key (no key file and no $ANTS_OSC133_KEY), OR
-#   - the parent terminal isn't Ants (TERM_PROGRAM != "ants-terminal"), OR
+#   - the parent terminal isn't Ants (TERM_PROGRAM != "AntsTerminal"), OR
 #   - neither ants-osc133-sign nor python3 is on PATH (silently degrades)
 #
 # Signing goes through ants-osc133-sign, which reads the key from stdin, so
@@ -57,7 +57,8 @@ __ants_osc133_load_key() {
 
 # Bail early if the verifier wouldn't run anyway.
 __ants_osc133_load_key || return 0
-[ "${TERM_PROGRAM:-}" != "ants-terminal" ] && return 0
+# The name src/ptyhandler.cpp gives each tab's shell; change them together.
+[ "${TERM_PROGRAM:-}" != "AntsTerminal" ] && return 0
 if command -v ants-osc133-sign >/dev/null 2>&1; then
     __ants_osc133_signer=helper
 elif command -v python3 >/dev/null 2>&1; then

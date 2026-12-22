@@ -189,17 +189,16 @@ QList<Lane> derivePartition(const QString &projectPath);
 QString partitionOverrideRejection(const QString &projectPath);
 
 // ANTS-4771 — what the walk DROPPED, and why this is not a wider suffix list.
-// deriveComputedPartition admits only files CodebaseIndex::isIndexableFile
-// accepts, and that rule is deliberately narrower than "source": it is kept in
+// deriveComputedPartition admits the files CodebaseIndex::isIndexableFile
+// accepts, plus style sheets (ANTS-7847: review material the index cannot
+// outline). That rule is deliberately narrower than "source": it is kept in
 // step with FileOutline so count -> outline -> symbol query cover the same
-// files. That comment excludes `css` for exactly this reason. Shell was
-// outside it too until ANTS-4826, so a mixed Python/shell tree lost every .sh
-// file — on the reported project, including the only component that runs as
-// root.
+// files. Shell was outside it until ANTS-4826, so a mixed Python/shell tree
+// lost every .sh file — on the reported project, including the only component
+// that runs as root.
 //
-// Widening the list is therefore the wrong repair: it would count files the
-// outline cannot read, which is the drift that rule exists to prevent. The
-// defect is the SILENCE. `sparse_partition` reports a missing module map, a
+// Widening the list to every suffix would be the wrong repair. The defect is
+// the SILENCE. `sparse_partition` reports a missing module map, a
 // different condition, and `file_count` counts what survived the filter — so
 // every number in the reply was self-consistent and wrong. This is the same
 // call ANTS-4100 made for lane coarseness: a defensible thing to return, and
@@ -216,12 +215,13 @@ struct UnassignedSources {
 };
 
 // ANTS-6182 — code in top-level directories the computed walk does not enter,
-// such as scripts/ or .githooks/: directory -> files. Empty when "." is a root.
+// such as scripts/ or .githooks/: directory -> files. ANTS-7864 — the key "."
+// counts the project root's own files. Empty when "." is a walked root.
 QMap<QString, int> codeOutsideRoots(const QString &projectPath);
 
 // ANTS-3709 — computed fallback for a project whose layout is prose rather
 // than a `## Module map`. Walks the declared source_roots (.ants/project.json,
-// else src/, else the project root) and groups indexable files by containing
+// else src/, else the project root) and groups source files by containing
 // directory, splitting any directory over 25 files into numbered sub-lanes.
 // Deterministic. Returns empty unless it derives >1 lane, so a caller keeps
 // its sparse-partition path when there is genuinely nothing to split. Kept

@@ -339,11 +339,12 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "Suite.Name, for ctest -R. scanned.unresolved_anchors counts "
                         "searches by a variable; not_covered names what is not followed. "
                         "In Python, `\"x\" in src`, src.count/find/index(\"x\") and re.search(r\"x\", "
-                        "src) on read text are anchors; in shell, grep 'x' on a read file "
-                        "(ANTS-6782); in JavaScript or TypeScript, readFileSync/readFile, then "
+                        "src) on read text are anchors, as is src.replace(\"x\", ...); in shell, "
+                        "grep 'x' on a read file (ANTS-6782); in JavaScript or TypeScript, readFileSync/readFile, then "
                         "includes/indexOf, expect(S).toContain/toMatch or a regex's test on the "
                         "text (ANTS-8010). notices warns when no test file was read, or most "
-                        "files under test_roots were not.");
+                        "files under test_roots were not. Checker scripts under scripts/ "
+                        "and tools/ are read too. A cut answer carries truncated and warning.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -402,8 +403,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "N-line, N <plural noun>. Tests and generated files are left out "
                         "unless asked; paths defaults to source_roots, else src, else the "
                         "root. Findings "
-                        "are never cut to fit; candidates are cut to the reply's size cap, "
-                        "and a hint says how many (ANTS-7813).");
+                        "are never cut to fit; candidates are cut to the reply's size cap "
+                        "(ANTS-7813), and warning and next_offset say how to page the rest.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -419,6 +420,14 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         p["description"] = QStringLiteral(
                             "Cap on each bucket (default 500); scanned holds the totals.");
                         props["limit"] = p;
+                    }
+                    {
+                        QJsonObject p;
+                        p["type"] = "integer";
+                        p["minimum"] = 0;
+                        p["description"] = QStringLiteral(
+                            "Candidates to skip (default 0): pass back next_offset for the rest.");
+                        props["offset"] = p;
                     }
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));
@@ -1162,8 +1171,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     QJsonObject cqSince;
                     cqSince["type"] = "string";
                     cqSince["description"] = QStringLiteral(
-                        "release:true only: window start for shipped ids, a YYYY-MM-DD "
-                        "date or a release tag (default: the newest dated release).");
+                        "release:true: window start, YYYY-MM-DD or release tag (default newest "
+                        "release). Given: cited ids checked in every section since.");
                     cqProps["since"] = cqSince;
                     // ANTS-7811 — one kind of finding without paging the rest.
                     QJsonObject cqKinds;

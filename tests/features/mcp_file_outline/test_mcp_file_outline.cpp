@@ -511,6 +511,13 @@ TEST(McpFileOutline, BraceFamilyGenericOutline) {
     EXPECT_TRUE(hasName(ts, "TsService")) << "ts class not outlined";
     EXPECT_TRUE(hasName(ts, "tsHandler")) << "ts arrow assignment not outlined";
 
+    // ANTS-7847 — the module-suffix spellings are TypeScript too.
+    for (const char *rel : {"preload.cts", "main.mts"}) {
+        const QJsonObject mod = outlineOf(rel, "export class TsModule {\n}\n");
+        EXPECT_EQ(mod.value("language").toString().toStdString(), "typescript") << rel;
+        EXPECT_TRUE(hasName(mod, "TsModule")) << rel;
+    }
+
     // Ruby (ANTS-2150) — folds into Mode::Generic: def/class/module are in the
     // keyword alternation; the optional `self.` receiver captures singleton
     // methods, and the optional trailing `?`/`!` captures predicate/bang names.

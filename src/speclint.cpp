@@ -273,6 +273,27 @@ QPair<int, int> testsSectionRange(const QStringList &lines,
     return {hdr, end};
 }
 
+// ANTS-7836 — the "What checks this" coverage table's section, as
+// [header, end) 0-based, or {-1, -1}.
+QPair<int, int> checksSectionRange(const QStringList &lines,
+                                   const QVector<bool> &fence) {
+    static const QRegularExpression hdrRe(
+        QStringLiteral(R"(^ {0,3}##\s+(?:\d+\.\s+)?what checks this\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    int hdr = -1;
+    for (int i = 0; i < lines.size() && hdr < 0; ++i) {
+        if (i < fence.size() && fence[i]) continue;
+        if (hdrRe.match(lines[i]).hasMatch()) hdr = i;
+    }
+    if (hdr < 0) return {-1, -1};
+    int end = lines.size();
+    for (int i = hdr + 1; i < lines.size(); ++i) {
+        if (i < fence.size() && fence[i]) continue;
+        if (MarkdownScan::atxHeading(lines[i]).level == 2) { end = i; break; }
+    }
+    return {hdr, end};
+}
+
 // ANTS-5537 — what the scope rules need to know about one document, computed
 // once per check() rather than once per finding.
 struct Layout {
@@ -280,11 +301,13 @@ struct Layout {
     QVector<bool> fence;
     bool          stamped = false;
     QPair<int, int> tests{-1, -1};
+    QPair<int, int> checks{-1, -1};
 
     explicit Layout(const QString &text)
         : lines(text.split(QLatin1Char('\n'))),
           fence(MarkdownScan::fenceMask(lines)),
-          tests(testsSectionRange(lines, fence)) {
+          tests(testsSectionRange(lines, fence)),
+          checks(checksSectionRange(lines, fence)) {
         // Any N counts (spec § 2.4): the stamp says the spec was written under
         // a format standard, and nothing compares it with the current version.
         static const QRegularExpression stampRe(
@@ -369,7 +392,9 @@ bool inDiff(const DocFinding::Finding &f, const Layout &L,
         L.tests.first >= 0 && anyTouched(d, L.tests.first + 1, L.tests.second);
     if (k == QLatin1String("test_coverage_gap")) {
         const auto b = L.block(f.line);
-        return testsTouched || anyTouched(d, b.first, b.second);
+        const bool tableTouched =
+            L.checks.first >= 0 && anyTouched(d, L.checks.first + 1, L.checks.second);
+        return testsTouched || tableTouched || anyTouched(d, b.first, b.second);
     }
     if (k == QLatin1String("test_coverage_unverifiable")) return testsTouched;
     if (k == QLatin1String("loop_row_no_outcome") ||
@@ -1152,6 +1177,27 @@ void checkTestCoverage(const QStringList &lines, const QVector<bool> &fence,
                     r.testCoverageChecked = false;
                     return;
                 }
+                // ANTS-7836 — a row of the "What checks this" table covers
+                // the ids in its first cell, unless its second says nothing
+                // does. Read after the gate above, so a table alone does not
+                // switch the comparison on.
+                const auto [tableHdr, tableEnd] = checksSectionRange(lines, fence);
+                for (int i = tableHdr + 1; tableHdr >= 0 && i < tableEnd; ++i) {
+                    if ((i < fence.size() && fence[i]) || !isTableRow(lines[i])) continue;
+                    const QStringList cells = MarkdownScan::tableCells(lines[i]);
+                    if (cells.size() < 2) continue;
+                    QString by = cells.at(1).trimmed().toLower();
+                    by.remove(QLatin1Char('*'));
+                    if (by.isEmpty() || by.startsWith(QLatin1String("nothing"))) continue;
+                    for (auto it = numericRangeRe.globalMatch(cells.first()); it.hasNext();) {
+                        const auto m = it.next();
+                        const int from = m.captured(1).toInt(), to = m.captured(2).toInt();
+                        if (to < from || to - from > kMaxExpandedRange) continue;
+                        for (int n = from; n <= to; ++n) rangeNamed.insert(n);
+                    }
+                    for (auto it = namedRe.globalMatch(cells.first()); it.hasNext();)
+                        named.insert(it.next().captured(0));
+                }
                 for (const InvId &e : ids) {
                     if (named.contains(e.id) || rangeNamed.contains(e.n)) continue;
                     // A withdrawn or moved invariant has nothing left to
@@ -1173,16 +1219,14 @@ void checkTestCoverage(const QStringList &lines, const QVector<bool> &fence,
                     // what the missing test would assert.
                     add(QStringLiteral("test_coverage_gap"),
                         anchorLine.value(e.id, hdr + 1),
-                        QStringLiteral("%1 is declared but the Tests section "
-                                       "names no coverage for it (candidate). "
-                                       "This compares against the Tests "
-                                       "section's id list ONLY — the "
-                                       "invariant's own *Test:* clause and its "
-                                       "What-checks-this row are not consulted "
-                                       "here, so a document that states "
-                                       "coverage there and not in the Tests "
-                                       "prose is reported and is not "
-                                       "uncovered. A project that states "
+                        QStringLiteral("%1 is declared but neither the Tests "
+                                       "section nor a What checks this row "
+                                       "names coverage for it (candidate). The "
+                                       "invariant's own *Test:* clause is not "
+                                       "consulted here, so a document that "
+                                       "states coverage only there is reported "
+                                       "and is not uncovered. A project that "
+                                       "states "
                                        "coverage in the *Test:* clause sets "
                                        "spec_test_clause_coverage:true in "
                                        ".ants/project.json (ANTS-4890)")

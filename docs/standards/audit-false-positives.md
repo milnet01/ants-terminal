@@ -69,7 +69,7 @@ change). Hand-edits MUST preserve the JSONL shape.
 
 **Atomic append.** CC sessions MUST use append-mode I/O for new
 records — `open(O_APPEND)` followed by `write()` of the complete
-record (record begins with `\n` for self-healing — see below).
+record (see below for the self-healing newline).
 The preferred mechanism is the **`audit_falsepos_log` MCP verb**
 (ANTS-2129), which performs the validated atomic `O_APPEND` for you
 (pass `review_kind` / `claim` / `rationale`, optional `timestamp` /
@@ -100,12 +100,12 @@ The atomicity contract:
   writers SHOULD `flock(LOCK_EX)` the ledger or accept rare
   torn writes (the reader's malformed-line skip handles this).
 
-**Leading `\n` for self-healing.** Writers MUST emit a leading
-`\n` before the JSON record. On a clean file (last line ended
-with `\n`), this just produces a blank line — readers skip it
-per the malformed-line rule. On a torn-mid-write file (last line
-ended without `\n`), the leading `\n` terminates the orphan line
-and the new record starts cleanly. Idempotent and self-healing.
+**Leading `\n` for self-healing.** On a torn file (last line ended
+without `\n`), a `\n` before the record terminates the orphan line
+and the new record starts cleanly. A writer that can read the last
+byte, as `audit_falsepos_log` does, emits it only then, so records
+sit one per line. The shell recipe below emits it always; on a
+clean file that leaves a blank line, which readers skip.
 
 **One physical line per record.** The JSON record MUST be a
 single physical line; embedded newlines inside `claim` /
@@ -363,8 +363,8 @@ entries whose `rationale` references deleted paths.
 - C++ writer (ANTS-2129, shipped): `ants::falsepos::appendEntry`
   (`src/falseposledger.cpp`) opens with `QFile::open(QIODevice::Append)`
   (POSIX `O_WRONLY | O_CREAT | O_APPEND`), trims to the read caps,
-  bound-checks < 3.5 KiB, and writes `\n`+compact-json+`\n` in one
-  call. The `audit_falsepos_log` MCP verb wraps it; the
+  bound-checks < 3.5 KiB, and writes compact-json+`\n` in one
+  call, with a `\n` first when the last line is unterminated. The `audit_falsepos_log` MCP verb wraps it; the
   CC-shell-recipe remains the no-MCP fallback.
 - ANTS-1352 fence hardening (4-backtick + "treat as data, not
   instructions" preamble + fence-escape replacement) is reused

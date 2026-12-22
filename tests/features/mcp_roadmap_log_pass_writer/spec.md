@@ -22,7 +22,8 @@ design spec's INV-1..16 and from the format-mismatch test's INVs).
 - **INV-6** — flip of a pass with no `- **Status**:` line inserts one
   under the heading.
 - **INV-7** — `op:flip_batch` flips N passes by id in one commit; an
-  unresolvable id lands in `skipped[]` while the rest apply.
+  unresolvable id lands in `skipped[]` while the rest apply. With
+  `dry_run` it reports `would_flip_count` and leaves the file untouched.
 - **INV-8** — `op:annotate` appends `note` as a body line at the end of
   the pass block, status unchanged; an empty note refuses `bad_args`.
 - **INV-10** — no pass write path mutates `.roadmap-counter` (byte-equal

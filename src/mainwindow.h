@@ -283,8 +283,9 @@ private:
     // Split helpers
     TerminalWidget *createTerminal();
     void connectTerminal(TerminalWidget *terminal);
-    // The scroll-scan path's "Add to allowlist" status-bar button, with
-    // every retraction path wired.
+    // Lights the tab whose scroll scan found a permission prompt and, for the
+    // tab in front, shows the "Add to allowlist" status-bar button with every
+    // retraction path wired.
     void showScrollScanPermissionButton(TerminalWidget *terminal,
                                         const QString &rawRule);
     void splitCurrentPane(Qt::Orientation orientation);

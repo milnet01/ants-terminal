@@ -1281,6 +1281,23 @@ QStringList amendedIds(const QJsonObject &resp) {
 
 }  // namespace
 
+// ANTS-7939 — an item locator is refused, not ignored while every body changes.
+TEST(RoadmapLogReplaceText, Ants7939ItemLocatorRefused) {
+    Fx fx; ASSERT_TRUE(fx.ok(batchFixture()));
+    RemoteControl rc(nullptr);
+    ASSERT_TRUE(giveLayman(rc, fx.root));
+    const QString before = readAll(roadmapPath(fx.root));
+    for (const char *key : {"id", "anchor", "headline", "locators"}) {
+        QJsonObject req = replaceReq(fx.root, QStringLiteral("prose"),
+                                     QStringLiteral("text"));
+        req[QLatin1String(key)] = QStringLiteral("DEMO-0007");
+        const QJsonObject resp = rc.cmdRoadmapLog(req).object();
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_op_combo")) << key;
+    }
+    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+}
+
 TEST(RoadmapLogReplaceText, ReplacesInEveryMatchingBody) {
     Fx fx; ASSERT_TRUE(fx.ok(batchFixture()));
     RemoteControl rc(nullptr);

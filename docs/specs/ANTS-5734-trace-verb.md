@@ -214,7 +214,7 @@ Fixtures live in `tests/features/trace/fixture/`, a small project with one file 
 - **INV-12** — The walk never follows a symlink. *Test:* `tests/features/trace/` adds a symlink to a temporary copy of the fixture, pointing at a directory outside it whose file names `kindProbe`, and expects no row from that directory. *Breaks when:* the walk follows a symlink into a directory.
 - **INV-13** — `ants-mcpd` lists and serves `trace`; the terminal's in-process server lists none. *Test:* `tests/features/trace/` builds the `tools/list` reply through `ClaudeIntegration` once with `mcp::registerMcpdOnlyVerbs` run and once without, expecting `trace` in the first and absent from the second. *Breaks when:* the descriptor is emitted unconditionally, which advertises a verb the terminal cannot run.
 - **INV-14** — An edited query file changes the next answer without a restart. *Test:* `tests/features/trace/` points `XDG_DATA_HOME` at a temporary directory, traces `queryProbe` once, then writes a `python.scm` there that drops `@reference.call`, and traces again in the same process. It expects callers on the first call and none on the second. *Breaks when:* query files are loaded once at start-up, or the cache key leaves out the query hash.
-- **INV-15** — A file whose parse has errors still yields its definitions, and is counted. *Test:* `tests/features/trace/` traces `afterError` in `fixture/broken.cpp`, which defines it after a `signals:` block, expecting one definition and `files_with_parse_errors` of at least 1. *Breaks when:* a tree with error nodes is discarded.
+- **INV-15** — A file whose parse has errors still yields its definitions, and is counted. *Test:* `tests/features/trace/` traces `afterError` in `fixture/broken.cpp`, which defines it after a line that does not parse, expecting one definition and `files_with_parse_errors` of at least 1. *Breaks when:* a tree with error nodes is discarded.
 - **INV-16** — A file over 2 MiB is reported, not parsed. *Test:* `tests/features/trace/` writes a 3 MiB `.py` file naming `kindProbe` into a temporary copy of the fixture, expecting a `not_covered` entry `{reason:"file_too_large"}` naming it and no row from it. *Breaks when:* the size check runs after the parse.
 - **INV-17** — `ants-mcpd` carries the vendored runtime and links no shared tree-sitter library. *Test:* `nm build/ants-mcpd | grep -c ' U ts_parser_new'` → `0`, and `ldd build/ants-mcpd | grep -c tree-sitter` → `0`. A binary linked with `-ltree-sitter` gives `1` for both. The test does not require a defined symbol, because link-time optimisation can inline it away. *Breaks when:* the build links the system `libtree-sitter` in place of the vendored runtime. A `dlopen` of a system grammar is outside what this test sees.
 - **INV-18** — In ship 1, `depth` above 1 and `include:["callees"]` refuse `bad_args`. Ship 2 withdraws this and adds INV-19 and INV-20. *Test:* `tests/features/trace/` calls once with `depth:2` and once with `include:["callees"]`, expecting `bad_args` both times. *Breaks when:* the deeper request is accepted and answered at depth 1.
@@ -230,6 +230,7 @@ Fixtures live in `tests/features/trace/fixture/`, a small project with one file 
 - **INV-28** — A walked file is read at most one byte past the 2 MiB limit, so a file that grew after the walk measured it is reported `file_too_large`, never read whole (ANTS-6505).. *Test:* `tests/features/trace/` reads `serve`'s body from `src/trace/trace.cpp` and expects no `f.readAll()` and a `f.read(kMaxFileBytes + 1` call. Structural, since no test can grow a file between the walk and the read. *Breaks when:* the read is unbounded..
 - **INV-29** — A `max_bytes` above 4 MiB is clamped to 4 MiB (ANTS-6628). *Test:* `tests/features/trace/` writes `many.txt` naming `zq` on 70,000 lines, more than 4 MiB of rows, calls with a 64 MiB `max_bytes`, and expects a truncated reply of at most 4 MiB. *Breaks when:* `max_bytes` has no ceiling.
 - **INV-30** — A `symbol` call without `include` returns `definitions`, `callers`, `references` and `tests`, leaves out `docs`, `spec_invariants` and `roadmap_items`, and names them in `not_included`; a `path` call returns every section (ANTS-7368). *Test:* `tests/features/trace/` traces `docProbe` with no `include`, expecting the four sections, none of the three and `not_included` naming them, then traces the path `docs/guide.md`, expecting `docs` and no `not_included`. *Breaks when:* the default goes back to every section, or a path call loses its docs.
+- **INV-31** — A C++ file that uses Qt's keyword macros (`Q_OBJECT`, `Q_PROPERTY(…)`, `signals:`, `slots`, `emit` and their `Q_` spellings) parses without errors, and a call behind `emit` is a caller (ANTS-7846). *Test:* `tests/features/trace/` writes a Qt class and an `emit` under an `if`, expecting no `parse_error` row and one caller. *Breaks when:* the file reaches the parser with the macros in it.
 
 ## 4. Failure modes
 
@@ -267,6 +268,7 @@ Feature test: `tests/features/trace/`, label `features`, its bundle taken from `
 - INV-28: a source read of `serve`, as the case says.
 - INV-29: one case, calling `trace::serve` directly.
 - INV-30: one case, calling `trace::serve` directly.
+- INV-31: one case, calling `trace::serve` directly.
 - INV-13: builds two `ClaudeIntegration` pipelines and compares their `tools/list` replies.
 - INV-14: the query re-read case, with `XDG_DATA_HOME` set for the test process.
 - INV-17: the `nm` and `ldd` commands, run by the bundle against the built `ants-mcpd`.
@@ -308,7 +310,7 @@ The fixture's `.dart` file is never parsed; it exists to be reported.
 | INV-1 to INV-16, INV-18 | `tests/features/trace/` |
 | INV-17 | **Partial:** `tests/features/trace/` (the `nm` and `ldd` checks) catches a shared link; nothing catches a `dlopen` of a system grammar |
 | INV-21 | `tests/features/trace/` |
-| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30 | `tests/features/trace/` |
+| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30, INV-31 | `tests/features/trace/` |
 | INV-19, INV-20 | `tests/features/trace/`, from ship 2 |
 | § 2.3 grammar pins match the vendored files | **nothing** — `tools/vendor-grammars.sh` checks hashes only when it runs; deferred; not yet queued |
 | § 2.8 preamble stays within 500 bytes | ANTS-1252 INV-3's test |

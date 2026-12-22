@@ -67,6 +67,10 @@ Resolved forFocused(const ClaudeTabTracker *tracker,
                     const TerminalWidget *focused);
 Display display(const Resolved &r);
 
+// tab_list's claude_state word: "prompting" where display() is AwaitingInput
+// (the red tab), else the base state in snake_case (ANTS-7840).
+QString stateName(const Resolved &r);
+
 // ANTS-5773 § 2.5 — the Background state's status-bar text,
 // "Claude: waiting (N bg)", and its tooltip naming each kind.
 QString backgroundLabel(const Resolved &r);
