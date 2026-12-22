@@ -1,7 +1,9 @@
+#include <QCoreApplication>
 #include "diffviewer.h"
 
 #include "clipboardguard.h"
 #include "dialogchrome.h"
+#include "futurecallback.h"  // ANTS-7956 — work off the GUI thread
 #include "themes.h"
 #include "treewatcher.h"
 #include "gitwrap.h"    // ANTS-7294 — the shared git path parsers
@@ -28,11 +30,13 @@
 #include <QStringLiteral>
 #include <QTextBrowser>
 #include <QTextDocument>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 namespace diffviewer {
 
@@ -226,7 +230,10 @@ struct ProbeState {
     // ANTS-6983 — git rev-parse --show-toplevel: the folder the status
     // and diff paths are relative to, so the files are read from it.
     QString topLevel;
-    // One per runAsync(...) call at the end of startRound. A new probe
+    // The roadmap's id -> headline map, for the Work in progress section.
+    QHash<QString, QString> headlines;
+    // One per runAsync(...) call at the end of startRound; startHeadlines
+    // adds one when it has to read the roadmap. A new git probe
     // bumps this, gets a field above, and joins roundKey, the empty
     // check and the Copy-Diff payload in renderRound (topLevel joins
     // roundKey only: it is not output to show).
@@ -239,7 +246,7 @@ struct ProbeState {
 // Status, Unpushed, Branches, Diff and New files sections. `untracked` is
 // untrackedFiles(state->status), which the caller has already worked out.
 QString renderHtml(const ProbeState *state, const QStringList &untracked,
-                   const Theme &lth, const QString &roadmapPath) {
+                   const Theme &lth) {
     QString html = QStringLiteral("<pre style='color: %1; background: %2;'>")
                        .arg(lth.textPrimary.name(), lth.bgPrimary.name());
     auto sectionHeader = [&lth](const QString &title) {
@@ -363,9 +370,8 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
 
     // ANTS-6806 — name the uncommitted work the way its commit will be
     // named: "<ID>: <summary>" per roadmap id the diff adds.
-    if (!roadmapPath.isEmpty()) {
-        const QStringList wip = reviewwip::lines(
-            state->diff, reviewwip::headlines(roadmapPath));
+    if (!state->headlines.isEmpty()) {
+        const QStringList wip = reviewwip::lines(state->diff, state->headlines);
         if (!wip.isEmpty()) {
             section(QStringLiteral("Work in progress"));
             constexpr int kMaxWipLines = 20;
@@ -767,6 +773,10 @@ struct ReviewView {
     // The newest refresh round, so an older round's probes finishing late
     // cannot overwrite a newer view. ANTS-5059
     quint64 generation = 0;
+    // The newest render, so a large one still being built on a worker cannot
+    // replace a newer view. Not `generation`: a round whose output did not
+    // change renders nothing, and the build in flight is still the one to show.
+    quint64 renderSeq = 0;
     // ANTS-6620 — the newest round's probe processes. A new round cancels the
     // one still running, so a change burst that outlasts a probe cannot pile
     // up git processes; its render would lose to the new round anyway.
@@ -814,9 +824,75 @@ QString roundKey(const ProbeState &state, const QStringList &untracked) {
     return key;
 }
 
+// ANTS-7956 — HTML longer than this is parsed on a worker. Parsing 2 MiB on
+// the GUI thread stalls the window for about 180 ms, and showing a document
+// already built takes under 10 ms.
+constexpr qsizetype kMaxGuiHtmlChars = 256 * 1024;
+
+// A document holding `html`, built on a worker with `like`'s font and style
+// sheet, then handed to `like`'s thread. The shared_ptr is only there because
+// a future's result must be copyable; the receiver moves the document out.
+QFuture<std::shared_ptr<std::unique_ptr<QTextDocument>>> buildDocument(
+        const QTextDocument &like, const QString &html) {
+    // ~QApplication runs this before it takes down the fonts and palette a
+    // build is still using. Its own wait for the pool comes after that, and
+    // quitting during a build then crashed.
+    [[maybe_unused]] static const bool waitsAtExit = [] {
+        qAddPostRoutine([] { QThreadPool::globalInstance()->waitForDone(); });
+        return true;
+    }();
+    return runOnGlobalPool([html, font = like.defaultFont(),
+                            css = like.defaultStyleSheet(),
+                            target = like.thread()]() {
+        auto doc = std::make_unique<QTextDocument>();
+        doc->setDefaultFont(font);
+        doc->setDefaultStyleSheet(css);
+        doc->setHtml(html);
+        doc->moveToThread(target);
+        return std::make_shared<std::unique_ptr<QTextDocument>>(std::move(doc));
+    });
+}
+
+// Makes `doc` the viewer's document. setDocument deletes only the viewer's
+// own first document, so one put in by an earlier call is deleted here.
+void swapDocument(QTextBrowser *viewer, std::unique_ptr<QTextDocument> doc) {
+    QTextDocument *previous = viewer->document();
+    const bool fromEarlierSwap = previous->parent() == viewer;
+    doc->setParent(viewer);
+    viewer->setDocument(doc.release());
+    if (fromEarlierSwap) delete previous;
+}
+
+// Put one render in the viewer: `built` when a worker built it, else `html`.
+// Does nothing once a newer render has started.
+void showRender(ReviewView &view, const std::shared_ptr<ProbeState> &state,
+                quint64 renderSeq, bool isFirstRender, const QString &html,
+                std::unique_ptr<QTextDocument> built) {
+    if (renderSeq != view.renderSeq) return;
+    if (!view.viewer) return;
+
+    // Both paths reset the scroll bars. Read them now, not when the build
+    // started, and clamp to the new maximum so a shorter render does not
+    // over-scroll.
+    QScrollBar *vbar = view.viewer->verticalScrollBar();
+    QScrollBar *hbar = view.viewer->horizontalScrollBar();
+    const int vPos = (vbar && !isFirstRender) ? vbar->value() : 0;
+    const int hPos = (hbar && !isFirstRender) ? hbar->value() : 0;
+
+    if (built) swapDocument(view.viewer, std::move(built));
+    else view.viewer->setHtml(html);
+
+    if (vbar && !isFirstRender) vbar->setValue(std::min(vPos, vbar->maximum()));
+    if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));
+
+    if (view.copyBtn) wireCopyButton(view.copyBtn, state);
+}
+
 // Render a finished round into the viewer. Runs once, when the round's last
 // probe finishes.
-void renderRound(ReviewView &view, const std::shared_ptr<ProbeState> &state) {
+void renderRound(const std::shared_ptr<ReviewView> &viewPtr,
+                 const std::shared_ptr<ProbeState> &state) {
+    ReviewView &view = *viewPtr;
     if (!view.dialog || !view.viewer) return;
     // ANTS-5059 — a newer round has started; its render wins.
     if (state->generation != view.generation) return;
@@ -830,40 +906,61 @@ void renderRound(ReviewView &view, const std::shared_ptr<ProbeState> &state) {
     view.lastRaw = rawKey;
 
     const QString html = renderHtml(state.get(), untracked,
-                                    Themes::byName(view.themeName),
-                                    view.roadmapPath);
+                                    Themes::byName(view.themeName));
 
-    // Keep the scroll position across live refreshes: setHtml resets the
-    // document and snaps the scroll bar to the top, which on a long diff
-    // made the dialog unscrollable. Two layers:
-    //   (1) Skip setHtml when the HTML is byte-identical to the last render
+    // Keep the scroll position across live refreshes: a new document snaps
+    // the scroll bar to the top, which on a long diff made the dialog
+    // unscrollable. Two layers:
+    //   (1) Skip the render when the HTML is byte-identical to the last one
     //       (the common case). Selection, cursor and scroll stay intact.
-    //   (2) When it changed, read both scroll positions before setHtml and
-    //       restore them after, clamped to the new maximum so a shorter
-    //       render does not over-scroll. Selection is lost here: Qt
-    //       re-parses the HTML into a fresh QTextDocument.
+    //   (2) When it changed, showRender restores both scroll positions.
+    //       Selection is lost here.
     if (view.lastHtml == html) {
         return;
     }
     const bool isFirstRender = view.lastHtml.isEmpty();
     view.lastHtml = html;
 
-    QScrollBar *vbar = view.viewer->verticalScrollBar();
-    QScrollBar *hbar = view.viewer->horizontalScrollBar();
-    const int vPos = (vbar && !isFirstRender) ? vbar->value() : 0;
-    const int hPos = (hbar && !isFirstRender) ? hbar->value() : 0;
-
-    view.viewer->setHtml(html);
-
-    if (vbar && !isFirstRender) vbar->setValue(std::min(vPos, vbar->maximum()));
-    if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));
-
-    if (view.copyBtn) wireCopyButton(view.copyBtn, state);
+    const quint64 renderSeq = ++view.renderSeq;
+    if (html.size() <= kMaxGuiHtmlChars) {
+        showRender(view, state, renderSeq, isFirstRender, html, nullptr);
+        return;
+    }
+    onFutureFinished(buildDocument(*view.viewer->document(), html), view.viewer.data(),
+                     [viewPtr, state, renderSeq, isFirstRender](const auto &future) {
+        showRender(*viewPtr, state, renderSeq, isFirstRender, QString(),
+                   std::move(*future.result()));
+    });
 }
 
-// Start one refresh round: cancel the previous one, then spawn the six async
-// git probes and return. Called on dialog open, on every watcher change, and
-// on Refresh. Each round gets a fresh ProbeState so a slow probe from an
+// ANTS-7956 — the roadmap half of a round: gives `state` the headline map,
+// reading the file on a worker when it changed since the last read. Then it
+// counts as one more probe, so the round still renders once, with everything.
+template <typename Finalize>
+void startHeadlines(const ReviewView &view, const std::shared_ptr<ProbeState> &state,
+                    const Finalize &finalize) {
+    // GUI thread only. One entry: the dialog shows one project at a time.
+    static reviewwip::Headlines cache;
+    if (view.roadmapPath.isEmpty()) return;
+    if (cache.isCurrentFor(view.roadmapPath)) {
+        state->headlines = cache.byId;
+        return;
+    }
+    ++state->pending;
+    onFutureFinished(runOnGlobalPool([path = view.roadmapPath]() {
+                         return reviewwip::readHeadlines(path);
+                     }),
+                     view.dialog.data(),
+                     [state, finalize](const QFuture<reviewwip::Headlines> &future) {
+        cache = future.result();
+        state->headlines = cache.byId;
+        finalize();
+    });
+}
+
+// Start one refresh round: cancel the previous one, then start the six async
+// git probes and the roadmap read, and return. Called on dialog open, on every
+// watcher change, and on Refresh. Each round gets a fresh ProbeState so a slow probe from an
 // earlier round cannot poison the new render.
 void startRound(const std::shared_ptr<ReviewView> &view) {
     if (!view->dialog) return;
@@ -881,8 +978,10 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
     // the full HTML.
     auto finalize = [view, state]() {
         if (--state->pending > 0) return;
-        renderRound(*view, state);
+        renderRound(view, state);
     };
+
+    startHeadlines(*view, state, finalize);
 
     // Binds this round's shared pieces to startProbe; called only below.
     auto runAsync = [&](const QStringList &args, QString ProbeState::*slot,

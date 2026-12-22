@@ -170,13 +170,21 @@ TEST(ReviewChangesWip, HeadlinesReadsTheRoadmapFile) {
     ASSERT_TRUE(tmp.isValid());
     const QString path = tmp.path() + QStringLiteral("/ROADMAP.md");
     ASSERT_TRUE(writeFile(path, kRoadmap));
-    const QHash<QString, QString> h = reviewwip::headlines(path);
+    const reviewwip::Headlines read = reviewwip::readHeadlines(path);
+    const QHash<QString, QString> &h = read.byId;
     EXPECT_EQ(h.value(QStringLiteral("DEMO-1")),
               QStringLiteral("Roadmap headline one"));
     EXPECT_EQ(h.value(QStringLiteral("DEMO-2")),
               QStringLiteral("Roadmap headline two"));
-    EXPECT_TRUE(reviewwip::headlines(tmp.path() + QStringLiteral("/none.md"))
-                    .isEmpty());
+    EXPECT_TRUE(read.isCurrentFor(path));
+
+    const QString none = tmp.path() + QStringLiteral("/none.md");
+    const reviewwip::Headlines missing = reviewwip::readHeadlines(none);
+    EXPECT_TRUE(missing.byId.isEmpty());
+    EXPECT_FALSE(missing.isCurrentFor(none));
+
+    ASSERT_TRUE(writeFile(path, QStringLiteral("# Changed\n")));
+    EXPECT_FALSE(read.isCurrentFor(path)) << "a changed roadmap must be read again";
 }
 
 // ---- INV-6 -------------------------------------------------------------

@@ -3,8 +3,25 @@
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPromise>
+#include <QThreadPool>
 
+#include <memory>
+#include <type_traits>
 #include <utility>
+
+// Runs `work` on the global thread pool, whose threads ~QCoreApplication
+// waits for, and returns its result as a future.
+template <typename Work>
+QFuture<std::invoke_result_t<Work>> runOnGlobalPool(Work work) {
+    auto promise = std::make_shared<QPromise<std::invoke_result_t<Work>>>();
+    promise->start();
+    QThreadPool::globalInstance()->start([promise, work = std::move(work)]() mutable {
+        promise->addResult(work());
+        promise->finish();
+    });
+    return promise->future();
+}
 
 // Calls `fn(future)` on `context`'s thread once `future` finishes. Never
 // calls it when `context` is destroyed first or the future is cancelled, and

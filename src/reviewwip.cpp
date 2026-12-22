@@ -81,30 +81,30 @@ QStringList lines(const QString &diff,
     return out;
 }
 
-QHash<QString, QString> headlines(const QString &roadmapPath) {
-    // GUI-thread only, like the dialog that calls it. One entry: the dialog
-    // shows one project at a time.
-    struct Cached { QString path; qint64 size = -1; qint64 mtimeMs = 0;
-                    QHash<QString, QString> map; };
-    static Cached cache;
+bool Headlines::isCurrentFor(const QString &roadmapPath) const {
     const QFileInfo fi(roadmapPath);
-    if (roadmapPath.isEmpty() || !fi.isFile()) return {};
-    const qint64 size = fi.size();
-    const qint64 mtimeMs = fi.lastModified().toMSecsSinceEpoch();
-    if (cache.path == roadmapPath && cache.size == size && cache.mtimeMs == mtimeMs)
-        return cache.map;
+    return path == roadmapPath && fi.isFile() && size == fi.size()
+        && mtimeMs == fi.lastModified().toMSecsSinceEpoch();
+}
+
+Headlines readHeadlines(const QString &roadmapPath) {
+    Headlines out;
+    const QFileInfo fi(roadmapPath);
+    if (roadmapPath.isEmpty() || !fi.isFile()) return out;
+    // Before the read, so a write during it leaves the result out of date.
+    out.size = fi.size();
+    out.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
 
     QFile f(roadmapPath);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    QHash<QString, QString> map;
+    if (!f.open(QIODevice::ReadOnly)) return out;
     const auto bullets = RoadmapParse::parseBullets(QString::fromUtf8(f.readAll()));
     for (const RoadmapParse::BulletRecord &rec : bullets) {
         if (rec.id.isEmpty() || rec.synthetic) continue;
         const QString headline = rec.headlineFull.isEmpty() ? rec.headline : rec.headlineFull;
-        map.insert(rec.id, withoutTrailingPeriod(headline));
+        out.byId.insert(rec.id, withoutTrailingPeriod(headline));
     }
-    cache = Cached{roadmapPath, size, mtimeMs, map};
-    return map;
+    out.path = roadmapPath;   // set last: an unread file is never current
+    return out;
 }
 
 }  // namespace reviewwip

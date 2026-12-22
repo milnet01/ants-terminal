@@ -128,7 +128,7 @@ TEST(ShellHistoryTail, Inv4WidgetLoadsOnAWorker) {
     const QString body = functionBody(readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)),
                                       QStringLiteral("void TerminalWidget::loadHistory()"));
     ASSERT_FALSE(body.isEmpty()) << "loadHistory not found";
-    EXPECT_TRUE(body.contains(QStringLiteral("QThreadPool::globalInstance()->start(")))
+    EXPECT_TRUE(body.contains(QStringLiteral("runOnGlobalPool(")))
         << "loadHistory does not hand the read to the global pool, whose threads "
            "the application joins at exit (ANTS-7995)";
     EXPECT_TRUE(body.contains(QStringLiteral("shellhistory::load(")))

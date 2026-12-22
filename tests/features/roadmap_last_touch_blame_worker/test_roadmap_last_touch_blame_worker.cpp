@@ -200,10 +200,10 @@ TEST(RoadmapLastTouchBlameWorker, Inv4ParseRunsOnAWorkerThreadNotTheGuiThread) {
            "in " << ROADMAPDIALOG_CPP;
 
     // ANTS-7995 — a global-pool worker, which ~QCoreApplication waits for.
-    const auto threadPos = body.find("QThreadPool::globalInstance()->start(");
+    const auto threadPos = body.find("runOnGlobalPool(");
     ASSERT_NE(threadPos, std::string::npos)
         << "refreshLastTouchDatesIfStale() has no "
-           "QThreadPool::globalInstance()->start(...) worker anywhere in its body -- the blame parse still runs "
+           "runOnGlobalPool(...) worker anywhere in its body -- the blame parse still runs "
            "inline in the finished handler, on the GUI thread.\n"
            "function body:\n" << body;
 
@@ -215,7 +215,7 @@ TEST(RoadmapLastTouchBlameWorker, Inv4ParseRunsOnAWorkerThreadNotTheGuiThread) {
     EXPECT_GT(callPos, threadPos)
         << "lastTouchFromBlame(...) (offset " << callPos << " in the "
            "comment-stripped body) must be called from INSIDE the "
-           "QThreadPool::globalInstance()->start(...) worker lambda (offset " << threadPos
+           "runOnGlobalPool(...) worker lambda (offset " << threadPos
         << "), not directly in the GUI-thread finished handler.\n"
            "function body:\n" << body;
 }

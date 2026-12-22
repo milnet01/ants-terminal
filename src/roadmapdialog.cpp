@@ -37,8 +37,6 @@
 #include <QMenu>
 #include <QPalette>
 #include <QProcess>
-#include <QThreadPool>
-#include <QPromise>
 #include <QFuture>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -3088,8 +3086,11 @@ void RoadmapDialog::refreshLastTouchDatesIfStale() {
         // waits for and deletes; `this` as the context drops the result if
         // the dialog closes first.
         m_lastTouchParsing = true;
-        auto promise = std::make_shared<QPromise<QHash<QString, qint64>>>();
-        onFutureFinished(promise->future(), this,
+        const QFuture<QHash<QString, qint64>> parsing = runOnGlobalPool(
+            [blameOut = git->readAllStandardOutput()]() {
+                return lastTouchFromBlame(blameOut);
+            });
+        onFutureFinished(parsing, this,
                          [this](const QFuture<QHash<QString, qint64>> &parsed) {
             const QHash<QString, qint64> dates = parsed.result();
             m_lastTouchParsing = false;
@@ -3101,12 +3102,6 @@ void RoadmapDialog::refreshLastTouchDatesIfStale() {
             // keystroke rebuild instead of racing it.
             scheduleRebuild();
         });
-        promise->start();
-        QThreadPool::globalInstance()->start(
-            [blameOut = git->readAllStandardOutput(), promise]() {
-                promise->addResult(lastTouchFromBlame(blameOut));
-                promise->finish();
-            });
     });
     connect(git, &QProcess::errorOccurred, this, [this, git](QProcess::ProcessError e) {
         // ANTS-6217 — the recent-commits rule: only a process that never

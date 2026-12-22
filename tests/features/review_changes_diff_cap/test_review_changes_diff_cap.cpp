@@ -34,17 +34,22 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QFont>
 #include <QPointer>
 #include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QSet>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTextBrowser>
+#include <QTextDocument>
 #include <QTextStream>
+#include <QThread>
+#include <QThreadPool>
 #include <QWidget>
 
 #include <cstdio>
@@ -717,4 +722,87 @@ TEST(ReviewChangesDiffCap, GitProcessFactoryAndCapConstantsAreSingle) {
     EXPECT_EQ(ants_test::countOccurrences(code, "200 KB"), 1u)
         << "messages must use kNewFileCapLabel";
     EXPECT_EQ(raw.find("#include <QTimer>"), std::string::npos);
+}
+
+namespace {
+
+// `lines` numbered lines, each holding `tag`.
+QString numberedLines(int lines, const QString &tag) {
+    QString out;
+    for (int i = 0; i < lines; ++i)
+        out += QStringLiteral("%1 line %2 of a large file\n").arg(tag).arg(i);
+    return out;
+}
+
+}  // namespace
+
+// INV-10 (ANTS-7956) — a large view is parsed on a worker and swapped in, so
+// the viewer gets a new document; setHtml on the GUI thread kept the old one.
+TEST(ReviewChangesDiffCap, Ants7956LargeViewIsBuiltOnAWorker) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.filePath(QStringLiteral("big.txt"));
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("big.txt"),
+                                  QStringLiteral("x\n")));
+    ASSERT_TRUE(writeTextFile(path, numberedLines(6000, QStringLiteral("first"))));
+
+    QWidget host;
+    QDialog *dialog = diffviewer::show(&host, tmp.path(), QStringLiteral("Dark"));
+    ASSERT_NE(dialog, nullptr);
+    auto *viewer = dialog->findChild<QTextBrowser *>();
+    ASSERT_NE(viewer, nullptr);
+    const QTextDocument *placeholder = viewer->document();
+    const QFont font = placeholder->defaultFont();
+    const QString css = placeholder->defaultStyleSheet();
+    ASSERT_TRUE(waitForRealRender(viewer, 30000));
+
+    const QPointer<QTextDocument> first = viewer->document();
+    EXPECT_NE(first.data(), placeholder) << "the large view was parsed on the GUI thread";
+    EXPECT_EQ(first->thread(), viewer->thread());
+    EXPECT_EQ(first->defaultFont(), font);
+    EXPECT_EQ(first->defaultStyleSheet(), css);
+    EXPECT_TRUE(viewer->toPlainText().contains(QStringLiteral("+first line 5999 ")));
+
+    // A second large render keeps the scroll position and frees the document
+    // it replaces.
+    viewer->verticalScrollBar()->setValue(500);
+    ASSERT_EQ(viewer->verticalScrollBar()->value(), 500);
+    ASSERT_TRUE(writeTextFile(path, numberedLines(6000, QStringLiteral("second"))));
+    dialog->findChild<QPushButton *>(QStringLiteral("reviewRefreshBtn"))->click();
+    ASSERT_TRUE(pumpUntil([viewer] {
+        return viewer->toPlainText().contains(QStringLiteral("+second line 5999 "));
+    }, 30000)) << "the second render never arrived";
+    EXPECT_EQ(viewer->verticalScrollBar()->value(), 500);
+    EXPECT_TRUE(first.isNull()) << "the replaced document was not freed";
+
+    // Back to a small view, which setHtml puts in the document already there.
+    ASSERT_TRUE(writeTextFile(path, QStringLiteral("x\nsmall again\n")));
+    dialog->findChild<QPushButton *>(QStringLiteral("reviewRefreshBtn"))->click();
+    EXPECT_TRUE(pumpUntil([viewer] {
+        return viewer->toPlainText().contains(QStringLiteral("+small again"));
+    }, 30000)) << "the small render never arrived";
+
+    delete dialog;
+}
+
+// INV-10 — closing the dialog with a build in flight drops the build.
+TEST(ReviewChangesDiffCap, Ants7956ClosingDuringABuildIsSafe) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("big.txt"),
+                                  QStringLiteral("x\n")));
+    ASSERT_TRUE(writeTextFile(tmp.filePath(QStringLiteral("big.txt")),
+                              numberedLines(6000, QStringLiteral("first"))));
+    QWidget host;
+    QDialog *dialog = diffviewer::show(&host, tmp.path(), QStringLiteral("Dark"));
+    ASSERT_NE(dialog, nullptr);
+    // The build is the only pool work this dialog starts: it has no roadmap.
+    ASSERT_TRUE(pumpUntil([] {
+        return QThreadPool::globalInstance()->activeThreadCount() > 0;
+    }, 30000)) << "no build ever ran on the global pool";
+    delete dialog;
+    ASSERT_TRUE(QThreadPool::globalInstance()->waitForDone(30000));
+    QCoreApplication::processEvents();
 }

@@ -109237,7 +109237,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-7956] **Move the Review Changes roadmap parse, large view rebuild and watch reseed off the GUI thread.**
+- ✅ [ANTS-7956] **Move the Review Changes roadmap parse, large view rebuild and watch reseed off the GUI thread.**
   Split from ANTS-7377 (A-30-M2, M4, M5, A-32-M2). Measured 2026-12-16 on this repo:
   - M4: reviewwip::headlines re-parses ROADMAP.md (10 MB, 5,570 ids) in
     176 ms on the GUI thread each time its size or mtime changes, which
@@ -109251,6 +109251,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   lands, so the dialog shows the previous headlines or view meanwhile.
   How to prove: a timer on the GUI-thread time of one refresh after a
   roadmap write and after a 2 MiB diff change, before and after.
+  Measured 2026-12-22 on this repo's roadmap and a 1 MiB diff, longest
+  single GUI-thread stall of one opening: 280-475 ms before, 25 ms after.
+  A view that large appears about 0.2 s later than before.
+  - M4: the roadmap read is one more probe of the round, on a worker.
+  - M2: a view over 256K characters is built on a worker and swapped in.
+    Quitting during a build crashed a stand-alone probe (13 of 64 runs on
+    Qt 6.12, 26 of 64 on 6.4), so the application waits for it: 0 of 64.
+  - M5 / A-32-M2: directoriesContaining takes about 2 ms for 3,998 files.
+    Left alone.
   **Layman:** The Review Changes window can still freeze for about a fifth of a second after a roadmap change or on a very large diff; moving that work into the background fixes it.
   Kind: perf.
   Source: session-458-2026-12-16.

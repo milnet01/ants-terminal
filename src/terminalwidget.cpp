@@ -55,8 +55,6 @@
 #include <QSplitter>
 #include <QPlainTextEdit>
 #include <QThread>
-#include <QThreadPool>
-#include <QPromise>
 #include <QFuture>
 
 #include <algorithm>
@@ -6743,16 +6741,12 @@ void TerminalWidget::onGridLineCompleted(int screenRow) {
 void TerminalWidget::loadHistory() {
     if (m_historyRequested) return;
     m_historyRequested = true;
-    auto promise = std::make_shared<QPromise<QStringList>>();
+    const QFuture<QStringList> loading = runOnGlobalPool(
+        [home = QDir::homePath()]() { return shellhistory::load(home); });
     // `this` as the context drops the result if the tab closes first.
-    onFutureFinished(promise->future(), this, [this](const QFuture<QStringList> &entries) {
+    onFutureFinished(loading, this, [this](const QFuture<QStringList> &entries) {
         m_historyEntries = entries.result();
         m_lastSuggestionInput.clear();  // the next batch matches against it
-    });
-    promise->start();
-    QThreadPool::globalInstance()->start([home = QDir::homePath(), promise]() {
-        promise->addResult(shellhistory::load(home));
-        promise->finish();
     });
 }
 

@@ -21,8 +21,10 @@ uncommitted diff adds. The lines come from `reviewwip::lines()`
 - **INV-6** In the dialog, the "Work in progress" heading comes before the
   Status heading and carries the lines above. A diff that adds no roadmap
   id shows no such heading.
-- **INV-7** `reviewwip::headlines()` reads a roadmap file into id ->
-  headline, and returns nothing for a missing file.
+- **INV-7** `reviewwip::readHeadlines()` reads a roadmap file into id ->
+  headline, and returns nothing for a missing file. `isCurrentFor()` is
+  false once the file changes. The dialog reads the file on a worker, as one
+  more probe of the round (ANTS-7956), so a round still renders once.
 
 ## Test
 

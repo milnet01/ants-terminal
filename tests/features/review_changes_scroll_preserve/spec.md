@@ -63,11 +63,12 @@ piece of the fix that, if reverted, re-opens the bug.
   a `return;`. Without the guard, `setHtml` runs on every probe
   completion regardless of content, re-opening the bug.
 - **INV-4** (scroll-bar capture):
-  `finalize` reads `verticalScrollBar()->value()` (and the
-  horizontal counterpart) BEFORE the `setHtml` call. Capturing
+  `showRender` reads `verticalScrollBar()->value()` (and the
+  horizontal counterpart) BEFORE the `setHtml` call. A large view, built
+  on a worker, takes the same path (`review_changes_diff_cap` INV-10). Capturing
   after would read the post-`setHtml` value (always 0).
 - **INV-5** (scroll-bar restore):
-  `finalize` calls `verticalScrollBar()->setValue(...)` AFTER the
+  `showRender` calls `verticalScrollBar()->setValue(...)` AFTER the
   `setHtml` call, clamped via `std::min(..., bar->maximum())`.
   Without the clamp a longer-then-shorter content sequence over-
   scrolls and the bar pins at the bottom of an old position.

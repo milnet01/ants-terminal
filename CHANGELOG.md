@@ -23,6 +23,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Review Changes window stays responsive while it reads a large roadmap or lays out a very large diff** (ANTS-7956)
+
 - **Plugins and project queries that run many lines of Lua do so with about a quarter less work** (ANTS-7955)
 
 - **`roadmap_log op:"backfill_dates"` stops reading git history once every missing date is found.** (ANTS-7950)

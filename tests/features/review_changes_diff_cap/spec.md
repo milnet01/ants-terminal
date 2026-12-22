@@ -168,6 +168,12 @@ itself (RED when authored; fixed 2026-09-12).
   untracked file's size or mtime changed. An untracked file rewritten
   with its size and mtime kept still shows its old content; moving its
   mtime shows the new.
+- **INV-10** (ANTS-7956, behavioural — `Ants7956LargeViewIsBuiltOnAWorker`,
+  `Ants7956ClosingDuringABuildIsSafe`): a view longer than
+  `kMaxGuiHtmlChars` is parsed on a worker and swapped in as a new document
+  with the viewer's font and style sheet. The scroll position is kept, the
+  document it replaces is freed, a later small view still renders, and
+  closing the dialog during a build is safe.
 
 ## Rationale
 

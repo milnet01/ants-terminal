@@ -19,8 +19,20 @@ namespace reviewwip {
 QStringList lines(const QString &diff,
                   const QHash<QString, QString> &headlineById);
 
-// The roadmap at `roadmapPath`, id -> headline; empty when it is absent or
-// unreadable. Re-read only when the file's size or mtime changes.
-QHash<QString, QString> headlines(const QString &roadmapPath);
+// A roadmap file's id -> headline map, with the size and mtime it was read at.
+struct Headlines {
+    QString path;
+    qint64 size = -1;
+    qint64 mtimeMs = 0;
+    QHash<QString, QString> byId;
+
+    // True while the file at `roadmapPath` is the one `byId` was read from.
+    bool isCurrentFor(const QString &roadmapPath) const;
+};
+
+// Reads and parses the roadmap at `roadmapPath`; `byId` is empty when the file
+// is absent or unreadable. Slow on a large roadmap (ANTS-7956); safe on any
+// thread.
+Headlines readHeadlines(const QString &roadmapPath);
 
 }  // namespace reviewwip

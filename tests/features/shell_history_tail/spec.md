@@ -21,7 +21,7 @@ under `home` that yields a command.
 
 **INV-4 — the widget does not read the file itself.** Source-scrape of
 `TerminalWidget::loadHistory`: it hands `shellhistory::load` to
-`QThreadPool::globalInstance()`, whose threads `~QCoreApplication` joins,
+`runOnGlobalPool()`, whose threads `~QCoreApplication` joins,
 and calls neither `readAll` nor `QFile`.
 
 **INV-5 — a fish file yields only its commands** (ANTS-6654).
