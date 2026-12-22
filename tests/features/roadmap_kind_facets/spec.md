@@ -33,7 +33,8 @@ this suite off the deleted v1 `renderHtml`).
   `roadmap-filter-kind-fix`, and `roadmap-filter-kind-doc`.
   Asserted by source-grep on `roadmapdialog.cpp`.
 - **INV-7** Each Kind checkbox has an `objectName` matching
-  `roadmap-filter-kind-<kind>`. Asserted by source-grep.
+  `roadmap-filter-kind-<kind>`. *Test:* `roadmap_dialog_kinds_cap` and
+  `roadmap_filter_bar`.
 
 ## CMake wiring
 
