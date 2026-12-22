@@ -32,7 +32,7 @@ itself.
 | `Inv13RefusesBeforeCreatingAndFollowsLeafLinks` | 13 (ANTS-5087) | an escaping path's directories are created before containment is checked, a dry run creates directories, or a leaf symlinked outside the root is written through |
 | `Inv14DryRunWritesNothing` | 14 | dry-run is implemented as write-then-delete |
 | `Ants4977DroppedItemRoundTripsAsDropped` | — (ANTS-3820, reversed by ANTS-4977) | `dropped` loses its 🚫 markdown form, so `bulletText()` no longer re-parses to a dropped record. `bulletsFromStore()` does not rely on that parse failing |
-| `Ants3818NoUnsortedSectionConsumer` | — (ANTS-3818) | a new consumer calls the unsorted `listSections()` where document order matters. A source scrape, because no behaviour of the render can observe which enumerator a *different* file chose. Exempts `roadmapstore.cpp` (the enumerator's home) and `remotecontrol_roadmap_log.cpp` (three callers verified order-independent) |
+| `Ants3818NoUnsortedSectionConsumer` | — (ANTS-3818) | a new consumer calls the unsorted `listSections()` where document order matters. A source scrape, because no behaviour of the render can observe which enumerator a *different* file chose. Exempts `roadmapstore.cpp` (the enumerator's home) `roadmapstore.h`, and `remotecontrol_roadmap_log_batch.cpp`, `roadmapmigrateverb.cpp` and `roadmapmigrateload.cpp` (callers whose result does not depend on order) |
 
 ## Verifying RED
 

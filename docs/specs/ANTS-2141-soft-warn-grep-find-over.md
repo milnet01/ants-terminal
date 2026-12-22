@@ -28,17 +28,15 @@ session start → actually USE it instead of grepping.** Layers 1-2 ship
 Layer 3 — getting the session to *query the index rather than grep* — is the
 gap ANTS-2141 closes.
 
-A partial Layer 3 already exists, but it is the wrong shape.
-`hooks/ants-bash-veto.sh:34-45` intercepts a Bash `grep -r … src/` /
-`grep -R … src/` / `find src/ -name` and **hard-blocks it** with
-`{"decision":"block","reason":"use mcp__ants__workspace_search …"}`
-(`hooks/ants-bash-veto.sh:54`). Consequences:
+A partial Layer 3 existed before this spec, in the wrong shape:
+`hooks/ants-bash-veto.sh` intercepted a Bash `grep -r … src/` /
+`grep -R … src/` / `find src/ -name` and **hard-blocked it**. Consequences:
 
 1. **False-positive friction.** A hard block aborts the call, so a legitimate
    non-source / log / build-tree search that happens to match the glob forces a
    `# ants-bypass` retry. The user's 2026-06-15 decision was explicit: *let the
    command run, just remind.* Blocking is too blunt for a heuristic.
-2. **Narrow coverage.** The current globs require the literal `src/` and miss
+2. **Narrow coverage.** Its globs required the literal `src/` and missed
    `rg`/`ag`/`ack` (default-recursive), pathless `grep -rn foo`, `git grep`,
    and searches over `tests/` / `include/`. Because a block is high-friction,
    the patterns were kept conservative — softening to a warn lets the net
@@ -81,7 +79,7 @@ In `hooks/ants-bash-veto.sh`, the single `case` splits into two routing classes:
 {
   "hookSpecificOutput": {
     "hookEventName": "PreToolUse",
-    "additionalContext": "Ants tip: that was a raw source search. Prefer mcp__ants__workspace_search (project-wide code search) / find_definition (where it is defined) / trace (who calls it) — indexed, far fewer tokens than streaming grep/find output back. Append `# ants-bypass` to silence."
+    "additionalContext": "Ants tip: that was a raw source search. Prefer mcp__ants__workspace_search (project-wide code search) / find_definition (where it is defined) / trace (who calls it) — indexed, far fewer tokens than streaming grep/find output back."
   }
 }
 ```
@@ -324,8 +322,7 @@ existing sub-millisecond stat-ascent (ANTS-1252 INV-9), zero tokens, zero files.
 - **INV-3** — The warn `additionalContext` is ≤ 400 bytes. *Test:* harness
   extracts `.hookSpecificOutput.additionalContext` via `jq -r` and asserts its
   byte length — the cap is on the **field value**, not the whole stdout envelope
-  (which adds ~80 B of JSON wrapping). (The §2.1 body measures 237 B — headroom
-  under the cap. The block branches keep ANTS-1252 INV-4's ≤ 200 B `reason` cap;
+  (which adds ~80 B of JSON wrapping). (The block branches keep ANTS-1252 INV-4's ≤ 200 B `reason` cap;
   the two caps are on different fields/branches.)
 - **INV-4** — Non-warning commands produce empty stdout (command runs
   untouched), one case per class, distinguishing the two no-warn mechanisms:

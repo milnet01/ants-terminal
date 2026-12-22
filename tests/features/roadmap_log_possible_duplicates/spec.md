@@ -20,7 +20,8 @@ appended; the success envelope carries a `possible_duplicates` list.
 ### INV-1 — exact normalised match is surfaced at score 100
 
 `op:append` of a headline whose normalised form equals an existing
-bullet's headline still appends (`ok:true`), and the envelope carries
+bullet's headline refuses `duplicate_item` unless `force:true`
+(ANTS-4487). Forced, it appends (`ok:true`) and the envelope carries
 `possible_duplicates:[{id, headline, score}]` with the existing bullet's
 id and `score == 100`.
 
@@ -37,8 +38,9 @@ bullet surfaces that bullet in `possible_duplicates` with a score in
 
 ### INV-4 — the advisory never blocks the append
 
-In every INV-1/INV-2 case the bullet is written to ROADMAP.md and the
-counter advances — `possible_duplicates` is a heads-up, not a refusal.
+`possible_duplicates` is a heads-up, not a refusal: a near match, or a
+forced exact one, is written to ROADMAP.md and the counter advances.
+The exact-match refusal of INV-1 is a separate guard.
 
 ### INV-5 — append_batch attaches the advisory per accepted bullet
 

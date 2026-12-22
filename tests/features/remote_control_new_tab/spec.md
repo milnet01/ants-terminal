@@ -14,7 +14,7 @@ Request shape:
   → inherit from the focused / current terminal (same default as
   the menu-driven `newTab()` slot).
 - `command` — when non-empty, written to the new shell after a 200 ms
-  settle via `TerminalWidget::writeCommand`. Timing matches
+  settle via `TerminalWidget::sendToPty` (raw bytes). Timing matches
   `onSshConnect` (the existing in-tree pattern for "shell just
   started, wait for it before we write"). The caller is responsible
   for the trailing newline, matching `send-text` semantics — one

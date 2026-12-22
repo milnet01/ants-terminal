@@ -765,9 +765,8 @@ QHash<QString, QString> legendByEmoji(const QString &legendText) {
     const QJsonObject legend =
         QJsonDocument::fromJson(legendText.toUtf8()).object();
     for (auto it = legend.constBegin(); it != legend.constEnd(); ++it) {
-        // roadmaprender.cpp's own word→emoji map, exported rather than
-        // duplicated: a second table here is a correspondence someone has to
-        // keep true by hand. An unknown key returns empty and is skipped.
+        // The render's word→emoji lookup over RoadmapParse::kStatuses, so there
+        // is no second table here. An unknown key returns empty and is skipped.
         const QString emoji = RoadmapRender::emojiFor(it.key());
         if (emoji.isEmpty())
             continue;

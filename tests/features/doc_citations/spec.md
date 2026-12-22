@@ -17,14 +17,7 @@ bundle. Two directories because the two layers live in two bundles.
 
 ## Not covered here
 
-**The anchor-symbol check is ANTS-3654.** Until it ships, `anchor_symbol` and
-`anchor_found` are never emitted, `counts.anchor_missing` is always 0 and every
-`ok` citation is `counts.unchecked`. `only:"stale"` therefore selects exactly the
-non-`ok` citations. Three invariants are half-covered as a result and say so at
-their test: INV-23 (the `\r` strip is asserted on emitted text, not on the anchor
-comparison), INV-26 (the identity holds with the anchored-and-found term at 0),
-INV-28 (`anchor_found:false` present-when-checked lands with ANTS-3654).
-
+The anchor-symbol check (ANTS-3654) is `tests/features/doc_citations_anchor/`.
 The citation grammar itself is `tests/features/doc_citations_scan/`; the
 `MarkdownScan` primitives are `tests/features/markdownscan/`.
 

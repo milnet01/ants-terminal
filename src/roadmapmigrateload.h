@@ -11,7 +11,7 @@
 // database, and this half needs Qt6::Sql and the store. It never opens a
 // ROADMAP.md — reading, parsing and planning are ANTS-3757's entirely.
 //
-// The whole surface is one function. One plan, one project, one transaction.
+// One plan, one project, one transaction.
 
 #pragma once
 

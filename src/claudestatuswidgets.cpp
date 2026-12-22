@@ -490,7 +490,7 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
             // ANTS-1873 — shared resolver. INV-5 widens the Bash check to
             // case-insensitive (the pre-fix lambda was case-sensitive
             // `s.tool == "Bash"`); unification with the status bar's
-            // toLower() lookup at apply().
+            // toLower() lookup in stateFace().
             const claudestate::Resolved r =
                 claudestate::fromShell(m_tracker->shellState(pid));
             ind.glyph = stateFace(r).glyph;

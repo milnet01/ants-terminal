@@ -22,9 +22,9 @@ in v2 (ANTS-1450 follow-up).
 - **INV-4 / token via qHash, not SHA-256.** Source-scrape:
   `qHash(callerCwd)`, `qHash(scope)` present; no
   `QCryptographicHash::Sha256` in testauditengine.cpp.
-- **INV-5 / all four verbs Optional contract.** Source-scrape on
-  claudeintegration.cpp: none of the four test_audit verbs appear
-  in the Required branch.
+- **INV-5 / Required contract.** `callerCwdContractFor` returns
+  `Required` for the test_audit verbs, which read under the caller's
+  project root.
 - **INV-6 / dimension list canonical + injected to brief.**
   `kDimensions` static QStringList declared; `brief()` populates
   the response with `p->dimensionsActive`.

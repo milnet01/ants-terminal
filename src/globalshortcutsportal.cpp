@@ -327,22 +327,10 @@ void GlobalShortcutsPortal::onBindShortcutsResponse(uint response,
     // shortcut fires. Nothing more to do here.
 }
 
-// ANTS-1142 audit-fold-in: cppcheck flagged shortcutId as
-// passedByValue. Reverted — QString is copy-on-write (atomic
-// refcount bump on copy), and Qt's old-style SLOT() macro
-// signature-matches by exact type string at connect time.
-// Changing to const QString & would silently break the Activated
-// connect in onCreateSessionResponse. Cppcheck false-positive
-// class; suppress in-line. The suppression must SPAN the signature
-// (ANTS-3850): an inline `cppcheck-suppress` covers only the next line, so
-// the single-line form silenced the first parameter and left shortcutId --
-// the one this comment is actually about -- still reported.
-// cppcheck-suppress-begin passedByValue
 void GlobalShortcutsPortal::onActivatedSignal(const QDBusObjectPath &sessionHandle,
                                               const QString &shortcutId,
                                               qulonglong timestamp,
                                               const QVariantMap &options) {
-    // cppcheck-suppress-end passedByValue
     Q_UNUSED(sessionHandle);
     Q_UNUSED(timestamp);
     Q_UNUSED(options);

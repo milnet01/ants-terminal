@@ -35,7 +35,7 @@ test climbs past `kSchemaVersion` with a ladder of its own.
 | `Inv6ExportNeverNamesTheStoresConstant` | INV-6 — zero occurrences of the store's table-version constant in either export source file, **comments included**. |
 | `Inv7FromBelowOneRefusesLegibly`, `Inv7FailedStampRefusesLegibly` | INV-7's two refusals that no other test reaches. The other four are asserted in place, by the INV-2 and INV-3 tests. |
 | `Ants7888Inv8Version5StoreClimbsWithAnEmptyAliasTable` | ANTS-7888 INV-8 — a version-5 store holding a project climbs to version 6 with the project intact and an empty `project_alias`. Pinned to version 6: a later rung must be undone too before the store is stamped 5. |
-| `Inv8DdlBuiltAndClimbedStoresMatch` | INV-8 — **unrunnable until `kSchemaVersion` moves**, and written as a tripwire that reddens at the bump rather than a skip that stays quiet forever. |
+| `Inv8DdlBuiltAndClimbedStoresMatch` | INV-8 — a store built by the DDL and one climbed from version 1 have the same `sqlite_master` statements. |
 
 ## The delimiting rule the two source scrapes share
 

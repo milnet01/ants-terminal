@@ -25,11 +25,13 @@ pattern. Return an empty string when no sensible generalisation applies
 (rather than over-generalising).
 
 - `Bash(cd /path && cmd arg)` → `Bash(cd * && cmd *)`
-- `Bash(cmd1 && cmd2 arg)` → `Bash(cmd1 * && cmd2 *)` — arbitrary
+- `Bash(cmd1 x && cmd2 arg)` → `Bash(cmd1 * && cmd2 *)` — arbitrary
   `&&` chains, NOT just `cd`-prefixed.
-- `Bash(cmd1 ; cmd2 arg)` → `Bash(cmd1 * ; cmd2 *)`
-- `Bash(cmd1 | cmd2 arg)` → `Bash(cmd1 * | cmd2 *)`
-- `Bash(cmd1 || cmd2 arg)` → `Bash(cmd1 * || cmd2 *)`
+- `Bash(cmd1 x ; cmd2 arg)` → `Bash(cmd1 * ; cmd2 *)`
+- `Bash(cmd1 x | cmd2 arg)` → `Bash(cmd1 * | cmd2 *)`
+- `Bash(cmd1 x || cmd2 arg)` → `Bash(cmd1 * || cmd2 *)`
+- A segment with no arguments stays bare: `Bash(cmd1 && cmd2 arg)` →
+  `Bash(cmd1 && cmd2 *)`.
 - Deep chains: `Bash(a && b && c x)` → `Bash(a && b && c *)`
   (preserve structure; only wildcard the final command's args).
 - `Bash(SUDO_ASKPASS=… sudo -A <cmd> …)` → `Bash(SUDO_ASKPASS=… sudo

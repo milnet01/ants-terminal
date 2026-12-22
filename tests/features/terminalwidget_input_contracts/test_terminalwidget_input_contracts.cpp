@@ -1,6 +1,6 @@
 // Every key reaches the shell the same way — see spec.md. ANTS-5077.
 // Source-scrape of src/terminalwidget.cpp: TerminalWidget is a
-// QOpenGLWidget with a live PTY and keyPressEvent is protected.
+// QWidget with a live PTY and keyPressEvent is protected.
 
 #include <QFile>
 #include <QString>

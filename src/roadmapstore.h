@@ -546,8 +546,9 @@ public:
     // to perform it is raw SQL at the call site — which would make the loader a
     // third producer of these rows after putItem() and ANTS-3761's rebuild.
     //
-    // Only setLegend() and addElement(kind='table') canonicalise. Stated per
-    // method rather than as a blanket rule: setSectionIntro() writes prose,
+    // Only setLegend(), addElement(kind='table') and setElementPayload() on a
+    // table canonicalise. Stated per method rather than as a blanket rule:
+    // setSectionIntro() writes prose,
     // raiseIdHighWater() writes an integer, and narration payload is prose that
     // § 2.3 forbids canonicalising ("undefined rather than merely wasteful").
 
@@ -747,7 +748,7 @@ public:
     //
     // A QHash and not a QVector because both callers — the read seam's walk and
     // the render's — resolve an element's item_pk against it rather than
-    // iterating. RoadmapRender::render() builds exactly this hash by hand today.
+    // iterating.
     std::optional<QHash<qint64, ItemWrite>> readItems(qint64 projectId,
                                                       QString *error = nullptr) const;
     // ANTS-7948 — readItems() narrowed to the items filed in `sectionIds`, for
@@ -1431,8 +1432,7 @@ public:
     // tests against the RFC's vectors, so any value — doubles included —
     // serialises canonically.
     // Takes a QJsonValue, not a QJsonObject: `lanes` and `evidence` are JSON
-    // ARRAYS and are held canonical by the same rule (ANTS-3767). Every
-    // existing caller passes an object, which converts implicitly.
+    // ARRAYS and are held canonical by the same rule (ANTS-3767).
     static QString canonicalJson(const QJsonValue &o);
 
 private:

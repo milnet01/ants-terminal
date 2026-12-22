@@ -263,9 +263,10 @@ void VtParser::feedByte(uint8_t byte) {
     }
 }
 
-// Called on an accumulator just moved into an End action. The standard does
-// not promise a moved-from string gives up its buffer, so this makes sure a
-// 10 MiB image payload does not stay resident for the parser's lifetime.
+// Called on an accumulator moved into an End action, or abandoned by CAN/SUB.
+// The standard does not promise a moved-from string gives up its buffer, so
+// this makes sure a 10 MiB image payload does not stay resident for the
+// parser's lifetime.
 static void releaseIfLarge(std::string &s) {
     constexpr size_t kShrinkThreshold = 64 * 1024;   // 64 KB
     if (s.capacity() > kShrinkThreshold) {
@@ -490,7 +491,8 @@ void VtParser::processCsi(uint32_t ch) {  // NOLINT(misc-no-recursion): re-enter
 
     case CsiIgnore:
         // ANTS-5075 — csi_ignore: C0 controls still execute, 0x20-0x3F and
-        // DEL are consumed, a final byte ends the sequence with no dispatch.
+        // DEL are consumed, and a final byte, or any codepoint from 0x80 up,
+        // ends the sequence with no dispatch.
         if (ch < 0x20)
             emitExecute(ch);
         else if (ch >= 0x40 && ch != 0x7F)

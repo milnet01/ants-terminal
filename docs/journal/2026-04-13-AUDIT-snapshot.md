@@ -224,7 +224,9 @@ No fixes have been applied in this phase.
 
 ### L2. GlRenderer glyph-quad UV computation may double-count  **[S]**
 
-- **Location:** `src/glrenderer.cpp:364`.
+<!-- doc-examples: begin -->
+- **Location:** `src/glrenderer.cpp:364` (file since removed).
+<!-- doc-examples: end -->
 - **Evidence:**
   ```cpp
   float u0 = q.u0, v0 = q.v0, u1 = q.u0 + q.u1, v1 = q.v0 + q.v1;

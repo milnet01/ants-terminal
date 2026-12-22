@@ -75,8 +75,8 @@ void MainWindow::showTabColorMenu(int tabIndex, bool fromPanel) {
     // stays short: Rename, Colour, Close.
     QMenu *colourMenu = menu.addMenu(QStringLiteral("Colour"));
 
-    // ANTS-1374 / ANTS-4689 — the tab-tag palette: 25 colours plus "None".
-    // The 14 Catppuccin Mocha accents, ordered warm→cool, with six pastels
+    // ANTS-1374 / ANTS-4689 — the tab-tag palette: ColoredTabBar::palette()
+    // plus "None". The Catppuccin Mocha accents, ordered warm→cool, with pastels
     // filling that row's hue gaps (Orchid ~308°, Indigo ~243°, Sand ~34°,
     // Olive ~56°, Lime ~82°, Mint ~150°) and the Mocha neutral ramp last —
     // Silver, Gray, Slate, Charcoal, Black — because a user asking for a
@@ -118,9 +118,9 @@ void MainWindow::showTabColorMenu(int tabIndex, bool fromPanel) {
 
     // The active entry needs a marker the STYLE cannot swallow. A checkable
     // QAction that also carries an icon renders its checked state as a
-    // framed swatch in Breeze/Fusion — indistinguishable from the other 25
+    // framed swatch in Breeze/Fusion — indistinguishable from the other
     // swatches — so setChecked() alone is invisible here, and the bold font
-    // alone was too subtle to find in a 27-row menu (reported 2026-09-04
+    // alone was too subtle to find in so long a menu (reported 2026-09-04
     // against a tab sitting on Lavender). Three cues now, and the text one
     // is the only one no style can drop and the only one the icon-less
     // "None" row can carry: a tick composited into the swatch, a "\u2713"

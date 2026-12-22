@@ -2565,7 +2565,7 @@ struct RecordedFindings {
 // ── INV-12 / SARIF + optional HTML, then the run's manifest entry.
 //
 // ANTS-1555 — route through `<root>/.audit_cache/` when the
-// project root is writeable; fall back to /tmp on failure so
+// project root is writeable; fall back to allocFallbackPath on failure so
 // `sarifPath` stays meaningful for callers. `cachePath` is set
 // only on the cache-hit branch.
 void writeArtifacts(const RunRequest &req, const QString &canonProject,
@@ -2601,7 +2601,7 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
                 cacheWhy = QStringLiteral("cannot create %1")
                                .arg(AuditCache::cacheDir(canonProject));
             const QString cacheTried = cacheSarifAbs;
-            // Fall back to legacy /tmp path so callers depending on
+            // Fall back to allocFallbackPath so callers depending on
             // sarifPath still work even on read-only roots.
             cacheSarifAbs.clear();
             const QString sp = allocFallbackPath(QStringLiteral("sarif"));
@@ -2631,7 +2631,7 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
                                                    gitI.shortSha);
             hp = cacheHtmlAbs;
         } else if (!r.sarifPath.isEmpty()) {
-            // /tmp fallback: mirror the sibling .html naming.
+            // Fallback SARIF: mirror the sibling .html naming.
             hp = r.sarifPath;
             hp.chop(static_cast<int>(strlen(".sarif")));
             hp += QStringLiteral(".html");
@@ -2644,7 +2644,7 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
     }
 
     // ── ANTS-1555 / record the run in `.audit_cache/index.json`.
-    // Only fires when the cache write succeeded — fallback /tmp
+    // Only fires when the cache write succeeded — fallback
     // writes don't touch the manifest. priorRun is filled by
     // recordRun() from the manifest's pre-existing last_run.
     if (r.cachePath.isEmpty()) return;

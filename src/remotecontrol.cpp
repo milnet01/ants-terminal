@@ -614,13 +614,6 @@ void rcApplyHeadlineOnly(QJsonArray &matches) {
 // on what a roadmap's "existing ids" are.
 constexpr int kIdSniffBullets = 50;
 
-// ANTS-1877 — sniff the existing roadmap for stable-prefix bullet
-// IDs (e.g. "Sh4", "MT8" — anything matching rlStableIdShape that is NOT
-// a counter id like ANTS-0042). Returns the first matching id within the first
-// kIdSniffBullets parsed bullets, or empty string when none. Used by
-// cmdRoadmapLogAppend to surface a helpful hint when the
-// .roadmap-counter is missing AND the project uses stable IDs the
-// allocator doesn't currently support.
 // ANTS-4849 — see remotecontrol_internal.h. The lookahead is the guard that
 // actually matters (a value with no letter is a bare number, and no locator
 // could tell one from a counter ID); the leading class allows a digit, which
@@ -635,6 +628,13 @@ const QRegularExpression &rlStableIdShape() {
     return rx;
 }
 
+// ANTS-1877 — sniff the existing roadmap for stable-prefix bullet
+// IDs (e.g. "Sh4", "MT8" — anything matching rlStableIdShape that is NOT
+// a counter id like ANTS-0042). Returns the first matching id within the first
+// kIdSniffBullets parsed bullets, or empty string when none. Used by
+// cmdRoadmapLogAppend to surface a helpful hint when the
+// .roadmap-counter is missing AND the project uses stable IDs the
+// allocator doesn't currently support.
 QString rlDetectStablePrefixId(const QString &markdown,
                                const RoadmapParse::IdFormat &fmt) {
     static const QRegularExpression antsRe(
@@ -666,6 +666,14 @@ bool rlRoadmapHasAnyBulletId(const QString &markdown,
     return false;
 }
 
+// A counter id, capturing (1) its prefix and (2) its number. ANTS-3492 — the
+// prefix may be digit-led if it holds a letter (3D_E-0042).
+static const QRegularExpression &counterIdRe() {
+    static const QRegularExpression rx(QStringLiteral("^(")
+        + RoadmapParse::idPrefixPattern() + QStringLiteral(")-([0-9]{1,8})$"));
+    return rx;
+}
+
 // ANTS-2054 — infer the dominant counter-style ID prefix from the
 // existing roadmap so op:append / op:append_batch render
 // `[<prefix>-NNNN]` matching the project (e.g. "mame-curator-1073")
@@ -676,14 +684,6 @@ bool rlRoadmapHasAnyBulletId(const QString &markdown,
 // rlResolveCounterPrefix). The
 // prefix is the run before the FINAL `-digits`, so "mame-curator-1065"
 // → "mame-curator" and "ANTS-2057" → "ANTS".
-// A counter id, capturing (1) its prefix and (2) its number. ANTS-3492 — the
-// prefix may be digit-led if it holds a letter (3D_E-0042).
-static const QRegularExpression &counterIdRe() {
-    static const QRegularExpression rx(QStringLiteral("^(")
-        + RoadmapParse::idPrefixPattern() + QStringLiteral(")-([0-9]{1,8})$"));
-    return rx;
-}
-
 QString rlDetectCounterPrefix(const QString &markdown,
                               const RoadmapParse::IdFormat &fmt) {
     const QRegularExpression &counterRe = counterIdRe();
@@ -951,11 +951,6 @@ QJsonDocument rcSectionHasSubsectionsRefusal(const QString &slug,
     return QJsonDocument(env);
 }
 
-// ANTS-1881 — project each bullet object to exactly the four-key set
-// {id, status, headline_oneline, section_slug} for
-// mode:"headline_only". Mutates in place. Rollup / narrator bullets
-// keep their natural emptiness (id:"" for both; headline_oneline:""
-// only for rollups whose source `headline` is empty) — INV-2.
 // ANTS-4837 — the caller-chosen row shape, and the per-row equivalent of
 // `fields`. Two reported gaps, one mechanism: rcProjectHeadlineOnly's four keys
 // are the MODE's contract (ANTS-4699) and `kind` is unobtainable there, while
@@ -992,6 +987,11 @@ void rcProjectBulletFields(QJsonArray &arr, const QStringList &keep,
     }
 }
 
+// ANTS-1881 — project each bullet object to exactly the four-key set
+// {id, status, headline_oneline, section_slug} for
+// mode:"headline_only". Mutates in place. Rollup / narrator bullets
+// keep their natural emptiness (id:"" for both; headline_oneline:""
+// only for rollups whose source `headline` is empty) — INV-2.
 void rcProjectHeadlineOnly(QJsonArray &arr) {
     for (int i = 0; i < arr.size(); ++i) {
         const QJsonObject src = arr.at(i).toObject();
@@ -1238,9 +1238,8 @@ QString rcComputeSectionEtag(const QString &slice) {
 // "table" iff any such line begins with `|` (after a leading
 // whitespace strip), else "prose". Empty slice → "empty" with
 // non_bullet_lines:0; emit-time skips when shape == "empty"
-// (the existing back-compat envelope shape is preserved). The
-// list comprehension stays in one pass so the helper costs
-// O(slice size) on the rare emit-empty branch.
+// (the existing back-compat envelope shape is preserved). One
+// pass, so O(slice size) on the rare emit-empty branch.
 QJsonObject rcSectionShape(const QString &slice) {
     int nonBullet = 0;
     bool sawPipe = false;
@@ -1907,10 +1906,9 @@ bool rcIsNonconformingIdToken(const QString &tok) {
 // or -1.0 when fewer than `minShared` tokens overlap (the stop-word
 // floor: a sub-floor pair returns -1.0, which fails every caller's
 // `>=` threshold, so callers apply ONLY their ratio threshold and must
-// not re-implement a separate count check). 2nd call-site of the
-// rcComputePossibleDuplicates scoring (Rule-of-Three extract); the
-// dup-detector keeps its 0.60 gate, bundles clustering uses 0.50, the
-// ✅-sibling check uses 0.60.
+// not re-implement a separate count check). Callers: the duplicate detector in
+// rcComputePossibleDuplicates (gate 0.60), the bundles ✅-sibling check (0.60)
+// and roadmap_log's headline suggestions (one shared token, no ratio gate).
 double rcHeadlineJaccard(const QSet<QString> &tokA,
                          const QSet<QString> &tokB,
                          int minShared) {

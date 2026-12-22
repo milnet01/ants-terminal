@@ -34,7 +34,7 @@ enum class Source : std::uint8_t {
 // defence-in-depth memory bound, not a precise byte limit (ANTS-2205).
 // The OSC 52 parser layer already has its own cap; this is the
 // backstop at the clipboard surface.
-inline constexpr int kUntrustedMaxChars = 1 * 1024 * 1024;  // 1,048,576 chars
+inline constexpr int kUntrustedMaxChars = 1 * 1024 * 1024;
 
 // Pure: returns a sanitised copy of `text` per the source's policy.
 // - All sources: strip embedded `QChar(0)` (NUL).

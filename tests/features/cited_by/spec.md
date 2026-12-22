@@ -52,15 +52,11 @@ batches, built, observed, then reverted (2026-08-14):
 | INV-7 | the emitted cell order reversed after the sort | `cells[0].anchor` came back `zeta`; INV-1's ordering assertions went red with it, as collateral |
 | INV-12 | the scope de-overlap dropped | `count` doubled to 2 and `scope_resolved` echoed both entries |
 
-**INV-14 (ANTS-5052)** shares `rcRunRg` — the one rg call site this verb and
-`cmdWorkspaceSearch` / `cmdCoChangeFamily` share — with the byte-ceiling fix
-tracked at ANTS-5052. `RemoteControl::setRgStdoutCapOverride(bytes)` is a
-test-only seam that overrides the default ceiling; today it is a stub (sets
-a field `rcRunRg` never reads), so `Ants5052OutputCapRefusesLikeHardKill` is
-expected to fail against the current tree — the run completes normally
-instead of being reported incomplete. The guard case must pass both before
-and after the fix. Line-by-line stdout parsing shipped separately (ANTS-5127);
-`rg --count` was not taken, so `count` keeps its de-duplicated meaning.
+**INV-14 (ANTS-5052)** — `rcRunRg`, the one rg call site this verb and
+`cmdWorkspaceSearch` / `cmdCoChangeFamily` share, stops rg past a byte
+ceiling, and this verb then refuses the run as incomplete.
+`RemoteControl::setRgStdoutCapOverride(bytes)` is a test-only seam that
+overrides the default ceiling. `count` keeps its de-duplicated meaning.
 
 INV-9 and INV-10 are source scrapes and cannot fail before the code exists:
 INV-9 asserts a refit, and INV-10's trigger is unprovokable from a committable

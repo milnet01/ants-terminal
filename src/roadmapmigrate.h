@@ -6,8 +6,8 @@
 // those declarations; every rule is stated in one of its sections and is
 // cited here rather than restated.
 //
-// Two functions, and the split between them is the impurity: findRoadmaps()
-// touches the filesystem, planFrom() does not. Qt6::Core only, in
+// The split is the impurity: findRoadmaps() and validatePaths() touch the
+// filesystem, planFrom() does not. Qt6::Core only, in
 // ants_core_lib, so the whole read half is testable without a database —
 // ANTS-3765 consumes the plan and owns every write.
 //
@@ -66,7 +66,7 @@ std::optional<ArchiveName> parseArchiveName(const QString &fileName);
 // field and every `item` column, including the ones left empty here.
 struct PlannedItem {
     QString     id;
-    QString     idOrigin;      // "parsed" | "synthesised" | "quarantined"
+    QString     idOrigin;      // "parsed" | "synthesised" | "quarantined"; "" while an id is owed
     QString     status;        // one of the store's five; never a source string
     QString     headline, kind, source, layman, body;
     QStringList lanes, evidence;   // `Lanes:` / `Evidence:`
@@ -252,8 +252,7 @@ struct MigrationPlan {
     QVector<Note>           notes;
 };
 
-// The IMPURE half — the only function here that touches the filesystem, and
-// the only one that reads. Resolves the live roadmap under `projectRoot` and
+// The IMPURE half — the only function here that reads roadmap files. Resolves the live roadmap under `projectRoot` and
 // every rotated archive beside it, decodes each, detects each one's format,
 // and returns them; nullopt with `error` set on any § 2.2 refusal.
 //

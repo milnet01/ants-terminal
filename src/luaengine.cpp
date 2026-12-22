@@ -55,9 +55,8 @@ static int luaPanicHandler(lua_State *L) {
 
 // ANTS-4442 — push a handler and its argument from INSIDE a protected call.
 //
-// The panic handler above concedes that a non-jump return from atpanic is
-// still fatal, and its comment assumed unprotected allocation sites were
-// hypothetical. fireEvent had two. lua_pushlstring allocates; at the heap
+// A non-jump return from atpanic is still fatal (see the panic handler
+// above), and lua_pushlstring allocates: at the heap
 // budget the capped allocator returns NULL, Lua raises a memory error, and
 // with no protected frame the process aborts — breaching PLUGINS.md's "The
 // terminal will never crash because of your plugin", for a state that same
@@ -807,8 +806,8 @@ int LuaEngine::lua_ants_on(lua_State *L) {
             return luaL_error(L, "unknown event: %s", eventName);
         // Per-event handler cap. A plugin that called ants.on(event, fn)
         // in a loop would grow this list until the heap cap fired —
-        // a real cap here surfaces the bug directly. 64 handlers per
-        // event is far above any legitimate plugin's needs.
+        // a real cap here surfaces the bug directly. kMaxHandlersPerEvent
+        // is far above any legitimate plugin's needs.
         constexpr int kMaxHandlersPerEvent = 64;
         auto &handlers = engine->m_handlers[event];
         if (handlers.size() >= kMaxHandlersPerEvent) {

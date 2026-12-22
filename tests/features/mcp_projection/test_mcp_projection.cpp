@@ -1230,7 +1230,7 @@ TEST(McpTabular, Ants2090DispatchOrderingAndGuard) {
         << "the guard must compare against \"tabular\"";
 }
 
-// §2.4 — each of the 8 list-shaped read verbs declares the `encoding` prop.
+// §2.4 — each list-shaped read verb declares the `encoding` prop.
 TEST(McpTabular, Ants2090SchemaDeclaresEncoding) {
         const QByteArray s = QByteArray::fromStdString(ants_test::slurpClaudeIntegration());
     EXPECT_TRUE(s.contains("QJsonObject makeEncodingProp()"))

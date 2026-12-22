@@ -116,9 +116,8 @@ bool isItem(const BulletRecord &rec) {
 // byte-indistinguishable here — both arrive as `idToken` with an empty
 // `boldId` — so isGrammaticalId("AX1") is false however the migration got
 // there. A `BulletRecord::idDeclared` flag was the obvious alternative and is
-// rejected: it would be a 23rd member against ANTS-3793's stated 22-member
-// census, whose INV-2 requires both backends to derive every member
-// identically.
+// rejected: it would be one more member of a record whose INV-2 (ANTS-3793)
+// requires both backends to derive every member identically.
 //
 // It never NARROWS: the universal arm is unconditional, so declaring a pattern
 // does not make `ANTS-0042` off-grammar. The declared arm must match the WHOLE
@@ -540,7 +539,7 @@ void noteUnrecognisedStatusMarkers(const QStringList &lines, const QVector<bool>
 }
 
 // ANTS-7094 — the structural walk of ONE source, appending into `plan`. This is
-// ANTS-3757 § 2.11's walk unchanged except where a comment names ANTS-3766.
+// ANTS-3757 § 2.11's walk, with later changes named at their own sites.
 // step() reads the line at `ln`, picks its kind with one fence check, and hands
 // it to the reader that owns that kind; each reader consumes its whole span and
 // returns the next line to read.
@@ -610,28 +609,11 @@ SourceWalk::SourceWalk(const QStringList &lines_, const QVector<BulletRecord> &r
     builds.append(Build{});
 }
 
-// Fence extents. This is the one place the walk must not read a line at
-// face value: a `##` inside a fence is not a heading (§ 2.11).
-//
-// ANTS-4403 — the rule is MarkdownScan's (ANTS-3603), not a local
-// `trimmed().startsWith("```")`. That hand-rolled test was wrong twice:
-// it ignored CommonMark § 4.5, which forbids a backtick in a BACKTICK
-// fence's info string precisely so that ```` ```python ```` — how a
-// document quotes fence syntax — stays a paragraph (ANTS-3655); and it
-// accepted any indent, where the allowance is three spaces past the
-// enclosing list item's content column (ANTS-3638).
-//
-// The first cost this project its own roadmap: one such line at
-// ROADMAP.md:31081 opened a fence nothing closed, masking the last 12,700
-// lines of the file. The plan silently lost 481 of 2,040 items and 83 of
-// 218 sections — no note, a well-formed plan that simply ended early — and
-// every store row those bullets would have matched was then reported as an
-// orphan (446 of them, read for a day as a policy question about rows the
-// file no longer explains).
-//
-// ANTS-7023 — the mask is RoadmapIndex::bulletScopedFenceMask, which is
-// MarkdownScan's rule except that a fence opened in a bullet's body closes
-// where that bullet ends, as it does for parseBulletLines and the dialog.
+// Fence extents. The one place the walk must not read a line at face value: a
+// `##` inside a fence is not a heading (§ 2.11). The mask is
+// RoadmapIndex::bulletScopedFenceMask (ANTS-7023): MarkdownScan's rule
+// (ANTS-4403), except that a fence opened in a bullet's body closes where that
+// bullet ends, as it does for parseBulletLines and the dialog.
 //
 // ANTS-7010 — a heading inside an HTML comment is text, as it is to the
 // reader (parseBulletLines) and to the render's readers. ANTS-7023 —

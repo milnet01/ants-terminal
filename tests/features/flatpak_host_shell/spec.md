@@ -44,7 +44,7 @@ flatpak-spawn sets the host-side cwd correctly.
 
 **INV-5 — Direct-exec fallback preserved.**
 Outside the sandbox (no `FLATPAK_ID`, no `/.flatpak-info`), the fork
-child must still reach the existing `execlp(shellCStr, argv0, nullptr)`
+child must still reach the existing `execle(shellCStr, argv0, …)`
 path with the login-shell `-<shellName>` argv[0] convention. The
 Flatpak branch must be additive — removing it must return to the
 pre-0.7.2 behavior byte-for-byte.

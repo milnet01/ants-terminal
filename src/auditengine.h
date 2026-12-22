@@ -101,11 +101,10 @@ struct Finding {
     int     line = -1;
     QString message;
     QString dedupKey;
-    // `highConfidence` survives in 0.7.x as the cross-tool corroboration
-    // flag set by `populateChecks` after the second tool reports the
-    // same dedup key. Drives the ★ tag in the summary table, the +20
-    // add in `computeConfidence`, and the SARIF property emit. ANTS-1123 indie-review L2 cold-eyes
-    // flagged it as potentially zombie — verified live, retained.
+    // Cross-tool corroboration flag: AuditDialog::enrichFindings sets it
+    // when two sources report the same file and line. Drives the ★ tag in
+    // the summary table, the +20 in `computeConfidence`, and the SARIF
+    // property emit.
     bool    highConfidence = false;
     bool    suppressed = false;
     int     confidence = -1;

@@ -40,6 +40,12 @@ Mirrors the `changelog_log_normalize` harness.
   body or any bullet is named in `scrubbed_params`, as on `op:"add"`
   (ANTS-6637). *Test:* `Ants6637ScrubbedNamesAreReported`.
 
+- **INV-11** (ANTS-4356, ANTS-4489) — a `## [Unreleased]` whose flat
+  `### <Category>` heading comes before any dated topic refuses
+  `flat_section` and writes nothing. A dated topic above the first flat
+  heading is accepted. A `###` heading with an invalid date is not a dated
+  topic.
+
 ## Pre-fix check
 
 Against pre-implementation source `ChangelogLog::insertUnreleasedSubsection`

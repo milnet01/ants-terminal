@@ -95,10 +95,29 @@ void resetIfStale(const QString &path, Cursor &cur, Accum &acc) {
 }
 
 // Walk the transcript from `cur`, invoking `handler(ev, evMs)` per surviving
-// event and advancing `cur` over what it consumed. The gating below, at
-// walk(), applies unchanged — this is the one implementation of it.
+// event and advancing `cur` over what it consumed. Both trackers call this;
+// `walk` below is called only by a test.
 //
-// Two rules the full walk did not need (ANTS-5050):
+// Gating applied before the handler fires, in this exact order (the order
+// is load-bearing — see ANTS-2115 below):
+//   • 16 MiB tail cap. On an over-cap file the head is dropped and the
+//     first (likely-truncated) line discarded; only old already-finished
+//     entries are lost, which is acceptable for both trackers.
+//   • blank lines and non-object JSON lines skipped.
+//   • isSidechain events skipped entirely — a subagent's inline turns
+//     never count toward the parent session, and (ANTS-2115) they do NOT
+//     advance the returned latest-event clock: a long-running subagent
+//     must not look like parent wall-clock progress.
+//   • the latest-event clock then advances over the event — INCLUDING an
+//     isCompactSummary event. A `/compact` pause is a genuine wall-clock
+//     gap in the parent's own stream, so a task stranded just before a
+//     compact must stay eligible for the abandonment threshold
+//     (ANTS-2115 / ANTS-1327).
+//   • isCompactSummary events are then skipped (they carry a synthetic
+//     conversation summary with no tool_use payload) — so the handler
+//     never sees them, but their timestamp has already been counted.
+//
+// Two rules apply to the cursor (ANTS-5050):
 //
 //   • INV-1 — only COMPLETE lines are consumed. Claude appends to the
 //     transcript continuously, so a read can land mid-line; the cursor stops
@@ -257,24 +276,7 @@ WalkCache<Accum> &walkCache() {
 // it as the deterministic reference time for its abandonment threshold;
 // the bg-task tracker ignores it.
 //
-// Gating applied before the handler fires, in this exact order (the order
-// is load-bearing — see ANTS-2115 below):
-//   • 16 MiB tail cap. On an over-cap file the head is dropped and the
-//     first (likely-truncated) line discarded; only old already-finished
-//     entries are lost, which is acceptable for both trackers.
-//   • blank lines and non-object JSON lines skipped.
-//   • isSidechain events skipped entirely — a subagent's inline turns
-//     never count toward the parent session, and (ANTS-2115) they do NOT
-//     advance the returned latest-event clock: a long-running subagent
-//     must not look like parent wall-clock progress.
-//   • the latest-event clock then advances over the event — INCLUDING an
-//     isCompactSummary event. A `/compact` pause is a genuine wall-clock
-//     gap in the parent's own stream, so a task stranded just before a
-//     compact must stay eligible for the abandonment threshold
-//     (ANTS-2115 / ANTS-1327).
-//   • isCompactSummary events are then skipped (they carry a synthetic
-//     conversation summary with no tool_use payload) — so the handler
-//     never sees them, but their timestamp has already been counted.
+// The gating applied before the handler fires is documented at walkFrom.
 //
 // `evMs` is parsed for every surviving event even when the handler does
 // not consult it (the bg tracker). The parse is a cheap fail-soft

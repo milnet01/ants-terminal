@@ -34,16 +34,16 @@
 
 namespace DocSymbols {
 
-// Three states, not two. `NotChecked` is a needle the run never looked up —
+// Four states. `NotChecked` is a needle the run never looked up —
 // elided by Options::maxSymbolsPerRun or by the resolve deadline. Reporting one
 // as `Unresolved` would assert that a symbol does not exist on the strength of
 // never having asked, which is the exact false claim this engine exists to
 // avoid and is worse than a missing row because it is indistinguishable from a
-// real one. A tri-state rather than a bool plus a flag: a two-boolean encoding
+// real one. One enum rather than a bool plus a flag: a two-boolean encoding
 // admits a meaningless fourth combination, and the first consumer to read only
 // the bool would silently reintroduce the defect (spec INV-7).
 //
-// ANTS-5357 — `Referenced` is a fourth state: no definition was found, but the
+// ANTS-5357 — `Referenced`: no definition was found, but the
 // project's code uses the name (SymbolQuery::DefResult::firstUse). A library's
 // name, a standard flag, a build-file option or a parameter lands here. It is
 // what the walk saw, not a guess at where the name lives, and it is no finding:

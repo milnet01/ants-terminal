@@ -142,11 +142,11 @@ The test:
    end)
    _G.ants_test_dump_errored = not ok
    ```
-3. Calls `loadScript(path)`. Retrieves the two globals via
-   `lua_getglobal` + `lua_toboolean`/`lua_tostring`.
-4. Asserts `ants_test_string_dump_type == "nil"` (I1a) and
-   `ants_test_dump_errored == true` (I1b).
-5. Writes a second script that starts with `\x1b Lua\0` (valid
+3. Calls `loadScript(path)`, which must succeed (I2).
+4. Loads a second script that calls `error()` unless
+   `ants_test_string_dump_type` is `"nil"` and `ants_test_dump_errored`
+   is true; `loadScript` must return true (I1).
+5. Writes a third script that starts with `\x1b Lua\0` (valid
    binary header bytes) and calls `loadScript`; expects `false`
    return (I3).
 6. Source-greps `luaengine.cpp` for `luaL_loadfilex(..., "t")`

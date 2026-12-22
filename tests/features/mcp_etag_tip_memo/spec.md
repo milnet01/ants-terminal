@@ -3,7 +3,7 @@
 ## Problem
 
 ANTS-1499 added the etag short-circuit ("304 Not Modified" pattern)
-to eight read tools — `project_layout`, `roadmap_query`,
+to read tools including `project_layout`, `roadmap_query`,
 `file_outline`, `last_audit_summary`, `get_environment`, `tab_list`,
 `subsystem`, `git_state`. The `etag_match` parameter doc explains
 WHAT the field does ("If the server's current etag equals this
@@ -24,7 +24,7 @@ a hot-reload doesn't double-append.
 
 ## Invariants
 
-- **INV-1.** The eight etag-supporting tools each have a description
+- **INV-1.** Each etag-supporting tool has a description
   containing the literal `Etag tip:` after the ANTS-1518 prefix
   injection runs. Source-scrape on `claudeintegration.cpp`
   confirms the conditional append at the prefix-injection site.
@@ -41,4 +41,4 @@ Single block edit in `mcpToolsList`'s description post-processing
 loop. No descriptor shape change; the memo is appended to the
 existing `description` string. Saves the cross-session
 discoverability lookup on every etag-supporting tool without
-touching the eight separate descriptor blocks.
+touching each descriptor block.

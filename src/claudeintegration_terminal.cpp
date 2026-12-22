@@ -1,4 +1,5 @@
-// ANTS-1677 claudeintegration piece 3/9 — the terminal and tab tool descriptors.
+// ANTS-1677 claudeintegration piece 3/9 — tool descriptors in wire order:
+// get_scrollback .. last_selection
 #include "claudeintegration_internal.h"
 
 #include <QJsonArray>

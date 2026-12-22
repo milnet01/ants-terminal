@@ -49,7 +49,8 @@ struct Index {
     QString                    rootCanonical;
     qint64                     generatedAtMs = 0;
     qint64                     mapSourceMtimeMs = 0;  // docs/subsystems.md|CLAUDE.md mtime
-    QVector<FileEntry>         files;            // sorted: src/ (sorted) then tests/ (sorted)
+    QVector<FileEntry>         files;            // source roots, then test roots, each sorted
+                                               // (.ants/project.json, else src/ and tests/)
     QMap<QString, QStringList> laneToFiles;      // lane → [relative paths], each list sorted
     bool                       filesTruncated = false;
 };

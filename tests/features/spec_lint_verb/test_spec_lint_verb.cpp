@@ -1,7 +1,6 @@
-// ANTS-3662 — spec_lint VERB conformance test (INV-4, INV-7). The handler needs
-// a live MainWindow, so behavioural rows drive the pure helpers and wiring rows
-// source-scrape the registration sites (the rc_get_text_byte_cap pattern, as
-// ANTS-3601's and ANTS-3661's verb tests do).
+// ANTS-3662 — spec_lint VERB conformance test (INV-4, INV-7). Behavioural rows
+// drive the pure helpers and the handler on RemoteControl(nullptr); wiring rows
+// source-scrape the registration sites (the rc_get_text_byte_cap pattern).
 
 #include "remotecontrol.h"
 #include "speclint.h"

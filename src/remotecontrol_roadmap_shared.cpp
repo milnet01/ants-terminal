@@ -1929,6 +1929,8 @@ bool rcdetail::rlDeriveTrailerColumns(RoadmapStore &store, qint64 itemPk,
             // so in words when nothing recognises it — the alternative is the
             // engine's `CHECK constraint failed: kind IN (...)`, which quotes
             // 21 values and not the one the caller wrote.
+            // `kind` alone has a closed vocabulary; the Keep test adds nothing
+            // to the field test.
             if (k.undeclare == RlUndeclare::Keep && field == QLatin1String("kind")) {
                 if (const QString canonical = rlCanonicalKind(newValue);
                     !canonical.isEmpty()) {
@@ -1958,8 +1960,6 @@ bool rcdetail::rlDeriveTrailerColumns(RoadmapStore &store, qint64 itemPk,
                         *code = QStringLiteral("bad_kind");
                     return false;
                 }
-                if (current == newValue)
-                    continue;
             }
             if (current == newValue)
                 continue;  // § 2.6 writes each one that CHANGED.

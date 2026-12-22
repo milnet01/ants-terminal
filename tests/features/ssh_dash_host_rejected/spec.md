@@ -52,9 +52,9 @@ Out of scope:
 
 ## Test execution
 
-`test_ssh_dash.cpp` constructs `SshBookmark` in four scenarios
-(plain host, user@host, host + identity file, host + extra args)
-and asserts:
+`test_ssh_dash.cpp` constructs `SshBookmark` in several scenarios
+(plain host, user@host, host + identity file + port, host + extra args,
+a dash-prefixed malicious host) and asserts:
 
 1. `cmd.contains(" -- ")` — the separator is present.
 2. `cmd.indexOf(" -- ") < cmd.lastIndexOf(host)` — separator
@@ -63,5 +63,5 @@ and asserts:
    a token starting with `-oProxyCommand=` to appear at any
    position before the `--` separator.
 
-Exit 0 on all four scenarios holding; non-zero with the failing
+Exit 0 when every scenario holds; non-zero with the failing
 scenario printed otherwise.

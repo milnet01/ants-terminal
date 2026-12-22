@@ -188,9 +188,10 @@ log: `docs/specs/ANTS-2090-tabular-columnar-encoding-homogeneous.md`. Test invar
 - **INV-7 — determinism + lexicographic `__cols__`.** Identical input →
   byte-identical output; the column union is sorted regardless of element
   order.
-- **Schema** — the 7 list-shaped read verbs (`roadmap_query`,
+- **Schema** — the list-shaped read verbs (`roadmap_query`,
   `workspace_search`, `file_outline`, `find_sources`, `find_caller`,
-  `codebase_index`, `docs_index`) each declare the `encoding` enum prop.
+  `codebase_index`, `docs_index`, `doc_citations`) each declare the `encoding`
+  enum prop.
 
 ## ANTS-3550 — advisory-hint "already-taught" latch
 

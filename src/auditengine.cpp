@@ -383,10 +383,6 @@ QString resolveCompileCommands(const QString &projectRoot) {
            QStringLiteral("/compile_commands.json");
 }
 
-namespace {
-
-}  // namespace (close anon for the public sourceForCheck/computeDedup)
-
 // File-scope helpers carried over from auditdialog.cpp. Now public
 // so the dialog can call them too — closes the silent-divergence
 // vector ANTS-1123 indie-review H1 flagged.
@@ -521,8 +517,6 @@ int computeConfidence(const Finding &f) {
 
     return std::clamp(score, 0, 100);
 }
-
-// (anon namespace already closed above, before sourceForCheck.)
 
 QString mergeToolChannels(const QString &stdoutStr, const QString &stderrStr) {
     // See header for the parity rationale (ANTS-2118). The stdout-empty test

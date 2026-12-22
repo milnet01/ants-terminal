@@ -38,4 +38,5 @@ The machine-wide hook is `${ANTS_GLOBAL_HOOKS:-$HOME/.claude/githooks}/pre-push`
 
 `test_git_hooks_report.cpp` builds temporary repositories with global and
 system git config switched off. A fixture machine-wide hook prints a short
-`--gate-candidates` list. Each case calls `RemoteControl::cmdGitState`.
+`--gate-candidates` list. `DispatchReachesTheOp` calls `RemoteControl::cmdGitState`; the other
+cases call `GitHooksReport::run`.

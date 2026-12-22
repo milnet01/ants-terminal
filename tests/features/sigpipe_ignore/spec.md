@@ -35,11 +35,11 @@ Source-grep against `src/main.cpp`: a call of the form
 `std::signal(SIGPIPE, SIG_IGN)` (or the less-portable `signal()` without
 the `std::` prefix) must appear inside the `int main(…)` function body.
 
-**INV-2 — The call is the first statement after `main()`'s opening
-brace, before `QApplication` constructor.**
+**INV-2 — The call comes before the `QApplication` constructor in
+`main()`.**
 If a write path fires from a static initializer (e.g. plugin-manager
 auto-registration touching a socket), Qt's resource loading, or
-anything else that runs before main's first line, the ignore would be
+anything else that runs before the call, the ignore would be
 too late. The call must appear textually before any `QApplication app`
 or `QCoreApplication app` instantiation.
 

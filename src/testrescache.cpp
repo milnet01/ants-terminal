@@ -16,6 +16,8 @@ namespace TestResCache {
 
 namespace {
 
+// kMaxCacheFileBytes (testrescache.h) is sized from the next three caps: a
+// file over it loads as nothing, so raise them together.
 constexpr int  kMaxFailures      = 50;
 constexpr int  kFullExcerptCap   = 8'000;
 constexpr int  kExcerptCap       = 4'000;

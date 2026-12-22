@@ -69,7 +69,7 @@ NAME, not the whole heading.
 
 **The existing prefix is preserved verbatim.** The corpus carries both
 `# Ants MCP feedback — X` and `# Ants MCP Feedback — X`; this op renames a
-project, it does not normalise a corpus, so only the text after the last em
+project, it does not normalise a corpus, so only the text after the first em
 dash is replaced. A prefix-less H1 is rewritten whole from the skeleton's form.
 
 **It never invents an H1.** The format fixes that line's position; a guess
@@ -88,7 +88,7 @@ re-runnable.
 | INV-4 | A file with no such heading is a byte-identical no-op reporting nothing, so the pass can ride on every `compact_resolved` unconditionally. | `FeedbackCompactResolved.Ants4646NoHeadingIsANoOp` (removed in ANTS-4513) |
 | INV-5 | On a file carrying NO inline `**Proposed ID:**`, the heading is KEPT with `code:"sole_id_record"` even when every id is ✅ (ANTS-3744). | `FeedbackCompactResolved.Ants4646CondensedFileKeepsItsSoleIdRecord` (removed in ANTS-4513) |
 | INV-6 | The verb reports `headings_retired` (removed in ANTS-4513) and `retired_headings[]` on every `compact_resolved` reply, and one write carries both the collapse and the retirement. | `FeedbackCompactResolved.Ants4646VerbRetiresAlongsideCompaction` (removed in ANTS-4513) |
-| INV-7 | `setTitle` replaces only the text after the last em dash and preserves the H1 prefix's own casing; everything below the H1 is untouched. | `McpFeedbackLog.Ants4646SetTitleRewritesTheH1` |
+| INV-7 | `setTitle` replaces only the text after the first em dash and preserves the H1 prefix's own casing; everything below the H1 is untouched. | `McpFeedbackLog.Ants4646SetTitleRewritesTheH1` |
 | INV-8 | An already-correct title reports `changed:false` and writes nothing. | `McpFeedbackLog.Ants4646SetTitleIsIdempotentAndReportsNoChange` |
 | INV-9 | A file with no H1 refuses `no_h1`; no heading is invented. | `McpFeedbackLog.Ants4646SetTitleRefusesAFileWithNoH1` |
 | INV-10 | A `# ` inside a fenced block is body text and survives untouched (the ANTS-3695 hazard). | `McpFeedbackLog.Ants4646SetTitleIgnoresAFencedHash` |

@@ -1,6 +1,6 @@
 # model_near_miss_ledger — feature-conformance spec
 
-Covers ANTS-1894 INV-1..INV-11 + INV-13 (INV-12 lives in the MCP-side
+Covers ANTS-1894 INV-1..INV-11 + INV-13, and ANTS-1946 INV-14 (INV-12 lives in the MCP-side
 test under `mcp_model_switch_stats_near_misses/`). Pure C++ tests
 against `ModelNearMissLedger`, `ModelAutoSwitch::decide`, and the
 controller's near-miss emit path.
@@ -51,7 +51,11 @@ controller's near-miss emit path.
   returns Record with struct-default fallbacks; idempotent
   re-serialisation holds for writer-produced records.
 
-## Test files (12; bundle membership in CMakeLists.txt)
+- **INV-14** (ANTS-1946) — `maybeEmitNearMiss` does not emit when
+  `blockedBy` contains `target_equals_current`, and leaves the throttle
+  state untouched.
+
+## Test files (bundle membership in CMakeLists.txt)
 
 - `test_decide_act_iff_unblocked.cpp` → `test_core` (INV-1)
 - `test_decide_all_blockers.cpp` → `test_core` (INV-2)
@@ -65,6 +69,7 @@ controller's near-miss emit path.
 - `test_stats_slim_dominant.cpp` → `test_core` (INV-10)
 - `test_stats_full_windows.cpp` → `test_core` (INV-11)
 - `test_json_roundtrip.cpp` → `test_core` (INV-13)
+- `test_no_emit_target_equals_current.cpp` → `test_claude` (INV-14)
 
 Per the project test convention, every test is verified to FAIL
 against pre-1894 source before the fix is restored.

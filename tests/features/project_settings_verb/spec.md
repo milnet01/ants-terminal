@@ -15,7 +15,7 @@ the ANTS-2160 suite used for its consumer-wiring check.
 ## Invariants under test (mirrors ANTS-2161 §3)
 
 - **INV-1** — standard `src/` layout, no settings file → `detect` returns
-  no suggestion (`present:false`, `sourceRoots` nullopt, empty reason).
+  no suggestion (`present:false`, `sourceRoots` nullopt, a non-empty reason).
 - **INV-2** — an existing `.ants/project.json` → `present:true`, no
   suggestion (the detector never second-guesses a configured project).
 - **INV-3** — code under `engine/` (no `src/`) → suggests
@@ -78,8 +78,8 @@ the ANTS-2160 suite used for its consumer-wiring check.
   every declared path that no longer resolves under the root. Read from the
   file rather than via `ProjectSettings::load()`, which DROPS such an entry —
   making a stale declaration indistinguishable from an absent one to every
-  consumer. Both fields are omitted when empty, so a project with no settings
-  file sees the pre-ANTS-3705 envelope unchanged.
+  consumer. `declared` is omitted when empty; `declared_missing[]` is always
+  present, empty when nothing is missing.
 
 - **INV-21** (ANTS-4648) — the `present:true` short-circuit (INV-2) returns
   before the walk, so `defaultSourceCount` / `totalSourceCount` are still

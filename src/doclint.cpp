@@ -129,9 +129,7 @@ QString citationMessage(const QJsonObject &e, const QString &status) {
 
 // A `## heading` or a `[t](#s)` inside a code fence is neither. ANTS-5099 —
 // the fence rule is MarkdownScan::fenceMask, the one DocIntegrity reports
-// through. A private copy closed a ``` block on ~~~ and missed a fence under a
-// list item, so the writer saw different headings from the check that asked
-// for the patch and could put a TOC row in the wrong place.
+// through.
 
 // Headings are DocIntegrity's own (ANTS-6598): a reader that accepted an
 // indented heading or kept a closing `##` slugged a repeat differently, or
@@ -467,7 +465,8 @@ Result run(const QStringList &relDocs, const Options &opts) {
             r.stats.lineCount.insert(rel, sl.lineCount);
         }
 
-        // ANTS-5506 — every document is eligible; each kind scopes itself.
+        // ANTS-5506 — no folder limit: each kind of claim scopes itself.
+        // Under genre auto, the genre's set can still drop doc_facts.
         if (wantFacts && eligible(kFacts, rel, opts, genreSet)) {
             factsRan = true;
             const DocFacts::Result fr = DocFacts::check(text, rel, factsOpts);

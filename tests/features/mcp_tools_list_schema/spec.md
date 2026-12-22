@@ -10,8 +10,8 @@ JSON-RPC response: every tool entry must carry an `inputSchema` field.
 | # | Statement |
 |---|-----------|
 | 1 | Every tool in `tools/list` emits an `inputSchema` field. Missing the field causes Claude Code's Zod validator to reject the **entire** response and register zero tools. |
-| 2 | Zero-argument tools (`get_cwd`, `get_session_info`, `get_last_command`, `get_environment`, `tab_list`) declare `{"type":"object"}` as their `inputSchema`. The MCP spec mandates the field even when there are no parameters. |
-| 3 | The `emptySchema` object (shared by all zero-arg tools) sets `type` to `"object"`. It must not be constructed without this field, because an empty JSON object `{}` is not a valid JSON Schema. |
+| 2 | `get_cwd`, `get_session_info`, `get_last_command`, `get_environment` and `tab_list`, which need no argument, each assign an `inputSchema`. The MCP spec mandates the field even when there are no parameters. |
+| 3 | The `emptySchema` object (the shared bare schema) sets `type` to `"object"`. It must not be constructed without this field, because an empty JSON object `{}` is not a valid JSON Schema. |
 | 4 | Tools added in future must also declare `inputSchema`. The source must contain an `emptySchema` declaration with `type = "object"` that serves as the canonical shared sentinel, making compliance the path of least resistance for new tools. |
 
 ## Rationale
@@ -35,8 +35,8 @@ received undefined` (same for indices 2/3/4/5/7).
 
 **In scope:**
 - Source presence of `emptySchema["type"] = "object"` declaration.
-- Per-tool `inputSchema` assignment for each of the six zero-arg tools
-  currently registered in `claudeintegration.cpp`.
+- Per-tool `inputSchema` assignment for each of the tools INV-2
+  names.
 - Shared sentinel pattern (`emptySchema`) as the forward-compatibility hook.
 
 **Out of scope:**

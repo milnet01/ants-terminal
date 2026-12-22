@@ -4,9 +4,9 @@
 //
 // TWO RULES THIS HEADER EXISTS TO HOLD.
 //
-//  1. A definition stays in a .cpp. The only exceptions are the structs and
-//     the `kPlanApplyKey` constant, and only because a type used by value
-//     across TUs must have one definition visible to each. The test tree scrapes the
+//  1. A definition stays in a .cpp. The exceptions are the structs (used by
+//     value across TUs), the `kPlanApplyKey` constant and the inline helpers
+//     `rlErr` and `rcPutScrubbed`. The test tree scrapes the
 //     remotecontrol sources for helper text, and anything whose
 //     text leaves those files disappears from every such assertion silently.
 //
@@ -85,15 +85,12 @@ struct GfmBullet {
     int     fenceOpenLine  = -1;
 };
 
-// ANTS-1441 — ants-v1 native bullet support for op:"flip". GFM
-// path (above) requires either a `**Bold-ID.**` token or a caret
-// `^anchor`; ants-v1 bullets carry a canonical bracket-ID
-// `[PREFIX-NNNN]` right after the status emoji, so no anchor
-// injection is needed and no counter is consumed. Simpler than GFM.
-//
-// Recognised line shape:
-//   `- <emoji> [<PREFIX-NNNN>] <headline...>`
-// where <emoji> is a status glyph from RoadmapParse::kStatuses.
+// ANTS-1441 — an ants-v1 native bullet for op:"flip". No anchor is injected
+// and no counter is consumed. Accepted lines, <emoji> being a status glyph
+// from RoadmapParse::kStatuses:
+//   `- <emoji> [PREFIX-NNNN] <headline>`   (also a dash-less `[Cl9]`)
+//   `- <emoji> **BOLD-ID** <headline>`
+//   `- <emoji> <headline>`                 (no id; `id` stays empty)
 struct AntsV1Bullet {
     int     firstLine    = -1;
     QString id;            // e.g. "ANTS-1394"

@@ -8,23 +8,21 @@ User feedback 2026-04-27 (two requests in one session):
 > "Can we add an auto-update feature?"
 
 Bundled into 0.7.45 because both are GitHub-context badges in the
-status bar — same widget shape (`QLabel`), same lifecycle (per-tab
+status bar — same lifecycle (per-tab
 where applicable, hide-on-absence), same source-of-truth (the
 GitHub API or `gh` CLI).
 
 ## Surface
 
-Two `QLabel` widgets in the status bar with different placements:
+A status-bar `QLabel` and a menu-bar `QAction`:
 
 - **Repo visibility** sits on the **left** (added via `addWidget`)
   next to the git-branch chip — the user-feedback placement
   (2026-04-27, shipped 0.7.49). Reads as a "branch · visibility"
   pair on the left side of the status bar; the right side stays
   reserved for Claude Code chrome.
-- **Update available** sits on the right (added via
-  `addPermanentWidget`) alongside the Claude Code chrome
-  (Review Changes → Background Tasks → Roadmap → **Update
-  available** → Error label).
+- **Update available** is an action on the menu bar (added via
+  `m_menuBar->addAction`).
 
 ### Repo visibility — `m_repoVisibilityLabel` (objectName `repoVisibilityLabel`)
 
@@ -158,9 +156,8 @@ source-grep harness, no Qt link.
 - **INV-10** `checkForUpdates` requests
   `api.github.com/repos/milnet01/ants-terminal/releases/latest`
   AND sets a `User-Agent` raw header (GitHub 403s without it).
-- **INV-11** *(revised in 0.7.46)* The update-available badge sets
-  `setOpenExternalLinks(false)` and connects `linkActivated` to
-  `MainWindow::handleUpdateClicked` so the click handler can route
+- **INV-11** The update-available action connects `QAction::triggered`
+  to `MainWindow::handleUpdateClicked`, so the click handler can route
   through the AppImage updater before falling back to the browser.
 - **INV-12** `compareSemver` returns `> 0` only when `tag_name` is
   strictly greater than `ANTS_VERSION`. Verified with a small table

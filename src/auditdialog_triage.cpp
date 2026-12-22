@@ -441,7 +441,7 @@ void AuditDialog::requestAiTriageBatch(const QStringList &dedupKeys) {
         if (!f.snippet.isEmpty()) {
             // ANTS-6621 — no fence here: the snippet travels as a JSON string,
             // and JSON escaping is what bounds it. The backtick swap below
-            // is the single-finding path's fence defence and does nothing here.
+            // still rewrites a run of four backticks in what is sent.
             QString safe = f.snippet;
             safe.replace(QStringLiteral("````"), QStringLiteral("'```'"));
             o["snippet"] = safe;

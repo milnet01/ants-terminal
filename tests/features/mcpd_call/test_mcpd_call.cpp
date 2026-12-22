@@ -1,13 +1,6 @@
 // ANTS-5506 — `ants-mcpd --call <verb> [<json> | -] [--exit-code]`. Contract:
 // spec.md here, which cites docs/specs/ANTS-5506-mcpd-call.md § 3.
 //
-// Why this exists: src/mcpdcall.cpp is a deliberate stub (every function
-// returns a value the contract rejects) and src/mcpdmain.cpp does not
-// recognise --call at all yet — it falls through to the ordinary stdio
-// JSON-RPC loop. This suite is expected to fail its assertions until both
-// land; every case still executes and reports what it expected against what
-// it saw, rather than hanging or refusing to build.
-//
 // Every INV-numbered case but INV-4 runs the built ants-mcpd as a child
 // process, because what is under test is that binary's --call mode.
 

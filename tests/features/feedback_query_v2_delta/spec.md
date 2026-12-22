@@ -49,5 +49,4 @@ version-correct.
 - **INV-8** — `feedback_query` emits `format_version` + `suspected_untagged[]`.
 - **INV-9** — `feedback_pending`'s count follows the v2 rule via `parse()`.
 - **INV-11** — the v2 delta is a concatenation, NOT a contiguous file slice.
-- **INV-12** — `migrateV2` then `parse()` agree on the version via the shared
-  `markerVersion`.
+- **INV-12** — retired: the `migrate_v2` op now refuses as retired.

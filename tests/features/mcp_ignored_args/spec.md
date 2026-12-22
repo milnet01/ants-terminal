@@ -22,7 +22,7 @@ refuses the call instead; this contract keeps the diff both were built on.
   `args` that are neither in `known`, nor unconditionally universal, nor in
   the caller-supplied `honoured` set.
 - **INV-2** — a dispatch-layer arg the verb HONOURS is never reported, even
-  when its `known` set does not redeclare it. Three are unconditional:
+  when its `known` set does not redeclare it. Four are unconditional:
   `caller_cwd`, which every verb reads; `encoding`, which the dispatcher
   applies with no tool-name predicate; `fields`, universal since
   ANTS-4524; and `compact`, universal since ANTS-4659. The rest arrive per

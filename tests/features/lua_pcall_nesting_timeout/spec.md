@@ -43,12 +43,12 @@ re-broken.
   100-deep `pcall` nesting (per ANTS-1332 § 5 and the ROADMAP entry's
   explicit ask), with the busy work at the innermost level. Same
   timing bound as A1.
-- **A3 — Recovery: a fresh pcall after kill runs normally.** After A1
-  returns, load a second script that prints "ok" and writes a
-  registry-scoped flag. The script must load and run — proves the
-  latch reset in `startPcallBudget`.
+- **A3 — Recovery: the next event handler runs after a kill.** A
+  handler that runs past the budget is killed, then a second event's
+  handler on the same VM runs. Proves the latch reset in
+  `startPcallBudget`.
 - **A4 — Benign plugins not penalised.** Load a script that runs ~10
-  000 instructions of trivial Lua and returns. Wall-clock ≤ 100 ms.
+  000 instructions of trivial Lua and returns. Wall-clock ≤ 500 ms.
   Proves the count-1 latch isn't sticky across pcalls (Invariant 7).
 - **A5 — A kill caught by init.lua does not stop the next event
   (ANTS-6645).** `init.lua` registers two `theme_changed` handlers, then
@@ -81,9 +81,8 @@ machine.
 
 The cleanest pre-fix signal is the A1 hang. With the bug present, the
 loop-nested attack never returns from `lua_pcall`; the test process
-sits inside `loadScript` forever. We rely on the bundle's CTest
-TIMEOUT (30 s — set in `CMakeLists.txt` alongside the bundle's
-`set_tests_properties`) to kill the run.
+sits inside `loadScript` forever. We rely on the CTest
+TIMEOUT that the bundle function sets in `CMakeLists.txt` to kill the run.
 
 Post-fix, A1 returns in well under 2 s and the entire test bundle
 completes in a few seconds.

@@ -3,7 +3,7 @@
 // Provides the `<project>/.audit_cache/build.json` cache that
 // powers the `build_status` MCP tool: parses GCC/clang/cppcheck-2.x
 // compiler output into an errors[] + warnings_count summary, writes
-// atomically via QSaveFile, reads on demand. No GUI deps.
+// atomically, reads on demand. No GUI deps.
 //
 // Layout / invariants documented in `docs/specs/ANTS-1299-build-status-mcp-cached-build.md`.
 
@@ -50,15 +50,18 @@ QString cachePath(const QString &canonProject);
 // more were seen), each message cut at kMessageCharCap chars.
 ParsedBuild parseBuildOutput(const QString &output);
 
-// Write `<root>/.audit_cache/build.json` atomically via QSaveFile,
-// 0600 perms. Sets recordedAtMs on the in-memory ParsedBuild as a
-// side effect (caller may want to surface it). Returns false for an
-// empty project or a mkdir, write or commit failure, and when the
-// committed file's 0600 cannot be set, after removing that file.
+// Write `<root>/.audit_cache/build.json` atomically (temp file, then
+// rename), 0600 perms. Sets recordedAtMs on the in-memory ParsedBuild,
+// and durationMs from the start and finish times when it was not
+// supplied. Returns false for an empty project, a mkdir, write or
+// rename failure, or a temp file that cannot be made owner-only; the
+// previous file is then unchanged. A failed chmod after the rename
+// only logs a warning.
 bool recordBuild(const QString &canonProject, ParsedBuild &build);
 
 // Read + parse the cache file. Returns empty optional on missing
-// file, malformed JSON, schema_version != 1, or (ANTS-6528) a file
+// file, malformed JSON, a schema_version other than kSchemaVersion
+// (buildcache.cpp), or (ANTS-6528) a file
 // over kMaxCacheFileBytes, which is not read whole.
 inline constexpr qint64 kMaxCacheFileBytes = qint64{256} * 1024;
 std::optional<ParsedBuild> loadBuild(const QString &canonProject);

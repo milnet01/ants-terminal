@@ -3,10 +3,8 @@
 //
 // Why this exists: ANTS-5125 — IndieReviewDialog::onAllReportsCollected and
 // ColdEyesDialog::onAllReportsCollected each run the corroboration walk
-// twice per round (minLanes=2, then minLanes=1, diffed by key) instead of
-// once at minLanes=1 split by IndieReviewEngine::splitByLaneCount. INV-1
-// pins the split seam the fix is built on (holds today); INV-2 pins the
-// call count in each dialog (does not hold today).
+// once, at minLanes=1, split by IndieReviewEngine::splitByLaneCount. INV-1
+// pins the split seam; INV-2 pins the call count in each dialog.
 
 #include "../../_support/srcgrep.h"
 
@@ -82,8 +80,7 @@ QString makeFixtureProject(QTemporaryDir &tmp, QHash<QString, QString> &reports)
 }  // namespace
 
 // INV-1 — splitByLaneCount(corroboratedFindings(root, reports, 1)) equals,
-// field for field, the pair the dialogs build today from two separate
-// walks: a minLanes=2 call for `.corroborated`, and the minLanes=1
+// field for field, the pair two separate walks give: a minLanes=2 call for `.corroborated`, and the minLanes=1
 // findings not present in that minLanes=2 result (by (file, line)) for
 // `.singleLane`.
 TEST(ReviewCorroborationSinglePass, Inv1SplitMatchesTwoSeparateCalls) {

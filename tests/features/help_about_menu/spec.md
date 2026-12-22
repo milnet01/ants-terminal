@@ -60,7 +60,7 @@ accessible (`Alt+H`, `A`).
 
 ### Invariant 3 — About dialog body references ANTS_VERSION
 
-The About action's handler constructs a `QMessageBox` whose body
+The About action's handler constructs a `QDialog` whose body
 includes the running `ANTS_VERSION` value. Asserted via
 source-grep: the handler body must reference `ANTS_VERSION` (not
 a hardcoded `0.7.21` literal that would drift on every bump).

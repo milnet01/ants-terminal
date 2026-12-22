@@ -640,8 +640,8 @@ public:
     void setPromptMarkerCallback(PromptMarkerCallback cb) { m_promptMarkerCallback = std::move(cb); }
     int osc133ForgeryCount() const { return m_osc133ForgeryCount; }
     bool osc133HmacEnforced() const { return !m_osc133Key.isEmpty(); }
-    // Test-only entry point: override the key without re-reading the env.
-    // Production code never calls this — the env var is the only knob.
+    // Test-only entry point: override the key read at construction (the key
+    // file, else the env var). Production code never calls this.
     void setOsc133KeyForTest(const QByteArray &key) { m_osc133Key = key; }
 
     // OSC 8 hyperlinks (per screen line)
@@ -933,8 +933,8 @@ private:
     // ANTS-1362 — was 4 in 0.7.x. Raised to 32 to bridge typical
     // burst paths (24-row `clear`, dmesg flood, tmux split redraw)
     // that previously paid fresh allocations for the rows past 4.
-    // RAM ceiling ~256 KiB at 200-col widths; cf. m_scrollback at
-    // ~360 MiB upper bound. See docs/specs/ANTS-1362-cell-buffer-free-pool-cap.md.
+    // The pool is small beside m_scrollback, capped by m_maxScrollbackMib.
+    // See docs/specs/ANTS-1362-cell-buffer-free-pool-cap.md.
     static constexpr int kFreePoolCap = 32;
     // Pulls a blanked m_cols-wide cells row from the pool, or allocates fresh.
     std::vector<Cell> takeBlankedCellsRow();
@@ -1280,7 +1280,7 @@ private:
     static size_t imageByteCost(const QImage &img) {
         return img.isNull() ? 0 : static_cast<size_t>(img.sizeInBytes());
     }
-    // Print a short ASCII error message at the cursor in the warning color.
+    // Print a short error message at the cursor in the warning color.
     // Used by the Sixel and iTerm2 image-bomb guards to signal rejection
     // (Kitty replies ENODATA instead) without surfacing
     // a desktop notification (which would be more disruptive than the

@@ -102,7 +102,7 @@ TEST(roadmap_query_section_index, Inv4EmitEverySection) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-7 (ANTS-1848) — status filter shapes section_index emission.
+// INV-12 (ANTS-1848) — status filter shapes section_index emission.
 // Superseded the original "status filter is a no-op for section_index"
 // rule (ANTS-1437 INV-7). Under status:active/shipped the emission loop
 // drops sections whose matching id-only tally is 0; status:all keeps
@@ -186,7 +186,7 @@ TEST(roadmap_query_section_index, SchemaModePropAdvertised) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-7 — section_slug populated on EVERY cache-fill path so the
+// INV-9 — section_slug populated on EVERY cache-fill path so the
 // count tally doesn't roll up zero when an earlier bullet-mode call
 // has already populated the cache. ANTS-1442 — fixed-up after live
 // test showed every section reporting 0/0/0 even when populated.

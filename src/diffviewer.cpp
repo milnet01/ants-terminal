@@ -212,18 +212,9 @@ QStringList untrackedFiles(const QString &status) {
 // copy handler. Held by std::shared_ptr because the probe handlers outlive
 // any single QProcess callback.
 //
-// 0.7.32 — branches + crossUnpushed added so the dialog surfaces
-// work that lives on branches OTHER than HEAD. Pre-fix, the only
-// commit-level signal was `@{u}..HEAD` which is HEAD-only — a
-// user with five feature branches each holding unpushed commits
-// would see "no unpushed" if they happened to be on a clean
-// branch. User feedback 2026-04-25.
-//
-// 0.7.32 (live updates) — every refresh constructs a fresh
-// ProbeState so an in-flight refresh whose probes outlive the
-// next refresh can't decrement the new pending counter and
-// render half-populated HTML. Each round holds its state in a
-// shared_ptr; the generation counter discards an older round.
+// Each refresh round gets a fresh ProbeState, so a probe that outlives the
+// next refresh can't count down the new round's `pending` and render
+// half-populated HTML; the generation counter discards an older round.
 struct ProbeState {
     QString cwd;
     QString status;
@@ -237,10 +228,11 @@ struct ProbeState {
     // The roadmap's id -> headline map, for the Work in progress section.
     QHash<QString, QString> headlines;
     // One per runAsync(...) call at the end of startRound; startHeadlines
-    // adds one when it has to read the roadmap. A new git probe
-    // bumps this, gets a field above, and joins roundKey, the empty
-    // check and the Copy-Diff payload in renderRound (topLevel joins
-    // roundKey only: it is not output to show).
+    // adds one when it has to read the roadmap. A new git probe bumps
+    // this and gets a field above. It joins roundKey in renderRound, gets a
+    // section and joins the empty check in renderHtml, and joins the
+    // Copy-Diff payload in wireCopyButton (topLevel joins roundKey only: it
+    // is not output to show).
     int pending = 6;
     quint64 generation = 0;      // ANTS-5059 — which refresh round
     bool diffTruncated = false;  // ANTS-5059 — diff cut at the cap
@@ -1047,16 +1039,10 @@ QDialog *show(QWidget *parent,
               const QString &cwd,
               const QString &themeName,
               const QString &roadmapPath) {
-    // Build the dialog BEFORE running any git command. Plain
-    // Qt::Dialog flags — no modality (ApplicationModal was causing
-    // flaky first-open on KWin when combined with the frameless
-    // parent + focus-redirect lambda; the async git probes were
-    // fine, but Qt's modal state transition doesn't compose well
-    // with our chrome-auto-refocus path). Modality is enforced at
-    // the call site by disabling the "Review Changes" button until
-    // the dialog closes — simpler, no Qt modal state machine, and
-    // satisfies the user spec "preventing further clicks until
-    // the dialog is closed" at the binding site (the button).
+    // Build the dialog BEFORE running any git command. No Qt modality:
+    // ApplicationModal made the first open flaky on KWin with the frameless
+    // parent. The call site instead disables the "Review Changes" button
+    // until the dialog closes.
     auto *dialog = new QDialog(parent);
     // ANTS-5128 — the probes live under this host, not directly under the
     // dialog, so ProbeHost's destructor cancels them while the dialog is

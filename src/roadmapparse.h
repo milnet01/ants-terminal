@@ -173,15 +173,21 @@ QStringList literalEscapeFields(const QJsonObject &req);
 // strip, as before.
 QStringList argumentClosingTagFields(const QJsonObject &req);
 
+// Characters of a headline kept for display (BulletRecord::headline).
+inline constexpr int kHeadlineDisplayCap = 120;
+
 // Bullet record surfaced via the `roadmap-query` IPC verb (ANTS-1117).
 // One entry per top-level status-emoji-prefixed bullet in document
 // order; plain narration bullets without an emoji are omitted (they
 // don't have stable IDs and so are out of contract). See
 // `docs/specs/ANTS-1117-claude-code-running-ants-gui.md` § Acceptance criteria.
 struct BulletRecord {
-    QString id;          // <PREFIX>-NNNN; empty if no `[<PREFIX>-NNNN]` token (ANTS-1405)
+    // The first of: a declared-pattern match, a `[<PREFIX>-NNNN]` token
+    // (ANTS-1405), a bold lead-in read as an id, a head bracket such as
+    // `[Cl9]`, or on a GFM bullet a content hash of the headline. Empty if none.
+    QString id;
     QString status;      // one of the kEmoji* glyphs above
-    QString headline;    // first **bold** chunk after the emoji (≤ 120 chars)
+    QString headline;    // first **bold** chunk after the emoji; cut at kHeadlineDisplayCap plus "…"
     QString headlineFull; // ANTS-2075 — untruncated headline for locator use
     QString kind;        // value from `Kind:` line; "" if absent
     QStringList lanes;   // values from `Lanes:` line; [] if absent
@@ -458,10 +464,9 @@ struct TrailerMatch {
 };
 struct TrailerValues {
     TrailerMatch layman, kind, source;
-    // `value` for these two is the text the split is applied TO, which is not
-    // the same step for each: `lanes` splits the raw capture, `evidence`
-    // splits after a trim and one trailing-period chop. They are not
-    // symmetric — § 2.2.1 pins both exactly.
+    // `value` for these two is the text the split is applied TO: `lanes` is cut
+    // at the next trailer key and at the end of its sentence, then trimmed;
+    // `evidence` is trimmed and loses one trailing period. § 2.2.1 pins both.
     TrailerMatch lanes, evidence;
     QStringList  lanesList, evidenceList;   // the split forms parseBullets() assigns
 };
@@ -639,11 +644,12 @@ QString passId(int major, int minor, const QString &sub);
 // produces none in a document walk. A `dropped` item renders as 🚫 (ANTS-4977)
 // and stripInlineEmoji accepts it, so it does produce a record.
 //
-// Three groups of fields are NOT set, because a bullet in isolation cannot
+// Two groups of fields are NOT set, because a bullet in isolation cannot
 // decide them and the caller can: `sectionHeading` / `sectionLevel` /
 // `sectionSlug` (the document's, and the store walk's own — its slugger is
 // stateful across sections), and `firstLine` / `lastLine` (a store has no
-// lines, which is ANTS-3793 INV-2's one declared field difference).
+// lines, which is ANTS-3793 INV-2's one declared field difference). `anchor`
+// is empty too, as parseBullets() leaves it on every ants-v1 bullet.
 //
 // ANTS-3771 — takes the declaration for symmetry with parseBullets() and so
 // INV-6 is TESTABLE rather than asserted: the store path can be driven with a

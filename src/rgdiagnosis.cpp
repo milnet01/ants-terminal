@@ -20,7 +20,6 @@ QString explain(const StartFailure &f) {
             .arg(f.pathEnv.isEmpty() ? QStringLiteral("<empty>") : f.pathEnv);
     }
     if (f.stillStarting) {
-        // The 2026-08-25 report landed while a full ninja build was running.
         // Whether the start budget is too short on a loaded host is still
         // open; the reply names the likely cause and asks for a retry.
         return QStringLiteral(

@@ -10,9 +10,6 @@
 //      same statement block — so a helper the tool forked (or a grandchild
 //      a shell pipeline forked) is stopped along with the tool, not left
 //      running.
-//
-// Both are expected to fail against the current tree: src/processgroup.h
-// ships as a stub and nothing in auditdialog.cpp calls it yet.
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"

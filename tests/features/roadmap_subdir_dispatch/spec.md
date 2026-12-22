@@ -57,7 +57,7 @@ by the same line.
   the markdown file instead, and the next store render discards it.
 - **INV-3** — A caller outside any project is unchanged. *Test:* a
   directory with no roadmap at or above it resolves to itself and the read
-  reports `no_roadmap` as before. *Breaks when:* the resolution walks
+  reports `no_roadmap_loaded`. *Breaks when:* the resolution walks
   somewhere and reports another project's answer.
 - **ANTS-6643** — A `.git` file makes a folder a worktree of another project
   only when that worktree dir's `gitdir` file names the same `.git` back, as

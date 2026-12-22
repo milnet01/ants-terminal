@@ -53,7 +53,7 @@ QJsonObject start(const Paths &p, const QString &kind, const QString &subject,
 struct FinishRequest {
     QString id;
     QJsonObject args;           // lanes, outcome, detail, cost — as sent
-    QString transcriptPath;     // absolute; empty when no cost was asked for
+    QString transcriptPath;     // absolute; empty without `transcript`/`session_id`
     bool dryRun = false;
 };
 QJsonObject finish(const Paths &p, const FinishRequest &req);

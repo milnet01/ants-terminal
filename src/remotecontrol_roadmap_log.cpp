@@ -552,43 +552,10 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
         env[dryRun ? QStringLiteral("would_rebuild_store")
                    : QStringLiteral("store_rebuilt")] = storeRebuilt;
     // No `line` / `bytes_written`: a store has no lines (ANTS-3793
-    // INV-2's declared field difference) and the render decides
-    // placement. `.roadmap-counter` is not the allocation SOURCE here
-    // either — but it is a cache of it, and the block below keeps it
-    // in step, so the two counter fields are reported when it moves.
+    // INV-2's declared field difference) and the render decides placement.
     //
-    // ANTS-4141 part 2 — reconcile the derived counter cache with the
-    // allocation the store just made. The store owns allocation (that
-    // item's own ruling) and roadmap-format.md § 3.5.1 calls
-    // `.roadmap-counter` a derived, per-machine cache rather than
-    // source. But everything that still READS it — a fresh clone, a
-    // hand append, a tool — allocates from it, and this path never
-    // wrote it, so it drifted by one per allocation. Measured
-    // 2026-08-19 on this project: 4402 against a store high-water of
-    // 4501.
-    //
-    // On EVERY allocation rather than only after a migration, which is
-    // the other defensible reading of that item: a cache refreshed
-    // only at migration time starts drifting again with the next
-    // append, and the drift is what the collision needs.
-    //
-    // BEST EFFORT, deliberately, and this is the half that decides the
-    // shape: the item is already committed and the files already
-    // rendered by the time we get here, so there is nothing to roll
-    // back, and failing an append because a CACHE could not be
-    // refreshed would turn a completed write into an error. The
-    // markdown path treats the same failure as fatal because there the
-    // counter IS the allocation source and the write can still be
-    // undone.
-    //
-    // Only when the file already exists: a project with no counter has
-    // nothing drifting, and creating one here would hand a
-    // stable-id or counter-less project a file it never had. Advance
-    // only upward, for the reason raiseIdHighWater() does the same.
-    // ANTS-4635 — lifted into rcRoadmapReconcileCounterCache() so
-    // op:append_batch's store branch can run the same reconciliation,
-    // which it never did. The reasoning that used to sit here is on the
-    // declaration in remotecontrol_internal.h.
+    // ANTS-4141 part 2 / ANTS-4635 — refresh the derived counter cache; see
+    // rcRoadmapReconcileCounterCache() in remotecontrol_internal.h.
     if (!dryRun && !useStablePrefix)
         rcRoadmapReconcileCounterCache(env, counterPath, allocated);
     rcRoadmapWriteFields(env, outcome, dryRun);   // ANTS-4463
@@ -1284,13 +1251,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     return QJsonDocument(out);
 }
 
-// ANTS-3566 — rank sibling roadmap IDs by shared case-insensitive prefix with a
-// (not-found) ID locator, best first. For a bullet_not_found on an ID locator,
-// ranking candidate HEADLINES by overlap with the id STRING is meaningless (an
-// id like "3D_E-0031" shares a leading "3" with every headline starting "3");
-// same-project siblings that share an id prefix are the useful hint. Returns
-// indices into `candidateIds` (≤ limit); empty when nothing shares a prefix, so
-// the caller emits no suggestions rather than misleading ones.
 static int rcSharedPrefixLen(const QString &a, const QString &b) {
     const int lim = std::min(a.size(), b.size());
     int n = 0;
@@ -1312,6 +1272,13 @@ static QVector<int> rcTopScored(QVector<QPair<double, int>> scored, int limit) {
     return out;
 }
 
+// ANTS-3566 — rank sibling roadmap IDs by shared case-insensitive prefix with a
+// (not-found) ID locator, best first. For a bullet_not_found on an ID locator,
+// ranking candidate HEADLINES by overlap with the id STRING is meaningless (an
+// id like "3D_E-0031" shares a leading "3" with every headline starting "3");
+// same-project siblings that share an id prefix are the useful hint. Returns
+// indices into `candidateIds` (≤ limit); empty when nothing shares a prefix, so
+// the caller emits no suggestions rather than misleading ones.
 static QVector<int> rcRankIdsBySharedPrefix(const QStringList &candidateIds,
                                             const QString &locId, int limit) {
     const QString need = locId.toLower();
@@ -1563,8 +1530,9 @@ QJsonDocument rlStoreFlipOrAnnotate(const RlStoreFlipCall &c) {
     HistoryContext hist;
     hist.changedAt = rlHistoryStamp();
 
-    // ANTS-4577 — carries the derivation's own refusal code out of
-    // the mutate, where the return type is a bare bool.
+    // ANTS-4577 — carries a refusal code out of the mutate, where the return
+    // type is a bare bool: rlItemUnchanged()'s item_changed, or the
+    // derivation's own.
     QString deriveCode;
 
     const auto mutate = [&](QString *err) -> bool {
@@ -4309,8 +4277,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
     }
 
     if (accepted.isEmpty()) {
-        // flip_batch's shape: the shared code when every entry failed the same
-        // way, else bad_args, and skipped[] carries each entry's own.
+        // The shared code when every entry failed the same way, else bad_args
+        // (flip_batch's fallback is bullet_not_found instead); skipped[]
+        // carries each entry's own.
         QString code = skipped.first().toObject().value(QStringLiteral("code")).toString();
         for (const QJsonValue &v : std::as_const(skipped))
             if (v.toObject().value(QStringLiteral("code")).toString() != code) {
@@ -4573,6 +4542,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBatch(const QJsonObject &req) {
     }
 
     if (amended.isEmpty()) {
+        // As amend_field_batch: the shared code, else bad_args.
         QString code = skipped.first().toObject().value(QStringLiteral("code")).toString();
         for (const QJsonValue &v : std::as_const(skipped))
             if (v.toObject().value(QStringLiteral("code")).toString() != code) {

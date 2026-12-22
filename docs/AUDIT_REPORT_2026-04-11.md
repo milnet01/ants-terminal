@@ -197,10 +197,12 @@ This fourth comprehensive audit examined all 48 source files in the Ants Termina
 ## LOW SEVERITY / COSMETIC (10/14 fixed)
 
 ### Dead Code Removed
+<!-- doc-examples: begin -->
 - `onShellExited()` slot — never connected (`mainwindow.h:45, mainwindow.cpp:1419`)
 - `onImagePasted()` — redundant, handling moved to TerminalWidget (`mainwindow.cpp:1423`)
 - `hookServerPort()` — returned meaningless value, never called (`claudeintegration.h:68, .cpp:361`)
 - `recentlyChangedFiles()` — declared inline, never called (`claudeintegration.h:80`)
+<!-- doc-examples: end -->
 - `imagePasted` signal connection removed from `connectTerminal()`
 
 ### Dead Includes Removed

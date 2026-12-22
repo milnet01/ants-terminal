@@ -104,8 +104,8 @@ RcStatusClass rcStatusClass(const QString &glyph) {
 // directly with hand-authored fixtures; cmdRoadmapQuery's bundles
 // branch calls it on m_roadmapCacheBullets. Active subset = id-bearing
 // 📋/🚧 bullets (same posture as the default bullets[] predicate — INV-1
-// wants real ids). Clusters by headline-token Jaccard ≥ 0.50 (≥2 shared
-// tokens) via union-find, flags items a ✅ sibling may already cover
+// wants real ids). Clusters by the clusterEdge test below over headline
+// tokens, via union-find; flags items a ✅ sibling may already cover
 // (≥0.60) or a body gate-marker blocks, and bounds the emitted
 // bundles[] at softCapBytes by dropping whole trailing bundles.
 QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
@@ -2197,12 +2197,9 @@ auto RemoteControl::RoadmapQueryCall::checkCombos() -> std::optional<QJsonDocume
     }
     // ANTS-1922 — `bundles` is a whole-roadmap active rollup (same
     // rationale as section_index), so it does not compose with the
-    // section= sub-slice or the id / ids single-item selectors. Three
-    // guards modelled on the three section_index combos above
-    // (bundles+section / bundles+id / bundles+ids). The mode-independent
-    // id+section / ids+id / ids+section guards already fire above, so a
-    // bundles request never reaches a bare id/ids+section without one of
-    // these tripping first.
+    // section= sub-slice or the id / ids single-item selectors: bundles+section
+    // and bundles+id are refused here, bundles+ids further down. The
+    // mode-independent id+section / ids+id / ids+section guards fire above.
     if (mode == QLatin1String("bundles") && !section.isEmpty()) {
         out["ok"] = false;
         out["error"] = QStringLiteral(
@@ -4018,16 +4015,6 @@ void RemoteControl::RoadmapQueryCall::attachLinks(QJsonArray &arr) {
     }
 }
 
-// ANTS-1856 — single-item fetch. Runs on the full bullets cache
-// (section= is rejected upstream when id is set, so the cache is
-// the whole-file array here), bypassing the status filter and
-// pagination: an explicit id request wants THAT item regardless of
-// lifecycle, and the result is at most a handful of bullets. Body
-// is included by default for an id fetch — the intent is "give me
-// the whole item" — and stripped only on an explicit
-// include_body:false. A case-only mismatch returns bad_case with
-// the canonical id so a wrong-case caller gets the exact spelling
-// (mirrors section= ANTS-1524) rather than a bare found:false.
 // ANTS-6244 — the targeted (id and ids) paths' shared tail: links, body_match,
 // the body strip or cap, the two projections, and their echoes. ANTS-4079,
 // 5468, 4904, 4837 and 4981 each had to patch both copies.
@@ -4057,6 +4044,16 @@ void RemoteControl::RoadmapQueryCall::shapeTargetedRows(QJsonArray &matches) {
     if (hasIncludeBodyArg) out["include_body"] = includeBody;
 }
 
+// ANTS-1856 — single-item fetch. Runs on the full bullets cache
+// (section= is rejected upstream when id is set, so the cache is
+// the whole-file array here), bypassing the status filter and
+// pagination: an explicit id request wants THAT item regardless of
+// lifecycle, and the result is at most a handful of bullets. Body
+// is included by default for an id fetch — the intent is "give me
+// the whole item" — and stripped only on an explicit
+// include_body:false. A case-only mismatch returns bad_case with
+// the canonical id so a wrong-case caller gets the exact spelling
+// (mirrors section= ANTS-1524) rather than a bare found:false.
 auto RemoteControl::RoadmapQueryCall::byId() -> QJsonDocument {
     QJsonArray matches;
     for (const auto &v : std::as_const(rc.m_roadmapCacheBullets)) {
@@ -4638,15 +4635,6 @@ void rlRestorePlan(const QString &id, const RlPlan &plan) {
 }
 }  // namespace
 
-// ANTS-1424 — roadmap_log: append a new bullet to ROADMAP.md +
-// bump .roadmap-counter atomically. Required-contract gated at the
-// dispatcher (ANTS-1404). All paths derived from caller_cwd so the
-// write stays anchored to the caller's project root. See
-// docs/specs/ANTS-1424-roadmap-log-mcp-write-verb.md.
-//
-// ANTS-1428 — adapter mode adds `op:"flip"` for GFM-format
-// roadmaps. Default `op:"append"` preserves the ANTS-1424 path
-// byte-for-byte. See docs/specs/ANTS-1428-adapter-mode-non-ants-roadmap.md § Tier 2.
 // ANTS-7928 — op:append and op:append_batch take `section` as a slug, and a
 // caller copying a heading from ROADMAP.md sends its text. A slug holds no
 // whitespace, so a value with some is heading text, and its slug names the
@@ -4677,6 +4665,11 @@ static void rlSectionHeadingsAsSlugs(QJsonObject &req) {
     req[QStringLiteral("bullets")] = bullets;
 }
 
+// roadmap_log's entry point (ANTS-1424). Holds the busy guard and the writer
+// turn for the whole call, applies a stored dry-run plan, refuses merged
+// arguments, hands the request to cmdRoadmapLogDispatch(), then adds the
+// plan_id, warnings and batch hint to the reply.
+// Spec: docs/specs/ANTS-1424-roadmap-log-mcp-write-verb.md.
 QJsonDocument RemoteControl::cmdRoadmapLog(const QJsonObject &req) {
     // ANTS-5086 — the busy guard's shared hold, for the whole call and before
     // any other refusal, so a migration cannot read this project's roadmap

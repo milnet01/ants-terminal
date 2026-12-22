@@ -19,6 +19,7 @@ file them as public GitHub issues.
 ```bash
 git clone https://github.com/milnet01/ants-terminal.git
 cd ants-terminal
+tools/setup-git-hooks.sh   # once per clone: turns on the commit and push checks
 cmake -G Ninja -B build
 cmake --build build
 ctest --test-dir build --output-on-failure

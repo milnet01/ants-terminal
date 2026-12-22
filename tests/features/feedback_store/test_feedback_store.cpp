@@ -169,7 +169,6 @@ TEST(FeedbackStore, Ants6733FindingWithNoEntryHeadingImports) {
     EXPECT_TRUE(rows->at(0).entryHeading.isEmpty());
 }
 
-// INV-2 — the rows classify as parse() does; a Note line's id is not an id.
 // ANTS-6527 — a file over kMaxImportBytes is refused, not read whole.
 TEST(FeedbackStore, Ants6527OversizedFileIsRefused) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
@@ -185,6 +184,7 @@ TEST(FeedbackStore, Ants6527OversizedFileIsRefused) {
     EXPECT_FALSE(r.imported);
 }
 
+// INV-2 — the rows classify as parse() does; a Note line's id is not an id.
 TEST(FeedbackStore, Inv2RowsClassifyAsParseDoes) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     RoadmapStore store(dir.path() + "/s.sqlite");

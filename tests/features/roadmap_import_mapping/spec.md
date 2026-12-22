@@ -52,11 +52,8 @@ shape that suppresses, and the case is named
 INV-3, INV-6, INV-8 and INV-11 pass on pre-change source and must keep passing
 — they are the regression half.
 
-## INV-6 and the deferred columns
+## INV-6 and the governed columns
 
-§ 2.6 defers `headline`, `layman` and `lanes`: the round trip is known to move
-them and the cause is undiagnosed (§ 5, Phase D4). So the assertion is over the
-**six** governed columns that are not deferred, and the three that are get a
-measured drift count printed rather than asserted. A test that is expected to
-stay red is not a gate, and a suite with a permanently-red member stops being
-read; the printed counts are the instrument D4 works from.
+`governedDrift()` compares the governed columns, `headline`, `layman` and
+`lanes` among them. While the first render settles only `body` may move; on
+the next cycle nothing may.

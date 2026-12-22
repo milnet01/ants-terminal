@@ -129,30 +129,14 @@ Patch patchOnce(const QString &text, const QString &oldText,
     p.line = text.left(start).count(QLatin1Char('\n'));
 
     // ANTS-4612 — a wrapped hit re-flows the lines it spanned into one, which
-    // is right for a HARD WRAP and destroys anything else. Measured on
-    // CFG-0196: three successive amend_body calls, each ok:true with the
-    // correct text echoed, walked one row of an aligned block from 4 to 6 to 8
-    // to 12 leading spaces. Cumulative, because every repair attempt ran this
-    // same pass — and on a store-backed project the file is a render, so hand
-    // repair is reverted: this verb was both the only way back and the thing
-    // causing the damage.
-    //
-    // The reported discriminator was "the span's lines are indented
-    // differently", and that is WRONG — ANTS-3467's fixture disproves it:
-    //
-    //     - **Auto-lock timeout (the priority):** make it
-    //       user-configurable (e.g. 1/5/10/30 min) so users tune it.
-    //
-    // is 2 spaces then 4, and is an ordinary hard wrap; the deeper indent is
-    // the bullet's hanging indent. Declining on indent alone breaks it.
-    //
-    // What actually separates the two is STRUCTURE on a continuation line:
+    // is right for a HARD WRAP and destroys anything else. So decline when a
+    // continuation line has either of:
     //   (a) an internal run of 2+ spaces — column alignment, which a re-flow
     //       silently destroys and which prose never has; or
-    //   (b) a line that opens a new list item — the span has crossed a
-    //       structural boundary, so the two lines are siblings, not a wrap.
-    // Neither is true of a hard-wrapped sentence, and both are true of exactly
-    // the blocks a re-flow ruins.
+    //   (b) the opening of a new list item — a structural boundary, so the two
+    //       lines are siblings, not a wrap.
+    // Indent alone is no test: a bullet's deeper hanging indent is an ordinary
+    // hard wrap (ANTS-3467).
     if (p.wrapped) {
         static const QRegularExpression reAligned(QStringLiteral("\\S[ \\t]{2,}\\S"));
         static const QRegularExpression reListItem(

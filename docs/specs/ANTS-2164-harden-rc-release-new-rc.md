@@ -24,6 +24,7 @@ the multi-step RC→release→new-RC dance has **warn-only guards** and
 ships or nearly ships. The 2026-06-24 failure-mode catalogue (and the live
 0.7.97 cut) isolate three still-unguarded gaps plus one structural flaw:
 
+<!-- doc-examples: begin -->
 1. **Empty RC in the degenerate same-tip case (the structural flaw).** The
    intended cadence (ANTS-1318 §1.1; user-confirmed 2026-06-24) is: week 1 cut
    the first RC from `main`; every Wednesday after, **promote the existing
@@ -56,6 +57,7 @@ ships or nearly ships. The 2026-06-24 failure-mode catalogue (and the live
    No code computes an RC tag's age; the spec admits "no automated test
    surface" (`docs/specs/ANTS-1318-weekly-wednesday-release-cadence-patron.md:351-356`). The 0.7.97-rc1 stall went
    unflagged for 12 days.
+<!-- doc-examples: end -->
 
 The version-drift family (FM-1..4) is already well-guarded
 (`packaging/check-version-drift.sh` + CI + the `CMakeLists.txt`-edit hook); this

@@ -93,8 +93,8 @@ deferred: most sessions call them rarely.
   `find_sources` and `cold_eyes_brief` require `caller_cwd`.
   `roadmap_query`'s `filter` takes the same shapes as `status`. Every
   argument of `test_audit_partition` and `test_audit_brief` has a
-  description. `changelog_log` and `indie_review_corroborate` carry no
-  literal `—`. *Test:* `Ants6626SchemasMatchWhatTheVerbAccepts`.
+  description. `changelog_log` and `indie_review_corroborate` carry a real
+  em dash, not the six-character escape `\u2014`. *Test:* `Ants6626SchemasMatchWhatTheVerbAccepts`.
 
 ## Pre-fix check
 

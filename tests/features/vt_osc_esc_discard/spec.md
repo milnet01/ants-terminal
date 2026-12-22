@@ -80,7 +80,7 @@ A regression that swung too far the other way (treating *any* byte
 inside the string state as a terminator) would break legitimate OSC
 8 / OSC 52 / OSC 1337 payloads. The spec requires that ordinary
 bytes (non-BEL, non-ST, non-ESC, and not a C0 control: Invariant 6)
-continue to flow into the OSC buffer. Tested by feeding a 1 KiB OSC
+continue to flow into the OSC buffer. Tested by feeding an OSC
 body and asserting the dispatched payload matches it byte-for-byte.
 
 ### Invariant 6 — C0 controls in an OSC body are dropped

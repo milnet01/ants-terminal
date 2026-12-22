@@ -292,31 +292,15 @@ void ClaudeIntegration::processHookEvent(const QJsonObject &event) {
             emit questionPending(incomingSessionId, false);
     }
 
-    // Indie-review 2026-05-13: cold-start tightening. During the 1-3s
-    // window between setShellPid()'s synchronous m_transcriptPath
-    // clear and the next pollClaudeProcess tick, isFocusedTabSession
-    // returns true for ANY incoming event. PreToolUse/PostToolUse/Stop
-    // from a sibling tab's still-running Claude would mutate state
-    // and emit stateChanged on the singleton. Only SessionStart needs
-    // the cold-start fallthrough (it bootstraps m_activeSessionId);
-    // every other state-mutating hook should drop silently until poll
-    // resolves the transcript path.
-    //
-    // ANTS-2190 — PermissionRequest is NO LONGER exempt from the cold-start
-    // drop. During the window isFocusedTabSession() returns true for ANY
-    // session_id (m_transcriptPath is empty), so a sibling tab's
-    // PermissionRequest would both commit m_lastHookSessionId and emit
-    // permissionRequested, mis-attributing the prompt to the focused tab when
-    // two Claude tabs are live. We cannot confirm focus during cold-start, so
-    // the safe action is to drop it (mirrors the state-mutating-hook drop): a
-    // missed prompt indicator during a 1-3 s window beats a wrong-tab one.
-    // Only SessionStart still falls through (it bootstraps m_activeSessionId).
-    //
-    // ANTS-6533 — an empty path is that window only while the poll has found
-    // the focused tab's Claude but not yet its transcript. With no Claude in
-    // the focused tab (m_claudePid 0) the path stays empty, and a prompt from
-    // another tab's Claude must still reach the slot, which routes it by
-    // session id.
+    // Cold start: between setShellPid()'s clear of m_transcriptPath and the
+    // next pollClaudeProcess tick, isFocusedTabSession() returns true for ANY
+    // session_id, so a sibling tab's hook would mutate this tab's state, or
+    // pin its prompt on this tab. Drop everything but SessionStart (it
+    // bootstraps m_activeSessionId): a missed prompt indicator beats a
+    // wrong-tab one. An empty path is that window only while the poll has
+    // found the focused tab's Claude but not yet its transcript. With no
+    // Claude there (m_claudePid 0) the path stays empty, so a
+    // PermissionRequest still reaches the slot, which routes it by session id.
     const bool coldStart = m_transcriptPath.isEmpty();
     const bool transcriptPending = coldStart && m_claudePid > 0;
     const bool isColdStartDroppable = hookName != "SessionStart"
@@ -425,7 +409,7 @@ void ClaudeIntegration::stopMcpServer() {
 // ANTS-1253: single tool-provider registrar. Replaces the 12 per-tool
 // setXProvider bodies that ANTS-1244..1251 each added. Each handler
 // receives the JSON-RPC `arguments` object and returns the tool's
-// response as a JSON string; the dispatcher in handleMcpRequest wraps
+// response as a JSON string; the dispatcher in mcpToolsCall wraps
 // it into a text content block.
 // ANTS-1419: a CallerCwdContract value is now part of every
 // registration so the per-tool security classification lives next to
@@ -2313,7 +2297,7 @@ QSet<QString> ClaudeIntegration::decorateToolDescriptors(QJsonArray &tools) {
         }
         // ANTS-4659 — `compact` is universal too, and declared
         // here for the reason `fields` is. Kept off the wire for
-        // an always-loaded verb (compactInjected below).
+        // an always-loaded or lean verb (compactInjected below).
         {
             QJsonObject schema =
                 t.value(QStringLiteral("inputSchema")).toObject();
@@ -2333,7 +2317,7 @@ QSet<QString> ClaudeIntegration::decorateToolDescriptors(QJsonArray &tools) {
             }
         }
         // ANTS-6934 — every schema is strict, set here for the reason
-        // `fields` is declared here: handleMcpRequest refuses an
+        // `fields` is declared here: mcpToolsCall refuses an
         // undeclared argument on every verb (ANTS-4659), so each schema
         // says so, and no descriptor sets it by hand.
         {
@@ -2812,7 +2796,9 @@ void leanAlwaysLoadedSchemas(QJsonArray &tools,
                 if (!type.isUndefined()) bare[QStringLiteral("type")] = type;
                 props[arg] = bare;
             }
-            // ANTS-4659 — the dispatcher's own `compact`.
+            // ANTS-4659 — the dispatcher's own `compact`. The
+            // server still accepts it (mcp::universalDispatchArgs),
+            // though the schema no longer declares it.
             if (compactInjected.contains(name))
                 props.remove(QStringLiteral("compact"));
         } else {
@@ -3309,8 +3295,8 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
     // refuse with {ok:false, code:"caller_cwd_required"}
     // when caller_cwd is absent — closes the silent
     // focused-fallback leak (2026-05-15 cross-session
-    // report). Other categories (Optional, TabSpecific,
-    // ProcessGlobal) are no-ops in Phase 3a.
+    // report). Optional and ProcessGlobal pass;
+    // TabSpecific has its own gate below.
     // ANTS-1419 — consult the stored contract on the
     // registered entry when present (single source of
     // truth at the call site); fall back to the static

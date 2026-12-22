@@ -61,11 +61,8 @@
 
 namespace {
 
-// Status emojis the ROADMAP legend documents. Keep in lock-step with
-// the legend block at the top of ROADMAP.md and with INV-3 of the
-// roadmap_viewer feature test.
-// ANTS-3764 — the status-emoji vocabulary moved to roadmapparse.h with the
-// parser that reads it. Pulled back into scope here for kFilterRows.
+// ANTS-3764 — the status-emoji vocabulary lives in roadmapparse.h with the
+// parser that reads it. Pulled into scope here for kFilterRows.
 using RoadmapParse::kEmojiDone;
 using RoadmapParse::kEmojiPlanned;
 using RoadmapParse::kEmojiInProgress;
@@ -459,9 +456,9 @@ private:
     QStringList m_signals;
 };
 
-// Read CHANGELOG.md `[Unreleased]` block bullets — first 80 characters
-// of each `^- ` or `^  - ` line, no leading whitespace, no leading
-// markers. Stops at the next `^## ` heading.
+// Read CHANGELOG.md `[Unreleased]` block bullets: each line that starts
+// `- ` or `* ` once trimmed, without the marker or any `**`, cut to 80
+// characters. Stops at the next `## ` heading.
 QStringList readUnreleasedBullets(const QString &changelogPath) {
     QStringList out;
     QFile f(changelogPath);
@@ -667,11 +664,7 @@ void RoadmapDialog::refreshRecentCommitsIfStale() {
                      QStringLiteral("--format=%s")});
 }
 
-// ANTS-1154-INV-5: slugify a heading string for section-tracking.
-// Lowercase, non-alphanumeric runs collapse to `-`, leading/trailing
-// dashes trimmed. Stable across heading reorders so persisted
-// expand-state survives section moves.
-// ANTS-1287: headingLevel + slugifyHeading + uniqueSlug moved to
+// ANTS-1287: headingLevel, slugifyHeading and uniqueSlug live in
 // RoadmapIndex. File-scope using-declarations preserve the unqualified
 // call surface for parseBullets, extractToc, renderCardsHtml. See docs/specs/ANTS-1287-roadmap-query-indexed-parser-cache.md § 7.
 using RoadmapIndex::headingLevel;
@@ -890,9 +883,9 @@ QHash<QString, QString> RoadmapDialog::storeLegend() const {
     // The dispatch again, because migratedProject() yields only the id and
     // bulletsFor() does not hand it back — § 2.3 prices this second lookup.
     // ANTS-3863 — the dispatch alone, so the live file is read only as far as
-    // the detector's window. loadMarkdown()'s own 8 MiB kPerFileCap is not lost
-    // by the swap: kDetectorByteCap is stricter than the cap it replaces here,
-    // and this function never calls full().
+    // the detector's window. loadMarkdown()'s cap on the live file is
+    // not lost by the swap: kDetectorByteCap is stricter, and this function
+    // never calls full().
     auto text = RoadmapSource::RoadmapText::fromFile(m_roadmapPath);
     const auto projectId =
         RoadmapSource::migratedProject(*m_roadmapStore, root, text);
@@ -1328,7 +1321,7 @@ QString noticeBanners(const QStringList &duplicateIds, bool noItems,
     return html;
 }
 
-// ANTS-5604 — the status emoji head the five count columns once, above the
+// ANTS-5604 — the status emoji head the count columns once, above the
 // first heading row.
 QString columnHeadRow() {
     QString html = QStringLiteral("<tr class=\"rm-colhead\"><td class=\"rm-hd\"></td>");
@@ -3029,17 +3022,9 @@ void RoadmapDialog::refreshShippedDatesIfStale() {
     ++m_shippedDateParses;
 }
 
-// ANTS-4414 — starts the blame and returns immediately.
-//
-// This used to BE the blame: parseLastTouchDates() ran `git blame` over the
-// whole roadmap synchronously, from rebuild(), on the GUI thread. Measured
-// 2026-08-17 on this project it took 3.71 s of a 3.79 s open, and it ran on
-// every open rather than once, because mainwindow.cpp constructs the dialog
-// with WA_DeleteOnClose — so the mtime guard below was born stale every time
-// and never survived a close.
-//
-// The dates decorate 🚧 cards only (4 of 2,031 items here), so there is nothing
-// to wait for: the dialog renders without them and re-renders when they land.
+// ANTS-4414 — starts the blame and returns immediately: run on the GUI thread
+// it held up opening the dialog. The dates only decorate 🚧 cards, so the
+// dialog renders without them and re-renders when they land.
 void RoadmapDialog::refreshLastTouchDatesIfStale() {
     if (m_roadmapPath.isEmpty()) return;
     const qint64 mtime = QFileInfo(m_roadmapPath).lastModified()

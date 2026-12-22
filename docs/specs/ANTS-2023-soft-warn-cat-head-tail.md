@@ -69,7 +69,7 @@ runs through the normal permission flow. Only the text differs:
 {
   "hookSpecificOutput": {
     "hookEventName": "PreToolUse",
-    "additionalContext": "Ants tip: that dumped a whole source file. Prefer mcp__ants__file_outline (symbols/structure) or mcp__ants__read_region (a line range) — far fewer tokens than cat-ing the entire file back. Append `# ants-bypass` to silence."
+    "additionalContext": "Ants tip: that dumped a whole source file. Prefer mcp__ants__file_outline (symbols/structure) or mcp__ants__read_region (a line range) — far fewer tokens than cat-ing the entire file back."
   }
 }
 ```
@@ -236,10 +236,7 @@ tree `~/.cache/ants-terminal/grep-nudge/` (stamps + `count.jsonl`):
   regression guard on the block branch this spec does not touch — proof the read
   branch's insertion did not shadow it.)
 - **INV-3** — The warn `additionalContext` is ≤ 400 bytes — the **same 400 B cap
-  and same field** as ANTS-2141 INV-3 (the byte *count* differs: ANTS-2141's body
-  is 237 B, this one's is 225 B — both under the shared cap). The §2.1 body
-  measures **225 B** (223 chars; the one `—` em-dash is 3 UTF-8 bytes; verified
-  via `printf '%s' '<body>' | wc -c`) — headroom under the cap; the test still
+  and same field** as ANTS-2141 INV-3. The test
   measures the actual field bytes so a future edit past 400 B is caught. *Test:*
   extract via `jq -r`, assert byte length 1..400.
 - **INV-4** — Non-eligible read commands produce empty stdout (command runs
@@ -288,7 +285,7 @@ tree `~/.cache/ants-terminal/grep-nudge/` (stamps + `count.jsonl`):
 
 - **Disk:** none beyond ANTS-2141 — the read class writes into the **same**
   `grep-nudge/` stamp + capped `count.jsonl`. No new file.
-- **Token cost:** a read nudge injects its body (225 B ≈ ~55 tokens; ≤ 400 B cap,
+- **Token cost:** a read nudge injects its body (≤ 400 B cap,
   INV-3), once per
   session.
 - **Memory / latency:** one extra pure predicate call per Bash PreToolUse,

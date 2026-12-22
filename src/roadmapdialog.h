@@ -173,7 +173,8 @@ public:
         Comfortable,  // +2px tier; body 15 / h1 18; label held at 12px
     };
 
-    // Pure helpers — preset → default mask + preset → sort.
+    // Pure helpers — preset → filter mask and preset → sort. Custom's mask is
+    // 0 (no preset mask); defaultMaskFor() gives a tab's default statuses.
     static unsigned filterFor(Preset p);
     static SortOrder sortFor(Preset p);
 
@@ -353,15 +354,14 @@ public:
     // feature test can drive it directly. Idempotent and cheap
     // when mtime is unchanged. See spec § 3.a.3.
     //
-    // ANTS-4414 — now STARTS the blame and returns; it no longer holds the GUI
-    // thread for the 3.71 s the blame takes on this project. The hash is
-    // populated when the process finishes and the dialog re-renders itself.
+    // ANTS-4414 — starts the blame and returns. The hash is populated when the
+    // process finishes and the dialog re-renders itself.
     // A test wanting the value synchronously should call parseLastTouchDates().
     void refreshLastTouchDatesIfStale();
 
     // ANTS-1237 INV-5 test hook — returns the file mtime
-    // (ms-resolution) that last triggered a parseLastTouchDates
-    // refresh. -1 before the first refresh.
+    // (ms-resolution) that last triggered a blame refresh.
+    // -1 before the first refresh.
     qint64 lastTouchDatesMtime() const noexcept {
         return m_lastTouchDatesMtime;
     }

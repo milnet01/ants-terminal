@@ -53,10 +53,9 @@ using namespace rcdetail;  // ANTS-3833
 //
 // Process model (cmdWorkspaceSearch, below; this block holds its constants
 // and pattern helpers):
-// QProcess::start("rg", argv) — argv-only, no shell
-// interpolation (INV-3). Hard wall-clock budget enforced via
-// waitForFinished(kWorkspaceSearchHardKillMs) then SIGTERM, then
-// waitForFinished(kWorkspaceSearchKillGraceMs) then SIGKILL (INV-5).
+// HostExec::start("rg", argv) — argv-only, no shell interpolation (INV-3).
+// ProcessDrain::run reads stdout under the wall budget and ends an overrun
+// with SIGTERM, then SIGKILL after kWorkspaceSearchKillGraceMs (INV-5).
 // Stderr capped at 4 KiB and surfaced only in the ok:false branch
 // to avoid path enumeration on the ok:true path (INV-8).
 namespace rcdetail {
@@ -1390,6 +1389,8 @@ WsScanRun WsSearch::scanOnce(const QStringList &argv, int rgBudgetMs,
 WsRescan WsSearch::timeoutFallback(const QStringList &argv, qint64 stdoutCap) const {
     if (isRegex || matchWrapped) return {QStringLiteral("regex"), {}};
     const QByteArray patternBytes = pattern.toUtf8();
+    // ANTS-6245 — any byte below 0x20 skips the rescan whole, although
+    // needle() would cut around it.
     if (std::any_of(patternBytes.cbegin(), patternBytes.cend(),
                     [](char c) { return c >= 0 && c < 0x20; }))
         return {QStringLiteral("control_char"), {}};
@@ -1444,9 +1445,12 @@ WsRescan WsSearch::timeoutFallback(const QStringList &argv, qint64 stdoutCap) co
     const qint64 left = fallbackMs - spent.elapsed();
     if (left <= 0) return {QStringLiteral("git_failed"), {}};
 
-    // The skip globs go last among the globs, before `-- pattern lane`.
-    QStringList argv2 = argv.mid(0, argv.size() - 3);
-    argv2 << SearchPrefilter::skipArgs(skip) << argv.mid(argv.size() - 3);
+    // The skip globs go last among the globs, before argv's `-- pattern lane`
+    // tail, pushed last where argv is built.
+    constexpr int kTailArgs = 3;
+    const auto tailAt = argv.size() - kTailArgs;
+    QStringList argv2 = argv.mid(0, tailAt);
+    argv2 << SearchPrefilter::skipArgs(skip) << argv.mid(tailAt);
     WsScanRun rescan = scanOnce(argv2, static_cast<int>(left),
                                 wall.elapsed() + left * 2, stdoutCap);
     const RgRun &second = rescan.run;

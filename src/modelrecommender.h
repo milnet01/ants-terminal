@@ -13,8 +13,9 @@ struct Result {
     QString reason;       // short rationale for the tooltip
     QString currentModel; // message.model from most-recent assistant turn
     // ANTS-1940 — task-shape signal: true when the last scoring window shows
-    // purely mechanical work (fileWriteCount==0 && toolDiversity<=2). Used by
-    // the auto-switch gate to relax the dwell floor on downgrade-to-Haiku.
+    // purely mechanical work (fileWriteCount==0 && toolDiversity<=2). While the
+    // auto-switch gate is calibrating with a high regret rate, it halves the
+    // extra dwell (conservatismDwellMultiplier).
     bool    isMechanical = false;
     // ANTS-1944 — provenance of currentModel, so the auto-switch gate can tell a
     // stale assistant-turn read from an authoritative /model command (and anchor

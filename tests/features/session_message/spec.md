@@ -32,7 +32,7 @@ reached, and the test would pass for the wrong reason.
 |---|---|
 | INV-1, INV-2, INV-3, INV-5, INV-8, INV-9, INV-11, INV-12, INV-13, INV-14 | `RoadmapStore` against a temp store |
 | INV-6 | `tests/features/roadmap_store_upgrade/` — created vs climbed |
-| INV-4, INV-7, INV-10 | the verb and `session_orient` layer, not this file |
+| INV-4, INV-7, INV-10 | source inspection of the verb and `session_orient` |
 
 ## Why timestamps are parameters
 
@@ -131,8 +131,8 @@ sleeping or faking a clock.
   body's first line, so the inbox row shows it as the subject. A subject
   holding a newline refuses `bad_args`. *Test:* `Ants7825SubjectBecomesTheFirstLine`.
 
-## Out of scope
+## Inspected, not driven
 
 INV-4 (`session_orient`'s `mail_pending` block), INV-7 (the schema declares
-what the handler reads) and INV-10 (`dry_run` writes nothing) belong to the
-verb and orientation layer and are not driven from here.
+what the handler reads) and INV-10 (`dry_run` writes nothing) are asserted
+against the source: the handler opens the real machine-global store.

@@ -60,9 +60,10 @@ Concrete invariants enforced by `MainWindow::onTabChanged` (see
    tab disappears.
 2. `m_claudeErrorLabel->hide()` is called — a failed-command error
    from tab A doesn't display while tab B is active.
-3. Every `QPushButton` on the status bar with `objectName ==
-   "claudeAllowBtn"` is `deleteLater()`'d — permission buttons are
-   event-tied and the event's scope ends at tab switch.
+3. Each status-bar widget with `objectName == "claudeAllowBtn"` is
+   `deleteLater()`'d, except a background shell's anchor whose prompt
+   is still pending: that one is hidden
+   (`claude_prompt_lifecycle` INV-6).
 4. State-bar refresh (`updateStatusBar()`, `refreshReviewButton()`,
    `setShellPid()`) is invoked *after* the transient-clear so the new
    tab's state paints over a clean slate, not over a flash of old

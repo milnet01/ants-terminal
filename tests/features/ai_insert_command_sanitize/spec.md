@@ -32,9 +32,12 @@ fenced block, falls back to the last non-empty line.
 
 ### Invariant 2 — dangerous controls are stripped
 
-`{0x00..0x08, 0x0B..0x1F, 0x7F}` bytes are removed. HT / LF / CR
-are preserved (a multi-line paste is legitimate). Multi-byte UTF-8
-characters (U+0080+) pass through unchanged.
+Removed: C0 controls (U+0000..U+001F), DEL, C1 controls
+(U+0080..U+009F), the line and paragraph separators (U+2028, U+2029),
+bidi overrides and isolates (U+202A..U+202E, U+2066..U+2069),
+zero-width characters (U+200B..U+200D) and U+FEFF. HT / LF / CR are
+preserved (a multi-line paste is legitimate). Other characters pass
+through unchanged.
 
 ### Invariant 3 — length capped at 4096 chars
 

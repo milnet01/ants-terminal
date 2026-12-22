@@ -895,8 +895,9 @@ struct CppScanner {
 
     // The match chain. First hit wins, so order decides the result:
     // a wrapped header's continuation, typedef-struct, type/namespace,
-    // qualified member-def, gtest, ctor/dtor, single-line func, func whose
-    // `{` is on the next line, old-style (return type on the prior line),
+    // qualified member-def, gtest, Catch2 TEST_CASE, Catch2 SECTION,
+    // ctor/dtor, single-line func, func whose `{` is on the next line,
+    // old-style (return type on the prior line),
     // a wrapped header's first line, Qt marker, bare type (recorded as a
     // pending return type for the next line). The func arms are suppressed
     // inside a code body (funcOpenAtDepth >= 0). Returns whether the line is

@@ -701,8 +701,8 @@ private:
     // Build the set of dedup keys currently visible under the filter bar
     // (matches text filter + active severities, not suppressed, not
     // hidden by showNewOnly). Used by the "Triage visible" button to
-    // know what to batch. Excludes findings that have ever been triaged
-    // in this session so a repeat click doesn't re-spend tokens.
+    // know what to batch. Excludes findings whose current result carries an
+    // AI verdict, so a repeat click doesn't re-spend tokens.
     QStringList visibleUntriagedKeys() const;
     // Wired to the button's pressed signal; confirms with the user,
     // slices into batches, dispatches each.

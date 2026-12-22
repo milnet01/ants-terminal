@@ -50,8 +50,7 @@ only where the owning spec § 2.1 states the text is stable enough to do so.
 - **INV-1** (ANTS-5010 § 3 INV-2) — `AiDialog::sendRequest` with a keyless
   remote plain-http endpoint appends one `"System"` chat message carrying
   `LlmClient::plaintextPromptWarning`'s text, and the request is still sent
-  (observable as the Send button going disabled — `sendRequest` disables it
-  unconditionally before ever refusing or sending). A second send to the
+  (observable as `client->busy()`). A second send to the
   *same* endpoint adds no second copy of the message. An https or loopback
   endpoint adds none.
 - **INV-2** (ANTS-5010 § 3 INV-4) — the bodies of

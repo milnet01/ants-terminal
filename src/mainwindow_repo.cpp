@@ -70,8 +70,8 @@ void MainWindow::refreshRepoVisibility() {
         // ANTS-1147 — chip QSS shared with the git-branch label via
         // themedstylesheet::buildChipStylesheet. The only delta from
         // the branch chip is the left margin: 0 here so the badge sits
-        // flush against the title bar (the branch chip uses 4 px to
-        // pair with the git separator). Foreground colour stays
+        // flush against the branch chip before it on the status bar (which
+        // uses 4 px). Foreground colour stays
         // public-green / private-red for the at-a-glance visibility
         // cue from 0.7.45.
         // Cache hits re-apply this every 2 s tick; an unchanged sheet is

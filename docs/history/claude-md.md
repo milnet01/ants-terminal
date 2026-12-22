@@ -342,7 +342,7 @@ CMake build.
 
 #### Module map (src/)
 
-Per-subsystem reference is [`docs/subsystems.md`](docs/subsystems.md).
+Per-subsystem reference is [`docs/subsystems.md`](../subsystems.md).
 Query it on demand with the `subsystem` MCP tool: `op=map` for the full
 `{name, summary}` list, `op=files` / `op=recent_changes` per lane. Keep it
 in sync with the code as you would any spec.
@@ -528,7 +528,7 @@ message states the marker's age (ANTS-4943). Contract and invariants:
   against a saved baseline (`tests/perf/baseline.tsv`), flagging moves past
   a threshold. Excluded from the `default` / `fast` presets and not run in
   CI. How-to, including how to add one:
-  [`docs/qa/perf-harness.md`](docs/qa/perf-harness.md).
+  [`docs/qa/perf-harness.md`](../qa/perf-harness.md).
 - **E2E harness** (`tools/e2e/`, label `e2e`, ANTS-2049) — drive a
   throwaway `--e2e` instance as a user (inject-key/click, resize-window,
   grab-image over its socket via `--remote-json`) and observe it. Opt-in:
@@ -536,8 +536,8 @@ message states the marker's age (ANTS-4943). Contract and invariants:
   `smoke.sh` (harness-contract guards) and `cases.sh` (ANTS-2050
   feature lanes — `terminal`/`scrollback`/`resize`/`theme`, run all or
   `cases.sh <lane>`). Full feature checklist (auto/manual/pending-hook):
-  [`docs/qa/e2e/cases.md`](docs/qa/e2e/cases.md); how-to + case format:
-  [`docs/qa/e2e/README.md`](docs/qa/e2e/README.md).
+  [`docs/qa/e2e/cases.md`](../qa/e2e/cases.md); how-to + case format:
+  [`docs/qa/e2e/README.md`](../qa/e2e/README.md).
 
 #### Hot reload is the design default (user standing rule, 2026-09-21)
 
@@ -665,17 +665,17 @@ rather than `grep` (cheaper, and it's the index the first call just
 refreshed).
 
 When adding or modifying an MCP tool, follow
-[`docs/standards/mcp-tools.md`](docs/standards/mcp-tools.md) (the umbrella
+[`docs/standards/mcp-tools.md`](../standards/mcp-tools.md) (the umbrella
 checklist; its *Load-bearing contracts* quick-reference lists each
 contract — response-wrap, caller_cwd, CallerCwdContract, path validation,
 ETag-304, `fields=`, refusal codes, state routing — with its ANTS-spec).
 Per-verb behavioural reference lives in
-[`docs/standards/mcp-behavioural-notes.md`](docs/standards/mcp-behavioural-notes.md).
+[`docs/standards/mcp-behavioural-notes.md`](../standards/mcp-behavioural-notes.md).
 Read both on demand; the live verb catalogue is `tool_info
 {catalog:true}`.
 
 **MCP config keys — catalogued in
-[`docs/standards/mcp-config-keys.md`](docs/standards/mcp-config-keys.md)**
+[`docs/standards/mcp-config-keys.md`](../standards/mcp-config-keys.md)**
 (ANTS-3429). The master gate is `claude.mcp_enabled` (ANTS-1901, Settings →
 General; when false the socket isn't bound at launch, the auto-switcher
 stands down, and every verb refuses `mcp_disabled`). The doc also covers
@@ -688,7 +688,7 @@ and `project_query` keys (ANTS-2093) — read on demand.
 Other CC sessions (Vestige, MAME Curator, Album Builder, RetroArch,
 RetroDB, and others) write MCP observations to `*_Ants_MCP_Feedback.md`
 files under `/mnt/Games/Scripts/Linux/`. Format spec:
-[`docs/standards/mcp-feedback-files.md`](docs/standards/mcp-feedback-files.md).
+[`docs/standards/mcp-feedback-files.md`](../standards/mcp-feedback-files.md).
 The format is v2, an inline-ID model: the maintainer fills each finding's
 `**Proposed ID:**` slot in place and status is derived live from the
 ROADMAP, so v2 writes no tracking tables. Every corpus file is migrated.
@@ -751,47 +751,47 @@ the owner and find the `<` text in it rather than reasoning from the header.
 
 **Two files are NOT deltas, deliberately:**
 
-- [`roadmap-format.md`](docs/standards/roadmap-format.md) — **this project
+- [`roadmap-format.md`](../standards/roadmap-format.md) — **this project
   is UPSTREAM of the global copy** (CFG-0069). Where the two disagree, this
   one governs and the global copy is corrected to match — never the
   reverse. It is a full standard and stays one.
-- [`specs.md`](docs/standards/specs.md) — a full standard, not a delta; its
+- [`specs.md`](../standards/specs.md) — a full standard, not a delta; its
   § 0 records why. It owns a spec's **shape**; global `spec-format.md` § 1
   owns whether a spec is needed at all.
 
 Project sub-specs. The list below is illustrative — **`docs/standards/` itself
 is the roster**, and a file there binds you whether or not it is named below,
 unless it marks itself superseded. Prefer it to
-[`docs/standards/README.md`](docs/standards/README.md): a directory listing
+[`docs/standards/README.md`](../standards/README.md): a directory listing
 cannot go stale where a hand-maintained table can, and
 `tools/check-standards-index.sh` fails when a standard is missing from that
 table (ANTS-4762). Most have no global counterpart; `dependencies.md` is the
 exception and its entry says so:
 
-- [`mcp-error-codes.md`](docs/standards/mcp-error-codes.md) (ANTS-1353) —
+- [`mcp-error-codes.md`](../standards/mcp-error-codes.md) (ANTS-1353) —
   canonical `code` taxonomy for refusal envelopes. **This is the
   authoritative taxonomy**; `mcp-errors.md` beside it is a superseded draft.
-- [`mcp-caches.md`](docs/standards/mcp-caches.md) (ANTS-1439) — cache
+- [`mcp-caches.md`](../standards/mcp-caches.md) (ANTS-1439) — cache
   keying / relocation contract (never *shadow*).
-- [`mcp-tools.md`](docs/standards/mcp-tools.md) — umbrella MCP-tool
+- [`mcp-tools.md`](../standards/mcp-tools.md) — umbrella MCP-tool
   authoring checklist.
-- [`dialogs.md`](docs/standards/dialogs.md) — every `QDialog` conforms to
+- [`dialogs.md`](../standards/dialogs.md) — every `QDialog` conforms to
   the theme (`DialogChrome`), is resizable, persists size, and re-centers
   on open (D1–D4).
-- [`audit-false-positives.md`](docs/standards/audit-false-positives.md)
+- [`audit-false-positives.md`](../standards/audit-false-positives.md)
   (ANTS-1457) — `.ants_review_falsepos.jsonl` ledger contract for the
   AI-reviewer skills.
-- [`status-bar.md`](docs/standards/status-bar.md) — status-bar widget
+- [`status-bar.md`](../standards/status-bar.md) — status-bar widget
   convention.
-- [`test-audit-resume.md`](docs/standards/test-audit-resume.md)
+- [`test-audit-resume.md`](../standards/test-audit-resume.md)
   (ANTS-1580) — `partition_token` save/resume recipe via `session_memory`.
-- [`dependencies.md`](docs/standards/dependencies.md) (ANTS-3427) —
+- [`dependencies.md`](../standards/dependencies.md) (ANTS-3427) —
   dependency-version policy: latest stable by default (features + security);
   a below-latest pin is allowed only with a **Downgrade Ledger** row naming
   the breaking version + a re-test trigger; minimum-supported floors (Qt 6.2,
   Lua 5.4, C++20) are distinct from pins. The project-side companion to
   global `standards/dependencies.md`.
-- [`mcp-config-keys.md`](docs/standards/mcp-config-keys.md) (ANTS-3429) —
+- [`mcp-config-keys.md`](../standards/mcp-config-keys.md) (ANTS-3429) —
   Ants-MCP config-file / Settings keys.
 
 **Do not cite a section number of a delta file from memory.** The global
@@ -918,6 +918,6 @@ so review each hit rather than rewording it on sight.
 ---
 
 **Why a rule here says what it says:**
-[`docs/history/claude-md.md`](docs/history/claude-md.md). Pedigree,
+[`docs/history/claude-md.md`](claude-md.md). Pedigree,
 superseded wording, dated corrections and the arguments that settled a
 rule live there, not in this file. Nothing was deleted when it moved.

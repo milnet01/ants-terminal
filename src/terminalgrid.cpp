@@ -1052,6 +1052,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
                 m_kittyKeyFlags = m_kittyKeyStack.back();
                 m_kittyKeyStack.pop_back();
             }
+            // Kitty rule: a pop that empties the stack resets all flags.
             if (m_kittyKeyStack.empty() && count > 0)
                 m_kittyKeyFlags = 0;
         } else if (a.intermediate == "?") {
@@ -1079,7 +1080,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
     // implemented. Reporting the window title allows escape-sequence
     // injection attacks (CVE-2024-56803, CVE-2003-0063). DECRQSS (DCS $q)
     // IS implemented in handleDcs (ANTS-1213 doc-fix 2026-05-08); its
-    // replies are terminal-controlled (DECSTBM `r`, SGR `m`, DECSCA `" q`,
+    // replies are terminal-controlled (DECSTBM `r`, SGR `m`,
     // DECSCUSR `SP q`) and don't echo attacker-supplied bytes, so the
     // CVE-2003-0063 echo-back class doesn't apply.
 }
@@ -1112,7 +1113,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             // notifications, progress bars, command-finished hooks,
             // line-completion triggers, user-var reporting, and the
             // OSC 133 forgery alarm. `m_osc133Key` is a security
-            // configuration read from the environment and also survives.
+            // configuration (key file, else environment) and also survives.
             // Documented ROADMAP § Tier 2 (2026-04-23 re-review).
             auto responseCb        = std::move(m_responseCallback);
             auto clipboardCb       = std::move(m_clipboardCallback);
@@ -2541,7 +2542,8 @@ void TerminalGrid::carriageReturn() {
 // grid at the cursor (followed by CR+LF so subsequent output starts fresh).
 // Used by the Sixel and iTerm2 decoders when ImageBudget::canFit returns
 // false; an over-budget Kitty image gets an ENODATA reply instead.
-// Stays in pure ASCII so no UTF-8 decoder is needed on the print path.
+// Each UTF-16 unit goes to handlePrint as a codepoint. The text is not only
+// ASCII (callers pass ×), so a byte-wise ASCII path would break it.
 void TerminalGrid::writeInlineError(const QString &text) {
     CellAttrs saved = m_currentAttrs;
     CellAttrs warn = m_currentAttrs;
@@ -3013,15 +3015,8 @@ void TerminalGrid::resize(int rows, int cols) {
     // a poisoned image attributed to the new dimensions.
     resetKittyChunk();
 
-    // ANTS-1194 — capture "scroll region was at full screen" before any
-    // mutation. If yes, the resize must EXPAND/contract the region with
-    // the grid (the user's mental model: "no scroll region set"). If no,
-    // it's an explicit DECSTBM and resize must preserve / clamp it (the
-    // ANTS-1130 contract). Mixing the two is what produced the user-
-    // reported "output piles into upper rows after maximizing the
-    // window" symptom: tab opened at 24 rows → m_scrollBottom=23 →
-    // window grew to 60 rows → clamp(23, 0, 59) = 23 → bottom 36 rows
-    // stayed empty until DECSTBM/RIS/manual reset.
+    // Capture "scroll region was at full screen" before any mutation;
+    // fitScrollRegion, called below, uses it.
     //
     // ANTS-1204 (indie-review #3 Lane A M1) — naming: m_scrollTop /
     // m_scrollBottom are LIVE values (whichever buffer is active);
@@ -3058,21 +3053,9 @@ void TerminalGrid::resize(int rows, int cols) {
 
     m_rows = rows;
     m_cols = cols;
-    // ANTS-1130 — preserve DECSTBM state across resize for the explicit
-    // case (TUI set a partial scroll region: tmux splits, less with
-    // status line, mc): clamp top/bottom to the new row range.
-    //
-    // ANTS-1194 — for the implicit case (no DECSTBM ever set, or
-    // DECSTBM matches the full screen), grow/shrink the region with
-    // the grid. Pre-1194 code only clamped, which silently broke
-    // window-grow: tab at 24 rows → bottom=23 → grow to 60 rows →
-    // clamp(23,0,59)=23 → output piled into top 24 rows, bottom 36
-    // stayed empty. Snapshot of "was full-screen" was captured at
-    // function entry (before any mutation).
     fitScrollRegion(m_scrollTop, m_scrollBottom, liveWasFullScreen, m_rows);
-    // Pre-1130 the alt region was never clamped at all — could leave
-    // m_savedMainScrollBottom > m_rows-1 → next scrollUp reads OOB on
-    // m_screenLines after exit-from-alt → UB → crash.
+    // The saved main-screen region too: a bottom past m_rows-1 would make a
+    // scrollUp after exit-from-alt read past m_screenLines.
     fitScrollRegion(m_savedMainScrollTop, m_savedMainScrollBottom, savedWasFullScreen, m_rows);
     // ANTS-1207 — pool entries are sized to old m_cols, so they only
     // need invalidation when cols actually changes. Pre-fix cleared
@@ -3443,8 +3426,8 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
     // so they can save-and-restore state around their own output. The reply
     // is DCS 1 $ r <Pt> ST on success, DCS 0 $ r ST on invalid request.
     //
-    // Covered requests: r (DECSTBM), m (SGR), " q (DECSCA — stubbed), SP q
-    // (DECSCUSR). Anything else replies "invalid" (0$r) rather than
+    // Covered requests: r (DECSTBM), m (SGR), SP q (DECSCUSR). Anything
+    // else, DECSCA ("q) included, replies "invalid" (0$r) rather than
     // silently dropping — apps use the 0 reply to fall back to defaults.
     if (payload.size() >= 2 && payload[0] == '$' && payload[1] == 'q') {
         if (!m_responseCallback) return;

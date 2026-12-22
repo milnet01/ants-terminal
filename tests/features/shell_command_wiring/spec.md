@@ -69,7 +69,7 @@ dropping the serialization case in config.cpp's load/save helpers.
 The test is source-grep + in-memory round-trip — no PTY fork
 (would require a real shell binary in CI) and no widget harness
 (would require QT_QPA_PLATFORM=offscreen + a parent window, not
-worth the complexity for a four-call-site wiring test).
+worth the complexity for a wiring test).
 
 Steps:
 
@@ -100,5 +100,5 @@ Steps:
 - **Fixed:** 0.7.18 (unreleased at time of writing). Added
   `shell` parameter to `TerminalWidget::startShell`, threaded it
   through the `QMetaObject::invokeMethod(m_vtStream, "start", …)`
-  call, and wired `m_config.shellCommand()` at all four call
+  call, and wired `m_config.shellCommand()` at the call
   sites in `MainWindow`.

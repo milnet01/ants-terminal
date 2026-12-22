@@ -189,10 +189,8 @@ bool writeScriptFile(const QString &path, const QByteArray &body,
         }
         return false;
     }
-    // INV-11 — owner-only perms (0600 baseline + +x for the user since
-    // the hook runner invokes the script directly per the bash-prefix
-    // schema; the file needs +x even though `bash <path>` would honour
-    // mode-bit-stripped runs, future re-shapings may need it).
+    // INV-11 — owner-only. The hook entry runs the script through `bash`, so
+    // the execute bit serves only a direct run.
     if (!setOwnerOnlyPerms(path))
         warnNotOwnerOnly(path, "orientation hook script");
     QFile::setPermissions(path,

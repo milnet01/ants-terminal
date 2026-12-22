@@ -763,7 +763,7 @@ public:
 
     // ---- One write: commitAndRender's mutate step -----------------------------
     bool write(RoadmapStore &store, qint64 projectId, HistoryContext &hist,
-               bool *overCap, QString *e) const {
+               QString *e) const {
         for (const Retitle &r : std::as_const(retitles))
             if (!store.setSectionSlug(secs.at(r.idx).sectionId, r.slug, e)) return false;
         QHash<int, qint64> createdId;
@@ -815,7 +815,6 @@ public:
         // § 2.4 — the marker is what every later run reads, and over the cap
         // rlFlushHistory() would drop it while reporting success.
         if (!hist.pending.isEmpty() && store.historyWouldExceedCap(hist.pendingBytes())) {
-            *overCap = true;
             *e = QStringLiteral("place_by_release: its history rows would exceed the "
                                 "store's history cap, and without them a later run "
                                 "cannot tell its own placements from a human's");
@@ -1169,9 +1168,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
     // ---- One write -----------------------------------------------------------
     HistoryContext hist;
     hist.changedAt = rlHistoryStamp();
-    bool overCap = false;
     const auto mutate = [&](QString *e) -> bool {
-        return run.write(store, projectId, hist, &overCap, e);
+        return run.write(store, projectId, hist, e);
     };
 
     QJsonObject env;
@@ -1181,10 +1179,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
         QString writeErr;
         const auto r = RoadmapWrite::commitAndRender(
             store, projectId, root, roadmapPath, dryRun, mutate, &outcome, &writeErr);
-        if (rcRoadmapWriteRefused(env, r, writeErr, outcome)) {
-            if (overCap) env[QStringLiteral("code")] = QStringLiteral("store_failed");
-            return QJsonDocument(env);
-        }
+        if (rcRoadmapWriteRefused(env, r, writeErr, outcome)) return QJsonDocument(env);
     }
 
     // ---- § 2.6 — the reply ---------------------------------------------------

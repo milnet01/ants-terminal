@@ -12,7 +12,7 @@ permission prompt, and which is idle — without cycling through them.
 ## State vocabulary
 
 Mirrors the bottom-status-bar label (see `claude_status_bar/spec.md`)
-but adds one state (`AwaitingInput`) that the global label folds into
+but adds one state (`awaitingInput`) that the global label folds into
 "Claude: prompting":
 
 | Per-tab state  | Source signal                                                      | Glyph / color                |
@@ -23,9 +23,9 @@ but adds one state (`AwaitingInput`) that the global label folds into
 | `ToolUse`      | Last `assistant` has `tool_use` content block                      | solid dot                    |
 | `Planning`     | Most recent `permission-mode` event has `permissionMode == "plan"` | solid dot (distinct hue)     |
 | `Compacting`   | `/compact` in flight                                               | solid dot                    |
-| `AwaitingInput`| `PermissionRequest` hook has fired on this tab since last response | **loud, high-contrast dot**, optional pulse; wins over any other state |
+| `awaitingInput`| `PermissionRequest` hook has fired on this tab since last response | **loud, high-contrast dot**, optional pulse; wins over any other state |
 
-`AwaitingInput` is the state the user most needs to act on — so it
+`awaitingInput` (a flag over the transcript state) is what the user most needs to act on — so it
 overrides whatever transcript-derived state says. Once the user
 resolves the prompt (Allow / Deny / Add to allowlist), the glyph
 reverts to whatever the transcript parser currently reports.
@@ -63,7 +63,7 @@ reverts to whatever the transcript parser currently reports.
   lookup + transcript tail parse, shared with the existing
   `ClaudeIntegration` logic).
 - Glyph rendering on `ColoredTabBar`.
-- `AwaitingInput` override on `PermissionRequest` hook (the active
+- `awaitingInput` override on `PermissionRequest` hook (the active
   tab at the time of the prompt wins the flag; resolved when the
   user clicks Allow/Deny/Add-to-allowlist).
 - Config toggle.
@@ -77,7 +77,7 @@ reverts to whatever the transcript parser currently reports.
   per the whole-status-bar contract). The tab glyph only flags that
   the prompt exists; to act on it the user clicks the tab, then the
   Allow/Deny buttons appear in the usual place.
-- Animation of state transitions. `AwaitingInput` MAY pulse; other
+- Animation of state transitions. `awaitingInput` MAY pulse; other
   states render static. No cross-state transition animations.
 
 ## Invariants enforced by tests
@@ -86,31 +86,30 @@ Given the architecture doesn't expose a rendered tab bar without a
 full Qt widget harness, the test anchors to the **data path** (the
 tracker class) rather than pixel-level painting:
 
-1. **INV-1 Multi-shell mapping.** Instantiating `ClaudeTabTracker`
-   and calling `trackTab(0, shellPidA)` + `trackTab(1, shellPidB)`
-   with synthetic transcript files for each shell produces two
-   independent per-tab snapshots. Mutating one transcript must fire
-   `tabStateChanged(tabIndex)` with the right index.
+1. **INV-1 Multi-shell mapping.** Calling `trackShell(pidA)` and
+   `trackShell(pidB)` on a `ClaudeTabTracker`, with a synthetic
+   transcript for each shell, produces two independent `ShellState`
+   snapshots. Mutating one transcript fires
+   `shellStateChanged(shellPid)` with the right PID.
 
 2. **INV-2 State mapping parity.** For each documented transcript
    terminal event (see the state table above), the resulting
-   `ClaudeTabTracker::TabState::state` matches the existing
+   `ClaudeTabTracker::ShellState::state` matches the existing
    `ClaudeIntegration::parseTranscriptForState` result. This locks
    the two parsers to the same behavior and prevents drift.
 
 3. **INV-3 Untrack releases resources.** After
-   `untrackTab(tabIndex)`, a subsequent write to the old transcript
+   `untrackShell(shellPid)`, a subsequent write to the old transcript
    MUST NOT fire `shellStateChanged`. The watcher for that path must
    be released (verify via `QFileSystemWatcher::files()` not
    containing the old path OR by asserting no signal emission on
    write).
 
-4. **INV-4 AwaitingInput wins over transcript state.** With a
+4. **INV-4 Awaiting input overlays transcript state.** With a
    synthetic transcript whose tail maps to `ToolUse`, calling
-   `markTabAwaitingInput(tabIndex, true)` must cause
-   `tabState(tabIndex).state` to read `AwaitingInput`. Calling
-   `markTabAwaitingInput(tabIndex, false)` must revert to `ToolUse`
-   (the underlying transcript state is retained, not lost).
+   `markShellAwaitingInput(shellPid, true)` sets
+   `shellState(shellPid).awaitingInput`. Calling it with `false`
+   clears the flag; `state` stays `ToolUse` throughout.
 
 5. **INV-5 Plan mode latching.** Plan mode follows the same
    latched-across-tail-window rule as `ClaudeIntegration`: if the
@@ -233,7 +232,7 @@ them. The bottom status bar can only show one tab's state at a time;
 the tab chrome is the natural place to surface the other tabs'
 states.
 
-`AwaitingInput` being loud is deliberate: `PermissionRequest` is the
+`awaitingInput` being loud is deliberate: `PermissionRequest` is the
 one state where Claude is *blocked* on the user, and missing it
 stretches out the interaction. Pulsing / high-contrast treatment is
 proportionate to the "you need to act" semantics.

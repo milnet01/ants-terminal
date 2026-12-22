@@ -123,9 +123,6 @@ bool isCommandWithoutExpectation(const QString &clause) {
     return true;
 }
 
-// Row cells come from MarkdownScan::tableCells, which honours the `\|` escape:
-// a spec that TABULATES table shapes writes one, and splitting naively turns
-// its single cell into nine.
 bool isTableRow(const QString &line) {
     const QString s = line.trimmed();
     return s.startsWith(QLatin1Char('|')) && s.size() > 1;
@@ -1034,6 +1031,8 @@ void checkLoopRowOutcomes(const QStringList &lines, const QVector<bool> &fence,
         for (int j = i + 2; j < lines.size(); ++j) {
             if (j < fence.size() && fence[j]) break;
             if (!isTableRow(lines[j])) break;
+            // tableCells honours the `\|` escape: a spec that tabulates table
+            // shapes writes one, and splitting naively breaks its cell up.
             const QStringList cells = MarkdownScan::tableCells(lines[j]);
             if (cells.size() < 2 || !cells.last().isEmpty()) continue;
             add(QStringLiteral("loop_row_no_outcome"), j + 1,
@@ -1107,18 +1106,16 @@ void checkTestCoverage(const QStringList &lines, const QVector<bool> &fence,
             // expand. Say so, and report no gaps at all for this document:
             // reporting gaps ALONGSIDE it would be worse than silence, since
             // every id inside the notation would read as uncovered.
-            // Two shapes, one meaning.
+            // Ranges numericRangeRe expanded are blanked. Still caught here,
+            // besides a range it could not expand (`unexpandable`):
             //
-            //   INV-1..INV-9   a fully-qualified range
-            //   INV-1..7       a range whose second operand is BARE
             //   INV-1/2        a slash-joined pair
             //   INV-3, 4 and 5 a comma/and list continuing with bare numbers
+            //   INV-1..INV-2a  a range ending on a lettered id
+            //   a reversed range, or one wider than kMaxExpandedRange
             //
-            // The trigger for the second shape is a BARE continuation, which
-            // is what makes it undecidable: `INV-1, INV-2` names two ids and
-            // is perfectly comparable, so it is not caught here and must not
-            // be. Every corpus form found in the pre-ship measurement is one
-            // of these two.
+            // A list triggers only on a BARE continuation: `INV-1, INV-2`
+            // names two ids and is comparable, so it must not be caught.
             static const QRegularExpression rangeRe(QStringLiteral(
                 R"(INV-[0-9]+[a-z]?\s*(?:\.\.\.?|\x{2013}|\x{2014}|-{1,2}|to)\s*INV-[0-9]+[a-z]?)"
                 R"(|INV-[0-9]+[a-z]?\s*(?:\.\.\.?|\x{2013}|\x{2014}|-{1,2}|/|,|\band\b|\bto\b)\s*[0-9]+[a-z]?\b)"));

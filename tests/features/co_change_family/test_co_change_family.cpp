@@ -480,33 +480,18 @@ TEST(CoChangeFamily, ScanIgnoresDeclaredSourceRoots) {
 }
 
 // ANTS-5066 — Site::text clipping must cost O(line_length), not
-// O(line_length^2). Today's clipUtf8() (src/cochangefamily.cpp, file-local)
-// calls out.chop(1) in a loop and re-encodes the WHOLE shrinking string to
-// UTF-8 on every iteration, unbounded by anything before it runs, so one
-// long raw-match line is quadratic in its own length.
+// O(line_length^2): chopping one code unit and re-encoding the whole string
+// each time would be quadratic on one long raw-match line.
 //
-// Sizing (reasoned, not measured — no build/run available to this writer):
-// a several-hundred-thousand-ASCII-byte filler line with a small byte
-// budget forces roughly (line_bytes - budget) chop+re-encode iterations,
-// each re-encoding a string whose length shrinks from line_bytes down to
-// budget — total work on the order of line_bytes^2 / 2 byte-conversions.
-// Even at an optimistic ~2 GB/s sustained QString::toUtf8() throughput for
-// this shrinking-buffer pattern that lands in the low tens of seconds;
-// even at a pessimistic ~1 GB/s (a busy desktop) it stays comfortably under
-// a minute. A correct linear pass does exactly one O(line_bytes) encode —
-// well under a millisecond at any of those throughputs — plus a boundary
-// scan, so it clears the bound below with orders-of-magnitude of margin.
-// kCostBoundMs is chosen generously for the FIXED code, not tightly against
-// the buggy one: the point is "fast" vs. "not remotely fast", not a precise
-// threshold.
+// kCostBoundMs is generous for a linear clip, not tight against a quadratic
+// one: the point is "fast" vs. "not remotely fast".
 TEST(CoChangeFamily, ClipCostIsBoundedNotQuadratic) {
-    // Measured on the first red run: an ASCII filler stayed inside the bound,
-    // because Qt encodes ASCII to UTF-8 on a vectorised fast path. A 3-byte
-    // character takes the per-character path, so the quadratic loop costs
-    // seconds here while a linear clip costs microseconds.
+    // Qt encodes ASCII to UTF-8 on a vectorised fast path, so an ASCII filler
+    // would stay inside the bound even with a quadratic loop. A 3-byte
+    // character takes the per-character path.
     constexpr int kFillerChars   = 80000;   // ~240 KB of UTF-8 filler
     constexpr int kClipBudget    = 64;      // small budget -> almost all chopped
-    constexpr qint64 kCostBoundMs = 2000;   // generous bound for the linear fix
+    constexpr qint64 kCostBoundMs = 2000;   // generous bound for a linear clip
 
     const QString identifier = QStringLiteral("claudeMcpEnabled");
     // Filler is U+2014 EM DASH (not a word char), so widenToCandidate widens
@@ -548,17 +533,11 @@ TEST(CoChangeFamily, ClipCostIsBoundedNotQuadratic) {
 // away, leaving that dangling surrogate inside the returned QString — never
 // splitting the pair is exactly what a correct clip must guarantee instead.
 //
-// Reasoned trigger for today's code (not run here): the line is
-// "claudeMcpEnabled" (17 ASCII bytes) followed by ONE 4-byte emoji
-// (U+1F600) as the very last content, so its low surrogate is the string's
-// last code unit. A budget of identifier_bytes + 3 — 3 being the width of
-// Qt's U+FFFD substitution for an unpaired surrogate — is exactly one chop
-// too few for today's code: the first chop removes the low surrogate,
-// leaving a lone high surrogate whose re-encoded length (17 ASCII bytes +
-// a 3-byte replacement char = budget) no longer exceeds the budget, so the
-// loop stops with that lone surrogate still in the string. Expected RED
-// today; the linear fix must drop the whole emoji rather than split it, so
-// the returned text is the 17-byte identifier alone.
+// The trigger: the line is "claudeMcpEnabled" followed by one 4-byte emoji
+// (U+1F600) as the very last content, and the budget is identifier_bytes + 3,
+// the width of Qt's U+FFFD substitution for an unpaired surrogate. Chopping one
+// code unit at a time would stop on the lone high surrogate. The clip must drop
+// the whole emoji, so the returned text is the identifier alone.
 TEST(CoChangeFamily, ClipNeverSplitsASurrogatePair) {
     const QString identifier = QStringLiteral("claudeMcpEnabled");
     QString line = identifier;
@@ -650,11 +629,10 @@ TEST(CoChangeFamily, ClipIsAByteBudgetPrefix) {
 // ANTS-5052 — the rg stdout byte ceiling.
 //
 // cmdCoChangeFamily shares rcRunRg (the one rg call site) with
-// cmdWorkspaceSearch and cmdCitedBy. rcRunRg waits for rg to finish and takes
-// its whole stdout, bounded only by rg's wall-time budget.
-// RemoteControl::setRgStdoutCapOverride is a test-only seam (STUB today: sets
-// a field rcRunRg never reads) that lets a small fixture reach a small
-// ceiling. Unlike every other case in this file, these two drive
+// cmdWorkspaceSearch and cmdCitedBy. rcRunRg reads rg's stdout while it runs
+// and kills it past a byte ceiling, which
+// RemoteControl::setRgStdoutCapOverride lowers so a small fixture can reach it.
+// Unlike every other case in this file, these two drive
 // RemoteControl::cmdCoChangeFamily behaviourally against a real fixture tree
 // and a real rg — the shared rg runner is what is under test, not
 // CoChangeFamily::assemble() in isolation.

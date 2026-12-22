@@ -31,10 +31,8 @@ tripping a full bullet payload.
   bullet (empty id + empty headline; ANTS-1398) does NOT contribute
   to its section's total_count, regardless of
   `include_section_headers`. Anchor: `INV-6 rollup`.
-- **INV-7 / status filter is no-op for section_index emission.**
-  `mode:"section_index"` + `status:"active"` emits the same envelope
-  as `status:"all"`. Both echo `filter:"<as supplied>"`. (Implicit —
-  counts are pre-categorised.)
+- **INV-7 / status echo.** `section_index` echoes the status as
+  `filter`. What the status keeps is INV-12.
 - **INV-8 / `unrecognised_format` gate applies before emission.**
   `code:"unrecognised_format"` fires in section_index mode under the
   same conditions as bullet mode. Anchor: `ANTS-1437-INV-8`.

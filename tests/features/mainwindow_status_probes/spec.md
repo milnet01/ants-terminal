@@ -33,8 +33,8 @@ the flag set for the session.
 
 ## Test surface
 
-`test_mainwindow_status_probes.cpp` reads `src/mainwindow.cpp`
-(`SRC_MAINWINDOW_CPP_PATH`) and checks the handler text. No `MainWindow` is
+`test_mainwindow_status_probes.cpp` reads the main-window
+sources through `slurpMainWindow()` and checks the handler text. No `MainWindow` is
 constructed.
 
 ## Regression history

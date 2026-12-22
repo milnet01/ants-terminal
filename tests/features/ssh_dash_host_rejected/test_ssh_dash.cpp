@@ -3,7 +3,7 @@
 // host value starting with `-` cannot be reparsed by OpenSSH as an
 // option (CVE-2017-1000117 class).
 //
-// Exit 0 = all four scenarios hold. Non-zero = regression.
+// Exit 0 = every scenario holds. Non-zero = regression.
 
 #include "sshdialog.h"
 

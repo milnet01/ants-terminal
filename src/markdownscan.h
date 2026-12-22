@@ -46,8 +46,8 @@ const QRegularExpression &fenceRe();
 // ANTS-3678 — `runLength`, when given, receives the length of the fence
 // character's run. CommonMark § 4.5 requires a closing fence to be AT LEAST
 // AS LONG as its opener, and the character alone cannot express that, so a
-// caller pairing an opener with a closer needs both. Defaulted: the
-// stateless callers below ask only "does a fence start here".
+// caller pairing an opener with a closer needs both. Defaulted for a
+// caller that asks only "does a fence start here".
 QChar fenceOpenerChar(const QString &line, int maxIndent = 3,
                       int *runLength = nullptr);
 
@@ -88,10 +88,8 @@ QString flattenNewlines(const QString &value);
 // ANTS-3638 — this is the one consumer that tracks list containers, so a
 // fence nested in a list item opens correctly (a 4-space-indented ``` under
 // a `- ` bullet used to be invisible, and its whole body was scanned as
-// prose — docs/specs/ANTS-1238-roadmapdialog-v2-density-toggle-compact.md:319 harvested a bogus broken_link). The
-// stateless `fenceOpenerChar` callers (feedbackfile, docsindex)
-// keep the top-level rule: container tracking needs state they do not carry,
-// and the files they scan fence at top level.
+// prose and harvested for links). `fenceOpenerChar` on its own keeps the
+// top-level rule: container tracking needs state it does not carry.
 [[nodiscard]] QVector<bool> fenceMask(const QStringList &lines);
 
 // ANTS-3649 — the same mask, plus the 1-based line of an unclosed fence

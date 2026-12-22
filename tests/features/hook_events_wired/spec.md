@@ -4,7 +4,7 @@
 
 Two lists decide whether a Claude Code hook ever reaches Ants:
 
-- `claudeHookEvents()` in `src/settingsdialog.cpp` — the single source
+- `claudeHookEvents()` in `src/claudesetup.cpp` — the single source
   of truth ANTS-2205 introduced. `installClaudeHooks` iterates it to
   write entries into `~/.claude/settings.json`, and
   `refreshClaudeHooksStatus` iterates it to decide whether to show
@@ -62,7 +62,7 @@ revert is caught by name rather than only by the set comparison.
 ## Scope
 
 ### In scope
-- Source-grep over `src/settingsdialog.cpp` and
+- Source-grep over `src/claudesetup.cpp` and
   `src/claudeintegration.cpp`.
 
 ### Out of scope

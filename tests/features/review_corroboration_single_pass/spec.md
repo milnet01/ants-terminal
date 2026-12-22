@@ -2,21 +2,14 @@
 
 `IndieReviewEngine::corroboratedFindings` (and `ColdEyesEngine::crossDocDiffFromReports`,
 which delegates straight to it) walks the whole project tree to build a
-basename index before it can resolve any citation. ANTS-5058 made that walk
-prune noise directories (no more descending into `build/`), but
-`IndieReviewDialog::onAllReportsCollected` and
-`ColdEyesDialog::onAllReportsCollected` each still call the corroboration
-engine **twice** per round — once at `minLanes=2` for the corroborated set,
-once at `minLanes=1` for everything, subtracting one from the other by
-`(file, line)` key to get the single-lane leftovers. Both calls run
-synchronously on the GUI thread.
+basename index before it can resolve any citation. Each dialog needs both the
+corroborated set and the single-lane leftovers from one walk.
 
 At the default `lineSlop` (0) and no stats pointer, `minLanes` only filters
 which coverage groups become findings — it changes no other output. So a
 `minLanes=1` result, split by lane count, is exactly the `minLanes=2` result
-plus the leftovers the dialogs were computing with a second full walk.
-`IndieReviewEngine::splitByLaneCount` (added for this fix) does that split
-without a second walk.
+plus the single-lane leftovers.
+`IndieReviewEngine::splitByLaneCount` does that split without a second walk.
 
 Full item: ANTS-5125.
 
@@ -28,18 +21,15 @@ Full item: ANTS-5125.
   `corroboratedFindings(root, reports, 2)` (the `.corroborated` half) and the
   `minLanes=1` result's findings that are *not* in that `minLanes=2` result,
   keyed by `(file, line)` (the `.singleLane` half). This is the seam the fix
-  is built on, not the fix itself — it holds against the code on disk today
-  and is expected to stay green.
+  rests on, not the wiring itself.
 
-- **INV-2** — One walk per round (wiring, does not hold yet). Each dialog's
+- **INV-2** — One walk per round (wiring). Each dialog's
   `onAllReportsCollected` body calls the corroboration entry point exactly
   once — `IndieReviewEngine::corroboratedFindings(` once in
   `IndieReviewDialog::onAllReportsCollected`, `ColdEyesEngine::
   crossDocDiffFromReports(` once in `ColdEyesDialog::onAllReportsCollected`
   — and both bodies call `splitByLaneCount(` to get the corroborated and
-  single-lane halves from that one result. Today each body calls its entry
-  point twice (once per `minLanes`) and calls `splitByLaneCount` nowhere, so
-  this invariant is expected to fail until the dialogs are rewired.
+  single-lane halves from that one result.
 
 ## Test scope
 
@@ -70,12 +60,5 @@ walked the tree internally, so a call-count grep is the only way to hold
 
 ## Regression history
 
-Introduced when each dialog was first wired to
-`IndieReviewEngine::corroboratedFindings` / `ColdEyesEngine::
-crossDocDiffFromReports`: getting both the corroborated set and the
-single-lane leftovers meant two calls at two `minLanes` values, diffed by
-key. ANTS-5058 pruned the walk's noise directories, which made the *cost*
-of each call visible — same defect, cheaper each time it fires, still
-firing twice. ANTS-5125 adds `IndieReviewEngine::splitByLaneCount` (see
-`src/indiereviewengine.h`) so a single `minLanes=1` call can be split
-in-memory instead of re-walked.
+Each dialog first called the engine twice per round, at two `minLanes`
+values, and diffed the results by key.

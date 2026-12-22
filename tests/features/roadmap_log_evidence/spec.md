@@ -21,12 +21,11 @@ rendered as an `Evidence: path1, path2` body line and echoed by
 - **INV-4** — a path containing a comma or newline is folded to spaces so
   the single-line `Evidence:` field shape is preserved.
 - **INV-5** (ANTS-3407) — the `^`-anchored metadata labels tolerate any
-  case: a hand-edited lowercase `kind:` / `evidence:` line parses the same
-  as the canonical capitalised form the writer emits (parity with the
-  long-standing `Layman:` tolerance). The un-anchored `Lanes:` label
-  deliberately stays case-SENSITIVE — case-insensitivity there would
-  mis-capture a lowercase `"lanes:"` occurring mid-prose — so a lowercase
-  `lanes:` is left unparsed.
+  case: a hand-edited lowercase `evidence:` line parses the same as the
+  canonical capitalised form the writer emits (parity with the `Layman:`
+  tolerance). The un-anchored `Kind:` and `Lanes:` labels deliberately stay
+  case-SENSITIVE — case-insensitivity would mis-capture one occurring
+  mid-prose — so a lowercase `kind:` or `lanes:` is left unparsed.
 
 - **INV-6** (ANTS-4527) — an `Evidence:` element that is not path-shaped is
   reported to the caller as an `evidence_not_path_shaped` advisory in the

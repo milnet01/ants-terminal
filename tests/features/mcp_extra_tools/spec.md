@@ -23,7 +23,7 @@ a refactor that drops one of the 3 tools breaks CI.
 | #  | Lane                | Statement |
 |----|---------------------|-----------|
 | 1  | mcp/protocol        | `tools/list` block in `claudeintegration.cpp` registers the 3 new tool names verbatim: `"roadmap_query"`, `"tab_list"`, `"get_text"`. |
-| 2  | mcp/protocol        | `tools/call` dispatcher has 3 new `else if` clauses gating on each new tool name. |
+| 2  | mcp/protocol        | `tools/list` carries a schema entry naming each of the three tools. |
 | 3  | provider/decl       | `claudeintegration.h` declares `registerToolProvider` (name, `CallerCwdContract`, `ToolHandler`) and the `ToolHandler` alias. The per-tool setters `setRoadmapQueryProvider`, `setTabListProvider`, `setGetTextProvider` (removed in ANTS-1253) are gone. |
 | 4  | provider/storage    | `claudeintegration.h` carries the single registry member `m_toolProviders`. The per-tool members `m_roadmapQueryProvider`, `m_tabListProvider`, `m_getTextProvider` (removed in ANTS-1253) are gone. |
 | 5  | remote/exposure     | `remotecontrol.h` lists `cmdRoadmapQuery`, `cmdTabList`, `cmdGetText` in a `public:` section (not under any `private:` block before them). |

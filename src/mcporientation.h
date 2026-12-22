@@ -33,8 +33,8 @@ struct Result {
 // INV-12 byte-equality target.
 //
 // Placeholder contract per INV-12: exactly one `%1`, no other `%N`
-// sequences. Any literal `%` in the body must be doubled `%%` so
-// QString::arg does not consume it.
+// sequences. QString::arg has no `%%` escape: a literal `%` is safe only
+// when no digit follows it.
 QString orientationScriptTemplate();
 
 // Absolute path where the script is installed: typically

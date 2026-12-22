@@ -86,6 +86,7 @@ must be re-measured on a new seed.
 
 ## The classified sample
 
+<!-- doc-examples: begin -->
 | # | Symbol | Document | Cited | Verdict |
 |---|---|---|---|---|
 | 1 | `kSpecStopwords` | `docs/specs/ANTS-1113-fold-debt-sweep-into-project.md:358` | `src/featurecoverage.cpp:31` | right |
@@ -148,6 +149,7 @@ must be re-measured on a new seed.
 | 58 | `release_notes` | `docs/specs/ANTS-2164-harden-rc-release-new-rc.md:180` | `packaging/cut-rc.sh:182` | right |
 | 59 | `Settings` | `docs/specs/ANTS-3771-id-format-declaration.md:690` | `src/projectsettings.h:22` | right |
 | 60 | `foldIn` | `docs/specs/ANTS-1727-review-dialog-foundation-llmclient.md:269` | `src/testauditengine.cpp:1987` | right |
+<!-- doc-examples: end -->
 
 ## Re-measure after the resolver fix
 

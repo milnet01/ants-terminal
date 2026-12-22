@@ -102,8 +102,8 @@ collision.
 
 - **ANTS-1150-INV-15** `mainwindow.cpp` passes `&m_config` to the
   `new AuditDialog(...)` ctor call. Multi-line-aware grep — the
-  test reads the file and searches the 4 lines starting at the
-  first `new AuditDialog(` for the `&m_config` token.
+  test finds the first `new AuditDialog(`, walks to its matching closing
+  parenthesis, and searches that span for the `&m_config` token.
 
 ## How to verify pre-fix code fails
 

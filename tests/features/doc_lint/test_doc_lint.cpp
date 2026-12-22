@@ -6,11 +6,7 @@
 // INV-23 (invariant_duplicate), INV-24 (leaked_markup), INV-25
 // (version_drift) and INV-27 (verb_arg_unknown); INV-22 is withdrawn. Its
 // two verb-layer rows (INV-26, INV-28) live in doc_lint_verb/ because
-// cmdDocLint needs a live MainWindow. THE CODE DOES NOT EXIST YET at the time
-// these rows were written: DocLint::Options carries no projectVersion or
-// verbArgs member, and "doc_facts" is not in DocLint::checkNames(). Every row
-// below is expected to fail to COMPILE until that lands — see the ANTS-3663
-// bug description for the exact interface these rows are written against.
+// cmdDocLint needs its injected inputs.
 //
 // Filesystem-shaped by nature: two of the five checkers are frozen engines that
 // re-read the document themselves, so a temp tree is the only honest fixture.
@@ -19,7 +15,7 @@
 // rows pass or fail for reasons that have nothing to do with doc_lint.
 //
 // Several rows assert an ABSENCE and so pass trivially against an engine that
-// produces nothing, which is exactly the state they first run in. spec.md's
+// produces nothing. spec.md's
 // table records what each mutation actually turned red.
 
 #include "doclint.h"

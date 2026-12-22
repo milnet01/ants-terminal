@@ -186,7 +186,7 @@ OverrideReadResult readPartitionOverride(const QString &projectPath) {
     return r;
 }
 
-// docs/standards/*.md
+// The *.md files directly in `relDir`, as project-relative paths.
 QStringList listMdInDir(const QString &projectPath, const QString &relDir) {
     QStringList out;
     QDir d(projectPath + QChar('/') + relDir);
@@ -430,8 +430,8 @@ QList<SpecLaneCandidate> listSpecLaneCandidates(
     return out;
 }
 
-// ANTS-1634c — audit-infra lane: detect a `docs/audit/` or
-// `docs/private/audit/` directory carrying ≥ 2 `.md` files
+// ANTS-1634c — audit-infra lane: detect a `docs/audit/`,
+// `docs/private/audit/` or `docs/internal/audit/` directory carrying ≥ 2 `.md` files
 // (suppressions notes, partition overrides, allowlist standards).
 // Returns the resolved relative dir + the .md files inside it (both
 // non-empty on success, both empty on miss). Caller folds the result
@@ -872,9 +872,8 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
         QStringLiteral("CHANGELOG.md"),
     };
     // ANTS-3526 — cross-ref docs over this size are append-only LOGS
-    // (ROADMAP.md ~2.3 MB, CHANGELOG.md ~1.1 MB); every legitimate
-    // full-read contract (CLAUDE.md ~20 KB, README.md ~9 KB, a spec) sits
-    // well under it. The ANTS-3521 measurement showed whole-file reads of
+    // (ROADMAP.md, CHANGELOG.md); every legitimate full-read contract
+    // (CLAUDE.md, README.md, a spec) sits well under it. The ANTS-3521 measurement showed whole-file reads of
     // these logs were the dominant /cold-eyes token sink, so they are
     // routed to a search-not-read brief section instead.
     constexpr qint64 kLargeCrossRefBytes = 100 * 1024;

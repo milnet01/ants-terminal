@@ -17,7 +17,8 @@ cross-file wiring that a pure test can't reach.
   `closeEvent`, and connects `tokenSessionEnding` to the fold slot with no
   `Qt::QueuedConnection` argument.
 - **TSC-3 (INV-5/INV-11)** — the chip update slot gates `show()` on
-  `claudeTokensSavedChipEnabled()` AND a `> 0` session, with a `hide()` path;
+  `claudeTokensSavedChipEnabled()`, and hides it when stored plus session
+  savings are `<= 0`;
   the chip is added after the context bar.
 - **TSC-4 (INV-7)** — no persistence (`setClaudeTokensSaved…`) in the dispatch
   layer.

@@ -122,8 +122,9 @@ QList<GateConfig> loadGateConfig(const QString &projectPath,
                                  bool *verifyUntrusted = nullptr);
 
 // Run gates sequentially per INV-6 (build → tests → lint, never
-// concurrent). Per-gate timeout = max(10, opts.timeoutSec /
-// max(1, configured-gate-count)).
+// concurrent). Per-gate timeout = max(opts.minPerGateSec, timeout /
+// max(1, gates left after opts.only)), where timeout is opts.timeoutSec
+// after clamping.
 VerifyReport runVerify(const QString &projectPath,
                        const VerifyOptions &opts);
 

@@ -74,9 +74,9 @@ QString cachePath(const QString &canonProject);
 // Returns false on mkdir / write failure.
 bool recordTests(const QString &canonProject, ParsedTests &tests);
 
-// ANTS-6880 — the read cap. The writer's ceiling is 50 failures of at most
-// 12,000 characters each (the full block and its excerpt), at most 6 bytes a
-// character once JSON-escaped: under 4 MB.
+// ANTS-6880 — the read cap. The writer's ceiling is kMaxFailures failures of
+// at most kFullExcerptCap + kExcerptCap characters each, at most 6 bytes a
+// character once JSON-escaped (testrescache.cpp).
 inline constexpr qint64 kMaxCacheFileBytes = qint64{8} * 1024 * 1024;
 
 // Read + parse the cache file. Returns empty optional on missing

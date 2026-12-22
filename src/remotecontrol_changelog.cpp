@@ -923,7 +923,10 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
         !e.isNull())
         return e;
 
-    // (1) path resolution — no_changelog / format_mismatch (§ 2.3 precedence).
+    // Refusals run in the Precedence order of ANTS-3533 § 2.3. The numbers
+    // below are step labels and are not consecutive; the `section` alias's
+    // bad_args sits in step (7).
+    // (1) path resolution — no_changelog / format_mismatch.
     // ANTS-4812 — an explicit `path` wins over discovery; the read side takes
     // it too, or it cannot check what the write side just wrote.
     const auto clTarget = resolveChangelogTarget(

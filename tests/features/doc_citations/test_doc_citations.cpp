@@ -451,8 +451,7 @@ TEST(DocCitations, Inv20LineCacheOpenCounts) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-23 — a trailing \r never reaches the emitted text. (The other half of this
-// invariant, the anchor comparison, lands with ANTS-3654.)
+// INV-23 — a trailing \r never reaches the emitted text.
 TEST(DocCitations, Inv23CarriageReturnStripped) {
     expect_reset();
     Fixture fx;

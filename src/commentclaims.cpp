@@ -709,7 +709,8 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         QStringLiteral("a quotation not directly beside the file it is attributed to"),
         QStringLiteral("a bare name after \"see\" with no ::, () or backticks"),
         QStringLiteral("under a directory, a file codebase_index does not index, such as Lua, "
-                       "fish, zsh or an extensionless script: name it in paths")};
+                       "fish, zsh or an extensionless script that is not an executable shell or "
+                       "Python one: name it in paths")};
     if (!checker.unread.isEmpty()) {
         constexpr int kNamed = 20;
         const qsizetype more = checker.unread.size() - kNamed;

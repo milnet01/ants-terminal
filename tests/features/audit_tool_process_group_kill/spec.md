@@ -68,13 +68,3 @@ tool's helpers behind stacks their memory onto the next check.
 - Any specific external tool (`cppcheck`, `clazy`, `semgrep`, ...). The fix
   is generic to how a `QProcess` is started and stopped; INV-2 exercises it
   through a fake tool for exactly that reason.
-
-## Regression history
-
-- **ANTS-5038 (found by three lanes):** `AuditRunner::runAudit`'s per-tool
-  cap and `AuditDialog`'s four kill sites each signal only the direct child;
-  `src/processgroup.h` ships as a stub (`startsOwnGroup` a no-op,
-  `signalGroup` a plain `kill(pid, sig)`) pending the fix
-  (`setChildProcessModifier` + `setsid()` on start, `kill(-pid, sig)` to
-  signal). This spec locks the contract before the fix lands; all three
-  invariants are expected to fail against the stub.

@@ -539,11 +539,9 @@ using MarkdownScan::headingSlug;
 // ANTS-2221 — resolve a markdown heading slug to its section-body range: the
 // ATX-heading line through the line BEFORE the next heading of the same or a
 // higher level (≤ '#' count), or to EOF when none follows. Tracks ``` / ~~~
-// fenced code so a '#' inside a code block is never read as a heading. First
-// slug match wins; failing that, a dash-bounded prefix match resolves a
-// heading's short title when it carries a trailing parenthetical (ANTS-2234),
-// but only when exactly one heading qualifies. The markdown analogue of
-// resolveSymbol for code.
+// fenced code so a '#' inside a code block is never read as a heading. The
+// tiers are numbered in the body. The markdown analogue of resolveSymbol for
+// code.
 struct SecRange {
     bool        found = false;
     int         start = 0;   // 1-based heading line
@@ -596,15 +594,12 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
     }
     const QVector<MarkdownScan::Heading> heads = scan.finish();
 
-    // Tier 1 — exact slug (back-compat: full heading text / full slug). First
-    // match wins. Tier 2 (ANTS-2234) — when no exact match, a dash-bounded
-    // prefix (`<wantSlug>-…`) resolves a short title whose heading carries a
-    // trailing parenthetical, but ONLY when exactly one heading qualifies;
-    // ≥2 is ambiguous and refused rather than guessed.
+    // Tier 1 — exact slug; first match wins. Every later tier resolves only
+    // when exactly one heading qualifies: ≥2 is refused rather than guessed.
     int idx = -1;
     for (int i = 0; i < heads.size(); ++i)
         if (heads[i].slug == wantSlug) { idx = i; break; }
-    // ANTS-6802 — a bare section number (`4`, `4.2`) means the heading whose
+    // Tier 2 (ANTS-6802) — a bare section number (`4`, `4.2`) means the heading whose
     // leading number equals it, so `4.1` and `4.2` do not make `4` ambiguous.
     static const QRegularExpression kBareNumber(QStringLiteral("^\\d+(?:-\\d+)*$"));
     if (idx < 0 && kBareNumber.match(wantSlug).hasMatch()) {
@@ -616,6 +611,8 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
         }
         if (takeUnique(cands, heads, &idx, &r)) return r;
     }
+    // Tier 3 (ANTS-2234) — a dash-bounded prefix (`<wantSlug>-…`): a short
+    // title whose heading carries a trailing parenthetical.
     if (idx < 0 && !wantSlug.isEmpty()) {
         const QString pfx = wantSlug + QLatin1Char('-');
         QVector<int> cands;
@@ -623,7 +620,7 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
             if (heads[i].slug.startsWith(pfx)) cands.push_back(i);
         if (takeUnique(cands, heads, &idx, &r)) return r;
     }
-    // Tier 3 (ANTS-5345) — tiers 1 and 2 again with each heading's leading
+    // Tier 4 (ANTS-5345) — tiers 1 and 3 again with each heading's leading
     // section number (`4-8-`, `7-`) stripped, under the same uniqueness rule.
     if (idx < 0 && !wantSlug.isEmpty()) {
         static const QRegularExpression kNumber(QStringLiteral("^\\d+(?:-\\d+)*-"));

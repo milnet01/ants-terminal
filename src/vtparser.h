@@ -161,7 +161,8 @@ private:
     // Emit the End action for the string in `buf`, then enter `next`.
     void endString(VtAction::Type type, std::string &buf, State next);
 
-    // Enter a state and reset what that state collects. A move that must keep
+    // Enter a state and reset what that state collects, except a string
+    // buffer: enterStringIfIntroducer clears that. A move that must keep
     // what was collected (CsiEntry to CsiParam, CsiParam to CsiIntermediate,
     // either to CsiIgnore) assigns m_state directly instead.
     void transition(State newState);

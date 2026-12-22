@@ -4,15 +4,10 @@
 // the three verbs that spawn it (workspace_search, cited_by,
 // co_change_family).
 //
-// Why it exists. The refusal read "rg failed to start (is ripgrep
-// installed?)" — a message that can only ever name ONE cause. That exact
-// string has now been produced by two opposite ones: ripgrep genuinely absent
-// (CI red on main for several commits, 2026-08-14, recorded in
-// tests/features/ci_workflow_deps/spec.md) and ripgrep present and working
-// (2026-08-25, `which rg` → /usr/bin/rg in the same session). So in one of
-// those two cases the message sent the reader to the wrong repair, every
-// time — and the fallback it implies is raw grep, which is exactly the cost
-// workspace_search exists to remove.
+// Why it exists. One fixed message ("is ripgrep installed?") can name only one
+// cause, while a missing rg and a failed spawn need different repairs. The
+// wrong one sends the reader to raw grep, the cost workspace_search exists to
+// remove.
 //
 // The evidence is gathered at the spawn site and passed in rather than
 // classified there, so the branches are testable without making ripgrep

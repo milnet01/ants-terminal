@@ -16,12 +16,12 @@
 //       .ants/project.json `roadmap` override, else ROADMAP.md) on the
 //       line immediately following the line whose text exactly equals
 //       `releaseBlockHeading`. Returns false if the heading isn't
-//       found OR any IO fails. ROADMAP.md's existing permissions are
+//       found OR any IO fails. The file's existing permissions are
 //       preserved (typically 0644 — it's a checked-in source file).
 //
 //   findActiveReleaseHeading(projectPath)
 //       Locate roadmap-format.md § 3.5.4's active release block in
-//       <projectPath>/ROADMAP.md (ANTS-6353): the lowest version `##`
+//       the project's roadmap, as above (ANTS-6353): the lowest version `##`
 //       holding a workable 📋/🚧 item whose heading does not read
 //       shipped, released or archived; else the lowest unfinished one;
 //       then the same over `## P<NN>` blocks. Empty string if none
@@ -138,7 +138,7 @@ QHash<QString, QString> archivedIds(const QString &projectPath,
 // bracketed token, e.g. "FIBR" for a finbreak roadmap; dominance-by-count
 // shrugs off strays like "[UTF-8]"). The fold-in ID renderers use this so
 // a fold-in into a non-Ants project stamps that project's prefix instead
-// of a hardcoded "ANTS". Returns `fallback` when ROADMAP.md is
+// of a hardcoded "ANTS". Returns `fallback` when the roadmap is
 // absent/unreadable or carries no counter-style id. Read-only.
 QString sniffIdPrefix(const QString &projectPath,
                       const QString &fallback = QStringLiteral("ANTS"));

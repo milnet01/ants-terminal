@@ -204,6 +204,7 @@ doc prose out of the content half.
    provided by the shared scanner from ANTS-3603 (`src/markdownscan.h`), NOT a
    third hand-rolled copy. Inline single-backtick spans in prose remain in
    scope — that is where contract literals live.
+<!-- doc-examples: begin -->
 3. **Citation guard (ANTS-3849).** A token shaped `<head>:<literal>`, where
    the head carries no colon and the literal is a line number, a line range or
    a JSON scalar (`src/vault.py:39-49`,
@@ -213,6 +214,7 @@ doc prose out of the content half.
    owner, the `doc_citations` verb (ANTS-3636), which resolves the anchor
    rather than the literal. INV-5's bare slash-path is untouched, and a head
    carrying a colon (`Qt::CaseSensitive`) is not a citation.
+<!-- doc-examples: end -->
 
    **Shipped 2026-08-13 for a path-shaped head only** — 1,146 of the lane's
    2,315 findings, 49.5%, the reason the category was unreadable — and that
@@ -389,11 +391,13 @@ docs dir gets no coverage here (acceptable: the lane self-no-ops, § INV-9).
   ANTS-3849: the grep needles are the two QUOTED ids, not the shared
   `contract_doc_drift` prefix — a prefix search matches the first block twice
   and never inspects the second, reporting it covered.
+<!-- doc-examples: begin -->
 - **INV-11** (ANTS-3849) — A `<head>:<line-or-json-literal>` citation is not
   extracted, so it is never reported. *Test:* fixture doc citing
   `` `src/gone.cpp:2540` ``, `` `gone.cpp:39-49` ``, `` `applyGone:3118` `` and
   `` `gone_checked:false` `` (none in the tree) → zero findings, while the bare
   `` `src/gone.cpp` `` and the colon-headed `` `Gone::method` `` each flag once.
+<!-- doc-examples: end -->
 
 ## 4. Tests
 

@@ -193,13 +193,9 @@ void DebugLog::clear() {
     QFile::remove(logFilePath() + QStringLiteral(".1"));
     g_rotationFailed = false;
     g_rotationRetryAt = {};
-    // ANTS-1190 — reopen if categories remain active. Without this,
-    // the menu's "Clear Log File" action permanently silences future
-    // ANTS_LOG calls until the user toggles a category off-and-on
-    // (which is the only other path that runs setActive). User repro
-    // 2026-05-08: enabled VT/Claude/Perf, clicked Clear, ran Flask,
-    // saw an empty log file (actually no file at all). Now we keep
-    // the sink open so the next write lands on disk.
+    // ANTS-1190 — reopen if categories remain active, so the next ANTS_LOG
+    // lands on disk; otherwise the log stays silent until a category is
+    // toggled.
     openLogFileLocked();
 }
 
@@ -211,6 +207,9 @@ void DebugLog::write(Category c, const QString &message) {
 
     // ANTS-7378 — the line is built and scrubbed before the lock, which
     // then covers only the file work.
+    // read_log hides input and pty lines, which can hold passwords, by
+    // matching this layout (isInputPtyLine, readlog.cpp): change both
+    // together.
     const QByteArray line = QStringLiteral("[%1] %2  %3\n")
         .arg(QDateTime::currentDateTime().toString("yyyy-MM-ddTHH:mm:ss.zzz"))
         .arg(QString::asprintf("%-8s", nameFor(c)))

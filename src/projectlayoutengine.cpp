@@ -138,16 +138,6 @@ bool matchesGfm(const QByteArray &ln) {
     return ln.startsWith("- [ ]") || ln.startsWith("- [x]") || ln.startsWith("- [X]");
 }
 
-// Detect Ants-format marker / GFM task-list / ants-v1 emoji shape
-// from the head of a ROADMAP.md. See spec § Scan logic for the rule
-// list. ANTS-1632 — when multiple shapes hit (mixed-format roadmaps
-// accumulated over time: newer sections in GFM task-list shape,
-// older slices in ants-v1 emoji shape, no explicit format marker),
-// return "mixed" instead of dropping out to "unknown". `countBullets`
-// honours the same disjunction so `bullet_count_estimate` doesn't
-// drop to zero on the mixed case. ANTS-1903 — every call fills the
-// trace struct so an "unknown" outcome is diagnosable from the
-// envelope (was it the 4 KB sniff budget? the marker? the bullets?).
 // The render's own marker (RoadmapParse::kFormatMarker), as bytes.
 constexpr QByteArrayView kFormatMarker(RoadmapParse::kFormatMarker.data(),
                                        RoadmapParse::kFormatMarker.size());
@@ -166,6 +156,16 @@ QString formatFrom(bool marker, bool gfmHit, bool antsHit, RoadmapSnifferTrace &
     return QStringLiteral("unknown");
 }
 
+// Detect Ants-format marker / GFM task-list / ants-v1 emoji shape
+// from the head of a ROADMAP.md. See spec § Scan logic for the rule
+// list. ANTS-1632 — when multiple shapes hit (mixed-format roadmaps
+// accumulated over time: newer sections in GFM task-list shape,
+// older slices in ants-v1 emoji shape, no explicit format marker),
+// return "mixed" instead of dropping out to "unknown". `countBullets`
+// honours the same disjunction so `bullet_count_estimate` doesn't
+// drop to zero on the mixed case. ANTS-1903 — every call fills the
+// trace struct so an "unknown" outcome is diagnosable from the
+// envelope (was it the 4 KB sniff budget? the marker? the bullets?).
 QString detectFormat(const QByteArray &slice,
                      bool &markerPresent,
                      RoadmapSnifferTrace &trace) {
@@ -675,11 +675,7 @@ QJsonObject toJson(const LayoutEnvelope &env) {
     // roadmap probe matched a file.
     root[QStringLiteral("roadmap_found")]   = !env.roadmap.path.isEmpty();
     root[QStringLiteral("changelog_found")] = !env.changelog.path.isEmpty();
-    // ANTS-1574 — name-glob standards fallback. Empty when
-    // standards_dir was populated OR when no docs/*STANDARD*.md
-    // matched. Callers reading `discovered[]` already see these
-    // paths; this surface lets a caller filter directly without
-    // re-applying the name regex.
+    // The two sources are on LayoutEnvelope::standardsFiles.
     QJsonArray sfiles;
     for (const auto &p : env.standardsFiles) sfiles.append(p);
     root[QStringLiteral("standards_files")] = sfiles;

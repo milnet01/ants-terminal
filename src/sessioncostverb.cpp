@@ -465,7 +465,8 @@ QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices
     }
 
     // INV-10 — a request under half the previous one's context starts a new
-    // segment. segmentEnd[p] is the last request held with request p.
+    // segment. Requests p count from 1: contexts[p - 1] is request p's context,
+    // and segmentEnd[p] (slot 0 unused) is the last request held with it.
     const auto startsSegment = [&contexts](int p) {
         return p > 1 && 2 * contexts[p - 1] < contexts[p - 2];
     };

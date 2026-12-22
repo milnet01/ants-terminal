@@ -6,6 +6,7 @@ Record for [`../specs/ANTS-1289-verify-changes-mcp-tool.md`](../specs/ANTS-1289-
 
 - **Loop 0** (initial draft, 2026-05-14): drafted by author.
 
+<!-- doc-examples: begin -->
 - **Loop 1** (2026-05-14, agent-driven verify pass): completed.
   Verified against `claudeintegration.cpp` (full file 2177 lines;
   indie_review block starts 1574, debt_sweep block ends ~1869),
@@ -19,6 +20,7 @@ Record for [`../specs/ANTS-1289-verify-changes-mcp-tool.md`](../specs/ANTS-1289-
   `CMakePresets.json` (3 presets, 80 lines),
   `/home/ants/.claude/plugins/cache/claude-plugins-official/superpowers/5.1.0/skills/verification-before-completion/SKILL.md`
   (140 lines / 4201 bytes), and live `ctest` output for the regex.
+<!-- doc-examples: end -->
   **2 CRITICAL + 6 HIGH + 5 MEDIUM + 7 LOW** findings — all
   addressed in this draft:
   - CRIT-1: schema-test rides a fictional sweep → § 5 now mandates a
