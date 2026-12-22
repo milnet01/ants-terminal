@@ -3965,16 +3965,20 @@ TerminalWidget::GlobalRow TerminalWidget::globalRow(int globalLine) const {
     // time, not the live screen. That makes the user's view fully immune
     // to incoming PTY output. When m_scrollOffset returns to 0, the
     // snapshot is cleared (see updateScrollBar) and live reads resume.
+    // ANTS-8026 — each line pushed since then moved the rows below it one up:
+    // without the shift the view repeated a line per push. At the bottom only
+    // a paused display holds the snapshot, and it shows it as captured.
     const std::vector<Cell> &live = m_grid->screenRowCells(sr);
-    if (!m_frozenScreenRows.empty() && sr < static_cast<int>(m_frozenScreenRows.size())) {
-        row.cells = &m_frozenScreenRows[sr];
+    const uint64_t frozenRow = static_cast<uint64_t>(sr)
+        + (m_scrollOffset > 0 ? m_grid->scrollbackPushed() - m_frozenPushed : 0);
+    if (frozenRow < m_frozenScreenRows.size()) {
+        row.cells = &m_frozenScreenRows[frozenRow];
         row.liveCells = &live;
+        row.marks = &m_frozenScreenCombining[frozenRow];
     } else {
         row.cells = &live;
+        row.marks = &m_grid->screenCombining(sr);
     }
-    const bool frozenMarks = !m_frozenScreenCombining.empty()
-        && sr < static_cast<int>(m_frozenScreenCombining.size());
-    row.marks = frozenMarks ? &m_frozenScreenCombining[sr] : &m_grid->screenCombining(sr);
     return row;
 }
 
@@ -4028,6 +4032,7 @@ void TerminalWidget::captureScreenSnapshot() {
     // from these members when the snapshot is populated.
     m_frozenCursorRow = m_grid->cursorRow();
     m_frozenCursorCol = m_grid->cursorCol();
+    m_frozenPushed = m_grid->scrollbackPushed();
 }
 
 void TerminalWidget::clearScreenSnapshot() {

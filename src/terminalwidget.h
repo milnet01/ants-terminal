@@ -895,6 +895,8 @@ private:
     // the accessors — they want the live typing position.
     int m_frozenCursorRow = 0;
     int m_frozenCursorCol = 0;
+    // The grid's scrollbackPushed() at the capture, filled with it.
+    uint64_t m_frozenPushed = 0;
     void captureScreenSnapshot();
     void clearScreenSnapshot();
     int effectiveCursorRow() const { return m_frozenScreenRows.empty() ? m_grid->cursorRow() : m_frozenCursorRow; }

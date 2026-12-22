@@ -8,9 +8,9 @@
 namespace {
 
 // Scrollback to scroll into, then a screen of rows this test can name.
-void fill(ants_test::FedWidget &h) {
+void fill(ants_test::FedWidget &h, int history = 100) {
     std::string lines;
-    for (int i = 0; i < 100; ++i) lines += "old-" + std::to_string(i) + "\r\n";
+    for (int i = 0; i < history; ++i) lines += "old-" + std::to_string(i) + "\r\n";
     h.feed(lines);
     std::string screen;
     for (int r = 0; r < h.w.grid()->rows(); ++r)
@@ -47,4 +47,36 @@ TEST(ScrollbackFrozenView, SnapshotStableAcrossLineFeeds) {
     for (int i = 0; i < 50; ++i) post += "\r\npost-" + std::to_string(i);
     h.feed(post);
     EXPECT_EQ(h.viewport(), before);
+}
+
+// ANTS-8026 — a few lines, fewer than the screen holds: the viewport still
+// covers screen rows, and no line of it may repeat. Also with scrollback at its
+// limit, where a push drops the oldest line instead of growing it.
+TEST(ScrollbackFrozenView, Ants8026AFewNewLinesDoNotShiftTheView) {
+    for (const int history : {100, 1100}) {   // FedWidget keeps 1000 lines
+        ants_test::FedWidget h;
+        fill(h, history);
+        if (history > 1000)
+            ASSERT_EQ(h.w.grid()->scrollbackSize(), 1000) << "scrollback is not full";
+        h.scrollUp(3);
+        const std::string before = h.viewport();
+        ASSERT_NE(before.find("pre-0"), std::string::npos) << before;
+        for (int i = 0; i < 5; ++i) {
+            h.feed("\r\npost-" + std::to_string(i));
+            EXPECT_EQ(h.viewport(), before)
+                << "after line " << i << ", history " << history;
+        }
+    }
+}
+
+// At the bottom a program's paused display (DEC 2026) shows the screen as it
+// was, whatever scrolls meanwhile.
+TEST(ScrollbackFrozenView, Ants8026APausedDisplayStaysPut) {
+    ants_test::FedWidget h;
+    fill(h);
+    const std::string before = h.viewport();
+    h.feed("\x1b[?2026h\r\npost-0\r\npost-1");
+    EXPECT_EQ(h.viewport(), before);
+    h.feed("\x1b[?2026l");
+    EXPECT_NE(h.viewport().find("post-1"), std::string::npos);
 }

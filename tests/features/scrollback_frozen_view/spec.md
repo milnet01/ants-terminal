@@ -58,7 +58,8 @@ bottom. The frame the user was reading is truly frozen.
 - Line-feed-induced screen scrolls during a scrolled-up viewport — the
   existing anchor logic (0.6.25) still handles these, and the snapshot
   composes with it (when a scroll happens, scrollback grows, offset
-  advances by the same delta; snapshot remains frozen).
+  advances by the same delta; snapshot remains frozen, and its rows are read
+  shifted by the lines pushed since the capture, ANTS-8026).
 - Erase-display (`CSI 2J`) during a scrolled-up viewport — the snapshot
   hides the clear from the user's view.
 - Deep-scroll case (viewport entirely in scrollback) continues to work
