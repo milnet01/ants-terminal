@@ -247,9 +247,9 @@ ReleaseResult closeUnreleasedDated(const QString &markdown,
 // ANTS-3495 — op:normalize. Reorder the `### <category>` blocks inside
 // `## [Unreleased]` into canonical Keep-a-Changelog order (Added/Changed/
 // Deprecated/Removed/Fixed/Security). Non-destructive: each block's body
-// (its bullets and any interleaved prose) moves with its heading. A
-// duplicate or non-canonical `### ` heading keeps its relative position
-// (stable sort; unknown categories sort last). Content before the first
+// (its bullets and any interleaved prose) moves with its heading. One
+// category's blocks merge under its first heading (ANTS-8021); a
+// non-canonical `### ` heading sorts last. Content before the first
 // `### ` heading (a preamble paragraph) is preserved untouched.
 //
 // ANTS-3381 — normalize also RELOCATES stray interleaved prose, the half
