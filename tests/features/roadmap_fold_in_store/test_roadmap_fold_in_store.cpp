@@ -285,3 +285,30 @@ TEST_F(RoadmapFoldInStore, Inv7MarkdownProjectIsSpliced) {
     EXPECT_LT(text.indexOf("## To Do"), text.indexOf("[DEMO-0010]"));
     EXPECT_LT(text.indexOf("[DEMO-0010]"), text.indexOf("[DEMO-0001]"));
 }
+
+// INV-10 — ANTS-4907: from a git worktree of a served project the fold-in
+// refuses, and the worktree's file is left alone. One the store does not serve
+// keeps the splice.
+TEST_F(RoadmapFoldInStore, Inv10AWorktreeOfAServedProjectRefuses) {
+    const QString wtRaw = QDir(tmp.path()).filePath(QStringLiteral("proj-wt"));
+    const QString admin = root + QStringLiteral("/.git/worktrees/wt");
+    ASSERT_TRUE(writeFile(wtRaw + QStringLiteral("/ROADMAP.md"), kRoadmap));
+    ASSERT_TRUE(writeFile(wtRaw + QStringLiteral("/.git"),
+                          (QStringLiteral("gitdir: ") + admin + QLatin1Char('\n')).toUtf8()));
+    ASSERT_TRUE(writeFile(admin + QStringLiteral("/gitdir"),
+                          (wtRaw + QStringLiteral("/.git\n")).toUtf8()));
+    const QString wt = QFileInfo(wtRaw).canonicalFilePath();
+    const QString wtRoadmap = wt + QStringLiteral("/ROADMAP.md");
+
+    EXPECT_TRUE(RoadmapFoldIn::insertBlock(wt, QString::fromLatin1(kHeading),
+                                           QString::fromUtf8(kBlock)))
+        << "a worktree of a project served from markdown keeps the splice";
+    EXPECT_TRUE(readFile(wtRoadmap).contains("DEMO-0010"));
+
+    ASSERT_TRUE(writeFile(wtRoadmap, kRoadmap));
+    ASSERT_NO_FATAL_FAILURE(migrate());
+    EXPECT_FALSE(RoadmapFoldIn::insertBlock(wt, QString::fromLatin1(kHeading),
+                                            QString::fromUtf8(kBlock)));
+    EXPECT_EQ(readFile(wtRoadmap), QByteArray(kRoadmap));
+    EXPECT_FALSE(item(QStringLiteral("DEMO-0010")));
+}

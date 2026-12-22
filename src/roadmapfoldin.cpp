@@ -1,5 +1,6 @@
 #include "roadmapfoldin.h"
 
+#include "gitrepo.h"         // ANTS-4907 — linkedMainCheckout
 #include "projectsettings.h"
 #include "roadmapclock.h"
 #include "roadmapindex.h"    // ANTS-6353 — buildIndex(), versionOfTitle()
@@ -1113,8 +1114,14 @@ std::optional<bool> insertThroughStore(const QString &projectPath, const QString
     auto text = RoadmapSource::RoadmapText::fromMemory(fileText);
     const auto projectId = RoadmapSource::migratedProject(*store, root, text, &err, &why);
     if (!projectId) {
-        if (why == RoadmapSource::ReadError::None) return std::nullopt;
-        return refuse(err);
+        if (why != RoadmapSource::ReadError::None) return refuse(err);
+        // ANTS-4907 — in a git worktree the store serves the main checkout, and
+        // its next render would drop a block spliced here.
+        const QString main = GitRepo::linkedMainCheckout(root);
+        if (!main.isEmpty() && store->readProjectByRoot(main))
+            return refuse(QStringLiteral("\"%1\" is a git worktree; add it from %2")
+                              .arg(root, main));
+        return std::nullopt;
     }
 
     const HeadingLine wanted = parseHeadingLine(heading);

@@ -42,3 +42,7 @@ while the store's floor is 2147483647, gets `DEMO-2147483648`, not a truncated i
 **INV-9 — an unreadable floor refuses (ANTS-7025).** When the store cannot say which
 ids are held, the fold-in returns false and leaves the file as it was, rather than
 counting from 0.
+
+**INV-10 — a worktree of a served project refuses (ANTS-4907).** The store serves the
+main checkout, whose next render would drop a block spliced into the worktree's file.
+A worktree whose project is served from markdown keeps the splice.

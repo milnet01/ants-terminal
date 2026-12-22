@@ -1174,11 +1174,7 @@ RemoteControl::roadmapWriteTarget(const QString &projectRoot,
         if (why)
             *why = RoadmapSource::ReadError::WorktreeWrite;
         if (error)
-            *error = QStringLiteral(
-                "roadmap_log: caller_cwd is a git worktree. This project's roadmap "
-                "lives in the roadmap store, keyed to the main checkout at %1, and "
-                "writing here would render it into the worktree's own ROADMAP.md. "
-                "Pass caller_cwd as %1 instead; nothing was written.").arg(main);
+            *error = rcWorktreeWriteMessage(main);
         return std::nullopt;
     }
     return RoadmapWriteTarget{store, *projectId};

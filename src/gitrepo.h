@@ -1,7 +1,8 @@
 // Finding a checkout's git folder without running git: the repo root above a
 // directory, the git directory a `.git` entry names, and the checked-out
 // branch. Used by the status bar's branch chip (mainwindow.cpp), its
-// repo-visibility badge (mainwindow_repo.cpp) and rcGitDirOf (ANTS-6187).
+// repo-visibility badge (mainwindow_repo.cpp), rcGitDirOf (ANTS-6187) and the
+// refusals that keep a worktree from writing the shared roadmap (ANTS-4907).
 #pragma once
 
 #include <QDir>
@@ -38,6 +39,27 @@ inline QString gitDirOf(const QString &dotGit) {
     if (gitDir.isEmpty()) return QString();
     // git may write it relative to the file's directory.
     return QDir(gi.absolutePath()).absoluteFilePath(gitDir);
+}
+
+// The canonical main checkout `dir` is a linked worktree of; empty when it is
+// not one. A worktree's `.git` is a FILE naming <main>/.git/worktrees/<name>.
+inline QString linkedMainCheckout(const QString &dir) {
+    const QString dotGit = dir + QStringLiteral("/.git");
+    if (!QFileInfo(dotGit).isFile()) return {};   // ordinary checkout, or no repo
+    const QString gitDir = gitDirOf(dotGit);
+    if (gitDir.isEmpty()) return {};
+    QDir common = QFileInfo(gitDir).dir();
+    if (common.dirName() != QStringLiteral("worktrees")) return {};
+    // ANTS-6643 — git writes the worktree's own `.git` path back into
+    // <gitDir>/gitdir. Without that match, a `.git` file unpacked from an
+    // archive could claim any project and key this folder's writes to it.
+    QFile back(gitDir + QStringLiteral("/gitdir"));
+    if (!back.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
+    const QString backRef = QFileInfo(QDir(gitDir).absoluteFilePath(
+        QString::fromUtf8(back.readLine()).trimmed())).canonicalFilePath();
+    if (backRef.isEmpty() || backRef != QFileInfo(dotGit).canonicalFilePath()) return {};
+    if (!common.cdUp()) return {};                // <main>/.git
+    return QFileInfo(QFileInfo(common.absolutePath()).absolutePath()).canonicalFilePath();
 }
 
 // The branch checked out at or above `start`, or the first seven characters

@@ -659,6 +659,8 @@ QString rcWorktreeMainCheckout(const QString &path);
 // ANTS-7005 — the canonical main checkout when `dir`'s `.git` is a linked
 // worktree's file that git's own back-reference confirms; empty otherwise.
 QString rcLinkedMainCheckout(const QString &dir);
+// ANTS-4907 — the `worktree_write` refusal's text, naming the checkout to use.
+QString rcWorktreeWriteMessage(const QString &mainCheckout);
 QString findChangelogUnder(const QString &canonicalRoot);
 // ANTS-5315 step 4 — the mark cmdRoadmapLog() puts on a plan_id re-dispatch,
 // so an op can tell an apply from a direct call. The wrapper strips it from

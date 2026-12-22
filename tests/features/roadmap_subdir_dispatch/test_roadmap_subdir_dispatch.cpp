@@ -333,6 +333,49 @@ TEST(RoadmapSubdirDispatch, Ants4953WorktreeWriteIsRefusedByName) {
     }
 }
 
+// ANTS-4907 — the two whole-project writers refuse a worktree too. `convert`
+// would reload the main checkout's file while the caller pointed at another,
+// and `roadmap_migrate` would register a throwaway folder as a project.
+TEST(RoadmapSubdirDispatch, Ants4907ConvertAndMigrateRefuseAWorktree) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProject(guard, tmp);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(migrate(root));
+    const QString wtRaw = QDir(tmp.path()).filePath(QStringLiteral("proj-wt"));
+    ASSERT_TRUE(writeFile(wtRaw + QStringLiteral("/ROADMAP.md"), QByteArray(kRoadmap)));
+    ASSERT_TRUE(linkWorktree(wtRaw, root + QStringLiteral("/.git/worktrees/wt")));
+    const QString wt = QFileInfo(wtRaw).canonicalFilePath();
+    ASSERT_FALSE(wt.isEmpty());
+
+    RemoteControl rc(nullptr);
+    const QJsonObject convert = rc.cmdRoadmapLogConvertForTest(
+        {{QStringLiteral("caller_cwd"), wt}, {QStringLiteral("dry_run"), true}}).object();
+    const QJsonObject migrated = rc.cmdRoadmapMigrate(
+        {{QStringLiteral("caller_cwd"), wt}}).object();
+    for (const QJsonObject &resp : {convert, migrated}) {
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("worktree_write"))
+            << QJsonDocument(resp).toJson().toStdString();
+        EXPECT_TRUE(resp.value(QStringLiteral("error")).toString().contains(root))
+            << "the refusal must name the main checkout to write from";
+    }
+
+    // The way out for a row an older build registered here stays open.
+    const QJsonObject dereg = rc.cmdRoadmapMigrate(
+        {{QStringLiteral("caller_cwd"), wt},
+         {QStringLiteral("op"), QStringLiteral("deregister")},
+         {QStringLiteral("dry_run"), true}}).object();
+    EXPECT_NE(dereg.value(QStringLiteral("code")).toString(), QStringLiteral("worktree_write"));
+
+    RoadmapStore store(RoadmapStore::defaultPath(), RoadmapStore::kDefaultHistoryCapBytes,
+                       RoadmapStore::Access::Interactive);
+    ASSERT_TRUE(store.open());
+    EXPECT_FALSE(store.readProjectByRoot(wt)) << "the worktree was registered";
+    EXPECT_TRUE(store.readProjectByRoot(root)) << "the project's own row went";
+}
+
 TEST(RoadmapSubdirDispatch, Inv4WorktreeOfAProjectWithNoRoadmapIsUnchanged) {
     // The redirect must hold only where the main checkout really is the
     // project. Point the back-reference at a directory that holds no roadmap

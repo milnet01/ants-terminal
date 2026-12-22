@@ -59,6 +59,13 @@ by the same line.
   directory with no roadmap at or above it resolves to itself and the read
   reports `no_roadmap_loaded`. *Breaks when:* the resolution walks
   somewhere and reports another project's answer.
+- **ANTS-4907** — No roadmap write lands from a git worktree of a project.
+  Every store-backed `roadmap_log` op, `convert` included, and every
+  `roadmap_migrate` op but `deregister` replies `worktree_write` and names the
+  main checkout. *Tests:* `Ants4953WorktreeWriteIsRefusedByName`,
+  `Ants4907ConvertAndMigrateRefuseAWorktree`. *Breaks when:* a writer reaches
+  the store without asking `rcWorktreeMainCheckout` or `rcLinkedMainCheckout`.
+  The audit window's fold-in is `roadmap_fold_in_store` INV-10.
 - **ANTS-6643** — A `.git` file makes a folder a worktree of another project
   only when that worktree dir's `gitdir` file names the same `.git` back, as
   git writes it. *Test:* `Ants6643ForeignGitFileIsNotAWorktree` points a
