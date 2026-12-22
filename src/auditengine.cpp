@@ -236,6 +236,35 @@ const QStringList &excludedDirRegexes() {
     return kRegexes;
 }
 
+QString eslintIgnoreExpr() {
+    QStringList a;
+    for (const QString &d : excludedDirGlobs())
+        a += {QStringLiteral("--ignore-pattern"), QStringLiteral("**/") + d + QLatin1Char('/')};
+    return shellFragment(a);
+}
+
+QString astGrepGlobsExpr() {
+    QStringList a;
+    for (const QString &d : excludedDirGlobs())
+        a += {QStringLiteral("--globs"), QStringLiteral("!**/") + d + QStringLiteral("/**")};
+    return shellFragment(a);
+}
+
+const QString &skippedPathEre() {
+    static const QString kEre = [] {
+        QStringList dirs = excludedDirGlobs();
+        // Folders only here: a coverage scan that skipped every "generated"
+        // folder would report the names defined there as missing.
+        dirs += {QStringLiteral("CMakeFiles"), QStringLiteral("generated")};
+        for (QString &d : dirs)
+            d.replace(QLatin1Char('.'), QLatin1String("\\."))
+                .replace(QLatin1Char('*'), QLatin1String("[^/]*"));
+        return QStringLiteral("(^|/)(") + dirs.join(QLatin1Char('|'))
+               + QStringLiteral(")/|(^|/)(moc_[^/]*\\.cpp|ui_[^/]*\\.h|qrc_[^/]*\\.cpp)$");
+    }();
+    return kEre;
+}
+
 QString trivySkipDirsCsv() {
     return excludedDirGlobs().join(QLatin1Char(','));
 }

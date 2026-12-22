@@ -20,8 +20,8 @@
 #include "themes.h"
 #include "toggleswitch.h"
 #include "tooldetectionengine.h"
-#include "walkrules.h"
 #include "config.h"
+#include "processdrain.h"
 #include "processgroup.h"  // ANTS-5038 — stop a check's whole process tree
 
 #include <QVBoxLayout>
@@ -34,7 +34,6 @@
 #include <QSaveFile>
 #include <QHash>
 #include <QFileInfo>
-#include <QDirIterator>
 #include <QFont>
 #include <QScrollBar>
 #include <QApplication>
@@ -104,11 +103,7 @@ const QString kGrepFileExclSec =
     " --exclude=auditdialog.cpp --exclude=auditdialog.h"
     " --exclude=auditdialog_catalogue.cpp";
 
-const QStringList kSourceExtensions = {
-    QStringLiteral("cpp"), QStringLiteral("h"),  QStringLiteral("c"),   QStringLiteral("hpp"),
-    QStringLiteral("py"),  QStringLiteral("js"), QStringLiteral("ts"),  QStringLiteral("go"),
-    QStringLiteral("rs"),  QStringLiteral("sh"), QStringLiteral("lua"), QStringLiteral("java"),
-};
+const QStringList kSourceExtensions = AuditProject::extensions();
 
 QString grepIncludes(const QStringList &exts) {
     QString out;
@@ -207,7 +202,8 @@ static CheckResult makeToolHealthWarning(const AuditCheck &check,
 
 AuditDialog::AuditDialog(const QString &projectPath,
                          QWidget *parent,
-                         Config *config)
+                         Config *config,
+                         const std::optional<AuditProject::Detection> &project)
     : QDialog(parent), m_projectPath(projectPath), m_config(config) {
     setWindowTitle(QStringLiteral("Project Audit — ants-audit v") + ANTS_VERSION);
     setMinimumSize(900, 600);
@@ -220,7 +216,7 @@ AuditDialog::AuditDialog(const QString &projectPath,
     m_contentArea = chrome.contentArea;
 
     m_canonicalProjectPath = QFileInfo(m_projectPath).canonicalFilePath();
-    detectProject();
+    detectProject(project ? *project : AuditProject::detect(m_projectPath));
     m_blameEnabled = m_detectedTypes.contains("Git");
 
     // The filesystem type from the mount table (e.g. "ext4", "btrfs",
@@ -243,6 +239,7 @@ AuditDialog::AuditDialog(const QString &projectPath,
     // close.
     m_qualityTracker = std::make_unique<RuleQualityTracker>(m_projectPath);
     populateChecks();
+    scaleTimeouts();
     const int userRules = loadUserRules();
     if (userRules > 0)
         m_detectedTypes << QString("User rules: %1").arg(userRules);
@@ -352,130 +349,80 @@ bool AuditDialog::isPosixFilesystem() const {
 // Project detection (languages + frameworks)
 // ---------------------------------------------------------------------------
 
-void AuditDialog::detectProject() {
-    QDir dir(m_projectPath);
+void AuditDialog::detectProject(const AuditProject::Detection &project) {
+    m_project = project;
+    if (hasPath(QStringLiteral(".git"))) m_detectedTypes << "Git";
+    for (const AuditProject::Language &l : m_project.languages)
+        m_detectedTypes << AuditProject::displayName(l.name);
 
-    if (dir.exists(".git"))
-        m_detectedTypes << "Git";
-    if (dir.exists("CMakeLists.txt") || dir.exists("Makefile"))
-        m_detectedTypes << "C/C++";
-    if (dir.exists("package.json"))
-        m_detectedTypes << "JavaScript";
-    if (dir.exists("Cargo.toml"))
-        m_detectedTypes << "Rust";
-    if (dir.exists("go.mod"))
-        m_detectedTypes << "Go";
-    if (dir.exists("pom.xml") || dir.exists("build.gradle") || dir.exists("build.gradle.kts"))
-        m_detectedTypes << "Java";
+    // Lets us pick better tool flags (cppcheck --library=qt) and offer the Qt
+    // checks. ANTS-4124 — the predicate audit_run shares, so the two cannot
+    // disagree about what a Qt project is.
+    if (AuditEngine::projectUsesQt(m_projectPath)
+        || m_project.facets.contains(QStringLiteral("qmake")))
+        m_detectedTypes << "Qt";
 
-    // Source-file sweep of the folders that usually hold a project's own code
-    // and scripts. Caps file count so this stays fast even on large trees.
-    bool hasPy = dir.exists("pyproject.toml") || dir.exists("setup.py")
-                 || dir.exists("setup.cfg");
-    bool hasSh = false, hasLua = false, hasJava = false, hasCpp = false;
-    auto scanSuffixes = [&](const QString &subPath) {
-        QDirIterator it(subPath, QDir::Files, QDirIterator::NoIteratorFlags);
-        int scanned = 0;
-        while (it.hasNext() && scanned < 200) {
-            it.next();
-            ++scanned;
-            const QString suf = it.fileInfo().suffix().toLower();
-            if (suf == "py" || suf == "pyw") hasPy = true;
-            else if (suf == "sh" || suf == "bash") hasSh = true;
-            else if (suf == "lua") hasLua = true;
-            else if (suf == "java") hasJava = true;
-            else if (suf == "cpp" || suf == "c" || suf == "cc" || suf == "cxx") hasCpp = true;
-        }
-    };
-    for (const char *sub : {"", "/src", "/tools", "/scripts"})
-        scanSuffixes(m_projectPath + QLatin1String(sub));
-
-    // A Python package folder, at most two levels down: <name>/<name>/ or
-    // src/<name>/.
-    auto subDirs = [](const QString &path) {
-        QStringList out;
-        for (const QFileInfo &fi : QDir(path).entryInfoList(
-                 QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks))
-            if (!walkrules::skippedDir(fi)) out << fi.filePath();
-        return out;
-    };
-    auto isPackage = [](const QString &path) {
-        return QFileInfo::exists(path + QStringLiteral("/__init__.py"));
-    };
-    for (const QString &top : subDirs(m_projectPath)) {
-        if (hasPy) break;
-        const QStringList inner = subDirs(top);
-        hasPy = isPackage(top) || std::any_of(inner.begin(), inner.end(), isPackage);
-    }
-
-    if (hasCpp && !m_detectedTypes.contains("C/C++"))
-        m_detectedTypes << "C/C++";
-    if (hasPy) m_detectedTypes << "Python";
-    if (hasSh) m_detectedTypes << "Shell";
-    if (hasLua) m_detectedTypes << "Lua";
-    if (hasJava && !m_detectedTypes.contains("Java"))
-        m_detectedTypes << "Java";
-
-    // Framework detection — lets us pick better tool flags (e.g. cppcheck
-    // --library=qt) and decide which rule packs to apply.
-    //
-    // ANTS-4124 — the shared predicate, not a local copy. This block used to
-    // reimplement it (CMake marker, then a Q_OBJECT scan over src/), which is
-    // the same duplication whose divergence produced ANTS-4094: the headless
-    // runner hardcoded --library=qt while this gate was correct. One caller
-    // gaining a signal the other lacks is exactly how that recurs. Adopting it
-    // also FIXES a gap here — the helper falls back to the project root when
-    // there is no src/, so a flat-layout qmake Qt project is now detected.
-    if (AuditEngine::projectUsesQt(m_projectPath)) m_detectedTypes << "Qt";
-
-    // IaC / container / CI detection — used by populateChecks() to decide
-    // whether hadolint / checkov lanes should auto-enable. Kept cheap: one
-    // shallow walk for both kinds (ANTS-7312), stopping once each has a match.
-    auto hasAnyFile = [&](const QStringList &first, const QStringList &second) {
-        // ANTS-5084 — list only kMaxDepth directory levels. A recursive
-        // iterator walked every build and dependency tree before the depth
-        // cap applied to a match.
-        constexpr int kMaxDepth = 3;
-        constexpr int kMaxDirs = 2000;
-        std::pair<bool, bool> found{false, false};
-        const QStringList either = first + second;
-        int dirsSeen = 0;
-        QStringList level{m_projectPath};
-        for (int depth = 0; depth <= kMaxDepth && !level.isEmpty(); ++depth) {
-            QStringList next;
-            for (const QString &d : std::as_const(level)) {
-                const QDir levelDir(d);
-                for (const QString &name : levelDir.entryList(either, QDir::Files)) {
-                    found.first = found.first || QDir::match(first, name);
-                    found.second = found.second || QDir::match(second, name);
-                }
-                if (found.first && found.second) return found;
-                if (depth == kMaxDepth) continue;
-                const QStringList subs = levelDir.entryList(
-                    QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
-                for (const QString &sub : subs) {
-                    if (++dirsSeen > kMaxDirs) return found;
-                    next << levelDir.filePath(sub);
-                }
-            }
-            level = next;
-        }
-        return found;
-    };
-
-    const auto [docker, terraform] = hasAnyFile({"Dockerfile", "Dockerfile.*", "*.Dockerfile"},
-                                                {"*.tf", "*.tfvars"});
-    if (docker) m_detectedTypes << "Docker";
-    if (terraform) m_detectedTypes << "Terraform";
-    if (QDir(m_projectPath + "/.github/workflows").exists())
-        m_detectedTypes << "GitHub Actions";
-    // Kubernetes / K8s manifests — conservative: require both a telltale
-    // directory name AND at least one YAML file under it. A blanket
-    // *-deployment.yaml glob would false-positive on unrelated YAML.
-    if (QDir(m_projectPath + "/k8s").exists()
-        || QDir(m_projectPath + "/kubernetes").exists()
-        || QDir(m_projectPath + "/manifests").exists())
+    if (m_project.facets.contains(QStringLiteral("docker"))) m_detectedTypes << "Docker";
+    if (m_project.facets.contains(QStringLiteral("terraform"))) m_detectedTypes << "Terraform";
+    if (hasPath(QStringLiteral(".github/workflows"))) m_detectedTypes << "GitHub Actions";
+    // Kubernetes manifests: by folder name. A *-deployment.yaml glob would
+    // match unrelated YAML.
+    if (hasPath(QStringLiteral("k8s")) || hasPath(QStringLiteral("kubernetes"))
+        || hasPath(QStringLiteral("manifests")))
         m_detectedTypes << "Kubernetes";
+}
+
+QString AuditDialog::detectedText() const {
+    if (m_detectedTypes.isEmpty()) return QStringLiteral("Unknown");
+    QHash<QString, QString> share;
+    for (const AuditProject::Language &l : m_project.languages)
+        if (l.bytes > 0)
+            share.insert(AuditProject::displayName(l.name),
+                         l.percent > 0 ? QStringLiteral(" %1%").arg(l.percent)
+                                       : QStringLiteral(" <1%"));
+    QStringList shown;
+    for (const QString &t : m_detectedTypes) shown << t + share.value(t);
+    if (m_project.partial)
+        shown << QStringLiteral("only the first %1 files read").arg(m_project.fileCount);
+    return shown.join(QStringLiteral(", "));
+}
+
+bool AuditDialog::hasPath(const QString &relPath) const {
+    return QFileInfo::exists(m_projectPath + QLatin1Char('/') + relPath);
+}
+
+bool AuditDialog::offer(bool fits, const QString &missing, const QString &checks) {
+    if (!fits)
+        m_notOffered << QStringLiteral("Not offered: no %1 in this project (%2)")
+                            .arg(missing, checks);
+    return fits;
+}
+
+void AuditDialog::scaleTimeouts() {
+    constexpr qint64 kMsPerFile = 500;
+    constexpr qint64 kLongestMs = 15 * 60 * 1000;
+    static const QStringList kCxx{QStringLiteral("c"), QStringLiteral("c++")};
+    static const QHash<QString, QStringList> kReads = {
+        {QStringLiteral("C/C++"), kCxx},
+        {QStringLiteral("Qt"), kCxx},
+        {QStringLiteral("Python"), {QStringLiteral("python")}},
+        {QStringLiteral("JavaScript/TypeScript"),
+         {QStringLiteral("javascript"), QStringLiteral("typescript")}},
+        {QStringLiteral("Rust"), {QStringLiteral("rust")}},
+        {QStringLiteral("Go"), {QStringLiteral("go")}},
+        {QStringLiteral("Shell"), {QStringLiteral("shell")}},
+        {QStringLiteral("Lua"), {QStringLiteral("lua")}},
+        {QStringLiteral("Java"), {QStringLiteral("java")}},
+        {QStringLiteral("Git"), {}},
+    };
+    for (AuditCheck &check : m_checks) {
+        if (check.light) continue;
+        const auto reads = kReads.constFind(check.category);
+        const qint64 files = reads == kReads.cend() ? m_project.fileCount
+                                                    : m_project.filesIn(*reads);
+        check.timeoutMs = std::max(check.timeoutMs,
+                                   int(std::min(files * kMsPerFile, kLongestMs)));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -807,6 +754,10 @@ bool AuditDialog::applyPathRules(Finding &f) const {
     // ANTS-6894 — a folder git ignores (local tool copies, caches) is not
     // the project's code, whatever its name.
     if (AuditEngine::inIgnoredDir(relFile, m_gitIgnoredDirs.get())) return false;
+    // ANTS-7975 — a whole-folder tool that takes no skip list (mypy, ruff,
+    // clippy) still reports on third-party and generated files.
+    static const QRegularExpression reSkipped(AuditEngine::skippedPathEre());
+    if (reSkipped.match(relFile).hasMatch()) return false;
 
     for (const PathRule &rule : m_pathRules) {
         if (!rule.compiled.match(relFile).hasMatch()) continue;
@@ -2181,8 +2132,7 @@ void AuditDialog::buildUI() {
     root->addWidget(m_pathLabel);
 
     m_typesLabel = new QLabel(this);
-    const QString types = m_detectedTypes.isEmpty() ? "Unknown" : m_detectedTypes.join(", ");
-    m_typesHtml = "<b>Detected:</b> " + types +
+    m_typesHtml = "<b>Detected:</b> " + detectedText().toHtmlEscaped() +
                         "  ·  <span style='color:#888;'>ants-audit v" +
                         QString::fromLatin1(ANTS_VERSION) + "</span>";
     if (m_hasBaseline) m_typesHtml += "  ·  <i>Baseline loaded</i>";
@@ -2253,6 +2203,12 @@ void AuditDialog::buildUI() {
         }
 
         scrollLayout->addWidget(group);
+    }
+    if (!m_notOffered.isEmpty()) {
+        auto *why = new QLabel(m_notOffered.join(QLatin1Char('\n')), scrollWidget);
+        why->setTextFormat(Qt::PlainText);
+        why->setWordWrap(true);
+        scrollLayout->addWidget(why);
     }
     scrollLayout->addStretch();
     scroll->setWidget(scrollWidget);
@@ -2632,27 +2588,22 @@ AuditDialog::RecentChangeSets AuditDialog::readRecentChangeSets(
     // finding. The reason is kept instead, and the filters stand down.
     const auto runGit = [&projectPath](const QStringList &args, int timeoutMs,
                                        QByteArray *output) -> QString {
-        static constexpr qint64 kMaxGitOutputBytes = 64LL * 1024 * 1024;
+        static constexpr qsizetype kMaxGitOutputBytes = 64 * 1024 * 1024;
         const std::unique_ptr<QProcess, void (*)(QProcess *)> p(
             new QProcess, auditdialogdetail::releaseProcess);   // ANTS-5083
         p->setWorkingDirectory(projectPath);
         HostExec::start(*p, QStringLiteral("git"), args);
         // The subcommand, past any leading `-c name=value`.
         const QString verb = args.first() == QLatin1String("-c") ? args.value(2) : args.first();
-        if (!p->waitForFinished(timeoutMs)) {
-            if (p->error() == QProcess::FailedToStart)
-                return QStringLiteral("git could not start");
-            p->kill();
-            p->waitForFinished(1000);
-            return QStringLiteral("git %1 timed out").arg(verb);
-        }
+        ProcessDrain::Result read = ProcessDrain::run(
+            *p, timeoutMs, kMaxGitOutputBytes, ProcessDrain::Keep::Head);
+        if (p->error() == QProcess::FailedToStart)
+            return QStringLiteral("git could not start");
+        if (read.timedOut) return QStringLiteral("git %1 timed out").arg(verb);
         if (p->exitStatus() != QProcess::NormalExit || p->exitCode() != 0)
             return QStringLiteral("git %1 failed").arg(verb);
-        *output = p->readAllStandardOutput();
-        if (output->size() > kMaxGitOutputBytes) {
-            output->clear();
-            return QStringLiteral("git %1 output too large").arg(verb);
-        }
+        if (read.truncated) return QStringLiteral("git %1 output too large").arg(verb);
+        *output = std::move(read.bytes);
         return QString();
     };
 
@@ -3072,16 +3023,38 @@ void AuditDialog::startCheck(int index) {
     run.timeout = new QTimer(process);
     run.timeout->setSingleShot(true);
     connect(run.timeout, &QTimer::timeout, this, [this, runOf]() {
-        CheckRun *r = runOf();
-        if (!r) return;
-        const AuditCheck &timedOut = m_checks[r->check];
-        endCheck(r->check, makeToolHealthWarning(timedOut,
-            QString("Timed out (%1s) — tool-health issue, not a finding")
-                .arg(timedOut.timeoutMs / 1000)));
+        if (CheckRun *r = runOf()) onCheckTimedOut(*r);
     });
     run.timeout->start(check.timeoutMs);
     ProcessGroup::startsOwnGroup(*process);
     process->start("/bin/bash", {"-c", check.command});
+}
+
+void AuditDialog::onCheckTimedOut(CheckRun &run) {
+    const int index = run.check;
+    if (run.process) {
+        onCheckOutputReady(run, QProcess::StandardOutput);
+        onCheckOutputReady(run, QProcess::StandardError);
+    }
+    QString output;
+    if (!run.outputOverflowed)
+        output = AuditEngine::mergeToolChannels(QString::fromUtf8(run.currentOutput),
+                                                QString::fromUtf8(run.currentError));
+    output.truncate(output.lastIndexOf(QLatin1Char('\n')) + 1);   // the last line may be cut
+
+    QString why = QString("Timed out (%1s) — tool-health issue, not a finding")
+                      .arg(m_checks[index].timeoutMs / 1000);
+    static const QRegularExpression progress(
+        QRegularExpression::escape(kFilesCheckedMarker) + QStringLiteral("(\\d+) of (\\d+) files"));
+    const qsizetype last = output.lastIndexOf(progress);
+    if (last >= 0) {
+        const QRegularExpressionMatch m = progress.match(output, last);
+        const int checked = m.captured(1).toInt();
+        const int files = m.captured(2).toInt();
+        why += QStringLiteral(". %1 of %2 files checked, %3 left")
+                   .arg(checked).arg(files).arg(files - checked);
+    }
+    handleCheckOutput(index, output, why);
 }
 
 void AuditDialog::endCheck(int index, CheckResult result) {
@@ -3190,7 +3163,8 @@ QStringList AuditDialog::checksInFlightForTest() const {
     return ids;
 }
 
-void AuditDialog::handleCheckOutput(int index, const QString &output) {
+void AuditDialog::handleCheckOutput(int index, const QString &output,
+                                    const QString &incomplete) {
     // Drop racy callbacks arriving after the user cancelled — otherwise
     // a late-firing in-process runner could append a CheckResult behind
     // the "cancelled" sentinel.
@@ -3283,6 +3257,14 @@ void AuditDialog::handleCheckOutput(int index, const QString &output) {
         AuditEngine::capFindings(r, kMaxFindingsPerCheck);
     if (!r.findingCountAuthored)
         r.findingCount = r.findings.size() + r.omittedCount;
+
+    if (!incomplete.isEmpty()) {
+        if (r.findings.isEmpty()) {
+            endCheck(index, makeToolHealthWarning(check, incomplete));
+            return;
+        }
+        r.incomplete = incomplete;
+    }
 
     // 0.6.31 self-learning — record one fire per finding so the per-rule
     // dashboard can compute fires-vs-suppressions over time. Skipped
@@ -3718,6 +3700,9 @@ QString AuditDialog::checkSectionHtml(const CheckResult &r) const {
     if (r.warning)
         return html + QString("<pre style='margin:2px 0 10px 10px; color:#c00;'>%1</pre>")
                           .arg(r.output.toHtmlEscaped());
+    if (!r.incomplete.isEmpty())
+        html += QString("<div style='margin:2px 0 2px 10px; color:#c00;'>%1</div>")
+                    .arg(r.incomplete.toHtmlEscaped());
     if (clean)
         return html + "<div style='margin:2px 0 10px 10px; color:#888;'>"
                       "No issues found.</div>";

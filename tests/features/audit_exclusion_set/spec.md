@@ -123,3 +123,18 @@ a **regex** change, locked by `tests/audit_self_test.sh` +
   `tools/x/node_modules/` and `third_party/`, kept `src/distance.py` and
   `src/buildinfo.py`, and matched the old `--exclude=` form file for file.
   *Test:* `AuditExclusionSet.Ants7200OneFormatterPerTool`.
+
+## ANTS-7975 — every check skips third-party and generated files
+
+- **INV-19** `eslintIgnoreExpr()` carries one `--ignore-pattern '**/<dir>/'`
+  and `astGrepGlobsExpr()` one `--globs '!**/<dir>/**'` per
+  `excludedDirGlobs()` entry, and the dialog's commands use both.
+  *Test:* `AuditExclusionSet.Ants7975EslintAndAstGrepFormatters`.
+- **INV-20** `skippedPathEre()` is one expression, read alike by `grep -E`,
+  jq and `QRegularExpression`. It matches a path inside a skipped,
+  `CMakeFiles` or `generated` folder at any depth, and `moc_*.cpp`,
+  `ui_*.h` and `qrc_*.cpp`. `dup_files` and `binary_in_repo` filter their
+  file list with it, `osv_scanner` its manifests, and
+  `AuditDialog::applyPathRules` every check's findings.
+  *Test:* `AuditExclusionSet.Ants7975SkippedPathMatchesThirdPartyAndGeneratedFiles`,
+  and `tests/features/audit_claude_handoff` INV-14 runs two of the commands.

@@ -32,12 +32,14 @@
 #include <QUrl>
 #include <QStandardPaths>
 #include <QDir>
+#include <QThread>
 #include <QTimer>
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QFileDialog>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #ifdef ANTS_LUA_PLUGINS
 #include "pluginmanager.h"
 #include "luaengine.h"
@@ -475,21 +477,32 @@ void MainWindow::setupToolsMenu() {
     QAction *auditAction = toolsMenu->addAction("Project &Audit...");
     connect(auditAction, &QAction::triggered, this, [this]() {
         const QString cwd = focusedCwdOrCurrentPath();
-        auto *dlg = new AuditDialog(cwd, this, &m_config);
-        dlg->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dlg, &AuditDialog::reviewRequested, this, [this](const QString &resultsFile) {
-            auto *t = focusedTerminal();
-            if (!t) return;
-            // Send a Claude Code command that reads the audit file and fixes issues
-            // ANTS-5079 — the whole prompt is shell-quoted, so a `"` or `$(`
-            // in the audit results path cannot reach the shell.
-            const QString prompt = QString("Read %1 and fix any real issues found in the project audit."
-                                  " Focus on bugs, security vulnerabilities, and code quality problems."
-                                  " Ignore informational items like line counts and file sizes."
-                                  " For each fix, explain what you changed and why.").arg(resultsFile);
-            t->writeCommand(claudeLaunch(t->shellCwd(), shellQuote(prompt)));
+        showStatusMessage("Opening Project Audit…", 3000);
+        // ANTS-7974 — listing a project's files waits on git and the disk, so
+        // a worker does it and the window opens when it is done.
+        auto project = std::make_shared<AuditProject::Detection>();
+        QThread *worker = QThread::create([cwd, project]() {
+            *project = AuditProject::detect(cwd);
         });
-        dlg->show();
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        connect(worker, &QThread::finished, this, [this, cwd, project]() {
+            auto *dlg = new AuditDialog(cwd, this, &m_config, *project);
+            dlg->setAttribute(Qt::WA_DeleteOnClose);
+            connect(dlg, &AuditDialog::reviewRequested, this, [this](const QString &resultsFile) {
+                auto *t = focusedTerminal();
+                if (!t) return;
+                // Send a Claude Code command that reads the audit file and fixes issues
+                // ANTS-5079 — the whole prompt is shell-quoted, so a `"` or `$(`
+                // in the audit results path cannot reach the shell.
+                const QString prompt = QString("Read %1 and fix any real issues found in the project audit."
+                                      " Focus on bugs, security vulnerabilities, and code quality problems."
+                                      " Ignore informational items like line counts and file sizes."
+                                      " For each fix, explain what you changed and why.").arg(resultsFile);
+                t->writeCommand(claudeLaunch(t->shellCwd(), shellQuote(prompt)));
+            });
+            dlg->show();
+        }, Qt::QueuedConnection);
+        worker->start();
     });
 
     // ANTS-1721 / ANTS-1722 — native AI review dialogs (no Claude tokens).

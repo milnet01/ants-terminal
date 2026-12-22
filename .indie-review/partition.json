@@ -170,6 +170,8 @@
         "src/auditfpledger.h",
         "src/audithygiene.cpp",
         "src/audithygiene.h",
+        "src/auditproject.cpp",
+        "src/auditproject.h",
         "src/auditrulequality.cpp",
         "src/auditrulequality.h",
         "src/auditrunenvelope.cpp",

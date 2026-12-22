@@ -86,6 +86,10 @@ Listed only where behavior isn't obvious from the name.
 - `audithygiene` — splices project-local scanner config into invocations
   (`.semgrep.yml` → `--exclude-rule`; `pyproject.toml` ruff S-codes →
   bandit `--skip`).
+- `auditproject` (Qt6::Core, `ants_audit_lib`) — a project's languages with
+  their byte share, and its manifests, from `git ls-files` or a bounded walk.
+  `AuditDialog` offers only the checks they fit. Tables shared with Hearth.
+  ANTS-7974.
 - `auditautofix` (Qt6::Core, `ants_audit_lib`) — native safe-list
   auto-fixer; `planRepair` returns a behaviour-neutral one-line `Repair`
   only for provable cases (dead `#include`, dead `Q_UNUSED`, expired TODO,

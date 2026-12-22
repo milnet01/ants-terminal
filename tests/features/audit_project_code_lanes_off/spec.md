@@ -23,7 +23,7 @@ set `external-checks-dir` to the project's own Python checks (ANTS-6696).
 
 ## Test surface
 
-The test builds a temporary project holding `Cargo.toml`, a `Dockerfile`
+The test builds a temporary project holding `Cargo.toml`, a Rust file, a `Dockerfile`
 and one `.py` and one `.lua` file, puts stub `cargo`, `cargo-audit`,
 `pylint`, `luacheck` and `checkov` executables first on `PATH`, constructs
 an `AuditDialog` and reads `checksForTest()`.

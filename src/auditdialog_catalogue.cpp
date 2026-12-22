@@ -2,11 +2,15 @@
 #include "auditdialog.h"
 #include "auditdialog_internal.h"
 #include "audithygiene.h"
+#include "auditproject.h"
 #include <QFile>
 
 using namespace auditdialogdetail;
 
 namespace {
+
+const QStringList kJsAndTs =
+    AuditProject::extensions({QStringLiteral("javascript"), QStringLiteral("typescript")});
 
 // ANTS-7176 — each engine skip regex, single-quoted, after `flag`, for the
 // tools that read a path regex (trufflehog, checkov).
@@ -73,6 +77,9 @@ void AuditDialog::addGeneralChecks() {
         CheckType::Info, Severity::Info, {}, /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
     });
 
+    if (!offer(hasPath(QStringLiteral("src/auditdialog.cpp")), QStringLiteral("src/auditdialog.cpp"),
+               QStringLiteral("Audit Rule Fixture Coverage")))
+        return;
     // Self-consistency: every addGrepCheck() id in the AuditDialog sources —
     // src/auditdialog.cpp and src/auditdialog_*.cpp — must have a fixture
     // directory under tests/audit_fixtures/<id>/. Catches new rules merged
@@ -151,9 +158,13 @@ void AuditDialog::addCoverageLaneChecks() {
     // extract backtick-fenced identifier tokens and verify each still
     // exists somewhere under src/. A rename or deletion that didn't
     // update the spec shows up here at commit time.
-    addInProcessCheck("spec_code_drift", "Spec ↔ Code Drift",
-        "Identifiers referenced in tests/features/*/spec.md that no longer appear in src/",
-        CheckType::CodeSmell, Severity::Minor, &AuditDialog::runSpecDriftCheck);
+    const bool hasFeatureSpecs =
+        offer(hasPath(QStringLiteral("tests/features")), QStringLiteral("tests/features/ folder"),
+              QStringLiteral("Spec ↔ Code Drift, CHANGELOG ↔ Feature Tests"));
+    if (hasFeatureSpecs)
+        addInProcessCheck("spec_code_drift", "Spec ↔ Code Drift",
+            "Identifiers referenced in tests/features/*/spec.md that no longer appear in src/",
+            CheckType::CodeSmell, Severity::Minor, &AuditDialog::runSpecDriftCheck);
 
     // Lane 1b — contract-doc ↔ code literal drift (ANTS-3600). Back-ticked
     // literals in a contract-doc directory that no longer appear in project
@@ -168,26 +179,40 @@ void AuditDialog::addCoverageLaneChecks() {
     // Both are left UNCAPPED (maxLines = 0): the FP-heavier docs/specs corpus
     // exceeds the default 100-line cap, which would silently drop every
     // alphabetically-later doc's findings (docs/specs/ANTS-3600-audit-lane-contract-doc-literal.md § 2.2).
-    addInProcessCheck("contract_doc_drift_standards", "Contract-Doc ↔ Code Drift (standards)",
-        "Back-ticked literals in docs/standards that no longer appear in project sources",
-        CheckType::CodeSmell, Severity::Minor,
-        &AuditDialog::runContractDocDriftStandardsCheck)
-        .filter.maxLines = 0;   // UNCAPPED — see § 2.2 / INV-10
-    addInProcessCheck("contract_doc_drift_specs", "Contract-Doc ↔ Code Drift (specs)",
-        "Back-ticked literals in docs/specs that no longer appear in project sources",
-        CheckType::CodeSmell, Severity::Minor,
-        &AuditDialog::runContractDocDriftSpecsCheck)
-        .filter.maxLines = 0;   // UNCAPPED — see § 2.2 / INV-10
+    if (offer(hasPath(QStringLiteral("docs/standards")), QStringLiteral("docs/standards/ folder"),
+              QStringLiteral("Contract-Doc ↔ Code Drift for standards")))
+        addInProcessCheck("contract_doc_drift_standards", "Contract-Doc ↔ Code Drift (standards)",
+            "Back-ticked literals in docs/standards that no longer appear in project sources",
+            CheckType::CodeSmell, Severity::Minor,
+            &AuditDialog::runContractDocDriftStandardsCheck)
+            .filter.maxLines = 0;   // UNCAPPED — see § 2.2 / INV-10
+    if (offer(hasPath(QStringLiteral("docs/specs")), QStringLiteral("docs/specs/ folder"),
+              QStringLiteral("Contract-Doc ↔ Code Drift for specs")))
+        addInProcessCheck("contract_doc_drift_specs", "Contract-Doc ↔ Code Drift (specs)",
+            "Back-ticked literals in docs/specs that no longer appear in project sources",
+            CheckType::CodeSmell, Severity::Minor,
+            &AuditDialog::runContractDocDriftSpecsCheck)
+            .filter.maxLines = 0;   // UNCAPPED — see § 2.2 / INV-10
 
     // Lane 2 — CHANGELOG bullet ↔ feature-test coverage. Scans the top
     // `## [x.y.z]` section of CHANGELOG.md for Added/Fixed bullets that
     // don't plausibly match any tests/features/*/spec.md title. Info-
     // severity because the match is fuzzy — surfaces release-note claims
     // without a locking test, without hard-gating.
-    addInProcessCheck("changelog_test_coverage", "CHANGELOG ↔ Feature Tests",
-        "Top-section Added/Fixed bullets without a matching tests/features/*/spec.md",
-        CheckType::Info, Severity::Info, &AuditDialog::runChangelogCoverageCheck);
+    if (hasFeatureSpecs
+        && offer(hasPath(QStringLiteral("CHANGELOG.md")), QStringLiteral("CHANGELOG.md"),
+                 QStringLiteral("CHANGELOG ↔ Feature Tests")))
+        addInProcessCheck("changelog_test_coverage", "CHANGELOG ↔ Feature Tests",
+            "Top-section Added/Fixed bullets without a matching tests/features/*/spec.md",
+            CheckType::Info, Severity::Info, &AuditDialog::runChangelogCoverageCheck);
 
+    const QStringList testDirs{QStringLiteral("tests"), QStringLiteral("test"),
+                               QStringLiteral("spec"), QStringLiteral("__tests__"),
+                               QStringLiteral("Tests")};
+    if (!offer(std::any_of(testDirs.cbegin(), testDirs.cend(),
+                           [this](const QString &d) { return hasPath(d); }),
+               QStringLiteral("tests/ folder"), QStringLiteral("Test-Health")))
+        return;
     // Lane 3 — test-health. Surfaces skipped / disabled / xfail / only-
     // blocks inside tests/ subtrees. An "all green" suite with one of
     // these sprinkled in is silently lying about coverage. Runs through
@@ -208,11 +233,11 @@ void AuditDialog::addCoverageLaneChecks() {
         "General",
         // Its own list, not kSourceExtensions: the languages whose test
         // frameworks' skip markers the pattern below knows.
-        "for d in tests test spec __tests__ Tests; do "
+        "for d in " + testDirs.join(QLatin1Char(' ')) + "; do "
         "  [ -d \"$d\" ] || continue; "
         "  grep -rnIE"
         " --include='*.cpp' --include='*.h' --include='*.c' --include='*.hpp'"
-        " --include='*.py' --include='*.js' --include='*.ts' --include='*.tsx'"
+        " --include='*.py'" + grepIncludes(kJsAndTs) +
         " --include='*.go' --include='*.rs' --include='*.java' --include='*.kt'"
         " --include='*.scala' --include='*.rb'"
         + kGrepExcl +
@@ -233,11 +258,14 @@ void AuditDialog::addProjectHygieneChecks() {
     // trivial bodies (`catch (...) { return -1; }`) are out of scope for this
     // pattern — extending requires multi-line regex plumbing (`grep -Pzo`)
     // that addGrepCheck doesn't expose today. See ROADMAP 0.7 §Dev experience.
-    addGrepCheck("silent_catch", "Silent catch(...) Handler",
-                 "Empty catch blocks swallow exceptions without logging or rethrow",
-                 "General",
-                 "'catch\\s*\\([^)]*\\)\\s*\\{\\s*\\}'",
-                 CheckType::CodeSmell, Severity::Minor, true);
+    if (offer(hasCxx() || hasJsOrTs() || m_project.has(QStringLiteral("java")),
+              QStringLiteral("C/C++, JavaScript, TypeScript or Java"),
+              QStringLiteral("Silent catch(...) Handler")))
+        addGrepCheck("silent_catch", "Silent catch(...) Handler",
+                     "Empty catch blocks swallow exceptions without logging or rethrow",
+                     "General",
+                     "'catch\\s*\\([^)]*\\)\\s*\\{\\s*\\}'",
+                     CheckType::CodeSmell, Severity::Minor, true);
 
     // Build-flag recommender. Nudges toward better compile-time coverage by
     // flagging absence of battle-tested warning flags in the top-level
@@ -250,25 +278,27 @@ void AuditDialog::addProjectHygieneChecks() {
     // CMakeLists that *discusses* a flag in a comment (for instance ours,
     // explaining why -Wconversion is disabled) would otherwise cause a false
     // negative. We strip comment-only lines before scanning.
-    m_checks.append({
-        "missing_build_flags", "Missing Compiler Warning Flags",
-        "CMakeLists.txt lacks recommended -W flags for compile-time coverage",
-        "General",
-        "f=CMakeLists.txt; [ -f \"$f\" ] || exit 0; "
-        "code=$(grep -v '^[[:space:]]*#' \"$f\"); "
-        "printf '%s' \"$code\" | grep -qE -- '-Wformat=2\\b' || "
-        "  printf '%s:1: recommended compiler flag missing: -Wformat=2\\n' \"$f\"; "
-        "printf '%s' \"$code\" | grep -qE -- '-Wshadow\\b' || "
-        "  printf '%s:1: recommended compiler flag missing: -Wshadow (or -Wshadow=local)\\n' \"$f\"; "
-        "printf '%s' \"$code\" | grep -qE -- '-Wnull-dereference\\b' || "
-        "  printf '%s:1: recommended compiler flag missing: -Wnull-dereference\\n' \"$f\"; "
-        "printf '%s' \"$code\" | grep -qE -- '-Wconversion\\b' || "
-        "  printf '%s:1: recommended compiler flag missing: -Wconversion\\n' \"$f\"",
-        // Info tier (not Minor): this is a build-hygiene recommendation,
-        // not a bug. The 2026-04-16 triage flagged leaving it at Minor
-        // as "severity leak" because it shared the tier with real smells.
-        CheckType::Info, Severity::Info, {}, /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
-    });
+    if (offer(hasPath(QStringLiteral("CMakeLists.txt")), QStringLiteral("top-level CMakeLists.txt"),
+              QStringLiteral("Missing Compiler Warning Flags")))
+        m_checks.append({
+            "missing_build_flags", "Missing Compiler Warning Flags",
+            "CMakeLists.txt lacks recommended -W flags for compile-time coverage",
+            "General",
+            "f=CMakeLists.txt; [ -f \"$f\" ] || exit 0; "
+            "code=$(grep -v '^[[:space:]]*#' \"$f\"); "
+            "printf '%s' \"$code\" | grep -qE -- '-Wformat=2\\b' || "
+            "  printf '%s:1: recommended compiler flag missing: -Wformat=2\\n' \"$f\"; "
+            "printf '%s' \"$code\" | grep -qE -- '-Wshadow\\b' || "
+            "  printf '%s:1: recommended compiler flag missing: -Wshadow (or -Wshadow=local)\\n' \"$f\"; "
+            "printf '%s' \"$code\" | grep -qE -- '-Wnull-dereference\\b' || "
+            "  printf '%s:1: recommended compiler flag missing: -Wnull-dereference\\n' \"$f\"; "
+            "printf '%s' \"$code\" | grep -qE -- '-Wconversion\\b' || "
+            "  printf '%s:1: recommended compiler flag missing: -Wconversion\\n' \"$f\"",
+            // Info tier (not Minor): this is a build-hygiene recommendation,
+            // not a bug. The 2026-04-16 triage flagged leaving it at Minor
+            // as "severity leak" because it shared the tier with real smells.
+            CheckType::Info, Severity::Info, {}, /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
+        });
 
     // 0.6.22 FP-reduction heuristic — CMake find_package without a version
     // floor is a common hygiene miss: `find_package(Qt6 REQUIRED ...)` accepts
@@ -283,16 +313,18 @@ void AuditDialog::addProjectHygieneChecks() {
     // REQUIRED`) it breaks the match — so we correctly distinguish the pinned
     // from unpinned forms without needing a negative lookbehind. Tested
     // against both Qt6 and non-Qt calls (LLVM, Boost, Protobuf) in the wild.
-    m_checks.append({
-        "cmake_no_version_floor", "CMake find_package Without Version Floor",
-        "find_package(<Pkg> REQUIRED) with no version constraint — may pick "
-        "up incompatible minor on rolling distros", "Build",
-        "for f in CMakeLists.txt $(find . -name 'CMakeLists.txt' -not -path '*/build*' -not -path '*/.git/*' 2>/dev/null); do "
-        "  [ -f \"$f\" ] || continue; "
-        "  grep -nE 'find_package\\s*\\(\\s*[A-Za-z_][A-Za-z0-9_]*\\s+REQUIRED' \"$f\"; "
-        "done | sort -u",
-        CheckType::CodeSmell, Severity::Minor, {}, /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
-    });
+    if (offer(m_project.facets.contains(QStringLiteral("cmake")), QStringLiteral("CMakeLists.txt"),
+              QStringLiteral("CMake find_package Without Version Floor")))
+        m_checks.append({
+            "cmake_no_version_floor", "CMake find_package Without Version Floor",
+            "find_package(<Pkg> REQUIRED) with no version constraint — may pick "
+            "up incompatible minor on rolling distros", "Build",
+            "for f in CMakeLists.txt $(find . -name 'CMakeLists.txt' -not -path '*/build*' -not -path '*/.git/*' 2>/dev/null); do "
+            "  [ -f \"$f\" ] || continue; "
+            "  grep -nE 'find_package\\s*\\(\\s*[A-Za-z_][A-Za-z0-9_]*\\s+REQUIRED' \"$f\"; "
+            "done | sort -u",
+            CheckType::CodeSmell, Severity::Minor, {}, /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
+        });
 
     // `bash -c` / `sh -c` with a non-literal argument is a command-injection
     // sink when the argument carries user-controlled data (project paths,
@@ -337,14 +369,17 @@ void AuditDialog::addProjectHygieneChecks() {
     // drifts (capped at 125). The audit dialog's parser ignores the
     // exit code; CI uses the non-zero exit to fail the job. No-op
     // (exit 0, no output) when CMakeLists.txt is absent or unparseable.
-    m_checks.append({
-        "packaging_version_drift", "Packaging Version Drift",
-        "Packaging files out of sync with CMakeLists.txt project(VERSION)",
-        "Build",
-        "[ -x packaging/check-version-drift.sh ] "
-        "  && bash packaging/check-version-drift.sh || exit 0",
-        CheckType::CodeSmell, Severity::Minor, {}, /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
-    });
+    if (offer(hasPath(QStringLiteral("packaging/check-version-drift.sh")),
+              QStringLiteral("packaging/check-version-drift.sh"),
+              QStringLiteral("Packaging Version Drift")))
+        m_checks.append({
+            "packaging_version_drift", "Packaging Version Drift",
+            "Packaging files out of sync with CMakeLists.txt project(VERSION)",
+            "Build",
+            "[ -x packaging/check-version-drift.sh ] "
+            "  && bash packaging/check-version-drift.sh || exit 0",
+            CheckType::CodeSmell, Severity::Minor, {}, /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
+        });
 
     // CI presence. A project with no continuous-integration config ships
     // regressions silently — the rule flags projects missing *all* of the
@@ -378,14 +413,18 @@ void AuditDialog::addProjectHygieneChecks() {
     static const QStringList kDupExts = {
         QStringLiteral("cpp"), QStringLiteral("h"),  QStringLiteral("hpp"), QStringLiteral("hxx"),
         QStringLiteral("hh"),  QStringLiteral("c"),  QStringLiteral("py"),  QStringLiteral("js"),
-        QStringLiteral("jsx"), QStringLiteral("ts"), QStringLiteral("tsx"),
+        QStringLiteral("jsx"), QStringLiteral("ts"), QStringLiteral("tsx"), QStringLiteral("mjs"),
+        QStringLiteral("cjs"), QStringLiteral("mts"), QStringLiteral("cts"),
     };
     m_checks.append({
         "dup_files", "Duplicate File Detection",
         "Files with identical content", "General",
-        QString("( git ls-files -z 2>/dev/null | tr '\\0' '\\n'"
+        // ANTS-7975 — both copies come from this one list, so our file is
+        // never reported as a duplicate of a third-party one.
+        QString("( git ls-files -z --cached --others --exclude-standard 2>/dev/null | tr '\\0' '\\n'"
                 " | grep -E '\\.(" + kDupExts.join(QLatin1Char('|')) + ")$'"
                 " || find ." + kFindExcl + " " + findNames(kDupExts) + " 2>/dev/null )"
+                " | grep -vE '" + AuditEngine::skippedPathEre() + "'"
                 " | while read f; do [ -s \"$f\" ] && [ $(wc -c < \"$f\") -gt 100 ]"
                 " && md5sum \"$f\"; done"
                 " | sort | uniq -Dw32 | head -30"),
@@ -417,8 +456,9 @@ void AuditDialog::addProjectHygieneChecks() {
     m_checks.append({
         "binary_in_repo", "Binary Files in Source",
         "Non-text files tracked alongside source", "General",
-        QString("( git ls-files 2>/dev/null"
+        QString("( git ls-files --cached --others --exclude-standard 2>/dev/null"
                 " || find ." + kFindExcl + " -type f 2>/dev/null )"
+                " | grep -vE '" + AuditEngine::skippedPathEre() + "'"
                 " | grep -E '\\.(exe|dll|dylib|bin|dat|db|sqlite|class|pyc|pyo)$'"
                 " | head -30"),
         CheckType::CodeSmell, Severity::Minor,
@@ -452,7 +492,7 @@ void AuditDialog::addProjectHygieneChecks() {
         "debug_leftovers", "Debug / Temp Code",
         "console.log, print(), debug statements left in source", "General",
         "grep -rnI" + kGrepExcl +
-        " --include='*.js' --include='*.ts' --include='*.jsx' --include='*.tsx'"
+        grepIncludes(kJsAndTs) +
         " -E '\\bconsole\\.(log|debug|trace)\\(' . 2>/dev/null | head -20;"
         " grep -rnI" + kGrepExcl + " --include='*.py' -E '^\\s*(print\\(|pdb\\.|breakpoint\\()' . 2>/dev/null | head -20;"
         " grep -rnI" + kGrepExcl + " --include='*.cpp' --include='*.c' --include='*.h'"
@@ -591,14 +631,16 @@ void AuditDialog::addSecurityChecks() {
 
     // Unsafe C functions — tightened. sprintf/strtok are flagged but common
     // safe uses (format-string literal) are filtered out in-app.
-    addGrepCheck("unsafe_c_funcs", "Unsafe C/C++ Functions",
-                 "strcpy, gets, mktemp, etc.", "Security",
-                 "'\\b(strcpy|strcat|sprintf|vsprintf|gets|mktemp|tmpnam|scanf)\\s*\\('",
-                 CheckType::Vulnerability, Severity::Major, true,
-                 { .dropIfContains = {"QString::sprintf", "qsnprintf",
-                                      "snprintf(", "// safe", "/*safe"},
-                   .maxLines = 50 });
-    m_checks.last().matchInCodeOnly = true;   // ANTS-7162 — a call is code
+    if (hasCxx()) {
+        addGrepCheck("unsafe_c_funcs", "Unsafe C/C++ Functions",
+                     "strcpy, gets, mktemp, etc.", "Security",
+                     "'\\b(strcpy|strcat|sprintf|vsprintf|gets|mktemp|tmpnam|scanf)\\s*\\('",
+                     CheckType::Vulnerability, Severity::Major, true,
+                     { .dropIfContains = {"QString::sprintf", "qsnprintf",
+                                          "snprintf(", "// safe", "/*safe"},
+                       .maxLines = 50 });
+        m_checks.last().matchInCodeOnly = true;   // ANTS-7162 — a call is code
+    }
 
     // Command injection: process-exec APIs. Whitelist legit cases:
     //   - menu.exec / app.exec / dialog.exec are Qt event-loop calls
@@ -626,18 +668,21 @@ void AuditDialog::addSecurityChecks() {
     m_checks.last().matchInCodeOnly = true;   // ANTS-7162 — a call is code
 
     // Python/JS subprocess patterns — separate check
-    m_checks.append({
-        "cmd_injection_dyn", "Dynamic Process Spawn",
-        "subprocess shell=True, child_process.exec, os.system", "Security",
-        "grep -rnI" + kGrepExcl + " --include='*.py' -E "
-        "'(subprocess\\.(call|run|Popen).*shell\\s*=\\s*True|os\\.system)' . 2>/dev/null | head -20;"
-        " grep -rnI" + kGrepExcl + " --include='*.js' --include='*.ts'"
-        " -E 'child_process\\.exec[^F]' . 2>/dev/null | head -20",
-        CheckType::Vulnerability, Severity::Critical,
-        { .maxLines = 40 },
-        /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
-    });
-    m_checks.last().codeLinesOnly = true;
+    if (offer(m_project.has(QStringLiteral("python")) || hasJsOrTs(),
+              QStringLiteral("Python, JavaScript or TypeScript"), QStringLiteral("Dynamic Process Spawn"))) {
+        m_checks.append({
+            "cmd_injection_dyn", "Dynamic Process Spawn",
+            "subprocess shell=True, child_process.exec, os.system", "Security",
+            "grep -rnI" + kGrepExcl + " --include='*.py' -E "
+            "'(subprocess\\.(call|run|Popen).*shell\\s*=\\s*True|os\\.system)' . 2>/dev/null | head -20;"
+            " grep -rnI" + kGrepExcl + grepIncludes(kJsAndTs) +
+            " -E 'child_process\\.exec[^F]' . 2>/dev/null | head -20",
+            CheckType::Vulnerability, Severity::Critical,
+            { .maxLines = 40 },
+            /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
+        });
+        m_checks.last().codeLinesOnly = true;
+    }
 
     addGrepCheck("format_string", "Format String Risks",
                  "printf-family with non-literal format argument", "Security",
@@ -693,7 +738,7 @@ void AuditDialog::addSecurityChecks() {
         "grep -rnI" + kGrepExcl + " --include='*.py' -E "
         "'\\b(pickle\\.loads?|yaml\\.load|marshal\\.loads?|eval)\\s*\\(' . 2>/dev/null"
         " | grep -viE '(SafeLoader|safe_load|ast\\.literal_eval)' | head -20;"
-        " grep -rnI" + kGrepExcl + " --include='*.js' --include='*.ts'"
+        " grep -rnI" + kGrepExcl + grepIncludes(kJsAndTs) +
         " -E '\\beval\\s*\\(' . 2>/dev/null | head -20;"
         " grep -rnI" + kGrepExcl + " --include='*.php' -E '\\b(unserialize|eval)\\s*\\(' . 2>/dev/null | head -20",
         CheckType::Vulnerability, Severity::Critical,
@@ -766,16 +811,18 @@ void AuditDialog::addSecurityChecks() {
     // (the canonical guard). Window is 5 so that a host shellQuote in the
     // `else` branch of an if/else user-prefix split still sees the guard in
     // the preceding enclosing block — e.g. sshdialog.cpp:67-71.
-    addGrepCheck("ssh_argv_dash_host", "SSH argv — host without -- terminator",
-                 "ssh(1) argv construction that shellQuotes a host token "
-                 "without a preceding `--` argv terminator (CVE-2017-1000117 class)",
-                 "Security",
-                 "'<<\\s*shellQuote\\s*\\([^)]*\\bhost\\b'",
-                 CheckType::Vulnerability, Severity::Major, true,
-                 OutputFilter{
-                   .maxLines = 30,
-                   .dropIfContextContains = {"<< \"--\"", "<< QStringLiteral(\"--\")"},
-                   .contextWindow = 5 });
+    if (hasCxx()) {
+        addGrepCheck("ssh_argv_dash_host", "SSH argv — host without -- terminator",
+                     "ssh(1) argv construction that shellQuotes a host token "
+                     "without a preceding `--` argv terminator (CVE-2017-1000117 class)",
+                     "Security",
+                     "'<<\\s*shellQuote\\s*\\([^)]*\\bhost\\b'",
+                     CheckType::Vulnerability, Severity::Major, true,
+                     OutputFilter{
+                       .maxLines = 30,
+                       .dropIfContextContains = {"<< \"--\"", "<< QStringLiteral(\"--\")"},
+                       .contextWindow = 5 });
+    }
 }
 
 void AuditDialog::addGitChecks() {
@@ -831,14 +878,29 @@ void AuditDialog::addGitChecks() {
 
 void AuditDialog::addCppChecks() {
     const bool isQt = m_detectedTypes.contains("Qt");
-    if (m_detectedTypes.contains("C/C++")) {
+    if (offer(hasCxx(), QStringLiteral("C/C++"),
+              QStringLiteral("cppcheck, Dead Code Detection, clang-tidy, Missing Header Guards, "
+                             "Compiler Warnings, Memory Management, Unsafe C/C++ Functions, "
+                             "SSH argv"))) {
         const QString qtLib = isQt ? " --library=qt" : "";
+        const bool hasCppcheck = toolExists("cppcheck");
 
         m_checks.append({
             "cppcheck", "cppcheck Static Analysis",
-            QString("Warnings, performance, portability%1").arg(isQt ? " (Qt-aware)" : ""),
+            hasCppcheck ? QString("Warnings, performance, portability%1").arg(isQt ? " (Qt-aware)" : "")
+                        : QString("(cppcheck not installed)"),
             "C/C++",
-            "cppcheck --enable=warning,performance,portability --quiet --inline-suppr" + qtLib +
+            // ANTS-7978 — 20 files at a time, so a timeout keeps the groups
+            // that finished; --max-configs=1 checks each file under one set
+            // of #if choices, about ten times faster for nearly the same
+            // findings. No `head`: it holds its output back until it ends.
+            "mapfile -d '' -t f < <(find . "
+            + findNames({QStringLiteral("c"), QStringLiteral("cc"), QStringLiteral("cpp"), QStringLiteral("cxx")})
+            + kFindExcl + " -print0 2>/dev/null); n=${#f[@]};"
+            " echo \"" + kFilesCheckedMarker + "0 of $n files\";"
+            " for ((i = 0; i < n; i += 20)); do"
+            " cppcheck --enable=warning,performance,portability --max-configs=1"
+            " --quiet --inline-suppr" + qtLib +
             " --suppress=missingInclude --suppress=missingIncludeSystem"
             " --suppress=unmatchedSuppression --suppress=unknownMacro"
             // invalidSuppression is cppcheck's own parser complaining when a
@@ -847,33 +909,30 @@ void AuditDialog::addCppChecks() {
             // surfaces a real code bug, only a tool-noise annoyance, so we
             // silence the category globally.
             " --suppress=invalidSuppression"
-            // Exclude every build-dir variant via AuditEngine's runtime
-            // glob (ANTS-1709 centralisation). cppcheck's -i takes a path
-            // prefix and can't glob, so the helper expands `build*` at run
-            // time — ANTS-1707 root cause: a static list missed build-fast,
-            // so cppcheck scanned build-fast/_deps/googletest-src/ (~53
-            // vendored FPs). New presets now self-exclude.
-            + AuditEngine::cppcheckIgnoreShellExpr() +
             // coding.md § 6: at most 4 workers, so the desktop stays usable.
-            " -j$(( $(nproc) < 4 ? $(nproc) : 4 )) . 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { .maxLines = 100 },
-            /*autoSelect=*/toolExists("cppcheck"), /*available=*/toolExists("cppcheck"), /*toggle=*/nullptr
+            " -j$(( $(nproc) < 4 ? $(nproc) : 4 )) \"${f[@]:i:20}\" 2>&1;"
+            " echo \"" + kFilesCheckedMarker + "$(( i + 20 < n ? i + 20 : n )) of $n files\"; done",
+            CheckType::Bug, Severity::Major,
+            { .dropIfContains = {kFilesCheckedMarker}, .maxLines = 100 },
+            /*autoSelect=*/hasCppcheck, /*available=*/hasCppcheck, /*toggle=*/nullptr
         });
         m_checks.last().timeoutMs = 60000;  // AST per TU; per-TU latency dominates
 
         m_checks.append({
             "cppcheck_unused", "Dead Code Detection",
-            "Unused functions (single-threaded scan)", "C/C++",
+            hasCppcheck ? "Unused functions (single-threaded scan)" : "(cppcheck not installed)",
+            "C/C++",
             "cppcheck --enable=unusedFunction --quiet --inline-suppr" + qtLib +
             " --suppress=missingInclude --suppress=missingIncludeSystem"
             " --suppress=unmatchedSuppression --suppress=unknownMacro"
             " --suppress=invalidSuppression"
-            // Same AuditEngine runtime glob as the cppcheck check above
-            // (ANTS-1709 centralisation / ANTS-1707 root cause).
+            // cppcheck's -i takes a path prefix and can't glob, so the helper
+            // expands `build*` at run time (ANTS-1707): a new build folder is
+            // skipped too.
             + AuditEngine::cppcheckIgnoreShellExpr() +
             " . 2>&1 | head -50",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 50 },
-            /*autoSelect=*/false, /*available=*/toolExists("cppcheck"), /*toggle=*/nullptr
+            /*autoSelect=*/false, /*available=*/hasCppcheck, /*toggle=*/nullptr
         });
         m_checks.last().timeoutMs = 60000;  // unusedFunction is single-threaded whole-program
 
@@ -965,6 +1024,10 @@ void AuditDialog::addCppChecks() {
             /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
         });
         m_checks.last().timeoutMs = 20 * 60 * 1000;  // a full build is the whole job; the check is opt-in
+        if (!hasPath(QStringLiteral("CMakeLists.txt"))) {
+            m_checks.last().description = QStringLiteral("(no CMakeLists.txt to build)");
+            m_checks.last().available = false;
+        }
 
         // Memory pattern check — Qt-aware. The old approach matched any
         // `new ` / `malloc` / `calloc` / `realloc` and relied on a long
@@ -1018,7 +1081,8 @@ void AuditDialog::addCppChecks() {
 
 // Qt-specific checks, derived from real audit findings.
 void AuditDialog::addQtChecks() {
-    if (m_detectedTypes.contains("Qt")) {
+    if (offer(m_detectedTypes.contains("Qt"), QStringLiteral("Qt"),
+              QStringLiteral("clazy, openUrl, callback, network reply, image and permission checks"))) {
         // clazy (KDAB) — AST-aware Qt static analysis. Subsumes our older
         // regex-based findChild / connect-capture / hardcoded-colour checks
         // with semantic equivalents that don't false-positive on
@@ -1225,8 +1289,8 @@ void AuditDialog::addQtChecks() {
     }
 }
 
-// External scanners, each registered only where its tool is installed or
-// the project uses what it scans.
+// External scanners. One whose tool is not installed stays listed, off, and
+// says so.
 void AuditDialog::addScannerChecks() {
     // ========== Semgrep (structural pattern matching) ==========
     //
@@ -1237,51 +1301,48 @@ void AuditDialog::addScannerChecks() {
     // etc. — things our hardcoded regex `unsafe_c_funcs` approximates more
     // crudely.
     //
-    // Silent no-op when `semgrep` is missing. Only the registry packs below
-    // run: semgrep ignores a project-local `.semgrep.yml` once `--config` is
-    // given, and this lane reads that file only for its exclusion header.
+    // Only the registry packs below run: semgrep ignores a project-local
+    // `.semgrep.yml` once `--config` is given, and this lane reads that file
+    // only for its exclusion header.
     // We ask for text output (file:line:col:msg) so our existing
     // parseFindings() pattern matches without a JSON pivot.
     const bool hasSemgrep = toolExists("semgrep");
-    if (hasSemgrep) {
-        const bool hasCpp = m_detectedTypes.contains("C/C++");
-        const bool hasPy  = m_detectedTypes.contains("Python");
-        const bool hasJs  = m_detectedTypes.contains("JavaScript");
-        // Pick community packs matching detected languages. `p/security-audit`
-        // is universally useful.
-        QStringList packs = {"p/security-audit"};
-        if (hasCpp) packs << "p/c" << "p/cpp";
-        if (hasPy)  packs << "p/python";
-        if (hasJs)  packs << "p/javascript" << "p/typescript";
-        // ANTS-1257 — framework-specific packs (flask/django/react/vue) from
-        // audithygiene's project-marker detection. semgrepRulePacks returns
-        // {"--config", "p/flask", …}; collect the pack names so they share
-        // the `--config=p/X` shell form below and appear in the badge label.
-        const QStringList fwArgs = AuditHygiene::semgrepRulePacks(
-            AuditHygiene::detectProjectFrameworks(m_projectPath));
-        for (const QString &a : fwArgs)
-            if (a != QStringLiteral("--config")) packs << a;
-        QString cfg;
-        for (const QString &p : std::as_const(packs)) cfg += " --config=" + p;
-        // Respect project-local `.semgrep.yml` "Excluded upstream rules"
-        // header block — see semgrepExcludeFlags() for the contract.
-        const QString excludeFlags = semgrepExcludeFlags();
-        m_checks.append({
-            "semgrep", "Semgrep (structural patterns)",
-            "AST-aware pattern matching (" + packs.join(", ") + ")",
-            "Security",
-            // ANTS-5083 — --metrics=off: registry packs send metrics by default.
-            "semgrep --timeout 30 --quiet --error --disable-version-check --metrics=off"
-            + cfg + excludeFlags + AuditEngine::semgrepExcludeExpr() +
-            " . 2>&1 | head -120",
-            CheckType::Vulnerability, Severity::Major,
-            { .dropIfContains = {"❯", "Scan Status", "Scanning", "Ran ",
-                                 "Scan complete", "files scanned"},
-              .maxLines = 120 },
-            /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
-        });
-        m_checks.last().timeoutMs = 90000;  // rule-pack compile + AST walk over the tree
-    }
+    // Pick community packs matching detected languages. `p/security-audit`
+    // is universally useful.
+    QStringList packs = {"p/security-audit"};
+    if (hasCxx()) packs << "p/c" << "p/cpp";
+    if (m_project.has(QStringLiteral("python"))) packs << "p/python";
+    if (m_project.has(QStringLiteral("javascript"))) packs << "p/javascript";
+    if (m_project.has(QStringLiteral("typescript"))) packs << "p/typescript";
+    // ANTS-1257 — framework-specific packs (flask/django/react/vue) from
+    // audithygiene's project-marker detection. semgrepRulePacks returns
+    // {"--config", "p/flask", …}; collect the pack names so they share
+    // the `--config=p/X` shell form below and appear in the badge label.
+    const QStringList fwArgs = AuditHygiene::semgrepRulePacks(
+        AuditHygiene::detectProjectFrameworks(m_projectPath));
+    for (const QString &a : fwArgs)
+        if (a != QStringLiteral("--config")) packs << a;
+    QString cfg;
+    for (const QString &p : std::as_const(packs)) cfg += " --config=" + p;
+    // Respect project-local `.semgrep.yml` "Excluded upstream rules"
+    // header block — see semgrepExcludeFlags() for the contract.
+    const QString excludeFlags = semgrepExcludeFlags();
+    m_checks.append({
+        "semgrep", "Semgrep (structural patterns)",
+        hasSemgrep ? "AST-aware pattern matching (" + packs.join(", ") + ")"
+                   : QString("(semgrep not installed)"),
+        "Security",
+        // ANTS-5083 — --metrics=off: registry packs send metrics by default.
+        "semgrep --timeout 30 --quiet --error --disable-version-check --metrics=off"
+        + cfg + excludeFlags + AuditEngine::semgrepExcludeExpr() +
+        " . 2>&1 | head -120",
+        CheckType::Vulnerability, Severity::Major,
+        { .dropIfContains = {"❯", "Scan Status", "Scanning", "Ran ",
+                             "Scan complete", "files scanned"},
+          .maxLines = 120 },
+        /*autoSelect=*/false, /*available=*/hasSemgrep, /*toggle=*/nullptr
+    });
+    m_checks.last().timeoutMs = 90000;  // rule-pack compile + AST walk over the tree
 
     // ========== ast-grep — polyglot structural search (opt-in) ==========
     //
@@ -1296,13 +1357,14 @@ void AuditDialog::addScannerChecks() {
     const bool hasAstGrepCfg =
         QFile::exists(m_projectPath + "/sgconfig.yml") ||
         QFile::exists(m_projectPath + "/sgconfig.yaml");
-    if (hasAstGrep && hasAstGrepCfg) {
+    if (offer(hasAstGrepCfg, QStringLiteral("sgconfig.yml"), QStringLiteral("ast-grep"))) {
         m_checks.append({
             "ast_grep", "ast-grep (structural search)",
-            "Tree-sitter AST patterns (sgconfig.yml)", "Security",
-            "ast-grep scan 2>&1 | head -100",
+            hasAstGrep ? "Tree-sitter AST patterns (sgconfig.yml)" : "(ast-grep not installed)",
+            "Security",
+            "ast-grep scan" + AuditEngine::astGrepGlobsExpr() + " 2>&1 | head -100",
             CheckType::Bug, Severity::Major, { .maxLines = 100 },
-            /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
+            /*autoSelect=*/hasAstGrep, /*available=*/hasAstGrep, /*toggle=*/nullptr
         });
     }
 
@@ -1311,23 +1373,30 @@ void AuditDialog::addScannerChecks() {
     // Single binary replaces the per-ecosystem SCA lanes (npm audit,
     // cargo-audit, pip-audit) by reading every supported manifest and
     // cross-referencing the OSV.dev advisory DB. Complementary to trivy,
-    // which is container/image-focused. SARIF-native output; we ask for
-    // the table format since our parseFindings reads `file:line: msg`.
+    // which is container/image-focused. jq turns its JSON into
+    // `manifest:1: package version: ids` lines, and drops the manifests in
+    // skipped folders there: its own exclude flag is still experimental
+    // (ANTS-7975).
     const bool hasOsv = toolExists("osv-scanner");
-    if (hasOsv) {
-        m_checks.append({
-            "osv_scanner", "OSV Scanner (multi-ecosystem CVE)",
-            "Cross-ref npm/cargo/pip/go/maven manifests against OSV.dev",
-            "Security",
-            "osv-scanner scan source --recursive . 2>&1 | tail -80",
-            CheckType::Vulnerability, Severity::Critical,
-            { .dropIfContains = {"Scanning dir", "Scanned ", "No issues",
-                                 "Loaded ", "--- Ended "},
-              .maxLines = 80 },
-            /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
-        });
-        m_checks.last().timeoutMs = 120000;  // network-bound by OSV.dev rate limits
-    }
+    const bool hasJq = toolExists("jq");
+    m_checks.append({
+        "osv_scanner", "OSV Scanner (multi-ecosystem CVE)",
+        !hasOsv ? "(osv-scanner not installed)"
+                : (hasJq ? "Cross-ref npm/cargo/pip/go/maven manifests against OSV.dev"
+                         : "(jq not installed — needed to parse osv-scanner JSON)"),
+        "Security",
+        "osv-scanner scan source --recursive --format json . | jq -r --arg root \"$PWD/\""
+        " --arg skip '" + AuditEngine::skippedPathEre() + "' '.results[]?"
+        " | (.source.path | ltrimstr($root)) as $f | select($f | test($skip) | not)"
+        " | .packages[]? | \"\\($f):1: \\(.package.name) \\(.package.version): "
+        "\\([.vulnerabilities[]?.id] | join(\", \"))\"'",
+        CheckType::Vulnerability, Severity::Critical,
+        { .dropIfContains = {"Scanning dir", "Scanned ", "No issues",
+                             "Loaded ", "--- Ended "},
+          .maxLines = 80 },
+        /*autoSelect=*/hasOsv && hasJq, /*available=*/hasOsv && hasJq, /*toggle=*/nullptr
+    });
+    m_checks.last().timeoutMs = 120000;  // network-bound by OSV.dev rate limits
 
     // ========== trufflehog — verified secret scanning ==========
     //
@@ -1336,24 +1405,23 @@ void AuditDialog::addScannerChecks() {
     // toggle; the no-verification mode is equivalent to gitleaks noise
     // level and adds little, so we skip it.
     const bool hasTrufflehog = toolExists("trufflehog");
-    if (hasTrufflehog) {
-        m_checks.append({
-            "trufflehog", "TruffleHog (verified secrets)",
-            "Scan filesystem and verify found credentials against the live API",
-            "Security",
-            "trufflehog filesystem --only-verified --no-update "
-            "--exclude-paths=<(printf '%s\\n'" + quotedRegexArgs(QString()) + ") "
-            ". 2>&1 | tail -60",
-            CheckType::Vulnerability, Severity::Blocker,
-            { .dropIfContains = {"🐷", "TruffleHog", "no credentials", "chunks"},
-              .maxLines = 60 },
-            /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
-        });
-        m_checks.last().timeoutMs = 120000;  // verifies each hit live
-    }
+    m_checks.append({
+        "trufflehog", "TruffleHog (verified secrets)",
+        hasTrufflehog ? "Scan filesystem and verify found credentials against the live API"
+                      : "(trufflehog not installed)",
+        "Security",
+        "trufflehog filesystem --only-verified --no-update "
+        "--exclude-paths=<(printf '%s\\n'" + quotedRegexArgs(QString()) + ") "
+        ". 2>&1 | tail -60",
+        CheckType::Vulnerability, Severity::Blocker,
+        { .dropIfContains = {"🐷", "TruffleHog", "no credentials", "chunks"},
+          .maxLines = 60 },
+        /*autoSelect=*/false, /*available=*/hasTrufflehog, /*toggle=*/nullptr
+    });
+    m_checks.last().timeoutMs = 120000;  // verifies each hit live
 
     // ========== hadolint — Dockerfile linter ==========
-    if (m_detectedTypes.contains("Docker")) {
+    if (offer(m_detectedTypes.contains("Docker"), QStringLiteral("Dockerfile"), QStringLiteral("Hadolint"))) {
         const bool hasHadolint = toolExists("hadolint");
         // Glob-based Dockerfile discovery; hadolint accepts multiple files.
         m_checks.append({
@@ -1380,10 +1448,12 @@ void AuditDialog::addScannerChecks() {
                       || m_detectedTypes.contains("Kubernetes")
                       || m_detectedTypes.contains("GitHub Actions")
                       || m_detectedTypes.contains("Docker");
-    if (hasCheckov && hasIaC) {
+    if (offer(hasIaC, QStringLiteral("Terraform, Kubernetes, Dockerfile or GitHub Actions file"),
+              QStringLiteral("Checkov"))) {
         m_checks.append({
             "checkov", "Checkov (IaC)",
-            "Terraform / K8s / Dockerfile / GH Actions policy checks",
+            hasCheckov ? "Terraform / K8s / Dockerfile / GH Actions policy checks"
+                       : "(checkov not installed)",
             "Security",
             "checkov -d . --compact --quiet --output=cli --soft-fail"
             + quotedRegexArgs(QStringLiteral("--skip-path ")) + " 2>&1 | tail -120",
@@ -1394,14 +1464,15 @@ void AuditDialog::addScannerChecks() {
               .maxLines = 120 },
             // ANTS-6696 — off by default: the project's .checkov.yaml can set
             // external-checks-dir to Python checks the project supplies.
-            /*autoSelect=*/false, /*available=*/true, /*toggle=*/nullptr
+            /*autoSelect=*/false, /*available=*/hasCheckov, /*toggle=*/nullptr
         });
     }
 }
 
 void AuditDialog::addLanguageChecks() {
     // ========== Python ==========
-    if (m_detectedTypes.contains("Python")) {
+    if (offer(m_project.has(QStringLiteral("python")), QStringLiteral("Python"),
+              QStringLiteral("Pylint, Bandit, mypy, Ruff"))) {
         const bool hasPylint = toolExists("pylint");
         m_checks.append({
             "pylint", "Pylint Analysis",
@@ -1445,25 +1516,28 @@ void AuditDialog::addLanguageChecks() {
     }
 
     // ========== JavaScript / TypeScript ==========
-    if (m_detectedTypes.contains("JavaScript")) {
-        const bool hasNpm = toolExists("npm");
+    const bool hasNpm = toolExists("npm");
+    if (offer(hasJsOrTs(), QStringLiteral("JavaScript or TypeScript"), QStringLiteral("ESLint"))) {
+        m_checks.append({
+            "eslint", "ESLint Analysis",
+            hasNpm ? "Lint JavaScript/TypeScript" : "(npm not installed)", "JavaScript/TypeScript",
+            "npx eslint . --max-warnings=50" + AuditEngine::eslintIgnoreExpr() + " 2>&1 | head -100",
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 100 },
+            /*autoSelect=*/false, /*available=*/hasNpm, /*toggle=*/nullptr
+        });
+    }
+    if (offer(m_project.facets.contains(QStringLiteral("npm")), QStringLiteral("top-level package.json"),
+              QStringLiteral("npm Dependency Audit, Outdated Dependencies"))) {
         m_checks.append({
             "npm_audit", "npm Dependency Audit",
-            hasNpm ? "Check for known vulnerabilities" : "(npm not installed)", "JavaScript",
+            hasNpm ? "Check for known vulnerabilities" : "(npm not installed)", "JavaScript/TypeScript",
             "npm audit --production 2>&1 | tail -30",
             CheckType::Vulnerability, Severity::Major, { .maxLines = 30 },
             /*autoSelect=*/hasNpm, /*available=*/hasNpm, /*toggle=*/nullptr
         });
         m_checks.append({
-            "eslint", "ESLint Analysis",
-            hasNpm ? "Lint JavaScript/TypeScript" : "(npm not installed)", "JavaScript",
-            "npx eslint . --max-warnings=50 2>&1 | head -100",
-            CheckType::CodeSmell, Severity::Minor, { .maxLines = 100 },
-            /*autoSelect=*/false, /*available=*/hasNpm, /*toggle=*/nullptr
-        });
-        m_checks.append({
             "outdated_deps", "Outdated Dependencies",
-            hasNpm ? "Check for outdated npm packages" : "(npm not installed)", "JavaScript",
+            hasNpm ? "Check for outdated npm packages" : "(npm not installed)", "JavaScript/TypeScript",
             "npm outdated 2>&1 | head -30",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 30 },
             /*autoSelect=*/false, /*available=*/hasNpm, /*toggle=*/nullptr
@@ -1471,7 +1545,10 @@ void AuditDialog::addLanguageChecks() {
     }
 
     // ========== Rust ==========
-    if (m_detectedTypes.contains("Rust")) {
+    const bool cargo = offer(m_project.facets.contains(QStringLiteral("cargo")),
+                             QStringLiteral("top-level Cargo.toml"),
+                             QStringLiteral("Cargo Clippy, Cargo Audit"));
+    if (cargo && offer(m_project.has(QStringLiteral("rust")), QStringLiteral("Rust"), QStringLiteral("Cargo Clippy"))) {
         const bool hasCargo = toolExists("cargo");
         m_checks.append({
             "cargo_clippy", "Cargo Clippy",
@@ -1482,6 +1559,8 @@ void AuditDialog::addLanguageChecks() {
             // build.rs and procedural macros.
             /*autoSelect=*/false, /*available=*/hasCargo, /*toggle=*/nullptr
         });
+    }
+    if (cargo) {
         const bool hasAudit = toolExists("cargo-audit");
         m_checks.append({
             "cargo_audit", "Cargo Audit",
@@ -1493,7 +1572,10 @@ void AuditDialog::addLanguageChecks() {
     }
 
     // ========== Go ==========
-    if (m_detectedTypes.contains("Go")) {
+    const bool goModule = offer(m_project.facets.contains(QStringLiteral("go")),
+                                QStringLiteral("top-level go.mod"),
+                                QStringLiteral("Go Vet, Go Vulnerability Check, golangci-lint"));
+    if (goModule) {
         const bool hasGo = toolExists("go");
         m_checks.append({
             "go_vet", "Go Vet",
@@ -1521,19 +1603,22 @@ void AuditDialog::addLanguageChecks() {
     }
 
     // ========== Shell ==========
-    if (m_detectedTypes.contains("Shell")) {
+    if (offer(m_project.has(QStringLiteral("shell")), QStringLiteral("shell scripts"), QStringLiteral("ShellCheck"))) {
         const bool hasSC = toolExists("shellcheck");
         m_checks.append({
             "shellcheck", "ShellCheck Analysis",
             hasSC ? "Static analysis for shell scripts" : "(shellcheck not installed)", "Shell",
-            "find . -name '*.sh'" + kFindExcl + " -exec shellcheck {} + 2>&1 | head -100",
+            // A script may have no extension, only a shebang.
+            "find . -type f" + kFindExcl + " \\( -name '*.sh' -o -name '*.bash' -o ! -name '*.*'"
+            " -exec sh -c 'head -n1 \"$1\" | grep -qaE \"^#!.*[/ ](ba)?sh( |$)\"' _ {} \\; \\)"
+            " -exec shellcheck {} + 2>&1 | head -100",
             CheckType::Bug, Severity::Major, { .maxLines = 100 },
             /*autoSelect=*/hasSC, /*available=*/hasSC, /*toggle=*/nullptr
         });
     }
 
     // ========== Lua ==========
-    if (m_detectedTypes.contains("Lua")) {
+    if (offer(m_project.has(QStringLiteral("lua")), QStringLiteral("Lua"), QStringLiteral("Luacheck"))) {
         const bool hasLuacheck = toolExists("luacheck");
         m_checks.append({
             "luacheck", "Luacheck Analysis",
@@ -1547,7 +1632,7 @@ void AuditDialog::addLanguageChecks() {
     }
 
     // ========== Java ==========
-    if (m_detectedTypes.contains("Java")) {
+    if (offer(m_project.has(QStringLiteral("java")), QStringLiteral("Java"), QStringLiteral("SpotBugs"))) {
         const bool hasSpotbugs = toolExists("spotbugs");
         m_checks.append({
             "spotbugs", "SpotBugs Analysis",

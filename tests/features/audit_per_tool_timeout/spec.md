@@ -25,7 +25,7 @@ pipelines that finish in < 1 s). A handful are slow:
 
 | Tool | Typical wall time on this project | Why slow |
 |------|-----------------------------------|----------|
-| `cppcheck` (full tree) | 25-60 s | AST build per TU, `-j$(nproc)` parallelism but per-TU latency dominates |
+| `cppcheck` (full tree) | 25-60 s | AST build per TU, up to 4 workers, but per-TU latency dominates |
 | `cppcheck_unused` (single-threaded) | 30-90 s | `--enable=unusedFunction` requires whole-program analysis, can't parallelize |
 | `clang-tidy` | 20-50 s | re-parses every TU; gets worse on Qt-heavy code |
 | `clazy` | 20-40 s | clang-based AST walk; bounded by TU count |
@@ -70,6 +70,8 @@ or computed value.
 `trufflehog` and `compiler_warnings` each follow their `m_checks.append`
 block with `m_checks.last().timeoutMs = <value>;`, the value above 30000.
 No loop overrides caps by id (`c.timeoutMs =` is absent).
+`AuditDialog::scaleTimeouts` then raises each tool's cap with the files it
+reads, and never lowers one (`tests/features/audit_project_detection` INV-7).
 
 ## Scope
 
@@ -86,7 +88,7 @@ No loop overrides caps by id (`c.timeoutMs =` is absent).
   defaults are baked in via `populateChecks`; future enhancement
   could surface them in the Settings dialog.
 - Percentile-based auto-tuning (e.g. learn from prior runs). Out of
-  scope; defaults are static.
+  scope.
 
 ## Regression history
 

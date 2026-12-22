@@ -48,6 +48,16 @@ false alarms.
   fires on a `GTEST_SKIP()` call and on a `DISABLED_` test name. It does not
   fire on `CurveFitter::fit(` or on a line naming `GTEST_SKIP` without a
   call, and it drops comment-only lines (`codeLinesOnly`).
+- **INV-12 — a check that did not finish is named** (ANTS-7978). Under
+  `=== Checks that did not finish or did not run ===` the hand-off names each
+  check that timed out or failed, with its reason, each whose tool is not
+  installed, and each that was not selected. It tells the session their
+  silence says nothing about the code.
+- **INV-13 — cppcheck runs 20 files at a time** (ANTS-7978), each with
+  `--max-configs=1`, so a timeout keeps the groups that finished.
+- **INV-14 — third-party files give no finding** (ANTS-7975). `dup_files`
+  reports no pair with a third-party side, and `osv_scanner` no manifest in
+  a skipped folder.
 
 ## Test
 
@@ -56,6 +66,6 @@ real `AuditDialog` over a scratch project. INV-1 and INV-2 read
 `claudeReviewHandoffForTest`. INV-3 runs the check's filter through
 `AuditEngine::applyFilter` over captured clang-tidy output. INV-8 runs the
 check's command with a stand-in `clang-tidy` first on `PATH`. INV-4 to INV-7
-and INV-9 to INV-11 run each check's own command from the project folder with `/bin/bash -c`, as
+and INV-9 to INV-11 and INV-13 and INV-14 run each check's own command from the project folder with `/bin/bash -c`, as
 `AuditDialog::startCheck` does, then its filter. Each failed against the
 code before its item.

@@ -47,12 +47,16 @@ repository froze the whole window, and every terminal in it, for that long.
 - **INV-7 — a non-ASCII path is kept** (ANTS-6982). With `core.quotePath`
   true in the repository, a last commit adding `café.txt` gives `files` =
   {`café.txt`}.
+- **INV-8 — git's output is bounded while it is read** (ANTS-8002). The git
+  runner in `readRecentChangeSets` reads through `ProcessDrain::run`, which
+  keeps at most `kMaxGitOutputBytes`. Output past that sets `error` to
+  "git <verb> output too large".
 
 ## Test surface
 
 INV-1 to INV-4, INV-6 and INV-7 build scratch repositories with `git`, with the global and
 system git config pointed at `/dev/null`. They skip when `git` is absent.
-INV-5 reads the source text.
+INV-5 and INV-8 read the source text.
 
 ## Regression history
 

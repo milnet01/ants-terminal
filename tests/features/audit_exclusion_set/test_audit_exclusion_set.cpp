@@ -312,3 +312,41 @@ TEST(AuditExclusionSet, Ants7200OneFormatterPerTool) {
     EXPECT_EQ(runner.find("QStringLiteral(\"*/\") + d"), std::string::npos)
         << "audit_run spells bandit's globs itself";
 }
+
+// INV-19 — ANTS-7975: ESLint and ast-grep skip the folders every check skips.
+TEST(AuditExclusionSet, Ants7975EslintAndAstGrepFormatters) {
+    const QString eslint = AuditEngine::eslintIgnoreExpr();
+    const QString astGrep = AuditEngine::astGrepGlobsExpr();
+    for (const QString &d : AuditEngine::excludedDirGlobs()) {
+        EXPECT_TRUE(eslint.contains(QStringLiteral(" --ignore-pattern '**/%1/'").arg(d)))
+            << d.toStdString();
+        EXPECT_TRUE(astGrep.contains(QStringLiteral(" --globs '!**/%1/**'").arg(d)))
+            << d.toStdString();
+    }
+    const std::string src = ants_test::slurpAuditDialog();
+    EXPECT_NE(src.find("AuditEngine::eslintIgnoreExpr()"), std::string::npos);
+    EXPECT_NE(src.find("AuditEngine::astGrepGlobsExpr()"), std::string::npos);
+    EXPECT_NE(src.find("AuditEngine::skippedPathEre()"), std::string::npos);
+}
+
+// INV-20 — ANTS-7975: QRegularExpression and grep -E read it the same way.
+TEST(AuditExclusionSet, Ants7975SkippedPathMatchesThirdPartyAndGeneratedFiles) {
+    const QStringList skipped{"third_party/a.c", "x/node_modules/b.js", "build/x.c",
+                              "lib/build-fast/y.c", "x/generated/z.py", "CMakeFiles/q.c",
+                              "./dist/a.js", "src/moc_dialog.cpp", "ui_main.h", "qrc_icons.cpp"};
+    const QStringList kept{"src/distance.py", "src/buildinfo.cpp", "src/generated.py",
+                           "src/moc_notes.md", "src/gui_main.h", "src/ui_main.cpp", "build"};
+    const QRegularExpression re(AuditEngine::skippedPathEre());
+    ASSERT_TRUE(re.isValid());
+    for (const QString &p : skipped) EXPECT_TRUE(re.match(p).hasMatch()) << p.toStdString();
+    for (const QString &p : kept) EXPECT_FALSE(re.match(p).hasMatch()) << p.toStdString();
+
+    QProcess grep;
+    grep.start(QStringLiteral("grep"), {QStringLiteral("-vE"), AuditEngine::skippedPathEre()});
+    ASSERT_TRUE(grep.waitForStarted());
+    grep.write((skipped + kept).join(QLatin1Char('\n')).toUtf8() + '\n');
+    grep.closeWriteChannel();
+    ASSERT_TRUE(grep.waitForFinished());
+    EXPECT_EQ(QString::fromUtf8(grep.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts),
+              kept);
+}

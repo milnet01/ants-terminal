@@ -24,14 +24,18 @@ QString between(const QString &src, const QString &from, const QString &to) {
 }  // namespace
 
 // INV-1
-TEST(AuditDialogLows, DetectionWalkIsLevelBounded) {
-    const QString region = between(auditSource(),
-        QStringLiteral("auto hasAnyFile = [&]"),
-        QStringLiteral("hasAnyFile({\"Dockerfile\""));
-    ASSERT_FALSE(region.isEmpty()) << "hasAnyFile not found";
-    EXPECT_FALSE(region.contains(QStringLiteral("QDirIterator")))
-        << "detection walks the whole tree before applying its depth cap";
+TEST(AuditDialogLows, DetectionWalkIsBounded) {
+    EXPECT_FALSE(auditSource().contains(QStringLiteral("QDirIterator")))
+        << "the dialog walks the project itself again";
+    const QString region = between(
+        QString::fromStdString(ants_test::slurpFile(
+            QStringLiteral(SRC_AUDITENGINE_CPP_PATH)
+                .replace(QStringLiteral("auditengine"), QStringLiteral("auditproject"))
+                .toStdString().c_str())),
+        QStringLiteral("QStringList walkedFiles("), QStringLiteral("\n}\n"));
+    ASSERT_FALSE(region.isEmpty()) << "walkedFiles not found";
     EXPECT_TRUE(region.contains(QStringLiteral("QDir::NoSymLinks")));
+    EXPECT_TRUE(region.contains(QStringLiteral("> kMaxFiles"))) << "the walk has no limit";
 }
 
 // INV-2
