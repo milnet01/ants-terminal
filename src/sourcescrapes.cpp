@@ -6,8 +6,9 @@
 // walked once: a statement that reads a path binds the variable it assigns,
 // and the literal arguments of a scrape call on a reading value are
 // anchors. Deliberately looser than a C++ parser; what it cannot follow is
-// counted or named in not_covered, never guessed. Python and shell tests get
-// a line scan for reads and one-line anchors: see analyseScript.
+// counted or named in not_covered, never guessed. Python, shell, JavaScript
+// and TypeScript tests get a line scan for reads and one-line anchors: see
+// analyseScript.
 
 #include "sourcescrapes.h"
 #include "digitseparator.h"
@@ -640,6 +641,14 @@ bool isShell(const QString &rel) {
     return s == QLatin1String("sh") || s == QLatin1String("bash");
 }
 
+// ANTS-8010 — the JavaScript and TypeScript suffixes CodeWalk admits.
+bool isJavaScript(const QString &rel) {
+    static const QStringList kSuffixes = {
+        QStringLiteral("js"), QStringLiteral("jsx"), QStringLiteral("mjs"),
+        QStringLiteral("cjs"), QStringLiteral("ts"), QStringLiteral("tsx")};
+    return kSuffixes.contains(QFileInfo(rel).suffix());
+}
+
 // `rel` under the root-relative `base`, root-relative itself; "" is the root,
 // and nothing past the root is a repository path.
 std::optional<QString> under(const QString &base, const QString &rel) {
@@ -1134,7 +1143,317 @@ void scanShell(const QString &rel, const QString &text,
     }
 }
 
-// Reads in one Python or shell test, and the anchors written on one line
+// ANTS-8010 — one JavaScript line: `code` with comments removed and strings
+// kept, `masked` the same with each string's and regex's contents turned
+// to kJsMask (so brackets inside them are not counted, and positions hold),
+// and the change in brace depth outside them.
+constexpr QChar kJsMask = QChar(0x1A);   // never in source text, unlike '_'
+struct JsLine {
+    QString code, masked;
+    int depthChange = 0;
+};
+
+// The index of the unescaped `quote` at or after `from`, else -1.
+int closingQuote(const QString &line, int from, QChar quote) {
+    for (int j = from; j < line.size(); j += line.at(j) == QLatin1Char('\\') ? 2 : 1)
+        if (line.at(j) == quote) return j;
+    return -1;
+}
+
+// The index of the slash closing the regex literal opening at `open`, else -1.
+int regexEnd(const QString &line, int open) {
+    bool inClass = false;
+    for (int j = open + 1; j < line.size(); ++j) {
+        const QChar c = line.at(j);
+        if (c == QLatin1Char('\\')) ++j;
+        else if (c == QLatin1Char('[')) inClass = true;
+        else if (c == QLatin1Char(']')) inClass = false;
+        else if (c == QLatin1Char('/') && !inClass) return j > open + 1 ? j : -1;
+    }
+    return -1;
+}
+
+// A JavaScript or TypeScript file's lines; line numbers hold. A block comment
+// or template literal running past its line is blanked to its end. A slash
+// starts a regex at the line's start, after an operator, an opening bracket, a
+// separator or `return`/`typeof`; after a name, a number or a closing
+// bracket it divides.
+QList<JsLine> jsLines(const QString &text) {
+    QList<JsLine> out;
+    QString closing;   // "*/" or "`" while a comment or template runs on
+    for (const QString &line : text.split(QLatin1Char('\n'))) {
+        JsLine l;
+        QChar last;    // the last code character before this one
+        const auto keep = [&](int from, int to) {
+            l.code += line.mid(from, to - from + 1);
+            l.masked += line.at(from) + QString(to - from - 1, kJsMask) + line.at(to);
+        };
+        for (int i = 0; i < line.size();) {
+            if (!closing.isEmpty()) {
+                const int end = closing.size() == 1 ? closingQuote(line, i, closing.at(0)) : int(line.indexOf(closing, i));
+                if (end < 0) break;
+                i = end + int(closing.size());
+                closing.clear();
+                continue;
+            }
+            const QChar c = line.at(i);
+            const QString two = line.mid(i, 2);
+            if (two == QLatin1String("//")) break;
+            if (two == QLatin1String("/*")) {
+                closing = QStringLiteral("*/");
+                i += 2;
+                continue;
+            }
+            if (c == QLatin1Char('"') || c == QLatin1Char('\'') || c == QLatin1Char('`')) {
+                const int end = closingQuote(line, i + 1, c);
+                if (end < 0) {
+                    if (c == QLatin1Char('`')) closing = c;
+                    break;
+                }
+                keep(i, end);
+                i = end + 1;
+                last = c;
+                continue;
+            }
+            static const QRegularExpression keyword(QStringLiteral("(?:^|[^\\w$])(?:return|typeof)\\s*$"));
+            if (c == QLatin1Char('/')
+                && (last.isNull() || QStringLiteral("(,=:[!&|?;{}<>+-*%~^").contains(last)
+                    || keyword.match(l.code).hasMatch())) {
+                if (const int end = regexEnd(line, i); end > 0) {
+                    keep(i, end);
+                    i = end + 1;
+                    last = c;
+                    continue;
+                }
+            }
+            if (c == QLatin1Char('{')) ++l.depthChange;
+            else if (c == QLatin1Char('}')) --l.depthChange;
+            l.code += c;
+            l.masked += c;
+            if (!c.isSpace()) last = c;
+            ++i;
+        }
+        out.append(l);
+    }
+    return out;
+}
+
+// The top-level arguments, trimmed, of the call whose '(' is at `open`;
+// callArgs on the masked line, so a comma or bracket in a string is not one.
+QStringList jsArgs(const JsLine &l, int open, int *end) {
+    QStringList out;
+    int at = open + 1;
+    for (const QString &masked : callArgs(l.masked, open, end)) {
+        out << l.code.mid(at, masked.size()).trimmed();
+        at += int(masked.size()) + 1;
+    }
+    return out;
+}
+
+// The brace depth at `pos`, counted from the line's start.
+int depthAt(const JsLine &l, qsizetype pos) {
+    return int(l.masked.left(pos).count(QLatin1Char('{')) - l.masked.left(pos).count(QLatin1Char('}')));
+}
+
+// Whether `pos` is code rather than inside a string or regex.
+bool inCode(const JsLine &l, qsizetype pos) { return l.masked.at(pos) == l.code.at(pos); }
+
+// ANTS-8010 — one JavaScript or TypeScript test: what each line reads with
+// readFileSync or readFile, the names holding a path or a file's text until
+// their block closes, and the anchors searched in that text. A row's test is
+// the titles of the enclosing describe, it and test calls, joined by " > ".
+class JsScan {
+public:
+    JsScan(const QString &rel, const std::function<bool(const QString &)> &existing, FileResult *out)
+        : m_dir(under(rel, QStringLiteral("..")).value_or(QString())), m_existing(existing), m_out(out) {}
+
+    void run(const QList<JsLine> &lines) {
+        int depth = 0;
+        for (int i = 0; i < lines.size(); ++i) {
+            const JsLine &l = lines.at(i);
+            const QString title = titleOn(l);
+            QStringList titles;
+            for (const auto &open : std::as_const(m_titles)) titles << open.first;
+            if (!title.isNull()) titles << title;
+            m_test = titles.join(QStringLiteral(" > "));
+            const QSet<QString> lineText = scanReads(l, i + 1);
+            scanAssignment(l, depth, lineText);   // first: a statement left of an anchor binds its name
+            scanAnchors(l, i + 1, lineText);
+            depth += l.depthChange;
+            if (!title.isNull() && l.depthChange > 0) m_titles.append({title, depth});
+            while (!m_titles.isEmpty() && m_titles.last().second > depth) m_titles.removeLast();
+            for (auto it = m_names.begin(); it != m_names.end();) {
+                while (!it->isEmpty() && it->last().depth > depth) it->removeLast();
+                it = it->isEmpty() ? m_names.erase(it) : std::next(it);
+            }
+        }
+    }
+
+private:
+    struct Binding {
+        int depth = 0;
+        std::optional<QString> path;
+        QSet<QString> text;
+    };
+
+    static QString lit() {
+        return QStringLiteral("(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`(?:[^`\\\\$]|\\\\.)*`)");
+    }
+    static QString regexLit() { return QStringLiteral("/((?:[^/\\\\\\[]|\\\\.|\\[(?:[^\\]\\\\]|\\\\.)*\\])+)/[a-z]*"); }
+    static QString unquote(const QString &quoted) { return quoted.mid(1, quoted.size() - 2); }
+    static const QRegularExpression &readCall() {
+        static const QRegularExpression re(QStringLiteral("(?<![\\w$])(?:[A-Za-z_$][\\w$]*\\.)*readFile(?:Sync)?\\s*\\("));
+        return re;
+    }
+
+    // The title of a describe, it or test call opening on this line, else null.
+    QString titleOn(const JsLine &l) const {
+        static const QRegularExpression re(QStringLiteral("(?<![\\w$.])(?:describe|it|test)(?:\\.[A-Za-z]+)*\\s*\\(\\s*") + lit());
+        const auto m = re.match(l.code);
+        return m.hasMatch() && inCode(l, m.capturedStart(0)) ? unquote(m.captured(1)) : QString();
+    }
+
+    QSet<QString> scanReads(const JsLine &l, int lineNo) {
+        QSet<QString> read;
+        for (auto it = readCall().globalMatch(l.masked); it.hasNext();) {
+            const auto m = it.next();
+            int end = 0;
+            const QStringList args = jsArgs(l, int(m.capturedEnd(0)) - 1, &end);
+            const std::optional<QString> p = pathOf(args.value(0));
+            if (!p || !m_existing(*p)) continue;
+            m_out->reads.append({m_test, lineNo, l.code.mid(m.capturedStart(0), end - m.capturedStart(0) + 1), {*p}});
+            read.insert(*p);
+        }
+        return read;
+    }
+
+    // The repository path an expression names: a string from the root, where
+    // the runner starts; __dirname or import.meta.dirname; process.cwd(); a
+    // name holding a path; new URL(string, import.meta.url); path.join or
+    // path.resolve over any of these and strings; fileURLToPath of one.
+    std::optional<QString> pathOf(const QString &expr) const {
+        static const QRegularExpression plain(QStringLiteral("^([\"'`])([^\"'`$\\\\]*)\\1$"));
+        static const QRegularExpression name(QStringLiteral("^[A-Za-z_$][\\w$]*$"));
+        static const QRegularExpression wrap(QStringLiteral("^fileURLToPath\\s*\\("));
+        static const QRegularExpression url(QStringLiteral("^new\\s+URL\\s*\\("));
+        static const QRegularExpression join(QStringLiteral("^(?:path\\.)?(?:join|resolve)\\s*\\("));
+        const QString e = expr.trimmed();
+        if (const auto m = plain.match(e); m.hasMatch()) return under(QString(), m.captured(2));
+        if (e == QLatin1String("__dirname") || e == QLatin1String("import.meta.dirname")) return m_dir;
+        if (e == QLatin1String("process.cwd()")) return QString();
+        if (name.match(e).hasMatch()) return binding(e).path;
+        const JsLine sub = jsLines(e).value(0);
+        QStringList a;
+        const auto whole = [&](const QRegularExpression &re) {
+            const auto m = re.match(sub.masked);
+            int end = 0;
+            if (m.hasMatch()) a = jsArgs(sub, int(m.capturedEnd(0)) - 1, &end);
+            return m.hasMatch() && end == sub.masked.size() - 1;
+        };
+        if (whole(wrap)) return pathOf(a.value(0));
+        if (whole(url)) {
+            const auto m = plain.match(a.value(0));
+            if (!m.hasMatch() || a.value(1) != QLatin1String("import.meta.url")) return std::nullopt;
+            return under(m_dir, m.captured(2));
+        }
+        if (!whole(join)) return std::nullopt;
+        std::optional<QString> at = pathOf(a.value(0));
+        for (int k = 1; at && k < a.size(); ++k) {
+            const auto m = plain.match(a.at(k));
+            at = m.hasMatch() ? under(*at, m.captured(2)) : std::nullopt;
+        }
+        return at;
+    }
+
+    // The innermost binding of a name in scope; none gives an empty one.
+    Binding binding(const QString &name) const {
+        const auto it = m_names.constFind(name);
+        return it == m_names.cend() ? Binding{} : it->last();
+    }
+
+    // `const|let|var name = value` binds the name in the block it stands in,
+    // and `let name;` binds it empty; `name = value` rebinds the one in
+    // scope. A read on the line binds its text, a name copies another's, and
+    // anything else clears both.
+    void scanAssignment(const JsLine &l, int depth, const QSet<QString> &lineText) {
+        static const QRegularExpression decl(QStringLiteral(
+            "(?:^|[;{(])\\s*(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*(?::[^=;]+)?(?:=(?![=>])|;|$)"));
+        static const QRegularExpression assign(QStringLiteral("(?:^|[;{])\\s*([A-Za-z_$][\\w$]*)\\s*=(?![=>])"));
+        auto m = decl.match(l.masked);
+        const bool declared = m.hasMatch();
+        if (!declared) m = assign.match(l.masked);
+        if (!m.hasMatch()) return;
+        depth += depthAt(l, m.capturedStart(1));
+        if (declared && !m.captured(0).endsWith(QLatin1Char('='))) {
+            m_names[m.captured(1)].append(Binding{depth, std::nullopt, {}});
+            return;
+        }
+        const qsizetype semicolon = l.masked.indexOf(QLatin1Char(';'), m.capturedEnd(0));   // the statement's end
+        const QString value = l.code.mid(m.capturedEnd(0), semicolon < 0 ? -1 : semicolon - m.capturedEnd(0)).trimmed();
+        Binding b{depth, pathOf(value), {}};
+        b.text = !lineText.isEmpty() && readCall().match(value).hasMatch() ? lineText : textOf(value.trimmed());
+        QList<Binding> &held = m_names[m.captured(1)];
+        if (declared) held.append(b);
+        else if (!held.isEmpty()) held.last() = Binding{held.last().depth, b.path, b.text};
+        else m_names.remove(m.captured(1));
+    }
+
+    QSet<QString> textOf(const QString &name) const { return binding(name).text; }
+
+    // `S.includes/indexOf/lastIndexOf/startsWith/endsWith("x")` and
+    // `expect(S).toContain("x")` or `.toMatch("x")` are literal anchors;
+    // `S.match/matchAll/search(/x/)`, `/x/.test(S)`, `/x/.exec(S)` and
+    // `expect(S).toMatch(/x/)` are regex anchors. S is a name holding a file's
+    // text, or, inside expect(), a read written on this line.
+    void scanAnchors(const JsLine &l, int lineNo, const QSet<QString> &lineText) {
+        static const QString subject = QStringLiteral("(?<![\\w$.])([A-Za-z_$][\\w$]*)");
+        static const QRegularExpression method(
+            subject + QStringLiteral("\\.(?:includes|indexOf|lastIndexOf|startsWith|endsWith)\\(\\s*") + lit());
+        static const QRegularExpression search(
+            subject + QStringLiteral("\\.(?:match|matchAll|search)\\(\\s*") + regexLit());
+        static const QRegularExpression test(regexLit() + QStringLiteral("\\.(?:test|exec)\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)"));
+        static const QRegularExpression expect(QStringLiteral("(?<![\\w$.])expect\\s*\\("));
+        static const QRegularExpression matcher(QStringLiteral("^\\s*(?:\\.\\s*not)?\\s*\\.\\s*(toContain|toMatch)\\(\\s*(?:")
+                                                + lit() + QStringLiteral("|") + regexLit() + QStringLiteral(")\\s*[,)]"));
+        const auto add = [&](const QString &anchor, bool regex, const QSet<QString> &paths) {
+            if (!paths.isEmpty()) m_out->anchors.append({m_test, lineNo, anchor, regex, paths});
+        };
+        for (auto it = method.globalMatch(l.code); it.hasNext();) {
+            const auto m = it.next();
+            if (inCode(l, m.capturedStart(0))) add(unquote(m.captured(2)), false, textOf(m.captured(1)));
+        }
+        for (auto it = search.globalMatch(l.code); it.hasNext();) {
+            const auto m = it.next();
+            if (inCode(l, m.capturedStart(0))) add(m.captured(2), true, textOf(m.captured(1)));
+        }
+        for (auto it = test.globalMatch(l.code); it.hasNext();) {
+            const auto m = it.next();
+            // The opening slash is code and the next character masked: a regex
+            // literal jsLines lexed, not a division.
+            if (inCode(l, m.capturedStart(0)) && !inCode(l, m.capturedStart(0) + 1))
+                add(m.captured(1), true, textOf(m.captured(2)));
+        }
+        for (auto it = expect.globalMatch(l.masked); it.hasNext();) {
+            const auto m = it.next();
+            int end = 0;
+            const QString arg = jsArgs(l, int(m.capturedEnd(0)) - 1, &end).value(0);
+            const auto t = matcher.match(l.code.mid(end + 1));
+            if (!t.hasMatch()) continue;
+            const QSet<QString> text = readCall().match(arg).hasMatch() ? lineText : textOf(arg);
+            if (took(t, 2)) add(unquote(t.captured(2)), false, text);
+            else add(t.captured(3), true, text);
+        }
+    }
+
+    const QString m_dir;   // the test file's folder, from the root
+    const std::function<bool(const QString &)> &m_existing;
+    FileResult *m_out;
+    QString m_test;
+    QList<std::pair<QString, int>> m_titles;   // each open block's title and depth
+    QHash<QString, QList<Binding>> m_names;    // innermost binding last
+};
+
+// Reads in one Python, shell, JavaScript or TypeScript test, and the anchors written on one line
 // (ANTS-6782). These tests look for text in more ways than a line shows, so
 // `readers` still names each one and not_covered says what is not seen.
 FileResult analyseScript(const QString &rel, const QString &text, const QStringList &moduleRoots,
@@ -1142,6 +1461,7 @@ FileResult analyseScript(const QString &rel, const QString &text, const QStringL
                          const ListFiles &listFiles) {
     FileResult out;
     if (isPython(rel)) scanPython(rel, text, moduleRoots, existing, listFiles, &out);
+    else if (isJavaScript(rel)) JsScan(rel, existing, &out).run(jsLines(text));
     else scanShell(rel, text, existing, &out);
     return out;
 }
@@ -1260,8 +1580,16 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         if (!walk.refusal.isEmpty()) return walk.refusal;
     }
     QStringList files;
-    for (const QString &abs : std::as_const(walk.files))
-        if (isCppSource(abs) || isPython(abs) || isShell(abs)) files.append(abs);
+    QHash<QString, int> unread;   // ANTS-8010 — test-root files no scanner reads, by suffix
+    int unreadTotal = 0;
+    for (const QString &abs : std::as_const(walk.files)) {
+        const QFileInfo fi(abs);
+        if (isCppSource(abs) || isPython(abs) || isShell(abs) || isJavaScript(abs)) files.append(abs);
+        else if (fi.fileName() != QLatin1String("CMakeLists.txt") && fi.suffix() != QLatin1String("cmake")) {
+            ++unread[fi.suffix().isEmpty() ? QStringLiteral("(no suffix)") : QLatin1Char('.') + fi.suffix()];
+            ++unreadTotal;
+        }
+    }
     QStringList moduleRoots = settings.sourceRoots.value_or(QStringList{QStringLiteral("src")});
     moduleRoots.append(QString());
 
@@ -1369,6 +1697,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
 
     QJsonObject scanned;
     scanned[QStringLiteral("test_files")] = int(files.size());
+    scanned[QStringLiteral("unread_test_files")] = unreadTotal;
     scanned[QStringLiteral("definitions")] = int(defs.size());
     scanned[QStringLiteral("helpers")] = int(readers.helpers.size());
     scanned[QStringLiteral("scrapes_total")] = total;
@@ -1394,15 +1723,29 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         QStringLiteral("definitions in a CMakeLists.txt other than the root one and the test roots' own"),
         QStringLiteral("a file reached through an environment variable"),
         QStringLiteral("a Python module passed through a variable, such as getsource(module)"),
-        QStringLiteral("in a Python or shell test, an anchor whose expression spans lines, or that "
+        QStringLiteral("in a Python, shell, JavaScript or TypeScript test, an anchor whose expression spans lines, or that "
                        "searches a value other than a read file's text"),
         QStringLiteral("Python code inside a string literal, such as a child script run with python -c"),
-        QStringLiteral("test files other than C++, Python and shell")};
-    if (files.isEmpty())
+        QStringLiteral("in a JavaScript or TypeScript test, a read other than readFileSync or readFile, "
+                       "such as an import, and a read or test title whose call spans lines"),
+        QStringLiteral("test files other than C++, Python, shell, JavaScript and TypeScript")};
+    if (files.isEmpty()) {
         env[QStringLiteral("notices")] = QJsonArray{
-            QStringLiteral("no C++, Python or shell test file found under test_roots (%1): empty rows do "
-                           "not mean nothing reads these paths")
+            QStringLiteral("no C++, Python, shell, JavaScript or TypeScript test file found under test_roots "
+                           "(%1): empty rows do not mean nothing reads these paths")
                 .arg(declaredRoots.join(QStringLiteral(", ")))};
+    } else if (unreadTotal > files.size()) {
+        // ANTS-8010 — most of the tests went unread, so empty rows say little.
+        QStringList bySuffix = unread.keys();
+        std::sort(bySuffix.begin(), bySuffix.end(), [&unread](const QString &a, const QString &b) {
+            return unread.value(a) != unread.value(b) ? unread.value(a) > unread.value(b) : a < b;
+        });
+        for (QString &s : bySuffix) s += QLatin1Char(' ') + QString::number(unread.value(s));
+        env[QStringLiteral("notices")] = QJsonArray{
+            QStringLiteral("%1 of the %2 files under test_roots are in languages this verb does not read "
+                           "(%3): empty rows do not mean nothing reads these paths")
+                .arg(unreadTotal).arg(unreadTotal + files.size()).arg(bySuffix.join(QStringLiteral(", ")))};
+    }
     return env;
 }
 

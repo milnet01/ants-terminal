@@ -499,7 +499,7 @@ TEST(SourceScrapes, Inv13NoticeWhenNoTestFileWasRead) {
     QTemporaryDir empty;
     writeFile(empty.filePath(".ants/project.json"), "{\"test_roots\": [\"tests\"]}\n");
     writeFile(empty.filePath("src/a.js"), "a();\n");
-    writeFile(empty.filePath("tests/a.test.js"), "a();\n");
+    writeFile(empty.filePath("tests/a_test.rb"), "a()\n");   // ANTS-8010: .js is read now
     const QJsonObject r = forPath(empty, "src/a.js");
     EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("test_files")).toInt(), 0);
     const QJsonArray notices = r.value(QStringLiteral("notices")).toArray();
@@ -837,4 +837,115 @@ TEST(SourceScrapes, Ants7286ScannersShareTheDigitSeparatorRule) {
         EXPECT_NE(src.find("DigitSeparator::at("), std::string::npos)
             << rel << " must ask DigitSeparator::at, not keep its own copy";
     }
+}
+
+// ANTS-8010 — a JavaScript or TypeScript test: readFileSync from the root, a
+// URL beside the test file, a join from import.meta.dirname or a bound path;
+// anchors through expect(), the string methods and a regex's test().
+TEST(SourceScrapes, Ants8010JavaScriptTestsAreRead) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("src/ui/styles.css"), ":root {}\n");
+    writeFile(dir.filePath("src/m.ts"), "export const a = 1;\n");
+    writeFile(dir.filePath("docs/spec.md"), "plain\n");
+    writeFile(dir.filePath("tests/data/set.json"), "[]\n");
+    writeFile(dir.filePath("tests/unit/a.test.ts"),
+              "import { readFileSync } from \"node:fs\";\n"                                 // 1
+              "import path from \"node:path\";\n"                                           // 2
+              "import { a } from \"../../src/m.js\";\n"                                     // 3
+              "const SPEC = readFileSync(\"docs/spec.md\", \"utf8\");\n"                    // 4
+              "const ROOT = path.resolve(import.meta.dirname, \"../..\");\n"                // 5
+              "describe(\"styles\", () => {\n"                                              // 6
+              "  const css = readFileSync(path.join(ROOT, \"src/ui/styles.css\"), \"utf8\");\n" // 7
+              "  it(\"has a root\", () => {\n"                                              // 8
+              "    expect(css).toContain(\":root\"); const s = \"css.includes('quoted')\";\n" // 9
+              "    expect(css).not.toMatch(/--gone: \\d+/);\n"                              // 10
+              "    expect(css.includes('both') && css.indexOf(`tick`) > 0).toBe(true);\n" // 11
+              "  });\n"                                                                     // 12
+              "  it('reads a URL', () => {\n"                                               // 13
+              "    const set = readFileSync(new URL(\"../data/set.json\", import.meta.url), \"utf8\");\n" // 14
+              "    expect(/\\[\\]/.test(set)).toBe(true);\n"                                // 15
+              "  });\n"                                                                     // 16
+              "});\n"                                                                       // 17
+              "it(\"outside\", () => {\n"                                                   // 18
+              "  expect(css).toContain(\"unbound\");\n"                                     // 19
+              "  // readFileSync(\"src/m.ts\")\n"                                           // 20
+              "  expect(SPEC).toMatch(\"plain\");\n"                                        // 21
+              "  expect(\"x\").toContain(\"literal only\");\n"                              // 22
+              "  expect(readFileSync(\"src/m.ts\", \"utf8\")).toContain(\"inline\");\n"     // 23
+              "});\n"                                                                       // 24
+              "/* readFileSync(\"src/ui/styles.css\")\n"                                    // 25
+              "*/\n"                                                                        // 26
+              "const tmp = readFileSync(`/proc/${pid}/stat`, \"utf8\");\n"   // 27
+              "const again = SPEC; again.includes(\"copied\");\n"                        // 28
+              "let held = \"\";\n"                                                       // 29
+              "held = readFileSync(\"src/m.ts\", \"utf8\");\n"                         // 30
+              "held.includes(\"reassigned\");\n"                                        // 31
+              "let late: string;\n"                                                      // 32
+              "beforeAll(() => { late = readFileSync(\"src/ui/styles.css\", \"utf8\"); });\n" // 33
+              "const f = () => /arrow/.test(late);\n"                                    // 34
+              "/_under/.test(late);\n"                                                   // 35
+              "it(\"one\", () => { const once = readFileSync(\"docs/spec.md\", \"utf8\"); });\n" // 36
+              "once.includes(\"gone\");\n");                                            // 37
+    const QJsonObject r = call(dir, {{QStringLiteral("paths"),
+                          QJsonArray{QStringLiteral("src"), QStringLiteral("docs"), QStringLiteral("tests/data")}}});
+    const auto rows = [&](const char *list, const char *extra) {
+        QStringList out;
+        for (const QJsonValue v : r.value(QString::fromLatin1(list)).toArray()) {
+            const QJsonObject o = v.toObject();
+            out << QStringLiteral("%1:%2:%3:%4").arg(o.value(QStringLiteral("path")).toString())
+                       .arg(o.value(QStringLiteral("line")).toInt())
+                       .arg(o.value(QStringLiteral("test")).toString(),
+                            o.value(QString::fromLatin1(extra)).toString())
+                   + (QByteArray(list) == "scrapes"
+                          ? QLatin1Char(':') + o.value(QStringLiteral("kind")).toString()
+                          : QString());
+        }
+        out.sort();
+        return out;
+    };
+    EXPECT_EQ(rows("scrapes", "anchor").join(QLatin1Char('\n')).toStdString(), (QStringList{
+        QStringLiteral("docs/spec.md:21:outside:plain:literal"),
+        QStringLiteral("docs/spec.md:28::copied:literal"),
+        QStringLiteral("src/m.ts:23:outside:inline:literal"),
+        QStringLiteral("src/m.ts:31::reassigned:literal"),
+        QStringLiteral("src/ui/styles.css:10:styles > has a root:--gone: \\d+:regex"),
+        QStringLiteral("src/ui/styles.css:11:styles > has a root:both:literal"),
+        QStringLiteral("src/ui/styles.css:11:styles > has a root:tick:literal"),
+        QStringLiteral("src/ui/styles.css:34::arrow:regex"),
+        QStringLiteral("src/ui/styles.css:35::_under:regex"),
+        QStringLiteral("src/ui/styles.css:9:styles > has a root::root:literal"),
+        QStringLiteral("tests/data/set.json:15:styles > reads a URL:\\[\\]:regex")}).join(QLatin1Char('\n')).toStdString())
+        << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(rows("readers", "file").join(QLatin1Char('\n')).toStdString(), (QStringList{
+        QStringLiteral("docs/spec.md:36:one:tests/unit/a.test.ts"),
+        QStringLiteral("docs/spec.md:4::tests/unit/a.test.ts"),
+        QStringLiteral("src/m.ts:23:outside:tests/unit/a.test.ts"),
+        QStringLiteral("src/m.ts:30::tests/unit/a.test.ts"),
+        QStringLiteral("src/ui/styles.css:33::tests/unit/a.test.ts"),
+        QStringLiteral("src/ui/styles.css:7:styles:tests/unit/a.test.ts"),
+        QStringLiteral("tests/data/set.json:14:styles > reads a URL:tests/unit/a.test.ts")}).join(QLatin1Char('\n')).toStdString())
+        << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("test_files")).toInt(), 1);
+}
+
+// ANTS-8010 — more files under test_roots in languages the verb does not read
+// than files it reads gives a notice naming their suffixes; fewer gives none.
+TEST(SourceScrapes, Ants8010NoticeWhenMostTestFilesAreUnread) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("src/a.cpp"), "int a;\n");
+    writeFile(dir.filePath("tests/one_test.py"), "x = 1\n");
+    writeFile(dir.filePath("tests/two_test.rb"), "x = 1\n");
+    writeFile(dir.filePath("tests/three_test.rb"), "x = 1\n");
+    const QJsonObject r = forPath(dir, "src/a.cpp");
+    const QJsonObject scanned = r.value(QStringLiteral("scanned")).toObject();
+    EXPECT_EQ(scanned.value(QStringLiteral("test_files")).toInt(), 1);
+    EXPECT_EQ(scanned.value(QStringLiteral("unread_test_files")).toInt(), 2);
+    const QJsonArray notices = r.value(QStringLiteral("notices")).toArray();
+    ASSERT_EQ(notices.size(), 1) << QJsonDocument(r).toJson().constData();
+    EXPECT_TRUE(notices.first().toString().contains(QStringLiteral(".rb 2"))) << notices.first().toString().toStdString();
+
+    writeFile(dir.filePath("tests/four_test.sh"), "true\n");
+    const QJsonObject even = forPath(dir, "src/a.cpp");
+    EXPECT_EQ(even.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("unread_test_files")).toInt(), 2);
+    EXPECT_FALSE(even.contains(QStringLiteral("notices"))) << QJsonDocument(even).toJson().constData();
 }

@@ -96131,7 +96131,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: ExperiRays feedback 2026-12-14.
   Lanes: mcp.
 
-- 📋 [ANTS-8010] **source_scrapes counts *.test.ts and *.spec.ts files as tests.**
+- ✅ [ANTS-8010] **source_scrapes counts *.test.ts and *.spec.ts files as tests.**
   From Hearth: it counted 1 test file of about 147 and missed readers such as
   tests/unit/project-colours.test.ts. Reported, not reproduced here yet. Also
   warn when the count is far below the files under test_roots.

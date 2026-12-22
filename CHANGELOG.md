@@ -64,6 +64,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`source_scrapes` reads JavaScript and TypeScript tests, and warns when most tests are in a language it cannot read** (ANTS-8010)
+  A `readFileSync` or `readFile` of a project file is a reader, and `includes`,
+  `indexOf`, `expect(…).toContain`/`toMatch` and a regex's `test` on its text
+  are anchors. `scanned.unread_test_files` counts the test files it skips.
+
 - **Closing a tab or the roadmap window while its background read is still running is safe on Qt 6.4.** (ANTS-8007)
 
 - **`ci_report` reads cache steps inside a local composite action (`uses: ./…`), so its cache advisories fire for projects that share their cache steps that way.** (ANTS-8000)

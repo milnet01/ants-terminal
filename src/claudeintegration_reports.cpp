@@ -339,7 +339,10 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "searches by a variable; not_covered names what is not followed. "
                         "In Python, `\"x\" in src`, src.count/find/index(\"x\") and re.search(r\"x\", "
                         "src) on read text are anchors; in shell, grep 'x' on a read file "
-                        "(ANTS-6782). notices warns when no test file was read.");
+                        "(ANTS-6782); in JavaScript or TypeScript, readFileSync/readFile, then "
+                        "includes/indexOf, expect(S).toContain/toMatch or a regex's test on the "
+                        "text (ANTS-8010). notices warns when no test file was read, or most "
+                        "files under test_roots were not.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;

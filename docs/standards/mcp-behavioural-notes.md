@@ -295,9 +295,10 @@ call made before dispatching verbs in parallel.
   that file exists, so a fixture string naming a real file can show as a
   reader. A search by a variable is counted in
   `scanned.unresolved_anchors`, never reported as a row. A Python or shell
-  test gets `readers` rows only, never an anchor, and a test that runs a
-  script counts as reading it (ANTS-6180). `notices` appears when no test
-  file was read at all. Contract:
+  test that runs a script counts as reading it (ANTS-6180). A JavaScript or
+  TypeScript test's import is not a read (ANTS-8010). `notices` appears when
+  no test file was read, or when most files under the test roots are in a
+  language the verb does not read. Contract:
   [`tests/features/mcp_source_scrapes/spec.md`](../../tests/features/mcp_source_scrapes/spec.md).
 
 - **`comment_claims` reports a finding only where a lookup decides it**

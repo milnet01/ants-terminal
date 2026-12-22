@@ -30,6 +30,14 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
   where `VAR` holds the script's own directory, the git top level, the script's
   `$1` at the top level, or a known variable joined to a path. Any other
   variable, such as a `mktemp` directory, reads nothing.
+- **A JavaScript or TypeScript test** (ANTS-8010). `readFileSync` or `readFile`
+  reads the existing file its first argument names. That argument is a string
+  from the root, where the test runner starts, or `new URL(string,
+  import.meta.url)` beside the test file. It may also be `path.join` or
+  `path.resolve` from `__dirname`, `import.meta.dirname`, `process.cwd()` or a
+  name holding a path, or that name itself. A name declared with `const`, `let`
+  or `var` holds a path or a read file's text until the block it stands in
+  closes; `let name;` declares it empty.
 
 ## Invariants
 
@@ -47,13 +55,15 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
 | 10 | In a Python test, `getsource` or a `__file__` read of an imported name gives a reader row: `test` is the enclosing `test*` function, `via` the call. A name that is no module, or an attribute of one, reads the nearest module above it. | `SourceScrapes.Inv10PythonGetsourceReadsItsModule` |
 | 11 | A Python join from `Path(__file__)` or a variable holding a repository path gives a reader row. A join from any other name, a comment and a triple-quoted string give none. | `SourceScrapes.Inv11PythonJoinsFromTheTestFile` |
 | 12 | A shell `$VAR/<path>` gives a reader row only where `VAR` holds a repository path as "A shell test" says. A comment, a `mktemp` variable, a function's `$1` and a variable rebound to anything else give none. | `SourceScrapes.Inv12ShellJoinsFromAKnownRoot` |
-| 13 | `scanned.test_files` counts C++, Python and shell files. At zero, `notices` says empty rows do not mean nothing reads the path, and names the test roots. Otherwise `notices` is absent. | `SourceScrapes.Inv13NoticeWhenNoTestFileWasRead` |
+| 13 | `scanned.test_files` counts C++, Python, shell, JavaScript and TypeScript files. At zero, `notices` says empty rows do not mean nothing reads the path, and names the test roots. Otherwise `notices` is absent unless invariant 21 adds one. | `SourceScrapes.Inv13NoticeWhenNoTestFileWasRead` |
 | 14 | A Python walk's root may be `Path(module.__file__)` for an imported module, may climb with `.parent`, may name a sub-directory in its pattern, and may be a `for` name over a module-level tuple or list of roots. A root it cannot place, such as `tmp_path`, reads nothing. | `SourceScrapes.Ants6343WalksThroughModuleRootsAndTuples` |
 | 15 | In a Python test, a name assigned from a read (`.read_text()`, `.read_bytes()`, `.read()`, `getsource`) holds that file's text until its test or function ends; `b = a` copies it. `"x" in S`, `"x" not in S` and `S.count/find/rfind/index/rindex("x")` are `literal` anchors, and `re.search/match/fullmatch/findall/finditer(r"x", S)` is a `regex` anchor, where S is such a name or a read written on the same line. In a shell test, a quoted `grep` pattern on a line reading a file is an anchor of that file: `literal` under `-F`, `regex` otherwise. A pattern holding `$` reads nothing. | `SourceScrapes.Inv15PythonAndShellAnchors` |
 | 16 | `skip_walks: true` leaves out the reader rows of a `glob`, `rglob` or `os.walk` listing, which pins no text. A non-boolean `skip_walks` refuses `bad_args`. | `SourceScrapes.Inv16SkipWalksDropsListingReaders` |
 | 17 | (ANTS-6628) `scanned.listings_capped` counts the `glob`, `rglob` or `os.walk` listings cut at 2,000 files, and `scanned.files_cut_short` the C++ test files read only up to a raw string that never closes. | `SourceScrapes.Inv17CutListingsAndFilesAreCounted` |
 | 18 | (ANTS-6005) Declared `test_roots` none of which is a folder (a file, say) fall back to `tests`, through `ProjectSettings::resolveRoots`, as every other walk does. | `SourceScrapes.Ants6005TestRootsThatAreNotFoldersFallBackToTests` |
 | 19 | (ANTS-7443) `trace` and `source_scrapes` keep no test-root or test-file rule of their own: both call `ProjectSettings::resolveRoots`, and `trace` calls `CodeWalk::isTestPath`. A source scrape. | `SourceScrapes.Ants7443OneTestRootRule` |
+| 20 | (ANTS-8010) In a JavaScript or TypeScript test, a read as "A JavaScript or TypeScript test" says gives a reader row. Its `test` is the titles of the enclosing `describe`, `it` and `test` calls, joined by ` > `. `b = a` copies a's text, and `a = <read>` rebinds a. `S.includes/indexOf/lastIndexOf/startsWith/endsWith("x")`, `expect(S).toContain("x")` and `expect(S).toMatch("x")` are `literal` anchors. `S.match/matchAll/search(/x/)`, `/x/.test(S)`, `/x/.exec(S)` and `expect(S).toMatch(/x/)` are `regex` anchors. S is a name holding a read file's text, or, inside `expect()`, a read on the same line. A comment, a string, a name out of its block and a template holding `${` read nothing. | `SourceScrapes.Ants8010JavaScriptTestsAreRead` |
+| 21 | (ANTS-8010) `scanned.unread_test_files` counts the files the code walk admits under the test roots (as `codebase_index` admits them) that no scanner reads, CMake files left out. Where it exceeds a non-zero `test_files`, `notices` names each suffix with its count. | `SourceScrapes.Ants8010NoticeWhenMostTestFilesAreUnread` |
 
 ## Not covered
 
@@ -66,5 +76,7 @@ since a filter inside the loop is not read. A `for` name over anything but a
 module-level tuple or list named on that line. In a Python or
 shell test, an anchor whose expression spans lines, or that searches anything
 but a read file's text, such as one line of it in a loop. Python code inside a
-string literal, such as a child script the test runs with `python -c`. Test files in any
-other language. `not_covered` in every reply says so.
+string literal, such as a child script the test runs with `python -c`. In a JavaScript
+or TypeScript test, a read other than `readFileSync` or `readFile`, such as an
+import, and a read, test title or anchor whose call spans lines. Test files in any other language.
+`not_covered` in every reply says so.

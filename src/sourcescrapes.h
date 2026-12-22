@@ -27,7 +27,9 @@ struct Readers {
 };
 
 struct Anchor {
-    QString test;      // "Suite.Name", or empty outside a TEST block
+    QString test;      // "Suite.Name" in C++, the test function in Python, the
+                       // describe/it/test titles joined by " > " in JavaScript;
+                       // empty outside a test
     int line = 0;
     QString anchor;    // the literal's text as written between its quotes
     bool regex = false;
