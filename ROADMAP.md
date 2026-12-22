@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8023 -->
+<!-- ants-roadmap-id-high-water: ANTS=8024 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147371,6 +147371,13 @@ reports are asked for separately, each time.
   Kind: fix.
   Source: in-session-2026-12-23 (ANTS-7971 fix lane).
   Lanes: workflowpack.
+
+- 📋 [ANTS-8024] **audit_run: cppcheck in one run loses everything at its time limit**
+  The audit window now runs cppcheck 20 files at a time and keeps what a timed-out check had found (ANTS-7978). The audit_run verb still makes one cppcheck run over every file, and a timeout throws its output away. Its --enable=all includes unused-function checking, which needs every file in one run, so check whether grouping causes false reports before copying the window's approach.
+  **Layman:** The audit tool other sessions call can lose all of its C++ results when time runs out.
+  Kind: review-fix.
+  Source: session 484, 2026-12-23.
+  Lanes: audit, mcp.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
