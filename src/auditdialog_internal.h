@@ -7,6 +7,7 @@
 
 #include "auditengine.h"
 
+#include <QColor>
 #include <QString>
 #include <QStringList>
 
@@ -32,6 +33,10 @@ extern const QString kGrepExcl;
 // one colour, for the filter pills, summary, trend line and HTML export.
 QString severityLabel(Severity s);
 QString severityColor(Severity s);
+// `ink` made light or dark enough to read on `background`, and `html` with
+// that done to every colour its tags give their text.
+QColor readableInk(const QColor &ink, const QColor &background);
+QString withReadableInks(const QString &html, const QColor &background);
 // ANTS-7412 — confidence at or above kConfidenceHigh is green, at or above
 // kConfidenceMedium amber, else red: the finding pip and the HTML export.
 constexpr int kConfidenceHigh = 70;

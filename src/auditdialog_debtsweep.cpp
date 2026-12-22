@@ -301,7 +301,7 @@ void AuditDialog::renderDebtResults() {
         html += "<div style='margin:0 0 8px 12px; white-space:pre-wrap;'>"
                 + rows.join("<br>") + "</div>";
     }
-    m_debtResults->setHtml(html);
+    m_debtResults->setHtml(withReadableInks(html, backgroundOf(m_debtResults->viewport())));
 }
 
 void AuditDialog::onDebtAnchorClicked(const QUrl &url) {

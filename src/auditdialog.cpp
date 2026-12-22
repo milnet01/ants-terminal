@@ -11,11 +11,16 @@
 #include <optional>
 #include "roadmapfoldin.h"
 #include "dialogchrome.h"
+#include "elidedlabel.h"
 #include "featurecoverage.h"
+#include "flowlayout.h"
+#include "outlinedprogressbar.h"
 #include "secureio.h"
 #include "configbackup.h"  // ConfigWriteLock — ANTS-1989
+#include "themes.h"
 #include "toggleswitch.h"
 #include "tooldetectionengine.h"
+#include "walkrules.h"
 #include "config.h"
 #include "processgroup.h"  // ANTS-5038 — stop a check's whole process tree
 
@@ -252,6 +257,7 @@ AuditDialog::AuditDialog(const QString &projectPath,
                                .arg(m_skippedUntrustedRules);
     }
     buildUI();
+    refreshInks();
     // ANTS-6385 — loadBaseline ran before the status label existed.
     if (m_baselineOutdated) m_statusLabel->setFullText(outdatedBaselineText());
 }
@@ -274,6 +280,39 @@ AuditDialog::~AuditDialog() {
         p->setParent(nullptr);
         auditdialogdetail::releaseProcess(p);
     }
+}
+
+// The background the stylesheet in force gives `w`. Not the config's theme:
+// an auto-profile can show another one without saving it.
+QColor AuditDialog::backgroundOf(QWidget *w) {
+    w->ensurePolished();
+    return w->palette().color(w->backgroundRole());
+}
+
+void AuditDialog::refreshInks() {
+    const QColor page = backgroundOf(this);
+    m_typesLabel->setText(withReadableInks(m_typesHtml, page));
+    const QString muted = readableInk("#888", page).name();
+    for (ElidedLabel *label : std::as_const(m_descLabels))
+        label->setStyleSheet(QStringLiteral("color: %1;").arg(muted));
+    for (auto it = m_sevPills.cbegin(); it != m_sevPills.cend(); ++it) {
+        const QString fill = severityColor(it.key());
+        it.value()->setStyleSheet(QString(
+            "QPushButton { border:1px solid %1; padding:0; "
+            "  border-radius:12px; font-size:10px; font-weight:bold; }"
+            "QPushButton:checked { background:%1; color:%2; }"
+            "QPushButton:!checked { background:transparent; color:%3; border-color:%3; }"
+        ).arg(fill, Themes::inkOn(QColor(fill)).name(), muted));
+    }
+}
+
+void AuditDialog::changeEvent(QEvent *e) {
+    QDialog::changeEvent(e);
+    // The app's stylesheet changed: a theme switch with this window open.
+    if (e->type() != QEvent::StyleChange || !m_typesLabel || !m_debtResults) return;
+    refreshInks();
+    if (!m_completedResults.isEmpty() && m_runBtn->isEnabled()) renderResults();
+    if (!m_debtFindings.isEmpty()) renderDebtResults();
 }
 
 Config &AuditDialog::liveConfig() {
@@ -329,10 +368,11 @@ void AuditDialog::detectProject() {
     if (dir.exists("pom.xml") || dir.exists("build.gradle") || dir.exists("build.gradle.kts"))
         m_detectedTypes << "Java";
 
-    // Source-file sweep (top level + src/). Caps file count so this stays fast
-    // even on large trees.
-    bool hasPy = false, hasSh = false, hasLua = false, hasJava = false;
-    bool hasCpp = false;
+    // Source-file sweep of the folders that usually hold a project's own code
+    // and scripts. Caps file count so this stays fast even on large trees.
+    bool hasPy = dir.exists("pyproject.toml") || dir.exists("setup.py")
+                 || dir.exists("setup.cfg");
+    bool hasSh = false, hasLua = false, hasJava = false, hasCpp = false;
     auto scanSuffixes = [&](const QString &subPath) {
         QDirIterator it(subPath, QDir::Files, QDirIterator::NoIteratorFlags);
         int scanned = 0;
@@ -347,8 +387,26 @@ void AuditDialog::detectProject() {
             else if (suf == "cpp" || suf == "c" || suf == "cc" || suf == "cxx") hasCpp = true;
         }
     };
-    scanSuffixes(m_projectPath);
-    scanSuffixes(m_projectPath + "/src");
+    for (const char *sub : {"", "/src", "/tools", "/scripts"})
+        scanSuffixes(m_projectPath + QLatin1String(sub));
+
+    // A Python package folder, at most two levels down: <name>/<name>/ or
+    // src/<name>/.
+    auto subDirs = [](const QString &path) {
+        QStringList out;
+        for (const QFileInfo &fi : QDir(path).entryInfoList(
+                 QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks))
+            if (!walkrules::skippedDir(fi)) out << fi.filePath();
+        return out;
+    };
+    auto isPackage = [](const QString &path) {
+        return QFileInfo::exists(path + QStringLiteral("/__init__.py"));
+    };
+    for (const QString &top : subDirs(m_projectPath)) {
+        if (hasPy) break;
+        const QStringList inner = subDirs(top);
+        hasPy = isPackage(top) || std::any_of(inner.begin(), inner.end(), isPackage);
+    }
 
     if (hasCpp && !m_detectedTypes.contains("C/C++"))
         m_detectedTypes << "C/C++";
@@ -2034,9 +2092,9 @@ void AuditDialog::showRuleQualityDialog() {
     html += "<style>"
             "table{border-collapse:collapse;width:100%;font-family:monospace;font-size:11px}"
             "th,td{border:1px solid #555;padding:4px 8px;text-align:left}"
-            "th{background:#222}"
-            ".hi{background:#3a1f1f}.med{background:#3a311f}"
-            ".sug{font-style:italic;color:#7ec77a}"
+            "th{background:#222;color:#eee}"
+            ".hi{background:#3a1f1f;color:#eee}.med{background:#3a311f;color:#eee}"
+            ".sug{font-style:italic}"
             "</style>";
     if (rows.isEmpty()) {
         html += "<p><em>No audit runs recorded yet — run the audit at "
@@ -2120,11 +2178,10 @@ void AuditDialog::buildUI() {
 
     m_typesLabel = new QLabel(this);
     const QString types = m_detectedTypes.isEmpty() ? "Unknown" : m_detectedTypes.join(", ");
-    QString typesText = "<b>Detected:</b> " + types +
+    m_typesHtml = "<b>Detected:</b> " + types +
                         "  ·  <span style='color:#888;'>ants-audit v" +
                         QString::fromLatin1(ANTS_VERSION) + "</span>";
-    if (m_hasBaseline) typesText += "  ·  <i>Baseline loaded</i>";
-    m_typesLabel->setText(typesText);
+    if (m_hasBaseline) m_typesHtml += "  ·  <i>Baseline loaded</i>";
     m_typesLabel->setTextFormat(Qt::RichText);
     if (m_skippedUntrustedRules > 0) {
         // Tooltip explains *why* the "Untrusted rules" badge appears and
@@ -2175,10 +2232,12 @@ void AuditDialog::buildUI() {
             nameLabel->setFont(f);
             row->addWidget(nameLabel);
 
-            auto *descLabel = new QLabel(check.description, group);
-            descLabel->setStyleSheet("color: #888;");
-            row->addWidget(descLabel);
-            row->addStretch();
+            // Shortened with "…" where it does not fit, so a long one never
+            // pushes the switch out of view.
+            auto *descLabel = new ElidedLabel(group);
+            descLabel->setFullText(check.description);
+            m_descLabels << descLabel;
+            row->addWidget(descLabel, 1);
 
             auto *toggle = new ToggleSwitch(group);
             toggle->setChecked(check.autoSelect && check.available);
@@ -2196,11 +2255,11 @@ void AuditDialog::buildUI() {
     root->addWidget(scroll, 1);
 
     // Button row
-    auto *btnRow = new QHBoxLayout();
+    auto *btnRow = new FlowLayout(6);
     auto *allOn = new QPushButton("All On", this);
     auto *allOff = new QPushButton("All Off", this);
-    allOn->setFixedWidth(70);
-    allOff->setFixedWidth(70);
+    allOn->setFixedHeight(32);
+    allOff->setFixedHeight(32);
     connect(allOn, &QPushButton::clicked, this, [this]() {
         for (auto &c : m_checks)
             if (c.toggle && c.available) c.toggle->setChecked(true);
@@ -2211,7 +2270,6 @@ void AuditDialog::buildUI() {
     });
     btnRow->addWidget(allOn);
     btnRow->addWidget(allOff);
-    btnRow->addStretch();
 
     m_newOnlyBtn = new QPushButton("New since baseline", this);
     m_newOnlyBtn->setCheckable(true);
@@ -2274,6 +2332,7 @@ void AuditDialog::buildUI() {
     btnRow->addWidget(recentBtn);
     btnRow->addWidget(linesBtn);
 
+    // From here on, the buttons a finished run adds.
     m_baselineBtn = new QPushButton("Save baseline", this);
     m_baselineBtn->setFixedHeight(32);
     m_baselineBtn->setVisible(false);
@@ -2388,8 +2447,7 @@ void AuditDialog::buildUI() {
     root->addLayout(btnRow);
 
     // Progress + results
-    m_progress = new QProgressBar(this);
-    m_progress->setTextVisible(true);
+    m_progress = new OutlinedProgressBar(this);
     m_progress->setVisible(false);
     root->addWidget(m_progress);
 
@@ -2402,9 +2460,10 @@ void AuditDialog::buildUI() {
     // Hidden until the first audit run produces results. Wired to m_textFilter
     // / m_activeSeverities / m_sortByConfidence and re-renders on every change.
     m_filterBar = new QWidget(this);
-    auto *filterRow = new QHBoxLayout(m_filterBar);
-    filterRow->setContentsMargins(0, 0, 0, 0);
-    filterRow->setSpacing(6);
+    auto *filterLines = new QVBoxLayout(m_filterBar);
+    filterLines->setContentsMargins(0, 0, 0, 0);
+    filterLines->setSpacing(6);
+    auto *filterRow = new FlowLayout(6);
 
     m_filterInput = new QLineEdit(m_filterBar);
     m_filterInput->setPlaceholderText("Filter by file, message, rule, author…");
@@ -2421,7 +2480,8 @@ void AuditDialog::buildUI() {
         m_textFilter = s.trimmed().toLower();
         m_filterDebounce->start();
     });
-    filterRow->addWidget(m_filterInput, 1);
+    filterLines->addWidget(m_filterInput);
+    filterLines->addLayout(filterRow);
 
     struct SevSpec { const char *label; Severity sev; const char *jsonKey; };
     static const SevSpec kSevs[] = {
@@ -2446,12 +2506,6 @@ void AuditDialog::buildUI() {
         pill->setChecked(initial);
         pill->setFixedSize(44, 26);
         pill->setToolTip(QString("Show %1 findings").arg(sp.label));
-        pill->setStyleSheet(QString(
-            "QPushButton { border:1px solid %1; color:%1; background:transparent; "
-            "  border-radius:12px; font-size:10px; font-weight:bold; }"
-            "QPushButton:checked { background:%1; color:white; }"
-            "QPushButton:!checked { color:#555; border-color:#555; }"
-        ).arg(severityColor(sp.sev)));
         const int sevIndex = static_cast<int>(sp.sev);
         // Sync m_activeSeverities to the restored pill state. The
         // member-default initialiser of m_activeSeverities is
@@ -2476,7 +2530,7 @@ void AuditDialog::buildUI() {
             if (!m_completedResults.isEmpty()) renderResults();
         });
         filterRow->addWidget(pill);
-        m_sevPills.append(pill);
+        m_sevPills.insert(sp.sev, pill);
     }
 
     // ANTS-1257 — "Since baseline" pill. One toggle for the common
@@ -3300,6 +3354,30 @@ QString severityColor(Severity s) {
     return "#888";
 }
 
+QColor readableInk(const QColor &ink, const QColor &background) {
+    return Themes::readable(ink, background, 4.5);   // WCAG AA for normal text
+}
+
+QString withReadableInks(const QString &html, const QColor &background) {
+    // Text is escaped, so a '>' reached without passing a '<' closes a tag: a
+    // colour named in the text on show never matches.
+    static const QRegularExpression inkRe(
+        QStringLiteral(R"((?<![-\w])color:(#[0-9A-Fa-f]{3,6})(?=[^<>]*>))"));
+    QHash<QString, QString> inks;
+    QString out;
+    out.reserve(html.size());
+    qsizetype copied = 0;
+    for (auto it = inkRe.globalMatch(html); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        QString &ink = inks[m.captured(1)];
+        if (ink.isEmpty()) ink = readableInk(QColor(m.captured(1)), background).name();
+        out += QStringView(html).mid(copied, m.capturedStart(1) - copied);
+        out += ink;
+        copied = m.capturedEnd(1);
+    }
+    return out + QStringView(html).mid(copied);
+}
+
 QString confidenceColor(int confidence) {
     if (confidence >= kConfidenceHigh) return QStringLiteral("#4CAF50");
     if (confidence >= kConfidenceMedium) return QStringLiteral("#FFA500");
@@ -3367,7 +3445,7 @@ void AuditDialog::renderResults() {
     // ANTS-7312 — one document write: each append parsed its HTML on its own.
     QString html = summaryBannerHtml(counts, checkCount);
     for (const CheckResult *r : sorted) html += checkSectionHtml(*r);
-    m_results->setHtml(html);
+    m_results->setHtml(withReadableInks(html, backgroundOf(m_results->viewport())));
 
     auto *sb = m_results->verticalScrollBar();
     if (sb) sb->setValue(0);
@@ -3493,8 +3571,7 @@ QString AuditDialog::summaryBannerHtml(const SummaryCounts &c, qsizetype checkCo
                          .arg(severityColor(s), severityLabel(s))
                          .arg(c.bySev[static_cast<int>(s)]);
     return QString(
-        "<div style='background:#222; color:#eee; padding:6px 10px; border-radius:4px;"
-        " margin-bottom:10px; font-family:monospace;'>"
+        "<div style='padding:6px 10px; margin-bottom:10px; font-family:monospace;'>"
         "<b>Audit Summary</b> — %1 checks, %2 findings"
         "%3"
         "<br>"
@@ -3765,7 +3842,7 @@ QString AuditDialog::findingRowHtml(const Finding &f) const {
                 const bool hit = (ln == f.line);
                 const QString marker = hit ? "▸" : " ";
                 const QString bg = hit
-                    ? "background:#2a1a1a; color:#e0e0e0;"
+                    ? "font-weight:bold;"
                     : "color:#999;";
                 numbered << QString(
                     "<span style='%1 font-family:monospace; "
@@ -3776,7 +3853,7 @@ QString AuditDialog::findingRowHtml(const Finding &f) const {
                          lines[i].toHtmlEscaped());
             }
             body += "<div style='margin:4px 0 4px 24px; padding:6px; "
-                    "background:#151515; border-left:2px solid #444;'>"
+                    "border-left:2px solid #444;'>"
                     + numbered.join("<br>") + "</div>";
         }
         // AI triage action link (always shown when expanded) — sends

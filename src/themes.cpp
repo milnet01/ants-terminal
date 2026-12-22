@@ -40,6 +40,59 @@ double Themes::contrastRatio(const QColor &a, const QColor &b) {
     return wcagContrast(a, b);
 }
 
+double Themes::luminance(const QColor &c) {
+    return relLuminance(c);
+}
+
+QColor Themes::readable(const QColor &base, const QColor &background, double floor) {
+    if (!base.isValid() || !background.isValid()) return base;
+    if (wcagContrast(base, background) >= floor) return base;
+
+    const int h = qMax(0, base.hslHue());  // -1 (achromatic grey) -> 0
+    const int s = base.hslSaturation();
+    const int a = base.alpha();
+    auto passes = [&](int l) {
+        return wcagContrast(QColor::fromHsl(h, s, l, a), background) >= floor;
+    };
+
+    // Lightness only raises luminance, so contrast moves one way on each side
+    // of the background and a binary search finds the smallest change.
+    // Where black passes, darken: the highest lightness that still passes.
+    if (passes(0)) {
+        int lo = 0, hi = base.lightness(), best = 0;
+        while (lo <= hi) {
+            const int mid = (lo + hi) / 2;
+            if (passes(mid)) {
+                best = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return QColor::fromHsl(h, s, best, a);
+    }
+
+    // On a darker background, lighten: the lowest lightness that is lighter
+    // than the background and passes.
+    const double bgLum = relLuminance(background);
+    int lo = base.lightness(), hi = 255, best = 255;
+    while (lo <= hi) {
+        const int mid = (lo + hi) / 2;
+        if (relLuminance(QColor::fromHsl(h, s, mid, a)) > bgLum && passes(mid)) {
+            best = mid;
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return QColor::fromHsl(h, s, best, a);
+}
+
+QColor Themes::inkOn(const QColor &fill) {
+    const QColor black(Qt::black), white(Qt::white);
+    return wcagContrast(black, fill) >= wcagContrast(white, fill) ? black : white;
+}
+
 // The order is load-bearing: the first entry (Dark) is the application's
 // default theme (Themes::defaultTheme) and the fallback for an unknown name or
 // a user theme missing keys. Keep Dark first.

@@ -7,6 +7,7 @@
 #include "antsversion.h"
 
 #include "dialogchrome.h"
+#include "outlinedprogressbar.h"
 
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -16,7 +17,6 @@
 #include <QNetworkReply>
 #include <QPlainTextEdit>
 #include <QProcessEnvironment>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QThread>
@@ -138,7 +138,7 @@ void UpdateDialog::buildProgressPage() {
     m_progressPage = new QWidget(m_pages);
     auto *v = new QVBoxLayout(m_progressPage);
     m_progressLabel = wrappedLabel(tr("Checking the release signature…"), m_progressPage);
-    m_progress = new QProgressBar(m_progressPage);
+    m_progress = new OutlinedProgressBar(m_progressPage);
     m_progress->setRange(0, 0);
     v->addWidget(m_progressLabel);
     v->addWidget(m_progress);

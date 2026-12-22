@@ -30,6 +30,7 @@
 #include <QMap>
 
 class Config;
+class ElidedLabel;
 class ToggleSwitch;
 class QTabWidget;
 class LlmClient;
@@ -84,6 +85,9 @@ public:
     };
     static RecentChangeSets readRecentChangeSets(const QString &projectPath,
                                                  int commits, bool includeLines);
+
+protected:
+    void changeEvent(QEvent *e) override;
 
 signals:
     // Emitted when user clicks "Review with Claude" — carries path to temp results file
@@ -458,6 +462,9 @@ private:
     QString trendLineHtml(const SummaryCounts &c) const;
     QString noiseFloorLineHtml(const SummaryCounts &c) const;
     QString checkSectionHtml(const CheckResult &r) const;
+    static QColor backgroundOf(QWidget *w);
+    // Colours the window's muted text and its pills for the background on show.
+    void refreshInks();
     QString findingRowHtml(const Finding &f) const;
     // The previous run's snapshot, read by finishRun before it saves this
     // run's, so a re-render never compares the run with itself.
@@ -807,7 +814,9 @@ private:
     // Filter bar — shown once results exist. Severity pill toggles, a live
     // text filter, and a "sort by confidence" toggle. All live-re-render.
     class QLineEdit   *m_filterInput = nullptr;
-    QList<QPushButton*> m_sevPills;        // one per Severity
+    QMap<Severity, QPushButton *> m_sevPills;
+    QList<ElidedLabel *> m_descLabels;     // one per check in the list
+    QString m_typesHtml;                   // m_typesLabel's text, before refreshInks
     QPushButton        *m_confidenceSortBtn = nullptr;
     QWidget            *m_filterBar = nullptr;
     // ANTS-1242 — content widget inside the custom title-bar chrome.

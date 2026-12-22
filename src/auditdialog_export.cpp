@@ -321,7 +321,7 @@ QString AuditDialog::exportHtml() const {
     --surface:  #2a2a2a;
     --border:   #3a3a3a;
     --text:     #e0e0e0;
-    --muted:    #8a8a8a;
+    --muted:    #9a9a9a;
     --accent:   #89b4fa;
     {{SEVERITY_VARS}}
   }
@@ -345,11 +345,11 @@ QString AuditDialog::exportHtml() const {
     background: var(--bg); color: var(--text);
   }
   .pill[data-active="false"] { opacity: 0.4; }
-  .pill.BLOCKER  { color: var(--blocker);  border-color: var(--blocker); }
-  .pill.CRITICAL { color: var(--critical); border-color: var(--critical); }
-  .pill.MAJOR    { color: var(--major);    border-color: var(--major); }
-  .pill.MINOR    { color: var(--minor);    border-color: var(--minor); }
-  .pill.INFO     { color: var(--info);     border-color: var(--info); }
+  .pill.BLOCKER  { color: var(--blocker-ink); border-color: var(--blocker-ink); }
+  .pill.CRITICAL { color: var(--critical-ink); border-color: var(--critical-ink); }
+  .pill.MAJOR    { color: var(--major-ink); border-color: var(--major-ink); }
+  .pill.MINOR    { color: var(--minor-ink); border-color: var(--minor-ink); }
+  .pill.INFO     { color: var(--info-ink); border-color: var(--info-ink); }
   #q {
     background: var(--bg); color: var(--text); border: 1px solid var(--border);
     border-radius: 4px; padding: 6px 10px; min-width: 280px; font-size: 13px;
@@ -368,7 +368,7 @@ QString AuditDialog::exportHtml() const {
     text-transform: uppercase; font-weight: 600; letter-spacing: 0.3px;
   }
   .tag.BLOCKER  { background: var(--blocker);  color: white; }
-  .tag.CRITICAL { background: var(--critical); color: white; }
+  .tag.CRITICAL { background: var(--critical); color: black; }
   .tag.MAJOR    { background: var(--major);    color: black; }
   .tag.MINOR    { background: var(--minor);    color: black; }
   .tag.INFO     { background: var(--info);     color: black; }
@@ -387,7 +387,7 @@ QString AuditDialog::exportHtml() const {
   .conf-pip { font-weight: bold; margin-right: 4px; }
   {{CONFIDENCE_CLASSES}}
   .verdict { font-size: 10px; margin-left: 6px; font-weight: 600; }
-  .verdict.TRUE_POSITIVE  { color: var(--critical); }
+  .verdict.TRUE_POSITIVE  { color: var(--critical-ink); }
   .verdict.FALSE_POSITIVE { color: var(--info); }
   .verdict.NEEDS_REVIEW   { color: var(--major); }
   .snippet {
@@ -397,7 +397,7 @@ QString AuditDialog::exportHtml() const {
   }
   .snippet .ln    { color: var(--muted); user-select: none; margin-right: 6px; }
   .snippet .hit   { background: rgba(231,72,86,0.15); }
-  .snippet .hit .ln { color: var(--critical); }
+  .snippet .hit .ln { color: var(--critical-ink); }
   details.fx { margin-left: 24px; margin-top: 4px; }
   details.fx summary { cursor: pointer; color: var(--accent); font-size: 10px; }
   details.fx summary::-webkit-details-marker { display: none; }
@@ -531,16 +531,21 @@ QString AuditDialog::exportHtml() const {
     html.replace("{{PROJECT}}", QFileInfo(m_projectPath).fileName().toHtmlEscaped());
     html.replace("{{PAYLOAD}}", payload);
     // ANTS-7412 — the dialog's own severity colours and confidence bands.
+    const QColor kSurface("#2a2a2a");   // --surface above
     QStringList sevVars;
     for (const Severity s : {Severity::Blocker, Severity::Critical, Severity::Major,
                              Severity::Minor, Severity::Info})
-        sevVars << QStringLiteral("--%1: %2;").arg(severityLabel(s).toLower(), severityColor(s));
+        sevVars << QStringLiteral("--%1: %2; --%1-ink: %3;")
+                       .arg(severityLabel(s).toLower(), severityColor(s),
+                            // Text on --surface, the lighter of the page's two backgrounds.
+                            readableInk(severityColor(s), kSurface).name());
     html.replace("{{SEVERITY_VARS}}", sevVars.join(QStringLiteral("\n    ")));
     html.replace("{{CONFIDENCE_CLASSES}}",
                  QStringLiteral(".conf-hi  { color: %1; }\n  .conf-md  { color: %2; }\n"
                                 "  .conf-lo  { color: %3; }")
-                     .arg(confidenceColor(kConfidenceHigh), confidenceColor(kConfidenceMedium),
-                          confidenceColor(0)));
+                     .arg(readableInk(confidenceColor(kConfidenceHigh), kSurface).name(),
+                          readableInk(confidenceColor(kConfidenceMedium), kSurface).name(),
+                          readableInk(confidenceColor(0), kSurface).name()));
     html.replace("{{CONF_HIGH}}", QString::number(kConfidenceHigh));
     html.replace("{{CONF_MEDIUM}}", QString::number(kConfidenceMedium));
     return html;

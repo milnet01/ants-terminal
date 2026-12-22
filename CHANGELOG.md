@@ -66,6 +66,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Project Audit recognises a Python project by its setup file or package folder, and also looks for code in the tools and scripts folders.** (ANTS-8020)
+
+- **The Project Audit window is readable in every theme: whole button labels, wrapped rows, and colours that stand out from the background.** (ANTS-8019)
+
 - **The Linux packages from the openSUSE build service show their own release's build date.** (ANTS-8016)
 
 - **Splitting a tab or closing a pane keeps every other tab open and every pane showing** (ANTS-5642)

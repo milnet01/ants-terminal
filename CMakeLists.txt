@@ -4100,7 +4100,8 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/claude_context_meter/test_claude_context_meter.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         "ANTS_CLAUDEINTEGRATION_SOURCES=\"${_ants_claudeintegration_joined}\""
-        SRC_CLAUDETABTRACKER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudetabtracker.cpp")
+        SRC_CLAUDETABTRACKER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudetabtracker.cpp"
+        SRC_OUTLINEDPROGRESSBAR_H_PATH="${CMAKE_SOURCE_DIR}/src/outlinedprogressbar.h")
     set_property(SOURCE tests/features/envelope_close_tag_scrub/test_envelope_close_tag_scrub.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_DOCCITATIONS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/doccitations.cpp")
@@ -4367,6 +4368,10 @@ if(ANTS_TESTS)
                 tests/features/audit_render_once/test_audit_render_once.cpp
                 # ANTS-7313 — audit checks run side by side; stopping one never waits.
                 tests/features/audit_checks_concurrent/test_audit_checks_concurrent.cpp
+                # ANTS-8019 — the audit window shows whole, readable text.
+                tests/features/audit_window_readable/test_audit_window_readable.cpp
+                # ANTS-8020 — which languages the audit window detects.
+                tests/features/audit_project_detection/test_audit_project_detection.cpp
                 # ANTS-1677 INV-5 — audit_self_test.sh and the
                 # audit_fixture_coverage check extract one non-empty id set.
                 tests/features/audit_fixture_readers/test_audit_fixture_readers.cpp

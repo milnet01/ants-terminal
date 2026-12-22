@@ -12,9 +12,6 @@
 #include <QLabel>
 #include <QLocale>
 #include <QObject>
-#include <QPainter>
-#include <QPainterPath>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QSizePolicy>
 #include <QStatusBar>
@@ -34,6 +31,7 @@
 #include "tokenusageengine.h"      // ANTS-3572 — humanizeCount / sumYear
 #include "modelautoswitch.h"       // ANTS-1735 §2.3 — decide() gate
 #include "modelrecommender.h"
+#include "outlinedprogressbar.h"
 #include "modelswitchledger.h"     // ANTS-1735 §2.5 — append + statsEnvelope
 #include "claudeintegration.h"
 #include "claudetabtracker.h"
@@ -73,36 +71,6 @@ QStringList dropOldestKeys(QHash<QString, qint64> &stamps, qsizetype max) {
 }  // namespace claudestatuswidgetsdetail
 
 namespace {
-
-// The context meter. The user is partially sighted, so the label is bold,
-// 13 px and drawn with a dark outline: it stays readable over the green,
-// amber and red fills and over the empty track alike, which a plain
-// stylesheet text colour cannot do.
-class ContextMeter final : public QProgressBar {
-public:
-    explicit ContextMeter(QWidget *parent) : QProgressBar(parent) {
-        setTextVisible(false);   // painted below instead
-    }
-
-protected:
-    void paintEvent(QPaintEvent *event) override {
-        QProgressBar::paintEvent(event);
-        QFont f = font();
-        f.setBold(true);
-        f.setPixelSize(13);
-        const QString text = QStringLiteral("Context %1%").arg(value());
-        const QFontMetricsF fm(f);
-        const QPointF origin((width() - fm.horizontalAdvance(text)) / 2.0,
-                             (height() + fm.ascent() - fm.descent()) / 2.0);
-        QPainterPath path;
-        path.addText(origin, f, text);
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        p.strokePath(path, QPen(QColor(0, 0, 0, 230), 3.0, Qt::SolidLine,
-                                Qt::RoundCap, Qt::RoundJoin));
-        p.fillPath(path, Qt::white);
-    }
-};
 
 // From this percentage the context meter turns red and its tooltip says
 // "Nearly full".
@@ -328,7 +296,8 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
 
     // Context window pressure indicator. Styled by applyTheme(); the
     // tooltip is rebuilt on every update with the actual numbers.
-    m_contextBar = new ContextMeter(m_statusBar);
+    m_contextBar = new OutlinedProgressBar(m_statusBar);
+    m_contextBar->setFormat(QStringLiteral("Context %p%"));
     m_contextBar->setRange(0, 100);
     m_contextBar->setValue(0);
     m_contextBar->setFixedSize(160, 22);

@@ -302,11 +302,12 @@ TEST(ClaudeContextMeter, Inv5ShownAgainAfterHidden) {
 TEST(ClaudeContextMeter, Inv6ReadableMeter) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
     ASSERT_FALSE(src.empty());
-    EXPECT_NE(src.find("class ContextMeter"), std::string::npos);
-    EXPECT_NE(src.find("QStringLiteral(\"Context %1%\")"), std::string::npos);
-    EXPECT_NE(src.find("setBold(true)"), std::string::npos);
-    EXPECT_NE(src.find("setPixelSize(13)"), std::string::npos);
-    EXPECT_NE(src.find("strokePath"), std::string::npos)
+    EXPECT_NE(src.find("new OutlinedProgressBar(m_statusBar)"), std::string::npos);
+    EXPECT_NE(src.find("setFormat(QStringLiteral(\"Context %p%\"))"), std::string::npos);
+    const std::string bar = ants_test::slurpFile(SRC_OUTLINEDPROGRESSBAR_H_PATH);
+    EXPECT_NE(bar.find("setBold(true)"), std::string::npos);
+    EXPECT_NE(bar.find("setPixelSize(13)"), std::string::npos);
+    EXPECT_NE(bar.find("strokePath"), std::string::npos)
         << "the text needs a dark outline drawn under it";
     EXPECT_NE(src.find("setFixedSize(160, 22)"), std::string::npos);
 }

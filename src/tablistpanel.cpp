@@ -1,4 +1,5 @@
 #include "tablistpanel.h"
+#include "themes.h"
 
 #include <QCollator>
 #include <QMouseEvent>
@@ -21,14 +22,6 @@ constexpr int kGlyphRole    = Qt::UserRole + 2;  // tab rows only
 constexpr int kTabColorRole = Qt::UserRole + 3;  // tab rows only
 constexpr int kCloseHoverRole = Qt::UserRole + 4;  // set while the mouse is on the x
 constexpr int kRowHoverRole = Qt::UserRole + 5;    // set while the mouse is on the row
-
-QColor inkOn(const QColor &fill) {
-    const QColor black(Qt::black), white(Qt::white);
-    return ClaudeTabIndicator::contrastRatio(black, fill)
-                   >= ClaudeTabIndicator::contrastRatio(white, fill)
-               ? black
-               : white;
-}
 
 // ANTS-5650 — paints a tab row whole, so the app style sheet's item rules
 // (a hovered row's fill, a selected row's text colour) never reach it.
@@ -495,11 +488,11 @@ TabListPanel::RowPaint TabListPanel::rowPaint(ClaudeTabIndicator::Glyph glyph,
                                                            : ClaudeTabIndicator::color(glyph);
     if (hovered) {
         // A quarter of the way towards the ink: visibly different, same hue.
-        const QColor toward = inkOn(fill);
+        const QColor toward = Themes::inkOn(fill);
         const auto mix = [](int a, int b) { return a + (b - a) / 4; };
         fill = QColor(mix(fill.red(), toward.red()), mix(fill.green(), toward.green()),
                       mix(fill.blue(), toward.blue()));
-        return {fill, fill, inkOn(fill)};
+        return {fill, fill, Themes::inkOn(fill)};
     }
 
     // ANTS-5660 — the current tab fades into the inverse of the background,
@@ -509,9 +502,9 @@ TabListPanel::RowPaint TabListPanel::rowPaint(ClaudeTabIndicator::Glyph glyph,
     if (current)
         return {fill, QColor(255 - background.red(), 255 - background.green(),
                              255 - background.blue()),
-                inkOn(fill)};
-    if (glyph == ClaudeTabIndicator::Glyph::None) return {fill, fill, inkOn(fill)};
-    return {fill, background, inkOn(fill)};
+                Themes::inkOn(fill)};
+    if (glyph == ClaudeTabIndicator::Glyph::None) return {fill, fill, Themes::inkOn(fill)};
+    return {fill, background, Themes::inkOn(fill)};
 }
 
 QIcon TabListPanel::tabIcon(const TabListEntry &e, int h, const QColor &bg, qreal dpr) {

@@ -1,5 +1,6 @@
 #include "coloredtabbar.h"
 #include "opaquefill.h"
+#include "themes.h"
 
 #include <QApplication>
 #include <QIcon>
@@ -47,24 +48,6 @@ QIcon makeCloseIcon(const QColor &normal, const QColor &hover) {
     return ic;
 }
 
-// WCAG 2.x relative luminance + contrast ratio. Drives the light-theme
-// contrast adaptation of the Claude state dots (ANTS-1847): the fixed
-// dark-tuned palette washes out on near-white tab backgrounds, so the
-// dot/label lightness is lowered until it clears the 3:1 non-text floor.
-double wcagLuminance(const QColor &c) {
-    auto lin = [](int v8) {
-        const double v = v8 / 255.0;
-        return v <= 0.03928 ? v / 12.92
-                            : std::pow((v + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * lin(c.red()) + 0.7152 * lin(c.green()) +
-           0.0722 * lin(c.blue());
-}
-double wcagContrast(const QColor &a, const QColor &b) {
-    const double la = wcagLuminance(a) + 0.05;
-    const double lb = wcagLuminance(b) + 0.05;
-    return la > lb ? la / lb : lb / la;
-}
 constexpr double kMinContrast = 3.0;  // WCAG 1.4.11 non-text contrast.
 }  // namespace
 
@@ -93,57 +76,12 @@ QColor ClaudeTabIndicator::color(Glyph g) {
 }
 
 double ClaudeTabIndicator::contrastRatio(const QColor &a, const QColor &b) {
-    return wcagContrast(a, b);
+    return Themes::contrastRatio(a, b);
 }
 
+// State hue is kept, so "red = needs me" still holds.
 QColor ClaudeTabIndicator::contrastColor(Glyph g, const QColor &background) {
-    const QColor base = color(g);
-    if (!base.isValid() || !background.isValid()) return base;
-    if (wcagContrast(base, background) >= kMinContrast) return base;
-
-    // The base palette is dark-tuned; on a light theme the dot is too
-    // pale. Preserve hue + saturation (state identity) and only lower HSL
-    // lightness until the dot clears the 3:1 floor. Contrast is monotonic
-    // in lightness against a light background, so binary-search the
-    // highest (least-darkened) lightness <= the original that still
-    // passes. State hue is unchanged, so "red = needs me" still holds.
-    const int h = qMax(0, base.hslHue());  // -1 (achromatic grey) -> 0
-    const int s = base.hslSaturation();
-    const int a = base.alpha();
-
-    // Black clears 3:1 only against a background of luminance above 0.1.
-    // A darker one (a user theme's bgSecondary can be any colour) needs the
-    // dot lightened instead: the lowest lightness above the original that
-    // is lighter than the background and clears the floor. White always
-    // does there, and lightness only raises luminance, so the search holds.
-    if (wcagContrast(QColor::fromHsl(h, s, 0, a), background) < kMinContrast) {
-        const double bgLum = wcagLuminance(background);
-        int lo = base.lightness(), hi = 255, best = 255;
-        while (lo <= hi) {
-            const int mid = (lo + hi) / 2;
-            const QColor c = QColor::fromHsl(h, s, mid, a);
-            if (wcagLuminance(c) > bgLum && wcagContrast(c, background) >= kMinContrast) {
-                best = mid;
-                hi = mid - 1;
-            } else {
-                lo = mid + 1;
-            }
-        }
-        return QColor::fromHsl(h, s, best, a);
-    }
-
-    int lo = 0, hi = base.lightness(), best = 0;
-    while (lo <= hi) {
-        const int mid = (lo + hi) / 2;
-        if (wcagContrast(QColor::fromHsl(h, s, mid, a), background) >=
-            kMinContrast) {
-            best = mid;
-            lo = mid + 1;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    return QColor::fromHsl(h, s, best, a);
+    return Themes::readable(color(g), background, kMinContrast);
 }
 
 QColor ClaudeTabIndicator::ringColor(const QColor &background) {
@@ -156,7 +94,7 @@ QColor ClaudeTabIndicator::ringColor(const QColor &background) {
     // the same ring wraps every dot.
     const int h = qMax(0, background.hslHue());
     const int s = background.hslSaturation();
-    const int l = wcagLuminance(background) > 0.4 ? 40 : 220;
+    const int l = Themes::luminance(background) > 0.4 ? 40 : 220;
     QColor ring = QColor::fromHsl(h, s, l);
     ring.setAlpha(160);
     return ring;

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8021 -->
+<!-- ants-roadmap-id-high-water: ANTS=8022 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -111668,7 +111668,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Comments and documents (2026-12-03 review)
 
-- 📋 [ANTS-7469] **Correct stale comments in globalshortcutsportal, titlebar, reviewdialogbase, themedstylesheet, dialogfocus and themes.**
+- ✅ [ANTS-7469] **Correct stale comments in globalshortcutsportal, titlebar, reviewdialogbase, themedstylesheet, dialogfocus and themes.**
   Review type: Debt.
   Area: globalshortcutsportal, titlebar, reviewdialogbase,
   themedstylesheet, dialogfocus, themes; problem type: false or stale
@@ -111700,7 +111700,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7470] **Correct the roadmapparse.h trailer comment on lanes.value and the ANTS-3808 spec that quotes it.**
+- ✅ [ANTS-7470] **Correct the roadmapparse.h trailer comment on lanes.value and the ANTS-3808 spec that quotes it.**
   Review type: Debt.
   Area: roadmap-parse-render; problem type: false comment.
   Findings:
@@ -111715,7 +111715,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7471] **Correct the mcporientation.h comment that says a literal % must be written %% for QString::arg.**
+- ✅ [ANTS-7471] **Correct the mcporientation.h comment that says a literal % must be written %% for QString::arg.**
   Review type: Debt.
   Area: mcp-infra; problem type: false comment.
   Findings:
@@ -111731,7 +111731,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7472] **Correct the false recordBuild comments in buildcache.h.**
+- ✅ [ANTS-7472] **Correct the false recordBuild comments in buildcache.h.**
   Review type: Debt.
   Area: buildcache; problem type: false or stale comments.
   Findings:
@@ -111754,7 +111754,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7473] **Correct stale comments in terminalgrid and the Sixel work-cap test, and state the unstated special cases.**
+- ✅ [ANTS-7473] **Correct stale comments in terminalgrid and the Sixel work-cap test, and state the unstated special cases.**
   Review type: Debt.
   Area: terminalgrid, scrollbackexporter,
   tests/features/sixel_repeat_work_cap; problem type: false or stale
@@ -111793,7 +111793,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7474] **Correct stale and history comments in terminalwidget and terminalaccessible, and state the 30-line header lookback.**
+- ✅ [ANTS-7474] **Correct stale and history comments in terminalwidget and terminalaccessible, and state the 30-line header lookback.**
   Review type: Debt.
   Area: terminalwidget, terminalaccessible; problem type: false or stale
   comments.
@@ -111826,7 +111826,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7475] **Correct stale mainwindow comments (Qt 6.5 guard, setupClaudeIntegration, title bar, tick, swatch counts, notify path, resolve cases).**
+- ✅ [ANTS-7475] **Correct stale mainwindow comments (Qt 6.5 guard, setupClaudeIntegration, title bar, tick, swatch counts, notify path, resolve cases).**
   Review type: Debt.
   Area: mainwindow; problem type: false or stale comments.
   Findings:
@@ -111859,7 +111859,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7476] **Correct stale or false comments in roadmapmigrate, its header and migrateverb.**
+- ✅ [ANTS-7476] **Correct stale or false comments in roadmapmigrate, its header and migrateverb.**
   Review type: Debt.
   Area: roadmap migrate (src/roadmapmigrate.*, src/roadmapmigrateverb.cpp,
   src/roadmapmigrateload.h); problem type: false or stale comments.
@@ -111891,7 +111891,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7477] **Correct stale or false comments in roadmapstore.h/.cpp and knowhowstore.cpp.**
+- ✅ [ANTS-7477] **Correct stale or false comments in roadmapstore.h/.cpp and knowhowstore.cpp.**
   Review type: Debt.
   Area: roadmap store (src/roadmapstore.*; F136 is src/knowhowstore.cpp,
   same SQLite open/PRAGMA pattern); problem type: false or stale comments.
@@ -111925,7 +111925,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7478] **Fix stale or false comments in roadmapparse.cpp and roadmapparse.h.**
+- ✅ [ANTS-7478] **Fix stale or false comments in roadmapparse.cpp and roadmapparse.h.**
   Review type: Debt.
   Area: roadmap parse (src/roadmapparse.cpp, src/roadmapparse.h); problem
   type: false or stale comments.
@@ -111963,7 +111963,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7479] **Fix stale comments in roadmaprender, roadmapsource, roadmapbackuphealth and roadmapfoldin headers.**
+- ✅ [ANTS-7479] **Fix stale comments in roadmaprender, roadmapsource, roadmapbackuphealth and roadmapfoldin headers.**
   Review type: Debt.
   Area: roadmap render/source/backup health/fold-in (src/roadmaprender.*,
   src/roadmapsource.*, src/roadmapbackuphealth.h, src/roadmapfoldin.h);
@@ -111992,7 +111992,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7480] **Fix misleading comments in the MCP descriptor files (orientation, docs, reports, internal.h, store, codenav).**
+- ✅ [ANTS-7480] **Fix misleading comments in the MCP descriptor files (orientation, docs, reports, internal.h, store, codenav).**
   Review type: Debt.
   Area: MCP descriptor files (claudeintegration_*.cpp); problem type:
   false or stale comments.
@@ -112027,7 +112027,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7481] **Correct stale and false comments in claudeintegration.cpp, .h and callpolicy.**
+- ✅ [ANTS-7481] **Correct stale and false comments in claudeintegration.cpp, .h and callpolicy.**
   Review type: Debt.
   Area: MCP dispatcher comments (claudeintegration, callpolicy); problem
   type: false or stale comments.
@@ -112056,7 +112056,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7482] **Correct false wire text for tool arguments: walk default paths, doc_lint counts, project_settings required, doc_citations at-or-after, compact.**
+- ✅ [ANTS-7482] **Correct false wire text for tool arguments: walk default paths, doc_lint counts, project_settings required, doc_citations at-or-after, compact.**
   Review type: Codebase.
   Area: MCP tool descriptions (claudeintegration_reports, _docs); problem
   type: false or stale docs.
@@ -112083,7 +112083,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7483] **Correct stale comments in claudestatuswidgets, claudetranscriptwalker and claudeallowlist.h.**
+- ✅ [ANTS-7483] **Correct stale comments in claudestatuswidgets, claudetranscriptwalker and claudeallowlist.h.**
   Review type: Debt.
   Area: status bar, transcript walker and allowlist comments; problem
   type: false or stale comments.
@@ -112105,7 +112105,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7484] **Fix misplaced and false doc comments in remotecontrol.cpp, .h and remotecontrol_internal.h.**
+- ✅ [ANTS-7484] **Fix misplaced and false doc comments in remotecontrol.cpp, .h and remotecontrol_internal.h.**
   Review type: Debt.
   Area: RemoteControl comments (remotecontrol, remotecontrol_internal.h);
   problem type: false or stale comments.
@@ -112135,7 +112135,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7485] **Fix false and stale comments in roadmap_query verbs: bundles rule, guard count, byId doc, call-site list, cmdRoadmapLog header, Keep policy.**
+- ✅ [ANTS-7485] **Fix false and stale comments in roadmap_query verbs: bundles rule, guard count, byId doc, call-site list, cmdRoadmapLog header, Keep policy.**
   Review type: Debt.
   Area: roadmap query verbs (remotecontrol_roadmap_query_verb.cpp,
   remotecontrol_roadmap_query.cpp); problem type: false or stale comments.
@@ -112164,7 +112164,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7486] **Fix false and stale comments in roadmap_log: deriveCode, moved reasoning, flip_batch shape, ANTS-3566 comment placement.**
+- ✅ [ANTS-7486] **Fix false and stale comments in roadmap_log: deriveCode, moved reasoning, flip_batch shape, ANTS-3566 comment placement.**
   Review type: Debt.
   Area: roadmap_log (remotecontrol_roadmap_log.cpp); problem type: false
   or stale comments.
@@ -112187,7 +112187,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7487] **Fix stale comments in feedback, terminal, run_trace and session_cost.**
+- ✅ [ANTS-7487] **Fix stale comments in feedback, terminal, run_trace and session_cost.**
   Review type: Debt.
   Area: remotecontrol_feedback.cpp, remotecontrol_terminal.cpp,
   runtraceverb.h, sessioncostverb.cpp; problem type: false or stale
@@ -112220,7 +112220,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7488] **Fix stale comments in docintegrity, doclint, docsymbols and markdownscan.**
+- ✅ [ANTS-7488] **Fix stale comments in docintegrity, doclint, docsymbols and markdownscan.**
   Review type: Debt.
   Area: doc engines (docintegrity, doclint, docsymbols, markdownscan);
   problem type: false or stale comments.
@@ -112243,7 +112243,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7489] **Fix stale comments in featurecoverage.h/.cpp, speclint.cpp and speclog.cpp.**
+- ✅ [ANTS-7489] **Fix stale comments in featurecoverage.h/.cpp, speclint.cpp and speclog.cpp.**
   Review type: Debt.
   Area: spec engines (featurecoverage, speclint, speclog); problem type:
   false or stale comments.
@@ -112278,7 +112278,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7490] **Fix stale comments in testrescache, verifyengine, testauditengine and focusedtest.**
+- ✅ [ANTS-7490] **Fix stale comments in testrescache, verifyengine, testauditengine and focusedtest.**
   Review type: Debt.
   Area: test audit and verify (testrescache, verifyengine,
   testauditengine, focusedtest); problem type: false or stale comments.
@@ -112307,7 +112307,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7491] **Correct stale or false comments and reply strings in the code-analysis verbs.**
+- ✅ [ANTS-7491] **Correct stale or false comments and reply strings in the code-analysis verbs.**
   Review type: Debt.
   Area: functionsizes, commentclaims, fileoutline, codebaseindex,
   readregion, symbolquery; problem type: false or stale comments.
@@ -112344,7 +112344,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7492] **Correct stale comments in mcpprojection, mcpspill and mcporientation.**
+- ✅ [ANTS-7492] **Correct stale comments in mcpprojection, mcpspill and mcporientation.**
   Review type: Debt.
   Area: mcpprojection.cpp, mcpprojection.h, mcpspill.h,
   mcporientation.cpp; problem type: false or stale comments.
@@ -112379,7 +112379,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7493] **Correct stale comments in model recommender, aidialog and model switching headers.**
+- ✅ [ANTS-7493] **Correct stale comments in model recommender, aidialog and model switching headers.**
   Review type: Debt.
   Area: model switching comments (modelrecommender, aidialog); problem
   type: false or stale comments.
@@ -112403,7 +112403,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7494] **Correct false and stale comments in projectlayoutengine.h/.cpp and projectsettings.cpp (standards_files, bullet count, isStale triggers).**
+- ✅ [ANTS-7494] **Correct false and stale comments in projectlayoutengine.h/.cpp and projectsettings.cpp (standards_files, bullet count, isStale triggers).**
   Review type: Debt.
   Area: projectlayoutengine / projectsettings; problem type: false or
   stale comments.
@@ -112432,7 +112432,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7495] **Correct stale comments and name magic numbers in changeloglog.h/.cpp and changelogquery.h.**
+- ✅ [ANTS-7495] **Correct stale comments and name magic numbers in changeloglog.h/.cpp and changelogquery.h.**
   Review type: Debt.
   Area: changelog engines; problem type: false or stale comments.
   Findings:
@@ -112455,7 +112455,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7496] **Document the debug-log line layout contract and drop history from debuglog, readlog and rgdiagnosis comments.**
+- ✅ [ANTS-7496] **Document the debug-log line layout contract and drop history from debuglog, readlog and rgdiagnosis comments.**
   Review type: Debt.
   Area: debuglog, readlog, rgdiagnosis; problem type: false or stale
   comments.
@@ -112479,7 +112479,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7497] **Correct false and history-buried comments in ci.yml and release.yml (write grant, NO_STRIP, ccache note, timeouts, -j counts).**
+- ✅ [ANTS-7497] **Correct false and history-buried comments in ci.yml and release.yml (write grant, NO_STRIP, ccache note, timeouts, -j counts).**
   Review type: Debt.
   Area: CI workflows (ci.yml, release.yml); problem type: false or stale
   comments (major).
@@ -112555,7 +112555,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7500] **Correct stale and history-laden comments in ptyhandler, vtparser and vtstream.**
+- ✅ [ANTS-7500] **Correct stale and history-laden comments in ptyhandler, vtparser and vtstream.**
   Review type: Debt.
   Area: ptyhandler, vtparser; problem type: false or stale comments.
   Findings:
@@ -112585,7 +112585,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7501] **Correct stale audit dialog comments and state the clang-tidy/pylint file caps and the triage and Debt Sweep notes.**
+- ✅ [ANTS-7501] **Correct stale audit dialog comments and state the clang-tidy/pylint file caps and the triage and Debt Sweep notes.**
   Review type: Debt.
   Area: audit dialog; problem type: false or stale comments.
   Findings:
@@ -112616,7 +112616,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7502] **Correct stale comments in auditscope.h, auditengine.h/.cpp, auditrunner.cpp and falseposledger.h.**
+- ✅ [ANTS-7502] **Correct stale comments in auditscope.h, auditengine.h/.cpp, auditrunner.cpp and falseposledger.h.**
   Review type: Debt.
   Area: audit engine/runner headers; problem type: false or stale
   comments.
@@ -112640,7 +112640,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7503] **Fix stale comments in roadmapdialog.h and the dialog helper comments (blame, slugify, status emojis, last-touch).**
+- ✅ [ANTS-7503] **Fix stale comments in roadmapdialog.h and the dialog helper comments (blame, slugify, status emojis, last-touch).**
   Review type: Debt.
   Area: roadmap dialog (src/roadmapdialog.h, src/roadmapdialog.cpp);
   problem type: false or stale comments.
@@ -112668,7 +112668,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7504] **Fix stale comments in roadmapdialog.cpp (combo placement, kindGlyph, stylesheet, status count, caps).**
+- ✅ [ANTS-7504] **Fix stale comments in roadmapdialog.cpp (combo placement, kindGlyph, stylesheet, status count, caps).**
   Review type: Debt.
   Area: roadmap dialog (src/roadmapdialog.cpp); problem type: false or
   stale comments.
@@ -112692,7 +112692,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7505] **Fix stale and missing comments in release, publish, review and cold-eyes: call sites, history, spec names, redundant override.**
+- ✅ [ANTS-7505] **Fix stale and missing comments in release, publish, review and cold-eyes: call sites, history, spec names, redundant override.**
   Review type: Debt.
   Area: release, publish, review and cold-eyes verbs; problem type: false
   or stale comments.
@@ -112721,7 +112721,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7506] **Fix the workspace verbs' stale process-model banner and name the unstated special cases.**
+- ✅ [ANTS-7506] **Fix the workspace verbs' stale process-model banner and name the unstated special cases.**
   Review type: Debt.
   Area: remotecontrol_workspace.cpp; problem type: false or stale comments
   and unstated special cases.
@@ -112750,7 +112750,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7507] **Correct the state verbs' stale comments and name the 5-path limit.**
+- ✅ [ANTS-7507] **Correct the state verbs' stale comments and name the 5-path limit.**
   Review type: Debt.
   Area: remotecontrol_state.cpp; problem type: false or stale comments.
   Findings:
@@ -112772,7 +112772,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7508] **Move comments that sit above the wrong function (changelog steps, cireport, cihistory).**
+- ✅ [ANTS-7508] **Move comments that sit above the wrong function (changelog steps, cireport, cihistory).**
   Review type: Debt.
   Area: remotecontrol_changelog.cpp, cireport.cpp, cihistory.cpp; problem
   type: false or stale comments.
@@ -112802,7 +112802,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7509] **Fix stale comments in coldeyesengine, indiereviewengine and debtsweepengine.**
+- ✅ [ANTS-7509] **Fix stale comments in coldeyesengine, indiereviewengine and debtsweepengine.**
   Review type: Debt.
   Area: cold-eyes, indie-review, debt sweep engines; problem type: false
   or stale comments.
@@ -112827,7 +112827,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7510] **Correct or move orphaned and misleading comments in trace, walkrules and wrapmatch.**
+- ✅ [ANTS-7510] **Correct or move orphaned and misleading comments in trace, walkrules and wrapmatch.**
   Review type: Debt.
   Area: trace, walkrules, wrapmatch; problem type: false or stale
   comments.
@@ -112849,7 +112849,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7511] **Use kCharsPerToken, drop a history-only note and say why version_check skips comment lines.**
+- ✅ [ANTS-7511] **Use kCharsPerToken, drop a history-only note and say why version_check skips comment lines.**
   Review type: Debt.
   Area: tokenusageengine.cpp, versioncheck.cpp; problem type: false or
   stale comments and unstated special cases.
@@ -112870,7 +112870,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7512] **Correct stale comments in the plugin manager and Lua engine.**
+- ✅ [ANTS-7512] **Correct stale comments in the plugin manager and Lua engine.**
   Review type: Debt.
   Area: pluginmanager, luaengine; problem type: false or stale comments.
   Findings:
@@ -112896,7 +112896,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7513] **Correct diffviewer comments: probe checklist, diffHeaderPath, history clutter and header timer claim.**
+- ✅ [ANTS-7513] **Correct diffviewer comments: probe checklist, diffHeaderPath, history clutter and header timer claim.**
   Review type: Debt.
   Area: diffviewer; problem type: false or stale comments.
   Findings:
@@ -112919,7 +112919,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7514] **Correct comments with history or false claims in pathvalidation, gitwrap, clipboardguard, shellutils and reviewbuttonstate.**
+- ✅ [ANTS-7514] **Correct comments with history or false claims in pathvalidation, gitwrap, clipboardguard, shellutils and reviewbuttonstate.**
   Review type: Debt.
   Area: pathvalidation, gitwrap, clipboardguard, shellutils,
   reviewbuttonstate; problem type: false or stale comments.
@@ -112948,7 +112948,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7515] **Fix smaller stale comments and a misleading step name in ci.yml and release.yml.**
+- ✅ [ANTS-7515] **Fix smaller stale comments and a misleading step name in ci.yml and release.yml.**
   Review type: Debt.
   Area: CI workflows (ci.yml, release.yml); problem type: false or stale
   comments (minor).
@@ -112980,7 +112980,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7516] **Fix dead links in docs/history/claude-md.md lines 345-754 (part 1).**
+- ✅ [ANTS-7516] **Fix dead links in docs/history/claude-md.md lines 345-754 (part 1).**
   Review type: Document.
   Area: docs/history/claude-md.md; problem type: dead link.
   Findings:
@@ -113033,7 +113033,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7517] **Correct stale text in the spec_lint, tools-list, recommender, projection and feedback feature specs.**
+- ✅ [ANTS-7517] **Correct stale text in the spec_lint, tools-list, recommender, projection and feedback feature specs.**
   Review type: Codebase.
   Area: MCP, review and model feature specs (tests/features, docs/specs);
   problem type: false or stale docs.
@@ -113071,7 +113071,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7518] **Fix dead links in docs/history/claude-md.md lines 758-921 (part 2).**
+- ✅ [ANTS-7518] **Fix dead links in docs/history/claude-md.md lines 758-921 (part 2).**
   Review type: Document.
   Area: docs/history/claude-md.md; problem type: dead link.
   Findings:
@@ -113121,7 +113121,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7799] **Correct stale text in the main-window, theme, SSH, status-bar and dialog feature specs.**
+- ✅ [ANTS-7799] **Correct stale text in the main-window, theme, SSH, status-bar and dialog feature specs.**
   Review type: Codebase.
   Area: main window and dialog feature specs (tests/features); problem
   type: false or stale docs.
@@ -113164,7 +113164,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7519] **Correct stale text in the Claude integration and status-bar feature specs.**
+- ✅ [ANTS-7519] **Correct stale text in the Claude integration and status-bar feature specs.**
   Review type: Codebase.
   Area: Claude integration and status-bar feature specs (tests/features);
   problem type: false or stale docs.
@@ -113205,7 +113205,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7520] **Correct stale text in the MCP verb and tool-schema feature specs (doc_lint, etag, file_outline, workspace_search, tool_info).**
+- ✅ [ANTS-7520] **Correct stale text in the MCP verb and tool-schema feature specs (doc_lint, etag, file_outline, workspace_search, tool_info).**
   Review type: Codebase.
   Area: MCP verb feature specs (tests/features); problem type: false or
   stale docs.
@@ -113240,7 +113240,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7800] **Correct stale text in the roadmap_log and changelog_log feature specs and one wrong test comment.**
+- ✅ [ANTS-7800] **Correct stale text in the roadmap_log and changelog_log feature specs and one wrong test comment.**
   Review type: Codebase.
   Area: roadmap_log and changelog_log feature specs (tests/features);
   problem type: false or stale docs.
@@ -113281,7 +113281,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7521] **Fix citations to files that no longer exist in review, journal, spec and standards docs.**
+- ✅ [ANTS-7521] **Fix citations to files that no longer exist in review, journal, spec and standards docs.**
   Review type: Document.
   Area: docs/journal, docs/reviews, docs/specs, docs/standards,
   CHANGELOG.md; problem type: missing cited path.
@@ -113321,7 +113321,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7522] **Mark placeholder example paths in specs and standards so the checker skips them.**
+- ✅ [ANTS-7522] **Mark placeholder example paths in specs and standards so the checker skips them.**
   Review type: Document.
   Area: docs/specs, docs/standards; problem type: missing cited path
   (placeholder examples).
@@ -113373,7 +113373,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7523] **Correct stale text in the roadmap render/read/store, doc_citations and Lua sandbox feature specs.**
+- ✅ [ANTS-7523] **Correct stale text in the roadmap render/read/store, doc_citations and Lua sandbox feature specs.**
   Review type: Codebase.
   Area: roadmap store, doc_citations and Lua feature specs
   (tests/features); problem type: false or stale docs.
@@ -113411,7 +113411,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7524] **Fix stale file, symbol and class names in feature test specs and headers (QOpenGLWidget, fence home, execle, QSaveFile).**
+- ✅ [ANTS-7524] **Fix stale file, symbol and class names in feature test specs and headers (QOpenGLWidget, fence home, execle, QSaveFile).**
   Review type: Codebase.
   Area: feature test specs; problem type: false or stale docs (file and
   symbol names).
@@ -113443,7 +113443,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7525] **Fix unresolved symbol citations in AUDIT_REPORT, SECURITY, PLUGINS and CLAUDE.md.**
+- ✅ [ANTS-7525] **Fix unresolved symbol citations in AUDIT_REPORT, SECURITY, PLUGINS and CLAUDE.md.**
   Review type: Document.
   Area: docs/AUDIT_REPORT, SECURITY.md, PLUGINS.md, CLAUDE.md; problem
   type: missing cited symbol.
@@ -113482,7 +113482,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7526] **Fix wrong counts, numbers and names in feature test specs (INV counts, tool counts, timing limits, key order).**
+- ✅ [ANTS-7526] **Fix wrong counts, numbers and names in feature test specs (INV counts, tool counts, timing limits, key order).**
   Review type: Codebase.
   Area: feature test specs; problem type: false or stale docs (counts and
   names).
@@ -113509,7 +113509,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7527] **Rewrite feature spec clauses that contradict the code or another spec (gating, scope text, shell indexing, writeCommand, deferred columns).**
+- ✅ [ANTS-7527] **Rewrite feature spec clauses that contradict the code or another spec (gating, scope text, shell indexing, writeCommand, deferred columns).**
   Review type: Codebase.
   Area: feature test specs; problem type: false or stale docs
   (contradicted behaviour).
@@ -113538,7 +113538,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7528] **Define or unify README terms: Preferences vs Settings, the AI service, saved keys, private channel, roadmap button.**
+- ✅ [ANTS-7528] **Define or unify README terms: Preferences vs Settings, the AI service, saved keys, private channel, roadmap button.**
   Review type: Document.
   Area: README.md feature text; problem type: terms undefined or used two
   ways.
@@ -113560,7 +113560,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7529] **Fix heading-sequence and list-count mismatches in PLUGINS, CHANGELOG and two review logs.**
+- ✅ [ANTS-7529] **Fix heading-sequence and list-count mismatches in PLUGINS, CHANGELOG and two review logs.**
   Review type: Document.
   Area: PLUGINS.md, CHANGELOG.md, docs/reviews; problem type: parse
   structure.
@@ -113587,7 +113587,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7530] **Fix out-of-range line citations in CHANGELOG.md.**
+- ✅ [ANTS-7530] **Fix out-of-range line citations in CHANGELOG.md.**
   Review type: Document.
   Area: CHANGELOG.md; problem type: stale line citation.
   Findings:
@@ -113609,7 +113609,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7531] **Correct stale text in the terminal grid and VT parser feature specs (resize, scroll region, SIMD scan, print-run coalesce).**
+- ✅ [ANTS-7531] **Correct stale text in the terminal grid and VT parser feature specs (resize, scroll region, SIMD scan, print-run coalesce).**
   Review type: Codebase.
   Area: terminal grid and VT parser feature specs (tests/features);
   problem type: false or stale docs.
@@ -113634,7 +113634,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7532] **Fix the README links to .ants-project details, the developer docs and first-push setup.**
+- ✅ [ANTS-7532] **Fix the README links to .ants-project details, the developer docs and first-push setup.**
   Review type: Document.
   Area: README.md contributing section; problem type: missing or
   misdirected links.
@@ -113737,7 +113737,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7537] **Correct the hooks README, the shell-integration README and the ANTS-2023 / ANTS-2141 specs to match what the code does.**
+- ✅ [ANTS-7537] **Correct the hooks README, the shell-integration README and the ANTS-2023 / ANTS-2141 specs to match what the code does.**
   Review type: Debt.
   Area: hooks/README.md, packaging/shell-integration/README, ANTS-2023 and
   ANTS-2141 specs; problem type: false or stale docs.
@@ -113761,7 +113761,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7538] **Correct stale and misplaced comments in feature tests: locale pin, citations, misplaced INV notes, duplicate INV ids, review anchor.**
+- ✅ [ANTS-7538] **Correct stale and misplaced comments in feature tests: locale pin, citations, misplaced INV notes, duplicate INV ids, review anchor.**
   Review type: Codebase.
   Area: tests (comments); problem type: false or stale comments.
   Findings:
@@ -113795,7 +113795,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7539] **Drop stale "expected RED / STUB / not yet fixed" text from feature tests and specs whose fixes already shipped.**
+- ✅ [ANTS-7539] **Drop stale "expected RED / STUB / not yet fixed" text from feature tests and specs whose fixes already shipped.**
   Review type: Codebase.
   Area: tests (comments and specs); problem type: false or stale RED/STUB
   claims.
@@ -113843,7 +113843,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-7533 follow-up, 2026-12-04.
   Lanes: roadmap-store.
 
-- 📋 [ANTS-7951] **Fix the stale cmdDocIntegrity citation in the doc_symbols spec.**
+- ✅ [ANTS-7951] **Fix the stale cmdDocIntegrity citation in the doc_symbols spec.**
   check-doc.py on docs/specs/ANTS-3661-doc-symbols-resolve-identifiers-doc.md
   (2026-12-16) reports: "symbol: cmdDocIntegrity not found in
   src/remotecontrol.cpp". The verb's handler has moved; point the citation at
@@ -113851,6 +113851,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One reference in a design document points to code that has since moved.
   Kind: doc-fix.
   Source: session-458-2026-12-16.
+
+- 📋 [ANTS-8022] **Finish the four code follow-ups the comment fixes left.**
+  - src/mainwindow.cpp onTriggerFired sends its own D-Bus Notify; use
+    showDesktopNotification, or say why not.
+  - src/mcpprojection.cpp: rename the compaction table struct for what it
+    decides.
+  - src/debuglog.cpp: a test that password hiding still matches the log
+    line layout.
+  - roadmap_query_section_index: two test names carry the wrong INV number.
+  **Layman:** A few small tidy-ups in the code that changing the comments alone could not do.
+  Kind: refactor.
+  Source: doc-fix lanes 2026-12-23.
+  Lanes: mainwindow, mcp, debuglog.
 
 ### Test quality (2026-12-03 review)
 
@@ -147309,7 +147322,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-22 (website screenshots of 0.7.117).
   Lanes: packaging.
 
-- 📋 [ANTS-8019] **The Project Audit window shows whole buttons and readable severity colours.**
+- ✅ [ANTS-8019] **The Project Audit window shows whole buttons and readable severity colours.**
   Seen in the released 0.7.117 at the window's own size (1050x750), dark theme:
   after a run twelve buttons share one row, so their labels are clipped at both
   ends ("ave baselin", "xport HTM"); the check list is wider than its scroll
@@ -147323,7 +147336,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-22 (store screenshots of 0.7.117).
   Lanes: auditdialog.
 
-- 📋 [ANTS-8020] **The Project Audit window recognises a Python project from pyproject.toml or a package folder.**
+- ✅ [ANTS-8020] **The Project Audit window recognises a Python project from pyproject.toml or a package folder.**
   AuditDialog::detectProject looks for .py files only in the project folder and
   its src/ folder, so a project laid out as <name>/<name>/*.py with a
   pyproject.toml at the top is detected as "Git" alone, and ruff, bandit, mypy
