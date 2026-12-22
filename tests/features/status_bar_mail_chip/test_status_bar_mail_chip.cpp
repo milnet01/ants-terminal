@@ -80,8 +80,10 @@ TEST(StatusBarMailChip, Inv1ProjectIdContaining) {
     const auto below = f.store->projectIdContaining(sub);
     ASSERT_TRUE(below.has_value()) << "a subdirectory belongs to its project";
     EXPECT_EQ(*below, a);
+    const auto projects = f.store->listProjects().size();
     EXPECT_FALSE(f.store->projectIdContaining(sibling).has_value());
     EXPECT_FALSE(f.store->projectIdContaining(QStringLiteral("/")).has_value());
+    EXPECT_EQ(f.store->listProjects().size(), projects) << "a lookup never registers";
 }
 
 // INV-2 — acked mail and mail the project sent are not counted.
@@ -117,12 +119,19 @@ TEST(StatusBarMailChip, Inv2CountsOnlyUnreadInbox) {
 // INV-3 to INV-5 — the chip's face, refresh points and cost guard.
 TEST(StatusBarMailChip, Inv3To5Wiring) {
     const std::string cpp = ants_test::slurpClaudeStatusWidgets();
-    const std::string body =
-        ants_test::slurpFunctionBody(cpp, "ClaudeStatusBarController::refreshMailChip");
-    ASSERT_FALSE(body.empty()) << "refreshMailChip body not found";
+    const std::string body = ants_test::squashWhitespace(ants_test::stripComments(
+        ants_test::slurpFunctionBody(cpp, "ClaudeStatusBarController::refreshMailChip")));
+    // Non-fatal: the MainWindow checks below do not depend on this body.
+    EXPECT_FALSE(body.empty()) << "refreshMailChip body not found";
     EXPECT_TRUE(has(cpp, "\"claudeMailChip\"")) << "INV-3: objectName";
     EXPECT_TRUE(has(body, "unread == 0")) << "INV-3: hidden at zero";
-    EXPECT_TRUE(has(body, "unread")) << "INV-3: face names the count";
+    EXPECT_TRUE(has(body, "setText(tr(\"\\u2709 %1 unread\").arg(unread));"))
+        << "INV-3: face names the count";
+    EXPECT_TRUE(has(body, "if (cwd.isEmpty()) { m_mailChip->hide();"))
+        << "INV-3: hidden when the tab has no cwd";
+    EXPECT_TRUE(has(body, "tr(\"From: %1\").arg(senders.join("))
+        << "INV-3: tooltip names the senders";
+    EXPECT_TRUE(has(body, "m_mailChip->setToolTip(tip);")) << "INV-3: tooltip set";
     EXPECT_TRUE(has(body, "setAccessibleName")) << "INV-3: accessible name";
     EXPECT_TRUE(has(body, "projectIdContaining")) << "INV-1 is how the project is found";
     EXPECT_TRUE(has(body, "mailSummaryFor")) << "INV-2 is the count";

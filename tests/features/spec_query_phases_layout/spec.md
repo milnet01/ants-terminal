@@ -6,7 +6,7 @@ Locks the invariants in `docs/specs/ANTS-1880-spec-query-project-layout-recognis
 
 | INV | Test                                          | What it checks |
 |-----|-----------------------------------------------|----------------|
-| INV-1 | `Inv1IdValidatorAcceptsBothShapes`          | `isValidSpecId` accepts ANTS-NNNN AND `^phase_[0-9]+_[a-z0-9_]+$`. |
+| INV-1 | `Inv1IdValidatorAcceptsBothShapes`          | `isValidSpecId` accepts ANTS-NNNN AND `phase_<NN>_<topic>`, and refuses a shape with no number or with a path. |
 | INV-2 | `Inv2NoCrossDirFallback`                    | Per-id-shape routing: ANTS-NNNN → docs/specs/; phase_* → docs/phases/. |
 | INV-3 | `Inv3SourceFieldEchoed`                     | Response carries `source` field with "specs" or "phases". |
 | INV-4 | `Inv4LayoutEnvelopeCarriesPhasesDir`        | LayoutEnvelope has phasesDir field + phases_dir JSON key. |

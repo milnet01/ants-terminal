@@ -4,18 +4,19 @@ See `docs/specs/ANTS-1422-token-usage-no-claude-integration.md`.
 
 ## Test scope
 
-Source-scrape regression locks the diagnostic envelope added
-to `cmdTokenUsage`'s two error branches and the retirement of
-the legacy `tuErr` helper.
+Source-scrape regression for the shape `cmdTokenUsage` has after the
+diagnostic envelope and the `m_main->claudeIntegration()` fallback were
+retired. The directory keeps its old name so the CMake target is stable.
 
 ## Invariants checked
 
-- **INV-1.** no_ci branch emits a `debug` object with
-  `m_main_ptr`, `this_rc_ptr`, and `ci_via_getter_null:true`.
-- **INV-2.** no_main branch emits the same diagnostic shape
-  with `m_main_ptr:"0x0"`.
-- **INV-3.** Legacy `tuErr(const QString &, const QString &)`
-  helper definition is gone; retirement comment present.
-- **INV-4.** Success path doesn't assign a `debug` field.
-- **INV-5.** Both error branches set `env["code"]` equal to
-  the `env["error"]` they emit.
+- **INV-1.** `cmdTokenUsage` takes one mandatory `ClaudeIntegration *ci`:
+  no default and no `lambdaThisPtr`.
+- **INV-2.** Its body assigns no `debug` block and no `m_main_ptr` or
+  `ci_via_getter_null` field.
+- **INV-3.** Its body has no `m_main->claudeIntegration()` fallback and no
+  `no_claude_integration` or `no_main` literal.
+- **INV-4.** The success path assigns no `debug` field, and builds the
+  session fields with `TokenUsageEngine::sessionFieldsJson`.
+- **INV-5.** The MCP registration passes `args` and `m_claudeIntegration`
+  only.

@@ -14,16 +14,13 @@ top-N, score-ranked) match also carries the FULL enclosing definition —
 `body_truncated` — extracted via the existing `ReadRegion` symbol-body
 slicer. One call returns the complete idiom.
 
-The verb glue (`cmdSimilarCode`) needs `RemoteControl`, so the
-behavioural invariant drives the two pure libs it composes
-(`SimilarCode::findSimilar` + `ReadRegion::extract`) and the wiring
-invariant source-greps the handler + schema.
+The behavioural invariants drive `cmdSimilarCode` on a bare
+`RemoteControl`; the wiring invariant source-greps the handler + schema.
 
 ## Invariants
 
-- **INV-1** — a shape query locates a function and its signature resolves
-  (via the same parse the verb uses) to the full multi-line body through
-  the symbol extractor.
+- **INV-1** — a shape query with `include_bodies` locates a function and
+  the match carries its full multi-line body.
 - **INV-2** — `cmdSimilarCode` honours `include_bodies`, reuses
   `ReadRegion::extract`, emits `body_unavailable` on a non-resolving
   signature, and the `similar_code` schema advertises the option.

@@ -25,6 +25,7 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #ifndef ANTS_RC_SOURCES
@@ -53,6 +54,37 @@ std::string workspaceSearchCode(const std::string &cpp) {
     return helpers.empty() || verb.empty() ? std::string() : helpers + verb;
 }
 
+bool rgAvailable() {
+    return !QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty();
+}
+
+// The reply to a search for `needle_knobs` over one file holding `content`.
+QJsonObject knobSearch(const QByteArray &content, QJsonObject req) {
+    QTemporaryDir tmp;
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QFile f(root + QStringLiteral("/knobs.txt"));
+    if (!f.open(QIODevice::WriteOnly) || f.write(content) != content.size()) {
+        ADD_FAILURE() << "cannot write the fixture";
+        return {};
+    }
+    f.close();
+    req[QStringLiteral("caller_cwd")] = root;
+    if (!req.contains(QStringLiteral("pattern")))
+        req[QStringLiteral("pattern")] = QStringLiteral("needle_knobs");
+    RemoteControl rc(nullptr);
+    return rc.cmdWorkspaceSearch(req).object();
+}
+
+// The `text` of the first match row.
+QString firstText(const QJsonObject &resp) {
+    return resp.value(QStringLiteral("matches")).toArray().at(0).toObject()
+        .value(QStringLiteral("text")).toString();
+}
+
+QByteArray longLine() {
+    return QByteArray("needle_knobs ") + QByteArray(200, 'x') + '\n';
+}
+
 }  // namespace
 
 // INV-1 — max_match_bytes arg parsed, out-of-range → default 0.
@@ -64,6 +96,13 @@ TEST(workspace_search_payload_knobs, Inv1MaxMatchBytesParse) {
     expect(contains(cpp, "cmdWorkspaceSearch"),
            "INV-1: cmdWorkspaceSearch present");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    const auto echoed = [](int asked) {
+        return knobSearch(longLine(), {{QStringLiteral("max_match_bytes"), asked}})
+            .value(QStringLiteral("max_match_bytes")).toInt(-1);
+    };
+    EXPECT_EQ(echoed(5), 50) << "INV-1: a small value clamps to 50";
+    EXPECT_EQ(echoed(99999), 10000) << "INV-1: a large value clamps to 10000";
 }
 
 // INV-2 — text clipped to exactly max_match_bytes when clipped.
@@ -82,6 +121,11 @@ TEST(workspace_search_payload_knobs, Inv2TextClippedToBudgetExactByteCount) {
            contains(cpp, "\\u2026"),
            "INV-2: UTF-8 ellipsis literal present in clip path");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    const QString text = firstText(
+        knobSearch(longLine(), {{QStringLiteral("max_match_bytes"), 60}}));
+    EXPECT_EQ(text.toUtf8().size(), 60) << text.toStdString();
+    EXPECT_TRUE(text.endsWith(QChar(0x2026))) << text.toStdString();
 }
 
 // INV-2b — context entries clipped too.
@@ -94,6 +138,14 @@ TEST(workspace_search_payload_knobs, Inv2ContextEntriesClipped) {
            contains(cpp, "max_match_bytes"),
            "INV-2b: clip site exists (applied to context entries)");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    const QJsonObject resp = knobSearch(
+        QByteArray(200, 'b') + "\nneedle_knobs\n",
+        {{QStringLiteral("max_match_bytes"), 60}, {QStringLiteral("context"), 1}});
+    const QString before = resp.value(QStringLiteral("matches")).toArray().at(0)
+        .toObject().value(QStringLiteral("context_before")).toArray().at(0)
+        .toObject().value(QStringLiteral("text")).toString();
+    EXPECT_EQ(before.toUtf8().size(), 60) << "INV-2b: " << before.toStdString();
 }
 
 // INV-2c — short field emitted verbatim (no ellipsis appended).
@@ -109,6 +161,11 @@ TEST(workspace_search_payload_knobs, Inv2ShortFieldEmittedVerbatim) {
            "INV-2c: short-field guard present (no-op when "
            "unclipped form fits)");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    EXPECT_EQ(firstText(knobSearch("needle_knobs short\n",
+                                   {{QStringLiteral("max_match_bytes"), 60}}))
+                  .toStdString(),
+              "needle_knobs short");
 }
 
 // INV-3 — clip does NOT split UTF-8 code points.
@@ -122,6 +179,17 @@ TEST(workspace_search_payload_knobs, Inv3ClipDoesNotSplitCodePoints) {
            contains(cpp, "max_match_bytes"),
            "INV-3: code-point-safe clip mechanism present");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    // Two bytes a character from an odd offset, so a byte cut lands inside one.
+    QByteArray line("needle_knobs ");
+    for (int i = 0; i < 100; ++i) line += "\xC3\xA9";
+    for (const int cap : {60, 61}) {
+        const QString text = firstText(knobSearch(
+            line + '\n', {{QStringLiteral("max_match_bytes"), cap}}));
+        EXPECT_LE(text.toUtf8().size(), cap) << "INV-3: " << text.toStdString();
+        EXPECT_FALSE(text.contains(QChar(0xFFFD))) << "INV-3: " << text.toStdString();
+        EXPECT_TRUE(text.endsWith(QChar(0x2026))) << "INV-3: " << text.toStdString();
+    }
 }
 
 // INV-4 — dedup key unaffected by clip (clip runs after dedup).
@@ -172,6 +240,12 @@ TEST(workspace_search_payload_knobs, Inv5HeadlineOnlyKeySet) {
     expect(contains(cpp, "\"headline\""),
            "INV-5: headline field name present in cmdWorkspaceSearch");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    const QJsonObject row = knobSearch(longLine(), {{QStringLiteral("headline_only"), true},
+                                                    {QStringLiteral("context"), 1}})
+        .value(QStringLiteral("matches")).toArray().at(0).toObject();
+    EXPECT_EQ(row.keys(), (QStringList{QStringLiteral("file"), QStringLiteral("headline"),
+                                       QStringLiteral("line")}));
 }
 
 // INV-5b — also_at never clipped (no text field to begin with).
@@ -185,6 +259,15 @@ TEST(workspace_search_payload_knobs, Inv5AlsoAtNeverClipped) {
            "INV-5b: both clip path and also_at present (the spec "
            "demands also_at is never touched by the clip)");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    // Two identical lines collapse into one row with an also_at entry.
+    const QJsonObject row = knobSearch(longLine() + longLine(),
+                                       {{QStringLiteral("max_match_bytes"), 60}})
+        .value(QStringLiteral("matches")).toArray().at(0).toObject();
+    const QJsonArray alsoAt = row.value(QStringLiteral("also_at")).toArray();
+    ASSERT_EQ(alsoAt.size(), 1) << "INV-5b: the duplicate line must collapse";
+    EXPECT_EQ(alsoAt.at(0).toObject().keys(),
+              (QStringList{QStringLiteral("file"), QStringLiteral("line")}));
 }
 
 // INV-6 — envelope echo only when feature activated.
@@ -203,6 +286,14 @@ TEST(workspace_search_payload_knobs, Inv6EchoActivationGated) {
                 contains(cpp, "if (headlineOnly")),
            "INV-6: headline_only echo gated on true");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    const QJsonObject plain = knobSearch(longLine(), {});
+    EXPECT_FALSE(plain.contains(QStringLiteral("max_match_bytes")));
+    EXPECT_FALSE(plain.contains(QStringLiteral("headline_only")));
+    const QJsonObject asked = knobSearch(longLine(),
+        {{QStringLiteral("max_match_bytes"), 60}, {QStringLiteral("headline_only"), true}});
+    EXPECT_EQ(asked.value(QStringLiteral("max_match_bytes")).toInt(), 60);
+    EXPECT_TRUE(asked.value(QStringLiteral("headline_only")).toBool());
 }
 
 // INV-6b — error envelopes never carry the new fields.
@@ -215,6 +306,13 @@ TEST(workspace_search_payload_knobs, Inv6NoEchoOnError) {
            contains(cpp, "out[\"ok\"] = true;"),
            "INV-6b: success-only emission path present");
     EXPECT_EQ(0, expect_failures());
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    const QJsonObject bad = knobSearch(longLine(),
+        {{QStringLiteral("pattern"), QStringLiteral("(")}, {QStringLiteral("regex"), true},
+         {QStringLiteral("max_match_bytes"), 60}, {QStringLiteral("headline_only"), true}});
+    ASSERT_FALSE(bad.value(QStringLiteral("ok")).toBool(true));
+    EXPECT_FALSE(bad.contains(QStringLiteral("max_match_bytes")));
+    EXPECT_FALSE(bad.contains(QStringLiteral("headline_only")));
 }
 
 // INV-7 — tools/list schema enumerates both new args.
@@ -473,8 +571,12 @@ TEST(workspace_search_payload_knobs, Ants4389ClipMarkerIsNotLatin1Bytes) {
            "ANTS-4389: the Latin-1 byte spelling must not return: "
            "QStringLiteral reads a narrow literal as Latin-1, which is what "
            "produced the mojibake");
-    expect(contains(rc, "QChar(0x2026)"),
-           "ANTS-4389: the marker is appended as one character");
+    // The marker a caller receives, wherever the clip is implemented.
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    const QString text = firstText(
+        knobSearch(longLine(), {{QStringLiteral("max_match_bytes"), 60}}));
+    EXPECT_TRUE(text.endsWith(QChar(0x2026))) << text.toStdString();
+    EXPECT_FALSE(text.contains(QChar(0x00E2))) << "mojibake: " << text.toStdString();
 }
 
 // ANTS-4388 — matches_only: the distinct MATCHED SUBSTRINGS.
@@ -581,10 +683,6 @@ QJsonObject ants5052Req(const QString &root) {
     r[QStringLiteral("caller_cwd")] = root;
     r[QStringLiteral("pattern")]    = QStringLiteral("capmarker_ants5052");
     return r;
-}
-
-bool rgAvailable() {
-    return !QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty();
 }
 
 }  // namespace

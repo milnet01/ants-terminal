@@ -65,6 +65,8 @@ TEST(ShellutilsWhitelist, Main) {
     rc |= expectEq("INV-3/dollar", shellQuote(QStringLiteral("$HOME")),
                    "'$HOME'");
     rc |= expectEq("INV-3/pipe", shellQuote(QStringLiteral("a|b")), "'a|b'");
+    // `=` forces quoting: a leading `name=` is a shell assignment.
+    rc |= expectEq("INV-2/equals", shellQuote(QStringLiteral("a=b")), "'a=b'");
 
     // INV-4: embedded single quote → POSIX 'X'\''Y' shape
     rc |= expectEq("INV-4", shellQuote(QStringLiteral("it's")), "'it'\\''s'");

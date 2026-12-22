@@ -4,11 +4,15 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "remotecontrol_internal.h"
 
 #include <string>
 
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
+#endif
+#if !defined(SRC_PROJECTLAYOUTENGINE_CPP_PATH) || !defined(SRC_PROJECTLAYOUTENGINE_H_PATH)
+#error "SRC_PROJECTLAYOUTENGINE_{CPP,H}_PATH compile definitions required"
 #endif
 
 ANTS_TEST_SCOPE();
@@ -20,66 +24,73 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+// The named RemoteControl verb's body, comments stripped and whitespace
+// squashed, so a comment or another function cannot satisfy a check.
+std::string verbBody(const std::string &signature) {
+    return ants_test::squashWhitespace(ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpRemoteControl()), signature));
+}
+
 }  // namespace
 
 // INV-1 — id validator accepts ANTS-NNNN AND phase_*.
 TEST(spec_query_phases_layout, Inv1IdValidatorAcceptsBothShapes) {
     expect_reset();
-    const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "isValidSpecId"),
-           "INV-1: isValidSpecId helper present");
-    expect(contains(cpp, "ANTS-"),
-           "INV-1: ANTS- regex literal present");
-    expect(contains(cpp, "phase_"),
-           "INV-1: phase_ regex literal present");
+    expect(rcdetail::isValidSpecId(QStringLiteral("ANTS-1963")),
+           "INV-1: ANTS-NNNN accepted");
+    expect(rcdetail::isValidSpecId(QStringLiteral("phase_22_threading_design")),
+           "INV-1: phase_NN_topic accepted");
+    expect(!rcdetail::isValidSpecId(QStringLiteral("phase_design")),
+           "INV-1: phase_ without a number refused");
+    expect(!rcdetail::isValidSpecId(QStringLiteral("ANTS-")),
+           "INV-1: prefix without a number refused");
+    expect(!rcdetail::isValidSpecId(QStringLiteral("phase_22_../x")),
+           "INV-1: a path is not an id");
     EXPECT_EQ(0, expect_failures());
 }
 
 // INV-2 — per-id-shape routing.
 TEST(spec_query_phases_layout, Inv2NoCrossDirFallback) {
     expect_reset();
-    const std::string cpp = ants_test::slurpRemoteControl();
-    // The resolver dispatches: ANTS- prefix → docs/specs/;
-    // phase_ prefix → docs/phases/. Source-grep for the routing.
-    expect(contains(cpp, "docs/specs/"),
-           "INV-2: docs/specs/ path present");
-    expect(contains(cpp, "docs/phases/"),
-           "INV-2: docs/phases/ path present");
-    expect(contains(cpp, "startsWith(QStringLiteral(\"phase_\"))") ||
-           contains(cpp, "startsWith(QLatin1String(\"phase_\"))") ||
-           contains(cpp, "id.startsWith(\"phase_\")"),
-           "INV-2: phase_ prefix check routes to docs/phases/");
+    const std::string body = verbBody("QJsonDocument RemoteControl::cmdSpecQuery(");
+    expect(contains(body, "isPhase = id.startsWith(QStringLiteral(\"phase_\"));"),
+           "INV-2: the phase_ prefix decides the route");
+    expect(contains(body, "isPhase ? QStringLiteral(\"docs/phases/\") "
+                          ": (specsDir + QLatin1Char('/'))"),
+           "INV-2: phase_ -> docs/phases/, otherwise the specs dir");
+    expect(contains(body, "specsDir = ProjectSettings::specsDirOf(rootCanonical);"),
+           "INV-2: the specs dir is the project's (docs/specs/ by default)");
     EXPECT_EQ(0, expect_failures());
 }
 
 // INV-3 — source field echoed.
 TEST(spec_query_phases_layout, Inv3SourceFieldEchoed) {
     expect_reset();
-    const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "result[\"source\"]") ||
-           contains(cpp, "result[QStringLiteral(\"source\")]"),
+    const std::string body = verbBody("QJsonDocument RemoteControl::cmdSpecQuery(");
+    expect(contains(body, "result[\"source\"] = sourceTag;"),
            "INV-3: response carries `source` field");
-    expect(contains(cpp, "\"phases\""),
-           "INV-3: \"phases\" literal value present");
-    expect(contains(cpp, "\"specs\""),
-           "INV-3: \"specs\" literal value present");
+    expect(contains(body, "sourceTag = isPhase ? QStringLiteral(\"phases\") "
+                          ": QStringLiteral(\"specs\");"),
+           "INV-3: source is \"phases\" or \"specs\"");
     EXPECT_EQ(0, expect_failures());
 }
 
-#ifdef SRC_PROJECTLAYOUTENGINE_CPP_PATH
 // INV-4 — LayoutEnvelope phasesDir field + phases_dir JSON key.
 TEST(spec_query_phases_layout, Inv4LayoutEnvelopeCarriesPhasesDir) {
     expect_reset();
-    const std::string cpp = ants_test::slurpFile(SRC_PROJECTLAYOUTENGINE_CPP_PATH);
-    expect(contains(cpp, "phasesDir") || contains(cpp, "phases_dir"),
-           "INV-4: phases_dir field referenced in projectlayoutengine.cpp");
-    expect(contains(cpp, "docs/phases"),
-           "INV-4: docs/phases probe path present");
+    const std::string cpp = ants_test::squashWhitespace(ants_test::stripComments(
+        ants_test::slurpFile(SRC_PROJECTLAYOUTENGINE_CPP_PATH)));
+    expect(contains(cpp, "for (const QString &cand : kPhasesCandidates) { "
+                         "if (!env.phasesDir.isEmpty()) break; "
+                         "scanDir(absoluteCwd, cand, env.phasesDir,"),
+           "INV-4: the phases probe fills env.phasesDir");
+    expect(contains(cpp, "root[QStringLiteral(\"phases_dir\")] = env.phasesDir;"),
+           "INV-4: phases_dir JSON key written");
+    expect(contains(cpp, "kPhasesCandidates = { QStringLiteral(\"docs/phases\"),"),
+           "INV-4: docs/phases probed first");
     EXPECT_EQ(0, expect_failures());
 }
-#endif
 
-#ifdef SRC_PROJECTLAYOUTENGINE_H_PATH
 // INV-5 — kProbeSetVersion bumped to at least 4 (ANTS-1880 raised it
 // from 3→4; ANTS-1903 raised it to 5 after adding the body-scan
 // fallback and the sniffer-trace echo). The contract here is "the
@@ -115,25 +126,24 @@ TEST(spec_query_phases_layout, Inv5ProbeSetVersionBumped) {
            std::string("parsed ") + std::to_string(version));
     EXPECT_EQ(0, expect_failures());
 }
-#endif
 
 // INV-6 — cmdInvariantCheck scans both dirs, adds new fields.
 TEST(spec_query_phases_layout, Inv6InvariantCheckScansBothDirs) {
     expect_reset();
-    const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "phases_scanned"),
+    const std::string body = verbBody("QJsonDocument RemoteControl::cmdInvariantCheck(");
+    expect(contains(body, "result[\"phases_scanned\"] = m.first.phasesScanned;"),
            "INV-6: phases_scanned field emitted");
-    expect(contains(cpp, "total_scanned"),
+    expect(contains(body, "result[\"total_scanned\"] = m.first.total();"),
            "INV-6: total_scanned field emitted");
     EXPECT_EQ(0, expect_failures());
 }
 
 TEST(spec_query_phases_layout, Inv6SpecsScannedRetainsSpecsOnlyCount) {
     expect_reset();
-    const std::string cpp = ants_test::slurpRemoteControl();
+    const std::string body = verbBody("QJsonDocument RemoteControl::cmdInvariantCheck(");
     // The specs_scanned field must continue to be assigned from the
     // specs-only file count (back-compat).
-    expect(contains(cpp, "specs_scanned"),
+    expect(contains(body, "result[\"specs_scanned\"] = m.first.specsScanned;"),
            "INV-6: specs_scanned field retained");
     EXPECT_EQ(0, expect_failures());
 }

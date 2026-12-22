@@ -39,6 +39,7 @@ ANTS-1627 (Python literal/comment stripping in pre-pass).
 - **INV-B4:** A `hardcoded_password` pattern inside a Python string
   literal does NOT fire. Covers the `'password: admin'` negative-grep
   shape.
+  `InvB4RealPasswordStillFires` is its control: a real assignment hits once.
 - **INV-B5:** A real `time.sleep(0.1)` call outside any string /
   comment context DOES still fire — strip is value-preserving for
   executable code.

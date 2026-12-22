@@ -137,6 +137,17 @@ TEST(SpecLintVerb, Inv7RefusalMinimums) {
         rc.toStdString(), "static QJsonDocument docVerbRefusal("));
     EXPECT_TRUE(opening.contains(QStringLiteral("validatePath(")));
     EXPECT_TRUE(opening.contains(QStringLiteral("check.err")));
+    const int refusalAt = handler.indexOf(QStringLiteral("docVerbRefusal("));
+    const int walkAt = handler.indexOf(QStringLiteral("docIntegrityEnumerate("));
+    EXPECT_TRUE(refusalAt >= 0 && walkAt > refusalAt)
+        << "the refusal must come before the enumeration";
+    QTemporaryDir escapeRoot;
+    ASSERT_TRUE(escapeRoot.isValid());
+    RemoteControl rcVerb(nullptr);
+    const QJsonObject escaped = rcVerb.cmdSpecLint(
+        {{QStringLiteral("caller_cwd"), QFileInfo(escapeRoot.path()).canonicalFilePath()},
+         {QStringLiteral("path"), QStringLiteral("../outside.md")}}).object();
+    EXPECT_EQ(escaped.value(QStringLiteral("code")).toString().toStdString(), "bad_path");
 
     // (3) nothing to scan → ok:true with EMPTY findings, not a refusal.
     const QJsonObject empty =
@@ -333,13 +344,16 @@ TEST(SpecLintVerb, Ants4390And4373StandardResolutionAndSkipReporting) {
            "no docs/ prefix because it IS the standards set";
 
     // ANTS-4373 — an array is read where a `false` is not, and the caller is
-    // told which path was consulted rather than re-deriving the cause.
-    EXPECT_TRUE(rc.find("\"sections_source\"") != std::string::npos)
+    // told which path was consulted rather than re-deriving the cause. Other
+    // verbs emit `skipped` too, so look in spec_lint's own reply builder.
+    const std::string reply = ants_test::stripComments(ants_test::slurpFunctionBody(
+        rc, "QJsonObject RemoteControl::specLintBuildResponse("));
+    EXPECT_TRUE(reply.find("\"sections_source\"") != std::string::npos)
         << "say WHICH standard was consulted, or null when none was";
-    EXPECT_TRUE(rc.find("\"skipped\"") != std::string::npos)
+    EXPECT_TRUE(reply.find("\"skipped\"") != std::string::npos)
         << "a skipped check must be reported as a read field, not inferred "
            "from a boolean nobody branches on";
-    EXPECT_TRUE(rc.find("\"skipped_hint\"") != std::string::npos)
+    EXPECT_TRUE(reply.find("\"skipped_hint\"") != std::string::npos)
         << "a boolean says a check did not run; it does not say what to fix";
 }
 
@@ -1456,6 +1470,17 @@ TEST(SpecLintVerb, Ants6316LaymanLineAbsorbedIntoAField) {
               QStringList{});
     EXPECT_EQ(headerKinds(withLine("**Layman:** One plain sentence.", "Layman: One plain sentence.")),
               QStringList{});
+}
+
+// The engine asks for a Layman line only where the check is on.
+TEST(SpecLintVerb, Ants5511LaymanCheckOffByDefault) {
+    for (const QString &doc : {withLine("**Layman:** One plain sentence.\n", ""),
+                               withLine("(user-request-2026-10-30).\n\n**Layman:**",
+                                        "(user-request-2026-10-30).\nLayman:")}) {
+        for (const auto &f : SpecLint::check(doc, QStringLiteral("ANTS-1-x.md"), {}).findings)
+            EXPECT_FALSE(f.kind.startsWith(QLatin1String("header_layman")))
+                << f.kind.toStdString();
+    }
 }
 
 TEST(SpecLintVerb, Ants5511FilenameId) {

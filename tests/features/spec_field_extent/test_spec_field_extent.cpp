@@ -178,12 +178,16 @@ TEST(SpecFieldExtent, FencedLinesInTheHeaderBlockAreSkipped) {
 // contains the literal `**Status:**` twice by design (the replacement line and
 // the unrecognised_format message).
 TEST(SpecFieldExtent, BothConsumersShareOneImplementation) {
-    const std::string specLog = ants_test::slurpFile(SRC_SPECLOG_CPP_PATH);
-    const std::string specParse = ants_test::slurpFile(SRC_SPECPARSE_CPP_PATH);
+    // Comments stripped: one naming headerField( is not a call to it.
+    const std::string specLog =
+        ants_test::stripComments(ants_test::slurpFile(SRC_SPECLOG_CPP_PATH));
+    const std::string specParse =
+        ants_test::stripComments(ants_test::slurpFile(SRC_SPECPARSE_CPP_PATH));
 
     EXPECT_NE(specLog.find("headerField("), std::string::npos)
         << "speclog.cpp must call the shared helper";
-    EXPECT_NE(specParse.find("headerField("), std::string::npos)
+    // The definition lives here, so the call is what has to be found.
+    EXPECT_NE(specParse.find("headerField(bodyLines,"), std::string::npos)
         << "specparse.cpp must call the shared helper";
 
     // ANTS-7461 — setStatus and appendStatus share one opening (line-break

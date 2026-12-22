@@ -33,7 +33,7 @@ any number of files on the single MCP worker.
 
 `test_workspace_verb_guards.cpp` reads `src/remotecontrol_workspace.cpp`
 (located from the test's own path) and checks the function bodies, and for INV-4 the counts of each folded
-copy.
+copy. INV-3 also calls `cmdFileOutline` with one path over the cap.
 
 ## Regression history
 

@@ -231,6 +231,17 @@ TEST(wrapped_quote_match, Inv6AmendBodyAcrossHardWrap) {
     EXPECT_TRUE(has(md, "[ANTS-0043] **Twice-wrapped bullet.**"));
 }
 
+// INV-6 — the exact match is tried first: a wrapped twin of the phrase does
+// not make an exactly matching one ambiguous.
+TEST(wrapped_quote_match, Inv6ExactMatchIsTriedFirst) {
+    const WrapMatch::Patch p = WrapMatch::patchOnce(
+        QStringLiteral("alpha beta\nalpha\nbeta\n"), QStringLiteral("alpha beta"),
+        QStringLiteral("gamma"), WrapMatch::Indent::None);
+    EXPECT_EQ(p.hits, 1);
+    EXPECT_FALSE(p.wrapped);
+    EXPECT_EQ(p.text, QStringLiteral("gamma\nalpha\nbeta\n"));
+}
+
 // INV-7 — the uniqueness guard survives the normalisation.
 TEST(wrapped_quote_match, Inv7WrappedAmbiguityStillRefuses) {
     QTemporaryDir tmp;
@@ -275,6 +286,7 @@ TEST(wrapped_quote_match, Inv10DeclinesAcrossDifferingIndent) {
         << "INV-10: a span crossing a column-aligned line is not a hard wrap";
     EXPECT_TRUE(p.text.isEmpty())
         << "INV-10: a declined patch must not half-apply";
+    EXPECT_EQ(p.hits, 1) << "INV-10: the phrase was found, not absent";
 }
 
 // INV-10 guard — differing indentation is NOT the discriminator, and this is
@@ -312,6 +324,7 @@ TEST(wrapped_quote_match, Inv10DeclinesAcrossAListBoundary) {
     EXPECT_TRUE(p.structuredBlock)
         << "INV-10: crossing a list boundary is not a hard wrap";
     EXPECT_TRUE(p.text.isEmpty());
+    EXPECT_EQ(p.hits, 1) << "INV-10: the phrase was found, not absent";
 }
 
 // INV-11 — end to end, and the part that made this expensive: the damage was
@@ -373,8 +386,10 @@ TEST(wrapped_quote_match, Inv11HardWrappedAmendStillLands) {
 TEST(wrapped_quote_match, Inv7StorePathSharesTheSeam) {
     const std::string src = ants_test::slurpRemoteControl();
     ASSERT_FALSE(src.empty());
-    EXPECT_TRUE(has(src, "WrapMatch::patchOnce"))
-        << "both amend_body paths must go through the shared seam";
+    const std::string store = ants_test::stripComments(ants_test::slurpFunctionBody(
+        src, "QJsonDocument rlAmendBodyInStore(const RlAmendCall &c,"));
+    EXPECT_TRUE(has(store, "WrapMatch::patchOnce("))
+        << "the store path of amend_body must go through the shared seam";
 }
 
 // INV-8 — workspace_search match_wrapped:true finds a quotation spanning a

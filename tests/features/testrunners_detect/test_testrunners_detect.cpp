@@ -24,11 +24,14 @@ using Files = std::initializer_list<std::pair<const char *, const char *>>;
 // One scratch root holding `files`; returns detect() over it.
 TR::Detection detectIn(Files files) {
     QTemporaryDir td;
+    EXPECT_TRUE(td.isValid());
     for (const auto &[name, body] : files) {
         const QString path = td.path() + QLatin1Char('/') + QString::fromLatin1(name);
         QDir().mkpath(QFileInfo(path).absolutePath());
         QFile f(path);
-        if (f.open(QIODevice::WriteOnly)) f.write(body);
+        // A marker that was never written would read as "not detected".
+        if (!f.open(QIODevice::WriteOnly) || f.write(body) < 0)
+            ADD_FAILURE() << "cannot write " << name;
     }
     return TR::detect(td.path());
 }
@@ -60,8 +63,21 @@ TEST(TestRunnersDetect, Inv1EachMarker) {
     expectDetected({{"setup.cfg", "[tool:pytest]\n"}}, Runner::Pytest, "setup.cfg");
 }
 
-// INV-1 — order: ctest before jest, vitest before jest.
+// INV-1 — order: ctest, cargo, go, vitest, jest, pytest, each pair next to
+// each other in it.
 TEST(TestRunnersDetect, Inv1OrderWins) {
+    expectDetected({{"CMakeLists.txt", "project(x)\n"},
+                    {"Cargo.toml", "[package]\nname = \"x\"\n"}},
+                   Runner::Ctest, "CMakeLists.txt");
+    expectDetected({{"Cargo.toml", "[package]\nname = \"x\"\n"},
+                    {"go.mod", "module x\n"}},
+                   Runner::Cargo, "Cargo.toml");
+    expectDetected({{"go.mod", "module x\n"},
+                    {"package.json", R"({"devDependencies":{"vitest":"^5"}})"}},
+                   Runner::Go, "go.mod");
+    expectDetected({{"package.json", R"({"devDependencies":{"jest":"^30"}})"},
+                    {"pytest.ini", "[pytest]\n"}},
+                   Runner::Jest, "package.json");
     expectDetected({{"CMakeLists.txt", "project(x)\n"},
                     {"package.json", R"({"devDependencies":{"jest":"^30"}})"}},
                    Runner::Ctest, "CMakeLists.txt");

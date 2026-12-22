@@ -127,6 +127,24 @@ TEST(SpecLint, Inv1SectionListIsReadNotAssumed) {
     EXPECT_FALSE(b.sectionsChecked);
     EXPECT_EQ(countKind(b, "missing_section"), 0);
 
+    // (b2) a standard that exists, with headings and a fenced block but no
+    //      marker → skipped as well; the list is never guessed from its text.
+    const QStringList unmarked = SpecLint::parseRequiredSections(QStringLiteral(
+        "# Spec format\n"
+        "\n"
+        "## 1. Problem\n"
+        "\n"
+        "```\n"
+        "## 1. Problem\n"
+        "## 2. Surface\n"
+        "```\n"));
+    EXPECT_TRUE(unmarked.isEmpty()) << "no marker, no list";
+    SpecLint::Options noMarker;
+    noMarker.requiredSections = unmarked;
+    const SpecLint::Result b2 = SpecLint::check(doc, QStringLiteral("s.md"), noMarker);
+    EXPECT_FALSE(b2.sectionsChecked);
+    EXPECT_EQ(countKind(b2, "missing_section"), 0);
+
     // (c) THE CORPUS'S ACTUAL STATE — a live assertion against the real file,
     //     not a fixture, so it fails the moment an implementation starts
     //     guessing the list from § 3's prose or § 7's skeleton instead of

@@ -1,10 +1,16 @@
 // Workspace verb write safety and argument bounds — see spec.md. ANTS-5096.
 // Source-scrape of src/remotecontrol_workspace.cpp.
 
+#include "remotecontrol.h"
+
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QString>
+#include <QTemporaryDir>
 
 #include <gtest/gtest.h>
 
@@ -39,7 +45,15 @@ TEST(WorkspaceVerbGuards, MutationProbeWritesAtomically) {
     const QString b = span(QStringLiteral("struct MutationBatch {"),
                            QStringLiteral("QJsonDocument RemoteControl::cmdMutationProbe("));
     ASSERT_FALSE(b.isEmpty());
-    EXPECT_FALSE(b.contains(QStringLiteral("QIODevice::WriteOnly | QIODevice::Truncate")))
+    // QFile truncates on WriteOnly alone, in any spelling, so the only object
+    // opened for writing here may be the QSaveFile `w`.
+    static const QRegularExpression writeOpen(QStringLiteral(
+        "(\\w+)(?:\\.|->)open\\([^)]*(?:WriteOnly|ReadWrite|Truncate|Append|NewOnly)"));
+    for (auto it = writeOpen.globalMatch(b); it.hasNext();) {
+        EXPECT_EQ(it.next().captured(1).toStdString(), "w")
+            << "a truncating write can leave the source file cut short";
+    }
+    EXPECT_FALSE(b.contains(QStringLiteral("ofstream")) || b.contains(QStringLiteral("fopen(")))
         << "a truncating write can leave the source file cut short";
     // The mutant write and the restore (ANTS-4975: per file, so not named
     // after `check.resolved` any more).
@@ -60,6 +74,16 @@ TEST(WorkspaceVerbGuards, FileOutlineCapsPaths) {
     ASSERT_FALSE(b.isEmpty());
     EXPECT_TRUE(b.contains(QStringLiteral("paths.size() > kMaxOutlinePaths")))
         << "file_outline's paths array has no count cap";
+
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QJsonArray paths;
+    for (int i = 0; i < 101; ++i) paths.append(QStringLiteral("f%1.cpp").arg(i));
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdFileOutline(
+        {{QStringLiteral("caller_cwd"), QFileInfo(tmp.path()).canonicalFilePath()},
+         {QStringLiteral("paths"), paths}}).object();
+    EXPECT_EQ(out.value(QStringLiteral("code")).toString().toStdString(), "bad_args");
 }
 
 // INV-4 (ANTS-7468) — apply_edits' spelling lists, the rg output-cap choice,

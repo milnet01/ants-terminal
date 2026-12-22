@@ -73,18 +73,26 @@ TEST(TokensSavedChip, UnifiedResetPathAndFoldWiring) {
         << "endTokenSession() must be defined";
     // emit-before-reset ordering within endTokenSession's body.
     const auto ets = cpp.find("void ClaudeIntegration::endTokenSession()");
-    ASSERT_NE(ets, std::string::npos);
-    const auto emitPos  = cpp.find("emit tokenSessionEnding()", ets);
-    const auto resetPos = cpp.find("m_tokenUsage.reset()", ets);
-    ASSERT_NE(emitPos,  std::string::npos);
-    ASSERT_NE(resetPos, std::string::npos);
-    EXPECT_LT(emitPos, resetPos)
-        << "tokenSessionEnding must be emitted BEFORE reset (INV-3)";
+    EXPECT_NE(ets, std::string::npos);
+    const std::string etsBody = ants_test::stripComments(ants_test::slurpFunctionBody(
+        cpp, "void ClaudeIntegration::endTokenSession()"));
+    const auto emitPos  = etsBody.find("emit tokenSessionEnding()");
+    const auto resetPos = etsBody.find("m_tokenUsage.reset()");
+    // Non-fatal: the delegation and MainWindow checks below still report.
+    EXPECT_NE(emitPos,  std::string::npos)
+        << "endTokenSession must emit tokenSessionEnding";
+    EXPECT_NE(resetPos, std::string::npos);
+    if (emitPos != std::string::npos && resetPos != std::string::npos) {
+        EXPECT_LT(emitPos, resetPos)
+            << "tokenSessionEnding must be emitted BEFORE reset (INV-3)";
+    }
 
     // Both production reset sites delegate to endTokenSession.
     EXPECT_TRUE(has(h, "resetTokenUsage() { endTokenSession(); }"))
         << "resetTokenUsage() must delegate to endTokenSession()";
-    EXPECT_TRUE(has(cpp, "endTokenSession();"))
+    EXPECT_TRUE(has(ants_test::stripComments(ants_test::slurpFunctionBody(
+                        cpp, "QJsonObject ClaudeIntegration::mcpInitialize(")),
+                    "endTokenSession();"))
         << "the initialize handler must call endTokenSession()";
 
     // MainWindow owns the fold + connects it (default AutoConnection → Direct;
@@ -137,14 +145,18 @@ TEST(TokensSavedChip, VerbFieldsInResponseNotSchema) {
     // The response field names must NOT appear in the token_usage inputSchema
     // (they are outputs, not call args) — the schema is built in
     // claudeintegration.cpp and never mentions them.
-    EXPECT_FALSE(has(ci, "month_saved"))
-        << "aggregate fields must not be declared as input args (INV-10)";
+    for (const char *field : {"month_saved", "ytd_saved", "lifetime_saved",
+                              "\"monthly\""}) {
+        EXPECT_FALSE(has(ci, field))
+            << field << ": aggregate fields must not be declared as input args (INV-10)";
+    }
 }
 
 // TSC-6 (INV-4 / § 2.4) — month bucket key format.
 TEST(TokensSavedChip, MonthKeyFormat) {
-    const std::string mw = ants_test::slurpMainWindow();
-    EXPECT_TRUE(has(mw, ".toString(\"yyyy-MM\")"))
+    const std::string fold = ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpMainWindow(), "void MainWindow::foldTokenSavingsIntoConfig()"));
+    EXPECT_TRUE(has(fold, "const QString month = QDate::currentDate().toString(\"yyyy-MM\")"))
         << "the fold must derive the bucket key via toString(\"yyyy-MM\")";
 }
 
@@ -157,10 +169,13 @@ TEST(TokensSavedChip, FoldExcludesFailedBytes) {
 
 // TSC-8 (INV-1) — the summary combines stored + live session.
 TEST(TokensSavedChip, SummaryAddsSessionToStored) {
-    const std::string mw = ants_test::slurpMainWindow();
-    EXPECT_TRUE(has(mw, "claudeTokensSavedLifetime"))
-        << "summary must read the stored lifetime";
-    EXPECT_TRUE(has(mw, "tokenUsageReport(false).totalSaved"))
+    const std::string summary = ants_test::squashWhitespace(ants_test::stripComments(
+        ants_test::slurpFunctionBody(ants_test::slurpMainWindow(),
+                                     "TokenSavingsSummary MainWindow::tokenSavingsSummary(")));
+    EXPECT_TRUE(has(summary,
+                    "out.lifetime = m_config.claudeTokensSavedLifetime() + session;"))
+        << "summary must add the stored lifetime to the session";
+    EXPECT_TRUE(has(summary, "tokenUsageReport(false).totalSaved"))
         << "summary must add the live session total (INV-1 +session term)";
 }
 

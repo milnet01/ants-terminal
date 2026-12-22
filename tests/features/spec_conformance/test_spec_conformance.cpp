@@ -139,6 +139,7 @@ TEST(spec_conformance, Inv2MismatchIsAFinding) {
     const QJsonObject f = at(env, "findings", 0);
     EXPECT_EQ(f.value("kind").toString().toStdString(), "mismatch");
     EXPECT_EQ(f.value("expected").toString().toStdString(), "no match");
+    EXPECT_EQ(f.value("input").toString().toStdString(), " 123456");
     EXPECT_EQ(f.value("actual").toString().toStdString(), "23456");
     EXPECT_FALSE(f.value("pattern").toString().isEmpty());
     EXPECT_GT(f.value("line").toInt(), 0) << "line points at the row";
@@ -148,30 +149,37 @@ TEST(spec_conformance, Inv2MismatchIsAFinding) {
 TEST(spec_conformance, Inv3ThreeOutcomesStayDistinct) {
     QTemporaryDir d;
     ASSERT_TRUE(d.isValid());
+    // Each leg must have run its row: an unparsed cell also yields no finding.
+    const auto findings = [](const QString &path) {
+        const QJsonObject env = SpecConformance::run(path);
+        EXPECT_TRUE(env.value("ok").toBool());
+        EXPECT_EQ(env.value("cases_run").toInt(), 1) << path.toStdString();
+        return arr(env, "findings");
+    };
     // a(b*) on "a": group 1 PARTICIPATES and captures the empty string.
     const QString p1 = writeSpec(d, "d1.md",
         fence("regex pcre2", "a(b*)") +
         "| input | expected |\n|---|---|\n| `a` | `` |\n");
-    EXPECT_TRUE(arr(SpecConformance::run(p1), "findings").isEmpty())
+    EXPECT_TRUE(findings(p1).isEmpty())
         << "an empty capture must satisfy the empty-backtick encoding";
 
     const QString p2 = writeSpec(d, "d2.md",
         fence("regex pcre2", "a(b*)") +
         "| input | expected |\n|---|---|\n| `a` | no match |\n");
-    EXPECT_EQ(arr(SpecConformance::run(p2), "findings").size(), 1)
+    EXPECT_EQ(findings(p2).size(), 1)
         << "an empty capture must NOT satisfy `no match`";
 
     // a(b)? on "a": group 1 does NOT participate.
     const QString p3 = writeSpec(d, "d3.md",
         fence("regex pcre2", "a(b)?") +
         "| input | expected |\n|---|---|\n| `a` | no capture |\n");
-    EXPECT_TRUE(arr(SpecConformance::run(p3), "findings").isEmpty())
+    EXPECT_TRUE(findings(p3).isEmpty())
         << "a non-participating group must satisfy `no capture`";
 
     const QString p4 = writeSpec(d, "d4.md",
         fence("regex pcre2", "a(b)?") +
         "| input | expected |\n|---|---|\n| `a` | `` |\n");
-    EXPECT_EQ(arr(SpecConformance::run(p4), "findings").size(), 1)
+    EXPECT_EQ(findings(p4).size(), 1)
         << "a non-participating group is NOT an empty capture — QString() == "
            "QString(\"\") is true, so this fails for a build using ==";
 }
@@ -230,11 +238,19 @@ TEST(spec_conformance, Inv6WritesNothing) {
     const QString p = writeSpec(d, "g.md",
         fence("regex pcre2", "\\d{1,5}(?![0-9])") +
         "| input | expected |\n|---|---|\n| ` 123456` | no match |\n");
+    // The bundle's sandboxed data and config homes too: a write there is
+    // still a write.
+    const QStringList roots{d.path(), qEnvironmentVariable("XDG_DATA_HOME"),
+                            qEnvironmentVariable("XDG_CONFIG_HOME")};
+    for (const QString &root : roots)
+        ASSERT_FALSE(root.isEmpty()) << "XDG sandbox is not set";
     auto digest = [&] {
         QCryptographicHash h(QCryptographicHash::Sha256);
-        QDirIterator it(d.path(), QDir::Files, QDirIterator::Subdirectories);
         QStringList files;
-        while (it.hasNext()) files << it.next();
+        for (const QString &root : roots) {
+            QDirIterator it(root, QDir::Files, QDirIterator::Subdirectories);
+            while (it.hasNext()) files << it.next();
+        }
         files.sort();
         for (const QString &f : files) {
             QFile fh(f);

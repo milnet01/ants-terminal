@@ -24,11 +24,12 @@ Behavioural feature test for the session-scoped cache wrapping
   up to 10,000 files across all of them; past that it is invalid and the
   run is not cached (ANTS-6522).
 - **INV-6 (cap + LRU)** — cap 8; insert past cap evicts the LRU
-  entry; hit on an entry bumps it to MRU.
+  entry; hit on an entry bumps it to MRU. (HitBumpsToMru)
 - **INV-7 (trust-state binding)** — driven via the `cfgSource` +
   `verifyUntrusted` key-material: the key material differs when the
   trust outcome flips, so the same project state hits a different
-  key after a trust grant.
+  key after a trust change. (TrustFlipChangesKeyAndUntrustedIsNotCached,
+  which also covers the untrusted exclusion of INV-4)
 - **INV-8 (force_refresh)** — bypasses lookup; runs gates; inserts on
   success. (ForceRefreshBypassesLookup, ForceRefreshInsertsItsResult)
 - **INV-9 (cache_only + incompatible-args)** — `cache_only:true` on a

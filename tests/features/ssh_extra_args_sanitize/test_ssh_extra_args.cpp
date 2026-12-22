@@ -58,6 +58,19 @@ void testSanitize() {
                "sanitize: UPPER PROXYCOMMAND= rejected");
     }
 
+    // The other two keys in the space-separated form (INV-1).
+    for (const char *extra : {"-o LocalCommand=x", "-o PermitLocalCommand=yes"}) {
+        QStringList rej;
+        const auto safe = SshBookmark::sanitizeExtraArgs(extra, &rej);
+        expect(safe.isEmpty() && rej.size() == 2,
+               "sanitize: -o LocalCommand / PermitLocalCommand (2-tok) rejected",
+               QString("%1 -> %2").arg(extra, safe.join(QStringLiteral(" | "))));
+    }
+
+    // INV-1b — -X alone stays allowed.
+    expect(SshBookmark::sanitizeExtraArgs("-X") == QStringList{"-X"},
+           "sanitize: -X alone preserved");
+
     // LocalCommand + PermitLocalCommand
     {
         auto safe = SshBookmark::sanitizeExtraArgs(
@@ -77,8 +90,9 @@ void testSanitize() {
     }
     {
         auto safe = SshBookmark::sanitizeExtraArgs("-o Match=exec evil");
-        expect(!safe.contains("-o") || !safe.contains("Match=exec"),
-               "sanitize: -o Match= (two-tok) rejected");
+        expect(safe.isEmpty(),
+               "sanitize: -o Match= (two-tok) rejected",
+               QString("got: %1").arg(safe.join(QStringLiteral(" | "))));
     }
 
     // KnownHostsCommand — also executed via /bin/sh -c (OpenSSH 8.5+).
@@ -168,10 +182,14 @@ void testBypassForms() {
     // getopt reads combined flags: -4oX is -4 then -o X.
     rejected("-4oProxyCommand=x", "bypass: combined -4oKEY=VAL");
     rejected("-4o ProxyCommand=x", "bypass: combined -4o KEY=VAL");
-    // -F reads a whole config file, which can set ProxyCommand.
-    rejected("-F /tmp/evil_config", "bypass: -F path");
-    rejected("-F/tmp/evil_config", "bypass: glued -Fpath");
-    rejected("-vF /tmp/evil_config", "bypass: combined -vF path");
+    // -F reads a whole config file, which can set ProxyCommand. Nothing of
+    // these may survive: a token check would pass `-vF` plus the path.
+    for (const char *extra : {"-F /tmp/evil_config", "-F/tmp/evil_config",
+                              "-vF /tmp/evil_config"}) {
+        const QStringList safe = SshBookmark::sanitizeExtraArgs(extra);
+        expect(safe.isEmpty(), "bypass: -F path rejected",
+               QString("%1 -> %2").arg(extra, safe.join(QStringLiteral(" | "))));
+    }
     rejected("-o Include=/tmp/evil_config", "bypass: -o Include");
     // Options that load a shared library run local code as well.
     rejected("-oPKCS11Provider=/tmp/x.so", "bypass: PKCS11Provider");

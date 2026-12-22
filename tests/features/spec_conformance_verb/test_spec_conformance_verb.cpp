@@ -180,6 +180,11 @@ TEST(spec_conformance_verb, VerbContractMinimums) {
     EXPECT_TRUE(has(ants_test::slurpFunctionBody(ci, "QString kindForName("),
                     "spec_conformance"));
 
+}
+
+// Its own test, so a failed registration or schema check above does not hide
+// these.
+TEST(spec_conformance_verb, VerbContractHandler) {
     // The handler validates `path` before the engine opens anything, refuses an
     // absent one, and does NOT clamp max_cases — an out-of-range value refuses
     // the call (engine INV-7), and a qBound here would silently defeat that.
@@ -188,6 +193,10 @@ TEST(spec_conformance_verb, VerbContractMinimums) {
         "RemoteControl::cmdSpecConformance");
     ASSERT_FALSE(handler.empty()) << "handler not found in any RC source";
     EXPECT_TRUE(has(handler, "validatePath("));
+    const auto validate = handler.find("validatePath(");
+    const auto run = handler.find("SpecConformance::run(");
+    EXPECT_NE(run, std::string::npos);
+    EXPECT_LT(validate, run) << "path must be validated before the engine runs";
     EXPECT_TRUE(has(handler, "check.err"));
     EXPECT_TRUE(has(handler, "path is required"));
     EXPECT_TRUE(has(handler, "max_cases"));
@@ -215,7 +224,7 @@ TEST(SpecConformanceVerb, Ants6637MaxCasesMustBeAWholeNumber) {
         if (!maxCases.isUndefined()) req[QStringLiteral("max_cases")] = maxCases;
         return rc.cmdSpecConformance(req).object();
     };
-    for (const QJsonValue &bad : {QJsonValue(2.5), QJsonValue(1e10),
+    for (const QJsonValue &bad : {QJsonValue(2.5), QJsonValue(1e10), QJsonValue(5000),
                                   QJsonValue(QStringLiteral("500"))}) {
         const QJsonObject r = call(bad);
         EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool())

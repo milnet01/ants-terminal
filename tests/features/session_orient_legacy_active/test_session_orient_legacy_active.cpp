@@ -15,7 +15,11 @@ bool has(const std::string &h, const char *n) {
 }  // namespace
 
 TEST(SessionOrientLegacyActive, Inv1FallbackReissuesWithNarrators) {
-    const std::string src = ants_test::slurpRemoteControl();
+    // Only the orient handler's own code: the query verb and the comments
+    // spell these names too.
+    const std::string src = ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(),
+        "QJsonDocument RemoteControl::cmdSessionOrient("));
     ASSERT_FALSE(src.empty());
     // section_index's raw_active_count is captured for the orient bundle.
     EXPECT_TRUE(has(src, "legacyRawActive"))

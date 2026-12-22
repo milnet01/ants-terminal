@@ -60,8 +60,8 @@ pumps nothing. Not in scope.
   (the one capturing `idleTimer`) MUST call `idleTimer->stop()` and then
   dispatch through a `QPointer<McpReplyChannel>` to the socket's reply
   channel, which is the socket's child and dies with it (ANTS-4932).
-- **INV-2** — the remote-control `readyRead` handler in
-  `remotecontrol.cpp` MUST do the same `idleTimer->stop()` +
+- **INV-2** — the remote-control `readyRead` handler
+  (`handleSocketLine`, `remotecontrol_terminal.cpp`) MUST do the same `idleTimer->stop()` +
   `QPointer<QLocalSocket>` pair before `dispatch()`.
 - **INV-3** — `mainwindow.cpp` MUST run `AuditRunner::runAudit`
   (`audit_run`) inside a `QThread::create` worker, never synchronously

@@ -75,10 +75,8 @@ shell lines.
 
 ## Architectural invariants
 
-1. **Single source of truth.** All callers go through
-   `shellQuote(QString)`. The test source-greps for any caller that
-   open-codes single-quote escaping near a call to a shell launcher
-   (e.g. `QProcess::start("sh -c ...")`) — none should exist.
+1. **Single source of truth.** Callers should go through
+   `shellQuote(QString)`. No test checks this.
 
 2. **No regex-builder API leaks.** The internal whitelist regex stays
    `static const` inside the function body so the compiled regex is

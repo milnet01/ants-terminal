@@ -12,7 +12,7 @@ pattern, so the skip list is non-empty.
 
 ## Invariants
 
-- **INV-1** — A completed fallback returns the plain scan's rows and carries `timeout_fallback:"git_index"`. Case `sameRowsAsPlainScan`.
+- **INV-1** — A completed fallback returns the plain scan's rows and carries `timeout_fallback:"git_index"`. Case `sameRowsAsPlainScan`; `fallbackSkipsCleanFiles` checks on `rg`'s argv that files were skipped.
 - **INV-2** — A match that needs Unicode case folding is found. Case `unicodeFoldKept`.
 - **INV-3** — A tracked UTF-16 file with a byte-order mark is found. Case `utf16Kept`.
 - **INV-4** — A match in a modified, assume-unchanged, skip-worktree, untracked or unmerged file is found. Case `dirtyStatesKept`.
