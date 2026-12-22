@@ -1,4 +1,4 @@
-// ANTS-1894 INV-9 — source-grep sentinel asserting the 7-token blocker
+// ANTS-1894 INV-9 — source-grep sentinel asserting the 9-token blocker
 // taxonomy is present byte-for-byte in modelautoswitch.cpp. Catches an
 // accidental rename / renumbering before it ships to disk.
 #include <gtest/gtest.h>
@@ -47,7 +47,8 @@ TEST(ModelNearMissLedger, Inv9TaxonomyTokensPresent) {
 
     QFile f(path);
     ASSERT_TRUE(f.open(QIODevice::ReadOnly));
-    const QByteArray content = f.readAll();
+    const QByteArray content = QByteArray::fromStdString(
+        ants_test::stripComments(f.readAll().toStdString()));
 
     const QStringList tokens = {
         QStringLiteral("auto_switch_disabled"),
@@ -58,9 +59,11 @@ TEST(ModelNearMissLedger, Inv9TaxonomyTokensPresent) {
         QStringLiteral("dwell_time_insufficient"),
         QStringLiteral("override_cooldown_active"),
         QStringLiteral("idle_end_of_session"),   // ANTS-1917 — 8th token
+        QStringLiteral("downgrade_requires_active_work"),   // ANTS-1959
     };
     for (const QString &tok : tokens) {
-        EXPECT_TRUE(content.contains(tok.toUtf8()))
+        // The emission itself, not a mention of the word.
+        EXPECT_TRUE(content.contains("<< QStringLiteral(\"" + tok.toUtf8() + "\")"))
             << "Missing v1 blocker token: " << tok.toStdString();
     }
 }

@@ -78,6 +78,18 @@ static int runMain() {
              "from mainwindow.h (must be public)");
     }
 
+    // INV-5: both tab lookups refuse an index out of range.
+    const std::string mwSrc = ants_test::stripComments(ants_test::slurpMainWindow());
+    if (ants_test::slurpFunctionBody(mwSrc, "MainWindow::terminalAtTab(")
+            .find("if (index < 0 || index >= m_tabWidget->count()) return nullptr;")
+            == std::string::npos) {
+        fail("INV-5b: terminalAtTab must return nullptr for an index out of range");
+    }
+    if (ants_test::slurpFunctionBody(mwSrc, "MainWindow::wakeTerminalAtTab(")
+            .find("return terminalAtTab(index);") == std::string::npos) {
+        fail("INV-5c: wakeTerminalAtTab must look up through terminalAtTab");
+    }
+
     // INV-6: main.cpp reads stdin when --remote-text is absent for send-text.
     size_t mainSendPos = mc.find("\"send-text\"");
     if (mainSendPos == std::string::npos) {

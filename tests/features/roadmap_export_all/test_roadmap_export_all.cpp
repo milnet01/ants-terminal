@@ -3,6 +3,7 @@
 // Contract: tests/features/roadmap_export_all/spec.md
 
 #include <gtest/gtest.h>
+#include "../../_support/srcgrep.h"
 
 #include "roadmapexport.h"
 #include "roadmapstore.h"
@@ -57,13 +58,17 @@ QStringList sorted(QStringList l) {
 // INV-1 — the flag is handled before QApplication exists, so a systemd user
 // service with no display can run it.
 TEST(RoadmapExportAll, Inv1FlagHandledBeforeQApplication) {
-    const QString src = QString::fromUtf8(
-        readAll(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp")));
+    // The handling call, comments stripped; a mention of the flag is not it.
+    const QString src = QString::fromStdString(ants_test::stripComments(
+        readAll(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp"))
+            .toStdString()));
     ASSERT_FALSE(src.isEmpty());
-    const qsizetype flag = src.indexOf(QStringLiteral("--export-roadmaps"));
+    ASSERT_TRUE(src.contains(QStringLiteral("\"--export-roadmaps\"")));
+    const qsizetype flag =
+        src.indexOf(QStringLiteral("RoadmapExport::runExportCommand("));
     const qsizetype app = src.indexOf(QStringLiteral("QApplication app("));
     ASSERT_GE(app, 0);
-    ASSERT_GE(flag, 0) << "main.cpp never mentions --export-roadmaps";
+    ASSERT_GE(flag, 0) << "main.cpp never runs the export command";
     EXPECT_LT(flag, app) << "--export-roadmaps must be handled before QApplication";
 }
 

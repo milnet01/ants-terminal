@@ -982,8 +982,11 @@ TEST(RoadmapExportRoundtrip, Ants3796Inv3ColumnDiffFailsByDefaultOnAnUncarriedCo
         rebuildInto(rebuilt, exportOf(*fx.store, QLatin1String(slug)));
 
     QString why;
-    ASSERT_TRUE(inv2Diff(RoadmapStoreTestAccess::db(*fx.store), RoadmapStoreTestAccess::db(rebuilt), inv2Substitutions(), &why))
-        << "baseline: " << why.toStdString();
+    // Inv2EveryRowAndColumnSurvives owns the clean diff; the legs below mean
+    // nothing when it is red.
+    if (!inv2Diff(RoadmapStoreTestAccess::db(*fx.store), RoadmapStoreTestAccess::db(rebuilt), inv2Substitutions(), &why))
+        GTEST_SKIP() << "baseline red, see Inv2EveryRowAndColumnSurvives: "
+                     << why.toStdString();
 
     // Leg 1 — an unsubstituted foreign-key rowid must FAIL, not be skipped.
     // Run before the ALTER below, or the column-set check would reject the

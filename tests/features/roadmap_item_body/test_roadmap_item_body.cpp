@@ -16,6 +16,7 @@
 #include "roadmapstore.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -318,11 +319,12 @@ TEST(RoadmapItemBody, Inv2SingleGrammar) {
     const QDir srcDir(QStringLiteral(ANTS_SRC_DIR));
     ASSERT_TRUE(srcDir.exists()) << srcDir.absolutePath().toStdString();
 
-    // A SITE is one QRegularExpression CONSTRUCTION — `QRegularExpression <name>(`.
-    // Requiring the name is what keeps `const QRegularExpression &rxCommitSha()`
+    // A SITE is one QRegularExpression CONSTRUCTION, named or temporary, with
+    // parentheses or braces. Leaving no room for `&` is what keeps
+    // `const QRegularExpression &rxCommitSha()`
     // from being counted a second time as its own return type, and what keeps
     // `QRegularExpression::CaseInsensitiveOption` out entirely.
-    const QRegularExpression rxCtor(QStringLiteral("\\bQRegularExpression\\s+(\\w+)\\s*\\("));
+    const QRegularExpression rxCtor(QStringLiteral("\\bQRegularExpression\\b(?:\\s+\\w+)?\\s*[({]"));
     // The trailer key INSIDE a regex — not the plain "Kind: " output literals
     // the render legitimately emits, which a naive scrape hits. This is the
     // shape ANTS-3758's INV-11 had to be corrected into after matching English
@@ -330,8 +332,11 @@ TEST(RoadmapItemBody, Inv2SingleGrammar) {
     const QRegularExpression rxKey(QStringLiteral("(Kind|Lanes|Layman|Evidence|Source):"));
 
     QHash<QString, int> hitsPerFile;
-    const QStringList files = srcDir.entryList({QStringLiteral("*.cpp"), QStringLiteral("*.h")},
-                                               QDir::Files, QDir::Name);
+    QStringList files;
+    QDirIterator walk(srcDir.absolutePath(),
+                      {QStringLiteral("*.cpp"), QStringLiteral("*.h")},
+                      QDir::Files, QDirIterator::Subdirectories);
+    while (walk.hasNext()) files << srcDir.relativeFilePath(walk.next());
     ASSERT_FALSE(files.isEmpty());
     for (const QString &name : files) {
         QFile fh(srcDir.filePath(name));

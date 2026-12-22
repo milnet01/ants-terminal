@@ -122,6 +122,18 @@ TEST(RoadmapImportCommand, Inv3RestoreNeverOverwrites) {
     ASSERT_TRUE(QDir().mkpath(rootA));
     ASSERT_TRUE(QDir().mkpath(rootB));
     ASSERT_EQ(runImport(storePath, goldenAlpha(), rootA), 0);
+    const auto exportAlpha = [&](const QString &name) {
+        RoadmapStore store(storePath, RoadmapStore::kDefaultHistoryCapBytes,
+                           RoadmapStore::Access::Bulk);
+        QString err;
+        const QString path = tmp.path() + QStringLiteral("/") + name;
+        EXPECT_TRUE(store.open(&err)
+                    && RoadmapExport::exportProject(store, QStringLiteral("alpha"), path, &err))
+            << err.toStdString();
+        return readAll(path);
+    };
+    const QByteArray before = exportAlpha(QStringLiteral("before.jsonl"));
+    ASSERT_FALSE(before.isEmpty());
 
     // Same project again, at a fresh root.
     QString printed;
@@ -165,6 +177,8 @@ TEST(RoadmapImportCommand, Inv3RestoreNeverOverwrites) {
     EXPECT_EQ(store.projectIdForRoot(rootB, &err), store.projectIdForSlug(QStringLiteral("other"), &err));
     EXPECT_FALSE(store.projectIdForSlug(QStringLiteral("delta"), &err).has_value())
         << "a refused restore left its project row behind";
+    EXPECT_EQ(exportAlpha(QStringLiteral("after.jsonl")), before)
+        << "a refused restore changed the existing project";
 }
 
 // INV-4 — an unreadable file or a root that is not a directory: exit 2, and

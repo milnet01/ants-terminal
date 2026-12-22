@@ -49,18 +49,22 @@ TEST(ModelStateChip, ControllerDeclaresWidgetAndRefresh) {
 // The 2 s status timer must call the chip's refresh; otherwise the chip
 // only updates on tab-switch.
 TEST(ModelStateChip, StatusTimerConnectsToRefresh) {
-    const std::string mw = ants_test::slurpMainWindow();
-    EXPECT_TRUE(has(mw, "refreshModelStateChip"))
-        << "mainwindow.cpp must reference refreshModelStateChip (ANTS-1888)";
-    EXPECT_TRUE(has(mw, "ANTS-1888"))
-        << "the status-timer connect must anchor ANTS-1888";
+    const std::string mw = ants_test::squashWhitespace(
+        ants_test::stripComments(ants_test::slurpMainWindow()));
+    EXPECT_TRUE(has(mw, "connect(m_statusTimer, &QTimer::timeout, "
+                        "m_claudeStatusBarController, "
+                        "&ClaudeStatusBarController::refreshModelStateChip)"))
+        << "the status timer's timeout must drive the chip (ANTS-1888)";
 }
 
 // resetForTabSwitch must hide the chip and clear its mtime cache so the
 // next tick re-paints against the newly focused tab — the same pattern
 // the recommender chip uses.
 TEST(ModelStateChip, ResetForTabSwitchHidesChipAndClearsMtime) {
-    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
+    const std::string cpp = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
+        "void ClaudeStatusBarController::resetForTabSwitch()");
+    ASSERT_FALSE(cpp.empty());
     EXPECT_TRUE(has(cpp, "m_modelStateBtn->hide()"))
         << "resetForTabSwitch must hide m_modelStateBtn (ANTS-1888)";
     EXPECT_TRUE(has(cpp, "m_modelStatePath.clear()"))
@@ -73,9 +77,29 @@ TEST(ModelStateChip, ResetForTabSwitchHidesChipAndClearsMtime) {
 // three-value recommender tier, which reads every unknown family as Sonnet.
 // The name parser is covered in model_recommender (ModelDisplayName).
 TEST(ModelStateChip, ChipNamesTheModelFromItsId) {
-    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
+    const std::string cpp = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
+        "void ClaudeStatusBarController::refreshModelStateChip()");
+    ASSERT_FALSE(cpp.empty());
     EXPECT_TRUE(has(cpp, "ModelRecommender::modelDisplayName(rec.currentModel)"))
         << "refreshModelStateChip must name the model with modelDisplayName";
+}
+
+// The chip reads the focused tab's transcript, and hides both pills when there
+// is none or when the model id names no family.
+TEST(ModelStateChip, RefreshResolvesTheFocusedTranscriptAndHidesWithoutOne) {
+    const std::string body = ants_test::squashWhitespace(
+        ants_test::slurpFunctionBody(
+            ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
+            "void ClaudeStatusBarController::refreshModelStateChip()"));
+    ASSERT_FALSE(body.empty());
+    EXPECT_TRUE(has(body, "transcriptPath = focusedSessionPath("));
+    for (const char *gate : {"if (transcriptPath.isEmpty()) {",
+                             "if (currentTitle.isEmpty()) {"}) {
+        EXPECT_TRUE(has(body, (std::string(gate) +
+            " m_modelStateBtn->hide(); m_thinkingBtn->hide();").c_str()))
+            << gate;
+    }
 }
 
 // ANTS-6749 — the thinking level has its own pill, fed by what Claude Code
@@ -89,7 +113,9 @@ TEST(ModelStateChip, ThinkingLevelHasItsOwnPill) {
         << "the pill must show the level the transcript records";
     EXPECT_TRUE(has(cpp, "m_thinkingBtn->setVisible(!effort.isEmpty())"))
         << "no recorded level, no pill: it must never show an empty value";
-    EXPECT_TRUE(has(cpp, "if (m_thinkingBtn)   m_thinkingBtn->hide();"))
+    EXPECT_TRUE(has(ants_test::slurpFunctionBody(cpp,
+                        "void ClaudeStatusBarController::resetForTabSwitch()"),
+                    "m_thinkingBtn->hide();"))
         << "resetForTabSwitch must hide the pill with the model pill";
     EXPECT_FALSE(has(cpp, "thinkingLevelFromLatestUserTurn"))
         << "the model pill must not append a level guessed from the prompt";

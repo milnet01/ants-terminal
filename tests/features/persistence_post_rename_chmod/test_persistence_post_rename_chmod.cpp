@@ -71,6 +71,12 @@ void checkSharedWriter() {
            "I1/shared-writer-order",
            "expected fd chmod, std::rename, `if (rc != 0)`, then "
            "setOwnerOnlyPerms(path)");
+
+    // I1 — the failure branch leaves, so the chmod cannot run after it.
+    const std::string branch =
+        ants_test::slurpFunctionBody(body, "if (rc != 0)");
+    expect(branch.find("return fail(") != std::string::npos,
+           "I1/shared-writer-failure-branch-returns");
 }
 
 void checkCallers() {
@@ -118,6 +124,9 @@ void checkSettingsDialog() {
                commitIdx < chmodIdx,
            "I3/settingsdialog-chmod-after-commit",
            "expected settingsOut.commit before setOwnerOnlyPerms(settingsPath)");
+    expect(ants_test::squashWhitespace(src).find(
+               "if (!settingsOut.commit()) return fail(") != std::string::npos,
+           "I3/claudesetup-failed-commit-returns-before-chmod");
 }
 
 }  // namespace

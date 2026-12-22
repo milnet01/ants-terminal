@@ -56,8 +56,10 @@ bool writeProject(RoadmapStore &store, const QString &exportSlug, QIODevice *out
 // rename(2) into place, all inside the lock's scope. On a failed acquire this
 // ABORTS and reports — the model's § 9 makes a silent backup failure worse
 // than no backup, because it stops anyone checking (INV-9).
+// `lockTimeoutMs` below 0 waits ConfigWriteLock's default; a test shortens it.
 bool exportProject(RoadmapStore &store, const QString &exportSlug,
-                   const QString &destPath, QString *error = nullptr);
+                   const QString &destPath, QString *error = nullptr,
+                   int lockTimeoutMs = -1);
 
 // The rebuild half of INV-1: read one project's export from `in` into `store`,
 // which must be open and must not already hold that project. Single pass — the

@@ -501,6 +501,15 @@ TEST(ModelSwitchStatsV2_INV11, QuietWindowBoundary)
         EXPECT_TRUE(fill.outcome.sessionCleanlyEndedOnNewTier);
         EXPECT_FALSE(fill.outcome.pending);
     }
+    // Last assistant turn exactly K ago (delta == K → true).
+    {
+        QList<L::TranscriptTurn> turns;
+        turns << asstTurn(nowMs - L::kCleanEndQuietMs,
+                          QStringLiteral("claude-haiku-x"));
+        auto fill = L::computeOutcome("opus", "haiku", switchMs, turns,
+                                      {}, {}, {}, nowMs);
+        EXPECT_TRUE(fill.outcome.sessionCleanlyEndedOnNewTier);
+    }
     // Last assistant turn 1 s short of the boundary (delta < K → false).
     {
         QList<L::TranscriptTurn> turns;
@@ -523,6 +532,7 @@ TEST(ModelSwitchStatsV2_INV12, ChangedFlagOnCleanEndFlip)
     // inputBefore.sessionCleanlyEnded=false, conditions flip it to true.
     L::Outcome before;
     before.sessionCleanlyEndedOnNewTier = false;
+    before.pending = false;   // or the pending flip alone sets changed
     auto fill = L::computeOutcome("opus", "haiku", switchMs,
                                   QList<L::TranscriptTurn>{}, {}, {}, before,
                                   nowMs);
@@ -532,13 +542,11 @@ TEST(ModelSwitchStatsV2_INV12, ChangedFlagOnCleanEndFlip)
     // Pre-stamp clean-end=true; same conditions → no change in that field
     // (other fields still control changed; if all match, changed=false).
     before.sessionCleanlyEndedOnNewTier = true;
-    before.pending = false;
     auto fill2 = L::computeOutcome("opus", "haiku", switchMs,
                                    QList<L::TranscriptTurn>{}, {}, {}, before,
                                    nowMs);
     EXPECT_TRUE(fill2.outcome.sessionCleanlyEndedOnNewTier);
-    // changed=false in the clean-end dimension; the pending flip might still
-    // not change since we set before.pending=false. Verify no spurious change.
+    // Every field now matches, so nothing changed.
     EXPECT_FALSE(fill2.changed);
 }
 

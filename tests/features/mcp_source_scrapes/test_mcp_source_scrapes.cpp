@@ -259,6 +259,8 @@ TEST(SourceScrapes, Inv8Refusals) {
     EXPECT_EQ(code({{QStringLiteral("paths"), QJsonArray{1}}}), QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("path"), QStringLiteral("src/a.cpp")}, {QStringLiteral("limit"), 0}}),
               QStringLiteral("bad_args"));
+    EXPECT_EQ(code({{QStringLiteral("path"), QStringLiteral("src/a.cpp")}, {QStringLiteral("limit"), 5001}}),
+              QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("path"), QStringLiteral("../outside")}}), QStringLiteral("bad_path"));
     EXPECT_EQ(code({{QStringLiteral("path"), QStringLiteral("missing.cpp")}}), QStringLiteral("bad_path"));
 }

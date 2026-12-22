@@ -99,11 +99,8 @@ void testEngine() {
                "CB-6c emoji preserved");
     }
 
-    // CB-7 NFC normalisation — composed and decomposed forms of the
-    // same character (é) should both pass equally. The helper NFCs
-    // its input before scanning, so a decomposed-form path doesn't
-    // sneak around the check (and conversely, a benign decomposed
-    // path isn't falsely rejected).
+    // CB-7 — composed and decomposed forms of é both pass: a combining
+    // mark is not a rejected character.
     {
         // Composed: U+00E9 directly.
         QString composed = QStringLiteral("café");
@@ -112,7 +109,7 @@ void testEngine() {
         expect(!RemoteControl::cwdHasBadByte(composed),
                "CB-7a composed form passes");
         expect(!RemoteControl::cwdHasBadByte(decomposed),
-               "CB-7b decomposed form passes (NFC-normalised internally)");
+               "CB-7b decomposed form passes");
     }
 }
 
@@ -124,13 +121,10 @@ void testWiring() {
 
     // WI-1 — cwdHasBadByte defined exactly once in remotecontrol.h.
     {
-        const std::size_t count =
-            ants_test::countOccurrences(hdr, "cwdHasBadByte(");
-        // Header contains the definition (1 occurrence at the signature
-        // line). Test-file references don't appear in the header. Other
-        // call-sites are in the .cpp body and aren't counted here.
-        expect(count >= 1,
-               (std::string("WI-1 expected >=1 cwdHasBadByte declaration "
+        const std::size_t count = ants_test::countOccurrences(
+            ants_test::stripComments(hdr), "bool cwdHasBadByte(");
+        expect(count == 1,
+               (std::string("WI-1 expected 1 cwdHasBadByte definition "
                             "in remotecontrol.h, found ")
                 + std::to_string(count)).c_str());
     }
@@ -198,6 +192,15 @@ void testWiring() {
                "WI-4c newTabCwdRefusal references \"allow_outside_root\"");
         expect(helperBody.find("PathValidation::validatePath(") != std::string::npos,
                "WI-5 newTabCwdRefusal calls PathValidation::validatePath");
+        const std::size_t hygiene = helperBody.find("cwdHasBadByte(cwd)");
+        const std::size_t optOut = helperBody.find("\"allow_outside_root\").toBool(false)");
+        expect(hygiene != std::string::npos && hygiene < optOut,
+               "WI-6 (INV-3) the byte check runs before allow_outside_root returns");
+        expect(helperBody.find("return refusal(\"bad_cwd\"") != std::string::npos
+                   && helperBody.find("return check.bad ? check.err")
+                       != std::string::npos,
+               "WI-7 (INV-6) byte rejects are bad_cwd; anchor rejects pass "
+               "validatePath's error through");
     }
 }
 

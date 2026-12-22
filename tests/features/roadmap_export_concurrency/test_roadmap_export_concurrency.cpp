@@ -60,7 +60,8 @@ TEST(RoadmapExportConcurrency, Inv9AbortsWhenTheLockIsHeld) {
         ASSERT_TRUE(held.acquired());
 
         err.clear();
-        EXPECT_FALSE(RoadmapExport::exportProject(store, QStringLiteral("alpha"), dest, &err))
+        // 100 ms, not the 5 s default: the lock is held for the whole call.
+        EXPECT_FALSE(RoadmapExport::exportProject(store, QStringLiteral("alpha"), dest, &err, 100))
             << "a failed acquire must abort the export, not proceed unprotected";
         EXPECT_FALSE(err.isEmpty()) << "aborting silently is the failure the model's § 9 names";
 

@@ -68,8 +68,10 @@ static int runMain() {
     }
 
     // INV-4: ok + tabs field names appear in cmdLs (stable contract).
-    if (rc.find("out[\"ok\"]") == std::string::npos ||
-        rc.find("out[\"tabs\"]") == std::string::npos) {
+    const std::string ls = ants_test::slurpFunctionBody(
+        ants_test::stripComments(rc), "RemoteControl::cmdLs(");
+    if (ls.find("out[\"ok\"] = true;") == std::string::npos ||
+        ls.find("out[\"tabs\"] = m_main->tabListForRemote();") == std::string::npos) {
         fail("INV-4: cmdLs() must set `ok` and `tabs` fields on the response — "
              "those names are the stable rc_protocol contract");
     }
@@ -121,7 +123,9 @@ static int runMain() {
     // list rather than on one filename is what the split made this mean, and
     // it is the stronger check: a TU added to add_library() but omitted from
     // the list would still satisfy a search for any single path.
-    if (cm.find("ANTS_RC_SOURCES_REL") == std::string::npos) {
+    if (cm.find("ANTS_RC_SOURCES_REL") == std::string::npos ||
+        ants_test::regionBetween(cm, "add_library(ants_core_lib STATIC", "\n)")
+                .find("${ANTS_RC_GUI_SOURCES_REL}") == std::string::npos) {
         fail("INV-7: CMakeLists.txt must declare ANTS_RC_SOURCES_REL and feed "
              "it to ants_core_lib");
     }

@@ -41,7 +41,8 @@ response envelope so the caller knows data was elided.
 
 ## What the C++ test pins
 
-GT-1..GT-10 exercise the pure trim helper directly (no Qt event
+GT-1..GT-10 (GT-6b: a 17 MiB input is cut to the 16 MiB ceiling)
+exercise the pure trim helper directly (no Qt event
 loop, no MainWindow). WI-1..WI-3 assert source-grep wiring on
 `cmdGetText`:
 

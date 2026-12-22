@@ -672,7 +672,9 @@ TEST(roadmap_migrate_read, Inv4Quarantine) {
     EXPECT_EQ(noteLines(bad, "quarantined_id"), QList<int>({8}));
 
     // A conforming id is not quarantined.
-    EXPECT_EQ(itemAtLine(plan, 12)->idOrigin, QStringLiteral("parsed"));
+    const PlannedItem *conforming = itemAtLine(plan, 12);
+    ASSERT_NE(conforming, nullptr) << "no item spans line 12";
+    EXPECT_EQ(conforming->idOrigin, QStringLiteral("parsed"));
 }
 
 // ---------------------------------------------------------------- INV-5 ----
@@ -785,22 +787,26 @@ TEST(roadmap_migrate_read, Inv6StatusProvenance) {
                                 QStringLiteral("in progress"),
                                 QStringLiteral("In progress")}) {
         const MigrationPlan p = planText(passDoc(word));
+        ASSERT_FALSE(p.items.isEmpty()) << word.toStdString();
         EXPECT_EQ(prov(p.items[0], "status"), QStringLiteral("asserted"))
             << "INV-6: '" << word.toStdString()
             << "' — only the notation differs from an author writing an emoji";
         EXPECT_EQ(noteCount(p, "status_defaulted"), 0);
     }
-    EXPECT_EQ(planText(passDoc(QStringLiteral("partial"))).items[0].status,
-              QStringLiteral("in-progress"))
+    const MigrationPlan partial = planText(passDoc(QStringLiteral("partial")));
+    ASSERT_FALSE(partial.items.isEmpty());
+    EXPECT_EQ(partial.items[0].status, QStringLiteral("in-progress"))
         << "ANTS-4071: `partial` means begun; importing it as planned says the "
            "opposite about work a reader would act on";
 
     const MigrationPlan v1 = planText(
         v1Doc(QStringLiteral("- ✅ [X-0001] **Emoji.**\n")));
+    ASSERT_EQ(v1.items.size(), 1);
     EXPECT_EQ(prov(v1.items[0], "status"), QStringLiteral("asserted"));
     EXPECT_EQ(noteCount(v1, "status_defaulted"), 0);
     const MigrationPlan gfm = planText(
         QStringLiteral("## B\n\n- [x] **A-1** — done\n"));
+    ASSERT_EQ(gfm.items.size(), 1);
     EXPECT_EQ(prov(gfm.items[0], "status"), QStringLiteral("asserted"));
 }
 
@@ -817,22 +823,26 @@ TEST(roadmap_migrate_read, Inv7SourceStatusVerbatim) {
            "is what made preservation worth doing";
 
     const MigrationPlan completed = planText(passDoc(QStringLiteral("completed")));
+    ASSERT_FALSE(completed.items.isEmpty());
     EXPECT_EQ(extra(completed.items[0], "source_status"),
               QStringLiteral("completed"))
         << "INV-7: not the `done` its round trip would write back";
 
     const MigrationPlan starred =
         planText(passDoc(QStringLiteral("**un-gated (2026-07-05).**")));
+    ASSERT_FALSE(starred.items.isEmpty());
     EXPECT_EQ(extra(starred.items[0], "source_status"),
               QStringLiteral("**un-gated (2026-07-05).**"))
         << "INV-7: matching strips a leading `*`; storage strips nothing";
 
     const MigrationPlan noStatus = planText(passDocNoStatus());
+    ASSERT_FALSE(noStatus.items.isEmpty());
     EXPECT_FALSE(noStatus.items[0].extras.contains(QStringLiteral("source_status")))
         << "INV-7: a pass block with no Status line sets it not at all";
 
     const MigrationPlan v1 = planText(
         v1Doc(QStringLiteral("- ✅ [X-0001] **Emoji.**\n")));
+    ASSERT_FALSE(v1.items.isEmpty());
     EXPECT_FALSE(v1.items[0].extras.contains(QStringLiteral("source_status")))
         << "INV-7: the marker itself is the status on the emoji path";
 }
@@ -904,8 +914,29 @@ TEST(roadmap_migrate_read, Inv9Purity) {
     }
     ASSERT_FALSE(before.isEmpty());
 
-    const RoadmapMigrate::Discovery disc =
-        inlineDiscovery(markdown, QStringLiteral("/x/ROADMAP.md"));
+    // A real source path, so a write beside it would be seen.
+    QTemporaryDir own;
+    ASSERT_TRUE(own.isValid());
+    const QString livePath = own.filePath(QStringLiteral("ROADMAP.md"));
+    {
+        QFile live(livePath);
+        ASSERT_TRUE(live.open(QIODevice::WriteOnly));
+        ASSERT_GT(live.write(markdown.toUtf8()), 0);
+    }
+    const auto listing = [&own] {
+        QStringList out;
+        QDirIterator all(own.path(), QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot,
+                         QDirIterator::Subdirectories);
+        while (all.hasNext()) {
+            const QString p = all.next();
+            out << p + QLatin1Char(' ') + QString::number(QFileInfo(p).size());
+        }
+        out.sort();
+        return out;
+    };
+    const QStringList ownBefore = listing();
+
+    const RoadmapMigrate::Discovery disc = inlineDiscovery(markdown, livePath);
     const MigrationPlan first =
         RoadmapMigrate::planFrom(disc, QStringLiteral("P"), QStringLiteral("p"));
     const MigrationPlan second =
@@ -917,6 +948,7 @@ TEST(roadmap_migrate_read, Inv9Purity) {
     for (auto it = before.begin(); it != before.end(); ++it)
         EXPECT_EQ(QFileInfo(it.key()).lastModified(), it.value())
             << "INV-9: planFrom touched " << it.key().toStdString();
+    EXPECT_EQ(listing(), ownBefore) << "INV-9: planFrom wrote beside its source";
 }
 
 // --------------------------------------------------------------- INV-10 ----
@@ -981,7 +1013,7 @@ TEST(roadmap_migrate_read, Inv11NothingIsDiscarded) {
     const MigrationPlan v1 = planFixture("antsv1");
     EXPECT_FALSE(v1.sections.isEmpty());
     EXPECT_FALSE(v1.elements.isEmpty());
-    EXPECT_TRUE(v1.legend.has_value())
+    ASSERT_TRUE(v1.legend.has_value())
         << "INV-11: without a legend carrier the legend lines are lost, or "
            "promoted to items under INV-2's own mutation";
     EXPECT_EQ(v1.legend->firstLine, 7);
@@ -1029,8 +1061,12 @@ TEST(roadmap_migrate_read, Inv12FoldedIdCollision) {
         << "INV-12: keying items on the folded id silently drops the second, "
            "and ANTS-3765's UNIQUE (project_id, id_fold) then fails in the "
            "half that can no longer see the source line";
-    EXPECT_EQ(itemAtLine(plan, 12)->id, QStringLiteral("Sh-1"));
-    EXPECT_EQ(itemAtLine(plan, 13)->id, QStringLiteral("SH-1"));
+    const PlannedItem *at12 = itemAtLine(plan, 12);
+    const PlannedItem *at13 = itemAtLine(plan, 13);
+    ASSERT_NE(at12, nullptr) << "no item spans line 12";
+    ASSERT_NE(at13, nullptr) << "no item spans line 13";
+    EXPECT_EQ(at12->id, QStringLiteral("Sh-1"));
+    EXPECT_EQ(at13->id, QStringLiteral("SH-1"));
     EXPECT_EQ(noteLines(plan, "duplicate_id"), QList<int>({12, 13}))
         << "INV-12: one note per item, naming its line";
 }
@@ -1084,11 +1120,11 @@ TEST(roadmap_migrate_read, Ants3766Inv2NoArchiveDirIsUnchanged) {
     for (const auto &s : plan.sections) EXPECT_EQ(s.sourceIndex, 0);
     for (const auto &i : plan.items)    EXPECT_EQ(i.sourceIndex, 0);
     for (const auto &e : plan.elements) EXPECT_EQ(e.sourceIndex, 0);
-    EXPECT_TRUE(plan.notes.isEmpty() ||
-                noteCount(plan, "archive_unrecognised") == 0)
-        << "INV-2: a missing archive directory is not a refusal and raises no "
-           "note — it is the only silent case, and every project in the corpus "
-           "but one is it";
+    for (const auto &n : plan.notes)
+        EXPECT_FALSE(n.code.startsWith(QLatin1String("archive_")))
+            << "INV-2: a missing archive directory is not a refusal and raises no "
+               "note — it is the only silent case, and every project in the corpus "
+               "but one is it: " << n.code.toStdString();
 }
 
 // The golden list is what makes INV-2 more than self-report: a systematic
@@ -1102,17 +1138,22 @@ TEST(roadmap_migrate_read, Ants3766Inv2SectionSlugGolden) {
             .value(QStringLiteral("roots")).toObject();
     ASSERT_FALSE(roots.isEmpty());
 
+    int compared = 0;
     for (auto it = roots.begin(); it != roots.end(); ++it) {
         const QString name = it.key();
         QStringList want;
         for (const auto v : it.value().toArray()) want.append(v.toString());
 
+        // mixedformat/ and badutf8/ refuse the whole call by design; their live
+        // slugs are still golden-listed, so skip rather than fail.
+        if (name.endsWith(QLatin1String("/mixedformat"))
+            || name.endsWith(QLatin1String("/badutf8")))
+            continue;
         QString err;
         const auto disc = RoadmapMigrate::findRoadmaps(
             fixtureDir() + QLatin1Char('/') + name, &err);
-        // mixedformat/ and badutf8/ refuse the whole call by design; their live
-        // slugs are still golden-listed, so skip rather than fail.
-        if (!disc) continue;
+        ASSERT_TRUE(disc.has_value()) << name.toStdString() << ": " << err.toStdString();
+        ++compared;
         const MigrationPlan plan =
             RoadmapMigrate::planFrom(*disc, name, QStringLiteral("g"));
 
@@ -1127,6 +1168,7 @@ TEST(roadmap_migrate_read, Ants3766Inv2SectionSlugGolden) {
                "unconditionally rather than only for indices >= 1, which "
                "re-slugs every project's live sections and orphans its corpus";
     }
+    EXPECT_EQ(compared, roots.size() - 2);
 }
 
 // --------------------------------------------------------- ANTS-3766 INV-3 --

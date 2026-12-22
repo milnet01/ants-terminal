@@ -127,11 +127,12 @@ TEST(RoadmapHeadlineCodeSpan, BoldBesideACodeSpanStillNests) {
 // bold run inside a fenced block is a quoted example, never the headline. The
 // tilde fence carries no backtick, so nothing masked it before.
 TEST(RoadmapHeadlineCodeSpan, BoldInsideAFencedBlockIsNotTheHeadline) {
-    EXPECT_NE(headlineOf(QStringLiteral(
-                  "- 📋 [DEMO-0010] A headline with no bold run.\n"
-                  "  ~~~\n"
-                  "  **quoted bold**\n"
-                  "  ~~~\n"
-                  "  Kind: implement.\n")),
-              QStringLiteral("quoted bold"));
+    const QString h = headlineOf(QStringLiteral(
+        "- 📋 [DEMO-0010] A headline with no bold run.\n"
+        "  ~~~\n"
+        "  **quoted bold**\n"
+        "  ~~~\n"
+        "  Kind: implement.\n"));
+    // An ants-v1 bullet with no bold run of its own has no headline.
+    EXPECT_EQ(h, QString());
 }

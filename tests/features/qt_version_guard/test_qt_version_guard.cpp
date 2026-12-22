@@ -83,22 +83,14 @@ TEST(QtVersionGuard, Inv1And2MatchingVersionPasses) {
 
 // INV-3 — a differing version refuses. The pair is the real one: a PATCH bump,
 // which a major.minor-only comparison would wave through.
-TEST(QtVersionGuard, Inv3PatchDifferenceRefuses) {
-    expect_reset();
-    const RunResult r = runGuard(QStringLiteral("6.11.1"),
-                                 fixture("qconfig_6_11_2.h"));
-    expect(r.exitCode != 0,
-           "INV-3: 6.11.1-stamped tree against a 6.11.2 header must REFUSE");
-    EXPECT_EQ(0, expect_failures());
-}
-
 // INV-4 — the refusal is actionable. The incident's cost was not knowing what
 // to do, so a message that omits the remedy fails the point of the guard.
 TEST(QtVersionGuard, Inv4RefusalNamesVersionsAndRemedy) {
     expect_reset();
     const RunResult r = runGuard(QStringLiteral("6.11.1"),
                                  fixture("qconfig_6_11_2.h"));
-    ASSERT_NE(0, r.exitCode) << "INV-4 setup: expected a refusal to read";
+    ASSERT_NE(0, r.exitCode)
+        << "INV-3: 6.11.1-stamped tree against a 6.11.2 header must REFUSE";
 
     expect(r.output.contains(QStringLiteral("6.11.1")),
            "INV-4: refusal names the version the tree was built against");
@@ -204,7 +196,9 @@ TEST(QtVersionGuard, Inv8StampIsWiredAndCleanedByNinja) {
     const QByteArray cm = f.readAll();
     const int t = cm.indexOf("add_custom_target(ants_qt_version_guard");
     ASSERT_GE(t, 0);
-    const QByteArray block = cm.mid(t, cm.indexOf("VERBATIM", t) - t);
+    const int end = cm.indexOf("VERBATIM", t);
+    ASSERT_GE(end, 0) << "INV-8: guard target block not terminated as expected";
+    const QByteArray block = cm.mid(t, end - t);
     expect(block.contains("-DOBJECTS_STAMP="),
            "INV-8: the guard target passes OBJECTS_STAMP");
     expect(block.contains("BYPRODUCTS"),

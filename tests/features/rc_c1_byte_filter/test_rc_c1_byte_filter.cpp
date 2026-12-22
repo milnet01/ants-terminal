@@ -183,7 +183,7 @@ void testEngine() {
         QByteArray in(kSize, 'a');
         int n = 0;
         QByteArray out = RemoteControl::filterControlChars(in, &n);
-        expect(out.size() <= kSize && n == 0,
+        expect(out.size() == kSize && out.capacity() < 2 * kSize && n == 0,
                "PV-16 reserve bound (1 MiB)");
     }
 }

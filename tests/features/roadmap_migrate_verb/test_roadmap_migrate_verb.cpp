@@ -263,6 +263,29 @@ TEST(RoadmapMigrateVerb, Inv1SingleProductionCallSite) {
             << " and from nowhere else under src/; got ["
             << hits.join(QStringLiteral(", ")).toStdString() << "]";
     }
+
+    // The unqualified spellings. Before a trailing comment only, and only the
+    // defining TUs may hold them.
+    const auto unqualified = [](const char *name) {
+        return QRegularExpression(QStringLiteral("^(?:(?!//).)*(?<![\\w.>:])%1\\s*\\(")
+                                      .arg(QLatin1String(name)));
+    };
+    for (const char *name : {"findRoadmaps", "planFrom"}) {
+        EXPECT_EQ(filesWithCodeMatch(unqualified(name)),
+                  (QStringList{QStringLiteral("roadmapmigrate.cpp"),
+                               QStringLiteral("roadmapmigrate.h")}))
+            << name << " is called unqualified outside its own TU";
+    }
+    // `load` is too common a word to match bare, so what would let it be
+    // written bare is banned instead.
+    const QRegularExpression opensLoad(QStringLiteral(
+        "^(?:(?!//).)*\\b(?:using\\s+namespace\\s+RoadmapMigrateLoad\\b"
+        "|using\\s+RoadmapMigrateLoad::load\\b"
+        "|namespace\\s+RoadmapMigrateLoad\\s*\\{)"));
+    EXPECT_EQ(filesWithCodeMatch(opensLoad),
+              (QStringList{QStringLiteral("roadmapmigrateload.cpp"),
+                           QStringLiteral("roadmapmigrateload.h")}))
+        << "RoadmapMigrateLoad::load could be called unqualified";
 }
 
 // ------------------------------------------------------------- INV-2(b) -----
@@ -432,7 +455,7 @@ TEST(RoadmapMigrateVerb, Inv3DryRunCommitsNothingAndPreviewsTruly) {
     // sources[].path is relative to the root the caller supplied, on both.
     for (const QJsonObject &env : {dry, real}) {
         const QJsonArray sources = env.value(QStringLiteral("sources")).toArray();
-        ASSERT_EQ(sources.size(), 1);
+        EXPECT_EQ(sources.size(), 1);   // non-fatal: the third run still runs
         EXPECT_EQ(sources.at(0).toObject().value(QStringLiteral("path")).toString(),
                   QStringLiteral("ROADMAP.md"));
         EXPECT_EQ(sources.at(0).toObject().value(QStringLiteral("format")).toString(),
@@ -586,7 +609,7 @@ TEST(RoadmapMigrateVerb, Inv4NoRefusalTouchesARow) {
     {
         const QJsonObject env = RoadmapMigrateVerb::run(
             storePath, named(QStringLiteral("renamed"), QStringLiteral("Demo")));
-        ASSERT_EQ(env.value(QStringLiteral("code")).toString(),
+        EXPECT_EQ(env.value(QStringLiteral("code")).toString(),
                   QStringLiteral("slug_collision"));
         EXPECT_GT(env.value(QStringLiteral("project_id")).toInt(), 0)
             << "the refusal names the project in prose and nowhere a caller "
@@ -903,6 +926,7 @@ QByteArray quarantinedIdRoadmap(int items) {
 }  // namespace
 
 TEST(RoadmapMigrateVerb, Inv10NotesAreBoundedOnBothAxes) {
+    // The legs are independent, so a check inside one is non-fatal.
     // (a) The entry cap. One note per offending line, 250 of them.
     {
         QTemporaryDir dir;
@@ -914,7 +938,7 @@ TEST(RoadmapMigrateVerb, Inv10NotesAreBoundedOnBothAxes) {
 
         const QJsonObject env = RoadmapMigrateVerb::run(
             dir.filePath(QStringLiteral("store.sqlite")), request(root));
-        ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        EXPECT_TRUE(env.value(QStringLiteral("ok")).toBool())
             << env.value(QStringLiteral("error")).toString().toStdString();
 
         // ANTS-4649 — the entry cap still bounds the array, but repetition is
@@ -938,7 +962,7 @@ TEST(RoadmapMigrateVerb, Inv10NotesAreBoundedOnBothAxes) {
         bool sawCollapsedRow = false;
         for (const QJsonValue &v : notes) {
             const QJsonObject o = v.toObject();
-            ASSERT_TRUE(o.contains(QStringLiteral("count")));
+            EXPECT_TRUE(o.contains(QStringLiteral("count")));
             summed += o.value(QStringLiteral("count")).toInt();
             if (o.value(QStringLiteral("count")).toInt() <= 1) continue;
             sawCollapsedRow = true;
@@ -965,11 +989,11 @@ TEST(RoadmapMigrateVerb, Inv10NotesAreBoundedOnBothAxes) {
 
         const QJsonObject env = RoadmapMigrateVerb::run(
             dir.filePath(QStringLiteral("store.sqlite")), request(root));
-        ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        EXPECT_TRUE(env.value(QStringLiteral("ok")).toBool())
             << env.value(QStringLiteral("error")).toString().toStdString();
 
         const QJsonArray notes = env.value(QStringLiteral("notes")).toArray();
-        ASSERT_FALSE(notes.isEmpty());
+        EXPECT_FALSE(notes.isEmpty());
         bool sawClipped = false;
         for (const QJsonValue &v : notes) {
             const QString detail = v.toObject().value(QStringLiteral("detail")).toString();
@@ -999,7 +1023,7 @@ TEST(RoadmapMigrateVerb, Inv10NotesAreBoundedOnBothAxes) {
         // At the default the array is bounded and the population is not.
         const QJsonObject def = RoadmapMigrateVerb::run(
             dir.filePath(QStringLiteral("default.sqlite")), request(root));
-        ASSERT_TRUE(def.value(QStringLiteral("ok")).toBool())
+        EXPECT_TRUE(def.value(QStringLiteral("ok")).toBool())
             << def.value(QStringLiteral("error")).toString().toStdString();
 
         EXPECT_EQ(def.value(QStringLiteral("max_notes")).toInt(), 200)
@@ -1023,7 +1047,7 @@ TEST(RoadmapMigrateVerb, Inv10NotesAreBoundedOnBothAxes) {
         raised.maxNotes = 400;
         const QJsonObject all = RoadmapMigrateVerb::run(
             dir.filePath(QStringLiteral("raised.sqlite")), raised);
-        ASSERT_TRUE(all.value(QStringLiteral("ok")).toBool())
+        EXPECT_TRUE(all.value(QStringLiteral("ok")).toBool())
             << all.value(QStringLiteral("error")).toString().toStdString();
         EXPECT_EQ(all.value(QStringLiteral("max_notes")).toInt(), 400);
         EXPECT_FALSE(all.value(QStringLiteral("notes_truncated")).toBool())
@@ -1180,7 +1204,7 @@ TEST(RoadmapMigrateVerb, Inv12StoreBackedAgreesWithTheConsumerDispatch) {
                                                    QStringLiteral("Ants")));
     ASSERT_TRUE(a.value(QStringLiteral("ok")).toBool())
         << a.value(QStringLiteral("error")).toString().toStdString();
-    ASSERT_TRUE(a.contains(QStringLiteral("store_backed")))
+    EXPECT_TRUE(a.contains(QStringLiteral("store_backed")))
         << "the envelope carries no store_backed, so every assertion on it "
            "below would pass by reading a missing key as false";
     EXPECT_TRUE(a.value(QStringLiteral("store_backed")).toBool());
@@ -1193,7 +1217,7 @@ TEST(RoadmapMigrateVerb, Inv12StoreBackedAgreesWithTheConsumerDispatch) {
         << b.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_GT(b.value(QStringLiteral("items_inserted")).toInt(), 0)
         << "the fixture produced no items, so this leg measures nothing";
-    ASSERT_TRUE(b.contains(QStringLiteral("store_backed")));
+    EXPECT_TRUE(b.contains(QStringLiteral("store_backed")));
     EXPECT_FALSE(b.value(QStringLiteral("store_backed")).toBool());
 
     {
@@ -1225,7 +1249,7 @@ TEST(RoadmapMigrateVerb, Inv12StoreBackedAgreesWithTheConsumerDispatch) {
         const QJsonObject env = RoadmapMigrateVerb::run(storePath, req);
         ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
             << env.value(QStringLiteral("error")).toString().toStdString();
-        ASSERT_TRUE(env.contains(QStringLiteral("store_backed")));
+        EXPECT_TRUE(env.contains(QStringLiteral("store_backed")));
         EXPECT_EQ(env.value(QStringLiteral("store_backed")).toBool(), leg.second)
             << "a dry run changed store_backed, which answers a question about "
                "the source DIALECT — a rollback cannot change that";
@@ -1239,7 +1263,7 @@ TEST(RoadmapMigrateVerb, Inv12StoreBackedAgreesWithTheConsumerDispatch) {
         ASSERT_FALSE(env.value(QStringLiteral("ok")).toBool());
         ASSERT_GT(env.value(QStringLiteral("project_id")).toInt(), 0)
             << env.value(QStringLiteral("code")).toString().toStdString();
-        ASSERT_TRUE(env.contains(QStringLiteral("store_backed")));
+        EXPECT_TRUE(env.contains(QStringLiteral("store_backed")));
         EXPECT_EQ(env.value(QStringLiteral("store_backed")).toBool(), leg.second)
             << env.value(QStringLiteral("code")).toString().toStdString();
     }
@@ -1674,6 +1698,36 @@ TEST(RoadmapMigrateVerb, Ants4617DeregisterRemovesEveryTablesRows) {
     ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
                     .value(QStringLiteral("ok")).toBool());
 
+    // The tables a migration leaves empty, so their counts would prove
+    // nothing: one row each. The relationship reaches into another project.
+    const QStringList extraTables = {
+        QStringLiteral("relationship"), QStringLiteral("citation"),
+        QStringLiteral("feedback_ref"), QStringLiteral("id_prefix")};
+    const auto countOf = [&](const QString &table) {
+        auto store = openStore(storePath, RoadmapStore::Access::Interactive);
+        if (!store) return -1;
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM %1").arg(table)) || !q.next())
+            return -1;
+        return q.value(0).toInt();
+    };
+    {
+        auto store = openStore(storePath, RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        for (const char *sql : {
+                 "INSERT INTO relationship (type, src_pk, dst_project, dst_id_fold) "
+                 "SELECT 'relates-to', item_pk, 'elsewhere', 'x-1' FROM item",
+                 "INSERT INTO citation (project_id, item_pk, target_file) "
+                 "SELECT project_id, item_pk, 'a.cpp' FROM item",
+                 "INSERT INTO feedback_ref (item_pk, file) SELECT item_pk, 'f.md' FROM item",
+                 "INSERT OR IGNORE INTO id_prefix (project_id, prefix, high_water) "
+                 "SELECT project_id, 'DEMO', 1 FROM project"})
+            ASSERT_TRUE(q.exec(QLatin1String(sql))) << q.lastError().text().toStdString();
+    }
+    for (const QString &table : extraTables)
+        ASSERT_GT(countOf(table), 0) << "setup: " << table.toStdString();
+
     RoadmapMigrateVerb::DeregisterRequest d;
     d.projectRoot = root;
     d.confirm     = true;   // the root still exists; see the guard case below
@@ -1693,6 +1747,8 @@ TEST(RoadmapMigrateVerb, Ants4617DeregisterRemovesEveryTablesRows) {
             << "ANTS-4617 / ANTS-5366: " << rowTables().at(i).toStdString()
             << " — " << describeCounts(after).toStdString();
     }
+    for (const QString &table : extraTables)
+        EXPECT_EQ(countOf(table), 0) << table.toStdString();
 }
 
 // THE ONE THAT MATTERS. The store is machine-global and held 17 projects when
@@ -1771,6 +1827,16 @@ TEST(RoadmapMigrateVerb, Ants4617RefusesWhileTheRootStillExists) {
               QStringLiteral("confirm_required"));
     EXPECT_EQ(rowCounts(storePath), before)
         << "ANTS-4617: a refused deregister must delete nothing";
+
+    // Keyed by slug the project is just as live.
+    RoadmapMigrateVerb::DeregisterRequest bySlug;
+    bySlug.exportSlug = QStringLiteral("demo");
+    const QJsonObject slugEnv = RoadmapMigrateVerb::deregister(storePath, bySlug);
+    EXPECT_FALSE(slugEnv.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(slugEnv.value(QStringLiteral("code")).toString(),
+              QStringLiteral("confirm_required"));
+    EXPECT_EQ(rowCounts(storePath), before)
+        << "a slug-keyed deregister deleted a live project";
 }
 
 // An ABSENT root is the case the item was filed for — a scratch project whose
@@ -1795,8 +1861,18 @@ TEST(RoadmapMigrateVerb, Ants4617AbsentRootNeedsNoConfirmAndSlugIsAKey) {
 
     ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
         << env.value(QStringLiteral("error")).toString().toStdString();
+    ASSERT_TRUE(env.contains(QStringLiteral("root_exists")));
     EXPECT_FALSE(env.value(QStringLiteral("root_exists")).toBool());
     EXPECT_TRUE(env.value(QStringLiteral("deregistered")).toBool());
+
+    const QList<int> after = rowCounts(storePath);
+    ASSERT_EQ(after.size(), rowTables().size());
+    for (int i = 0; i < after.size(); ++i) {
+        const bool isProject = rowTables().at(i) == QLatin1String("project");
+        EXPECT_EQ(after.at(i), isProject ? 1 : 0)
+            << rowTables().at(i).toStdString() << " — "
+            << describeCounts(after).toStdString();
+    }
 }
 
 // dry_run reports what would go and deletes nothing. This is the one verb whose
@@ -2303,7 +2379,8 @@ TEST(RoadmapMigrateVerb, Ants4621SchemaDeclaresDeregisterArgs) {
 
     // The declaration has to carry the value that reaches the branch, else a
     // client offering completions never surfaces it.
-    EXPECT_TRUE(block.contains(QStringLiteral("deregister")))
+    // The enum entry itself: the tool's description names the op too.
+    EXPECT_TRUE(block.contains(QStringLiteral("append(QStringLiteral(\"deregister\"))")))
         << "ANTS-4621: op's enum must contain \"deregister\"";
 }
 
@@ -2385,6 +2462,7 @@ TEST(RoadmapMigrateVerb, Ants4740InitSkeletonIsParseableAndEmpty) {
     // would be unappendable by either route, which is the state this op exists
     // to escape — so the slug is asserted, not just the heading text.
     EXPECT_TRUE(sk.contains(QStringLiteral("\n## Backlog\n")));
+    EXPECT_EQ(sk.count(QStringLiteral("\n## ")), 1) << "exactly one section";
     const QVector<RoadmapParse::BulletRecord> seeded = RoadmapParse::parseBullets(
         sk + QStringLiteral("\n- 📋 [DEMO-0001] **A first item.**\n"));
     ASSERT_EQ(seeded.size(), 1)
@@ -2415,6 +2493,32 @@ TEST(RoadmapMigrateVerb, Ants4740InitSkeletonIsParseableAndEmpty) {
     // on line 1 is what a parser reads, and a reader still gets the name.
     EXPECT_TRUE(sk.contains(QStringLiteral("roadmap-format.md")))
         << "the standard is still named, just not linked";
+}
+
+namespace {
+QString srcText(const char *name) {
+    QFile f(QStringLiteral(ANTS_SRC_DIR "/") + QLatin1String(name));
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+}  // namespace
+
+// op:"init" over an existing roadmap refuses before it writes. The handler is
+// not driven by any test, so this is a source grep.
+TEST(RoadmapMigrateVerb, Ants4740InitRefusesAnExistingRoadmap) {
+    const QString text = srcText("remotecontrol_roadmap_migrate.cpp");
+    const qsizetype at = text.indexOf(QStringLiteral("if (op == QLatin1String(\"init\"))"));
+    const qsizetype write = text.indexOf(QStringLiteral("QSaveFile w(target);"), at);
+    ASSERT_GE(at, 0) << "the init branch was not found";
+    ASSERT_GT(write, at) << "the skeleton write was not found";
+    const QString guard = text.mid(at, write - at);
+    const qsizetype check = guard.indexOf(QStringLiteral("if (!existing.isEmpty())"));
+    ASSERT_GE(check, 0);
+    EXPECT_TRUE(guard.contains(QStringLiteral("findRoadmapUnder(root)")));
+    const qsizetype code =
+        guard.indexOf(QStringLiteral("QStringLiteral(\"roadmap_exists\")"), check);
+    EXPECT_GT(code, check);
+    EXPECT_GT(guard.indexOf(QStringLiteral("return QJsonDocument(e);"), code), code)
+        << "the refusal does not return before the write";
 }
 
 // ANTS-5671 — the skeleton's one section is `## Backlog`, which roadmap-format.md
@@ -2807,14 +2911,24 @@ TEST(RoadmapMigrateVerb, Inv10FieldConflictsOnOneColumnCollapseWithSampleIds) {
         << "load notes have no line, and [0, 0] names nothing";
     EXPECT_FALSE(row.contains(QStringLiteral("id")));
     EXPECT_FALSE(row.contains(QStringLiteral("line")));
-}
 
-namespace {
-QString srcText(const char *name) {
-    QFile f(QStringLiteral(ANTS_SRC_DIR "/") + QLatin1String(name));
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    // A row of one keeps its note's id.
+    QByteArray one = roadmap(true);
+    one.replace("  Kind: fix.\n  Source: test.\n- ", "  Source: test.\n- ");
+    ASSERT_NE(one, roadmap(true));
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), one));
+    const QJsonObject lone = RoadmapMigrateVerb::run(store, request(root));
+    int seen = 0;
+    for (const QJsonValue &v : lone.value(QStringLiteral("notes")).toArray()) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("code")).toString() != QLatin1String("field_conflict"))
+            continue;
+        ++seen;
+        EXPECT_EQ(o.value(QStringLiteral("count")).toInt(), 1);
+        EXPECT_EQ(o.value(QStringLiteral("id")).toString(), QStringLiteral("DEMO-0001"));
+    }
+    EXPECT_EQ(seen, 1) << QJsonDocument(lone).toJson().toStdString();
 }
-}  // namespace
 
 // ANTS-7456 — the weak-key search that also records ambiguity says so in its
 // name, and source-drift detection uses a neutral stop helper rather than the

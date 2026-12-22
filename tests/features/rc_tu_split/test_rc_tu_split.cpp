@@ -311,6 +311,9 @@ TEST(RcTuSplit, NoSeamInsideAScrapeWindow) {
     const QRegularExpression reSubstr(
         QStringLiteral(R"((\w+)\.substr\((\w+),\s*(\d{2,})\))"));
 
+    const QRegularExpression reSubstrExpr(QStringLiteral(
+        R"((\w+)\.substr\([^;,]*[^\w\s;,][^;,]*,\s*\d{2,}\))"));
+
     int sites = 0;
     QStringList unresolved, violations;
 
@@ -320,8 +323,9 @@ TEST(RcTuSplit, NoSeamInsideAScrapeWindow) {
         if (!text.contains(QStringLiteral("slurpRemoteControl"))) continue;
         const QString rel = QDir(QStringLiteral(ANTS_RC_ROOT_DIR)).relativeFilePath(path);
 
-        // Split into per-TEST blocks.
-        QList<qsizetype> starts;
+        // Split into per-TEST blocks; the first block is the text before
+        // them, where helpers live.
+        QList<qsizetype> starts{0};
         for (qsizetype at = text.indexOf(QStringLiteral("\nTEST(")); at >= 0;
              at = text.indexOf(QStringLiteral("\nTEST("), at + 1)) {
             starts << at + 1;
@@ -335,6 +339,15 @@ TEST(RcTuSplit, NoSeamInsideAScrapeWindow) {
             auto vit = reRcVar.globalMatch(block);
             while (vit.hasNext()) rcVars << vit.next().captured(1);
             if (rcVars.isEmpty()) continue;
+
+            // A fixed-size window at a computed offset cannot be resolved.
+            auto xit = reSubstrExpr.globalMatch(block);
+            while (xit.hasNext()) {
+                const QRegularExpressionMatch site = xit.next();
+                if (rcVars.contains(site.captured(1)))
+                    unresolved << QStringLiteral("%1: %2 — offset is not a name")
+                                      .arg(rel, site.captured(0));
+            }
 
             auto sit = reSubstr.globalMatch(block);
             while (sit.hasNext()) {

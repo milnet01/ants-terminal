@@ -44,7 +44,8 @@ must check `m_pendingWrite` before attempting any direct `::write`.
 **INV-1 — `QSocketNotifier::Write` is created on `m_masterFd`.**
 Source-grep against `src/ptyhandler.cpp`: a `new QSocketNotifier(`
 construction site referencing `QSocketNotifier::Write` must appear
-inside `Pty::start`, post-`m_readNotifier` setup. Without it, drain
+inside `Pty::watchMaster`, which `Pty::start` returns through,
+post-`m_readNotifier` setup. Without it, drain
 on EAGAIN cannot be triggered.
 
 **INV-2 — `m_pendingWrite` queue member exists in header.**

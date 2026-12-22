@@ -114,7 +114,7 @@ void testEngine() {
     }
 
     // SD-5 (skipped — different-UID reject requires CAP_CHOWN to
-    //       fixture; covered by code-review of the st_uid check).
+    //       fixture; WI-5 scrapes the st_uid checks).
 
     // SD-6 (folded into WI-2 source-grep — the path-format invariant
     //       doesn't justify dragging remotecontrol.cpp.o into the
@@ -156,12 +156,20 @@ void testWiring() {
         }
     }
 
-    // WI-4 — ::mkdir(..., 0700) appears in secureio.h.
+    // WI-4 — ensureSocketDir creates atomically with ::mkdir(…, 0700).
+    // WI-5 (INV-3) — both its arms refuse a directory another user owns; a
+    // test cannot fixture that without CAP_CHOWN, so the check is scraped.
     {
-        expect(secio.find("::mkdir(") != std::string::npos,
-               "WI-4a ::mkdir syscall present in secureio.h");
-        expect(secio.find("0700") != std::string::npos,
-               "WI-4b 0700 mode literal present in secureio.h");
+        const std::string body = ants_test::slurpFunctionBody(
+            ants_test::stripComments(secio), "inline bool ensureSocketDir(");
+        expect(body.find("::mkdir(dirBytes.constData(), 0700)")
+                   != std::string::npos,
+               "WI-4 ensureSocketDir creates with ::mkdir(..., 0700)");
+        expect(body.find("mkpath") == std::string::npos,
+               "WI-4b no two-step mkpath in ensureSocketDir");
+        expect(ants_test::countOccurrences(
+                   body, "if (st.st_uid != ::getuid()) return false;") == 2,
+               "WI-5 ensureSocketDir refuses a foreign owner in both arms");
     }
 }
 

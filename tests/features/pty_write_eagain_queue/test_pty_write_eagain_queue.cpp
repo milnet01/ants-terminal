@@ -38,8 +38,15 @@ static std::string extractFnBody(const std::string &src, const char *qualName) {
 }
 
 static int runMain() {
-    const std::string cpp = ants_test::slurpFile(SRC_PTYHANDLER_CPP_PATH);
-    const std::string hdr = ants_test::slurpFile(SRC_PTY_H_PATH);
+    const std::string cpp = ants_test::stripComments(
+        ants_test::slurpFile(SRC_PTYHANDLER_CPP_PATH));
+    const std::string hdr = ants_test::stripComments(
+        ants_test::slurpFile(SRC_PTY_H_PATH));
+    const std::string startBody =
+        ants_test::slurpFunctionBody(cpp, "bool Pty::start(");
+    // start() ends by handing the master fd to watchMaster().
+    const std::string watchBody =
+        ants_test::slurpFunctionBody(cpp, "bool Pty::watchMaster(");
     const std::string writeBody = extractFnBody(cpp, "Pty::write");
     int failures = 0;
     auto fail = [&](const char *msg) {
@@ -55,14 +62,16 @@ static int runMain() {
     // INV-1 — QSocketNotifier::Write created on m_masterFd in start().
     std::regex writeNotifierCtor(
         R"(new\s+QSocketNotifier\s*\(\s*m_masterFd\s*,\s*QSocketNotifier::Write)");
-    if (!std::regex_search(cpp, writeNotifierCtor)) {
+    if (startBody.find("return watchMaster();") == std::string::npos ||
+        !std::regex_search(watchBody, writeNotifierCtor)) {
         fail("INV-1: no `new QSocketNotifier(m_masterFd, QSocketNotifier::Write)` "
              "found — without a write-side notifier, EAGAIN-queued bytes can "
              "never drain.");
     }
 
     // INV-2 — m_pendingWrite member declared in header.
-    if (hdr.find("m_pendingWrite") == std::string::npos) {
+    if (!std::regex_search(hdr,
+                           std::regex(R"(QByteArray\s+m_pendingWrite\b)"))) {
         fail("INV-2: m_pendingWrite member missing from src/ptyhandler.h. "
              "Without the queue there is nowhere to buffer EAGAIN remainders.");
     }
@@ -76,7 +85,8 @@ static int runMain() {
     }
 
     // INV-4 — onWriteReady (or equivalent) slot exists and is connected.
-    if (hdr.find("onWriteReady") == std::string::npos) {
+    if (!std::regex_search(hdr,
+                           std::regex(R"(void\s+onWriteReady\s*\(\s*\)\s*;)"))) {
         fail("INV-4: onWriteReady slot not declared in src/ptyhandler.h.");
     }
     std::regex writeConnect(
