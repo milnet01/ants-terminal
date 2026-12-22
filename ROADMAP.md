@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8007 -->
+<!-- ants-roadmap-id-high-water: ANTS=8009 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -111571,6 +111571,38 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** If you closed a tab while the program was still loading its command history, a test build on older Qt could crash. It now ignores the late result safely.
   Kind: fix.
   Source: ci-run-51001833439-2026-12-22.
+
+- ✅ [ANTS-8008] **Stop a repository's own git config from running programs when the terminal or its hooks read it.**
+  A repository's .git/config can name programs git runs while only reading.
+  Reproduced 2026-12-22 on git 2.56.1 in a throwaway repository: a file
+  monitor, clean and process filters, diff.external, a diff driver's command
+  and textconv, a signature checker and a post-index-change hook. The main
+  window runs git status in each directory a tab enters, so entering an
+  unpacked archive was enough. A submodule's config is reached too.
+  Guard every launch in HostExec::start, the git-context hook script and
+  the hook pack.
+  Every git launch goes through a small shell wrapper (src/gitsafety.h) that
+  switches these off, then becomes git. Measured 2026-12-22 with a probe
+  of 11 settings by 12 read-only calls: plain git ran the planted program
+  in 25 cases on git 2.43 (the CI image), the guarded calls in none.
+  Costs: a submodule with only uncommitted changes, and a filter set up
+  for one repository only, no longer count in the terminal's own views.
+  **Layman:** Opening a folder from an untrusted download could run a program hidden in its git settings; the terminal now reads such folders without running anything they name.
+  Kind: security.
+  Source: claude-config-2026-12-22.
+  Lanes: git, hooks.
+
+- 🚧 [ANTS-8009] **Show each hook tip once per session and retire the to-do snapshot nothing fills.**
+  From claude-config, on the user's decision of 2026-12-22 that hook tips
+  show in full once per session. The git_state tips had no limit (about
+  1,100 a month) and the search and read tips repeated every ten minutes.
+  ants-precompact-snapshot.sh reads TodoWrite calls; 30 days of transcripts
+  hold none, nor any TaskCreate or TaskUpdate, so its resume line never
+  appears.
+  **Layman:** Claude Code sessions see each reminder once instead of over and over, which saves tokens.
+  Kind: enhancement.
+  Source: claude-config-2026-12-22.
+  Lanes: hooks.
 
 ### Comments and documents (2026-12-03 review)
 

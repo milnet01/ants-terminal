@@ -270,6 +270,15 @@ up. With no `session_id` on stdin, the script prints the
 block every time, as before. Characters other than letters, digits, `-`
 and `_` are dropped from the id before it names a file.
 
+### Invariant 12 — The script runs no program the repository names (ANTS-8008)
+
+A repository's `.git/config` can name a file monitor, content filters and a
+hooks folder, and git runs them while only reading. The script switches them
+off through the environment before its first repository read, and looks at a
+submodule's commit but not its working tree. The terminal's own git calls
+have the same guard (`tests/features/git_config_safety/spec.md`). A user
+with the hook already installed gets it by installing again.
+
 ## Regression history
 
 - **Introduced:** n/a — this is a new feature.

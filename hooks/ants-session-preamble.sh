@@ -18,6 +18,7 @@ cd "$ANTS_PROJECT_ROOT" 2>/dev/null || exit 0
 # Hard time budget: do not block Claude > 150 ms cold. If `git` /
 # `jq` are missing we degrade silently per INV-1.
 command -v git >/dev/null 2>&1 || exit 0
+ants_safe_git
 
 branch="$(git symbolic-ref --short HEAD 2>/dev/null || echo '?')"
 upstream_state="$(git rev-list --left-right --count "@{u}...HEAD" 2>/dev/null || echo '0	0')"

@@ -108,6 +108,8 @@ for security-relevant changes.
 
 ### Security
 
+- **Opening a folder no longer lets that folder's git settings run programs through the terminal, its Claude Code hooks or its MCP server** (ANTS-8008)
+
 - **The `audit_run` MCP tool reports the secrets gitleaks finds; before, it ran gitleaks but never read its report, so it always said none were found.** (ANTS-7983)
 
 ## [0.7.117] - 2026-12-17

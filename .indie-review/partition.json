@@ -697,6 +697,7 @@
         "src/clipboardguard.cpp",
         "src/clipboardguard.h",
         "src/gitwrap.cpp",
+        "src/gitsafety.h",
         "src/gitwrap.h",
         "src/guithread.h",
         "src/hostexec.h",

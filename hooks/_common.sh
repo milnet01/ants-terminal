@@ -29,6 +29,20 @@ ants_in_project_or_exit() {
     exit 0
 }
 
+# ANTS-8008 — a repository's own config can name programs that git runs while
+# only reading. Call this before a hook's first git call; settings in the
+# environment beat that config. It covers the ref and log reads the pack
+# makes. A call that reads working files also needs the filter half of
+# src/gitsafety.h.
+ants_safe_git() {
+    local n="${GIT_CONFIG_COUNT:-0}" pair
+    for pair in core.fsmonitor=false core.hooksPath=/dev/null log.showSignature=false; do
+        export "GIT_CONFIG_KEY_$n=${pair%%=*}" "GIT_CONFIG_VALUE_$n=${pair#*=}"
+        n=$((n + 1))
+    done
+    export GIT_CONFIG_COUNT="$n" GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none
+}
+
 # ANTS-1252-INV-2 — sessionId validator. Reject anything outside
 # `^[a-zA-Z0-9_-]{1,64}$` BEFORE any filesystem interpolation.
 # Prints the id on success and nothing on rejection, so a hostile

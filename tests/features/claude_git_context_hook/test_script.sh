@@ -16,6 +16,7 @@
 #      and one closing tag; '<' and '>' print as '_' (ANTS-5109).
 #   7. Same session_id on stdin → an unchanged block prints once
 #      (ANTS-5692).
+#   9. A repository's config names programs → none runs (ANTS-8008).
 #   8. Writing a state file removes those untouched for over 7 days
 #      (ANTS-6516).
 
@@ -234,10 +235,44 @@ if [[ ! -e "$sd/sess-fresh" || ! -e "$sd/sess-8" ]]; then
     report_fail "prune: a fresh state file was removed"
 fi
 
+# --- Test 9: programs the repository's config names do not run (ANTS-8008) --
+evil="$tmp/evil"
+mkdir -p "$evil"
+printf '#!/bin/sh\necho ran >> "%s/ran"\ncat\n' "$tmp" > "$tmp/program.sh"
+chmod +x "$tmp/program.sh"
+(
+    cd "$evil"
+    git init -q
+    git config user.email "test@example.com"
+    git config user.name "Test User"
+    echo one > f1
+    git add f1
+    git commit -q -m "initial"
+    mkdir -p .git/hooks
+    cp "$tmp/program.sh" .git/hooks/post-index-change
+    git config core.fsmonitor "$tmp/program.sh"
+    git config filter.a.b.clean "$tmp/program.sh"
+    echo '* filter=a.b' > .git/info/attributes
+    echo two > f1   # the same size, so git reads it through the filter
+)
+rm -f "$tmp/ran"
+out9=$(cd "$evil" && "$extracted" </dev/null 2>/dev/null)
+if [[ -e "$tmp/ran" ]]; then
+    report_fail "repo-config: the hook ran a program the repository names"
+fi
+if ! grep -qF 'Unstaged: 1 file(s)' <<< "$out9"; then
+    report_fail "repo-config: the block is missing or wrong:"
+    printf '  %s\n' "$out9"
+fi
+(cd "$evil" && git status --porcelain >/dev/null 2>&1)
+if [[ ! -e "$tmp/ran" ]]; then
+    report_fail "repo-config: the fixture is no threat, so this case proves nothing"
+fi
+
 if (( fail > 0 )); then
     echo
     echo "$fail behavioral invariant(s) failed — see spec.md"
     exit 1
 fi
 
-echo "OK: claude-git-context.sh — 8 behavioral invariants"
+echo "OK: claude-git-context.sh — 9 behavioral invariants"

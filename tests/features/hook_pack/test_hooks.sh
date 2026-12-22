@@ -200,6 +200,36 @@ else
     skip "ANTS-7899 preamble quoting (jq or git not available)"
 fi
 
+# ---------- ANTS-8008: the preamble runs no program the repository names ----------
+sg="$(mktemp -d -t ants-safegit.XXXXXX)"
+printf '#!/bin/sh\necho ran >> "%s/ran"\nexit 1\n' "$sg" > "$sg/program.sh"
+chmod +x "$sg/program.sh"
+(
+    cd "$sg" || exit
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+    export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+    git init -q
+    touch .ants-project
+    git -c commit.gpgSign=false commit -q --allow-empty -m "signed subject"
+    git cat-file commit HEAD | awk '/^$/ && !d { print "gpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----"; d = 1 } { print }' > commit
+    git update-ref HEAD "$(git hash-object -t commit -w commit)"
+    git config log.showSignature true
+    git config gpg.program "$sg/program.sh"
+)
+sg_out="$(cd "$sg" && printf '{}\n' | bash "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null)"
+if [ ! -e "$sg/ran" ] && printf '%s' "$sg_out" | grep -q 'signed subject'; then
+    pass "ANTS-8008 the preamble runs no signature program the repository names"
+else
+    fail "ANTS-8008 preamble ran the repository's program, or lost the subject: $sg_out"
+fi
+git -C "$sg" log -1 >/dev/null 2>&1
+if [ -e "$sg/ran" ]; then
+    pass "ANTS-8008 the fixture is a threat to a plain git log"
+else
+    fail "ANTS-8008 the fixture is no threat, so the case above proves nothing"
+fi
+rm -rf "$sg"
+
 # ---------- INV-4 & behavioural: bash-veto reason cap + hits + bypass ----------
 if [ "$have_jq" -eq 1 ]; then
     check_reason_size() {

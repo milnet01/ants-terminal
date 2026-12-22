@@ -3,17 +3,20 @@
 // The KDE runtime carries no rg, git or ctest, so a verb that runs one
 // inside the sandbox fails. flatpak-spawn --host runs it on the host
 // instead, the same route ptyhandler.cpp takes for the user's shell.
-// Outside a Flatpak the launch is unchanged.
+// Outside a Flatpak only a git launch changes (gitsafety.h).
 //
 // Contract: tests/features/flatpak_host_tools/spec.md.
 
 #ifndef ANTS_HOSTEXEC_H
 #define ANTS_HOSTEXEC_H
 
+#include "gitsafety.h"
+
 #include <QByteArray>
 #include <QFile>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 
@@ -69,10 +72,22 @@ inline bool hostStartFailed(bool sandboxed, int exitCode,
 }
 
 // QProcess::start(program, args), on the host when inside a Flatpak. Set
-// the working directory and environment on `p` first.
+// the working directory and environment on `p` first. A git launch goes
+// through GitSafety's guard against programs the repository names.
 inline void start(QProcess &p, const QString &program,
                   const QStringList &args) {
-    const Launch l = wrap(program, args, p.workingDirectory(),
+    QString toRun = program;
+    QStringList toPass = args;
+    const QString cmd = GitSafety::subcommand(args);
+    // `git config` runs nothing, and must report the real settings. Without
+    // git, start it plainly: the caller reads FailedToStart as "no git".
+    if (program == QLatin1String("git") && cmd != QLatin1String("config")
+        && (inFlatpak() || !QStandardPaths::findExecutable(program).isEmpty())) {
+        toRun = QStringLiteral("/bin/sh");
+        toPass = QStringList{QStringLiteral("-c"), GitSafety::guardScript(args), program}
+                 + GitSafety::safeArgs(args);
+    }
+    const Launch l = wrap(toRun, toPass, p.workingDirectory(),
                           p.processEnvironment(), inFlatpak());
     p.start(l.program, l.args);
 }

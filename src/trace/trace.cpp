@@ -8,6 +8,7 @@
 
 #include "codewalk.h"
 #include "focusedtest.h"
+#include "hostexec.h"
 #include "markdownscan.h"
 #include "utf8cut.h"
 #include "pathvalidation.h"
@@ -53,7 +54,7 @@ constexpr int kGitListMs = 10000;                    // git ls-files' time budge
 // git is absent, fails or overruns: the caller then walks the directory.
 std::optional<QStringList> gitListedPaths(const QString &root) {
     QProcess git;
-    git.start(QStringLiteral("git"),
+    HostExec::start(git, QStringLiteral("git"),
               {QStringLiteral("-C"), root, QStringLiteral("ls-files"),
                QStringLiteral("--cached"), QStringLiteral("--others"),
                QStringLiteral("--exclude-standard"), QStringLiteral("--deduplicate"),
