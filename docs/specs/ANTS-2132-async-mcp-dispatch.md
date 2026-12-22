@@ -521,7 +521,7 @@ result. A synchronous verb, a cache hit and a deferred verb's `reply` call
 offload settings are `std::atomic`; the hint latch is guarded by a `QMutex`.
 `isEtagSupportedTool`, `mcp::isOffloadEligible` and `mcp::isRawEligible`
 compare the tool name only; `mcp::isDefaultCompactTool` looks it up in the
-`const` table `kDispatchProjection`.
+`const` table `kDefaultCompaction`.
 
 **The spill directory.** An off-thread verb can now offload while a GUI-thread
 verb offloads too. Each writes its own content-addressed file through

@@ -549,7 +549,7 @@ TEST(McpdCall, Inv9ReplyShapingArgsAndTerseAreOverridden) {
 // compaction actually changes.
 //
 // ANTS-5506 Q3 mutation finding — Inv1 and Inv9 above both call spec_lint /
-// doc_lint, and neither is in `mcp::kDispatchProjection`
+// doc_lint, and neither is in `mcp::kDefaultCompaction`
 // (src/mcpprojection.cpp: isDefaultCompactTool), so terseDefault() being on
 // or off makes no difference to either reply's shape — a mutant that left
 // terse ON for --call passed both untouched. `read_region` IS

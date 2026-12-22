@@ -76,7 +76,7 @@ dispatch are locked by source-scrape.
   `input_pty_omitted`; a line that only mentions "input" is kept, and
   `include_input_pty:true` returns them. Checked on `ReadLog::filter` and
   through `RemoteControl::cmdReadLog` with an isolated `XDG_DATA_HOME`
-  (ANTS-6632).
+  (ANTS-6632), and on lines `DebugLog::write` itself wrote (ANTS-8022).
 - **B-INV-16** — when the default debug log is not a regular file,
   `cmdReadLog` refuses `bad_path` with an error naming the log's path
   (ANTS-6642).
