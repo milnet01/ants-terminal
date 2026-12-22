@@ -8,14 +8,18 @@
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
 
+#include "claudesessionrequest.h"
 #include "config.h"
 #include "settingsdialog.h"
+#include "workflowpack.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -183,6 +187,37 @@ QJsonObject applyGeneral(const std::function<void(QWidget *general)> &edit) {
 }
 
 }  // namespace
+
+// ANTS-7970 — each add-on switch's row takes its answer from the runner the
+// window keeps. Only the answer is emitted, so no claude command runs.
+TEST(SettingsRestoreDefaults, AddOnSwitchRowsFollowTheirRunner) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("HOME", tmp.path().toUtf8());
+    guard.setEnv("XDG_CONFIG_HOME", (tmp.path() + "/config").toUtf8());
+    guard.setEnv("XDG_DATA_HOME", (tmp.path() + "/data").toUtf8());
+
+    Config cfg;
+    QWidget window;
+    SettingsDialog dlg(&cfg, &window);
+    const auto follows = [&dlg](auto *runner, const char *name) {
+        ASSERT_NE(runner, nullptr) << name;
+        auto *check = dlg.findChild<QCheckBox *>(QLatin1String(name));
+        ASSERT_NE(check, nullptr) << name;
+        check->setEnabled(false);
+        const QString answer = QStringLiteral("answer for ") + QLatin1String(name);
+        emit runner->finished(true, answer);
+        EXPECT_TRUE(check->isChecked()) << name;
+        EXPECT_TRUE(check->isEnabled()) << name;
+        int shown = 0;
+        for (auto *label : dlg.findChildren<QLabel *>())
+            shown += label->text() == answer;
+        EXPECT_EQ(shown, 1) << name;
+    };
+    follows(window.findChild<ReplyPagesSwitch *>(), "replyPagesSwitch");
+    follows(window.findChild<WorkflowPackSwitch *>(), "workflowPackSwitch");
+}
 
 // ANTS-7404 — Restore Defaults puts back every General-tab setting: change
 // every control, restore, apply, and the saved config matches an untouched one.
