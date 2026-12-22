@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8022 -->
+<!-- ants-roadmap-id-high-water: ANTS=8023 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147352,6 +147352,18 @@ reports are asked for separately, each time.
   Kind: fix.
   Source: in-session-2026-12-22 (store screenshots of 0.7.117).
   Lanes: auditdialog.
+
+- 📋 [ANTS-8023] **Turning the workflow pack on installs it for the user when only one project has it.**
+  WorkflowPackSwitch::install (src/workflowpack.cpp) reads "installed" from any
+  scope, so with a project-scope install only, On reports success and the pack
+  stays off everywhere else. Look for a user-scope entry
+  (claude_plugin::pluginInstalls).
+  How to prove: claude_workflow_pack with a project-scope listing only runs
+  `plugin install --scope user`.
+  **Layman:** If the pack was installed for one project only, switching it on says On but does nothing for your other projects.
+  Kind: fix.
+  Source: in-session-2026-12-23 (ANTS-7971 fix lane).
+  Lanes: workflowpack.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
