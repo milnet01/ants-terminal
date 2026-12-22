@@ -66,6 +66,58 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A trial run of a batch roadmap change says what it would do and writes nothing, on every roadmap format.** (ANTS-7947)
+
+- **tool_info lists only the options a tool declares.** (ANTS-7946)
+
+- **A roadmap text replacement aimed at one item is refused, so it cannot change other items.** (ANTS-7939)
+
+- **A note given once while marking several roadmap items is saved on each of them.** (ANTS-7929)
+
+- **The changelog check finds unfinished items cited in any release since the date you give.** (ANTS-7874)
+
+- **roadmap_query refuses a filter it cannot read, instead of returning the whole roadmap.** (ANTS-7857)
+
+- **spec_lint counts tests listed in a spec's "What checks this" table.** (ANTS-7836)
+
+- **source_scrapes says at the top when a limit cut its answer, with the totals.** (ANTS-8004)
+
+- **comment_claims says when it stopped early, and offset fetches the rest.** (ANTS-7967)
+
+- **trace reads files that use Qt's keywords, so callers in them are found.** (ANTS-7846)
+
+- **source_scrapes finds checker scripts under scripts/ and tools/, and C++ tests that scan a source folder.** (ANTS-7837)
+
+- **source_scrapes lists a test that replaces a piece of a source file's text as depending on that text.** (ANTS-7834)
+
+- **get_text obeys its max_bytes size limit.** (ANTS-7854)
+
+- **Saving several review notes at once leaves no blank lines in the notes file.** (ANTS-7966)
+
+- **test_audit_partition always answers whether it left out its early findings.** (ANTS-7871)
+
+- **A search for a|b that finds nothing says to turn regex on, in every search mode.** (ANTS-7870)
+
+- **A read_regions item with the wrong keys is refused with the exact key names to use.** (ANTS-7866)
+
+- **The review splitter always says whether any group is too big.** (ANTS-7865)
+
+- **The review splitter counts code files at the project root that no review group covers.** (ANTS-7864)
+
+- **Code review groups cover .mts and .cts files and style sheets, and leave out minified web files.** (ANTS-7847)
+
+- **The unread-mail notice shows the full call, so the first try at reading messages works.** (ANTS-7856)
+
+- **The optional shell integration switches on in Ants tabs and signs its command markers. An installed copy needs reinstalling.** (ANTS-7852)
+
+- **Turning the workflow pack off uninstalls it everywhere it is installed, including for a single project.** (ANTS-7971)
+
+- **A permission prompt in a tab you are not looking at turns that tab red, even without Ants' Claude hooks.** (ANTS-7843)
+
+- **A question you have already answered no longer reads as one still waiting.** (ANTS-7842)
+
+- **tab_list reports a tab as waiting for you whenever the tab is red, whatever Claude is asking.** (ANTS-7840)
+
 - **changelog_log amend keeps a new entry at the top level, and normalize merges two blocks of one category.** (ANTS-8021)
 
 - **Coloured text in the terminal uses the chosen theme's own 16 colours, and text already on screen follows a theme change.** (ANTS-8013)

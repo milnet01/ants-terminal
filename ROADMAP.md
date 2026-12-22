@@ -95613,7 +95613,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7834] **source_scrapes treats .replace(literal) on a read source file as an anchor.**
+- ✅ [ANTS-7834] **source_scrapes treats .replace(literal) on a read source file as an anchor.**
   test_fastseed.py pins a line of fastseed.sh with
   read_text().replace(...); the verb listed the test with no anchor.
   Fix: treat .replace(literal) on a read source file as an anchor.
@@ -95622,16 +95622,20 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7835] **duplicate_blocks and comment_claims spills read back as parsed JSON, as function_sizes does.**
+- 🚫 [ANTS-7835] **duplicate_blocks and comment_claims spills read back as parsed JSON, as function_sizes does.**
   read_spill gives {content:"<json string>"} for these verbs, unlike
   function_sizes. Fix: return parsed JSON consistently. Related:
   ANTS-7817 (dependency_inventory's escaped string).
+  Closed 2026-12-23: the premise is wrong. function_sizes never spills
+  (isOffloadEligible, src/mcpprojection.cpp), so it is not read back at all.
+  Every spilled verb reads back as {content} in byte mode, as ANTS-2094
+  specifies, and as parsed rows with row_offset / row_count.
   **Layman:** Two code tools save big results in a form that needs decoding twice.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7836] **spec_lint invariant coverage also reads a "What checks this" coverage table, not only § 7 Tests.**
+- ✅ [ANTS-7836] **spec_lint invariant coverage also reads a "What checks this" coverage table, not only § 7 Tests.**
   False gap on GAME-0118 INV-31, which is covered in its § 10 table.
   Fix: also read coverage tables.
   **Layman:** The spec checker reports a rule as untested when its test is listed in a table outside the Tests section.
@@ -95639,7 +95643,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7837] **source_scrapes finds Python checker scripts that open src/ files, and C++ tests that read a source through QFile on a SOURCE_DIR path.**
+- ✅ [ANTS-7837] **source_scrapes finds Python checker scripts that open src/ files, and C++ tests that read a source through QFile on a SOURCE_DIR path.**
   Games_Hub at 7a16e36 (2026-12-04): source_scrapes returned 0 scrapes,
   but tests/uitest.cpp scans for singleShot, and three scripts
   (scripts/translatable-check.py, legibility-check.py, scorepad-check.py)
@@ -95664,7 +95668,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config message 2859, 2026-12-04 (CFG-0937).
   Lanes: mcp.
 
-- 📋 [ANTS-7840] **tab_list reports awaiting_input and the prompting state while a Code Mode question is open, as the tab colour does.**
+- ✅ [ANTS-7840] **tab_list reports awaiting_input and the prompting state while a Code Mode question is open, as the tab colour does.**
   Live check 2026-12-04: AskUserQuestion from a REPL script; the user saw
   the tab red, but tab_list 4 s into the open question returned
   claude_state "thinking" with no awaiting_input; after the answer it
@@ -95693,14 +95697,14 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: optimize.
   Source: claude_config_Ants_MCP_Feedback.md 2026-12-09.
 
-- 📋 [ANTS-7939] **roadmap_log replace_text refuses id, anchor and headline with bad_op_combo.**
+- ✅ [ANTS-7939] **roadmap_log replace_text refuses id, anchor and headline with bad_op_combo.**
   replace_text acts on every stored body in scope (section and status only), yet accepts id, anchor and headline without complaint, because other ops declare them. In Vestige a dry run with id 3D_E-1229 amended both 3D_E-1229 and 3D_E-0795. Refuse them under replace_text, as flip_batch refuses to_status under annotate_batch, and name section/status scoping and the one-item amend op in the message.
   **Layman:** A roadmap text fix aimed at one item could also change other items without warning; it will refuse instead.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-15.
   Lanes: mcp.
 
-- 📋 [ANTS-7946] **roadmap_log's per-op schema from tool_info lists compact, which the verb does not declare.**
+- ✅ [ANTS-7946] **roadmap_log's per-op schema from tool_info lists compact, which the verb does not declare.**
   tool_info {name:"roadmap_log", op:"flip_batch"} returns an inputSchema
   with `compact`, but tools/list does not declare it, so a client that
   checks arguments refuses the call (seen 2026-12-16). Either declare
@@ -95712,7 +95716,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-12-16 (considered review).
   Lanes: mcp.
 
-- 📋 [ANTS-7947] **A flip_batch dry run with a note reports note_appended, though nothing was written.**
+- ✅ [ANTS-7947] **A flip_batch dry run with a note reports note_appended, though nothing was written.**
   A store-backed op:"flip_batch" with dry_run:true and a per-locator
   note returned flipped[].note_appended:true (seen 2026-12-16). ANTS-4463
   says a dry run carries note_would_append and never the past-tense
@@ -95754,7 +95758,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude_config_Ants_MCP_Feedback.md 2026-12-17.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7966] **audit_falsepos_log entries[] appends write one record per line, with no blank line between records.**
+- ✅ [ANTS-7966] **audit_falsepos_log entries[] appends write one record per line, with no blank line between records.**
   doom-ants: 7 batch appends of 40 records left 339 empty lines in
   DOOM_Ants .ants_review_falsepos.jsonl (commit a4044bd;
   grep -c "^$"). Strict JSONL readers fail on them.
@@ -95762,7 +95766,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: doom-ants feedback 2026-12-17.
 
-- 📋 [ANTS-7967] **comment_claims says when it returns fewer rows than it found, and how to get the rest.**
+- ✅ [ANTS-7967] **comment_claims says when it returns fewer rows than it found, and how to get the rest.**
   doom-ants (via a helper, not reproduced): 65 of 93 candidate rows
   on DOOM_Ants linuxdoom-1.10/r_vulkan.cpp (~14,900 lines), with no
   truncation notice. Reproduce first; then page or mark truncation.
@@ -95878,7 +95882,7 @@ measured Ants adding about 5,250 tokens to every request.
 
 ### 🔌 Ants-MCP feedback from CC sessions — 2026-12-05 triage
 
-- 📋 [ANTS-7847] **indie_review_partition walks .cts, .mts and .css source, which it now drops by suffix.**
+- ✅ [ANTS-7847] **indie_review_partition walks .cts, .mts and .css source, which it now drops by suffix.**
   Hearth's 2026-12-05 review: src/ipc/preload.cts and src/ui/styles.css
   were in no lane. Grouping beyond directories is ANTS-6902; reporting
   the dropped files is ANTS-7012.
@@ -95910,7 +95914,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
 
-- 📋 [ANTS-7852] **The OSC 133 shell-integration hooks run in Ants tabs, which set TERM_PROGRAM=AntsTerminal.**
+- ✅ [ANTS-7852] **The OSC 133 shell-integration hooks run in Ants tabs, which set TERM_PROGRAM=AntsTerminal.**
   ants-osc133.bash and .zsh return early unless TERM_PROGRAM is
   "ants-terminal", but ptyhandler.cpp has set AntsTerminal since the hooks
   were added (0.6.31, 92daf704e). So the hooks never sign a marker. Fix the
@@ -95921,7 +95925,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: found while building ANTS-7844, 2026-12-05.
 
-- 📋 [ANTS-7856] **The [ants:inbox] SessionStart hint names caller_cwd, which session_message requires.**
+- ✅ [ANTS-7856] **The [ants:inbox] SessionStart hint names caller_cwd, which session_message requires.**
   demoreel, 2026-12-06: the hint tells a session to call
   session_message op:"inbox" without caller_cwd, which the verb requires
   (ANTS-1404), so the first call always fails.
@@ -95929,7 +95933,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: demoreel feedback file 2026-12-06 (full review).
 
-- 📋 [ANTS-7857] **roadmap_query refuses a filter it cannot read, such as filter:{status:[...]}, instead of returning every item.**
+- ✅ [ANTS-7857] **roadmap_query refuses a filter it cannot read, such as filter:{status:[...]}, instead of returning every item.**
   demoreel, 2026-12-06: filter:{status:["planned","in progress",
   "considered"]} with headline_only returned shipped items as if
   unfiltered, with no warning. Refuse an unknown filter shape, or
@@ -95956,19 +95960,19 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: demoreel feedback file 2026-12-06 (full review).
 
-- 📋 [ANTS-7864] **indie_review_partition's computed branch reports every tracked file it leaves out of a lane, templates, page scripts and root .py included.**
+- ✅ [ANTS-7864] **indie_review_partition's computed branch reports every tracked file it leaves out of a lane, templates, page scripts and root .py included.**
   RetroDB 2026-12-07: with no module map, 58 lanes held 248 files and left out every templates/*.html, every non-vendored static/js/*.js and the root app.py. unassigned_count read 26 with no outside_roots, yet lanes were made for .github/ and packaging/. Fix: list omitted files under outside_roots/unassigned as the declared-source_roots path does. Related: ANTS-5409 (source outside walked roots), ANTS-7012 (suffix-dropped vs unassigned), ANTS-7847 (.css/.cts/.mts).
   **Layman:** The review splitter quietly skipped web pages, scripts and the main program file; it should list what it skipped.
   Kind: fix.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7865] **indie_review_partition returns its oversized-lane fields again, or its description says they were removed.**
+- ✅ [ANTS-7865] **indie_review_partition returns its oversized-lane fields again, or its description says they were removed.**
   RetroDB 2026-12-07: fields:["oversized"] came back in fields_unmatched; fields_available has no oversized, oversized_lanes or oversized_hint. review-code reads them. Fix: restore the fields or name the replacement in the description. The missing suggested_merges key is ANTS-7831.
   **Layman:** A review tool stopped reporting which review groups are too big.
   Kind: fix.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7866] **read_regions' refusal names the accepted line-range keys, start_line and end_line.**
+- ✅ [ANTS-7866] **read_regions' refusal names the accepted line-range keys, start_line and end_line.**
   RetroDB 2026-12-07: items {path, start, end} fail with "exactly one of {line range, symbol, section} required", which does not say the keys are start_line/end_line. Two review runs hit it the same day. Fix: name the keys, and the item's unknown keys, in the refusal.
   **Layman:** An error message should say the exact names the tool expects.
   Kind: fix.
@@ -95999,13 +96003,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7870] **workspace_search's zero-match reply on a literal pattern containing | says to pass regex:true for alternation.**
+- ✅ [ANTS-7870] **workspace_search's zero-match reply on a literal pattern containing | says to pass regex:true for alternation.**
   RetroDB 2026-12-07: a|b is searched as a literal unless regex:true, and the first call is wasted. The SubagentStart hook's "join names into one regex (a|b|c)" wording is claude-config's (hooks/subagent-verbs-notice.sh), forwarded there. This item is the verb's half: the existing zero-match hint block (the phrase hint) gains a case for an unescaped | with regex off.
   **Layman:** When a search for "a|b" finds nothing, the tool should explain that it needs the regex switch.
   Kind: fix.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7871] **test_audit_partition always returns pre_pass_omitted and additional_frameworks, as false and [] when empty.**
+- ✅ [ANTS-7871] **test_audit_partition always returns pre_pass_omitted and additional_frameworks, as false and [] when empty.**
   RetroDB 2026-12-07: both are omitted when empty; review-tests keys rules off them and an absent field reads as "not checked". Pre-pass yield on 5,002 tests: 20 candidates, all sleep or datetime.now.
   **Layman:** A test-review tool leaves out empty answers, which look like questions it never asked.
   Kind: fix.
@@ -96017,7 +96021,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7874] **changelog_query lint with since checks cited_not_shipped in every released section in the window, not only [Unreleased].**
+- ✅ [ANTS-7874] **changelog_query lint with since checks cited_not_shipped in every released section in the window, not only [Unreleased].**
   Reported by OneUp 2026-12-07 (inbox 2998). ONEUP-0112 is 🚧 in the
   store but cited three times under ## [2.1.0]. review-ledger runs
   changelog_query mode:"lint" release:true with since set, and the
@@ -96124,7 +96128,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: ExperiRays feedback 2026-12-14.
 
-- 📋 [ANTS-7929] **roadmap_log flip_batch writes a top-level note to every bullet it flips, as flip does.**
+- ✅ [ANTS-7929] **roadmap_log flip_batch writes a top-level note to every bullet it flips, as flip does.**
   ExperiRays 2026-12-14: op:"flip_batch" with a top-level `note` flipped every locator and returned ok, but wrote the note to no bullet; op:"flip" writes it, and annotate_batch refuses a missing per-locator note. A run recording where a fix shipped believes the record landed. Fix: write the note to each flipped bullet, or refuse `note` on flip_batch with bad_op_combo naming per-locator notes or annotate_batch.
   **Layman:** A note added while marking several roadmap items done is saved on each of them, instead of being quietly lost.
   Kind: fix.
@@ -96233,7 +96237,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found 2026-11-06 codebase review run.
   Lanes: mcp.
 
-- 📋 [ANTS-7846] **trace parses src/llmdispatcher.cpp, src/llmdispatcher.h and src/reviewdialogbase.h, so their callers are not missed.**
+- ✅ [ANTS-7846] **trace parses src/llmdispatcher.cpp, src/llmdispatcher.h and src/reviewdialogbase.h, so their callers are not missed.**
   Measured 2026-12-05: trace symbol:cancelAll listed all three under not_covered
   with reason parse_error. grep found no caller it missed this time, so the
   cost is a silent gap, not a wrong answer yet. Find what the grammar trips on
@@ -104769,7 +104773,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7854] **McpDispatchForwardCompleteness INV-1 checks no terminal-state verb: it finds a schema only as t["name"].**
+- ✅ [ANTS-7854] **McpDispatchForwardCompleteness INV-1 checks no terminal-state verb: it finds a schema only as t["name"].**
   collectProps() anchors on t["name"] = "<tool>". The terminal-state
   schemas in claudeintegration_terminal.cpp use their own variables
   (lastCmdTool["name"], sessionTool["name"] ...), so get_last_command,
@@ -111602,7 +111606,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
 
-- 📋 [ANTS-8004] **source_scrapes says when its default 500-row cap cut the answer.**
+- ✅ [ANTS-8004] **source_scrapes says when its default 500-row cap cut the answer.**
   The ANTS-7996 lane got a silently short scrape list on a large file and had to re-ask with limit:5000.
   How to prove: a call over a file with more than 500 scrapes reports truncated:true and the total.
   **Layman:** A lookup tool quietly returned only part of its answer on big files, so a helper nearly missed tests it had to update.
@@ -129830,7 +129834,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Source: user-report-2026-12-04.
   Lanes: claudeintegration, statusbar.
 
-- 📋 [ANTS-7842] **Remove or replace ANTS-7824's data-flow-records reading: Claude Code writes the question's record only once it is answered.**
+- ✅ [ANTS-7842] **Remove or replace ANTS-7824's data-flow-records reading: Claude Code writes the question's record only once it is answered.**
   Measured 2026-12-04: a watcher read this session's transcript every
   second for 2.5 minutes while a Code Mode AskUserQuestion was open;
   the newest data-flow-records record named only the script's earlier
@@ -129846,7 +129850,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Source: user-report-2026-12-04.
   Lanes: claudeintegration, statusbar.
 
-- 📋 [ANTS-7843] **Light a background tab for an on-screen permission prompt when Ants' Claude hooks are not installed.**
+- ✅ [ANTS-7843] **Light a background tab for an on-screen permission prompt when Ants' Claude hooks are not installed.**
   showScrollScanPermissionButton (mainwindow_tabs.cpp) returns before
   markShellAwaitingInput when the terminal is not focused, the same
   shape as the question handler fixed on 2026-12-04. The hook path
@@ -130937,7 +130941,7 @@ acting on it.
   Source: user-report-2026-10-13 (nightly run 38364859702).
   Lanes: ci.
 
-- 📋 [ANTS-7986] **Rebuild the precompiled headers when the compiler changes.**
+- ✅ [ANTS-7986] **Rebuild the precompiled headers when the compiler changes.**
   Every incremental build in session 468 (2026-12-19) printed
   "cc1plus: warning: ./CMakeFiles/test_core.dir/cmake_pch.hxx.gch: created by a
   different GCC executable [-Winvalid-pch]", and the same for test_trace.
@@ -144788,7 +144792,7 @@ contributors don't duplicate research.
   Kind: refactor.
   Source: sibling review of ANTS-5570, 2026-12-18.
 
-- 📋 [ANTS-7971] **Turning the workflow pack off works when the plugin is installed only for one project.**
+- ✅ [ANTS-7971] **Turning the workflow pack off works when the plugin is installed only for one project.**
   WorkflowPackSwitch::turnOff runs plugin uninstall --scope user whenever
   plugin list --json shows ants-workflow@ants-workflow at any scope, so a
   project-scope install makes off fail with "Still on". Uninstall at the scope
@@ -147243,7 +147247,7 @@ reports are asked for separately, each time.
   Kind: fix.
   Source: self-found-2026-12-18 (session 466 gate).
 
-- 📋 [ANTS-7980] **Local builds ignore the precompiled headers: GCC says they were created by a different GCC executable.**
+- ✅ [ANTS-7980] **Local builds ignore the precompiled headers: GCC says they were created by a different GCC executable.**
   Seen 2026-12-18 in every build log this session: "cc1plus: warning:
   ./CMakeFiles/ants_core_lib.dir/cmake_pch.hxx.gch: created by a
   different GCC executable [-Winvalid-pch]", and the same for
