@@ -1886,11 +1886,18 @@ QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
 }
 
 ToolEnd toolEnd(bool outputCapped, bool timedOut, bool crashExit,
-                const QByteArray &out, const QByteArray &err) {
+                const QByteArray &out, const QByteArray &err, bool lineOutput) {
     // ANTS-5085 — the cap's kill surfaces as a crash; the cap decides first.
     if (outputCapped) return {QStringLiteral("output_too_large"), QString()};
     const QString status = toolExitStatus(timedOut, crashExit);
-    if (timedOut) return {status, QString()};
+    if (timedOut) {
+        if (!lineOutput) return {status, QString()};
+        // ANTS-8024 — the last line of each stream may be cut.
+        const auto wholeLines = [](const QByteArray &b) {
+            return QString::fromUtf8(b.first(b.lastIndexOf('\n') + 1));
+        };
+        return {status, AuditEngine::mergeToolChannels(wholeLines(out), wholeLines(err))};
+    }
     // ANTS-2105 — cppcheck/clazy/clang-tidy write their findings to STDERR
     // (the JSON tools, isJsonFindingTool, put results on STDOUT). ANTS-2118 —
     // both channels fold through the shared engine helper, so this headless
@@ -2959,6 +2966,13 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         if (rec.record(tool, status, rawOutput, elapsedMs) && --pending <= 0)
             loop.quit();
     };
+    // A tool still running at a deadline: what it has printed so far counts.
+    const auto cutOff = [&](const QString &tool) {
+        const internal::ToolEnd end = internal::toolEnd(
+            outputCapped.contains(tool), /*timedOut=*/true, /*crashExit=*/true,
+            outBuf.take(tool), errBuf.take(tool), !isJsonFindingTool(tool));
+        finish(tool, end.status, end.raw, perToolTimer.value(tool).elapsed());
+    };
 
     for (auto it = toolAbsPath.constBegin();
          it != toolAbsPath.constEnd(); ++it) {
@@ -3003,7 +3017,7 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
             drain();   // whatever arrived after the last readyRead
             const internal::ToolEnd end = internal::toolEnd(
                 outputCapped.contains(tool), timedOut.contains(tool), crashExit,
-                outBuf.take(tool), errBuf.take(tool));
+                outBuf.take(tool), errBuf.take(tool), !isJsonFindingTool(tool));
             finish(tool, end.status, end.raw, ms);
         };
         QProcess::connect(proc,
@@ -3016,20 +3030,19 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         // ANTS-5038 — both reach the tool's process group, so a helper it
         // forked stops with it. The pid is taken while the tool runs.
         QTimer::singleShot(perToolMs, proc,
-                           [tool, proc, &finish, &perToolTimer, &timedOut]() {
+                           [tool, proc, &cutOff, &timedOut]() {
             if (proc->state() == QProcess::NotRunning) return;
             timedOut.insert(tool);
             const qint64 pgid = proc->processId();
             ProcessGroup::signalGroup(pgid, SIGTERM);
             proc->terminate();
             QTimer::singleShot(kKillGraceMs, proc,
-                [tool, proc, pgid, &finish, &perToolTimer]() {
+                [tool, proc, pgid, &cutOff]() {
                 ProcessGroup::signalGroup(pgid, SIGKILL);
                 if (proc->state() != QProcess::NotRunning) {
                     proc->kill();
                 }
-                const qint64 ms = perToolTimer.value(tool).elapsed();
-                finish(tool, QStringLiteral("timed_out"), QString(), ms);
+                cutOff(tool);
             });
         });
         QProcess::connect(proc, &QProcess::started, [tool, proc, &groupIds]() {
@@ -3053,8 +3066,7 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
             if (it.value()->state() != QProcess::NotRunning) {
                 ProcessGroup::signalGroup(*it.value(), SIGKILL);
                 it.value()->kill();
-                const qint64 ms = perToolTimer.value(it.key()).elapsed();
-                finish(it.key(), QStringLiteral("timed_out"), QString(), ms);
+                cutOff(it.key());
             }
         }
         loop.quit();

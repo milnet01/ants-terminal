@@ -338,14 +338,15 @@ inline QString toolExitStatus(bool timedOut, bool crashExit) {
 
 // ANTS-7414 — how a tool ended, and the text parsed for its findings. Both
 // process handlers end a tool through it, so a crash and a clean exit read
-// the same output the same way. A capped or timed-out tool's output is
-// partial, so its text is empty.
+// the same output the same way. A capped tool's text is empty. A timed-out
+// tool keeps the whole lines it printed when its findings are lines
+// (`lineOutput`, ANTS-8024); a cut JSON document cannot be read, so it is empty.
 struct ToolEnd {
     QString status;
     QString raw;
 };
 ToolEnd toolEnd(bool outputCapped, bool timedOut, bool crashExit,
-                const QByteArray &out, const QByteArray &err);
+                const QByteArray &out, const QByteArray &err, bool lineOutput);
 
 // ANTS-3585 — deduped, ascending union of every tool's parseFailureFiles.
 QStringList parseFailureFiles(const QHash<QString, ToolResult> &byTool);
