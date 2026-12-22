@@ -253,6 +253,22 @@ struct RlAppendInput {
     QString callerCanonical, roadmapPath, counterPath;
 };
 
+// ANTS-7838 — whether an item holds counter id `n`, padded or not. nullopt is
+// a failed read.
+std::optional<bool> rlCounterIdFiled(const RoadmapStore &store, qint64 projectId,
+                                     const QString &prefix, qint64 n, QString *error) {
+    QString err;
+    for (const int width : {1, 4}) {
+        if (store.findItem(projectId, RoadmapStore::formatCounterId(prefix, n, width), &err))
+            return true;
+        if (!err.isEmpty()) {
+            if (error) *error = err;
+            return std::nullopt;
+        }
+    }
+    return false;
+}
+
 // ANTS-3809 § 2.2 — op:append on a store-backed project: allocate from the
 // store, write the item, render. The markdown branch is the rest of
 // cmdRoadmapLogAppend.
@@ -329,6 +345,7 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
     QString prefix;
     bool prefixGuessed = false;   // ANTS-5353
     qint64 allocated = 0;
+    bool restoring = false;       // ANTS-7838
     if (!useStablePrefix) {
         prefix = rlStoreCounterPrefix(store, projectId, idPrefixArg,
                                       storeText, callerCanonical,
@@ -346,13 +363,23 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
             // allocation itself uses.
             const qint64 hint =
                 req.value(QStringLiteral("id_hint")).toInteger();
-            if (hint <= highWater)
-                return rlErr(QStringLiteral("id_taken"),
-                    QStringLiteral("roadmap_log: id_hint %1 is at or "
-                                   "below the highest existing %2 id "
-                                   "(%3) — pick a value > %3 or omit "
-                                   "the hint")
-                        .arg(hint).arg(prefix).arg(highWater));
+            if (hint <= highWater) {
+                // ANTS-7838 — shipped work whose record was lost may take
+                // its own old number back, as commits and specs cite it.
+                const auto held = rlCounterIdFiled(store, projectId, prefix, hint, &seamErr);
+                if (!held)
+                    return rlErr(QStringLiteral("store_failed"), seamErr);
+                restoring = !*held && status == QLatin1String("shipped");
+                if (!restoring)
+                    return rlErr(QStringLiteral("id_taken"),
+                        QStringLiteral("roadmap_log: id_hint %1 is at or "
+                                       "below the highest existing %2 id "
+                                       "(%3) — pick a value > %3 or omit "
+                                       "the hint. A lower number is accepted "
+                                       "only with status:\"shipped\", and only "
+                                       "when no item holds it")
+                            .arg(hint).arg(prefix).arg(highWater));
+            }
             if (hint - highWater > kIdHintMaxJump)
                 return rlErr(QStringLiteral("bad_args"),
                     QStringLiteral("roadmap_log: ") +
@@ -467,7 +494,17 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
         if (!useStablePrefix) {
             const qint64 highWater =
                 rlStoreIdHighWater(store, projectId, prefix);
-            if (allocated <= highWater) {
+            if (restoring) {
+                const auto held = rlCounterIdFiled(store, projectId, prefix, allocated, err);
+                if (!held)
+                    return false;
+                if (*held) {
+                    lateCode = QStringLiteral("id_taken");
+                    *err = QStringLiteral("roadmap_log: id_hint %1 was taken by "
+                                          "another write").arg(allocated);
+                    return false;
+                }
+            } else if (allocated <= highWater) {
                 if (hinted) {
                     lateCode = QStringLiteral("id_taken");
                     *err = QStringLiteral(
@@ -508,8 +545,7 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
         if (useStablePrefix)
             return true;
         // § 2.3 — record the allocation so the next one cannot reissue
-        // it. Advances only upward, so an id_hint below the store's
-        // high-water (already refused above) could not lower it anyway.
+        // it. Advances only upward, so a restored lower id does not lower it.
         return store.raiseIdHighWater(projectId, prefix, allocated, err);
     };
 

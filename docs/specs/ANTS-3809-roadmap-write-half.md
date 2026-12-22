@@ -451,8 +451,10 @@ that pins the id explicitly, and the markdown path refuses `id_taken` when the
 hint is at or below the highest existing id for that prefix. On a migrated
 project the comparison floor is the same one allocation uses —
 `max(idHighWater(), corpusHighWater())` — so a hint above it is honoured and
-`raiseIdHighWater()` records it, and a hint at or below it is `id_taken`. A
-hint more than 10^6 above it is `bad_args` (ANTS-6640). The rule is unchanged; the comparison's right-hand side moves, and so does the code
+`raiseIdHighWater()` records it, and a hint at or below it is `id_taken` —
+except that `append` with `status:"shipped"` may take a lower number no item
+holds, which restores a lost record under the id its commits cite (ANTS-7838).
+A hint more than 10^6 above it is `bad_args` (ANTS-6640). The rule is unchanged; the comparison's right-hand side moves, and so does the code
 at that site.
 
 **`append_batch` allocates contiguously from one read.** `first_id + i` over the
