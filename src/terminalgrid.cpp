@@ -2185,7 +2185,7 @@ void TerminalGrid::scrollUp(int count) {
     bool inCsiClearWindow = false;
     if (m_csiClearRedrawActive) {
         if (m_csiClearRedrawTimer.isValid() &&
-            m_csiClearRedrawTimer.elapsed() < kCsiClearRedrawWindowMs) {
+            m_csiClearRedrawTimer.elapsed() < m_csiClearRedrawWindowMs) {
             inCsiClearWindow = true;
             m_csiClearRedrawTimer.restart();
         } else {

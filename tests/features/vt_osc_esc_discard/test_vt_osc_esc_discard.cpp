@@ -115,18 +115,21 @@ TEST(VtOscEscDiscard, oscEscBackslash_isStLikeOther) {
 // EscDispatch" + parser ready to accept new input, indirectly
 // asserted via INV-1 family).
 TEST(VtOscEscDiscard, dcsEscX_discardsX) {
-    // ESC P 1;2|payload ESC c — DCS sequence ending in ESC c.
-    // Note: split the string so `\x1B` doesn't gobble the trailing
-    // 'c' as a hex digit (out-of-range warning + wrong byte stream).
-    const std::string stream = std::string("\x1BP" "1;2|payload\x1B") + "c";
-    const auto actions = collectActions(stream);
-    const int dcsEnds = countByType(actions, VtAction::DcsEnd);
-    const int escDispatches = countByType(actions, VtAction::EscDispatch);
-
-    expect(dcsEnds == 1,
-           "INV-3: DCS + ESC c emits exactly 1 DcsEnd");
-    expect(escDispatches == 0,
-           "INV-3: DCS + ESC c emits NO EscDispatch (c consumed)");
+    // Intro, then ESC X: DCS, APC, SOS and PM bodies with several X.
+    struct Intro { const char *bytes; int dcsEnds; };
+    const Intro intros[] = {{"\x1BP1;2|payload", 1}, {"\x1B_Gpayload", 0},
+                            {"\x1BXpayload", 0}, {"\x1B^payload", 0}};
+    for (const Intro &intro : intros) {
+        for (const char x : {'c', 'M', 'D', '7', '8'}) {
+            const auto actions =
+                collectActions(std::string(intro.bytes) + '\x1B' + x);
+            expect(countByType(actions, VtAction::DcsEnd) == intro.dcsEnds,
+                   "INV-3: the DCS body emits its DcsEnd", intro.bytes + 1);
+            expect(countByType(actions, VtAction::EscDispatch) == 0,
+                   "INV-3: ESC X emits NO EscDispatch (X consumed)",
+                   intro.bytes + 1);
+        }
+    }
 }
 
 // INV-4 — ordinary (non-ESC, non-BEL, non-ST) bytes inside the OSC

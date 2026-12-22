@@ -163,8 +163,31 @@ TEST(ScrollbackHyperlinksReflowLockstep, Main) {
             fail("INV-3 slow-path lockstep",
                         "deque drift after slow rewrap reflow");
         // Slow path drops spans (one empty vector per reflowed row).
-        // We can't assert all rows are empty (cap-trim may have evicted
-        // anyway), but lockstep is the load-bearing invariant.
+        for (int i = 0; i < h.grid.scrollbackSize(); ++i)
+            EXPECT_TRUE(h.grid.scrollbackHyperlinks(i).empty())
+                << "INV-3 slow-path row " << i << " kept a span";
+    }
+
+    // --- INV-2 — a span reaching past the new width is clipped ---
+    {
+        Harness h;
+        // The label's tail is blank, so the line still fits 12 columns.
+        h.feed("     " + osc8Link("https://clip.example/", "abcde     "));
+        for (int j = 0; j < kRows; ++j) h.feed("\n");
+        ASSERT_EQ(h.grid.scrollbackHyperlinks(0).size(), 1u);
+        h.grid.resize(kRows, 12);
+        ASSERT_EQ(h.grid.scrollbackHyperlinks(0).size(), 1u);
+        EXPECT_EQ(h.grid.scrollbackHyperlinks(0)[0].endCol, 11);
+    }
+
+    // --- INV-5 — a cap trim keeps the surviving spans on their lines ---
+    {
+        Harness h;
+        h.grid.setMaxScrollback(1000);  // the smallest cap
+        seedScrollback(h, 1005);
+        ASSERT_EQ(h.grid.scrollbackSize(), 1000);
+        ASSERT_EQ(h.grid.scrollbackHyperlinks(0).size(), 1u);
+        EXPECT_EQ(h.grid.scrollbackHyperlinks(0)[0].uri, "https://row5.example/");
     }
 
     // --- INV-4 — screen→scrollback overflow push (rows 24 → 12) ---
@@ -174,15 +197,26 @@ TEST(ScrollbackHyperlinksReflowLockstep, Main) {
         // it through the overflow path.
         h.feed(cup(0, 0));
         h.feed(osc8Link("https://overflow.example/", "abcdefghij"));
+        h.feed(cup(kRows - 1, 0));   // so the rows above must be pushed
         const int sbBefore = h.grid.scrollbackSize();
         h.grid.resize(12, kCols);
         if (!dequesLockstep(h.grid))
             fail("INV-4 overflow lockstep",
                         "deque drift after screen→scrollback overflow push");
-        // If anything overflowed, scrollback grew.
-        if (h.grid.scrollbackSize() <= sbBefore && sbBefore > 0)
-            fail("INV-4 overflow ran",
-                        "expected scrollback to grow on rows shrink");
+        ASSERT_GT(h.grid.scrollbackSize(), sbBefore)
+            << "INV-4: expected scrollback to grow on rows shrink";
+        // A rows-only shrink moves the line whole, span included.
+        EXPECT_EQ(h.grid.scrollbackHyperlinks(sbBefore).size(), 1u);
+    }
+
+    // --- INV-4 — a re-wrapped screen row reaches scrollback with no span ---
+    {
+        Harness h;
+        h.feed(cup(0, 0) + osc8Link("https://reflow.example/", "abcdefghij"));
+        h.feed(cup(kRows - 1, 0) + "x");
+        h.grid.resize(12, 70);
+        ASSERT_GT(h.grid.scrollbackSize(), 0);
+        EXPECT_EQ(h.grid.scrollbackHyperlinkEntryCount(), 0);
     }
 
     // --- INV-5 (ANTS-2119 M1) — scrollbackPushed() advances when a width

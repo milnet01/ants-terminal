@@ -337,7 +337,9 @@ TEST(LazyTabRestore, Inv4EveryNamedRouteWakes) {
     ASSERT_FALSE(changed.empty());
     const size_t wake = changed.find("beginTabWake(");
     ASSERT_NE(wake, std::string::npos);
-    EXPECT_LT(wake, changed.find("focusedTerminal()"));
+    const auto focused = changed.find("focusedTerminal()");
+    ASSERT_NE(focused, std::string::npos);
+    EXPECT_LT(wake, focused);
 
     const std::string rename = body(src, "bool MainWindow::setTabTitleForRemote(");
     ASSERT_FALSE(rename.empty());

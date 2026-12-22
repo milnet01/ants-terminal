@@ -26,6 +26,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/srcgrep.h"
+
 namespace {
 // ANTS-1217 Phase 2: macros redirected to ADD_FAILURE_AT so existing
 // CHECK / CHECK_EQ call-sites work unchanged inside TEST() blocks.
@@ -111,6 +113,13 @@ TEST(Osc133HmacVerification, VerifierOffPermissive) {
     CHECK_EQ(grid.osc133ForgeryCount(), 0,
              "verifier OFF: forgery counter must NOT increment");
 
+    feed(grid, osc133Wire('B', "", "", ""));
+    CHECK(grid.promptRegions().back().commandStartMs != 0,
+          "verifier OFF: bare OSC 133 B must be applied");
+    feed(grid, osc133Wire('C', "", "", ""));
+    CHECK(grid.promptRegions().back().hasOutput,
+          "verifier OFF: bare OSC 133 C must be applied");
+
     // OSC 133 ; D ; 42 — legacy exit-code form. Should be accepted and
     // record exit 42 against the most recent region.
     feed(grid, osc133Wire('D', "42", "", ""));
@@ -152,17 +161,21 @@ TEST(Osc133HmacVerification, VerifierOnAcceptsCorrect) {
                                   hmacHex(key, 'B', pid, "")));
     CHECK_EQ(grid.osc133ForgeryCount(), 0,
              "verifier ON + correct B HMAC: counter must stay 0");
+    CHECK(grid.promptRegions().back().commandStartMs != 0,
+          "verifier ON + correct B HMAC: command start applied");
 
     feed(grid, osc133Wire('C', "", pid,
                                   hmacHex(key, 'C', pid, "")));
     CHECK_EQ(grid.osc133ForgeryCount(), 0,
              "verifier ON + correct C HMAC: counter must stay 0");
+    CHECK(grid.promptRegions().back().hasOutput,
+          "verifier ON + correct C HMAC: output start applied");
 
-    feed(grid, osc133Wire('D', "0", pid,
-                                  hmacHex(key, 'D', pid, "0")));
+    feed(grid, osc133Wire('D', "7", pid,
+                                  hmacHex(key, 'D', pid, "7")));
     CHECK_EQ(grid.promptRegions().size(), 1u,
              "verifier ON + correct D HMAC: region count unchanged (closes existing)");
-    CHECK_EQ(grid.promptRegions().back().exitCode, 0,
+    CHECK_EQ(grid.promptRegions().back().exitCode, 7,
              "verifier ON + correct D HMAC: exit code recorded");
     CHECK_EQ(grid.osc133ForgeryCount(), 0,
              "verifier ON + correct D HMAC: counter must stay 0");
@@ -224,7 +237,7 @@ TEST(Osc133HmacVerification, VerifierOnRejectsForged) {
              "valid A after forgeries: must create region");
     int countBeforeForgedD = grid.osc133ForgeryCount();
 
-    feed(grid, osc133Wire('D', "0", pid3, bogus));
+    feed(grid, osc133Wire('D', "9", pid3, bogus));
     CHECK_EQ(grid.osc133ForgeryCount(), countBeforeForgedD + 1,
              "forged D after valid A: counter must increment");
     CHECK_EQ(grid.promptRegions().back().exitCode, 0,
@@ -246,7 +259,9 @@ TEST(Osc133HmacVerification, KeyFromSetupIsTheOnlySource) {
           "TerminalGrid's constructor no longer takes its key from "
           "osc133KeyFromSetup() — the HMAC verifier won't activate in "
           "production, or reads a second source");
-    CHECK(!src.contains(QStringLiteral("getenv(\"ANTS_OSC133_KEY\")")),
+    const QString code = QString::fromStdString(
+        ants_test::stripComments(src.toStdString()));
+    CHECK(!code.contains(QStringLiteral("ANTS_OSC133_KEY")),
           "src/terminalgrid.cpp reads $ANTS_OSC133_KEY itself; only "
           "osc133KeyFromSetup() may, after the key file");
 

@@ -205,17 +205,72 @@ void testLfScroll(const QColor &blue, const QColor &defaultBg) {
     (void)defaultBg;
 }
 
+// The other ED and EL modes, each from row 5 col 10 (0-based 4,9).
+void testEraseModes(const QColor &blue) {
+    struct Mode { const char *seq; int row0, col0, row1, col1; };  // inclusive
+    const Mode modes[] = {
+        {"\x1b[0J", 4, 9, 23, 79},
+        {"\x1b[1J", 0, 0, 4, 9},
+        {"\x1b[1K", 4, 0, 4, 9},
+        {"\x1b[2K", 4, 0, 4, 79},
+    };
+    for (const Mode &m : modes) {
+        TerminalGrid grid(24, 80);
+        VtParser parser = makeParser(grid);
+        feed(grid, parser, std::string("\x1b[5;10H\x1b[44m") + m.seq);
+        for (int i = m.row0 * 80 + m.col0; i <= m.row1 * 80 + m.col1; ++i) {
+            if (!sameBg(grid.cellAt(i / 80, i % 80).attrs.bg, blue)) {
+                ADD_FAILURE() << "erase mode " << m.seq + 1 << ": r=" << i / 80
+                              << " c=" << i % 80 << " not blue";
+                break;
+            }
+        }
+    }
+}
+
+// Every cell of the grid carries the default background.
+void expectAllDefaultBg(const TerminalGrid &grid, const QColor &defaultBg,
+                        const char *what) {
+    for (int r = 0; r < grid.rows(); ++r) {
+        for (int c = 0; c < grid.cols(); ++c) {
+            if (!sameBg(grid.cellAt(r, c).attrs.bg, defaultBg)) {
+                ADD_FAILURE() << what << ": r=" << r << " c=" << c << " bg="
+                              << bgStr(grid.cellAt(r, c).attrs.bg);
+                return;
+            }
+        }
+    }
+}
+
+// Operations that do not apply BCE, with the blue background still set.
+void testNoBce(const QColor &defaultBg) {
+    {
+        TerminalGrid grid(24, 80);
+        VtParser parser = makeParser(grid);
+        feed(grid, parser, "\x1b[44m");
+        grid.resize(30, 90);
+        expectAllDefaultBg(grid, defaultBg, "resize");
+    }
+    {
+        TerminalGrid grid(24, 80);
+        VtParser parser = makeParser(grid);
+        feed(grid, parser, "\x1b[44m\x1b[?1049h");
+        expectAllDefaultBg(grid, defaultBg, "alt-screen enter");
+    }
+    {
+        TerminalGrid grid(24, 80);
+        VtParser parser = makeParser(grid);
+        feed(grid, parser, "\x1b[44m\x1b""c");
+        expectAllDefaultBg(grid, defaultBg, "RIS");
+    }
+}
+
 void testSgrResetBeforeErase(const QColor &defaultBg) {
     TerminalGrid grid(24, 80);
     VtParser parser = makeParser(grid);
     // CSI 0m drops SGR; subsequent CSI 2J should fall back to default bg.
     feed(grid, parser, "\x1b[44m\x1b[0m\x1b[2J");
-    if (!sameBg(grid.cellAt(0, 0).attrs.bg, defaultBg)) {
-        std::fprintf(stderr, "FAIL SGR-reset: bg=%s expected %s\n",
-                     bgStr(grid.cellAt(0, 0).attrs.bg).c_str(),
-                     bgStr(defaultBg).c_str());
-        ADD_FAILURE();
-    }
+    expectAllDefaultBg(grid, defaultBg, "SGR reset");
 }
 
 } // namespace
@@ -241,6 +296,8 @@ TEST(BceScrollErase, Main) {
     testEraseLine0(blue);
     testLfScroll(blue, defaultBg);
     testSgrResetBeforeErase(defaultBg);
+    testEraseModes(blue);
+    testNoBce(defaultBg);
 
     // Note: the per-subcase ADD_FAILURE() calls above already register the
     // failures with gtest, so we don't print a hand-rolled PASS/FAIL summary

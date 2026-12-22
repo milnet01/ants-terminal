@@ -45,8 +45,9 @@ combining map.
 - Scrollback is treated as immutable; it is not re-copied by resize.
 - Re-wrapping soft-wrapped lines is covered by the reflow merge logic
   (terminalgrid.cpp — `joinLogical` / `rewrap`), not by this spec. A
-  main-screen width change takes `reflowScreen`, so I1 and I3 exercise that
-  path with unwrapped lines; I2 exercises the alt-screen copy path.
+  main-screen width change takes `reflowScreen`, so I1 exercises that
+  path with unwrapped lines; I2 and I3 exercise the alt-screen copy path,
+  the one that clips columns.
 
 ## Test execution
 
@@ -61,7 +62,7 @@ combining map.
 4. Re-assert the entry is still at column 0. This is I1.
 5. Enter alt-screen via `ESC [ ? 1049 h`; repeat steps 1-4 using the
    alt-screen code path. This is I2.
-6. Call `resize(rows, cols - 5)` where the combining column is within
+6. On the alt screen, call `resize(rows, cols - 5)` where the combining column is within
    the shrink range; assert the entry persists. Then call
    `resize(rows, 2)` where the combining column falls off; assert
    the entry is gone and no out-of-bounds key remains in the map.

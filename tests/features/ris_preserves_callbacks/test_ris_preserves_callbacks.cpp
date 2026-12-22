@@ -139,7 +139,11 @@ TEST(RisPreservesCallbacks, Main) {
 
     // INV-2: all 7 non-forgery callbacks fire again. Counters should now
     // each increment to 2.
+    const int forgeryAtRis = c.forgery;
     triggerAllNonForgery(grid, parser);
+    // The unsigned OSC 133 D above is the first forgery after RIS reset the
+    // notify cooldown, so the callback fires exactly once more.
+    CHECK_EQ(c.forgery, forgeryAtRis + 1, "INV-5 forgery callback survives RIS");
     CHECK_EQ(c.response,         2, "INV-2 response post-RIS");
     CHECK_EQ(c.bell,             2, "INV-2 bell post-RIS");
     CHECK_EQ(c.notify,           2, "INV-2 notify post-RIS");
@@ -175,5 +179,16 @@ TEST(RisPreservesCallbacks, Main) {
           "INV-5 forgery count grows post-RIS (cooldown-throttled)");
     CHECK(grid.osc133ForgeryCount() >= 1,
           "INV-5 osc133ForgeryCount() >= 1 post-RIS");
+
+    // INV-2 for commandFinished: with no key installed, the unsigned D must
+    // still reach the hook after RIS.
+    TerminalGrid unkeyed(24, 80);
+    VtParser unkeyedParser([&unkeyed](const VtAction &a) { unkeyed.processAction(a); });
+    Counters u;
+    installCallbacks(unkeyed, u);
+    unkeyed.setOsc133KeyForTest(QByteArray());
+    feed(unkeyed, unkeyedParser, "\x1b""c");
+    feed(unkeyed, unkeyedParser, "\x1b]133;D;0\x07");
+    CHECK_EQ(u.commandFinished, 1, "INV-2 commandFinished callback survives RIS");
 }
 

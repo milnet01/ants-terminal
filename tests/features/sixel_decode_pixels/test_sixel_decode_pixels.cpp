@@ -4,7 +4,6 @@
 #include "vtparser.h"
 
 #include <QImage>
-#include <clocale>
 #include <gtest/gtest.h>
 #include <string>
 
@@ -26,9 +25,7 @@ std::string sixel(const std::string &body) {
 }
 
 // Decodes `body` and returns the image, or a null QImage when none was made.
-QImage decode(const std::string &body) {
-    std::setlocale(LC_CTYPE, "");
-    Harness h;
+QImage decode(const std::string &body) {    Harness h;
     h.feed(sixel(body));
     if (h.grid.inlineImages().empty()) return QImage();
     return h.grid.inlineImages().back().image;

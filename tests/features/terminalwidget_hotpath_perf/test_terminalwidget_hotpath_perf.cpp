@@ -6,6 +6,8 @@
 // as scrollback_frozen_view). The assertions lock the post-fix shape so a
 // future edit can't silently reintroduce the redundant work.
 
+#include "../../_support/srcgrep.h"
+
 #include <QFile>
 #include <QString>
 #include <QStringList>
@@ -93,9 +95,14 @@ TEST(TerminalWidgetHotPathPerf, Inv3TripleClickClearsRectFlag) {
 // (ANTS-3457) and evaluates a single shared per-cell predicate (ANTS-1841).
 // ANTS-6179 moved the cell loop from paintEvent into paintRow.
 TEST(TerminalWidgetHotPathPerf, Inv4SearchMatchComputedOncePerCell) {
+    // Comments go first: one inside paintRow names m_paintSearchSpans.
+    const QString code = QString::fromStdString(
+        ants_test::stripComments(tw().toStdString()));
     const QString body = functionBody(
-        tw(), QStringLiteral("void TerminalWidget::paintRow("));
+        code, QStringLiteral("void TerminalWidget::paintRow("));
     ASSERT_FALSE(body.isEmpty()) << "paintRow not found";
+    EXPECT_FALSE(body.contains(QStringLiteral("isCellSearchMatch(")))
+        << "paintRow probes for a search match per cell";
     EXPECT_TRUE(body.contains(QStringLiteral("const bool searchMatch")))
         << "paintRow must hoist the per-cell search-match result into one "
            "shared local (colour + opacity decisions)";
@@ -187,8 +194,15 @@ TEST(TerminalWidgetHotPathPerf, Inv9KeyLogRecordsNoText) {
 TEST(TerminalWidgetHotPathPerf, Inv10DurationNeverNegative) {
     const QString src = tw();
     ASSERT_FALSE(src.isEmpty());
-    EXPECT_FALSE(src.contains(QStringLiteral("= pr.commandEndMs - pr.commandStartMs;")))
-        << "a command duration is computed from wall-clock stamps unclamped";
+    EXPECT_FALSE(src.contains(QStringLiteral("commandEndMs -")))
+        << "a command duration is computed outside formatCommandDuration";
+    // Both display sites format through the one function that clamps.
+    EXPECT_EQ(src.count(QStringLiteral(
+                  "formatCommandDuration(pr.commandStartMs, pr.commandEndMs)")), 2);
+    const QString format = functionBody(
+        src, QStringLiteral("QString formatCommandDuration(qint64 startMs, qint64 endMs)"));
+    EXPECT_TRUE(format.contains(QStringLiteral("qMax<qint64>(0, endMs - startMs)")))
+        << "formatCommandDuration no longer clamps at zero";
 }
 
 // INV-11 (ANTS-5078, ANTS-6178) — search, bookmark and prompt navigation
@@ -273,6 +287,9 @@ TEST(TerminalWidgetHotPathPerf, Inv16SuggestionSkipsThePrompt) {
     ASSERT_FALSE(body.isEmpty()) << "updateSuggestion not found";
     EXPECT_TRUE(body.contains(QStringLiteral("promptRegions()")))
         << "updateSuggestion does not find the open prompt region";
+    EXPECT_TRUE(body.contains(QStringLiteral(
+        "pr.commandStartMs > 0 && !pr.hasOutput && cursorLine == pr.endLine")))
+        << "a suggestion is offered outside the open command line";
     EXPECT_TRUE(body.contains(QStringLiteral(".mid(pr.commandStartCol)")))
         << "updateSuggestion does not cut the prompt off the line";
     EXPECT_FALSE(body.contains(QStringLiteral("lineText(cursorLine).trimmed()")))
@@ -294,6 +311,12 @@ TEST(TerminalWidgetHotPathPerf, Inv17SpanCachesAreCapped) {
     EXPECT_GT(cap, dirtyCheck)
         << "the cap must run after the invalidation, outside the dirty check: "
            "scrolling alone does not mark the caches dirty";
+    const int invalidate =
+        body.indexOf(QStringLiteral("invalidateSpanCaches();"), dirtyCheck);
+    ASSERT_GE(invalidate, 0);
+    EXPECT_LT(invalidate, cap);
+    EXPECT_FALSE(body.mid(dirtyCheck, invalidate - dirtyCheck).contains(QChar('{')))
+        << "the dirty check opened braces, which can take the cap inside";
 }
 
 // INV-18 (ANTS-7330) — checkTriggers decodes a batch only when an instant

@@ -677,6 +677,7 @@ void SessionManager::saveSessionAsync(const QString &tabId, const TerminalGrid *
     savePool().start([tabId, path, tmpPath, maxFileBytes, keptScrollback,
                       raw = std::move(raw)]() mutable {
         struct Done { ~Done() { s_savesInFlight.fetch_sub(1); } } done;
+        if (g_saveWorkerHoldForTest) g_saveWorkerHoldForTest();
         QByteArray compressed = qCompress(raw, 6);
         raw = QByteArray();  // release the stream before hashing and writing
         if (keptScrollback

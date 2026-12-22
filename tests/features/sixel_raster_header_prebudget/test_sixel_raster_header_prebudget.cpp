@@ -8,7 +8,6 @@
 #include "terminalgrid.h"
 #include "vtparser.h"
 
-#include <clocale>
 #include <cstdio>
 #include <gtest/gtest.h>
 #include <string>
@@ -44,8 +43,6 @@ void failAt(const char *file, int line, const char *label, const char *detail){
 }  // namespace
 
 TEST(SixelRasterHeaderPrebudget, Main) {
-    std::setlocale(LC_CTYPE, "");
-
     // --- INV-1: over-cap Ph rejected ---
     // Raster: Pan=1; Pad=1; Ph=9999; Pv=1 (over MAX_IMAGE_DIM=4096)
     {

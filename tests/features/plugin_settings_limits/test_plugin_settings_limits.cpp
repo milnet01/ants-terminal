@@ -41,6 +41,7 @@ TEST(PluginSettingsLimits, Inv1Inv2ConfigEnforcesLimits) {
     // INV-1 — key and value over their limits are refused, nothing stored.
     EXPECT_FALSE(cfg.setPluginSetting(kPlugin, repeated('k', keyMax + 1),
                                       QStringLiteral("v")).isEmpty());
+    EXPECT_TRUE(cfg.pluginSetting(kPlugin, repeated('k', keyMax + 1)).isNull());
     EXPECT_FALSE(cfg.setPluginSetting(kPlugin, QStringLiteral("big"),
                                       repeated('v', valueMax + 1)).isEmpty());
     EXPECT_TRUE(cfg.pluginSetting(kPlugin, QStringLiteral("big")).isNull());
@@ -67,6 +68,17 @@ TEST(PluginSettingsLimits, Inv1Inv2ConfigEnforcesLimits) {
         QStringLiteral("f%1").arg(n - 1, 2, 10, QLatin1Char('0'));
     EXPECT_TRUE(cfg.pluginSetting(kPlugin, refusedKey).isNull())
         << "a refused write must not be stored";
+
+    // INV-1/INV-2 — exactly at the total is accepted; one byte over is not.
+    const qsizetype fillers = n - 1;  // the accepted f** keys
+    const qsizetype used = (fillers + 1) * (3 + valueMax) + (keyMax + 1);
+    const qsizetype room = Config::kPluginSettingsTotalMaxBytes - used;
+    ASSERT_GT(room, 1);
+    ASSERT_LT(room, valueMax);
+    EXPECT_FALSE(cfg.setPluginSetting(kPlugin, QStringLiteral("z"),
+                                      repeated('v', room)).isEmpty());
+    EXPECT_TRUE(cfg.setPluginSetting(kPlugin, QStringLiteral("z"),
+                                     repeated('v', room - 1)).isEmpty());
 
     // INV-2 — at quota, replacing an existing value with one of the same
     // size is still accepted: the old value is not counted twice.

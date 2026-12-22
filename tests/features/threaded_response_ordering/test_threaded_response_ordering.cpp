@@ -93,7 +93,7 @@ TEST(ThreadedResponseOrdering, Main) {
 
     const std::vector<Check> expected = {
         {"DA1",          "\x1B[?62;22c"},
-        {"CPR",          "\x1B["},            // starts with ESC[, exact R/C depends on cursor
+        {"CPR",          "\x1B[1;1R"},        // nothing printed: cursor at home
         {"DA2",          "\x1B[>41;0;0c"},
         {"ColorSchemeN", "\x1B[?996;1n"},
         {"DSR-OK",       "\x1B[0n"},

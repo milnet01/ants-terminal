@@ -18,7 +18,9 @@ colour as one 32-bit RGBA value.
 - **INV-3** — A cell colour that was never set, or was set to an invalid
   `QColor`, reads back invalid, so "use the default colour" survives.
 - **INV-4** — Colours set through the VT parser (`SGR 38;2`, `48;2`, `58;2`)
-  land in the cell with their RGB values, and SGR 0 clears them to invalid.
+  land in the cell with their RGB values. SGR 0 returns the foreground and
+  background to the grid's default colours and clears the underline colour to
+  invalid.
 
 ## Out of scope
 

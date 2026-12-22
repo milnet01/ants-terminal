@@ -43,10 +43,8 @@ exercised without instantiating any QWidget).
     `themedstylesheet::buildChipStylesheet(`,
     `newQss != m_lastBranchChipQss`, AND
     `m_lastBranchChipValid = true`.
-- **INV-7** Two-sided LoC anchor:
-  - `themedstylesheet.cpp` LoC ≥ 200.
-  - `mainwindow.cpp` LoC strictly decreases by ≥ 200 vs. the
-    parent commit.
+- **INV-7** One-sided LoC floor: `themedstylesheet.cpp` LoC ≥ 200.
+  The shrink of `mainwindow.cpp` is not asserted: it needs git history.
 - **INV-8** Unit-level helper tests — direct calls into
   `themedstylesheet::*` from this test, asserting the returned
   `QString` for a fixed theme contains expected substrings:

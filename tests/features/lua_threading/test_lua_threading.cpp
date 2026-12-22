@@ -28,6 +28,7 @@
 #include "../../_support/xdg_guard.h"
 
 #include <QCoreApplication>
+#include <QRegularExpression>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QSemaphore>
@@ -91,11 +92,18 @@ void runR1(const QString &baseDir) {
         "ants.on('command_finished', function(d)\n"
         "  local x = 0\n"
         "  for i = 1, 150000000 do x = x + 1 end\n"
+        "  ants.log('done')\n"
         "  return x\n"
         "end)\n";
     if (writeTemp(freezer, QStringLiteral("init.lua"), init).isEmpty()) return;
 
     PluginManager pm;
+    bool done = false;
+    QObject ctx;
+    QObject::connect(&pm, &PluginManager::logMessage, &ctx,
+                     [&done](const QString &m) {
+        if (m == QStringLiteral("done")) done = true;
+    });
     pm.setPluginDir(pdir);
     pm.scanAndLoad(QStringList() << QStringLiteral("freezer"));
 
@@ -124,7 +132,7 @@ void runR1(const QString &baseDir) {
     // Drain so a post-fix worker finishes before teardown (keeps the
     // detach path out of this test's noise).
     QElapsedTimer drain; drain.start();
-    while (drain.elapsed() < 1500)
+    while (!done && drain.elapsed() < 30000)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
@@ -152,7 +160,10 @@ void runSourceChecks() {
     expect(lh.contains(QStringLiteral("std::atomic<bool> m_abortRequested")),
            "S3a/abort-atomic-declared",
            QStringLiteral("LuaEngine must declare std::atomic<bool> m_abortRequested"));
-    expect(lc.contains(QStringLiteral("m_abortRequested")),
+    const QString hook = QString::fromStdString(ants_test::stripComments(
+        ants_test::slurpFunctionBody(lc.toStdString(),
+                                     "void LuaEngine::instructionHook(")));
+    expect(hook.contains(QStringLiteral("m_abortRequested")),
            "S3b/abort-read-in-hook",
            QStringLiteral("instructionHook must read m_abortRequested"));
 
@@ -215,6 +226,12 @@ void runSourceChecks() {
            "S7/keybinding-via-dispatchTo",
            QStringLiteral("MainWindow keybinding shortcut must route through "
                           "PluginManager::dispatchTo, not engineFor()->fireEvent()"));
+    static const QRegularExpression direct(
+        QStringLiteral("engineFor\\([^;]*\\)\\s*->\\s*fireEvent"));
+    expect(!QString::fromStdString(ants_test::stripComments(mw.toStdString()))
+                .contains(direct),
+           "S7/no-direct-engine-fire",
+           QStringLiteral("MainWindow calls engineFor()->fireEvent() on the GUI thread"));
 }
 
 int runMain() {
@@ -262,6 +279,7 @@ struct TeardownResult {
     qint64 ms = 0;
     int detached = 0;
     int settingsSets = 0;
+    int settingsGets = 0;
 };
 
 // Loads `names`, fires `fires` CommandFinished events, then parks the GUI
@@ -283,6 +301,10 @@ TeardownResult timeTeardown(const QString &dir, const QStringList &names,
         QObject::connect(&pm, &PluginManager::settingsSetRequested,
                          [&r](const QString &, const QString &, const QString &,
                               QString &) { ++r.settingsSets; });
+        QObject::connect(&pm, &PluginManager::settingsGetRequested,
+                         [&r](const QString &, const QString &, QString &) {
+            ++r.settingsGets;
+        });
         pm.setPluginDir(dir + QStringLiteral("/plugins"));
         pm.scanAndLoad(names);
         QElapsedTimer warm; warm.start();
@@ -310,6 +332,8 @@ TEST(LuaThreading, Ants5107TeardownAnswersAPendingSettingsGet) {
               true);
     const TeardownResult r =
         timeTeardown(dir, {QStringLiteral("asker")}, 1, 300);
+    // The GUI loop did not run after the fire, so this get waited for teardown.
+    EXPECT_EQ(r.settingsGets, 1) << "no settings.get was pending at teardown";
     EXPECT_EQ(r.detached, 0) << "a healthy plugin was detached as a zombie";
     EXPECT_LT(r.ms, 1000) << "teardown took " << r.ms << " ms";
 }
@@ -404,18 +428,25 @@ TEST(LuaThreading, Ants5107HealthTimesEachHandler) {
     for (int i = 0; i < 3; ++i)
         init += "ants.on('command_finished', function() ants.settings.get('k') end)\n";
     addPlugin(dir, QStringLiteral("threeslow"), init, true);
+    int gets = 0;
     const int demoted = countDemotions(dir, QStringLiteral("threeslow"),
-                                       [](PluginManager &pm) {
-        QObject::connect(&pm, &PluginManager::settingsGetRequested,
-                         [&pm](const QString &, const QString &, QString &) {
+                                       [&gets](PluginManager &pm) {
+        QObject ctx;  // cuts the connection before the manager's teardown
+        QObject::connect(&pm, &PluginManager::settingsGetRequested, &ctx,
+                         [&pm, &gets](const QString &, const QString &, QString &) {
+            ++gets;
             QThread::msleep(900);
             runHealthTick(pm);
         });
         pump(300);
         pm.fireEvent(PluginEvent::CommandFinished,
                      QStringLiteral("exit_code=0&duration_ms=1"));
-        pump(3500);
+        QElapsedTimer t; t.start();
+        while (gets < 3 && t.elapsed() < 15000)
+            pump(50);
+        pump(200);
     });
+    ASSERT_EQ(gets, 3) << "the three handlers did not all run";
     EXPECT_EQ(demoted, 0) << "a plugin whose handlers each finish in budget "
                              "was demoted";
 }
@@ -482,7 +513,9 @@ TEST(LuaThreading, Ants5107SettingsWaitIsNotBudgetTime) {
         pump(300);
         pm.fireEvent(PluginEvent::CommandFinished,
                      QStringLiteral("exit_code=0&duration_ms=1"));
-        pump(2500);
+        QElapsedTimer t; t.start();
+        while (!finished && t.elapsed() < 15000)
+            pump(50);
     }
     QDir(dir).removeRecursively();
     EXPECT_TRUE(finished) << "the handler was stopped for time it spent "
@@ -594,6 +627,16 @@ TEST(LuaThreading, Ants5107LogAndNotifyFloodsAreCapped) {
         << qPrintable(reports.first());
 }
 
+namespace {
+// Returns once the plugin's thread has run everything posted before this,
+// its init.lua and load handler included. Delivers nothing to the GUI thread.
+void waitForWorker(PluginManager &pm, const QString &name) {
+    LuaEngine *engine = pm.engineFor(name);
+    ASSERT_NE(engine, nullptr);
+    QMetaObject::invokeMethod(engine, []() {}, Qt::BlockingQueuedConnection);
+}
+}  // namespace
+
 TEST(LuaThreading, Ants5107StatusAndPaletteKeepTheLatest) {
     const QString dir = makeTeardownDir();
     addPlugin(dir, QStringLiteral("busybar"),
@@ -617,7 +660,7 @@ TEST(LuaThreading, Ants5107StatusAndPaletteKeepTheLatest) {
         pm.scanAndLoad({QStringLiteral("busybar")});
         // The GUI thread does not run its loop while the plugin floods, so
         // everything the plugin sent is waiting when it next does.
-        QThread::msleep(500);
+        waitForWorker(pm, QStringLiteral("busybar"));
         pump(300);
     }
     QDir(dir).removeRecursively();
@@ -657,7 +700,7 @@ TEST(LuaThreading, Ants6506PaletteEntriesPerPluginAreCapped) {
                          [&logs](const QString &m) { logs << m; });
         pm.setPluginDir(dir + QStringLiteral("/plugins"));
         pm.scanAndLoad({QStringLiteral("hoarder")});
-        QThread::msleep(300);
+        waitForWorker(pm, QStringLiteral("hoarder"));
         pump(300);
     }
     QDir(dir).removeRecursively();

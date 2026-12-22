@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <gtest/gtest.h>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -78,6 +79,17 @@ Orphans scanScrollbackForOrphans(const TerminalGrid &grid) {
     return o;
 }
 
+// Wide characters on each scrollback line that holds any, in line order.
+std::vector<int> wideCharsPerLine(const TerminalGrid &grid) {
+    std::vector<int> out;
+    for (int i = 0; i < grid.scrollbackSize(); ++i) {
+        int n = 0;
+        for (const Cell &c : grid.scrollbackLine(i)) n += c.isWideChar ? 1 : 0;
+        if (n) out.push_back(n);
+    }
+    return out;
+}
+
 }  // namespace
 
 // INV-1 — 20-cell wide-char row reflowed to 19 cols preserves pairs.
@@ -117,6 +129,7 @@ TEST(WideCharResize, TwentyCellRowResizeTo19) {
            "may not be detecting CJK as wide on this build");
 
     h.grid.resize(24, 19);
+    EXPECT_EQ(wideCharsPerLine(h.grid), (std::vector<int>{9, 1}));
 
     Orphans o = scanScrollbackForOrphans(h.grid);
     EXPECT(o.orphanLeadCount == 0,
@@ -149,6 +162,7 @@ TEST(WideCharResize, TenCellRowResizeTo9) {
     EXPECT(foundWide, "INV-2 setup: no wide-char in scrollback");
 
     h.grid.resize(24, 9);
+    EXPECT_EQ(wideCharsPerLine(h.grid), (std::vector<int>{4, 1}));
     Orphans o = scanScrollbackForOrphans(h.grid);
     EXPECT(o.orphanLeadCount == 0,
            "INV-2: %d orphan leads after resize 10→9 (first at line %d "

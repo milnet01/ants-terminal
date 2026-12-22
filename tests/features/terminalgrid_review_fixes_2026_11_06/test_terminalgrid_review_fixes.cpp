@@ -9,7 +9,9 @@
 
 #include <QBuffer>
 #include <QByteArray>
+#include <QFile>
 #include <QImage>
+#include <QImageReader>
 #include <QTemporaryDir>
 
 #include <clocale>
@@ -69,6 +71,8 @@ TEST(TerminalGridReviewFixes, Inv1MarkedCsiIsNotItsNamesake) {
     EXPECT_EQ(t.grid.cursorCol(), 1) << "CSI ? r was taken as DECSTBM";
     t.feed("\x1b[?2J");       // DECSED still erases
     EXPECT_EQ(t.grid.cellAt(0, 0).codepoint, uint32_t{' '});
+    t.feed("\x1b[1;1HB\x1b[1;1H\x1b[?K");   // DECSEL still erases
+    EXPECT_EQ(t.grid.cellAt(0, 0).codepoint, uint32_t{' '}) << "CSI ? K did not erase";
 }
 
 // INV-2 — XTGETTCAP (`DCS + q … ST`) is not decoded as Sixel.
@@ -135,6 +139,12 @@ TEST(TerminalGridReviewFixes, Inv6CharEditsMoveLinksAndBreakPairs) {
         EXPECT_EQ(t.grid.screenHyperlinks(0)[0].endCol, 6);
     }
     {
+        Term t;
+        t.feed("ab\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\");
+        t.feed("\x1b[1;4H\x1b[1P");   // DCH inside the link splits it
+        EXPECT_TRUE(t.grid.screenHyperlinks(0).empty()) << "the split link survived";
+    }
+    {
         std::setlocale(LC_CTYPE, "");
         Term t;
         t.feed("a\xe4\xbd\xa0" "b");
@@ -182,6 +192,11 @@ TEST(TerminalGridReviewFixes, Inv9KittyDeleteSelectors) {
     EXPECT_TRUE(t.grid.inlineImages().empty()) << "d=A did nothing";
     t.feed(apc("a=p,i=8,q=2"));
     EXPECT_TRUE(t.grid.inlineImages().empty()) << "d=A kept the image data";
+    t.feed(apc("a=T,f=100,i=9,q=2", png));
+    t.feed(apc("a=d,d=a,q=2"));
+    EXPECT_TRUE(t.grid.inlineImages().empty()) << "d=a left the placement";
+    t.feed(apc("a=p,i=9,q=2"));
+    EXPECT_EQ(t.grid.inlineImages().size(), 1u) << "d=a freed the image data";
 }
 
 // INV-10 — each screen keeps its own Kitty keyboard flag stack.
@@ -218,6 +233,13 @@ TEST(TerminalGridReviewFixes, Inv12ITerm2WidthUnits) {
     t.feed("\x1b]1337;File=inline=1;width=5:" + pngBase64(16, 16) + "\x07");
     ASSERT_EQ(t.grid.inlineImages().size(), 2u);
     EXPECT_EQ(t.grid.inlineImages().back().cellWidth, 5);
+    // Other units, and height= too, keep the default 2x1 for 16x16 pixels.
+    for (const char *key : {"width=50%", "width=auto", "height=100px"}) {
+        t.feed(std::string("\x1b]1337;File=inline=1;") + key + ":"
+               + pngBase64(16, 16) + "\x07");
+        EXPECT_EQ(t.grid.inlineImages().back().cellWidth, 2) << key;
+        EXPECT_EQ(t.grid.inlineImages().back().cellHeight, 1) << key;
+    }
 }
 
 // INV-13 — CPR reports the row relative to the scroll region under DECOM.
@@ -240,20 +262,36 @@ TEST(TerminalGridReviewFixes, Inv14RisKeepsTerminalState) {
     ris(grid);
     EXPECT_TRUE(grid.debugLog()) << "RIS turned the debug log off";
     EXPECT_TRUE(grid.doublingGuardSuspended()) << "RIS cleared the scroll-up pause";
+    // An underlined non-ASCII character is logged, if the handle survived.
+    ASSERT_TRUE(TerminalGrid::ensureUtf8CType());
+    VtParser parser([&grid](const VtAction &a) { grid.processAction(a); });
+    parser.feed("\x1b[4m\xc3\xa9", 6);
     grid.setDebugLog(false);
+    QFile log(dir.filePath(QStringLiteral("ants-terminal/debug_sgr.log")));
+    ASSERT_TRUE(log.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(log.readAll().contains("PRINT U+00E9"))
+        << "nothing was logged after RIS";
 }
 
 // INV-15 — an untyped inline image decodes only as PNG, JPEG or GIF.
 TEST(TerminalGridReviewFixes, Inv15UntypedDecodeAllowlist) {
     EXPECT_FALSE(inlineimage::decodeBytes(imageBytes(4, 4, "PNG"), nullptr, 4096).isNull());
-    const QByteArray jpeg = imageBytes(4, 4, "JPEG");  // empty without the JPEG plugin
-    if (!jpeg.isEmpty()) {
-        EXPECT_FALSE(inlineimage::decodeBytes(jpeg, nullptr, 4096).isNull());
-    }
     const QByteArray bmp = imageBytes(4, 4, "BMP");
     ASSERT_FALSE(bmp.isEmpty()) << "setup: no BMP writer";
     EXPECT_TRUE(inlineimage::decodeBytes(bmp, nullptr, 4096).isNull())
         << "a BMP reached Qt's format guessing";
+
+    // Qt writes no GIF, so a checked-in 1x1 one.
+    const QByteArray gif = QByteArray::fromBase64(
+        "R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==");
+    const bool haveGif = QImageReader::supportedImageFormats().contains("gif");
+    if (haveGif) {
+        EXPECT_FALSE(inlineimage::decodeBytes(gif, nullptr, 4096).isNull());
+    }
+    const QByteArray jpeg = imageBytes(4, 4, "JPEG");  // empty without the JPEG plugin
+    if (jpeg.isEmpty() || !haveGif)
+        GTEST_SKIP() << "no Qt JPEG or GIF plugin: that half of INV-15 did not run";
+    EXPECT_FALSE(inlineimage::decodeBytes(jpeg, nullptr, 4096).isNull());
 }
 
 // INV-16 (ANTS-7034) — the positional, z-index and id-range Kitty delete
@@ -353,6 +391,10 @@ TEST(TerminalGridReviewFixes, Inv17KittyImageNumbers) {
     ASSERT_EQ(t.replies.size(), 3u);
     EXPECT_EQ(t.replies.back().substr(t.replies.back().find_first_of(",;")), ",I=7;OK\x1b\\")
         << "a chunked transmission lost its number";
+    t.feed(apc("a=T,f=100,I=21,q=2", small));
+    t.feed(apc("a=d,d=N,I=21,q=2"));
+    t.feed(apc("a=p,I=21,q=2"));
+    EXPECT_TRUE(t.grid.inlineImages().empty()) << "d=N kept the image data";
     t.feed(apc("a=t,f=100,i=4,I=5", small));
     EXPECT_EQ(t.replies.back().rfind("\x1b_Gi=4,I=5;EINVAL", 0), 0u) << t.replies.back();
 }
@@ -387,6 +429,7 @@ TEST(TerminalGridReviewFixes, Inv18KittyOneSideFollowsAspectRatio) {
     };
     EXPECT_EQ(placed("r=2", true), std::tuple(8, 2, false)) << "r= alone";
     EXPECT_EQ(placed("c=4", true), std::tuple(4, 1, false)) << "c= alone";
+    EXPECT_EQ(placed("c=5", true), std::tuple(5, 2, false)) << "1.25 cells round up";
     EXPECT_EQ(placed("c=3,r=5", true), std::tuple(3, 5, false)) << "both given";
     EXPECT_EQ(placed("r=2", false), std::tuple(40, 20, true)) << "no cell size: pixel size kept";
 }

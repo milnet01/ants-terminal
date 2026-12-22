@@ -67,6 +67,15 @@ TEST(ScrollRegionLeakAfterApps, DecstbmRecorded) {
            "INV-1: scrollTop=%d, expected 5", h.grid.scrollTop());
     EXPECT(h.grid.scrollBottom() == 15,
            "INV-1: scrollBottom=%d, expected 15", h.grid.scrollBottom());
+
+    // Printing inside the region scrolls inside it only.
+    h.feed("\x1b[6;1H");
+    for (int i = 0; i < 30; ++i) h.feed("x\r\n");
+    EXPECT(h.grid.cellAt(14, 0).codepoint == 'x', "INV-1: nothing printed in the region");
+    for (int r = 0; r < kRows; ++r) {
+        if (r >= 5 && r <= 15) continue;
+        EXPECT(h.grid.cellAt(r, 0).codepoint == ' ', "INV-1: text leaked to row %d", r);
+    }
 }
 
 // ----- INV-2 — `CSI r` (no params) resets to full screen.
@@ -165,6 +174,10 @@ TEST(ScrollRegionLeakAfterApps, BottomRowReachableAfterReset) {
            "INV-6: scrollBottom=%d after CSI r reset, expected %d "
            "(matches user-facing symptom: bottom rows unreachable)",
            h.grid.scrollBottom(), kRows - 1);
+    for (int i = 0; i < kRows; ++i) h.feed("\r\n");
+    h.feed("x");
+    EXPECT(h.grid.cellAt(kRows - 1, 0).codepoint == 'x',
+           "INV-6: printed text did not reach the bottom row");
 }
 
 // ----- INV-7 — Public resetScrollRegion() escape hatch.

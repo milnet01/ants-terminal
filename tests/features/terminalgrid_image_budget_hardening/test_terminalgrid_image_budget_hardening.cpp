@@ -29,7 +29,8 @@ bool contains(const std::string &hay, const char *needle) {
 // Extract the body of a function by brace-matching from its signature.
 // ANTS-1468 — delegate to the shared string/comment-aware extractor.
 std::string functionBody(const std::string &src, const char *signature) {
-    return ants_test::slurpFunctionBody(src, signature);
+    // Comments go first: several name the very tokens searched for.
+    return ants_test::slurpFunctionBody(ants_test::stripComments(src), signature);
 }
 
 }  // namespace
@@ -78,6 +79,8 @@ TEST(TerminalGridImageHardening, ITerm2ImageStrictDecodeAndCap) {
         << "handleOscImage must strict-decode the base64 (reject corrupt input)";
     EXPECT_TRUE(contains(body, "kMaxInlineImageB64Bytes"))
         << "handleOscImage must bound the base64 size before decoding";
+    EXPECT_LT(body.find("kMaxInlineImageB64Bytes"), body.find("decodeBase64Strict"))
+        << "handleOscImage must bound the base64 size BEFORE decoding";
 
     const std::string worker = functionBody(helperSrc(), "Predecoder::onAction");
     ASSERT_FALSE(worker.empty()) << "Predecoder::onAction not found";
@@ -98,8 +101,8 @@ TEST(TerminalGridImageHardening, KittyApcImageStrictDecode) {
     ASSERT_FALSE(body.empty()) << "handleApc not found";
     EXPECT_TRUE(contains(body, "decodeBase64Strict"))
         << "the Kitty APC image decode must strict-decode the base64";
-    EXPECT_FALSE(contains(body, "fromBase64(base64Data)"))
-        << "the non-strict fromBase64(base64Data) decode must be gone (ANTS-2119 M2)";
+    EXPECT_FALSE(contains(body, "fromBase64("))
+        << "no non-strict fromBase64 decode may remain (ANTS-2119 M2)";
 
     const std::string worker = functionBody(helperSrc(), "Predecoder::onApc");
     ASSERT_FALSE(worker.empty()) << "Predecoder::onApc not found";

@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
+#include <QThread>
 
 #include <sys/stat.h>
 
@@ -85,6 +86,17 @@ struct Session {
     QDir dir;
 };
 
+// Holds every async save long enough for the next call to overlap it.
+struct HoldWorker {
+    HoldWorker() {
+        g_saveWorkerHoldForTest = [] { QThread::msleep(300); };
+    }
+    ~HoldWorker() {
+        SessionManager::waitForPendingSaves();
+        g_saveWorkerHoldForTest = nullptr;
+    }
+};
+
 }  // namespace
 
 // INV-1
@@ -108,6 +120,7 @@ TEST(SessionSaveWorker, Inv1AsyncSaveRoundTrips) {
 // INV-2
 TEST(SessionSaveWorker, Inv2LaterSyncSaveWins) {
     Session s("ants-5131-order");
+    const HoldWorker hold;
     TerminalGrid older(10, 80), newer(10, 80);
     older.setMaxScrollback(50000);
     feed(older, numberedLines("older", 40000));  // slow enough to overlap
@@ -125,6 +138,7 @@ TEST(SessionSaveWorker, Inv2LaterSyncSaveWins) {
 // INV-3
 TEST(SessionSaveWorker, Inv3RemovedSessionStaysRemoved) {
     Session s("ants-5131-remove");
+    const HoldWorker hold;
     TerminalGrid grid(10, 80);
     grid.setMaxScrollback(50000);
     feed(grid, numberedLines("gone", 40000));

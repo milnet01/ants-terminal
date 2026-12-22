@@ -513,13 +513,14 @@ TEST_F(TraceServe, Inv10EmptyAnswerSaysWhatItScanned) {
 TEST_F(TraceServe, Inv11PathModeFindsTestsAndDocs) {
     const QJsonObject args{{QStringLiteral("path"), QStringLiteral("units/probe.service")}};
     const QJsonObject r = call(args);
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+    // Non-fatal, so the refusal and basename checks below still report.
+    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
     const QJsonArray tests = r.value(QStringLiteral("tests")).toObject()
                                  .value(QStringLiteral("files")).toArray();
-    ASSERT_EQ(tests.size(), 1) << dump(r);
+    EXPECT_EQ(tests.size(), 1) << dump(r);
     EXPECT_EQ(tests.at(0).toString(), QStringLiteral("tests/test_units.py"));
     const QJsonArray docs = arr(r, "docs");
-    ASSERT_EQ(docs.size(), 1) << dump(docs);
+    EXPECT_EQ(docs.size(), 1) << dump(docs);
     EXPECT_EQ(docs.at(0).toObject().value(QStringLiteral("file")).toString(),
               QStringLiteral("docs/guide.md"));
     const auto inConfig = [](const QJsonObject &o) {

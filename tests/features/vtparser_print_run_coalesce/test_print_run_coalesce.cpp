@@ -15,7 +15,19 @@
 namespace {
 
 void feedBytes(TerminalGrid &grid, const std::string &bytes, bool oneByteAtATime) {
-    VtParser p([&grid](const VtAction &a) { grid.processAction(a); });
+    VtParser p([&grid, oneByteAtATime](const VtAction &a) {
+        // A one-byte feed still emits a run of one, which takes the fast
+        // path. Split every run so the reference grid runs handlePrint.
+        if (oneByteAtATime && a.type == VtAction::Print) {
+            forEachPrintCodepoint(a, [&grid](uint32_t cp) {
+                VtAction one;
+                one.codepoint = cp;
+                grid.processAction(one);
+            });
+        } else {
+            grid.processAction(a);
+        }
+    });
     if (oneByteAtATime) {
         for (char c : bytes) p.feed(&c, 1);
     } else {
@@ -54,6 +66,9 @@ GridDiff diffGrids(const TerminalGrid &a, const TerminalGrid &b,
         diff.add(buf);
     }
     for (int r = 0; r < a.rows(); ++r) {
+        if (a.screenCombining(r) != b.screenCombining(r))
+            diff.add("[" + caseName + "] row " + std::to_string(r)
+                     + " combining marks differ");
         for (int c = 0; c < a.cols(); ++c) {
             const Cell &ca = a.cellAt(r, c);
             const Cell &cb = b.cellAt(r, c);
@@ -69,6 +84,15 @@ GridDiff diffGrids(const TerminalGrid &a, const TerminalGrid &b,
                               cb.codepoint, cb.isWideChar, cb.isWideCont);
                 diff.add(buf);
             }
+            const CellAttrs &x = ca.attrs, &y = cb.attrs;
+            if (!(x.fg == y.fg && x.bg == y.bg) || x.bold != y.bold
+                || x.italic != y.italic || x.underline != y.underline
+                || !(x.underlineColor == y.underlineColor)
+                || x.underlineStyle != y.underlineStyle
+                || x.inverse != y.inverse || x.dim != y.dim
+                || x.strikethrough != y.strikethrough)
+                diff.add("[" + caseName + "] cell(" + std::to_string(r) + ","
+                         + std::to_string(c) + ") attributes differ");
         }
     }
     return diff;
@@ -182,6 +206,13 @@ TEST(VtparserPrintRunCoalesce, Main) {
     // INV-6: empty input. Feeding "" is a no-op.
     {
         failures += runCase("inv6_empty", "");
+        // An empty run action, which feed() never emits, changes nothing.
+        TerminalGrid got(24, 80), untouched(24, 80);
+        VtAction emptyRun;
+        emptyRun.printRun = "";
+        got.processAction(emptyRun);
+        for (const auto &l : diffGrids(got, untouched, "inv6_empty_run").lines)
+            ADD_FAILURE() << l;
     }
 
     // INV-7: combining mark is cleared by overwrite.
@@ -198,6 +229,12 @@ TEST(VtparserPrintRunCoalesce, Main) {
         input += "\x1b[1;1H";    // CUP back to 1,1
         input.append(20, 'R');   // ASCII run overwriting 'a' and past it
         failures += runCase("inv7_combining_cleared", input);
+        for (const bool oneByte : {false, true}) {
+            TerminalGrid g(24, 80);
+            feedBytes(g, input, oneByte);
+            EXPECT_EQ(g.screenCombining(0).count(0), 0u)
+                << "the mark survived the overwrite, oneByte=" << oneByte;
+        }
     }
 
     if (failures == 0) {

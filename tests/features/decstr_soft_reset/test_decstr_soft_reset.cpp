@@ -73,6 +73,10 @@ TEST(DecstrSoftReset, SGR) {
     ASSERT_EQ(c.codepoint, 'X');
     EXPECT_FALSE(c.attrs.bold)
         << "cell still bold after DECSTR + print";
+    Harness plain;
+    plain.feed("X");
+    EXPECT_EQ(QColor(c.attrs.fg), QColor(plain.grid.cellAt(0, 0).attrs.fg))
+        << "foreground still red after DECSTR + print";
 }
 
 // INV-5 — DECSTR makes cursor visible.

@@ -92,6 +92,32 @@ TEST(WideCharOverwriteMate, Main) {
                         "write clobbered the first-half at col 0");
     }
 
+    // --- INV-1/2 through handlePrint: a narrow non-ASCII character ---
+    {
+        const std::string eAcute = "\xC3\xA9";
+        Harness right;
+        right.feed(kZhong);
+        right.feed("\x1b[1;2H" + eAcute);
+        if (right.grid.cellAt(0, 0).isWideChar || right.grid.cellAt(0, 1).isWideCont)
+            fail("INV-1 handlePrint", "a wide pair survived a write on its right half");
+        Harness left;
+        left.feed(kZhong);
+        left.feed("\x1b[1;1H" + eAcute);
+        if (left.grid.cellAt(0, 0).isWideChar || left.grid.cellAt(0, 1).isWideCont)
+            fail("INV-2 handlePrint", "a wide pair survived a write on its left half");
+    }
+
+    // --- INV-4 right edge: an ASCII run ending on a wide first half ---
+    {
+        Harness h;
+        h.feed("\x1b[1;40H");             // 中 at cols 39-40
+        h.feed(kZhong);
+        h.feed("\x1b[1;21H");             // cols 20..39
+        h.feed("abcdefghijklmnopqrst");
+        if (h.grid.cellAt(0, 40).isWideCont)
+            fail("INV-4 right edge", "col 40 still claims isWideCont");
+    }
+
     // --- INV-3: wide over wide-shifted-by-one — right orphan must clear ---
     // Layout: [中][cont][日][cont] at cols 0..3.
     // Write a fresh wide char starting at col 1 — overwrites the cont at 1

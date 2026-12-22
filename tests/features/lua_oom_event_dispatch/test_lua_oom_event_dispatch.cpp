@@ -128,9 +128,9 @@ TEST(LuaOomEventDispatch, Inv5PushesAreProtected) {
     const std::string cpp = ants_test::slurpFile(SRC_LUAENGINE_CPP_PATH);
     ASSERT_FALSE(cpp.empty()) << "INV-5: luaengine.cpp not readable";
 
-    const auto fireAt = cpp.find("bool LuaEngine::fireEvent(");
-    ASSERT_NE(fireAt, std::string::npos) << "INV-5: fireEvent not found";
-    const std::string body = cpp.substr(fireAt);
+    const std::string body = ants_test::stripComments(
+        ants_test::slurpFunctionBody(cpp, "bool LuaEngine::fireEvent("));
+    ASSERT_FALSE(body.empty()) << "INV-5: fireEvent not found";
 
     expect(contains(body, "lua_checkstack"),
            "INV-5: stack space is secured by a call that reports failure "

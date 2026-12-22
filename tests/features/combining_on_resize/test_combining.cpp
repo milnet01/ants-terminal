@@ -50,11 +50,18 @@ void fail(const char *label, const char *detail){
     ADD_FAILURE() << label << ": " << detail;
 }
 
+// wcwidth() needs a UTF-8 LC_CTYPE; put the old one back afterwards.
+struct RestoreCType {
+    const std::string saved = std::setlocale(LC_CTYPE, nullptr);
+    ~RestoreCType() { std::setlocale(LC_CTYPE, saved.c_str()); }
+};
+
 }  // namespace
 
 TEST(CombiningOnResize, Main) {
 
-    std::setlocale(LC_CTYPE, "");  // adopt user locale for wcwidth()
+    const RestoreCType restoreCType;
+    ASSERT_TRUE(TerminalGrid::ensureUtf8CType());
 
     // --- I1: main-screen preservation across widening resize ---
     {
@@ -90,6 +97,9 @@ TEST(CombiningOnResize, Main) {
     // --- I3: shrink drops out-of-range columns, keeps in-range ones ---
     {
         Harness h;
+        // Alt screen: resize clips columns there, where the main screen
+        // re-wraps the line instead.
+        h.feed("\033[?1049h");
         // Place combining at column 10 (safe distance from both 0 and 79).
         h.feed("          ");           // 10 spaces to position cursor
         h.feed(kEAcuteNfd);             // writes base+combining at col 10
@@ -128,10 +138,11 @@ TEST(CombiningOnResize, Main) {
 // unordered_map header, on every line; a set one copies deeply.
 // ANTS-6177 — the line's link spans cost one more pointer.
 TEST(CombiningOnResize, Ants6395EmptyTableIsOnePointer) {
-    static_assert(sizeof(CombiningMap) == sizeof(void *), "CombiningMap is not one pointer");
-    static_assert(sizeof(HyperlinkList) == sizeof(void *), "HyperlinkList is not one pointer");
-    static_assert(sizeof(TermLine) <= sizeof(std::vector<Cell>) + 3 * sizeof(void *),
-                  "TermLine carries more than its cells, two flags and two pointers");
+    // Run-time checks, so a layout change fails this test alone.
+    EXPECT_EQ(sizeof(CombiningMap), sizeof(void *)) << "CombiningMap is not one pointer";
+    EXPECT_EQ(sizeof(HyperlinkList), sizeof(void *)) << "HyperlinkList is not one pointer";
+    EXPECT_LE(sizeof(TermLine), sizeof(std::vector<Cell>) + 3 * sizeof(void *))
+        << "TermLine carries more than its cells, two flags and two pointers";
     TermLine a;
     EXPECT_TRUE(a.combining.empty());
     a.combining[3].push_back(0x0301);
