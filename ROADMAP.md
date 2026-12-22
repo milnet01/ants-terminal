@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8009 -->
+<!-- ants-roadmap-id-high-water: ANTS=8012 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -96125,6 +96125,30 @@ measured Ants adding about 5,250 tokens to every request.
   **Layman:** A note added while marking several roadmap items done is saved on each of them, instead of being quietly lost.
   Kind: fix.
   Source: ExperiRays feedback 2026-12-14.
+  Lanes: mcp.
+
+- 📋 [ANTS-8010] **source_scrapes counts *.test.ts and *.spec.ts files as tests.**
+  From Hearth: it counted 1 test file of about 147 and missed readers such as
+  tests/unit/project-colours.test.ts. Reported, not reproduced here yet. Also
+  warn when the count is far below the files under test_roots.
+  **Layman:** The tool that finds tests reading a source file misses most TypeScript tests.
+  Kind: fix.
+  Source: hearth-feedback-2026-12-22.
+  Lanes: mcp.
+
+- 📋 [ANTS-8011] **roadmap_query returns a long id-and-headline list in fewer pages, or states its page size.**
+  From Hearth: a headline list of shipped items with limit 500 came back 85 rows
+  a page, so it took three calls.
+  **Layman:** Listing every finished roadmap item takes one call instead of three.
+  Kind: enhancement.
+  Source: hearth-feedback-2026-12-22.
+  Lanes: mcp.
+
+- 📋 [ANTS-8012] **changelog_query lint takes an ids-only option for shipped items no entry cites.**
+  From Hearth: the release check's reply is too large to read directly.
+  **Layman:** The release check gives a short list instead of a very long one.
+  Kind: enhancement.
+  Source: hearth-feedback-2026-12-22.
   Lanes: mcp.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
