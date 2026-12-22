@@ -69,8 +69,8 @@ after CommonMark's one-space strip, and the whole span is consumed by the match.
 output:
 
 - **Anything containing `/` or `.`** — that is a path, and `doc_citations`
-  (ANTS-3636) and `doc_integrity` (ANTS-3601) already own paths. A doc's
-  `src/foo.cpp` must not be reported by two verbs with two vocabularies.
+  (ANTS-3636) and `doc_integrity` (ANTS-3601) already own paths. One path
+  must not be reported by two verbs with two vocabularies.
 - **Spans inside a `doc-examples` region** (ANTS-3659) — a doc teaching symbol
   resolution names fictional symbols on purpose, exactly as it writes fictional
   paths. This verb honours the region; that ANTS-3659 § 2.1 left the policy per

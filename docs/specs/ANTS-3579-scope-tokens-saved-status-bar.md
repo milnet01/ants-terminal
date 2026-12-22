@@ -19,24 +19,24 @@ live-session face + persisted month/YTD/all-time aggregate). This spec adds a
 verbatim as the "all projects" surface.
 **Builds on (verified enablers, 2026-07-20):**
 - `ClaudeIntegration::recordDispatch(toolName, argsObj, argBytes, rawBytes,
-  outBytes, wrapBytes, durUs, cachedHit, result)` — `src/claudeintegration.cpp:1439`
-  (decl `claudeintegration.h:724`). The single dispatch-observation hook
+  outBytes, wrapBytes, durUs, cachedHit, result)` — `src/claudeintegration.cpp`
+  (decl `claudeintegration.h`). The single dispatch-observation hook
   (ANTS-1402), self-called in `src/claudeintegration.cpp` (the success path and the tool-not-found branch). Holds
   `argsObj` (carries `caller_cwd`), `argBytes`, `outBytes`, and `result`. It has
   **no** `MainWindow` handle (see § 2.1 — the attribution key is derived from
   `caller_cwd` alone, no `MainWindow` needed).
 - `TokenUsageEngine::Tracker::baselineFor(const QString&)` — a **`static`**
-  member of `Tracker` (`tokenusageengine.h:84`, def `.cpp:96`). The engine's
+  member of `Tracker` (`tokenusageengine.h`, def `.cpp:96`). The engine's
   per-tool saved figure is `max(0, baselineFor(tool)·nCalls − (bytesIn+bytesOut))
-  / kCharsPerToken` (`tokenusageengine.cpp:131-134`; `kCharsPerToken = 4`, `:49`).
+  / kCharsPerToken` (`tokenusageengine.cpp`; `kCharsPerToken = 4`, `:49`).
   § 2.1's per-call estimate mirrors the `baseline − (in+out)` term (see INV-8 for
   why it is a deliberate approximation of, not an identity with, that aggregate).
 - Display-side project resolution: `MainWindow::focusedTerminal() const`
-  (decl `mainwindow.h:143`, def `src/mainwindow.cpp:2757`) →
-  `TerminalWidget::shellCwd() const` (`src/terminalwidget.cpp:4966`, live
+  (decl `mainwindow.h`, def `src/mainwindow.cpp`) →
+  `TerminalWidget::shellCwd() const` (`src/terminalwidget.cpp`, live
   `/proc/<pid>/cwd` read). `ClaudeStatusBarController`'s existing tab/timer refresh
   methods reach the focused tab through its `m_focusedTerminalProvider`
-  (`std::function<TerminalWidget*()>`, `claudestatuswidgets.h:515`, set via
+  (`std::function<TerminalWidget*()>`, `claudestatuswidgets.h`, set via
   `setFocusedTerminalProvider`) — NOT a direct `focusedTerminal()` call (§ 2.2 M2).
   `ants::resolveCallerCwdRoot`
   (`src/remotecontrol_feedback.cpp`) is the canonical caller_cwd resolver but needs
@@ -44,19 +44,19 @@ verbatim as the "all projects" surface.
   both attribution and display canonicalise a dir string via the same static
   `QFileInfo::canonicalFilePath()` (§ 2.2, INV-11).
 - `TokenUsageEngine::foldMonthlyBucket(monthly, monthKey, add, keepMonths)` —
-  `src/tokenusageengine.cpp:174` (decl `tokenusageengine.h:101`): the 24-month
+  `src/tokenusageengine.cpp` (decl `tokenusageengine.h`): the 24-month
   prune this spec reuses for each project's `monthly` map.
-- `MainWindow::foldTokenSavingsIntoConfig()` — `src/mainwindow.cpp:5776`,
+- `MainWindow::foldTokenSavingsIntoConfig()` — `src/mainwindow.cpp`,
   connected (`Qt::AutoConnection` → same-thread `DirectConnection`) to
-  `ClaudeIntegration::tokenSessionEnding` (`mainwindow.cpp:3943`). It is the
+  `ClaudeIntegration::tokenSessionEnding` (`mainwindow.cpp`). It is the
   **single persist point** (ANTS-3572 INV-7: one `config.save()` after store-only
   setters) and the **sole** fold trigger (ANTS-3572 INV-2: no direct call — it
   runs only via the signal, which `endTokenSession()` at
-  `src/mainwindow.cpp:5768` fires at quit).
+  `src/mainwindow.cpp` fires at quit).
 - Config precedents: `claude.tokens_saved_monthly` (store-only `QJsonObject`,
   `Config::claudeTokensSavedMonthly` and `Config::setClaudeTokensSavedMonthly` in `src/config.cpp`); cap/eviction precedents — rate-limit buckets
-  (`kRateLimitMapCap = 256`, LRU, `claudeintegration.h:607`) and the audit-job
-  registry (`kAuditJobsMax`, evict-oldest, `claudeintegration.cpp:10978`).
+  (`kRateLimitMapCap = 256`, LRU, `claudeintegration.h`) and the audit-job
+  registry (`kAuditJobsMax`, evict-oldest, `claudeintegration.h`).
 **Distinct from:** ANTS-3572 (global pill — unchanged and reused for the "all
 projects" line). Not a `token_usage` MCP-verb change — that verb (`cmdTokenUsage`,
 `src/remotecontrol_review.cpp`; its month/YTD/lifetime aggregate is
@@ -69,15 +69,15 @@ The ANTS-3572 pill is entirely project-blind:
 
 - **Face** = `m_tokenUsage.buildReport(false).totalSaved` — the whole in-process
   session's saved estimate, summed across **every** project whose Claude Code
-  session made MCP calls into this Ants window (`claudestatuswidgets.cpp:488`,
-  driven by `tokensSavedUpdated`, `claudeintegration.cpp:1469`).
+  session made MCP calls into this Ants window (`claudestatuswidgets.cpp`,
+  driven by `tokensSavedUpdated`, `claudeintegration.cpp`).
 - **Tooltip** month / YTD / all-time = the single global config aggregate
   `claude.tokens_saved_monthly` + `claude.tokens_saved_lifetime`
-  (`claudestatuswidgets.cpp:495-506`) — accumulated across all projects and all
+  (`claudestatuswidgets.cpp`) — accumulated across all projects and all
   past sessions.
 
 The root cause is that `TokenUsageEngine`'s counters are keyed by **tool name
-only** (`QHash<QString, ToolCounter> m_counters`, `tokenusageengine.h:89`); no
+only** (`QHash<QString, ToolCounter> m_counters`, `tokenusageengine.h`); no
 `caller_cwd` / project dimension flows into `recordCall`, the counters, the
 `tokensSavedUpdated` payload, or the config aggregate. So a user who works across
 several projects sees one lump total and cannot tell how much a given project's
@@ -124,7 +124,7 @@ In `recordDispatch`, after the existing `m_tokenUsage.recordCall(...)`:
   It is still counted in the global `m_tokenUsage`, so the "all projects" line
   stays whole. *Never* create an empty-string bucket.
 - On **success only** — reuse the existing `succeeded` local
-  (`const bool succeeded = (result == QLatin1String("ok"))`, `claudeintegration.cpp:1449`),
+  (`const bool succeeded = (result == QLatin1String("ok"))`, `claudeintegration.cpp`),
   not a fresh compare (LA1 — distinct from INV-10's L1) — add the per-call saved
   estimate in
   **bytes**, mirroring the engine's `baseline − (in+out)` term (`argBytes` is the
@@ -158,7 +158,7 @@ The pill reflects the **focused tab's** project:
 - Focused root (computed in the controller): `auto *t = m_focusedTerminalProvider();
   root = t ? QFileInfo(t->shellCwd()).canonicalFilePath() : QString()`. The
   controller reaches the focused tab through its `m_focusedTerminalProvider`
-  (`std::function<TerminalWidget*()>`, `claudestatuswidgets.h:515`, set via
+  (`std::function<TerminalWidget*()>`, `claudestatuswidgets.h`, set via
   `setFocusedTerminalProvider`), **not** a direct `focusedTerminal()` call (that is
   a `MainWindow` method — M2). It is the **same** static `QFileInfo::
   canonicalFilePath()` derivation § 2.1 keys the live map on (INV-11), so a call's
@@ -174,17 +174,17 @@ The pill reflects the **focused tab's** project:
   rest of MCP dispatch keys). § 4 records the deleted-dir case.
 - The pill re-renders on **two** triggers: (a) `tokensSavedUpdated` (any MCP
   call — the existing connection); and (b) a **tab switch**, via
-  `MainWindow::refreshStatusBarForActiveTab()` (`mainwindow.cpp:5844`) — which
-  `MainWindow::onTabChanged` (`:2966`) already calls to refresh the per-tab
+  `MainWindow::refreshStatusBarForActiveTab()` (`mainwindow.cpp`) — which
+  `MainWindow::onTabChanged` already calls to refresh the per-tab
   surfaces through named controller methods (`refreshRoadmapButton`,
-  `refreshRepoVisibility`, … at `mainwindow.cpp:5942-5943`). The tokens-saved
+  `refreshRepoVisibility`, … at `mainwindow.cpp`). The tokens-saved
   render is today a **lambda** in the `tokensSavedUpdated` `connect()`
-  (`claudestatuswidgets.cpp:488`); this spec **extracts it into a named controller
+  (`claudestatuswidgets.cpp`); this spec **extracts it into a named controller
   method `ClaudeStatusBarController::refreshTokensSavedChip()`** that both the
   signal slot AND `refreshStatusBarForActiveTab()` call — so a tab switch
   re-renders the pill for the newly-focused project with no MCP call (INV-7). (Do
   NOT model it on `refreshModelStateChip`, which is driven by the status *timer*
-  `m_statusTimer::timeout` at `mainwindow.cpp:800`, not the tab switch — Lane-A M1.)
+  `m_statusTimer::timeout` at `mainwindow.cpp`, not the tab switch — Lane-A M1.)
   `onTabChanged` is a
   `MainWindow` method, NOT a controller one; the render is not a mere signal
   `connect`. ANTS-3572 §2.1 deliberately kept this chip integration-signal-only
@@ -335,9 +335,9 @@ so a not-yet-folded root can never be dropped mid-loop and re-seeded at lifetime
 The byte→token conversion (live-session bytes → displayed tokens in § 2.4, and
 each root's fold-time bytes → stored tokens in § 2.3) divides by the engine's
 `kCharsPerToken`. That constant is today a file-local `constexpr` in the
-`tokenusageengine.cpp` anonymous namespace (`:49`), unreachable from the widget TU
+`tokenusageengine.cpp` anonymous namespace, unreachable from the widget TU
 — which is why the ANTS-3572 chip wrote the bare `/ 4` literal
-(`claudestatuswidgets.cpp:525`). ANTS-3579 **promotes `kCharsPerToken` to a public
+(`claudestatuswidgets.cpp`). ANTS-3579 **promotes `kCharsPerToken` to a public
 `constexpr` in `tokenusageengine.h`** so both the new display path and the tests
 reference it by symbol (the existing `:525` literal may adopt it later — out of
 scope). INV-8's display-division scrape keys on `kCharsPerToken` (M-A).
@@ -408,7 +408,7 @@ scope). INV-8's display-division scrape keys on `kCharsPerToken` (M-A).
   `kCharsPerToken` once per data-path (display for live bytes, fold for stored —
   never twice on one value, M-1). This deliberately differs from the
   engine's per-**tool** figure (floored **once** over `baseline·nCalls − Σbytes`,
-  `tokenusageengine.cpp:131-134`), so `Σ(per-project) ≠ global` in general. The
+  `tokenusageengine.cpp`), so `Σ(per-project) ≠ global` in general. The
   authoritative all-projects number is the **global aggregate** (the "All
   projects" line, INV-4), never the per-project sum. *Test:* source-scrape that
   the byte→token `kCharsPerToken` division appears on the display path (not in
@@ -427,11 +427,11 @@ scope). INV-8's display-division scrape keys on `kCharsPerToken` (M-A).
 - **INV-10** — Toggle unchanged; a11y names the project scope.
   `claudeTokensSavedChipEnabled()` still hides the whole pill (unchanged). The
   chip's accessible text is updated to name the focused project (the current slot
-  sets only `setAccessibleDescription` at `claudestatuswidgets.cpp:530`; this adds
+  sets only `setAccessibleDescription` at `claudestatuswidgets.cpp`; this adds
   the project scope, plus a `setAccessibleName` if absent). *Test:* source-scrape
   the toggle gate is intact and the **focused-project variable** (the same one the
   face passes) is passed into `setAccessibleDescription`/`setAccessibleName` at the
-  chip slot (`claudestatuswidgets.cpp:530`), not a bare literal (L1).
+  chip slot (`claudestatuswidgets.cpp`), not a bare literal (L1).
 - **INV-11** — One derivation for attribution and display. Both the live-map key
   (§ 2.1) and the focused-project key (§ 2.2) are `QFileInfo(<dir>)
   .canonicalFilePath()` — a `static` call needing no `MainWindow`. *Test:*

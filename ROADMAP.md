@@ -111599,7 +111599,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
 
-- 📋 [ANTS-8003] **Spec ANTS-3601 holds an "amendment, 2026-12-17" history note that check-doc.py flags.**
+- ✅ [ANTS-8003] **Spec ANTS-3601 holds an "amendment, 2026-12-17" history note that check-doc.py flags.**
   check-doc.py advisory (2026-12-21): provenance in the document. Move the history to the spec's loop log or reference.
   How to prove: check-doc.py reports no history advisory on the file.
   **Layman:** One design document still carries a note about its own edit history inside the rules.
@@ -147261,7 +147261,7 @@ reports are asked for separately, each time.
   Kind: perf.
   Source: self-found-2026-12-18 (session 466 builds).
 
-- 📋 [ANTS-7981] **Drop the stale line citations and dead paths check-doc reports in three shipped specs.**
+- ✅ [ANTS-7981] **Drop the stale line citations and dead paths check-doc reports in three shipped specs.**
   check-doc.py, run 2026-12-18 while editing these specs for ANTS-7409/7410,
   reports text those edits did not touch:
   - docs/specs/ANTS-3579-scope-tokens-saved-status-bar.md: line citations

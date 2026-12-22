@@ -207,8 +207,7 @@ For each `[text](target)` on a non-fenced line, resolve `target` with a
 root-escape — but **without** `resolveLink`'s `.md`-only filter, so a link to a
 **source file** (`[x](../src/foo.cpp)`) is also verified. A target that
 resolves inside the root but names no existing file → `BrokenLink`. So does an
-empty target, `[t]()` or a badge's `[![x](img)]()` *(amendment, 2026-12-17 —
-ANTS-7812)*.
+empty target, `[t]()` or a badge's `[![x](img)]()` (ANTS-7812).
 **Root-escape is two cases**, both silently skipped (no finding, no filesystem
 probe outside root): a relative escape (`../../outside.md`, `cleanPath` starts
 `../`) **and an absolute target** (`/etc/passwd`, or the GitHub

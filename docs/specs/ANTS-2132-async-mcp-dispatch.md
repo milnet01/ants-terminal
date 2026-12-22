@@ -130,7 +130,7 @@ window. `indie_review_dispatch` joins the same way and stays out of scope
 
 An off-thread verb runs only its handler on the worker. `postToolDispatch`
 queues the handler's body back, and `finishToolDispatch` runs every reply
-transform on the GUI thread. Measured with `tests/perf/bench_mcp_reply_tail` on a
+transform on the GUI thread. Measured with `tests/perf/bench_mcp_reply_tail.cpp` on a
 4298134-byte `read_region` reply, 5 iterations, load average 0.56:
 
 | Phase | ms |
