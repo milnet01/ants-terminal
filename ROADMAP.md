@@ -95402,7 +95402,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: finbreak session message 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7817] **dependency_inventory returns its result as JSON, not as an escaped string inside JSON.**
+- 🚫 [ANTS-7817] **dependency_inventory returns its result as JSON, not as an escaped string inside JSON.**
   finbreak: the result arrives wrapped twice, as an escaped string.
   Not reproduced 2026-12-17: an MCP stdio tools/call to build/ants-mcpd
   returns one <ants_mcp_data> text frame holding plain JSON, the same as
@@ -95411,6 +95411,10 @@ measured Ants adding about 5,250 tokens to every request.
   second wrap, and finbreak's reply is 2269 bytes, too small for a
   client-side spill. Asked finbreak (message, 2026-12-17) for the raw
   text they saw; waits on that.
+  Not reproduced, closed 2026-12-22 at finbreak's request: their raw
+  REPL result that day was one <ants_mcp_data
+  tool="dependency_inventory"> frame holding plain JSON (about 2 KB).
+  finbreak will send the first 300 characters if it recurs.
   **Layman:** The dependency report should come back in the same shape as every other tool.
   Kind: fix.
   Source: finbreak session message 2026-12-03.
