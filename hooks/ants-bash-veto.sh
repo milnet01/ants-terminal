@@ -4,9 +4,11 @@
 # Two routing classes:
 #  - SOFT-WARN (ANTS-2141): a raw source search (grep -r / rg / project find)
 #    → non-blocking PreToolUse `additionalContext` nudge toward the MCP index
-#    verbs; the command still runs. Throttled per session, tallied always.
+#    verbs; the command still runs. Tallied always.
 #    ANTS-7229: git status / log --oneline → a git_state tip (op:status /
 #    op:log); a --stat diff → a git_state op:diff tip. The command runs.
+#  - ANTS-8009: each of the four tips (search, read, diff, status/log) shows
+#    once per session, then stays silent.
 #  - BLOCK: ROADMAP|grep → roadmap_query. Emit a PreToolUse
 #    `permissionDecision:"deny"` with a `permissionDecisionReason`.
 # INV-4: block reason ≤ 200 B. INV-7: jq -r only. INV-12: bypass token
@@ -21,9 +23,13 @@ ants_in_project_or_exit
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-# INV-7 — parse via jq -r, never regex on raw JSON.
-cmd="$(jq -r '.tool_input.command // empty' 2>/dev/null)"
-[ -z "$cmd" ] && exit 0
+# INV-7 — parse via jq -r, never regex on raw JSON. ANTS-7380 — one jq for
+# both fields: the session id on the first line, the command after it.
+input="$(jq -r '((.session_id // "") | tostring | gsub("\n"; " ")), (.tool_input.command // "")' 2>/dev/null)"
+case "$input" in
+    *$'\n'*) session_id="${input%%$'\n'*}"; cmd="${input#*$'\n'}" ;;
+    *) exit 0 ;;                                # no command
+esac
 
 # Override: a `# ants-bypass` token ANYWHERE in the command lets it through
 # untouched, before any pattern below is tested. The token never appears in
@@ -43,12 +49,12 @@ esac
 
 # ANTS-2141 — soft-warn a raw source search (grep -r / rg / project find).
 # NON-blocking: emit a PreToolUse `additionalContext` reminder and let the
-# command run. Throttled per session (PPID); every eligible match is tallied
-# even when the nudge is suppressed. Fail-open (a broken cache never silences
-# the warn). See docs/specs/ANTS-2141-soft-warn-grep-find-over.md §2.1-§2.4.
+# command run. Shown once per session; every eligible match is tallied even
+# when the nudge is suppressed. Fail-open (a broken cache never silences the
+# warn). See docs/specs/ANTS-2141-soft-warn-grep-find-over.md §2.1-§2.4.
 if ants_is_source_search "$cmd"; then
     nudge_tool="${ANTS_NUDGE_TOOL:-grep}"
-    if ants_grep_nudge_throttled; then
+    if ants_tip_already_shown search "$session_id"; then
         ants_grep_nudge_record "$nudge_tool" false search   # counted, nudge suppressed
         exit 0
     fi
@@ -61,12 +67,12 @@ if ants_is_source_search "$cmd"; then
 fi
 
 # ANTS-2023 — soft-warn a source read-dump (cat/head/tail/bat over a code file).
-# Same non-blocking shape + shared throttle/counter as the grep/find nudge above;
-# only the advice text + the tally-bucket fallback differ. Fail-open. See
+# Same non-blocking shape and counter as the grep/find nudge above, with its
+# own once-per-session stamp, advice text and tally-bucket fallback. Fail-open. See
 # docs/specs/ANTS-2023-soft-warn-cat-head-tail.md §2.1-§2.3.
 if ants_is_source_read "$cmd"; then
     nudge_tool="${ANTS_NUDGE_TOOL:-cat}"
-    if ants_grep_nudge_throttled; then
+    if ants_tip_already_shown read "$session_id"; then
         ants_grep_nudge_record "$nudge_tool" false read   # counted, nudge suppressed
         exit 0
     fi
@@ -199,9 +205,9 @@ reason=""
 # CHANGED LINES, so its tip names op:"diff" (ANTS-2169).
 if [ -z "$reason" ]; then
     tip=""
-    if [ "$git_diff_stat" -eq 1 ]; then
+    if [ "$git_diff_stat" -eq 1 ] && ! ants_tip_already_shown diff "$session_id"; then
         tip='Ants tip: mcp__ants__git_state op:"diff" gives per-file added/removed counts (hunks:true for @@ headers) in fewer tokens.'
-    elif [ "$git_status_log" -eq 1 ]; then
+    elif [ "$git_status_log" -eq 1 ] && ! ants_tip_already_shown status "$session_id"; then
         tip='Ants tip: mcp__ants__git_state (op:"status": branch, ahead/behind, files; op:"log") gives the same git facts in fewer tokens.'
     fi
     [ -n "$tip" ] && jq -nc --arg c "$tip" \

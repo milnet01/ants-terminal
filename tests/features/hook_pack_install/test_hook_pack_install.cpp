@@ -53,7 +53,7 @@ QString settingsPath(const Sandbox &sb) {
 TEST(HookPackInstall, Inv16CopiesPackAndMatchesInstallScript) {
     Sandbox sb;
     ASSERT_TRUE(sb.valid());
-    ASSERT_GE(packScripts().size(), 7) << qPrintable(kPackDir);
+    ASSERT_GE(packScripts().size(), 6) << qPrintable(kPackDir);
     const QString user = QStringLiteral("/opt/mine/prompt-hook.sh");
     ASSERT_TRUE(writeFile(settingsPath(sb),
         QStringLiteral("{\"model\":\"opus\",\"hooks\":{\"SessionStart\":[{\"hooks\":"
@@ -145,21 +145,29 @@ TEST(HookPackInstall, Inv17StatusFlagsMissingScripts) {
     EXPECT_TRUE(s.detail.contains(QStringLiteral("other.sh"))) << qPrintable(s.detail);
 }
 
-// ANTS-7309 — a retired pack hook (ants-drift-check.sh) left behind by an
-// older install is reported as an older version, and an install deletes its
-// script and its settings entry, as tools/install-hooks.sh does.
+// ANTS-7309, ANTS-8009 — a retired pack hook (ants-drift-check.sh,
+// ants-precompact-snapshot.sh) left behind by an older install is reported
+// as an older version, and an install deletes its script and its settings
+// entry, as tools/install-hooks.sh does.
 TEST(HookPackInstall, RetiredHookIsRemoved) {
     Sandbox sb;
     ASSERT_TRUE(sb.valid());
     ASSERT_TRUE(installHookPack({kPackDir}).ok);
     const QString retired = hooksDir(sb) + QStringLiteral("/ants-drift-check.sh");
+    const QString snapshot = hooksDir(sb) + QStringLiteral("/ants-precompact-snapshot.sh");
     // A real file: a missing script is reported on its own (INV-17).
     const QString user = sb.path(QStringLiteral("mine/stop.sh"));
     ASSERT_TRUE(writeFile(user, "#!/bin/sh\nexit 0\n"));
     const auto plant = [&](const QString &settings) {
         ASSERT_TRUE(writeFile(retired, "#!/bin/sh\nexit 0\n"));
+        ASSERT_TRUE(writeFile(snapshot, "#!/bin/sh\nexit 0\n"));
         QJsonObject root = readJson(settings);
         QJsonObject hooks = root.value("hooks").toObject();
+        hooks["PreCompact"] = QJsonArray{
+            QJsonObject{{"matcher", "*"}, {"hooks", QJsonArray{QJsonObject{
+                {"type", "command"}, {"command", snapshot}}}}},
+            QJsonObject{{"hooks", QJsonArray{QJsonObject{
+                {"type", "command"}, {"command", user}}}}}};
         hooks["Stop"] = QJsonArray{
             QJsonObject{{"matcher", "*"}, {"hooks", QJsonArray{QJsonObject{
                 {"type", "command"}, {"command", retired}}}}},
@@ -178,6 +186,11 @@ TEST(HookPackInstall, RetiredHookIsRemoved) {
     const QByteArray stop = QJsonDocument(hooks.value("Stop").toArray()).toJson();
     EXPECT_FALSE(stop.contains("ants-drift-check")) << stop.constData();
     EXPECT_TRUE(stop.contains(user.toUtf8())) << "the user's own Stop hook was dropped";
+    EXPECT_FALSE(QFileInfo::exists(snapshot));
+    const QByteArray compaction = QJsonDocument(hooks.value("PreCompact").toArray()).toJson();
+    EXPECT_FALSE(compaction.contains("ants-precompact-snapshot")) << compaction.constData();
+    EXPECT_TRUE(compaction.contains(user.toUtf8()))
+        << "the user's own PreCompact hook was dropped";
     EXPECT_EQ(hookPackStatus({kPackDir}).state, State::Installed)
         << qPrintable(hookPackStatus({kPackDir}).detail);
 
@@ -194,6 +207,7 @@ TEST(HookPackInstall, RetiredHookIsRemoved) {
     ASSERT_TRUE(p.waitForFinished(30000));
     ASSERT_EQ(p.exitCode(), 0) << p.readAllStandardError().toStdString();
     EXPECT_FALSE(QFileInfo::exists(retired));
+    EXPECT_FALSE(QFileInfo::exists(snapshot));
     EXPECT_EQ(readJson(other).value("hooks").toObject(), hooks)
         << "C++: " << qPrintable(compact(hooks))
         << "\nscript: " << qPrintable(compact(readJson(other).value("hooks").toObject()));

@@ -19,8 +19,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
    `ants-read-roadmap-veto.sh` source contain `jq -r` and do NOT
    contain raw-regex against the JSON input (no `grep -P` / `sed`
    over the unparsed payload).
-5. **INV-10 (silent side-effect hook).** `ants-precompact-snapshot.sh`
-   emits zero stdout bytes against `{}` stdin.
+5. **ANTS-8009 (no resume line).** The preamble prints no `[ants:resume]`
+   line, even with a snapshot file planted for the session.
 6. **INV-12 (no leakable bypass token).** For each pattern that
    fires a block, the emitted JSON's
    `.hookSpecificOutput.permissionDecisionReason` MUST
@@ -77,23 +77,24 @@ Source spec: [docs/specs/ANTS-2141-soft-warn-grep-find-over.md](../../../docs/sp
 These run only when `jq` is present (skipped with a `[skip]` line otherwise).
 
 - **Warn class (INV-1/3/5/12).** `grep -rn … src/`, pathless `grep -rn`, `rg`,
-  `git grep`, `find src -name x | xargs grep foo`, and `grep -rn x src/ | head` each emit a
+  `git grep`, and `find src -name x | xargs grep foo` each emit a
   PreToolUse `additionalContext` envelope with **no** `permissionDecision` and
   **no** top-level `decision`; the field is ≤ 400 B (measured 237 B).
 - **No-warn class (INV-4/5).** Empty stdout for: piped grep
   (`cmake … | grep`), single-file `grep foo file.txt`, exempt `/var/log` /
   `app.log` / `--help` / `# ants-bypass`, and non-eligible `find build -name x`
   / `find . -name x -delete`, and a name-only listing `find src -name x` or
-  `find src tests -name '*.py' | sort` (ANTS-5520).
+  `find src tests -name '*.py' | sort` (ANTS-5520), and
+  `grep -rn x src/ | head` (ANTS-7907).
 - **Predicate (INV-6).** `_common.sh::ants_is_source_search` is sourced and
   table-tested in-process (it `return`s, never `exit`s).
 - **Regression (ANTS-6651).** `grep -nr` and `grep -irn` over `src/` warn, and
   `grep -n` over one file does not. A project path containing `/proc` or `/sys`
   (`src/processgroup.h`, `src/sysinfo.cpp`) is not exempt for either
   predicate; `/proc` and `"/usr/…"` as paths still are.
-- **Throttle (INV-7).** With `ANTS_GREP_NUDGE_THROTTLE_SEC=2` + a fixed
-  `ANTS_GREP_NUDGE_KEY`: first fire warns, an immediate second is suppressed
-  (empty), and a fire after the window (`touch -d` backdate) warns again.
+- **Once per session (INV-7).** With a fixed `ANTS_GREP_NUDGE_KEY`: first fire
+  warns, a second is suppressed (empty), and one after the stamp is backdated a
+  day is still suppressed.
 - **Counter (INV-8).** Every eligible match appends one `count.jsonl` line
   (incl. `warned:false` for the suppressed fire); seeding 600 lines then firing
   truncates to exactly 251. Forty records racing a trim of 500 rows are all
@@ -126,10 +127,9 @@ These run only when `jq` is present (skipped with a `[skip]` line otherwise).
   sourced and table-tested in-process (it `return`s, never `exit`s); a
   cross-check asserts no command is classified by **both**
   `ants_is_source_read` and `ants_is_source_search`.
-- **Shared throttle (INV-6).** Reusing ANTS-2141's per-`$PPID` throttle: a `grep`
-  warn immediately followed by a `cat src/…` emits empty (suppressed by the
-  shared window); after the window the read warns. `count.jsonl` holds exactly 3
-  lines (one `warned:false`), proving the read branch records on both paths.
+- **Separate stamps (INV-6).** A `grep` warn does not silence a `cat src/…`
+  warn; a second read is silent. `count.jsonl` holds exactly 3 lines (one
+  `warned:false`), proving the read branch records on both paths.
 
 ### Not covered (deliberately)
 
@@ -198,14 +198,15 @@ source names neither `ants-mcpd` nor `sqlite3`.
 
 ## ANTS-7309 — a retired hook leaves on install and uninstall
 
-`ants-drift-check.sh` left the pack. From an install that still has its
-script and a `Stop` entry for it, beside a user's own `Stop` hook,
+`ants-drift-check.sh` and `ants-precompact-snapshot.sh` left the pack. From an
+install that still has one's script and an entry for it (`Stop`,
+`PreCompact`), beside a user's own hook on that event,
 `tools/install-hooks.sh` and `--uninstall` each delete the script and the
 entry and keep the user's hook.
 
 ## ANTS-6519 — grep-nudge stamps are pruned
 
-Each throttle stamp write deletes `*.stamp` files in the grep-nudge folder
+Each tip stamp write deletes `*.stamp` files in the grep-nudge folder
 last modified over seven days ago. The test plants a 10-day-old stamp and a
 fresh one; after one warned grep the old one is gone and the others remain.
 
@@ -245,7 +246,7 @@ The request to `ants-mcpd` is valid JSON for a path holding a tab, and ten
 PostToolUse calls at once give one notice: one checks at a time and the
 others skip. The second test runs five rounds (ANTS-7897).
 At SessionStart it deletes state files idle over a week and keeps a recent
-session's; the pre-compact hook does the same for its snapshots (ANTS-7898).
+session's (ANTS-7898).
 Inside that window a PostToolUse call starts at most one `jq`, and none of
 `cat`, `dirname`, `stat`, `date`, `touch`, `mkdir` or `git`; PATH
 shims count each start (ANTS-7324).
@@ -261,14 +262,20 @@ ANTS-6156: the `session_id` passes `ants_validate_session_id` (INV-2), the
 same check the other hooks use. An id with an underscore is announced and
 keeps its state file; a 65-character id is treated as no id.
 
-## ANTS-7380 — the vetoes start one jq; the snapshot read is bounded by bytes
+## ANTS-7380 — the vetoes start one jq
 
 With PATH shims logging each start, the bash veto on `make -j4` run from
 a project subfolder starts one `jq` and nothing else, and the read veto
-on a Read of `/etc/hosts` does the same. The PreCompact snapshot reads
-the transcript's last 1 MiB: a line jq cannot parse further back than
-that leaves the later todos in the snapshot, and a transcript under
-1 MiB keeps todos on its first line.
+on a Read of `/etc/hosts` does the same.
+
+## ANTS-8009 — each tip shows once per session
+
+For each of the four tips (raw source search, source read-dump, `git diff
+--stat`, `git status`): shown once for a `session_id`, silent on repeat and a
+day later, shown again for another. In one session all four show. After the
+diff tip, a command with both git forms gives the status tip. With no
+`session_id` the key is the parent process. A `session_id` that fails the
+validator names no file.
 
 ## Why shell, not C++
 

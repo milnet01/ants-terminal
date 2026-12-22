@@ -61,14 +61,13 @@ ants_validate_session_id() {
 # silence the nudge or change the exit code (the veto runs `set -u` only).
 # See docs/specs/ANTS-2141-soft-warn-grep-find-over.md §2.2-§2.5.
 
-# Cache dir for the throttle stamp + tally. Derives from $HOME so tests
+# Cache dir for the once-per-session stamps + tally. Derives from $HOME so tests
 # redirect everything via HOME=$tmp.
 #
-# The ants_grep_nudge_* helpers serve BOTH nudges: the search nudge
-# (ants_is_source_search) and the read-dump nudge (ants_is_source_read,
-# ANTS-2023 §2.3). They share one throttle window, so either nudge silences
-# the other for that window, and one tally, whose `tool` field tells them
-# apart. The names predate the read nudge.
+# The search nudge (ants_is_source_search) and the read-dump nudge
+# (ants_is_source_read, ANTS-2023 §2.3) share one tally, whose `tool` and
+# `kind` fields tell them apart. Each has its own stamp, as each git tip
+# does, so one tip never silences another.
 ants_grep_nudge_dir() {
     printf '%s' "${HOME:-/tmp}/.cache/ants-terminal/grep-nudge"
 }
@@ -284,33 +283,24 @@ ants_grep_nudge_record() {
     return 0
 }
 
-# ANTS-2141-INV-7/INV-9 — throttle. return 0 = a warn fired within the window
-# (=> SUPPRESS this one); 1 = expired / I/O error / PPID missing (=> EMIT, and
+# ANTS-2141-INV-7/INV-9, ANTS-8009 — each tip shows once per session. Usage:
+# <tip> [<session_id>], tip one of search|read|diff|status. return 0 = already
+# shown (=> SUPPRESS); 1 = first time / I/O error / no key (=> EMIT, and
 # stamp). FAIL-OPEN: any failure returns 1. See §2.3.
-ants_grep_nudge_throttled() {
-    local window="${ANTS_GREP_NUDGE_THROTTLE_SEC:-600}"
-    case "$window" in ''|*[!0-9]*) window=600 ;; esac
-    # Throttle key: $PPID by default (one stamp per Claude process), overridable
-    # via ANTS_GREP_NUDGE_KEY (the seam for a future session-id key — §2.3 /
-    # ANTS-2141 §6 — and for deterministic tests). Sanitised to a safe filename.
-    local key="${ANTS_GREP_NUDGE_KEY:-${PPID:-}}"
+ants_tip_already_shown() {
+    local tip="$1" key="${ANTS_GREP_NUDGE_KEY:-}"
+    # Key: the session_id if it passes the pack's validator, else $PPID (one
+    # per Claude process). ANTS_GREP_NUDGE_KEY overrides both, for tests.
+    [ -n "$key" ] || key="$(ants_validate_session_id "${2:-}")"
+    [ -n "$key" ] || key="${PPID:-}"
     key="${key//[^a-zA-Z0-9_-]/}"
     case "$key" in ''|0) return 1 ;; esac
     local dir; dir="$(ants_grep_nudge_dir)"
-    local stamp="$dir/$key.stamp"
+    local stamp="$dir/$key.$tip.stamp"
     mkdir -p "$dir" 2>/dev/null || return 1
-    if [ -f "$stamp" ]; then
-        local mtime now
-        mtime="$(stat -c %Y "$stamp" 2>/dev/null || echo '')"
-        now="$(date -u +%s 2>/dev/null || echo '')"
-        if [ -n "$mtime" ] && [ -n "$now" ]; then
-            if [ "$(( now - mtime ))" -lt "$window" ] 2>/dev/null; then
-                return 0
-            fi
-        fi
-    fi
+    [ -f "$stamp" ] && return 0
     touch "$stamp" 2>/dev/null || true
-    # ANTS-6519 — one stamp per Claude process; drop those idle a week.
+    # ANTS-6519 — one stamp per session and tip; drop those over a week old.
     find "$dir" -maxdepth 1 -type f -name '*.stamp' -mtime +7 -delete 2>/dev/null || true
     return 1
 }

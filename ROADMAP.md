@@ -111592,13 +111592,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: claude-config-2026-12-22.
   Lanes: git, hooks.
 
-- 🚧 [ANTS-8009] **Show each hook tip once per session and retire the to-do snapshot nothing fills.**
+- ✅ [ANTS-8009] **Show each hook tip once per session and retire the to-do snapshot nothing fills.**
   From claude-config, on the user's decision of 2026-12-22 that hook tips
   show in full once per session. The git_state tips had no limit (about
   1,100 a month) and the search and read tips repeated every ten minutes.
   ants-precompact-snapshot.sh reads TodoWrite calls; 30 days of transcripts
   hold none, nor any TaskCreate or TaskUpdate, so its resume line never
   appears.
+  Each of the four Bash tips has its own stamp, keyed on session_id, and shows
+  once per session. The PreCompact snapshot hook and the preamble's resume
+  line are gone; both installers delete an installed copy. A session idle for
+  over a week can see a tip again, since old stamps are pruned.
   **Layman:** Claude Code sessions see each reminder once instead of over and over, which saves tokens.
   Kind: enhancement.
   Source: claude-config-2026-12-22.

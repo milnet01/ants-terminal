@@ -23,6 +23,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Claude Code hook pack shows each Bash tip once per session, and no longer installs the unused resume-snapshot hook** (ANTS-8009)
+
 - **While a picture is on screen, new output redraws only the lines that changed instead of the whole window** (ANTS-7957)
 
 - **The Review Changes window stays responsive while it reads a large roadmap or lays out a very large diff** (ANTS-7956)

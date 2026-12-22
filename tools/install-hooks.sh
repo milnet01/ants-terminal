@@ -94,9 +94,6 @@ hook_entries() {
     ],
     "PostToolUse": [
       {"matcher": "*", "hooks": [{"type": "command", "command": "ants-inbox-notice.sh", "timeout": 5}]}
-    ],
-    "PreCompact": [
-      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-precompact-snapshot.sh"}]}
     ]
   }
 }
@@ -128,7 +125,7 @@ strip_def='def strip($cmds):
 
 # ANTS-7309 — hooks that left the pack. An older install still runs them, so
 # install and uninstall both delete their scripts and their settings entries.
-retired_scripts=(ants-drift-check.sh)
+retired_scripts=(ants-drift-check.sh ants-precompact-snapshot.sh)
 retired_commands="$(printf '%s\n' "${retired_scripts[@]}" \
     | jq -R --arg d "$hooks_dir" '$d + "/" + .' | jq -sc '.')"
 

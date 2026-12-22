@@ -52,7 +52,7 @@ UserPromptSubmit injections.
 | 2 | **PreToolUse** (Bash) | `ants-bash-veto.sh` | per-veto |
 | 3 | **PreToolUse** (Read) | `ants-read-roadmap-veto.sh` | per-veto |
 | 4 | **Stop** | none: the drift check is removed (§ 1.4) | — |
-| 5 | **PreCompact** | `ants-precompact-snapshot.sh` | FREE |
+| 5 | **PreCompact** | none: the snapshot is removed (§ 1.5) | — |
 | 6 | **SessionStart**, **UserPromptSubmit**, **PostToolUse** | `ants-inbox-notice.sh` (ANTS-5553, ANTS-5619) | a notice while session_message mail is unread; on PostToolUse only when new mail arrived |
 | 7 | **SessionStart** | `ants-know-how-notice.sh` (ANTS-6310) | one `[ants:know-how]` line, only while the know-how store file exists |
 
@@ -91,8 +91,7 @@ Emits a compact orientation block once per session:
 The commit subject comes from the repository, so it is printed as one JSON
 string: a quote inside cannot end it early (ANTS-7899).
 
-Cap: **≤ 500 bytes total stdout** (INV-3) — even when the resume
-snapshot from PreCompact is present.
+Cap: **≤ 500 bytes total stdout** (INV-3).
 
 ### 1.2 `ants-bash-veto.sh` — PreToolUse(Bash)
 
@@ -106,6 +105,9 @@ snapshot from PreCompact is present.
     `git_state op:"diff"`. The command runs (ANTS-7229 changed both from
     a block).
   - `cat ROADMAP.md | grep` → block, suggest `roadmap_query`
+- Each of the four tips (raw source search, source read-dump, the `--stat`
+  diff, status/log) shows **once per session**, then stays silent. Each has
+  its own stamp (ANTS-2141 §2.3). The block is not limited.
 - Block reason ≤ 200 bytes (INV-4).
 - **Override: a `# ants-bypass` comment anywhere in the command** —
   the veto lets the command through untouched, before testing any
@@ -148,13 +150,13 @@ CI. Both installers delete an installed copy and its settings entry:
 `src/claudesetup.cpp`. Tests: `HookPackInstall.RetiredHookIsRemoved`, and
 `tests/features/hook_pack/test_hooks.sh`'s ANTS-7309 case.
 
-### 1.5 `ants-precompact-snapshot.sh` — PreCompact
+### 1.5 `ants-precompact-snapshot.sh` — removed
 
-Side-effect-only. Parses `transcript_path` and writes most recent
-TodoWrite snapshot to
-`~/.cache/ants-terminal/precompact_<sessionId>.json` ONLY if
-`sessionId` matches `^[a-zA-Z0-9_-]{1,64}$` (INV-2). Otherwise exits
-silent.
+Removed (ANTS-8009). Claude Code sessions make no TodoWrite call, so it wrote
+no snapshot for the preamble to read back. Both installers delete an installed
+copy and its settings entry, as for § 1.4. Tests:
+`HookPackInstall.RetiredHookIsRemoved`, and
+`tests/features/hook_pack/test_hooks.sh`'s ANTS-7309 case.
 
 ## 2. Install path
 
@@ -196,8 +198,7 @@ re-serialisation).
 
 - **INV-1.** Every hook exits 0 on the no-op path. Test runs
   each with `printf '{}\n'` as stdin and asserts exit 0.
-- **INV-2.** `sessionId` (PreCompact and SessionStart preamble
-  use) validated
+- **INV-2.** `sessionId` (inbox notice and tip stamps) validated
   against `^[a-zA-Z0-9_-]{1,64}$`, as one whole string (an id with a
   line break fails), before any filesystem
   interpolation. Failure → exit 0 silent. (Closes S1252-2.)
@@ -230,9 +231,7 @@ re-serialisation).
   `ants-know-how-notice.sh` (ANTS-6310) has no project gate, because
   the know-how store serves every project: it prints its one line only
   while the store file exists.
-- **INV-10.** The side-effect-only hook (PreCompact) emits zero
-  bytes to stdout (assert via `bash <hook> </dev/null | wc -c` = 0
-  in test).
+- **INV-10.** Withdrawn with the PreCompact snapshot hook (§ 1.5, ANTS-8009).
 - **INV-11.** Withdrawn with the drift-check hook (§ 1.4, ANTS-7309).
 - **INV-12.** Bash-veto block-reason text MUST NOT contain the
   literal bypass token. The override mechanism is documented in
@@ -249,7 +248,6 @@ re-serialisation).
   - PreToolUse hooks: ≤ 20 ms p99 cold, ≤ 8 ms p50 hot. The gate
     is sentinel-only (1-3 `stat` calls); cold bash+jq spawn is
     ~5-15 ms.
-  - PreCompact: ≤ 30 ms file write.
 - **Non-ants session overhead** (hooks installed user-globally fire
   but exit silently per INV-9): ~3-8 ms stat-ascent per PreToolUse
   fire (no fork). On a 50-Bash-call non-ants session: ~250 ms of
@@ -299,7 +297,6 @@ Saving depends on whether ANTS-1247 has shipped:
 | SessionStart preamble | ~80 / session | ~600-800 (4-5 Bash calls avoided) | **+520-720 / session** |
 | Bash veto (per fire) | ~30 | ~300-2 000 (avoided grep output) | **+270-1 970 / fire** |
 | Read-ROADMAP veto | ~30 | ~13 000 redirect → `roadmap_query` returns ~12 200 first time; thereafter `status=active` returns ~1 750 | **+30 / fire** (the veto signal); the saving lives in 1247 already |
-| PreCompact snapshot | 0 | Smoother post-compact resume | indirect |
 
 **Estimate** (5 sessions/week × 4-6 bash-vetos × 2 roadmap-vetos):
 **~30-40 K tokens/week** — the Read-ROADMAP saving is owned by 1247,
@@ -325,7 +322,7 @@ hook pack acts as the safety net once the canonical tools exist).
 | `hooks/ants-bash-veto.sh` (new) | bash + jq + regex | ~55 |
 | `hooks/ants-read-roadmap-veto.sh` (new) | bash + jq | ~35 |
 | `hooks/ants-drift-check.sh` (new; removed, § 1.4) | bash + flock | ~50 |
-| `hooks/ants-precompact-snapshot.sh` (new) | bash + jq | ~50 |
+| `hooks/ants-precompact-snapshot.sh` (new; removed, § 1.5) | bash + jq | ~50 |
 | `hooks/_common.sh` (new) | Shared per-project gate + sessionId validator | ~40 |
 | `tools/install-hooks.sh` (new) | bash + jq with all hardening | ~150 |
 | `.ants-project` (new, repo root, empty) | Project-root marker file | 1 |

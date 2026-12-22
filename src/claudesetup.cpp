@@ -668,7 +668,6 @@ constexpr PackHook kPackHooks[] = {
     {"PreToolUse",       "Bash", "ants-bash-veto.sh",           0},
     {"PreToolUse",       "Read", "ants-read-roadmap-veto.sh",   0},
     {"PostToolUse",      "*",    "ants-inbox-notice.sh",        5},
-    {"PreCompact",       "*",    "ants-precompact-snapshot.sh", 0},
 };
 
 constexpr char kPackSentinel[] = "ants_hooks_pack_v1";
@@ -676,7 +675,8 @@ constexpr char kPackSentinel[] = "ants_hooks_pack_v1";
 // ANTS-7309 — scripts that left the pack. An older install still runs them,
 // so an install deletes each one and its settings entries, and the status
 // reads it as an older version. tools/install-hooks.sh keeps the same list.
-constexpr const char *kRetiredScripts[] = {"ants-drift-check.sh"};
+constexpr const char *kRetiredScripts[] = {"ants-drift-check.sh",
+                                           "ants-precompact-snapshot.sh"};
 
 QStringList retiredCommands(const QString &hooksDir) {
     QStringList out;

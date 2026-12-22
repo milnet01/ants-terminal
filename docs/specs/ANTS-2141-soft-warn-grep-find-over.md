@@ -12,7 +12,7 @@ new assertions verified red against pre-change hooks).
 ## Contents
 
 - §1 Problem
-- §2 Surface (2.1 warn envelope · 2.2 match algorithm · 2.3 throttle · 2.4 observability · 2.5 cache tree · 2.6 files)
+- §2 Surface (2.1 warn envelope · 2.2 match algorithm · 2.3 once per session · 2.4 observability · 2.5 cache tree · 2.6 files)
 - §3 Invariants (INV-1..INV-14)
 - §4 RAM / build cost
 - §5 Out of scope
@@ -66,19 +66,14 @@ points at (`mcp__ants__workspace_search` etc.) is unchanged.
 
 In `hooks/ants-bash-veto.sh`, the single `case` splits into two routing classes:
 
-- **Reroute-with-block (unchanged):** `git status` / `git log --oneline` /
-  `git diff --stat` → the existing reason `use mcp__ants__get_git_status /
-  mcp__ants__roadmap_query` (`ants-bash-veto.sh:40`); `cat ROADMAP.md | grep` →
-  reason `use mcp__ants__roadmap_query` (`ants-bash-veto.sh:43`). These stay
-  `{"decision":"block","reason":…}` **verbatim** with the existing ≤ 200 B
-  `reason` cap (ANTS-1252 INV-4) — precise, low false-positive, out of this
-  item's lane. ("Unchanged" = the literal reason strings are preserved; this
-  spec adds no `git_state`-style relabel.)
+- **Reroute-with-block:** `cat ROADMAP.md | grep` → a deny whose reason
+  names `roadmap_query`, within ANTS-1252 INV-4's 200 B cap. `git status` /
+  `git log --oneline` / `git diff --stat` run with a tip (ANTS-1252 § 1.2).
 - **Reroute-with-warn (replaces the old grep/find block):** a raw source search
   (§2.2) → a **non-blocking** reminder (§2.1). The existing `*grep -r…src/*` /
   `find src…-name` → block case (`ants-bash-veto.sh:35-38`, reason text at `:37`)
   is **removed** and superseded by this warn branch. So after this change **no**
-  grep/find produces a block; only the git/roadmap branches above still block.
+  grep/find produces a block; only the roadmap branch above still blocks.
 
 ### 2.1 The warn envelope (non-blocking, model-visible)
 
@@ -104,7 +99,7 @@ command the user might not have allow-listed — a permission change the soft-wa
 must not make.)
 
 Both warn outcomes are non-blocking: the warn envelope (above) and the
-throttle-suppressed path (§2.3, empty stdout). In the warn class the command
+already-shown path (§2.3, empty stdout). In the warn class the command
 **always runs**; the implementer must NOT `exit 2` or emit `{}`/a `decision`
 on either path.
 
@@ -212,43 +207,34 @@ substring or ends in `.log` (e.g. `grep -rn 'error.log' src/`,
 *fewer* false positives (a missed nudge is harmless; a spurious one is friction),
 consistent with the soft-warn posture.
 
-### 2.3 Anti-nag throttle (fail-open)
+### 2.3 Once per session (fail-open)
 
-A warn costs `additionalContext` tokens per fire; nudging on every grep in a
-grep-heavy session would burn the tokens the feature exists to save. The warn
-**emission** (not the count — §2.4) is throttled to once per
-`ANTS_GREP_NUDGE_THROTTLE_SEC` (default 600, env-overridable) per Claude
-process, keyed by the hook's `$PPID`:
+A warn costs `additionalContext` tokens per fire, so each tip is **emitted**
+once per session and then stays silent (the count, §2.4, goes on). There are
+four tips, each with its own stamp, so one never silences another: `search`
+(this spec), `read` (ANTS-2023), and the two git tips `diff` and `status`
+(ANTS-1252 §1.2).
 
-- Stamp file: `<cache>/grep-nudge/<key>.stamp` where `<key>` is
-  `${ANTS_GREP_NUDGE_KEY:-$PPID}` sanitised to `[A-Za-z0-9_-]` (the env override
-  is the seam for a future session-id key per §6, and makes the throttle
-  deterministically testable; default is `$PPID`). mtime = last warn; see §2.5
-  for `<cache>`. `now - mtime` is computed with `stat -c %Y` (integer seconds; GNU
-  coreutils, the pack's assumed environment per ANTS-1252 §4). If
-  `now - mtime < window`, skip the warn emission and exit 0 with **empty stdout**
-  (the command still runs — nothing blocked). On emit, `touch` the stamp.
-- **Fail-open.** If the stamp cannot be read or written (cache dir absent and
-  un-creatable, unwritable, etc.), the throttle is treated as *expired* and the
-  warn IS emitted. A broken cache must never silence the nudge — at worst the
-  session sees a few extra reminders. `ants_grep_nudge_throttled` returns 1
-  (not throttled) on any I/O error. Every filesystem op in **both** helpers
-  (`mkdir -p`, `stat`, `touch`, the counter append/`tail`) is guarded
-  (`… 2>/dev/null || true` / explicit status check) so a failure degrades to
-  fail-open and never aborts — the helpers must be safe even though the veto
-  runs under `set -u` only (not `set -e`).
-- **`$PPID` fallback.** If `$PPID` is empty or `0`, skip the throttle entirely
-  (warn-always); do not collapse to a shared `…/.stamp` key that would
-  cross-throttle unrelated processes. The throttle key only needs to be
-  stable-per-session for correctness; an unstable key degrades to more warns,
-  which is harmless.
+- Stamp file: `<cache>/grep-nudge/<key>.<tip>.stamp`; see §2.5 for `<cache>`.
+  `<key>` is the payload's `session_id` when it passes
+  `ants_validate_session_id` (ANTS-1252 INV-2), else the hook's `$PPID`.
+  `ANTS_GREP_NUDGE_KEY` overrides both, for tests. The script reads
+  `session_id` and the command in one `jq` call. An existing stamp means exit 0
+  with **empty stdout** (the command still runs). On emit, `touch` the stamp.
+- **Fail-open.** If the stamp cannot be written (cache dir absent and
+  un-creatable, unwritable, etc.), the tip IS emitted. A broken cache must
+  never silence it. Every filesystem op in the stamp and tally helpers is
+  guarded (`… 2>/dev/null || true` / explicit status check), so a failure
+  never aborts: the veto runs under `set -u` only (not `set -e`).
+- **No key.** With no usable `session_id` and an empty or `0` `$PPID`, the
+  tip is emitted every time; unrelated processes never share a stamp.
 
 ### 2.4 Observability — the grep side of the readout
 
 `ants_grep_nudge_record` appends one compact JSONL line to `<cache>/grep-nudge/count.jsonl`
 on **every eligible match** (after the §2.2 predicate passes — a `find` that
 failed PROJECT_FIND, or any non-eligible/exempt command, never records),
-**before the throttle check**, so the tally reflects true grep volume even when
+**before the stamp check**, so the tally reflects true grep volume even when
 a nudge is suppressed:
 
 ```json
@@ -265,7 +251,7 @@ on a row INV-14 writes for a command carrying `# ants-bypass`.
 `rg`, `ag`, `ack` (`ack-grep` buckets as `ack`), `git-grep`, `find` — derived
 from the matched leading token; `tools/grep-vs-index.sh` buckets on it and
 **skips any malformed line** (tolerating the lossy-concurrency case below).
-`warned` is `false` when the throttle suppressed the emission. The file is
+`warned` is `false` when the tip was already shown. The file is
 **bounded** by one pre-append rule: if `wc -l` ≥ 500, replace it with its last
 250 (best-effort `tail`), then append the new line — so it sits at ≤ 500 lines
 (== 251 immediately after a truncate). No post-append re-check. All writes are
@@ -290,7 +276,7 @@ One directory holds both artifacts:
 
 ```
 ~/.cache/ants-terminal/grep-nudge/
-    <PPID>.stamp      # throttle, mtime = last warn, 0 bytes
+    <key>.<tip>.stamp # this session has seen this tip, 0 bytes
     count.jsonl       # tally, ≤ 500 lines
 ```
 
@@ -298,10 +284,10 @@ Referred to as `<cache>` above; it derives from `$HOME`
 (`${HOME}/.cache/ants-terminal/grep-nudge/`), so the harness's `HOME=$tmp`
 override redirects every stamp/counter write into the fixture dir — that is what
 makes the INV-9 and INV-11 tests hermetic. `ants_grep_nudge_record` /
-`ants_grep_nudge_throttled` `mkdir -p` this directory best-effort; on failure
-they fail-open (warn, no throttle) per §2.3.
+`ants_tip_already_shown` `mkdir -p` this directory best-effort; on failure
+they fail-open (warn) per §2.3.
 
-**Ordering invariant.** All nudge bookkeeping (`record`, `throttled`) runs
+**Ordering invariant.** All nudge bookkeeping (`record`, `already_shown`) runs
 **only after** `ants_in_project_or_exit` has returned 0 — i.e. on its success
 path (`_common.sh:24`, `return 0`). On a non-ants session that function instead
 `exit`s the whole script (`_common.sh:19`/`:28`/`:31`) before the veto body
@@ -312,12 +298,12 @@ existing sub-millisecond stat-ascent (ANTS-1252 INV-9), zero tokens, zero files.
 
 | File | Change |
 |---|---|
-| `hooks/ants-bash-veto.sh` | split routing; warn branch (§2.1); broadened match via `ants_is_source_search` (§2.2); throttle (§2.3); counter (§2.4). |
-| `hooks/_common.sh` | new helpers: `ants_grep_nudge_dir` → `$HOME`-derived cache path; `ants_is_source_search "$cmd"` → 0 = match / 1 = no match (`return`, never `exit`; also sets the `ANTS_NUDGE_TOOL` tally-bucket side output on match); `ants_grep_nudge_record <tool> <warned>` → best-effort JSONL append + cap; `ants_grep_nudge_throttled` → 0 if within window (suppress), 1 if expired/error/PPID-missing (emit). **Note the inverse polarity** — `is_source_search` returns 0 for the actionable "match", `throttled` returns 0 for "suppress"; each reads as shell-success-as-true for *its own* predicate, so comment the intent at both call sites. |
+| `hooks/ants-bash-veto.sh` | split routing; warn branch (§2.1); broadened match via `ants_is_source_search` (§2.2); once per session (§2.3); counter (§2.4). |
+| `hooks/_common.sh` | new helpers: `ants_grep_nudge_dir` → `$HOME`-derived cache path; `ants_is_source_search "$cmd"` → 0 = match / 1 = no match (`return`, never `exit`; also sets the `ANTS_NUDGE_TOOL` tally-bucket side output on match); `ants_grep_nudge_record <tool> <warned>` → best-effort JSONL append + cap; `ants_tip_already_shown <tip> <session_id>` → 0 if already shown (suppress), 1 if first time/error/no key (emit). **Note the inverse polarity** — `is_source_search` returns 0 for the actionable "match", `already_shown` returns 0 for "suppress"; each reads as shell-success-as-true for *its own* predicate, so comment the intent at both call sites. |
 | `tools/grep-vs-index.sh` (new) | grep-nudge tally readout (§2.4). |
 | `hooks/README.md` (new) | **closes a pre-existing dangling reference** — `ants-bash-veto.sh:24` and `tests/features/hook_pack/spec.md:31` cite `hooks/README.md`, and ANTS-1252 INV-12 cites the extensionless `hooks/README`; none exists. Create `hooks/README.md` — it satisfies all three references (INV-12's `hooks/README` resolves to it); leave that shipped invariant's wording unchanged (invariant-immutability, specs.md §5.5). Documents `# ants-bypass`, the soft-warn, and the counter. |
-| `tests/features/hook_pack/test_hooks.sh` | grep-src case split (→ warn-class; git/roadmap stay block-class); **append** new warn / exemption / piped / throttle-suppress / throttle-expiry / counter / `ants_is_source_search`-table / fail-open cases after the existing ones. The harness itself uses descriptive `pass`/`fail` strings, **not** numeric labels — so "don't renumber" is purely about the prose in `spec.md` (which numbers 13 items). Also refresh the stale header comment at `test_hooks.sh:2-3` ("ANTS-1252 conformance harness" / "the 12 assertions") to note ANTS-2141 coverage. |
-| `tests/features/hook_pack/spec.md` | update assertions 7-8 wording; append the new warn/throttle/counter assert descriptions; do **not** renumber items 1-13 (item 12 is `spec.md:48`; the "Not covered" section at `spec.md:61` also cites "assertion 12"). |
+| `tests/features/hook_pack/test_hooks.sh` | grep-src case split (→ warn-class; git/roadmap stay block-class); **append** new warn / exemption / piped / once-per-session / counter / `ants_is_source_search`-table / fail-open cases after the existing ones. The harness itself uses descriptive `pass`/`fail` strings, **not** numeric labels — so "don't renumber" is purely about the prose in `spec.md` (which numbers 13 items). Also refresh the stale header comment at `test_hooks.sh:2-3` ("ANTS-1252 conformance harness" / "the 12 assertions") to note ANTS-2141 coverage. |
+| `tests/features/hook_pack/spec.md` | update assertions 7-8 wording; append the new warn/once-per-session/counter assert descriptions; do **not** renumber items 1-13 (item 12 is `spec.md:48`; the "Not covered" section at `spec.md:61` also cites "assertion 12"). |
 | `docs/specs/ANTS-1252-token-saving-hook-pack.md` | annotate INV-4: split — block branches keep the ≤200 B `reason` cap; the grep/find branch is now a soft-warn governed by ANTS-2141 INV-1/INV-3. Also fix the stale `git_state` label in ANTS-1252 §1.2 (`ANTS-1252-token-saving-hook-pack.md:98`) → `get_git_status`, matching the live `ants-bash-veto.sh:40` reason (same drift this spec already corrected in its own §2). |
 | `CLAUDE.md` | one line under the hook-pack note (soft-warn behaviour). |
 | `CHANGELOG.md` / `ROADMAP.md` | entry + ✅ flip on ship. |
@@ -332,11 +318,9 @@ existing sub-millisecond stat-ascent (ANTS-1252 INV-9), zero tokens, zero files.
   `{"tool_input":{"command":"grep -rn foo src/"}}`; assert with a single jq
   program:
   `jq -e '(.hookSpecificOutput.additionalContext|length>0) and (.hookSpecificOutput|has("permissionDecision")|not) and ((.decision//"")=="")'` → `true`, exit status 0.
-- **INV-2** — The git-status and `cat ROADMAP.md | grep` branches still
-  block: a PreToolUse `permissionDecision:"deny"` with a
-  `permissionDecisionReason` (ANTS-6651; top-level `decision:"block"` is
-  deprecated for PreToolUse). *Test:* those two assertion-7 cases still
-  produce `.hookSpecificOutput.permissionDecision=="deny"`.
+- **INV-2** — The `cat ROADMAP.md | grep` branch still blocks: a PreToolUse
+  `permissionDecision:"deny"` with a `permissionDecisionReason`. *Test:* the
+  assertion-7 case produces `.hookSpecificOutput.permissionDecision=="deny"`.
 - **INV-3** — The warn `additionalContext` is ≤ 400 bytes. *Test:* harness
   extracts `.hookSpecificOutput.additionalContext` via `jq -r` and asserts its
   byte length — the cap is on the **field value**, not the whole stdout envelope
@@ -360,29 +344,26 @@ existing sub-millisecond stat-ascent (ANTS-1252 INV-9), zero tokens, zero files.
   source-able and unit-testable, returning 0 (match) / 1 (no match). *Test:*
   harness sources `_common.sh` and table-tests the §2.2 worked cases
   (positive / negative / exempt), mirroring the ANTS-1252 INV-2 sessionId table.
-- **INV-7** — The warn emission is throttled per `$PPID` per
-  `ANTS_GREP_NUDGE_THROTTLE_SEC`; a second eligible match **inside** the window
-  emits empty stdout, and a match **after** the window emits again. *Test:* with
-  a fixed `PPID`, temp writable `HOME`, and `ANTS_GREP_NUDGE_THROTTLE_SEC=2`:
-  fire → warn; fire again immediately → empty (suppressed); `touch -d '5 seconds
-  ago'` the stamp (past the 2 s window) → fire → warn (expiry). Pinning the
-  window small decouples the assertion from the 600 s default. (Counter still
-  records all three — INV-8.) This proves the throttle *mechanism* given a stable
-  key; whether CC supplies a session-stable `$PPID` is the §6 manual-smoke check,
-  not an automated assertion.
+- **INV-7** — Each tip is emitted once per session: a second eligible match
+  with the same key emits empty stdout however much later, another session
+  is told again, and one tip's stamp does not silence another. *Test:* temp
+  writable `HOME`; fire → warn; fire again → empty; backdate the stamp a day →
+  fire → empty. Then for each of the four tips: once in session A, silent on
+  repeat, shown in session B. (The counter still records every search —
+  INV-8.)
 - **INV-8** — Every eligible match appends one line to `count.jsonl`
-  (`warned` true/false) regardless of throttle; the file never exceeds 500 lines
+  (`warned` true/false) whether or not the tip shows; the file never exceeds 500 lines
   (truncated to its last 250 when it would). *Test:* fire N (>1) times into a
   temp `HOME`; assert line count == N and a `warned:false` line is present on
-  the throttled fire; seed 600 lines (any value ≥ 500 gives the same result),
+  the suppressed fire; seed 600 lines (any value ≥ 500 gives the same result),
   fire once, assert resulting count is **== 251** (last 250 + the new line — a `== ` bound proves the truncate
   path, where `≤ 251` would also pass a truncate-to-zero bug). The test runs
   **single-threaded** in its own `mktemp -d` `HOME` (not shared with any other
   case), so the `≥ 500` truncate is exercised as a hard step; the `… || true`
   guard is production resilience, not a test escape.
-- **INV-9** — All counter/throttle writes are best-effort and never alter the
+- **INV-9** — All counter/stamp writes are best-effort and never alter the
   exit code or suppress the warn: with an **unwritable** cache dir the hook
-  exits 0 AND **still emits the warn** (throttle fails open, §2.3). *Test:*
+  exits 0 AND **still emits the warn** (the stamp check fails open, §2.3). *Test:*
   canonical fixture — set `HOME` to a temp dir and pre-create
   `<cache>/grep-nudge` as a **regular file** so `mkdir -p` of that path fails
   (root-independent; a `chmod 000` parent is bypassed by root in CI, so it is
@@ -418,17 +399,17 @@ existing sub-millisecond stat-ascent (ANTS-1252 INV-9), zero tokens, zero files.
 
 ## 4. RAM / build cost
 
-- **Disk:** one stamp file per live Claude process (`<PPID>.stamp`, 0 bytes) and
+- **Disk:** one stamp file per session and tip shown (`<key>.<tip>.stamp`, 0 bytes) and
   one JSONL counter capped at 500 lines (~40 KiB worst case) under
   `~/.cache/ants-terminal/grep-nudge/` (the same `~/.cache/ants-terminal` base
   the pack already uses for `drift-check.log` — ANTS-1252 §1.4; reuse, don't
   re-derive). Both self-bounded. Each stamp write deletes stamps last modified
   over seven days ago (ANTS-6519).
 - **Token cost:** a warn injects its `additionalContext` body (≤ 400 B ≈ ~100
-  tokens, INV-3), throttled to ~once per session per window (§2.3). This is a
+  tokens, INV-3), once per session (§2.3). This is a
   *new* cost class not in ANTS-1252 §0's table, which predates PreToolUse
-  `additionalContext` (it priced only top-level `decision:"block"` reasons, since replaced by `permissionDecision` `deny`, ANTS-6651); the throttle
-  exists precisely to bound it.
+  `additionalContext` (it priced only top-level `decision:"block"` reasons, since replaced by `permissionDecision` `deny`, ANTS-6651); the once-per-session
+  rule exists precisely to bound it.
 - **Memory / latency:** within the ANTS-1252 §4 budget (bash + jq, ≤ 20 ms p99
   PreToolUse), but it does add filesystem work per *eligible* match — the
   predicate, a best-effort `mkdir -p`, one `stat`, one short append. These run
@@ -456,8 +437,8 @@ Extend the existing shell harness `tests/features/hook_pack/test_hooks.sh`
 (ctest `hook_pack`, label `features`) — no new test target. Covers INV-1..INV-14.
 Per the project convention, **verify each new assertion FAILS against the
 pre-change `ants-bash-veto.sh`** (which blocks instead of warning, has no
-throttle/counter, no `ants_is_source_search`) before the new behaviour is in
-place. The throttle/counter/fail-open cases run under a `mktemp -d` `HOME`
+stamps/counter, no `ants_is_source_search`) before the new behaviour is in
+place. The once-per-session/counter/fail-open cases run under a `mktemp -d` `HOME`
 (never the real `~/.cache`).
 
 **Manual smoke (the one runtime fact the shell harness cannot prove — that CC
@@ -466,13 +447,8 @@ surfaces `additionalContext` on an allowed PreToolUse call):** after
 `grep -rn TerminalGrid src/`, and confirm (a) the grep runs and (b) the model
 receives the "prefer workspace_search" reminder. The mechanism is doc-verified
 (claude-code-guide 2026-06-16) but the smoke is the authoritative end-to-end
-check. **Also run a second `grep -rn … src/` immediately** and confirm it is
-NOT re-nudged — this is the only check that the throttle engages, which depends
-on a runtime assumption the repo cannot verify: that CC gives each PreToolUse
-hook invocation a **stable `$PPID`** across one session. If the second grep is
-re-nudged, `$PPID` is not session-stable; the throttle then degrades to
-warn-always (harmless per §2.3, but the anti-nag is defeated — open a follow-up
-to key the throttle on a session id instead).
+check. **Also run a second `grep -rn … src/`** in the same session and confirm
+it is NOT re-nudged.
 
 ## 7. Cross-doc impact
 
@@ -497,14 +473,10 @@ spec above (design unchanged):
   wording would have warned on `find build -name x` (build is not source). The
   operand check is now an explicit source whitelist — `.`/`./` or under
   `src`/`tests`/`include` (§2.2); `find build` is *non-eligible* (INV-4).
-- **Throttle key seam.** The throttle key is `${ANTS_GREP_NUDGE_KEY:-$PPID}`
-  (sanitised), not bare `$PPID` (§2.3). This makes the throttle deterministically
-  testable (command-substitution `$(…)` in the harness changes `$PPID` per call)
-  and gives the §6 "key on a session id" follow-up a ready seam.
 
 Verification: `tests/features/hook_pack` (ctest `hook_pack`) — the new ANTS-2141
 assertions pass against the shipped hooks and were confirmed **red** against the
 pre-change `ants-bash-veto.sh`/`_common.sh` (12 failures). Manual end-to-end
-smoke (CC surfacing `additionalContext` on an allowed PreToolUse call, and
-`$PPID` session-stability for the throttle) remains the one runtime check the
+smoke (CC surfacing `additionalContext` on an allowed PreToolUse call)
+remains the one runtime check the
 shell harness cannot make — run it after `tools/install-hooks.sh`.

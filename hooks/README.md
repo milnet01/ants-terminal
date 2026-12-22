@@ -15,7 +15,6 @@ Design contract: [`docs/specs/ANTS-1252-token-saving-hook-pack.md`](../docs/spec
 | `ants-session-preamble.sh` | SessionStart | One compact orientation block (≤ 500 B). |
 | `ants-bash-veto.sh` | PreToolUse(Bash) | Soft-warn + block routing (below). |
 | `ants-read-roadmap-veto.sh` | PreToolUse(Read) | Blocks a full Read of a large `ROADMAP.md` → `roadmap_query`. |
-| `ants-precompact-snapshot.sh` | PreCompact | Saves a resume snapshot. |
 | `ants-know-how-notice.sh` | SessionStart | One line naming `know_how` once the machine-wide know-how store exists (ANTS-6310). Tests for the file and nothing else. Runs in every project; silent until some session has written. |
 | `ants-inbox-notice.sh` | SessionStart, UserPromptSubmit, PostToolUse | A notice, shown to the user and to Claude, when the project has unread `session_message` mail (ANTS-5553); mid-session only when new mail arrives, checked at most every 30 s (ANTS-5619). Runs in every project the roadmap store knows, not only Ants repos; silent elsewhere. |
 | `_common.sh` | — | Shared helpers (sourced, not executed). |
@@ -48,13 +47,12 @@ reminder to prefer `mcp__ants__file_outline` (symbols/structure) or
 that's processing), redirected/heredoc (`> bar`, `<< EOF` — writing/feeding),
 over a non-source location or `.log`, for markdown/config/text (`cat README.md` —
 out of scope; `ROADMAP.md` has its own routing), or carrying `--help` /
-`# ants-bypass`. It shares the same anti-nag throttle as the search nudge below
-(at most one prefer-MCP reminder per window, search *or* read).
+`# ants-bypass`.
 
 **Git tips** (ANTS-7229). `git status` / `git log --oneline` run, with a tip
 toward `git_state` (`op:"status"` / `op:"log"`); `git diff --stat` runs, with
 a tip toward `git_state op:"diff"`. The tip is a PreToolUse `additionalContext`
-and is not throttled.
+and each of the two shows once per session.
 
 **Block (precise veto).** `cat ROADMAP.md | grep` → `roadmap_query`.
 It emits a PreToolUse `hookSpecificOutput` with `permissionDecision:"deny"`
@@ -74,21 +72,20 @@ never echoed back to the model. It is a **UX affordance, not a security boundary
 defend against prompt-injected commands; the security boundary is the UID gate +
 UDS perms, ANTS-1132).
 
-## Throttle + observability (ANTS-2141)
+## Once per session + observability (ANTS-2141)
 
-To avoid nagging (and spending the tokens the warn exists to save), the nudge is
-emitted at most once per `ANTS_GREP_NUDGE_THROTTLE_SEC` (default 600) per Claude
-process. Tuning env vars:
+To avoid nagging (and spending the tokens the warn exists to save), each of
+the four tips — source search, source read-dump, `git diff --stat`, `git
+status`/`log` — shows once per session and then stays silent. One tip does
+not silence another. The session is the hook payload's `session_id`, or the
+Claude process (`$PPID`) without one. `ANTS_GREP_NUDGE_KEY` overrides both,
+for tests.
 
-- `ANTS_GREP_NUDGE_THROTTLE_SEC` — window in seconds (default 600).
-- `ANTS_GREP_NUDGE_KEY` — throttle key (default `$PPID`); a seam for a future
-  session-id key.
-
-Every eligible search or read — warned, throttle-suppressed or silenced by
+Every eligible search or read — warned, already-shown or silenced by
 `# ants-bypass` — is tallied to
 `~/.cache/ants-terminal/grep-nudge/count.jsonl` (bounded to ≤ 500 lines). Each
 row names the Claude process (`ppid`), so `token_usage`'s `raw_side` block shows
 one session's raw searches beside its verb calls (ANTS-5776).
 [`tools/grep-vs-index.sh`](../tools/grep-vs-index.sh) prints the whole tally.
 
-A broken cache never silences the warn — the throttle **fails open** (emits).
+A broken cache never silences the warn — the stamp check **fails open** (emits).

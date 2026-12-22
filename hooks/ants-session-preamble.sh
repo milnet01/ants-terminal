@@ -37,35 +37,6 @@ ants_quote() {
 }
 last_log="$(git log -1 --format='%s' 2>/dev/null | head -c 80 | ants_quote)"
 
-# Resume snapshot (set by PreCompact) — read it iff the session is the
-# same one. Capped to 240 bytes so the project header always fits in
-# the 500 B INV-3 envelope.
-resume_line=""
-# ANTS-6537 — the id comes from SessionStart's stdin payload, as PreCompact's
-# does, so both name the same snapshot; CLAUDE_CODE_SESSION_ID is the fallback.
-raw_sid=""
-if [ ! -t 0 ] && command -v jq >/dev/null 2>&1; then
-    raw_sid="$(jq -r '.session_id // .sessionId // empty' 2>/dev/null)"
-fi
-[ -z "$raw_sid" ] && raw_sid="${CLAUDE_CODE_SESSION_ID:-}"
-sid="$(ants_validate_session_id "$raw_sid")"
-if [ -n "$sid" ]; then
-    snap="${HOME}/.cache/ants-terminal/precompact_${sid}.json"
-    if [ -r "$snap" ] && command -v jq >/dev/null 2>&1; then
-        resume_line="$(jq -r '
-            if (.todos | type) == "array" then
-                "[ants:resume] " + (
-                    .todos
-                    | map(select(.status == "in_progress" or .status == "pending"))
-                    | map(.content)
-                    | join("; ")
-                    | .[0:200]
-                )
-            else empty end
-        ' "$snap" 2>/dev/null | head -c 240)"
-    fi
-fi
-
 # Compose under the 500 B cap. `head -c` on the final pipeline is the
 # enforcement, but each line is already pre-trimmed.
 {
@@ -80,7 +51,6 @@ fi
     # because it is the one that asks for an action, and the block is
     # head -c 500'd (INV-3) from the top.
     ants_hook_drift_line
-    [ -n "$resume_line" ] && printf '%s\n' "$resume_line"
 } | head -c 500
 
 exit 0

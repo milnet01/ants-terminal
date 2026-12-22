@@ -38,7 +38,7 @@ echo "grep-nudge tally  ($f)"
 echo "  total searches + reads: $total"
 echo "  nudges emitted        : $warned"
 echo "  silenced by bypass    : $bypassed"
-echo "  throttle-suppressed   : $((total - warned - bypassed))"
+echo "  already-shown         : $((total - warned - bypassed))"
 if [ "$total" -gt 0 ]; then
     echo "  by tool:"
     for t in "${!by_tool[@]}"; do

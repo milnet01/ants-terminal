@@ -34,3 +34,4 @@ briefed with no prior-loop findings. Verified fixes by severity:
 Byte count `225 B` re-flagged on loops 3/4 by reviewer intuition each time and
 dismissed each time against the file-extracted measurement; loop 5 did not
 re-flag it after the em-dash math was added to INV-3.
+- **impl — ANTS-8009 amendment (2026-12-22), no reviewer dispatched** — Each tip shows once per session, with its own stamp keyed on the payload's `session_id`; the 10-minute window is gone. The git commands are described as tips, not blocks. Tests seen red on the old hooks, then green.

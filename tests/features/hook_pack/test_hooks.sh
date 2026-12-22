@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/features/hook_pack/test_hooks.sh — ANTS-1252 conformance harness,
-# extended with ANTS-2141 grep/find soft-warn + throttle + counter coverage and
+# extended with ANTS-2141 grep/find soft-warn + once-per-session + counter coverage and
 # ANTS-2023 cat/head/tail/bat read-dump soft-warn coverage.
 # See spec.md for the assertion list.
 #
@@ -30,7 +30,6 @@ skip() {
 for f in "$HOOKS_DIR"/ants-session-preamble.sh \
          "$HOOKS_DIR"/ants-bash-veto.sh \
          "$HOOKS_DIR"/ants-read-roadmap-veto.sh \
-         "$HOOKS_DIR"/ants-precompact-snapshot.sh \
          "$HOOKS_DIR"/ants-inbox-notice.sh \
          "$HOOKS_DIR"/ants-know-how-notice.sh \
          "$HOOKS_DIR"/_common.sh; do
@@ -61,49 +60,19 @@ else
     fail "INV-3 preamble stdout=${preamble_out} exceeds 500-byte cap"
 fi
 
-# ---------- Auto-compact resume flow (ANTS-3563 / ANTS-1252 §1.5) ----------
-# The PreCompact snapshot → SessionStart `[ants:resume]` chain is what makes
-# Claude Code's native auto-compaction LOSSLESS for an autonomous run: the
-# in-progress/pending task list survives the compact so CC resumes where it
-# left off. Lock the chain end-to-end so it can't silently regress.
-if [ "$have_jq" -eq 1 ]; then
-    RC_HOME="$(mktemp -d -t ants-resume.XXXXXX)"
-    mkdir -p "$RC_HOME/.cache/ants-terminal"
-    rc_sid="sess-resume-test"
-    printf '%s' '{"ts":"2026-07-17T00:00:00Z","todos":[{"content":"Finish parser fix","status":"in_progress"},{"content":"Write test","status":"pending"},{"content":"Old done","status":"completed"}]}' \
-        > "$RC_HOME/.cache/ants-terminal/precompact_${rc_sid}.json"
-    # ANTS-6537 — the session id arrives in SessionStart's stdin payload, as
-    # it does for PreCompact; no Claude Code release sets CLAUDE_SESSION_ID.
-    rc_out="$(cd "$REPO_ROOT" && printf '{"session_id":"%s"}\n' "$rc_sid" | env -u CLAUDE_CODE_SESSION_ID HOME="$RC_HOME" bash "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null)"
-    if printf '%s' "$rc_out" | grep -q '\[ants:resume\].*Finish parser fix' \
-       && printf '%s' "$rc_out" | grep -q 'Write test'; then
-        pass "auto-compact resume: [ants:resume] surfaces in_progress+pending todos"
-    else
-        fail "auto-compact resume: missing/incomplete resume line: ${rc_out}"
-    fi
-    if printf '%s' "$rc_out" | grep -q 'Old done'; then
-        fail "auto-compact resume: leaked a completed todo into the resume line"
-    else
-        pass "auto-compact resume: completed todos excluded"
-    fi
-    # A payload without one falls back to CLAUDE_CODE_SESSION_ID.
-    rc_env="$(cd "$REPO_ROOT" && printf '{}\n' | env CLAUDE_CODE_SESSION_ID="$rc_sid" HOME="$RC_HOME" bash "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null)"
-    if printf '%s' "$rc_env" | grep -q '\[ants:resume\].*Finish parser fix'; then
-        pass "auto-compact resume: CLAUDE_CODE_SESSION_ID fallback finds the snapshot"
-    else
-        fail "auto-compact resume: CLAUDE_CODE_SESSION_ID fallback missed the snapshot: ${rc_env}"
-    fi
-    # No session id → no snapshot lookup → no stale resume line.
-    rc_none="$(cd "$REPO_ROOT" && printf '{}\n' | env -u CLAUDE_CODE_SESSION_ID HOME="$RC_HOME" bash "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null)"
-    if printf '%s' "$rc_none" | grep -q '\[ants:resume\]'; then
-        fail "auto-compact resume: emitted a resume line with no session id"
-    else
-        pass "auto-compact resume: no resume line without a session id"
-    fi
-    rm -rf "$RC_HOME"
+# ---------- ANTS-8009: the preamble carries no resume line ----------
+# A planted snapshot for this session must not be read back.
+RC_HOME="$(mktemp -d -t ants-resume.XXXXXX)"
+mkdir -p "$RC_HOME/.cache/ants-terminal"
+printf '%s' '{"todos":[{"content":"Finish parser fix","status":"pending"}]}' \
+    > "$RC_HOME/.cache/ants-terminal/precompact_sess-resume-test.json"
+rc_out="$(printf '%s\n' '{"session_id":"sess-resume-test"}' | HOME="$RC_HOME" bash "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null)"
+if printf '%s' "$rc_out" | grep -q '\[ants:resume\]'; then
+    fail "ANTS-8009 preamble still prints a resume line: ${rc_out}"
 else
-    skip "auto-compact resume flow (jq not available)"
+    pass "ANTS-8009 preamble prints no resume line"
 fi
+rm -rf "${RC_HOME:?}"
 
 # ---------- ANTS-4516: installed-pack drift is reported ----------
 # Two ids were shipped, tested and green while having no effect on the
@@ -300,7 +269,7 @@ if [ "$have_jq" -eq 1 ]; then
     # CFG-0656 (b) and CFG-0706, taken over from claude-config's
     # bash-veto-roadmap-target test. Every allow is paired with a block, since
     # allows alone pass against a hook that blocks nothing. Run from a fixture
-    # project, with HOME inside it so the nudge throttle stays out of the real
+    # project, with HOME inside it so the tip stamps stay out of the real
     # one. "pass" means warned or silent.
     rt_work="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/ants-tests-XXXXXX")"
     rt_proj="$rt_work/proj"
@@ -365,10 +334,14 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V29 block "$(printf 'cat >notes.txt <<-EOF\n\tsee notes\n\tEOF\ngrep x ROADMAP.md')"
     rm -rf "$rt_work"
 
+    # ANTS-8009 — a tip stamps the cache; these keep off the real one.
+    TIP_HOME="$(mktemp -d -t ants-gittip.XXXXXX)"
+    tip_veto() { HOME="$TIP_HOME" bash "$HOOKS_DIR/ants-bash-veto.sh"; }
+
     # ANTS-7229 — a --stat diff runs; its tip names git_state op:"diff", the
     # verb that answers a diff, and never the retired get_git_status.
     diff_out="$(printf '%s' '{"tool_input":{"command":"git diff --stat"}}' \
-        | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)"
+        | tip_veto 2>/dev/null)"
     diff_tip="$(printf '%s' "$diff_out" | jq -r '.hookSpecificOutput.additionalContext // empty')"
     case "$diff_out" in
         *'"permissionDecision"'*) fail "ANTS-7229 a --stat diff is still refused" ;;
@@ -392,7 +365,7 @@ if [ "$have_jq" -eq 1 ]; then
         'sed -i "s/x/git diff --stat/" doc.md'
     do
         payload="$(jq -nc --arg c "$writing" '{tool_input:{command:$c}}')"
-        if [ -z "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
+        if [ -z "$(printf '%s' "$payload" | tip_veto 2>/dev/null)" ]; then
             pass "ANTS-4517 writing about a diff is not vetoed: $writing"
         else
             fail "ANTS-4517 veto fired on text, not an invocation: $writing"
@@ -409,7 +382,7 @@ if [ "$have_jq" -eq 1 ]; then
         'make || git diff --stat'
     do
         payload="$(jq -nc --arg c "$realcmd" '{tool_input:{command:$c}}')"
-        if [ -n "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
+        if [ -n "$(printf '%s' "$payload" | tip_veto 2>/dev/null)" ]; then
             pass "ANTS-4517 a later-stage invocation still gets the tip: $realcmd"
         else
             fail "ANTS-4517 anchoring went too far, missed: $realcmd"
@@ -425,14 +398,14 @@ if [ "$have_jq" -eq 1 ]; then
         'make || git status --short'
     do
         payload="$(jq -nc --arg c "$realcmd" '{tool_input:{command:$c}}')"
-        if [ -n "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
+        if [ -n "$(printf '%s' "$payload" | tip_veto 2>/dev/null)" ]; then
             pass "ANTS-6672 a later-stage status/log gets the tip: $realcmd"
         else
             fail "ANTS-6672 a later-stage status/log ran raw: $realcmd"
         fi
     done
     payload="$(jq -nc --arg c 'echo "then run git status" >> notes.md' '{tool_input:{command:$c}}')"
-    if [ -z "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
+    if [ -z "$(printf '%s' "$payload" | tip_veto 2>/dev/null)" ]; then
         pass "ANTS-6672 writing about git status is not vetoed"
     else
         fail "ANTS-6672 veto fired on text about git status"
@@ -446,7 +419,7 @@ if [ "$have_jq" -eq 1 ]; then
         "$(printf 'git commit -m "first line\ngit log --oneline -3"')"
     do
         payload="$(jq -nc --arg c "$quoted" '{tool_input:{command:$c}}')"
-        if [ -z "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
+        if [ -z "$(printf '%s' "$payload" | tip_veto 2>/dev/null)" ]; then
             pass "ANTS-7069 a quoted separator starts no segment: $quoted"
         else
             fail "ANTS-7069 a quoted separator started a segment: $quoted"
@@ -456,7 +429,7 @@ if [ "$have_jq" -eq 1 ]; then
     # The status/log tip routes to git_state too. ANTS-5485 retires
     # get_git_status, so no tip may name it.
     status_out="$(printf '%s' '{"tool_input":{"command":"git status"}}' \
-        | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)"
+        | tip_veto 2>/dev/null)"
     status_tip="$(printf '%s' "$status_out" | jq -r '.hookSpecificOutput.additionalContext // empty')"
     case "$status_out" in
         *'"permissionDecision"'*) fail "ANTS-7229 git status is still refused" ;;
@@ -467,6 +440,8 @@ if [ "$have_jq" -eq 1 ]; then
         *git_state*) pass "status tip routes to git_state" ;;
         *) fail "status tip lost its verb: $status_tip" ;;
     esac
+
+    rm -rf "${TIP_HOME:?}"
 
     # Bypass: trailing `# ants-bypass` suppresses the veto. A temp HOME,
     # because a bypassed search is tallied (ANTS-2141 INV-14).
@@ -482,12 +457,13 @@ else
     skip "INV-4 + bash-veto behaviour (jq not available)"
 fi
 
-# ---------- ANTS-2141: grep/find soft-warn + throttle + counter ----------
+# ---------- ANTS-2141: grep/find soft-warn + once per session + counter ----------
 if [ "$have_jq" -eq 1 ]; then
     A_HOME="$(mktemp -d -t ants-nudge.XXXXXX)"
-    # nudge-veto: throttle disabled (always emit if eligible), isolated HOME.
+    # nudge-veto: stamps cleared (always emit if eligible), isolated HOME.
     nveto() {
-        printf '%s' "$1" | ANTS_GREP_NUDGE_THROTTLE_SEC=0 HOME="$A_HOME" \
+        rm -f "$A_HOME"/.cache/ants-terminal/grep-nudge/*.stamp
+        printf '%s' "$1" | HOME="$A_HOME" \
             bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null
     }
     # INV-1/INV-5/INV-12: warn-class produces a no-decision additionalContext.
@@ -614,22 +590,22 @@ if [ "$have_jq" -eq 1 ]; then
         fail "ANTS-7907 predicate rows mismatch (cases above)"
     fi
 
-    # INV-7: throttle — fire→warn, immediate→suppressed, post-window→warn again.
+    # INV-7: once per session — fire→warn, repeat→silent, even much later.
     T_HOME="$(mktemp -d -t ants-nudge-thr.XXXXXX)"
-    # Fix the throttle key explicitly — $(…) command substitution would give
-    # each call a fresh subshell $PPID, defeating the throttle in-test.
+    # Fix the key explicitly — $(…) command substitution would give each
+    # call a fresh subshell $PPID, defeating the stamp in-test.
     thr() {
-        printf '%s' "$1" | ANTS_GREP_NUDGE_THROTTLE_SEC=2 ANTS_GREP_NUDGE_KEY=thrtest \
+        printf '%s' "$1" | ANTS_GREP_NUDGE_KEY=thrtest \
             HOME="$T_HOME" bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null
     }
     o1="$(thr '{"tool_input":{"command":"grep -rn a src/"}}')"
     o2="$(thr '{"tool_input":{"command":"grep -rn b src/"}}')"
-    touch -d "5 seconds ago" "$T_HOME"/.cache/ants-terminal/grep-nudge/*.stamp 2>/dev/null
+    touch -d "1 day ago" "$T_HOME"/.cache/ants-terminal/grep-nudge/*.stamp 2>/dev/null
     o3="$(thr '{"tool_input":{"command":"grep -rn c src/"}}')"
-    if [ -n "$o1" ] && [ -z "$o2" ] && [ -n "$o3" ]; then
-        pass "ANTS-2141 INV-7 throttle suppress+expiry"
+    if [ -n "$o1" ] && [ -z "$o2" ] && [ -z "$o3" ]; then
+        pass "ANTS-2141 INV-7 one tip per session"
     else
-        fail "ANTS-2141 INV-7 throttle (o1=${o1:+set} o2=${o2:+set} o3=${o3:+set})"
+        fail "ANTS-2141 INV-7 once per session (o1=${o1:+set} o2=${o2:+set} o3=${o3:+set})"
     fi
 
     # INV-8: counter records every eligible match (incl. suppressed warned:false).
@@ -671,7 +647,7 @@ if [ "$have_jq" -eq 1 ]; then
     cdir="$C_HOME/.cache/ants-terminal/grep-nudge"; mkdir -p "$cdir"
     for i in $(seq 1 600); do echo "{\"s\":$i}"; done >"$cdir/count.jsonl"
     printf '%s' '{"tool_input":{"command":"grep -rn z src/"}}' \
-        | ANTS_GREP_NUDGE_THROTTLE_SEC=0 HOME="$C_HOME" bash "$HOOKS_DIR/ants-bash-veto.sh" >/dev/null 2>&1
+        | HOME="$C_HOME" bash "$HOOKS_DIR/ants-bash-veto.sh" >/dev/null 2>&1
     capn="$(wc -l <"$cdir/count.jsonl")"
     [ "$capn" -eq 251 ] && pass "ANTS-2141 INV-8 cap 600→251" \
         || fail "ANTS-2141 INV-8 cap got $capn (expect 251)"
@@ -682,7 +658,7 @@ if [ "$have_jq" -eq 1 ]; then
     touch -d '10 days ago' "$pdir/111.stamp"; touch "$pdir/222.stamp"
     printf '%s' '{"tool_input":{"command":"grep -rn p src/"}}' \
         | ANTS_GREP_NUDGE_KEY=prunetest HOME="$P_HOME" bash "$HOOKS_DIR/ants-bash-veto.sh" >/dev/null 2>&1
-    if [ ! -e "$pdir/111.stamp" ] && [ -e "$pdir/222.stamp" ] && [ -e "$pdir/prunetest.stamp" ]; then
+    if [ ! -e "$pdir/111.stamp" ] && [ -e "$pdir/222.stamp" ] && [ -e "$pdir/prunetest.search.stamp" ]; then
         pass "ANTS-6519 a stamp write prunes stamps idle over 7 days"
     else
         fail "ANTS-6519 prune: $(cd "$pdir" && echo *.stamp)"
@@ -745,7 +721,8 @@ fi
 if [ "$have_jq" -eq 1 ]; then
     R_HOME="$(mktemp -d -t ants-read.XXXXXX)"
     rveto() {
-        printf '%s' "$1" | ANTS_GREP_NUDGE_THROTTLE_SEC=0 HOME="$R_HOME" \
+        rm -f "$R_HOME"/.cache/ants-terminal/grep-nudge/*.stamp
+        printf '%s' "$1" | HOME="$R_HOME" \
             bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null
     }
     # INV-1: warn-class produces a no-decision additionalContext.
@@ -818,29 +795,88 @@ if [ "$have_jq" -eq 1 ]; then
         fail "ANTS-2023 INV-5 predicate/disjointness mismatch"
     fi
 
-    # INV-6: shared per-PPID throttle — a grep warn suppresses an immediate read
-    # warn; after the window the read warns. Counter logs all 3 (true/false/true).
+    # INV-6: a search tip does not silence a read tip; each shows once.
+    # Counter logs all 3 (true/true/false).
     S_HOME="$(mktemp -d -t ants-read-thr.XXXXXX)"
     sthr() {
-        printf '%s' "$1" | ANTS_GREP_NUDGE_THROTTLE_SEC=2 ANTS_GREP_NUDGE_KEY=rdtest \
+        printf '%s' "$1" | ANTS_GREP_NUDGE_KEY=rdtest \
             HOME="$S_HOME" bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null
     }
-    s1="$(sthr '{"tool_input":{"command":"grep -rn a src/"}}')"      # grep → warn
-    s2="$(sthr '{"tool_input":{"command":"cat src/foo.cpp"}}')"      # read → suppressed
-    touch -d "5 seconds ago" "$S_HOME"/.cache/ants-terminal/grep-nudge/*.stamp 2>/dev/null
-    s3="$(sthr '{"tool_input":{"command":"cat src/bar.cpp"}}')"      # read → warn
+    s1="$(sthr '{"tool_input":{"command":"grep -rn a src/"}}')"      # search → warn
+    s2="$(sthr '{"tool_input":{"command":"cat src/foo.cpp"}}')"      # read → warn
+    s3="$(sthr '{"tool_input":{"command":"cat src/bar.cpp"}}')"      # read → silent
     scf="$S_HOME/.cache/ants-terminal/grep-nudge/count.jsonl"
     sn="$(wc -l <"$scf" 2>/dev/null || echo 0)"
-    if [ -n "$s1" ] && [ -z "$s2" ] && [ -n "$s3" ] && [ "$sn" -eq 3 ] \
+    if [ -n "$s1" ] && [ -n "$s2" ] && [ -z "$s3" ] && [ "$sn" -eq 3 ] \
        && [ "$(grep -c '"warned":false' "$scf")" -eq 1 ]; then
-        pass "ANTS-2023 INV-6 shared throttle (grep→read) + counter 3 lines"
+        pass "ANTS-2023 INV-6 search and read tips are separate + counter 3 lines"
     else
-        fail "ANTS-2023 INV-6 throttle (s1=${s1:+set} s2=${s2:+set} s3=${s3:+set} n=$sn)"
+        fail "ANTS-2023 INV-6 (s1=${s1:+set} s2=${s2:+set} s3=${s3:+set} n=$sn)"
     fi
 
     rm -rf "$R_HOME" "$S_HOME"
 else
     skip "ANTS-2023 read-dump soft-warn (jq not available)"
+fi
+
+# ---------- ANTS-8009: each tip shows once per session ----------
+if [ "$have_jq" -eq 1 ]; then
+    O1_HOME="$(mktemp -d -t ants-once.XXXXXX)"
+    odir="$O1_HOME/.cache/ants-terminal/grep-nudge"
+    payload_of() { jq -nc --arg s "$1" --arg c "$2" '{session_id:$s,tool_input:{command:$c}}'; }
+    once() {  # $1 = session id, $2 = command
+        payload_of "$1" "$2" | env -u ANTS_GREP_NUDGE_KEY HOME="$O1_HOME" \
+            bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null
+    }
+    for tipcmd in 'grep -rn foo src/' 'cat src/foo.cpp' 'git diff --stat' 'git status'; do
+        a="$(once "s1" "$tipcmd")"
+        b="$(once "s1" "$tipcmd")"
+        touch -d "1 day ago" "$odir"/*.stamp 2>/dev/null
+        c="$(once "s1" "$tipcmd")"
+        d="$(once "s2" "$tipcmd")"
+        if [ -n "$a" ] && [ -z "$b" ] && [ -z "$c" ] && [ -n "$d" ]; then
+            pass "ANTS-8009 once per session :: $tipcmd"
+        else
+            fail "ANTS-8009 $tipcmd (first=${a:+set} repeat=${b:+set} later=${c:+set} other-session=${d:+set})"
+        fi
+    done
+
+    # One tip does not silence another, in one session.
+    got=""
+    for tipcmd in 'grep -rn foo src/' 'cat src/foo.cpp' 'git diff --stat' 'git status'; do
+        [ -n "$(once "s3" "$tipcmd")" ] && got="${got}y" || got="${got}n"
+    done
+    if [ "$got" = "yyyy" ]; then
+        pass "ANTS-8009 the four tips have separate stamps"
+    else
+        fail "ANTS-8009 one tip silenced another (search, read, diff, status = $got)"
+    fi
+    # A command earning both git tips still gives the one not yet shown.
+    once "s4" 'git diff --stat' >/dev/null
+    case "$(once "s4" 'git diff --stat; git status')" in
+        *'op:\"status'*) pass "ANTS-8009 a shown diff tip leaves the status tip" ;;
+        *) fail "ANTS-8009 the status tip was lost behind a shown diff tip" ;;
+    esac
+
+    # With no session_id the key is the parent process.
+    pp="$(env -u ANTS_GREP_NUDGE_KEY HOME="$O1_HOME" bash -c '
+        printf "%s" "$1" | bash "$2"; printf "|"; printf "%s" "$1" | bash "$2"' \
+        _ '{"tool_input":{"command":"grep -rn foo src/"}}' "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)"
+    case "$pp" in
+        *additionalContext*"|") pass "ANTS-8009 no session_id: once per parent process" ;;
+        *) fail "ANTS-8009 no session_id: $pp" ;;
+    esac
+
+    # A session_id that is no file name is not used as one.
+    once '../escape' 'grep -rn foo src/' >/dev/null
+    if [ -z "$(find "$O1_HOME" -name 'escape*')" ]; then
+        pass "ANTS-8009 an unsafe session_id names no file"
+    else
+        fail "ANTS-8009 an unsafe session_id reached the file system"
+    fi
+    rm -rf "${O1_HOME:?}"
+else
+    skip "ANTS-8009 once per session (jq not available)"
 fi
 
 # ---------- INV-7: jq -r in source, no raw-regex on JSON ----------
@@ -859,14 +895,6 @@ for f in "$HOOKS_DIR/ants-bash-veto.sh" "$HOOKS_DIR/ants-read-roadmap-veto.sh"; 
         pass "INV-7 ${f##*/} no raw-regex over tool_input"
     fi
 done
-
-# ---------- INV-10: the side-effect-only hook emits zero stdout ----------
-bytes=$(printf '{}\n' | timeout 5 bash "$HOOKS_DIR/ants-precompact-snapshot.sh" 2>/dev/null | wc -c)
-if [ "$bytes" -eq 0 ]; then
-    pass "INV-10 ants-precompact-snapshot.sh stdout=0"
-else
-    fail "INV-10 ants-precompact-snapshot.sh emitted ${bytes} bytes (must be 0)"
-fi
 
 # ---------- INV-12: bypass token never appears in any actual reason ----------
 # Runtime check (per spec INV-12): for each pattern that fires, the
@@ -921,38 +949,6 @@ if [ "$have_jq" -eq 1 ]; then
     fi
 else
     skip "read-roadmap-veto behaviour (jq not available)"
-fi
-
-# ---------- audit TL-11: TodoWrite beside another block ----------
-# A message whose content holds a TodoWrite block AND another block used to
-# emit the todos then `null`; `tail -n 1` kept the null and wrote
-# {todos:null} over a good snapshot.
-if command -v jq >/dev/null 2>&1; then
-    tl11="$(mktemp -d -t ants-hook-tl11.XXXXXX)"
-    printf '%s\n' '{"message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"keep me"}]}},{"type":"text","text":"done"}]}}' \
-        > "$tl11/t.jsonl"
-    (cd "$REPO_ROOT" && printf '{"session_id":"tl11sid","transcript_path":"%s"}' "$tl11/t.jsonl" \
-        | HOME="$tl11" timeout 5 bash "$HOOKS_DIR/ants-precompact-snapshot.sh" >/dev/null 2>&1)
-    snap="$tl11/.cache/ants-terminal/precompact_tl11sid.json"
-    if [ -f "$snap" ] && jq -e '.todos[0].content == "keep me"' "$snap" >/dev/null 2>&1; then
-        pass "TL-11 precompact keeps todos when another block follows"
-    else
-        fail "TL-11 precompact snapshot lost its todos: $(cat "$snap" 2>/dev/null)"
-    fi
-    # ANTS-7898 — a snapshot idle over a week is removed; a recent one stays.
-    touch -d "8 days ago" "$tl11/.cache/ants-terminal/precompact_oldsid.json"
-    touch "$tl11/.cache/ants-terminal/precompact_newsid.json"
-    (cd "$REPO_ROOT" && printf '{"session_id":"tl11sid","transcript_path":"%s"}' "$tl11/t.jsonl" \
-        | HOME="$tl11" timeout 5 bash "$HOOKS_DIR/ants-precompact-snapshot.sh" >/dev/null 2>&1)
-    if [ ! -e "$tl11/.cache/ants-terminal/precompact_oldsid.json" ] \
-       && [ -e "$tl11/.cache/ants-terminal/precompact_newsid.json" ]; then
-        pass "ANTS-7898 precompact drops a week-old snapshot, keeps a recent one"
-    else
-        fail "ANTS-7898 precompact pruning: $(ls "$tl11/.cache/ants-terminal")"
-    fi
-    rm -rf "$tl11"
-else
-    skip "TL-11 precompact (jq not available)"
 fi
 
 # ---------- ANTS-5553: unread session_message mail is announced ----------
@@ -1426,35 +1422,38 @@ else
     skip "install-hooks round-trip (jq not available)"
 fi
 
-# ---------- ANTS-7309: a retired hook is removed on install and uninstall ----------
-# ants-drift-check.sh left the pack. A machine that installed it keeps a
-# settings entry and a script that still run after every reply, so the
+# ---------- ANTS-7309 / ANTS-8009: retired hooks are removed ----------
+# ants-drift-check.sh and ants-precompact-snapshot.sh left the pack. A machine
+# that installed one keeps a settings entry and a script that still run, so the
 # installer deletes both, and keeps a user's own hook on the same event.
 if [ "$have_jq" -eq 1 ]; then
     rt="$(mktemp -d -t ants-retired.XXXXXX)"
     bash "$INSTALLER" --target "$rt/settings.json" --hooks-dir "$rt/hooks" >/dev/null 2>&1
-    plant_retired() {
-        printf '#!/bin/sh\nexit 0\n' >"$rt/hooks/ants-drift-check.sh"
-        jq --arg c "$rt/hooks/ants-drift-check.sh" \
-           '.hooks.Stop = [{"matcher":"*","hooks":[{"type":"command","command":$c}]},
-                           {"hooks":[{"type":"command","command":"/opt/mine/stop.sh"}]}]' \
+    plant_retired() {  # $1 = script name, $2 = event
+        printf '#!/bin/sh\nexit 0\n' >"$rt/hooks/$1"
+        jq --arg c "$rt/hooks/$1" --arg e "$2" \
+           '.hooks[$e] = [{"matcher":"*","hooks":[{"type":"command","command":$c}]},
+                          {"hooks":[{"type":"command","command":"/opt/mine/own.sh"}]}]' \
            "$rt/settings.json" >"$rt/s.json" && mv "$rt/s.json" "$rt/settings.json"
     }
-    for mode in install uninstall; do
-        plant_retired
-        flag=""; [ "$mode" = "uninstall" ] && flag="--uninstall"
-        bash "$INSTALLER" $flag --target "$rt/settings.json" --hooks-dir "$rt/hooks" >/dev/null 2>&1
-        if [ ! -e "$rt/hooks/ants-drift-check.sh" ] \
-           && ! grep -q 'ants-drift-check' "$rt/settings.json" \
-           && grep -q '/opt/mine/stop.sh' "$rt/settings.json"; then
-            pass "ANTS-7309 $mode removes the retired drift-check hook and keeps the user's"
-        else
-            fail "ANTS-7309 $mode left the retired hook: $(jq -c '.hooks.Stop' "$rt/settings.json")"
-        fi
+    for retired in ants-drift-check.sh:Stop ants-precompact-snapshot.sh:PreCompact; do
+        name="${retired%:*}"; event="${retired#*:}"
+        for mode in install uninstall; do
+            plant_retired "$name" "$event"
+            flag=""; [ "$mode" = "uninstall" ] && flag="--uninstall"
+            bash "$INSTALLER" $flag --target "$rt/settings.json" --hooks-dir "$rt/hooks" >/dev/null 2>&1
+            if [ ! -e "$rt/hooks/$name" ] \
+               && ! grep -q "$name" "$rt/settings.json" \
+               && jq -e --arg e "$event" '[.hooks[$e][].hooks[].command] == ["/opt/mine/own.sh"]' "$rt/settings.json" >/dev/null 2>&1; then
+                pass "ANTS-7309 $mode removes the retired $name and keeps the user's hook"
+            else
+                fail "ANTS-7309 $mode left the retired $name: $(jq -c --arg e "$event" '.hooks[$e]' "$rt/settings.json")"
+            fi
+        done
     done
-    rm -rf "$rt"
+    rm -rf "${rt:?}"
 else
-    skip "ANTS-7309 retired hook (jq not available)"
+    skip "ANTS-7309 retired hooks (jq not available)"
 fi
 
 # ANTS-6488 — a settings.json that does not hold a JSON object is refused and
@@ -1477,7 +1476,7 @@ for case in "install:{not json" "uninstall:{not json" "install:"; do
 done
 rm -rf "$bad_tmp"
 
-# ---------- ANTS-7380: per-call starts in the vetoes, bounded snapshot read ----------
+# ---------- ANTS-7380: per-call starts in the vetoes ----------
 # Shims on PATH log each start of these programs, then run the real one.
 if command -v jq >/dev/null 2>&1; then
     pf="$(mktemp -d -t ants-hook-7380.XXXXXX)"
@@ -1506,30 +1505,6 @@ if command -v jq >/dev/null 2>&1; then
         pass "ANTS-7380 a Read of another file starts one jq in the read veto"
     else
         fail "ANTS-7380 the read veto on another file started: $(starts_of)"
-    fi
-    # The snapshot reads the transcript's last 1 MiB, not its last 5000
-    # lines: a line jq cannot parse further back is never read, so the
-    # todos after it are kept. A small transcript is read whole.
-    big="$(head -c 600000 /dev/zero | tr '\0' a)"
-    { printf '{\n'
-      for _ in 1 2 3; do printf '{"x":"%s"}\n' "$big"; done
-      printf '%s\n' '{"message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"late"}]}}]}}'
-    } > "$pf/big.jsonl"
-    printf '%s\n%s\n' '{"message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"first"}]}}]}}' \
-        '{"x":1}' > "$pf/small.jsonl"
-    for t in big small; do
-        (cd "$REPO_ROOT" && printf '{"session_id":"s7380%s","transcript_path":"%s"}' "$t" "$pf/$t.jsonl" \
-            | HOME="$pf" timeout 5 bash "$HOOKS_DIR/ants-precompact-snapshot.sh" >/dev/null 2>&1)
-    done
-    if jq -e '.todos[0].content == "late"' "$pf/.cache/ants-terminal/precompact_s7380big.json" >/dev/null 2>&1; then
-        pass "ANTS-7380 the snapshot reads only the transcript's last 1 MiB"
-    else
-        fail "ANTS-7380 a transcript with an unreadable old line gave no snapshot"
-    fi
-    if jq -e '.todos[0].content == "first"' "$pf/.cache/ants-terminal/precompact_s7380small.json" >/dev/null 2>&1; then
-        pass "ANTS-7380 a transcript under 1 MiB is read from its first line"
-    else
-        fail "ANTS-7380 a small transcript's first-line todos were lost"
     fi
     rm -rf "$pf"
 else

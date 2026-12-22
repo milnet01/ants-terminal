@@ -3,13 +3,13 @@
 **Status:** accepted (2026-06-16) — cold-eyes loops 1–5 folded clean (CRITICAL/HIGH zero from loop 3; loops 4–5 cosmetic only; both reviewers concurred "unusually clean"); implementation pending.
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-2023 (in-session-2026-06-04) — "PreToolUse prefer-MCP advisory guardrail (the enforcement half of MCP discoverability)."
-**Composes with:** ANTS-2141 (the grep/find soft-warn) and ANTS-1252 (the `ants_hooks_pack_v1` token-saving pack). This spec adds a **second** warn class to `ants-bash-veto.sh` and **reuses ANTS-2141's throttle / counter / cache machinery unchanged**. *All bare `INV-N` below are THIS spec's; cross-spec references are written `ANTS-2141 INV-N` / `ANTS-1252 INV-N`.*
+**Composes with:** ANTS-2141 (the grep/find soft-warn) and ANTS-1252 (the `ants_hooks_pack_v1` token-saving pack). This spec adds a **second** warn class to `ants-bash-veto.sh` and **reuses ANTS-2141's stamp / counter / cache machinery**. *All bare `INV-N` below are THIS spec's; cross-spec references are written `ANTS-2141 INV-N` / `ANTS-1252 INV-N`.*
 **Pairs with:** `file_outline` / `read_region` (the verbs the nudge points at).
 
 ## Contents
 
 - §1 Problem
-- §2 Surface (2.1 warn envelope · 2.2 match algorithm · 2.3 shared throttle + counter · 2.4 files)
+- §2 Surface (2.1 warn envelope · 2.2 match algorithm · 2.3 once per session + shared counter · 2.4 files)
 - §3 Invariants (INV-1..INV-7)
 - §4 RAM / build cost
 - §5 Out of scope
@@ -44,7 +44,7 @@ All changes live in the existing pack (bash + jq, no C++). No new MCP verb. In
 `hooks/ants-bash-veto.sh` a **second** non-blocking warn branch is added,
 evaluated *after* the ANTS-2141 source-search branch and *before* the git/roadmap
 block branches. It calls a new pure predicate `ants_is_source_read "$cmd"`
-(`_common.sh`) and, on a match, runs the **same** throttle → record → emit dance
+(`_common.sh`) and, on a match, runs the **same** stamp → record → emit dance
 as the source-search branch (§2.3).
 
 Branch order in the veto becomes:
@@ -74,7 +74,7 @@ runs through the normal permission flow. Only the text differs:
 }
 ```
 
-The throttle-suppressed path emits **empty stdout** (command runs untouched),
+The already-shown path emits **empty stdout** (command runs untouched),
 exactly as ANTS-2141 §2.3.
 
 ### 2.2 Match algorithm — what counts as a "source read-dump"
@@ -184,19 +184,14 @@ alias prefix — sets `first` to the wrapper, not `cat`, so it is not warned. Bo
 predicates share this (`ants_is_source_search` has the same `read -r first`
 limitation); unwrapping is not worth the complexity for a heuristic.
 
-### 2.3 Shared throttle + counter (reuses ANTS-2141 unchanged)
+### 2.3 Once per session + shared counter
 
-The read-class warn reuses ANTS-2141's helpers **as-is** — `ants_grep_nudge_dir`,
-`ants_grep_nudge_throttled`, `ants_grep_nudge_record` — and the **same** cache
-tree `~/.cache/ants-terminal/grep-nudge/` (stamp + `count.jsonl`). Consequences,
-all intentional:
+The read-class warn reuses ANTS-2141's helpers — `ants_grep_nudge_dir`,
+`ants_tip_already_shown`, `ants_grep_nudge_record` — and the **same** cache
+tree `~/.cache/ants-terminal/grep-nudge/` (stamps + `count.jsonl`):
 
-- **One shared anti-nag window.** The throttle stamp is per-`$PPID`, not
-  per-class, so at most **one** prefer-MCP nudge (grep *or* read) fires per
-  `ANTS_GREP_NUDGE_THROTTLE_SEC` window. A session that was just nudged about a
-  grep will not also be nudged about a `cat` 30 s later — the meta-message ("use
-  the cheaper MCP verb") is the same, and a second reminder is pure nag. This is
-  the simplest correct anti-nag posture; per-class windows are §5 out of scope.
+- **Its own stamp.** The read tip shows once per session (ANTS-2141 §2.3),
+  under tip name `read`, so a search tip does not silence it.
 - **Counter vocabulary widens.** `ants_grep_nudge_record` writes the matched
   token as `tool`; the read class adds `cat` / `head` / `tail` / `bat` to the
   existing `grep`/`rg`/`ag`/`ack`/`git-grep`/`find` vocabulary. The matched token
@@ -214,9 +209,9 @@ all intentional:
 
 | File | Change |
 |---|---|
-| `hooks/_common.sh` | new pure predicate `ants_is_source_read "$cmd"` (§2.2; `return` not `exit`; sets `ANTS_NUDGE_TOOL`). No change to the throttle/record/dir helpers. |
-| `hooks/ants-bash-veto.sh` | new warn branch (§2.1) after the source-search branch, before the block branches; same throttle→record→emit dance, different `ctx` text and a `nudge_tool="${ANTS_NUDGE_TOOL:-cat}"` fallback (vs `:-grep` at `:41`). |
-| `tests/features/hook_pack/test_hooks.sh` | append read-class cases: predicate table (INV-5), warn envelope (INV-1), byte cap (INV-3), exemptions/non-eligible (INV-4), shared-throttle interaction with the grep class (INV-6), exit-0 (INV-7). Refresh the header comment at `test_hooks.sh:2-3` to note ANTS-2023 coverage. |
+| `hooks/_common.sh` | new pure predicate `ants_is_source_read "$cmd"` (§2.2; `return` not `exit`; sets `ANTS_NUDGE_TOOL`). No change to the stamp/record/dir helpers. |
+| `hooks/ants-bash-veto.sh` | new warn branch (§2.1) after the source-search branch, before the block branches; same stamp→record→emit dance, different `ctx` text and a `nudge_tool="${ANTS_NUDGE_TOOL:-cat}"` fallback (vs `:-grep` at `:41`). |
+| `tests/features/hook_pack/test_hooks.sh` | append read-class cases: predicate table (INV-5), warn envelope (INV-1), byte cap (INV-3), exemptions/non-eligible (INV-4), a separate stamp from the grep class (INV-6), exit-0 (INV-7). Refresh the header comment at `test_hooks.sh:2-3` to note ANTS-2023 coverage. |
 | `tests/features/hook_pack/spec.md` | append the new read-class assertion descriptions **after** the existing 13 items (and after the ANTS-2141 bullets that already follow item 13); do **not** renumber items 1-13. |
 | `hooks/README.md` | document the read-dump nudge alongside the grep/find nudge. |
 | `CLAUDE.md` | **no edit** — no hook-pack note exists to extend; see §7. |
@@ -232,12 +227,12 @@ all intentional:
   `{"tool_input":{"command":"cat src/terminalgrid.cpp"}}`; assert with one jq
   program (mirrors ANTS-2141 INV-1).
 - **INV-2** — The read warn is non-blocking and the command runs: the branch
-  never emits `{}`, a `decision`, or `exit 2`. The git/roadmap **block** branches
+  never emits `{}`, a `decision`, or `exit 2`. The git-tip and roadmap **block** branches
   are unaffected: a read-class match emits the warn envelope and exits before
   them; a non-match `return`s 1 and the script **falls through** to the block
   `case` unchanged. *Test:* `cat ROADMAP.md | grep foo` — the read predicate
   `return`s 1 (markdown, not a code file; piped), so the input reaches the
-  unchanged block branch and still produces `.decision=="block"`. (This is a
+  unchanged block branch and still produces `.hookSpecificOutput.permissionDecision=="deny"`. (This is a
   regression guard on the block branch this spec does not touch — proof the read
   branch's insertion did not shadow it.)
 - **INV-3** — The warn `additionalContext` is ≤ 400 bytes — the **same 400 B cap
@@ -277,17 +272,14 @@ all intentional:
   pipe/redirect exclusion is an *additional* narrowing, not the disjointness
   proof — the EXEMPT-first short-circuit plus disjoint leading tokens are
   sufficient.
-- **INV-6** — The read warn shares ANTS-2141's per-`$PPID` throttle: with a fixed
-  `PPID` and writable temp `HOME`, a grep nudge immediately followed by a
-  read-eligible command emits **empty stdout** for the read (suppressed by the
-  shared window); after the window expires the read nudge fires. The read branch
-  calls `ants_grep_nudge_record` on **both** the throttle-suppressed and emitted
-  paths — mirroring the source-search branch's record calls (`ants-bash-veto.sh:43`
-  `warned=false` on suppress, `:46` `warned=true` on emit; the new read branch
-  copies that shape), record running *before* the throttle decision — so every
-  eligible match is tallied regardless of suppression (ANTS-2141 INV-8). *Test:* fire grep (warn) → fire `cat src/x.cpp` immediately
-  (empty) → expire the stamp → fire `cat src/x.cpp` (warn); assert `count.jsonl`
-  holds exactly **3** lines with `warned` flags `true` / `false` / `true` in order.
+- **INV-6** — The read warn has its own once-per-session stamp: a search nudge
+  does not silence it, and a second read in the same session emits **empty
+  stdout**. The read branch calls `ants_grep_nudge_record` on **both** the
+  suppressed and emitted paths, as the source-search branch does, so every
+  eligible match is tallied (ANTS-2141 INV-8). *Test:* with a fixed key and a
+  writable temp `HOME`, fire grep (warn) → `cat src/x.cpp` (warn) → `cat
+  src/y.cpp` (empty); assert `count.jsonl` holds exactly **3** lines with
+  `warned` flags `true` / `true` / `false` in order.
 - **INV-7** — `ants-bash-veto.sh` still exits 0 on every path (warn, block,
   exempt, no-op, error) — ANTS-1252 INV-1 / ANTS-2141 INV-12 preserved. *Test:*
   each new case asserts exit 0.
@@ -297,9 +289,8 @@ all intentional:
 - **Disk:** none beyond ANTS-2141 — the read class writes into the **same**
   `grep-nudge/` stamp + capped `count.jsonl`. No new file.
 - **Token cost:** a read nudge injects its body (225 B ≈ ~55 tokens; ≤ 400 B cap,
-  INV-3), and shares
-  ANTS-2141's once-per-window throttle, so it adds **no new un-throttled token
-  class** — at most it changes *which* nudge fills the single per-window slot.
+  INV-3), once per
+  session.
 - **Memory / latency:** one extra pure predicate call per Bash PreToolUse,
   evaluated only when the source-search predicate did not match; on a match the
   same `mkdir -p` / `stat` / append as ANTS-2141. Within the ANTS-1252 §4 budget
@@ -322,9 +313,6 @@ all intentional:
   `cat ROADMAP.md` routing (`roadmap_query`). Narrowing to code files keeps the
   predicate disjoint and low-false-positive. Revisit if the readout shows
   doc/config dumps are a real sink.
-- **Per-class throttle windows** — the shared per-`$PPID` window is the simpler
-  anti-nag posture (§2.3); split only if the readout shows one class is starving
-  the other of nudges.
 - **`&&`-chained / non-`cat` dump tools (`xxd`, `od`, `nl`)** — accepted blind
   spots (§2.2), favour fewer false positives.
 - **Strict-deny escalation** — inherits ANTS-2141 §5: deferred per the
