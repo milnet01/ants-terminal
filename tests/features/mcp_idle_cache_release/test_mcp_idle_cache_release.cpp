@@ -14,10 +14,12 @@
 #include <QThread>
 
 #include <atomic>
+#include <memory>
 
 #include "../../_support/srcgrep.h"
 #include "claudeintegration.h"
 #include "remotecontrol.h"
+#include "roadmapparse.h"
 #include "rootprovider.h"
 
 namespace {
@@ -86,7 +88,11 @@ TEST(McpIdleCacheRelease, Inv1ReleaseDropsEveryCache) {
     ASSERT_GT(rc.sectionCacheSizeForTest(), 0) << "the section query cached nothing";
     ASSERT_TRUE(rc.changelogCacheHeldForTest()) << "the changelog query cached nothing";
 
+    // Give this thread a parse memo to drop.
+    RoadmapParse::parseBullets(QString::fromUtf8(roadmapDoc()));
+
     rc.releaseIdleCaches();
+    EXPECT_FALSE(RoadmapParse::releaseParseMemo()) << "the parse memo was kept";
     EXPECT_FALSE(rc.roadmapCacheHeldForTest()) << "the roadmap cache was kept";
     EXPECT_EQ(rc.sectionCacheSizeForTest(), 0) << "the section cache was kept";
     EXPECT_FALSE(rc.changelogCacheHeldForTest()) << "the changelog cache was kept";
@@ -124,32 +130,41 @@ TEST(McpIdleCacheRelease, Inv2SharedLaneRunsHookOnceWhenItDrains) {
     std::atomic<QThread *> hookThread{nullptr};
     std::atomic<QThread *> jobThread{nullptr};
     std::atomic<bool> bulkDone{false};
-    ClaudeIntegration ci;
+    std::atomic<bool> release{false};
+    std::atomic<int> runsAtSentinel{-1};
+    auto owned = std::make_unique<ClaudeIntegration>();
+    ClaudeIntegration &ci = *owned;
     ci.setSharedLaneIdleHook([&] {
         hookThread.store(QThread::currentThread());
         jobsDoneAtHook.store(jobsDone.load());
         ++hookRuns;
     });
 
-    // The first job holds the lane, so the next two queue behind it.
+    // The first job holds the lane until the other two are queued behind it.
     ASSERT_TRUE(ci.postWorkerJob([&] {
         jobThread.store(QThread::currentThread());
-        QThread::msleep(150);
+        while (!release.load()) QThread::msleep(1);
         ++jobsDone;
     }));
-    ASSERT_TRUE(ci.postWorkerJob([&] { ++jobsDone; }));
-    ASSERT_TRUE(ci.postWorkerJob([&] { ++jobsDone; }));
+    EXPECT_TRUE(ci.postWorkerJob([&] { ++jobsDone; }));
+    EXPECT_TRUE(ci.postWorkerJob([&] { ++jobsDone; }));
+    release.store(true);
     ASSERT_TRUE(waitFor([&] { return hookRuns.load() >= 1; })) << "the hook never ran";
-    QThread::msleep(50);
-    EXPECT_EQ(hookRuns.load(), 1) << "the hook ran before the queued jobs finished";
+    // A later job on the same thread sees every hook the burst ran.
+    ASSERT_TRUE(ci.postWorkerJob([&] { runsAtSentinel.store(hookRuns.load()); }));
+    ASSERT_TRUE(waitFor([&] { return hookRuns.load() > runsAtSentinel.load()
+                                  && runsAtSentinel.load() >= 0; }));
+    EXPECT_EQ(runsAtSentinel.load(), 1) << "the hook ran before the queued jobs finished";
+    EXPECT_EQ(jobThread.load(), hookThread.load()) << "the hook ran off the shared-lane worker";
     EXPECT_EQ(jobsDoneAtHook.load(), 3) << "the hook ran before the last job";
-    EXPECT_EQ(hookThread.load(), jobThread.load()) << "the hook ran off the shared-lane worker";
 
+    const int beforeBulk = hookRuns.load();
     ASSERT_TRUE(ci.postWorkerJob([&] { bulkDone.store(true); },
                                  ClaudeIntegration::DispatchLane::Bulk));
     ASSERT_TRUE(waitFor([&] { return bulkDone.load(); }));
-    QThread::msleep(50);
-    EXPECT_EQ(hookRuns.load(), 1) << "a bulk-lane job ran the hook";
+    // Joining the workers waits out anything that follows the bulk job.
+    owned.reset();
+    EXPECT_EQ(hookRuns.load(), beforeBulk) << "a bulk-lane job ran the hook";
 }
 
 // INV-3 — both processes install the hook on their RemoteControl.

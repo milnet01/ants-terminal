@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QIODevice>
 #include <QFileInfo>
+#include "claudeintegration.h"
 #include "remotecontrol.h"
 
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
@@ -45,6 +47,24 @@
 ANTS_TEST_SCOPE();
 
 namespace {
+
+// file_outline's inputSchema.properties from a live tools/list.
+QJsonObject fileOutlineProps() {
+    ClaudeIntegration ci;
+    QByteArray line;
+    McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                        [] { return true; });
+    ci.handleMcpLine(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", &out);
+    for (const auto &v : QJsonDocument::fromJson(line).object()
+             .value(QStringLiteral("result")).toObject()
+             .value(QStringLiteral("tools")).toArray()) {
+        const QJsonObject t = v.toObject();
+        if (t.value(QStringLiteral("name")).toString() == QLatin1String("file_outline"))
+            return t.value(QStringLiteral("inputSchema")).toObject()
+                .value(QStringLiteral("properties")).toObject();
+    }
+    return {};
+}
 
 
 bool contains(const std::string &hay, const char *needle) {
@@ -112,8 +132,9 @@ TEST(McpFileOutline, WiringContract) {
            "fileoutline.cpp does not call QRegularExpression::optimize() — JIT warm-up not enforced");
 
     // INV-4 — IPC dispatcher routes "file-outline".
-    expect(contains(rcCpp, "\"file-outline\"") &&
-           contains(rcCpp, "cmdFileOutline"),
+    expect(contains(ants_test::regionBetween(
+                        rcCpp, "if (cmd == QLatin1String(\"file-outline\"))", "}"),
+                    "return cmdFileOutline(req);"),
            "INV-4",
            "remotecontrol.cpp dispatch missing \"file-outline\" → cmdFileOutline routing");
 
@@ -122,51 +143,17 @@ TEST(McpFileOutline, WiringContract) {
     expect(contains(ciCpp, "\"file_outline\""),
            "INV-5 name",
            "tools/list missing \"file_outline\" name registration");
-    const char *requiredProps[] = {
-        "\"path\"", "\"mode\"", "\"include_doc_comment\"", "\"max_symbols\"",
-    };
-    for (const char *p : requiredProps) {
-        char label[64];
-        std::snprintf(label, sizeof label, "INV-5 prop %s", p);
-        char d[160];
-        std::snprintf(d, sizeof d,
-                      "claudeintegration.cpp does not register %s in "
-                      "file_outline inputSchema.properties",
-                      p);
-        expect(contains(ciCpp, p), label, d);
-    }
-    // ANTS-2223 — `path` is no longer strictly required: the multi-path
-    // `paths` form satisfies the verb without it. The schema must register
-    // `paths` + `etags` props instead.
+    // The props, read from file_outline's own schema as tools/list sends it.
+    // ANTS-2223 — `path` is not strictly required: the multi-path `paths`
+    // form satisfies the verb without it.
     {
-        // ANTS-4919 — the descriptors live in their own files, after the
-        // handler code, so search only the descriptor pieces.
-        const std::string desc = ants_test::toolSchemaPiecesText(ciCpp);
-        const size_t reqPos = desc.find("\"file_outline\"");
-        bool ok = false;
-        if (reqPos != std::string::npos) {
-            // The window exists only to keep this assertion inside
-            // file_outline's OWN schema block rather than matching some later
-            // tool's props. It is a bound, not a contract — so when a genuine
-            // schema addition pushes `paths`/`etags` past it, WIDEN IT. Trimming
-            // the schema to fit a test's magic number would be the tail wagging
-            // the dog. Widened 6000 → 9000 by ANTS-3800, which added `generic`
-            // and `glsl` to the mode enum; this class of break has bitten
-            // repeatedly and reads as a real wiring failure every time.
-            // Widened 9000 → 12000 by ANTS-4384/4365, which added the `sizes`
-            // and `raw` props ahead of the props[] assignments. Widened
-            // 12000 → 14000 by ANTS-6590, which named sh, asm, cmake and
-            // yaml in the detail text.
-            const size_t windowEnd = std::min(desc.size(),
-                                              reqPos + 14000);
-            const std::string window = desc.substr(reqPos,
-                                                    windowEnd - reqPos);
-            ok = contains(window, "\"paths\"") &&
-                 contains(window, "\"etags\"");
+        const QJsonObject props = fileOutlineProps();
+        for (const char *p : {"path", "mode", "include_doc_comment",
+                              "max_symbols", "paths", "etags"}) {
+            const std::string label = std::string("INV-5 prop ") + p;
+            expect(props.contains(QLatin1String(p)), label.c_str(),
+                   "not in file_outline inputSchema.properties");
         }
-        expect(ok, "INV-5 multipath",
-               "file_outline inputSchema does not register the ANTS-2223 "
-               "\"paths\" + \"etags\" props");
     }
 
     // INV-6 — tools/list schema declares the file_outline tool.
@@ -228,6 +215,37 @@ TEST(McpFileOutline, MultiPathWiring) {
            "ANTS-2223 envelope",
            "cmdFileOutline multi-path does not emit files[] + count");
 
+
+    // The same, run: one file that exists and one that does not.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(QDir(tmp.path()).filePath(QStringLiteral("a.cpp")));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int alpha() { return 1; }\n");
+    }
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("paths")] =
+        QJsonArray{QStringLiteral("a.cpp"), QStringLiteral("missing.cpp")};
+    const QJsonObject first = rc.cmdFileOutline(req).object();
+    EXPECT_EQ(first.value(QStringLiteral("count")).toInt(), 2);
+    EXPECT_EQ(first.value(QStringLiteral("files_found")).toInt(), 1);
+    EXPECT_EQ(first.value(QStringLiteral("files_missing")).toInt(), 1);
+    const QJsonArray files = first.value(QStringLiteral("files")).toArray();
+    ASSERT_EQ(files.size(), 2);
+    const QJsonObject a = files.at(0).toObject();
+    const QString etag = a.value(QStringLiteral("etag")).toString();
+    ASSERT_FALSE(etag.isEmpty());
+
+    req[QStringLiteral("etags")] = QJsonObject{
+        {a.value(QStringLiteral("path")).toString(), etag}};
+    const QJsonObject again = rc.cmdFileOutline(req).object()
+        .value(QStringLiteral("files")).toArray().at(0).toObject();
+    EXPECT_TRUE(again.value(QStringLiteral("unchanged")).toBool())
+        << "a file at its prior etag was not reduced to the unchanged stub";
+    EXPECT_FALSE(again.contains(QStringLiteral("symbols")));
     EXPECT_EQ(0, expect_failures())
         << expect_failures() << " ANTS-2223 multi-path wiring invariant(s) failed";
 }

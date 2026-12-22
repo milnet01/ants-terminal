@@ -75,7 +75,7 @@ TEST(McpFeedbackQuery, DeltaAfterLastMaintainer) {
         "## %1 Ants Terminal roadmap tracking update (2026-05-11, maintainer)\n\n"
         "| Item | ID(s) | Status |\n"
         "|------|-------|--------|\n"
-        "| Mid finding | ANTS-2222 | \xE2\x9C\x85 |\n\n"
+        "| Mid finding | ANTS-2222 | ✅ |\n\n"
         "## 2026-05-20 — newest session\n\n"
         "### New finding\n\n"
         "- **What:** brand new.\n").arg(QString::fromUtf8(kClip));

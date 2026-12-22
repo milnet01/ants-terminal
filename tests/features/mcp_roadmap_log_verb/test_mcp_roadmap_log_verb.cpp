@@ -45,6 +45,12 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+// cmdRoadmapLogAppend's body, comments kept (the anchors are comments) or not.
+std::string appendBody(const std::string &cpp) {
+    return ants_test::slurpFunctionBody(
+        cpp, "QJsonDocument RemoteControl::cmdRoadmapLogAppend(");
+}
+
 }  // namespace
 
 // INV-1 — schema declared in tools/list with the required fields
@@ -122,8 +128,11 @@ TEST(mcp_roadmap_log_verb, Inv1SchemaDeclared) {
     expect(contains(region, "opEnum.append(\"convert\")"),
            "INV-1: op enum lists convert (ANTS-5253)");
     EXPECT_EQ(0, expect_failures());
-    // ANTS-6907 — the status enums are RoadmapParse::kStatuses' words, then
-    // (ANTS-7910) their emoji.
+}
+
+// ANTS-6907 — the status enums are RoadmapParse::kStatuses' words, then
+// (ANTS-7910) their emoji. Its own test: it reads tools/list, not the scrape.
+TEST(mcp_roadmap_log_verb, Ants6907StatusEnums) {
     QStringList words;
     for (const auto &st : RoadmapParse::kStatuses) words << QLatin1String(st.word);
     for (const auto &st : RoadmapParse::kStatuses) words << QString::fromUtf8(st.glyph);
@@ -159,12 +168,14 @@ TEST(mcp_roadmap_log_verb, Inv2ContractIsRequired) {
 TEST(mcp_roadmap_log_verb, Inv3CounterAllocation) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "ANTS-1424-INV-3"),
+    const std::string body = appendBody(cpp);
+    const std::string code = ants_test::stripComments(body);
+    expect(contains(body, "ANTS-1424-INV-3"),
            "INV-3 anchor comment present at counter-allocation site");
-    expect(contains(cpp, ".roadmap-counter"),
+    expect(contains(code, ".roadmap-counter"),
            "INV-3: cmdRoadmapLog references .roadmap-counter "
            "filename");
-    expect(contains(cpp, "id_hint"),
+    expect(contains(code, "id_hint"),
            "INV-3: cmdRoadmapLog handles id_hint arg");
     EXPECT_EQ(0, expect_failures());
 }
@@ -173,10 +184,12 @@ TEST(mcp_roadmap_log_verb, Inv3CounterAllocation) {
 TEST(mcp_roadmap_log_verb, Inv4SectionInsertionViaIndex) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "ANTS-1424-INV-4"),
+    const std::string body = appendBody(cpp);
+    const std::string code = ants_test::stripComments(body);
+    expect(contains(body, "ANTS-1424-INV-4"),
            "INV-4 anchor comment present at section-insertion site");
-    expect(contains(cpp, "RoadmapIndex::buildIndex") ||
-           contains(cpp, "RoadmapIndex::findBySlug"),
+    expect(contains(code, "RoadmapIndex::buildIndex") ||
+           contains(code, "RoadmapIndex::findBySlug"),
            "INV-4: cmdRoadmapLog uses RoadmapIndex helpers");
     EXPECT_EQ(0, expect_failures());
 }
@@ -185,8 +198,12 @@ TEST(mcp_roadmap_log_verb, Inv4SectionInsertionViaIndex) {
 TEST(mcp_roadmap_log_verb, Inv5StatusEmojiMap) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "ANTS-1424-INV-5"),
+    const std::string body = appendBody(cpp);
+    expect(contains(body, "ANTS-1424-INV-5"),
            "INV-5 anchor comment present at status-emoji-map site");
+    expect(contains(ants_test::stripComments(body),
+                    "rcResolveStatus(status, &statusEmoji, &statusWord)"),
+           "INV-5: the append maps the status word to its emoji");
     // All four status words must be in the cmdRoadmapLog body
     // (one branch per status). Use the QStringLiteral form since
     // that's what the implementation will use.
@@ -205,16 +222,20 @@ TEST(mcp_roadmap_log_verb, Inv5StatusEmojiMap) {
 TEST(mcp_roadmap_log_verb, Inv6ErrorEarlyReturn) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "ANTS-1424-INV-6"),
+    const std::string body = appendBody(cpp);
+    const std::string code = ants_test::stripComments(body);
+    expect(contains(body, "ANTS-1424-INV-6"),
            "INV-6 anchor comment present");
     // Error codes the spec mandates.
-    expect(contains(cpp, "\"missing_field\""),
+    expect(contains(code, "\"missing_field\""),
            "INV-6: missing_field error code present");
-    expect(contains(cpp, "\"bad_status\""),
+    expect(contains(code, "\"bad_status\""),
            "INV-6: bad_status error code present");
-    expect(contains(cpp, "\"bad_kind\""),
+    expect(contains(code, "\"bad_kind\""),
            "INV-6: bad_kind error code present");
-    expect(contains(cpp, "\"bad_section\""),
+    expect(contains(code, "rlSectionSlugRefusal(") &&
+               contains(ants_test::slurpFunctionBody(cpp, "QJsonObject rlSectionSlugRefusal("),
+                        "\"bad_section\""),
            "INV-6: bad_section error code present");
     EXPECT_EQ(0, expect_failures());
 }
@@ -260,9 +281,10 @@ TEST(mcp_roadmap_log_verb, Ants7428OneCopyOfEachRule) {
 TEST(mcp_roadmap_log_verb, Inv8SuccessEnvelopeFields) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "ANTS-1424-INV-8"),
+    const std::string body = appendBody(cpp);
+    expect(contains(body, "ANTS-1424-INV-8"),
            "INV-8 anchor comment present at success-envelope site");
-    expect(contains(cpp, "\"bytes_written\""),
+    expect(contains(ants_test::stripComments(body), "\"bytes_written\""),
            "INV-8: bytes_written field present in success envelope");
     EXPECT_EQ(0, expect_failures());
 }

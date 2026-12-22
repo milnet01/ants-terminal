@@ -219,11 +219,13 @@ TEST(McpAuditRunAsync, Inv4RegistryBoundAndExpiry) {
     // a terminal state so they are all evictable.
     QString firstId;
     QString firstRoot;
+    QString secondId;
     for (int i = 0; i < 16; ++i) {
         const QString root = QStringLiteral("/root/%1").arg(i);
         const QString id = ci.auditJobRegister(root, base + i);
         ASSERT_FALSE(id.isEmpty());
         if (i == 0) { firstId = id; firstRoot = root; }
+        if (i == 1) secondId = id;
         ci.auditJobComplete(id, doneJob(QStringLiteral("/c/%1.sarif").arg(i), 0, 0));
     }
     // A 17th registration is at the cap → evict the oldest terminal (job 0).
@@ -239,6 +241,11 @@ TEST(McpAuditRunAsync, Inv4RegistryBoundAndExpiry) {
     EXPECT_FALSE(expired.contains(QStringLiteral("code")));
     EXPECT_TRUE(expired.value(QStringLiteral("hint")).toString()
                     .contains(QStringLiteral("last_audit_summary")));
+
+    // Only the oldest goes: the next one still answers.
+    EXPECT_EQ(ci.auditJobPollEnvelope(secondId, QStringLiteral("/root/1"))
+                  .value(QStringLiteral("status")).toString(),
+              QStringLiteral("done"));
 
     // A never-minted id is also `expired`.
     EXPECT_EQ(ci.auditJobPollEnvelope(QStringLiteral("audit-9999"),

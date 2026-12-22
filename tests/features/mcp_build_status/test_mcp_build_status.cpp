@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
+#include "claudeintegration.h"
 #include "remotecontrol.h"
 
 #include <QJsonDocument>
@@ -91,7 +92,14 @@ TEST(McpBuildStatus, WiringContract) {
     expect(!body.empty(),
            "INV-3a",
            "cmdBuildStatus body missing from the remotecontrol TUs");
-    expect(contains(rcCpp, "ANTS-1299"),
+    // "In or above the function body": from the method before it to its end.
+    const auto defPos = rcCpp.find("QJsonDocument RemoteControl::cmdBuildStatus(");
+    const auto prevPos = defPos == std::string::npos
+        ? std::string::npos
+        : rcCpp.rfind("\nQJsonDocument RemoteControl::", defPos - 2);
+    const std::string above = prevPos == std::string::npos
+        ? std::string() : rcCpp.substr(prevPos, defPos - prevPos);
+    expect(contains(above + body, "ANTS-1299"),
            "INV-3b",
            "cmdBuildStatus section must carry an ANTS-1299 anchor");
 
@@ -131,6 +139,14 @@ TEST(McpBuildStatus, WiringContract) {
            "MainWindow registration must delegate to "
            "m_remoteControl->cmdBuildStatus");
 
+    const std::string delegate = ants_test::slurpFunctionBody(
+        ants_test::slurpFile(ANTS_SOURCE_DIR "/src/mcptoolregistry.cpp"),
+        "OffThreadHandler rcDelegate(");
+    expect(contains(delegate, "if (!r) return QString::fromUtf8(kRcUnavailable);") &&
+               contains(mwCpp, "rcDelegate(rc, &RemoteControl::cmdBuildStatus)"),
+           "INV-6c",
+           "build_status must answer kRcUnavailable without a RemoteControl");
+
     // INV-7 — tools/list schema entry.
     expect(contains(ciCpp, "t[\"name\"] = \"build_status\""),
            "INV-7a",
@@ -140,16 +156,18 @@ TEST(McpBuildStatus, WiringContract) {
         // handler code, so search only the descriptor pieces.
         const std::string desc = ants_test::toolSchemaPiecesText(ciCpp);
         const auto anchorPos = desc.find("ANTS-1299 — build_status");
-        ASSERT_NE(anchorPos, std::string::npos);
+        expect(anchorPos != std::string::npos, "INV-7",
+               "build_status descriptor anchor not found");
         // Bounded STRUCTURALLY, not by a byte count. A fixed window has
         // false-failed this test every time an unrelated verb was added near
         // it (ANTS-2129 widened it to 3500; ANTS-3661 pushed past that again),
         // which is a defect in the test rather than in the code under test.
         // One tool's block ends where it is appended to the array, so that is
         // the end marker: it cannot drift as neighbouring verbs grow.
-        const auto blockEnd = desc.find("tools.append(", anchorPos);
-        ASSERT_NE(blockEnd, std::string::npos);
-        const std::string region = desc.substr(anchorPos, blockEnd - anchorPos);
+        const auto blockEnd = anchorPos == std::string::npos
+            ? std::string::npos : desc.find("tools.append(", anchorPos);
+        const std::string region = blockEnd == std::string::npos
+            ? std::string() : desc.substr(anchorPos, blockEnd - anchorPos);
         expect(ants_test::mcpRequiresArg(region, "caller_cwd"),
                "INV-7b",
                "build_status schema must mark \"caller_cwd\" as "
@@ -167,22 +185,14 @@ TEST(McpBuildStatus, WiringContract) {
 
     // INV-8 — Required contract.
     {
-        const auto pos = ciCpp.find(
-            "callerCwdContractFor(const QString &toolName)");
-        ASSERT_NE(pos, std::string::npos);
-        const auto end = ciCpp.find("\n}\n", pos);
-        ASSERT_NE(end, std::string::npos);
-        const std::string fn = ciCpp.substr(pos, end - pos);
+        const std::string fn = ants_test::slurpFunctionBody(
+            ciCpp, "callerCwdContractFor(const QString &toolName)");
         const auto branch = fn.find("\"build_status\"");
-        ASSERT_NE(branch, std::string::npos)
-            << "build_status must have an explicit branch in "
-               "callerCwdContractFor";
-        const auto eol = fn.find('\n', branch);
-        ASSERT_NE(eol, std::string::npos);
-        const std::string line = fn.substr(branch, eol - branch);
+        const std::string line = branch == std::string::npos
+            ? std::string() : fn.substr(branch, fn.find('\n', branch) - branch);
         expect(line.find("C::Required;") != std::string::npos,
                "INV-8",
-               "build_status must be classified C::Required");
+               "build_status must be classified C::Required by an explicit branch");
     }
 
     // INV-9 — kindForName "build" bucket.
@@ -195,36 +205,22 @@ TEST(McpBuildStatus, WiringContract) {
         // the function's indentation does not matter either.
         const std::string fn =
             ants_test::slurpFunctionBody(ciCpp, "QString kindForName(");
-        ASSERT_FALSE(fn.empty());
         const auto branch = fn.find("\"build_status\"");
-        ASSERT_NE(branch, std::string::npos)
-            << "build_status must have an explicit branch in "
-               "kindForName";
-        const auto eol = fn.find('\n', branch);
-        ASSERT_NE(eol, std::string::npos);
         // ANTS-3681 — the branch's own if-statement, bounded by the `;` of
         // its return. A 200-byte window lost "build" when ANTS-3745 put a
         // comment and a second name inside this condition.
-        const std::string region =
-            ants_test::regionBetween(fn, "\"build_status\"", ";");
+        const std::string region = branch == std::string::npos
+            ? std::string()
+            : ants_test::regionBetween(fn, "\"build_status\"", ";");
         expect(region.find("\"build\"") != std::string::npos,
                "INV-9",
                "kindForName(\"build_status\") must return \"build\"");
     }
 
     // INV-10 — isEtagSupportedTool.
-    {
-        const auto pos = ciCpp.find(
-            "isEtagSupportedTool(const QString &toolName)");
-        ASSERT_NE(pos, std::string::npos);
-        const auto end = ciCpp.find("\n}\n", pos);
-        ASSERT_NE(end, std::string::npos);
-        const std::string fn = ciCpp.substr(pos, end - pos);
-        expect(fn.find("\"build_status\"") != std::string::npos,
-               "INV-10",
-               "isEtagSupportedTool must return true for "
-               "\"build_status\"");
-    }
+    expect(ClaudeIntegration::isEtagSupportedTool(QStringLiteral("build_status")),
+           "INV-10",
+           "isEtagSupportedTool must return true for \"build_status\"");
 
     // INV-11 — Token-cost ledger entry.
     expect(contains(ciCpp,
@@ -252,4 +248,17 @@ TEST(McpBuildStatus, Ants6639NonIntegerExitCodeRefused) {
                   QStringLiteral("bad_args"))
             << bad << QJsonDocument(out).toJson().toStdString();
     }
+}
+
+// ANTS-6771 — an op that is neither record nor read is bad_mode.
+TEST(McpBuildStatus, UnknownOpIsBadMode) {
+    QTemporaryDir td;
+    ASSERT_TRUE(td.isValid());
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = td.path();
+    req[QStringLiteral("op")]         = QStringLiteral("bogus");
+    const QJsonObject out = rc.cmdBuildStatus(req).object();
+    EXPECT_EQ(out.value(QStringLiteral("code")).toString(), QStringLiteral("bad_mode"))
+        << QJsonDocument(out).toJson().toStdString();
 }

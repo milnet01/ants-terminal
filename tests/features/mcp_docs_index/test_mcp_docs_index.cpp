@@ -3,6 +3,7 @@
 // source-scrape the registration sites. See spec.md + docs/specs/ANTS-2139-docs-index-mcp-tool-project.md.
 
 #include "../../_support/expect.h"
+#include "claudeintegration.h"
 #include "docsindex.h"
 #include "mcpprojection.h"
 
@@ -175,7 +176,8 @@ TEST(DocsIndex, LinkExtraction) {
               QStringLiteral("# D\n"
                              "[a](sib.md) [b](../x/y.md#sec) "
                              "[c](https://e.com) [d](img.png) "
-                             "[e](sib.md)\n"));  // dup of (a)
+                             "[e](sib.md) "  // dup of (a)
+                             "[f](#local)\n"));
     Index idx = build(dir.path(), 1000);
     const DocEntry *d = findEntry(idx, QStringLiteral("docs/specs/d.md"));
     ASSERT_NE(d, nullptr);
@@ -345,25 +347,28 @@ TEST(DocsIndex, IdAllStemMatchesCaseSensitive) {
 
 // INV-9/10/11/13 — wiring source-scrapes.
 TEST(DocsIndex, WiringRegistered) {
-    const std::string ci = ants_test::slurpClaudeIntegration();
-    const std::string mw = ants_test::slurpMainWindow();
-    const std::string mp = ants_test::slurpFile(srcPath("src/mcpprojection.cpp"));
-    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
+    const std::string rc = ants_test::stripComments(ants_test::slurpRemoteControl());
     const std::string di = ants_test::slurpFile(srcPath("src/docsindex.cpp"));
+    const QString verb = QStringLiteral("docs_index");
 
-    // caller_cwd Required (INV-9).
-    EXPECT_TRUE(has(mw, "registerToolProvider(\"docs_index\""));
-    EXPECT_TRUE(has(ci, "docs_index"));            // contract + etag + schema
+    // caller_cwd Required (INV-9): in the registration and in the table.
+    const std::string reg = ants_test::regionBetween(
+        mw, "registerToolProvider(\"docs_index\"", "registerToolProvider(");
+    EXPECT_TRUE(has(reg, "CallerCwdContract::Required"));
+    EXPECT_TRUE(has(reg, "&RemoteControl::cmdDocsIndex"));
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(verb),
+              ClaudeIntegration::CallerCwdContract::Required);
     // ETag-304 (INV-10) — registered, handler emits no etag.
-    EXPECT_TRUE(has(ci, "isEtagSupportedTool"));
+    EXPECT_TRUE(ClaudeIntegration::isEtagSupportedTool(verb));
     EXPECT_FALSE(has(di, "\"etag\""));
     // Compaction table (INV-11). `fields=` needs no enrolment since
     // ANTS-4524 — every verb honours it; this row is the compaction answer.
-    EXPECT_TRUE(has(mp, "docs_index"));
-    EXPECT_TRUE(has(mp, "isDefaultCompactTool"));
+    EXPECT_TRUE(mcp::isDefaultCompactTool(verb));
     // handler routes doc_path through PathValidation (INV-9 path defence).
-    EXPECT_TRUE(has(rc, "cmdDocsIndex"));
-    EXPECT_TRUE(has(rc, "validatePath"));
+    EXPECT_TRUE(has(ants_test::slurpFunctionBody(
+                        rc, "QJsonDocument RemoteControl::cmdDocsIndex("),
+                    "PathValidation::validatePath("));
     // atomic cache write (INV-13), through the cache both indexes share.
     EXPECT_TRUE(has(di, "IndexCache::loadRefreshWrite("));
     EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/indexcache.h")), "QSaveFile"));

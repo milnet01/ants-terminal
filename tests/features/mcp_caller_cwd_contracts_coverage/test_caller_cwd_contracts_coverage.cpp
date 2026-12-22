@@ -40,7 +40,10 @@ std::set<std::string> classifiedToolNames(const std::string &ci) {
     // Match `if (toolName == QStringLiteral("<name>"))`
     static const std::regex rx(
         R"RX(toolName\s*==\s*QStringLiteral\("([^"]+)"\))RX");
-    auto it = std::sregex_iterator(ci.begin(), ci.end(), rx);
+    // Only the classifier's body: other functions compare toolName too.
+    const std::string body = ants_test::slurpFunctionBody(
+        ci, "ClaudeIntegration::callerCwdContractFor(");
+    auto it = std::sregex_iterator(body.begin(), body.end(), rx);
     auto end = std::sregex_iterator();
     for (; it != end; ++it) {
         out.insert((*it)[1].str());

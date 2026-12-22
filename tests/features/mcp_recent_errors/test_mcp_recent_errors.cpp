@@ -188,7 +188,10 @@ TEST(McpRecentErrors, LiveParse) {
     {
         auto r = parseS(QStringLiteral("1/2 Test #1: foo .....   ***Failed    0.1 sec"));
         const auto *e = firstOf(r, "test");
-        expect(e != nullptr, "INV-4: ***Failed marker → test entry");
+        expect(e && e->message ==
+                   QStringLiteral("1/2 Test #1: foo .....   ***Failed    0.1 sec"),
+               "INV-4: ***Failed marker → test entry, message = whole line",
+               e ? e->message : QStringLiteral("(none)"));
     }
 
     // INV-5 — python traceback collapses to one entry (deepest frame).
@@ -236,6 +239,9 @@ TEST(McpRecentErrors, LiveParse) {
         const auto *e = firstOf(r, "python");
         expect(e && e->file == QStringLiteral("z.py") && e->line == 3,
                "INV-5c: frames-only traceback at EOF emits last frame");
+        expect(e && e->message == QStringLiteral("File \"z.py\", line 3, in <module>"),
+               "INV-5c: message = the last frame",
+               e ? e->message : QStringLiteral("(none)"));
     }
 
     // INV-7 — max_results keeps the LAST N (newest), truncated, pre-cap count.

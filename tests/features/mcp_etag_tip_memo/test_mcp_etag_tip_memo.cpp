@@ -6,6 +6,11 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "claudeintegration.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <string>
 
@@ -16,6 +21,17 @@ namespace {
 
 bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
+}
+
+// The tools array of a live tools/list.
+QJsonArray toolsList(ClaudeIntegration &ci) {
+    QByteArray line;
+    McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                        [] { return true; });
+    ci.handleMcpLine(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", &out);
+    return QJsonDocument::fromJson(line).object()
+        .value(QStringLiteral("result")).toObject()
+        .value(QStringLiteral("tools")).toArray();
 }
 
 }  // namespace
@@ -61,20 +77,30 @@ TEST(mcp_etag_tip_memo, Inv3IdempotentSentinel) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-4 — sanity check that the source still names these etag-supporting
-// tools (the memo is meaningless if one was dropped from the whitelist).
+// INV-4 — these tools stay etag-supporting (the memo is meaningless if one
+// was dropped from the whitelist).
 TEST(mcp_etag_tip_memo, Inv4EtagSupportedToolWhitelistIntact) {
-    expect_reset();
-    const std::string ci = ants_test::slurpClaudeIntegration();
-    const char *expected[] = {
-        "\"project_layout\"", "\"roadmap_query\"", "\"file_outline\"",
-        "\"last_audit_summary\"", "\"get_environment\"",
-        "\"tab_list\"", "\"subsystem\"", "\"git_state\""
-    };
-    for (const char *needle : expected) {
-        expect(contains(ci, needle),
-               (std::string("INV-4: ") + needle +
-                " still named in source (etag whitelist)").c_str());
+    for (const char *name : {"project_layout", "roadmap_query", "file_outline",
+                             "last_audit_summary", "get_environment",
+                             "tab_list", "subsystem", "git_state"})
+        EXPECT_TRUE(ClaudeIntegration::isEtagSupportedTool(QString::fromLatin1(name)))
+            << "INV-4: " << name;
+}
+
+// INV-1..3 as tools/list sends them: exactly the etag-supporting tools carry
+// the memo, once, on a second listing too.
+TEST(mcp_etag_tip_memo, Inv3MemoOnEtagToolsOnceAcrossListings) {
+    ClaudeIntegration ci;
+    for (int pass = 0; pass < 2; ++pass) {
+        const QJsonArray tools = toolsList(ci);
+        ASSERT_FALSE(tools.isEmpty());
+        for (const auto &v : tools) {
+            const QString name = v.toObject().value(QStringLiteral("name")).toString();
+            const QString desc =
+                v.toObject().value(QStringLiteral("description")).toString();
+            EXPECT_EQ(desc.count(QStringLiteral("Etag tip:")),
+                      ClaudeIntegration::isEtagSupportedTool(name) ? 1 : 0)
+                << name.toStdString() << ", listing " << pass + 1;
+        }
     }
-    EXPECT_EQ(0, expect_failures());
 }

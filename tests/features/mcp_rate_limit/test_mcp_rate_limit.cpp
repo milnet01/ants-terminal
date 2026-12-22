@@ -89,8 +89,8 @@ TEST_F(RateLimitTestFixture, Inv4ControlPlaneUncapped) {
 }
 
 // INV-5 — cache-hit gate. Source-grep proves rateLimitCheck runs
-// before the cache lookup; behavioural side confirmed by the cap
-// firing on a cacheable tool (last_audit_summary is Cheap + cached).
+// before the cache lookup; behavioural side: a tools/call answered from
+// the cache still spends quota.
 TEST_F(RateLimitTestFixture, Inv5CacheHitsConsume) {
     const std::string cc = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(cc.empty());
@@ -110,18 +110,44 @@ TEST_F(RateLimitTestFixture, Inv5CacheHitsConsume) {
            "found rateLimitCheck at " << rateLimitPos
         << " and isIdempotentReadTool at " << cachePos;
 
-    // Behavioural side: drive a cacheable tool to cap with the
-    // test-only override.
     ClaudeIntegration::setRateLimitCapsForTest(/*cheap=*/3,
                                                /*expensive=*/2);
-    ClaudeIntegration ci;
-    const QString tool = QStringLiteral("last_audit_summary");
-    for (int i = 0; i < 3; ++i) {
-        ASSERT_EQ(ci.rateLimitCheck(tool, kCwdA, /*nowMs=*/1000 + i), 0);
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QByteArray request = QJsonDocument(QJsonObject{
+        {"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
+        {"params", QJsonObject{
+             {"name", "last_audit_summary"},
+             {"arguments", QJsonObject{{"caller_cwd", tmp.path()}}}}}})
+        .toJson(QJsonDocument::Compact);
+    // The cache entry is short-lived, so a slow run is tried again: the
+    // fourth reply only proves something when the first three hit it.
+    bool cached = false;
+    QByteArray fourth;
+    for (int attempt = 0; attempt < 50 && !cached; ++attempt) {
+        ClaudeIntegration ci;
+        int ran = 0;
+        ci.registerToolProvider(
+            QStringLiteral("last_audit_summary"),
+            ClaudeIntegration::CallerCwdContract::Required,
+            ClaudeIntegration::ToolHandler([&ran](const QJsonObject &) {
+                ++ran;
+                return QStringLiteral("{\"ok\":true}");
+            }));
+        const auto call = [&] {
+            QByteArray line;
+            McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                                [] { return true; });
+            ci.handleMcpLine(request, &out);
+            return line;
+        };
+        for (int i = 0; i < 3; ++i) call();
+        fourth = call();
+        cached = ran == 1;
     }
-    EXPECT_GT(ci.rateLimitCheck(tool, kCwdA, /*nowMs=*/1003), 0)
-        << "INV-5: a cacheable tool at cap still refuses (the cache "
-           "is downstream of the rate-limit gate)";
+    ASSERT_TRUE(cached) << "INV-5 precondition: the calls never hit the cache";
+    EXPECT_TRUE(fourth.contains("rate_limited"))
+        << "INV-5: a cache hit did not spend quota: " << fourth.toStdString();
 }
 
 // INV-6 — empty buckets auto-pruned.
@@ -306,6 +332,11 @@ TEST_F(RateLimitTestFixture, Inv13TierClassification) {
             << "INV-13: " << needle
             << " must map to R::ControlPlane; found line: " << line;
     }
+
+    // Exactly those five: a sixth uncapped tool is a change to the contract.
+    EXPECT_EQ(ants_test::countOccurrences(ants_test::stripComments(classBody),
+                                          "return R::ControlPlane"), 5)
+        << "INV-13: ControlPlane tools must be exactly five";
 
     // Expensive list spot-check.
     // ANTS-1629 + ANTS-1643 — the brief-assembly verbs
@@ -600,4 +631,16 @@ TEST_F(RateLimitTestFixture, Ants7826RefusalSaysTheBudgetIsShared) {
     EXPECT_NE(cc.find("env[\"error\"] = rateLimitMessage(toolName, tier, retryAfter)"),
               std::string::npos)
         << "the dispatcher's refusal must use the tested message";
+}
+
+// INV-19 — the per-caller_cwd key memo is capped, and cleared when full.
+TEST_F(RateLimitTestFixture, Inv19KeyMemoClearedWhenFull) {
+    ClaudeIntegration ci;
+    const QString tool = QStringLiteral("roadmap_query");
+    const int cap = ClaudeIntegration::callerKeyMemoCapForTest();
+    for (int i = 0; i < cap; ++i)
+        ci.rateLimitCheck(tool, QStringLiteral("/proj/memo%1").arg(i), /*nowMs=*/1000);
+    EXPECT_EQ(ci.callerKeyMemoSizeForTest(), cap);
+    ci.rateLimitCheck(tool, QStringLiteral("/proj/one-more"), /*nowMs=*/1000);
+    EXPECT_EQ(ci.callerKeyMemoSizeForTest(), 1);
 }

@@ -169,9 +169,13 @@ TEST(McpRoadmapLogAppendBatch, Inv3MixedValidityHeadlineEmpty) {
     QJsonObject bad = bullet("anything");
     bad.remove("headline");  // headline_empty
     bs.append(bad);
+    const qint64 sizeBefore = readRoadmap(dir.path()).toUtf8().size();
     const QJsonObject out = rc.cmdRoadmapLogAppendBatchForTest(
         baseReq(dir.path(), bs)).object();
     ASSERT_TRUE(out["ok"].toBool()) << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(out["bytes_written"].toInteger(),
+              readRoadmap(dir.path()).toUtf8().size() - sizeBefore)
+        << "bytes_written covers the accepted blocks only";
     EXPECT_EQ(out["applied_count"].toInt(), 1);
     EXPECT_EQ(out["skipped_count"].toInt(), 1);
     const QJsonArray skipped = out["skipped"].toArray();
@@ -179,6 +183,25 @@ TEST(McpRoadmapLogAppendBatch, Inv3MixedValidityHeadlineEmpty) {
     EXPECT_EQ(skipped[0].toObject()["bullet_index"].toInt(), 1);
     EXPECT_EQ(skipped[0].toObject()["code"].toString(),
               QStringLiteral("headline_empty"));
+}
+
+// ANTS-2179 — a hint at or below the file's highest id is skipped, though the
+// lagging counter never reached it.
+TEST(McpRoadmapLogAppendBatch, Inv3HintTakenOnLaggingCounter) {
+    QTemporaryDir dir;
+    setupProject(dir);
+    writeCounter(dir.path(), 9000);
+    RemoteControl rc(nullptr);
+    QJsonObject hinted = bullet("Hinted.");
+    hinted["id_hint"] = 9001;
+    QJsonArray bs;
+    bs.append(hinted);
+    const QJsonObject out = rc.cmdRoadmapLogAppendBatchForTest(
+        baseReq(dir.path(), bs)).object();
+    ASSERT_EQ(out["skipped"].toArray().size(), 1)
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(out["skipped"].toArray()[0].toObject()["code"].toString(),
+              QStringLiteral("id_taken"));
 }
 
 TEST(McpRoadmapLogAppendBatch, Inv3MixedValidityBadStatus) {
@@ -334,7 +357,8 @@ TEST(McpRoadmapLogAppendBatch, BadSectionShortCircuits) {
 
 // INV-10 — formatRoadmapBullet is shared between append and append_batch.
 TEST(McpRoadmapLogAppendBatch, Inv10FormatHelperShared) {
-    const std::string src = ants_test::slurpRemoteControl();
+    const std::string src =
+        ants_test::stripComments(ants_test::slurpRemoteControl());
     // Definition + at least 2 call sites total.
     const auto defPos =
         src.find("QString RemoteControl::formatRoadmapBullet(");

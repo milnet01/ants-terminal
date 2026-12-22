@@ -71,16 +71,24 @@ TEST(McpRoadmapSectionSlice, SchemaSectionPropertyOptional) {
 
 // REG-3
 TEST(McpRoadmapSectionSlice, CmdRoadmapQueryExtractsSection) {
-    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string rc = ants_test::stripComments(ants_test::slurpRemoteControl());
     ASSERT_FALSE(rc.empty());
-    EXPECT_NE(rc.find("req.value(QStringLiteral(\"section\")).toString()"),
+    // Each needle is looked for in the roadmap_query step that owns it: the
+    // same calls appear in other verbs.
+    const auto step = [&rc](const char *name) {
+        return ants_test::slurpFunctionBody(
+            rc, std::string("RemoteControl::RoadmapQueryCall::") + name + "(");
+    };
+    const std::string parse = step("parseTextFilters");
+    EXPECT_NE(parse.find("req.value(QStringLiteral(\"section\")).toString()"),
               std::string::npos)
         << "section arg not extracted in cmdRoadmapQuery";
-    EXPECT_NE(rc.find("RoadmapIndex::buildIndex"), std::string::npos)
+    EXPECT_NE(step("refillCache").find("RoadmapIndex::buildIndex"), std::string::npos)
         << "buildIndex call missing from cmdRoadmapQuery";
-    EXPECT_NE(rc.find("RoadmapIndex::findBySlug"), std::string::npos)
+    const std::string slice = step("sectionOrVersion");
+    EXPECT_NE(slice.find("RoadmapIndex::findBySlug"), std::string::npos)
         << "findBySlug call missing from cmdRoadmapQuery";
-    EXPECT_NE(rc.find("RoadmapIndex::sliceSection"), std::string::npos)
+    EXPECT_NE(slice.find("RoadmapIndex::sliceSection"), std::string::npos)
         << "sliceSection call missing from cmdRoadmapQuery";
 }
 

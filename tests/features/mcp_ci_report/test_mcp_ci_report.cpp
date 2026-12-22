@@ -17,6 +17,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
@@ -146,7 +147,8 @@ struct FakeGh {
         ASSERT_TRUE(gh.open(QIODevice::WriteOnly));
         gh.write("#!/bin/bash\n"
                  "echo \"$*\" >> \"$FAKE_DIR/calls.log\"\n"
-                 "d=\"$FAKE_DIR/${2//[\\/?=&]/_}.delay\"; [[ $1 == api && -f $d ]] && sleep \"$(<\"$d\")\"\n"
+                 "d=\"$FAKE_DIR/${2//[\\/?=&]/_}.delay\"; [[ $1 == api && -f $d ]] && "
+                 "{ echo + >> \"$FAKE_DIR/spans.log\"; sleep \"$(<\"$d\")\"; echo - >> \"$FAKE_DIR/spans.log\"; }\n"
                  // `repo view <owner/name>` names the repository; bare, gh picks o/r.
                  "if [[ $1 == repo ]]; then\n"
                  "  r=$3; [[ -z $r || $r == --* ]] && r=o/r\n"
@@ -518,12 +520,18 @@ TEST(McpCiReport, Ants6399LiveRunSavesTheReport) {
     ASSERT_EQ(r.value("counts").toObject().value("problem").toInt(), 1) << dump(r);
     EXPECT_TRUE(r.value("findings").toArray().at(0).toObject().value("message").toString()
                     .contains(QLatin1String("test_sockets"))) << dump(r);
-    ASSERT_TRUE(QFileInfo::exists(p.savedPath()));
+    EXPECT_TRUE(QFileInfo::exists(p.savedPath()));
     EXPECT_EQ(QFile(p.savedPath()).permissions().toInt() & 0x0077, 0) << "saved report is owner-only";
-    const QJsonObject block =
-        RemoteControl::buildCiReportBlock(p.root, QDateTime::currentDateTimeUtc());
+    QFile saved(p.savedPath());
+    EXPECT_TRUE(saved.open(QIODevice::ReadOnly));
+    const QDate made = QDateTime::fromString(
+        QJsonDocument::fromJson(saved.readAll()).object().value("generated_at").toString(),
+        Qt::ISODate).toUTC().date();
+    const QDateTime built = QDateTime::currentDateTimeUtc();
+    const QJsonObject block = RemoteControl::buildCiReportBlock(p.root, built);
     EXPECT_EQ(block.value("problems").toInt(), 1) << dump(block);
-    EXPECT_EQ(block.value("age_days").toInt(), 0);
+    // Calendar days, so a run that crosses midnight UTC still agrees.
+    EXPECT_EQ(block.value("age_days").toInt(), made.daysTo(built.date()));
 
     // A filtered run reports but leaves the saved report alone.
     QFile::remove(p.savedPath());
@@ -1248,8 +1256,8 @@ TEST(McpCiReport, Ants6410InvalidContinuationsStayUnread) {
 
 // ---- ANTS-6409: the jobs calls run a few at a time --------------------------
 
-// Eight runs whose jobs calls each take half a second are read in well under
-// the four seconds one call after another would take, and none is lost.
+// Eight runs whose jobs calls each take half a second are read with those calls
+// overlapping, and none is lost.
 TEST(McpCiReport, Ants6409JobsCallsRunInParallel) {
     Env env;
     FakeGh gh;
@@ -1268,13 +1276,19 @@ TEST(McpCiReport, Ants6409JobsCallsRunInParallel) {
     Project p;
     CiHistory::Options o;
     o.now = now;
-    QElapsedTimer t;
-    t.start();
     const CiHistory::Result r = CiHistory::fetch(p.root, o, {});
-    const qint64 ms = t.elapsed();
     EXPECT_TRUE(r.fetchErrors.isEmpty()) << dump(r.fetchErrors);
     EXPECT_EQ(r.history.value("jobs").toObject().size(), 8);
-    EXPECT_LT(ms, 2500) << "serial jobs calls take at least 4000 ms here";
+    // The fake marks each slowed call's start (+) and end (-); calls made one
+    // after another never have two open at once.
+    QFile spans(gh.dir.filePath(QStringLiteral("spans.log")));
+    ASSERT_TRUE(spans.open(QIODevice::ReadOnly));
+    int open = 0, peak = 0;
+    for (const char c : spans.readAll()) {
+        if (c == '+') peak = std::max(peak, ++open);
+        else if (c == '-') --open;
+    }
+    EXPECT_GE(peak, 2) << "the jobs calls ran one at a time";
 }
 
 // ---- ANTS-6412: the threshold checks at their boundaries --------------------
@@ -1497,9 +1511,16 @@ TEST(McpCiReport, Ants6417ReadAtCommitsReadsTheClone) {
     auto git = [&](const QStringList &args) {
         QProcess p;
         p.setWorkingDirectory(root);
+        // The developer's own git config must not sign or hook these commits.
+        QProcessEnvironment penv = QProcessEnvironment::systemEnvironment();
+        penv.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+        penv.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
+        p.setProcessEnvironment(penv);
         p.start(QStringLiteral("git"), QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"),
                 QStringLiteral("-c"), QStringLiteral("user.email=t@t")} + args);
-        p.waitForFinished();
+        EXPECT_TRUE(p.waitForFinished());
+        EXPECT_EQ(p.exitCode(), 0) << args.join(QLatin1Char(' ')).toStdString()
+                                   << p.readAllStandardError().toStdString();
         return QString::fromUtf8(p.readAllStandardOutput()).trimmed();
     };
     git({QStringLiteral("init"), QStringLiteral("-q")});
@@ -1725,6 +1746,21 @@ TEST(McpCiReport, Ants5706ChecksSummaryAndBaseComparison) {
     gh.put(QStringLiteral("repos_{owner}_{repo}_commits_big_check-runs_per_page_100"),
            R"({"total_count":240,"check_runs":[{"name":"a","status":"completed","conclusion":"success"}]})");
     EXPECT_TRUE(p.call({{"op", "checks"}, {"ref", "big"}}).value("truncated").toBool());
+
+}
+
+// ANTS-5706 — a refused op:checks call, apart from the replies above so a
+// failure there does not hide these.
+TEST(McpCiReport, Ants5706ChecksRefusals) {
+    Env env;
+    FakeGh gh;
+    gh.install(env);
+    Project p(/*withWorkflow=*/false);
+    env.set("XDG_CACHE_HOME", p.cache.path().toUtf8());
+    const auto calls = [&] {
+        QFile f(gh.log());
+        return f.open(QIODevice::ReadOnly) ? f.readAll().count('\n') : 0;
+    };
 
     const int before = calls();
     for (const QJsonObject &bad : {QJsonObject{{"op", "checks"}},

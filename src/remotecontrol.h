@@ -1338,6 +1338,8 @@ public:
     // assert the original file is left byte-for-byte untouched. See
     // tests/features/mcp_feedback_log/spec.md + mcp_spec_log/spec.md.
     static void setForceFeedbackWriteFailForTest(bool on);
+    // Stops the ancestor search for a feedback corpus at `dir`; empty resets.
+    static void setFeedbackWalkCeilingForTest(const QString &dir);
     static void setForceSpecWriteFailForTest(bool on);
     // ANTS-1717/1793 — drive the flip/annotate path (note append +
     // status flip) against a synthetic caller_cwd without a MainWindow.

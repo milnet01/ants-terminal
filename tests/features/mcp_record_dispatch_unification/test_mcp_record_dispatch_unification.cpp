@@ -34,8 +34,12 @@ size_t countOccurrences(const std::string &hay,
 TEST(mcp_record_dispatch_unification, Inv1DeclarationPresent) {
     expect_reset();
     const std::string h = ants_test::slurpFile(SRC_CLAUDE_INTEGRATION_H_PATH);
-    expect(contains(h, "recordDispatch"),
-           "INV-1: recordDispatch declared in claudeintegration.h");
+    expect(contains(ants_test::squashWhitespace(ants_test::stripComments(h)),
+                    "void recordDispatch( const QString &toolName, "
+                    "const QJsonObject &argsObj, qint64 argBytes, qint64 rawBytes, "
+                    "qint64 outBytes, qint64 wrapBytes, qint64 durUs, bool cachedHit, "
+                    "const QString &result);"),
+           "INV-1: recordDispatch declared in claudeintegration.h with its signature");
     expect(contains(h, "ANTS-1402"),
            "INV-1: ANTS-1402 anchor comment present in header");
     EXPECT_EQ(0, expect_failures());
@@ -87,6 +91,8 @@ TEST(mcp_record_dispatch_unification, Inv3SuccessBranchSingleHook) {
         ants_test::regionBetween(cc, "ANTS-1402-INV-3", "} else {");
     ASSERT_FALSE(region.empty())
         << "INV-3: toolHandled true-branch not found after the anchor";
+    expect(countOccurrences(ants_test::stripComments(region), "recordDispatch(") == 1,
+           "INV-3: success branch emits exactly one recordDispatch");
     expect(!contains(region, "m_tokenUsage.recordCall("),
            "INV-3: success branch must NOT call recordCall "
            "directly — must route through recordDispatch");
@@ -114,12 +120,16 @@ TEST(mcp_record_dispatch_unification, Inv4FailureBranchUsesHook) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-5 — global guard: across the dispatch handler, the
+// INV-5 — anchor comments at the definition and both call sites; and
+// global guard: across the dispatch handler, the
 // m_tokenUsage.recordCall string appears ONLY inside
 // recordDispatch's body (one call site total in the cpp file).
 TEST(mcp_record_dispatch_unification, Inv5RecordCallSingleSiteInCpp) {
     expect_reset();
     const std::string cc = ants_test::slurpClaudeIntegration();
+    for (const char *anchor :
+         {"ANTS-1402-INV-2", "ANTS-1402-INV-3", "ANTS-1402-INV-4"})
+        expect(contains(cc, anchor), (std::string("INV-5: anchor ") + anchor).c_str());
     const size_t n = countOccurrences(cc, "m_tokenUsage.recordCall(");
     expect(n == 1,
            ("INV-5: m_tokenUsage.recordCall( must appear exactly "

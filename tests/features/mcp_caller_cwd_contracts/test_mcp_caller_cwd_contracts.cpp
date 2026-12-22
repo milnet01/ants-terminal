@@ -88,10 +88,14 @@ TEST(McpCallerCwdContracts, DispatchSiteInvokesContractCheck) {
     const std::string region = toolsCallBranch(cc);
     ASSERT_FALSE(region.empty())
         << "tools/call dispatch branch missing";
-    EXPECT_NE(region.find("callerCwdContractFor(toolName)"),
-              std::string::npos)
-        << "ANTS-1404 DISP-1: dispatcher must consult "
-           "callerCwdContractFor before the cache + provider path";
+    const std::string code = ants_test::stripComments(region);
+    const auto contract = code.find("callerCwdContractFor(toolName)");
+    const auto cache    = code.find("isIdempotentReadTool(toolName)");
+    ASSERT_NE(contract, std::string::npos)
+        << "ANTS-1404 DISP-1: dispatcher must consult callerCwdContractFor";
+    ASSERT_NE(cache, std::string::npos);
+    EXPECT_LT(contract, cache)
+        << "ANTS-1404 DISP-1: the contract check must precede the cache lookup";
 }
 
 // DISP-2 — refusal envelope shape.

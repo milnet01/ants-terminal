@@ -197,6 +197,27 @@ TEST(McpRoadmapLogCreateSection, Inv5SlugComputation) {
               QStringLiteral("phase-10-6-multi-threading-concurrency"));
 }
 
+// INV-5 — the handler derives the slug through the shared slugifier.
+TEST(McpRoadmapLogCreateSection, Inv5HandlerUsesSharedSlugifier) {
+    const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(),
+        "QJsonDocument RemoteControl::cmdRoadmapLogCreateSection("));
+    EXPECT_NE(body.find("RoadmapIndex::slugifyHeading(title)"), std::string::npos);
+}
+
+// INV-9 — a large file with no parseable bullets is refused.
+TEST(McpRoadmapLogCreateSection, Inv9UnrecognisedFormat) {
+    QTemporaryDir dir;
+    QString garbage = QStringLiteral("# Roadmap\n\n## Performance\n\n");
+    while (garbage.size() < 2000) garbage += QStringLiteral("filler line\n");
+    writeRoadmap(dir.path(), garbage);
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(baseReq(dir.path())).object();
+    EXPECT_EQ(out["code"].toString(), QStringLiteral("unrecognised_format"))
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(readRoadmap(dir.path()), garbage) << "a refused create wrote";
+}
+
 // INV-6 — slug_collision.
 TEST(McpRoadmapLogCreateSection, Inv6SlugCollision) {
     QTemporaryDir dir;

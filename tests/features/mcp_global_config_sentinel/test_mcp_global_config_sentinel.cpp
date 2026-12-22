@@ -13,6 +13,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include <QDir>
+#include <QTemporaryDir>
+#include <QFileInfo>
 #include <QString>
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
@@ -268,41 +270,36 @@ TEST(McpGlobalConfigSentinel, WiringContract) {
 TEST(McpGlobalConfigSentinel, RuntimeSentinelExpand) {
     expect_reset();
 
-    // INV-8 — exact "~global" sentinel resolves under home.
+    // HOME is pointed at a temp directory, so both branches run on any machine.
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    const bool hadHome = qEnvironmentVariableIsSet("HOME");
+    const QByteArray oldHome = qgetenv("HOME");
+    qputenv("HOME", home.path().toUtf8());
+
+    // Without ~/.claude the helper refuses.
+    const QString absent =
+        ants::expandGlobalConfigSentinel(QStringLiteral("~global"));
+    // With it, INV-8 — the exact sentinel resolves to it — and INV-9 — the
+    // alias resolves to the same canonical path.
+    const bool made = QDir(home.path()).mkdir(QStringLiteral(".claude"));
+    const QString expected = QFileInfo(
+        home.path() + QStringLiteral("/.claude")).canonicalFilePath();
     const QString globalRoot =
         ants::expandGlobalConfigSentinel(QStringLiteral("~global"));
-    const QString homeClaude =
-        QDir::homePath() + QStringLiteral("/.claude");
-    if (QDir(homeClaude).exists()) {
-        // The user running tests has ~/.claude/ — assert the
-        // canonical match.
-        expect(!globalRoot.isEmpty(),
-               "INV-8",
-               "expandGlobalConfigSentinel(\"~global\") returned "
-               "empty despite ~/.claude existing");
-        expect(globalRoot.endsWith(QStringLiteral("/.claude")),
-               "INV-8 suffix",
-               "expandGlobalConfigSentinel(\"~global\") result "
-               "does not end in /.claude");
+    const QString aliasRoot =
+        ants::expandGlobalConfigSentinel(QStringLiteral("~claude-config"));
 
-        // INV-9 — "~claude-config" returns the same canonical path.
-        const QString aliasRoot =
-            ants::expandGlobalConfigSentinel(
-                QStringLiteral("~claude-config"));
-        expect(aliasRoot == globalRoot,
-               "INV-9",
-               "expandGlobalConfigSentinel(\"~claude-config\") "
-               "does not match \"~global\"");
-    } else {
-        // No ~/.claude on this machine — helper returns empty by
-        // design. Skip the positive cases; assert empty so we
-        // don't silently green-pass a regression that always
-        // returns empty.
-        expect(globalRoot.isEmpty(),
-               "INV-8 no-home-claude",
-               "~/.claude does not exist but sentinel returned a "
-               "non-empty path — helper should refuse");
-    }
+    if (hadHome) qputenv("HOME", oldHome);
+    else qunsetenv("HOME");
+
+    ASSERT_TRUE(made);
+    expect(absent.isEmpty(), "INV-8 no-home-claude",
+           "~/.claude does not exist but the sentinel returned a path");
+    expect(!globalRoot.isEmpty() && globalRoot == expected, "INV-8",
+           "\"~global\" did not resolve to ~/.claude");
+    expect(aliasRoot == globalRoot, "INV-9",
+           "\"~claude-config\" does not match \"~global\"");
 
     // INV-10 — empty string is not a sentinel.
     expect(ants::expandGlobalConfigSentinel(QString()).isEmpty(),

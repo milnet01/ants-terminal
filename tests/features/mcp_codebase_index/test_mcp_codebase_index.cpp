@@ -4,7 +4,9 @@
 // docs/specs/ANTS-1637-codebase-index-mcp-tool-pre.md.
 
 #include "../../_support/expect.h"
+#include "claudeintegration.h"
 #include "codebaseindex.h"
+#include "mcpprojection.h"
 
 #include <string>
 
@@ -170,10 +172,12 @@ TEST(CodebaseIndex, RefreshDeltaAddedRemoved) {
     // Mutate: change keep.cpp (new mtime via rewrite), delete gone.cpp, add
     // a new lane-family file.
     writeFile(dir.path() + "/src/keep.cpp", cppWith("Keep", "go2"));
+    // A cached mtime no real file has, so keep.cpp reads as changed.
+    for (FileEntry &fe : prev.files)
+        if (fe.path == QStringLiteral("src/keep.cpp")) fe.mtimeMs = 1;
     QFile::remove(dir.path() + "/src/gone.cpp");
     writeFile(dir.path() + "/src/otherwidget.cpp", cppWith("OtherWidget", "paint"));
 
-    // Force keep.cpp's mtime to differ from the cached value deterministically.
     int refreshed = -1;
     // Use a bumped now so generated_at advances; staleFiles compares mtimes.
     Index cur = refresh(prev, dir.path(), 2000, mapSourceMtimeMs(dir.path()),
@@ -191,7 +195,12 @@ TEST(CodebaseIndex, RefreshDeltaAddedRemoved) {
     EXPECT_TRUE(cur.laneToFiles.contains(QStringLiteral("otherwidget")));
     for (auto it = cur.laneToFiles.cbegin(); it != cur.laneToFiles.cend(); ++it)
         EXPECT_FALSE(it.value().contains(QStringLiteral("src/gone.cpp")));
-    EXPECT_GE(refreshed, 1);  // at least the added file (+ possibly changed)
+    EXPECT_EQ(refreshed, 2);  // the added file and the changed one
+    bool sawNewMethod = false;
+    for (const FileEntry &fe : cur.files)
+        for (const Symbol &s : fe.symbols)
+            if (s.name == QStringLiteral("Keep::go2")) sawNewMethod = true;
+    EXPECT_TRUE(sawNewMethod) << "the changed file was not re-outlined";
 }
 
 // INV-3 — map-source change re-derives laneToFiles with refreshedOut==0.
@@ -251,6 +260,10 @@ TEST(CodebaseIndex, SymbolHitAndMiss) {
     ASSERT_GE(h.value("matches").toArray().size(), 1);
     EXPECT_EQ(h.value("matches").toArray()[0].toObject().value("path").toString(),
               QStringLiteral("src/alpha.cpp"));
+    // The fixture defines Alpha::run on its fifth line.
+    EXPECT_EQ(h.value("matches").toArray()[0].toObject().value("line").toInt(), 5);
+    EXPECT_EQ(h.value("matches").toArray()[0].toObject().value("kind").toString(),
+              QStringLiteral("func"));
 
     QueryParams miss; miss.symbol = "Nope::gone";
     QJsonObject m = query(idx, miss, 0, QStringLiteral("/c"));
@@ -268,7 +281,9 @@ TEST(CodebaseIndex, LaneHitAndUnknown) {
     QueryParams hit; hit.lane = "fooengine";
     QJsonObject h = query(idx, hit, 0, QStringLiteral("/c"));
     EXPECT_TRUE(h.value("found").toBool());
-    EXPECT_GE(h.value("files").toArray().size(), 1);
+    ASSERT_GE(h.value("files").toArray().size(), 1);
+    EXPECT_FALSE(h.value("files").toArray()[0].toObject()
+                     .value("symbols").toArray().isEmpty());
 
     QueryParams unk; unk.lane = "doesnotexist";
     QJsonObject u = query(idx, unk, 0, QStringLiteral("/c"));
@@ -411,18 +426,23 @@ TEST(CodebaseIndex, LaneSymbolCap) {
     writeFile(dir.path() + "/src/capwidget.cpp", cppWith("CapWidget", "alpha"));
     writeFile(dir.path() + "/src/capwidgethelper.cpp", cppWith("CapWidget", "beta"));
     Index idx = build(dir.path(), 1000);
-    // Both basenames start with "capwidget"? capwidgethelper matches the
-    // family regex → lane "capwidgethelper"; capwidget.cpp → "capwidget".
-    // Use the lane that has ≥2 symbols across its file(s). Simpler: query the
-    // capwidget lane (1 file, but that file has class + method = 2 symbols).
+    // capwidget.cpp is the only file in the "capwidget" lane: its stem ends in
+    // a family word. It holds two symbols, so a cap of one truncates.
     QueryParams q; q.lane = "capwidget";
+    const QJsonObject full = query(idx, q, 0, QStringLiteral("/c"));
+    ASSERT_TRUE(full.value("found").toBool());
+    const QJsonArray all = full.value("files").toArray()[0].toObject()
+                               .value("symbols").toArray();
+    ASSERT_GE(all.size(), 2);
     Options o; o.maxQuerySymbols = 1;
     QJsonObject env = query(idx, q, 0, QStringLiteral("/c"), o);
-    if (env.value("found").toBool()) {
-        EXPECT_TRUE(env.value("symbols_truncated").toBool());
-    } else {
-        GTEST_SKIP() << "capwidget lane not present in this fixture layout";
-    }
+    ASSERT_TRUE(env.value("found").toBool());
+    EXPECT_TRUE(env.value("symbols_truncated").toBool());
+    const QJsonArray kept = env.value("files").toArray()[0].toObject()
+                                .value("symbols").toArray();
+    ASSERT_EQ(kept.size(), 1);
+    EXPECT_EQ(kept[0].toObject().value("name").toString(),
+              all[0].toObject().value("name").toString());
 }
 
 // INV-16 — summary count integrity.
@@ -453,12 +473,16 @@ TEST(CodebaseIndex, CFamilyAdmittedAndEmptySignal) {
               QStringLiteral("int update_state(int n) {\n    return n + 1;\n}\n"));
     writeFile(dir.path() + "/src/defs.hxx",
               QStringLiteral("struct Vec { int x; };\n"));
+    writeFile(dir.path() + "/src/extra.cxx",
+              QStringLiteral("int extra_fn(int n) {\n    return n;\n}\n"));
     Index idx = build(dir.path(), 1000);
     ASSERT_GE(idx.files.size(), 1);
     QStringList paths;
     for (const FileEntry &fe : idx.files) paths << fe.path;
     EXPECT_TRUE(paths.contains(QStringLiteral("src/game.c")))
         << "ANTS-2148: a .c file must be admitted to the index";
+    EXPECT_TRUE(paths.contains(QStringLiteral("src/extra.cxx")))
+        << "ANTS-2148: a .cxx file must be admitted to the index";
     bool sawCFunc = false;
     for (const FileEntry &fe : idx.files)
         if (fe.path == QStringLiteral("src/game.c"))
@@ -656,37 +680,36 @@ TEST(CodebaseIndex, NoModuleMapFallbackDigest) {
     EXPECT_FALSE(plain.contains("source_files_truncated"));
 }
 
-// INV-8/9/10 — wiring source-scrapes.
+// INV-8/9/10 — wiring: the registration, the two classifiers and the
+// compaction table are asked about codebase_index itself.
 TEST(CodebaseIndex, WiringRegistered) {
-    const std::string ci = ants_test::slurpClaudeIntegration();
-    const std::string mw = ants_test::slurpMainWindow();
-    const std::string mp = ants_test::slurpFile(srcPath("src/mcpprojection.cpp"));
-    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
+    const std::string rc = ants_test::stripComments(ants_test::slurpRemoteControl());
+    const QString verb = QStringLiteral("codebase_index");
 
-    // caller_cwd Required (INV-8) — the registerToolProvider call passes the
-    // Required contract; callerCwdContractFor + the project-scoped list agree.
-    EXPECT_TRUE(has(mw, "registerToolProvider(\"codebase_index\""));
-    EXPECT_TRUE(has(mw, "CallerCwdContract::Required"));
-    EXPECT_TRUE(has(ci, "codebase_index"));      // contract + etag + schema sites
-    // ETag-304 (INV-9) — registered in isEtagSupportedTool; the handler emits
-    // no etag itself (the dispatcher injects it).
-    EXPECT_TRUE(has(ci, "isEtagSupportedTool"));
+    // caller_cwd Required (INV-8): in the registration and in the table.
+    const std::string reg = ants_test::regionBetween(
+        mw, "registerToolProvider(\"codebase_index\"", "registerToolProvider(");
+    EXPECT_TRUE(has(reg, "CallerCwdContract::Required"));
+    EXPECT_TRUE(has(reg, "&RemoteControl::cmdCodebaseIndex"));
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(verb),
+              ClaudeIntegration::CallerCwdContract::Required);
+    // ETag-304 (INV-9); the handler emits no etag itself (the dispatcher
+    // injects it).
+    EXPECT_TRUE(ClaudeIntegration::isEtagSupportedTool(verb));
     EXPECT_FALSE(has(ants_test::slurpFile(srcPath("src/codebaseindex.cpp")), "\"etag\""));
     // Compaction table (INV-10). `fields=` needs no enrolment since
     // ANTS-4524 — every verb honours it; this row is the compaction answer.
-    EXPECT_TRUE(has(mp, "codebase_index"));
-    EXPECT_TRUE(has(mp, "isDefaultCompactTool"));
+    EXPECT_TRUE(mcp::isDefaultCompactTool(verb));
     // handler routes file_path through PathValidation (INV-7).
-    EXPECT_TRUE(has(rc, "cmdCodebaseIndex"));
-    EXPECT_TRUE(has(rc, "validatePath"));
-    // ANTS-2149 — codebase_index accepts `path` as an alias for `file_path`
-    // and file_outline accepts `file_path` as an alias for `path`; both
-    // aliases are wired in remotecontrol.cpp.
-    EXPECT_TRUE(has(rc, "ANTS-2149"));
-    // ANTS-2223 extended the file_outline message to
-    // `(alias: "file_path", "paths")`, so match the prefix without the
-    // trailing ')' (the alias is still wired; the list just grew).
-    EXPECT_TRUE(has(rc, "(alias: \\\"file_path\\\""));
+    const std::string handler = ants_test::slurpFunctionBody(
+        rc, "QJsonDocument RemoteControl::cmdCodebaseIndex(");
+    EXPECT_TRUE(has(handler, "PathValidation::validatePath("));
+    // INV-18 (ANTS-2149) — each of the two verbs accepts the other's key.
+    EXPECT_TRUE(has(handler, "req.value(QStringLiteral(\"path\"))"));
+    const std::string outline = ants_test::slurpFunctionBody(
+        rc, "QJsonDocument RemoteControl::cmdFileOutline(");
+    EXPECT_TRUE(has(outline, "req.value(QStringLiteral(\"file_path\"))"));
     // atomic cache write (INV-12), through the cache both indexes share.
     EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/codebaseindex.cpp")), "IndexCache::loadRefreshWrite("));
     EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/indexcache.h")), "QSaveFile"));

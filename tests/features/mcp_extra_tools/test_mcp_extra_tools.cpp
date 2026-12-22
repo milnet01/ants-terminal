@@ -86,15 +86,23 @@ static int runMain() {
     // forgiving of future formatting tweaks.
     inv(3, contains(ciHdr,
             "registerToolProvider(const QString &name,") &&
-           (contains(ciHdr,
-                     "CallerCwdContract contract") ||
-            contains(ciHdr, "ToolHandler handler")),
+           contains(ciHdr, "CallerCwdContract contract") &&
+           contains(ciHdr, "ToolHandler handler"),
         "registerToolProvider not declared with (QString, "
         "CallerCwdContract, ToolHandler) signature "
         "(ANTS-1253 + ANTS-1419)");
     inv(3, contains(ciHdr,
             "using ToolHandler ="),
         "claudeintegration.h missing ToolHandler type alias (ANTS-1253)");
+
+    for (const char *gone : {"setRoadmapQueryProvider", "setTabListProvider",
+                             "setGetTextProvider"})
+        inv(3, !contains(ciHdr, gone),
+            "claudeintegration.h brought back a per-tool setter");
+    for (const char *gone : {"m_roadmapQueryProvider", "m_tabListProvider",
+                             "m_getTextProvider"})
+        inv(4, !contains(ciHdr, gone),
+            "claudeintegration.h brought back a per-tool member");
 
     // INV-4 — single registry member exists.
     inv(4, contains(ciHdr, "m_toolProviders"),
@@ -159,10 +167,12 @@ static int runMain() {
         // setupClaudeMcpProviders() calls.
         inv(6, contains(body, "mcp::registerProjectScopedVerbs(*m_claudeIntegration"),
             "setupClaudeMcpProviders does not call registerProjectScopedVerbs");
-        const size_t regPos = mwCpp.find("void registerProjectScopedVerbs(");
-        inv(6, regPos != std::string::npos &&
-               mwCpp.find("registerToolProvider(\"roadmap_query\"", regPos) !=
-                   std::string::npos,
+        const std::string scoped = ants_test::slurpFunctionBody(
+            mwCpp, "void registerProjectScopedVerbs(");
+        const std::string forwards = ants_test::slurpFunctionBody(
+            mwCpp, "void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {");
+        inv(6, contains(scoped, "registerRcForwards(sink, rc)") &&
+               contains(forwards, "registerToolProvider(\"roadmap_query\""),
             "registerProjectScopedVerbs does not register roadmap_query");
         inv(6, contains(body, "registerToolProvider(\"tab_list\""),
             "setupClaudeMcpProviders does not register tab_list");

@@ -135,7 +135,7 @@ TEST(McpInvariantCheck, WiringContract) {
         // the descriptor's length, not the wiring it claims to lock.
         const std::string region =
             ants_test::mcpToolDescriptor(ciCpp, "invariant_check");
-        ASSERT_FALSE(region.empty())
+        EXPECT_FALSE(region.empty())
             << "invariant_check descriptor block not found in "
                "src/claudeintegration.cpp";
         expect(ants_test::mcpRequiresArg(region, "files"),
@@ -153,22 +153,15 @@ TEST(McpInvariantCheck, WiringContract) {
 
     // INV-8 — Required contract.
     {
-        const auto pos = ciCpp.find(
-            "callerCwdContractFor(const QString &toolName)");
-        ASSERT_NE(pos, std::string::npos);
-        const auto end = ciCpp.find("\n}\n", pos);
-        ASSERT_NE(end, std::string::npos);
-        const std::string fn = ciCpp.substr(pos, end - pos);
+        const std::string fn = ants_test::slurpFunctionBody(
+            ciCpp, "callerCwdContractFor(const QString &toolName)");
         const auto branch = fn.find("\"invariant_check\"");
-        ASSERT_NE(branch, std::string::npos)
-            << "invariant_check must have an explicit branch in "
-               "callerCwdContractFor";
-        const auto eol = fn.find('\n', branch);
-        ASSERT_NE(eol, std::string::npos);
-        const std::string line = fn.substr(branch, eol - branch);
+        const std::string line = branch == std::string::npos
+            ? std::string() : fn.substr(branch, fn.find('\n', branch) - branch);
         expect(line.find("C::Required;") != std::string::npos,
                "INV-8",
-               "invariant_check must be classified C::Required");
+               "invariant_check must be classified C::Required by an explicit "
+               "branch");
     }
     EXPECT_EQ(0, expect_failures());
 }
@@ -230,8 +223,11 @@ TEST(McpInvariantCheck, Ants3699SummaryOmitsBodiesByDefault) {
     EXPECT_EQ(spec.value("invariants_count").toInt(), 2);
     EXPECT_FALSE(spec.contains("invariants"))
         << "summary mode must OMIT invariant bodies, not shorten them";
-    EXPECT_TRUE(env.contains("hint"))
-        << "a summary with matches must say how to get the bodies";
+    EXPECT_TRUE(spec.value("title").toString().contains("seeded"));
+    const QString hint = env.value("hint").toString();
+    EXPECT_TRUE(hint.contains("spec_query") && hint.contains("mode:\"full\""))
+        << "a summary with matches must say how to get the bodies: "
+        << hint.toStdString();
 }
 
 // INV-10 (ANTS-3699) — mode:"full" restores the bodies verbatim, and the

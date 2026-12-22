@@ -102,8 +102,12 @@ TEST(McpDryRunParity, HandlerGatesWired) {
     ASSERT_FALSE(rc.empty());
 
     // apply_edits — reads dry_run and has a would-write branch before QSaveFile.
-    EXPECT_TRUE(has(rc, "const bool dryRun = req.value(QStringLiteral(\"dry_run\")).toBool();"));
-    EXPECT_TRUE(has(rc, "env[\"dry_run\"] = true;"))
+    const std::string apply = ants_test::stripComments(ants_test::slurpFunctionBody(
+        rc, "QJsonDocument RemoteControl::cmdApplyEdits("));
+    EXPECT_TRUE(has(apply, "const bool dryRun = req.value(QStringLiteral(\"dry_run\")).toBool();"));
+    EXPECT_TRUE(has(apply, "if (!dryRun && !concurrent) {"))
+        << "apply_edits must skip its write on a dry run";
+    EXPECT_TRUE(has(apply, "env[\"dry_run\"] = true;"))
         << "apply_edits envelope must carry dry_run:true";
     // project_settings — writeOut dry_run early-return.
     EXPECT_TRUE(has(rc, "o[QStringLiteral(\"would_write\")] = true;"))
@@ -123,11 +127,20 @@ TEST(McpDryRunParity, HandlerGatesWired) {
 TEST(McpDryRunParity, EngineAndLambdaGatesWired) {
     const std::string te = ants_test::slurpFile(SRC_TESTAUDITENGINE_CPP_PATH);
     ASSERT_FALSE(te.empty());
-    // TestAuditEngine::foldIn routes peekIds under dry_run + gates both inserts.
-    EXPECT_TRUE(has(te, "RoadmapFoldIn::peekIds(canon, n)"))
+    // TestAuditEngine::foldIn routes peekIds under dry_run, and hands the flag
+    // to the one helper that inserts, which skips the insert under it.
+    const std::string code = ants_test::squashWhitespace(ants_test::stripComments(te));
+    const std::string foldIn = ants_test::slurpFunctionBody(
+        code, "FoldInResult foldIn(const FoldInRequest");
+    EXPECT_TRUE(has(foldIn, "req.dryRun ? RoadmapFoldIn::peekIds(canon, n)"))
         << "test_audit foldIn must peek IDs under req.dryRun";
-    EXPECT_TRUE(has(te, "req.dryRun"))
-        << "test_audit foldIn must branch on req.dryRun";
+    const size_t inserts = countOf(foldIn, "insertFoldInBlock(");
+    EXPECT_GE(inserts, 2u);
+    EXPECT_EQ(countOf(foldIn, ", req.dryRun, lockWait)"), inserts)
+        << "every insert in foldIn must be handed req.dryRun";
+    EXPECT_TRUE(has(code, "dryRun ? true : RoadmapFoldIn::insertBlock("))
+        << "the insert helper must not write on a dry run";
+    EXPECT_EQ(countOf(code, "RoadmapFoldIn::insertBlock("), 1u);
 
     const std::string ds = ants_test::slurpFile(SRC_DEBTSWEEPENGINE_CPP_PATH);
     ASSERT_FALSE(ds.empty());

@@ -25,6 +25,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QStandardPaths>
 
 #ifndef SRC_AUDITENGINE_H_PATH
 #error "SRC_AUDITENGINE_H_PATH compile definition required"
@@ -97,6 +98,37 @@ TEST(McpLastAuditSummary, Inv3SortOrderLevelDescConfidenceDesc) {
                "[4] should be note (lowest level)");
     }
     EXPECT_EQ(0, expect_failures());
+}
+
+// INV-3 — at equal level and confidence the order is file, then line.
+TEST(McpLastAuditSummary, Inv3TiesOrderByFileThenLine) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto result = [](const char *file, int line) {
+        return QStringLiteral(
+            "{\"ruleId\":\"r\",\"level\":\"warning\",\"message\":{\"text\":\"m\"},"
+            "\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"%1\"},"
+            "\"region\":{\"startLine\":%2}}}],\"properties\":{\"confidence\":50}}")
+            .arg(QLatin1String(file)).arg(line);
+    };
+    const QString path = dir.path() + QStringLiteral("/ties.sarif");
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write((QStringLiteral("{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":"
+                            "{\"name\":\"ants-audit\"}},\"results\":[")
+             + result("src/b.cpp", 3) + QLatin1Char(',') + result("src/a.cpp", 9)
+             + QLatin1Char(',') + result("src/a.cpp", 2)
+             + QStringLiteral("]}]}")).toUtf8());
+    f.close();
+    const auto s = AuditEngine::summariseSarif(path, 50, "note");
+    ASSERT_TRUE(s.has_value());
+    ASSERT_EQ(s->topFindings.size(), 3);
+    QStringList order;
+    for (const auto &t : s->topFindings)
+        order << QStringLiteral("%1:%2").arg(t.file).arg(t.line);
+    EXPECT_EQ(order, (QStringList{QStringLiteral("src/a.cpp:2"),
+                                  QStringLiteral("src/a.cpp:9"),
+                                  QStringLiteral("src/b.cpp:3")}));
 }
 
 TEST(McpLastAuditSummary, Inv4CountsCoverFullSetNotFiltered) {
@@ -333,21 +365,26 @@ TEST(McpLastAuditSummary, Inv3SeverityResolvedFromRuleIndex) {
 
 TEST(McpLastAuditSummary, Inv1EngineDoesNotReadHtml) {
     expect_reset();
-    const std::string ec = ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH);
-    // summariseSarif derives htmlPath (through htmlReportFor, defined just
-    // above it) but never opens it for read.
-    // QFile::exists is allowed (just stat); QFile::open is not.
-    const std::string body = [&]() {
-        const auto pos = ec.find("QString htmlReportFor(");
-        return pos == std::string::npos ? std::string{} : ec.substr(pos);
-    }();
-    expect(!body.empty(), "INV-1", "htmlReportFor body not found");
-    // Strict gate: the body should never call open() on the htmlCandidate
-    // / htmlPath variables. Pattern matches `<varname>.open(`.
-    expect(body.find("htmlCandidate.open(") == std::string::npos &&
-               body.find("htmlPath.open(") == std::string::npos,
-           "INV-1",
-           "summariseSarif appears to open() the HTML file (must only stat)");
+    const std::string ec = ants_test::stripComments(
+        ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH));
+    const std::string report = ants_test::slurpFunctionBody(ec, "QString htmlReportFor(");
+    const std::string summary = ants_test::slurpFunctionBody(
+        ec, "std::optional<AuditSummary> summariseSarif(");
+    expect(!report.empty() && !summary.empty(), "INV-1",
+           "htmlReportFor or summariseSarif body not found");
+    // htmlReportFor may only stat: its one QFile use is QFile::exists.
+    expect(ants_test::countOccurrences(report, "QFile") -
+                   ants_test::countOccurrences(report, "QFileInfo") ==
+               ants_test::countOccurrences(report, "QFile::exists("),
+           "INV-1", "htmlReportFor uses QFile for more than exists()");
+    expect(report.find("open(") == std::string::npos &&
+               report.find("readAll") == std::string::npos,
+           "INV-1", "htmlReportFor opens or reads a file");
+    // summariseSarif only stores the path it was handed: no other use of it.
+    expect(ants_test::countOccurrences(summary, "htmlReportFor(") == 1 &&
+               ants_test::countOccurrences(summary, "htmlPath") == 1 &&
+               summary.find("s.htmlPath = htmlReportFor(") != std::string::npos,
+           "INV-1", "summariseSarif does more with the HTML path than store it");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -383,6 +420,16 @@ TEST(McpLastAuditSummary, Inv8FloorValidatedBeforeDiskScan) {
            "INV-8", "expected both bad_severity_floor and .audit_cache");
     expect(floorPos < cachePos, "INV-8",
            "bad_severity_floor must be returned BEFORE .audit_cache scan");
+    // A bad floor is refused for a project with no report at all, so it
+    // never reaches a parser.
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    RemoteControl rc(nullptr);
+    const QJsonObject reply = rc.cmdLastAuditSummary(QJsonObject{
+        {QStringLiteral("caller_cwd"), dir.path()},
+        {QStringLiteral("severity_floor"), QStringLiteral("bogus")}}).object();
+    EXPECT_EQ(reply.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_severity_floor"));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -451,7 +498,10 @@ TEST(McpLastAuditSummary, Ants1459FindRoadmapUnderWidens) {
            "findRoadmapUnder must probe project_layout's roadmap candidates");
     // ANTS-3350 — the resolver walks up to the enclosing git repo so write/
     // query verbs resolve the project from a subdirectory (DOOM_Ants feedback).
-    expect(rc.find("/.git") != std::string::npos,
+    const std::string walk = ants_test::stripComments(ants_test::slurpFunctionBody(
+        rc, "static QStringList repoBoundedAncestors("));
+    expect(walk.find("/.git") != std::string::npos &&
+               rc.find("repoBoundedAncestors(canonicalRoot)") != std::string::npos,
            "ANTS-3350",
            "findRoadmapUnder must walk up to the .git repo boundary");
     EXPECT_EQ(0, expect_failures());
@@ -507,10 +557,9 @@ TEST(Ants1576, HelperPopulatesAgainstOwnRoot) {
     // wired by CMakeLists.txt for this bundle.
     const QString root = QString::fromUtf8(ANTS_SOURCE_DIR);
     const QJsonArray vcp = AuditEngine::buildVcsProvenanceBlock(root);
-    if (vcp.isEmpty()) {
-        // Defensive: a CI environment without git in PATH would
-        // legitimately return empty. Treat as test-skip, not failure.
-        GTEST_SKIP() << "git probe returned empty — likely no git in PATH";
+    // Skip only without git: an empty result with git present is the failure.
+    if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty()) {
+        GTEST_SKIP() << "no git in PATH";
     }
     ASSERT_EQ(1, vcp.size());
     const QJsonObject vcs = vcp.first().toObject();
@@ -627,6 +676,7 @@ TEST(Ants1576, ReaderFallbackBeforeCacheStore) {
     // Whitespace varies in the assignment alignment; match the
     // load-bearing token-pair instead of an exact spacing.
     const auto cacheStorePos = body.find("m_auditSummaryCache");
+    const std::string flat = ants_test::squashWhitespace(body);
     expect(branchSrcPos != std::string::npos, "INV-7",
            "branchSource assignment not found in cache-miss block");
     expect(cacheStorePos != std::string::npos, "INV-7",
@@ -636,12 +686,11 @@ TEST(Ants1576, ReaderFallbackBeforeCacheStore) {
         // Re-anchor cacheStorePos to the WRITE, not the earlier read
         // (the cache-hit branch reads m_auditSummaryCache at line :4438
         // before the miss-block's write at :4490).
-        const auto writePos = body.find(
-            "m_auditSummaryCache       = std::move", cacheStorePos);
+        const auto writePos = flat.find("m_auditSummaryCache = std::move");
         ASSERT_NE(writePos, std::string::npos)
             << "INV-7: cache write `m_auditSummaryCache = std::move(...)` "
                "not found in cache-miss block";
-        expect(branchSrcPos < writePos, "INV-7",
+        expect(flat.find("branchSource = QStringLiteral") < writePos, "INV-7",
                "branchSource must be set before storing into cache");
     }
     EXPECT_EQ(0, expect_failures());
@@ -899,8 +948,8 @@ static void writeFile(const QDir &dir, const QString &name,
     f.close();
     QFile g(dir.absoluteFilePath(name));
     ASSERT_TRUE(g.open(QIODevice::ReadOnly));
-    g.setFileTime(QDateTime::fromMSecsSinceEpoch(mtimeMs),
-                  QFileDevice::FileModificationTime);
+    ASSERT_TRUE(g.setFileTime(QDateTime::fromMSecsSinceEpoch(mtimeMs),
+                  QFileDevice::FileModificationTime));
     g.close();
 }
 
@@ -1216,6 +1265,21 @@ static QJsonObject lasOverSarif(const QByteArray &body) {
     req[QStringLiteral("caller_cwd")] = root;
     RemoteControl rc(nullptr);
     return rc.cmdLastAuditSummary(req).object();
+}
+
+// Spec ANTS-1254 INV-9: all four counters are on the wire even when the
+// report holds no result at all.
+TEST(Ants6819, ZeroResultSarifStillAnswersFourCounts) {
+    const QJsonObject env = lasOverSarif(
+        R"({"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[]}]})");
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    const QJsonObject counts = env.value(QStringLiteral("counts")).toObject();
+    EXPECT_EQ(counts.size(), 4);
+    for (const char *key : {"error", "warning", "note", "suppressed"}) {
+        EXPECT_TRUE(counts.value(QLatin1String(key)).isDouble()) << key;
+        EXPECT_EQ(counts.value(QLatin1String(key)).toInt(-1), 0) << key;
+    }
 }
 
 // Spec ANTS-1254 INV-10 and § 8: an empty `runs[]` SARIF → `not_audited`.

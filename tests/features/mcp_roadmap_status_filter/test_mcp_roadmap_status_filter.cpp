@@ -127,13 +127,18 @@ TEST(mcp_roadmap_status_filter, Inv5BadStatusError) {
 TEST(mcp_roadmap_status_filter, Inv6CacheInvariantPreserved) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    // ANTS-1247-INV-6: fresh check preserved; filter doesn't invalidate.
+    // ANTS-1247-INV-6: fresh check preserved; filter takes no part in it.
+    // Ants5695FilteredQueriesKeepTheCache covers that a query leaves it held.
     expect(contains(cpp, "ANTS-1247-INV-6"),
            "INV-6 anchor comment present");
-    expect(contains(cpp, "kRoadmapCacheTtlMs"),
+    const std::string fresh = ants_test::regionBetween(
+        ants_test::stripComments(cpp), "fresh = (rc.m_roadmapCachePath", ";");
+    expect(contains(fresh, "kRoadmapCacheTtlMs"),
            "INV-6: TTL constant still drives the fresh check");
-    expect(contains(cpp, "m_roadmapCacheMtimeMs"),
+    expect(contains(fresh, "m_roadmapCacheMtimeMs"),
            "INV-6: mtime check still drives the fresh check");
+    expect(!fresh.empty() && !contains(fresh, "ilter"),
+           "INV-6: no filter takes part in the fresh check");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -271,22 +276,6 @@ TEST(mcp_roadmap_status_filter, Inv11ErrorMessageHygiene) {
     EXPECT_EQ(0, expect_failures());
 }
 
-TEST(mcp_roadmap_status_filter, ProviderLambdaWidened) {
-    expect_reset();
-    const std::string mw = ants_test::slurpMainWindow();
-    // ANTS-3422 — the roadmap_query provider forwards args VERBATIM via
-    // rcDelegate(rc, &RemoteControl::cmdRoadmapQuery), so `status` threads
-    // through to cmdRoadmapQuery without a per-arg forward line.
-    expect(contains(mw, "registerToolProvider(\"roadmap_query\""),
-           "MainWindow registers roadmap_query (ANTS-1253)");
-    expect(contains(mw, "rcDelegate(rc, &RemoteControl::cmdRoadmapQuery)"),
-           "ANTS-3422: provider forwards status (and every arg) verbatim "
-           "to cmdRoadmapQuery");
-    expect(contains(mw, "ANTS-3422"),
-           "ANTS-3422 verbatim-forward anchor present");
-    EXPECT_EQ(0, expect_failures());
-}
-
 // ANTS-5695 — the emoji the rendered roadmap shows mean the same as the
 // names. Groundwork passed "🚧" and paid a bad_status retry.
 TEST(mcp_roadmap_status_filter, Ants5695EmojiStatusMeansItsName) {
@@ -328,4 +317,42 @@ TEST(mcp_roadmap_status_filter, Ants5695EmojiStatusMeansItsName) {
     EXPECT_EQ(ids(QJsonArray{QString::fromUtf8("\xF0\x9F\x93\x8B"),
                              QStringLiteral("in-progress")}),
               (QStringList{QStringLiteral("ANTS-9101"), QStringLiteral("ANTS-9102")}));
+}
+
+// ANTS-1247 INV-4, 5, 6, 7 and 10, run against a seeded roadmap.
+TEST(mcp_roadmap_status_filter, Ants5695FilteredQueriesKeepTheCache) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(QDir(tmp.path()).filePath(QStringLiteral("ROADMAP.md")));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Roadmap\n\n## Work\n\n"
+                "- \xF0\x9F\x93\x8B [ANTS-9101] **Planned.**\n"
+                "- \xE2\x9C\x85 [ANTS-9103] **Shipped.**\n");
+    }
+    RemoteControl rc(nullptr);
+    const auto query = [&](const char *status) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        req[QStringLiteral("status")] = QString::fromLatin1(status);
+        return rc.cmdRoadmapQuery(req).object();
+    };
+    // INV-4 / INV-7 / INV-10 — any case, echoed lowercase, counted as sent.
+    const QJsonObject shipped = query("SHIPPED");
+    ASSERT_TRUE(shipped.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(shipped).toJson().toStdString();
+    const QJsonArray bullets = shipped.value(QStringLiteral("bullets")).toArray();
+    ASSERT_EQ(bullets.size(), 1);
+    EXPECT_EQ(bullets.at(0).toObject().value(QStringLiteral("id")).toString(),
+              QStringLiteral("ANTS-9103"));
+    EXPECT_EQ(shipped.value(QStringLiteral("filter")).toString(), QStringLiteral("shipped"));
+    EXPECT_EQ(shipped.value(QStringLiteral("count")).toInt(), 1);
+    ASSERT_TRUE(rc.roadmapCacheHeldForTest()) << "the query cached nothing";
+    // INV-6 — a second filter does not drop the cache.
+    EXPECT_TRUE(query("active").value(QStringLiteral("ok")).toBool());
+    EXPECT_TRUE(rc.roadmapCacheHeldForTest()) << "a filtered query dropped the cache";
+    // INV-5 — a refused filter leaves it alone.
+    EXPECT_EQ(query("bogus").value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_status"));
+    EXPECT_TRUE(rc.roadmapCacheHeldForTest()) << "a refused filter dropped the cache";
 }

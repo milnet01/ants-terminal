@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
+#include "claudeintegration.h"
 #include "remotecontrol.h"
 
 #include <QDir>
@@ -176,16 +177,20 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
     }
 
     // INV-9 — callerCwdContractFor Required.
-    expect(has(ciCpp, "project_conventions") && has(ciCpp, "C::Required"),
+    expect(ClaudeIntegration::callerCwdContractFor(
+               QStringLiteral("project_conventions")) ==
+               ClaudeIntegration::CallerCwdContract::Required,
            "INV-9", "callerCwdContractFor missing Required branch");
 
     // INV-10 — kindForName "convention".
-    expect(has(ciCpp, "project_conventions") && has(ciCpp, "\"convention\""),
+    expect(has(ants_test::regionBetween(
+                   ciCpp, "if (name == QLatin1String(\"project_conventions\"))", ";"),
+               "\"convention\""),
            "INV-10", "kindForName missing project_conventions -> convention");
 
     // INV-11 — token-cost ledger.
-    expect((has(ciCpp, "project_conventions") && has(ciCpp, "400") &&
-            has(ciCpp, "1500")),
+    expect(has(ants_test::squashWhitespace(ciCpp),
+               "{QStringLiteral(\"project_conventions\"),{400, 1500}}"),
            "INV-11", "token-cost {400,1500} for project_conventions missing");
 
     // INV-12 — tools/list schema with enum + selection_hint.
