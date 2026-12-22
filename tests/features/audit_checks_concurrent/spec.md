@@ -21,6 +21,11 @@ waits on the GUI thread.
   `AHeavyCheckRunsAlone`.
 - **INV-5** — the results keep the catalogue's order, whichever check
   finishes first. *Test:* `ResultsKeepCatalogueOrder`.
+- **INV-6** — a check stopped at its timeout keeps the findings of the
+  whole lines it had printed, and `CheckResult::incomplete` says it timed
+  out. One that prints `kFilesCheckedMarker` lines also says how many files
+  it checked and how many are left. With no finding it gives a tool-health
+  row instead (ANTS-7978). *Test:* `ATimeoutKeepsWhatWasFound`.
 
 ## Tests
 

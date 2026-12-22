@@ -296,7 +296,7 @@ QString AuditDialog::exportHtml() const {
 
     QJsonObject meta;
     meta["project"]    = m_projectPath;
-    meta["detected"]   = m_detectedTypes.join(", ");
+    meta["detected"]   = detectedText();
     meta["generated"]  = QDateTime::currentDateTime().toString(Qt::ISODate);
     meta["version"]    = QString::fromLatin1(ANTS_VERSION);
     meta["findings"]   = findingsJson;
@@ -561,7 +561,7 @@ QString AuditDialog::claudeReviewHandoff() const {
     QString header = "Project Audit Results\n"
                      "Generator: ants-audit v" + QString::fromLatin1(ANTS_VERSION) + "\n"
                      "Project: " + m_projectPath + "\n"
-                     "Detected: " + m_detectedTypes.join(", ") + "\n";
+                     "Detected: " + detectedText() + "\n";
     if (m_hasBaseline) header += "Baseline: loaded\n";
     if (!m_suppressedKeys.isEmpty())
         header += QString("Suppressions: %1 loaded from .audit_suppress\n")
@@ -669,6 +669,28 @@ QString AuditDialog::claudeReviewHandoff() const {
         "\n"
         "Be terse and concrete. Skip categories with no findings rather than\n"
         "writing \"none found\" filler for each.\n\n";
+
+    // ANTS-7978 — silence from a check that never finished is not a clean
+    // result, so the session is told which ones those are.
+    QString unchecked;
+    QSet<QString> ran;
+    for (const CheckResult &r : m_completedResults) {
+        ran.insert(r.checkId);
+        const QString why = r.warning ? r.output : r.incomplete;
+        if (!why.isEmpty())
+            unchecked += QString("  %1 — %2\n").arg(r.checkName, why.section('\n', 0, 0));
+    }
+    QStringList off;
+    for (const AuditCheck &c : m_checks) {
+        if (ran.contains(c.id)) continue;
+        if (c.available) off << c.name;
+        else unchecked += QString("  %1 — not run %2\n").arg(c.name, c.description);
+    }
+    if (!off.isEmpty()) unchecked += "  Not run: " + off.join(", ") + "\n";
+    if (!unchecked.isEmpty())
+        header += "=== Checks that did not finish or did not run ===\n"
+                  "They say nothing about the code: do not call it clean of what they look for.\n"
+                  + unchecked + "\n";
 
     header += "=== Findings ===\n\n";
 

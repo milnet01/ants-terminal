@@ -191,3 +191,14 @@ TEST(AuditRecentScopeAsync, NoGitOnTheGuiThread) {
     ASSERT_GE(thread, 0) << "the sets are not read on a worker thread";
     EXPECT_GT(read, thread) << "readRecentChangeSets is not called inside the worker";
 }
+
+// INV-8 — ANTS-8002
+TEST(AuditRecentScopeAsync, GitOutputIsBoundedWhileRead) {
+    const QString body = functionBody(
+        QString::fromStdString(ants_test::slurpAuditDialog()),
+        QStringLiteral("AuditDialog::readRecentChangeSets("));
+    ASSERT_FALSE(body.isEmpty()) << "readRecentChangeSets not found";
+    EXPECT_TRUE(body.contains(QStringLiteral("ProcessDrain::run(")));
+    EXPECT_FALSE(body.contains(QStringLiteral("readAllStandardOutput(")))
+        << "git's whole output is buffered before the size check";
+}

@@ -32,6 +32,7 @@ TEST(AuditProjectCodeLanesOff, ProjectCodeLanesAreNotSelected) {
     QTemporaryDir project, bin;
     ASSERT_TRUE(project.isValid() && bin.isValid());
     ASSERT_TRUE(writeFile(project.filePath("Cargo.toml"), "[package]\nname=\"x\"\n"));
+    ASSERT_TRUE(writeFile(project.filePath("main.rs"), "fn main() {}\n"));
     ASSERT_TRUE(writeFile(project.filePath("main.py"), "print(1)\n"));
     ASSERT_TRUE(writeFile(project.filePath("main.lua"), "print(1)\n"));
     ASSERT_TRUE(writeFile(project.filePath("Dockerfile"), "FROM scratch\n"));

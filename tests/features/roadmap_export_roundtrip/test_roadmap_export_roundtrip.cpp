@@ -30,11 +30,8 @@
 #include <QVariant>
 
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 #include <memory>
-#include <thread>
-#include <unistd.h>
 
 #ifndef ANTS_JCS_VECTOR_DIR
 #  error "ANTS_JCS_VECTOR_DIR compile definition required"
@@ -1141,13 +1138,21 @@ namespace {
 
 // The delta INV-12 measures is against /proc, not against Qt's own accounting:
 // what the invariant claims is that the process does not grow, and only the
-// kernel knows that.
-qint64 rssBytes() {
-    QFile f(QStringLiteral("/proc/self/statm"));
+// kernel knows that. Its peak mark, so a short-lived rise is not missed.
+qint64 peakRssBytes() {
+    QFile f(QStringLiteral("/proc/self/status"));
     if (!f.open(QIODevice::ReadOnly))
         return -1;
-    const QList<QByteArray> fields = f.readAll().simplified().split(' ');
-    return fields.size() > 1 ? fields.at(1).toLongLong() * ::sysconf(_SC_PAGESIZE) : -1;
+    for (const QByteArray &line : f.readAll().split('\n'))
+        if (line.startsWith("VmHWM:"))  // "VmHWM:     1234 kB"
+            return line.mid(6).simplified().split(' ').value(0).toLongLong() * 1024;
+    return -1;
+}
+
+// Brings the peak mark down to the current RSS (proc(5), clear_refs).
+bool resetPeakRss() {
+    QFile f(QStringLiteral("/proc/self/clear_refs"));
+    return f.open(QIODevice::WriteOnly | QIODevice::Unbuffered) && f.write("5") == 1;
 }
 
 }  // namespace
@@ -1167,9 +1172,9 @@ qint64 rssBytes() {
 // that size. Breaks when the writer builds one QString and writes it at the
 // end, which passes every other invariant here.
 //
-// The measurement must be a delta and it must be sampled. An absolute ceiling
-// is unachievable — a Qt process's RSS exceeds the export's byte size before
-// any work is done — and reading RSS before and after would miss the peak
+// The measurement must be a delta of the peak. An absolute ceiling is
+// unachievable — a Qt process's RSS exceeds the export's byte size before any
+// work is done — and reading RSS before and after would miss the peak
 // entirely, an export being synchronous.
 //
 // It must also be an UNSANITIZED build, which is a precondition of the
@@ -1217,29 +1222,19 @@ TEST(RoadmapExportRoundtrip, Inv12PeakRssDeltaStaysUnderFourMiB) {
     QFile out(dir.path() + QStringLiteral("/big.jsonl"));
     ASSERT_TRUE(out.open(QIODevice::WriteOnly));
 
-    const qint64 baseline = rssBytes();
+    ASSERT_TRUE(resetPeakRss());
+    const qint64 baseline = peakRssBytes();
     ASSERT_GT(baseline, 0);
-    std::atomic<qint64> peak{baseline};
-    std::atomic<bool> stop{false};
-    std::thread watcher([&] {
-        while (!stop.load(std::memory_order_relaxed)) {
-            const qint64 now = rssBytes();
-            if (now > peak.load(std::memory_order_relaxed))
-                peak.store(now, std::memory_order_relaxed);
-            ::usleep(10 * 1000);   // 10 ms
-        }
-    });
 
     const bool ok = RoadmapExport::writeProject(store, QStringLiteral("big"), &out, &err);
-    stop.store(true, std::memory_order_relaxed);
-    watcher.join();
+    const qint64 peak = peakRssBytes();
     out.close();
 
     ASSERT_TRUE(ok) << err.toStdString();
     ASSERT_GT(QFileInfo(out.fileName()).size(), 4 * 1024 * 1024)
         << "the fixture is not large enough for this measurement to mean anything";
 
-    const qint64 delta = peak.load() - baseline;
+    const qint64 delta = peak - baseline;
     EXPECT_LT(delta, 4 * 1024 * 1024)
         << "peak RSS grew by " << delta / 1024 << " KiB across an export of "
         << QFileInfo(out.fileName()).size() / 1024 << " KiB";

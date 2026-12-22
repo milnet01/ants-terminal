@@ -1112,6 +1112,8 @@ set_target_properties(ants_claude_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # which links ants_mcpcore_lib and never core.
 add_library(ants_audit_lib STATIC
     src/auditengine.cpp
+    # ANTS-7974 — a project's languages and manifests, for the audit window.
+    src/auditproject.cpp
     src/audithygiene.cpp
     src/featurecoverage.cpp
     src/auditrulequality.cpp

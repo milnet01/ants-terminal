@@ -130,6 +130,9 @@ struct CheckResult {
     QString output;
     int findingCount = 0;
     bool warning = false;
+    // ANTS-7978 — set when the check stopped before its end: why, and how far
+    // it got. `findings` then holds what it found by then.
+    QString incomplete{};
     // ANTS-1343 — set by a consolidator that authors findingCount
     // out of band (e.g. consolidateMypyStubHints, which collapses N→1
     // and wants findingCount to reflect the pre-collapse N). The
@@ -384,6 +387,18 @@ QString banditExcludeArg();
 // which search each path with a regex, so a bare `dist` would also skip
 // `distance.py`. None holds a single quote.
 const QStringList &excludedDirRegexes();
+
+// ANTS-7975 — the same folders for ESLint (`--ignore-pattern '**/<dir>/'`)
+// and ast-grep (`--globs '!**/<dir>/**'`), one flag per entry, leading space.
+QString eslintIgnoreExpr();
+QString astGrepGlobsExpr();
+
+// One expression, for grep -E and QRegularExpression alike, matching a path
+// that is third-party or generated: inside an excludedDirGlobs(),
+// `CMakeFiles` or `generated` folder at any depth, or a file Qt's tools
+// wrote (`moc_*.cpp`, `ui_*.h`, `qrc_*.cpp`). For a list of paths, and for
+// the findings of a tool that takes no skip list. Holds no quote.
+const QString &skippedPathEre();
 
 // trivy `--skip-dirs`: comma-joined dir list, build glob first. trivy's
 // skip-dirs honours shell-style globs, so `build-*` covers every preset.

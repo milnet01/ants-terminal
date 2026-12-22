@@ -2,9 +2,9 @@
 
 ## Invariants
 
-**INV-1 — project detection lists a bounded number of levels.** The
-`hasAnyFile` detection lambda in the `AuditDialog` constructor does not use a
-recursive `QDirIterator`; it lists directories level by level up to its depth.
+**INV-1 — project detection is bounded.** The dialog walks no folder itself.
+`AuditProject`'s walk, used outside a git repository, goes folder by folder,
+follows no symlink and stops at `kMaxFiles` entries.
 
 **INV-2 — the signal banner prints one percent sign.** No `%%` sits in a
 `QString::arg` template for the actionable percentage.

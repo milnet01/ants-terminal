@@ -5,6 +5,7 @@
 // sites that include auditdialog.h continue to compile unchanged.
 #include "auditengine.h"
 #include "auditlinecache.h"
+#include "auditproject.h"
 #include "elidedlabel.h"
 #include "auditrulequality.h"
 #include "debtsweepengine.h"
@@ -13,6 +14,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QDialog>
@@ -46,16 +48,24 @@ public:
     // ANTS-1150: third arg is `Config *config`, REQUIRED (no
     // nullptr default per cold-eyes HIGH #3 — single call site,
     // in mainwindow_menus.cpp, always has &m_config available).
+    // `project` is AuditProject::detect(projectPath), read beforehand on a
+    // worker; without it the constructor reads it, waiting on git and disk.
     AuditDialog(const QString &projectPath,
                 QWidget *parent,
-                Config *config);
+                Config *config,
+                const std::optional<AuditProject::Detection> &project = std::nullopt);
     ~AuditDialog() override;   // out of line: m_ownConfig's Config is incomplete here
 
     // ANTS-1677 INV-5 — the check catalogue, for the case comparing the
     // audit_fixture_coverage command's rule ids with audit_self_test.sh's.
     QList<AuditCheck> checksForTest() const;
+    // ANTS-7974 — one line per hidden group of checks.
+    const QStringList &notOfferedForTest() const { return m_notOffered; }
     // ANTS-6894 — applyPathRules() on a copy: false when `f` would be dropped.
     bool keepsFindingForTest(Finding f) const { return applyPathRules(f); }
+    bool saveSuppressionForTest(const QString &dedupKey) {
+        return saveSuppression(dedupKey, QStringLiteral("rule"), QString());
+    }
     // ANTS-6855 — the Review-with-Claude text for `results`, which replace
     // the completed results.
     QString claudeReviewHandoffForTest(const QList<CheckResult> &results);
@@ -97,7 +107,17 @@ signals:
 
 private:
     // Lifecycle
-    void detectProject();
+    void detectProject(const AuditProject::Detection &project);
+    // The detected types as shown, each language with its share of the bytes.
+    QString detectedText() const;
+    bool hasCxx() const { return m_project.has(QStringLiteral("c")) || m_project.has(QStringLiteral("c++")); }
+    bool hasJsOrTs() const { return m_project.has(QStringLiteral("javascript")) || m_project.has(QStringLiteral("typescript")); }
+    bool hasPath(const QString &relPath) const;   // under the project folder
+    // Returns `fits`. When false, records one m_notOffered line: the project
+    // has no `missing`, so `checks` are not offered.
+    bool offer(bool fits, const QString &missing, const QString &checks);
+    // Raises each tool's timeout with the files it reads.
+    void scaleTimeouts();
     void populateChecks();
     // ANTS-7413 — populateChecks' families, in the order it calls them.
     void addGeneralChecks();
@@ -150,7 +170,11 @@ private:
     // filter → findings → suppress → cap pipeline, then ends the check.
     // Shared between the QProcess path (onCheckFinished) and the
     // in-process-runner path (startCheck's worker delivers here).
-    void handleCheckOutput(int index, const QString &output);
+    // ANTS-7978 — `incomplete` says why the check stopped early; `output` is
+    // then what it wrote before that.
+    void handleCheckOutput(int index, const QString &output, const QString &incomplete = {});
+    // Ends a check at its timeout, keeping what it found.
+    void onCheckTimedOut(CheckRun &run);
     // ANTS-1681 — static: delegates to ToolDetectionEngine, no `this` access.
     static bool toolExists(const QString &tool);
 
@@ -486,7 +510,9 @@ private:
 
     QString m_projectPath;
     QString m_canonicalProjectPath;   // ANTS-7312 — resolved once, at construction
-    QStringList m_detectedTypes;
+    AuditProject::Detection m_project;
+    QStringList m_detectedTypes;   // display names: "Git", "TypeScript", "Qt", …
+    QStringList m_notOffered;
 
     // Filesystem type of the project root (e.g. "ext4", "btrfs", "fuseblk",
     // "ntfs3", "vfat"). Read once at construction from the mount table.

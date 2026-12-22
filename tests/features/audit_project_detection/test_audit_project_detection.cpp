@@ -1,5 +1,5 @@
-// ANTS-8020 — which languages the Project Audit window detects. Contract:
-// spec.md beside this file.
+// ANTS-8020, ANTS-7974 — what the Project Audit window detects, and which
+// checks it then offers. Contract: spec.md beside this file.
 
 #include "auditdialog.h"
 #include "config.h"
@@ -26,43 +26,61 @@ QString detectedIn(const QString &path) {
     return QStringLiteral("no Detected line");
 }
 
+bool writeFile(const QTemporaryDir &project, const QString &rel, const QByteArray &body = {}) {
+    const QString path = project.filePath(rel);
+    QDir().mkpath(QFileInfo(path).path());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
+}
+
 // The same, for a project holding `files`.
 QString detected(const QStringList &files) {
     QTemporaryDir project;
-    for (const QString &rel : files) {
-        const QString path = project.filePath(rel);
-        QDir().mkpath(QFileInfo(path).path());
-        QFile f(path);
-        if (!f.open(QIODevice::WriteOnly)) return QStringLiteral("cannot write ") + rel;
-    }
+    for (const QString &rel : files)
+        if (!writeFile(project, rel)) return QStringLiteral("cannot write ") + rel;
     return detectedIn(project.path());
+}
+
+QStringList offeredIds(const AuditDialog &dlg) {
+    QStringList ids;
+    for (const AuditCheck &c : dlg.checksForTest()) ids << c.id;
+    return ids;
+}
+
+void expectOffered(const QStringList &ids, const QStringList &wanted, const QStringList &unwanted) {
+    for (const QString &id : wanted) EXPECT_TRUE(ids.contains(id)) << id.toStdString() << " missing";
+    for (const QString &id : unwanted)
+        EXPECT_FALSE(ids.contains(id)) << id.toStdString() << " offered";
 }
 
 }  // namespace
 
 // INV-1
-TEST(AuditProjectDetection, PythonFromAMarkerPackageOrScript) {
+TEST(AuditProjectDetection, PythonFromAnyPythonFile) {
     ants_test::XdgGuard env;
-    for (const QStringList &files : {QStringList{"pyproject.toml"}, QStringList{"setup.py"},
-                                     QStringList{"setup.cfg"}, QStringList{"moon/__init__.py"},
-                                     QStringList{"src/moon/__init__.py"},
-                                     QStringList{"tools/release.py"}})
+    for (const QStringList &files : {QStringList{"setup.py"}, QStringList{"moon/__init__.py"},
+                                     QStringList{"docs/deep/er/__init__.py"},
+                                     QStringList{"stubs/moon.pyi"}})
         EXPECT_TRUE(detected(files).contains(QStringLiteral("Python")))
             << files.first().toStdString() << ": " << detected(files).toStdString();
+    EXPECT_FALSE(detected({"pyproject.toml"}).contains(QStringLiteral("Python")));
 }
 
 // INV-2
-TEST(AuditProjectDetection, ShellFromToolsOrScripts) {
+TEST(AuditProjectDetection, ShellFromASuffixOrAShebang) {
     ants_test::XdgGuard env;
     EXPECT_TRUE(detected({"tools/build.sh"}).contains(QStringLiteral("Shell")));
-    EXPECT_TRUE(detected({"scripts/build.sh"}).contains(QStringLiteral("Shell")));
+    EXPECT_FALSE(detected({"LICENSE"}).contains(QStringLiteral("Shell")));
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, "bin/run", "#!/usr/bin/env bash\necho hi\n"));
+    EXPECT_TRUE(detectedIn(project.path()).contains(QStringLiteral("Shell")));
 }
 
 // INV-3
 TEST(AuditProjectDetection, SkippedFoldersDoNotCount) {
     ants_test::XdgGuard env;
     const QString line = detected({"node_modules/gyp/__init__.py", ".venv/x/__init__.py",
-                                   "build/x/__init__.py", "docs/deep/er/__init__.py"});
+                                   "build/x/__init__.py", "generated/a.py", "moc_a.cpp"});
     EXPECT_TRUE(line.contains(QStringLiteral("Unknown"))) << line.toStdString();
 
     QTemporaryDir elsewhere;
@@ -71,4 +89,76 @@ TEST(AuditProjectDetection, SkippedFoldersDoNotCount) {
     ASSERT_TRUE(QFile::link(elsewhere.path(), project.filePath("linked")));
     const QString linked = detectedIn(project.path());
     EXPECT_TRUE(linked.contains(QStringLiteral("Unknown"))) << linked.toStdString();
+}
+
+// INV-4 — ANTS-7974
+TEST(AuditProjectDetection, ATypeScriptProjectIsOfferedNoCxxChecks) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, "tsconfig.json", "{}"));
+    ASSERT_TRUE(writeFile(project, "package.json", "{}"));
+    ASSERT_TRUE(writeFile(project, "src/app.tsx", QByteArray(850, 'x')));
+    ASSERT_TRUE(writeFile(project, "tools/build.mjs", QByteArray(150, 'x')));
+    ASSERT_TRUE(writeFile(project, "node_modules/gyp/a.cc", QByteArray(9000, 'x')));
+    const QString line = detectedIn(project.path());
+    EXPECT_TRUE(line.contains(QStringLiteral("TypeScript 85%, JavaScript 15%"))) << line.toStdString();
+    EXPECT_FALSE(line.contains(QStringLiteral("C++"))) << line.toStdString();
+
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    expectOffered(offeredIds(dlg), {"eslint", "npm_audit", "outdated_deps", "secrets_scan", "semgrep"},
+                  {"cppcheck", "cppcheck_unused", "clang_tidy", "compiler_warnings",
+                   "unsafe_c_funcs", "clazy", "pylint", "cargo_clippy", "go_vet", "shellcheck",
+                   "spec_code_drift", "contract_doc_drift_specs", "audit_fixture_coverage"});
+    const QString why = dlg.notOfferedForTest().join(QLatin1Char('\n'));
+    EXPECT_TRUE(why.contains(QStringLiteral("Not offered: no C/C++ in this project (cppcheck, ")))
+        << why.toStdString();
+    bool shown = false;
+    for (const QLabel *l : dlg.findChildren<QLabel *>()) shown = shown || l->text() == why;
+    EXPECT_TRUE(shown) << "the window does not say which checks it leaves out";
+}
+
+// INV-5 — ANTS-7974
+TEST(AuditProjectDetection, ACxxProjectIsOfferedNoScriptLanguageChecks) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, "CMakeLists.txt", "project(x)\n"));
+    ASSERT_TRUE(writeFile(project, "lib/deep/er/a.cpp", "int a();\n"));
+    ASSERT_TRUE(writeFile(project, "lib/a.h", "int a();\n"));
+    const QString line = detectedIn(project.path());
+    EXPECT_TRUE(line.contains(QStringLiteral("C++ 100%"))) << line.toStdString();
+
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    expectOffered(offeredIds(dlg), {"cppcheck", "cppcheck_unused", "clang_tidy", "compiler_warnings",
+                                    "unsafe_c_funcs", "missing_build_flags", "secrets_scan"},
+                  {"eslint", "npm_audit", "outdated_deps", "pylint", "clazy", "cmd_injection_dyn"});
+}
+
+// INV-6 — ANTS-7974
+TEST(AuditProjectDetection, PackageJsonAloneOffersNoEslint) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, "package.json", "{}"));
+    ASSERT_TRUE(writeFile(project, "main.py", "print(1)\n"));
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    expectOffered(offeredIds(dlg), {"npm_audit", "pylint"}, {"eslint"});
+}
+
+// INV-7 — ANTS-7974
+TEST(AuditProjectDetection, TimeLimitsGrowWithTheFiles) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    for (int i = 0; i < 200; ++i)
+        ASSERT_TRUE(writeFile(project, QStringLiteral("src/f%1.cpp").arg(i), "int x;\n"));
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    int cppcheck = 0, build = 0;
+    for (const AuditCheck &c : dlg.checksForTest()) {
+        if (c.id == QLatin1String("cppcheck")) cppcheck = c.timeoutMs;
+        if (c.id == QLatin1String("compiler_warnings")) build = c.timeoutMs;
+    }
+    EXPECT_EQ(cppcheck, 200 * 500);
+    EXPECT_EQ(build, 20 * 60 * 1000) << "a longer limit of a check's own was cut";
 }

@@ -12,6 +12,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -30,11 +32,21 @@ const AuditCheck *findCheck(const QList<AuditCheck> &checks, const QString &id) 
     return nullptr;
 }
 
+// No global or system git config: an excludes file or hooks path there would
+// change what the fixtures track.
+QProcessEnvironment gitEnv() {
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_SYSTEM"), QStringLiteral("/dev/null"));
+    return env;
+}
+
 // A check's own command, run as AuditDialog::runNextCheck runs it, then its
 // filter: the lines that become findings.
 QStringList runCheck(const AuditCheck &c, const QString &project) {
     QProcess p;
     p.setWorkingDirectory(project);
+    p.setProcessEnvironment(gitEnv());
     p.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), c.command});
     p.waitForFinished(30000);
     const QString raw = QString::fromUtf8(p.readAllStandardOutput());
@@ -51,6 +63,7 @@ bool anyContains(const QStringList &lines, const QString &needle) {
 void git(const QString &dir, const QStringList &args) {
     QProcess p;
     p.setWorkingDirectory(dir);
+    p.setProcessEnvironment(gitEnv());
     p.start(QStringLiteral("git"), args);
     p.waitForFinished(10000);
 }
@@ -60,8 +73,9 @@ constexpr char kPublicPem[] =
 constexpr char kPrivatePem[] =
     "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIplaceholder=\n-----END PRIVATE KEY-----\n";
 
-// A scratch project: C++ sources, a git index, two key files and the
-// project's own CLAUDE.md. Its sample lines avoid the words the rules drop as
+// A scratch project: C++ sources, two key files and the project's own
+// CLAUDE.md; track() adds a git index for the tests that need one.
+// Its sample lines avoid the words the rules drop as
 // noise ("test", "placeholder", "const char").
 struct Project {
     QTemporaryDir dir;
@@ -83,9 +97,11 @@ struct Project {
             && writeFile(dir.filePath("deploy.yaml"),
                          // Low entropy, so the push gate's gitleaks passes it.
                          "api_key: zzzzzzzzzzzzzzzzzzzz\n");
+        return ok;
+    }
+    void track() const {
         git(path(), {"init", "-q"});
         git(path(), {"add", "-A"});
-        return ok;
     }
 };
 
@@ -178,6 +194,7 @@ TEST_F(AuditClaudeHandoff, ClangTidyCapCountsWarningsNotRawLines) {
 }
 
 TEST_F(AuditClaudeHandoff, PublicKeysAreNotExposedKeyFiles) {
+    project.track();
     AuditDialog dlg(project.path(), nullptr, &cfg);
     const QList<AuditCheck> checks = dlg.checksForTest();
 
@@ -232,25 +249,29 @@ TEST_F(AuditClaudeHandoff, NoisyRulesSkipHarmlessMatches) {
                           "    GTEST_SKIP() << \"no data\";\n"
                           "}\n"
                           "TEST(Curve, DISABLED_Slow) {}\n"));
-    git(project.path(), {"add", "-A"});   // git_sensitive lists tracked files
+    project.track();   // git_sensitive lists tracked files
     AuditDialog dlg(project.path(), nullptr, &cfg);
     const QList<AuditCheck> checks = dlg.checksForTest();
 
     const AuditCheck *gitSens = findCheck(checks, QStringLiteral("git_sensitive"));
-    ASSERT_NE(gitSens, nullptr);
-    const QStringList gitHits = runCheck(*gitSens, project.path());
-    EXPECT_FALSE(anyContains(gitHits, QStringLiteral("secret-scan.yml"))) << "INV-9: workflow flagged";
-    EXPECT_TRUE(anyContains(gitHits, QStringLiteral("server.pem"))) << "INV-9: private key missed";
+    EXPECT_NE(gitSens, nullptr) << "INV-9: git_sensitive lane missing";
+    if (gitSens) {
+        const QStringList gitHits = runCheck(*gitSens, project.path());
+        EXPECT_FALSE(anyContains(gitHits, QStringLiteral("secret-scan.yml"))) << "INV-9: workflow flagged";
+        EXPECT_TRUE(anyContains(gitHits, QStringLiteral("server.pem"))) << "INV-9: private key missed";
+    }
 
     const AuditCheck *mem = findCheck(checks, QStringLiteral("memory_patterns"));
-    ASSERT_NE(mem, nullptr) << "memory_patterns lane missing for a C++ project";
-    const QStringList memHits = runCheck(*mem, project.path());
-    EXPECT_TRUE(anyContains(memHits, QStringLiteral("src/alloc.cpp"))) << "INV-10: C++ allocation missed";
-    for (const char *f : {"scripts/build.sh", "scripts/gen.py", "web/app.js"})
-        EXPECT_FALSE(anyContains(memHits, QString::fromLatin1(f))) << "INV-10: " << f << " flagged";
+    EXPECT_NE(mem, nullptr) << "memory_patterns lane missing for a C++ project";
+    if (mem) {
+        const QStringList memHits = runCheck(*mem, project.path());
+        EXPECT_TRUE(anyContains(memHits, QStringLiteral("src/alloc.cpp"))) << "INV-10: C++ allocation missed";
+        for (const char *f : {"scripts/build.sh", "scripts/gen.py", "web/app.js"})
+            EXPECT_FALSE(anyContains(memHits, QString::fromLatin1(f))) << "INV-10: " << f << " flagged";
+    }
 
     const AuditCheck *health = findCheck(checks, QStringLiteral("test_health"));
-    ASSERT_NE(health, nullptr);
+    ASSERT_NE(health, nullptr) << "INV-11: test_health lane missing";
     const QStringList healthHits = runCheck(*health, project.path());
     EXPECT_TRUE(anyContains(healthHits, QStringLiteral("GTEST_SKIP() <<"))) << "INV-11: skip missed";
     EXPECT_TRUE(anyContains(healthHits, QStringLiteral("DISABLED_Slow"))) << "INV-11: disabled test missed";
@@ -258,4 +279,92 @@ TEST_F(AuditClaudeHandoff, NoisyRulesSkipHarmlessMatches) {
     EXPECT_FALSE(anyContains(healthHits, QStringLiteral("see the GTEST_SKIP below")))
         << "INV-11: macro name without a call flagged";
     EXPECT_TRUE(health->codeLinesOnly) << "INV-11: a comment-only line is kept";
+}
+
+// INV-12 — ANTS-7978
+TEST_F(AuditClaudeHandoff, UnfinishedChecksAreNamed) {
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    CheckResult timedOut;
+    timedOut.checkId = QStringLiteral("cppcheck");
+    timedOut.checkName = QStringLiteral("cppcheck Static Analysis");
+    timedOut.warning = true;
+    timedOut.output = QStringLiteral("Timed out (60s) — tool-health issue, not a finding");
+    CheckResult partial;
+    partial.checkId = QStringLiteral("clang_tidy");
+    partial.checkName = QStringLiteral("clang-tidy");
+    partial.incomplete = QStringLiteral("Timed out (90s). 20 of 50 files checked, 30 left");
+    const QString text = dlg.claudeReviewHandoffForTest({timedOut, partial});
+    const QString section = text.section(QStringLiteral("=== Checks that did not finish or did not run ==="), 1)
+                                .section(QStringLiteral("=== Findings ==="), 0, 0);
+    ASSERT_FALSE(section.isEmpty()) << text.toStdString();
+    EXPECT_TRUE(section.contains(timedOut.checkName + QStringLiteral(" — ") + timedOut.output));
+    EXPECT_TRUE(section.contains(partial.checkName + QStringLiteral(" — ") + partial.incomplete));
+    // Every other check never ran here, installed or not.
+    for (const AuditCheck &c : dlg.checksForTest()) {
+        if (c.id == timedOut.checkId || c.id == partial.checkId) continue;
+        EXPECT_TRUE(section.contains(c.name)) << c.name.toStdString();
+    }
+}
+
+// INV-13 — ANTS-7978
+TEST_F(AuditClaudeHandoff, CppcheckRunsInGroupsOfTwenty) {
+    for (int i = 0; i < 25; ++i)
+        ASSERT_TRUE(writeFile(project.dir.filePath(QStringLiteral("src/f%1.cpp").arg(i)), "int x;\n"));
+    // Reports how many files each run was given.
+    ASSERT_TRUE(writeFile(project.dir.filePath("fakebin/cppcheck"),
+        "#!/bin/bash\n"
+        "n=0; one=no\n"
+        "for a in \"$@\"; do\n"
+        "  case \"$a\" in *.cpp) n=$((n+1));; --max-configs=1) one=yes;; esac\n"
+        "done\n"
+        "echo \"src/f0.cpp:$n:1: warning: one config $one\"\n"));
+    ASSERT_TRUE(QFile::setPermissions(project.dir.filePath("fakebin/cppcheck"),
+                                      QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    const AuditCheck *c = findCheck(dlg.checksForTest(), QStringLiteral("cppcheck"));
+    ASSERT_NE(c, nullptr);
+    AuditCheck withFake = *c;
+    withFake.command = QStringLiteral("PATH=\"%1:$PATH\"; ")
+                           .arg(project.dir.filePath("fakebin")) + c->command;
+    EXPECT_EQ(runCheck(withFake, project.path()),
+              (QStringList{QStringLiteral("src/f0.cpp:20:1: warning: one config yes"),
+                           QStringLiteral("src/f0.cpp:6:1: warning: one config yes")}));
+}
+
+// INV-14 — ANTS-7975
+TEST_F(AuditClaudeHandoff, ThirdPartyFilesGiveNoDuplicateOrAdvisory) {
+    const QByteArray body = "int same() { return 1; }  // " + QByteArray(200, 'x') + "\n";
+    for (const char *f : {"src/one.c", "third_party/one.c", "src/two.c"})
+        ASSERT_TRUE(writeFile(project.dir.filePath(QString::fromLatin1(f)), body));
+    const QByteArray lone = "int lone() { return 2; }  // " + QByteArray(200, 'y') + "\n";
+    for (const char *f : {"src/lone.c", "vendor/lone.c"})
+        ASSERT_TRUE(writeFile(project.dir.filePath(QString::fromLatin1(f)), lone));
+    project.track();
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    const QList<AuditCheck> checks = dlg.checksForTest();
+
+    const AuditCheck *dup = findCheck(checks, QStringLiteral("dup_files"));
+    ASSERT_NE(dup, nullptr);
+    const QStringList dupHits = runCheck(*dup, project.path());
+    EXPECT_TRUE(anyContains(dupHits, QStringLiteral("src/two.c"))) << "our own copy missed";
+    EXPECT_FALSE(anyContains(dupHits, QStringLiteral("third_party/")));
+    EXPECT_FALSE(anyContains(dupHits, QStringLiteral("lone.c")))
+        << "our file reported as a copy of a third-party one";
+
+    if (QStandardPaths::findExecutable(QStringLiteral("jq")).isEmpty())
+        GTEST_SKIP() << "jq not installed";
+    ASSERT_TRUE(writeFile(project.dir.filePath("fakebin/osv-scanner"),
+        "#!/bin/bash\n"
+        "one() { echo \"{\\\"source\\\":{\\\"path\\\":\\\"$PWD/$1\\\"},\\\"packages\\\":[{\\\"package\\\":"
+        "{\\\"name\\\":\\\"$2\\\",\\\"version\\\":\\\"1.0\\\"},\\\"vulnerabilities\\\":[{\\\"id\\\":\\\"CVE-1\\\"}]}]}\"; }\n"
+        "echo \"{\\\"results\\\":[$(one package-lock.json ours),$(one vendor/x/go.mod theirs)]}\"\n"));
+    ASSERT_TRUE(QFile::setPermissions(project.dir.filePath("fakebin/osv-scanner"),
+                                      QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    const AuditCheck *osv = findCheck(checks, QStringLiteral("osv_scanner"));
+    ASSERT_NE(osv, nullptr);
+    AuditCheck withFake = *osv;
+    withFake.command = QStringLiteral("PATH=\"%1:$PATH\"; ")
+                           .arg(project.dir.filePath("fakebin")) + osv->command;
+    EXPECT_EQ(runCheck(withFake, project.path()),
+              QStringList{QStringLiteral("package-lock.json:1: ours 1.0: CVE-1")});
 }

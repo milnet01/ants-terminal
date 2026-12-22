@@ -23,6 +23,10 @@ extern const QString kFindExcl;
 // includes, line_stats, long_files and encoding_check. A check that reads
 // another set says why beside its own list.
 extern const QStringList kSourceExtensions;
+// ANTS-7978 — a check that reads its files in groups prints
+// "<marker>N of M files" after each, so a timeout says how far it got. Its
+// filter drops the lines.
+inline const QString kFilesCheckedMarker = QStringLiteral("ants-audit: checked ");
 // " --include='*.<ext>'" per extension, for grep.
 QString grepIncludes(const QStringList &exts);
 // "-type f \( -name '*.<ext>' -o … \)", for find.

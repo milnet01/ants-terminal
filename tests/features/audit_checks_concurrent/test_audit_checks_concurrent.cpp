@@ -184,3 +184,29 @@ TEST(AuditChecksConcurrent, ResultsKeepCatalogueOrder) {
     EXPECT_EQ(dlg.resultsForTest().at(0).checkId, QStringLiteral("slow"));
     EXPECT_EQ(dlg.resultsForTest().at(1).checkId, QStringLiteral("fast"));
 }
+
+// INV-6 — ANTS-7978
+TEST(AuditChecksConcurrent, ATimeoutKeepsWhatWasFound) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    Config cfg;
+    FreedAtEnd freed;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    AuditCheck c = shellCheck("grouped",
+                              "echo 'src/a.cpp:3: broken'; echo 'ants-audit: checked 20 of 50 files';"
+                              " printf 'src/b.cpp:4: half a li'; sleep 30", false, 1500);
+    c.filter.dropIfContains = {QStringLiteral("ants-audit: checked ")};
+    dlg.runChecksForTest({c});
+    runToEnd(dlg, 20000);
+    freed.add(dlg);
+    ASSERT_TRUE(dlg.runFinishedForTest());
+    ASSERT_EQ(dlg.resultsForTest().size(), 1);
+    const CheckResult r = dlg.resultsForTest().first();
+    EXPECT_FALSE(r.warning);
+    ASSERT_EQ(r.findings.size(), 1) << r.output.toStdString();
+    EXPECT_EQ(r.findings.first().file, QStringLiteral("src/a.cpp"));
+    EXPECT_TRUE(r.incomplete.contains(QStringLiteral("Timed out (1s)"))) << r.incomplete.toStdString();
+    EXPECT_TRUE(r.incomplete.contains(QStringLiteral("20 of 50 files checked, 30 left")))
+        << r.incomplete.toStdString();
+}
