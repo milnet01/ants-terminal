@@ -820,12 +820,12 @@ struct Restore {
     qint64 reviveProjectId = 0;
     int lineNo = 0;
     qint64 projectId = 0;
-    QJsonObject legend;
-    QHash<QString, qint64> sectionIdOf;   // slug   -> section_id
-    QHash<QString, qint64> itemPkOf;      // id_fold -> item_pk
+    QJsonObject legend{};
+    QHash<QString, qint64> sectionIdOf{};   // slug   -> section_id
+    QHash<QString, qint64> itemPkOf{};      // id_fold -> item_pk
     // ANTS-7338 — one prepared statement per record type, reused for every
     // record of that type rather than prepared again per record.
-    QHash<QString, QSqlQuery> statements;
+    QHash<QString, QSqlQuery> statements{};
 
     QSqlQuery &prepared(const QString &sql) {
         auto it = statements.find(sql);

@@ -2461,7 +2461,8 @@ void RoadmapDialog::buildBody(QVBoxLayout *root) {
     // disagree about whether the pane can go away.
     splitter->setCollapsible(0, true);
     m_tocVisible = m_config ? m_config->roadmapTocVisible() : true;
-    m_toc->setVisible(m_tocVisible);
+    if (QListWidget *toc = m_toc.data())   // a bare deref trips GCC -Wnull-dereference
+        toc->setVisible(m_tocVisible);
     m_tocToggleBtn->setChecked(m_tocVisible);
     connect(m_tocToggleBtn.data(), &QToolButton::toggled, this,
             [this](bool on) {
