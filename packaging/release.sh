@@ -121,6 +121,10 @@ build_and_test() {
     echo "release: running feature tests (ctest -L features)…"
     ctest --test-dir build -L features --output-on-failure >/dev/null 2>&1 \
         || { echo "release: tests FAILED — aborting" >&2; exit 1; }
+    # ANTS-7965 — the flags OBS builds with, before OBS does.
+    echo "release: building and testing with the package flags (ci-parity.sh --distro)…"
+    tools/ci-parity.sh --distro >/dev/null 2>&1 \
+        || { echo "release: package-flags leg FAILED — aborting; run tools/ci-parity.sh --distro to see why" >&2; exit 1; }
     echo "release: build + tests green."
 }
 

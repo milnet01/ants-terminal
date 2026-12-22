@@ -8,9 +8,9 @@
 #      markers in bad.*.
 #   2. good.* produces 0 matches (false-positive canary).
 #
-# Keep the rule patterns in sync with addGrepCheck() calls in the
-# AuditDialog sources, src/auditdialog.cpp and src/auditdialog_*.cpp. When a pattern changes there, update this script.
-# CTest runs us after every build so drift is caught immediately.
+# Patterns are read from the addGrepCheck() calls in the AuditDialog sources,
+# src/auditdialog.cpp and src/auditdialog_*.cpp. CTest runs us after every
+# build so a pattern that stops matching its fixtures is caught immediately.
 #
 # Exits with the number of failed rules.
 
@@ -48,13 +48,57 @@ count_matches() {
     grep -cE "$pattern" "$@" 2>/dev/null | awk -F: '{sum+=$NF} END{print sum+0}'
 }
 
+# Print the pattern the Nth addGrepCheck("<id>", …) call hands grep: the fifth
+# argument, with its C string literals joined and the shell quoting removed.
+rule_pattern() {
+    python3 - "$1" "$2" "$SRC_FILE" "$SCRIPT_DIR"/../src/auditdialog_*.cpp <<'PY'
+import ast, re, shlex, sys
+rule, nth, paths = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
+token = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|.', re.S)
+seen = 0
+for path in paths:
+    text = open(path, encoding="utf-8").read()
+    for call in re.finditer(r'\baddGrepCheck\("%s"' % re.escape(rule), text):
+        seen += 1
+        if seen != nth:
+            continue
+        args, depth = [[]], 0
+        for m in token.finditer(text, call.end() - len(rule) - 2):
+            t = m.group()
+            if t.startswith(("//", "/*")):
+                continue
+            if depth == 0 and t == ")":
+                break
+            depth += (t in ("(", "{", "[")) - (t in (")", "}", "]"))
+            if depth == 0 and t == ",":
+                args.append([])
+            else:
+                args[-1].append(t)
+        literals = [ast.literal_eval(t) for t in args[4] if t.startswith('"')]
+        print(shlex.split("".join(literals))[0])
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+# run_rule <id> [<pattern> [<fixture dir> [<which call>]]]. With no pattern it
+# is read from the addGrepCheck() call; a pattern is given only for a check
+# that is not registered that way.
 run_rule() {
     local id="$1"
-    local pattern="$2"
-    local dir="$FIXTURE_DIR/$id"
+    local pattern="${2:-}"
+    local dir="$FIXTURE_DIR/${3:-$id}"
 
+    if [[ -z "$pattern" ]]; then
+        if ! pattern=$(rule_pattern "$id" "${4:-1}") || [[ -z "$pattern" ]]; then
+            echo "FAIL: $id (no pattern read from addGrepCheck call ${4:-1})"
+            fail=$((fail + 1))
+            return
+        fi
+    fi
     if [[ ! -d "$dir" ]]; then
-        echo "SKIP: $id (fixture dir missing)"
+        echo "FAIL: $id (fixture dir missing: $dir)"
+        fail=$((fail + 1))
         return
     fi
 
@@ -89,31 +133,32 @@ run_rule() {
 }
 
 # ---------------------------------------------------------------------------
-# Rule patterns — MUST match addGrepCheck() invocations in the AuditDialog sources
-# (strip the outer quotes present in the C++ source; grep -E gets the bare
-# regex on argv).
+# Rule patterns come from the addGrepCheck() calls themselves. The ones written
+# out here are checks registered another way; keep those in step by hand.
 # ---------------------------------------------------------------------------
 
-run_rule "unsafe_c_funcs"   '\b(strcpy|strcat|sprintf|vsprintf|gets|mktemp|tmpnam|scanf)\s*\('
-run_rule "secrets_scan"     '(api[_-]?key|password|secret[_-]?key|auth[_-]?token|credentials)[[:space:]]*[:=][[:space:]]*("[^"]{16,}"|[^[:space:]"#,();]{16,}[[:space:]]*(#.*)?$)'
-run_rule "conflict_markers" '^(<{7}|\|{7}|={7}|>{7})(\s|$)'
-run_rule "insecure_http"    'http://'
-run_rule "cmd_injection"    '\b(system|popen|execlp|execvp|execl|execv|execle)\s*\('
-run_rule "todo_scan"        '(TODO|FIXME|HACK|XXX)(\(|:|\s)'
-run_rule "format_string"    '\b[fs]?n?printf\s*\([^"]*\b\w+\s*\)'
-run_rule "hardcoded_ips"    '\b((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b'
-run_rule "weak_crypto"      '\b(md5|sha1|des|rc4|ecb)\b'
-run_rule "memory_patterns"  '(\bnew [A-Za-z_][A-Za-z0-9_:]*[[:space:]]*\([[:space:]]*(nullptr|NULL)?[[:space:]]*\))|\b(malloc|calloc|realloc)\b'
-run_rule "qt_openurl_unchecked" 'QDesktopServices::openUrl'
-run_rule "silent_catch"     'catch\s*\([^)]*\)\s*\{\s*\}'
-run_rule "unbounded_callback_payloads" '\w*[Cc]allback\s*\(.*QString::fromUtf8\([^)]*\.c_str\(\)'
-run_rule "qnetworkreply_no_abort" 'connect\s*\([^,]*,\s*&QNetworkReply::(readyRead|finished|errorOccurred|sslErrors)\s*,\s*\['
+run_rule "unsafe_c_funcs"
+run_rule "secrets_scan"
+run_rule "conflict_markers"
+run_rule "insecure_http"
+run_rule "cmd_injection"
+run_rule "todo_scan"
+run_rule "format_string"
+run_rule "hardcoded_ips"
+run_rule "weak_crypto"
+run_rule "memory_patterns"   # the Qt-aware call
+# The call a non-Qt project gets.
+run_rule "memory_patterns" "" "memory_patterns_nonqt" 2
+run_rule "qt_openurl_unchecked"
+run_rule "silent_catch"
+run_rule "unbounded_callback_payloads"
+run_rule "qnetworkreply_no_abort"
 run_rule "cmake_no_version_floor" 'find_package\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s+REQUIRED'
-run_rule "bash_c_non_literal" '\b(bash|sh)\b[^=]*"-c"\s*,\s*[A-Za-z_][A-Za-z0-9_]*'
-run_rule "ssh_argv_dash_host" '<<\s*shellQuote\s*\([^)]*\bhost\b'
-run_rule "qimage_load_without_peek" '\.loadFromData\s*\('
+run_rule "bash_c_non_literal"
+run_rule "ssh_argv_dash_host"
+run_rule "qimage_load_without_peek"
 run_rule "refactor_shell_quote_duplicate" '(QString|auto)[[:space:]]+shellQuote[[:space:]]*[=(]|shellQuote[[:space:]]*=[[:space:]]*\['
-run_rule "setPermissions_pair_no_helper" 'setPermissions\s*\([^)]*QFileDevice::ReadOwner\s*\|\s*QFileDevice::WriteOwner\s*\)'
+run_rule "setPermissions_pair_no_helper"
 # test_health is a raw m_checks.append grep, not addGrepCheck(); same sync rule.
 run_rule "test_health"      '(GTEST_SKIP[[:space:]]*\(|QSKIP[[:space:]]*\(|\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\([^)]*\bDISABLED_|@Disabled|@Ignore|pytest\.mark\.(skip|xfail)|unittest\.skip|skipIf\(|skipUnless\(|(^|[^[:alnum:]_$])(it|describe|test)\.(skip|only)[[:space:]\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\(|\btodo\.only)'
 

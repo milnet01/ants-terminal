@@ -14,6 +14,10 @@
 #                     or 3 with --save-baseline)
 #   --baseline FILE   baseline path (default: tests/perf/baseline.tsv)
 #
+# The baseline's header dates its rows. A save that keeps some old rows (-R, or
+# a benchmark not built or failing) keeps the header's date and commit, and
+# each row it measured carries its own in two more columns.
+#
 # --save-baseline warns when the 1-minute load average is above
 # ANTS_PERF_MAX_LOAD (default 4).
 #
@@ -164,16 +168,26 @@ if [[ "$SAVE" == 1 ]]; then
             [[ -n "${VALUE[$n]:-}" ]] || KEEP[$n]="$line"
         done < "$BASELINE"
     fi
+    now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    head_now="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    head_date="$now" head_commit="$head_now" row_stamp=""
+    # ANTS-7806 — kept rows are older than this run, so the header still dates
+    # them. Read before the redirect below empties the file.
+    if [[ ${#KEEP[@]} -gt 0 ]]; then
+        head_date="$(awk -F'\t' '$1=="# date"{print $2}' "$BASELINE")"
+        head_commit="$(awk -F'\t' '$1=="# commit"{print $2}' "$BASELINE")"
+        row_stamp=$'\t'"$now"$'\t'"$head_now"
+    fi
     {
         # printf, not echo: echo does not interpret \t, and these header lines
         # are read back as tab-separated fields.
         echo "# ANTS-5133 perf baseline — regenerate with tools/perf-report.sh --save-baseline"
-        printf '# date\t%s\n'    "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf '# date\t%s\n'    "$head_date"
         printf '# machine\t%s\n' "$MACHINE"
-        printf '# commit\t%s\n'  "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+        printf '# commit\t%s\n'  "$head_commit"
         for n in $(printf '%s\n' "${!VALUE[@]}" "${!KEEP[@]}" | sort -u); do
             if [[ -n "${VALUE[$n]:-}" ]]; then
-                printf '%s\t%s\t%s\t%s\n' "$n" "${VALUE[$n]}" "${UNIT[$n]}" "${DIR[$n]}"
+                printf '%s\t%s\t%s\t%s%s\n' "$n" "${VALUE[$n]}" "${UNIT[$n]}" "${DIR[$n]}" "$row_stamp"
             else
                 printf '%s\n' "${KEEP[$n]}"
             fi

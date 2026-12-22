@@ -26,7 +26,8 @@ paths:
 - Flow: `cut-release --bump-only`, then `packaging/release.sh release --push`.
   Without `--push` it rehearses: it still builds and runs the feature tests
   (unless `--skip-build`), prints what the rest would do, and writes no file,
-  commit or tag. With `--push` it merges `[Unreleased]`
+  commit or tag. Its build step also runs `tools/ci-parity.sh --distro`, the
+  suite built with the distro package flags. With `--push` it merges `[Unreleased]`
   into the dated version section, commits, builds and tests, and pushes main.
   It then builds that commit on every distro in the OBS staging project,
   which publishes nothing, and waits for GitHub CI on it. It tags only if

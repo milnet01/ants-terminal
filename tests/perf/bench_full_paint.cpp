@@ -49,6 +49,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <thread>
 #include <vector>
@@ -68,6 +69,23 @@ namespace {
 // `visualCols` is the unit's width in CELLS, which is not its byte length:
 // a Han character is 3 UTF-8 bytes and occupies 2 columns.
 std::string buildCorpus(const char *unit, int visualCols, int rows, int cols) {
+    // The annotated width must be the real one, or the corpora paint different
+    // amounts. SGR sequences take no cell; a 3-byte character here is double
+    // width.
+    int cells = 0;
+    for (const char *p = unit; *p; ++p) {
+        const auto ch = static_cast<unsigned char>(*p);
+        if (ch == 0x1b) {
+            while (p[1] && *p != 'm') ++p;
+        } else if ((ch & 0xC0) != 0x80) {
+            cells += ch >= 0xE0 ? 2 : 1;
+        }
+    }
+    if (cells != visualCols) {
+        std::fprintf(stderr, "SETUP: corpus unit is %d cells wide, annotated %d\n",
+                     cells, visualCols);
+        std::exit(2);
+    }
     const int repeats = std::max(1, cols / std::max(1, visualCols));
     std::string line;
     for (int i = 0; i < repeats; ++i) line += unit;
@@ -93,9 +111,9 @@ struct Result {
 // Render `frames` full repaints and return the wall time. render() dispatches
 // paintEvent synchronously, so this is the real frame cost and not a proxy.
 //
-// Every frame invalidates the widget's caches the way live output does: a
-// paint loop over an unchanged widget would measure the caches, not the paint,
-// and would report a frame cost the user never experiences.
+// The content does not change between frames, so after the warm-up frame the
+// shaped-run cache answers: the number is a repaint with warm caches, not the
+// cost of shaping new output.
 Result renderFrames(TerminalWidget &w, QImage &img, int frames) {
     // One warm-up frame, excluded: the first paint builds the font metrics and
     // the initial shaped-run entries, which no later frame pays for.
@@ -130,13 +148,13 @@ int main(int argc, char **argv) {
     // same grid width and the frame times are comparable.
     std::vector<Corpus> corpora;
     corpora.push_back({"plain",
-        buildCorpus("The quick brown fox jumps over the lazy dog 01234. ",
+        buildCorpus("The quick brown fox jumps over the lazy dog 01234 ",
                     50, fillRows, cols),
         false});
     corpora.push_back({"styled",
         // 50 printing cells; the SGR bytes occupy no columns.
         buildCorpus("\x1b[1;32m[INFO]\x1b[0m conn \x1b[36mhost.example.com\x1b[0m "
-                    "port \x1b[33m443\x1b[0m up \x1b[1;31mOK\x1b[0m  ",
+                    "port \x1b[33m443\x1b[0m up \x1b[1;31mOK\x1b[0m       ",
                     50, fillRows, cols),
         false});
     corpora.push_back({"cjk",
@@ -146,7 +164,7 @@ int main(int argc, char **argv) {
         false});
     corpora.push_back({"scrolled_back",
         buildCorpus("\x1b[1;32m[INFO]\x1b[0m scrollback with \x1b[36msome\x1b[0m "
-                    "\x1b[33mcolour\x1b[0m  ",
+                    "\x1b[33mcolour\x1b[0m                ",
                     50, fillRows, cols),
         true});
 

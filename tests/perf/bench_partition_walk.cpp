@@ -38,6 +38,8 @@
 
 namespace {
 
+int failedRuns = 0;
+
 double runOnce(const QString &root, int *files, int *chunks) {
     TestAuditEngine::PartitionRequest req;
     req.callerCwd  = root;
@@ -58,6 +60,7 @@ double runOnce(const QString &root, int *files, int *chunks) {
     *files  = res.totalFiles;
     *chunks = res.chunksCount;
     if (!res.ok) {
+        ++failedRuns;
         std::fprintf(stderr, "partition failed: %s (%s)\n",
                      res.error.toUtf8().constData(),
                      res.code.toUtf8().constData());
@@ -100,6 +103,9 @@ int main(int argc, char **argv) {
     // independently.
     AntsPerf::reportLowerBetter("audit.partition_walk.warm_ms", warmMs, "ms");
     AntsPerf::reportLowerBetter("audit.partition_walk.cold_ms", firstMs, "ms");
+
+    // The times above are of a walk that failed, not of a partition.
+    if (failedRuns > 0) return 2;
 
     const int maxMs = AntsPerf::envPositiveInt("ANTS_PERF_MAX_MS", 0);
     if (maxMs > 0 && warmMs > double(maxMs)) {

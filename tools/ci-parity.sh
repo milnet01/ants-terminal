@@ -26,6 +26,9 @@
 #   tools/ci-parity.sh --qt62       #  + qt62-baseline in an ubuntu:22.04 container
 #   tools/ci-parity.sh --ubuntu24   #  + build-test run whole in CI's ubuntu:24.04 image (its Qt too)
 #   tools/ci-parity.sh --full       #  every job above: all of ci.yml
+#   tools/ci-parity.sh --distro     # build and test with the openSUSE package flags
+#                                   #  (tools/distro-guard.sh). Alone, only that leg;
+#                                   #  not part of --full, since no ci.yml job does it
 #   tools/ci-parity.sh --qt62-clean # drop the cached container images + volumes
 #   tools/ci-parity.sh --stress     # add background CPU load (needs stress-ng)
 #   CI_PARITY_LOCALE=... overrides the runner's C.UTF-8 locale.
@@ -38,7 +41,7 @@ cd "$(dirname "$(readlink -f "$0")")/.." || { echo "ci-parity: cannot cd to repo
 host_jobs=(build-test build-asan cppcheck)   # run in this order
 container_jobs=(qt62-baseline)
 
-stress=0 do_lints=0 do_asan=0 do_qt62=0 do_qt62_clean=0 do_ubuntu24=0
+stress=0 do_lints=0 do_asan=0 do_qt62=0 do_qt62_clean=0 do_ubuntu24=0 do_distro=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --stress)     stress=1 ;;
@@ -47,6 +50,7 @@ while [[ $# -gt 0 ]]; do
         --qt62)       do_qt62=1 ;;
         --qt62-clean) do_qt62_clean=1 ;;
         --ubuntu24)   do_ubuntu24=1 ;;
+        --distro)     do_distro=1 ;;
         --full)       do_lints=1; do_asan=1; do_qt62=1; do_ubuntu24=1 ;;
         *) echo "ci-parity: unknown argument '$1' (see the header for usage)" >&2
            exit 2 ;;
@@ -54,8 +58,12 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+# --distro on its own runs no ci.yml job.
+do_build_test=1
+[[ "$do_distro$do_lints$do_asan$do_qt62$do_ubuntu24" == 10000 ]] && do_build_test=0
+
 # Which flag runs each job. A ci.yml job missing here stops the run below.
-declare -A wanted=([build-test]=1 [cppcheck]=$do_lints [build-asan]=$do_asan
+declare -A wanted=([build-test]=$do_build_test [cppcheck]=$do_lints [build-asan]=$do_asan
                    [qt62-baseline]=$do_qt62)
 
 # Every ci.yml job is claimed, or the run stops here.
@@ -106,6 +114,10 @@ container_leg() {
 for j in "${host_jobs[@]}"; do [[ "${wanted[$j]}" == 1 ]] && host_job "$j"; done
 [[ "${wanted[qt62-baseline]}" == 1 ]] && container_leg "qt62-baseline: ubuntu:22.04 / Qt 6.2 build"
 [[ "$do_ubuntu24" == 1 ]] && container_leg "build-test job in CI's image: ubuntu:24.04 (build, suite, lints)" --job build-test --run-job
+if [[ "$do_distro" == 1 ]]; then
+    echo "══ openSUSE package flags (this machine)"
+    bash tools/distro-guard.sh || FAILED+=("openSUSE package flags")
+fi
 
 echo
 echo "══ ci-parity summary ══"

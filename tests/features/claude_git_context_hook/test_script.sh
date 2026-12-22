@@ -19,6 +19,8 @@
 #   9. A repository's config names programs → none runs (ANTS-8008).
 #   8. Writing a state file removes those untouched for over 7 days
 #      (ANTS-6516).
+#  10. Ahead/behind against an upstream, a file both staged and unstaged,
+#      and a detached HEAD.
 
 set -eu
 
@@ -31,11 +33,11 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 : "${SRC_CLAUDESETUP_CPP_PATH:?SRC_CLAUDESETUP_CPP_PATH env var must be set by CMake}"
 if ! command -v python3 >/dev/null 2>&1; then
     echo "SKIP: python3 not available (needed to extract script from C++ source)"
-    exit 0
+    exit 77
 fi
 if ! command -v git >/dev/null 2>&1; then
     echo "SKIP: git not available on test host"
-    exit 0
+    exit 77
 fi
 
 tmp=$(mktemp -d)
@@ -79,18 +81,20 @@ report_fail() { echo "FAIL: $*"; fail=$((fail + 1)); }
 
 # --- Test 1: not a repo ----------------------------------------------------
 mkdir -p "$tmp/no-repo"
-out1=$(cd "$tmp/no-repo" && "$extracted" </dev/null 2>&1 || true)
-if [[ -n "$out1" ]]; then
-    report_fail "not-a-repo: expected empty stdout, got:"
+rc1=0
+out1=$(cd "$tmp/no-repo" && "$extracted" </dev/null 2>&1) || rc1=$?
+if [[ "$rc1" != 0 || -n "$out1" ]]; then
+    report_fail "not-a-repo: expected exit 0 and empty stdout, got exit $rc1 and:"
     printf '  %s\n' "$out1"
 fi
 
 # --- Test 2: git missing ---------------------------------------------------
 # env -i purges the env; set only PATH (to a dir without git) and HOME.
+rc2=0
 out2=$(cd "$tmp/no-repo" && env -i PATH=/nonexistent HOME="$HOME" \
-        "$extracted" </dev/null 2>&1 || true)
-if [[ -n "$out2" ]]; then
-    report_fail "git-missing: expected empty stdout, got:"
+        "$extracted" </dev/null 2>&1) || rc2=$?
+if [[ "$rc2" != 0 || -n "$out2" ]]; then
+    report_fail "git-missing: expected exit 0 and empty stdout, got exit $rc2 and:"
     printf '  %s\n' "$out2"
 fi
 
@@ -223,6 +227,13 @@ for _ in 1 2; do
 done
 rm -f "$tmp/clean/untracked7"
 
+# Characters outside letters, digits, '-' and '_' are dropped from the id
+# before it names a file.
+run7 '{"session_id":"../sess/7.c"}' >/dev/null
+if [[ ! -f "$tmp/run/ants-git-context/sess7c" ]]; then
+    report_fail "session-id: '../sess/7.c' must name the state file 'sess7c'; got: $(ls -R "$tmp/run")"
+fi
+
 # --- Test 8: old session state is pruned on write (ANTS-6516) -------------
 sd="$tmp/run/ants-git-context"
 echo old > "$sd/sess-stale"; touch -d '10 days ago' "$sd/sess-stale"
@@ -269,10 +280,47 @@ if [[ ! -e "$tmp/ran" ]]; then
     report_fail "repo-config: the fixture is no threat, so this case proves nothing"
 fi
 
+# --- Test 10: upstream counts, one file staged and unstaged, detached HEAD --
+mkdir -p "$tmp/track"
+(
+    cd "$tmp/track"
+    git init -q
+    git checkout -q -b main 2>/dev/null || true
+    git config user.email "test@example.com"
+    git config user.name "Test User"
+    echo a > f1
+    git add f1
+    git commit -q -m "initial"
+    git checkout -q -b base
+    git commit -q --allow-empty -m "base 1"
+    git commit -q --allow-empty -m "base 2"
+    git checkout -q main
+    git commit -q --allow-empty -m "main 1"
+    git branch -q --set-upstream-to=base
+    echo staged >> f1
+    git add f1
+    echo unstaged >> f1
+)
+out10=$(cd "$tmp/track" && "$extracted" </dev/null 2>/dev/null)
+for needle in 'Branch: main (ahead 1, behind 2)' 'Upstream: base' \
+              'Staged: 1 file(s)' 'Unstaged: 1 file(s)'; do
+    if ! grep -qF "$needle" <<< "$out10"; then
+        report_fail "tracking: missing '$needle' in output:"
+        printf '  %s\n' "$out10"
+    fi
+done
+(cd "$tmp/track" && git checkout -q --detach)
+sha=$(cd "$tmp/track" && git rev-parse --short=7 HEAD)
+out11=$(cd "$tmp/track" && "$extracted" </dev/null 2>/dev/null)
+if ! grep -qxF "Branch: $sha" <<< "$out11"; then
+    report_fail "detached: expected 'Branch: $sha', got:"
+    printf '  %s\n' "$out11"
+fi
+
 if (( fail > 0 )); then
     echo
     echo "$fail behavioral invariant(s) failed — see spec.md"
     exit 1
 fi
 
-echo "OK: claude-git-context.sh — 9 behavioral invariants"
+echo "OK: claude-git-context.sh — all behavioral invariants"

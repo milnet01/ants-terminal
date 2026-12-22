@@ -13,10 +13,11 @@ set -uo pipefail
 # the git environment itself. With GIT_DIR exported, `git init` / `git commit`
 # below land on the caller's real repository instead of this test's fixture.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
-
+# The host's git config (signing, hooks) must not reach the fixture repo.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 : "${PREPUSH_HOOK:?PREPUSH_HOOK env var must be set by CMake}"
-command -v git >/dev/null 2>&1 || { echo "SKIP: git not available"; exit 0; }
+command -v git >/dev/null 2>&1 || { echo "SKIP: git not available"; exit 77; }
 
 failures=0
 check() {  # check <description> <condition-result>
@@ -40,6 +41,7 @@ EOF
 cat > "$tmp/bin/cmake" <<'EOF'
 #!/bin/bash
 echo "cmake $*" >> "$CMAKE_CALL_LOG"
+echo "STUB-CMAKE $*"   # in the hook's output, so an order can be asserted
 # INV-17: as the Release build ends, another build takes the build lock for
 # 1.5 s and records whether build-asan was marked meanwhile. It runs without
 # the lock descriptor this build holds, so it waits for this build to end.
@@ -124,7 +126,7 @@ git init -q "$repo"
 git -C "$repo" config user.email t@t; git -C "$repo" config user.name t
 echo hi > "$repo/f.txt"
 git -C "$repo" add f.txt
-git -C "$repo" commit -qm init
+git -C "$repo" commit -qm init || { echo "FAIL: fixture commit failed"; exit 1; }
 
 mkdir -p "$repo/build" "$repo/build-asan"
 touch "$repo/build/CTestTestfile.cmake"
@@ -167,6 +169,8 @@ check "cmake --build was NOT run on the sanitizer tree" \
       "$(grep -q -- '--build build-asan' <<<"$calls" && echo 1 || echo 0)"
 check "output tells the caller how to run it deliberately" \
       "$(grep -qi 'ci-parity\|ANTS_PREPUSH_ASAN_MAX_EDGES' <<<"$out" && echo 0 || echo 1)"
+check "cold tree: the Release leg still ran (cmake --build build --parallel)" \
+      "$(grep -q -- '--build build --parallel' <<<"$calls" && echo 0 || echo 1)"
 
 echo "INV-2 — a warm sanitizer tree still runs the leg"
 run_hook 3
@@ -175,8 +179,10 @@ check "cmake --build WAS run on the sanitizer tree" \
       "$(grep -q -- '--build build-asan' <<<"$calls" && echo 0 || echo 1)"
 
 echo "INV-3 — the escape hatch is announced in the branch that runs the leg"
+hatch_line=$(grep -n -m1 'ANTS_PREPUSH_NO_ASAN' <<<"$out" | cut -d: -f1)
+build_line=$(grep -n -m1 -- 'STUB-CMAKE --build build-asan' <<<"$out" | cut -d: -f1)
 check "ANTS_PREPUSH_NO_ASAN named before the build" \
-      "$(grep -q 'ANTS_PREPUSH_NO_ASAN' <<<"$out" && echo 0 || echo 1)"
+      "$([[ -n "$hatch_line" && -n "$build_line" ]] && (( hatch_line < build_line )) && echo 0 || echo 1)"
 
 echo "INV-4 — an interrupt marker skips the leg and offers a heal command"
 touch "$repo/build-asan/.ants-prepush-interrupted"
@@ -188,6 +194,8 @@ check "message carries a clean-first heal command" \
       "$(grep -q -- '--clean-first' <<<"$out" && echo 0 || echo 1)"
 check "message names the marker so it can be cleared" \
       "$(grep -q '.ants-prepush-interrupted' <<<"$out" && echo 0 || echo 1)"
+check "marked tree: the Release leg still ran (cmake --build build --parallel)" \
+      "$(grep -q -- '--build build --parallel' <<<"$calls" && echo 0 || echo 1)"
 # ANTS-6656 — a pending regen in the marked tree: nothing measures it.
 run_hook 3 regen
 check "the regen was NOT run in a marked tree (ANTS-6656)" \
@@ -197,6 +205,7 @@ check "and the marker skip still fires" \
 rm -f "$repo/build-asan/.ants-prepush-interrupted"
 
 echo "INV-5 — the Release leg is unaffected and the hatch still short-circuits"
+: > "$tmp/cmake-calls"
 out=$(cd "$repo" && PATH="$tmp/bin:$PATH" CMAKE_CALL_LOG="$tmp/cmake-calls" \
       NINJA_CALL_LOG="$tmp/ninja-calls" \
       ANTS_PREPUSH_NO_ASAN=1 env -u ANTS_PUSH_CHANGED bash "$PREPUSH_HOOK" \
@@ -205,6 +214,9 @@ rc=$?
 check "exit 0 with the hatch set" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
 check "hatch branch still reports the skip" \
       "$(grep -q 'ANTS_PREPUSH_NO_ASAN set' <<<"$out" && echo 0 || echo 1)"
+calls=$(cat "$tmp/cmake-calls")
+check "hatch set: the Release leg still ran (cmake --build build --parallel)" \
+      "$(grep -q -- '--build build --parallel' <<<"$calls" && echo 0 || echo 1)"
 
 echo "INV-6 — a pending CMake regen is measured, not skipped (ANTS-4536)"
 run_hook 3 regen
@@ -228,7 +240,7 @@ check "exit 0" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
 check "cmake --build was NOT run behind an unresolved regen" \
       "$(grep -q -- '--build build-asan' <<<"$calls" && echo 1 || echo 0)"
 check "output says the pending work could not be measured" \
-      "$(grep -qi 'measure' <<<"$out" && echo 0 || echo 1)"
+      "$(grep -q 'cannot measure pending work' <<<"$out" && echo 0 || echo 1)"
 
 echo "INV-8 — the interrupt-marker skip states the marker's age (ANTS-4943)"
 touch -d '3 days ago' "$repo/build-asan/.ants-prepush-interrupted"
@@ -282,10 +294,12 @@ echo "INV-11 — a tree another builder holds is skipped, not built (asan-nightl
 # holder leaves its child holding it after the kill).
 bash -c 'exec 8>"$1"; flock 8; exec sleep 60' _ "$repo/build-asan/.ants-build.lock" &
 holder=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 100); do
     flock -n "$repo/build-asan/.ants-build.lock" true 2>/dev/null || break
     sleep 0.1
 done
+check "setup: the holder has the tree lock" \
+      "$(flock -n "$repo/build-asan/.ants-build.lock" true 2>/dev/null && echo 1 || echo 0)"
 # A pending regen: the gate would run CMake in the tree to measure it.
 run_hook 3 regen
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
@@ -320,10 +334,12 @@ check "the marker is cleared after a good build" \
 # holder leaves its child holding it after the kill).
 bash -c 'exec 8>"$1"; flock 8; exec sleep 60' _ "$repo/build-asan/.ants-build.lock" &
 holder=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 100); do
     flock -n "$repo/build-asan/.ants-build.lock" true 2>/dev/null || break
     sleep 0.1
 done
+check "setup: the holder has the tree lock" \
+      "$(flock -n "$repo/build-asan/.ants-build.lock" true 2>/dev/null && echo 1 || echo 0)"
 run_nightly
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 check "a held tree: exit 0 and nothing built" \
@@ -334,7 +350,9 @@ marker="$repo/build-asan/.ants-prepush-interrupted"
 rm -f "$marker"
 bash -c 'exec 7>>"$1"; flock 7; exec sleep 60' _ "$ANTS_BUILD_LOCK" &
 holder=$!
-for _ in $(seq 50); do flock -n "$ANTS_BUILD_LOCK" true 2>/dev/null || break; sleep 0.1; done
+for _ in $(seq 100); do flock -n "$ANTS_BUILD_LOCK" true 2>/dev/null || break; sleep 0.1; done
+check "setup: the holder has the build lock" \
+      "$(flock -n "$ANTS_BUILD_LOCK" true 2>/dev/null && echo 1 || echo 0)"
 : > "$tmp/cmake-calls"
 PATH="$tmp/bin:$PATH" CMAKE_CALL_LOG="$tmp/cmake-calls" ANTS_ASAN_DIR="$repo/build-asan" \
     bash "$nightly" </dev/null > "$tmp/nightly.out" 2>&1 &

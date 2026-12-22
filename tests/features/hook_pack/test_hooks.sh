@@ -8,6 +8,8 @@
 # stderr and exits with the count of failed assertions.
 
 set -u
+# With GIT_DIR exported, the git fixtures below would land on the caller's repo.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
@@ -44,8 +46,27 @@ command -v jq >/dev/null 2>&1 && have_jq=1
 
 # ---------- INV-1: every hook exits 0 on `{}` from project root ----------
 cd "$REPO_ROOT" || { echo "FAIL: cd $REPO_ROOT failed"; exit 1; }
+# INV-1 and INV-3 run in a fixture project with its own HOME and a stub
+# ants-mcpd, so no hook reads or writes this machine's state.
+PF="$(mktemp -d -t ants-inv1.XXXXXX)"
+mkdir -p "$PF/home" "$PF/proj"
+touch "$PF/proj/.ants-project"
+printf '#!/bin/sh\nexit 0\n' > "$PF/ants-mcpd"
+chmod +x "$PF/ants-mcpd"
+if command -v git >/dev/null 2>&1; then
+    (cd "$PF/proj" && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git init -q \
+        && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+           git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty \
+               -m "$(printf 'x%.0s' $(seq 120))") || fail "INV-1 fixture repo setup failed"
+fi
+run_isolated() {  # $1 = hook
+    (cd "$PF/proj" && printf '{}\n' \
+        | env -u CLAUDE_CODE_SESSION_ID HOME="$PF/home" XDG_RUNTIME_DIR="$PF/home" \
+              XDG_CACHE_HOME="$PF/home" XDG_DATA_HOME="$PF/home" \
+              ANTS_MCPD="$PF/ants-mcpd" timeout 5 bash "$1")
+}
 for f in "$HOOKS_DIR"/ants-*.sh; do
-    if printf '{}\n' | timeout 5 bash "$f" >/dev/null 2>&1; then
+    if run_isolated "$f" >/dev/null 2>&1; then
         pass "INV-1 ${f##*/} exits 0"
     else
         fail "INV-1 ${f##*/} exited non-zero on {} stdin"
@@ -53,12 +74,13 @@ for f in "$HOOKS_DIR"/ants-*.sh; do
 done
 
 # ---------- INV-3: preamble ≤ 500 bytes ----------
-preamble_out=$(printf '{}\n' | timeout 5 bash "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null | wc -c)
+preamble_out=$(run_isolated "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null | wc -c)
 if [ "$preamble_out" -le 500 ]; then
     pass "INV-3 preamble stdout=${preamble_out} ≤ 500"
 else
     fail "INV-3 preamble stdout=${preamble_out} exceeds 500-byte cap"
 fi
+rm -rf "${PF:?}"
 
 # ---------- ANTS-8009: the preamble carries no resume line ----------
 # A planted snapshot for this session must not be read back.
@@ -82,6 +104,7 @@ rm -rf "${RC_HOME:?}"
 (
     # shellcheck source=hooks/_common.sh disable=SC1091
     . "$HOOKS_DIR/_common.sh"
+    failures=0   # this subshell's own count; its status carries it out
 
     # Guard the two silent-arm assertions below: a MISSING function also
     # prints nothing, so without this they would pass for the wrong reason.
@@ -141,6 +164,7 @@ rm -rf "${RC_HOME:?}"
     else
         fail "ANTS-4516 reported drift against a non-existent install dir"
     fi
+    [ "$failures" -eq 0 ]
 ) || failures=$((failures + 1))
 
 # ---------- ANTS-7899: repository text in the preamble is a quoted string ----------
@@ -941,6 +965,12 @@ if [ "$have_jq" -eq 1 ]; then
     else
         fail "behaviour read-roadmap-veto fired despite offset"
     fi
+    out_limit="$(printf '%s' "{\"tool_input\":{\"file_path\":\"$REPO_ROOT/ROADMAP.md\",\"limit\":10}}" | bash "$HOOKS_DIR/ants-read-roadmap-veto.sh" 2>/dev/null)"
+    if [ -z "$out_limit" ]; then
+        pass "behaviour read-roadmap-veto bypassed by limit"
+    else
+        fail "behaviour read-roadmap-veto fired despite limit"
+    fi
     out_other="$(printf '%s' '{"tool_input":{"file_path":"/etc/hosts"}}' | bash "$HOOKS_DIR/ants-read-roadmap-veto.sh" 2>/dev/null)"
     if [ -z "$out_other" ]; then
         pass "behaviour read-roadmap-veto silent on unrelated file"
@@ -1065,6 +1095,18 @@ STUB
             pass "ANTS-5716 UserPromptSubmit announces newly arrived mail"
         else
             fail "ANTS-5716 UserPromptSubmit did not announce new mail: $out"
+        fi
+        # With no session_id there is no record to compare with: a tool call
+        # says nothing and asks nothing.
+        rm -f "$ib_tmp/argv"
+        out="$(cd "$ib_tmp" && printf '%s\n' '{"hook_event_name":"PostToolUse"}' \
+            | ANTS_MCPD="$stub" STUB_REPLY='{"ok":true,"unacked_count":9}' \
+              ANTS_INBOX_INTERVAL=0 XDG_RUNTIME_DIR="$ib_tmp/run" HOME="$ib_tmp" \
+              timeout 5 bash "$INBOX")"
+        if [ -z "$out" ] && [ ! -e "$ib_tmp/argv" ]; then
+            pass "ANTS-5619 PostToolUse silent with no session_id"
+        else
+            fail "ANTS-5619 PostToolUse spoke with no session_id: $out"
         fi
         rm -f "$ib_tmp/argv"
         out="$(post 9 3600)"

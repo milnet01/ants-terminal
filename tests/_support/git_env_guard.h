@@ -33,6 +33,7 @@ inline void scrubInheritedGitEnv()
         "GIT_WORK_TREE",    // names the checkout the index applies to
         "GIT_INDEX_FILE",   // git sets this one for its own hooks, relatively
         "GIT_COMMON_DIR",   // the shared dir a worktree resolves refs through
+        "GIT_OBJECT_DIRECTORY",  // where new objects are written
     };
     for (const char *name : kRedirectingVars)
         ::unsetenv(name);

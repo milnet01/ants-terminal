@@ -18,6 +18,7 @@
 #include "featurecoverage.h"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QString>
 
 #include <chrono>
@@ -59,6 +60,12 @@ int main(int argc, char **argv) {
 
     std::printf("lane,ms,output_lines\n");
 
+    // A root that is not there, or holds no source, would time four empty lanes.
+    if (!QFileInfo(root).isDir()) {
+        std::fprintf(stderr, "SETUP: root '%s' is not a directory\n", qPrintable(root));
+        return 2;
+    }
+
     // The blob alone, in the shape the contract-doc lanes ask for — the
     // work those two lanes each repeat.
     {
@@ -70,6 +77,10 @@ int main(int argc, char **argv) {
         std::printf("blob_build_only,%.1f,%lld\n",
                     std::chrono::duration<double, std::milli>(t1 - t0).count(),
                     static_cast<long long>(blob.size()));
+        if (blob.isEmpty()) {
+            std::fprintf(stderr, "VACUOUS: no source read under '%s'\n", qPrintable(root));
+            return 2;
+        }
     }
 
     double total = 0;

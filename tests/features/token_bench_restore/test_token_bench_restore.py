@@ -21,6 +21,9 @@ if shutil.which("git") is None:
 # itself; otherwise `git init` lands on the caller's repo (ANTS-3841).
 for var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
     os.environ.pop(var, None)
+# The host's git config (signing, hooks) must not reach the fixture repo.
+os.environ["GIT_CONFIG_GLOBAL"] = "/dev/null"
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 spec = importlib.util.spec_from_file_location("bench", BENCH)
 bench = importlib.util.module_from_spec(spec)

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# ANTS-7806 — see spec.md beside this.
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+check() { if [[ "$2" == 0 ]]; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fails + 1)); fi; }
+
+# perf-report finds benchmarks by source name and runs the built binary.
+printf '#!/bin/sh\nprintf "ANTSPERF\\tfake.ms\\t2\\tms\\tlower_is_better\\n"\n' > "$tmp/bench_startup"
+chmod +x "$tmp/bench_startup"
+base="$tmp/baseline.tsv"
+save() { bash "$root/tools/perf-report.sh" --build-dir "$tmp" --baseline "$base" \
+             --repeat 1 --save-baseline -R '^startup$' >/dev/null 2>&1; }
+
+save
+grep -qx $'fake.ms\t2\tms\tlower_is_better' "$base"; check "INV-1 a fresh save stamps no row" $?
+
+printf '# date\t2001-02-03T04:05:06Z\n# commit\tOLDC\nfake.ms\t9\tms\tlower_is_better\nkept.ms\t7\tms\tlower_is_better\n' > "$base"
+save
+grep -qx $'# date\t2001-02-03T04:05:06Z' "$base"; check "INV-2 the header date stays" $?
+grep -qx $'# commit\tOLDC' "$base"; check "INV-2 the header commit stays" $?
+grep -qx $'kept.ms\t7\tms\tlower_is_better' "$base"; check "INV-2 the kept row is unchanged" $?
+grep -qE $'^fake\\.ms\t2\tms\tlower_is_better\t20[0-9-]+T[0-9:]+Z\t[0-9a-z]+$' "$base"
+check "INV-2 the measured row carries its own date and commit" $?
+
+[[ $fails == 0 ]] || { cat "$base"; exit 1; }

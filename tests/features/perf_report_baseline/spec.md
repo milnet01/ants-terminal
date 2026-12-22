@@ -1,0 +1,16 @@
+# A saved perf baseline dates every row truthfully (ANTS-7806)
+
+`tools/perf-report.sh --save-baseline` writes the numbers later runs are
+compared with, under a header naming the date and commit they were measured at.
+
+## Invariants
+
+**INV-1 — a save that measured every row dates the header.** No row carries a
+date of its own.
+
+**INV-2 — a save that keeps old rows keeps the old header.** Under `-R`, the
+header's date and commit stay, the kept rows are unchanged, and each row the
+run measured carries its own date and commit in two more columns.
+
+*Test:* `test_perf_report_baseline.sh`, ctest `perf_report_baseline`: a fake
+benchmark in a scratch build tree, and a scratch baseline.

@@ -185,6 +185,9 @@ expect "INV-22 ... and nothing is committed" test "$(commits)" -eq 0
 new_case retry; OSC_COMMIT_FAILS=2 submit
 check "INV-22 a commit refused twice is retried → exit 0" 0
 expect "INV-22 ... three commit attempts" test "$(commits)" -eq 3
+expect "INV-22 ... each retry after an update" test \
+    "$(awk '$4 == "commit" || $4 == "update" { printf "%s ", $4 }' "$CASE/osc.log")" \
+    = "commit update commit update commit "
 
 new_case give_up; OSC_COMMIT_FAILS=99 submit
 check "INV-22 a commit refused every time → exit 1" 1 "giving up"
@@ -207,8 +210,16 @@ FEDORA_ARM=$(grep -A1 '^%if "%_repository" == "Fedora_44"$' "$CASE/meta_prjconf"
 expect "INV-23 the wget Prefer is scoped to Fedora" \
     test "$(sed -n 2p <<<"$FEDORA_ARM")" = "Prefer: wget2-wget"
 expect "INV-23 the metas hold no double hyphen" nogrep '--' "$CASE/meta_prj" "$CASE/meta_pkg"
+# Python's parser stands in where xmllint is absent; with neither, the check
+# fails rather than passing unrun.
 if XMLLINT=$(type -P xmllint); then
     expect "INV-23 both metas are well-formed XML" "$XMLLINT" --noout --nonet "$CASE/meta_prj" "$CASE/meta_pkg"
+elif PY=$(type -P python3); then
+    expect "INV-23 both metas are well-formed XML" "$PY" -c \
+        'import sys, xml.dom.minidom as m; [m.parse(f) for f in sys.argv[1:]]' \
+        "$CASE/meta_prj" "$CASE/meta_pkg"
+else
+    bad "INV-23 no xmllint or python3: the metas were not checked for well-formed XML"
 fi
 
 new_case setup_fails; OSC_META_FAIL=prj setup

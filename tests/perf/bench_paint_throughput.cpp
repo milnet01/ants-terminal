@@ -90,6 +90,15 @@ std::vector<Run> makeWordRuns(bool styled, bool cjk) {
     return runs;
 }
 
+// A full frame of different runs, redrawn unchanged: the cache has to hold all
+// of them for a later frame to hit.
+std::vector<Run> makeDistinctRuns() {
+    std::vector<Run> runs = makeWordRuns(true, false);
+    for (size_t i = 0; i < runs.size(); ++i)
+        runs[i].text += QString::number(i);
+    return runs;
+}
+
 const QFont *fontFor(int variant, const QFont &base, const QFont &bold,
                      const QFont &italic, const QFont &boldItalic) {
     if (variant == 3) return &boldItalic;
@@ -186,7 +195,7 @@ int main(int argc, char *argv[]) {
     corpora.push_back({"ascii_words",    makeWordRuns(false, false)});
     corpora.push_back({"sgr_styled",     makeWordRuns(true,  false)});
     corpora.push_back({"cjk_words",      makeWordRuns(false, true)});
-    corpora.push_back({"repeated_frame", makeWordRuns(true,  false)});
+    corpora.push_back({"repeated_frame", makeDistinctRuns()});
 
     std::printf("corpus,runs,frames,uncached_ms,cached_ms,speedup,hit_rate\n");
     int belowFloor = 0;
@@ -210,6 +219,14 @@ int main(int argc, char *argv[]) {
             AntsPerf::reportLowerBetter((base + ".cached_ms").c_str(), cachedMs, "ms");
             AntsPerf::reportHigherBetter((base + ".speedup").c_str(), speedup, "x");
             AntsPerf::reportHigherBetter((base + ".hit_rate").c_str(), hitRate, "ratio");
+        }
+        // Only the first frame may miss: fewer hits means the cache did not
+        // keep one frame's runs.
+        if (std::string(c.name) == "repeated_frame"
+            && hitRate + 1e-9 < double(frames - 1) / frames) {
+            std::fprintf(stderr, "REGRESSION: corpus '%s' hit rate %.3f\n",
+                         c.name, hitRate);
+            ++belowFloor;
         }
         if (minSpeedup > 0.0 && speedup < minSpeedup) {
             std::fprintf(stderr,

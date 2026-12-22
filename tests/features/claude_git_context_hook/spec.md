@@ -329,7 +329,11 @@ Claude doesn't need to ask.
 7. **Once per session (Invariant 11):** with the same `session_id` on
    stdin, a second run on an unchanged repo prints nothing; after a
    new untracked file it prints the block again; a second session id
-   prints the block; no stdin prints it every time.
+   prints the block; no stdin prints it every time. An id holding
+   `/` and `.` names a state file with those characters dropped.
+8. **Upstream and detached HEAD:** a branch one ahead and two behind
+   prints both counts, a file both staged and unstaged counts in both,
+   and a detached HEAD prints the short SHA as the branch.
 
 **Source-grep test** (`tests/features/claude_git_context_hook/test_installer_grep.cpp`):
 

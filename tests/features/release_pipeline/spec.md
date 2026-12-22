@@ -22,7 +22,8 @@ Test surfaces:
   shim, with a PATH that holds no real `osc` and git limited to the file
   protocol. Covers INV-22 and INV-23.
 - `test_release_pipeline.cpp` (features bundle): source-scrape of
-  `release.yml` and `release.sh`. Covers INV-17. `release_behaviour_test.sh`
+  `release.yml` and `release.sh`. Covers INV-17, INV-24 and INV-25.
+  `release_behaviour_test.sh`
   also runs `release.yml`'s tag step for INV-17's tag check.
 
 ## Invariants
@@ -172,6 +173,9 @@ Test surfaces:
 - **INV-24** `release.yml`'s configure passes `-DANTS_TESTS=OFF` and
   `-DANTS_COMPILE_POOL=4` (ANTS-7394): the release compiles only what it
   ships, four at a time on the 4-vCPU runner.
+- **INV-25** `release.sh`'s build gate runs `tools/ci-parity.sh --distro`
+  (ANTS-7965): the suite built with the package flags, before OBS builds it.
+  `--skip-build` skips it with the rest of the gate.
 
 ## Rationale
 

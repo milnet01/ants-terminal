@@ -73,6 +73,12 @@ left out. The caller's `if: always()` applies to every step. `ci.yml`'s cache
 steps are one such action (`.github/actions/ci-cache`), so INV-7's prune is
 read from the action file.
 
+**INV-10 — `--distro` builds with the package flags (ANTS-7965).**
+`ci-parity.sh --distro` on its own runs no ci.yml job. It runs
+`tools/distro-guard.sh`, which configures `build-distro/` with rpm's
+`%{optflags}` and LTO flags, link threads capped at 4, builds it under the build lock and runs the
+suite there. No ci.yml job does this, so `--full` leaves it out.
+
 ## Not covered
 
 The podman legs (`tools/qt62-guard.sh`) run their own two-line compile inside

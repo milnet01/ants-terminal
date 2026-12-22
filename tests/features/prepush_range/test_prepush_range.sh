@@ -2,6 +2,8 @@
 # tests/features/prepush_range/test_prepush_range.sh — see spec.md.
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+# The host's git config (signing, hooks) must not reach the fixture repo.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 GLOBAL_HOOKS="${ANTS_GLOBAL_HOOKS:-$HOME/.claude/githooks}"
@@ -45,14 +47,16 @@ SH
 chmod +x "$T/tools/local-ci.sh" "$T/tools/hooks/pre-push"
 printf 'x = 1\n' > "$T/tools/x.py"
 printf '# a\n' > "$T/docs/a.md"
-git -C "$T" add -A; git -C "$T" commit -qm base
+git -C "$T" add -A; git -C "$T" commit -qm base || { echo "[FAIL] fixture commit failed" >&2; exit 1; }
 BASE="$(git -C "$T" rev-parse HEAD)"
 
 run_hook() {  # stdin lines -> combined output
     rm -rf "$T/.git/ants-gate-passed"
     # The hook's default scratch folder is named after $T but lives outside
     # it, so the trap would leave it behind; keep it under $WT.
-    (cd "$T" && ANTS_SCRATCH_ROOT="$WT" ANTS_GLOBAL_HOOKS="$GLOBAL_HOOKS" \
+    # ANTS_PUSH_CHANGED is cleared, as below: the push gate exports it.
+    (cd "$T" && env -u ANTS_PUSH_CHANGED \
+        ANTS_SCRATCH_ROOT="$WT" ANTS_GLOBAL_HOOKS="$GLOBAL_HOOKS" \
         bash tools/hooks/pre-push origin url 2>&1)
 }
 

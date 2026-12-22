@@ -111,7 +111,7 @@ MAX_POLLS=6 run; check "INV-18 waits: old row first, new row on a later look →
 # ── a failed build of the current revision ──────────────────────────────────
 new_case failed; source_rev 45; result "$TW:unpublished" "$FC:failed"
 jobhist "$TW" 45 succeeded; jobhist "$FC" 45 failed
-run; check "INV-18 rev 45 failed on Fedora → exit 1, names the repository" 1 "$FC"
+run; check "INV-18 rev 45 failed on Fedora → exit 1, names the repository" 1 "=== $FC/x86_64: failed"
 
 # ── excluded / disabled repositories are ignored ────────────────────────────
 new_case ignored; source_rev 45
@@ -131,7 +131,8 @@ run --rev 45; check "INV-18 a row newer than N counts (rev >= N) → exit 0" 0
 # ── --require-tests ─────────────────────────────────────────────────────────
 new_case tests_missing; source_rev 45; result "$TW:unpublished"
 jobhist "$TW" 45 succeeded; buildlog "$TW" "[  99s] some other output"
-run --require-tests; check "INV-18 --require-tests: no ctest summary line → exit 1" 1 "$TW"
+run --require-tests; check "INV-18 --require-tests: no ctest summary line → exit 1" 1 \
+    "$TW/x86_64: succeeded, but its log has no ctest summary"
 run; check "INV-18 without --require-tests the same log is fine → exit 0" 0
 new_case tests_present; source_rev 45; result "$TW:unpublished"
 jobhist "$TW" 45 succeeded; buildlog "$TW" "$PASSLINE"

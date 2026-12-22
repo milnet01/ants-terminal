@@ -124,6 +124,15 @@ TEST(ReleasePipeline, Inv17ReleaseScriptShape) {
         << "INV-17: without --push the script must rehearse ([rehearsal])";
 }
 
+// INV-25 (ANTS-7965) — the release gate builds with the package flags before
+// OBS does.
+TEST(ReleasePipeline, Inv25ReleaseRunsThePackageFlagsLeg) {
+    const std::string sh = ants_test::slurpFile(RELEASE_SH_PATH);
+    ASSERT_FALSE(sh.empty()) << "release.sh not readable";
+    EXPECT_TRUE(has(sh, "tools/ci-parity.sh --distro"))
+        << "INV-25: build_and_test must run ci-parity.sh --distro";
+}
+
 // INV-24 (ANTS-7394) — the release build compiles only what it ships, at the
 // runner's compile cap: tests off, pool of 4, both on the configure line.
 TEST(ReleasePipeline, Inv24ReleaseConfigureSkipsTestsAndPoolsFour) {

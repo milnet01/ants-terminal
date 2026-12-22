@@ -10,6 +10,8 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 SCRIPT = os.path.join(ROOT, "tools", "check-dependency-pins.py")
 failures = []
+# Every fixture tree and stub folder goes under here, removed at exit.
+SCRATCH = tempfile.TemporaryDirectory(prefix="deppins-test-")
 
 SHA_A = "a" * 40
 SHA_B = "b" * 40
@@ -28,7 +30,7 @@ def check(ok, msg):
 
 def tree(workflow, ledger_rows="| _(none — no active downgrades)_ | | | | | | |\n",
          gtest_tag="v1.18.0"):
-    d = tempfile.mkdtemp(prefix="deppins-")
+    d = tempfile.mkdtemp(prefix="deppins-", dir=SCRATCH.name)
     os.makedirs(os.path.join(d, ".github", "workflows"))
     os.makedirs(os.path.join(d, "docs", "standards"))
     with open(os.path.join(d, ".github", "workflows", "ci.yml"), "w") as f:
@@ -111,6 +113,11 @@ row = "| actions/checkout | v6.0.3 | v7.0.1 | v7.0.0 | breaks x | 2026-10-05 | |
 rc, out = run(tree(uses(SHA_B, "v6.0.3"), row))
 check(rc == 1 and "malformed" in out, f"INV-3 a row with no trigger is malformed (rc={rc})")
 
+row = "| actions/checkout | v6.0.3 | | v7.0.0 | breaks x | 2026-10-05 | re-test when > v7.0.1 |\n"
+rc, out = run(tree(uses(SHA_B, "v6.0.3"), row))
+check(rc == 1 and "malformed" in out,
+      f"INV-3 a row with no Latest tested is malformed (rc={rc})")
+
 # INV-4 — the SHA must be the tag's commit.
 rc, out = run(tree(uses(SHA_B, "v7.0.1")))
 check(rc == 1 and "SHA" in out, f"INV-4 SHA mismatch is a finding (rc={rc})")
@@ -123,7 +130,24 @@ check(rc == 2 and "UNCHECKED" in out and "google/googletest" in out,
 # INV-7 — the daily audit runs it.
 with open(os.path.join(ROOT, ".github", "workflows", "release-audit.yml")) as f:
     audit = f.read()
-check("tools/check-dependency-pins.py" in audit and "GH_TOKEN" in audit,
+
+
+def step_block(yml, name):
+    """Every line of the step called `name`, its `env:` included."""
+    lines = yml.split("\n")
+    i = next(k for k, l in enumerate(lines) if l.strip() == f"- name: {name}")
+    indent = len(lines[i]) - len(lines[i].lstrip())
+    body = [lines[i]]
+    for l in lines[i + 1:]:
+        if l.strip() and len(l) - len(l.lstrip()) <= indent:
+            break
+        body.append(l)
+    return "\n".join(body)
+
+
+pins = step_block(audit, "Check dependency pins against upstream")
+check("tools/check-dependency-pins.py" in pins
+      and re.search(r"^\s+env:\n(?:\s+\w+: .*\n)*?\s+GH_TOKEN: ", pins, re.M) is not None,
       "INV-7 release-audit.yml runs the script with GH_TOKEN")
 
 
@@ -145,7 +169,7 @@ def step_script(yml, name):
 def run_step(script, stubs, env, cwd=ROOT):
     """Run a step as GitHub runs one with no shell: key (`bash -e`), with the
     named commands replaced by stub scripts on PATH."""
-    d = tempfile.mkdtemp(prefix="audit-step-")
+    d = tempfile.mkdtemp(prefix="audit-step-", dir=SCRATCH.name)
     for cmd, body in stubs.items():
         path = os.path.join(d, cmd)
         with open(path, "w") as f:
@@ -163,6 +187,9 @@ rc, out = run_step(step_script(audit, "Check dependency pins against upstream"),
                    {"python3": "echo UNCHECKED x; exit 2\n"}, {"GH_TOKEN": "t"})
 check(rc == 0 and "some pins could not be checked" in out,
       f"INV-8 the pins step turns exit 2 into a warning under bash -e (rc={rc})")
+rc, out = run_step(step_script(audit, "Check dependency pins against upstream"),
+                   {"python3": "echo FINDING x; exit 1\n"}, {"GH_TOKEN": "t"})
+check(rc == 1, f"INV-7 a finding fails the pins step (rc={rc})")
 
 # INV-8 — the audit step reports an unfetchable permanent link as unchecked and
 # a listing with no package as an error, rather than dying on the first one.
@@ -198,7 +225,7 @@ check("is missing" not in out and "assets — not checked" in out,
 # writes junk, so the real sha256sum must refuse both files and stop the step.
 with open(os.path.join(ROOT, ".github", "workflows", "release.yml")) as f:
     release = f.read()
-work = tempfile.mkdtemp(prefix="linuxdeploy-step-")
+work = tempfile.mkdtemp(prefix="linuxdeploy-step-", dir=SCRATCH.name)
 urls = os.path.join(work, "urls")
 CURL = ("out=; for a; do case \"$a\" in http*) echo \"$a\" >> \"$URLS\" ;; esac;"
         " [ \"$prev\" = -o ] && out=$a; prev=$a; done\necho junk > \"$out\"\n")
