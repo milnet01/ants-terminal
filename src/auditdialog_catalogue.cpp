@@ -21,6 +21,28 @@ QString quotedRegexArgs(const QString &flag) {
     return s;
 }
 
+// Shell that reads the files a find expression names into the array `f`,
+// at most `limit` of them (0: all).
+QString filesFromFind(const QString &expr, int limit = 0) {
+    return QStringLiteral("mapfile -d ''")
+           + (limit > 0 ? QStringLiteral(" -n %1").arg(limit) : QString())
+           // The excludes come first, so a test in `expr` never opens those files.
+           + QStringLiteral(" -t f < <(find .") + kFindExcl + QLatin1Char(' ') + expr
+           + QStringLiteral(" -print0 2>/dev/null); ");
+}
+
+// Shell that runs `tool` on the files in `f`, `size` at a time, and prints how
+// many are done after each group, so a timeout keeps the groups that finished
+// (ANTS-7978, ANTS-8025). End it in no `head`: that holds output back.
+QString inFileGroups(const QString &fillF, int size, const QString &tool) {
+    const QString step = QString::number(size);
+    return fillF + "n=${#f[@]}; echo \"" + kFilesCheckedMarker + "0 of $n files\";"
+           " for ((i = 0; i < n; i += " + step + ")); do " + tool
+           + " \"${f[@]:i:" + step + "}\" 2>&1;"
+           " echo \"" + kFilesCheckedMarker + "$(( i + " + step + " < n ? i + " + step
+           + " : n )) of $n files\"; done";
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -890,32 +912,28 @@ void AuditDialog::addCppChecks() {
             hasCppcheck ? QString("Warnings, performance, portability%1").arg(isQt ? " (Qt-aware)" : "")
                         : QString("(cppcheck not installed)"),
             "C/C++",
-            // ANTS-7978 — 20 files at a time, so a timeout keeps the groups
-            // that finished; --max-configs=1 checks each file under one set
-            // of #if choices, about ten times faster for nearly the same
-            // findings. No `head`: it holds its output back until it ends.
-            "mapfile -d '' -t f < <(find . "
-            + findNames({QStringLiteral("c"), QStringLiteral("cc"), QStringLiteral("cpp"), QStringLiteral("cxx")})
-            + kFindExcl + " -print0 2>/dev/null);"
-            // A headers-only project has no other file to read.
-            " [ ${#f[@]} -gt 0 ] || mapfile -d '' -t f < <(find . "
-            + findNames({QStringLiteral("h"), QStringLiteral("hh"), QStringLiteral("hpp"), QStringLiteral("hxx")})
-            + kFindExcl + " -print0 2>/dev/null); n=${#f[@]};"
-            " echo \"" + kFilesCheckedMarker + "0 of $n files\";"
-            " for ((i = 0; i < n; i += 20)); do"
-            " cppcheck --enable=warning,performance,portability --max-configs=1"
-            " --quiet --inline-suppr" + qtLib +
-            " --suppress=missingInclude --suppress=missingIncludeSystem"
-            " --suppress=unmatchedSuppression --suppress=unknownMacro"
-            // invalidSuppression is cppcheck's own parser complaining when a
-            // doc comment mentions the literal "cppcheck-suppress" token
-            // (e.g. our own inline-suppression passthrough docs). It never
-            // surfaces a real code bug, only a tool-noise annoyance, so we
-            // silence the category globally.
-            " --suppress=invalidSuppression"
-            // coding.md § 6: at most 4 workers, so the desktop stays usable.
-            " -j$(( $(nproc) < 4 ? $(nproc) : 4 )) \"${f[@]:i:20}\" 2>&1;"
-            " echo \"" + kFilesCheckedMarker + "$(( i + 20 < n ? i + 20 : n )) of $n files\"; done",
+            // ANTS-7978 — --max-configs=1 checks each file under one set of #if
+            // choices, about ten times faster for nearly the same findings.
+            inFileGroups(
+                filesFromFind(findNames({QStringLiteral("c"), QStringLiteral("cc"),
+                                         QStringLiteral("cpp"), QStringLiteral("cxx")}))
+                // A headers-only project has no other file to read.
+                + "[ ${#f[@]} -gt 0 ] || "
+                + filesFromFind(findNames({QStringLiteral("h"), QStringLiteral("hh"),
+                                           QStringLiteral("hpp"), QStringLiteral("hxx")})),
+                20,
+                "cppcheck --enable=warning,performance,portability --max-configs=1"
+                " --quiet --inline-suppr" + qtLib +
+                " --suppress=missingInclude --suppress=missingIncludeSystem"
+                " --suppress=unmatchedSuppression --suppress=unknownMacro"
+                // invalidSuppression is cppcheck's own parser complaining when a
+                // doc comment mentions the literal "cppcheck-suppress" token
+                // (e.g. our own inline-suppression passthrough docs). It never
+                // surfaces a real code bug, only a tool-noise annoyance, so we
+                // silence the category globally.
+                " --suppress=invalidSuppression"
+                // coding.md § 6: at most 4 workers, so the desktop stays usable.
+                " -j$(( $(nproc) < 4 ? $(nproc) : 4 ))"),
             CheckType::Bug, Severity::Major,
             { .dropIfContains = {kFilesCheckedMarker}, .maxLines = 100 },
             /*autoSelect=*/hasCppcheck, /*available=*/hasCppcheck, /*toggle=*/nullptr
@@ -961,13 +979,13 @@ void AuditDialog::addCppChecks() {
         const QString tidyCmd = tidyBuildDir.isEmpty()
             ? QString("echo 'clang-tidy: no compile_commands.json found — "
                       "build the project first (CMAKE_EXPORT_COMPILE_COMMANDS=ON)'")
-            : QString("find . -name '*.cpp'%1 | head -15"
-                      " | xargs -I{} clang-tidy -p %2 {} 2>&1"
-                      " | awk '/file not found/ {"
-                      "     if (!banner) { print \"clang-tidy: headers not resolved "
-                      "(regenerate compile_commands.json)\"; banner=1 } next }"
-                      "   { print }'")
-                      .arg(kFindExcl, tidyBuildDir);
+            : "{ " + inFileGroups(filesFromFind(QStringLiteral("-name '*.cpp'"), 15), 1,
+                                  "clang-tidy -p " + tidyBuildDir)
+                  // fflush: awk would otherwise hold its output until the end.
+                  + " } | awk '/file not found/ {"
+                    "     if (!banner) { print \"clang-tidy: headers not resolved "
+                    "(regenerate compile_commands.json)\"; banner=1 } next }"
+                    "   { print; fflush() }'";
         const QString tidyDesc = !hasClangTidy
             ? QString("(clang-tidy not installed)")
             : (tidyBuildDir.isEmpty()
@@ -1099,6 +1117,7 @@ void AuditDialog::addQtChecks() {
         // ANTS-3367 — shared probe (was an inline copy of the build-dir
         // list, now AuditEngine::resolveBuildDir).
         const QString clazyBuildDir = AuditEngine::resolveBuildDir(m_projectPath);
+        const QString clazyDb = clazyBuildDir.isEmpty() ? QStringLiteral("build") : clazyBuildDir;
         const QString clazyDesc = hasClazy
             ? (clazyBuildDir.isEmpty()
                 ? QString("(no compile_commands.json — build the project first)")
@@ -1133,21 +1152,22 @@ void AuditDialog::addQtChecks() {
             "clazy", "clazy (Qt AST analysis)", clazyDesc, "Qt",
             // ANTS-7260 — run from the project root: src/*.cpp when the
             // project has it, else every C++ file compile_commands.json lists.
-            QString("files=$(ls src/*.cpp 2>/dev/null); "
-                    "[ -n \"$files\" ] || files=$(grep -o '\"file\": *\"[^\"]*\\.cpp\"' "
-                    "%1/compile_commands.json | sed 's/.*\"\\([^\"]*\\)\"$/\\1/' | sort -u); "
-                    "clazy-standalone -p %1 "
-                    "--checks=connect-3arg-lambda,lambda-in-connect,"
-                    "container-inside-loop,old-style-connect,"
-                    "range-loop-detach,qstring-arg,qgetenv "
-                    "$files 2>&1 | head -100").arg(clazyBuildDir.isEmpty()
-                                                   ? "build" : clazyBuildDir),
+            inFileGroups(
+                "mapfile -t f < <(ls src/*.cpp 2>/dev/null); [ ${#f[@]} -gt 0 ]"
+                " || mapfile -t f < <(grep -o '\"file\": *\"[^\"]*\\.cpp\"' "
+                + clazyDb + "/compile_commands.json"
+                " | sed 's/.*\"\\([^\"]*\\)\"$/\\1/' | sort -u); ",
+                5,
+                "clazy-standalone -p " + clazyDb +
+                " --checks=connect-3arg-lambda,lambda-in-connect,"
+                "container-inside-loop,old-style-connect,"
+                "range-loop-detach,qstring-arg,qgetenv"),
             CheckType::Bug, Severity::Major,
             // Filter out clang/clazy driver noise; keep warning lines with check tags.
             { .dropIfContains = {"In file included from", "error generated",
                                  "warnings generated", "warning generated",
                                  "unknown warning option", "Processing file",
-                                 "[-Wclazy-qt-keywords]"},
+                                 "[-Wclazy-qt-keywords]", kFilesCheckedMarker},
               .maxLines = 100 },
             /*autoSelect=*/hasClazy && !clazyBuildDir.isEmpty(),
             /*available=*/hasClazy && !clazyBuildDir.isEmpty(),
@@ -1482,9 +1502,10 @@ void AuditDialog::addLanguageChecks() {
             "pylint", "Pylint Analysis",
             // Only the first 20 .py files `find` returns are linted.
             hasPylint ? "Error-level checks (first 20 .py files)" : "(pylint not installed)", "Python",
-            "find . -name '*.py'" + kFindExcl + " | head -20"
-            " | xargs pylint --errors-only 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { .maxLines = 100 },
+            inFileGroups(filesFromFind(QStringLiteral("-name '*.py'"), 20), 5,
+                         QStringLiteral("pylint --errors-only")),
+            CheckType::Bug, Severity::Major,
+            { .dropIfContains = {kFilesCheckedMarker}, .maxLines = 100 },
             // ANTS-6446 — off by default: the project's pylint config can
             // run Python (init-hook, load-plugins).
             /*autoSelect=*/false, /*available=*/hasPylint, /*toggle=*/nullptr
@@ -1616,10 +1637,14 @@ void AuditDialog::addLanguageChecks() {
             "shellcheck", "ShellCheck Analysis",
             hasSC ? "Static analysis for shell scripts" : "(shellcheck not installed)", "Shell",
             // A script may have no extension, only a shebang.
-            "find . -type f" + kFindExcl + " \\( -name '*.sh' -o -name '*.bash' -o ! -name '*.*'"
-            " -exec sh -c 'head -n1 \"$1\" | grep -qaE \"^#!.*[/ ](ba)?sh([[:space:]]|$)\"' _ {} \\; \\)"
-            " -exec shellcheck {} + 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { .maxLines = 100 },
+            inFileGroups(
+                filesFromFind(QStringLiteral(
+                    "-type f \\( -name '*.sh' -o -name '*.bash' -o ! -name '*.*'"
+                    " -exec sh -c 'head -n1 \"$1\" | grep -qaE \"^#!.*[/ ](ba)?sh([[:space:]]|$)\"'"
+                    " _ {} \\; \\)")),
+                20, QStringLiteral("shellcheck")),
+            CheckType::Bug, Severity::Major,
+            { .dropIfContains = {kFilesCheckedMarker}, .maxLines = 100 },
             /*autoSelect=*/hasSC, /*available=*/hasSC, /*toggle=*/nullptr
         });
     }
@@ -1630,8 +1655,10 @@ void AuditDialog::addLanguageChecks() {
         m_checks.append({
             "luacheck", "Luacheck Analysis",
             hasLuacheck ? "Static analysis for Lua scripts" : "(luacheck not installed)", "Lua",
-            "find . -name '*.lua'" + kFindExcl + " -exec luacheck {} + 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { .maxLines = 100 },
+            inFileGroups(filesFromFind(QStringLiteral("-name '*.lua'")), 20,
+                         QStringLiteral("luacheck")),
+            CheckType::Bug, Severity::Major,
+            { .dropIfContains = {kFilesCheckedMarker}, .maxLines = 100 },
             // ANTS-6696 — off by default: .luacheckrc is a Lua script run
             // with full access to os and io.
             /*autoSelect=*/false, /*available=*/hasLuacheck, /*toggle=*/nullptr
