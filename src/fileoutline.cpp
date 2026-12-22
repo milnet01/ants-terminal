@@ -540,7 +540,13 @@ const QRegularExpression &rxShFuncKeyword() {
 // legal inside a function, so admitting it would outline exactly the body
 // variables rule (sh 1)'s column-0 anchor exists to exclude. Captures name=group1.
 const QRegularExpression &rxShBinding() {
-    static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^(?:export\s++|readonly\s++|declare\s++-\w++\s++|typeset\s++)?([A-Za-z_][A-Za-z0-9_]*)=)"));
+    static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^(?:(?:export|readonly|declare|typeset)\s++(?:-\w++\s++)*+)?([A-Za-z_][A-Za-z0-9_]*)=)"));
+    return rx;
+}
+// A shader's file-scope constant, `const vec3 kUp = …` or `const float w[3] = …`.
+// Captures name=group1.
+const QRegularExpression &rxGlslConst() {
+    static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^const\s++(?:(?:highp|mediump|lowp)\s++)?\w++(?:\s*+\[[^\]]*+\])?\s++(\w++)\s*+(?:\[[^\]]*+\]\s*+)*+=)"));
     return rx;
 }
 // (3) JS/TS arrow-function assignments: `export const foo = (…) => …`.
@@ -821,6 +827,7 @@ QString qualifiedMemberName(const QString &line) {
 // definition whose return type and/or `{` sit on adjacent lines is still
 // found.
 struct CppScanner {
+    bool glslConstants = false;     // GLSL only: list file-scope `const`s
     int  braceDepth = 0;            // literal/comment-aware net brace depth
     int  funcOpenAtDepth = -1;      // depth a function body opened at; -1 = file/type scope
     bool funcBodyEntered = false;   // the body's opening '{' has been seen
@@ -895,7 +902,7 @@ struct CppScanner {
     }
 
     // The match chain. First hit wins, so order decides the result:
-    // a wrapped header's continuation, typedef-struct, type/namespace,
+    // a wrapped header's continuation, a GLSL constant, typedef-struct, type/namespace,
     // qualified member-def, gtest, Catch2 TEST_CASE, Catch2 SECTION,
     // ctor/dtor, single-line func, func whose `{` is on the next line,
     // old-style (return type on the prior line),
@@ -923,6 +930,10 @@ struct CppScanner {
             inFuncArgs = false;
             funcArgSig.clear();
             return !endsWithSemicolon;
+        }
+        if (glslConstants && braceDepth == 0 && (m = rxGlslConst().match(line)).hasMatch()) {
+            offerBinding(out, lineNo, line, m);
+            return false;
         }
         if ((m = rxCppTypedefStructOpen().match(line)).hasMatch()) {
             // ANTS-2228 — `typedef struct [TAG] {`. Record the opening; the
@@ -1422,6 +1433,7 @@ QJsonObject compute(const QString &absPath,
 
     // One scanner per mode, each owning its own state.
     CppScanner  cpp;
+    cpp.glslConstants = effective == Mode::Glsl;
     PyScanner   py;
     MdScanner   md;
     md.maxHeadingLevel = maxHeadingLevel;
