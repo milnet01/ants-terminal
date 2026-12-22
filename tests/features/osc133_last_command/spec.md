@@ -63,8 +63,9 @@ table. `keybinding_defaults` INV-1 checks every chord in it.
 
 ### (6) MainWindow surfaces status-bar feedback
 
-Both action handlers call `showStatusMessage(...)` on success and
-failure. Silent behavior on Ctrl+Alt+O is disconcerting when the user
+Both action handlers call `showStatusMessage(...)` on failure. Copy does
+so on success too; a re-run's success is the command running on screen.
+Silent behavior on Ctrl+Alt+O is disconcerting when the user
 doesn't know the integration isn't installed — the hint
 "(enable shell integration)" in the failure toast is load-bearing
 UX guidance.
