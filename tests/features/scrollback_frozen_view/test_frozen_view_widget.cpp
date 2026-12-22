@@ -56,8 +56,8 @@ TEST(ScrollbackFrozenView, Ants8026AFewNewLinesDoNotShiftTheView) {
     for (const int history : {100, 1100}) {   // FedWidget keeps 1000 lines
         ants_test::FedWidget h;
         fill(h, history);
-        if (history > 1000)
-            ASSERT_EQ(h.w.grid()->scrollbackSize(), 1000) << "scrollback is not full";
+        ASSERT_EQ(h.w.grid()->scrollbackSize() == 1000, history > 1000)
+            << "scrollback is not full in the case that needs it";
         h.scrollUp(3);
         const std::string before = h.viewport();
         ASSERT_NE(before.find("pre-0"), std::string::npos) << before;
