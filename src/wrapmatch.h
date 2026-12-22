@@ -71,8 +71,9 @@ enum class Indent {
     MatchLineIndent,  // prefix each continuation line with the matched
                       // line's own leading whitespace (markdown bodies),
                       // unless `oldText` already quotes it after a line
-                      // break: then `newText` is in the file's layout too
-                      // (ANTS-6796)
+                      // break, or matches several lines exactly: then
+                      // `newText` is in the file's layout too (ANTS-6796,
+                      // ANTS-8021)
 };
 
 // One occurrence of `oldText` in `text`, replaced by `newText`.

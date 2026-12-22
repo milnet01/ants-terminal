@@ -54,8 +54,10 @@ interleaved prose the fold could not reach.
   no-op: `changed` is false and the markdown is byte-identical to the input.
 - **INV-3** — a preamble paragraph directly under `## [Unreleased]` (before
   the first `### ` heading) is preserved untouched.
-- **INV-4** — a non-canonical `### ` heading sorts last, and a duplicate
-  category keeps its original relative order (stable sort).
+- **INV-4** — a non-canonical `### ` heading sorts last. The blocks of one
+  category merge under its first heading, entries in their original order
+  (ANTS-8021), unless a `#### ` sub-heading in the earlier block would then
+  claim the later entries, or the later block opens with text.
 - **INV-5** — refusals: `not_unreleased` (no `## [Unreleased]`),
   `feature_grouped_section` (dated `### ` topics, not flat categories),
   `mixed_section` (dated topics and flat categories together; ANTS-6624).

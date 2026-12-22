@@ -610,7 +610,8 @@ QJsonDocument clNormalize(const QString &clPath, bool dryRun) {
         return QJsonDocument(out);
     }
     // ANTS-3723 — a reorder adds no content, so its bytes_written is 0; a
-    // fold adds two indent spaces per relocated line, so a small positive.
+    // fold adds two indent spaces per relocated line, and a merge drops a
+    // heading.
     return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
 }
 

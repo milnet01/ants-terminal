@@ -66,6 +66,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **changelog_log amend keeps a new entry at the top level, and normalize merges two blocks of one category.** (ANTS-8021)
+
 - **Coloured text in the terminal uses the chosen theme's own 16 colours, and text already on screen follows a theme change.** (ANTS-8013)
 
 - **Project Audit recognises a Python project by its setup file or package folder, and also looks for code in the tools and scripts folders.** (ANTS-8020)

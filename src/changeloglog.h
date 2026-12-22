@@ -276,13 +276,12 @@ struct NormalizeResult {
     QString     markdown;             // new body (valid iff ok)
     QString     code;                 // refusal code iff !ok
     QString     error;                // human message iff !ok
-    bool        changed = false;      // a block moved, or prose was folded
+    bool        changed = false;      // a block moved or merged, or prose was folded
     QStringList order_before;         // category headings, original order
     QStringList order_after;          // category headings, canonical order
     // ANTS-3381 — one entry per folded prose line, in file order. Empty
     // when the section carried no relocatable prose. Line numbers are
-    // against the INPUT body (the fold preserves the line count, so they
-    // are also valid against the result).
+    // against the INPUT body.
     QVector<ProseMove> prose_moves;
     // Non-blocking advisory (parity with insertUnreleasedEntry): after
     // the reorder the section still interleaves non-heading prose
@@ -295,7 +294,7 @@ struct NormalizeResult {
 };
 
 // Canonicalise the ordering of the `### <category>` blocks under
-// `## [Unreleased]` in `markdown`, and fold stray interleaved prose into
+// `## [Unreleased]` in `markdown`, merge the blocks of one category, and fold stray interleaved prose into
 // the bullet above it (ANTS-3381). Refusals:
 //   not_unreleased          — no `## [Unreleased]` heading
 //   feature_grouped_section — section uses dated `### ` topic

@@ -1171,14 +1171,41 @@ NormalizeResult normalizeUnreleased(const QString &markdown) {
     std::stable_sort(sorted.begin(), sorted.end(),
                      [](const Block &a, const Block &b) { return a.key < b.key; });
 
+    bool rearranged = false;
+    for (int b = 0; b < sorted.size(); ++b)
+        if (sorted.at(b).origin != b) { rearranged = true; break; }
+
+    // 6b. ANTS-8021 — merge a category's blocks under its first heading. Not
+    //     past a `#### ` sub-heading, which would claim the later entries, nor
+    //     when the later block opens with text, which would follow the wrong
+    //     entry.
+    const auto isBlank = [](const QString &ln) { return ln.trimmed().isEmpty(); };
+    for (int b = 1; b < sorted.size();) {
+        QStringList &into = sorted[b - 1].body;
+        QStringList from = sorted.at(b).body.mid(1);
+        while (!from.isEmpty() && isBlank(from.first())) from.removeFirst();
+        if (sorted.at(b).key != sorted.at(b - 1).key ||
+            sorted.at(b).key == std::numeric_limits<int>::max() ||
+            (!from.isEmpty() && !from.first().startsWith(QStringLiteral("- "))) ||
+            std::any_of(into.cbegin(), into.cend(), [](const QString &ln) {
+                return ln.startsWith(QStringLiteral("####"));
+            })) {
+            ++b;
+            continue;
+        }
+        if (!from.isEmpty()) {
+            while (isBlank(into.last())) into.removeLast();
+            if (into.size() == 1) into.append(QString());   // a heading alone
+            into += from;
+        }
+        sorted.removeAt(b);
+        rearranged = true;
+    }
+
     for (const Block &b : sorted)
         r.order_after.append(r.order_before.at(b.origin));
 
-    bool reordered = false;
-    for (int b = 0; b < sorted.size(); ++b)
-        if (sorted.at(b).origin != b) { reordered = true; break; }
-
-    if (!reordered && r.prose_moves.isEmpty()) {
+    if (!rearranged && r.prose_moves.isEmpty()) {
         r.ok = true;
         r.markdown = markdown;
         r.changed = false;
@@ -1187,19 +1214,18 @@ NormalizeResult normalizeUnreleased(const QString &markdown) {
         return r;
     }
 
-    // 7. Reassemble: [0, firstCat) + blocks (reordered or not) +
-    //    [sectionEnd, end). Both passes preserve the total line count — the
-    //    reorder is a permutation and the fold is an in-place re-indent —
-    //    so the sectionEnd index still bounds the section.
+    // 7. Reassemble: [0, firstCat) + blocks (rearranged or not) +
+    //    [sectionEnd, end).
     QStringList out;
     for (int k = 0; k < firstCat; ++k) out.append(lines.at(k));
     for (const Block &b : sorted) out += b.body;
+    const int newSectionEnd = static_cast<int>(out.size());
     for (int k = sectionEnd; k < lines.size(); ++k) out.append(lines.at(k));
 
     r.ok = true;
     r.markdown = out.join(QLatin1Char('\n'));
     r.changed = true;
-    const int pl = firstInterleavedProseLine(out, unrel + 1, sectionEnd);
+    const int pl = firstInterleavedProseLine(out, unrel + 1, newSectionEnd);
     if (pl > 0) { r.malformed_section = true; r.malformed_line = pl; }
     return r;
 }

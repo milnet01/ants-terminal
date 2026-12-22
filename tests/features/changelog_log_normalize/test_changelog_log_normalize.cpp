@@ -151,9 +151,9 @@ TEST(changelog_log_normalize, Inv3PreamblePreserved) {
     EXPECT_LT(at(md, "### Added"), at(md, "### Fixed"));
 }
 
-// INV-4 — a non-canonical heading sorts last; a duplicate category keeps
-// its original relative order (stable sort).
-TEST(changelog_log_normalize, Inv4UnknownLastDuplicateStable) {
+// INV-4 — a non-canonical heading sorts last; a category's blocks merge under
+// one heading, in their original order.
+TEST(changelog_log_normalize, Inv4UnknownLastDuplicateMerged) {
     const char *mixed =
         "# Changelog\n\n"
         "## [Unreleased]\n\n"
@@ -170,16 +170,38 @@ TEST(changelog_log_normalize, Inv4UnknownLastDuplicateStable) {
     const auto r = ChangelogLog::normalizeUnreleased(QString::fromUtf8(mixed));
     ASSERT_TRUE(r.ok) << r.error.toStdString();
     EXPECT_TRUE(r.changed);
-    // Added, then the two Fixed blocks in original order, then unknown last.
     EXPECT_EQ(r.order_after, (QStringList{
                                  QStringLiteral("Added"),
                                  QStringLiteral("Fixed"),
-                                 QStringLiteral("Fixed"),
                                  QStringLiteral("Notes")}));
-    const std::string md = r.markdown.toStdString();
-    EXPECT_LT(at(md, "- **First fix.**"), at(md, "- **Second fix.**"));
-    EXPECT_LT(at(md, "### Added"), at(md, "### Notes"));
-    EXPECT_LT(at(md, "- **Second fix.**"), at(md, "### Notes"));
+    EXPECT_EQ(r.markdown.toStdString(),
+              "# Changelog\n\n"
+              "## [Unreleased]\n\n"
+              "### Added\n\n"
+              "- **An add.**\n\n"
+              "### Fixed\n\n"
+              "- **First fix.**\n"
+              "- **Second fix.**\n\n"
+              "### Notes\n\n"
+              "- **A custom heading.**\n\n"
+              "## [0.1.0]\n\n"
+              "- old.\n");
+}
+
+// INV-4 — a merge alone counts as a change. None is made past a sub-heading or
+// for a block that opens with text.
+TEST(changelog_log_normalize, Inv4MergeKeepsEntriesUnderTheirOwnText) {
+    const auto section = [](const QString &first, const QString &second = QString()) {
+        return ChangelogLog::normalizeUnreleased(
+            QStringLiteral("## [Unreleased]\n\n### Fixed\n\n") + first +
+            QStringLiteral("- a\n\n### Fixed\n\n") + second +
+            QStringLiteral("- b\n"));
+    };
+    const auto merged = section(QString());
+    EXPECT_TRUE(merged.changed);
+    EXPECT_EQ(merged.markdown, QStringLiteral("## [Unreleased]\n\n### Fixed\n\n- a\n- b\n"));
+    EXPECT_FALSE(section(QStringLiteral("#### Area\n\n")).changed);
+    EXPECT_FALSE(section(QString(), QStringLiteral("These need a restart.\n\n")).changed);
 }
 
 // INV-5 — refusals: not_unreleased and feature_grouped_section.

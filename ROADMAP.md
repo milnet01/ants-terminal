@@ -96175,7 +96175,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: groundwork-feedback-2026-12-22.
   Lanes: mcp.
 
-- 📋 [ANTS-8021] **changelog_log amend keeps a new bullet at the top level, and normalize merges two blocks of one category.**
+- ✅ [ANTS-8021] **changelog_log amend keeps a new bullet at the top level, and normalize merges two blocks of one category.**
   From Perch: amend with an old_text and new_text that both span into the next
   bullet writes that bullet back indented by two spaces, so it nests under the
   one above. normalize had left two "### Changed" blocks unmerged, which is why

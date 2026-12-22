@@ -253,6 +253,17 @@ TEST_F(ChangelogLogAmend, Inv11QuotedIndentIsNotDoubled) {
         << bytes().toStdString();
 }
 
+// INV-11 (ANTS-8021) — an old_text running into the next entry quotes the
+// file's layout, so a new entry in new_text stays at the top level.
+TEST_F(ChangelogLogAmend, Inv11ANewEntryIsNotNestedUnderTheOneAbove) {
+    const QJsonObject r = amend(QStringLiteral("A shared phrase.\n- **Third"),
+                                QStringLiteral("A shared phrase.\n- **New.**\n- **Third"));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << r.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_TRUE(bytes().contains("  A shared phrase.\n- **New.**\n- **Third"))
+        << bytes().toStdString();
+}
+
 // INV-12 / ANTS-6624 — a bullet under a dated topic that cites the same id is
 // inside the topic's entry, so text in that bullet is found once, not twice.
 TEST_F(ChangelogLogAmend, Inv12TopicAndBulletCitingOneIdCountOnce) {

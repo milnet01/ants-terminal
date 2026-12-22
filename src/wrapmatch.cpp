@@ -183,11 +183,12 @@ Patch patchOnce(const QString &text, const QString &oldText,
         while (w < text.size() && text.at(w).isSpace() &&
                text.at(w) != QLatin1Char('\n')) ++w;
         const QString lead = text.mid(lineStart, w - lineStart);
-        // ANTS-6796 — an oldText quoting that indent after a line break was
-        // written in the file's own layout, and so was newText: prefixing it
-        // again doubled the indent.
+        // ANTS-6796, ANTS-8021 — an oldText quoting that indent after a line
+        // break, or matching several lines exactly, was written in the file's
+        // own layout, and so was newText: a prefix would indent it twice.
         const bool quotedLayout =
-            oldText.contains(QLatin1Char('\n') + lead);
+            oldText.contains(QLatin1Char('\n') + lead) ||
+            (!p.wrapped && oldText.trimmed().contains(QLatin1Char('\n')));
         if (!lead.isEmpty() && !quotedLayout) {
             QStringList parts = patch.split(QLatin1Char('\n'));
             for (int i = 1; i < parts.size(); ++i)
