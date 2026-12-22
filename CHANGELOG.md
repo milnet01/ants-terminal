@@ -14,6 +14,10 @@ for security-relevant changes.
 
 ### Added
 
+- **Project Audit recognises TypeScript, shows each language's share of the project, offers only the checks that fit it, and lists the ones it leaves out** (ANTS-7974)
+
+- **`roadmap_log` can file an already shipped item under a free older id** (ANTS-7838)
+
 - **Settings → General can add the Claude Code workflow pack, after a warning about its token cost** (ANTS-5570)
   Ants now carries the ants-workflow plugin: Claude Code skills that write,
   test, document and check code with a check at each step, plus standards and
@@ -22,6 +26,22 @@ for security-relevant changes.
   Claude Code sessions pick it up.
 
 ### Changed
+
+- **Audit checks that run out of time keep what they found and say how many files they read: cppcheck, clang-tidy, clazy, Pylint, ShellCheck and Luacheck** (ANTS-8025)
+
+- **`audit_run` returns the findings a tool had printed before its time ran out** (ANTS-8024)
+
+- **The ESLint, ast-grep, OSV and duplicate-file audit checks skip third-party and generated files, as every other check does** (ANTS-7975)
+
+- **cppcheck finishes on large C and C++ projects, and the hand-off to Claude names every audit check that did not finish or did not run** (ANTS-7978)
+
+- **`file_outline` lists a shader's file-level constants and plain `declare` lines in shell scripts** (ANTS-8027)
+
+- **A release is built and tested with the openSUSE package settings before anything is sent to the build service** (ANTS-7965)
+
+- **A partial speed-baseline save shows which numbers are new and which are old** (ANTS-7806)
+
+- **The audit's recent-changes filter limits how much git output it holds in memory** (ANTS-8002)
 
 - **`cc-job wait` refuses a job another project started under the same name, and says where it runs; `--foreign` waits on it anyway. `cc-job tail <name> -n N` works too.** (ANTS-8017)
 
@@ -65,6 +85,16 @@ for security-relevant changes.
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
 
 ### Fixed
+
+- **Scrolled back a few lines, the view stays put while new output arrives** (ANTS-8026)
+
+- **Text keeps even spacing at every font size** (ANTS-8015)
+
+- **A suggested model leaves the status bar as soon as its switch is sent** (ANTS-8029)
+
+- **`ants-terminal --remote` reports a reply that stops part-way instead of printing half of it** (ANTS-8028)
+
+- **Turning on the workflow pack installs it for you even when one project already has its own copy** (ANTS-8023)
 
 - **A trial run of a batch roadmap change says what it would do and writes nothing, on every roadmap format.** (ANTS-7947)
 

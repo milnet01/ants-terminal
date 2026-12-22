@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8025 -->
+<!-- ants-roadmap-id-high-water: ANTS=8029 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147385,6 +147385,43 @@ reports are asked for separately, each time.
   Kind: review-fix.
   Source: session 484 batch review, 2026-12-23.
   Lanes: audit.
+
+- 🚧 [ANTS-8026] **Scrolled up a few lines, new output no longer repeats lines in the view**
+  The rows kept at scroll-up time were read at their old position after new
+  lines moved them up, so a view still covering part of the screen repeated a
+  line for each new one. globalRow now shifts by the lines pushed since the
+  capture. Tests: ScrollbackFrozenView.Ants8026*.
+  **Layman:** If you scroll back only a little while text keeps arriving, the page you are reading stays still instead of showing a line twice.
+  Kind: fix.
+  Source: session 484, 2026-12-23.
+  Lanes: terminalwidget.
+
+- 🚧 [ANTS-8027] **file_outline lists a shader's constants and a plain declare**
+  A file-scope `const` in GLSL and a shell binding written `declare NAME=`
+  with no flag were missing. Tests: FileOutlineGlsl.CarriesStructsAndFileScopeConstants,
+  FileOutlineSh.TopLevelBindingsOnly.
+  **Layman:** The file overview Claude reads now includes the settings at the top of graphics shader files.
+  Kind: fix.
+  Source: session 484, 2026-12-23.
+  Lanes: mcp.
+
+- 🚧 [ANTS-8028] **A stalled --remote reply says so; shell quoting has one helper**
+  runClient printed a partial reply when the peer stopped part-way. It now
+  reports the stall and exits 1. Three copies of the single-quote escape use
+  singleQuote in shellutils.h. Test: SharedSocketListener.Ants5138StalledReplyExitsNonZero.
+  **Layman:** A command sent to a running terminal no longer shows half an answer as if it were whole.
+  Kind: fix.
+  Source: session 484, 2026-12-23.
+  Lanes: remotecontrol.
+
+- 🚧 [ANTS-8029] **The model suggestion goes away once its queued switch is sent**
+  maybeFireDeferredChipSwitch emptied the tooltip but left the button up until
+  the next refresh; model_switch_deferred_chip INV-7 says it hides.
+  Test: DeferredChipSwitch.Inv7DroppedDeferralClearsQueuedTooltip.
+  **Layman:** After you accept a suggested model and it switches, the suggestion leaves the status bar at once.
+  Kind: fix.
+  Source: session 484, 2026-12-23.
+  Lanes: model-switching.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
