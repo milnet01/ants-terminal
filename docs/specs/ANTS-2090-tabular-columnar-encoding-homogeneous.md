@@ -297,9 +297,8 @@ precisely because its envelope is safe to ignore.)
   *response field key* begins with `__`. When implementing, grep the
   response-builder key insertions specifically (e.g.
   `insert(QStringLiteral("__` / `["__`), not a bare `"__` (a bare grep also
-  matches non-field literals like `__pycache__` in `auditengine.cpp` and the
-  `__ants_engine` Lua registry key in `luaengine.cpp` — both benign, neither a
-  JSON field). If any real response field ever begins with `__`, rename the
+  matches non-field literals like `__pycache__` in `auditengine.cpp` —
+  benign, not a JSON field). If any real response field ever begins with `__`, rename the
   sentinels before ship.
 
 ## 6. Tests

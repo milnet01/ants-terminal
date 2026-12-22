@@ -28,14 +28,15 @@
 #include <cmath>
 #include <cstdlib>
 
-// Helper to retrieve LuaEngine* from the registry field `__ants_engine`
-// (set in buildVm). The callbacks are pushed with no upvalues.
-static LuaEngine *getEngine(lua_State *L) {
-    lua_getfield(L, LUA_REGISTRYINDEX, "__ants_engine");
-    auto *engine = static_cast<LuaEngine *>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-    return engine;
+// The engine that owns `L`, kept in Lua's per-state extra space (set in
+// buildVm). Not a registry field: the line hook reads it once per Lua source
+// line (ANTS-7955).
+static LuaEngine *&engineSlot(lua_State *L) {
+    static_assert(LUA_EXTRASPACE >= sizeof(LuaEngine *));
+    return *static_cast<LuaEngine **>(lua_getextraspace(L));
 }
+
+static LuaEngine *getEngine(lua_State *L) { return engineSlot(L); }
 
 // Panic handler. PLUGINS.md guarantees the terminal will never crash
 // from a plugin; the per-plugin `lua_State`'s default panic handler
@@ -206,6 +207,7 @@ bool LuaEngine::buildVm(bool queryMode, const QString &queryRoot) {
     m_killed = false;
     m_state = lua_newstate(luaAlloc, this);
     if (!m_state) return false;
+    engineSlot(m_state) = this;
     lua_atpanic(m_state, &luaPanicHandler);
 
     // Load safe standard libraries
@@ -214,10 +216,6 @@ bool LuaEngine::buildVm(bool queryMode, const QString &queryRoot) {
     luaL_requiref(m_state, "math", luaopen_math, 1); lua_pop(m_state, 1);
     luaL_requiref(m_state, "utf8", luaopen_utf8, 1); lua_pop(m_state, 1);
     luaL_requiref(m_state, "_G", luaopen_base, 1); lua_pop(m_state, 1);
-
-    // Store engine pointer in registry
-    lua_pushlightuserdata(m_state, this);
-    lua_setfield(m_state, LUA_REGISTRYINDEX, "__ants_engine");
 
     // Register our API — write-capable ants.* (plugin) or read-only
     // project.* (query). ANTS-2093: a query VM never sees registerApi()'s
@@ -252,9 +250,7 @@ bool LuaEngine::buildVm(bool queryMode, const QString &queryRoot) {
 }
 
 void LuaEngine::instructionHook(lua_State *L, lua_Debug * /*ar*/) {
-    lua_getfield(L, LUA_REGISTRYINDEX, "__ants_engine");
-    auto *eng = static_cast<LuaEngine *>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
+    LuaEngine *eng = getEngine(L);
     if (!eng) {
         luaL_error(L, "Script execution timeout exceeded");
         return;

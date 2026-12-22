@@ -23,6 +23,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Plugins and project queries that run many lines of Lua do so with about a quarter less work** (ANTS-7955)
+
 - **`roadmap_log op:"backfill_dates"` stops reading git history once every missing date is found.** (ANTS-7950)
   A long history finishes inside the time limit. The reply says
   `stopped_early`.

@@ -109212,7 +109212,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-7955] **Measure, then cut, the plugin worker posts, Lua line hook, unload wait and load-time directory walk.**
+- ✅ [ANTS-7955] **Measure, then cut, the plugin worker posts, Lua line hook, unload wait and load-time directory walk.**
   Split from ANTS-7375 (A-28-M2, L1, L2, L3), unmeasured on 2026-12-16:
   - M2: two GUI-thread posts per handler run (eventStarted /
     eventCompleted); the per-terminal event rate caps bound how often.
@@ -109223,6 +109223,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a plugin with a tight Lua loop timed with and without the
   hook change; unloadAll and load timed on a wedged plugin and a large
   plugin directory; posts per handler counted.
+  Measured 2026-12-22, then only L3 changed:
+  - L3: the line hook cost 46 ns per Lua line, mostly the registry lookup
+    and the clock read. The engine pointer now sits in Lua's extra space:
+    a tight project_query loop runs 27% fewer instructions (2,076M to
+    1,521M). The clock read stays, since sampling it would let a loop of
+    slow C calls overrun the budget.
+  - M2: 0.76 us to post and 0.08 us to deliver per event. Left alone.
+  - L2: scanning 5 plugins takes 0.17 ms, 50 take 0.74 ms. Left alone.
+  - L1: the 2 s wait is one deadline for all plugins, met only by a wedged
+    one (ANTS-1750 INV-4). Left alone.
   **Layman:** A few smaller plugin costs need timing before deciding whether to change them.
   Kind: perf.
   Source: session-458-2026-12-16.

@@ -271,7 +271,7 @@ private:
     static void instructionHook(lua_State *L, lua_Debug *ar);
 
     // Lua C API callbacks (static; each finds its engine with getEngine(),
-    // which reads the registry field `__ants_engine` — they have no upvalues)
+    // which reads the state's extra space — they have no upvalues)
     static int lua_ants_send(lua_State *L);
     static int lua_ants_notify(lua_State *L);
     static int lua_ants_get_output(lua_State *L);
