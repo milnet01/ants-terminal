@@ -293,7 +293,9 @@ int ClaudeSessionRequests::pendingCount() {
 }
 
 void ClaudeSessionRequests::setClockForTest(std::function<qint64()> nowMs) {
-    shared().now = nowMs ? std::move(nowMs) : std::function<qint64()>(monotonicMs);
+    Shared &s = shared();
+    s.now = nowMs ? std::move(nowMs) : std::function<qint64()>(monotonicMs);
+    s.hasAccepted = false;  // the last accept was timed by the old clock
 }
 
 int ClaudeSessionRequests::runClient(const QString &messageFile, const QString &cwd,
@@ -409,11 +411,12 @@ void ReplyPagesSwitch::turnOn() {
                 if (code != 0)
                     return finish(false, QStringLiteral("Off: could not list the plugins (%1).")
                                              .arg(lastLine(err, out)));
-                const Listed mine = pluginIn(out, ours);
+                // A project's own install leaves the copy off everywhere else.
+                const Listed mine = pluginIn(out, ours, QStringLiteral("user"));
                 const bool upstreamOn = pluginIn(out, upstream).enabled;
                 if (mine.found && mine.enabled) return disableUpstream(upstreamOn);
                 const QStringList args = mine.found
-                    ? QStringList{"plugin", "enable", ours}
+                    ? QStringList{"plugin", "enable", ours, "--scope", "user"}
                     : QStringList{"plugin", "install", ours, "--scope", "user"};
                 run(args, [this, upstreamOn, disableUpstream](int c, const QByteArray &o, const QByteArray &e) {
                     if (c != 0)

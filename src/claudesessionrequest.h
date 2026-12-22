@@ -68,7 +68,8 @@ public:
     static void sweepExpired();
     static void deleteAllPending();
     static int pendingCount();
-    // Test seam: the clock the busy check and the expiry read, in ms.
+    // Test seam: the clock the busy check and the expiry read, in ms. Setting
+    // it forgets the last accepted request.
     static void setClockForTest(std::function<qint64()> nowMs);
 
     // The client, run as `ants-terminal --claude-session <file>`: send the

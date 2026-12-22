@@ -59,11 +59,14 @@ void run(QObject *owner, const QStringList &args, const Done &done,
     timer->start(kStepTimeoutMs);
 }
 
-Listed pluginIn(const QByteArray &json, const QString &id) {
+Listed pluginIn(const QByteArray &json, const QString &id, const QString &scope) {
     Listed out;
     for (const QJsonValue &v : QJsonDocument::fromJson(json).array()) {
         const QJsonObject o = v.toObject();
         if (o.value(QStringLiteral("id")).toString() != id) continue;
+        if (!scope.isEmpty() &&
+            o.value(QStringLiteral("scope")).toString(QStringLiteral("user")) != scope)
+            continue;
         out.found = true;
         out.enabled = out.enabled || o.value(QStringLiteral("enabled")).toBool();
     }

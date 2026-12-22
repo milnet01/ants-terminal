@@ -264,6 +264,19 @@ TEST(ClaudeSessionRequest, FishRefusedWhenTheFolderHoldsABackslash) {
         << "a ' alone is fine in fish";
 }
 
+// ANTS-7969 — tests sharing a process start a clock each: a request accepted
+// under the one before must not leave the next busy.
+TEST(ClaudeSessionRequest, NewClockForgetsTheLastAccept) {
+    for (int run = 0; run < 2; ++run) {
+        Sandbox box;
+        FakeWindow fw;
+        ClaudeSessionRequests rq(fw.window(), nullptr);
+        ASSERT_TRUE(rq.setListening(true));
+        const QJsonObject reply = send(box.sock(), request(box.base.path(), "hi"));
+        EXPECT_TRUE(reply.value("ok").toBool()) << run << ": " << codeOf(reply).toStdString();
+    }
+}
+
 // INV-3 — no other command, remote control's included.
 TEST(ClaudeSessionRequest, Inv3OnlyClaudeSessionIsACommand) {
     Sandbox box;
@@ -538,9 +551,18 @@ TEST(ClaudeSessionRequest, Inv9SwitchOrderAndKeys) {
     flip(config, true);
     EXPECT_EQ(claude.calls(), (QStringList{"plugin marketplace list --json",
                                            "plugin marketplace update ants-terminal",
-                                           "plugin list --json", "plugin enable " + ours}));
+                                           "plugin list --json",
+                                           "plugin enable " + ours + " --scope user"}));
     EXPECT_TRUE(config.claudeReplyPagesEnabled());
     EXPECT_FALSE(config.claudeReplyPagesDisabledUpstream());
+
+    // One project's own install does not count: the user gets one too.
+    claude.reset();
+    box.guard.setEnv("FAKE_LIST_JSON",
+                     R"([{"id":"ants-intelligent-ui@ants-terminal","enabled":true,"scope":"project"}])");
+    flip(config, true);
+    EXPECT_TRUE(claude.calls().contains("plugin install " + ours + " --scope user"))
+        << claude.calls().join('\n').toStdString();
 }
 
 // § 3.3 — each new tab's shell gets ANTS_TERMINAL_BIN: the running binary,
