@@ -13,6 +13,7 @@
 #include <QChar>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QIODevice>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -142,6 +143,27 @@ TEST(FalseposLedger, G6ClaimAndRationaleTruncated) {
     EXPECT_TRUE(entries.at(0).claim.endsWith(QStringLiteral("…")));
     EXPECT_LE(entries.at(0).rationale.size(), 1025);
     EXPECT_TRUE(entries.at(0).rationale.endsWith(QStringLiteral("…")));
+}
+
+// ---------- G-23 — a cut never splits a character -------------------
+
+TEST(FalseposLedger, G23TruncationKeepsCharactersWhole) {
+    // The 280 cap falls inside each of these: a surrogate pair, and a
+    // letter with its combining mark. Both leave whole, with what precedes.
+    const QString head(279, QChar('A'));
+    const QString pair = QString::fromUtf8("\xF0\x9F\x98\x80");
+    const QString marked = QStringLiteral("e") + QChar(0x0301);
+    for (const QString &straddling : {pair, marked}) {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        ASSERT_TRUE(writeLedger(dir.path(), {
+            validRecord("indie-review", "", head + straddling + QString(50, QChar('B')),
+                        "r"),
+        }));
+        const auto entries = ants::falsepos::loadEntries(dir.path());
+        ASSERT_EQ(entries.size(), 1);
+        EXPECT_EQ(entries.at(0).claim, head + QChar(0x2026));
+    }
 }
 
 TEST(FalseposLedger, G22ValidateBeforeTruncate) {
@@ -382,14 +404,13 @@ TEST(FalseposLedger, G14IndieReviewAssembleBriefIncludesBlock) {
 TEST(FalseposLedger, G15IndieReviewDispatchIncludesBlock) {
     // ANTS-5485 removed assembleBriefManifest, so the dispatch brief is
     // the one remaining call-site.
-    const std::string src = ants_test::slurpFile(SRC_INDIE_REVIEW_ENGINE_CPP_PATH);
-    ASSERT_FALSE(src.empty());
-    size_t pos = 0, count = 0;
-    while ((pos = src.find("ants::falsepos::loadEntries", pos))
-           != std::string::npos) {
-        ++count; ++pos;
-    }
-    EXPECT_GE(count, 1u);  // assembleBriefForDispatch
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::stripComments(
+            ants_test::slurpFile(SRC_INDIE_REVIEW_ENGINE_CPP_PATH)),
+        "assembleBriefForDispatch(");
+    ASSERT_FALSE(body.empty());
+    EXPECT_NE(body.find("ants::falsepos::loadEntries"), std::string::npos);
+    EXPECT_NE(body.find("ants::falsepos::formatForBrief"), std::string::npos);
 }
 
 TEST(FalseposLedger, G16ColdEyesManifestBriefIncludesBlock) {
@@ -410,14 +431,32 @@ TEST(FalseposLedger, G17TestAuditBriefPopulatesPriorFalsePositives) {
     // Runtime: build a fixture, invoke brief(), assert the array.
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
+    ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral("tests")));
+    QFile test(dir.path() + "/tests/a_test.c");
+    ASSERT_TRUE(test.open(QIODevice::WriteOnly));
+    test.write("int main(void) { return 0; }\n");
+    test.close();
     ASSERT_TRUE(writeLedger(dir.path(), {
         validRecord("test-audit", "", "claim1", "rationale1"),
         validRecord("test-audit", "", "claim2", "rationale2"),
         validRecord("indie-review", "", "should-not-appear", "x"),
     }));
-    // brief() requires a partition; we can't easily build one in this
-    // test harness, so we focus on the helper-level verification above
-    // and trust the wiring via source-grep.
+    TestAuditEngine::PartitionRequest preq;
+    preq.callerCwd = dir.path();
+    preq.scope = QStringLiteral("files:tests/a_test.c");
+    preq.prePass = false;
+    const auto part = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(part.ok) << part.code.toStdString() << ": " << part.error.toStdString();
+    ASSERT_FALSE(part.chunks.isEmpty());
+
+    TestAuditEngine::BriefRequest breq;
+    breq.callerCwd = dir.path();
+    breq.chunkId = part.chunks.first().id;
+    breq.partitionToken = part.partitionToken;
+    const auto brief = TestAuditEngine::brief(breq);
+    ASSERT_TRUE(brief.ok) << brief.code.toStdString() << ": " << brief.error.toStdString();
+    EXPECT_EQ(brief.priorFalsePositives.size(), 2)
+        << "the brief carries the test-audit entries, and only those";
 }
 
 // ---------- G-18 — 1 MiB warning -----------------------------------
@@ -436,8 +475,17 @@ TEST(FalseposLedger, G18OversizeFileWarnsButParses) {
     QFileInfo fi(dir.path() + "/.ants_review_falsepos.jsonl");
     ASSERT_GT(fi.size(), 1024 * 1024);
     // Parse succeeds with full file (no early-exit per INV-5).
+    static QStringList warnings;
+    warnings.clear();
+    const QtMessageHandler previous = qInstallMessageHandler(
+        [](QtMsgType type, const QMessageLogContext &, const QString &msg) {
+            if (type == QtWarningMsg) warnings << msg;
+        });
     const auto entries = ants::falsepos::loadEntries(dir.path());
+    qInstallMessageHandler(previous);
     EXPECT_EQ(entries.size(), 1300);
+    EXPECT_EQ(warnings.filter(QStringLiteral("1 MiB")).size(), 1)
+        << "an oversize ledger loaded without its warning";
 }
 
 // ---------- G-19 — forward-compat unknown field --------------------
@@ -560,5 +608,5 @@ TEST(FalseposLedger, G1HeaderDeclaresApi) {
     EXPECT_NE(h.find("loadEntries"), std::string::npos);
     EXPECT_NE(h.find("formatForBrief"), std::string::npos);
     EXPECT_NE(h.find("formatForJsonArray"), std::string::npos);
-    EXPECT_NE(h.find("filter"), std::string::npos);
+    EXPECT_NE(h.find("filter(const QList<LedgerEntry>"), std::string::npos);
 }

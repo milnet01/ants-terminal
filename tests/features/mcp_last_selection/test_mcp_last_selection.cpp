@@ -47,8 +47,11 @@ TEST(McpLastSelection, WiringContract) {
            "INV-1: defined in remotecontrol.cpp");
 
     // INV-2 — mainwindow registration with TabSpecific contract.
-    expect(contains(mwCpp, "registerToolProvider(\"last_selection\""),
-           "INV-2: last_selection registered in mainwindow.cpp");
+    const std::string entry = ants_test::regionBetween(
+        mwCpp, "registerToolProvider(\"last_selection\"", "registerToolProvider(");
+    expect(contains(entry, "CallerCwdContract::TabSpecific") &&
+           contains(entry, "&RemoteControl::cmdLastSelection"),
+           "INV-2: last_selection registered TabSpecific in mainwindow.cpp");
 
     // INV-3 — claudeintegration descriptor.
     expect(contains(ciCpp, "t[\"name\"] = \"last_selection\""),
@@ -60,8 +63,9 @@ TEST(McpLastSelection, WiringContract) {
            "INV-4: tabSpecificAcceptsTabIndex membership");
 
     // INV-5 — token-cost entry.
-    expect(contains(ciCpp, "\"last_selection\""),
-           "INV-5: token-cost entry (name appears in cost map)");
+    expect(ants_test::squashWhitespace(ciCpp).find(
+               "{QStringLiteral(\"last_selection\"), {200, 2000}}") != std::string::npos,
+           "INV-5: last_selection's own token-cost row");
 
     // INV-6 — kindForName terminal bucket.
     expect(contains(ciCpp,
@@ -76,13 +80,19 @@ TEST(McpLastSelection, WiringContract) {
     // INV-8 — delegates to TerminalWidget::selectedText (single source
     //         of truth, no reimplementation in cmdLastSelection).
     // ANTS-5623 — through the tail-capped overload, so no empty brackets.
-    expect(contains(rcCpp, "->selectedText("),
-           "INV-8: cmdLastSelection calls selectedText() somewhere "
-           "in remotecontrol.cpp");
+    const std::string handler = ants_test::stripComments(ants_test::slurpFunctionBody(
+        rcCpp, "RemoteControl::cmdLastSelection("));
+    expect(contains(handler, "->selectedText("),
+           "INV-8: cmdLastSelection calls selectedText()");
 
     // INV-9 — has_selection / text fields in the envelope.
-    expect(contains(rcCpp, "\"has_selection\""),
+    expect(contains(handler, "\"has_selection\""),
            "INV-9: response envelope carries has_selection field");
+    // The text key is always set, so it is "" when nothing is selected.
+    expect(contains(ants_test::squashWhitespace(ants_test::slurpFunctionBody(
+                        rcCpp, "RemoteControl::cmdLastSelection(")),
+                    "out[QStringLiteral(\"text\")] = text;"),
+           "INV-9: text is set whether or not anything is selected");
     // ANTS-6886 — through terminalForRequest, whose refusal is no_window.
     expect(contains(ants_test::slurpFunctionBody(rcCpp, "RemoteControl::cmdLastSelection("),
                     "terminalForRequest(req, tabVal, \"last_selection\""),

@@ -282,7 +282,7 @@ TEST(RoadmapLogReviewFixes, Row101PassFileAppendRefusesATakenDesignator) {
     preview[QStringLiteral("headline")] = QStringLiteral("New pass.");
     preview[QStringLiteral("dry_run")]  = true;
     const QJsonObject r2 = logOf(preview);
-    ASSERT_TRUE(r2.value(QStringLiteral("ok")).toBool()) << dump(r2);
+    EXPECT_TRUE(r2.value(QStringLiteral("ok")).toBool()) << dump(r2);
     EXPECT_EQ(r2.value(QStringLiteral("would_be_id")).toString(), QStringLiteral("PASS-1-3"))
         << dump(r2);
     EXPECT_FALSE(r2.contains(QStringLiteral("id"))) << dump(r2);
@@ -322,17 +322,18 @@ TEST(RoadmapLogReviewFixes, Row101PassBatchRefusesAnInBatchDuplicate) {
         b[QStringLiteral("headline")] = QStringLiteral("Second 1.6.");
         batch[QStringLiteral("bullets")] = QJsonArray{a, b};
         const QJsonObject r = logOf(batch);
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << backend << dump(r);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << backend << dump(r);
         EXPECT_EQ(r.value(QStringLiteral("applied_count")).toInt(), 1) << backend << dump(r);
         const QJsonArray skipped = r.value(QStringLiteral("skipped")).toArray();
-        ASSERT_EQ(skipped.size(), 1) << backend << dump(r);
+        EXPECT_EQ(skipped.size(), 1) << backend << dump(r);
         EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("bullet_index")).toInt(), 1)
             << backend << dump(r);
         EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
                   QStringLiteral("id_taken")) << backend << dump(r);
 
         QFile f(root + QStringLiteral("/ROADMAP.md"));
-        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+        EXPECT_TRUE(f.open(QIODevice::ReadOnly));
+        if (!f.isOpen()) continue;
         EXPECT_EQ(QString::fromUtf8(f.readAll()).count(QStringLiteral("#### Pass 1.6 ")), 1)
             << backend << "one designator, one heading";
     }
@@ -393,7 +394,7 @@ TEST(RoadmapLogReviewFixes, Row118IdHintFarAboveTheHighWaterRefuses) {
         // A dry run reports would_apply_count; applied_count is always 0.
         EXPECT_EQ(r3.value(QStringLiteral("would_apply_count")).toInt(), 0) << backend << dump(r3);
         const QJsonArray skipped = r3.value(QStringLiteral("skipped")).toArray();
-        ASSERT_EQ(skipped.size(), 1) << backend << dump(r3);
+        EXPECT_EQ(skipped.size(), 1) << backend << dump(r3);
         EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_args")) << backend << dump(r3);
 
@@ -768,4 +769,180 @@ TEST(RoadmapLogReviewFixes, Ants7254StorePassEditsLocateByIdInTheStore) {
     EXPECT_TRUE(item->body.contains(QStringLiteral("Saved."))) << item->body.toStdString();
     EXPECT_TRUE(item->headline.contains(QStringLiteral("Last pass")))
         << item->headline.toStdString();
+}
+
+// ANTS-6734 (L09-06) — report and bundles read no list filter, so one passed
+// to them is refused rather than dropped. The one exception is bundles +
+// status, which ANTS-1922 INV-7 ignores by design.
+TEST(RoadmapQueryAggregateModes, ListFiltersAreRefusedNotIgnored) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seed(guard, tmp, antsV1(), true, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    const QList<QPair<QString, QString>> filters = {
+        {QStringLiteral("query"), QStringLiteral("prose")},
+        {QStringLiteral("kind"), QStringLiteral("fix")},
+        {QStringLiteral("status"), QStringLiteral("shipped")},
+        {QStringLiteral("source"), QStringLiteral("seed")}};
+    for (const QString &mode : {QStringLiteral("report"), QStringLiteral("bundles")})
+        for (const auto &f : filters) {
+            if (mode == QLatin1String("bundles") && f.first == QLatin1String("status"))
+                continue;
+            QJsonObject req;
+            req[QStringLiteral("caller_cwd")] = root;
+            req[QStringLiteral("mode")]       = mode;
+            req[f.first]                      = f.second;
+            const QJsonObject resp = rc.cmdRoadmapQueryForTest(req).object();
+            EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                      QStringLiteral("bad_mode_combo"))
+                << mode.toStdString() << " + " << f.first.toStdString() << ": "
+                << QJsonDocument(resp).toJson().toStdString();
+        }
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("mode")]       = QStringLiteral("bundles");
+    req[QStringLiteral("status")]     = QStringLiteral("active");
+    const QJsonObject resp = rc.cmdRoadmapQueryForTest(req).object();
+    EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
+// ANTS-6734 (L09-11) — an ids query from a subdirectory finds an id rotated
+// into the PROJECT's docs/roadmap/, not one under the caller's own folder.
+TEST(RoadmapQueryIds, ArchivedIdFoundFromASubdirectory) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seed(guard, tmp, antsV1(), true, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral("docs/roadmap")));
+    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral("src")));
+    // A subdirectory caller walks up only inside a repo (ANTS-3350, ANTS-4447).
+    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral(".git")));
+    QFile f(root + QStringLiteral("/docs/roadmap/0.5.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write("- \xE2\x9C\x85 [DEMO-0101] **Rotated out in 0.5.**\n");
+    f.close();
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root + QStringLiteral("/src");
+    req[QStringLiteral("ids")]        = QJsonArray{QStringLiteral("DEMO-0101")};
+    const QJsonObject resp = rc.cmdRoadmapQueryForTest(req).object();
+    EXPECT_TRUE(resp.value(QStringLiteral("archived_ids")).toArray()
+                    .contains(QStringLiteral("DEMO-0101")))
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
+// ANTS-6734 (L09-13) — a refusal echoes a bad value capped at 64 chars with
+// its control bytes replaced, never the caller's raw input.
+TEST(RoadmapLogRefusalEcho, BadValuesAreCappedAndCleaned) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seed(guard, tmp, antsV1(), true, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    const QString huge = QString(5000, QLatin1Char('x')) + QChar(0x01);
+    auto append = [&]() {
+        QJsonObject r;
+        r[QStringLiteral("caller_cwd")] = root;
+        r[QStringLiteral("op")]         = QStringLiteral("append");
+        r[QStringLiteral("section")]    = QStringLiteral("work");
+        r[QStringLiteral("status")]     = QStringLiteral("planned");
+        r[QStringLiteral("headline")]   = QStringLiteral("A thing.");
+        r[QStringLiteral("kind")]       = QStringLiteral("fix");
+        r[QStringLiteral("source")]     = QStringLiteral("test");
+        return r;
+    };
+    QJsonObject flip;
+    flip[QStringLiteral("caller_cwd")] = root;
+    flip[QStringLiteral("op")]         = QStringLiteral("flip");
+    flip[QStringLiteral("id")]         = QStringLiteral("DEMO-0007");
+    flip[QStringLiteral("to_status")]  = huge;
+    QList<QJsonObject> reqs;
+    for (const char *k : {"status", "kind", "id_prefix"}) {
+        QJsonObject r = append();
+        r[QLatin1String(k)] = huge;
+        reqs << r;
+    }
+    QJsonObject stable = append();
+    stable[QStringLiteral("id_strategy")] = QStringLiteral("stable_prefix");
+    stable[QStringLiteral("stable_id")]   = QStringLiteral("1") + huge.left(4000)
+                                            + QChar(0x01);
+    reqs << stable << flip;
+    for (const QJsonObject &r : reqs) {
+        const bool isAppend = r.value(QStringLiteral("op")) == QLatin1String("append");
+        const QJsonObject resp = isAppend ? rc.cmdRoadmapLogAppendForTest(r).object()
+                                          : rc.cmdRoadmapLog(r).object();
+        const QString msg = resp.value(QStringLiteral("error")).toString();
+        EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool(true));
+        EXPECT_TRUE(msg.contains(QStringLiteral("xxxx")))
+            << "the refusal under test echoes the value: " << msg.left(200).toStdString();
+        EXPECT_FALSE(msg.contains(QString(65, QLatin1Char('x'))))
+            << "uncapped echo: " << msg.left(200).toStdString();
+        EXPECT_FALSE(msg.contains(QChar(0x01))) << msg.left(200).toStdString();
+    }
+}
+
+// ANTS-6734 (L09-14) — offset 2.5 is refused, and offset 1e10 pages past the
+// end; neither silently becomes offset 0.
+TEST(RoadmapQueryPaging, FractionalOrHugeOffsetIsNotZero) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seed(guard, tmp, antsV1(), true, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("status")]     = QStringLiteral("all");
+    req[QStringLiteral("offset")]     = 2.5;
+    QJsonObject resp = rc.cmdRoadmapQueryForTest(req).object();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
+        << QJsonDocument(resp).toJson().toStdString();
+    req[QStringLiteral("offset")] = 1e10;
+    resp = rc.cmdRoadmapQueryForTest(req).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_TRUE(resp.value(QStringLiteral("bullets")).toArray().isEmpty())
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
+// ANTS-6734 (L09-25) — a body `Kind:` line that names the requested kind in
+// another spelling (`Fix`, or the alias `bug`) does not shadow it: the column
+// stores the canonical form, so the two agree.
+TEST(RoadmapLogAppendStore, BodyKindInAnotherSpellingDoesNotShadow) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seed(guard, tmp, antsV1(), true, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    int n = 0;
+    for (const QString &spelling : {QStringLiteral("Fix"), QStringLiteral("bug")}) {
+        QJsonObject r;
+        r[QStringLiteral("caller_cwd")] = root;
+        r[QStringLiteral("op")]         = QStringLiteral("append");
+        r[QStringLiteral("section")]    = QStringLiteral("work");
+        r[QStringLiteral("status")]     = QStringLiteral("planned");
+        r[QStringLiteral("headline")]   = QStringLiteral("Spelling %1.").arg(++n);
+        r[QStringLiteral("kind")]       = QStringLiteral("fix");
+        r[QStringLiteral("source")]     = QStringLiteral("test");
+        r[QStringLiteral("layman")]     = QStringLiteral("A thing.");
+        r[QStringLiteral("body")]       = QStringLiteral("Some text.\nKind: %1.").arg(spelling);
+        const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(r).object();
+        EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+            << spelling.toStdString() << ": " << QJsonDocument(resp).toJson().toStdString();
+        const auto item = itemOf(resp.value(QStringLiteral("id")).toString(),
+                                 projectId);
+        ASSERT_TRUE(item.has_value()) << spelling.toStdString();
+        EXPECT_EQ(item->kind, QStringLiteral("fix")) << spelling.toStdString();
+    }
 }

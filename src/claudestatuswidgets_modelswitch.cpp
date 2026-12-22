@@ -10,6 +10,7 @@
 #include <QPushButton>
 #include <QString>
 #include <QStringLiteral>
+#include <QStyle>
 #include <QTabWidget>
 #include <QTimer>
 #include <algorithm>
@@ -641,7 +642,12 @@ void ClaudeStatusBarController::maybeFireDeferredChipSwitch(pid_t shellPid) {
     m_lastOverrideMsByProject[term->shellCwd()] =
         QDateTime::currentMSecsSinceEpoch();
     dropOldestKeys(m_lastOverrideMsByProject, kMaxProjectKeys);
-    if (m_modelBtn) m_modelBtn->setToolTip(QString());
+    // As a click that switches at once does (onModelChipClicked), so the used
+    // recommendation does not stay on the bar.
+    if (m_modelBtn) {
+        m_modelBtn->hide();
+        m_modelBtn->setToolTip(QString());
+    }
 }
 
 // Sentinel for "never switched yet" — large enough to clear any

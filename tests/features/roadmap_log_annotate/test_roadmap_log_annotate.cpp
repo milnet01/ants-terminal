@@ -190,6 +190,69 @@ TEST(roadmap_log_annotate, Inv3AnnotateRequiresNote) {
               QStringLiteral("missing_field"));
 }
 
+// INV-3 — a note that scrubs to nothing refuses as a missing one does.
+TEST(roadmap_log_annotate, Inv3NoteScrubbedToEmptyRefuses) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    const QByteArray before = readFile(roadmapPath(tmp.path()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject r = req(tmp.path(), QStringLiteral("annotate"));
+    r[QStringLiteral("id")]   = QStringLiteral("ANTS-0042");
+    r[QStringLiteral("note")] =
+        QStringLiteral("<parameter name=\"lanes\">a,b</parameter>");
+    const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
+
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("missing_field"));
+    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before);
+}
+
+// INV-8 — a bullet inside a fenced code block refuses.
+TEST(roadmap_log_annotate, Inv8FencedBulletRefused) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()),
+        seedV1() + "```\n- \xF0\x9F\x93\x8B [ANTS-0050] **Fenced bullet.**\n```\n"));
+    const QByteArray before = readFile(roadmapPath(tmp.path()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject r = req(tmp.path(), QStringLiteral("annotate"));
+    r[QStringLiteral("id")]   = QStringLiteral("ANTS-0050");
+    r[QStringLiteral("note")] = QStringLiteral("A note.");
+    const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
+
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("anchor_unsafe_context"))
+        << resp.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before);
+}
+
+// INV-10 — flip_batch retried with the same note does not append it twice.
+TEST(roadmap_log_annotate, Inv10FlipBatchRetryDedupesNote) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+
+    RemoteControl rc(nullptr);
+    const auto flip = [&] {
+        QJsonObject r = req(tmp.path(), QStringLiteral("flip_batch"));
+        r[QStringLiteral("to_status")] = QStringLiteral("shipped");
+        r[QStringLiteral("locators")] = QJsonArray{QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("ANTS-0042")},
+            {QStringLiteral("note"), QStringLiteral("Resolved by the batch.")}}};
+        return rc.cmdRoadmapLogFlipBatchForTest(r).object();
+    };
+    ASSERT_TRUE(flip().value(QStringLiteral("ok")).toBool());
+    const QJsonObject second = flip();
+    ASSERT_TRUE(second.value(QStringLiteral("ok")).toBool());
+    EXPECT_TRUE(second.value(QStringLiteral("flipped")).toArray().at(0).toObject()
+                    .value(QStringLiteral("note_already_present")).toBool());
+    EXPECT_EQ(1, countOccurrences(readFile(roadmapPath(tmp.path())).toStdString(),
+                                  "Resolved by the batch."));
+}
+
 // ANTS-7272 — a locator refusal names the op that was called: annotate with
 // no locator, and annotate with only a line_range, both say op:"annotate".
 TEST(roadmap_log_annotate, Ants7272MissingLocatorNamesAnnotate) {
@@ -743,7 +806,7 @@ TEST(roadmap_log_annotate, Ants6643UnclosedOpenersScrubInLinearTime) {
 // ANTS-7004 — the attribute runs in the scrub's opener patterns are capped.
 // Unbounded, an opener with a long unquoted name backtracked through every
 // split of it, so four 6000-character openers before a closer took about
-// half a second; capped, they take no measurable time.
+// half a second.
 TEST(roadmap_log_annotate, Ants7004AttributeRunsAreBounded) {
     QString text;
     for (int i = 0; i < 4; ++i)
@@ -751,11 +814,17 @@ TEST(roadmap_log_annotate, Ants7004AttributeRunsAreBounded) {
               + QLatin1Char(' ');
     text += QStringLiteral("</parameter>");
     QStringList names;
-    QElapsedTimer clock;
-    clock.start();
     rcdetail::rcScrubLeakedToolXml(text, names, nullptr, nullptr);
-    EXPECT_LT(clock.elapsed(), 100) << "the scrub took " << clock.elapsed() << " ms";
     EXPECT_TRUE(names.isEmpty()) << "no opener has a `>` within the cap";
+
+    // The name itself is capped too: one past the cap is not read as a tag.
+    // Asserted on the result, not on a clock.
+    QString longName = QStringLiteral("<parameter name=")
+                     + QString(300, QLatin1Char('a'))
+                     + QStringLiteral(">v</parameter>");
+    QStringList longNames;
+    rcdetail::rcScrubLeakedToolXml(longName, longNames, nullptr, nullptr);
+    EXPECT_TRUE(longNames.isEmpty()) << longNames.join(QLatin1Char(',')).toStdString();
 
     // The cap is what decides: attributes past it are not a tag, so the pair
     // is not read as one and the opener stays.

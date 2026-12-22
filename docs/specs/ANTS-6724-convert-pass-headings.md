@@ -234,8 +234,8 @@ throwaway store and project root. The pass-headings fixture carries two
 
 - **INV-8** — A `#### Pass N.M <headline>` line whose item renders as
   `[PASS-N-M] **<headline>**` is not counted as lost text.
-  *Test:* case `passHeadingNotTextLost` — convert the fixture without
-  `accept_text_loss`; assert `ok:true` and no `text_lost`.
+  *Test:* case `passHeadingsFormatsAgree` — convert the fixture without
+  `accept_text_loss`; assert `ok:true`.
   *Breaks when:* the rehearsal compares lines verbatim, so every pass heading
   refuses as lost.
 
@@ -267,7 +267,7 @@ throwaway store and project root. The pass-headings fixture carries two
 | INV-5 | `convertSnapshotsFirst` |
 | INV-6 | `snapshotFailureRefuses` |
 | INV-7 | `convertIsReversible` |
-| INV-8 | `passHeadingNotTextLost` |
+| INV-8 | `passHeadingsFormatsAgree` |
 
 Same file, bundle and label (`features`) as ANTS-4491's cases. Each case is
 seen to fail against the pre-change code before the change is restored. Every
@@ -312,7 +312,7 @@ accepted input.
 | INV-5 | `test_convert.cpp::convertSnapshotsFirst` |
 | INV-6 | `test_convert.cpp::snapshotFailureRefuses` |
 | INV-7 | `test_convert.cpp::convertIsReversible` |
-| INV-8 | `test_convert.cpp::passHeadingNotTextLost` |
+| INV-8 | `test_convert.cpp::passHeadingsFormatsAgree` |
 | One snapshot ladder for both verbs (§ 4.3) | **nothing** — a second copy would pass every case; code review only |
 | The dated snapshot name (§ 4.3) | **Partial:** `convertSnapshotsFirst` passes `backup_to`, so the default name is unexercised |
 

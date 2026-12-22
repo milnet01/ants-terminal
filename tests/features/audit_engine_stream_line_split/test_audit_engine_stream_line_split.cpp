@@ -61,8 +61,7 @@ TEST(AuditEngineStreamLineSplit, Inv2MaxLinesAndPredicateFilters) {
 
     // We should see at most 10 kept lines and NONE of them should
     // contain "line 3" (drop predicate) or lack "keepneedle".
-    EXPECT_LE(r.count, 10);
-    EXPECT_GT(r.count, 0);
+    EXPECT_EQ(r.count, 10);
     const QStringList kept = r.body.split('\n', Qt::SkipEmptyParts);
     EXPECT_EQ(kept.size(), r.count);
     for (const QString &k : kept) {
@@ -89,7 +88,18 @@ TEST(AuditEngineStreamLineSplit, Inv3ThroughputBail) {
     QElapsedTimer t;
     t.start();
     const auto r = AuditEngine::applyFilter(raw, f, QString());
+    const qint64 cappedNs = t.nsecsElapsed();
     const qint64 elapsedMs = t.elapsed();
+
+    // The same input uncapped, so the bound below scales with the build and
+    // the machine. An up-front split costs the capped call about as much.
+    f.maxLines = 0;
+    t.restart();
+    AuditEngine::applyFilter(raw, f, QString());
+    const qint64 fullNs = t.nsecsElapsed();
+    EXPECT_LT(cappedNs * 10, fullNs)
+        << "capped " << cappedNs << " ns against uncapped " << fullNs
+        << " ns: applyFilter did work on the whole input before maxLines";
 
     EXPECT_EQ(r.count, 5);
     // Widened from 250 ms post-test-audit 2026-05-18: under ASan/UBSan

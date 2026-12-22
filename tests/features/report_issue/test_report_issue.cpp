@@ -5,11 +5,13 @@
 #include "../../_support/srcgrep.h"
 
 #include <QApplication>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QFile>
 #include <QLabel>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QTextBrowser>
 #include <QUrlQuery>
 
 #include <gtest/gtest.h>
@@ -28,6 +30,13 @@ ReportIssue::Environment sampleEnv() {
 QString queryValue(const QUrl &url, const char *key) {
     return QUrlQuery(url).queryItemValue(QLatin1String(key), QUrl::FullyDecoded);
 }
+
+// Stands in for the browser: setSource is a slot taking the URL, so it can be
+// the URL handler, and its virtual hook records what arrived.
+struct UrlCatcher : QTextBrowser {
+    QUrl got;
+    void doSetSource(const QUrl &url, QTextDocument::ResourceType) override { got = url; }
+};
 
 QString readTemplate(const char *name) {
     QFile f(QStringLiteral(ANTS_ISSUE_TEMPLATE_DIR "/") + QLatin1String(name));
@@ -104,11 +113,18 @@ TEST(ReportIssue, LogWarningOnlyWhenALogExists) {
     EXPECT_TRUE(warning->text().contains(QStringLiteral("private"))) << "INV-5";
     EXPECT_NE(withLog->findChild<QPushButton *>(QStringLiteral("reportIssueOpenLogFolder")), nullptr)
         << "INV-5";
-    delete withLog;
 
-    // The link never carries the log's path or its contents.
-    const QUrl url = ReportIssue::issueUrl(ReportIssue::Kind::Bug, QStringLiteral("t"),
-                                           ReportIssue::currentEnvironment());
+    // The link never carries the log's path or its contents: take the one
+    // this dialog, built with the log, hands to the browser.
+    UrlCatcher browser;
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "setSource");
+    auto *open = withLog->findChild<QPushButton *>(QStringLiteral("reportIssueOpen"));
+    if (open) open->click();
+    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+    delete withLog;
+    ASSERT_NE(open, nullptr);
+    const QUrl url = browser.got;
+    ASSERT_EQ(url.host(), QStringLiteral("github.com")) << "no link was opened";
     const QString decoded = url.toString(QUrl::FullyDecoded);
     EXPECT_FALSE(decoded.contains(dir.path())) << "INV-5";
     EXPECT_FALSE(decoded.contains(QStringLiteral("secret-folder-name"))) << "INV-5";

@@ -329,6 +329,16 @@ TEST(changelog_log_add_batch, Inv5EmptyEntriesBadArgs) {
         EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_args"));
     }
+    // Entries that are not an array.
+    {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        req[QStringLiteral("op")]         = QStringLiteral("add_batch");
+        req[QStringLiteral("entries")]    = QStringLiteral("x");
+        EXPECT_EQ(rc.cmdChangelogLog(req).object()
+                      .value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_args"));
+    }
     EXPECT_EQ(readFileStd(clPath(tmp.path())), before)
         << "a bad_args refusal must not touch the file";
 }
@@ -409,6 +419,7 @@ TEST(changelog_log_add_batch, Inv7DryRunWritesNothing) {
                   QStringLiteral("Fixed"));
         EXPECT_TRUE(resp.contains(QStringLiteral("bytes")));
         EXPECT_FALSE(resp.contains(QStringLiteral("bytes_written")));
+        EXPECT_GT(resp.value(QStringLiteral("line")).toInt(), 0);
         EXPECT_TRUE(contains(
             resp.value(QStringLiteral("bullet")).toString().toStdString(),
             "- **Previewed only.** (ANTS-9001)"));
@@ -439,6 +450,9 @@ TEST(changelog_log_add_batch, Inv7DryRunWritesNothing) {
         EXPECT_EQ(resp.value(QStringLiteral("skipped_count")).toInt(), 0);
         EXPECT_TRUE(resp.contains(QStringLiteral("bytes")));
         EXPECT_FALSE(resp.contains(QStringLiteral("bytes_written")));
+        for (const auto &row : resp.value(QStringLiteral("applied")).toArray())
+            EXPECT_GT(row.toObject().value(QStringLiteral("line")).toInt(), 0);
+        EXPECT_EQ(resp.value(QStringLiteral("applied")).toArray().size(), 2);
         EXPECT_EQ(readFileStd(clPath(tmp.path())), before)
             << "add_batch dry_run must not write CHANGELOG.md";
     }

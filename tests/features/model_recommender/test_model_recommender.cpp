@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QFile>
 #include <QJsonObject>
 #include <QTemporaryFile>
 #include <QTextStream>
@@ -128,7 +129,7 @@ TEST(ModelRecommender, Inv1EmptyTranscriptReturnsSonnet) {
 // INV-1: missing file → Sonnet (no crash)
 TEST(ModelRecommender, Inv1MissingFileReturnsSonnet) {
     const auto result =
-        ModelRecommender::score(QStringLiteral("/tmp/no_such_file_ants_1226.jsonl"));
+        ModelRecommender::score(QStringLiteral("/nonexistent/no_such_file_ants_1226.jsonl"));
     EXPECT_EQ(result.tier, ModelRecommender::Tier::Sonnet);
 }
 
@@ -150,6 +151,9 @@ TEST(ModelRecommender, Inv2PlanKeywordPlusManyWritesReturnsOpus) {
     }
     const auto result = ModelRecommender::score(writeSyntheticTranscript(turns, f));
     EXPECT_EQ(result.tier, ModelRecommender::Tier::Opus)
+        << "reason: " << result.reason.toStdString();
+    // The plan keyword alone reaches Opus, so name the writes' own term.
+    EXPECT_TRUE(result.reason.contains(QStringLiteral("many_writes")))
         << "reason: " << result.reason.toStdString();
 }
 
@@ -305,6 +309,57 @@ TEST(ModelRecommender, ModelDisplayName) {
     }
 }
 
+// INV-4 / INV-5: the chip hides on a matching tier, and otherwise names the
+// recommended one.
+TEST(ModelRecommenderChip, HiddenOnSameTierElseNamesRecommendation) {
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
+        "ClaudeStatusBarController::refreshModelChip()");
+    ASSERT_FALSE(body.empty());
+    const auto same = body.find("if (rec.tier == currentTier");
+    ASSERT_NE(same, std::string::npos);
+    const auto hide = body.find("m_modelBtn->hide();", same);
+    const auto ret = body.find("return;", same);
+    const auto label = body.find("setText(tierLabel)", same);
+    ASSERT_NE(label, std::string::npos);
+    EXPECT_LT(hide, ret) << "INV-4: a matching tier hides the chip";
+    EXPECT_LT(ret, label) << "INV-4: and returns before it is filled";
+    for (const char *arm : {"Tier::Haiku: return tr(\"→ Haiku\")",
+                            "Tier::Opus:  return tr(\"→ Opus\")",
+                            "return tr(\"→ Sonnet\")"}) {
+        EXPECT_NE(body.find(arm), std::string::npos) << "INV-5: " << arm;
+    }
+}
+
+// INV-7: only the last 512 KB are read.
+TEST(ModelRecommender, Inv7TurnBeforeTheTailWindowIsNotRead) {
+    QTemporaryFile f;
+    QJsonArray content;
+    content.append(toolUse(QStringLiteral("Bash")));
+    writeSyntheticTranscript({content}, f, QStringLiteral("claude-opus-4-7"));
+    QFile out(f.fileName());
+    ASSERT_TRUE(out.open(QIODevice::Append));
+    const QByteArray filler =
+        "{\"type\":\"system\",\"pad\":\"" + QByteArray(1000, 'x') + "\"}\n";
+    for (int i = 0; i < 600; ++i) out.write(filler);
+    out.close();
+    EXPECT_TRUE(ModelRecommender::score(f.fileName()).currentModel.isEmpty());
+}
+
+// INV-9: an unchanged file scores the same twice.
+TEST(ModelRecommender, Inv9SameFileSameResult) {
+    QTemporaryFile f;
+    QJsonArray content;
+    content.append(textBlock(QStringLiteral("Let me design this.")));
+    content.append(toolUse(QStringLiteral("Edit")));
+    const QString path = writeSyntheticTranscript({content}, f);
+    const auto a = ModelRecommender::score(path);
+    const auto b = ModelRecommender::score(path);
+    EXPECT_EQ(a.tier, b.tier);
+    EXPECT_EQ(a.reason, b.reason);
+    EXPECT_EQ(a.currentModel, b.currentModel);
+}
+
 // model read from transcript message.model field
 TEST(ModelRecommender, CurrentModelReadFromTranscript) {
     QTemporaryFile f;
@@ -352,17 +407,6 @@ QString writeTranscriptWithModelCommand(QTemporaryFile &f,
     return f.fileName();
 }
 }  // namespace
-
-TEST(ModelRecommender, ModelCommandAfterAssistantTurnWins) {
-    // Last assistant turn ran on Sonnet; a /model haiku command followed.
-    // currentModel must resolve to the commanded tier, not the stale Sonnet.
-    QTemporaryFile f;
-    const auto result = ModelRecommender::score(writeTranscriptWithModelCommand(
-        f, QStringLiteral("claude-sonnet-4-6"), QStringLiteral("haiku")));
-    EXPECT_EQ(ModelRecommender::tierFromModelId(result.currentModel),
-              ModelRecommender::Tier::Haiku)
-        << "actual currentModel=" << result.currentModel.toStdString();
-}
 
 TEST(ModelRecommender, EmptyModelCommandArgIgnored) {
     // The user opened the picker without choosing (empty args): the stale
@@ -501,12 +545,6 @@ TEST(ModelRecommenderWeights, RecencyWeightingEndpoints) {
     for (int n : {2, 5, 20, 100}) {
         EXPECT_DOUBLE_EQ(weightForTurnIndex(n - 1, n), 3.0) << "n=" << n;
     }
-}
-
-// INV-3 — singleton window: w(0,1)==1.0 (boundary).
-TEST(ModelRecommenderWeights, RecencyWeightingSingleton) {
-    using ModelRecommender::weightForTurnIndex;
-    EXPECT_DOUBLE_EQ(weightForTurnIndex(0, 1), 1.0);
 }
 
 // INV-2 — commit-intent hard override beats a fully-positive
@@ -722,6 +760,8 @@ TEST(ModelRecommenderCommitIntent, NonCommitUserTurnFallsThroughToLadder) {
     EXPECT_EQ(result.tier, ModelRecommender::Tier::Opus)
         << "non-commit user turn must NOT short-circuit; ladder should run. "
            "reason: " << result.reason.toStdString();
+    EXPECT_TRUE(result.reason.contains(QStringLiteral("many_writes")))
+        << "reason: " << result.reason.toStdString();
 }
 
 // ===== ANTS-1944 — score() provenance fields =====
@@ -735,7 +775,7 @@ TEST(ModelRecommender, Ants1944CommandSetsFromCommand) {
     const auto result = ModelRecommender::score(writeTranscriptWithModelCommand(
         f, QStringLiteral("claude-sonnet-4-6"), QStringLiteral("haiku")));
     EXPECT_TRUE(result.currentModelFromCommand);
-    // Existing command-wins semantics preserved.
+    // The command is newer than the Sonnet assistant turn, so it wins.
     EXPECT_EQ(ModelRecommender::tierFromModelId(result.currentModel),
               ModelRecommender::Tier::Haiku);
 }

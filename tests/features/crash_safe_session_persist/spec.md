@@ -17,7 +17,7 @@ INV labels qualified `ANTS-1159-INV-N`.
 | 5  | `saveTabOrderOnly` is called from within `MainWindow::performTabClose` (post-`removeTab`). |
 | 6  | `saveTabOrderOnly` is connected to a `tabMoved` signal on the tab bar. |
 | 7  | `MainWindow::closeEvent` stops `m_sessionSaveTimer` before calling `saveAllSessions` (so the timer can't re-enter mid-shutdown). |
-| 8  | `MainWindow::closeEvent` STILL calls `saveAllSessions()` (no regression of the existing path). |
+| 8  | `MainWindow::closeEvent` STILL calls `saveAllSessions()` (no regression of the existing path). Checked by INV-7's test. |
 | 9  | `saveTabOrderOnly` short-circuits on `!sessionPersistence()` and on the 5 s uptime floor (mirrors `saveAllSessions`). |
 | 10 | `MainWindow::restoreSessions` and `wakeRestoredTab`, which loads a restored tab's history (ANTS-5225), remove no session file. A restored tab's `.dat` stays until the next save overwrites it, so a crash or shutdown before that save loses nothing. |
 | 11 | `restoreSessions` reopens every stray `session_*.dat` (`savedSessions()`) only when `SessionManager::hasTabOrder()` is false. A `tab_order.txt` naming only lost tabs restores nothing rather than tabs closed long ago. |
@@ -38,7 +38,6 @@ approach matches `tests/features/ui_state_persistence/`
 
 ## Anti-regression scope
 
-The test does NOT assert the exact 30-s value (so a future tuning
-to e.g. 60 s wouldn't trigger a red). It asserts the value is
-present. If the interval becomes runtime-configurable, replace
-INV-1 with a fence on the config-key wiring instead.
+The test asserts that the 30000 ms is set on `m_sessionSaveTimer` itself.
+If the interval becomes runtime-configurable, replace INV-1 with a fence
+on the config-key wiring instead.

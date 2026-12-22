@@ -641,13 +641,13 @@ the verb end-to-end against the synthetic git project.
     `skipped_reason: "command not resolvable"`; cache size 0.
     INV-4 class 6 (first half).
 13. **TimeoutKilledNotCached** — `.ants/verify.json` with
-    `build: "sleep 30"`; pass `timeout_sec: 10`, the lowest total the
-    public arg reaches: `VerifyEngine::runVerify` raises `timeout_sec`
-    to `VerifyOptions::minTotalTimeoutSec` (default 10), which no MCP
+    `build: "sleep 30"`; pass `timeout_sec: 1` on an instance whose
+    floor `setVerifyTimeoutFloorForTest(1)` lowered. In production
+    `VerifyEngine::runVerify` raises `timeout_sec` to
+    `VerifyOptions::minTotalTimeoutSec` (default 10), which no MCP
     argument sets. Gate kills with
     `skippedReason` starting `"timeout after "`; cache size 0.
-    INV-4 class 6 (second half). Test takes ~10 s wall-clock —
-    acceptable as one slow test in the bundle.
+    INV-4 class 6 (second half).
 14. **TestFailureIsCached** — `.ants/verify.json` with
     `build: "/bin/true"`, `tests: "/bin/false"`; first call returns
     `all_passed:false`; second call within TTL returns

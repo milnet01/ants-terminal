@@ -100,8 +100,9 @@ TEST(RoadmapTrailerCodeSpan, MultiBacktickRunsPairByLength) {
     EXPECT_EQ(stray.kind.value, QStringLiteral("fix"));
 }
 
-// INV-6. A bullet with no backtick at all parses byte-identically — the case
-// that reds if the mask is ever applied to the captured text.
+// INV-6. A bullet with no backtick at all parses byte-identically. With no
+// backtick the mask and the text are the same, so slicing the value from the
+// mask is caught by CapturedValueKeepsItsOwnBackticks, not here.
 TEST(RoadmapTrailerCodeSpan, PlainBulletParsesUnchanged) {
     const auto recs = RoadmapParse::parseBullets(doc(QStringLiteral(
         "- 📋 [DEMO-0001] **An ordinary bullet.**\n"
@@ -110,6 +111,10 @@ TEST(RoadmapTrailerCodeSpan, PlainBulletParsesUnchanged) {
         "  Source: in-session-2026-01-01.\n"
         "  Lanes: core, roadmap.\n")));
     ASSERT_EQ(recs.size(), 1);
+    EXPECT_EQ(recs.constFirst().kind, QStringLiteral("implement"));
+    EXPECT_EQ(recs.constFirst().source, QStringLiteral("in-session-2026-01-01"));
+    EXPECT_EQ(recs.constFirst().lanes,
+              (QStringList{QStringLiteral("core"), QStringLiteral("roadmap")}));
     const auto tv = RoadmapParse::trailerValuesIn(QStringLiteral(
         "  Some prose.\n"
         "  Kind: implement.\n"
@@ -129,6 +134,8 @@ TEST(RoadmapTrailerCodeSpan, ParseBulletsDoesNotAdoptAQuotedLane) {
         "  release.` and that is an illustration.\n"
         "  Kind: doc.\n")));
     ASSERT_EQ(recs.size(), 1);
+    EXPECT_EQ(recs.constFirst().kind, QStringLiteral("doc"))
+        << "no trailer was read at all, so the empty lanes prove nothing";
     EXPECT_TRUE(recs.constFirst().lanes.isEmpty())
         << "adopted a lane the bullet never declared";
 }

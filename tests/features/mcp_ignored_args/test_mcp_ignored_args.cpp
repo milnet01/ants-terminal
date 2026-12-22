@@ -128,13 +128,19 @@ TEST(McpIgnoredArgs, Inv4EmptyKnownReportsNonUniversal) {
 TEST(McpIgnoredArgs, Inv5CachePopulatedFromSchema) {
     const QString src = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(src.isEmpty());
-    EXPECT_TRUE(src.contains(QStringLiteral("m_toolParamKeys.insert")))
+    // All within the one function that snapshots the tool list.
+    const QString body = QString::fromStdString(ants_test::slurpFunctionBody(
+        ants_test::stripComments(src.toStdString()),
+        "void ClaudeIntegration::snapshotToolsList("));
+    ASSERT_FALSE(body.isEmpty());
+    EXPECT_TRUE(body.contains(QStringLiteral("m_lastToolsList = tools;")));
+    EXPECT_TRUE(body.contains(QStringLiteral("m_toolParamKeys.insert")))
         << "tools/list must populate the param-key cache";
-    EXPECT_TRUE(src.contains(QStringLiteral("m_toolParamKeys.clear")))
+    EXPECT_TRUE(body.contains(QStringLiteral("m_toolParamKeys.clear")))
         << "cache rebuilt in lockstep with m_lastToolsList";
     // Derived from inputSchema.properties.
-    EXPECT_TRUE(src.contains(QStringLiteral("\"inputSchema\""))
-                && src.contains(QStringLiteral("\"properties\"")));
+    EXPECT_TRUE(body.contains(QStringLiteral("\"inputSchema\""))
+                && body.contains(QStringLiteral("\"properties\"")));
 }
 
 // ANTS-7445 (F481) — the helper is named for what it finds, not for the

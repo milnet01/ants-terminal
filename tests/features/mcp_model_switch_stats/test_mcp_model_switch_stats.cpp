@@ -231,8 +231,14 @@ TEST(McpModelSwitchStats, WiringContract) {
         << "mainwindow registration must delegate to cmdModelSwitchStats";
     EXPECT_TRUE(has(ciCpp, "t[\"name\"] = \"model_switch_stats\""))
         << "tools/list must carry a model_switch_stats descriptor";
-    EXPECT_TRUE(has(ciCpp, "\"model_switch_stats\""))
+    EXPECT_TRUE(has(ants_test::slurpFunctionBody(
+                        ciCpp, "ClaudeIntegration::callerCwdContractFor(const QString"),
+                    "if (toolName == QStringLiteral(\"model_switch_stats\"))  return C::Required;"))
         << "callerCwdContractFor must classify model_switch_stats";
+    EXPECT_TRUE(has(ants_test::slurpFunctionBody(
+                        ciCpp, "bool ClaudeIntegration::isEtagSupportedTool("),
+                    "toolName == QStringLiteral(\"model_switch_stats\")"))
+        << "model_switch_stats must opt in to ETags";
 
     // ANTS-1889 — the verb must read the live switcher config and surface
     // it in the envelope; the tool descriptor must document the `scope` arg.
@@ -242,6 +248,8 @@ TEST(McpModelSwitchStats, WiringContract) {
         << "cmdModelSwitchStats must anchor ANTS-1889";
     EXPECT_TRUE(has(ciCpp, "auto_model_switch_enabled"))
         << "tool descriptor must mention the new envelope field";
-    EXPECT_TRUE(has(ciCpp, "\"scope\""))
+    EXPECT_TRUE(has(ants_test::regionBetween(
+                        ciCpp, "t[\"name\"] = \"model_switch_stats\";", "tools.append(t);"),
+                    "props[\"scope\"] = scopeProp;"))
         << "tool descriptor must declare a scope property";
 }

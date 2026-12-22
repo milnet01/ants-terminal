@@ -11,6 +11,13 @@
 #include <regex>
 #include <string>
 
+#include "remotecontrol.h"
+
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+
 ANTS_TEST_SCOPE();
 
 namespace {
@@ -18,6 +25,13 @@ namespace {
 
 bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
+}
+
+// One function's body, comments gone, so another verb's text cannot satisfy a
+// check.
+std::string fn(const char *anchor) {
+    return ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpRemoteControl()), anchor);
 }
 
 }  // namespace
@@ -51,30 +65,49 @@ TEST(mcp_workspace_search_timeout_sec, Inv2TimeoutSecClampConstants) {
            "INV-2c: kWorkspaceSearchMinBudgetMs is not 1000");
     expect(std::regex_search(rc, maxRe),
            "INV-2d: kWorkspaceSearchMaxBudgetMs is not 30000");
-    // The body parses the arg and clamps against both bounds.
-    expect(contains(rc, "\"timeout_sec\""),
-           "INV-2e: cmdWorkspaceSearch does not parse \"timeout_sec\" "
-           "from the request");
-    expect(contains(rc, "kWorkspaceSearchMinBudgetMs") &&
-           contains(rc, "kWorkspaceSearchMaxBudgetMs"),
-           "INV-2f: cmdWorkspaceSearch does not reference both clamp "
-           "constants in the body");
     EXPECT_EQ(0, expect_failures());
+
+    // The verb itself: an in-range value is taken, anything else is the default.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.filePath(QStringLiteral("a.txt")));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("needle\n");
+    f.close();
+    const auto echoed = [&](int asked) {
+        RemoteControl remote(nullptr);
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")]  = tmp.path();
+        req[QStringLiteral("pattern")]     = QStringLiteral("needle");
+        req[QStringLiteral("timeout_sec")] = asked;
+        req[QStringLiteral("verbose")]     = true;
+        const QJsonObject o = remote.cmdWorkspaceSearch(req).object();
+        EXPECT_TRUE(o.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(o).toJson().toStdString();
+        return o.value(QStringLiteral("timeout_sec")).toInt(-1);
+    };
+    EXPECT_EQ(echoed(2), 2);
+    EXPECT_EQ(echoed(30), 30);
+    EXPECT_EQ(echoed(0), 5);
+    EXPECT_EQ(echoed(31), 5);
+    EXPECT_EQ(echoed(99), 5);
 }
 
 // INV-3 — hard-kill error envelope carries the fallback `hint` field
 // and references the effective budget (not the hard-coded 2 s string).
 TEST(mcp_workspace_search_timeout_sec, Inv3HardKillEnvelopeHasHint) {
     expect_reset();
-    const std::string rc = ants_test::slurpRemoteControl();
-    // The hint is appended on the hard-kill path. Two literals must
-    // co-occur in the body — the hint key and the fallback advice.
-    expect(contains(rc, "\"hint\""),
-           "INV-3a: workspace_search source does not emit a \"hint\" "
-           "field on any envelope");
-    expect(contains(rc, "narrower lane= or glob= filter") ||
-           contains(rc, "narrower lane=") ||
-           contains(rc, "Bash rg"),
+    // The hard-kill arm alone: many other verbs set a "hint".
+    const std::string arm = ants_test::regionBetween(
+        fn("WsSearch::classifyRun("),
+        "if (run.hardKilled && nothingFound)",
+        "if (parseBudgetExceeded && nothingFound)");
+    ASSERT_FALSE(arm.empty());
+    expect(contains(arm, "o[\"hint\"]"),
+           "INV-3a: the hard-kill envelope carries no \"hint\" field");
+    expect(contains(arm, "narrower lane= or glob= filter") &&
+           contains(arm, "raise timeout_sec") &&
+           contains(arm, "Bash rg"),
            "INV-3b: hard-kill envelope hint does not name the three "
            "viable next steps (narrower filter / raise timeout_sec / "
            "fall back to Bash rg)");
@@ -111,17 +144,21 @@ TEST(mcp_workspace_search_timeout_sec, Inv5SchemaDeclaresTimeoutSec) {
     const std::string window =
         ants_test::mcpToolDescriptor(ci, "workspace_search");
     ASSERT_FALSE(window.empty());
-    expect(contains(window, "\"timeout_sec\""),
+    expect(contains(window, "props[\"timeout_sec\"]       = timeoutSecProp;"),
            "INV-5a: workspace_search inputSchema does not declare a "
            "\"timeout_sec\" property");
-    expect(contains(window, "timeoutSecProp"),
-           "INV-5b: workspace_search inputSchema does not use the "
-           "timeoutSecProp QJsonObject builder");
-    // Sanity-check the bounds appear textually inside the window.
-    expect(contains(window, "\"minimum\"") &&
-           contains(window, "\"maximum\""),
-           "INV-5c: workspace_search timeout_sec property does not set "
-           "minimum / maximum bounds");
+    // The property's own statements: sibling properties have bounds too.
+    const std::string prop = ants_test::squashWhitespace(
+        ants_test::regionBetween(window, "QJsonObject timeoutSecProp;",
+                                 "QJsonObject "
+                                 "maxBytesProp;"));
+    ASSERT_FALSE(prop.empty());
+    for (const char *row : {"timeoutSecProp[\"type\"] = \"integer\";",
+                            "timeoutSecProp[\"default\"] = 5;",
+                            "timeoutSecProp[\"minimum\"] = 1;",
+                            "timeoutSecProp[\"maximum\"] = 30;"}) {
+        expect(contains(prop, row), "INV-5c: timeout_sec property", row);
+    }
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -136,9 +173,10 @@ TEST(mcp_workspace_search_timeout_sec, Inv6DescriptionMentionsTimeoutSec) {
     const std::string window =
         ants_test::mcpToolDescriptor(ci, "workspace_search");
     ASSERT_FALSE(window.empty());
-    expect(contains(window, "timeout_sec"),
-           "INV-6a: workspace_search description does not mention "
-           "timeout_sec");
+    // The description's own words; the property alone also says "timeout_sec".
+    expect(contains(window, "timeout_sec (default 5, range [1,30] "),
+           "INV-6a: workspace_search description does not give timeout_sec "
+           "its default and range");
     expect(contains(window, "ANTS-1565"),
            "INV-6b: workspace_search description does not anchor the "
            "ANTS-1565 spec ID");

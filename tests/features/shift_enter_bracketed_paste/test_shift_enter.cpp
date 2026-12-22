@@ -13,22 +13,20 @@
 //
 // Spec: tests/features/shift_enter_bracketed_paste/spec.md
 //
-// The test does NOT instantiate TerminalWidget. That class is a
-// QOpenGLWidget with a live PTY, GL renderer, and half of MainWindow's
-// indirect dependencies, and its keyPressEvent is protected. Instead
-// the test:
-//   1. Locks the byte sequences via a reference implementation —
-//      every correct implementation must produce the same bytes.
-//   2. Inspects src/terminalwidget.cpp at runtime to confirm the
-//      Shift+Enter handler is implemented with a size-coupled literal
-//      form, and that it gates on !(mods & ControlModifier) so
-//      Ctrl+Shift+Enter still reaches the scratchpad handler earlier
-//      in the function.
+// The byte sequences are asked of a real TerminalWidget through encodeKey(),
+// which returns encodeEarlyKey's answer for Shift+Enter. The rest inspects
+// src/terminalwidget.cpp to confirm the handler's literal form, its
+// !(mods & ControlModifier) gate and its place after the Ctrl+Shift table.
 //
 // Exit 0 on pass, non-zero on fail.
 
+#include "../../_support/srcgrep.h"
+#include "terminalwidget.h"
+#include "vtparser.h"
+
 #include <QByteArray>
 #include <QFile>
+#include <QKeyEvent>
 #include <QRegularExpression>
 #include <QString>
 #include <QTextStream>
@@ -59,22 +57,20 @@ namespace {
     }                                                                        \
 } while (0)
 
-// Reference implementation: what the Shift+Enter handler MUST produce,
-// per spec §1 and §2. This is the contract expressed as code. The
-// Shift+Enter branch of TerminalWidget::encodeEarlyKey must be
-// byte-equivalent to this function for both branches.
-QByteArray referenceShiftEnterSequence(bool bracketedPaste) {
+// What production sends for Shift+Enter, with DECSET 2004 on or off.
+QByteArray productionShiftEnterSequence(bool bracketedPaste) {
+    TerminalWidget w;
     if (bracketedPaste) {
-        // spec §1: ESC[200~\nESC[201~ (13 bytes)
-        return QByteArrayLiteral("\x1B[200~\n\x1B[201~");
+        VtParser parser([&w](const VtAction &a) { w.grid()->processAction(a); });
+        parser.feed("\x1B[?2004h", 8);
     }
-    // spec §2: \x16\n (2 bytes)
-    return QByteArrayLiteral("\x16\n");
+    QKeyEvent ev(QEvent::KeyPress, Qt::Key_Return, Qt::ShiftModifier);
+    return w.encodeKey(&ev);
 }
 
 // spec §1: bracketed-paste sequence is exactly the expected 13 bytes.
 TEST(ShiftEnterBracketedPaste, BracketedPasteSequence) {
-    const QByteArray seq = referenceShiftEnterSequence(true);
+    const QByteArray seq = productionShiftEnterSequence(true);
 
     CHECK(seq.size() == 13,
           "bracketed-paste sequence must be exactly 13 bytes");
@@ -98,10 +94,9 @@ TEST(ShiftEnterBracketedPaste, BracketedPasteSequence) {
 
 // spec §2: non-bracketed-paste fallback is exactly \x16\n (2 bytes).
 TEST(ShiftEnterBracketedPaste, FallbackSequence) {
-    const QByteArray seq = referenceShiftEnterSequence(false);
+    const QByteArray seq = productionShiftEnterSequence(false);
 
-    CHECK(seq.size() == 2,
-          "fallback sequence must be exactly 2 bytes");
+    ASSERT_EQ(seq.size(), 2) << "fallback sequence must be exactly 2 bytes";
     CHECK(static_cast<unsigned char>(seq.at(0)) == 0x16,
           "fallback byte 0 must be 0x16 (quoted-insert)");
     CHECK(static_cast<unsigned char>(seq.at(1)) == 0x0A,
@@ -113,7 +108,7 @@ TEST(ShiftEnterBracketedPaste, FallbackSequence) {
 // truncation bug directly violated — an 8-byte truncation left the
 // sequence ending at `...~\nESC`, not `...ESC[201~`.
 TEST(ShiftEnterBracketedPaste, EndPasteMarkerPresent) {
-    const QByteArray seq = referenceShiftEnterSequence(true);
+    const QByteArray seq = productionShiftEnterSequence(true);
     if (seq.size() < 6) {
         CHECK(false, "sequence too short to inspect tail");
         return;
@@ -232,21 +227,23 @@ TEST(ShiftEnterBracketedPaste, ScratchpadHandlerExists) {
 // (if the Ctrl gate in the Shift+Enter handler were ever relaxed).
 // This is a belt-and-braces check for spec §3.
 TEST(ShiftEnterBracketedPaste, ScratchpadHandlerOrderedBeforeShiftEnter) {
-    const QString src = readTerminalWidgetSource();
-    if (src.isEmpty()) return;
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::stripComments(readTerminalWidgetSource().toStdString()),
+        "void TerminalWidget::keyPressEvent(");
+    ASSERT_FALSE(body.empty()) << "keyPressEvent not found";
 
-    const int scratchpadPos = src.indexOf(QStringLiteral("showScratchpad()"));
-    const int shiftEnterPos = src.indexOf(
-        QStringLiteral("QByteArrayLiteral(\"\\x1B[200~\\n\\x1B[201~\")"));
-    CHECK(scratchpadPos > 0,
-          "showScratchpad() call not found in keyPressEvent");
-    CHECK(shiftEnterPos > 0,
-          "Shift+Enter bracketed-paste literal not found");
-    if (scratchpadPos > 0 && shiftEnterPos > 0) {
-        CHECK(scratchpadPos < shiftEnterPos,
-              "Ctrl+Shift+Enter scratchpad handler must appear BEFORE "
-              "the Shift+Enter handler in keyPressEvent");
-    }
+    // Order of the CALLS inside keyPressEvent: where encodeEarlyKey is
+    // defined says nothing about which runs first.
+    const std::size_t scratchpadPos = body.find(
+        "for (const CtrlShiftShortcut &s : kCtrlShiftShortcuts)");
+    const std::size_t shiftEnterPos = body.find("encodeEarlyKey(event)");
+    ASSERT_NE(scratchpadPos, std::string::npos)
+        << "the Ctrl+Shift table is not run in keyPressEvent";
+    ASSERT_NE(shiftEnterPos, std::string::npos)
+        << "encodeEarlyKey(event) is not called in keyPressEvent";
+    CHECK(scratchpadPos < shiftEnterPos,
+          "Ctrl+Shift+Enter scratchpad handler must run BEFORE "
+          "encodeEarlyKey in keyPressEvent");
 }
 
 }  // namespace

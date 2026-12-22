@@ -11,8 +11,9 @@ source-scrapes the wiring.
   `project.read`/`list`/`root` + the read-only stdlib. `ants`, `os`, `io`,
   `require` are all absent (index to `nil`). *Tested:* a snippet returning
   `type(ants)`/`type(os)`/`type(io)`/`type(require)` yields `"nil"`; a
-  snippet that calls `os.execute(...)` raises → `query_error`. Source-scrape:
-  `registerQueryApi` installs `read`/`list`/`root` and no write callback.
+  snippet that calls `os.execute(...)` raises → `query_error`. The keys of
+  `project` are exactly `list`, `read` and `root`, so it holds no write
+  callback.
 - **INV-2 (FS confinement)** — `../../` traversal, an absolute out-of-root
   path, and an in-root symlink whose target escapes each raise
   (`query_error`); an in-root read succeeds.

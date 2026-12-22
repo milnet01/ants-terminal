@@ -100,6 +100,9 @@ bool git(const QString &dir, const QStringList &args, const QString &date = {}) 
     QProcess p;
     p.setWorkingDirectory(dir);
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    // A developer's own git config (signing, hooks, templates) stays out.
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
     if (!date.isEmpty()) {
         // A lightweight tag's creator date is its commit's committer date.
         env.insert(QStringLiteral("GIT_AUTHOR_DATE"), date);
@@ -265,8 +268,12 @@ Fixture seed(ants_test::XdgGuard &guard, const QTemporaryDir &tmp,
     }
 
     // INV-4 — a shipped date must not become a placement.
-    if (const auto pk = store->findItem(out.projectId, QStringLiteral("DEMO-0014"), &err))
-        store->setItemField(*pk, QStringLiteral("shipped"), QStringLiteral("2026-02-15"), &err);
+    const auto pk14 = store->findItem(out.projectId, QStringLiteral("DEMO-0014"), &err);
+    if (!pk14 || !store->setItemField(*pk14, QStringLiteral("shipped"),
+                                      QStringLiteral("2026-02-15"), &err)) {
+        ADD_FAILURE() << "dating DEMO-0014: " << err.toStdString();
+        return fx;
+    }
 
     // INV-8 — the 0.1.0 section lives in an archive file.
     if (!noEvidenceUnderFirst) {
@@ -515,6 +522,16 @@ TEST(RoadmapPlaceByRelease, Inv4TitlesAndDatesNeverPlace) {
 
     const QString home = sectionSlugOf(fx.projectId, QStringLiteral("DEMO-0014"));
     ASSERT_EQ(home, RoadmapIndex::slugifyHeading(kFirst));
+    {
+        // The premise: it carries the shipped date that must not place it.
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        const auto pk = store->findItem(fx.projectId, QStringLiteral("DEMO-0014"));
+        ASSERT_TRUE(pk);
+        const auto item = store->readItem(*pk);
+        ASSERT_TRUE(item);
+        ASSERT_EQ(item->shipped, QStringLiteral("2026-02-15"));
+    }
     const QJsonObject applied = dryRunThenApply(fx);
     ASSERT_VERB_OK(applied);
     const QJsonObject row = rowFor(applied.value(QStringLiteral("unplaced")).toArray(),
@@ -905,8 +922,10 @@ QString unplacedReason(const QJsonObject &dry, const char *id) {
 
 }  // namespace
 
-// ----------------------------------------------------------------- INV-13 ---
-TEST(RoadmapPlaceByRelease, Inv13TheStatusClauseOutranksTheChangelog) {
+// ----------------------------------------------------------- INV-13 to INV-16 ---
+// One repository, one migration and one dry run, read by four blocks. A failed
+// ASSERT in a block skips only that block.
+TEST(RoadmapPlaceByRelease, Inv13To16PassHeadingEvidence) {
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -915,62 +934,42 @@ TEST(RoadmapPlaceByRelease, Inv13TheStatusClauseOutranksTheChangelog) {
 
     const QJsonObject dry = passDryRun(fx);
     ASSERT_VERB_OK(dry);
-    EXPECT_PLACED(dry, "PASS-3-1", "0.2.0", "status");
-    EXPECT_PLACED(dry, "PASS-3-2", "0.3.0", "changelog");
-    EXPECT_PLACED(dry, "PASS-3-3", "0.1.0", "tag");
-    const QJsonObject dis = dry.value(QStringLiteral("disagreements")).toObject();
-    EXPECT_GE(dis.value(QStringLiteral("by_pair")).toObject()
-                  .value(QStringLiteral("status_changelog")).toInt(), 1) << dump(dry);
-    EXPECT_GE(dry.value(QStringLiteral("placed_by_source")).toObject()
-                  .value(QStringLiteral("status")).toInt(), 1);
-}
 
-// ----------------------------------------------------------------- INV-14 ---
-TEST(RoadmapPlaceByRelease, Inv14AYamlChangelogIsReadWithSpelledCitations) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    const Fixture fx = seedPass(guard, tmp);
-    ASSERT_FALSE(fx.root.isEmpty());
+    [&] {
+        SCOPED_TRACE("Inv13TheStatusClauseOutranksTheChangelog");
+        EXPECT_PLACED(dry, "PASS-3-1", "0.2.0", "status");
+        EXPECT_PLACED(dry, "PASS-3-2", "0.3.0", "changelog");
+        EXPECT_PLACED(dry, "PASS-3-3", "0.1.0", "tag");
+        const QJsonObject dis = dry.value(QStringLiteral("disagreements")).toObject();
+        EXPECT_GE(dis.value(QStringLiteral("by_pair")).toObject()
+                      .value(QStringLiteral("status_changelog")).toInt(), 1) << dump(dry);
+        EXPECT_GE(dry.value(QStringLiteral("placed_by_source")).toObject()
+                      .value(QStringLiteral("status")).toInt(), 1);
+    }();
 
-    const QJsonObject dry = passDryRun(fx);
-    ASSERT_VERB_OK(dry);
-    EXPECT_EQ(dry.value(QStringLiteral("sources")).toObject()
-                  .value(QStringLiteral("changelog_format")).toString(), QStringLiteral("yaml"))
-        << dump(dry);
-    EXPECT_PLACED(dry, "PASS-1-2", "0.2.0", "changelog");
-    EXPECT_PLACED(dry, "PASS-1-3", "0.2.0", "changelog");
-    EXPECT_PLACED(dry, "PASS-1-4", "0.1.0", "changelog");
-    EXPECT_PLACED(dry, "PASS-2-1-A", "0.1.0", "changelog");
-    EXPECT_EQ(unplacedReason(dry, "PASS-1"), QStringLiteral("no_evidence"));
-}
+    [&] {
+        SCOPED_TRACE("Inv14AYamlChangelogIsReadWithSpelledCitations");
+        EXPECT_EQ(dry.value(QStringLiteral("sources")).toObject()
+                      .value(QStringLiteral("changelog_format")).toString(), QStringLiteral("yaml"))
+            << dump(dry);
+        EXPECT_PLACED(dry, "PASS-1-2", "0.2.0", "changelog");
+        EXPECT_PLACED(dry, "PASS-1-3", "0.2.0", "changelog");
+        EXPECT_PLACED(dry, "PASS-1-4", "0.1.0", "changelog");
+        EXPECT_PLACED(dry, "PASS-2-1-A", "0.1.0", "changelog");
+        EXPECT_EQ(unplacedReason(dry, "PASS-1"), QStringLiteral("no_evidence"));
+    }();
 
-// ----------------------------------------------------------------- INV-15 ---
-TEST(RoadmapPlaceByRelease, Inv15ALeadingIdIsReadWhole) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    const Fixture fx = seedPass(guard, tmp);
-    ASSERT_FALSE(fx.root.isEmpty());
+    [&] {
+        SCOPED_TRACE("Inv15ALeadingIdIsReadWhole");
+        EXPECT_PLACED(dry, "PASS-1-6", "0.1.0", "tag");
+        EXPECT_EQ(unplacedReason(dry, "PASS-1"), QStringLiteral("no_evidence")) << dump(dry);
+    }();
 
-    const QJsonObject dry = passDryRun(fx);
-    ASSERT_VERB_OK(dry);
-    EXPECT_PLACED(dry, "PASS-1-6", "0.1.0", "tag");
-    EXPECT_EQ(unplacedReason(dry, "PASS-1"), QStringLiteral("no_evidence")) << dump(dry);
-}
-
-// ----------------------------------------------------------------- INV-16 ---
-TEST(RoadmapPlaceByRelease, Inv16AMentionPlacesOnlyWithoutALeadingId) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    const Fixture fx = seedPass(guard, tmp);
-    ASSERT_FALSE(fx.root.isEmpty());
-
-    const QJsonObject dry = passDryRun(fx);
-    ASSERT_VERB_OK(dry);
-    EXPECT_PLACED(dry, "PASS-1-7", "0.2.0", "tag");
-    EXPECT_PLACED(dry, "PASS-1-8", "0.1.0", "mention");
+    [&] {
+        SCOPED_TRACE("Inv16AMentionPlacesOnlyWithoutALeadingId");
+        EXPECT_PLACED(dry, "PASS-1-7", "0.2.0", "tag");
+        EXPECT_PLACED(dry, "PASS-1-8", "0.1.0", "mention");
+    }();
 }
 
 // ----------------------------------------------------------------- INV-17 ---

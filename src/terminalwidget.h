@@ -235,6 +235,7 @@ public:
     struct EventBudget {
         QElapsedTimer window;
         int count = 0;
+        int windowMs = 1000;
     };
     static constexpr int kEventsPerSecond = 30;
     // ANTS-4272 — plugin line and key budgets.
@@ -668,6 +669,13 @@ public:
     // as rect(). Issues what is pending first, as the pacer's tick would.
     QRegion takeOutputDamageForTest();
     int cellHeightForTest() const { return m_cellHeight; }
+    // Where screen row `row`, column `col` is painted.
+    QRect cellRectForTest(int row, int col) const {
+        return {m_padding + col * m_cellWidth, gridTop() + row * m_cellHeight,
+                m_cellWidth, m_cellHeight};
+    }
+    // Shortens the trigger budget's window, so a test need not wait a second.
+    void setTriggerWindowMsForTest(int ms) { m_triggerDispatchBudget.windowMs = ms; }
     int kittyScaleCountForTest() const { return m_kittyScaleCount; }
     // ANTS-6654 — the mouse-report encoding, pure so it is testable without a
     // PTY. `button` is xterm's base code (0-2, 35 for bare motion, 64-67 for
@@ -892,6 +900,8 @@ private:
     // the accessors — they want the live typing position.
     int m_frozenCursorRow = 0;
     int m_frozenCursorCol = 0;
+    // The grid's scrollbackPushed() at the capture, filled with it.
+    uint64_t m_frozenPushed = 0;
     void captureScreenSnapshot();
     void clearScreenSnapshot();
     int effectiveCursorRow() const { return m_frozenScreenRows.empty() ? m_grid->cursorRow() : m_frozenCursorRow; }

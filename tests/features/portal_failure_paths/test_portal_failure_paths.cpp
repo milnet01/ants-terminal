@@ -15,6 +15,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/srcgrep.h"
+
 
 namespace {
 
@@ -52,15 +54,18 @@ TEST(PortalFailurePaths, BindShortcutsReplyIsWatched) {
     ASSERT_FALSE(src.isEmpty()) << "globalshortcutsportal.cpp not readable";
     const int call = src.indexOf(QStringLiteral("QStringLiteral(\"BindShortcuts\")"));
     ASSERT_GE(call, 0) << "BindShortcuts call not found";
-    const QString after = src.mid(call, 1600);
-    EXPECT_TRUE(after.contains(QStringLiteral("QDBusPendingCallWatcher")))
-        << "the BindShortcuts reply is discarded, so an error never fails the session";
-    EXPECT_TRUE(after.contains(QStringLiteral("failPermanently(")));  // INV-6
     // Scoped to flushPending: the destructor's Session.Close is a deliberate
     // fire-and-forget asyncCall (portal_session_close).
     const QString flush = functionBody(src,
         QStringLiteral("void GlobalShortcutsPortal::flushPending()"));
     ASSERT_FALSE(flush.isEmpty()) << "flushPending not found";
+    // The watcher's own lambda: the timeout after it also fails the session.
+    const QString watcher = QString::fromStdString(ants_test::regionBetween(
+        flush.toStdString(), "QDBusPendingCallWatcher::finished",
+        "QTimer::singleShot"));
+    ASSERT_FALSE(watcher.isEmpty())
+        << "the BindShortcuts reply is discarded, so an error never fails the session";
+    EXPECT_TRUE(watcher.contains(QStringLiteral("failPermanently(")));  // INV-6
     EXPECT_FALSE(flush.contains(QStringLiteral("    m_bus.asyncCall(msg);\n")))
         << "BindShortcuts is still a bare asyncCall whose reply nobody reads";
 }
@@ -101,7 +106,14 @@ TEST(PortalFailurePaths, CreateSessionTimesOut) {
     const int timeout = ctor.indexOf(QStringLiteral("&QTimer::timeout"));
     ASSERT_GE(timeout, 0) << "nothing handles the CreateSession timeout";
     const QString handler = ctor.mid(timeout);
+    EXPECT_TRUE(handler.contains(QStringLiteral("endCreateSession();")))
+        << "a timed-out CreateSession keeps its Response match";
     EXPECT_TRUE(handler.contains(QStringLiteral("failPermanently(")));  // INV-6
+
+    const int watched = create.indexOf(QStringLiteral("QDBusPendingCallWatcher::finished"));
+    ASSERT_GE(watched, 0) << "the CreateSession reply is not watched";
+    EXPECT_TRUE(create.mid(watched).contains(QStringLiteral("endCreateSession();")))
+        << "an error reply leaves the CreateSession timeout running";
 
     const QString response = functionBody(src,
         QStringLiteral("void GlobalShortcutsPortal::onCreateSessionResponse("));
@@ -112,6 +124,8 @@ TEST(PortalFailurePaths, CreateSessionTimesOut) {
     ASSERT_FALSE(end.isEmpty()) << "endCreateSession not found";
     EXPECT_TRUE(end.contains(QStringLiteral("m_createSessionTimer.stop();")))
         << "a Response that arrives does not cancel the timeout";
+    EXPECT_TRUE(end.contains(QStringLiteral("detachResponseSlots(m_createSessionReqPath);")))
+        << "an ended CreateSession keeps its Response match";
 }
 
 // ANTS-7453 — the CreateSession teardown and the Response slot strings are

@@ -199,6 +199,16 @@ TEST(RoadmapRender, Inv4Membership) {
         << "dropped item not published as 🚫";
     EXPECT_EQ(out->itemsExcluded, 1);
     EXPECT_EQ(out->itemsRendered, 3);
+
+    // An item filed in no section has no place to render: refused, not skipped.
+    auto loose = mkItem(f->projectId, QStringLiteral("D-5"), QStringLiteral("Unfiled."), *sec, 4);
+    const auto pk = f->store->putItem(loose, &err);
+    ASSERT_TRUE(pk) << err.toStdString();
+    ASSERT_TRUE(f->store->unfileItem(*pk, &err)) << err.toStdString();
+    err.clear();
+    EXPECT_FALSE(RoadmapRender::render(*f->store, f->projectId, f->root(), liveOpts(*f), &err))
+        << "a render that leaves an item out reported success";
+    EXPECT_TRUE(err.contains(QStringLiteral("filed in no section"))) << err.toStdString();
 }
 
 // INV-5, UNSET scope — the case that must stay whole-project. One offender
@@ -903,6 +913,14 @@ TEST(RoadmapRender, Ants5016UnchangedFilesAreNotRewritten) {
     ASSERT_EQ(first->filesWritten.size(), 1) << "a new file is written";
     EXPECT_TRUE(first->filesUnchanged.isEmpty());
 
+    // A dry run reports the same split a real pass would.
+    auto dry = liveOpts(*f);
+    dry.dryRun = true;
+    const auto preview = RoadmapRender::render(*f->store, f->projectId, f->root(), dry, &err);
+    ASSERT_TRUE(preview) << err.toStdString();
+    EXPECT_TRUE(preview->filesWritten.isEmpty()) << "an unchanged file is previewed as a write";
+    EXPECT_EQ(preview->filesUnchanged.size(), 1);
+
     // Backdate the file, so a rewrite would show in its modification time.
     const QDateTime past = QDateTime::currentDateTime().addSecs(-3600);
     {
@@ -936,6 +954,17 @@ qint64 g_raceProject = 0;
 std::thread g_raceThread;
 QString g_raceError;
 
+// Descriptors this process holds on the project's publish lock file.
+int publishLockHandles() {
+    const QString name = QStringLiteral("/roadmap-publish-%1.lock").arg(g_raceProject);
+    int n = 0;
+    const QDir fds(QStringLiteral("/proc/self/fd"));
+    for (const QString &fd : fds.entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot))
+        if (QFile::symLinkTarget(fds.filePath(fd)).endsWith(name))
+            ++n;
+    return n;
+}
+
 void raceSecondPublisher() {
     RoadmapRender::testing::beforePublishWrite = nullptr;   // one-shot
     g_raceFired = true;
@@ -954,9 +983,10 @@ void raceSecondPublisher() {
         }
         g_raceDone = true;
     });
-    // Give B time to finish when nothing holds it back.
-    for (int i = 0; i < 40 && !g_raceDone; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    // Resume A once B either waits on the lock A holds (two handles on it) or
+    // has finished unhindered. The count bounds a run where neither happens.
+    for (int i = 0; i < 2000 && !g_raceDone && publishLockHandles() < 2; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
 }
 }  // namespace
 

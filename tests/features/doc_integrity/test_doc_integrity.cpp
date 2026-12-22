@@ -5,6 +5,7 @@
 #include "docintegrity.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
@@ -268,9 +269,11 @@ TEST(DocIntegrity, RootEscapeSkipped) {
                           "# H\n"
                           "[x](../../outside.md)\n"
                           "[y](/etc/passwd)\n"
-                          "[z](/docs/foo.md)\n"));
+                          "[z](/docs/foo.md)\n"
+                          "[miss](nope.md)\n"));   // control: links after are read
     const auto fs = DocIntegrity::check(root, {"docs/a.md"});
-    EXPECT_EQ(countKind(fs, Kind::BrokenLink), 0);
+    EXPECT_EQ(countKind(fs, Kind::BrokenLink), 1);
+    EXPECT_TRUE(hasMention(fs, Kind::BrokenLink, "nope.md"));
     EXPECT_EQ(countKind(fs, Kind::DeadAnchor), 0);
 }
 
@@ -417,12 +420,26 @@ TEST(DocIntegrity, PureNoState) {
     ASSERT_TRUE(tmp.isValid());
     const QString root = canon(tmp);
     ASSERT_TRUE(writeFile(root + "/docs/a.md", "# H\n[x](#missing)\n"));
-    const int before = QDir(root + "/docs").entryList(QDir::Files).size();
+    const auto listing = [&] {
+        QStringList out;
+        QDirIterator it(root, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) out << it.next();
+        out.sort();
+        return out;
+    };
+    const QStringList before = listing();
     const auto a = DocIntegrity::check(root, {"docs/a.md"});
     const auto b = DocIntegrity::check(root, {"docs/a.md"});
-    const int after = QDir(root + "/docs").entryList(QDir::Files).size();
-    EXPECT_EQ(a.size(), b.size());
-    EXPECT_EQ(before, after);  // no cache/output file created
+    ASSERT_EQ(a.size(), b.size());
+    ASSERT_FALSE(a.isEmpty());
+    for (int i = 0; i < a.size(); ++i) {
+        EXPECT_EQ(a.at(i).kind, b.at(i).kind);
+        EXPECT_EQ(a.at(i).file, b.at(i).file);
+        EXPECT_EQ(a.at(i).line, b.at(i).line);
+        EXPECT_EQ(a.at(i).message, b.at(i).message);
+    }
+    EXPECT_EQ(before, listing());  // no cache/output file created anywhere
 }
 
 // INV-14 — no more than maxDocsPerRun docs are read.
@@ -513,20 +530,25 @@ TEST(DocIntegrity, Ants7810OutOfScopeAnchorChecked) {
     EXPECT_EQ(countKind(DocIntegrity::check(root, {"docs/a.md"}, opts), Kind::DeadAnchor), 0);
 }
 
-// Per-doc caps — headings/links capped, bytes past maxDocBytes unread.
+// Per-doc caps — headings and links past them are not collected.
 TEST(DocIntegrity, PerDocCaps) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     const QString root = canon(tmp);
-    // A doc whose dead anchors sit past a tiny byte budget are never seen.
-    QString body = "# H\n";
-    body += QString(4000, 'x') + "\n";       // padding past maxDocBytes
-    body += "[a](#missing)\n";               // beyond the read budget
-    ASSERT_TRUE(writeFile(root + "/docs/a.md", body));
-    DocIntegrity::Options opts;
-    opts.maxDocBytes = 64;                    // read only the first 64 bytes
-    const auto fs = DocIntegrity::check(root, {"docs/a.md"}, opts);
-    EXPECT_EQ(countKind(fs, Kind::DeadAnchor), 0);  // the link was never read
+    ASSERT_TRUE(writeFile(root + "/docs/a.md",
+                          "# H\n## Two\n[a](#two)\n[b](#missing)\n"));
+    const auto deadAnchors = [&](const DocIntegrity::Options &opts) {
+        return countKind(DocIntegrity::check(root, {"docs/a.md"}, opts), Kind::DeadAnchor);
+    };
+    EXPECT_EQ(deadAnchors({}), 1);                 // only #missing
+
+    DocIntegrity::Options links;
+    links.maxLinksPerDoc = 1;                      // #missing is never read
+    EXPECT_EQ(deadAnchors(links), 0);
+
+    DocIntegrity::Options headings;
+    headings.maxHeadingsPerDoc = 1;                // "Two" is never read
+    EXPECT_EQ(deadAnchors(headings), 2);
 }
 
 // ---- ANTS-5055 — oversize documents are skipped, not truncated-and-checked -
@@ -1078,9 +1100,13 @@ TEST(DocIntegrity, Ants4643TildeTargetIsOutOfScopeNotMissing) {
 namespace {
 QList<Finding> listCountRun(const QString &body) {
     QTemporaryDir tmp;
-    if (!tmp.isValid()) return {};
+    if (!tmp.isValid()) {
+        ADD_FAILURE() << "no temporary directory";
+        return {};
+    }
     const QString root = canon(tmp);
-    writeFile(root + "/docs/l.md", body);
+    if (!writeFile(root + "/docs/l.md", body))
+        ADD_FAILURE() << "the fixture was not written";
     QList<Finding> out;
     for (const Finding &f : DocIntegrity::check(root, {"docs/l.md"}))
         if (f.kind == Kind::ListCount) out << f;
@@ -1168,9 +1194,13 @@ TEST(DocIntegrity, Ants5295QuietCases) {
 namespace {
 QList<Finding> tableRun(const QString &body) {
     QTemporaryDir tmp;
-    if (!tmp.isValid()) return {};
+    if (!tmp.isValid()) {
+        ADD_FAILURE() << "no temporary directory";
+        return {};
+    }
     const QString root = canon(tmp);
-    writeFile(root + "/docs/t.md", body);
+    if (!writeFile(root + "/docs/t.md", body))
+        ADD_FAILURE() << "the fixture was not written";
     QList<Finding> out;
     for (const Finding &f : DocIntegrity::check(root, {"docs/t.md"}))
         if (f.kind == Kind::TableColumns) out << f;

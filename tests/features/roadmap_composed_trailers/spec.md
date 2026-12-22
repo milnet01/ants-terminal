@@ -30,7 +30,9 @@ decisions, `bulletText()` emits from it, and the record reports its keys.
 
 ## Cases
 
-Every case **publishes first** (`roadmap_log op:"render"`) and asserts the field
+The cases are blocks of one test,
+`Ants5087ComposedFieldMatchesTheRender`, which names the failing case in its
+trace. It **publishes first** (`roadmap_log op:"render"`) and asserts the field
 against the file the render wrote. A case that re-states the predicate would
 pass by agreeing with itself, which is how the two copies drifted unnoticed.
 

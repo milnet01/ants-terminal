@@ -159,6 +159,12 @@ TEST(McpGitState, WiringContract) {
            "INV-7",
            "claudeintegration.cpp missing tools/list schema entry for git_state");
 
+    const std::string dispatch = ants_test::slurpFunctionBody(
+        ciCpp, "ClaudeIntegration::mcpToolsCall(");
+    expect(!dispatch.empty() && !contains(dispatch, "\"git_state\""),
+           "INV-7b",
+           "tools/call must not carry a git_state clause of its own");
+
     // INV-8 — header has the single registry surface (ANTS-1253).
     expect(contains(ciHdr, "registerToolProvider(const QString &name"),
            "INV-8a",
@@ -178,14 +184,16 @@ TEST(McpGitState, WiringContract) {
            "m_remoteControl->cmdGitState");
 
     // INV-10 — cmdGitState dispatches on op ∈ {status, log, diff}.
-    expect(contains(rcCpp, "\"status\"") &&
-           contains(rcCpp, "\"log\"") &&
-           contains(rcCpp, "\"diff\""),
+    const std::string handler = ants_test::stripComments(ants_test::slurpFunctionBody(
+        rcCpp, "QJsonDocument RemoteControl::cmdGitState("));
+    expect(contains(handler, "op == QLatin1String(\"status\")") &&
+           contains(handler, "op == QLatin1String(\"log\")") &&
+           contains(handler, "op == QLatin1String(\"diff\")"),
            "INV-10a",
            "remotecontrol.cpp does not dispatch on op string literals "
            "{status, log, diff}");
     // ANTS-6771 — bad_mode error code surfaced for unknown op.
-    expect(contains(rcCpp, "gitErr(\"bad_mode\""),
+    expect(contains(handler, "gitErr(\"bad_mode\""),
            "INV-10b",
            "remotecontrol.cpp does not surface bad_mode error for "
            "unknown op (spec § 4 INV-1)");
@@ -193,7 +201,7 @@ TEST(McpGitState, WiringContract) {
     // git_state{caller_cwd} returns the one-call status read). The
     // dispatch is `if (op.isEmpty()) op = ... "status"` before the
     // {status,log,diff} branches; a non-empty unknown op still bad_mode.
-    expect(contains(rcCpp, "op.isEmpty()") &&
+    expect(contains(handler, "op.isEmpty()") &&
            contains(rcCpp, "ANTS-3365"),
            "INV-10c",
            "remotecontrol.cpp cmdGitState does not default an omitted "

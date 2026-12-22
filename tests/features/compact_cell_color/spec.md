@@ -21,6 +21,9 @@ colour as one 32-bit RGBA value.
   land in the cell with their RGB values. SGR 0 returns the foreground and
   background to the grid's default colours and clears the underline colour to
   invalid.
+- **INV-5** (ANTS-6395, ANTS-6177) — a line's empty combining table and empty
+  link-span list cost one pointer each, so `TermLine` is at most its cell
+  vector plus three pointers. A combining table copies deeply.
 
 ## Out of scope
 

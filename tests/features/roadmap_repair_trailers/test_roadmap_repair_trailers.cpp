@@ -294,6 +294,26 @@ TEST(RoadmapRepairTrailers, PlainRepairAtTheHistoryCapSaysSo) {
         << QJsonDocument(resp).toJson().toStdString();
 }
 
+// INV-20 — the stripping and placeholder passes say so too.
+TEST(RoadmapRepairTrailers, StripRunsAtTheHistoryCapSaysSo) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(injectTrailingRun(projectId, QStringLiteral("seed")));
+
+    RemoteControl rc(nullptr);
+    rc.setRoadmapHistoryCapForTest(1);
+    const QJsonObject resp = repair(rc, root, false, /*stripRuns=*/true);
+    ASSERT_GE(resp.value(QStringLiteral("runs_stripped")).toInt(), 1)
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_TRUE(resp.value(QStringLiteral("history_note")).toString()
+                    .contains(QStringLiteral("not recorded")))
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
 TEST(RoadmapRepairTrailers, Inv2HardWrapIsRepaired) {
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;
@@ -326,7 +346,10 @@ TEST(RoadmapRepairTrailers, Inv4IntactValueIsNotRewritten) {
     const QString before =
         columnOf(projectId, QStringLiteral("DEMO-0003"), QStringLiteral("layman"));
     RemoteControl rc(nullptr);
-    ASSERT_TRUE(repair(rc, root, false).value(QStringLiteral("ok")).toBool());
+    const QJsonObject resp = repair(rc, root, false);
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(resp.value(QStringLiteral("repaired")).toInt(-1), 0)
+        << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(columnOf(projectId, QStringLiteral("DEMO-0003"), QStringLiteral("layman")).toStdString(),
               before.toStdString());
 }
@@ -382,6 +405,35 @@ TEST(RoadmapRepairTrailers, Inv3NonPrefixValueIsSkippedNotReverted) {
         << "the repair reverted a post-migration edit to stale prose";
     EXPECT_GE(resp.value(QStringLiteral("skipped")).toInt(), 1)
         << "a skip must be reported, not silent: " << QJsonDocument(resp).toJson().toStdString();
+}
+
+// The same guard for a value that is not a shortened form of the prose: a
+// lane list in another order, and a sentence LONGER than the re-parse.
+TEST(RoadmapRepairTrailers, Inv3DivergedOrLongerValueIsSkipped) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    const QString longer = QStringLiteral(
+        "A plain config.yaml file gets no checking at all, even today");
+    ASSERT_TRUE(damage(projectId, QStringLiteral("DEMO-0001"),
+                       QStringLiteral("layman"), longer));
+    ASSERT_TRUE(damage(projectId, QStringLiteral("DEMO-0002"),
+                       QStringLiteral("lanes"), QStringLiteral("[\"ci\",\"build\"]")));
+
+    RemoteControl rc(nullptr);
+    const QJsonObject resp = repair(rc, root, false);
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(columnOf(projectId, QStringLiteral("DEMO-0001"), QStringLiteral("layman")),
+              longer);
+    EXPECT_EQ(columnOf(projectId, QStringLiteral("DEMO-0002"), QStringLiteral("lanes")),
+              QStringLiteral("ci|build"));
+    EXPECT_GE(resp.value(QStringLiteral("skipped")).toInt(), 2)
+        << QJsonDocument(resp).toJson().toStdString();
 }
 
 // ----------------------------------------------------------------- INV-5 ----
@@ -584,6 +636,7 @@ TEST(RoadmapRepairTrailers, Inv13RepeatedDeclarationEqualToColumnIsStripped) {
                   QStringLiteral("Kind: fix.")), -1);
 
     const QJsonObject again = repair(rc, root, false, true);
+    ASSERT_TRUE(again.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(again.value(QStringLiteral("repeats_stripped")).toInt(), 0)
         << "the strip is not idempotent";
 }
@@ -767,6 +820,25 @@ TEST(RoadmapRepairTrailers, Inv15AssertedUndatedPlaceholderIsCleared) {
               std::string("fix"));
 }
 
+// INV-20 — the placeholder pass, at the history cap.
+TEST(RoadmapRepairTrailers, PlaceholderClearAtTheHistoryCapSaysSo) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedAndCheck(guard, tmp, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    RemoteControl rc(nullptr);
+    rc.setRoadmapHistoryCapForTest(1);
+    const QJsonObject resp = clearPlaceholders(rc, root, false);
+    ASSERT_GE(resp.value(QStringLiteral("placeholder_sources_cleared")).toInt(), 1)
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_TRUE(resp.value(QStringLiteral("history_note")).toString()
+                    .contains(QStringLiteral("not recorded")))
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
 TEST(RoadmapRepairTrailers, Inv16DatedOrDefaultedPlaceholderIsUntouched) {
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;
@@ -842,6 +914,7 @@ TEST(RoadmapRepairTrailers, Inv18DryRunPredictsAndSecondRunClearsNothing) {
     const QJsonObject real = clearPlaceholders(rc, root, false);
     EXPECT_EQ(real.value(QStringLiteral("placeholder_sources_cleared")).toInt(), 2);
     const QJsonObject again = clearPlaceholders(rc, root, false);
+    ASSERT_TRUE(again.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(again.value(QStringLiteral("placeholder_sources_cleared")).toInt(), 0);
     EXPECT_EQ(again.value(QStringLiteral("placeholder_lines_removed")).toInt(), 0);
 }

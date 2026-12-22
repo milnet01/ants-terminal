@@ -133,7 +133,14 @@ TEST(roadmap_query_external_project_ids, Inv8FirstMatchWins) {
 // src/claudeintegration.cpp for the descriptor anchor.
 TEST(roadmap_query_external_project_ids, Inv9DescriptorCitesStandard) {
     expect_reset();
-    const std::string cpp = ants_test::slurpClaudeIntegration();
+    // The roadmap_query descriptor's own text, not the whole class.
+    const std::string cpp = ants_test::regionBetween(
+        ants_test::slurpClaudeIntegration(),
+        "roadmapTool[\"name\"] = \"roadmap_query\"",
+        "roadmapTool[\"selection_hint\"]");
+    ASSERT_FALSE(cpp.empty()) << "roadmap_query descriptor not found";
+    expect(cpp.find("3.5.1") != std::string::npos,
+           "INV-9: descriptor cites § 3.5.1");
     expect(cpp.find("roadmap-format.md") != std::string::npos,
            "INV-9: descriptor cites roadmap-format.md");
     expect(cpp.find("[PROJ-NNNN]") != std::string::npos,

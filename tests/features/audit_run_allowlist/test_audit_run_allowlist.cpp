@@ -6,6 +6,8 @@
 
 #include "auditengine.h"
 #include "auditrunner.h"
+#include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
 
@@ -113,6 +115,21 @@ TEST(AuditRunAllowlist, Inv3CatastrophicRegexDropped) {
         << "INV-3: a rejected entry suppresses nothing";
 }
 
+// INV-3 — a hostile or uncompilable entry is skipped and the rest still load.
+TEST(AuditRunAllowlist, Inv3BadEntriesLeaveTheRest) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.path() + "/.audit_allowlist.json";
+    ASSERT_TRUE(writeAllowlist(path, QStringLiteral(
+        "{\"version\":1,\"allowlist\":["
+        "{\"rule\":\"cppcheck\",\"path_glob\":\"src/**\",\"line_regex\":\"(a+)+\"},"
+        "{\"rule\":\"cppcheck\",\"path_glob\":\"src/**\",\"line_regex\":\"(unclosed\"},"
+        "{\"rule\":\"cppcheck\",\"path_glob\":\"src/**\",\"line_regex\":\"kept\"}]}")));
+    const auto al = AuditEngine::loadAllowlist(path);
+    ASSERT_EQ(al.size(), 1) << "one bad entry dropped the file, or a bad one loaded";
+    EXPECT_TRUE(AuditEngine::allowlisted(al, "cppcheck", "src/a.cpp", "kept"));
+}
+
 // INV-3b — missing and malformed files yield an empty allowlist, not an error.
 TEST(AuditRunAllowlist, Inv3bMissingAndMalformedAreEmpty) {
     QTemporaryDir dir;
@@ -142,6 +159,45 @@ TEST(AuditRunAllowlist, Inv4UnknownSuppressionsModeRefuses) {
         << "INV-4: unrecognised suppressions must refuse, not no-op";
 }
 
+// INV-4 — each mode's effect, through a run with a fake cppcheck: "none"
+// keeps the finding the project's allowlist names, "path:" drops it using the
+// file it names.
+TEST(AuditRunAllowlist, Inv4ModesChooseTheAllowlist) {
+    QTemporaryDir dir;
+    QTemporaryDir bin;
+    ASSERT_TRUE(dir.isValid() && bin.isValid());
+    ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral("src")));
+    ASSERT_TRUE(writeAllowlist(dir.path() + "/src/foo.cpp", "int x;\n"));
+    ASSERT_TRUE(writeAllowlist(dir.path() + "/.audit_allowlist.json",
+                               entryJson("cppcheck", "src/**", "bogus thing")));
+    ASSERT_TRUE(writeAllowlist(dir.path() + "/named.json",
+                               entryJson("cppcheck", "src/**", "bogus thing")));
+    const QString fake = bin.path() + "/cppcheck";
+    ASSERT_TRUE(writeAllowlist(fake, QStringLiteral(
+        "#!/bin/sh\necho 'src/foo.cpp:42:7: warning: bogus thing here "
+        "[uselessAssignment]' >&2\n")));
+    ASSERT_TRUE(QFile::setPermissions(fake, QFileDevice::ReadOwner
+                | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ":" + qgetenv("PATH"));
+
+    const auto kept = [&](const QString &mode) {
+        AuditRunner::RunRequest req;
+        req.projectRoot      = dir.path();
+        req.tools            = {QStringLiteral("cppcheck")};
+        req.suppressionsMode = mode;
+        const AuditRunner::RunResult r = AuditRunner::runAudit(req);
+        const auto tool = r.byTool.value(QStringLiteral("cppcheck"));
+        EXPECT_EQ(tool.rawCount, 1) << mode.toStdString() << ": " << r.error.toStdString();
+        return tool.afterFilterCount;
+    };
+    EXPECT_EQ(kept(QStringLiteral("none")), 1) << "\"none\" applied the allowlist";
+    // Only named.json can suppress once the default file is gone.
+    ASSERT_TRUE(QFile::remove(dir.path() + "/.audit_allowlist.json"));
+    EXPECT_EQ(kept(QStringLiteral("path:named.json")), 0)
+        << "\"path:\" did not read the named file";
+}
+
 // INV-4b — the three recognised forms are accepted by the validator (they do
 // not refuse with bad_args / bad_path on a well-formed request).
 TEST(AuditRunAllowlist, Inv4bRecognisedModesAccepted) {
@@ -150,6 +206,11 @@ TEST(AuditRunAllowlist, Inv4bRecognisedModesAccepted) {
     const QString path = dir.path() + "/.audit_allowlist.json";
     ASSERT_TRUE(writeAllowlist(
         path, entryJson("cppcheck", "src/**", "bogus thing")));
+
+    QTemporaryDir noTools;
+    ASSERT_TRUE(noTools.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", noTools.path().toLocal8Bit());
 
     for (const QString &mode : {QStringLiteral(""), QStringLiteral("auto"),
                                 QStringLiteral("none"),
@@ -214,6 +275,28 @@ TEST(AuditRunAllowlist, Inv6SharedEngineImplementation) {
         << "empty allowlist never matches";
 }
 
+// INV-6 — the dialog keeps no copy of its own: its type is an alias and its
+// three functions call the engine's.
+TEST(AuditRunAllowlist, Inv6DialogDelegates) {
+    const std::string here = __FILE__;
+    const std::string src = here.substr(0, here.rfind('/')) + "/../../../src/";
+    const std::string header =
+        ants_test::stripComments(ants_test::slurpFile(src + "auditdialog.h"));
+    const std::string cpp =
+        ants_test::stripComments(ants_test::slurpFile(src + "auditdialog.cpp"));
+    EXPECT_NE(header.find("using AllowlistEntry = AuditEngine::AllowlistEntry;"),
+              std::string::npos);
+    for (const auto &[signature, call] :
+         {std::pair{"void AuditDialog::loadAllowlist()", "AuditEngine::loadAllowlist("},
+          std::pair{"bool AuditDialog::allowlisted(", "AuditEngine::allowlisted("},
+          std::pair{"QRegularExpression AuditDialog::globToRegex(",
+                    "AuditEngine::globToRegex("}}) {
+        EXPECT_NE(ants_test::slurpFunctionBody(cpp, signature).find(call),
+                  std::string::npos)
+            << signature << " does not delegate";
+    }
+}
+
 // INV-7 (ANTS-3626) — `formats` is validated, the same silent-no-op class
 // INV-4 closed for `suppressions`. An unrecognised value used to be
 // simultaneously non-empty (suppressing the ["sarif"] default) and matched
@@ -253,6 +336,10 @@ TEST(AuditRunAllowlist, Inv7bAcceptedFormatsNotRefused) {
         {QStringLiteral("html")},
         {QStringLiteral("sarif"), QStringLiteral("html")},
     };
+    QTemporaryDir noTools;
+    ASSERT_TRUE(noTools.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", noTools.path().toLocal8Bit());
     for (const QStringList &f : ok) {
         AuditRunner::RunRequest req;
         req.projectRoot = dir.path();

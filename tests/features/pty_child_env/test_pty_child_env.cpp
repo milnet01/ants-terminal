@@ -42,6 +42,9 @@ int runMain() {
             return expect_finish();
         }
         f.write("#!/bin/sh\n"
+                "printf 'I=%s/%s/%s/%s/%s;\\n' \"$CLAUDE_CODE_SESSION_ID\" "
+                "\"$CLAUDE_PID\" \"$CLAUDE_CODE_MESSAGING_SOCKET\" "
+                "\"$CLAUDE_CODE_EXECPATH\" \"$AI_AGENT\"\n"
                 "printf 'S=%s T=%s P=%s C=%s K=%s U=%s\\n' "
                 "\"$ANTS_PTYENV_SENTINEL\" \"$TERM\" \"$TERM_PROGRAM\" "
                 "\"$CLAUDECODE\" \"$CLAUDE_CODE_CHILD_SESSION\" "
@@ -62,6 +65,10 @@ int runMain() {
     // so the guard restores the prior values rather than unsetting them.
     env->setEnv("CLAUDECODE", "1");
     env->setEnv("CLAUDE_CODE_CHILD_SESSION", "1");
+    for (const char *key : {"CLAUDE_CODE_SESSION_ID", "CLAUDE_PID",
+                            "CLAUDE_CODE_MESSAGING_SOCKET",
+                            "CLAUDE_CODE_EXECPATH", "AI_AGENT"})
+        env->setEnv(key, "stale");
     env->setEnv("CLAUDE_CODE_ANTS_TEST_KEEP", "kept");
 
     QByteArray output;
@@ -99,6 +106,9 @@ int runMain() {
     expect(output.contains("C= K= U=kept"), "ANTS-4541-INV-3",
            "the child must not inherit a Claude session's identity, and must "
            "still receive other CLAUDE_CODE_ settings; child printed: " + out);
+    expect(output.contains("I=////;"), "ANTS-4541-INV-3",
+           "session id, pid, messaging socket, exec path or agent marker "
+           "reached the child; child printed: " + out);
     return expect_finish();
 }
 

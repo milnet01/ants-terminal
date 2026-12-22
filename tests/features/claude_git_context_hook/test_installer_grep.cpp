@@ -154,6 +154,19 @@ TEST(ClaudeGitContextHook, Main) {
              "gets silently overwritten");
     }
 
+    // INV-5: the script is written atomically and left executable (0755).
+    const std::string writer = body("Outcome writeScript(");
+    if (installer.find("writeScript(scriptPath") == std::string::npos ||
+        writer.find("QSaveFile sf(scriptPath)") == std::string::npos ||
+        writer.find("sf.commit()") == std::string::npos ||
+        writer.find("QFile::setPermissions(scriptPath") == std::string::npos ||
+        writer.find("QFileDevice::ExeOwner") == std::string::npos ||
+        writer.find("QFileDevice::ExeGroup") == std::string::npos ||
+        writer.find("QFileDevice::ExeOther") == std::string::npos) {
+        fail("INV-5: the script must be written through QSaveFile::commit() "
+             "and set to mode 0755");
+    }
+
     // INV-5e + INV-6 + INV-10: dedup loop prevents appending the same
     // entry twice and preserves user-added sibling entries.
     if (installer.find("ourHookPresent") == std::string::npos &&

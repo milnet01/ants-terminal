@@ -44,8 +44,8 @@ size_t tokenUsageBlockEnd(const std::string &ci, size_t start) {
 TEST(McpTokenUsageTool, ToolNameInToolsList) {
     const std::string ci = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(ci.empty());
-    EXPECT_NE(ci.find("\"token_usage\""), std::string::npos)
-        << "tool name token_usage missing from claudeintegration.cpp";
+    EXPECT_NE(ci.find("t[\"name\"] = \"token_usage\""), std::string::npos)
+        << "tools/list has no token_usage descriptor";
 }
 
 // REG-2

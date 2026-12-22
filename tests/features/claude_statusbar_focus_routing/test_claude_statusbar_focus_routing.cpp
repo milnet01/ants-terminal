@@ -62,6 +62,11 @@ TEST(ClaudeStatusbarFocusRouting, PermissionPromptGatedOnRouting) {
     EXPECT_GT(msg, gate)
         << "INV-1: statusMessageRequested must be inside the belongsToFocused "
            "branch (a background tab's prompt must not paint on the focused tab)";
+    const std::string gated =
+        ants_test::slurpFunctionBody(helper, "if (belongsToFocused)");
+    EXPECT_NE(gated.find("statusMessageRequested(QString(\"Claude permission"),
+              std::string::npos)
+        << "INV-1: the message is emitted after the gate's block, not inside it";
 
     // INV-2 — the glyph marking is unconditional: it lives in the slot and
     // is NOT gated on belongsToFocused, so a background tab's dot still
@@ -70,6 +75,13 @@ TEST(ClaudeStatusbarFocusRouting, PermissionPromptGatedOnRouting) {
         << "INV-2: glyph set-true call not found in the slot";
     EXPECT_EQ(slot.find("if (belongsToFocused)"), std::string::npos)
         << "INV-2: the slot must not gate the glyph mark on belongsToFocused";
+    // Before the mark, the name appears once: where it is computed.
+    const std::string lead = ants_test::stripComments(
+        slot.substr(0, slot.find("markShellAwaitingInput(awaitingPid, true")));
+    const auto first = lead.find("belongsToFocused");
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(lead.find("belongsToFocused", first + 1), std::string::npos)
+        << "INV-2: something tests belongsToFocused before the glyph mark";
 }
 
 TEST(ClaudeStatusbarFocusRouting, ModelChipClickHidesAndRefocuses) {

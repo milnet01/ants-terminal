@@ -13,6 +13,8 @@
 // Exit 0 = all assertions hold. Non-zero = regression.
 
 #include "elidedlabel.h"
+#include "themedstylesheet.h"
+#include "themes.h"
 #include "../../_support/srcgrep.h"
 
 #include <QApplication>
@@ -96,8 +98,13 @@ TEST(StatusBarElision, LongTextOverCap) {
     // minimumSizeHint must be capped at maximumWidth — not the full text's
     // width (which would force the widget to demand far more space than
     // its cap allows).
-    CHECK(lbl.minimumSizeHint().width() <= 60,
-          "minimumSizeHint exceeds maximumWidth for over-cap text");
+    EXPECT_EQ(lbl.minimumSizeHint().width(), 60)
+        << "minimumSizeHint is not the cap for over-cap text";
+
+    // INV-5: a short string after a long one leaves no stale tooltip.
+    lbl.setFullText("a");
+    CHECK(lbl.toolTip().isEmpty(),
+          "tooltip of the earlier over-cap string survived a short one");
 }
 
 // Invariant 3 extension: in a real QStatusBar, addWidget() layout must
@@ -174,6 +181,7 @@ struct SlotSpec {
     QSizePolicy::Policy polH = QSizePolicy::Preferred;
     QSizePolicy::Policy polV = QSizePolicy::Preferred;
     int stretch = 0;
+    bool themedSheet = false;              // buildStatusMessageStylesheet
 };
 
 QSizePolicy::Policy parsePolicy(const QString &n, bool *ok) {
@@ -229,6 +237,25 @@ SlotSpec parseRealSlot() {
     const auto am = add.match(src);
     if (!am.hasMatch()) sp.problem = "addWidget(m_statusMessage, <stretch>) not found";
     else sp.stretch = am.captured(1).toInt();
+
+    // What MainWindow does to the slot after storing it. The text and the
+    // accessible name change no geometry; the themed sheet is replayed.
+    const QString code = QString::fromStdString(
+        ants_test::stripComments(src.toStdString()));
+    static const QRegularExpression later(
+        QStringLiteral("m_statusMessage->(\\w+)\\(([^;]*)\\);"));
+    auto lt = later.globalMatch(code);
+    while (lt.hasNext()) {
+        const auto m = lt.next();
+        const QString fn = m.captured(1), args = m.captured(2);
+        if (fn == "setFullText" || fn == "setAccessibleName") continue;
+        if (fn == "setStyleSheet" && args.contains("buildStatusMessageStylesheet(")) {
+            sp.themedSheet = true;
+            continue;
+        }
+        sp.problem = "unreplayable statement m_statusMessage->" + fn + "(" + args +
+                     ") - extend the test's replay";
+    }
     return sp;
 }
 
@@ -261,6 +288,9 @@ Probe probe(const SlotSpec &sp, const QString &message) {
     if (sp.maxW >= 0) lbl->setMaximumWidth(sp.maxW);
     if (sp.minW >= 0) lbl->setMinimumWidth(sp.minW);
     if (sp.hasPolicy) lbl->setSizePolicy(sp.polH, sp.polV);
+    if (sp.themedSheet)
+        lbl->setStyleSheet(themedstylesheet::buildStatusMessageStylesheet(
+            Themes::byName(QStringLiteral("Dark"))));
     bar->addWidget(lbl, sp.stretch);
 
     auto *proc = new QLabel(&win);

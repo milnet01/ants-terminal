@@ -5,6 +5,14 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "remotecontrol.h"
+
+#include <QByteArray>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -19,6 +27,28 @@ namespace {
 
 bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
+}
+
+
+// Section "alpha" is clean; ANTS-9502 is duplicated inside "beta" only.
+const QByteArray kDupInBeta =
+    "# Roadmap\n\n## Alpha\n\n"
+    "- \xF0\x9F\x93\x8B [ANTS-9501] **One.**\n\n"
+    "## Beta\n\n"
+    "- \xF0\x9F\x93\x8B [ANTS-9502] **Two.**\n"
+    "- \xF0\x9F\x93\x8B [ANTS-9502] **Two again.**\n";
+
+// The `slug` section of `md`, written under `dir` and read cold.
+QJsonObject sectionReply(const QTemporaryDir &dir, const QByteArray &md,
+                         const char *slug) {
+    QFile f(dir.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
+    f.write(md);
+    f.close();
+    RemoteControl rc(nullptr);
+    return rc.cmdRoadmapQuery({{QStringLiteral("caller_cwd"), dir.path()},
+                               {QStringLiteral("section"),
+                                QString::fromLatin1(slug)}}).object();
 }
 
 }  // namespace
@@ -42,6 +72,16 @@ TEST(roadmap_query_per_section_etag, Inv1FilterContract) {
            "INV-1: filter walks the entry's occurrences[] array");
     expect(contains(cpp, "section_slug"),
            "INV-1: filter compares each occurrence's section_slug");
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QJsonObject alpha = sectionReply(dir, kDupInBeta, "alpha");
+    ASSERT_TRUE(alpha.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(alpha.contains(QStringLiteral("duplicate_ids")));
+    const QJsonArray beta = sectionReply(dir, kDupInBeta, "beta")
+                                .value(QStringLiteral("duplicate_ids")).toArray();
+    ASSERT_EQ(beta.size(), 1);
+    EXPECT_EQ(beta.at(0).toObject().value(QStringLiteral("id")).toString(),
+              QStringLiteral("ANTS-9502"));
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -71,6 +111,15 @@ TEST(roadmap_query_per_section_etag, Inv3SectionResponseInvariantUnderUnrelatedE
     // across unrelated edits.
     expect(contains(cpp, "if (!scoped.isEmpty())"),
            "INV-3: section path's scoped emit guarded on non-empty");
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QJsonObject before = sectionReply(dir, kDupInBeta, "alpha");
+    const QJsonObject again = sectionReply(
+        dir, kDupInBeta + "- \xF0\x9F\x93\x8B [ANTS-9503] **New work.**\n"
+                          "- \xF0\x9F\x93\x8B [ANTS-9503] **A collision.**\n",
+        "alpha");
+    ASSERT_TRUE(before.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(QJsonDocument(again).toJson(), QJsonDocument(before).toJson());
     EXPECT_EQ(0, expect_failures());
 }
 

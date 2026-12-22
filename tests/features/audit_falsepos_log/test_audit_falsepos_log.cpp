@@ -5,6 +5,7 @@
 
 #include "falseposledger.h"
 #include "remotecontrol.h"
+#include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 #include <QByteArray>
@@ -125,6 +126,19 @@ TEST(AuditFalseposLog, EnvelopeAndByteCount) {
     EXPECT_TRUE(hint.contains("does NOT suppress audit_run"));
     EXPECT_TRUE(hint.contains("audit_dismiss"))
         << "the reply must name the verb that DOES suppress a tool finding";
+
+    // The verb's description and selection_hint carry the same routing.
+    const std::string d = ants_test::mcpToolDescriptor(
+        ants_test::slurpClaudeIntegration(), "audit_falsepos_log");
+    ASSERT_FALSE(d.empty());
+    const std::string desc = ants_test::regionBetween(
+        d, "t[\"description\"]", "t[\"detail\"]");
+    const std::string sel = ants_test::regionBetween(
+        d, "t[\"selection_hint\"]", "QJsonObject schema;");
+    EXPECT_NE(desc.find("does NOT suppress audit_run findings"), std::string::npos);
+    EXPECT_NE(desc.find("audit_dismiss"), std::string::npos);
+    EXPECT_NE(sel.find("audit_dismiss"), std::string::npos);
+    EXPECT_NE(sel.find("suppresses nothing in audit_run"), std::string::npos);
 }
 
 // INV-1 — append preserves prior bytes; new record is a strict suffix.
@@ -248,11 +262,15 @@ TEST(AuditFalseposLog, RoundTripFields) {
 TEST(AuditFalseposLog, TimestampDefaultAndValidation) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     RemoteControl rc(nullptr);
-    // Default: absent → today.
+    // Default: absent → today. The date is read on both sides of the call so
+    // a run that crosses midnight still passes.
+    const QDate before = QDate::currentDate();
     const QJsonObject env = rc.cmdAuditFalseposLog(baseReq(dir)).object();
     ASSERT_TRUE(env.value("ok").toBool());
-    EXPECT_EQ(env.value("timestamp").toString(),
-              QDate::currentDate().toString("yyyy-MM-dd"));
+    const QString stamped = env.value("timestamp").toString();
+    EXPECT_TRUE(stamped == before.toString("yyyy-MM-dd")
+                || stamped == QDate::currentDate().toString("yyyy-MM-dd"))
+        << stamped.toStdString();
     // Malformed present → bad_args.
     QJsonObject bad = baseReq(dir);
     bad["timestamp"] = "2026-13-40";
@@ -319,7 +337,7 @@ TEST(AuditFalseposLog, Refusals) {
     // closing assertion is that none of the refusals above created one.
     { QTemporaryDir accepted; ASSERT_TRUE(accepted.isValid());
       QJsonObject r = baseReq(accepted); r["review_kind"] = "debt-sweep";
-      EXPECT_NE(code(r), "bad_args"); }
+      EXPECT_TRUE(rc.cmdAuditFalseposLog(r).object().value("ok").toBool()); }
     { QJsonObject r = baseReq(dir); r["review_kind"] = "";
       EXPECT_EQ(code(r), "bad_args"); }
     { QJsonObject r = baseReq(dir); r.remove("review_kind");

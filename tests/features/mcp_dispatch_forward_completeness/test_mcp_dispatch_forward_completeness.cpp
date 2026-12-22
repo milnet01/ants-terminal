@@ -293,6 +293,7 @@ TEST(McpDispatchForwardCompleteness, EveryPropReadInLambda) {
         << "expected > 30 tools; anchor may have drifted";
 
     std::vector<std::pair<std::string, std::string>> misses;
+    std::size_t toolsWithProps = 0;
 
     for (const auto &tool : toolNames) {
         const auto props = collectProps(ci, tool);
@@ -303,6 +304,7 @@ TEST(McpDispatchForwardCompleteness, EveryPropReadInLambda) {
             // assert.
             continue;
         }
+        ++toolsWithProps;
         std::string body = extractLambdaBody(mw, tool);
         if (body.empty()) {
             ADD_FAILURE() << "tool \"" << tool
@@ -339,6 +341,11 @@ TEST(McpDispatchForwardCompleteness, EveryPropReadInLambda) {
             }
         }
     }
+
+    // Descriptors that stop matching collectProps leave every set empty, and
+    // the loop above then checks nothing.
+    EXPECT_GT(toolsWithProps, toolNames.size() / 2)
+        << "schema props no longer found; anchor may have drifted";
 
     if (!misses.empty()) {
         std::ostringstream oss;

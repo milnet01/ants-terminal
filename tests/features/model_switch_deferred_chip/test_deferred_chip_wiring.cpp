@@ -26,33 +26,42 @@ std::string functionBody(const std::string &src, const std::string &marker) {
 // INV-1 — the chip-click handler defers when the focused shell is generating,
 // recording the tier + shell pid and returning before the immediate sendModelSwitch.
 TEST(DeferredChipSwitch, Inv1ClickDefersWhileGenerating) {
-    const std::string src = ants_test::slurpClaudeStatusWidgets();
-    // The deferral branch must reference the generating states and the
-    // deferral state, and it must precede the immediate /model send.
-    const auto deferPos = src.find("m_deferredChipTier     = tier;");
-    ASSERT_NE(deferPos, std::string::npos)
-        << "chip-click handler must set m_deferredChipTier when generating";
-    // The generating predicate covers the three non-idle active states.
-    EXPECT_NE(src.find("ClaudeState::Thinking"), std::string::npos);
-    EXPECT_NE(src.find("ClaudeState::ToolUse"), std::string::npos);
-    EXPECT_NE(src.find("ClaudeState::Compacting"), std::string::npos);
-    // The immediate send (the non-deferred path) must come AFTER the defer
-    // branch's early return — i.e. the deferral guards the send.
-    const auto sendPos = src.find("sendModelSwitch(focused, tier);");
-    ASSERT_NE(sendPos, std::string::npos);
-    EXPECT_LT(deferPos, sendPos)
+    const std::string src =
+        ants_test::stripComments(ants_test::slurpClaudeStatusWidgets());
+    // The generating predicate covers the three active states.
+    const std::string busy = functionBody(src, "bool busyForModelSwitch(");
+    ASSERT_FALSE(busy.empty()) << "busyForModelSwitch not found";
+    EXPECT_NE(busy.find("ClaudeState::Thinking"), std::string::npos);
+    EXPECT_NE(busy.find("ClaudeState::ToolUse"), std::string::npos);
+    EXPECT_NE(busy.find("ClaudeState::Compacting"), std::string::npos);
+    // The click defers on it and returns before the immediate /model send.
+    const std::string click = functionBody(
+        src, "void ClaudeStatusBarController::onModelChipClicked()");
+    const std::string guard = ants_test::regionBetween(
+        click, "if (busyForModelSwitch(focusedState)) {",
+        "sendModelSwitch(focused, tier);");
+    ASSERT_FALSE(guard.empty())
         << "the defer branch must precede (guard) the immediate /model send";
+    EXPECT_NE(guard.find("m_deferredChipTier     = tier;"), std::string::npos)
+        << "chip-click handler must set m_deferredChipTier when generating";
+    EXPECT_NE(guard.find("return;"), std::string::npos)
+        << "the defer branch must return before the send";
 }
 
 // INV-2 — maybeFireDeferredChipSwitch is wired to shellStateChanged.
 TEST(DeferredChipSwitch, Inv2FireWiredToStateChange) {
-    const std::string src = ants_test::slurpClaudeStatusWidgets();
-    // A connect to shellStateChanged whose lambda calls the fire helper.
-    EXPECT_NE(src.find("maybeFireDeferredChipSwitch(shellPid);"),
+    const std::string src =
+        ants_test::stripComments(ants_test::slurpClaudeStatusWidgets());
+    // The connect whose lambda calls the fire helper is the nearest one above
+    // the call, and it must name shellStateChanged.
+    const auto call = src.find("maybeFireDeferredChipSwitch(shellPid);");
+    ASSERT_NE(call, std::string::npos);
+    const auto connect = src.rfind("connect(", call);
+    ASSERT_NE(connect, std::string::npos);
+    EXPECT_NE(src.substr(connect, call - connect)
+                  .find("&ClaudeTabTracker::shellStateChanged"),
               std::string::npos)
         << "shellStateChanged must drive maybeFireDeferredChipSwitch";
-    EXPECT_NE(src.find("ClaudeTabTracker::shellStateChanged"),
-              std::string::npos);
 }
 
 // INV-3/INV-4/INV-5 — the fire helper gates on Idle, resolves the terminal by
@@ -124,11 +133,14 @@ TEST(DeferredChipSwitch, Inv7DroppedDeferralClearsQueuedTooltip) {
     const std::string clearTip = "showRecommendTip(m_modelBtn);";
     const auto endedPos = body.find("ss.state == ClaudeState::NotRunning");
     const auto waitPos = body.find("ss.state != ClaudeState::Idle");
-    ASSERT_NE(endedPos, std::string::npos);
-    ASSERT_NE(waitPos, std::string::npos);
-    const auto endedTip = body.find(clearTip, endedPos);
-    EXPECT_TRUE(endedTip != std::string::npos && endedTip < waitPos)
-        << "INV-7: the session-ended drop must clear the queued tooltip";
+    // Non-fatal: a moved session-ended anchor must not hide the checks below.
+    EXPECT_NE(endedPos, std::string::npos);
+    EXPECT_NE(waitPos, std::string::npos);
+    if (endedPos != std::string::npos && waitPos != std::string::npos) {
+        const auto endedTip = body.find(clearTip, endedPos);
+        EXPECT_TRUE(endedTip != std::string::npos && endedTip < waitPos)
+            << "INV-7: the session-ended drop must clear the queued tooltip";
+    }
     const auto noTermPos = body.find("if (!term)");
     const auto sendPos = body.find("sendModelSwitch(term,");
     ASSERT_NE(noTermPos, std::string::npos);
@@ -136,6 +148,12 @@ TEST(DeferredChipSwitch, Inv7DroppedDeferralClearsQueuedTooltip) {
     const auto noTermTip = body.find(clearTip, noTermPos);
     EXPECT_TRUE(noTermTip != std::string::npos && noTermTip < sendPos)
         << "INV-7: the tab-closed drop must clear the queued tooltip";
+    // A fired switch hides the chip and empties the queued tooltip.
+    EXPECT_NE(body.find("m_modelBtn->hide();", sendPos), std::string::npos)
+        << "INV-7: a fired switch must hide the chip";
+    EXPECT_NE(body.find("m_modelBtn->setToolTip(QString());", sendPos),
+              std::string::npos)
+        << "INV-7: a fired switch must empty the chip's tooltip";
     // The recommendation it puts back is the one the chip was shown with.
     const std::string refresh = functionBody(
         src, "void ClaudeStatusBarController::refreshModelChip");

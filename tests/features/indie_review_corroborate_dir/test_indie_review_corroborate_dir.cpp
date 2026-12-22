@@ -4,6 +4,7 @@
 // a directory and corroborates server-side, saving parent context.
 
 #include "indiereviewengine.h"
+#include "remotecontrol.h"
 
 #include <gtest/gtest.h>
 
@@ -11,6 +12,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -108,11 +111,23 @@ TEST(IndieReviewCorroborateDir, AbsolutePathRejected) {
 }
 
 TEST(IndieReviewCorroborateDir, TraversalEscapeRejected) {
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    int read = 0;
+    QTemporaryDir tmp, outside;
+    ASSERT_TRUE(tmp.isValid() && outside.isValid());
+    const QString root = tmp.path();
+    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral("src")));
+    QFile src(root + QStringLiteral("/src/foo.cpp"));
+    ASSERT_TRUE(src.open(QIODevice::WriteOnly));
+    src.write("z");
+    src.close();
+    // Reports that would corroborate, if the escape were followed.
+    ASSERT_TRUE(writeMd(outside.path(), QStringLiteral("a.md"), "src/foo.cpp:1\n"));
+    ASSERT_TRUE(writeMd(outside.path(), QStringLiteral("b.md"), "src/foo.cpp:1\n"));
+    const QString escape = QDir(root).relativeFilePath(outside.path());
+    ASSERT_TRUE(escape.startsWith(QStringLiteral("../"))) << escape.toStdString();
+
+    int read = 7;
     const auto found = IndieReviewEngine::corroboratedFindingsFromDir(
-        tmp.path(), QStringLiteral("../../../etc"), 2, &read);
+        root, escape, 2, &read);
     EXPECT_TRUE(found.isEmpty());
     EXPECT_EQ(read, 0);
 }
@@ -131,6 +146,9 @@ TEST(IndieReviewCorroborateDir, NonMarkdownIgnored) {
     // Reports dir: one .md + one .json + one .txt + one subdir.
     writeMd(root + QStringLiteral("/r"), QStringLiteral("vtparser.md"),
         QByteArray("issue at src/foo.cpp:7\n"));
+    // INV-5 — a hidden .md is not a lane.
+    ASSERT_TRUE(writeMd(root + QStringLiteral("/r"), QStringLiteral(".hidden.md"),
+        QByteArray("issue at src/foo.cpp:7\n")));
     QFile js(root + QStringLiteral("/r/summary.json"));
     ASSERT_TRUE(js.open(QIODevice::WriteOnly));
     js.write("{}\n");
@@ -253,4 +271,26 @@ TEST(IndieReviewCorroborateDir, Inv9ExternalReportsDirViaCanonicalEntry) {
     ASSERT_EQ(found.size(), 1);
     EXPECT_EQ(found.first().file, QStringLiteral("src/vtparser.cpp"));
     EXPECT_EQ(found.first().line, 42);
+}
+
+// ANTS-6394 — a reports_dir that does not exist is refused. validatePath
+// leaves `resolved` empty for it, and QDir("") is the process's working
+// directory, so the pass would otherwise read whatever folder it ran in.
+TEST(IndieReviewSharedSymbol, Ants6394MissingReportsDirIsRefused) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    for (const bool outside : {false, true}) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        req[QStringLiteral("reports_dir")] =
+            outside ? tmp.path() + QStringLiteral("/no-such-dir")
+                    : QStringLiteral("no-such-dir");
+        if (outside) req[QStringLiteral("allow_outside_project")] = true;
+        RemoteControl rc(nullptr);
+        const QJsonObject r = rc.cmdIndieReviewCorroborateForTest(req).object();
+        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool(true))
+            << (outside ? "absolute" : "relative") << ": "
+            << QJsonDocument(r).toJson().toStdString();
+        EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("not_found"));
+    }
 }

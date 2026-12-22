@@ -8,8 +8,13 @@
 #include "shapedruncache.h"
 
 #include <QFont>
+#include <QFontMetricsF>
+#include <QImage>
+#include <QPainter>
 #include <QString>
 #include <QTextLayout>
+
+#include <cmath>
 
 #include <gtest/gtest.h>
 
@@ -172,4 +177,48 @@ TEST(ShapedRunCache, Inv7RetainedTextIsBounded) {
             << "INV-7: retained text exceeded twice the budget at run " << i;
     }
     EXPECT_LT(cache.size(), 2 * cache.capacity());
+}
+
+// INV-8 (ANTS-8015) — with a cell width that is not the font's own character
+// width, every character of a run sits at the same place in its cell.
+TEST(ShapedRunCache, Inv8EachCharacterSitsOnItsCell) {
+    const QFont font = monoFont();
+    const int cell =
+        static_cast<int>(std::floor(QFontMetricsF(font).horizontalAdvance(QLatin1Char('M')))) + 1;
+    constexpr int kChars = 40, kHeight = 32;
+    const auto drawn = [&](int cellWidth) {
+        ShapedRunCache cache;
+        cache.setCellWidth(cellWidth);
+        QImage img((kChars + 1) * cell, kHeight, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::black);
+        QPainter p(&img);
+        p.setPen(Qt::white);
+        cache.draw(p, QPointF(0, 0), QString(kChars, QLatin1Char('H')), 0, font, kAscent);
+        return img;
+    };
+    const auto cellAt = [&](const QImage &img, int i) {
+        return img.copy(i * cell, 0, cell, kHeight);
+    };
+    const QImage onCells = drawn(cell);
+    const QImage first = cellAt(onCells, 0);
+    QImage blank(first.size(), first.format());
+    blank.fill(Qt::black);
+    ASSERT_NE(first, blank) << "nothing was drawn";
+    for (int i = 1; i < kChars; ++i)
+        EXPECT_EQ(cellAt(onCells, i), first) << "character " << i << " is off its cell";
+    // The font's own spacing drifts, so the check above can fail.
+    EXPECT_NE(cellAt(drawn(0), kChars - 1), first);
+}
+
+// INV-8 — a new cell width drops what was placed for the old one.
+TEST(ShapedRunCache, Inv8NewCellWidthDropsEntries) {
+    ShapedRunCache cache;
+    const QFont font = monoFont();
+    qreal off = 0;
+    cache.setCellWidth(10);
+    cache.layoutFor(QStringLiteral("a"), 0, font, kAscent, off);
+    cache.setCellWidth(10);
+    EXPECT_EQ(cache.size(), 1u) << "the same width must keep the cache";
+    cache.setCellWidth(11);
+    EXPECT_EQ(cache.size(), 0u);
 }

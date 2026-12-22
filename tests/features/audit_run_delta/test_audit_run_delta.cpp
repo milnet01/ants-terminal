@@ -296,6 +296,11 @@ TEST(AuditRunDelta, Inv4SidecarRoundTrip) {
     EXPECT_TRUE(load.present);
     EXPECT_TRUE(load.valid);
     EXPECT_FALSE(load.truncated);
+    QFile body(proj + QStringLiteral("/.audit_cache/") + basename);
+    ASSERT_TRUE(body.open(QIODevice::ReadOnly));
+    EXPECT_EQ(QJsonDocument::fromJson(body.readAll()).object()
+                  .value(QStringLiteral("iso_timestamp")).toString(),
+              QStringLiteral("2026-06-17T18:30:00Z"));
 
     // A version:2 sidecar loads empty (forward-compat).
     const QString v2path = proj + QStringLiteral("/.audit_cache/findings-v2.json");
@@ -415,6 +420,17 @@ TEST(AuditRunDelta, Inv678RunAuditWiring) {
     EXPECT_TRUE(has(src, "no_prior_findings"));
     EXPECT_TRUE(has(src, "prior_findings_unreadable"));
     EXPECT_TRUE(has(src, "findings_truncated"));
+    const std::string record = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src, "RecordedFindings recordedFindings(const"));
+    ASSERT_FALSE(record.empty());
+    const auto none = record.find("\"no_prior_findings\"");
+    const auto unreadable = record.find("\"prior_findings_unreadable\"");
+    const auto truncated = record.find("\"findings_truncated\"");
+    ASSERT_NE(none, std::string::npos);
+    ASSERT_NE(unreadable, std::string::npos);
+    ASSERT_NE(truncated, std::string::npos);
+    EXPECT_LT(none, unreadable);
+    EXPECT_LT(unreadable, truncated);
 }
 
 // ── INV-10 — envelope mutual exclusion (source-scrape) ────────────────

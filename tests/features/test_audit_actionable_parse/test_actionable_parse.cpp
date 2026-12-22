@@ -7,6 +7,7 @@
 #include "testauditengine.h"
 
 #include "../../_support/expect.h"
+#include "../../_support/srcgrep.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -188,6 +189,16 @@ TEST(TestAuditActionableParse, Inv6NoFindingsIsEmptyNotGarbage) {
 
     expect(TestAuditEngine::parseActionableFindings({}).isEmpty(),
            "INV-6: no reports yields no findings");
+
+    // The other half: the dialog says why it folded nothing in.
+    const std::string fold = ants_test::squashWhitespace(ants_test::stripComments(
+        ants_test::slurpFunctionBody(
+            ants_test::slurpFile(ANTS_SOURCE_DIR "/src/testauditdialog.cpp"),
+            "void TestAuditDialog::performFoldIn()")));
+    EXPECT_NE(fold.find("if (actionable.isEmpty()) { if (statusLabel()) "
+                        "statusLabel()->setText(tr( \"No per-finding results"),
+              std::string::npos)
+        << "INV-6: the dialog must say the reports carried no finding";
 
     EXPECT_EQ(0, expect_failures());
 }

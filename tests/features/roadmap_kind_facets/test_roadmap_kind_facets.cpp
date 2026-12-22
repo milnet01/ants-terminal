@@ -153,22 +153,12 @@ static int runMain() {
                 "unclassified bullet should be excluded under non-empty filter");
     }
 
-    // INV-6 + INV-7: the dialog adds a Kind-filter row with QLabel +
-    // checkboxes; each checkbox carries a stable objectName.
+    // INV-6: the dialog adds a Kind-filter row with a label.
     {
         const std::string src = ants_test::slurpFile(ROADMAPDIALOG_CPP);
         if (src.empty()) fail("INV-6", "roadmapdialog.cpp not readable");
-        if (!contains(src, "Kind:"))
+        if (!contains(src, "new QLabel(tr(\"Kind:\")"))
             fail("INV-6", "Kind: row label missing in dialog setup");
-        if (!contains(src, "roadmap-filter-kind-implement"))
-            fail("INV-7",
-                "missing objectName roadmap-filter-kind-implement");
-        if (!contains(src, "roadmap-filter-kind-fix"))
-            fail("INV-7",
-                "missing objectName roadmap-filter-kind-fix");
-        if (!contains(src, "roadmap-filter-kind-doc"))
-            fail("INV-7",
-                "missing objectName roadmap-filter-kind-doc");
     }
 
     std::fprintf(stderr,

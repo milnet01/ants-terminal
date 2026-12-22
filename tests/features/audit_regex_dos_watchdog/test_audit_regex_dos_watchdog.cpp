@@ -116,26 +116,14 @@ TEST(AuditRegexDosWatchdog, Main) {
              "Without the helper, user patterns aren't shape-checked.");
     }
 
-    // It must be invoked at the dropIfMatches site AND the allowlist site.
-    // Use proximity: any helper-call within ~600 chars of "dropIfMatches"
-    // and another within the loadAllowlist body.
+    // It must be invoked at the dropIfMatches site (applyFilter) AND the
+    // allowlist site (loadAllowlist).
     {
-        // Find dropIfMatches mention; require helper invocation nearby.
-        size_t pos = cpp.find("dropIfMatches");
-        bool dropOk = false;
-        while (pos != std::string::npos) {
-            size_t winStart = pos > 600 ? pos - 600 : 0;
-            size_t winEnd   = std::min(pos + 600, cpp.size());
-            std::string win = cpp.substr(winStart, winEnd - winStart);
-            std::regex helperCall(
-                R"(\w*(?:[Cc]atastrophic|[Dd]angerous|[Rr]egex[Ss]hape)\w*\s*\()");
-            if (std::regex_search(win, helperCall)) { dropOk = true; break; }
-            pos = cpp.find("dropIfMatches", pos + 1);
-        }
-        if (!dropOk)
-            fail("INV-1: shape-helper not invoked anywhere within 600 "
-                 "chars of a `dropIfMatches` reference. The dropIfMatches "
-                 "filter is the primary user-pattern entry point.");
+        const std::string applyBody = ants_test::slurpFunctionBody(
+            ants_test::stripComments(engineCpp), "FilterResult applyFilter(");
+        if (applyBody.find("isCatastrophicRegex(f.dropIfMatches") == std::string::npos)
+            fail("INV-1: applyFilter does not shape-check f.dropIfMatches. The "
+                 "dropIfMatches filter is the primary user-pattern entry point.");
     }
     {
         const std::string body = extractFnBody(cpp, "loadAllowlist");
@@ -212,17 +200,17 @@ TEST(AuditRegexDosWatchdog, Main) {
         }
     }
 
-    // INV-4 — qWarning on rejection somewhere in the user-pattern entry path.
-    // Search the loadAllowlist body specifically.
+    // INV-4 — a shape rejection in loadAllowlist warns before it skips the
+    // entry. Its other warnings (bad JSON, bad regex) do not count.
     {
-        const std::string body = extractFnBody(cpp, "loadAllowlist");
-        if (!body.empty()) {
-            std::regex warn(R"((?:qWarning|qCritical)\s*\()");
-            if (!std::regex_search(body, warn)) {
-                fail("INV-4: loadAllowlist body emits no qWarning. The "
-                     "rejection path must surface bad patterns to the "
-                     "user via the standard warning channel.");
-            }
+        const std::string rejection = ants_test::regionBetween(
+            ants_test::stripComments(extractFnBody(cpp, "loadAllowlist")),
+            "isCatastrophicRegex(", "continue");
+        std::regex warn(R"((?:qWarning|qCritical)\s*\()");
+        if (!std::regex_search(rejection, warn)) {
+            fail("INV-4: loadAllowlist rejects a shape without a qWarning. The "
+                 "rejection path must surface bad patterns to the "
+                 "user via the standard warning channel.");
         }
     }
 

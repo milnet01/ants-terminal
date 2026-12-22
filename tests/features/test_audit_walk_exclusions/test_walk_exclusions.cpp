@@ -77,8 +77,9 @@ TEST(TestAuditWalkExclusions, Inv2CMakeAutogenExcluded) {
     touch(tmp.path(), "_deps/googletest-src/test_gtest.cpp");
     touch(tmp.path(), "_deps/some_dep/tests/test_x.cpp");
     touch(tmp.path(), "CMakeFiles/test_y.cpp");
-    touch(tmp.path(), "src/CMakeFiles/something_autogen/moc_foo.cpp");
-    touch(tmp.path(), "out/autogen/include/moc_widget.cpp");
+    // Named to match the test_*.cpp glob, so only the exclusion keeps them out.
+    touch(tmp.path(), "src/CMakeFiles/something_autogen/test_moc_foo.cpp");
+    touch(tmp.path(), "out/autogen/include/test_moc_widget.cpp");
     touch(tmp.path(), "tests/test_real.cpp");
 
     const QStringList out = TestAuditEngine::internal::walkTestFiles(

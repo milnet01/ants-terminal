@@ -86,7 +86,7 @@ the commit to be one transaction.
 - **INV-11** — a bullet the load MATCHES to an existing store row reports
   `matched: true` and names `matched_id` and `matched_headline`. A summary
   `ids.matched` counts them over every row, not only the capped echo.
-  *Test:* `reportNamesMatchedRows`.
+  *Test:* `dryRunReportsIdOriginPerBullet`.
   *Why:* this is the arm worth previewing, and the reason inverts the obvious
   reading. A freshly allocated id collides with nothing; a match writes an
   EXISTING id into the file, and if it is the wrong row every prior citation of
@@ -228,7 +228,7 @@ whose INV-1 to INV-8 these cases test. Every real convert in this file passes
 | INV-5 — a real convert snapshots the store before its transaction | `convertSnapshotsFirst` |
 | INV-6 — a failed snapshot refuses `backup_failed` | `snapshotFailureRefuses` |
 | INV-7 — restoring the file and migrating undoes it | `convertIsReversible` |
-| INV-8 — a Pass heading is not lost text | `passHeadingNotTextLost` |
+| INV-8 — a Pass heading is not lost text | `passHeadingsFormatsAgree` |
 
 Note on a field that is deliberately absent: the report does NOT carry the
 matched row's id origin. Both match passes require `idFromMigration` on the
@@ -252,6 +252,12 @@ subject; a seam named for the window cannot be invalidated by a rule change.
 The pass-headings fixture carries at least two `Pass` headings and two
 `Status` markers and no emoji bullets. With fewer, `detectRoadmapFormat()` classifies it `ants-v1` and
 the case exercises the accepted path instead.
+
+## ANTS-5095 — a store error is not "unregistered"
+
+`op:"convert"` over a store whose project lookup fails refuses
+`store_failed`, not `project_not_registered`. *Test:*
+`Ants5095StoreErrorIsNotReportedAsUnregistered`.
 
 ## ANTS-7429 — one mark for a shortened list
 

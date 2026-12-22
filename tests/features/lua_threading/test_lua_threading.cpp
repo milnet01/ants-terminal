@@ -286,11 +286,12 @@ struct TeardownResult {
 // thread for `parkMs` WITHOUT pumping its loop, so a worker blocked on a
 // call to this thread stays blocked. Then times the destructor.
 TeardownResult timeTeardown(const QString &dir, const QStringList &names,
-                            int fires, int parkMs) {
+                            int fires, int parkMs, int teardownMs = 0) {
     TeardownResult r;
     QElapsedTimer t;
     {
         PluginManager pm;
+        if (teardownMs > 0) pm.setTeardownMsForTest(teardownMs);
         pm.setGrantStore(
             [](const QString &) { return QStringList{QStringLiteral("settings")}; },
             [](const QString &, const QStringList &) {});
@@ -374,10 +375,10 @@ TEST(LuaThreading, Ants5107WedgedWorkersShareOneDeadline) {
     addPlugin(dir, QStringLiteral("wedge1"), wedge);
     addPlugin(dir, QStringLiteral("wedge2"), wedge);
     const TeardownResult r = timeTeardown(
-        dir, {QStringLiteral("wedge1"), QStringLiteral("wedge2")}, 1, 300);
+        dir, {QStringLiteral("wedge1"), QStringLiteral("wedge2")}, 1, 300, 600);
     EXPECT_EQ(r.detached, 2) << "both stuck workers must be detached";
-    EXPECT_LT(r.ms, 2700) << "teardown took " << r.ms
-                          << " ms; the deadline is 2000 ms in total";
+    EXPECT_LT(r.ms, 1050) << "teardown took " << r.ms
+                          << " ms; the deadline is 600 ms in total";
 }
 
 // ANTS-5107 — the health check (INV-3). Tests call healthTick by name rather
@@ -459,6 +460,8 @@ TEST(LuaThreading, Ants5107HealthSeesAWedgedInitLua) {
               "string.find(string.rep('a', 3000), '.-.-.-.-b')\n");
     const int demoted = countDemotions(dir, QStringLiteral("wedgedinit"),
                                        [](PluginManager &pm) {
+        pm.setHealthGraceMsForTest(0);
+        pm.setTeardownMsForTest(500);
         // ANTS-6283 — on a loaded host the plugin thread starts late, so the
         // stall passes budget + grace well after any fixed window. Wait for
         // the demotion, then tick a little longer so a second one would show.
@@ -566,6 +569,7 @@ TEST(LuaThreading, Ants5107WedgedPluginReloadsOnlyWhenChanged) {
     bool fixedRan = false;
     {
         PluginManager pm;
+        pm.setTeardownMsForTest(500);
         QObject::connect(&pm, &PluginManager::logMessage,
                          [&](const QString &m) {
             if (m.contains(QStringLiteral("detached"))) ++detached;

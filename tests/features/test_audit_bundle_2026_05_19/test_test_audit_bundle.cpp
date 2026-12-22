@@ -169,10 +169,9 @@ TEST(TestAuditBundle201926519, Ants1615TruncatesLongHeadline) {
     ASSERT_TRUE(r.ok) << r.error.toStdString();
     // The bullet should carry the truncated form with the ellipsis
     // marker, not the full 200-char headline.
-    EXPECT_TRUE(r.block.contains(QStringLiteral(" \xE2\x80\xA6.**"))
-                || r.block.contains(QString::fromUtf8(" \xE2\x80\xA6.**")))
-        << "expected truncation suffix \" ….**\" in: "
-        << r.block.toStdString();
+    const QString cut = QString(120, QChar('A')) + QString::fromUtf8(" \xE2\x80\xA6.**");
+    EXPECT_TRUE(r.block.contains(cut)) << r.block.toStdString();
+    EXPECT_FALSE(r.block.contains(QString(121, QChar('A')))) << r.block.toStdString();
 }
 
 // ── ANTS-1616 ────────────────────────────────────────────────────────
@@ -494,6 +493,11 @@ TEST(TestAuditBundle201926519, Ants1617SynthRecognisesFindingsJsonBlock) {
             "  {\"severity\":\"LOW\",\"dimension\":\"verbosity\","
             "\"file\":\"tests/b.cpp\",\"line\":7}\n"
             "]\n"
+            "```\n\n"
+            // No "dimension" of its own: the section it sits in supplies it.
+            "## assertions\n"
+            "```json\n"
+            "[{\"severity\":\"MEDIUM\",\"file\":\"tests/c.cpp\",\"line\":9}]\n"
             "```\n");
     writeFile(reportsDir + "/c-001.md", c1);
 
@@ -518,6 +522,8 @@ TEST(TestAuditBundle201926519, Ants1617SynthRecognisesFindingsJsonBlock) {
     ASSERT_TRUE(sr.ok) << sr.error.toStdString();
     EXPECT_TRUE(sr.severityHistograms.contains("isolation"));
     EXPECT_TRUE(sr.severityHistograms.contains("verbosity"));
+    EXPECT_EQ(sr.severityHistograms.value("assertions")
+                  .toObject().value("med").toInt(), 1);
     EXPECT_EQ(sr.severityHistograms.value("isolation")
                   .toObject().value("high").toInt(), 1);
     EXPECT_EQ(sr.severityHistograms.value("verbosity")

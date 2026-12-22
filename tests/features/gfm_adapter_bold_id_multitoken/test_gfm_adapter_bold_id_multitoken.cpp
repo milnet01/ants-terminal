@@ -106,9 +106,26 @@ TEST(gfm_adapter_bold_id_multitoken, Inv5NoSeparatorFallsBack) {
         "- [ ] **JustBoldNoSeparator** body without separator.\n");
     const auto rec = parseOne(md);
     EXPECT_EQ(rec.boldId, QStringLiteral("JustBoldNoSeparator"));
-    // Headline falls back to the rxBold capture (or full line if no
-    // bold in body). Either way, NOT empty.
-    EXPECT_FALSE(rec.headline.isEmpty());
+    // The bold token is the id, so the headline is the prose after it.
+    EXPECT_EQ(rec.headline, QStringLiteral("body without separator."));
+}
+
+// INV-1 and INV-4 — the other shapes the spec names.
+TEST(gfm_adapter_bold_id_multitoken, Inv4OtherSeparatorShapes) {
+    struct Row { const char *line, *boldId, *headline; };
+    static const Row rows[] = {
+        {"- [ ] **Sh4** — no trailing period.", "Sh4", "no trailing period."},
+        {"- [ ] **Audit X1** -- Phase 3 of the loop.", "Audit X1",
+         "Phase 3 of the loop."},
+        {"- [ ] **Audit X1** - not a separator.", "Audit X1",
+         "- not a separator."},
+    };
+    for (const Row &row : rows) {
+        const auto rec = parseOne(QStringLiteral("## Section\n")
+                                  + QString::fromUtf8(row.line) + QChar('\n'));
+        EXPECT_EQ(rec.boldId, QString::fromUtf8(row.boldId)) << row.line;
+        EXPECT_EQ(rec.headline, QString::fromUtf8(row.headline)) << row.line;
+    }
 }
 
 // INV-6 — envelope emission anchors present in remotecontrol.cpp.

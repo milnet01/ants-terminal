@@ -373,6 +373,8 @@ TEST(changelog_log_normalize, Inv8HandlerDryRunWritesNothing) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
     EXPECT_TRUE(resp.value(QStringLiteral("dry_run")).toBool());
+    EXPECT_EQ(orderOf(resp, "order_after"),
+              (QStringList{QStringLiteral("Added"), QStringLiteral("Fixed")}));
     EXPECT_TRUE(resp.value(QStringLiteral("changed")).toBool());
     EXPECT_FALSE(resp.contains(QStringLiteral("bytes_written")));
     // File is untouched — still Fixed-before-Added on disk.

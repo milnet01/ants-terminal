@@ -58,6 +58,20 @@ static int runMain() {
                     invokes);
     }
 
+    // (1b) startShell hands the first size over through "start", which must
+    //      block too: the PTY has that size before the first paint.
+    const std::string startShell = ants_test::slurpFunctionBody(
+        widget, "bool TerminalWidget::startShell(");
+    std::smatch start;
+    if (!std::regex_search(startShell, start, std::regex(
+            R"(invokeMethod\s*\(\s*m_vtStream\s*,\s*"start"\s*,\s*([A-Za-z_:]+))"))
+        || start[1].str() != "Qt::BlockingQueuedConnection") {
+        std::fprintf(stderr,
+                     "FAIL: startShell does not invoke \"start\" with "
+                     "Qt::BlockingQueuedConnection\n");
+        ++failures;
+    }
+
     // (2) VtStream::resize must be declared as a slot so invokeMethod
     //     by string name resolves at runtime. Look for public slots:
     //     block containing a `resize(int` signature.

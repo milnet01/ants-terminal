@@ -22,7 +22,8 @@ A source-level inspection of `src/terminalwidget.cpp`:
 
 1. Every `QMetaObject::invokeMethod(m_vtStream, "resize", ...)` call
    must use `Qt::BlockingQueuedConnection`.
-2. The `startShell` init path's `resize` invocation must also use
+2. The `startShell` init path, which hands the first size over through its
+   `start` invocation, must also use
    `Qt::BlockingQueuedConnection` — it's part of the same contract
    (grid and PTY dimensions match before the widget first paints).
 3. Correspondingly, `VtStream::resize` itself must be declared as a

@@ -33,10 +33,12 @@ std::string memberBody(const std::string &src, const char *decl) {
     return src.substr(brace + 1, i - brace - 2);
 }
 
-// A fresh Config: `Config()` or a `Config name;` declaration.
+// A fresh Config: `Config()`, `Config{}`, a `Config name;` or `Config name{}`
+// declaration, or `Config` as a template argument (make_unique and friends).
 bool constructsConfig(const std::string &body) {
-    return std::regex_search(body, std::regex(R"(\bConfig\s*\()")) ||
-           std::regex_search(body, std::regex(R"(\bConfig\s+[a-z][A-Za-z0-9_]*\s*;)"));
+    return std::regex_search(body, std::regex(R"(\bConfig\s*[({])")) ||
+           std::regex_search(body, std::regex(R"(\bConfig\s+[a-z][A-Za-z0-9_]*\s*[;{(])")) ||
+           std::regex_search(body, std::regex(R"(<\s*Config\s*>)"));
 }
 
 }  // namespace
@@ -62,7 +64,7 @@ TEST(SwitchConfirmConfigReuse, Main) {
     };
 
     for (const Case &c : cases) {
-        const std::string body = memberBody(src, c.decl);
+        const std::string body = ants_test::stripComments(memberBody(src, c.decl));
         if (body.empty()) {
             std::fprintf(stderr, "FAIL: precondition: %s body not found\n",
                          c.decl);
@@ -91,11 +93,14 @@ TEST(SwitchConfirmConfigReuse, Main) {
     }
 
     // INV-4 — the helper being routed to is still the caching one.
-    const std::string cached = memberBody(src, "const Config &cachedConfig(");
+    const std::string cached =
+        ants_test::stripComments(memberBody(src, "const Config &cachedConfig("));
     if (cached.empty()) {
         fail("INV-4: cachedConfig() not found in claudestatuswidgets.cpp.");
     } else if (cached.find("lastModified") == std::string::npos ||
-               cached.find("size") == std::string::npos) {
+               cached.find("size = fi.size()") == std::string::npos ||
+               cached.find("mtimeMs != cachedMtimeMs || size != cachedSize")
+                   == std::string::npos) {
         fail("INV-4: cachedConfig() no longer guards on both mtime and "
              "size, so routing through it is not the reuse this claims.");
     }

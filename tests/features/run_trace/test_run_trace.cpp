@@ -500,6 +500,10 @@ TEST(RunTrace, TranscriptIsNamedNeverGuessed) {
     ASSERT_FALSE(src.empty());
     EXPECT_EQ(src.find("st_mtime"), std::string::npos);
     EXPECT_EQ(src.find("QDir::Time"), std::string::npos);
+    EXPECT_EQ(src.find("lastModified"), std::string::npos);
+    EXPECT_EQ(src.find("fileTime"), std::string::npos);
+    // session_cost's run() is where a newest transcript gets picked.
+    EXPECT_EQ(src.find("SessionCost::run("), std::string::npos);
 }
 
 // INV-14
@@ -525,6 +529,10 @@ TEST(RunTrace, RegisteredRequiredWithStrictSchema) {
     ASSERT_NE(schema, std::string::npos);
     const auto end = ci.find("tools.append(t);", schema);
     ASSERT_NE(end, std::string::npos);
+    // Strictness is set once for every descriptor (ANTS-6934).
+    EXPECT_NE(ants_test::slurpFunctionBody(ci, "QSet<QString> ClaudeIntegration::decorateToolDescriptors(")
+                  .find("schema[QStringLiteral(\"additionalProperties\")] = false;"),
+              std::string::npos);
 }
 
 // ANTS-6271 — a session_id resolves as session_cost resolves it: every

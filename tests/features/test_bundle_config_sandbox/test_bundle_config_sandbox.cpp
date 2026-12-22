@@ -33,6 +33,10 @@ TEST(test_bundle_config_sandbox, Inv1ConfigLocationIsSandboxed) {
         << "the bundle main must redirect XDG_CONFIG_HOME before any test "
            "runs — a test that reads the developer's config asserts against "
            "their machine, and can write outside the repo";
+    // A developer's own XDG_CONFIG_HOME differs from $HOME/.config too, so
+    // also require the bundle main's throwaway directory.
+    EXPECT_TRUE(QDir(here).absolutePath().startsWith(QDir::tempPath() + QLatin1Char('/')))
+        << "not under the temp dir: " << here.toStdString();
 }
 
 // INV-2 — the specific property whose absence caused the damage: a Config

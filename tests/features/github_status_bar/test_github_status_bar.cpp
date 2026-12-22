@@ -27,6 +27,7 @@
 #include <gtest/gtest.h>
 
 #include "../../_support/srcgrep.h"
+#include "selfupdate.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -215,9 +216,13 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
         fail("INV-9",
             "0.7.47 retired the hourly update timer — m_updateCheckTimer "
             "member must NOT be present");
-    if (!contains(s, "QTimer::singleShot(5000"))
+    // Stripped, so a commented-out call cannot satisfy it; the block comment
+    // naming the argument becomes a space.
+    if (!contains(ants_test::regionBetween(ants_test::stripComments(s),
+                                           "QTimer::singleShot(5000", "});"),
+                  "checkForUpdates( false)"))
         fail("INV-9",
-            "5 s singleShot for the startup check is required so the "
+            "the 5 s singleShot must call checkForUpdates(false), so the "
             "badge surfaces shortly after launch");
     if (!contains(s, "helpCheckForUpdatesAction"))
         fail("INV-9",
@@ -254,25 +259,21 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
     // QLabel::linkActivated. The pre-0.7.62 setOpenExternalLinks
     // /linkActivated invariant doesn't apply: QAction doesn't
     // auto-open URLs; the lambda we connect *is* the routing.
-    if (!contains(s, "&QAction::triggered") ||
-            !contains(s, "handleUpdateClicked"))
+    if (!contains(ants_test::regionBetween(
+                      ants_test::stripComments(s),
+                      "connect(m_updateAvailableAction, &QAction::triggered",
+                      "});"),
+                  "handleUpdateClicked("))
         fail("INV-11",
             "update action must connect QAction::triggered to "
             "handleUpdateClicked — see ANTS-1124");
 
     // INV-12: compareSemver returns the right sign on the sample inputs.
-    // Cannot link to the helper because it's in an anonymous namespace
-    // inside mainwindow.cpp. Source-grep instead for the canonical
-    // sample table living in this very test as a regression doc:
-    //
-    //   compareSemver("0.7.45", "0.7.44") > 0    // 1 if newer
-    //   compareSemver("0.7.45", "0.7.45") == 0   // 0 if equal
-    //   compareSemver("0.7.44", "0.7.45") < 0    // -1 if older
-    //   compareSemver("0.8.0",  "0.7.99") > 0    // major-bump
-    //
-    // The body should reference all version triples in the comparison
-    // table to keep them documented. We assert the function exists
-    // and has at least the three-component split shape (`split('.')`).
+    // The spec's table, run; then the split-and-compare-as-integers shape.
+    EXPECT_EQ(SelfUpdate::compareSemver("0.7.45", "0.7.44"), 1);
+    EXPECT_EQ(SelfUpdate::compareSemver("0.7.45", "0.7.45"), 0);
+    EXPECT_EQ(SelfUpdate::compareSemver("0.7.44", "0.7.45"), -1);
+    EXPECT_EQ(SelfUpdate::compareSemver("0.8.0", "0.7.99"), 1);
     {
         const std::string body = functionBody(su,
             "int compareSemver");
@@ -345,11 +346,15 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
 
     // INV-16: detached spawn — the updater outlives this process so
     // the user can quit + restart while the download runs.
-    if (!contains(s, "QProcess::startDetached"))
-        fail("INV-16",
-            "handleUpdateClicked must use QProcess::startDetached — "
-            "running the updater attached would block the parent on its "
-            "lifetime and force a still-running terminal to wait on it");
+    {
+        const std::string restart = ants_test::stripComments(
+            functionBody(s, "void MainWindow::restartForUpdate"));
+        if (!contains(restart, "QProcess p;") ||
+                !contains(restart, "p.startDetached("))
+            fail("INV-16",
+                "the relaunch must be started with QProcess::startDetached, "
+                "so it outlives the quitting process");
+    }
 
     // INV-17 (revised ANTS-5560): the restart warning lives in UpdateDialog.
     // It is non-modal (Wayland click-drop, QTBUG-79126), warns that Restart

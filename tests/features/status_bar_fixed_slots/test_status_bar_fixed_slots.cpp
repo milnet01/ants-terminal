@@ -42,10 +42,11 @@ const QStringList kCandidates{QStringLiteral("a"),
 
 template <typename W>
 void expectPinned(W &w) {
-    w.setText(QStringLiteral("a"));
+    // Not one of the candidates, so a pin that leaves one behind shows.
+    w.setText(QStringLiteral("own"));
     statusbarslot::pin(&w, kCandidates);
 
-    EXPECT_EQ(w.text().toStdString(), std::string("a"))
+    EXPECT_EQ(w.text().toStdString(), std::string("own"))
         << "pin must restore the widget's own text";
     EXPECT_EQ(w.minimumWidth(), w.maximumWidth()) << "width must be fixed";
     EXPECT_TRUE(w.sizePolicy().retainSizeWhenHidden());

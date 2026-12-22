@@ -254,40 +254,34 @@ TEST(RoadmapMigrateLoad, IdBearingItemClaimsItsRowBeforeAnIdlessRematch) {
         f.opts());
     ASSERT_TRUE(first.ok) << first.error.toStdString();
     ASSERT_EQ(first.idsAllocated, 1);
-    // ANTS-4500 — synthesis draws from its own namespace, so the invented id is
-    // PROJ-S0001 and not PROJ-0001. That is what removes this collision's
-    // PRECONDITION: the author's hand-filed PROJ-0001 can no longer name a row
-    // an invented id already took. The two-pass ordering below is still what
-    // this case guards, and is still asserted.
+    // ANTS-4500 — synthesis draws from its own namespace.
     ASSERT_EQ(f.scalar(QStringLiteral("SELECT id FROM item")),
               QStringLiteral("PROJ-S0001"));
 
     // The id-less bullet is still id-less in source and still comes FIRST in
-    // document order; the author's own PROJ-0001 arrives after it.
+    // document order; a bullet naming the invented id arrives after it, so both
+    // keys compete for the one row.
     const auto again = RoadmapMigrateLoad::load(
         f.store,
         planOf({item(QString(), QStringLiteral("one"), QStringLiteral("s"), 0),
-                item(QStringLiteral("PROJ-0001"), QStringLiteral("filed by hand"),
+                item(QStringLiteral("PROJ-S0001"), QStringLiteral("filed by hand"),
                      QStringLiteral("s"), 1)}),
         f.opts());
     ASSERT_TRUE(again.ok)
         << "a duplicate id must not abort the project: " << again.error.toStdString();
 
-    // The id owns the row it names, so PROJ-0001 is the author's bullet...
+    // The id owns the row it names...
     EXPECT_EQ(f.scalar(QStringLiteral(
-                  "SELECT headline FROM item WHERE id = 'PROJ-0001'")),
+                  "SELECT headline FROM item WHERE id = 'PROJ-S0001'")),
               QStringLiteral("filed by hand"));
-    // ...and the id-less bullet is no longer DISPLACED at all. Before ANTS-4500
-    // it had taken PROJ-0001, lost the row to the author's bullet, and been
-    // re-inserted above the high-water as PROJ-0002 — the degradation § 2.6.1
-    // accepts. Now it holds PROJ-S0001, which nothing else can claim, so it
-    // keeps its row and its id and this run allocates nothing.
+    // ...and the id-less bullet is inserted afresh above the high-water, the
+    // degradation § 2.6.1 accepts.
     EXPECT_EQ(f.count(QStringLiteral("item")), 2);
     EXPECT_EQ(again.itemsInserted, 1);
-    EXPECT_EQ(again.idsAllocated, 0);
+    EXPECT_EQ(again.idsAllocated, 1);
     EXPECT_EQ(f.scalar(QStringLiteral(
                   "SELECT id FROM item WHERE headline = 'one'")),
-              QStringLiteral("PROJ-S0001"));
+              QStringLiteral("PROJ-S0002"));
 }
 
 // The same collision from the other side, and the root cause of it. § 2.8 step
@@ -327,7 +321,7 @@ TEST(RoadmapMigrateLoad, AllocationClearsTheSourceFilesOwnIdsNotJustTheStores) {
               QStringLiteral("0"));
 
     // Between runs a human files PROJ-0007 straight into the source file, and
-    // adds one more bullet with no id. The store's high-water still says 6.
+    // adds one more bullet with no id. The synthesis high-water still says 1.
     const auto again = RoadmapMigrateLoad::load(
         f.store,
         planOf({item(QStringLiteral("PROJ-0005"), QStringLiteral("five"),
@@ -349,6 +343,23 @@ TEST(RoadmapMigrateLoad, AllocationClearsTheSourceFilesOwnIdsNotJustTheStores) {
                   "SELECT headline FROM item WHERE id = 'PROJ-0007'")),
               QStringLiteral("seven"));
     EXPECT_EQ(f.count(QStringLiteral("item")), 4);
+
+    // The source file's own -S id bounds the next invented one.
+    const auto third = RoadmapMigrateLoad::load(
+        f.store,
+        planOf({item(QStringLiteral("PROJ-0005"), QStringLiteral("five"),
+                     QStringLiteral("s"), 0),
+                item(QString(), QStringLiteral("one"), QStringLiteral("s"), 1),
+                item(QStringLiteral("PROJ-0007"), QStringLiteral("seven"),
+                     QStringLiteral("s"), 2),
+                item(QString(), QStringLiteral("two"), QStringLiteral("s"), 3),
+                item(QStringLiteral("PROJ-S0007"), QStringLiteral("eight"),
+                     QStringLiteral("s"), 4),
+                item(QString(), QStringLiteral("three"), QStringLiteral("s"), 5)}),
+        f.opts());
+    ASSERT_TRUE(third.ok) << third.error.toStdString();
+    EXPECT_EQ(f.scalar(QStringLiteral("SELECT id FROM item WHERE headline = 'three'")),
+              QStringLiteral("PROJ-S0008"));
 }
 
 // ANTS-6733 L14-07 — pass 3 gives a weak-key match the source's id. The match
@@ -1022,7 +1033,13 @@ TEST(roadmap_migrate_load, Ants3766Inv10CollisionPlanIsRefused) {
     o.projectRoot = src.root;
 
     const MigrationPlan plan = src.plan();
+    bool planned = false;
+    for (const RoadmapMigrate::Note &n : plan.notes)
+        if (n.code == QLatin1String("archive_slug_collision")) planned = true;
+    ASSERT_TRUE(planned) << "setup: the plan carries the collision";
     const auto out = RoadmapMigrateLoad::load(store, plan, o);
+    EXPECT_TRUE(out.error.contains(QStringLiteral("archive_slug_collision")))
+        << "another refusal fired: " << out.error.toStdString();
     EXPECT_FALSE(out.ok)
         << "INV-10: breaks when the note is dropped and the duplicate reaches "
            "the store, which SILENTLY MERGES the archive section into the live "
@@ -1373,13 +1390,13 @@ TEST(roadmap_migrate_load, Ants3782Inv28UnplaceableSourceRefusesTheProject) {
 
     QTemporaryDir outer;
     const QString root = outer.path() + QStringLiteral("/proj");
-    QDir().mkpath(root + QStringLiteral("/docs/roadmap"));
-    QDir().mkpath(root + QStringLiteral("/docs/archive"));
-    QDir().mkpath(outer.path() + QStringLiteral("/outside"));
-    QFile::copy(archivesDir() + QStringLiteral("/baseline/docs/roadmap/0.6.md"),
-                root + QStringLiteral("/docs/archive/0.6.md"));
-    QFile::copy(archivesDir() + QStringLiteral("/baseline/docs/roadmap/0.6.md"),
-                outer.path() + QStringLiteral("/outside/0.6.md"));
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/docs/roadmap")));
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/docs/archive")));
+    ASSERT_TRUE(QDir().mkpath(outer.path() + QStringLiteral("/outside")));
+    ASSERT_TRUE(QFile::copy(archivesDir() + QStringLiteral("/baseline/docs/roadmap/0.6.md"),
+                            root + QStringLiteral("/docs/archive/0.6.md")));
+    ASSERT_TRUE(QFile::copy(archivesDir() + QStringLiteral("/baseline/docs/roadmap/0.6.md"),
+                            outer.path() + QStringLiteral("/outside/0.6.md")));
 
     const QVector<Leg> legs = {
         // Leg 1 — a source whose canonicalFilePath() is EMPTY. Qt returns the
@@ -2161,13 +2178,18 @@ TEST(RoadmapMigrateLoad, Ants6649LoadNotesIndexNoSource) {
     QVector<PlannedItem> items = fourItems();
     ASSERT_TRUE(RoadmapMigrateLoad::load(f.store, planOf(items), f.opts()).ok);
     const auto refused = RoadmapMigrateLoad::load(f.store, planOf({items[0]}), f.opts());
-    ASSERT_FALSE(refused.ok);
+    // Non-fatal, and a store per leg: one writer's failure must not hide the
+    // other two.
+    EXPECT_FALSE(refused.ok);
     expectAllUnindexed(refused, "project_refused");
     expectAllUnindexed(refused, "mass_deletion");
 
+    Fixture h;
+    ASSERT_TRUE(h.store.open(&err)) << err.toStdString();
+    ASSERT_TRUE(RoadmapMigrateLoad::load(h.store, planOf(items), h.opts()).ok);
     items.removeLast();
-    const auto deleted = RoadmapMigrateLoad::load(f.store, planOf(items), f.opts());
-    ASSERT_TRUE(deleted.ok) << deleted.error.toStdString();
+    const auto deleted = RoadmapMigrateLoad::load(h.store, planOf(items), h.opts());
+    EXPECT_TRUE(deleted.ok) << deleted.error.toStdString();
     expectAllUnindexed(deleted, "deleted_item");
 
     Fixture g;

@@ -56,15 +56,78 @@ TEST(McpWorkflowState, Inv4TtlLogicPresent) {
         << "updated_at_ms field missing";
 }
 
-// INV-7: skill name regex present
+// INV-7: a skill name outside ^[A-Za-z0-9_-]{1,32}$ is refused.
 TEST(McpWorkflowState, Inv7SkillNameRegex) {
-    // ANTS-3833 — the class spans several TUs; read all of them.
-    const QByteArray fSrc =
-        QByteArray::fromStdString(ants_test::slurpRemoteControl());
-    ASSERT_FALSE(fSrc.isEmpty());
-    const QByteArray &txt = fSrc;
-    EXPECT_TRUE(txt.contains("A-Za-z0-9_-") && txt.contains("32"))
-        << "skill name regex ^[A-Za-z0-9_-]{1,32}$ missing";
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    for (const QString &skill : {QStringLiteral("a/b"), QString(33, QLatin1Char('a'))}) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = QDir::currentPath();
+        req[QStringLiteral("op")]         = QStringLiteral("get");
+        req[QStringLiteral("skill")]      = skill;
+        const QJsonObject out = rc.cmdWorkflowState(req).object();
+        EXPECT_EQ(out.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_args")) << skill.toStdString();
+        EXPECT_TRUE(out.value(QStringLiteral("error")).toString()
+                        .contains(QStringLiteral("invalid skill name")))
+            << QJsonDocument(out).toJson().toStdString();
+    }
+}
+
+// INV-2, INV-3, INV-6, INV-8: one set/get/clear round trip and its refusals.
+TEST(McpWorkflowState, SetGetClearRoundTrip) {
+    QTemporaryDir store;
+    ASSERT_TRUE(store.isValid());
+    const bool had = qEnvironmentVariableIsSet("ANTS_SESSION_MEMORY_DIR");
+    const QByteArray saved = qgetenv("ANTS_SESSION_MEMORY_DIR");
+    qputenv("ANTS_SESSION_MEMORY_DIR", store.path().toUtf8());
+    const auto restore = qScopeGuard([&] {
+        if (had) qputenv("ANTS_SESSION_MEMORY_DIR", saved);
+        else     qunsetenv("ANTS_SESSION_MEMORY_DIR");
+    });
+
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    const auto call = [&](const char *op, QJsonObject req = {}) {
+        if (!req.contains(QStringLiteral("caller_cwd")))
+            req[QStringLiteral("caller_cwd")] = QDir::currentPath();
+        req[QStringLiteral("op")]    = QString::fromLatin1(op);
+        req[QStringLiteral("skill")] = QStringLiteral("roundtrip");
+        return rc.cmdWorkflowState(req).object();
+    };
+    const auto code = [](const QJsonObject &o) {
+        return o.value(QStringLiteral("code")).toString().toStdString();
+    };
+
+    EXPECT_EQ(code(call("set", {{QStringLiteral("phase"), QStringLiteral("p")}})),
+              "bad_args");
+    EXPECT_EQ(code(call("set", {{QStringLiteral("step"), 1}})), "bad_args");
+    EXPECT_EQ(code(call("get", {{QStringLiteral("caller_cwd"), QString()}})),
+              "cwd_missing");
+    EXPECT_EQ(code(call("get", {{QStringLiteral("caller_cwd"),
+                                 QStringLiteral("/nonexistent/ants-wf")}})),
+              "cwd_bad");
+
+    const QJsonArray notes{QStringLiteral("n1")};
+    ASSERT_TRUE(call("set", {{QStringLiteral("step"), 2},
+                             {QStringLiteral("phase"), QStringLiteral("p")},
+                             {QStringLiteral("notes"), notes},
+                             {QStringLiteral("updated_at_ms"), 1}})
+                    .value(QStringLiteral("ok")).toBool());
+    const QJsonObject got = call("get");
+    EXPECT_TRUE(got.value(QStringLiteral("found")).toBool())
+        << QJsonDocument(got).toJson().toStdString();
+    const QJsonObject state = got.value(QStringLiteral("state")).toObject();
+    EXPECT_EQ(state.value(QStringLiteral("step")).toInt(), 2);
+    EXPECT_EQ(state.value(QStringLiteral("phase")).toString(), QStringLiteral("p"));
+    EXPECT_EQ(state.value(QStringLiteral("notes")).toArray(), notes);
+    // The server's clock, not the caller's value.
+    EXPECT_GT(state.value(QStringLiteral("updated_at_ms")).toDouble(), 1e12);
+
+    EXPECT_TRUE(call("clear").value(QStringLiteral("deleted")).toBool());
+    const QJsonObject again = call("clear");
+    EXPECT_TRUE(again.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(again.value(QStringLiteral("deleted")).toBool(true));
 }
 
 // INV-11 (ANTS-3511): arg-validation messages name all missing required

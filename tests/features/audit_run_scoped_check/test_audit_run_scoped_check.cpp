@@ -92,6 +92,24 @@ TEST(AuditRunScopedCheck, RunAuditValidatesPathsAndChecks) {
         << "validateRequest must validate each check entry";
     EXPECT_TRUE(contains(fnRegion, "toolHonoursChecks(t)"))
         << "validateRequest must enforce the tool/check compatibility gate";
+
+    // Each unsafe argument is refused by a real call, before any tool runs.
+    QTemporaryDir proj;
+    ASSERT_TRUE(proj.isValid());
+    const auto refusal = [&](const QString &tool, const QStringList &paths,
+                             const QStringList &checks) {
+        AuditRunner::RunRequest req;
+        req.projectRoot = proj.path();
+        req.tools  = {tool};
+        req.paths  = paths;
+        req.checks = checks;
+        const AuditRunner::RunResult r = AuditRunner::runAudit(req);
+        EXPECT_EQ(r.code, QStringLiteral("bad_args")) << r.error.toStdString();
+        return r.error;
+    };
+    EXPECT_TRUE(refusal("clang-tidy", {"a;b"}, {}).contains("paths entry"));
+    EXPECT_TRUE(refusal("clang-tidy", {}, {"a;b"}).contains("checks entry"));
+    EXPECT_TRUE(refusal("cppcheck", {}, {"bugprone-*"}).contains("honoured only"));
 }
 
 TEST(AuditRunScopedCheck, ToolArgvBuildsScopedClangTidyInvocation) {

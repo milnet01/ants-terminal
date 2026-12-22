@@ -10,9 +10,11 @@
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 #include <QString>
 #include <QStringList>
 
@@ -66,11 +68,39 @@ QJsonObject findBundle(const QJsonObject &env, const QString &id) {
     return {};
 }
 
+// The sorted ids of the bundle that holds `id`.
+QStringList bundleIds(const QJsonObject &env, const QString &id) {
+    QStringList out;
+    for (const auto &iv : findBundle(env, id).value("items").toArray())
+        out << iv.toObject().value("id").toString();
+    out.sort();
+    return out;
+}
+
 bool contains(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
 }
 
 const int kCap = 20480;   // PaginationEngine::kSoftCapBytes default
+
+// One active and one shipped item.
+void writeRoadmap(const QString &dir) {
+    QFile f(dir + QStringLiteral("/ROADMAP.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("# Roadmap\n\n## Work\n\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9101] **Planned.**\n"
+            "- \xE2\x9C\x85 [ANTS-9103] **Shipped.**\n");
+}
+
+// roadmap_query mode:bundles on `dir` with one extra argument.
+QJsonObject queryBundles(const QString &dir, const char *key, const QJsonValue &value) {
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = dir;
+    req[QStringLiteral("mode")] = QStringLiteral("bundles");
+    req[QLatin1String(key)] = value;
+    return rc.cmdRoadmapQuery(req).object();
+}
 
 }  // namespace
 
@@ -114,15 +144,12 @@ TEST(mcp_roadmap_bundles, Inv2ClusterTransitiveSeparate) {
     EXPECT_EQ(env.value("bundle_count").toInt(), 4);   // 3 + 3 + 1 + 1
 
     // diff cluster: all three in one bundle.
-    const QJsonObject diff = findBundle(env, "ANTS-1864");
-    EXPECT_EQ(diff.value("size").toInt(), 3);
-    EXPECT_FALSE(findBundle(env, "ANTS-1874").value("items").toArray().isEmpty());
-    EXPECT_EQ(findBundle(env, "ANTS-1875").value("size").toInt(), 3);
+    EXPECT_EQ(bundleIds(env, "ANTS-1864"),
+              (QStringList{"ANTS-1864", "ANTS-1874", "ANTS-1875"}));
 
     // transitive chain: A and C share no direct edge but land together.
-    const QJsonObject chain = findBundle(env, "ANTS-2001");
-    EXPECT_EQ(chain.value("size").toInt(), 3);
-    EXPECT_EQ(findBundle(env, "ANTS-2003").value("size").toInt(), 3);
+    EXPECT_EQ(bundleIds(env, "ANTS-2001"),
+              (QStringList{"ANTS-2001", "ANTS-2002", "ANTS-2003"}));
 
     // singletons stay separate.
     EXPECT_EQ(findBundle(env, "ANTS-3001").value("size").toInt(), 1);
@@ -421,6 +448,18 @@ TEST(mcp_roadmap_bundles, Inv6ComboGuards) {
         expect(modes.find("QStringLiteral(\"bundles\")") != std::string::npos,
                "INV-6: bundles in the kModes allow-list");
     }
+    // Each guard refuses with the code the spec names.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeRoadmap(tmp.path());
+    const std::pair<const char *, QJsonValue> selectors[] = {
+        {"section", QStringLiteral("work")},
+        {"id", QStringLiteral("ANTS-9101")},
+        {"ids", QJsonArray{QStringLiteral("ANTS-9101")}}};
+    for (const auto &sel : selectors) {
+        const QJsonObject o = queryBundles(tmp.path(), sel.first, sel.second);
+        EXPECT_EQ(o.value("code").toString(), QStringLiteral("bad_mode_combo")) << sel.first;
+    }
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -432,12 +471,21 @@ TEST(mcp_roadmap_bundles, Inv7Inv8BranchWiring) {
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "if (mode == QLatin1String(\"bundles\"))"),
            "INV-7/8: bundles branch present");
-    expect(contains(cpp, "buildRoadmapBundlesEnvelope(rc.m_roadmapCacheBullets"),
+    const std::string branch = ants_test::stripComments(ants_test::slurpFunctionBody(
+        cpp, "RemoteControl::RoadmapQueryCall::bundles("));
+    expect(contains(branch, "buildRoadmapBundlesEnvelope(rc.m_roadmapCacheBullets"),
            "INV-8: branch passes the cache (const) to the pure builder");
-    expect(contains(cpp, "m_bundleSoftCapOverride"),
+    expect(!branch.empty() && !contains(branch, "parseBullets("),
+           "INV-8: the branch parses nothing itself");
+    expect(contains(branch, "m_bundleSoftCapOverride"),
            "INV-12: soft-cap override seam read in the branch");
-    expect(contains(cpp, "a passed `status`"),
-           "INV-7: branch documents status-ignored behaviour");
+    // INV-7 — a passed status is ignored: the active item still comes back.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeRoadmap(tmp.path());
+    const QJsonObject o = queryBundles(tmp.path(), "status", QStringLiteral("shipped"));
+    EXPECT_TRUE(o.value("ok").toBool()) << "INV-7: status refused";
+    EXPECT_EQ(o.value("active_total").toInt(), 1) << "INV-7: status applied";
     EXPECT_EQ(0, expect_failures());
 }
 

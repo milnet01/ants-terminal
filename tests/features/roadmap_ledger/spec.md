@@ -3,7 +3,8 @@
 `mode:"ledger"` reports in-progress items nobody has touched for
 `stale_days` (default 14) and commits in `range` (default: newest stable
 tag..HEAD) whose subject and body name no roadmap id (ANTS-7184). The pure
-half lives in `src/roadmapledger.cpp`; these tests cover it.
+half lives in `src/roadmapledger.cpp`. The `RoadmapLedger` tests cover it; the
+`RoadmapLedgerVerb` test drives the verb.
 
 - **`RoadmapLedger.StaleIsAtLeastStaleDaysUntouchedOldestFirstUndatedFirst`**
   — an item untouched exactly `stale_days` days is stale, one day fewer is
@@ -28,7 +29,7 @@ half lives in `src/roadmapledger.cpp`; these tests cover it.
   half's `git log` fails, `commits_skipped` names why through
   `GitWrap::failureReason`: it did not start, ran past its time limit,
   crashed, or exited with a code and git's message.
-- **`RoadmapWriteHalf.Ants7808LedgerRefusesABadRange`** — inside a git
+- **`RoadmapLedgerVerb.Ants7808LedgerRefusesABadRange`** — inside a git
   repository, a `range` git rejects is refused `bad_args` naming the range
   and git's message;
   a good range in the same repository answers. Outside a repository the

@@ -19,6 +19,7 @@
 #include "support/testspawn.h"
 
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QString>
 #include <QStringLiteral>
 #include <QTemporaryDir>
@@ -36,6 +37,12 @@ namespace {
 bool runGit(const QString &dir, const QStringList &argv) {
     QProcess p;
     p.setWorkingDirectory(dir);
+    // No user or system gitconfig: a global commit.gpgsign, core.hooksPath or
+    // init.templateDir would break the fixture's commit.
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
+    p.setProcessEnvironment(env);
     p.start(QStringLiteral("git"), argv);
     if (!ants_test::waitForHelper(p)) return false;   // ANTS-4651
     return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
@@ -206,6 +213,32 @@ TEST(VerifyChangesBuildCache, HitWithinTtl) {
     const QJsonObject b = runVerify(rc, tmp.path());
     EXPECT_TRUE(b.value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(b.value(QStringLiteral("cache_hit")).toBool());
+    EXPECT_EQ(a.value(QStringLiteral("gates")), b.value(QStringLiteral("gates")))
+        << "INV-1: a hit returns the fresh run's gates";
+}
+
+// INV-6: a hit through verify_changes bumps the entry to most recent.
+TEST(VerifyChangesBuildCache, HitBumpsToMru) {
+    QTemporaryDir first, second;
+    ASSERT_TRUE(first.isValid() && second.isValid());
+    for (const QString &root : {first.path(), second.path()}) {
+        ASSERT_TRUE(initGitProject(root));
+        writeVerifyJson(root, R"({
+            "build": {"command": "/bin/true", "format": "plain"}
+        })");
+    }
+
+    RemoteControl rc(nullptr);
+    (void)runVerify(rc, first.path());
+    ASSERT_EQ(rc.verifyCacheSizeForTest(), 1);
+    const QString firstKey = rc.verifyCacheLruForTest().first();
+    (void)runVerify(rc, second.path());
+    ASSERT_EQ(rc.verifyCacheSizeForTest(), 2);
+    ASSERT_NE(rc.verifyCacheLruForTest().first(), firstKey);
+
+    const QJsonObject again = runVerify(rc, first.path());
+    ASSERT_TRUE(again.value(QStringLiteral("cache_hit")).toBool());
+    EXPECT_EQ(rc.verifyCacheLruForTest().first(), firstKey);
 }
 
 // INV-2: an entry is served up to 300 s old and is a miss after that. The
@@ -336,7 +369,11 @@ TEST(VerifyChangesBuildCache, Ants6522HugeUntrackedTreeIsNotCached) {
         }
     }
     RemoteControl rc(nullptr);
-    (void)runVerify(rc, tmp.path());
+    const QJsonObject env = runVerify(rc, tmp.path());
+    // The run completed, so only the walk cap can have kept it uncached.
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    ASSERT_EQ(env.value(QStringLiteral("ran_count")).toInt(-1), 1);
     EXPECT_EQ(rc.verifyCacheSizeForTest(), 0)
         << "a run over 11000 untracked files was cached after an uncapped walk";
 }
@@ -428,7 +465,7 @@ TEST(VerifyChangesBuildCache, NonGitNotCached) {
 
 // INV-4 timeout-killed: a gate killed by its per-gate budget is not
 // cached, and the reply names the gate and its budget (ANTS-1525,
-// ANTS-1647). timeout_sec's floor is 10 s, so this case takes ~12 s.
+// ANTS-1647). The 10 s timeout floor is lowered to 1 s on this instance.
 TEST(VerifyChangesBuildCache, TimeoutKilledNotCached) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -438,13 +475,14 @@ TEST(VerifyChangesBuildCache, TimeoutKilledNotCached) {
     })");
 
     RemoteControl rc(nullptr);
+    rc.setVerifyTimeoutFloorForTest(1);
     QJsonObject extra;
-    extra[QStringLiteral("timeout_sec")] = 10;
+    extra[QStringLiteral("timeout_sec")] = 1;
     const QJsonObject env = runVerify(rc, tmp.path(), extra);
     EXPECT_TRUE(env.value(QStringLiteral("tool_timed_out")).toBool());
     EXPECT_EQ(env.value(QStringLiteral("timed_out_gate")).toString(),
               QStringLiteral("build"));
-    EXPECT_EQ(env.value(QStringLiteral("per_gate_timeout_sec")).toInt(), 10);
+    EXPECT_EQ(env.value(QStringLiteral("per_gate_timeout_sec")).toInt(), 1);
     EXPECT_EQ(rc.verifyCacheSizeForTest(), 0)
         << "a timed-out gate is not a deterministic result";
 }
@@ -486,6 +524,9 @@ TEST(VerifyChangesBuildCache, ForceRefreshBypassesLookup) {
     QJsonObject extra;
     extra[QStringLiteral("force_refresh")] = true;
     const QJsonObject b = runVerify(rc, tmp.path(), extra);
+    ASSERT_TRUE(b.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(b).toJson().toStdString();
+    ASSERT_EQ(b.value(QStringLiteral("ran_count")).toInt(-1), 1);
     EXPECT_FALSE(b.value(QStringLiteral("cache_hit")).toBool())
         << "force_refresh must bypass the lookup";
     // The entry should be re-inserted (same key) — size stays at 1.
@@ -657,6 +698,38 @@ TEST(VerifyChangesBuildCache, Ants6639CacheOnlyProbeHitsTrustedRun) {
     const QJsonObject env = runVerify(rc, tmp.path(), extra);
     EXPECT_TRUE(env.value(QStringLiteral("cache_hit")).toBool());
     EXPECT_EQ(counter->prompts, 0);
+}
+
+// INV-4 class 3 and INV-7: an untrusted run is not cached, and an entry made
+// while the config was trusted is not served once it no longer is.
+TEST(VerifyChangesBuildCache, TrustFlipChangesKeyAndUntrustedIsNotCached) {
+    AutotrustUnset autotrust;
+    QTemporaryDir tmp, trustDir;
+    ASSERT_TRUE(tmp.isValid() && trustDir.isValid());
+    ASSERT_TRUE(initGitProject(tmp.path()));
+    writeVerifyJson(tmp.path(), kTrueBuild);
+
+    RemoteControl rc(nullptr);
+    auto trusted = std::make_unique<CountingPromptClient>(
+        trustDir.filePath(QStringLiteral("trusted.json")));
+    ASSERT_TRUE(trusted->addTrustedSha(QString::fromLatin1(
+        QCryptographicHash::hash(kTrueBuild, QCryptographicHash::Sha256).toHex())));
+    rc.setVerifyTrustClient(std::move(trusted));
+    (void)runVerify(rc, tmp.path());
+    ASSERT_EQ(rc.verifyCacheSizeForTest(), 1);
+
+    rc.setVerifyTrustClient(std::make_unique<CountingPromptClient>(
+        trustDir.filePath(QStringLiteral("untrusted.json"))));
+    QJsonObject probe;
+    probe[QStringLiteral("cache_only")] = true;
+    EXPECT_TRUE(runVerify(rc, tmp.path(), probe)
+                    .value(QStringLiteral("cache_miss")).toBool())
+        << "the trusted run's entry was served to an untrusted config";
+
+    const QJsonObject env = runVerify(rc, tmp.path());
+    ASSERT_TRUE(env.value(QStringLiteral("verify_untrusted")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(rc.verifyCacheSizeForTest(), 1) << "an untrusted run was cached";
 }
 
 // ANTS-6639 — git lists a new untracked folder as one `?? dir/` entry; a

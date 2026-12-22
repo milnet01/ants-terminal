@@ -74,6 +74,16 @@ TEST(MarkdownScanFence, MismatchedCloserDoesNotClose) {
     const QVector<bool> mask = fenceMask(lines);
     const QVector<bool> want{true, true, true, true, false};
     EXPECT_EQ(mask, want);
+
+    // And the other way round: a ~~~ block is not closed by a ``` line.
+    const QStringList tildes{
+        QStringLiteral("~~~"),      // 0 true  (opener, tilde)
+        QStringLiteral("```"),      // 1 true  (body)
+        QStringLiteral("still in"), // 2 true
+        QStringLiteral("~~~"),      // 3 true  (matching closer)
+        QStringLiteral("out"),      // 4 false
+    };
+    EXPECT_EQ(fenceMask(tildes), want);
 }
 
 // INV-4 — an unterminated fence masks true to end-of-input.
@@ -331,16 +341,28 @@ TEST(MarkdownScanSpans, StrayBacktickAboveALargeTableIsLinear) {
     QStringList lines{QStringLiteral("a stray ` backtick above the table")};
     lines.reserve(kRows + 1);
     for (int i = 0; i < kRows; ++i) lines << QStringLiteral("| `x` | y |");
-    const QVector<bool> fence = fenceMask(lines);
 
-    QElapsedTimer clock;
-    clock.start();
-    const QVector<CodeSpan> spans = codeSpans(lines, fence);
-    const qint64 ms = clock.elapsed();
+    // Timed against its parts (see the ANTS-7079 note below), not a budget.
+    const auto fastestMs = [](const QStringList &doc, QVector<CodeSpan> *spans) {
+        const QVector<bool> mask = fenceMask(doc);
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int run = 0; run < 3; ++run) {
+            QElapsedTimer clock;
+            clock.start();
+            *spans = codeSpans(doc, mask);
+            best = std::min(best, clock.elapsed());
+        }
+        return best;
+    };
+    QVector<CodeSpan> spans;
+    const qint64 strayMs = fastestMs(lines.mid(0, 1), &spans);
+    const qint64 tableMs = fastestMs(lines.mid(1), &spans);
+    const qint64 ms = fastestMs(lines, &spans);
 
     ASSERT_EQ(spans.size(), kRows);
     EXPECT_EQ(spans.first().startLine, 1) << "the stray run opened a span";
-    EXPECT_LT(ms, 1000) << "codeSpans took " << ms << " ms";
+    EXPECT_LT(ms, 2 * (strayMs + tableMs) + 50)
+        << "codeSpans took " << ms << " ms; the table alone " << tableMs << " ms";
 }
 
 // ANTS-6988 — pass 2 finds each opener's closer by length. Before, every
@@ -443,6 +465,13 @@ TEST(MarkdownScanHeadings, FenceAwareness) {
     ASSERT_EQ(fenced.size(), 2);
     EXPECT_EQ(fenced[0].text, QStringLiteral("Real"));
     EXPECT_EQ(fenced[1].text, QStringLiteral("Also real"));
+
+    // INV-14 — a quoted heading inside a fence is sample text too.
+    EXPECT_TRUE(MarkdownScan::headings(QStringList{
+        QStringLiteral("```"),
+        QStringLiteral("> ## Quoted sample"),
+        QStringLiteral("```"),
+    }).isEmpty());
 
     // A 4-backtick inline span is a paragraph, so the heading after it stays
     // visible (the ANTS-3674 defect made every later heading invisible).

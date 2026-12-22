@@ -126,6 +126,20 @@ TEST(RcReadToolByteCap, HelperContract) {
                "200 small items fit");
     }
 
+    // BC-4b — and the default is 512 KiB, not "no cap": a payload just over
+    // it is trimmed.
+    {
+        QJsonObject env = makeEnv(QStringLiteral("matches"), 6000);
+        expect(serializedSize(env) > 512 * 1024
+                   && serializedSize(env) < 1024 * 1024,
+               "BC-4b", "setup: the payload is between 512 KiB and 1 MiB");
+        const auto r = RemoteControl::capJsonArrayToBytes(
+            env, QStringLiteral("matches"),
+            QStringLiteral("results_dropped"), 0);
+        expect(r.truncated && serializedSize(env) <= 512 * 1024, "BC-4c",
+               "maxBytes<=0 trims to the 512 KiB default");
+    }
+
     // BC-5 — pathologically small cap keeps zero items but does not crash;
     // truncated set, all dropped.
     {

@@ -4,6 +4,11 @@
 
 ## Invariant
 
+`m_pty` has since left `TerminalWidget`. What holds today: `ptyWrite()`
+hands every write to `VtStream`'s `write` slot, and its only early return is
+the missing-stream guard. The rest of this section is the regression the
+`m_pty` checks came from.
+
 Under the threaded parse path, `m_pty` is **null** on `TerminalWidget`
 (the Pty lives on the worker thread, owned by `VtStream`). Any
 keystroke / paste / response-write gate of the form
@@ -29,6 +34,8 @@ A source-level inspection of `src/terminalwidget.cpp`:
    `if (m_pty)` or guarded by `&& m_pty)`.
 2. Any `&& m_pty)` or `!m_pty` pattern that isn't inside the allowlisted
    functions fails the test.
+3. `ptyWrite()`'s body returns early only on a missing `m_vtStream`, and
+   queues `write` on it.
 
 Allowlist: `ptyWrite`, `ptyChildPid`, `startShell`, `recalcGridSize`,
 and the constructor/destructor for m_pty lifecycle management.

@@ -27,6 +27,19 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+
+// The warning fields of one live query over `md`.
+QJsonObject liveStatus(const QByteArray &md, const QString &status) {
+    QTemporaryDir tmp;
+    QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write(md);
+    f.close();
+    RemoteControl rc(nullptr);
+    return rc.cmdRoadmapQuery({{QStringLiteral("caller_cwd"), tmp.path()},
+                               {QStringLiteral("status"), status}}).object();
+}
+
 }  // namespace
 
 // INV-1 — on the empty-result path the handler scans the whole cached
@@ -83,6 +96,20 @@ TEST(roadmap_query_prose_no_id_warning, Inv3GatedOnFileScanNotPostStatusCount) {
            parseablePos < preIdPrunePos,
            "INV-3: parseable_bullets branch precedes the n.beforeIdPrune "
            "branch");
+    const QByteArray prose =
+        "# Roadmap\n\n## Work\n\n"
+        "- \xF0\x9F\x93\x8B Trust-model gaps in IPC sockets.\n";
+    for (const char *status : {"planned", "all"}) {
+        const QJsonObject r = liveStatus(prose, QLatin1String(status));
+        EXPECT_EQ(r.value(QStringLiteral("parseable_bullets")).toInt(-1), 0)
+            << status << QJsonDocument(r).toJson().constData();
+    }
+    const QJsonObject tagged = liveStatus(
+        "# Roadmap\n\n## Work\n\n- \xF0\x9F\x93\x8B [ANTS-7001] **One.**\n",
+        QStringLiteral("considered"));
+    ASSERT_TRUE(tagged.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(tagged.contains(QStringLiteral("parseable_bullets")));
+    EXPECT_FALSE(tagged.contains(QStringLiteral("warning")));
     EXPECT_EQ(0, expect_failures());
 }
 

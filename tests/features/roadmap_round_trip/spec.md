@@ -13,8 +13,8 @@ INV-1), plus the whole-store cycle check.
 store is rendered into a scratch root, rediscovered with `findRoadmaps()`,
 planned, loaded into a second store, and both stores are exported. The two
 exports, projected the same way, must be equal line for line, in order. The
-projection drops family 1 (internal and dropped items, with their elements and
-the `rel` lines naming them), family 2 (`history`, `citation`, `feedback_ref`,
+projection drops family 1 (internal items, with their elements and
+the `rel` lines naming them; a dropped item renders and is compared), family 2 (`history`, `citation`, `feedback_ref`,
 `id_prefix`) and family 3's item keys, including `extras.source_kind` /
 `source_status`. `rel` lines are compared.
 
@@ -42,8 +42,8 @@ shapes count one each; two back edges report two cycles; and more than
   own synthetic root section.
 - The legend carries a `dropped` wording: the render writes that line whatever
   the store holds (ANTS-4977).
-- The hidden items are filed last in their section. Their positions are not
-  carried by markdown, so an element after them would renumber on re-load.
+- The hidden item is filed last in its section. Its position is not carried by
+  markdown, so an element after it would renumber on re-load.
 
 ## Red proofs
 

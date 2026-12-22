@@ -262,6 +262,15 @@ TEST(RoadmapLogElements, AmendRefusals) {
     EXPECT_EQ(amend(note, QStringLiteral("## Not a section")).value(QStringLiteral("code"))
                   .toString(),
               QStringLiteral("bad_element_text"));
+    const int table = positionOf(listSection(rc, fx.root, QStringLiteral("later")),
+                                 QStringLiteral("table"), QString());
+    ASSERT_GE(table, 0);
+    EXPECT_EQ(call(rc, fx.root, QStringLiteral("amend_element"),
+                   QJsonObject{{QStringLiteral("section"), QStringLiteral("later")},
+                               {QStringLiteral("element_position"), table},
+                               {QStringLiteral("new_text"), QStringLiteral("x")}})
+                  .value(QStringLiteral("code")).toString(),
+              QStringLiteral("element_kind_refused"));
     EXPECT_EQ(readAll(roadmapPath(fx.root)), before) << "a refused amend changed the file";
 }
 
@@ -289,6 +298,21 @@ TEST(RoadmapLogElements, DeleteRemovesNarrationNotItems) {
     EXPECT_TRUE(has(md, "DEMO-0007")) << md;
     EXPECT_EQ(positionOf(listSection(rc, fx.root, QStringLiteral("work")),
                          QStringLiteral("narration"), QStringLiteral("loose note")), -1);
+}
+
+// INV-3 — a table element can be deleted too.
+TEST(RoadmapLogElements, DeleteRemovesATable) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    RemoteControl rc(nullptr);
+    const int table = positionOf(listSection(rc, fx.root, QStringLiteral("later")),
+                                 QStringLiteral("table"), QString());
+    ASSERT_GE(table, 0);
+    ASSERT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
+    const QJsonObject resp = call(rc, fx.root, QStringLiteral("delete_element"),
+        QJsonObject{{QStringLiteral("section"), QStringLiteral("later")},
+                    {QStringLiteral("element_position"), table}});
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
+    EXPECT_FALSE(has(readAll(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
 }
 
 TEST(RoadmapLogElements, DeleteDryRunWritesNothing) {
@@ -375,6 +399,15 @@ TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
     EXPECT_TRUE(has(md, "\xF0\x9F\x93\x8B Planned (next up)\n")) << md;
     EXPECT_FALSE(has(md, "next up for this phase")) << md;
     EXPECT_TRUE(has(md, "\xE2\x9C\x85 Done")) << "an unnamed status lost its line\n" << md;
+
+    // An empty string removes that status's line.
+    const QJsonObject removed = call(rc, fx.root, QStringLiteral("set_legend"),
+        QJsonObject{{QStringLiteral("legend"),
+                     QJsonObject{{QStringLiteral("planned"), QString()}}}});
+    ASSERT_TRUE(removed.value(QStringLiteral("ok")).toBool()) << dump(removed);
+    const std::string after = readAll(roadmapPath(fx.root)).toStdString();
+    EXPECT_FALSE(has(after, "Planned (next up)")) << after;
+    EXPECT_TRUE(has(after, "\xE2\x9C\x85 Done")) << after;
 }
 
 TEST(RoadmapLogElements, SetLegendRefusalsAndDryRunWriteNothing) {

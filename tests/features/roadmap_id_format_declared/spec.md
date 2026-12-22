@@ -43,7 +43,7 @@ carry one name.
   the markdown sniff, and loses to an explicit `id_prefix` argument.
 - **INV-8** — `roadmap_log op:append` / `op:append_batch` refuse a
   caller-supplied written id that the project's declaration rejects, and write
-  nothing. `bad_id_format` when neither the universal grammar nor the declared
+  nothing for it (`append_batch` skips that bullet). `bad_id_format` when neither the universal grammar nor the declared
   pattern accepts it; `id_format_mismatch` when it is well-formed but its
   prefix is not the declared one.
 

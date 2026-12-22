@@ -23,8 +23,8 @@ TEST(ClaudePermissionPromptStructure, Main) {
     expect(isPermissionPromptStructure({
                QStringLiteral("Bash command"),
                QStringLiteral("npm install"),
-               QStringLiteral("y \xC2\xB7 yes   n \xC2\xB7 no"),
-               QStringLiteral("Esc to cancel \xC2\xB7 Tab to accept \xC2\xB7 Ctrl+e to explain"),
+               QString::fromUtf8("y \xC2\xB7 yes   n \xC2\xB7 no"),
+               QString::fromUtf8("Esc to cancel \xC2\xB7 Tab to accept \xC2\xB7 Ctrl+e to explain"),
            }),
            "INV-1/older-prompt-true");
 
@@ -33,7 +33,7 @@ TEST(ClaudePermissionPromptStructure, Main) {
                QStringLiteral("Read"),
                QStringLiteral("/home/u/project/file.txt"),
                QStringLiteral("Do you want to proceed?"),
-               QStringLiteral("\xE2\x9D\xAF 1. Yes"),
+               QString::fromUtf8("\xE2\x9D\xAF 1. Yes"),
                QStringLiteral("  2. No, and tell Claude what to do differently"),
            }),
            "INV-2/newer-prompt-true");
@@ -73,6 +73,31 @@ TEST(ClaudePermissionPromptStructure, Main) {
                QStringLiteral("(y/n)"),
            }),
            "INV-7/split-markers-true");
+
+    // INV-1 — a "Tab to accept" or "Ctrl+e to explain" footer corroborates an
+    // anchor with no selection line.
+    expect(isPermissionPromptStructure({
+               QStringLiteral("Do you want to proceed?"),
+               QStringLiteral("Tab to accept"),
+           }),
+           "INV-1/tab-to-accept-without-selection-true");
+    expect(isPermissionPromptStructure({
+               QStringLiteral("allow access to /home/u/x"),
+               QStringLiteral("Ctrl+e to explain"),
+           }),
+           "INV-1/ctrl-e-without-selection-true");
+
+    // INV-2 — the "❯" cursor and the "·" of a y/n line each count on their own.
+    expect(isPermissionPromptStructure({
+               QStringLiteral("Do you want to proceed?"),
+               QString::fromUtf8("\xE2\x9D\xAF Allow once"),
+           }),
+           "INV-2/cursor-alone-true");
+    expect(isPermissionPromptStructure({
+               QStringLiteral("Do you want to proceed?"),
+               QString::fromUtf8("y \xC2\xB7 yes"),
+           }),
+           "INV-2/middle-dot-alone-true");
 
     ASSERT_EQ(0, expect_finish());
 }

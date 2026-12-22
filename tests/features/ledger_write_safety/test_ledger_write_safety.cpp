@@ -174,8 +174,14 @@ TEST(LedgerWriteSafety, Inv4Inv5Wiring) {
               std::string::npos);
     EXPECT_NE(af.find("ensurePrivateDir(cacheDir)"), std::string::npos);
     EXPECT_NE(fp.find("ensurePrivateDir(dir)"), std::string::npos);
-    EXPECT_NE(ad.find("ensurePrivateDir(AuditCacheDir::path(m_projectPath))"),
-              std::string::npos);
+    for (const char *sig : {"void AuditDialog::appendSnapshot(",
+                            "void AuditDialog::saveBaseline("}) {
+        const std::string body = ants_test::slurpFunctionBody(
+            ants_test::stripComments(ad), sig);
+        EXPECT_NE(body.find("ensurePrivateDir(AuditCacheDir::path(m_projectPath))"),
+                  std::string::npos) << sig;
+        EXPECT_EQ(body.find("mkpath("), std::string::npos) << sig;
+    }
 
     // INV-5 — ConfigWriteLock wired at each RMW site.
     // The ledgers pass a timeout after `path` (ANTS-5105), so match the

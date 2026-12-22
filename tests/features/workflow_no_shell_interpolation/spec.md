@@ -34,6 +34,10 @@ lesson is that guarding named carriers turns a class defect into a queue of
 surfaces, each found by a later build. A workflow added tomorrow is covered on
 the day it lands.
 
+A second case, `ScannerRecordsExpansionsInRunBodies`, runs the scanner over a
+seeded file: it records an expansion in a block scalar, on a single-line
+`run:` and on its continuation line, and none under a sibling `env:`.
+
 ## Two deliberate strictnesses
 
 **A comment inside a `run:` body is not exempt.** `# see ${{ inputs.tag }}`

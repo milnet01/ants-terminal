@@ -122,14 +122,10 @@ required for the behavioural INVs).
 
 - **INV-6** Single eventFilter override shared with
   ANTS-1051. Asserted by source-grep that
-  `MainWindow::eventFilter`'s body contains a switch/if on
-  `event->type()` AND references both `QEvent::Close`
-  (this spec) and at least one of
-  `QEvent::MouseButtonPress` / `QEvent::KeyPress` (the
-  ANTS-1051 path); the test treats this as forward-compat
-  with ANTS-1051 — until ANTS-1051 lands, INV-6 just
-  asserts the close-only branch exists, and tightens to the
-  shared form once ANTS-1051 is committed.
+  `MainWindow::eventFilter`'s body calls both
+  `dialogfocus::shouldRefocusOnDialogClose` (this spec) and
+  `dialogfocus::shouldSuppressEventForDialog` (the ANTS-1051
+  mouse/key path).
 
 ## How to verify pre-fix code fails
 

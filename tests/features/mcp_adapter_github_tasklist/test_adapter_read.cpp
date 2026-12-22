@@ -3,6 +3,7 @@
 // `RoadmapDialog::parseBullets`.
 
 #include "roadmapdialog.h"
+#include "roadmapparse.h"
 
 #include <gtest/gtest.h>
 
@@ -21,6 +22,21 @@ TEST(AdapterReadGfm, EngagesOnGfmShape) {
     EXPECT_EQ(bullets[0].format, QStringLiteral("github-task-list"));
     EXPECT_EQ(bullets[0].status, QStringLiteral("✅"));
     EXPECT_EQ(bullets[1].status, QStringLiteral("📋"));
+}
+
+// INV-1 — the first GFM line engages the adapter only inside the detector's
+// window of non-empty lines.
+TEST(AdapterReadGfm, DetectionWindowBoundary) {
+    const auto docWithGfmAt = [](int nonEmptyLine) {
+        QString md;
+        for (int i = 1; i < nonEmptyLine; ++i)
+            md += QStringLiteral("prose %1\n\n").arg(i);
+        return md + QStringLiteral("- [ ] **Sh4.** A planned item\n");
+    };
+    const auto inside = RoadmapDialog::parseBullets(docWithGfmAt(RoadmapParse::kDetectorLineBudget));
+    ASSERT_EQ(inside.size(), 1);
+    EXPECT_EQ(inside[0].format, QStringLiteral("github-task-list"));
+    EXPECT_TRUE(RoadmapDialog::parseBullets(docWithGfmAt(RoadmapParse::kDetectorLineBudget + 1)).isEmpty());
 }
 
 // INV-1 — adapter does NOT engage when the format marker is

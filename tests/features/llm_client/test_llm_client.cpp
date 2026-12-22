@@ -29,8 +29,11 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QHostAddress>
+#include <QLibraryInfo>
 #include <QObject>
+#include <QRegularExpression>
 #include <QString>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -378,7 +381,8 @@ TEST(LlmClient, Ants2108_SendRefusesCleartextRemoteBearer) {
 // the creds too).
 TEST(LlmClient, Ants2109_SendRefusesUrlUserinfo) {
     for (const QString &ep : {
-             QStringLiteral("https://user:secret@api.openai.com/v1/chat/completions"),
+             // TEST-NET-1: a regressed refusal reaches no host.
+             QStringLiteral("https://user:secret@192.0.2.1/v1/chat/completions"),
              QStringLiteral("http://user:secret@example.com/v1"),
          }) {
         LlmClient client;
@@ -533,12 +537,21 @@ TEST(LlmClient, INV16_WidgetFree) {
         SRC_LLMDISPATCHER_H_PATH, SRC_LLMDISPATCHER_CPP_PATH,
         SRC_BRIEFDISPATCH_H_PATH, SRC_BRIEFDISPATCH_CPP_PATH,
     };
+    const QString widgets =
+        QLibraryInfo::path(QLibraryInfo::HeadersPath) + QStringLiteral("/QtWidgets/");
+    ASSERT_TRUE(QFile::exists(widgets + QStringLiteral("QMessageBox"))) << "no Qt headers";
+    const QRegularExpression include(QStringLiteral("#\\s*include\\s*[<\"]([^>\"]+)[>\"]"));
     for (const char *p : paths) {
         const std::string src = ants_test::slurpFile(p);
         ASSERT_FALSE(src.empty()) << "could not read " << p;
-        EXPECT_EQ(src.find("<QtWidgets"), std::string::npos) << p;
-        EXPECT_EQ(src.find("#include <QWidget"), std::string::npos) << p;
-        EXPECT_EQ(src.find("#include <QDialog"), std::string::npos) << p;
+        // Every include, looked up among the Qt Widgets module's own headers.
+        const QString code = QString::fromStdString(src);
+        for (auto it = include.globalMatch(code); it.hasNext();) {
+            const QString header = it.next().captured(1);
+            EXPECT_FALSE(header.startsWith(QStringLiteral("QtWidgets")) ||
+                         QFile::exists(widgets + header.section(QLatin1Char('/'), -1)))
+                << p << " includes " << header.toStdString();
+        }
     }
 }
 
@@ -578,8 +591,9 @@ TEST(LlmClient, INV17_DtorInFlightNoCrashNoFinished) {
             // the client still considers itself in flight, so the
             // destructor below races a live QNetworkReply rather than
             // one that never opened.
-            server.waitUntil(
-                [&]() { return server.connectionAccepted() && client->busy(); });
+            if (!server.waitUntil(
+                    [&]() { return server.connectionAccepted() && client->busy(); }))
+                std::_Exit(3);   // no reply in flight: nothing to race
 
             delete client;  // DEFECT 1 site.
             std::_Exit(finishedCount == 0 ? 0 : 1);
@@ -789,6 +803,35 @@ TEST(LlmClient, ANTS5007_ErrorBodyMessageSurfaced) {
             << ": expected the server's error message in `error`; got '"
             << captured.error.toStdString() << "' (ANTS-5007)";
     }
+}
+
+// INV-4 — the SSE line buffer is capped at the same bound: one line past it,
+// with no newline and a server that never closes, ends truncated.
+TEST(LlmClient, INV4_SseLineBufferCapped) {
+    const QByteArray response =
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+        "Connection: close\r\n\r\n"
+        "data: " + QByteArray(LlmClient::kMaxBytes + 4096, 'x');
+    FakeHttpServer server(FakeHttpServer::Mode::RespondKeepOpen, response);
+    ASSERT_TRUE(server.isListening());
+
+    LlmClient client;
+    LlmResult captured;
+    int finishedCount = 0;
+    QObject::connect(&client, &LlmClient::finished, &client,
+                     [&](const LlmResult &r) { captured = r; ++finishedCount; });
+
+    LlmRequest req;
+    req.endpoint =
+        QString("http://127.0.0.1:%1/v1/chat/completions").arg(server.port());
+    req.model = QStringLiteral("test-model");
+    req.systemPrompt = QStringLiteral("sys");
+    req.userPrompt = QStringLiteral("user");
+    client.send(req);
+
+    ASSERT_TRUE(server.waitUntil([&]() { return finishedCount == 1; }, 15000))
+        << "a line past the cap did not end the request";
+    EXPECT_TRUE(captured.truncated);
 }
 
 // INV-20 (ANTS-5008, regression) — hitting kMaxBytes must

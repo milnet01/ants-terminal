@@ -235,7 +235,8 @@ the wire-up that, if reverted, breaks the user-visible behavior.
   the Refresh button is unreachable and the invariant holds trivially;
   while the dialog is still open (the live defect), finding the button
   still wired to a dead tracker is itself the failure this invariant
-  reports, and the test clicks it anyway as a best-effort probe.
+  reports. The test does not click it: a use-after-free in the shared
+  bundle process can corrupt later tests.
   Behavioral (link-based): `RefreshAfterTrackerDestroyedDoesNotCrash`.
 
 - **INV-18** (a partial helper line is not a move, ANTS-6627):

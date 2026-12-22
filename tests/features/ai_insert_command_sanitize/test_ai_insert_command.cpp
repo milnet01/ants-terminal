@@ -155,8 +155,9 @@ void testSanitization() {
         resp += "\n```";
         int n = 0;
         QString cmd = AiDialog::extractAndSanitizeCommand(resp, &n);
-        expect(!cmd.contains(QChar(0x1B)),
-               "sanitize: ESC (0x1B) stripped from fenced block");
+        expect(cmd == "rm -rf ~[2J",
+               "sanitize: ESC (0x1B) stripped, the rest kept",
+               QString("got: '%1'").arg(cmd));
         expect(n >= 1,
                "sanitize: stripped count reports >=1",
                QString("n=%1").arg(n));
@@ -210,40 +211,50 @@ void testSanitization() {
         resp += QChar(0x0085);  // NEL
         resp += QStringLiteral("next\n```");
         QString cmd = AiDialog::extractAndSanitizeCommand(resp);
-        expect(!cmd.contains(QChar(0x0085)),
-               "sanitize: NEL (U+0085) stripped");
+        expect(cmd == "cmdnext", "sanitize: NEL (U+0085) stripped",
+               QString("got: '%1'").arg(cmd));
     }
     {
         QString resp = QStringLiteral("```bash\nrm");
         resp += QChar(0x2028);  // LINE SEPARATOR
         resp += QStringLiteral("rf ~\n```");
         QString cmd = AiDialog::extractAndSanitizeCommand(resp);
-        expect(!cmd.contains(QChar(0x2028)),
-               "sanitize: LINE SEPARATOR (U+2028) stripped");
+        expect(cmd == "rmrf ~",
+               "sanitize: LINE SEPARATOR (U+2028) stripped",
+               QString("got: '%1'").arg(cmd));
     }
     {
         QString resp = QStringLiteral("```bash\nsafe");
         resp += QChar(0x202E);  // RIGHT-TO-LEFT OVERRIDE
         resp += QStringLiteral("evil\n```");
         QString cmd = AiDialog::extractAndSanitizeCommand(resp);
-        expect(!cmd.contains(QChar(0x202E)),
-               "sanitize: RTL OVERRIDE (U+202E) stripped (Trojan Source)");
+        expect(cmd == "safeevil",
+               "sanitize: RTL OVERRIDE (U+202E) stripped (Trojan Source)",
+               QString("got: '%1'").arg(cmd));
     }
     {
         QString resp = QStringLiteral("```bash\nrm");
         resp += QChar(0x200B);  // ZERO WIDTH SPACE
         resp += QStringLiteral("alias-kill\n```");
         QString cmd = AiDialog::extractAndSanitizeCommand(resp);
-        expect(!cmd.contains(QChar(0x200B)),
-               "sanitize: ZERO WIDTH SPACE (U+200B) stripped");
+        expect(cmd == "rmalias-kill",
+               "sanitize: ZERO WIDTH SPACE (U+200B) stripped",
+               QString("got: '%1'").arg(cmd));
     }
     {
         QString resp = QStringLiteral("```bash\ncafe");
         resp += QChar(0xFEFF);  // ZWNBSP / BOM-as-ZWSP
         resp += QStringLiteral("\n```");
         QString cmd = AiDialog::extractAndSanitizeCommand(resp);
-        expect(!cmd.contains(QChar(0xFEFF)),
-               "sanitize: ZWNBSP (U+FEFF) stripped");
+        expect(cmd == "cafe", "sanitize: ZWNBSP (U+FEFF) stripped",
+               QString("got: '%1'").arg(cmd));
+    }
+    // Invariant 2 — CR is allowed whitespace, like HT and LF.
+    {
+        QString cmd = AiDialog::extractAndSanitizeCommand(
+            QStringLiteral("```bash\nline1\r\nline2\n```"));
+        expect(cmd == "line1\r\nline2", "sanitize: CR preserved",
+               QString("got: '%1'").arg(cmd));
     }
     // Sanity: a legitimate accented character near the strip range is
     // preserved. U+00E9 (é) is > 0x9F so not in the C1 range.
@@ -263,8 +274,8 @@ void testLengthCap() {
 
     int n = 0;
     QString cmd = AiDialog::extractAndSanitizeCommand(big, &n);
-    expect(cmd.size() <= AiDialog::kInsertCommandMaxChars,
-           "cap: output <= 4096 chars",
+    expect(cmd.size() == AiDialog::kInsertCommandMaxChars,
+           "cap: output is exactly 4096 chars",
            QString("size=%1 cap=%2").arg(cmd.size())
                                      .arg(AiDialog::kInsertCommandMaxChars));
     expect(n >= 5000 - AiDialog::kInsertCommandMaxChars,
@@ -275,13 +286,19 @@ void testLengthCap() {
 void testSourceInvariants() {
     const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP_PATH);
 
+    // All checks read the click handler alone: the helper's own definition
+    // elsewhere in the file must not satisfy them.
+    const std::string click = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src, "void AiDialog::onInsertCommand("));
+    expect(!click.empty(), "source: onInsertCommand found");
+
     // The click handler calls extractAndSanitizeCommand.
-    expect(src.find("extractAndSanitizeCommand(") != std::string::npos,
+    expect(click.find("extractAndSanitizeCommand(") != std::string::npos,
            "source: click handler uses extractAndSanitizeCommand");
 
     // And shows a QMessageBox::question BEFORE emitting insertCommand.
-    const size_t qboxPos = src.find("QMessageBox::question");
-    const size_t emitPos = src.find("emit insertCommand(cmd)");
+    const size_t qboxPos = click.find("QMessageBox::question");
+    const size_t emitPos = click.find("emit insertCommand(cmd)");
     expect(qboxPos != std::string::npos,
            "source: click handler shows QMessageBox::question");
     expect(emitPos != std::string::npos,
@@ -291,8 +308,13 @@ void testSourceInvariants() {
 
     // ANTS-6644 — insertCommand reaches TerminalWidget::writeCommand, which
     // adds Enter, so the confirmation must say the command will be run.
-    expect(src.find("active terminal and run if you confirm.") != std::string::npos,
+    expect(click.find("active terminal and run if you confirm.") != std::string::npos,
            "source: confirmation says the command will be run");
+
+    // Invariant 5 — the dialog text is built from the sanitized `cmd`.
+    expect(click.find(": cmd).toHtmlEscaped()") != std::string::npos
+               && click.find(".arg(preview)") != std::string::npos,
+           "source: confirmation text is built from cmd");
 }
 
 }  // namespace

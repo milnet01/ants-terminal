@@ -83,13 +83,14 @@ source tree spanning C++, Python, Lua, Shell):
     `remotecontrol.cpp` defines them and dispatches the
     `find-definition` / `find-caller` IPC verbs.
 10. `mainwindow.cpp` registers both tools via `registerToolProvider`
-    with the `Required` contract.
+    with the `Required` contract. `McpSymbolQuery.CallerCountsAreReported`
+    checks `callers_count` and the per-file `count` on a real reply.
 11. `claudeintegration.cpp` carries both tool descriptors, the
     token-cost entries, the `"symbol"` `kindForName` bucket, and the
     `Required` `callerCwdContractFor` branches.
 
 **`find_caller` files_only manifest** (ANTS-3555, source-grep — cmdFindCaller
-has no public test seam, same contract as INV-9/10/11):
+is scraped as INV-9/10/11 are):
 
 12. `cmdFindCaller` parses a `files_only` arg and, when set, early-returns a
     manifest — `{files:[{file, count, lines[]}], files_count, callers_count,

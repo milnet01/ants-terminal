@@ -60,6 +60,20 @@ TEST(BuildWarningRepoVisibilityNullDeref, PragmaGuardPresent) {
     EXPECT_NE(popPos, std::string::npos)
         << "missing matching `#  pragma GCC diagnostic pop` after remove()";
 
+    // INV-2 — nothing but the `#endif` stands between the ignored line and the
+    // remove() call, and the pop follows at once.
+    const auto ignoredAt = src.rfind(
+        "#  pragma GCC diagnostic ignored \"-Wnull-dereference\"", removePos);
+    ASSERT_NE(ignoredAt, std::string::npos);
+    const auto afterIgnored = src.find('\n', ignoredAt);
+    std::string between = src.substr(afterIgnored, removePos - afterIgnored);
+    between.erase(std::remove_if(between.begin(), between.end(),
+                                 [](unsigned char c) { return std::isspace(c); }),
+                  between.end());
+    EXPECT_EQ(between, "#endifself->")
+        << "only the guard's #endif may separate the ignored line from remove()";
+    EXPECT_LT(popPos - removePos, 200u) << "the pop must close right after remove()";
+
     // Order check: push < ignored < remove < pop within the same block.
     if (pushPos != std::string::npos && ignoredPos != std::string::npos) {
         EXPECT_LT(pushPos, ignoredPos)

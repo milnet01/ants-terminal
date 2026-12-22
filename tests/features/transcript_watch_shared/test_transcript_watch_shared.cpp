@@ -4,6 +4,7 @@
 // INV labels qualified ANTS-1285-INV-N. See spec.md.
 
 #include "../../_support/expect.h"
+#include "../../_support/srcgrep.h"
 #include "claudebgtasks.h"
 #include "claudetasklist.h"
 #include "claudetranscriptwatch.h"
@@ -103,7 +104,10 @@ void testInv3_rewatchAfterReplace() {
     expect(QFile::rename(tmp, path), "ANTS-1285-INV-3 rename");
     // Let the watcher see the inode go away.
     QSignalSpy spy(&hub, &ClaudeTranscriptWatch::changed);
-    spy.wait(500);
+    for (int i = 0; i < 20 && hub.isWatching(path); ++i)
+        spy.wait(100);
+    expect(!hub.isWatching(path),
+           "ANTS-1285-INV-3 precondition: the replacement dropped the watch");
 
     tracker.poll();
     expect(hub.isWatching(path),
@@ -111,6 +115,19 @@ void testInv3_rewatchAfterReplace() {
 }
 
 } // namespace
+
+// INV-1 — a tracker with a watcher of its own would leave the hub's counts
+// right, so the trackers' sources are checked for one.
+TEST(TranscriptWatchShared, Inv1TrackersOwnNoWatcher) {
+    for (const char *file : {"claudetasklist.h", "claudetasklist.cpp",
+                             "claudebgtasks.h", "claudebgtasks.cpp"}) {
+        const std::string src = ants_test::stripComments(ants_test::slurpFile(
+            std::string(ANTS_SOURCE_DIR) + "/src/" + file));
+        ASSERT_FALSE(src.empty()) << file;
+        EXPECT_EQ(src.find("QFileSystemWatcher"), std::string::npos)
+            << file << " keeps a watcher of its own";
+    }
+}
 
 TEST(TranscriptWatchShared, Inv1OneWatchCounted) {
     const int before = expect_failures();

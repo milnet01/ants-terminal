@@ -111,6 +111,12 @@ int runMain() {
                  "logging into a directory that could not be secured is "
                  "the outcome this feature prevents.");
         }
+        // A tested result that only warns still writes: the branch leaves.
+        if (ants_test::slurpFunctionBody(logBody, "!ensurePrivateDir")
+                .find("return;") == std::string::npos) {
+            fail("INV-2: setSessionLogging's !ensurePrivateDir branch does "
+                 "not return, so logging goes on");
+        }
         // INV-3 — the file itself is 0600.
         if (!calls(logBody, "setOwnerOnlyPerms")) {
             fail("INV-3: setSessionLogging never calls setOwnerOnlyPerms. "
@@ -138,6 +144,11 @@ int runMain() {
         if (std::regex_search(handler, std::regex(R"(QDir\s*\(\s*\)\s*\.\s*mkpath)"))) {
             fail("INV-5: the Record Session handler still calls "
                  "QDir().mkpath for the recordings directory.");
+        }
+        if (ants_test::slurpFunctionBody(handler, "!ensurePrivateDir")
+                .find("return;") == std::string::npos) {
+            fail("INV-5: the Record Session handler's !ensurePrivateDir "
+                 "branch does not return, so it records anyway");
         }
         if (!guardsPrivateDir(handler)) {
             fail("INV-5: the Record Session handler discards the "

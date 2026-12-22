@@ -110,6 +110,7 @@ runs here too, and this op cannot become a way around them.
 It refuses `project_not_registered` on a markdown-backed project rather than
 pretending: there the file already **is** the source of truth, so there is
 nothing to publish from.
+*Test:* `Ants4614RenderRefusesAFileServedProject`.
 
 ### ANTS-4615 — the drift report is split, and names the lost text
 
@@ -120,6 +121,7 @@ existed anywhere; a single number trains callers to wave the flag through.
 The true arm now also carries `discarded_restyled_lines` (text survives, styling
 differs), `discarded_text_lines` (**the one to act on**), and `discarded_text[]`
 naming the lost lines, capped at 20 with `discarded_text_truncated`.
+*Test:* `Ants4615CapsTheNamedLostLines`.
 
 ### ANTS-4695 — punctuation is a third population, not a restyle
 

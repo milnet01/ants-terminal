@@ -105,7 +105,11 @@ int countDeferredSites(const std::string &body, const char *where) {
         ++sites;
         const size_t windowStart = i < 160 ? 0 : i - 160;
         const std::string before = body.substr(windowStart, i - windowStart);
-        EXPECT_NE(before.find("singleShot(0"), std::string::npos)
+        // The call's own deferral: no statement ends between the two, so a
+        // neighbour's singleShot cannot be borrowed.
+        const size_t defer = before.rfind("singleShot(0");
+        EXPECT_TRUE(defer != std::string::npos
+                    && before.find(';', defer) == std::string::npos)
             << where << ": applyTheme(name) call #" << sites
             << " must be deferred via QTimer::singleShot(0, ...) — a "
                "synchronous call crashes inside the menu's event stack "

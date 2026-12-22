@@ -152,6 +152,21 @@ TEST(DuplicateBlocks, Inv2DivergedCopiesStayOneGroup) {
         << "5 of 6 is under 0.9";
 }
 
+// Two long copies differing on every tenth line: 48 changed lines, 20 listed.
+TEST(DuplicateBlocks, Inv2DiffIsCapped) {
+    QByteArray a, b;
+    for (int i = 0; i < 240; ++i) {
+        const QByteArray head = "val_" + QByteArray::number(i) + " = ";
+        const QByteArray tail = "(" + QByteArray::number(i) + ");\n";
+        a += head + "step" + tail;
+        b += head + (i % 10 == 5 ? "other" : "step") + tail;
+    }
+    std::unique_ptr<QTemporaryDir> dir(dirWith({{"src/a.cpp", a}, {"src/b.cpp", b}}));
+    const QJsonObject r = call(*dir);
+    ASSERT_EQ(groups(r).size(), 1) << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(groups(r).first().toObject().value(QStringLiteral("diff")).toArray().size(), 20);
+}
+
 TEST(DuplicateBlocks, Inv3ThreeCopiesAreOneGroup) {
     std::unique_ptr<QTemporaryDir> dir(dirWith({{"src/a.cpp", wrap("a", kBlock)},
                                                 {"src/b.cpp", wrap("b", kBlock)},
@@ -214,10 +229,13 @@ TEST(DuplicateBlocks, Inv7ScopeAndCounts) {
     std::unique_ptr<QTemporaryDir> dir(dirWith({{"src/a.cpp", wrap("a", kBlock) + kSmall},
                                                 {"src/b.cpp", wrap("b", kBlock)},
                                                 {"src/f.cpp", wrap("f", kSmall)},
-                                                {"tests/test_x.cpp", wrap("x", kBlock)}}));
+                                                {"tests/test_x.cpp", wrap("x", kBlock)},
+                                                {"src/moc_g.cpp", wrap("g", kBlock)}}));
     const QJsonObject r = call(*dir, {{QStringLiteral("paths"), QJsonArray{QStringLiteral(".")}}});
     const QJsonObject s = r.value(QStringLiteral("scanned")).toObject();
     EXPECT_EQ(s.value(QStringLiteral("skipped_tests")).toInt(), 1);
+    EXPECT_EQ(s.value(QStringLiteral("skipped_generated")).toInt(), 1);
+    EXPECT_EQ(r.value(QStringLiteral("top")).toInt(), 50) << "the default top";
     EXPECT_GT(s.value(QStringLiteral("lines_compared")).toInt(), 0);
     EXPECT_EQ(s.value(QStringLiteral("groups_total")).toInt(), 2);
     EXPECT_FALSE(s.value(QStringLiteral("rows_truncated")).toBool());
@@ -272,9 +290,15 @@ TEST(DuplicateBlocks, Inv9Wiring) {
                                        "registerToolProvider(")
                   .find("CallerCwdContract::Required"),
               std::string::npos);
-    const auto scoped = reg.find("registerProjectScopedVerbs");
-    ASSERT_NE(scoped, std::string::npos);
-    EXPECT_LT(scoped, at);
+    // The entry sits in the forwards list, which registerProjectScopedVerbs
+    // runs. test_mcp_undeclared_args_refused owns the closed-schema check.
+    EXPECT_NE(ants_test::slurpFunctionBody(
+                  reg, "void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {")
+                  .find("registerToolProvider(\"duplicate_blocks\""),
+              std::string::npos);
+    EXPECT_NE(ants_test::slurpFunctionBody(reg, "void registerProjectScopedVerbs(")
+                  .find("registerRcForwards(sink, rc);"),
+              std::string::npos);
     EXPECT_NE(ci.find("toolName == QStringLiteral(\"duplicate_blocks\"))"), std::string::npos);
     const auto schema = ci.find("t[\"name\"] = \"duplicate_blocks\";");
     ASSERT_NE(schema, std::string::npos);

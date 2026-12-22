@@ -34,10 +34,12 @@
 
 #include <fcntl.h>
 #include <sys/file.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 using namespace TokenUsageEngine;
+
+// Above Linux's largest possible pid, so no process can ever hold it.
+constexpr int kDeadPid = 4194305;
 
 namespace {
 
@@ -434,11 +436,7 @@ TEST(McpdUsageSnapshots, ConcurrentClaimOnce) {
 TEST(McpdUsageSnapshots, Ants6638OrphanedClaimAdopted) {
     QTemporaryDir tmp;
     const QString dir = tmp.path();
-    const pid_t child = ::fork();
-    ASSERT_GE(child, 0);
-    if (child == 0) ::_exit(0);
-    ASSERT_EQ(::waitpid(child, nullptr, 0), child);   // reaped: its pid is gone
-    const QString orphan = QStringLiteral("16-16.claimed-%1").arg(child);
+    const QString orphan = QStringLiteral("16-16.claimed-%1").arg(kDeadPid);
     const QString live = QStringLiteral("17-17.claimed-%1").arg(::getppid());
     writeSnapshot(dir, QStringLiteral("16-16"), {{QStringLiteral("read_region"), counter(2, 100, 0)}},
                   {}, /*withLock=*/false);
@@ -464,11 +462,7 @@ TEST(McpdUsageSnapshots, Ants6638OrphanedClaimAdopted) {
 TEST(McpdUsageSnapshots, Ants7287UnreadableOrphanIsSkipped) {
     QTemporaryDir tmp;
     const QString dir = tmp.path();
-    const pid_t child = ::fork();
-    ASSERT_GE(child, 0);
-    if (child == 0) ::_exit(0);
-    ASSERT_EQ(::waitpid(child, nullptr, 0), child);
-    const QString orphan = QStringLiteral("20-20.claimed-%1").arg(child);
+    const QString orphan = QStringLiteral("20-20.claimed-%1").arg(kDeadPid);
     writeRaw(dir + QLatin1Char('/') + orphan, "not json");
 
     PeerUsage dead;

@@ -58,7 +58,8 @@ bottom. The frame the user was reading is truly frozen.
 - Line-feed-induced screen scrolls during a scrolled-up viewport — the
   existing anchor logic (0.6.25) still handles these, and the snapshot
   composes with it (when a scroll happens, scrollback grows, offset
-  advances by the same delta; snapshot remains frozen).
+  advances by the same delta; snapshot remains frozen, and its rows are read
+  shifted by the lines pushed since the capture, ANTS-8026).
 - Erase-display (`CSI 2J`) during a scrolled-up viewport — the snapshot
   hides the clear from the user's view.
 - Deep-scroll case (viewport entirely in scrollback) continues to work
@@ -94,15 +95,9 @@ bottom. The frame the user was reading is truly frozen.
 
 ## Test strategy
 
-The snapshot lives in `TerminalWidget` (QOpenGLWidget subclass,
-expensive to link). Instead of linking the full widget, this test
-simulates the snapshot at the TerminalGrid level: capture a
-`std::vector<std::vector<Cell>>` copy of the screen rows, then
-verify that reading from that copy after arbitrary PTY output
-yields the same cell content. This mirrors exactly what
-`TerminalWidget::captureScreenSnapshot` /
-`TerminalWidget::cellAtGlobal` do — the widget code is a lookup
-table on the same vector shape.
+`test_frozen_view_widget.cpp` (bundle `test_chrome`) drives a headless
+`TerminalWidget`: it scrolls up, feeds output through `onVtBatch`, and
+compares the viewport's text before and after.
 
 The source-level side of the test also asserts that:
 - `TerminalWidget::captureScreenSnapshot` is called from
@@ -110,5 +105,3 @@ The source-level side of the test also asserts that:
 - `TerminalWidget::clearScreenSnapshot` is called on the >0 → 0
   transition and on resize.
 
-Source-grep approach mirrors `review_changes_clickable` and
-`shift_enter_bracketed_paste`.

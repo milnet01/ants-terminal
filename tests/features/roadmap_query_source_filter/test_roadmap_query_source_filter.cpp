@@ -318,6 +318,16 @@ TEST(RoadmapQuerySourceFilter, Inv11SourcesModeRefusals) {
     withId[QStringLiteral("id")]   = QStringLiteral("ANTS-9101");
     EXPECT_EQ(queryWith(root, withId).value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_mode_combo"));
+    QJsonObject withSection;
+    withSection[QStringLiteral("mode")]    = QStringLiteral("sources");
+    withSection[QStringLiteral("section")] = QStringLiteral("work");
+    EXPECT_EQ(queryWith(root, withSection).value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_mode_combo"));
+    QJsonObject withIds;
+    withIds[QStringLiteral("mode")] = QStringLiteral("sources");
+    withIds[QStringLiteral("ids")]  = QJsonArray{QStringLiteral("ANTS-9101")};
+    EXPECT_EQ(queryWith(root, withIds).value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_mode_combo"));
     QJsonObject badGroup;
     badGroup[QStringLiteral("mode")]         = QStringLiteral("sources");
     badGroup[QStringLiteral("source_group")] = QStringLiteral("month");

@@ -210,6 +210,13 @@ TEST(WorkspaceSearchEnclosing, Ants4901UnavailableIsReported) {
 
     EXPECT_EQ(env.value(QStringLiteral("enclosing_annotated")).toInt(-1), 1)
         << "exactly one of the two rows is inside an outlined symbol";
+    for (const QJsonValue &v : matches) {
+        const QJsonObject m = v.toObject();
+        if (m.value(QStringLiteral("file")).toString().endsWith(QStringLiteral("engine.cpp")))
+            EXPECT_EQ(m.value(QStringLiteral("enclosing")).toString(),
+                      QStringLiteral("spawnWave"))
+                << QJsonDocument(env).toJson().toStdString();
+    }
 
     const QJsonArray unavailable =
         env.value(QStringLiteral("enclosing_symbol_unavailable")).toArray();
@@ -217,6 +224,27 @@ TEST(WorkspaceSearchEnclosing, Ants4901UnavailableIsReported) {
         << "the un-outlined file must be named: "
         << QJsonDocument(env).toJson().toStdString();
     EXPECT_EQ(unavailable.at(0).toString(), QStringLiteral("hooks.lua"));
+}
+
+// ANTS-4901 INV-1 — the names list is capped at 20; the count is the true total.
+TEST(WorkspaceSearchEnclosing, Ants4901UnavailableListIsCapped) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    for (int i = 0; i < 21; ++i)
+        // Distinct text, so the rows are not folded together as duplicates.
+        ASSERT_TRUE(writeSrc(
+            QDir(tmp.path()).filePath(QStringLiteral("hook%1.lua").arg(i)),
+            "-- marker_token " + QByteArray::number(i) + "\n"));
+
+    const QJsonObject env = searchTree(tmp, /*enclosing=*/true);
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("enclosing_symbol_unavailable")).toArray().size(), 20)
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("enclosing_symbol_unavailable_count")).toInt(-1), 21)
+        << QJsonDocument(env).toJson().toStdString();
 }
 
 // ANTS-4901 INV-2 — an outlined file is never listed as unavailable, even

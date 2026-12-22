@@ -186,7 +186,7 @@ when* mutation before the implementation is restored.
 | `Inv1DispatchMarker` | resolve the marker once and cache it; fall back silently when the store will not open; refuse a recognisable foreign dialect instead of serving it markdown; look the project up by its raw path instead of its canonical one |
 | `Inv2BackendsAgree` | order by `item_pk` instead of § 2.1.3's walk; return `item.body` raw; fill `id`/`idToken` from the `id` column; copy `status` verbatim instead of the emoji; drop `headline`'s 120-character ellipsis; copy a `level == 0` root's title into `sectionHeading`; slug sections statelessly |
 | `Inv2Membership` | drop `dropped` items; filter `internal` ones; drop unfiled items, or emit them before the filed ones |
-| `Inv3Ceiling` | test `>=` instead of `>`; test the ceiling after the item bodies are already resident |
+| `Inv3Ceiling` | test `>=` instead of `>`; (the ceiling tested after the item bodies are resident passes: nothing here observes the order) |
 | `Ants4426AppendAdvisoryReadsNoBody` | re-introduce a `storeText.full()` read in `roadmap_log`'s store block — verified red 2026-08-18 |
 | `Ants4431RoadmapQueryConstructsOneProvider` | construct a second `RoadmapText` in a branch; read `ROADMAP.md` with a raw `QFile` + `readAll()` — the second verified red 2026-10-01 against the four such reads it replaced |
 | `Ants7166AppendBatchReadsRoadmapOnce` | read `ROADMAP.md` a second time for the write-target probe — verified red 2026-12-01 against the `fromFile` read it replaced |

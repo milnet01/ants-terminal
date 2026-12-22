@@ -37,8 +37,9 @@ against a seeded temp `ROADMAP.md`.
 
 ## Test shape
 
-Source-grep, no GUI, apart from the ANTS-5695 case and INV-8's enum, which
-is read from a live tools/list. Slurps:
+Source-grep, no GUI, apart from the ANTS-5695 emoji case, INV-8's enum, which
+is read from a live tools/list, and `Ants5695FilteredQueriesKeepTheCache`,
+which runs INV-4 to INV-7 and INV-10 against a seeded `ROADMAP.md`. Slurps:
 - `src/remotecontrol.h` (signature, default param)
 - the remotecontrol TUs (filter parse, switch, response shape, INV anchors)
 - `src/claudeintegration.h` (provider signature widened)

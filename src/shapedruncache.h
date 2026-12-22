@@ -1,12 +1,17 @@
 #pragma once
 
 #include <QFont>
+#include <QGlyphRun>
+#include <QList>
+#include <QPointF>
 #include <QString>
 #include <QTextLayout>
 
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
+
+class QPainter;
 
 // ShapedRunCache (ANTS-3453) — caches the HarfBuzz-shaped layout of a text
 // run so TerminalWidget::paintEvent skips re-shaping runs whose text has not
@@ -17,13 +22,16 @@
 // dozens of runs per row, and pre-cache every one was re-shaped on every
 // paint even when the content was identical frame-to-frame (spinners, stable
 // status lines, unchanged scrollback). This is the root of the multi-second
-// typing freeze. A cache hit reduces a run to a single QTextLayout::draw().
+// typing freeze. A cache hit reduces a run to a single draw.
 //
 // Key: (run text, font variant). Colour and pixel position are applied by the
 // caller at draw time, so one cached layout serves any colour/position — only
 // the glyph geometry is cached. The cached baselineOff reproduces the
-// ANTS-2100 per-run baseline correction (m_fontAscent - line.ascent()) exactly,
-// so the draw output is byte-identical to the uncached path.
+// ANTS-2100 per-run baseline correction (m_fontAscent - line.ascent()) exactly.
+//
+// Cells are whole pixels and a font's character width often is not (9.6 px at
+// 12 pt), so a run drawn at the font's own spacing drifts off its cells. With
+// a cell width set, such a run's glyphs are placed on the cells (ANTS-8015).
 //
 // Eviction is generational (two-map clock): a lookup checks the `hot` map,
 // then the `cold` map (promoting a cold hit into hot). When `hot` reaches the
@@ -53,6 +61,15 @@ public:
     // draw it before looking up another run.
     QTextLayout *layoutFor(const QString &text, int variant, const QFont &font,
                            int fontAscent, qreal &baselineOffOut);
+
+    // Draw `text` with its first cell's top left at `at`, in the painter's pen,
+    // each character on its own cell.
+    void draw(QPainter &p, const QPointF &at, const QString &text, int variant,
+              const QFont &font, int fontAscent);
+
+    // The cell width draw() places characters by; 0, the default, keeps the
+    // font's own spacing. A new width drops every entry.
+    void setCellWidth(int px);
 
     // Drop everything. Call on font / DPI / theme change — the shaping inputs
     // changed, so the cached geometry is stale.
@@ -86,12 +103,16 @@ private:
     };
     struct Entry {
         std::unique_ptr<QTextLayout> layout;
+        QList<QGlyphRun> onCells;   // the glyphs moved to their cells; empty
+                                    // when the font's own spacing fits them
         qreal baselineOff = 0;
     };
     using Map = std::unordered_map<Key, Entry, KeyHash>;
 
-    // Shape a fresh layout for `key` into `map`, returning the inserted entry.
-    Entry &shapeInto(Map &map, const Key &key, const QFont &font, int fontAscent);
+    // The entry for (text, variant), shaped on a miss. Valid as long as
+    // layoutFor's result is.
+    Entry &entryFor(const QString &text, int variant, const QFont &font, int fontAscent);
+    Entry shape(const QString &text, const QFont &font, int fontAscent) const;
     // If hot is at capacity, or adding `incomingUnits` would take it past
     // kTextUnitBudget, rotate it into cold (dropping the old cold).
     void rotateIfFull(std::size_t incomingUnits);
@@ -100,7 +121,8 @@ private:
     Map m_cold;
     std::size_t m_hotUnits = 0;    // UTF-16 units in m_hot's keys
     std::size_t m_coldUnits = 0;   // UTF-16 units in m_cold's keys
-    std::unique_ptr<QTextLayout> m_uncached;  // the last run too long to store
+    Entry m_uncached;              // the last run too long to store
+    int m_cellWidth = 0;
     std::size_t m_capacity;
     std::uint64_t m_hits = 0;
     std::uint64_t m_misses = 0;

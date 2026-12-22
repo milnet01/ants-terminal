@@ -22,7 +22,7 @@ ripgrep on fixture trees.
 | 6 | The `tools/list` schema in the claudeintegration sources has a `"workspace_search"` entry. |
 | 7 | `ClaudeIntegration` declares `registerToolProvider` and the `m_toolProviders` registry, with `ToolHandler` aliasing `mcp::ToolHandler`, a `std::function<QString(const QJsonObject&)>` (ANTS-1253). |
 | 8 | `src/mcptoolregistry.cpp` registers `"workspace_search"` with `registerToolProvider` and delegates to `cmdWorkspaceSearch`. |
-| 9 | The body uses ripgrep flags `--json`, `--no-heading`, `--line-number`, `--threads`. These appear in the argv literally. `--max-columns` does not: rg ignores it under `--json` (ANTS-5530). The thread count itself is `kWorkspaceSearchThreads` (4 since ANTS-3732, was 1) and is deliberately NOT asserted — it is a tuning value, not a contract. |
+| 9 | The body uses ripgrep flags `--json`, `--no-heading`, `--line-number`, `--threads`. These appear literally in `rcRgJsonArgv`, which `WsSearch::buildRgArgv` calls. `--max-columns` does not: rg ignores it under `--json` (ANTS-5530). The thread count itself is `kWorkspaceSearchThreads` (4 since ANTS-3732, was 1) and is deliberately NOT asserted — it is a tuning value, not a contract. |
 | 10 | Hard kill is wired via `QTimer::singleShot(2000` (or equivalent constant naming) sending `terminate()`, then a 200 ms grace before `kill()` — INV-5 in the spec. |
 | 1452-1 | `--no-ignore-vcs` and the bare `--no-ignore` umbrella appear in `remotecontrol.cpp`, gated on `respect_gitignore`. (ANTS-1452 INV-1). |
 | 1452-2 | `--hidden` appears in `remotecontrol.cpp`, gated on `include_hidden`. (ANTS-1452 INV-2). |

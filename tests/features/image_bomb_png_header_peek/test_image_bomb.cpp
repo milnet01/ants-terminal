@@ -18,6 +18,7 @@
 
 
 #include <gtest/gtest.h>
+#include "../../_support/srcgrep.h"
 #ifndef SRC_TERMINALGRID_CPP_PATH
 #error "SRC_TERMINALGRID_CPP_PATH must be baked at compile time"
 #endif
@@ -46,7 +47,10 @@ bool linePrecedingContainsQImageReader(const std::vector<std::string> &lines,
                                        size_t idx, size_t window) {
     size_t start = (idx > window) ? idx - window : 0;
     for (size_t i = start; i < idx; ++i) {
-        if (lines[i].find("QImageReader") != std::string::npos)
+        // A mention in a comment is not a peek.
+        const size_t first = lines[i].find_first_not_of(" \t");
+        if (first != std::string::npos && lines[i][first] == '*') continue;
+        if (ants_test::stripComments(lines[i]).find("QImageReader") != std::string::npos)
             return true;
     }
     return false;

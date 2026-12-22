@@ -38,9 +38,11 @@ TEST(ConfigTabTitleFormat, INV3_DefaultAndRoundTrip) {
         EXPECT_EQ(cfg.tabTitleFormat(), QStringLiteral("title"));  // default
     }
 
-    for (const QString &v : {QStringLiteral("title"), QStringLiteral("cwd"),
-                             QStringLiteral("process"),
-                             QStringLiteral("cwd-process")}) {
+    // "title" is the default, so it goes last: its read-back then differs
+    // from the value stored before it.
+    for (const QString &v : {QStringLiteral("cwd"), QStringLiteral("process"),
+                             QStringLiteral("cwd-process"),
+                             QStringLiteral("title")}) {
         { Config a; a.setTabTitleFormat(v); }
         { Config b; EXPECT_EQ(b.tabTitleFormat(), v); }
     }

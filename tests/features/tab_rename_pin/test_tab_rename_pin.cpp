@@ -65,24 +65,31 @@ TEST(TabRenamePin, Main) {
     // the same handler.
     const std::string renameActionMarker = "\"Rename Tab...\"";
     size_t renameMarkerPos = mw.find(renameActionMarker);
+    // A missing marker skips only the lambda checks: INV-3 does not need it.
     if (renameMarkerPos == std::string::npos) {
         fail("INV-4a: context-menu action \"Rename Tab...\" missing — if it "
              "moved to a different wording, update this test + spec together");
-        std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
-        FAIL();
     }
 
     // Locate the editingFinished connect within the following ~3 KiB.
     // That region covers the whole rename-action body in the current source.
     const size_t windowLen = 3000;
     const size_t windowEnd = std::min(mw.size(), renameMarkerPos + windowLen);
-    const std::string window = mw.substr(renameMarkerPos, windowEnd - renameMarkerPos);
+    const std::string window = renameMarkerPos == std::string::npos
+        ? std::string()
+        : mw.substr(renameMarkerPos, windowEnd - renameMarkerPos);
 
     size_t editingFinishedPos = window.find("editingFinished");
     if (editingFinishedPos == std::string::npos) {
         fail("INV-4b: rename handler must connect a QLineEdit's editingFinished "
              "signal — structural guard against a refactor that drops the "
              "inline-edit UX");
+    }
+
+    if (!window.empty() &&
+        window.substr(0, editingFinishedPos).find("new QLineEdit(") ==
+            std::string::npos) {
+        fail("INV-4: rename handler must create a QLineEdit for the inline edit");
     }
 
     // Locate the editingFinished lambda body. Pattern: `editingFinished,
@@ -140,19 +147,18 @@ TEST(TabRenamePin, Main) {
         // semantics — guarding it out removes the user's only in-UI
         // un-rename path.
         //
-        // We check by pairing: if "setTabTitleForRemote(" appears AND
-        // "!newName.isEmpty()" also appears inside the same lambda body,
-        // the guard is likely wrapping the call. This is a heuristic —
-        // a reviewer adding an unrelated empty-check for a different
-        // field would false-positive, but no such field exists today
-        // and the spec locks this shape.
-        bool hasCall   = lambdaBody.find("setTabTitleForRemote(") != std::string::npos;
-        bool hasGuard  = lambdaBody.find("!newName.isEmpty()") != std::string::npos ||
-                         lambdaBody.find("! newName.isEmpty()") != std::string::npos ||
-                         lambdaBody.find("newName.isEmpty() == false") != std::string::npos;
-        if (hasCall && hasGuard) {
+        // We check the variable actually passed as the title: the lambda
+        // must not ask it isEmpty() at all. This is a heuristic, but the
+        // handler has no other use for that question.
+        std::smatch passed;
+        if (!std::regex_search(lambdaBody, passed, std::regex(
+                R"(setTabTitleForRemote\s*\(\s*\w+\s*,\s*(\w+)\s*\))"))) {
+            fail("INV-2: cannot read the title variable passed to "
+                 "setTabTitleForRemote() — update this check with the code");
+        } else if (ants_test::stripComments(lambdaBody)
+                       .find(passed[1].str() + ".isEmpty()") != std::string::npos) {
             fail("INV-2: rename handler must NOT guard setTabTitleForRemote() "
-                 "behind a !newName.isEmpty() check — empty string is the "
+                 "behind an empty-title check — empty string is the "
                  "clear-pin signal and is the only in-UI way to un-rename a tab");
         }
     }

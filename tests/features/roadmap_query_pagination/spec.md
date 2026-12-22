@@ -64,5 +64,4 @@ Two-layer:
   edge cases (empty array, single bullet, exact-at-cap, just-over-
   cap, offset past end, explicit limit + auto-pick interaction).
 - **Source-scrape** on `cmdRoadmapQuery` for the call-site count,
-  bad_args / bad_mode_combo anchors, dispatch-forwarding pattern,
-  schema entry.
+  bad_args / bad_mode_combo anchors and the schema entry.

@@ -15,6 +15,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <optional>
 
 namespace {
 
@@ -89,9 +90,25 @@ namespace {
 class GitStateHooks : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
+        savedGlobal = read("GIT_CONFIG_GLOBAL");
+        savedNoSystem = read("GIT_CONFIG_NOSYSTEM");
         qputenv("GIT_CONFIG_GLOBAL", "/dev/null");
         qputenv("GIT_CONFIG_NOSYSTEM", "1");
     }
+    // The bundle's later tests must not inherit the override.
+    static void TearDownTestSuite() {
+        restore("GIT_CONFIG_GLOBAL", savedGlobal);
+        restore("GIT_CONFIG_NOSYSTEM", savedNoSystem);
+    }
+    static void restore(const char *name, const std::optional<QByteArray> &value) {
+        if (value) qputenv(name, *value);
+        else qunsetenv(name);
+    }
+    static std::optional<QByteArray> read(const char *name) {
+        if (!qEnvironmentVariableIsSet(name)) return std::nullopt;
+        return qgetenv(name);
+    }
+    static inline std::optional<QByteArray> savedGlobal, savedNoSystem;
 };
 }  // namespace
 
@@ -126,6 +143,8 @@ TEST_F(GitStateHooks, UnsetHooksPathAndDiscoveredGate) {
     const QJsonObject hp = env.value(QStringLiteral("hooks_path")).toObject();
     EXPECT_TRUE(hp.value(QStringLiteral("value")).isNull()) << dump(env);
     EXPECT_TRUE(hp.value(QStringLiteral("scope")).isNull());
+    EXPECT_TRUE(hp.contains(QStringLiteral("origin")));
+    EXPECT_TRUE(hp.value(QStringLiteral("origin")).isNull());
     EXPECT_EQ(hp.value(QStringLiteral("dir")).toString(), root + QStringLiteral("/.git/hooks"));
     EXPECT_EQ(env.value(QStringLiteral("pre_push")).toObject().value(QStringLiteral("kind")).toString(),
               QStringLiteral("none"));
@@ -166,6 +185,8 @@ TEST_F(GitStateHooks, HandOffKindsAndPassedRecord) {
     const QJsonObject hp = env.value(QStringLiteral("hooks_path")).toObject();
     EXPECT_EQ(hp.value(QStringLiteral("value")).toString(), QStringLiteral("tools/hooks"));
     EXPECT_EQ(hp.value(QStringLiteral("scope")).toString(), QStringLiteral("local"));
+    EXPECT_TRUE(hp.value(QStringLiteral("origin")).toString()
+                    .endsWith(QStringLiteral(".git/config"))) << dump(env);
     EXPECT_EQ(hp.value(QStringLiteral("dir")).toString(), root + QStringLiteral("/tools/hooks"));
     EXPECT_EQ(env.value(QStringLiteral("pre_push")).toObject().value(QStringLiteral("kind")).toString(),
               QStringLiteral("hands_off"));
@@ -180,7 +201,8 @@ TEST_F(GitStateHooks, HandOffKindsAndPassedRecord) {
     EXPECT_EQ(env.value(QStringLiteral("pre_push")).toObject().value(QStringLiteral("kind")).toString(),
               QStringLiteral("own")) << dump(env);
 
-    ASSERT_TRUE(git(root, {QStringLiteral("config"), QStringLiteral("core.hooksPath"), machine}));
+    // EXPECT: the INV-6 record checks below do not depend on this setup.
+    EXPECT_TRUE(git(root, {QStringLiteral("config"), QStringLiteral("core.hooksPath"), machine}));
     env = GitHooksReport::run(root, machine);
     EXPECT_EQ(env.value(QStringLiteral("hooks_path")).toObject().value(QStringLiteral("dir")).toString(),
               machine);

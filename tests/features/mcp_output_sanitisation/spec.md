@@ -22,10 +22,10 @@ Spec source: `docs/specs/ANTS-1294-mcp-output-sanitisation-frame-user.md`.
   wrap, the result contains exactly one `</ants_mcp_data>` (the
   closing tag) and one sentinel per replacement.
 
-- **INV-5 case-sensitivity.** Only the exact case-sensitive
-  `</ants_mcp_data>` is replaced. Variants
-  (`</ANTS_MCP_DATA>`, `< /ants_mcp_data >`, etc.) round-trip
-  unchanged inside the wrap.
+- **INV-5 case and whitespace variants.** A close tag in any case, with
+  whitespace after `</` or with other content before its `>`
+  (`</ANTS_MCP_DATA>`, `</ ants_mcp_data >`, etc.) is replaced with the
+  same sentinel as the literal form.
 
 - **INV-4 binary cleanliness.** A payload that does not contain
   the close-tag substring round-trips byte-for-byte inside the

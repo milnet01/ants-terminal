@@ -94,8 +94,13 @@ QSet<QString> terminalScoped() {
     return s;
 }
 
-// A migrated fixture project in the sandbox store, with a `work` section.
-QString seedMigratedProject(const QTemporaryDir &tmp) {
+// A migrated fixture project in the sandbox store, with a `work` section. Each
+// call registers its own export slug (`slugOut`), so tests sharing a process
+// and its store do not collide.
+QString seedMigratedProject(const QTemporaryDir &tmp, QString *slugOut = nullptr) {
+    static int seeds = 0;
+    const QString slug = QStringLiteral("demo-4932-%1").arg(++seeds);
+    if (slugOut) *slugOut = slug;
     QByteArray md =
         "<!-- ants-roadmap-format: 1 -->\n\n# Demo \xE2\x80\x94 Roadmap\n\n";
     // The roadmap_log write paths refuse a file under 1 KiB.
@@ -118,8 +123,7 @@ QString seedMigratedProject(const QTemporaryDir &tmp) {
     if (!store.open(&err)) { ADD_FAILURE() << err.toStdString(); return {}; }
     const auto disc = RoadmapMigrate::findRoadmaps(root, &err);
     if (!disc) { ADD_FAILURE() << err.toStdString(); return {}; }
-    const auto plan = RoadmapMigrate::planFrom(*disc, QStringLiteral("Demo"),
-                                               QStringLiteral("demo-4932"));
+    const auto plan = RoadmapMigrate::planFrom(*disc, QStringLiteral("Demo"), slug);
     RoadmapMigrateLoad::Options opts;
     opts.changedAt   = QStringLiteral("2026-09-24T10:00:00Z");
     opts.projectRoot = root;
@@ -335,7 +339,8 @@ TEST(StandaloneMcpServer, Inv8ForwardNeverSynthesisesCallerCwd) {
 TEST(StandaloneMcpServer, Inv9ConcurrentWritesFromBothHosts) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
-    const QString root = seedMigratedProject(tmp);
+    QString slug;
+    const QString root = seedMigratedProject(tmp, &slug);
     ASSERT_FALSE(root.isEmpty());
 
     constexpr int kPerHost = 8;
@@ -377,7 +382,8 @@ TEST(StandaloneMcpServer, Inv9ConcurrentWritesFromBothHosts) {
         EXPECT_EQ(q.value(0).toString(), QStringLiteral("ok"));
         ASSERT_TRUE(q.prepare(QStringLiteral(
             "SELECT COUNT(*) FROM item i JOIN project p ON p.project_id = i.project_id "
-            "WHERE p.export_slug = 'demo-4932'")));
+            "WHERE p.export_slug = ?")));
+        q.addBindValue(slug);
         ASSERT_TRUE(q.exec() && q.next());
         // The seeded item plus one per successful append.
         EXPECT_EQ(q.value(0).toInt(), 1 + remoteOk + localOk.load());
@@ -452,22 +458,25 @@ TEST(StandaloneMcpServer, Ants5420WriterTurnIsSeenAcrossProcesses) {
     McpdSession mcpd(root, deadSocket(tmp));
     ASSERT_TRUE(mcpd.started());
 
-    constexpr int kHeldMs = 600;
+    // The write is absent while the turn is held and present after it: elapsed
+    // time alone would also pass on a slow round trip that ignored the turn.
+    const auto written = [&root] {
+        QFile md(root + QStringLiteral("/ROADMAP.md"));
+        return md.open(QIODevice::ReadOnly) && md.readAll().contains("Behind a turn.");
+    };
     auto turn = std::make_unique<RemoteControl::RoadmapWriterTurn>(root, 0);
     ASSERT_TRUE(turn->held());
-    std::thread releaser([&turn, kHeldMs] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(kHeldMs));
-        turn.reset();
-    });
-    QElapsedTimer clock;
-    clock.start();
-    const QJsonObject ok = mcpd.call(QStringLiteral("roadmap_log"),
-                                     appendArgs(root, QStringLiteral("Behind a turn.")));
-    const qint64 waited = clock.elapsed();
-    releaser.join();
+    const int id = mcpd.sendCall(QStringLiteral("roadmap_log"),
+                                 appendArgs(root, QStringLiteral("Behind a turn.")));
+    // Well inside the server's 5 s wait for the turn.
+    EXPECT_TRUE(mcpd.await(id, 1500).value(QStringLiteral("test_timeout")).toBool())
+        << "ants-mcpd replied while this process held the turn";
+    EXPECT_FALSE(written()) << "ants-mcpd wrote while this process held the turn";
+    turn.reset();
+    const QJsonObject ok = McpdSession::payload(mcpd.await(id));
     EXPECT_TRUE(ok.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(ok).toJson().toStdString();
-    EXPECT_GE(waited, kHeldMs - 100) << "ants-mcpd wrote while this process held the turn";
+    EXPECT_TRUE(written()) << "the append did not land after the release";
 
     // And a turn that outlasts the wait refuses, where one is free at once.
     {
@@ -594,6 +603,8 @@ TEST(StandaloneMcpServer, OversizedStdinRefusalCarriesTheLeadingId) {
     const QJsonObject listed = mcpd.await(mcpd.send(QStringLiteral("tools/list")));
     EXPECT_TRUE(listed.contains(QStringLiteral("result")))
         << QJsonDocument(listed).toJson().toStdString();
+    // The tail is skipped: parsed, it would draw its own id:null parse error.
+    EXPECT_EQ(mcpd.repliesWithNoId(), 0);
 }
 
 // ANTS-5320 — a client that pipes requests and closes stdin still gets every

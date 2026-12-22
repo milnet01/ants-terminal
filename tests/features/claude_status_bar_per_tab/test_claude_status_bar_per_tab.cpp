@@ -95,17 +95,25 @@ int runForeignSessionIsDropped() {
     auto *ci = makeFocused();
     QSignalSpy stateSpy(ci, &ClaudeIntegration::stateChanged);
     QSignalSpy toolSpy(ci, &ClaudeIntegration::toolStarted);
+    QSignalSpy finishedSpy(ci, &ClaudeIntegration::toolFinished);
+    QSignalSpy startedSpy(ci, &ClaudeIntegration::sessionStarted);
+    QSignalSpy stoppedSpy(ci, &ClaudeIntegration::sessionStopped);
 
     const ClaudeState beforeState = ci->currentState();
     const QString beforeTool = ci->currentTool();
 
     ci->processHookEventForTest(preToolUse(kSiblingSession, "Bash"));
+    ci->processHookEventForTest(postToolUse(kSiblingSession, "Bash", QString()));
+    ci->processHookEventForTest(sessionStart(kSiblingSession));
+    ci->processHookEventForTest(QJsonObject{
+        {"hook_event_name", "Stop"}, {"session_id", kSiblingSession}});
     QCoreApplication::processEvents();
 
     const bool stateUnchanged = ci->currentState() == beforeState;
     const bool toolUnchanged = ci->currentTool() == beforeTool;
     const bool noStateSignal = stateSpy.count() == 0;
-    const bool noToolSignal = toolSpy.count() == 0;
+    const bool noToolSignal = toolSpy.count() == 0 && finishedSpy.count() == 0 &&
+                              startedSpy.count() == 0 && stoppedSpy.count() == 0;
 
     const bool ok = stateUnchanged && toolUnchanged && noStateSignal && noToolSignal;
     std::fprintf(stderr,
@@ -233,6 +241,11 @@ TEST(ClaudeStatusBarPerTab, NoClaudeInFocusedTabPermissionRequestFires) {
 
     EXPECT_EQ(permSpy.count(), 1);
     EXPECT_EQ(ci.lastHookSessionId(), QString::fromLatin1(kSiblingSession));
+
+    QSignalSpy stateSpy(&ci, &ClaudeIntegration::stateChanged);
+    ci.processHookEventForTest(preToolUse(kSiblingSession, "Bash"));
+    QCoreApplication::processEvents();
+    EXPECT_EQ(stateSpy.count(), 0) << "I6: a state hook from another tab changed the state";
 }
 
 TEST(ClaudeStatusBarPerTab, QuestionIsNotAPermission) {

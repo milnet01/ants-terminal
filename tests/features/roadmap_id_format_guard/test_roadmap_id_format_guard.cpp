@@ -10,8 +10,7 @@
 // (e.g. a date bracket `2026-07`), which is still non-canonical (Inv2/Inv3).
 //
 // Write path drives the *ForTest seam behaviourally; the read (roadmap_query)
-// path has no test seam (mirrors roadmap_query_by_id), so its two branches are
-// locked via source-anchor scrapes.
+// path drives cmdRoadmapQuery, beside its source-anchor scrapes.
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
@@ -25,6 +24,7 @@
 #include <QDir>
 #include <QFile>
 #include <QIODevice>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -113,6 +113,26 @@ TEST(roadmap_id_format_guard, Inv2FlipNonconformingIdBadFormat) {
               QStringLiteral("bad_id_format"))
         << "a letter-free id-shaped locator must be named, not a silent "
            "bullet_not_found";
+}
+
+// INV-2 — whatever the roadmap's format: the same flip on a GFM file.
+TEST(roadmap_id_format_guard, Inv2FlipNonconformingIdBadFormatOnGfm) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), QByteArray(
+        "# Test Roadmap\n\n## Work Items\n\n- [ ] A checklist bullet.\n")));
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("op")]         = QStringLiteral("flip");
+    req[QStringLiteral("to_status")]  = QStringLiteral("shipped");
+    req[QStringLiteral("id")]         = QStringLiteral("2026-07");
+    const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(req).object();
+
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_id_format"))
+        << QJsonDocument(resp).toJson().toStdString();
 }
 
 // INV-3 — op:annotate shares the same handler + early guard.
@@ -225,7 +245,7 @@ TEST(roadmap_id_format_guard, Inv1ClassifierPresent) {
 }
 
 // INV-6 — the read (roadmap_query) id + ids branches both emit
-// bad_id_format (no behavioural seam; source-anchored).
+// bad_id_format.
 TEST(roadmap_id_format_guard, Inv6ReadPathBranchesGuarded) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
@@ -236,4 +256,27 @@ TEST(roadmap_id_format_guard, Inv6ReadPathBranchesGuarded) {
     expect(contains(cpp, "bad_format_ids"),
            "INV-6: ids[] batch surfaces bad_format_ids");
     EXPECT_EQ(0, expect_failures());
+
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seed()));
+    RemoteControl rc(nullptr);
+    QJsonObject one;
+    one[QStringLiteral("caller_cwd")] = tmp.path();
+    one[QStringLiteral("id")]         = QStringLiteral("2026-07");
+    const QJsonObject single = rc.cmdRoadmapQuery(one).object();
+    EXPECT_EQ(single.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_id_format"))
+        << QJsonDocument(single).toJson().toStdString();
+
+    QJsonObject many;
+    many[QStringLiteral("caller_cwd")] = tmp.path();
+    many[QStringLiteral("ids")] =
+        QJsonArray{QStringLiteral("ANTS-0042"), QStringLiteral("2026-07")};
+    const QJsonObject batch = rc.cmdRoadmapQuery(many).object();
+    EXPECT_EQ(batch.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_id_format"))
+        << QJsonDocument(batch).toJson().toStdString();
+    EXPECT_EQ(batch.value(QStringLiteral("bad_format_ids")).toArray(),
+              QJsonArray{QStringLiteral("2026-07")});
 }

@@ -380,19 +380,8 @@ TEST(ModelAutoSwitchCooldown, OverrideCoolDownIgnoredWhenSentinelMinusOne) {
            "msSinceLastOverride >= 0)";
 }
 
-// INV-8 — Per-project scope. An override on a DIFFERENT project (which
-// the cache key lookup returns as -1 sentinel) does not block this
-// project's decide(). This is the gate-side property of INV-8: the
-// per-project interpretation is how decide() reads msSinceLastOverride,
-// not how the cache is populated.
-TEST(ModelAutoSwitchCooldown, OverrideCoolDownIsPerProject) {
-    Gate g = actingGate();
-    // Caller looks up the focused tab's project in m_lastOverrideMsByProject.
-    // For an unknown project key, the lookup returns -1 sentinel.
-    g.msSinceLastOverride = -1;
-    EXPECT_TRUE(ModelAutoSwitch::decide(g).act);
-}
-
+// The gate inputs repeat Inv7TierArgIsClampedAlias's clamped downgrade; this
+// is the ANTS-1890 home of the claim.
 // INV-2a — Commit-intent recommendation (Tier::Haiku from the scorer)
 // is clamped to the user's configured floor in the gate. Haiku with a
 // Sonnet floor must yield tierArg="sonnet".
@@ -620,6 +609,19 @@ TEST(ModelAutoSwitch, Ants6750UnknownFamilyIsLeftAlone) {
         << "refreshAutoModelSwitch must not act on a model outside the three tiers";
     ASSERT_NE(gateRead, std::string::npos);
     EXPECT_LT(guard, gateRead) << "the guard must precede the gate's tier read";
+
+    // The guarded branch drops what was accruing, and an empty id skips it.
+    const std::string body = ants_test::squashWhitespace(
+        ants_test::slurpFunctionBody(ants_test::stripComments(cpp),
+            "void ClaudeStatusBarController::refreshAutoModelSwitch"));
+    const auto branch = body.find(
+        "if (!rec.currentModel.isEmpty() && "
+        "!ModelRecommender::isTierFamily(rec.currentModel)) {");
+    ASSERT_NE(branch, std::string::npos) << "an empty id must not be guarded";
+    const std::string guarded = body.substr(branch, body.find("return;", branch) - branch);
+    EXPECT_NE(guarded.find("m_autoSwitchStability = ModelAutoSwitch::StabilityState{};"),
+              std::string::npos);
+    EXPECT_NE(guarded.find("m_autoSwitchPendingTier.clear();"), std::string::npos);
 
     // The suggestion chip (refreshModelChip) carries the same guard.
     const auto chip = cpp.find("void ClaudeStatusBarController::refreshModelChip");

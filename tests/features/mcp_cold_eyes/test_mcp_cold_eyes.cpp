@@ -99,10 +99,14 @@ TEST(McpColdEyes, SchemaRequiredArraysMatchInv10) {
 TEST(McpColdEyes, CmdColdEyesExtractsAllArgs) {
     const std::string rc = ants_test::slurpRemoteControl();
     ASSERT_FALSE(rc.empty());
-    EXPECT_NE(rc.find("req.value(QStringLiteral(\"scope\")).toString()"),
+    const std::string partition = ants_test::stripComments(
+        ants_test::slurpFunctionBody(rc, "RemoteControl::cmdColdEyesPartition"));
+    EXPECT_NE(partition.find("req.value(QStringLiteral(\"scope\")).toString()"),
               std::string::npos)
         << "scope arg not extracted in cmdColdEyesPartition";
-    EXPECT_NE(rc.find("req.value(QStringLiteral(\"lane\")).toString()"),
+    const std::string brief = ants_test::stripComments(
+        ants_test::slurpFunctionBody(rc, "RemoteControl::cmdColdEyesBrief"));
+    EXPECT_NE(brief.find("req.value(QStringLiteral(\"lane\")).toString()"),
               std::string::npos)
         << "lane arg not extracted in cmdColdEyesBrief";
 }

@@ -6,6 +6,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "claudeintegration.h"
 
 #include <string>
 
@@ -53,11 +54,16 @@ TEST(ProjectQuery, RegistrationWiring) {
     // Provider registered (Required) in mainwindow, under the Lua guard.
     EXPECT_TRUE(has(mw, "registerToolProvider(\"project_query\""));
     // Required caller_cwd contract in claudeintegration.
-    EXPECT_TRUE(has(ci, "if (toolName == QStringLiteral(\"project_query\"))"));
-    EXPECT_TRUE(has(ci, "C::Required"));
-    // Catalogue lists the verb (under #ifdef ANTS_LUA_PLUGINS).
-    EXPECT_TRUE(has(ci, "pqTool[\"name\"] = \"project_query\""));
-    EXPECT_TRUE(has(ci, "#ifdef ANTS_LUA_PLUGINS"));
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(QStringLiteral("project_query")),
+              ClaudeIntegration::CallerCwdContract::Required);
+    // Catalogue lists the verb under #ifdef ANTS_LUA_PLUGINS: the nearest
+    // conditional above the descriptor is that one.
+    const auto listed = ci.find("pqTool[\"name\"] = \"project_query\"");
+    ASSERT_NE(listed, std::string::npos);
+    const auto guard = ci.rfind("#if", listed);
+    ASSERT_NE(guard, std::string::npos);
+    EXPECT_EQ(ci.compare(guard, 25, "#ifdef ANTS_LUA_PLUGINS\n"), 0)
+        << ci.substr(guard, 40);
     // INV-9 — added to the offload-eligible set.
     EXPECT_TRUE(has(mp, "QStringLiteral(\"project_query\")"));
     // Config gate, default true.
@@ -141,6 +147,11 @@ TEST(ProjectQuery, NoWriteSurface) {
     EXPECT_EQ(run("return type(load)", r).result.toString(), QStringLiteral("nil"));
     // calling into a nil'd global raises -> query_error
     EXPECT_EQ(run("os.execute('true') return 1", r).code, QStringLiteral("query_error"));
+    // `project` holds these three and no other callback.
+    EXPECT_EQ(run("local k = {} for n in pairs(project) do k[#k + 1] = n end "
+                  "table.sort(k) return table.concat(k, ',')", r).result.toString(),
+              QStringLiteral("list,read,root"));
+    EXPECT_EQ(run("return project.root()", r).result.toString(), r);
 }
 
 // ---- INV-5 — fresh VM per call, no state bleed ----
@@ -291,7 +302,7 @@ TEST(ProjectQuery, ConfinementAndList) {
               QStringLiteral("query_error"));
     EXPECT_EQ(run("return project.read('/etc/passwd')", root).code,
               QStringLiteral("query_error"));
-    QFile::link("/etc", root + "/escape");  // symlink whose target is outside root
+    ASSERT_TRUE(QFile::link("/etc", root + "/escape"));  // symlink whose target is outside root
     EXPECT_EQ(run("return project.read('escape/passwd')", root).code,
               QStringLiteral("query_error"));
     // ANTS-3847 — list's refusal raises too; under LeakSanitizer this also
@@ -317,11 +328,12 @@ TEST(ProjectQuery, ConfinementAndList) {
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         f.write("nope");
     }
-    QFile::link(QFileInfo(outside.path() + "/secret.txt").canonicalFilePath(),
-                root + "/leak.txt");                       // target outside root
+    ASSERT_TRUE(QFile::link(
+        QFileInfo(outside.path() + "/secret.txt").canonicalFilePath(),
+        root + "/leak.txt"));                              // target outside root
     write("real.txt", "y");
-    QFile::link(QFileInfo(root + "/real.txt").canonicalFilePath(),
-                root + "/inlink.txt");                     // target inside root
+    ASSERT_TRUE(QFile::link(QFileInfo(root + "/real.txt").canonicalFilePath(),
+                            root + "/inlink.txt"));        // target inside root
     const auto escList = run("return project.list()", root).result.toArray();
     bool hasLeak = false, hasInlink = false;
     for (const auto &v : escList) {

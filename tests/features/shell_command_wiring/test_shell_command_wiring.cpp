@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
@@ -64,9 +65,10 @@ void checkI1() {
     const QString hdr = slurp(QStringLiteral(SRC_TERMINALWIDGET_H_PATH));
     const QString code = stripLineComments(hdr);
     // Canonical form: two parameters, both `const QString &`, in this order.
-    const bool ok = code.contains(
-        QStringLiteral("startShell(const QString &workDir"))
-        && code.contains(QStringLiteral("const QString &shell"));
+    // Both within the one declaration: `const QString &shellTitle` elsewhere
+    // in the header must not stand in for the parameter.
+    const bool ok = code.contains(QRegularExpression(QStringLiteral(
+        R"(startShell\(const QString &workDir[^;]*const QString &shell\b)")));
     expect(ok, "I1/startShell-signature-has-shell-param",
            QStringLiteral("terminalwidget.h startShell must declare "
                           "(const QString &workDir, const QString &shell)"));

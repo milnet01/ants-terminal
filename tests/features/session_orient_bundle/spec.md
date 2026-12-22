@@ -11,7 +11,7 @@ ETag-eligible verbs into one envelope.
 | 2   | `Inv2SectionsIndexModeAndStatus`  | Upstream `roadmap_query` call uses `mode:"section_index"` AND `status:"active"`. |
 | 3   | `Inv3EtagAllowlistMembership`     | `session_orient` registered in `isEtagSupportedTool`. |
 | 4   | `Inv4CallerCwdRequired`           | `session_orient` mapped to `Required` in `callerCwdContractFor`. |
-| 5   | `Inv5ToolsListDescribesBundle`    | tools/list descriptor block exists for `session_orient`. |
+| 5   | `Inv5ToolsListDescribesBundle`    | the `session_orient` tools/list descriptor names its three parts. |
 | 6   | `Inv6PartialUpstreamFailure`      | bundle's `ok` reflects all-three success/failure. |
 | 6b  | `Ants3587AbsentRoadmapKeepsOkAddsNotice` | an upstream that refuses ONLY for an absent optional artifact (`no_roadmap_loaded`/`no_roadmap`) keeps top-level `ok:true` and is surfaced in a `notices[]` array, not `ok:false`; real failures (bad cwd, unreadable state) still fail (ANTS-3587). |
 | 7   | `Inv7TokenCostBucketRegistered`   | `tokenCostFor` table carries an entry for `session_orient`. |
@@ -19,6 +19,9 @@ ETag-eligible verbs into one envelope.
 | 9   | `Inv9FeedbackPendingScan`         | bundle surfaces the cross-session feedback backlog under a `feedback_pending` key, filled from `RemoteControl::buildFeedbackPendingBlock`, which reuses `FeedbackFile::parse`, is gated to the maintainer project by `docs/standards/mcp-feedback-files.md`, and surfaces only files with an un-triaged `deltaPresent` (ANTS-1964; extracted by ANTS-4896 so the scan is testable without a MainWindow). |
 | 10  | `Inv10CodebaseIndexLaneDigest`    | bundle forwards the caller's `lane_files` (default false) into `cmdCodebaseIndex`; with `true` the embedded map carries the per-lane `source_files` digest (ANTS-3468, ANTS-7354). The digest is deterministic, so the ETag stays stable. |
 | 11  | `Inv11ServerBuildStaleFlag`       | bundle actively flags a stale server binary: compares `ANTS_BUILD_COMMIT` against project HEAD via `git rev-list --count <build>..HEAD` and, when behind, emits a `server_build_stale` block with `behind_commits`; advisory-only (never fails the bundle) (ANTS-3499). |
+
+INV-6 and 6b also run `cmdSessionOrient` live: no roadmap keeps `ok:true`
+with a notice, and a prose roadmap it cannot read gives `ok:false`.
 
 ## Pre-fix verification
 

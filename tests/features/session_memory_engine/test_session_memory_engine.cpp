@@ -181,8 +181,8 @@ TEST(SessionMemoryEngine, TotalStoreCapEnforced) {
     }
     EXPECT_TRUE(sawCapExceeded)
         << "INV-2: 10 × 12 KiB values should overflow the 100 KiB cap";
-    EXPECT_GE(accepted, 1);
-    EXPECT_LT(accepted, 10);
+    // Eight ~12 KiB entries are ~98 KiB; a ninth passes the 100 KiB cap.
+    EXPECT_EQ(accepted, 8);
 }
 
 // ENG-9

@@ -18,6 +18,7 @@
 #include <QSet>
 #include <QThread>
 
+#include <atomic>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -35,6 +36,9 @@ namespace ants {
 // from mattering.
 inline QMutex g_guiMarshalRefusedMutex;
 inline QSet<const QThread *> g_guiMarshalRefusedThreads;
+// Marshals that passed the refusal check and are about to park on the GUI
+// thread. A teardown test waits on it in place of a sleep.
+inline std::atomic<int> g_guiMarshalsParking{0};
 
 inline void setGuiMarshalRefused(const QThread *caller, bool refused) {
     const QMutexLocker lock(&g_guiMarshalRefusedMutex);
@@ -88,6 +92,7 @@ auto onGuiThread(F &&f) -> std::optional<std::invoke_result_t<F>> {
     // `f`: at teardown what it reads is being destroyed. `out` stays empty, so
     // the caller sees a refusal.
     std::optional<R> out;
+    ++g_guiMarshalsParking;
     QMetaObject::invokeMethod(
         app,
         [&out, &f, caller]() {

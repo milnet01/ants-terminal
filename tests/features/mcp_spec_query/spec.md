@@ -18,7 +18,7 @@ behaviour is exercised indirectly through `invariant_check`
 | 3 | The body validates a passed `id` argument (rejects malformed ids with `code:"bad_id"`). |
 | 4 | The body refuses with `code:"not_found"` when the resolved spec file does not exist. |
 | 5 | The body returns an `invariants` array (parsed via the shared `parseSpecBody` helper). |
-| 6 | `MainWindow::setupClaudeMcpProviders` (`src/mainwindow.cpp`) registers `"spec_query"` via `registerToolProvider` and delegates to `m_remoteControl->cmdSpecQuery`. Falls back to `kRcUnavailable` when `m_remoteControl` is null. |
+| 6 | `"spec_query"` is registered via `registerToolProvider` (`src/mcptoolregistry.cpp`) through `rcDelegate`, which calls `cmdSpecQuery` and answers `kRcUnavailable` when there is no `RemoteControl`. |
 | 7 | The `tools/list` block in `src/claudeintegration.cpp` registers a `"spec_query"` entry whose schema marks `caller_cwd` required but NOT `id` — `id` is optional (ANTS-1906 `path` escape; ANTS-3360 list mode). Scoped to the registration block, not a fixed byte window. |
 | 8 | `callerCwdContractFor` in `src/claudeintegration.cpp` classifies `"spec_query"` as `Required` (explicit branch). |
 | 9 | ANTS-3360 list mode: `cmdSpecQuery` delegates the no-`id`/no-`path` case to the `specListEnvelope` helper; the list-mode code carries an `ANTS-3360` anchor. |

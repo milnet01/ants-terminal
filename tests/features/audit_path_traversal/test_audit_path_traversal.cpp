@@ -26,6 +26,7 @@
 #include <unistd.h>
 
 #include <gtest/gtest.h>
+#include <regex>
 #include "../../_support/srcgrep.h"
 
 ANTS_TEST_SCOPE();
@@ -172,26 +173,35 @@ void runSourceChecks() {
            QStringLiteral("expected ≥6 occurrences, found %1 in the AuditDialog sources")
                .arg(calls));
 
-    // Invariant 5b — the unsafe raw-concat pattern is gone.
-    //   The literal `m_projectPath + "/" + f.file` was the pre-fix shape
-    //   at 5 call sites (enrichment, dropFindingsInCommentsOrStrings,
-    //   inlineSuppressed, single- + batch-AI-triage snippet fallbacks).
-    //   Any reappearance is a regression.
-    expect(!src.contains(
-               QStringLiteral("m_projectPath + \"/\" + f.file")),
+    // Invariant 5b / 5c — the unsafe raw concat is gone, in any spacing or
+    // spelling of the slash, for f.file and the captured relPath alike.
+    const std::regex rawConcat(
+        R"(m_projectPath\s*\+\s*(?:QLatin1Char\(|QStringLiteral\(|QLatin1String\()?\s*["']/["']\s*\)?\s*\+\s*(?:f\.file|relPath))");
+    const std::regex dirJoin(
+        R"(QDir\(\s*m_projectPath\s*\)\s*\.\s*(?:absoluteFilePath|filePath)\(\s*(?:f\.file|relPath))");
+    std::string joined = ants_test::stripComments(src.toStdString());
+    // hasPath() takes only the project-detection code's own fixed names, never
+    // a finding's path.
+    const std::string hasPath =
+        ants_test::slurpFunctionBody(joined, "bool AuditDialog::hasPath(");
+    if (!hasPath.empty()) joined.erase(joined.find(hasPath), hasPath.size());
+    expect(!std::regex_search(joined, rawConcat) &&
+               !std::regex_search(joined, dirJoin),
            "I5b/raw-concat-removed",
-           QStringLiteral("`m_projectPath + \"/\" + f.file` must not "
-                          "appear in the AuditDialog sources — use "
-                          "resolveProjectPath() instead"));
+           QStringLiteral("a finding's path is joined onto m_projectPath by "
+                          "hand — use resolveProjectPath() instead"));
 
-    // Invariant 5c — the regex-captured-relPath concat is also gone.
-    //   dropIfContextContains read the file via
-    //   `m_projectPath + "/" + relPath`; that call site must also use
-    //   the helper now.
-    expect(!src.contains(
-               QStringLiteral("m_projectPath + \"/\" + relPath")),
-           "I5c/context-filter-raw-concat-removed");
-
+    // Invariant 5d — each of the five call sites still resolves through it.
+    for (const char *sig : {"void AuditDialog::dropFindingsInCommentsOrStrings(",
+                            "bool AuditDialog::inlineSuppressed(",
+                            "void AuditDialog::enrichFindings(",
+                            "void AuditDialog::requestAiTriage(",
+                            "void AuditDialog::requestAiTriageBatch("}) {
+        const std::string body = ants_test::stripComments(
+            ants_test::slurpFunctionBody(src.toStdString(), sig));
+        expect(body.find("resolveProjectPath(") != std::string::npos,
+               "I5d/call-site-resolves", QString::fromLatin1(sig));
+    }
 }
 
 TEST(AuditPathTraversal, BehavioralChecks) {

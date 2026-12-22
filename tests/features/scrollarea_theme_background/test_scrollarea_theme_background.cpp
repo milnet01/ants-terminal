@@ -61,6 +61,9 @@ TEST(ScrollAreaThemeBackground, Inv1PlainScrollArea) {
     lay->addWidget(scroll);
 
     const auto [outside, inside] = sample(dlg, scroll);
+    // Both equal to each other is not enough: both could be the platform grey.
+    EXPECT_EQ(outside.name(), Themes::byName(QStringLiteral("Dark")).bgSecondary.name())
+        << "the dialog itself is not painted in the theme";
     EXPECT_EQ(inside.name(), outside.name())
         << "the scroll area paints its own background over the themed dialog";
 }
@@ -73,6 +76,9 @@ TEST(ScrollAreaThemeBackground, Inv2WelcomeDialog) {
     ASSERT_NE(scroll, nullptr);
 
     const auto [outside, inside] = sample(dlg, scroll);
+    // Both equal to each other is not enough: both could be the platform grey.
+    EXPECT_EQ(outside.name(), Themes::byName(QStringLiteral("Dark")).bgSecondary.name())
+        << "the dialog itself is not painted in the theme";
     EXPECT_EQ(inside.name(), outside.name())
         << "the welcome dialog's body paints its own background";
 }

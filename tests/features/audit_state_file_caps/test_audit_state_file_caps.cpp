@@ -86,9 +86,31 @@ TEST_F(AuditStateFileCaps, NormalRulePackLoads) {
         << "a normal audit_rules.json no longer loads";
 }
 
+// INV-3, second sentence — a refused read appends and converts nothing.
+TEST_F(AuditStateFileCaps, OversizedSuppressFileIsAppendedToNotRewritten) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.filePath(QStringLiteral(".audit_suppress"));
+    // A v1 line first: a converting rewrite would be visible.
+    const QByteArray original = "legacy-key\n#" + QByteArray(kPadBytes, 'x') + "\n";
+    ASSERT_TRUE(writeFile(path, original));
+
+    Config cfg;
+    AuditDialog dlg(tmp.path(), nullptr, &cfg);
+    ASSERT_TRUE(dlg.saveSuppressionForTest(QStringLiteral("new-key")));
+
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const QByteArray after = f.readAll();
+    EXPECT_TRUE(after.startsWith(original)) << "the oversized file was rewritten";
+    EXPECT_TRUE(after.mid(original.size()).contains("\"key\":\"new-key\""))
+        << "the entry was not appended";
+}
+
 // INV-3
 TEST_F(AuditStateFileCaps, EveryReaderUsesTheCappedRead) {
-    const QString src = QString::fromStdString(ants_test::slurpAuditDialog());
+    const QString src = QString::fromStdString(
+        ants_test::stripComments(ants_test::slurpAuditDialog()));
     ASSERT_FALSE(src.isEmpty()) << "AuditDialog sources not readable";
     const char *const readers[] = {
         "int AuditDialog::loadUserRules()",

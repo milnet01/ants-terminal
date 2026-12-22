@@ -58,10 +58,18 @@ TEST(SwitchConfirmActuator, Inv5NoBlindConfirmTimer) {
 
 // INV-5 — budget exhaustion aborts with ESC, never a blind CR.
 TEST(SwitchConfirmActuator, Inv5AbortSendsEsc) {
-    const std::string region = handshakeRegion(ants_test::slurpClaudeStatusWidgets());
-    ASSERT_FALSE(region.empty());
-    EXPECT_NE(region.find("\\x1b"), std::string::npos)
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpClaudeStatusWidgets()),
+        "::pollModelSwitchConfirm(");
+    const auto from = body.find("if (attempt + 1 >= kSwitchConfirmMaxPolls) {");
+    ASSERT_NE(from, std::string::npos) << "exhaustion branch not found";
+    const auto to = body.find("return;", from);
+    ASSERT_NE(to, std::string::npos);
+    const std::string branch = body.substr(from, to - from);
+    EXPECT_NE(branch.find("sendToPty(\"\\x1b\")"), std::string::npos)
         << "INV-5: abort branch must send ESC to clear stranded /model";
+    EXPECT_EQ(branch.find("sendToPty(\"\\r\")"), std::string::npos)
+        << "INV-5: abort branch must never send a bare CR";
 }
 
 // INV-6 — the poll is bounded by kSwitchConfirmMaxPolls.

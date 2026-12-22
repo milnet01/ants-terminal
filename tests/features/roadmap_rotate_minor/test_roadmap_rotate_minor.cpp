@@ -28,7 +28,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QSet>
 #include <QString>
 #include <QStringLiteral>
@@ -621,13 +620,10 @@ TEST(RoadmapRotateMinor, Inv6DerivedPathAndNeverEmptyLive) {
         << ok.value(QStringLiteral("error")).toString().toStdString();
     const QString derived = ok.value(QStringLiteral("archive_path")).toString();
     EXPECT_EQ(derived, QStringLiteral("docs/roadmap/0.7.md"));
-    // A copy of the version-archive arm of the rule that gates a re-import:
-    // RoadmapMigrateLoad::isPlaceableSourcePath() reads a docs/roadmap/ name
-    // through RoadmapMigrate::parseArchiveName(), whose version pattern is
-    // archiveNameRx(). A minor rotation only ever writes a version archive.
-    static const QRegularExpression placeable(QStringLiteral(
-        "\\Adocs/roadmap/(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.md\\z"));
-    EXPECT_TRUE(placeable.match(derived).hasMatch()) << derived.toStdString();
+    // The rule that gates a re-import, so a re-migration can place what the
+    // rotation wrote.
+    EXPECT_TRUE(RoadmapMigrateLoad::isPlaceableSourcePath(derived))
+        << derived.toStdString();
 }
 
 TEST(RoadmapRotateMinor, Inv6NeverEmptiesTheLiveFile) {
@@ -1293,6 +1289,52 @@ TEST(RoadmapArchiveSection, Refusals) {
 
     EXPECT_FALSE(QFileInfo::exists(unversionedPath(root)))
         << "a refusal writes nothing";
+
+    // A section already filed in another archive.
+    const QString oldSlug =
+        RoadmapIndex::slugifyHeading(QString::fromUtf8(kOldTitle));
+    {
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_NE(store, nullptr);
+        const auto id = idOfSlug(projectId, oldSlug);
+        ASSERT_TRUE(id);
+        QString err;
+        ASSERT_TRUE(store->setSectionSource(
+            *id, QStringLiteral("docs/roadmap/0.6.md"), &err)) << err.toStdString();
+    }
+    const QJsonObject elsewhere = archiveSection(root, oldSlug);
+    EXPECT_EQ(elsewhere.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_args")) << dumpJson(elsewhere);
+    EXPECT_TRUE(elsewhere.value(QStringLiteral("error")).toString()
+                    .contains(QStringLiteral("already archived in")))
+        << dumpJson(elsewhere);
+
+    // A move that would re-slug a section already in unversioned.md: the later
+    // of two same-titled sections goes first and takes the bare slug.
+    ants_test::XdgGuard twinGuard;
+    QTemporaryDir twinTmp;
+    ASSERT_TRUE(twinTmp.isValid());
+    QByteArray twins = header();
+    for (const char *itemId : {"DEMO-0011", "DEMO-0013"}) {
+        twins += QByteArray("## ") + kOldTitle + "\n\n";
+        twins += bullet(kShipped, itemId, "Old shipped work.");
+    }
+    twins += QByteArray("## ") + kOpenTitle + "\n\n";
+    twins += bullet(kPlanned, "DEMO-0003", "An open item.");
+    qint64 twinId = 0;
+    const QString twinRoot = seedMigrated(twinGuard, twinTmp, twins, &twinId);
+    ASSERT_FALSE(twinRoot.isEmpty());
+    const QJsonObject later =
+        archiveSection(twinRoot, slugOfTitle(twinId, QString::fromUtf8(kOldTitle), 1));
+    ASSERT_TRUE(later.value(QStringLiteral("ok")).toBool()) << dumpJson(later);
+    const QByteArray filed = readAll(unversionedPath(twinRoot));
+    const QJsonObject earlier =
+        archiveSection(twinRoot, slugOfTitle(twinId, QString::fromUtf8(kOldTitle), 0));
+    EXPECT_EQ(earlier.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_args")) << dumpJson(earlier);
+    EXPECT_TRUE(earlier.value(QStringLiteral("error")).toString()
+                    .contains(QStringLiteral("would re-slug"))) << dumpJson(earlier);
+    EXPECT_EQ(readAll(unversionedPath(twinRoot)), filed);
 }
 
 // ANTS-5777 — create_section's duplicate-version rule also reads sections

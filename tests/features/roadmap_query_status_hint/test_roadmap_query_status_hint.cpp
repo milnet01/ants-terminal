@@ -42,6 +42,9 @@ TEST(RoadmapQueryStatusHint, Inv1ListValueGetsTheHint) {
     EXPECT_TRUE(hint.contains(QStringLiteral("\"active\"")))
         << QJsonDocument(r).toJson().toStdString();
     EXPECT_TRUE(hint.contains(QStringLiteral("\"all\""))) << hint.toStdString();
+    for (const char *list : {"planned|in-progress", "planned in-progress"})
+        EXPECT_TRUE(query(tmp, QLatin1String(list)).contains(
+            QStringLiteral("hint"))) << list;
 }
 
 // INV-2

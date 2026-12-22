@@ -43,7 +43,9 @@ structure, rather than a re-import pruning it.
 ## Test surface
 
 `test_roadmap_log_section_ops.cpp` migrates a fixture into a sandboxed
-store and drives the two `*ForTest` seams.
+store and drives the two `*ForTest` seams. It also holds
+`RoadmapLogCreateSectionStore.Ants5563LowestGoesBeforeTheFirstRelease`, the
+store path of `create_section`'s derived placement.
 
 ## Regression history
 

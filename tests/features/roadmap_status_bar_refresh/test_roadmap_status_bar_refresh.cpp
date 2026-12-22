@@ -29,11 +29,10 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+// Non-fatal: every invariant reports, and an exit would take the rest of the
+// bundle with it.
 void must(bool ok, const char *msg) {
-    if (!ok) {
-        std::cerr << "FAIL: " << msg << "\n";
-        std::exit(1);
-    }
+    if (!ok) ADD_FAILURE() << msg;
 }
 
 }  // namespace
@@ -123,7 +122,6 @@ TEST(RoadmapStatusBarRefresh, Main) {
     must(contains(sb, "singleShot(0)"),
          "INV-5c: status-bar.md mentions singleShot(0)");
 
-    std::cout << "PASS\n";
-    return;
+    if (!HasFailure()) std::cout << "PASS\n";
 }
 

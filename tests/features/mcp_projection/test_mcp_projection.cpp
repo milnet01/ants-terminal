@@ -49,6 +49,8 @@ TEST(McpProjection, Inv2SingleFieldSubset) {
     ASSERT_TRUE(o.contains("bullets"));
     EXPECT_TRUE(o.value("bullets").isArray());
     EXPECT_EQ(o.value("bullets").toArray().size(), 3);
+    // ANTS-2112 — the refusal floor adds no `ok` to a successful read.
+    EXPECT_FALSE(o.contains("ok"));
 }
 
 // INV-3 — multi-field subset keeps only the named keys, verbatim.
@@ -234,16 +236,6 @@ TEST(McpProjection, Ants2112RefusalFloorSurvivesNarrowing) {
     EXPECT_EQ(o.value("error").toString(), QStringLiteral("slow down"));
     EXPECT_EQ(o.value("retry_after_ms").toInt(), 5000);
     EXPECT_FALSE(o.contains("bullets"));
-}
-
-// ANTS-2112 — the floor is refusal-only: a successful (ok:true) narrowed read
-// is untouched, so listing one field still returns exactly that field (no
-// surprise `ok` injection).
-TEST(McpProjection, Ants2112SuccessNarrowingUnchanged) {
-    const QJsonObject o = parse(mcp::projectFields(kBody, fields({"bullets"})));
-    EXPECT_EQ(o.size(), 1);
-    EXPECT_FALSE(o.contains("ok"));
-    EXPECT_TRUE(o.contains("bullets"));
 }
 
 // The verbs in the compaction table, named ONCE. INV-11 asserts the ones
@@ -454,6 +446,8 @@ TEST(McpProjection, Inv9DispatchOrdering) {
     // at the one site that decides, with every behavioural test still green.
     const int fv = s.indexOf("const QJsonValue fv =");
     ASSERT_GT(fv, 0) << "the `fields` argument read was not found";
+    EXPECT_TRUE(s.mid(fv, proj - fv).contains("if (fv.isArray()"))
+        << "a `fields` that is not an array must not reach the projection";
     const QByteArray guard = s.mid(fv - 90, 90);
     EXPECT_TRUE(guard.contains("!etagUnchanged"))
         << "expected the projection guard immediately above the argument read";
@@ -947,7 +941,7 @@ TEST(McpCompact, Ants2091DispatchAndSchemaWiring) {
         const QByteArray s = QByteArray::fromStdString(ants_test::slurpClaudeIntegration());
     const int proj = s.indexOf("mcp::projectFields(");
     const int comp = s.indexOf("mcp::compactEnvelope(");
-    ASSERT_GT(comp, 0) << "compactEnvelope dispatch call site not found";
+    EXPECT_GT(comp, 0) << "compactEnvelope dispatch call site not found";
     EXPECT_LT(proj, comp) << "compaction must run after fields= projection";
     EXPECT_TRUE(s.contains("mcp::wantsCompact(toolName, argsObj)"))
         << "compaction must be decided by mcp::wantsCompact";

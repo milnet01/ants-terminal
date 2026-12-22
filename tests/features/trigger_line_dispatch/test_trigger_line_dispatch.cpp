@@ -59,7 +59,7 @@ TEST(TriggerLineDispatch, Inv1FiresPerCompletedLine) {
     // Two matching lines + a non-matching one, each newline-terminated so the
     // grid completes them. The newlines land wherever they fall — the per-line
     // callback doesn't depend on batch boundaries.
-    feed(w, "error one\nok two\nerror three\n");
+    feedBatch(w, "error one\nok two\nerror three\n");
 
     EXPECT_EQ(spy.count(), 2)
         << "a non-instant dispatch trigger must fire once per matching "
@@ -77,8 +77,19 @@ TEST(TriggerLineDispatch, Inv2SignalPayload) {
 
     ASSERT_EQ(spy.count(), 1);
     const QList<QVariant> &args = spy.at(0);
+    EXPECT_EQ(args.at(0).toString(), QStringLiteral("build (failed)"));
     EXPECT_EQ(args.at(1).toString(), QStringLiteral("command"));
     EXPECT_EQ(args.at(2).toString(), QStringLiteral("rebuild.sh"));
+
+    // A run_script rule carries the matched text instead.
+    w.setTriggerRules(oneRule("deploy \\w+", "run_script", "myaction",
+                              /*instant=*/false));
+    QSignalSpy script(&w, &TerminalWidget::triggerRunScript);
+    feed(w, "now deploy prod\n");
+    ASSERT_EQ(script.count(), 1);
+    EXPECT_EQ(script.at(0).at(0).toString(), QStringLiteral("myaction"));
+    EXPECT_EQ(script.at(0).at(1).toString(), QStringLiteral("deploy prod"));
+    EXPECT_EQ(spy.count(), 1) << "run_script must not also emit triggerFired";
 }
 
 // INV-3 — a non-matching line emits nothing.

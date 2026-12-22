@@ -98,15 +98,6 @@ TEST(DocCitationsVerb, Inv18ValidateRefusalSet) {
                == QStringLiteral("missing_field"),
            "INV-18: an empty path refuses missing_field");
 
-    const QString locked = root + QStringLiteral("/docs/locked.md");
-    ASSERT_TRUE(writeFile(locked, "# H\n"));
-    if (::geteuid() != 0 && QFile::setPermissions(locked, QFile::Permissions{})) {
-        expect(codeOf(call(root, {{QStringLiteral("path"), QStringLiteral("docs/locked.md")}}))
-                   == QStringLiteral("read_failed"),
-               "INV-18: an unreadable doc refuses read_failed");
-        QFile::setPermissions(locked, QFile::ReadOwner | QFile::WriteOwner);
-    }
-
     expect(call(root, good).isEmpty(), "INV-18: accepted input returns an empty envelope");
     // ANTS-5554 — a typo must not read as a clean run.
     expect(call(root, {{QStringLiteral("path"), QStringLiteral("docs/nope.md")}})
@@ -114,6 +105,24 @@ TEST(DocCitationsVerb, Inv18ValidateRefusalSet) {
                == QStringLiteral("not_found"),
            "INV-18: a non-existent in-root path refuses not_found");
     EXPECT_EQ(0, expect_failures());
+}
+
+// INV-18, the sixth refusal. On its own so a host that cannot make a file
+// unreadable reports a skip rather than a pass.
+TEST(DocCitationsVerb, Inv18UnreadableDocIsReadFailed) {
+    if (::geteuid() == 0) GTEST_SKIP() << "root reads a file whatever its mode";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    const QString locked = root + QStringLiteral("/docs/locked.md");
+    ASSERT_TRUE(writeFile(locked, "# H\n"));
+    if (!QFile::setPermissions(locked, QFile::Permissions{}))
+        GTEST_SKIP() << "cannot drop the fixture's permissions here";
+    const QJsonObject r = RemoteControl::docCitationsValidate(
+        root, {{QStringLiteral("path"), QStringLiteral("docs/locked.md")}});
+    QFile::setPermissions(locked, QFile::ReadOwner | QFile::WriteOwner);
+    EXPECT_EQ(codeOf(r), QStringLiteral("read_failed"))
+        << "INV-18: an unreadable doc refuses read_failed";
 }
 
 // INV-21 — clamps at both ends, and coercion rather than refusal for
@@ -406,9 +415,9 @@ TEST(DocCitationsVerb, Inv48CallerCwdRequired) {
     // The refusal itself is unreachable from here: docCitationsValidate never
     // sees a request without caller_cwd, because the dispatcher answered first.
     // That is exactly why caller_cwd is not in INV-18's set.
-    expect(!RemoteControl::docCitationsValidate(QStringLiteral("/tmp"),
-                                                {{QStringLiteral("path"), QStringLiteral("x.md")}})
-                .contains(QStringLiteral("caller_cwd")),
+    expect(codeOf(RemoteControl::docCitationsValidate(
+               QStringLiteral("/tmp"), {{QStringLiteral("path"), QStringLiteral("x.md")}}))
+               != QStringLiteral("caller_cwd_required"),
            "INV-48: the handler has no caller_cwd branch to duplicate it");
     EXPECT_EQ(0, expect_failures());
 }

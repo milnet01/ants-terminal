@@ -535,6 +535,8 @@ public:
     int rateLimitBucketCountForTest() const {
         return m_rateLimitBuckets.size();
     }
+    int callerKeyMemoSizeForTest() const { return m_callerKeyMemo.size(); }
+    static int callerKeyMemoCapForTest() { return kCallerKeyMemoCap; }
     int rateLimitBucketDepthForTest(const QString &toolName,
                                     const QString &callerCwd) const {
         const auto it = m_rateLimitBuckets.constFind(

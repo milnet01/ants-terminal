@@ -58,11 +58,9 @@ Hard-coded literals (`timeout->start(30000)`) inside `startCheck` are
 forbidden.
 
 **INV-3 — Timeout-handler warning message reflects the actual cap.**
-The lambda connected to the watchdog's `timeout()` must format the cap
-into the warning string rather than printing a literal `"30s"`.
-Source-grep: the previous literal `"Timed out (30s)"` must not appear
-verbatim; the warning construction must reference a numeric variable
-or computed value.
+`onCheckTimedOut`, the watchdog's handler, must format the check's own
+`timeoutMs` into the warning. Source-grep: its body holds
+`Timed out (%1s)` filled from `m_checks[index].timeoutMs`.
 
 **INV-4 — each known-slow tool sets a > 30 s cap at its registration
 (ANTS-6197).** Source-grep over the catalogue (`populateChecks` and the family functions it calls): `cppcheck`,

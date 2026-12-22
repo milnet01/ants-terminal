@@ -277,9 +277,15 @@ TEST(ReviewChangesDiffCap, ProbeProcessesParentedToDialog) {
     // decision the roadmap item doesn't make. Asserting the dialog gets
     // at least one is the part every reading of the fix agrees on, and it
     // is false today.
-    const auto dialogProcs = dialog->findChildren<QProcess *>();
-    EXPECT_FALSE(dialogProcs.isEmpty())
-        << "no QProcess is parented to the Review Changes dialog right "
+    // Probes only: the watcher's rev-parse is also parented inside the
+    // dialog, so a bare child count would not see a probe move out.
+    int dialogProbes = 0;
+    for (QProcess *p : dialog->findChildren<QProcess *>())
+        if (p->arguments().contains(QStringLiteral("status"))
+            || p->arguments().contains(QStringLiteral("diff")))
+            ++dialogProbes;
+    EXPECT_GT(dialogProbes, 0)
+        << "no status or diff probe is parented to the Review Changes dialog right "
            "after show() returns — the probe processes are parented to "
            "the caller's widget instead, so closing the dialog cannot "
            "kill them (ANTS-5059)";

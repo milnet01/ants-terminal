@@ -212,6 +212,7 @@ TEST(PluginIoEvents, EmitSitesAskTheFilterFirst) {
     EXPECT_TRUE(before(vt, "pluginWants(PluginEvent::Output)", "m_pluginOutput.append("));
     const std::string vtBlock = ants_test::regionBetween(
         vt, "pluginWants(PluginEvent::Output)", "clearSelectionHint");
+    EXPECT_FALSE(vtBlock.empty()) << "the output block's end anchor moved";
     EXPECT_EQ(vtBlock.find("return"), std::string::npos);
 
     const std::string line = body("void TerminalWidget::onGridLineCompleted(");

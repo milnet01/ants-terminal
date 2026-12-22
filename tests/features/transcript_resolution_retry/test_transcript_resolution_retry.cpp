@@ -37,26 +37,6 @@ std::string memberBody(const std::string &src, const char *qualName) {
     return src.substr(start, i - start - 1);
 }
 
-// The `if (...)` condition that encloses the sessionPathForCwd call:
-// scan backwards from the call to the nearest `if (` and return that
-// condition's text.
-std::string guardOfSessionLookup(const std::string &body) {
-    const size_t call = body.find("sessionPathForCwd");
-    if (call == std::string::npos) return {};
-    const size_t ifPos = body.rfind("if (", call);
-    if (ifPos == std::string::npos) return {};
-    const size_t open = ifPos + 3;
-    size_t i = open + 1;
-    int depth = 1;
-    while (i < body.size() && depth > 0) {
-        if (body[i] == '(') ++depth;
-        else if (body[i] == ')') --depth;
-        ++i;
-    }
-    if (depth != 0) return {};
-    return body.substr(open, i - open);
-}
-
 }  // namespace
 
 TEST(TranscriptResolutionRetry, Main) {
@@ -76,22 +56,22 @@ TEST(TranscriptResolutionRetry, Main) {
         return;
     }
 
-    // INV-1 — the resolution is retried while no transcript is held.
-    const std::string guard = guardOfSessionLookup(body);
-    if (guard.empty()) {
-        fail("precondition: could not find the `if (...)` guarding the "
-             "sessionPathForCwd call.");
-    } else if (guard.find("m_transcriptPath") == std::string::npos) {
-        std::fprintf(stderr,
-            "FAIL: INV-1: the transcript resolution is guarded by `%s`, "
-            "which does not test m_transcriptPath. The PID is committed "
-            "before the resolution runs, so a resolution that returns "
-            "empty — no project dir yet, or Claude started but has not "
-            "written its first event — is never retried, and the tab is "
-            "left treating every hook as a cold start for the life of the "
-            "process. Only a tab switch recovers it.\n",
-            guard.c_str());
-        ++failures;
+    // Comments stripped and whitespace squashed: a comment naming the call or
+    // the guard is neither.
+    const std::string code =
+        ants_test::squashWhitespace(ants_test::stripComments(body));
+
+    // INV-1 — the resolution is retried while no transcript is held. The
+    // lookup sits inside this exact guard, so a negated test fails.
+    const std::string lookup = ants_test::slurpFunctionBody(
+        code, "if (pidChanged || m_transcriptPath.isEmpty())");
+    if (lookup.find("sessionPathForCwd(") == std::string::npos) {
+        fail("INV-1: the sessionPathForCwd call is not under "
+             "`if (pidChanged || m_transcriptPath.isEmpty())`. The PID is "
+             "committed before the resolution runs, so a resolution that "
+             "returns empty — no project dir yet, or Claude started but has "
+             "not written its first event — is never retried. Only a tab "
+             "switch recovers it.");
     }
 
     // INV-2 — the backstop still requires a resolved path.
@@ -102,21 +82,14 @@ TEST(TranscriptResolutionRetry, Main) {
              "mechanism and must not become one.");
     }
 
-    // INV-3 — Idle stays on the PID change, not on transcript emptiness.
-    const size_t idle = body.find("ClaudeState::Idle");
-    if (idle == std::string::npos) {
-        fail("precondition: the ClaudeState::Idle transition was not found.");
-    } else {
-        const size_t ifPos = body.rfind("if (", idle);
-        const std::string idleGuard =
-            (ifPos == std::string::npos) ? std::string()
-                                         : body.substr(ifPos, idle - ifPos);
-        if (idleGuard.find("m_transcriptPath") != std::string::npos) {
-            fail("INV-3: the Idle transition is now reachable from the "
-                 "transcript-emptiness condition. It is about a newly "
-                 "detected process, and re-emitting it per poll is the "
-                 "flapping its existing guard was added to prevent.");
-        }
+    // INV-3 — Idle stays on the PID change, not on transcript emptiness: its
+    // one assignment sits directly under `if (pidChanged)`.
+    if (code.find("if (pidChanged) { if (m_state != ClaudeState::Idle) { "
+                  "m_state = ClaudeState::Idle;") == std::string::npos
+        || ants_test::countOccurrences(code, "m_state = ClaudeState::Idle;") != 1) {
+        fail("INV-3: the Idle transition is no longer gated on the PID change "
+             "alone. It is about a newly detected process, and re-emitting it "
+             "per poll is the flapping its guard was added to prevent.");
     }
 
     // INV-4 (ANTS-5089) — Claude's own cwd is read before the shell's.

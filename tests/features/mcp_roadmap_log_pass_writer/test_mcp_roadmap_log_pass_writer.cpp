@@ -476,6 +476,44 @@ TEST(McpRoadmapLogPassWriter, Inv14AppendBatchPartial) {
     EXPECT_TRUE(out3.value(QStringLiteral("dry_run")).toBool());
 }
 
+// ---- INV-14 — two bullets cannot name one pass; a dry-run append echoes
+// the block it would write.
+TEST(McpRoadmapLogPassWriter, Inv14DuplicatePassInOneBatch) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(seed(tmp.path(), kPass));
+    RemoteControl rc(nullptr);
+    const auto mk = [](const QString &headline) {
+        return QJsonObject{{QStringLiteral("pass"), QStringLiteral("1.5")},
+                           {QStringLiteral("status"), QStringLiteral("planned")},
+                           {QStringLiteral("headline"), headline}};
+    };
+
+    QJsonObject one = baseReq(tmp.path());
+    one[QStringLiteral("section")]  = QStringLiteral("active");
+    one[QStringLiteral("status")]   = QStringLiteral("planned");
+    one[QStringLiteral("headline")] = QStringLiteral("Preview.");
+    one[QStringLiteral("pass")]     = QStringLiteral("1.5");
+    one[QStringLiteral("dry_run")]  = true;
+    const QJsonObject preview = rc.cmdRoadmapLogAppendForTest(one).object();
+    ASSERT_TRUE(okOf(preview)) << "code=" << code(preview).toStdString();
+    EXPECT_TRUE(preview.value(QStringLiteral("bullet")).toString()
+                    .contains(QStringLiteral("#### Pass 1.5 Preview.")));
+
+    QJsonObject batch = baseReq(tmp.path());
+    batch[QStringLiteral("section")] = QStringLiteral("active");
+    batch[QStringLiteral("bullets")] =
+        QJsonArray{mk(QStringLiteral("First.")), mk(QStringLiteral("Second."))};
+    const QJsonObject out = rc.cmdRoadmapLogAppendBatchForTest(batch).object();
+    ASSERT_TRUE(okOf(out)) << "code=" << code(out).toStdString();
+    EXPECT_EQ(out.value(QStringLiteral("applied_count")).toInt(), 1);
+    const QJsonArray skipped = out.value(QStringLiteral("skipped")).toArray();
+    ASSERT_EQ(skipped.size(), 1);
+    EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
+              QStringLiteral("id_taken"));
+    EXPECT_FALSE(readFile(rmPath(tmp.path())).contains("Second."));
+}
+
 // ---- INV-15 — append into an empty section lands under its heading.
 TEST(McpRoadmapLogPassWriter, Inv15EmptySection) {
     QTemporaryDir tmp;

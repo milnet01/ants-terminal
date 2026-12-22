@@ -52,9 +52,10 @@ collision.
 
 - **ANTS-1150-INV-7** `storeIfChanged` short-circuit at the
   in-memory layer: every new setter, called twice with the same
-  value, leaves `Config::rawData()` byte-identical between calls.
-  Asserts at the in-memory layer (not via filesystem mtime —
-  resolution varies across filesystems and CI configs). Defends
+  value, leaves `Config::rawData()` byte-identical between calls,
+  and does not save: with `config.json` deleted, the second call
+  writes no new one. (Not via filesystem mtime — resolution varies
+  across filesystems and CI configs.) Defends
   the inotify-fileChanged loop class.
 
 - **ANTS-1150-INV-8** First-launch defaults: a fresh `Config` with

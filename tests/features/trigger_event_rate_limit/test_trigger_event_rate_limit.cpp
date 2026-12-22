@@ -79,9 +79,16 @@ TEST(TriggerEventRateLimit, Inv3TriggerKindsShareOneBudget) {
     QSignalSpy fired(&w, &TerminalWidget::triggerFired);
     QSignalSpy script(&w, &TerminalWidget::triggerRunScript);
 
+    // One budget, as measured by a flood of a single kind.
+    TerminalWidget single;
+    single.setTriggerRules(QJsonArray{rule("alpha", "notify", "x")});
+    QSignalSpy one(&single, &TerminalWidget::triggerFired);
+    feed(single, repeated("alpha\r\n", kFlood));
+
     feed(w, repeated("alpha\r\nbeta\r\n", kFlood / 2));
 
-    EXPECT_LE(fired.count() + script.count(), kUpperBound)
+    EXPECT_GE(fired.count() + script.count(), 1);
+    EXPECT_LE(fired.count() + script.count(), one.count())
         << "each trigger kind has its own budget";
 }
 
@@ -102,10 +109,11 @@ TEST(TriggerEventRateLimit, Inv5BudgetRefills) {
     TerminalWidget w;
     w.setTriggerRules(QJsonArray{rule("error", "notify", "x")});
     QSignalSpy spy(&w, &TerminalWidget::triggerFired);
+    w.setTriggerWindowMsForTest(200);
 
     feed(w, repeated("error\r\n", kFlood));
     const int afterFlood = spy.count();
-    QThread::msleep(1100);
+    QThread::msleep(220);
     feed(w, "error\r\n");
 
     EXPECT_EQ(spy.count(), afterFlood + 1)

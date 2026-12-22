@@ -24,6 +24,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSet>
+#include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -183,6 +184,43 @@ TEST(workspace_search_timeout_fallback, sameRowsAsPlainScan) {
     expectSameRows(root, kPat, QJsonObject(),
                    {QStringLiteral("a.txt"), QStringLiteral("sub/b.txt"),
                     QStringLiteral("c.cpp")});
+}
+
+// Same rows also come back when nothing is skipped, so the skip globs are read
+// off ripgrep's own argv, through a `rg` on PATH that logs and passes on.
+TEST(workspace_search_timeout_fallback, fallbackSkipsCleanFiles) {
+    const QString realRg = QStandardPaths::findExecutable(QStringLiteral("rg"));
+    ASSERT_FALSE(realRg.isEmpty()) << "ripgrep not installed";
+    QTemporaryDir tmp, shim;
+    ASSERT_TRUE(tmp.isValid() && shim.isValid());
+    const QString root = canon(tmp.path());
+    ASSERT_TRUE(initRepo(root));
+    addFillers(root);
+    writeFile(root + "/a.txt", "has zebrafoo here\n");
+    ASSERT_TRUE(commitAll(root));
+
+    const QString log = shim.filePath(QStringLiteral("argv.log"));
+    const QString rg = shim.filePath(QStringLiteral("rg"));
+    ASSERT_TRUE(writeFile(rg, QStringLiteral("#!/bin/sh\n"
+                                             "printf '%s\\n' \"$@\" >> '%1'\n"
+                                             "exec '%2' \"$@\"\n")
+                                  .arg(log, realRg).toUtf8()));
+    ASSERT_TRUE(QFile::setPermissions(rg, QFileDevice::ReadOwner
+                                              | QFileDevice::WriteOwner
+                                              | QFileDevice::ExeOwner));
+    const QByteArray path = qgetenv("PATH");
+    qputenv("PATH", QFile::encodeName(shim.path()) + ':' + path);
+    const QJsonObject fb = run(root, kPat, true);
+    qputenv("PATH", path);
+
+    ASSERT_TRUE(fb.value(QStringLiteral("ok")).toBool()) << dump(fb);
+    QFile f(log);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly)) << "the shim rg never ran";
+    const QByteArray argv = f.readAll();
+    EXPECT_TRUE(argv.contains("!/filler0.txt"))
+        << "a clean file without the needle was not skipped:\n"
+        << argv.toStdString();
+    EXPECT_FALSE(argv.contains("!/a.txt")) << "a file holding a match was skipped";
 }
 
 // ---------------------------------------------------------------- INV-2 -----
@@ -456,11 +494,10 @@ TEST(workspace_search_timeout_fallback, patternNotInArgvSourceScrape) {
         EXPECT_EQ(pre.find(bad), std::string::npos)
             << "searchprefilter.cpp must start no process and open no file: "
             << "found " << bad;
-    const std::size_t at = ws.find("SearchPrefilter::");
-    ASSERT_NE(at, std::string::npos)
-        << "the fallback block in remotecontrol_workspace.cpp does not use "
-           "SearchPrefilter yet";
-    const std::string block = ws.substr(at, 12000);
+    const std::string block = ants_test::stripComments(
+        ants_test::slurpFunctionBody(ws, "WsRescan WsSearch::timeoutFallback("));
+    ASSERT_NE(block.find("SearchPrefilter::"), std::string::npos)
+        << "the fallback function does not use SearchPrefilter";
     for (const char *bad : {"/bin/sh", "\"sh\"", "bash", "startCommand"})
         EXPECT_EQ(block.find(bad), std::string::npos)
             << "the fallback block must start git shell-less with an argv "

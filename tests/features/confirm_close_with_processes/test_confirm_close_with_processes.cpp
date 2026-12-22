@@ -10,6 +10,7 @@
 #include "../../_support/srcgrep.h"
 
 #include <QFile>
+#include <QRegularExpression>
 #include <QString>
 
 #include <gtest/gtest.h>
@@ -89,19 +90,21 @@ TEST(ConfirmCloseWithProcesses, Main) {
                QStringLiteral(
                    "QString firstNonShellDescendant(pid_t shellPid)")),
            "INV-4/firstNonShellDescendant-defined");
-    expect(mwCpp.contains(
-               QStringLiteral(
-                   "/proc/%1/task/%1/children")) &&
-           mwCpp.contains(
-               QStringLiteral("/proc/%1/comm")),
+    const QString mwCode = QString::fromStdString(
+        ants_test::stripComments(mwCpp.toStdString()));
+    const QString walkBody = extractFunctionBody(mwCode,
+        QStringLiteral("QString firstNonShellDescendant(pid_t shellPid)"));
+    expect(walkBody.contains(QStringLiteral("/proc/%1/task/%1/children")) &&
+           walkBody.contains(QStringLiteral("/proc/%1/comm")),
            "INV-4/walks-proc-children-and-comm");
-    expect(mwCpp.contains(
-               QStringLiteral("safeShellNames()")) &&
-           mwCpp.contains(QStringLiteral("\"bash\"")) &&
-           mwCpp.contains(QStringLiteral("\"zsh\"")) &&
-           mwCpp.contains(QStringLiteral("\"fish\"")) &&
-           mwCpp.contains(QStringLiteral("\"sh\"")),
-           "INV-5/safeShellNames-includes-baseline");
+    const QString shells = extractFunctionBody(mwCode,
+        QStringLiteral("&safeShellNames()"));
+    for (const char *shell : {"bash", "zsh", "fish", "sh", "ksh", "dash"}) {
+        expect(shells.contains(QStringLiteral("QStringLiteral(\"%1\")")
+                                   .arg(QLatin1String(shell))),
+               "INV-5/safeShellNames-includes-baseline",
+               QLatin1String(shell));
+    }
 
     // INV-6 + INV-7: closeTab calls firstNonShellDescendant when
     // confirmCloseWithProcesses() is on, and routes to the dialog
@@ -122,9 +125,8 @@ TEST(ConfirmCloseWithProcesses, Main) {
                QStringLiteral("findChildren<TerminalWidget *>(")) &&
            !closeTabBody.contains(QStringLiteral("activeTerminalInTab(w)")),
            "INV-6/closeTab-probes-every-pane");
-    expect(closeTabBody.contains(
-               QStringLiteral("showCloseTabConfirmDialog(")) &&
-           closeTabBody.contains(QStringLiteral("return;")),
+    expect(closeTabBody.contains(QRegularExpression(QStringLiteral(
+               "showCloseTabConfirmDialog\\([^;]*\\);\\s*return;"))),
            "INV-7/closeTab-routes-to-dialog-and-returns");
     // INV-7 stronger form: closeTab must not push to m_closedTabs
     // (that's performTabClose's job).

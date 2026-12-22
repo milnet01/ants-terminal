@@ -857,6 +857,7 @@ TEST(McpAsyncDispatch, Ants5086Inv8bTeardownRefusesBothLanesMarshals) {
 
     std::atomic<int> entered{0}, callablesRan{0}, returned{0};
     std::atomic<bool> go{false};
+    const int parkedBefore = ants::g_guiMarshalsParking.load();
     const auto probe = [&](const QJsonObject &) -> QString {
         ++entered;
         QElapsedTimer t;
@@ -880,7 +881,14 @@ TEST(McpAsyncDispatch, Ants5086Inv8bTeardownRefusesBothLanesMarshals) {
     go = true;   // released on both paths, so a red run does not stall teardown
     ASSERT_TRUE(bothRunning)
         << "both lanes' jobs must be running at once; entered=" << entered.load();
-    QThread::msleep(200);   // both park in onGuiThread; this thread does not pump
+    // Not pumpUntil: pumping would serve the marshals. A worker that had not
+    // passed onGuiThread's refusal check would meet a refusing teardown, return
+    // without parking, and prove nothing.
+    const auto parked = [&] { return ants::g_guiMarshalsParking.load() - parkedBefore; };
+    QElapsedTimer arrive;
+    arrive.start();
+    while (parked() < 2 && arrive.elapsed() < 10000) QThread::msleep(1);
+    ASSERT_EQ(parked(), 2);
 
     QElapsedTimer clock;
     clock.start();

@@ -2,14 +2,19 @@
 // nested `#### Pass N.M` bullet even when the single-section slice falls below
 // the pass-headings 2+2 detection threshold. INV-1..INV-3 drive the pure
 // RoadmapDialog::parseBullets (the mechanism the section= fallback relies on);
-// INV-4 source-greps the handler wiring (the section= branch needs a live
-// MainWindow). See spec.md + ROADMAP ANTS-2225 (RetroDB feedback Pass 49.1).
+// INV-4 drives the verb, and source-greps the handler wiring. See spec.md + ROADMAP ANTS-2225 (RetroDB feedback Pass 49.1).
 
 #include "../../_support/expect.h"
+#include "remotecontrol.h"
 #include "roadmapdialog.h"
 
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QVector>
 
 #include <string>
@@ -99,6 +104,29 @@ TEST(RoadmapQuerySectionPassHeading, WholeFileFilterRecovers) {
             filtered.append(b);
     ASSERT_EQ(filtered.size(), 1);
     EXPECT_EQ(filtered.front().id.toStdString(), "PASS-49-1");
+}
+
+// INV-4, behaviour — the verb itself returns the bullet, not a prose hint.
+TEST(RoadmapQuerySectionPassHeading, SectionReadReturnsThePassBullet) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(wholeDoc().toUtf8());
+    f.close();
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req["caller_cwd"] = tmp.path();
+    req["section"]    = QStringLiteral("indexer-subsystem");
+    req["status"]     = QStringLiteral("all");
+    const QJsonObject out = rc.cmdRoadmapQuery(req).object();
+    const QJsonArray bullets = out.value(QStringLiteral("bullets")).toArray();
+    ASSERT_EQ(bullets.size(), 1) << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(bullets.at(0).toObject().value(QStringLiteral("id")).toString(),
+              QStringLiteral("PASS-49-1"));
+    EXPECT_FALSE(out.contains(QStringLiteral("section_shape")))
+        << QJsonDocument(out).toJson().toStdString();
 }
 
 // INV-4 — the section= cache-miss branch re-parses the whole markdown and

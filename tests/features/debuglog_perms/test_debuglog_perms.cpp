@@ -152,6 +152,8 @@ void runSourceChecks() {
            "I4/fd-level-call-present");
     expect(src.contains(QStringLiteral("setOwnerOnlyPerms(path)")),
            "I4/path-level-call-present");
+    expect(!src.contains(QStringLiteral("setPermissions(")),
+           "I4/no-ad-hoc-setPermissions");
 }
 
 }  // namespace
@@ -231,7 +233,7 @@ TEST(DebuglogPerms, WriteEscapesEveryMessage) {
 
 // RC-46 (audit 2026-09-26) — a secret-shaped value in a log message is redacted
 // before it reaches debug.log (SecretRedact::scrub), whatever the category.
-TEST(DebugLogPerms, SecretShapesAreRedactedBeforeTheyAreWritten) {
+TEST(DebuglogPerms, SecretShapesAreRedactedBeforeTheyAreWritten) {
     ants_test::XdgGuard env;
     const QString xdg =
         QStandardPaths::writableLocation(QStandardPaths::TempLocation)

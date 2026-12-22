@@ -76,6 +76,16 @@ TEST(StyledFontCacheInvalidation, Main) {
                 c.inv, c.fn);
             ++failures;
         }
+        // Cleared BEFORE the repaint is requested.
+        const std::size_t clear = body.find("m_shapedRunCache.clear(");
+        const std::size_t repaint = body.find("update(");
+        if (clear == std::string::npos || repaint == std::string::npos ||
+            clear > repaint) {
+            std::fprintf(stderr,
+                "FAIL: %s: %s does not clear m_shapedRunCache before update()\n",
+                c.inv, c.fn);
+            ++failures;
+        }
     }
 
     // INV-4 — the pre-existing clear must stay where it is.

@@ -61,13 +61,24 @@ TEST(ModelSwitchLedger, JsonRoundTrip) {
     r.outcome.userOverrideWithin5 = true;
     r.outcome.overrideUndidDowngrade = true;   // ANTS-1957
     r.outcome.underRouteSignalWithin5 = true;
+    r.outcome.correctionSignalFirstTurn = true;
+    r.outcome.sessionCleanlyEndedOnNewTier = true;
+    r.epoch = 7;
     const L::Record back = L::fromJson(L::toJson(r));
+    EXPECT_EQ(back.ts, r.ts);
+    EXPECT_EQ(back.sessionId, r.sessionId);
+    EXPECT_EQ(back.project, r.project);
     EXPECT_EQ(back.fromTier, r.fromTier);
     EXPECT_EQ(back.toTier, r.toTier);
+    EXPECT_EQ(back.scoreReason, r.scoreReason);
+    EXPECT_EQ(back.trigger, r.trigger);
+    EXPECT_EQ(back.epoch, r.epoch);
     EXPECT_EQ(back.outcome.turnsOnToTier, 6);
     EXPECT_TRUE(back.outcome.userOverrideWithin5);
     EXPECT_TRUE(back.outcome.overrideUndidDowngrade);   // ANTS-1957
     EXPECT_TRUE(back.outcome.underRouteSignalWithin5);
+    EXPECT_TRUE(back.outcome.correctionSignalFirstTurn);
+    EXPECT_TRUE(back.outcome.sessionCleanlyEndedOnNewTier);
     EXPECT_FALSE(back.outcome.pending);
 }
 
@@ -216,6 +227,11 @@ TEST(ModelSwitchLedger, Inv12LastTurnDowngradePending) {
 // INV-12: following turns that never re-recommend higher → not under-routed.
 TEST(ModelSwitchLedger, Inv12NoHigherRecIsNo) {
     EXPECT_EQ(L::detectUnderRoute("haiku", {"haiku", "haiku"}), L::UnderRoute::No);
+    // Only the first kOutcomeWindowTurns (5) recommendations count.
+    EXPECT_EQ(L::detectUnderRoute("haiku", {"haiku", "haiku", "haiku", "haiku",
+                                            "opus"}), L::UnderRoute::Yes);
+    EXPECT_EQ(L::detectUnderRoute("haiku", {"haiku", "haiku", "haiku", "haiku",
+                                            "haiku", "opus"}), L::UnderRoute::No);
 }
 
 // MEDIUM-2: the correction regex fires on the listed cues (and the documented

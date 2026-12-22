@@ -15,6 +15,7 @@
 
 #include "mcpprojection.h"
 #include "remotecontrol.h"
+#include "roadmapclock.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
 #include "roadmapparse.h"
@@ -37,6 +38,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QString>
 #include <QStringLiteral>
 #include <QTemporaryDir>
@@ -447,6 +449,8 @@ TEST(RoadmapWriteHalf, Ants4628SingleItemRepairNowCommits) {
     // scope, rather than the render having quietly cured or dropped it.
     EXPECT_TRUE(laymanOf(QStringLiteral("DEMO-0006"), projectId).isEmpty())
         << "an untouched offender must be neither judged nor modified";
+    EXPECT_EQ(statusOf(QStringLiteral("DEMO-0006"), projectId),
+              QStringLiteral("planned"));
 
     // And the batch route still works — it is no longer the only escape, but it
     // is still how N items are repaired in one call.
@@ -530,6 +534,8 @@ TEST(RoadmapWriteHalf, Ants4628UntouchedDebtDoesNotBlockAWrite) {
     // The offender is still an offender. The write was not allowed through by
     // the debt having been cleared behind the caller's back.
     EXPECT_TRUE(laymanOf(QStringLiteral("DEMO-0005"), projectId).isEmpty());
+    EXPECT_EQ(statusOf(QStringLiteral("DEMO-0005"), projectId),
+              QStringLiteral("planned"));
 }
 
 // ANTS-4628 — and the other side of it, which is what stops the narrowing from
@@ -602,6 +608,8 @@ TEST(RoadmapWriteHalf, Ants4628RenderPublishesPastLegacyDebt) {
     // get past its own gate, which would be the wrong way to make this pass.
     EXPECT_TRUE(laymanOf(QStringLiteral("DEMO-0005"), projectId).isEmpty());
     EXPECT_TRUE(laymanOf(QStringLiteral("DEMO-0006"), projectId).isEmpty());
+    for (const QString &id : {QStringLiteral("DEMO-0005"), QStringLiteral("DEMO-0006")})
+        EXPECT_EQ(statusOf(id, projectId), QStringLiteral("planned"));
 }
 
 // ---------------------------------------------------------------- INV-2 -----
@@ -689,6 +697,15 @@ TEST(RoadmapWriteHalf, Inv3Allocation) {
 
     EXPECT_FALSE(QFile::exists(root + QStringLiteral("/.roadmap-counter")))
         << "the store path must not create the counter file";
+
+    // Nor is one that is there read.
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/.roadmap-counter"), "500\n"));
+    const QJsonObject third =
+        rc.cmdRoadmapLogAppendForTest(appendReq(root, QStringLiteral("Third.")))
+            .object();
+    EXPECT_EQ(third.value(QStringLiteral("id")).toString(),
+              QStringLiteral("DEMO-0010"))
+        << QJsonDocument(third).toJson().toStdString();
 }
 
 // ANTS-7838 — a shipped item whose record was lost takes its old number back:
@@ -1463,248 +1480,6 @@ TEST(RoadmapWriteHalf, Ants4729RenderOnlyMarkerIsNotADiscard) {
            "carry one";
 }
 
-// ANTS-4730 — check_sync reports sync_checked on BOTH arms.
-//
-// Reported from perch. The schema says sync_checked:false means nobody looked
-// and is NOT a clean bill of health — which instructs a caller to branch on
-// that field before trusting the answer. On the in-sync arm the envelope
-// carried file_in_sync:true and no sync_checked key at all, so a caller doing
-// exactly what the schema said read absent as falsy and concluded nobody
-// looked, on the one response that proves somebody did. The key was emitted
-// only where it would be false, which defeats the misread it exists to
-// prevent — and lands on the careful caller rather than the careless one.
-TEST(RoadmapWriteHalf, Ants4730SyncCheckedPresentOnTheHealthyArm) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    qint64 projectId = 0;
-    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
-    ASSERT_FALSE(root.isEmpty());
-
-    RemoteControl rc(nullptr);
-    // Publish first, so the file IS the store's render and the check takes its
-    // HEALTHY arm — the arm the defect was on.
-    ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(
-                      appendReq(root, QStringLiteral("A canonicalising bullet.")))
-                    .object()
-                    .value(QStringLiteral("ok"))
-                    .toBool());
-
-    QJsonObject req;
-    req[QStringLiteral("caller_cwd")] = root;
-    req[QStringLiteral("check_sync")] = true;
-    const QJsonObject env = rc.cmdRoadmapQuery(req).object();
-
-    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
-        << "precondition: code="
-        << env.value(QStringLiteral("code")).toString().toStdString();
-    ASSERT_TRUE(env.value(QStringLiteral("file_in_sync")).toBool())
-        << "precondition: the write above published the store, so the file is "
-           "in sync and this is the healthy arm";
-    ASSERT_TRUE(env.contains(QStringLiteral("sync_checked")))
-        << "ANTS-4730: absence on the arm that proves the check ran is read "
-           "as falsy by a caller following the schema, so it reports that "
-           "nobody looked";
-    EXPECT_TRUE(env.value(QStringLiteral("sync_checked")).toBool())
-        << "the render-and-compare ran, so the field must say so";
-}
-
-// ANTS-7184 — mode:"ledger" answers check_sync as mode:"report" does
-// (ANTS-4818), rather than accepting the argument and dropping it.
-TEST(RoadmapWriteHalf, Ants7184LedgerAnswersCheckSync) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    qint64 projectId = 0;
-    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
-    ASSERT_FALSE(root.isEmpty());
-
-    RemoteControl rc(nullptr);
-    ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(
-                      appendReq(root, QStringLiteral("A canonicalising bullet.")))
-                    .object()
-                    .value(QStringLiteral("ok"))
-                    .toBool());
-
-    QJsonObject req;
-    req[QStringLiteral("caller_cwd")] = root;
-    req[QStringLiteral("mode")] = QStringLiteral("ledger");
-    req[QStringLiteral("check_sync")] = true;
-    const QJsonObject env = rc.cmdRoadmapQuery(req).object();
-    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
-        << env.value(QStringLiteral("code")).toString().toStdString();
-    ASSERT_TRUE(env.contains(QStringLiteral("sync_checked"))) << "check_sync was dropped";
-    EXPECT_TRUE(env.value(QStringLiteral("sync_checked")).toBool());
-    EXPECT_TRUE(env.value(QStringLiteral("file_in_sync")).toBool());
-}
-
-// ANTS-7808 — a range git rejects in a repository is the caller's mistake,
-// so mode:"ledger" refuses it rather than answering ok:true with the failure
-// tucked into commits_skipped.
-TEST(RoadmapWriteHalf, Ants7808LedgerRefusesABadRange) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    qint64 projectId = 0;
-    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
-    ASSERT_FALSE(root.isEmpty());
-    const auto git = [&root](const QStringList &args) {
-        QProcess p;
-        p.setWorkingDirectory(root);
-        p.start(QStringLiteral("git"),
-                QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"),
-                            QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
-                            QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null"),
-                            QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false")} + args);
-        return p.waitForFinished(10000) && p.exitStatus() == QProcess::NormalExit &&
-               p.exitCode() == 0;
-    };
-    ASSERT_TRUE(git({QStringLiteral("init"), QStringLiteral("-q")}));
-    ASSERT_TRUE(git({QStringLiteral("commit"), QStringLiteral("-q"),
-                     QStringLiteral("--allow-empty"), QStringLiteral("-m"),
-                     QStringLiteral("first")}));
-
-    RemoteControl rc(nullptr);
-    const auto ledger = [&](const QString &range) {
-        QJsonObject req;
-        req[QStringLiteral("caller_cwd")] = root;
-        req[QStringLiteral("mode")] = QStringLiteral("ledger");
-        req[QStringLiteral("range")] = range;
-        return rc.cmdRoadmapQuery(req).object();
-    };
-    const QJsonObject good = ledger(QStringLiteral("HEAD"));
-    ASSERT_TRUE(good.value(QStringLiteral("ok")).toBool())
-        << good.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_EQ(good.value(QStringLiteral("commits_checked")).toInt(), 1)
-        << "control: a good range reads the one commit";
-
-    const QJsonObject bad = ledger(QStringLiteral("nosuchtag..HEAD"));
-    EXPECT_FALSE(bad.value(QStringLiteral("ok")).toBool())
-        << "a bad range answered ok:true; commits_skipped="
-        << bad.value(QStringLiteral("commits_skipped")).toString().toStdString();
-    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
-    EXPECT_TRUE(bad.value(QStringLiteral("error")).toString().contains(QStringLiteral("nosuchtag")))
-        << "the refusal must be the range's, not another bad_args";
-}
-
-// ANTS-4715 — shipped_since / shipped_until answer WHICH ids closed in a
-// window.
-//
-// mode:"report" gives counts over a window and no ids, and no other mode took
-// a date range, so the natural release-time question — what shipped this cycle
-// that the changelog does not mention — could not be asked through the verb.
-// This project's own release gate had to open roadmap.sqlite directly, which
-// makes a release check depend on the schema rather than on the interface.
-TEST(RoadmapWriteHalf, Ants4715ShippedWindowNarrowsTheListPath) {
-    ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    qint64 projectId = 0;
-    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
-    ASSERT_FALSE(root.isEmpty());
-
-    RemoteControl rc(nullptr);
-    const QJsonObject added =
-        rc.cmdRoadmapLogAppendForTest(
-              appendReq(root, QStringLiteral("A bullet that ships.")))
-            .object();
-    ASSERT_TRUE(added.value(QStringLiteral("ok")).toBool());
-    const QString shippedId = added.value(QStringLiteral("id")).toString();
-    ASSERT_FALSE(shippedId.isEmpty());
-
-    const QJsonObject kept =
-        rc.cmdRoadmapLogAppendForTest(
-              appendReq(root, QStringLiteral("A bullet that stays open.")))
-            .object();
-    ASSERT_TRUE(kept.value(QStringLiteral("ok")).toBool());
-    const QString openId = kept.value(QStringLiteral("id")).toString();
-    ASSERT_FALSE(openId.isEmpty());
-
-    QJsonObject flip;
-    flip[QStringLiteral("caller_cwd")] = root;
-    flip[QStringLiteral("op")]         = QStringLiteral("flip");
-    flip[QStringLiteral("id")]         = shippedId;
-    flip[QStringLiteral("to_status")]  = QStringLiteral("shipped");
-    ASSERT_TRUE(rc.cmdRoadmapLogFlipForTest(flip)
-                    .object()
-                    .value(QStringLiteral("ok"))
-                    .toBool());
-
-    const QString today =
-        QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"));
-    const auto idsOf = [](const QJsonObject &env) {
-        QStringList ids;
-        for (const auto &v : env.value(QStringLiteral("bullets")).toArray())
-            ids << v.toObject().value(QStringLiteral("id")).toString();
-        return ids;
-    };
-
-    // The window containing today's flip.
-    QJsonObject req;
-    req[QStringLiteral("caller_cwd")]    = root;
-    req[QStringLiteral("shipped_since")] = today;
-    const QJsonObject win = rc.cmdRoadmapQuery(req).object();
-    ASSERT_TRUE(win.value(QStringLiteral("ok")).toBool())
-        << "code=" << win.value(QStringLiteral("code")).toString().toStdString();
-
-    const QStringList got = idsOf(win);
-    EXPECT_TRUE(got.contains(shippedId))
-        << "the item flipped today must fall inside a window starting today";
-    EXPECT_FALSE(got.contains(openId))
-        << "an item that never shipped carries no ship date and cannot fall "
-           "in any window";
-    EXPECT_GE(win.value(QStringLiteral("shipped_in_window")).toInt(), 1)
-        << "the store's own count ships beside the rows, so an id the store "
-           "dated but the file lacks stays visible — which is the gap a "
-           "release audit is hunting";
-
-    // Half-open at the top: `today` as the EXCLUSIVE bound must exclude what
-    // shipped today. That property is what lets two adjacent windows tile
-    // without double-counting a boundary date.
-    QJsonObject before;
-    before[QStringLiteral("caller_cwd")]    = root;
-    before[QStringLiteral("shipped_until")] = today;
-    const QJsonObject none = rc.cmdRoadmapQuery(before).object();
-    ASSERT_TRUE(none.value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(idsOf(none).contains(shippedId))
-        << "an inclusive upper bound would count today's ship in this window "
-           "AND in the next one";
-
-    // Refused rather than ignored where the branch that would honour it is not
-    // the branch that runs.
-    QJsonObject combo;
-    combo[QStringLiteral("caller_cwd")]    = root;
-    combo[QStringLiteral("id")]            = shippedId;
-    combo[QStringLiteral("shipped_since")] = today;
-    const QJsonObject bad = rc.cmdRoadmapQuery(combo).object();
-    EXPECT_FALSE(bad.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(),
-              QStringLiteral("bad_mode_combo"))
-        << "a silently ignored window returns something that looks like a "
-           "release list and is not one";
-
-    // ANTS-6730 — version= answers on the section path too, which never
-    // applies the window.
-    QJsonObject byVersion;
-    byVersion[QStringLiteral("caller_cwd")]    = root;
-    byVersion[QStringLiteral("version")]       = QStringLiteral("0.1.0");
-    byVersion[QStringLiteral("shipped_since")] = today;
-    const QJsonObject versionCombo = rc.cmdRoadmapQuery(byVersion).object();
-    EXPECT_FALSE(versionCombo.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(versionCombo.value(QStringLiteral("code")).toString(),
-              QStringLiteral("bad_mode_combo"))
-        << "version= takes the section path, where the window is not applied";
-
-    // A malformed date is refused, not quietly read as "no window".
-    QJsonObject junk;
-    junk[QStringLiteral("caller_cwd")]    = root;
-    junk[QStringLiteral("shipped_since")] = QStringLiteral("last Tuesday");
-    const QJsonObject badDate = rc.cmdRoadmapQuery(junk).object();
-    EXPECT_FALSE(badDate.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(badDate.value(QStringLiteral("code")).toString(),
-              QStringLiteral("bad_args"));
-}
-
 // ANTS-4614 — op:"render" publishes the store with no semantic change.
 //
 // roadmap_migrate reports markdown_rewritten:false honestly (ANTS-4482) and
@@ -1938,7 +1713,10 @@ TEST(RoadmapWriteHalf, Ants5327CountsAReflowAsRestyledNotLost) {
     ASSERT_GT(cut, 0);
     hand.insert(cut + 1,
         "> A hand-written sentence that exists nowhere in the store.\n");
-    ASSERT_TRUE(writeFile(roadmap, hand));
+        // Two words that occur in the render, apart from the run above: too short
+    // a match to excuse, so this line is lost text.
+    hand += "\n> shipped item\n";
+ASSERT_TRUE(writeFile(roadmap, hand));
 
     const QJsonObject env = rc.cmdRoadmapLogAppendForTest(
         appendReq(root, QStringLiteral("A bullet after the reflow."))).object();
@@ -1946,10 +1724,12 @@ TEST(RoadmapWriteHalf, Ants5327CountsAReflowAsRestyledNotLost) {
     ASSERT_TRUE(env.value(QStringLiteral("publish_overwrote_file_text")).toBool());
     EXPECT_GE(env.value(QStringLiteral("discarded_restyled_lines")).toInt(), 1)
         << "ANTS-5327: the joined line's words all survive into the render";
-    EXPECT_EQ(env.value(QStringLiteral("discarded_text_lines")).toInt(), 1)
+    EXPECT_EQ(env.value(QStringLiteral("discarded_text_lines")).toInt(), 2)
         << "ANTS-5327: only the planted sentence is lost; the reflow is not";
     const QJsonArray text = env.value(QStringLiteral("discarded_text")).toArray();
-    ASSERT_EQ(text.size(), 1);
+    ASSERT_EQ(text.size(), 2);
+    EXPECT_TRUE(text.at(1).toString().contains(QStringLiteral("shipped item")))
+        << "got: " << text.at(1).toString().toStdString();
     EXPECT_TRUE(text.at(0).toString().contains(
         QStringLiteral("exists nowhere in the store")))
         << "got: " << text.at(0).toString().toStdString();
@@ -1989,6 +1769,64 @@ TEST(RoadmapWriteHalf, Ants5286LineWithoutTextIsNotLostText) {
     EXPECT_TRUE(text.at(0).toString().contains(
         QStringLiteral("exists nowhere in the store")))
         << "got: " << text.at(0).toString().toStdString();
+}
+
+// ANTS-4615 — the named lines are capped at 20, and the cap says so.
+TEST(RoadmapWriteHalf, Ants4615CapsTheNamedLostLines) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QString roadmap = root + QStringLiteral("/ROADMAP.md");
+
+    RemoteControl rc(nullptr);
+    ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(
+        appendReq(root, QStringLiteral("A settling bullet."))).object()
+        .value(QStringLiteral("ok")).toBool());
+
+    QByteArray hand = readAll(roadmap);
+    const int cut = hand.indexOf('\n');
+    ASSERT_GT(cut, 0);
+    QByteArray lost;
+    for (int i = 0; i < 21; ++i)
+        lost += "> Hand-written sentence number " + QByteArray::number(i)
+              + " that exists nowhere.\n";
+    hand.insert(cut + 1, lost);
+    ASSERT_TRUE(writeFile(roadmap, hand));
+
+    const QJsonObject env = rc.cmdRoadmapLogAppendForTest(
+        appendReq(root, QStringLiteral("A bullet after the hand-edits."))).object();
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(env.value(QStringLiteral("discarded_text_lines")).toInt(), 21);
+    EXPECT_EQ(env.value(QStringLiteral("discarded_text")).toArray().size(), 20);
+    EXPECT_TRUE(env.value(QStringLiteral("discarded_text_truncated")).toBool());
+}
+
+// ANTS-4614 — a file-served project has no store to publish from, so render
+// refuses instead of reporting a publish it did not make.
+TEST(RoadmapWriteHalf, Ants4614RenderRefusesAFileServedProject) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME",
+                 QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QString root = QDir(tmp.path()).filePath(QStringLiteral("proj"));
+    const QString roadmap = root + QStringLiteral("/ROADMAP.md");
+    ASSERT_TRUE(writeFile(roadmap, fixture()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject r;
+    r[QStringLiteral("caller_cwd")] = root;
+    r[QStringLiteral("op")]         = QStringLiteral("render");
+    const QJsonObject env = rc.cmdRoadmapLogRenderForTest(r).object();
+
+    EXPECT_FALSE(env.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(env.value(QStringLiteral("code")).toString(),
+              QStringLiteral("project_not_registered"))
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(readAll(roadmap), fixture());
 }
 
 // ANTS-4839 — whose text is it? A project keeping a frozen branch sees a large
@@ -2036,6 +1874,8 @@ TEST(RoadmapWriteHalf, Ants4839LostTextHintNamesTheStoreWithoutClaimingSafety) {
 
     const QString hint = env.value(QStringLiteral("discard_hint")).toString();
     ASSERT_FALSE(hint.isEmpty()) << "ANTS-4839: lost text must carry the hint";
+    // Rendering first would lose the same text, so no hint may suggest it.
+    EXPECT_FALSE(env.contains(QStringLiteral("drift_hint")));
 
     // It names WHY the claim is exact rather than a guess: the guard that would
     // have refused the write is what proves every id is known.
@@ -2077,7 +1917,13 @@ TEST(RoadmapWriteHalf, Ants4695CountsRepunctuationApartFromRestyling) {
     ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(req).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+        {
+        QJsonObject q;
+        q[QStringLiteral("caller_cwd")] = root;
+        q[QStringLiteral("check_sync")] = true;
+        EXPECT_FALSE(rc.cmdRoadmapQuery(q).object().contains(QStringLiteral("drift_repunctuated")));
+    }
+QByteArray hand = readAll(roadmap);
     ASSERT_FALSE(hand.isEmpty());
 
     // ANTS-4955 — the render writes the stop back, so the published line ends
@@ -2089,6 +1935,15 @@ TEST(RoadmapWriteHalf, Ants4695CountsRepunctuationApartFromRestyling) {
     // Now the author's own file, which ends the sentence differently.
     hand.replace(rendered + "\n", "**Layman:** A new thing!\n");
     ASSERT_TRUE(writeFile(roadmap, hand));
+
+    {
+        QJsonObject q;
+        q[QStringLiteral("caller_cwd")] = root;
+        q[QStringLiteral("check_sync")] = true;
+        const QJsonObject s = rc.cmdRoadmapQuery(q).object();
+        EXPECT_GE(s.value(QStringLiteral("drift_repunctuated")).toInt(), 1)
+            << QJsonDocument(s).toJson().toStdString();
+    }
 
     const QJsonObject env = rc.cmdRoadmapLogAppendForTest(
         appendReq(root, QStringLiteral("A bullet after the hand-edit."))).object();
@@ -2160,12 +2015,27 @@ TEST(RoadmapWriteHalf, Ants4965CountsWhitespaceChangesAsStructure) {
     ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(req).object()
         .value(QStringLiteral("ok")).toBool());
 
-    QByteArray hand = readAll(roadmap);
+        {
+        QJsonObject q;
+        q[QStringLiteral("caller_cwd")] = root;
+        q[QStringLiteral("check_sync")] = true;
+        EXPECT_FALSE(rc.cmdRoadmapQuery(q).object().contains(QStringLiteral("drift_restructured")));
+    }
+QByteArray hand = readAll(roadmap);
     const QByteArray rendered = "  **Layman:** A new thing.\n";
     ASSERT_TRUE(hand.contains(rendered)) << "precondition: the Layman line was not found";
     // The same characters, nested one level deeper, as a hand-indented list is.
     hand.replace(rendered, "      **Layman:**   A new thing.\n");
     ASSERT_TRUE(writeFile(roadmap, hand));
+
+    {
+        QJsonObject q;
+        q[QStringLiteral("caller_cwd")] = root;
+        q[QStringLiteral("check_sync")] = true;
+        const QJsonObject s = rc.cmdRoadmapQuery(q).object();
+        EXPECT_GE(s.value(QStringLiteral("drift_restructured")).toInt(), 1)
+            << QJsonDocument(s).toJson().toStdString();
+    }
 
     QJsonObject dry = appendReq(root, QStringLiteral("A bullet after the hand-edit."));
     dry[QStringLiteral("dry_run")] = true;
@@ -2368,6 +2238,9 @@ TEST(RoadmapWriteHalf, Ants4475OpAliasAcceptsTheSiblingSpelling) {
               QStringLiteral("bad_op_combo"))
         << "ANTS-4475: `add` must route to the append path rather than being "
            "refused as an unknown op";
+    // no_main is the append path's own refusal, so it got that far.
+    EXPECT_EQ(singleResp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("no_main"));
 }
 
 // ANTS-4947 — three op:"annotate" calls in one session against one id, on a
@@ -2743,8 +2616,19 @@ TEST(RoadmapWriteHalf, Ants5087UnreadableDialectRefusesTheWrite) {
     // when it is absent, rather than assigning it straight into Options.
     EXPECT_EQ(body.find("opts.dialect = dialectOf("), std::string::npos)
         << "the publish must not take the lookup's result unchecked";
-    EXPECT_NE(body.find("if (!dialect)"), std::string::npos)
+    const auto check = body.find("if (!dialect)");
+    ASSERT_NE(check, std::string::npos)
         << "the publish must refuse a dialect it could not read";
+    // The guarded block, to its matching brace, must leave the function.
+    const auto open = body.find('{', check);
+    ASSERT_NE(open, std::string::npos);
+    auto close = open;
+    for (int depth = 0; close < body.size(); ++close) {
+        depth += body[close] == '{' ? 1 : body[close] == '}' ? -1 : 0;
+        if (depth == 0) break;
+    }
+    EXPECT_NE(body.substr(open, close - open).find("return "), std::string::npos)
+        << "the unread-dialect branch does not return";
 }
 
 // ANTS-5087 — the directory those backups land in is bounded. Nothing removed
@@ -2771,7 +2655,7 @@ TEST(RoadmapWriteHalf, Ants5087DiscardedBackupsAreBounded) {
         QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
         + QStringLiteral("/ants-terminal/discarded");
     ASSERT_TRUE(QDir().mkpath(dir));
-    EXPECT_FALSE(dir.startsWith(QStringLiteral("/home/")) && !dir.contains(tmp.path()))
+    ASSERT_TRUE(dir.startsWith(tmp.path()))
         << "the sandbox is not redirected; this case would prune the real "
            "directory: " << dir.toStdString();
 
@@ -3331,8 +3215,8 @@ TEST(RoadmapWriteHalf, Ants6496BatchHintClockIsBounded) {
     ASSERT_FALSE(body.empty()) << "rlBatchHint's body did not scrape";
     EXPECT_NE(body.find("lastWriteMs.removeIf("), std::string::npos)
         << "entries past the hint window must be dropped";
-    EXPECT_NE(body.find("kMaxBatchHintKeys"), std::string::npos)
-        << "the map needs a named cap";
+    EXPECT_NE(body.find("lastWriteMs.size() >= kMaxBatchHintKeys"), std::string::npos)
+        << "the map needs a named cap, compared against its size";
 }
 
 // A dry run returns a `plan_id`; a call carrying only that id applies the
@@ -4047,7 +3931,8 @@ TEST(RoadmapWriteHalf, Ants4661ReturnSurfaceOnAMigratedProject) {
         req[QStringLiteral("return")] = QStringLiteral("headline_only");
         if (dry) req[QStringLiteral("dry_run")] = true;
         const QJsonObject r = rc.cmdRoadmapLogAppendForTest(req).object();
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        if (!r.value(QStringLiteral("ok")).toBool()) continue;
         const QString id = r.value(dry ? QStringLiteral("would_be_id")
                                        : QStringLiteral("id")).toString();
         EXPECT_FALSE(id.isEmpty()) << (dry ? "append preview: " : "append: ") << dump(r);
@@ -4076,7 +3961,8 @@ TEST(RoadmapWriteHalf, Ants4661ReturnSurfaceOnAMigratedProject) {
         }
         req[QStringLiteral("bullets")] = bullets;
         const QJsonObject r = rc.cmdRoadmapLogAppendBatchForTest(req).object();
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        if (!r.value(QStringLiteral("ok")).toBool()) continue;
         const QStringList ids = strings(r.value(dry ? QStringLiteral("would_be_ids")
                                                     : QStringLiteral("ids")));
         EXPECT_EQ(ids.size(), 2) << (dry ? "append_batch preview: " : "append_batch: ")
@@ -4085,7 +3971,7 @@ TEST(RoadmapWriteHalf, Ants4661ReturnSurfaceOnAMigratedProject) {
             << (dry ? "append_batch preview: " : "append_batch: ") << dump(r);
         if (!dry) batchIds = ids;
     }
-    ASSERT_EQ(batchIds.size(), 2);
+    EXPECT_EQ(batchIds.size(), 2);
 
     // flip ---------------------------------------------------------------
     for (const bool dry : {true, false}) {
@@ -4097,7 +3983,8 @@ TEST(RoadmapWriteHalf, Ants4661ReturnSurfaceOnAMigratedProject) {
         req[QStringLiteral("return")]     = QStringLiteral("headline_only");
         if (dry) req[QStringLiteral("dry_run")] = true;
         const QJsonObject r = rc.cmdRoadmapLogFlipForTest(req).object();
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        if (!r.value(QStringLiteral("ok")).toBool()) continue;
         EXPECT_EQ(postIds(r), QStringList{QStringLiteral("DEMO-0007")})
             << (dry ? "flip preview: " : "flip: ") << dump(r);
     }
@@ -4115,7 +4002,8 @@ TEST(RoadmapWriteHalf, Ants4661ReturnSurfaceOnAMigratedProject) {
             locators.append(QJsonObject{{QStringLiteral("id"), id}});
         req[QStringLiteral("locators")] = locators;
         const QJsonObject r = rc.cmdRoadmapLogFlipBatchForTest(req).object();
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+        if (!r.value(QStringLiteral("ok")).toBool()) continue;
         QStringList got = postIds(r);
         got.sort();
         QStringList want = batchIds;

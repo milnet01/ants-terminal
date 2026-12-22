@@ -11,6 +11,8 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QProcess>
@@ -219,4 +221,62 @@ TEST(AuditChecksConcurrent, ATimeoutKeepsWhatWasFound) {
     EXPECT_FALSE(invocation.value(QStringLiteral("executionSuccessful")).toBool(true));
     EXPECT_EQ(invocation.value(QStringLiteral("toolExecutionNotifications")).toArray().size(), 1);
     EXPECT_TRUE(dlg.htmlForTest().contains(QStringLiteral("20 of 50 files checked")));
+}
+
+// INV-6 — ANTS-8025. Each tool that reads file by file gets its files in
+// groups and says how far it got; every file is read once.
+TEST(AuditChecksConcurrent, FileByFileToolsReportEachGroup) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    QTemporaryDir tools;
+    ASSERT_TRUE(project.isValid() && tools.isValid());
+    const QDir root(project.path());
+    ASSERT_TRUE(root.mkpath(QStringLiteral("build")));
+    const auto put = [](const QString &path, const QByteArray &text) {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(text);
+    };
+    for (int i = 0; i < 7; ++i)
+        for (const char *ext : {"cpp", "py", "sh", "lua"})
+            put(root.filePath(QStringLiteral("a file%1.%2").arg(i).arg(QLatin1String(ext))), "x\n");
+    QByteArray db = "[";
+    for (int i = 0; i < 7; ++i)
+        db += (i ? "," : "") + QByteArray("{\"file\": \"a file") + QByteArray::number(i) + ".cpp\"}\n";
+    put(root.filePath(QStringLiteral("build/compile_commands.json")), db + "]");
+    // The fake tool names each file it was given; its flags name none.
+    const QStringList ids{QStringLiteral("cppcheck"), QStringLiteral("clang-tidy"),
+                          QStringLiteral("clazy-standalone"), QStringLiteral("pylint"),
+                          QStringLiteral("shellcheck"), QStringLiteral("luacheck")};
+    for (const QString &tool : ids) {
+        const QString path = tools.filePath(tool);
+        put(path, "#!/bin/sh\nfor a; do case $a in *file*) echo \"$a:3:1: warning: found\";; esac; done\n");
+        ASSERT_TRUE(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    }
+    env.setEnv("PATH", tools.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    int seen = 0;
+    for (const AuditCheck &c : dlg.checksForTest()) {
+        if (!QStringList{QStringLiteral("cppcheck"), QStringLiteral("clang_tidy"),
+                         QStringLiteral("clazy"), QStringLiteral("pylint"),
+                         QStringLiteral("shellcheck"), QStringLiteral("luacheck")}.contains(c.id))
+            continue;
+        ++seen;
+        QProcess p;
+        p.setWorkingDirectory(project.path());
+        p.start(QStringLiteral("bash"), {QStringLiteral("-c"), c.command});
+        ASSERT_TRUE(p.waitForFinished(20000)) << c.id.toStdString();
+        const QString out = QString::fromUtf8(p.readAllStandardOutput());
+        for (int i = 0; i < 7; ++i)
+            EXPECT_EQ(out.count(QStringLiteral("a file%1.").arg(i)), 1)
+                << c.id.toStdString() << ": " << out.toStdString();
+        EXPECT_TRUE(out.trimmed().endsWith(QStringLiteral("ants-audit: checked 7 of 7 files")))
+            << c.id.toStdString() << ": " << out.toStdString();
+        const AuditEngine::FilterResult kept = AuditEngine::applyFilter(out, c.filter, project.path());
+        EXPECT_FALSE(kept.body.contains(QStringLiteral("ants-audit: checked")))
+            << c.id.toStdString() << " reports its progress lines as findings";
+    }
+    EXPECT_EQ(seen, 6) << "a check is missing: " << dlg.notOfferedForTest().join(u';').toStdString();
 }

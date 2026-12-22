@@ -178,6 +178,21 @@ TEST(MenubarHoverStylesheet, Main) {
              "transparent (the bug this fix addresses)");
     }
 
+    // INV-7 / INV-8: applyTheme itself hands the bar the theme's secondary
+    // background, so a theme change repaints it.
+    const std::string apply = ants_test::slurpFunctionBody(
+        ants_test::stripComments(mw), "void MainWindow::applyTheme(");
+    if (apply.find("m_menuBar->setBackgroundFill(theme.bgSecondary);") ==
+            std::string::npos) {
+        fail("INV-8: applyTheme must call "
+             "m_menuBar->setBackgroundFill(theme.bgSecondary)");
+    }
+    if (!std::regex_search(apply, std::regex(
+            R"(p\.setColor\(QPalette::Window, theme\.bgSecondary\);[\s\S]{0,200}?m_menuBar->setPalette\(p\);)"))) {
+        fail("INV-7: applyTheme must give the menubar a palette whose window "
+             "colour is theme.bgSecondary");
+    }
+
     // Closing-the-loop check: confirm src/opaquemenubar.h actually
     // overrides paintEvent and calls the shared fill (paintOpaqueFill,
     // src/opaquefill.h) before QMenuBar::paintEvent, and that the

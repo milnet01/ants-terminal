@@ -19,6 +19,8 @@
 #include <QProcess>
 #include <QString>
 #include <QTemporaryDir>
+#include <QTextBrowser>
+#include <QUrl>
 
 #include <gtest/gtest.h>
 
@@ -105,12 +107,6 @@ bool spinUntil(Pred p, int budgetMs = 30000) {
 
 // INV-4 — the parser, with no git anywhere near it.
 TEST(RoadmapLastTouchAsync, ParserTakesMaxOverTheBulletBlock) {
-    Harness h;
-    QFile f(h.path);
-    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    f.write(kFixture);
-    f.close();
-
     // --line-porcelain: "<40-hex> <orig> <final>", then header lines, then the
     // content line prefixed with TAB. Line 5 is the 🚧 bullet, 6 and 7 its body.
     const auto rec = [](int line, qint64 when, const char *text) {
@@ -151,6 +147,10 @@ TEST(RoadmapLastTouchAsync, RefreshReturnsBeforeTheBlameFinishes) {
 
     Config cfg;
     RoadmapDialog dlg(h.path, QStringLiteral("light"), nullptr, &cfg);
+    // Open the section, so the in-progress card and its date are drawn.
+    auto *viewer = dlg.findChild<QTextBrowser *>();
+    ASSERT_NE(viewer, nullptr);
+    emit viewer->anchorClicked(QUrl(QStringLiteral("ants://expand-section/now")));
 
     // The dialog's own construction runs a rebuild, which may already have
     // started a blame. Let anything in flight settle, then clear and re-arm so
@@ -181,6 +181,10 @@ TEST(RoadmapLastTouchAsync, RefreshReturnsBeforeTheBlameFinishes) {
     EXPECT_TRUE(dlg.lastTouchDates().contains(QStringLiteral("ANTS-0001")));
     EXPECT_FALSE(dlg.lastTouchBlameInFlight())
         << "the process handle outlived the run";
+    // INV-3 — the landed date reaches the screen.
+    EXPECT_TRUE(spinUntil([&] {
+        return viewer->toPlainText().contains(QStringLiteral("Updated "));
+    }, 5000)) << "the dates landed but the view was not re-rendered";
 }
 
 // INV-6 — an empty answer is still an answer.
@@ -236,6 +240,8 @@ TEST(RoadmapLastTouchAsync, ReadErrorLeavesBothGitRunsInFlight) {
 
     emit blame->errorOccurred(QProcess::ReadError);
     emit log->errorOccurred(QProcess::ReadError);
+    emit blame->errorOccurred(QProcess::WriteError);
+    emit log->errorOccurred(QProcess::WriteError);
 
     EXPECT_TRUE(dlg.lastTouchBlameInFlight())
         << "a read error ended the blame run; only FailedToStart may";

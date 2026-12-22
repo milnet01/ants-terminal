@@ -1,15 +1,12 @@
 // Feature-conformance test for ANTS-2156 — similar_code `include_bodies`:
 // return the FULL enclosing definition for the top matches so a session
 // copies an in-repo idiom in one call instead of N follow-up Reads.
-// The verb glue (cmdSimilarCode) needs RemoteControl, so the behavioural
-// half drives the two pure libs it composes — SimilarCode::findSimilar +
-// ReadRegion::extract — and the wiring half source-greps the handler +
-// schema. See spec.md + ROADMAP ANTS-2156.
+// The behavioural half drives cmdSimilarCode on a bare RemoteControl; the
+// wiring half source-greps the handler + schema. See spec.md + ROADMAP ANTS-2156.
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
-#include "similarcode.h"
-#include "readregion.h"
+#include "remotecontrol.h"
 
 #include <gtest/gtest.h>
 #include <QDir>
@@ -32,22 +29,10 @@ namespace {
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
 }
-// Mirror of remotecontrol.cpp's scSymbolFromSignature (func path) so the
-// test exercises the same parse → extract chain the verb performs.
-QString symFromFuncSig(const QString &sig) {
-    QString s = sig.trimmed();
-    const int lp = s.indexOf(QLatin1Char('('));
-    if (lp > 0) s = s.left(lp).trimmed();
-    const int sp = s.lastIndexOf(QLatin1Char(' '));
-    if (sp >= 0) s = s.mid(sp + 1);
-    while (!s.isEmpty() && (s.front() == QLatin1Char('*') || s.front() == QLatin1Char('&')))
-        s.remove(0, 1);
-    return s;
-}
 }  // namespace
 
-// INV-1 — findSimilar + ReadRegion compose: a shape query locates a func,
-// and its signature resolves to the full body via the symbol extractor.
+// INV-1 — a shape query locates a func, and `include_bodies` returns its full
+// definition, through the verb's own signature-to-symbol parse.
 TEST(SimilarCodeBodies, FindThenExtractFullBody) {
     QTemporaryDir dir;
     const QString root = QFileInfo(dir.path()).canonicalFilePath();
@@ -62,24 +47,22 @@ TEST(SimilarCodeBodies, FindThenExtractFullBody) {
         "int unrelatedThing(int n) { return n; }\n");
     f.close();
 
-    const SimilarCode::Result res =
-        SimilarCode::findSimilar(root, QStringLiteral("void renderFrame(int w, int h)"), {});
-    ASSERT_TRUE(res.ok);
-    ASSERT_FALSE(res.matches.isEmpty());
-    const SimilarCode::Match &top = res.matches.first();
-    EXPECT_EQ(top.signature.contains(QStringLiteral("renderFrame")), true);
-
-    ReadRegion::Options ro;
-    ro.symbol = symFromFuncSig(top.signature);
-    EXPECT_EQ(ro.symbol, QStringLiteral("renderFrame"));
-    const QJsonObject body =
-        ReadRegion::extract(root + "/" + top.file, ro);
-    ASSERT_TRUE(body.value("ok").toBool());
-    // The extracted body spans the whole definition (signature line +
-    // interior), i.e. more than one line.
-    EXPECT_GE(body.value("lines").toArray().size(), 3);
+    QJsonObject req;
+    req["caller_cwd"]     = root;
+    req["shape"]          = QStringLiteral("void renderFrame(int w, int h)");
+    req["include_bodies"] = true;
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdSimilarCode(req).object();
+    ASSERT_TRUE(out.value("ok").toBool());
+    const QJsonArray matches = out.value("matches").toArray();
+    ASSERT_FALSE(matches.isEmpty());
+    const QJsonObject top = matches.first().toObject();
+    EXPECT_TRUE(top.value("signature").toString().contains(QStringLiteral("renderFrame")));
+    // The body spans the whole definition (signature line + interior).
+    const QJsonArray body = top.value("body").toArray();
+    EXPECT_GE(body.size(), 3);
     bool sawInterior = false;
-    for (const auto &lv : body.value("lines").toArray())
+    for (const auto &lv : body)
         if (lv.toString().contains(QStringLiteral("w * h"))) sawInterior = true;
     EXPECT_TRUE(sawInterior) << "full body should include the function interior";
 }
@@ -87,7 +70,8 @@ TEST(SimilarCodeBodies, FindThenExtractFullBody) {
 // INV-2 — verb + schema wiring: cmdSimilarCode honours include_bodies and
 // reuses ReadRegion; the schema advertises the option.
 TEST(SimilarCodeBodies, VerbAndSchemaWiring) {
-    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string rc = ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(), "RemoteControl::cmdSimilarCode("));
     const std::string ci = ants_test::slurpClaudeIntegration();
     EXPECT_TRUE(has(rc, "include_bodies"));
     EXPECT_TRUE(has(rc, "ReadRegion::extract"));
@@ -99,7 +83,6 @@ TEST(SimilarCodeBodies, VerbAndSchemaWiring) {
 // INV-3 (ANTS-6642) — a name the file defines twice gives `body_unavailable`,
 // as find_definition's include_body does: the symbol extractor returns the
 // first definition, which may be another overload than the match.
-#include "remotecontrol.h"
 
 TEST(SimilarCodeBodies, Ants6642AmbiguousNameGivesNoBody) {
     QTemporaryDir dir;

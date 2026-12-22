@@ -112,6 +112,7 @@ TEST(RoadmapMigrateFenceSpan, SpanLineChangesNoItemCount) {
 
     const auto a = planText(withoutSpan);
     const auto b = planText(withSpan);
+    ASSERT_EQ(a.items.size(), 3) << "setup: the plan holds the three bullets";
     EXPECT_EQ(a.items.size(), b.items.size());
     EXPECT_EQ(a.sections.size(), b.sections.size());
 }

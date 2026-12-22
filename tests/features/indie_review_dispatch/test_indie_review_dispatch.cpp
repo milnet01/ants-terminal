@@ -208,11 +208,16 @@ TEST(IndieReviewDispatch, G5_InFlightGate) {
     // path (incl. exception), not just the explicit return — the release
     // call now lives one indent deeper inside the guard lambda.
     // indie-review-2026-05-21.
-    EXPECT_NE(mw.find(
+    const std::string provider = ants_test::regionBetween(
+        ants_test::stripComments(mw),
+        "registerToolProvider(\"indie_review_dispatch\"",
+        "registerToolProvider(");
+    ASSERT_FALSE(provider.empty());
+    EXPECT_NE(provider.find(
         "verbInFlightRelease(\n"
         "                    QStringLiteral(\"indie_review_dispatch\")"),
         std::string::npos);
-    EXPECT_NE(mw.find("qScopeGuard"), std::string::npos);
+    EXPECT_NE(provider.find("qScopeGuard"), std::string::npos);
 }
 
 // G-6 — PathValidation on reports_dir.
@@ -239,21 +244,18 @@ TEST(IndieReviewDispatch, G7_AtomicWrite) {
 TEST(IndieReviewDispatch, G8_ApiKeyNotLogged) {
     const std::string eng = ants_test::slurpFile(kEnginePath);
     ASSERT_FALSE(eng.empty());
-    // Walk every occurrence of `apiKey` and require its line not
-    // include qDebug/qInfo/qWarning/qCritical.
-    std::size_t pos = 0;
-    while ((pos = eng.find("apiKey", pos)) != std::string::npos) {
-        const auto lineStart = eng.rfind('\n', pos);
-        const auto lineEnd   = eng.find('\n', pos);
-        const std::string line = eng.substr(
-            lineStart == std::string::npos ? 0 : lineStart + 1,
-            (lineEnd == std::string::npos ? eng.size() : lineEnd)
-                - (lineStart == std::string::npos ? 0 : lineStart + 1));
-        for (const char *fn : {"qDebug", "qInfo", "qWarning", "qCritical"}) {
-            EXPECT_EQ(line.find(fn), std::string::npos)
-                << "G-8: apiKey appears in logging call: " << line;
+    // Each whole logging statement, up to its `;`, names neither the key
+    // nor the header that carries it.
+    const std::string code = ants_test::stripComments(eng);
+    for (const char *fn : {"qDebug", "qInfo", "qWarning", "qCritical"}) {
+        for (std::size_t pos = code.find(fn); pos != std::string::npos;
+             pos = code.find(fn, pos + 1)) {
+            const std::string stmt = code.substr(pos, code.find(';', pos) - pos);
+            EXPECT_EQ(stmt.find("apiKey"), std::string::npos)
+                << "G-8: apiKey appears in logging call: " << stmt;
+            EXPECT_EQ(stmt.find("Authorization"), std::string::npos)
+                << "G-8: Authorization appears in logging call: " << stmt;
         }
-        pos += 6;
     }
 }
 
@@ -516,6 +518,7 @@ TEST(IndieReviewDispatch, INV1_RefusesCleartextRemoteWithKey) {
 
     const IndieReviewDispatcher::DispatchResult r =
         IndieReviewDispatcher::dispatchLanes(req);
+    EXPECT_EQ(IndieReviewDispatcher::inFlightCountForTest(), 0);
 
     EXPECT_FALSE(r.ok)
         << "INV-1: a keyed request to a remote plain-http endpoint must "
@@ -558,6 +561,15 @@ TEST(IndieReviewDispatch, INV2_RefusesSsrfIpLiteral) {
         << r.error.toStdString() << "\"";
     EXPECT_FALSE(QDir(absReportsDir).exists())
         << "INV-2: the refusal must happen before reports_dir is created";
+    EXPECT_EQ(IndieReviewDispatcher::inFlightCountForTest(), 0);
+
+    // With a key too. https, so the cleartext refusal cannot answer for it.
+    const IndieReviewDispatcher::DispatchResult keyed =
+        IndieReviewDispatcher::dispatchLanes(makeOneLaneRequest(
+            tmp.path(), QStringLiteral("https://[fe80::1]/v1/chat/completions"),
+            QStringLiteral("sk-test-key-1234")));
+    EXPECT_TRUE(keyed.error.contains(QStringLiteral("SSRF"), Qt::CaseInsensitive))
+        << keyed.error.toStdString();
 }
 
 // INV-3 — an endpoint embedding URL userinfo (user:pass@host) is
@@ -587,6 +599,15 @@ TEST(IndieReviewDispatch, INV3_RefusesUrlEmbeddedCredentials) {
            "refusal, got: \"" << r.error.toStdString() << "\"";
     EXPECT_FALSE(QDir(absReportsDir).exists())
         << "INV-3: the refusal must happen before reports_dir is created";
+    EXPECT_EQ(IndieReviewDispatcher::inFlightCountForTest(), 0);
+
+    const IndieReviewDispatcher::DispatchResult keyed =
+        IndieReviewDispatcher::dispatchLanes(makeOneLaneRequest(
+            tmp.path(),
+            QStringLiteral("https://user:pass@192.0.2.1/v1/chat/completions"),
+            QStringLiteral("sk-test-key-1234")));
+    EXPECT_TRUE(keyed.error.contains(QStringLiteral("credential"), Qt::CaseInsensitive))
+        << keyed.error.toStdString();
 }
 
 // INV-4 — the dispatcher must not auto-follow a redirect. No
@@ -636,6 +657,8 @@ TEST(IndieReviewDispatch, INV4_DoesNotFollowRedirect) {
     req.perLaneTimeoutMs = 5000;
 
     IndieReviewDispatcher::dispatchLanes(req);
+    EXPECT_EQ(IndieReviewDispatcher::inFlightCountForTest(), 0)
+        << "the finished lane left its slot taken";
 
     EXPECT_EQ(serverB.requestCount(), 0)
         << "INV-4: dispatchLanes must not follow a redirect — server B "
@@ -668,6 +691,11 @@ TEST(IndieReviewDispatch, Ants5042RequestBodyScrubsSecrets) {
     EXPECT_TRUE(body.contains("[REDACTED:github_pat]"))
         << "the scrubber's marker must replace it: " << body.constData();
     EXPECT_EQ(redacted, 2) << "one token in the system prompt, one in the brief";
+    // The count reaches the reply; a behavioural run needs a live endpoint.
+    EXPECT_NE(ants_test::slurpFunctionBody(ants_test::slurpRemoteControl(),
+                                           "RemoteControl::cmdIndieReviewDispatch")
+                  .find("o[\"redacted_count\"] = lr.redactedCount"),
+              std::string::npos);
 }
 
 // ANTS-7277 — since ANTS-6639 the computed directory walk runs too, so the

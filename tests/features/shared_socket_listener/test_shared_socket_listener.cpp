@@ -27,6 +27,7 @@
 #include <thread>
 #include <vector>
 
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -440,7 +441,8 @@ TEST(SharedSocketListener, Inv7AcceptChecksStayInTheHandlers) {
         return calls;
     };
     const auto ciCalls = attachCalls(ants_test::stripComments(ci));
-    ASSERT_EQ(ciCalls.size(), 2u) << "expected an MCP and a hook attach call";
+    // Non-fatal: the RemoteControl and hub checks below still report.
+    EXPECT_EQ(ciCalls.size(), 2u) << "expected an MCP and a hook attach call";
     int mcpServe = 0;
     int hookServe = 0;
     for (const std::string &call : ciCalls) {
@@ -512,22 +514,31 @@ TEST(SharedSocketListener, Ants7435IdleAbortTimerIsOneHelper) {
     EXPECT_EQ(ants_test::countOccurrences(rc, "ants::armIdleAbortTimer("), 1u);
 }
 
-TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {
+// Runs `--remote ls` against a raw AF_UNIX listener that reads the request
+// line, then hands the connected fd to `answer`. The exit code, or -1 when
+// the listener could not be set up.
+static int runClientAgainst(const std::function<void(int)> &answer) {
     QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
+    if (!tmp.isValid()) return -1;
     const QByteArray path =
         (tmp.path() + QStringLiteral("/slow.sock")).toUtf8();
-    const int lfd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-    ASSERT_GE(lfd, 0);
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    ASSERT_LT(static_cast<size_t>(path.size()), sizeof(addr.sun_path));
+    if (static_cast<size_t>(path.size()) >= sizeof(addr.sun_path)) return -1;
     std::memcpy(addr.sun_path, path.constData(),
                 static_cast<size_t>(path.size()));
-    ASSERT_EQ(::bind(lfd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)), 0);
-    ASSERT_EQ(::listen(lfd, 1), 0);
+    const int lfd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (lfd < 0) return -1;
+    if (::bind(lfd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0
+        || ::listen(lfd, 1) != 0) {
+        ::close(lfd);
+        return -1;
+    }
 
-    std::thread server([lfd] {
+    std::thread server([lfd, &answer] {
+        // Poll first: a client that never connects must not hang the join.
+        pollfd waiting{lfd, POLLIN, 0};
+        if (::poll(&waiting, 1, 10000) <= 0) return;
         const int cfd = ::accept(lfd, nullptr, nullptr);
         if (cfd < 0) return;
         char buf[512];
@@ -535,9 +546,7 @@ TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {
             const ssize_t n = ::read(cfd, buf, sizeof(buf));
             if (n <= 0 || std::memchr(buf, '\n', static_cast<size_t>(n))) break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2500));
-        static const char reply[] = "{\"ok\":true}\n";
-        (void)!::write(cfd, reply, sizeof(reply) - 1);
+        answer(cfd);
         ::close(cfd);
     });
 
@@ -545,7 +554,36 @@ TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {
         QStringLiteral("ls"), QJsonObject{}, QString::fromUtf8(path));
     server.join();
     ::close(lfd);
+    return rc;
+}
+
+// The client's chunk wait, lowered for one case.
+struct ShortChunkWait {
+    const int saved = RemoteControl::s_clientChunkWaitMs;
+    ShortChunkWait() { RemoteControl::s_clientChunkWaitMs = 100; }
+    ~ShortChunkWait() { RemoteControl::s_clientChunkWaitMs = saved; }
+};
+
+TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {
+    const ShortChunkWait shortWait;
+    const int rc = runClientAgainst([](int cfd) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        static const char reply[] = "{\"ok\":true}\n";
+        (void)!::write(cfd, reply, sizeof(reply) - 1);
+    });
     EXPECT_EQ(rc, 0)
-        << "a reply whose first byte took 2.5 s must be read, not reported "
-           "as \"no response\"";
+        << "a reply whose first byte took longer than the chunk wait must be "
+           "read, not reported as \"no response\"";
+}
+
+// ANTS-5138 — a reply that starts and then stalls is not a success.
+TEST(SharedSocketListener, Ants5138StalledReplyExitsNonZero) {
+    const ShortChunkWait shortWait;
+    const int rc = runClientAgainst([](int cfd) {
+        static const char part[] = "{\"ok\":true";
+        (void)!::write(cfd, part, sizeof(part) - 1);
+        // Longer than the client's wait between chunks.
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    });
+    EXPECT_EQ(rc, 1) << "a half-written reply was printed as an answer";
 }

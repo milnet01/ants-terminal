@@ -106,8 +106,10 @@ static int runMain() {
     // both reload paths call it.
     const QString shared = extractFunctionBody(src,
         QStringLiteral("void MainWindow::reapplyConfig"));
-    const QString applyBody = extractFunctionBody(src,
-        QStringLiteral("&SettingsDialog::settingsChanged, this, [this]()"));
+    // Brace-matched: the handler is an indented lambda, so no column-0 "}"
+    // ends it.
+    const QString applyBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        src.toStdString(), "&SettingsDialog::settingsChanged, this, [this]()"));
     expect(!shared.isEmpty() && !applyBody.isEmpty(),
            "I5/bodies-located",
            QStringLiteral("reapplyConfig or the settingsChanged handler not found"));

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include "claudeintegration.h"
 #include "remotecontrol.h"
 #include "versioncheck.h"
 
@@ -221,7 +222,8 @@ TEST(McpVersionCheck, Ants5510VerbIsWired) {
     EXPECT_NE(reg.find("registerToolProvider(\"version_check\""), std::string::npos);
     const std::string ci = ants_test::slurpClaudeIntegration();
     EXPECT_NE(ci.find("t[\"name\"] = \"version_check\""), std::string::npos);
-    EXPECT_NE(ci.find("toolName == QStringLiteral(\"version_check\")"), std::string::npos);
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(QStringLiteral("version_check")),
+              ClaudeIntegration::CallerCwdContract::Required);
 
     // The handler reaches the engine with git's file list.
     QTemporaryDir tmp;

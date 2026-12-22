@@ -23,7 +23,7 @@
 
 
 TEST(WaylandQuakeMode, Main) {
-    const std::string mw = ants_test::slurpMainWindow();
+    const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
     const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     int failures = 0;
 
@@ -72,15 +72,36 @@ TEST(WaylandQuakeMode, Main) {
             fail("setupQuakeMode() missing wayland-string comparison");
         }
 
-        // Must still contain the X11-path WindowStaysOnTopHint + Qt::Tool
-        // flags. The 0.6.38 refactor kept the X11 branch verbatim; a
-        // regression that moves the flag set inside the Wayland check
-        // (or deletes it) would strand X11 users.
-        if (body.find("WindowStaysOnTopHint") == std::string::npos) {
-            fail("setupQuakeMode() lost the WindowStaysOnTopHint (X11 path broken)");
+        // The X11-path WindowStaysOnTopHint + Qt::Tool flags sit in the
+        // `if (!isWayland)` block and not in the layer-shell region: moving
+        // them there strands X11 users.
+        const std::string guarded = ants_test::regionBetween(
+            body, "#ifdef ANTS_WAYLAND_LAYER_SHELL", "#endif");
+        const std::string x11 =
+            ants_test::slurpFunctionBody(body, "if (!isWayland)");
+        for (const char *flag : {"WindowStaysOnTopHint", "Qt::Tool"}) {
+            if (x11.find(flag) == std::string::npos ||
+                guarded.find(flag) != std::string::npos) {
+                fail("setupQuakeMode() lost an X11-path window flag from its "
+                     "if (!isWayland) block");
+            }
         }
-        if (body.find("Qt::Tool") == std::string::npos) {
-            fail("setupQuakeMode() lost Qt::Tool flag (X11 path broken)");
+        // LayerShellQt is reached only inside the guarded region.
+        const auto lsGet = ants_test::countOccurrences(body, "LayerShellQt::Window::get");
+        if (lsGet == 0 || lsGet != ants_test::countOccurrences(
+                                       guarded, "LayerShellQt::Window::get")) {
+            fail("LayerShellQt::Window::get sits outside the "
+                 "ANTS_WAYLAND_LAYER_SHELL region");
+        }
+        // Spec item 2: move() is skipped on Wayland.
+        const std::size_t lastX11 = body.rfind("if (!isWayland)");
+        const std::string mover = lastX11 == std::string::npos
+            ? std::string()
+            : ants_test::slurpFunctionBody(body.substr(lastX11), "if (!isWayland)");
+        if (mover.find("move(") == std::string::npos ||
+            ants_test::countOccurrences(body, "move(") !=
+                ants_test::countOccurrences(mover, "move(")) {
+            fail("setupQuakeMode() calls move() outside if (!isWayland)");
         }
 
         // The layer-shell block must be guarded.
@@ -121,11 +142,14 @@ TEST(WaylandQuakeMode, Main) {
                  "Wayland users get a broken animation");
         }
         // The Wayland branch must return before the QPropertyAnimation
-        // setup. Cheapest proof: "return" appears before "QPropertyAnimation".
-        size_t animPos = body.find("QPropertyAnimation");
-        size_t returnPos = body.find("return;");
+        // setup. The opening guard also returns, so look inside the branch.
+        const std::size_t animPos = body.find("QPropertyAnimation");
+        const std::size_t branchPos = body.find("if (isWayland)");
+        const std::string branch =
+            ants_test::slurpFunctionBody(body, "if (isWayland)");
         if (animPos != std::string::npos &&
-            (returnPos == std::string::npos || returnPos > animPos)) {
+            (branchPos == std::string::npos || branchPos > animPos ||
+             branch.find("return;") == std::string::npos)) {
             fail("toggleQuakeVisibility() animation not skipped on Wayland — "
                  "expected an early `return;` before the QPropertyAnimation block");
         }
@@ -139,6 +163,16 @@ TEST(WaylandQuakeMode, Main) {
     if (!std::regex_search(mw, wiring)) {
         fail("quake_hotkey → QShortcut → toggleQuakeVisibility wire missing "
              "(the config key is dead without this)");
+    }
+
+    // Spec item 4: the shortcut is wired only when Quake mode is active.
+    const std::regex gated(
+        R"(if\s*\([^\n]*quakeMode\(\)[^\n]*\)\s*\{\s*setupQuakeMode\(\);\s*wireQuakeHotkey\(\);)");
+    const auto gatedCalls = static_cast<std::size_t>(std::distance(
+        std::sregex_iterator(mw.begin(), mw.end(), gated), std::sregex_iterator()));
+    if (gatedCalls == 0 ||
+        gatedCalls != ants_test::countOccurrences(mw, "wireQuakeHotkey();")) {
+        fail("wireQuakeHotkey() is called outside a quake-mode condition");
     }
 
     // (5) CMakeLists.txt uses find_package(LayerShellQt CONFIG QUIET).

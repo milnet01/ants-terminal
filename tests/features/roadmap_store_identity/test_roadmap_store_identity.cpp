@@ -109,13 +109,20 @@ TEST(RoadmapStoreIdentity, Inv3GeneratedFoldRejectsDirectWrite) {
     const qint64 s = f.section(p);
 
     QSqlQuery q(RoadmapStoreTestAccess::db(f.store));
-    q.prepare(QStringLiteral(
+    // SQLite refuses a generated column at prepare time, so keep that error.
+    const bool prepared = q.prepare(QStringLiteral(
         "INSERT INTO item (project_id, id, id_fold, id_origin, status, headline, "
         " kind, source) VALUES (?, 'Zz-1', 'WRONG', 'parsed', 'planned', 'h', "
         " 'implement', 'test')"));
-    q.addBindValue(p);
-    EXPECT_FALSE(q.exec())
+    bool wrote = false;
+    if (prepared) {
+        q.addBindValue(p);
+        wrote = q.exec();
+    }
+    EXPECT_FALSE(wrote)
         << "a writer must not be able to store an unfolded identity key";
+    EXPECT_TRUE(q.lastError().text().contains(QStringLiteral("generated column")))
+        << "refused for another reason: " << q.lastError().text().toStdString();
 
     // And the generated value is the fold of what was actually written.
     ASSERT_TRUE(f.store.putItem(f.item(p, s, QStringLiteral("Sh-1"), 0), &err).has_value())
@@ -174,6 +181,8 @@ TEST(RoadmapStoreIdentity, Inv4SynthesisedIsDistinctFromQuarantined) {
         "VALUES (?, 'X-1', 'guessed', 'planned', 'h', 'implement', 'test')"));
     q.addBindValue(p);
     EXPECT_FALSE(q.exec()) << "id_origin must be a closed enum at the storage layer";
+    EXPECT_TRUE(q.lastError().text().contains(QStringLiteral("CHECK constraint")))
+        << "refused for another reason: " << q.lastError().text().toStdString();
 }
 
 // ANTS-3816 second half — projectBodyBytes() answers "how big is this project"

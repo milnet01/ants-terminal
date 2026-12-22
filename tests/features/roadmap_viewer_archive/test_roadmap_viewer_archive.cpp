@@ -14,6 +14,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include "support/testspawn.h"
@@ -26,7 +27,9 @@
 
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/srcregex.h"
 namespace {
 
 
@@ -120,9 +123,40 @@ static int runMain() {
         QDir(tmpSym.path()).mkpath(QStringLiteral("docs"));
         const QString broken =
             tmpSym.path() + QStringLiteral("/docs/roadmap");
-        QFile::link(QStringLiteral("/no/such/target"), broken);
+        if (!QFile::link(QStringLiteral("/no/such/target"), broken))
+            fail("INV-1a", "symlink not created");
         if (!RoadmapDialog::archiveDirFor(r3).isEmpty())
             fail("INV-1a", "broken symlink should yield empty");
+    }
+    // INV-1a: a symlink cycle → empty.
+    {
+        QTemporaryDir tmpCycle;
+        if (!tmpCycle.isValid()) fail("INV-1a", "tmpCycle not created");
+        const QString r = writeFile(tmpCycle.path(),
+                                    QStringLiteral("ROADMAP.md"),
+                                    QByteArrayLiteral("# x\n"));
+        QDir(tmpCycle.path()).mkpath(QStringLiteral("docs"));
+        const QString loop = tmpCycle.path() + QStringLiteral("/docs/roadmap");
+        if (!QFile::link(loop, loop))
+            fail("INV-1a", "symlink cycle not created");
+        if (!RoadmapDialog::archiveDirFor(r).isEmpty())
+            fail("INV-1a", "symlink cycle should yield empty");
+    }
+    // INV-1a: an unreadable directory → empty. Root reads it regardless.
+    if (geteuid() != 0) {
+        QTemporaryDir tmpShut;
+        if (!tmpShut.isValid()) fail("INV-1a", "tmpShut not created");
+        const QString r = writeFile(tmpShut.path(),
+                                    QStringLiteral("ROADMAP.md"),
+                                    QByteArrayLiteral("# x\n"));
+        QDir(tmpShut.path()).mkpath(QStringLiteral("docs/roadmap"));
+        const QString shut = tmpShut.path() + QStringLiteral("/docs/roadmap");
+        if (!QFile::setPermissions(shut, QFileDevice::Permissions()))
+            fail("INV-1a", "could not close the directory");
+        if (!RoadmapDialog::archiveDirFor(r).isEmpty())
+            fail("INV-1a", "unreadable directory should yield empty");
+        QFile::setPermissions(shut, QFileDevice::ReadOwner
+            | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     }
 
     // INV-1b (ANTS-5159): an off-root ROADMAP.md (RetroArch's
@@ -356,20 +390,23 @@ static int runMain() {
     if (!contains(source, "loadMarkdown(m_roadmapPath, includeArchive") &&
         !contains(source, "loadRoadmapMarkdown(includeArchive"))
         fail("INV-7", "rebuild() does not gate loadMarkdown on wantsHistoryLoad");
-    if (!contains(source, "wantsHistoryLoad()"))
-        fail("INV-7", "wantsHistoryLoad() not invoked from rebuild()");
+    // The exact statement: the helper's own definition must not meet this,
+    // and the flag must not be fixed to a constant.
+    const std::string code = ants_test::stripComments(source);
+    if (!contains(code, "const bool includeArchive = wantsHistoryLoad();"))
+        fail("INV-7", "includeArchive is not taken from wantsHistoryLoad()");
 
     // INV-8: directoryChanged is connected to scheduleRebuild
     // (the SAME slot fileChanged routes to).
     {
-        // Pull the bytes between the two connect lines and require both.
-        if (!contains(source,
-                "QFileSystemWatcher::fileChanged") ||
-            !contains(source,
-                "QFileSystemWatcher::directoryChanged"))
-            fail("INV-8", "fileChanged + directoryChanged signals not both connected");
-        if (!contains(source, "scheduleRebuild"))
-            fail("INV-8", "scheduleRebuild slot not referenced");
+        // Each signal's whole connect statement, so neither can be moved
+        // to another slot.
+        if (!ants_test::srcSearch(code,
+                R"(fileChanged,\s*this,\s*&RoadmapDialog::scheduleRebuild)"))
+            fail("INV-8", "fileChanged is not connected to scheduleRebuild");
+        if (!ants_test::srcSearch(code,
+                R"(directoryChanged,\s*this,\s*&RoadmapDialog::scheduleRebuild)"))
+            fail("INV-8", "directoryChanged is not connected to scheduleRebuild");
         // archive-dir watch path is guarded on non-empty result.
         if (!contains(source, "archiveDir.isEmpty()") &&
             !contains(source, "!archiveDir.isEmpty()"))
@@ -434,16 +471,17 @@ static int runMain() {
         // Open the project src/ directory and scan every .cpp / .h for
         // the static helper name `archiveDirFor`. Any leak outside
         // roadmapdialog.* is a contract break.
-        QDir srcDir(SRC_DIR);
-        const QStringList entries =
-            srcDir.entryList(QStringList{QStringLiteral("*.cpp"),
+        QDirIterator entries(QStringLiteral(SRC_DIR),
+                             QStringList{QStringLiteral("*.cpp"),
                                          QStringLiteral("*.h")},
-                             QDir::Files, QDir::NoSort);
-        for (const QString &name : entries) {
+                             QDir::Files, QDirIterator::Subdirectories);
+        while (entries.hasNext()) {
+            const QString path = entries.next();
+            const QString name = entries.fileName();
             if (name == QStringLiteral("roadmapdialog.cpp") ||
                 name == QStringLiteral("roadmapdialog.h")) continue;
-            const std::string body = ants_test::slurpFile(
-                (std::string(SRC_DIR) + "/" + name.toStdString()).c_str());
+            const std::string body =
+                ants_test::slurpFile(path.toStdString().c_str());
             if (contains(body, "archiveDirFor") ||
                 contains(body, "historyArchiveDir")) {
                 // Non-aborting so every leaking file is reported in one run
@@ -474,4 +512,25 @@ static int runMain() {
 
 TEST(RoadmapViewerArchive, Main) {
     ASSERT_EQ(0, runMain());
+}
+
+// INV-5a — nine full archives after a full current file: the assembled text
+// stops at the total cap and says it was cut.
+TEST(RoadmapViewerArchive, AssembledCapHolds) {
+    constexpr qint64 kMiB = 1024 * 1024;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("docs/roadmap")));
+    const QByteArray full(8 * kMiB, 'x');
+    const QString live =
+        writeFile(tmp.path(), QStringLiteral("ROADMAP.md"), full);
+    ASSERT_FALSE(live.isEmpty());
+    for (int i = 1; i <= 9; ++i)
+        ASSERT_FALSE(writeFile(tmp.path() + QStringLiteral("/docs/roadmap"),
+                               QStringLiteral("0.%1.md").arg(i), full)
+                         .isEmpty());
+
+    const QString got = RoadmapDialog::loadMarkdown(live, true);
+    EXPECT_TRUE(got.contains(QStringLiteral("truncated past 64 MiB cap")));
+    EXPECT_LE(got.size(), 64 * kMiB);
 }

@@ -10,6 +10,7 @@
 
 #include "remotecontrol.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
@@ -189,6 +190,29 @@ TEST(WorkspaceSearchPhraseHint, Ants4753HiddenGlobHint) {
     // A lane is descended even when hidden, so it must not trigger this.
     EXPECT_FALSE(has(src, "rcGlobNamesHiddenPath(laneRaw)"))
         << "a lane naming a hidden directory is searched anyway — no advisory";
+}
+
+// A lane naming a hidden directory is searched, so its zero carries no
+// hidden-path advisory, whatever the handler calls the variable.
+TEST(WorkspaceSearchPhraseHint, HiddenLaneZeroHasNoHiddenPathsAdvisory) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral(".hidden")));
+    {
+        QFile f(root + QStringLiteral("/.hidden/notes.txt"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("present\n");
+    }
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdWorkspaceSearch(
+        {{QStringLiteral("caller_cwd"), root},
+         {QStringLiteral("pattern"), QStringLiteral("absentneedle")},
+         {QStringLiteral("lane"), QStringLiteral(".hidden")}}).object();
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(out.contains(QStringLiteral("hidden_paths_skipped")));
 }
 
 // ANTS-7109 — the zero-match hints need a true zero too: a page past real

@@ -90,9 +90,9 @@ TEST(ModelNearMissLedger, Inv5RecordPreservesEvaluationOrder) {
     // returns — evaluation order, not alpha). The recorded blocked_by must
     // preserve that order. Note: target_equals_current is excluded per
     // INV-14 (ANTS-1946) — decisions containing it are suppressed.
-    const QStringList eval = {QStringLiteral("composer_not_empty"),
-                              QStringLiteral("dwell_time_insufficient"),
-                              QStringLiteral("override_cooldown_active")};
+    const QStringList eval = {QStringLiteral("override_cooldown_active"),
+                              QStringLiteral("composer_not_empty"),
+                              QStringLiteral("dwell_time_insufficient")};
     ctrl.maybeEmitNearMiss(blockedDecisionWith(eval), sampleGate(), proj, 0, path);
     const QList<NM::Record> recs = NM::readRecords(path);
     ASSERT_EQ(recs.size(), 1);

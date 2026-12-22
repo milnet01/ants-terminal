@@ -60,12 +60,12 @@ TEST(AuditEngineExtraction, Main) {
     // INV-1: auditengine.h includes only Qt6::Core headers.
     if (hasGuiInclude(engineHdr))
         { fail("INV-1",
-                    "auditengine.h includes a Qt6::Gui or Qt6::Widgets header"); FAIL(); return; }
+                    "auditengine.h includes a Qt6::Gui or Qt6::Widgets header"); ADD_FAILURE(); }
 
     // INV-2: auditengine.cpp includes only Qt6::Core headers.
     if (hasGuiInclude(engineSrc))
         { fail("INV-2",
-                    "auditengine.cpp includes a Qt6::Gui or Qt6::Widgets header"); FAIL(); return; }
+                    "auditengine.cpp includes a Qt6::Gui or Qt6::Widgets header"); ADD_FAILURE(); }
 
     // INV-3: data types are declared in auditengine.h.
     const char *types[] = {
@@ -78,13 +78,13 @@ TEST(AuditEngineExtraction, Main) {
     };
     for (const char *t : types) {
         if (!contains(engineHdr, t))
-            { fail("INV-3", t); FAIL(); return; }
+            { fail("INV-3", t); ADD_FAILURE(); }
     }
 
     // INV-4: free functions inside namespace AuditEngine.
     if (!contains(engineHdr, "namespace AuditEngine"))
         { fail("INV-4",
-                    "auditengine.h missing namespace AuditEngine declaration"); FAIL(); return; }
+                    "auditengine.h missing namespace AuditEngine declaration"); ADD_FAILURE(); }
     const char *funcs[] = {
         "FilterResult applyFilter",
         "QList<Finding> parseFindings",
@@ -92,30 +92,30 @@ TEST(AuditEngineExtraction, Main) {
     };
     for (const char *f : funcs) {
         if (!contains(engineHdr, f))
-            { fail("INV-4", f); FAIL(); return; }
+            { fail("INV-4", f); ADD_FAILURE(); }
     }
 
     // INV-5: auditdialog.h includes auditengine.h.
     if (!contains(dialogHdr, "#include \"auditengine.h\""))
         { fail("INV-5",
-                    "auditdialog.h must #include auditengine.h"); FAIL(); return; }
+                    "auditdialog.h must #include auditengine.h"); ADD_FAILURE(); }
 
     // INV-6: auditdialog.cpp no longer owns the moved bodies.
     if (contains(dialogSrc,
             "AuditDialog::FilterResult AuditDialog::applyFilter"))
         { fail("INV-6",
                     "auditdialog.cpp still defines AuditDialog::applyFilter — "
-                    "should have moved to AuditEngine::applyFilter"); FAIL(); return; }
+                    "should have moved to AuditEngine::applyFilter"); ADD_FAILURE(); }
     if (contains(dialogSrc,
             "QList<Finding> AuditDialog::parseFindings"))
         { fail("INV-6",
                     "auditdialog.cpp still defines AuditDialog::parseFindings — "
-                    "should have moved to AuditEngine::parseFindings"); FAIL(); return; }
+                    "should have moved to AuditEngine::parseFindings"); ADD_FAILURE(); }
     if (contains(dialogSrc,
             "void AuditDialog::capFindings"))
         { fail("INV-6",
                     "auditdialog.cpp still defines AuditDialog::capFindings — "
-                    "should have moved to AuditEngine::capFindings"); FAIL(); return; }
+                    "should have moved to AuditEngine::capFindings"); ADD_FAILURE(); }
 
     // INV-7: orchestration calls the engine.
     const char *callSites[] = {
@@ -125,7 +125,7 @@ TEST(AuditEngineExtraction, Main) {
     };
     for (const char *c : callSites) {
         if (!contains(dialogSrc, c))
-            { fail("INV-7", c); FAIL(); return; }
+            { fail("INV-7", c); ADD_FAILURE(); }
     }
 
     // INV-8: capFindings behaviour.
@@ -140,10 +140,10 @@ TEST(AuditEngineExtraction, Main) {
         }
         AuditEngine::capFindings(r, 3);
         if (r.findings.size() != 3)
-            { fail("INV-8", "expected 3 findings retained after cap"); FAIL(); return; }
+            { fail("INV-8", "expected 3 findings retained after cap"); ADD_FAILURE(); }
         if (r.omittedCount != 7)
             { fail("INV-8",
-                        "expected omittedCount=7 (10 - 3 trimmed)"); FAIL(); return; }
+                        "expected omittedCount=7 (10 - 3 trimmed)"); ADD_FAILURE(); }
     }
 
     // INV-9: parseFindings behaviour against a synthetic input.
@@ -162,17 +162,17 @@ TEST(AuditEngineExtraction, Main) {
             { fail("INV-9", "expected exactly one finding"); FAIL(); return; }
         const Finding &f = findings.first();
         if (f.file != QStringLiteral("src/foo.cpp"))
-            { fail("INV-9", "expected file = src/foo.cpp"); FAIL(); return; }
+            { fail("INV-9", "expected file = src/foo.cpp"); ADD_FAILURE(); }
         if (f.line != 42)
-            { fail("INV-9", "expected line = 42"); FAIL(); return; }
+            { fail("INV-9", "expected line = 42"); ADD_FAILURE(); }
         if (f.dedupKey.size() != 24)
             { fail("INV-9",
-                        "expected dedupKey to be 24 hex chars (96 bits)"); FAIL(); return; }
+                        "expected dedupKey to be 24 hex chars (96 bits)"); ADD_FAILURE(); }
         // Hex character check.
         std::regex hexOnly(R"(^[0-9a-f]{24}$)");
         if (!std::regex_match(f.dedupKey.toStdString(), hexOnly))
             { fail("INV-9",
-                        "dedupKey not lowercase 24-char hex"); FAIL(); return; }
+                        "dedupKey not lowercase 24-char hex"); ADD_FAILURE(); }
     }
 
 }

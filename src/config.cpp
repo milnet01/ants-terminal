@@ -183,7 +183,8 @@ void Config::scheduleSaveRetry() {
     if (!r.context) r.context = std::make_unique<QObject>();
     r.scheduled = true;
     ++r.retries;
-    QTimer::singleShot(kSaveRetryDelayMs, r.context.get(), [this] {
+    QTimer::singleShot(r.delayMs > 0 ? r.delayMs : kSaveRetryDelayMs,
+                       r.context.get(), [this] {
         m_saveRetry.scheduled = false;
         if (m_saveRetry.pending) save();
     });

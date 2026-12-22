@@ -338,7 +338,11 @@ TEST(ColdEyesDialog, INV8_DispatchDisabledSmoke) {
     buildDocTree(tmp.path());
     EXPECT_FALSE(ReviewDialogBase::endpointDispatchable(QString()));
     Dlg dlg(tmp.path(), nullptr, nullptr);  // null config = no endpoint
-    SUCCEED();
+    const QPushButton *dispatch = nullptr;
+    for (const QPushButton *b : dlg.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Dispatch to AI")) dispatch = b;
+    ASSERT_NE(dispatch, nullptr) << "Dispatch to AI button not found";
+    EXPECT_FALSE(dispatch->isEnabled());
 }
 
 // INV-9 — each DISPATCHED round (a full dispatch or a re-review) appends

@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QPushButton>
 #include <QDate>
 #include <QDir>
 #include <QElapsedTimer>
@@ -373,6 +374,8 @@ TEST(IndieReviewDialog, Ants6823BothModesShareTheEngineHeading) {
     dlg.collect(reports);
     ASSERT_EQ(dlg.results().corroborated.size(), 1);
 
+    // The fold-in stamps its own date; a run across midnight uses either day.
+    const QString before = QDate::currentDate().toString(Qt::ISODate);
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("- fixed in review\n"));
     foldInAndWait(dlg);
@@ -383,7 +386,10 @@ TEST(IndieReviewDialog, Ants6823BothModesShareTheEngineHeading) {
     const QString heading = IndieReviewEngine::foldInHeading(date);
     ASSERT_TRUE(heading.startsWith(QStringLiteral("### 🔍 Indie-review fold-in (")));
     const QString roadmap = readFile(tmp.path() + "/ROADMAP.md");
-    EXPECT_EQ(roadmap.count(heading), 2)
+    qsizetype headings = roadmap.count(heading);
+    if (before != date)
+        headings += roadmap.count(IndieReviewEngine::foldInHeading(before));
+    EXPECT_EQ(headings, 2)
         << "both blocks must open with the engine's heading:\n"
         << roadmap.toStdString();
     EXPECT_FALSE(roadmap.contains(QStringLiteral("### 🔍 Indie-review ") + date))
@@ -396,5 +402,9 @@ TEST(IndieReviewDialog, INV8_DispatchDisabledSmoke) {
     buildProject(tmp.path());
     EXPECT_FALSE(ReviewDialogBase::endpointDispatchable(QString()));
     Dlg dlg(tmp.path(), nullptr, nullptr);  // null config = no endpoint
-    SUCCEED();
+    const QPushButton *dispatch = nullptr;
+    for (const QPushButton *b : dlg.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Dispatch to AI")) dispatch = b;
+    ASSERT_NE(dispatch, nullptr) << "Dispatch to AI button not found";
+    EXPECT_FALSE(dispatch->isEnabled());
 }

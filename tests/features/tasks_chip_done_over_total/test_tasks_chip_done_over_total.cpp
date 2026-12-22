@@ -50,8 +50,11 @@ static int runMain() {
         "refreshTasksButton must call setText with \"☰ %1/%2\" and "
         ".arg(done).arg(total) (chip text format = done/total)");
 
-    // INV-2 — hide-gate predicate is `done >= total`.
-    inv(2, contains(src, "done >= total"),
+    // INV-2 — hide-gate predicate is `done >= total`, in the refresh body with
+    // comments stripped: a constructor comment quotes the same text.
+    const std::string refresh = ants_test::stripComments(ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::refreshTasksButton("));
+    inv(2, contains(refresh, "if (total <= 0 || done >= total) {"),
         "hide gate must use `done >= total` predicate (ANTS-1246 "
         "all-completion semantics)");
 

@@ -14,11 +14,16 @@
 #include <QCloseEvent>
 #include <QDialog>
 #include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPoint>
 #include <QRegularExpression>
 #include <QShowEvent>
 #include <QSize>
 #include <QSizeGrip>
+#include <QTemporaryDir>
 #include <QStringList>
 #include <QWidget>
 
@@ -45,6 +50,17 @@ bool settleUntil(Pred done) {
 }  // namespace
 
 namespace {
+
+// Points Config at a directory of the test's own, not Qt's test-mode path
+// under the user's home.
+struct TempConfigHome {
+    QTemporaryDir dir;
+    ants_test::XdgGuard xdg;
+    TempConfigHome() {
+        xdg.setEnv("XDG_CONFIG_HOME", dir.path().toUtf8());
+        xdg.setTestMode(false);
+    }
+};
 
 // Restores the process-global Config registration to nullptr on scope exit
 // so a test that registers a temp Config can't dangle it for the next
@@ -75,8 +91,7 @@ TEST(DialogChromeAffordances, INV2_DefaultHasNoGrip) {
 
 // INV-3 — closing a resizable+keyed dialog persists its size (D3 save).
 TEST(DialogChromeAffordances, INV3_CloseSavesSize) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // isolate config.json; restored on scope exit
+    TempConfigHome home;
     Config cfg;
     ConfigGuard cg(&cfg);
 
@@ -89,12 +104,19 @@ TEST(DialogChromeAffordances, INV3_CloseSavesSize) {
 
     EXPECT_EQ(cfg.dialogSize(QStringLiteral("SaveMe")), QSize(640, 480))
         << "close must persist the chosen size under the key";
+
+    // INV-5 — the stored entry is the size alone, never a position.
+    QFile stored(home.dir.filePath(QStringLiteral("ants-terminal/config.json")));
+    ASSERT_TRUE(stored.open(QIODevice::ReadOnly));
+    const QJsonValue entry = QJsonDocument::fromJson(stored.readAll())
+        .object().value(QStringLiteral("dialog_sizes"))
+        .toObject().value(QStringLiteral("SaveMe"));
+    EXPECT_EQ(entry.toArray().size(), 2);
 }
 
 // INV-4 — a keyed dialog restores its saved size on first show (D3 restore).
 TEST(DialogChromeAffordances, INV4_ShowRestoresSize) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // restored on scope exit
+    TempConfigHome home;
     Config cfg;
     cfg.setDialogSize(QStringLiteral("RestoreMe"), QSize(720, 510));
     ConfigGuard cg(&cfg);
@@ -111,8 +133,7 @@ TEST(DialogChromeAffordances, INV4_ShowRestoresSize) {
 
 // INV-5 — Config size map round-trips a QSize; missing key → invalid.
 TEST(DialogChromeAffordances, INV5_ConfigSizeRoundTrip) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // restored on scope exit
+    TempConfigHome home;
     Config cfg;
     EXPECT_FALSE(cfg.dialogSize(QStringLiteral("none")).isValid());
     cfg.setDialogSize(QStringLiteral("d"), QSize(1024, 768));
@@ -125,8 +146,7 @@ TEST(DialogChromeAffordances, INV5_ConfigSizeRoundTrip) {
 // INV-6 — releasing a Config falls back to the one registered before it
 // (ANTS-5036). A second window closing must not leave D3 on its Config.
 TEST(DialogChromeAffordances, INV6_ReleaseFallsBackToEarlierConfig) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // restored on scope exit
+    TempConfigHome home;
     Config first;
     first.setDialogSize(QStringLiteral("Fallback"), QSize(700, 500));
     ConfigGuard cg(&first);
@@ -147,8 +167,7 @@ TEST(DialogChromeAffordances, INV6_ReleaseFallsBackToEarlierConfig) {
 
 // INV-7 — releasing the only Config leaves D3 inert (ANTS-5036).
 TEST(DialogChromeAffordances, INV7_ReleasingLastConfigLeavesD3Inert) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // restored on scope exit
+    TempConfigHome home;
     Config only;
     only.setDialogSize(QStringLiteral("Inert"), QSize(700, 500));
     ConfigGuard cg(&only);
@@ -186,8 +205,7 @@ TEST(DialogChromeAffordances, INV8_MainWindowDtorReleasesConfig) {
 
 // INV-9 — reject() (title-bar close button / Esc) persists the size (D3).
 TEST(DialogChromeAffordances, INV9_RejectSavesSize) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // isolate config.json; restored on scope exit
+    TempConfigHome home;
     Config cfg;
     ConfigGuard cg(&cfg);
 
@@ -213,8 +231,7 @@ TEST(DialogChromeAffordances, INV9_RejectSavesSize) {
 
 // INV-10 — accept() persists the size (D3), same defect class as reject().
 TEST(DialogChromeAffordances, INV10_AcceptSavesSize) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // restored on scope exit
+    TempConfigHome home;
     Config cfg;
     ConfigGuard cg(&cfg);
 
@@ -242,8 +259,7 @@ TEST(DialogChromeAffordances, INV10_AcceptSavesSize) {
 // INV-10 fix. Same shape as INV-9/INV-10 (show, resize, process events,
 // act, process events) so it exercises the same code path they do.
 TEST(DialogChromeAffordances, INV11_CloseStillSavesSize) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // restored on scope exit
+    TempConfigHome home;
     Config cfg;
     ConfigGuard cg(&cfg);
 
@@ -356,8 +372,7 @@ TEST(DialogChromeAffordances, INV13_EveryPlainDialogInstallsChrome) {
 // INV-14 (ANTS-6633) — closing a maximised dialog saves the size the user
 // picked, not the screen-sized one (D3).
 TEST(DialogChromeAffordances, INV14_MaximisedCloseSavesPickedSize) {
-    ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);  // restored on scope exit
+    TempConfigHome home;
     Config cfg;
     ConfigGuard cg(&cfg);
 
@@ -398,7 +413,8 @@ TEST(DialogChromeAffordances, INV15_UnminimiseKeepsMovedPosition) {
     dlg.resize(200, 150);
     dlg.show();
     QApplication::processEvents();
-    const QPoint moved = dlg.pos() - QPoint(60, 40);
+    const QPoint centred = dlg.pos();
+    const QPoint moved = centred - QPoint(60, 40);
     dlg.move(moved);
     QApplication::processEvents();
     ASSERT_EQ(dlg.pos(), moved) << "the platform plugin ignored move()";
@@ -416,5 +432,5 @@ TEST(DialogChromeAffordances, INV15_UnminimiseKeepsMovedPosition) {
     QApplication::processEvents();
     dlg.show();
     QApplication::processEvents();
-    EXPECT_NE(dlg.pos(), moved) << "a fresh open no longer re-centres (D4)";
+    EXPECT_EQ(dlg.pos(), centred) << "a fresh open no longer re-centres (D4)";
 }

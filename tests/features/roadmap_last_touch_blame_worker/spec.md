@@ -76,9 +76,7 @@ thread and still re-read `ROADMAP.md` from disk after ANTS-4414 moved the
   contiguous 2-space-indented continuation line, stopping at a new bullet
   or EOF — is unchanged by *where* the line text comes from. INV-6 states
   what a blank line does.
-  Tested with blame content and file content agreeing, so it passes
-  identically whichever source today's implementation or the fixed one
-  reads from.
+  Tested with synthetic blame text.
 
 - **INV-6** (ANTS-5607). A blank line ends the block only when the next
   non-blank line is not indented by two spaces. Where it is indented, the

@@ -35,6 +35,11 @@ asserts.
   ProbeState`, `for-each-ref`, `runProbes`, or
   `reviewChangesDialog` — all moved to `diffviewer.cpp`.
 
+- **INV-6** (ANTS-3509) `src/diffviewer.cpp` carries the live-refresh
+  wiring: `DirTreeWatcher`, `GIT_OPTIONAL_LOCKS`, `--exclude-standard` and
+  `directoriesContaining`, and creates no `QFileSystemWatcher`. It is its own
+  test, `DiffviewerLiveRefresh`.
+
 INV-5 (re-pointing the four existing `review_changes_*` tests)
 is verified externally by `ctest -R review_changes` reporting
 4/4 pass post-extraction; not asserted here.

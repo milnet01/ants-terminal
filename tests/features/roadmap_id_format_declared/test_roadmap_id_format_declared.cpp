@@ -8,6 +8,8 @@
 // parseBullets() would prove the parser and not the feature. Only the cases
 // that are about the parser alone do that, and they say so.
 
+#include "../../_support/xdg_guard.h"
+
 #include "projectsettings.h"
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -26,7 +28,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
-#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QVector>
 
@@ -126,23 +127,34 @@ std::unique_ptr<RoadmapStore> openStore(const QString &path,
 
 // ---------------------------------------------------------------- INV-1 ----
 
-// A project that declares nothing parses byte-identically to today. Asserted
-// over the WHOLE record vector, not over `id` alone: the fields the
-// declaration touches are id, idToken, boldId and headline, and checking one
-// would miss the other three.
+// A project that declares nothing parses as it did before the declaration
+// existed. Pinned values, for the four fields a declaration touches: comparing
+// an omitted argument with a default-constructed one would be one call twice.
 TEST(roadmap_id_format_declared, Inv1UndeclaredIsByteIdentical) {
     const QString md = QString::fromUtf8(gfmDoc());
-    const auto before = RoadmapParse::parseBullets(md);
-    const auto after  = RoadmapParse::parseBullets(md, IdFormat{});
-    ASSERT_EQ(before.size(), after.size());
-    ASSERT_GT(before.size(), 0);
-    for (int i = 0; i < before.size(); ++i) {
-        EXPECT_EQ(before.at(i).id,        after.at(i).id)        << "bullet " << i;
-        EXPECT_EQ(before.at(i).idToken,   after.at(i).idToken)   << "bullet " << i;
-        EXPECT_EQ(before.at(i).boldId,    after.at(i).boldId)    << "bullet " << i;
-        EXPECT_EQ(before.at(i).headline,  after.at(i).headline)  << "bullet " << i;
-        EXPECT_EQ(before.at(i).format,    after.at(i).format)    << "bullet " << i;
-        EXPECT_EQ(before.at(i).synthetic, after.at(i).synthetic) << "bullet " << i;
+    const auto bs = RoadmapParse::parseBullets(md, IdFormat{});
+
+    struct Want { const char *id, *idToken, *boldId, *headline; };
+    const Want want[] = {
+        // a lone bold span is the id and leaves no headline
+        {"AX1. Geometric ray-traced audio occlusion",
+         "AX1. Geometric ray-traced audio occlusion",
+         "AX1. Geometric ray-traced audio occlusion", ""},
+        {"A1", "A1", "A1", "Bare token with an em-dash headline."},
+        {"B2", "B2", "B2", "Trailing period inside the bold span."},
+        {"Photo mode", "Photo mode", "Photo mode", "a prose lead-in, not an id."},
+        {"ANTS-9999", "C3. Cited elsewhere", "C3. Cited elsewhere",
+         "see [ANTS-9999] for context."},
+    };
+    ASSERT_EQ(bs.size(), 5);
+    for (int i = 0; i < 5; ++i) {
+        EXPECT_EQ(bs.at(i).id, QString::fromUtf8(want[i].id)) << "bullet " << i;
+        EXPECT_EQ(bs.at(i).idToken, QString::fromUtf8(want[i].idToken))
+            << "bullet " << i;
+        EXPECT_EQ(bs.at(i).boldId, QString::fromUtf8(want[i].boldId))
+            << "bullet " << i;
+        EXPECT_EQ(bs.at(i).headline, QString::fromUtf8(want[i].headline))
+            << "bullet " << i;
     }
 }
 
@@ -397,6 +409,63 @@ TEST(roadmap_id_format_declared, Inv7DeclaredPrefixBeatsTheSniff) {
         << QJsonDocument(overridden).toJson().toStdString();
 }
 
+// The declaration also beats the store's own `id_prefix` row, which only
+// records what an earlier migration or allocation left behind.
+TEST(roadmap_id_format_declared, Inv7DeclaredPrefixBeatsTheStoreRow) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME",
+                 QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QString rawRoot = QDir(tmp.path()).filePath(QStringLiteral("proj"));
+    QByteArray md = "<!-- ants-roadmap-format: 1 -->\n\n# Roadmap\n\n";
+    for (int i = 0; i < 30; ++i)
+        md += "Padding to clear the minimum-parseable-size gate. \n";
+    md += "\n## Work\n\n- \xE2\x9C\x85 [SNIF-0001] **Existing bullet.**\n\n";
+    ASSERT_TRUE(writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), md));
+    const QString root = QFileInfo(rawRoot).canonicalFilePath();
+
+    {
+        auto store = openStore(RoadmapStore::defaultPath(),
+                               RoadmapStore::Access::Bulk);
+        ASSERT_NE(store, nullptr);
+        QString err;
+        const auto disc = RoadmapMigrate::findRoadmaps(root, &err);
+        ASSERT_TRUE(disc.has_value()) << err.toStdString();
+        const auto plan = RoadmapMigrate::planFrom(
+            *disc, QStringLiteral("Fixture"), QStringLiteral("fixture"));
+        RoadmapMigrateLoad::Options opts;
+        opts.changedAt   = QStringLiteral("2026-08-21T00:00:00Z");
+        opts.projectRoot = root;
+        const auto out = RoadmapMigrateLoad::load(*store, plan, opts);
+        ASSERT_TRUE(out.ok) << out.error.toStdString();
+        ASSERT_TRUE(store->raiseIdHighWater(out.projectId,
+                                            QStringLiteral("STOR"), 50, &err))
+            << err.toStdString();
+        ASSERT_EQ(store->idPrefixFor(out.projectId, &err).value_or(QString()),
+                  QStringLiteral("STOR"));
+    }
+    ASSERT_TRUE(declare(root, QStringLiteral("DECL"), QString()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("op")]         = QStringLiteral("append");
+    req[QStringLiteral("section")]    = QStringLiteral("work");
+    req[QStringLiteral("status")]     = QStringLiteral("planned");
+    req[QStringLiteral("headline")]   = QStringLiteral("A new item.");
+    req[QStringLiteral("kind")]       = QStringLiteral("implement");
+    req[QStringLiteral("source")]     = QStringLiteral("test");
+    req[QStringLiteral("dry_run")]    = true;
+    const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(req).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_TRUE(resp.value(QStringLiteral("would_be_id")).toString()
+                    .startsWith(QStringLiteral("DECL-")))
+        << "INV-7: the declared prefix must beat the store's id_prefix row\n"
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
 // ---------------------------------------------------------------- INV-8 ----
 
 TEST(roadmap_id_format_declared, Inv8WrittenIdRefusals) {
@@ -453,6 +522,56 @@ TEST(roadmap_id_format_declared, Inv8WrittenIdRefusals) {
     const QJsonObject good = appendStable(QStringLiteral("DECL-0042"));
     EXPECT_TRUE(good.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(good).toJson().toStdString();
+}
+
+// The same three rows through op:"append_batch", which checks per bullet and
+// skips a breaching one.
+TEST(roadmap_id_format_declared, Inv8WrittenIdRefusalsInABatch) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QByteArray md = "# Roadmap\n\n";
+    for (int i = 0; i < 30; ++i)
+        md += "Padding to clear the minimum-parseable-size gate. \n";
+    md += "\n## Work\n\n- \xE2\x9C\x85 [DECL-0001] **Existing bullet.**\n\n";
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), md));
+    ASSERT_TRUE(declare(root, QStringLiteral("DECL"), QString()));
+
+    const auto bullet = [](const char *stableId, const char *headline) {
+        QJsonObject b;
+        b[QStringLiteral("status")]    = QStringLiteral("planned");
+        b[QStringLiteral("headline")]  = QString::fromUtf8(headline);
+        b[QStringLiteral("kind")]      = QStringLiteral("implement");
+        b[QStringLiteral("source")]    = QStringLiteral("test");
+        b[QStringLiteral("stable_id")] = QString::fromUtf8(stableId);
+        return b;
+    };
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")]  = root;
+    req[QStringLiteral("op")]          = QStringLiteral("append_batch");
+    req[QStringLiteral("section")]     = QStringLiteral("work");
+    req[QStringLiteral("id_strategy")] = QStringLiteral("stable_prefix");
+    req[QStringLiteral("bullets")]     = QJsonArray{
+        bullet("DECL-119x", "A bad suffix."),
+        bullet("OTHR-0007", "Another project's id."),
+        bullet("DECL-0042", "A conforming id.")};
+    const QJsonObject resp = rc.cmdRoadmapLogAppendBatchForTest(req).object();
+    const std::string dump = QJsonDocument(resp).toJson().toStdString();
+
+    const QJsonArray skipped = resp.value(QStringLiteral("skipped")).toArray();
+    ASSERT_EQ(skipped.size(), 2) << dump;
+    EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_id_format")) << dump;
+    EXPECT_EQ(skipped.at(1).toObject().value(QStringLiteral("code")).toString(),
+              QStringLiteral("id_format_mismatch")) << dump;
+
+    QFile f(root + QStringLiteral("/ROADMAP.md"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const QByteArray after = f.readAll();
+    EXPECT_TRUE(after.contains("DECL-0042")) << dump;
+    EXPECT_FALSE(after.contains("DECL-119x")) << dump;
+    EXPECT_FALSE(after.contains("OTHR-0007")) << dump;
 }
 
 // An UNDECLARED project keeps today's behaviour, including the stable-prefix
@@ -761,20 +880,26 @@ TEST(roadmap_id_format_declared, Inv6StorePathIsUnaffected) {
 // ---------------------------------------------------------------- INV-14 ---
 
 // The pattern is the repository's text, and it runs once per bullet. A
-// backtracking pattern over a document of bullets built to defeat it must be
-// cut short by a match limit, and the cut reads as a non-match (INV-4).
+// backtracking pattern over a bullet built to defeat it must be cut short by a
+// match limit, and the cut reads as a non-match (INV-4).
 TEST(roadmap_id_format_declared, Inv14BacktrackingPatternIsBounded) {
     QByteArray md = gfmDoc();
-    for (int i = 0; i < 200; ++i)
-        md += "- [ ] **aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!** trap\n\n";
-    IdFormat fmt; fmt.pattern = QStringLiteral("^(a+)+$");
-    QElapsedTimer t; t.start();
-    const auto bs = RoadmapParse::parseBullets(QString::fromUtf8(md), fmt);
-    const qint64 ms = t.elapsed();
-    std::fprintf(stderr, "INV-14: 200 trap bullets parsed in %lld ms\n",
-                 static_cast<long long>(ms));
-    // Unlimited, PCRE's default ten-million-step limit costs ~18 ms per trap
-    // bullet here (3.6 s measured); the declared limit costs well under 1 ms.
-    EXPECT_LT(ms, 1000) << "a declared pattern ran without a match limit";
-    EXPECT_GE(bs.size(), 200) << "the trap bullets still parse";
+    for (int i = 0; i < 3; ++i)
+        md += "- [ ] **aaaaaaaaaaaaaaaaaaaa** trap " + QByteArray::number(i) + "\n\n";
+    // On twenty a's the first branch backtracks past the declared step limit
+    // and stays inside PCRE2's default one, where the second branch matches and
+    // captures "a". So the ids show whether the limit is in force, with no clock.
+    IdFormat fmt; fmt.pattern = QStringLiteral("^(?:(?:a+)+b|(a)a*)$");
+    const QString text = QString::fromUtf8(md);
+    const auto plain = RoadmapParse::parseBullets(text);
+    const auto bs = RoadmapParse::parseBullets(text, fmt);
+
+    ASSERT_EQ(bs.size(), plain.size());
+    ASSERT_EQ(bs.size(), 8) << "the trap bullets still parse";
+    for (int i = 5; i < 8; ++i) {
+        ASSERT_FALSE(plain.at(i).id.isEmpty()) << "bullet " << i;
+        EXPECT_EQ(bs.at(i).id, plain.at(i).id)
+            << "INV-14: a match cut short by the limit reads as a non-match, "
+               "bullet " << i;
+    }
 }

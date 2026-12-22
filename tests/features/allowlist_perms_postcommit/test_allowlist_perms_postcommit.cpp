@@ -116,6 +116,8 @@ void checkOtherPermissionKeysKept() {
 
     ClaudeAllowlistDialog dlg;
     dlg.setSettingsPath(path);
+    // Change the rules first, so a save that writes nothing cannot pass.
+    dlg.prefillRule(QStringLiteral("Bash(make test)"));
     expect(dlg.saveSettings(), "I5/save-returns-true", path);
 
     QFile back(path);
@@ -127,8 +129,9 @@ void checkOtherPermissionKeysKept() {
     expect(perms.value("additionalDirectories").toArray()
                == QJsonArray{QStringLiteral("/srv/data")},
            "I5/additionalDirectories-kept");
-    expect(perms.value("allow").toArray()
-               == QJsonArray{QStringLiteral("Bash(ls)")},
+    const QJsonArray allow = perms.value("allow").toArray();
+    expect(allow.contains(QStringLiteral("Bash(ls)"))
+               && allow.contains(QStringLiteral("Bash(make *)")),
            "I5/allow-rewritten");
     expect(root.value("model").toString() == "opus", "I5/top-level-key-kept");
 

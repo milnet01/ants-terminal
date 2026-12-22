@@ -47,7 +47,11 @@ std::vector<std::unique_ptr<QLocalSocket>> fillPastCap(const QString &path) {
     }
     pump(100);
     clients.push_back(connectIdle(path));
-    pump(1000);
+    // The refusal drops it: stop as soon as it does, within the spec's second.
+    QElapsedTimer window;
+    window.start();
+    while (clients.back()->state() == QLocalSocket::ConnectedState && window.elapsed() < 1000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
     return clients;
 }
 
@@ -56,17 +60,6 @@ bool connected(const QLocalSocket &s) {
 }
 
 }  // namespace
-
-// INV-1
-TEST(LocalSocketConnectionCap, Inv1McpRefusesPastCap) {
-    QTemporaryDir dir;
-    ClaudeIntegration ci;
-    const QString path = dir.path() + QStringLiteral("/mcp.sock");
-    ASSERT_TRUE(ci.startMcpServer(path));
-    auto clients = fillPastCap(path);
-    EXPECT_TRUE(connected(*clients.front())) << "INV-1: an admitted client was dropped";
-    EXPECT_FALSE(connected(*clients.back())) << "INV-1: the client past the cap was admitted";
-}
 
 // INV-2
 TEST(LocalSocketConnectionCap, Inv2HookRefusesPastCap) {
@@ -79,14 +72,15 @@ TEST(LocalSocketConnectionCap, Inv2HookRefusesPastCap) {
     EXPECT_FALSE(connected(*clients.back())) << "INV-2: the client past the cap was admitted";
 }
 
-// INV-3
+// INV-1 and INV-3, on one filled server.
 TEST(LocalSocketConnectionCap, Inv3SlotFreesWhenAConnectionCloses) {
     QTemporaryDir dir;
     ClaudeIntegration ci;
     const QString path = dir.path() + QStringLiteral("/mcp.sock");
     ASSERT_TRUE(ci.startMcpServer(path));
     auto clients = fillPastCap(path);
-    ASSERT_FALSE(connected(*clients.back())) << "precondition: INV-1 holds";
+    EXPECT_TRUE(connected(*clients.front())) << "INV-1: an admitted client was dropped";
+    ASSERT_FALSE(connected(*clients.back())) << "INV-1: the client past the cap was admitted";
     clients.front()->disconnectFromServer();
     pump(300);
     auto late = connectIdle(path);

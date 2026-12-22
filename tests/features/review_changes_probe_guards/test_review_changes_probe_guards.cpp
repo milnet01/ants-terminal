@@ -35,6 +35,6 @@ TEST(ReviewChangesProbeGuards, ErrorHandlerFinalizesOnlyOnFailedStart) {
     ASSERT_GE(conn, 0);
     const int fin = s.indexOf(QStringLiteral("finalize();"), conn);
     ASSERT_GT(fin, conn);
-    EXPECT_TRUE(s.mid(conn, fin - conn).contains(QStringLiteral("QProcess::FailedToStart")))
+    EXPECT_TRUE(s.mid(conn, fin - conn).contains(QStringLiteral("if (e != QProcess::FailedToStart) return;")))
         << "a crashed git runs finalize() from both errorOccurred and finished";
 }

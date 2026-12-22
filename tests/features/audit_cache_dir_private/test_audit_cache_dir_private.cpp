@@ -25,6 +25,17 @@ TEST(AuditCacheDirPrivate, ExportButtonsUseEnsurePrivateDir) {
     ASSERT_FALSE(src.isEmpty());
     EXPECT_FALSE(src.contains(QStringLiteral("mkpath(m_projectPath + \"/.audit_cache\")")))
         << "an export creates .audit_cache at umask permissions";
+
+    const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpAuditDialog(), "void AuditDialog::saveReportPrivately("));
+    ASSERT_FALSE(body.empty()) << "saveReportPrivately not found";
+    const std::size_t made = body.find("ensurePrivateDir(");
+    const std::size_t open = body.find("QSaveFile ");
+    ASSERT_NE(made, std::string::npos) << "the export never makes a private directory";
+    ASSERT_NE(open, std::string::npos);
+    EXPECT_LT(made, open);
+    EXPECT_EQ(body.find("mkpath("), std::string::npos)
+        << "the export creates its directory at umask permissions";
 }
 
 TEST(AuditCacheDirPrivate, GitleaksConfigUsesEnsurePrivateDir) {

@@ -4,6 +4,7 @@
 
 #include "ciworkflows.h"
 #include "dependencyinventory.h"
+#include "claudeintegration.h"
 #include "remotecontrol.h"
 
 #include <QDir>
@@ -186,7 +187,8 @@ TEST(McpDependencyInventory, Ants5515VerbIsWiredAndOffline) {
     EXPECT_NE(reg.find("registerToolProvider(\"dependency_inventory\""), std::string::npos);
     const std::string ci = ants_test::slurpClaudeIntegration();
     EXPECT_NE(ci.find("t[\"name\"] = \"dependency_inventory\""), std::string::npos);
-    EXPECT_NE(ci.find("toolName == QStringLiteral(\"dependency_inventory\")"), std::string::npos);
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(QStringLiteral("dependency_inventory")),
+              ClaudeIntegration::CallerCwdContract::Required);
 
     // Nothing leaves the machine: lookups belong to the check-dependencies skill.
     const QString srcDir = QString::fromUtf8(ANTS_SOURCE_DIR) + QStringLiteral("/src");

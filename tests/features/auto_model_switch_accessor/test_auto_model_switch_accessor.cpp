@@ -48,3 +48,29 @@ TEST(AutoModelSwitchAccessor, Inv2AccessorMatchesEnvelope) {
         EXPECT_EQ(r.claudeAutoModel().value(QStringLiteral("switch_enabled")).toBool(), on);
     }
 }
+
+// ANTS-1976 — claudeAutoModel() surfaces "debug" defaulting FALSE on a fresh
+// config; writing claude.auto_model_debug:true reads through. Locks the
+// config-key name the auto-switcher debug trace gates on.
+TEST(AutoModelSwitchAccessor, DebugSurfacesAndDefaultsFalse) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+    {
+        Config cfg;
+        EXPECT_FALSE(cfg.claudeAutoModel().value("debug").toBool())
+            << "debug must default false on a fresh config";
+    }
+    // Write config.json with the key set true under the isolated XDG dir.
+    const QString cfgDir = tmp.path() + QStringLiteral("/ants-terminal");
+    ASSERT_TRUE(QDir().mkpath(cfgDir));
+    QFile f(cfgDir + QStringLiteral("/config.json"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write("{\"claude.auto_model_debug\": true}\n");
+    f.close();
+
+    Config cfg2;
+    EXPECT_TRUE(cfg2.claudeAutoModel().value("debug").toBool())
+        << "claude.auto_model_debug:true must surface as debug:true";
+}

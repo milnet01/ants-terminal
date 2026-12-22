@@ -535,6 +535,16 @@ TEST(RoadmapIdHighWaterMark, Inv6DryRunRebuildsNothing) {
                   .value(QStringLiteral("id_mark")).toString(),
               QStringLiteral("applied")) << dump(resp);
     EXPECT_FALSE(storeHasRow(root)) << "a dry run registered the project";
+
+    // The whole preview is the real call's report, bar the backup it takes.
+    req.remove(QStringLiteral("dry_run"));
+    const QJsonObject real = rc.cmdRoadmapLogAppendForTest(req).object();
+    ASSERT_TRUE(real.value(QStringLiteral("ok")).toBool()) << dump(real);
+    QJsonObject rebuilt = real.value(QStringLiteral("store_rebuilt")).toObject();
+    ASSERT_FALSE(rebuilt.isEmpty()) << dump(real);
+    rebuilt.remove(QStringLiteral("backup_path"));
+    EXPECT_EQ(resp.value(QStringLiteral("would_rebuild_store")).toObject(), rebuilt)
+        << dump(resp) << dump(real);
 }
 
 // ANTS-7123 — append_batch's preview takes the store path its real call

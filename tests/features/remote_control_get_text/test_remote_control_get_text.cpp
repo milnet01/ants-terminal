@@ -109,6 +109,9 @@ static int runMain() {
                  "via toInt(&ok) and reject malformed input — silently sending "
                  "garbage would surface as an opaque server error");
         }
+        if (block.find("n < 0") == std::string::npos) {
+            fail("INV-6d: get-text client branch must refuse a negative --remote-lines");
+        }
         if (block.find("args[\"lines\"]") == std::string::npos) {
             fail("INV-6c: get-text client branch must forward the parsed lines "
                  "value as `lines` in the JSON envelope");

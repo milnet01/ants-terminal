@@ -80,12 +80,14 @@ doesn't concatenate with check N's tail.
 **INV-5 — `onCheckFinished` reads from the buffers, not the live
 process.** Source-grep: `onCheckFinished` body must reference
 `currentOutput`. A `process->readAllStandardOutput()` call appears in
-`onCheckFinished` at most once, as the tail drain; a one-shot read of
-the live process is the pre-fix pattern this spec replaces.
+`onCheckFinished` at most once, as the tail drain appended to
+`currentOutput`; a one-shot read of the live process is the pre-fix
+pattern this spec replaces.
 
 **INV-6 — Overflow path kills the process and records a warning.**
 Source-grep: the drain slot must contain a comparison against
-`MAX_TOOL_OUTPUT_BYTES` and kill the process on overflow.
+`MAX_TOOL_OUTPUT_BYTES`, set `outputOverflowed` and kill the process on
+overflow, and `onCheckFinished` reports an overflowed run.
 
 ## Scope
 

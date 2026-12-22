@@ -63,6 +63,7 @@ void testSemgrepHappyPath() {
 #     Anchor: API contract requirement.
 #
 rules: []
+# late.rule.id
 )";
     const QStringList got = AuditHygiene::parseSemgrepExcludeRules(yml);
     const QStringList want = {

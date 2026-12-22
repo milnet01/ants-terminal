@@ -151,6 +151,12 @@ bool contains(const std::string &h, const std::string &n) {
 
 // INV-1 — kind → category mapping.
 TEST(changelog_log_writer, Inv1KindToCategory) {
+    EXPECT_EQ(ChangelogLog::kindToCategory(QStringLiteral("enhancement")),
+              QStringLiteral("Added"));
+    EXPECT_EQ(ChangelogLog::kindToCategory(QStringLiteral("doc-fix")),
+              QStringLiteral("Fixed"));
+    EXPECT_EQ(ChangelogLog::kindToCategory(QStringLiteral("audit-fix")),
+              QStringLiteral("Fixed"));
     EXPECT_EQ(ChangelogLog::kindToCategory(QStringLiteral("feature")),
               QStringLiteral("Added"));
     EXPECT_EQ(ChangelogLog::kindToCategory(QStringLiteral("implement")),
@@ -888,7 +894,7 @@ TEST(changelog_log_writer, Ants5098AddBatchRoutesAMixedSectionToTheTop) {
     for (const auto &v : applied) {
         const QJsonValue routed =
             v.toObject().value(QStringLiteral("routed_to_subsection"));
-        ASSERT_TRUE(routed.isBool()) << env;
+        EXPECT_TRUE(routed.isBool()) << env;
         EXPECT_TRUE(routed.toBool()) << env;
     }
 
@@ -1015,7 +1021,8 @@ TEST(changelog_log_writer, Inv8ContractAndDescriptor) {
         "INV-8: changelog_log classified Required in callerCwdContractFor");
     expect(contains(ci, "t[\"name\"] = \"changelog_log\";"),
         "INV-8: descriptor registered in tools/list");
-    expect(contains(ci, "add_from_roadmap"),
+    // The op-enum line itself: the name alone appears in many other places.
+    expect(contains(ci, "clOpEnum.append(\"add_from_roadmap\")"),
         "INV-8: descriptor documents the add_from_roadmap op");
     expect(contains(mw, "registerToolProvider(\"changelog_log\""),
         "INV-8: dispatch registered with explicit contract");

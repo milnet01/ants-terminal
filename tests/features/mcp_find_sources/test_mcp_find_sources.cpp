@@ -316,6 +316,11 @@ TEST(McpFindSources, PrunesNoiseDirsUnderFlatRoot) {
     for (const auto &h : r.files)
         if (h.path.contains(QStringLiteral("node_modules"))) sawVendor = true;
     expect(!sawVendor, "ANTS-3489: vendored node_modules/ tree is pruned");
+    // Positive control: the walk did scan the flat root.
+    bool sawApp = false;
+    for (const auto &h : r.files)
+        if (h.path == QStringLiteral("app.cpp")) sawApp = true;
+    expect(sawApp, "ANTS-3489: the real root-level file is still scanned");
 
     EXPECT_EQ(0, expect_failures());
 }
@@ -412,8 +417,9 @@ TEST(McpFindSources, WiringContract) {
     // INV-11 — claudeintegration descriptor + cost + bucket + contract.
     expect(contains(ciCpp, "t[\"name\"] = \"find_sources\""),
            "INV-11: tool descriptor present");
-    expect(contains(ciCpp, "\"find_sources\""),
-           "INV-11: token-cost entry (name appears)");
+    expect(ants_test::squashWhitespace(ciCpp).find(
+               "{QStringLiteral(\"find_sources\"), {600, 3500}}") != std::string::npos,
+           "INV-11: find_sources' own token-cost row");
     expect(contains(ciCpp,
                "name == QLatin1String(\"find_sources\")"),
            "INV-11: kindForName workspace bucket membership");
@@ -435,13 +441,16 @@ TEST(McpFindSources, WiringContract) {
     // caller doesn't read files_count:0 as a genuine "no such code". The
     // hint names the exact-match verbs (workspace_search / find_definition /
     // find_caller) find_sources' filename/keyword ranking can't substitute for.
-    expect(contains(rcCpp, "if (files.isEmpty())") &&
-               contains(rcCpp, "out[QStringLiteral(\"hint\")]"),
+    const std::string handler = ants_test::slurpFunctionBody(
+        rcCpp, "QJsonDocument RemoteControl::cmdFindSources(");
+    const std::string code = ants_test::stripComments(handler);
+    expect(contains(code, "if (files.isEmpty())") &&
+               contains(code, "out[QStringLiteral(\"hint\")]"),
            "INV-13: cmdFindSources emits a hint on an empty result");
-    expect(contains(rcCpp, "ANTS-3435"),
+    expect(contains(handler, "ANTS-3435"),
            "INV-13: empty-result hint carries an ANTS-3435 anchor");
-    expect(contains(rcCpp, "workspace_search") &&
-               contains(rcCpp, "find_caller"),
+    expect(contains(code, "workspace_search") &&
+               contains(code, "find_caller"),
            "INV-13: hint redirects to workspace_search / find_caller");
 
     // INV-15 (ANTS-3489) — a DISTINCT hint fires when the candidate set was
@@ -546,4 +555,70 @@ TEST(McpFindSources, Ants7285PerTokenCapIsFifty) {
     ASSERT_EQ(r.files.size(), 1);
     EXPECT_TRUE(r.files.first().evidence.join(QLatin1Char(' ')).contains(QStringLiteral("× 50")))
         << r.files.first().evidence.join(QLatin1Char('|')).toStdString();
+}
+
+namespace {
+void putSource(const QString &root, const QString &rel, const QByteArray &body) {
+    QDir().mkpath(QFileInfo(root + QLatin1Char('/') + rel).absolutePath());
+    QFile f(root + QLatin1Char('/') + rel);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(body);
+}
+}  // namespace
+
+// INV-3 — equal scores are ordered by path.
+TEST(McpFindSources, Inv3TiesOrderByPath) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    for (const char *name : {"src/c.cpp", "src/a.cpp", "src/b.cpp"})
+        putSource(tmp.path(), QString::fromLatin1(name), "// zebrafinch\n");
+    const auto r = FindSources::findSources(QStringLiteral("zebrafinch"), tmp.path());
+    ASSERT_EQ(r.files.size(), 3);
+    EXPECT_EQ(r.files[0].path, QStringLiteral("src/a.cpp"));
+    EXPECT_EQ(r.files[1].path, QStringLiteral("src/b.cpp"));
+    EXPECT_EQ(r.files[2].path, QStringLiteral("src/c.cpp"));
+}
+
+// INV-3 — default cap 20, hard cap 100, and truncated says when it cut.
+TEST(McpFindSources, Inv3ResultCaps) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    for (int i = 0; i < 101; ++i)
+        putSource(tmp.path(), QStringLiteral("src/f%1.cpp").arg(i), "// zebrafinch\n");
+    const auto dflt = FindSources::findSources(QStringLiteral("zebrafinch"), tmp.path());
+    EXPECT_EQ(dflt.files.size(), 20);
+    EXPECT_TRUE(dflt.truncated);
+    FindSources::Options o;
+    o.maxResults = 500;
+    const auto hard = FindSources::findSources(QStringLiteral("zebrafinch"), tmp.path(), o);
+    EXPECT_EQ(hard.files.size(), 100);
+    EXPECT_TRUE(hard.truncated);
+
+    QTemporaryDir small;
+    ASSERT_TRUE(small.isValid());
+    putSource(small.path(), QStringLiteral("src/only.cpp"), "// zebrafinch\n");
+    EXPECT_FALSE(FindSources::findSources(QStringLiteral("zebrafinch"), small.path()).truncated);
+}
+
+// INV-4 — a body hit past contentByteCap is not read.
+TEST(McpFindSources, Inv4ContentByteCap) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    putSource(tmp.path(), QStringLiteral("src/late.cpp"),
+              QByteArray(200, ' ') + "zebrafinch\n");
+    EXPECT_EQ(FindSources::findSources(QStringLiteral("zebrafinch"), tmp.path()).files.size(), 1);
+    FindSources::Options o;
+    o.contentByteCap = 64;
+    EXPECT_TRUE(FindSources::findSources(QStringLiteral("zebrafinch"), tmp.path(), o)
+                    .files.isEmpty());
+}
+
+// INV-5 — a token scores once for the name, however many variants match.
+TEST(McpFindSources, Inv5FilenameCountsATokenOnce) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    putSource(tmp.path(), QStringLiteral("src/zebra_finch_zebrafinch.cpp"), "\n");
+    const auto r = FindSources::findSources(QStringLiteral("zebra_finch"), tmp.path());
+    ASSERT_EQ(r.files.size(), 1);
+    EXPECT_EQ(r.files[0].score, 50);
 }

@@ -176,9 +176,25 @@ TEST(mcp_build_identity, Inv7CMakeCompilesValuesIntoCoreLib) {
     const std::string cml = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     expect(contains(cml, "target_sources(ants_mcpcore_lib PRIVATE \"${ANTS_BUILD_INFO_VALUES_CPP}\")"),
            "INV-7: build_info_values.cpp compiles into ants_mcpcore_lib");
-    expect(contains(cml, "SKIP_PRECOMPILE_HEADERS"),
+    expect(contains(ants_test::regionBetween(
+                        cml, "set_source_files_properties(\"${ANTS_BUILD_INFO_VALUES_CPP}\"", ")"),
+                    "SKIP_PRECOMPILE_HEADERS ON"),
            "INV-7: the generated values TU is PCH-decoupled so a value change "
            "doesn't rebuild the core PCH");
+    // INV-4 — refreshed by a file-level command on the always-touched stamp,
+    // through configure_file, which rewrites only on a change.
+    expect(contains(cml, "add_custom_target(ants_build_info_stamp ALL"),
+           "INV-4: ants_build_info_stamp target missing");
+    const std::string command = ants_test::regionBetween(
+        cml, "add_custom_command(\n    OUTPUT \"${ANTS_BUILD_INFO_VALUES_CPP}\"", "VERBATIM)");
+    expect(contains(command, "DEPENDS \"${ANTS_BUILD_INFO_STAMP}\"") &&
+               contains(command, "GenerateBuildInfoValues.cmake"),
+           "INV-4: no file-level command regenerates the values file from the stamp");
+    const std::string cmlPath = SRC_CMAKELISTS_TXT_PATH;
+    const std::string generator = ants_test::slurpFile(
+        (cmlPath.substr(0, cmlPath.rfind('/')) + "/cmake/GenerateBuildInfoValues.cmake").c_str());
+    expect(contains(generator, "\nconfigure_file(\"${TEMPLATE_FILE}\" \"${OUTPUT_FILE}\""),
+           "INV-4: the generator does not write through configure_file");
     EXPECT_EQ(0, expect_failures());
 }
 

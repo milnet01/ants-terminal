@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include <QString>
@@ -127,12 +128,8 @@ TEST(McpWorkspaceSearch, WiringContract) {
            "remotecontrol.cpp dispatch missing \"workspace-search\" "
            "→ cmdWorkspaceSearch routing");
 
-    // INV-5 — tools/list registers "workspace_search" with a real
-    // input schema (not the shared emptySchema sentinel). Required
-    // property: `pattern`.
-    expect(contains(ciCpp, "\"workspace_search\""),
-           "INV-5a",
-           "tools/list missing \"workspace_search\" name registration");
+    // INV-5 — the input schema declares pattern and the optional arguments
+    // (the registration itself is INV-6).
     // The schema must declare pattern + the optional argument names.
     // We check for each property name as a JSON key literal.
     const char *requiredProps[] = {
@@ -202,8 +199,15 @@ TEST(McpWorkspaceSearch, WiringContract) {
            "mainwindow.cpp does not delegate the provider lambda to "
            "m_remoteControl->cmdWorkspaceSearch");
 
-    // INV-9 — rg argv flags appear literally in the body. The exact
-    // string forms are matched so a future refactor cannot drop them.
+    // INV-9 — rg argv flags appear literally in the builder workspace_search
+    // calls. Scoped to it: cited_by and co_change_family name flags too.
+    const std::string code = ants_test::stripComments(rcCpp);
+    const std::string argvBody =
+        ants_test::slurpFunctionBody(code, "QStringList rcRgJsonArgv(");
+    expect(contains(ants_test::slurpFunctionBody(code, "QStringList WsSearch::buildRgArgv("),
+                    "rcRgJsonArgv(RgNoHeading::Pass)"),
+           "INV-9 builder",
+           "workspace_search does not build its argv with rcRgJsonArgv");
     const char *rgFlags[] = {
         "--json",
         "--no-heading",
@@ -211,14 +215,7 @@ TEST(McpWorkspaceSearch, WiringContract) {
         "--threads",
     };
     for (const char *f : rgFlags) {
-        char label[64];
-        std::snprintf(label, sizeof label, "INV-9 flag %s", f);
-        char d[160];
-        std::snprintf(d, sizeof d,
-                      "remotecontrol.cpp cmdWorkspaceSearch does not "
-                      "pass `%s` to ripgrep — required by spec §3",
-                      f);
-        expect(contains(rcCpp, f), label, d);
+        expect(contains(argvBody, f), "INV-9 flag", f);
     }
     // ANTS-5530 — rg ignores --max-columns under --json, so passing it
     // claims a per-line cap that does not exist.
@@ -239,19 +236,14 @@ TEST(McpWorkspaceSearch, WiringContract) {
            "(QTimer::singleShot(2000, ...) or kWorkspaceSearchHardKillMs)");
     // ANTS-7996 — rcRunRg hands ProcessDrain::run a terminate grace, which
     // sends SIGTERM before SIGKILL.
-    expect(contains(rcCpp, "->terminate(") ||
-           contains(rcCpp, ".terminate(") ||
-           contains(rcCpp, ".termGraceMs = kWorkspaceSearchKillGraceMs"),
+    // Both halves are in rcRunRg; other runners terminate their own children.
+    const std::string runner = ants_test::slurpFunctionBody(
+        ants_test::stripComments(rcCpp), "RgRun rcRunRg(");
+    expect(contains(runner, ".termGraceMs = kWorkspaceSearchKillGraceMs") &&
+           contains(runner, "ProcessDrain::run"),
            "INV-10b",
-           "remotecontrol.cpp does not call QProcess::terminate() on "
-           "the rg child — INV-5 violated");
-    expect(contains(rcCpp, "->kill(") ||
-           contains(rcCpp, ".kill(") ||
-           contains(rcCpp, "kWorkspaceSearchKillGraceMs"),
-           "INV-10c",
-           "remotecontrol.cpp does not call QProcess::kill() (the 200 ms "
-           "grace step after terminate) on the rg child — INV-5 "
-           "violated");
+           "rcRunRg does not give the rg child a terminate grace before the "
+           "kill — INV-5 violated");
 
     // -- ANTS-1452 additions: gitignore-bypass + hidden-file opt-ins -----
     // Six new invariants riding the same wiring contract; the original
@@ -599,6 +591,10 @@ TEST(McpWorkspaceSearch, Ants5117SlashGlobResolvesUnderLane) {
                      {QStringLiteral("glob"), QStringLiteral("*.cpp")}}),
               3)
         << "a glob with no slash still matches at any depth";
+    EXPECT_EQ(count({{QStringLiteral("lane"), lane},
+                     {QStringLiteral("glob"), QStringLiteral("**/a.cpp")}}),
+              1)
+        << "a glob starting **/ is passed unchanged, not prefixed with the lane";
 }
 
 // ANTS-5711 — a search that times out keeps what it found, in every mode.
@@ -650,22 +646,26 @@ TEST(McpWorkspaceSearch, Ants5711HardKillKeepsPartialResultsInEveryMode) {
         RemoteControl rc(nullptr);
         return rc.cmdWorkspaceSearch(req).object();
     };
+    // Each run waits out the hard kill, so the replies below are kept.
+    QJsonObject files;
+    QJsonObject counted;
     for (const char *mode : {static_cast<const char *>(nullptr), "files_only",
                              "matches_only", "count_only"}) {
         const QJsonObject o = run(mode);
         const char *name = mode ? mode : "rows";
+        if (qstrcmp(name, "files_only") == 0) files = o;
+        if (qstrcmp(name, "count_only") == 0) counted = o;
         EXPECT_TRUE(o.value(QStringLiteral("ok")).toBool())
             << name << ": a timed-out search with a result in hand failed: "
             << QJsonDocument(o).toJson(QJsonDocument::Compact).constData();
         EXPECT_TRUE(o.value(QStringLiteral("truncated")).toBool())
             << name << ": a cut-short answer must say it is cut short";
     }
-    const QJsonObject files = run("files_only");
     ASSERT_EQ(files.value(QStringLiteral("files")).toArray().size(), 1);
     EXPECT_EQ(files.value(QStringLiteral("files")).toArray().at(0).toObject()
                   .value(QStringLiteral("file")).toString(),
               QStringLiteral("a.txt"));
-    EXPECT_EQ(run("count_only").value(QStringLiteral("count")).toInt(), 1);
+    EXPECT_EQ(counted.value(QStringLiteral("count")).toInt(), 1);
 }
 
 // ANTS-5226 — a run of rg that failed with nothing found refuses; it never
@@ -695,6 +695,12 @@ TEST(McpWorkspaceSearch, Ants5226FailedRunNeverAnswersEmpty) {
         }
         ants_test::XdgGuard env;
         env.setEnv("PATH", shimDir.path().toUtf8() + ":" + qgetenv("PATH"));
+        // Only the hang stand-in waits out the budget, so only it is shortened:
+        // the others must reach their own exit first.
+        RemoteControl::s_searchBudgetMsForTest =
+            qstrcmp(body, "exec sleep 30") == 0 ? 100 : 0;
+        const auto restore =
+            qScopeGuard([] { RemoteControl::s_searchBudgetMsForTest = 0; });
         for (const char *mode : {"rows", "files_only", "matches_only", "count_only",
                                  "as_reported"}) {
             QJsonObject req;
@@ -982,6 +988,7 @@ TEST(McpWorkspaceSearch, Ants4892SpilledSearchKeepsFileCounts) {
     one.close();
 
     mcp::setOffloadConfig(true, 4096, 2048);
+    const auto restoreOffload = qScopeGuard([] { mcp::setOffloadConfig(false, 16384, 2048); });
     const QJsonObject big = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("needle_4892")},
                                               {QStringLiteral("max_results"), 200}});
     const QJsonArray files = big.value(QStringLiteral("files")).toArray();
@@ -1001,7 +1008,6 @@ TEST(McpWorkspaceSearch, Ants4892SpilledSearchKeepsFileCounts) {
 
     const QJsonObject small = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("solo_4892")}});
     EXPECT_FALSE(small.contains(QStringLiteral("files"))) << "a reply that will not spill pays nothing";
-    mcp::setOffloadConfig(false, 16384, 2048);
 }
 
 // ANTS-5588 — when the context lines are what would make a reply spill, the
@@ -1029,6 +1035,7 @@ TEST(McpWorkspaceSearch, Ants5588ContextIsDroppedBeforeRows) {
     };
 
     mcp::setOffloadConfig(true, 4096, 2048);
+    const auto restoreOffload = qScopeGuard([] { mcp::setOffloadConfig(false, 16384, 2048); });
     const QJsonObject bare = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("needle_5588")}});
     ASSERT_EQ(bare.value(QStringLiteral("matches")).toArray().size(), 20);
     ASSERT_LT(bytes(bare), 4096) << "fixture: the rows alone must fit inline";
@@ -1051,7 +1058,6 @@ TEST(McpWorkspaceSearch, Ants5588ContextIsDroppedBeforeRows) {
     const QJsonObject hit = small.value(QStringLiteral("matches")).toArray().at(0).toObject();
     EXPECT_TRUE(hit.contains(QStringLiteral("context_before"))) << "a reply that fits keeps its context";
     EXPECT_FALSE(small.contains(QStringLiteral("context_dropped")));
-    mcp::setOffloadConfig(false, 16384, 2048);
 }
 
 // ANTS-5348 — `last_per_file: N` returns each file's LAST N matches, in file

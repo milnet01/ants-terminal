@@ -65,7 +65,9 @@ static int runMain() {
     }
 
     // INV-5: titleChanged lambda checks the pin.
-    if (mwc.find("m_tabTitlePins.contains") == std::string::npos) {
+    const std::string code = ants_test::stripComments(mwc);
+    if (ants_test::slurpFunctionBody(code, "void MainWindow::connectTerminal(")
+            .find("!m_tabTitlePins.contains(page)") == std::string::npos) {
         fail("INV-5: titleChanged signal handler / updateTabTitles must check "
              "m_tabTitlePins.contains(...) before relabeling — without the guard "
              "the shell's next OSC 0/2 wipes the pin");
@@ -87,7 +89,8 @@ static int runMain() {
     }
 
     // INV-7: tab destruction also clears the pin.
-    if (mwc.find("m_tabTitlePins.remove(w)") == std::string::npos) {
+    if (ants_test::slurpFunctionBody(code, "void MainWindow::performTabClose(")
+            .find("m_tabTitlePins.remove(w)") == std::string::npos) {
         fail("INV-7: tab-close path must call m_tabTitlePins.remove(w) so the "
              "QHash<QWidget*, QString> doesn't accumulate dangling keys");
     }

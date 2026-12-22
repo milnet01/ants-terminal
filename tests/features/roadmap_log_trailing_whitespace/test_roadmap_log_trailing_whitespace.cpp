@@ -136,10 +136,15 @@ TEST(roadmap_log_trailing_whitespace, Inv2NoteBlankLine) {
     req["note"] = QStringLiteral(
         "Resolved: first line of the note.\n"
         "\n"
+        "   \n"
+        "A line that ends in a space. \n"
         "A second line after a blank.");
     const QJsonObject out = rc.cmdRoadmapLogFlipForTest(req).object();
     ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(out).toJson().toStdString();
 
-    expectNoTrailingWhitespace(readRoadmap(tmp.path()));
+    const QString md = readRoadmap(tmp.path());
+    EXPECT_TRUE(md.contains(QStringLiteral("A second line after a blank.")))
+        << md.toStdString();
+    expectNoTrailingWhitespace(md);
 }

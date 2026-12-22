@@ -58,7 +58,7 @@ handing to ripgrep.
 - **INV-6** — `op:"amend_body"` amends a phrase spanning a hard-wrapped
   break in ONE call. The fallback is tried only after the exact
   single-line match finds nothing, so no currently-succeeding call
-  changes behaviour.
+  changes behaviour (`Inv6ExactMatchIsTriedFirst`).
 - **INV-7** — the uniqueness guard survives the normalisation: a wrapped
   phrase occurring twice refuses `body_match_ambiguous` rather than
   clobbering the first.

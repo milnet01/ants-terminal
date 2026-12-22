@@ -70,8 +70,8 @@ TEST(RoadmapIdDigitLedPrefix, SniffsDigitLedPrefix) {
     ASSERT_TRUE(dated.isValid());
     writeRoadmap(dated.path(),
         "# ROADMAP\n"
-        "- 📋 [3D_E-0030] a (2026-07 sprint)\n"
-        "- 📋 [3D_E-0031] b (2026-07 sprint)\n");
+        "- 📋 [3D_E-0030] a [2026-07] [2026-08]\n"
+        "- 📋 [3D_E-0031] b [2026-09] [2026-10]\n");
     EXPECT_EQ(RoadmapFoldIn::sniffIdPrefix(dated.path()),
               QStringLiteral("3D_E"));
 }

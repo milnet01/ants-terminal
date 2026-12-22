@@ -4,6 +4,13 @@
 #include <QString>
 #include <QStringLiteral>
 
+// `s` in single quotes, always: a shell expands nothing in it, spaces and all.
+inline QString singleQuote(const QString &s) {
+    QString quoted = s;
+    quoted.replace(QChar('\''), QStringLiteral("'\\''"));
+    return QStringLiteral("'") + quoted + QStringLiteral("'");
+}
+
 // Shell-quote a string for safe inclusion in a shell command line. Returns
 // the value wrapped in single quotes (with any embedded single quotes
 // backslash-escaped) when it contains any character outside the safe set;
@@ -23,7 +30,5 @@ inline QString shellQuote(const QString &s) {
         QStringLiteral("\\A[A-Za-z0-9_\\-./:@%+,]+\\z"));
     if (kShellSafe.match(s).hasMatch())
         return s;
-    QString quoted = s;
-    quoted.replace(QChar('\''), QStringLiteral("'\\''"));
-    return QStringLiteral("'") + quoted + QStringLiteral("'");
+    return singleQuote(s);
 }

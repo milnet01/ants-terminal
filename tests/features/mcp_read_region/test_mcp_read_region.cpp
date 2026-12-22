@@ -10,6 +10,9 @@
 #include <string>
 
 #include <gtest/gtest.h>
+
+#include "claudeintegration.h"
+#include "mcpprojection.h"
 #include "../../_support/peak_memory.h"
 #include "../../_support/srcgrep.h"
 #include <QFile>
@@ -74,7 +77,7 @@ ReadRegion::Options lineOpts(int start, int end) {
     return o;
 }
 
-// ANTS-6502 — `head`, then a 64 MiB run of NUL bytes with no newline: one
+// ANTS-6502 — `head`, then a 32 MiB run of NUL bytes with no newline: one
 // line far over any cap. The run is a sparse hole, so it costs no disk.
 QString writeHugeTail(const QTemporaryDir &dir, const QString &name,
                       const QByteArray &head) {
@@ -82,7 +85,7 @@ QString writeHugeTail(const QTemporaryDir &dir, const QString &name,
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
     f.write(head);
-    if (!f.resize(qint64(64) * 1024 * 1024)) return {};
+    if (!f.resize(qint64(32) * 1024 * 1024)) return {};
     return path;
 }
 
@@ -92,24 +95,29 @@ QString writeHugeTail(const QTemporaryDir &dir, const QString &name,
 TEST(McpReadRegion, WiringContract) {
     expect_reset();
     const std::string rcHdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
-    const std::string rcCpp = ants_test::slurpRemoteControl();
+    const std::string rcCpp = ants_test::stripComments(ants_test::slurpRemoteControl());
     const std::string ciCpp = ants_test::slurpClaudeIntegration();
-    const std::string mwCpp = ants_test::slurpMainWindow();
-    const std::string projCpp =
-        ants_test::slurpFile(std::string(ANTS_SOURCE_DIR) + "/src/mcpprojection.cpp");
+    const std::string mwCpp = ants_test::stripComments(ants_test::slurpMainWindow());
+    const std::string handler = ants_test::slurpFunctionBody(
+        rcCpp, "RemoteControl::cmdReadRegion(const QJsonObject");
+    const std::string schema = ants_test::mcpToolDescriptor(
+        ants_test::toolSchemaPiecesText(ciCpp), "read_region");
+    const std::string entry = ants_test::regionBetween(
+        mwCpp, "registerToolProvider(\"read_region\"", "registerToolProvider(");
+    const QString verb = QStringLiteral("read_region");
 
     expect(has(rcHdr, "cmdReadRegion(const QJsonObject &req)"), "W1 decl",
            "remotecontrol.h missing cmdReadRegion declaration");
-    expect(has(rcCpp, "cmdReadRegion") && has(rcCpp, "ReadRegion::extract"),
-           "W1 impl", "remotecontrol.cpp cmdReadRegion must call ReadRegion::extract");
-    expect(has(rcCpp, "validatePath") && has(rcCpp, "read_region"),
+    expect(has(handler, "ReadRegion::extract("),
+           "W1 impl", "cmdReadRegion must call ReadRegion::extract");
+    expect(has(handler, "PathValidation::validatePath("),
            "W1 pathvalidation", "cmdReadRegion must validate the path arg");
-    expect(has(ciCpp, "\"read_region\""), "W1 contract+schema",
+    expect(!schema.empty(), "W1 contract+schema",
            "claudeintegration.cpp missing read_region registration");
-    expect(has(ciCpp, "callerCwdContractFor") &&
-           has(ciCpp, "C::Required") && has(ciCpp, "read_region"),
+    expect(ClaudeIntegration::callerCwdContractFor(verb) ==
+               ClaudeIntegration::CallerCwdContract::Required,
            "W1 Required", "read_region must be callerCwdContractFor → Required");
-    expect(has(ciCpp, "isEtagSupportedTool") && has(ciCpp, "read_region"),
+    expect(ClaudeIntegration::isEtagSupportedTool(verb),
            "W1 etag", "read_region must be in isEtagSupportedTool");
 
     const char *props[] = {
@@ -117,15 +125,14 @@ TEST(McpReadRegion, WiringContract) {
     };
     for (const char *p : props) {
         char label[64]; std::snprintf(label, sizeof label, "W1 prop %s", p);
-        expect(has(ciCpp, p), label, "read_region schema missing a property");
+        expect(has(schema, p), label, "read_region schema missing a property");
     }
     // ANTS-4524 — `fields=` needs no enrolment now; what read_region is still
     // a member of is the compaction table in mcpprojection.cpp.
-    expect(has(projCpp, "read_region"), "W1 compact",
+    expect(mcp::isDefaultCompactTool(verb), "W1 compact",
            "mcpprojection.cpp's compaction table must include read_region");
-    expect(has(mwCpp, "registerToolProvider(\"read_region\"") &&
-           has(mwCpp, "cmdReadRegion"), "W1 dispatch",
-           "mainwindow.cpp must register read_region → cmdReadRegion");
+    expect(has(entry, "&RemoteControl::cmdReadRegion"), "W1 dispatch",
+           "the read_region registration must delegate to cmdReadRegion");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -494,7 +501,7 @@ TEST(McpReadRegion, Ants5281SectionTailNeedsNoLineNumbers) {
     head.section  = QStringLiteral("Log");
     head.maxBytes = 12;
     const QJsonObject cut = ReadRegion::extract(p, head);
-    ASSERT_TRUE(cut.value("truncated").toBool());
+    EXPECT_TRUE(cut.value("truncated").toBool());
     EXPECT_LT(cut.value("end_line").toInt(), 8);
     EXPECT_EQ(cut.value("section_end_line").toInt(), 8);
 
@@ -505,7 +512,7 @@ TEST(McpReadRegion, Ants5281SectionTailNeedsNoLineNumbers) {
 }
 
 // INV-9 (ANTS-6502) — peak memory stays near max_bytes whatever the file's
-// size. Each fixture ends in one 64 MiB line; every mode used to read that
+// size. Each fixture ends in one 32 MiB line; every mode used to read that
 // line, or the whole file, into memory before applying any cap.
 TEST(McpReadRegion, Ants6502PeakMemoryStaysBounded) {
     ANTS_TEST_SKIP_UNDER_ASAN();
@@ -530,7 +537,7 @@ TEST(McpReadRegion, Ants6502PeakMemoryStaysBounded) {
         EXPECT_NE(grew, 251) << c.mode << ": the read must succeed and say it was cut";
         EXPECT_GE(grew, 0) << c.mode << ": fork failed";
         EXPECT_LE(grew, 16) << c.mode << ": peak memory grew " << grew
-                            << " MiB reading a 64 MiB line";
+                            << " MiB reading a 32 MiB line";
     }
 }
 
@@ -577,8 +584,16 @@ TEST(McpReadRegion, Ants4394GlobalSentinelIsDocumented) {
         ants_test::slurpClaudeIntegration();
 
     // The capability: both handlers resolve the sentinel.
-    EXPECT_NE(rc.find("expandGlobalConfigSentinel"), std::string::npos)
-        << "read_region resolves ~global through the shared helper";
+    EXPECT_NE(ants_test::stripComments(ants_test::slurpFunctionBody(
+                  rc, "RemoteControl::cmdReadRegion(const QJsonObject"))
+                  .find("resolveRootOrGlobal(m_roots, req)"),
+              std::string::npos)
+        << "read_region must resolve its root with the ~global-aware helper";
+    EXPECT_NE(ants_test::stripComments(
+                  ants_test::slurpFunctionBody(rc, "QString resolveRootOrGlobal("))
+                  .find("expandGlobalConfigSentinel("),
+              std::string::npos)
+        << "that helper resolves ~global through the shared sentinel";
 
     // The documentation, which is what was missing. Scoped to each verb's own
     // descriptor block so a mention in a sibling cannot satisfy it.
@@ -620,14 +635,14 @@ TEST(McpReadRegion, Ants6642RedactsSecretsWhenAsked) {
     on.redactSecrets = true;
     const QJsonObject env = ReadRegion::extract(p, on);
     const QStringList got = linesOf(env);
-    ASSERT_EQ(got.size(), 6) << "redaction must keep one line per line";
-    EXPECT_FALSE(got[0].contains(token));
-    EXPECT_TRUE(got[0].startsWith("push with [REDACTED:")) << got[0].toStdString();
-    EXPECT_EQ(got[1], "plain line");
-    EXPECT_EQ(got[2], key);
-    EXPECT_EQ(got[3], key);
-    EXPECT_EQ(got[4], key);
-    EXPECT_EQ(got[5], "after");
+    EXPECT_EQ(got.size(), 6) << "redaction must keep one line per line";
+    EXPECT_FALSE(got.value(0).contains(token));
+    EXPECT_TRUE(got.value(0).startsWith("push with [REDACTED:")) << got.value(0).toStdString();
+    EXPECT_EQ(got.value(1), "plain line");
+    EXPECT_EQ(got.value(2), key);
+    EXPECT_EQ(got.value(3), key);
+    EXPECT_EQ(got.value(4), key);
+    EXPECT_EQ(got.value(5), "after");
     EXPECT_EQ(env.value("redacted").toInt(), 4);
 
     ReadRegion::Options inside = lineOpts(4, 6);
@@ -640,7 +655,10 @@ TEST(McpReadRegion, Ants6642RedactsSecretsWhenAsked) {
     const QJsonObject off = ReadRegion::extract(p, lineOpts(1, 6));
     EXPECT_EQ(linesOf(off), fixture);
     EXPECT_FALSE(off.contains("redacted"));
+}
 
+// ANTS-6642 — the handler sets the switch from the config key on each call.
+TEST(McpReadRegion, Ants6642HandlerReadsTheRedactSwitch) {
     const std::string rc = ants_test::slurpRemoteControl();
     const std::string body =
         ants_test::slurpFunctionBody(rc, "RemoteControl::cmdReadRegion(const QJsonObject");

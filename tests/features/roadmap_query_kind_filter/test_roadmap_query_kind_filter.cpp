@@ -92,6 +92,15 @@ TEST(RoadmapQueryKindFilter, Inv1NarrowsAndComposesWithStatus) {
         << "the shipped one must drop out: "
         << open.join(QStringLiteral(",")).toStdString();
     EXPECT_FALSE(open.contains(QStringLiteral("ANTS-9004")));
+
+    // Any case matches, on the section path too.
+    a[QStringLiteral("kind")] = QStringLiteral("Review-Fix");
+    EXPECT_EQ(idsOf(queryWith(tmp.path(), a)).size(), 3);
+    a[QStringLiteral("section")] = QStringLiteral("work");
+    a[QStringLiteral("status")]  = QStringLiteral("all");
+    const QStringList inSection = idsOf(queryWith(tmp.path(), a));
+    EXPECT_EQ(inSection.size(), 3);
+    EXPECT_FALSE(inSection.contains(QStringLiteral("ANTS-9002")));
 }
 
 // INV-2 — an unrecognised kind refuses, and names the vocabulary.

@@ -775,12 +775,15 @@ bool RoadmapExport::writeProject(RoadmapStore &store, const QString &exportSlug,
 }
 
 bool RoadmapExport::exportProject(RoadmapStore &store, const QString &exportSlug,
-                                  const QString &destPath, QString *error) {
+                                  const QString &destPath, QString *error,
+                                  int lockTimeoutMs) {
     // INV-9 — the lock comes FIRST, before any file exists. The guard is
     // advisory and its header leaves the choice to the caller; proceeding
     // unprotected is not available here, because the model's § 9 makes a
     // silent backup failure worse than no backup: it stops anyone checking.
-    ConfigWriteLock lock(destPath);
+    ConfigWriteLock lock(destPath, lockTimeoutMs < 0
+                                       ? ConfigWriteLock::kDefaultTimeoutMs
+                                       : lockTimeoutMs);
     if (!lock.acquired())
         return fail(error, QStringLiteral("could not acquire the export write lock on %1")
                                .arg(destPath));

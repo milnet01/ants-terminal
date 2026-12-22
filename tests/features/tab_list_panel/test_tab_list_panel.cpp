@@ -22,6 +22,8 @@
 
 #include <gtest/gtest.h>
 
+#include <regex>
+
 namespace {
 
 using Glyph = ClaudeTabIndicator::Glyph;
@@ -220,6 +222,21 @@ TEST(TabListPanel, Inv5FontFollowsTheGivenSize) {
     panel.setFontPointSize(22);
     panel.setEntries({{&p.a, QStringLiteral("a"), QColor(), Glyph::None}}, &p.a);
     EXPECT_EQ(panel.treeForTest()->font().pointSize(), 22);
+
+    // The MainWindow passes the terminal font size, on a zoom and on show.
+    const std::string src = ants_test::stripComments(ants_test::slurpMainWindow());
+    EXPECT_NE(ants_test::slurpFunctionBody(src, "void MainWindow::applyFontSizeToAll(")
+                  .find("m_tabListPanel->setFontPointSize(size)"),
+              std::string::npos) << "a zoom does not reach the panel";
+    EXPECT_NE(ants_test::slurpFunctionBody(src, "void MainWindow::applyTabListPanelConfig(")
+                  .find("setFontPointSize(m_config.fontSize())"),
+              std::string::npos) << "a shown panel does not take the terminal font size";
+
+    // INV-8: the current tab's row is painted bold.
+    const std::string panelSrc = ants_test::stripComments(
+        ants_test::slurpFile(SRC_DIR "/tablistpanel.cpp"));
+    EXPECT_TRUE(std::regex_search(panelSrc, std::regex(R"(setBold\(\s*current\s*\))")))
+        << "the current row is not bold";
 }
 
 TEST(TabListPanel, Inv6ConfigKeysRoundTrip) {
@@ -284,6 +301,14 @@ TEST(TabListPanel, Inv14MainWindowPlacesThePanelFromConfig) {
         << "the side setting does not reach the splitter";
     EXPECT_EQ(apply.find("sizes().value(0)"), std::string::npos)
         << "the saved width assumes the panel is on the left";
+
+    // The View menu's side and sort actions store the key and apply it.
+    EXPECT_TRUE(std::regex_search(
+        src, std::regex(R"(setTabListPanelOnRight\(on\);\s*applyTabListPanelConfig\(\);)")))
+        << "\"Tab List on the Right\" does not set and apply the side";
+    EXPECT_TRUE(std::regex_search(
+        src, std::regex(R"(setTabListPanelSort\([^;]*\);\s*applyTabListPanelConfig\(\);)")))
+        << "\"Tab List Sort\" does not set and apply the order";
 }
 
 // ANTS-5659 — a new tab brought the hidden tab bar back: four sites set
@@ -297,7 +322,10 @@ TEST(TabListPanel, Inv11OneFunctionDecidesTheTabBar) {
             ++n;
         return n;
     };
-    EXPECT_EQ(count("tabBar()->setVisible(") + count("m_coloredTabBar->setVisible("), 1)
+    const std::regex barShownOrHidden(
+        R"((?:tabBar\(\)|m_coloredTabBar)\s*->\s*(?:setVisible|setHidden|show|hide)\s*\(|setTabBarAutoHide\s*\()");
+    EXPECT_EQ(std::distance(std::sregex_iterator(src.begin(), src.end(), barShownOrHidden),
+                            std::sregex_iterator()), 1)
         << "the tab bar's visibility is set outside updateTabBarVisibility()";
     const std::string body =
         ants_test::slurpFunctionBody(src, "void MainWindow::updateTabBarVisibility(");

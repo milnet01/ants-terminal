@@ -97,6 +97,8 @@ bool runGit(const QString &cwd, const QStringList &args,
 
 }  // namespace
 
+constexpr int kNoGit = -2;
+
 static int runMain() {
     const QString markdown = fixtureMarkdown();
     const unsigned filter = 0x0F;  // all four status categories on
@@ -208,7 +210,7 @@ static int runMain() {
         std::fprintf(stderr,
             "OK — renderer-layer INVs hold. Parser-layer tests "
             "skipped (git not on PATH).\n");
-        return 0;
+        return kNoGit;
     }
 
     // ANTS-1237-INV-6: non-git directory → empty hash. No git
@@ -343,6 +345,20 @@ static int runMain() {
                 "lastTouchDatesMtime() changed across two refresh "
                 "calls when the file was not touched — cache is "
                 "re-parsing on every call.");
+
+        // A rewritten file with a new mtime is parsed again.
+        if (writeFile(roadmapPath, fileV2 + QStringLiteral("\n")).isEmpty())
+            fail("INV-5", "could not rewrite the roadmap");
+        QFile touched(roadmapPath);
+        if (!touched.open(QIODevice::ReadWrite)
+            || !touched.setFileTime(
+                QDateTime::currentDateTime().addSecs(60),
+                QFileDevice::FileModificationTime))
+            fail("INV-5", "could not move the roadmap's mtime");
+        touched.close();
+        dlg.refreshLastTouchDatesIfStale();
+        if (dlg.lastTouchDatesMtime() == mtime1)
+            fail("INV-5", "a changed file was not parsed again");
     }
 
     std::fprintf(stderr,
@@ -351,5 +367,8 @@ static int runMain() {
 }
 
 TEST(RoadmapInProgressAge, Main) {
-    ASSERT_EQ(0, runMain());
+    const int rc = runMain();
+    if (rc == kNoGit)
+        GTEST_SKIP() << "git not on PATH: the parser-layer checks did not run";
+    ASSERT_EQ(0, rc);
 }

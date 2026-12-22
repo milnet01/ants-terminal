@@ -214,6 +214,18 @@ TEST(roadmap_log_flip_batch, Inv4Refusals) {
               QStringLiteral("missing_field"));
 
     QJsonArray locs; locs.append(locId(QStringLiteral("ANTS-0042")));
+
+    // An absent key, not just an empty list or a bad word.
+    for (const char *absent : {"to_status", "locators"}) {
+        QJsonObject req =
+            batchReq(tmp.path(), QStringLiteral("shipped"), locs);
+        req.remove(QString::fromLatin1(absent));
+        const QJsonObject resp = rc.cmdRoadmapLogFlipBatchForTest(req).object();
+        EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool()) << absent;
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("missing_field")) << absent;
+    }
+
     const QJsonObject bad = rc.cmdRoadmapLogFlipBatchForTest(
         batchReq(tmp.path(), QStringLiteral("frobnicated"), locs)).object();
     EXPECT_FALSE(bad.value(QStringLiteral("ok")).toBool());

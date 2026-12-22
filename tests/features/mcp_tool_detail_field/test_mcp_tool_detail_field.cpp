@@ -39,12 +39,6 @@ const std::array<const char *, 7> kInScope = {
     "test_audit_partition", "changelog_log", "workspace_search",
     "verify_changes"};
 
-// Etag-supported in-scope tools carry the one-line "Etag tip:" memo on the
-// wire (appended by the tools/list prefix loop before the snapshot).
-bool isEtagTool(const std::string &name) {
-    return name == "roadmap_query" || name == "model_switch_stats";
-}
-
 // Byte length of the "Etag tip:" memo the prefix loop appends
 // (claudeintegration.cpp, ANTS-1568).
 std::size_t etagTipBytes() {
@@ -241,30 +235,6 @@ TEST(mcp_tool_detail_field, Inv4WirePointerAppended) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-5 — reconstructed wire `description` (<=12 B [<kind>] prefix +
-// short literal + Etag-tip memo where applicable + per-op pointer) is
-// <= 800 B for every in-scope tool.
-TEST(mcp_tool_detail_field, Inv5WireBudgetUnder800) {
-    expect_reset();
-    const std::string &ci = ciSource();
-    const std::size_t kPrefixMax = 12;  // upper bound on "[<kind>] "
-    for (const char *tool : kInScope) {
-        const std::string name = tool;
-        const std::size_t shortB = shortDescBytes(ci, name);
-        ASSERT_GT(shortB, 0u)
-            << "INV-5 setup: short description not parsed for " << tool;
-        const std::string ptr =
-            " Full per-op detail via tool_info {name:\"" + name + "\"}.";
-        std::size_t wire = kPrefixMax + shortB + ptr.size();
-        if (isEtagTool(name)) wire += etagTipBytes();
-        expect(wire <= 800,
-               (std::string("INV-5: ") + name +
-                   " reconstructed wire description <= 800 B (got " +
-                   std::to_string(wire) + ")").c_str());
-    }
-    EXPECT_EQ(0, expect_failures());
-}
-
 // INV-6 — each short description does NOT itself start with `[`, so the
 // runtime `[<kind>]`-prefix loop fires (and kindForName keeps bucketing).
 TEST(mcp_tool_detail_field, Inv6ShortDescNotPrePrefixed) {
@@ -313,8 +283,8 @@ TEST(mcp_tool_detail_field, Inv7SnapshotBeforeStripBeforeSend) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-9 (ANTS-5152) — the INV-5 budget holds for EVERY registered tool,
-// not only the seven above: prefix + short literal + the pointer when a
+// INV-5 / INV-9 (ANTS-5152) — the wire budget holds for EVERY registered
+// tool: prefix + short literal + the pointer when a
 // `detail` is authored + the Etag tip on etag-supported tools <= 800 B.
 TEST(mcp_tool_detail_field, Inv9EveryToolWireBudgetUnder800) {
     expect_reset();

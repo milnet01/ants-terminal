@@ -349,6 +349,11 @@ TEST(SessionMessage, Inv5DeregisterKeepsMailAtBothEnds) {
     QVector<RoadmapStore::Message> got;
     ASSERT_TRUE(f.store->inboxFor(b, true, 0, 0, &got, nullptr, &err));
     ASSERT_EQ(got.size(), 2);
+    bool senderKept = false;
+    for (const RoadmapStore::Message &m : std::as_const(got))
+        senderKept = senderKept
+            || (m.fromSlug == QStringLiteral("alpha") && m.body == QStringLiteral("a->b"));
+    EXPECT_TRUE(senderKept) << "alpha's message lost its sender";
     // And the mail alpha RECEIVED is still in its own.
     ASSERT_TRUE(f.store->inboxFor(a, true, 0, 0, &got, nullptr, &err));
     ASSERT_EQ(got.size(), 1);
@@ -776,10 +781,12 @@ TEST(SessionMessage, Inv10DryRunNeitherWritesNorClaimsPastTense) {
     // § 2.6 — the prune is a write, so a dry run must not trigger it either.
     // Against an empty inbox a pruning preview is indistinguishable from a
     // clean one, which is why this is asserted here rather than by fixture.
-    const int pruneAt = h.indexOf(QStringLiteral("void pruneAfterWrite() const {"));
-    ASSERT_GE(pruneAt, 0);
-    const QString guard = codeOnly(h.mid(pruneAt, 220));
-    EXPECT_TRUE(guard.contains(QStringLiteral("dryRun")))
+    const QString guard = QString::fromStdString(ants_test::slurpFunctionBody(
+        h.toStdString(), "void pruneAfterWrite() const"));
+    ASSERT_FALSE(guard.isEmpty());
+    const int bail = guard.indexOf(
+        QRegularExpression(QStringLiteral("if\\s*\\(dryRun\\)\\s*return;")));
+    EXPECT_TRUE(bail >= 0 && bail < guard.indexOf(QStringLiteral("pruneAckedMail(")))
         << "pruneAfterWrite must exclude a dry run — a preview that prunes "
            "destroys aged mail to measure itself";
 }
@@ -823,7 +830,8 @@ TEST(SessionMessage, Inv4OrientReportsTheInboxOnly) {
 
     const int at = st.indexOf(QStringLiteral("mail_pending (ANTS-4622"));
     ASSERT_GE(at, 0) << "no mail_pending block in session_orient";
-    const QString block = codeOnly(st.mid(at, 2200));
+    const QString block = codeOnly(QString::fromStdString(ants_test::slurpFunctionBody(
+        st.toStdString(), "QJsonObject RemoteControl::buildMailPendingBlock(")));
 
     // The summary reader is scoped to the caller's own inbox; nothing in the
     // block reads mail this project SENT.
@@ -860,15 +868,16 @@ TEST(SessionMessage, Ants5499SendWaitsOutAConcurrentWriter) {
     const QString path = f.dir.filePath(QStringLiteral("mail.sqlite"));
     std::promise<void> locked;
     auto lockedFuture = locked.get_future();
-    std::thread writer([&path, &locked] {
+    bool began = false, inserted = false;   // read after join()
+    std::thread writer([&path, &locked, &began, &inserted] {
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
                                                         QStringLiteral("ants5499_writer"));
             db.setDatabaseName(path);
             if (db.open()) {
                 QSqlQuery q(db);
-                q.exec(QStringLiteral("BEGIN IMMEDIATE"));
-                q.exec(QStringLiteral("INSERT INTO race_probe VALUES (1)"));
+                began = q.exec(QStringLiteral("BEGIN IMMEDIATE"));
+                inserted = q.exec(QStringLiteral("INSERT INTO race_probe VALUES (1)"));
                 locked.set_value();
                 std::this_thread::sleep_for(std::chrono::milliseconds(300));
                 q.exec(QStringLiteral("COMMIT"));
@@ -887,6 +896,7 @@ TEST(SessionMessage, Ants5499SendWaitsOutAConcurrentWriter) {
                                            QStringLiteral("hello"), QString(),
                                            QString::fromLatin1(kT1), &id, &code, &err);
     writer.join();
+    EXPECT_TRUE(began && inserted) << "the other connection never held the write lock";
     EXPECT_TRUE(sent) << code.toStdString() << ": " << err.toStdString();
     EXPECT_EQ(rowCount(*f.store, QStringLiteral("SELECT count(*) FROM message")), 1);
 }
@@ -967,6 +977,12 @@ TEST(SessionMessage, Ants6720DedupeKeepsTheSendRefusals) {
     EXPECT_FALSE(f.store->sendMessageDeduped(a, QStringLiteral("alpha"), QString(), QString(),
                                              QString::fromLatin1(kT1), &id, &dup, &code, &err));
     EXPECT_EQ(code, QStringLiteral("bad_args"));
+    ASSERT_TRUE(f.addProject(QStringLiteral("beta")));
+    fillInbox(*f.store, a, QStringLiteral("beta"));
+    EXPECT_FALSE(f.store->sendMessageDeduped(a, QStringLiteral("beta"), QStringLiteral("new"),
+                                             QString(), QString::fromLatin1(kT1), &id, &dup,
+                                             &code, &err));
+    EXPECT_EQ(code, QStringLiteral("inbox_full"));
 }
 
 // The read the dry run uses: 0 when there is no unacked duplicate.
@@ -1125,6 +1141,7 @@ TEST(SessionMessage, Ants5699InboxAsksForBodiesOnlyOnRequest) {
     EXPECT_TRUE(h.contains(QStringLiteral(
         "id != 0 || c.req.value(QStringLiteral(\"include_body\")).toBool(false)")));
     EXPECT_TRUE(h.contains(QStringLiteral("bodies_omitted")));
+    EXPECT_TRUE(h.contains(QStringLiteral("bodies_hint")));
     EXPECT_TRUE(sessionMessageToolBlock().contains(QStringLiteral("props[\"include_body\"]")));
 }
 
@@ -1171,6 +1188,18 @@ TEST(SessionMessage, Ants5700SendToAListOfProjects) {
     EXPECT_FALSE(f.store->sendToMany(a, to, QString(), QString(),
                                      QString::fromLatin1(kT1), false, &got, &code, &err));
     EXPECT_EQ(code, QStringLiteral("bad_args"));
+
+    // One full inbox refuses that recipient alone; the rest still receive.
+    fillInbox(*f.store, a, QStringLiteral("charlie"));
+    const int bravoBefore = inboxRows(*f.store, b);
+    ASSERT_TRUE(f.store->sendToMany(a, {QStringLiteral("charlie"), QStringLiteral("bravo")},
+                                    QStringLiteral("again"), QString(),
+                                    QString::fromLatin1(kT1), false, &got, &code, &err))
+        << err.toStdString();
+    ASSERT_EQ(got.size(), 2);
+    EXPECT_EQ(got[0].code, QStringLiteral("inbox_full"));
+    EXPECT_GT(got[1].messageId, 0);
+    EXPECT_EQ(inboxRows(*f.store, b), bravoBefore + 1);
 }
 
 // ANTS-6637 — the unknown_project message names the verb on every path that

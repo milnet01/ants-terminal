@@ -5,35 +5,43 @@
 // falling through to the next `**...**` pair — usually
 // `**Layman:**`, which became the bullet's headline.
 
+#include "remotecontrol.h"
 #include "roadmapdialog.h"
 
 #include <gtest/gtest.h>
 
+#include <QByteArray>
 #include <QChar>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
+#include <QTemporaryDir>
 #include <QStringLiteral>
 
 namespace {
-// Mirror of remotecontrol.cpp's anon-namespace `rcHeadlineOneline`
-// — the test asserts the post-collapse one-line form that callers
-// actually see on the wire.
-QString collapseToOneLine(const QString &headline) {
-    if (headline.isEmpty()) return QString();
-    QString s;
-    s.reserve(headline.size());
-    bool prevSpace = false;
-    for (QChar c : headline) {
-        const bool isWs = c.isSpace() || c == QChar('\n') ||
-                          c == QChar('\r') || c == QChar('\t');
-        if (isWs) {
-            if (!prevSpace) s.append(QChar(' '));
-            prevSpace = true;
-        } else {
-            s.append(c);
-            prevSpace = false;
-        }
+// The `headline_oneline` that roadmap_query sends for the one bullet in `md`.
+// The preamble lifts the file past the minimum-parseable size.
+QString queryOneLine(const QString &md) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
+    f.write(QByteArray("# Test Roadmap\n\n") +
+            QByteArray("Preamble prose. ").repeated(80) + "\n\n" + md.toUtf8());
+    f.close();
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("status")]     = QStringLiteral("all");
+    const QJsonArray bullets = rc.cmdRoadmapQuery(req).object()
+                                   .value(QStringLiteral("bullets")).toArray();
+    if (bullets.size() != 1) {
+        ADD_FAILURE() << "roadmap_query returned " << bullets.size() << " bullets";
+        return QString();
     }
-    return s.trimmed();
+    return bullets.at(0).toObject()
+        .value(QStringLiteral("headline_oneline")).toString();
 }
 }  // namespace
 
@@ -50,7 +58,7 @@ TEST(roadmap_parser_multiline_bold_headline, Inv1SingleLineBaseline) {
     ASSERT_EQ(bullets.size(), 1);
     EXPECT_EQ(bullets[0].headline,
               QStringLiteral("Single-line baseline headline."));
-    EXPECT_EQ(collapseToOneLine(bullets[0].headline),
+    EXPECT_EQ(queryOneLine(md),
               QStringLiteral("Single-line baseline headline."));
 }
 
@@ -69,7 +77,7 @@ TEST(roadmap_parser_multiline_bold_headline, Inv2TwoLineCaptured) {
         "  Kind: fix.\n");
     const auto bullets = RoadmapDialog::parseBullets(md);
     ASSERT_EQ(bullets.size(), 1);
-    const QString oneline = collapseToOneLine(bullets[0].headline);
+    const QString oneline = queryOneLine(md);
     EXPECT_EQ(oneline,
               QStringLiteral("`cold_eyes_partition` spec-lane detection "
                              "hardcoded to `ANTS-NNNN.md` filename shape."))
@@ -91,7 +99,7 @@ TEST(roadmap_parser_multiline_bold_headline, Inv3LaymanNotHeadline) {
         "  Kind: fix.\n");
     const auto bullets = RoadmapDialog::parseBullets(md);
     ASSERT_EQ(bullets.size(), 1);
-    const QString oneline = collapseToOneLine(bullets[0].headline);
+    const QString oneline = queryOneLine(md);
     EXPECT_NE(oneline, QStringLiteral("Layman:"))
         << "ANTS-1561 INV-3: regression — multi-line headline must "
            "NOT fall through to the **Layman:** bold token";
@@ -114,7 +122,7 @@ TEST(roadmap_parser_multiline_bold_headline, Inv4HeadlineCapApplies) {
         "  Kind: chore.\n");
     const auto bullets = RoadmapDialog::parseBullets(md);
     ASSERT_EQ(bullets.size(), 1);
-    const QString oneline = collapseToOneLine(bullets[0].headline);
+    const QString oneline = queryOneLine(md);
     ASSERT_FALSE(oneline.isEmpty());
     EXPECT_LE(oneline.size(), 121)
         << "ANTS-1561 INV-4: long multi-line headline still bounded "

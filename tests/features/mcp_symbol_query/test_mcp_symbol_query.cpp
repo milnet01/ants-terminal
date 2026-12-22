@@ -871,9 +871,13 @@ TEST(McpSymbolQuery, WiringContract) {
            "INV-9: IPC dispatch verbs wired");
 
     // INV-10 — mainwindow registration.
-    expect(contains(mwCpp, "registerToolProvider(\"find_definition\"") &&
-               contains(mwCpp, "registerToolProvider(\"find_caller\""),
-           "INV-10: both tools registered in mainwindow.cpp");
+    for (const char *reg : {"registerToolProvider(\"find_definition\"",
+                            "registerToolProvider(\"find_caller\""}) {
+        expect(contains(ants_test::regionBetween(mwCpp, reg,
+                                                 "registerToolProvider("),
+                        "CallerCwdContract::Required"),
+               "INV-10: registered with the Required contract", reg);
+    }
 
     // INV-11 — claudeintegration descriptors, token-cost, kind, contract.
     expect(contains(ciCpp, "t[\"name\"] = \"find_definition\"") &&
@@ -896,6 +900,30 @@ TEST(McpSymbolQuery, WiringContract) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// The caller count, and each file's count in files_only mode.
+TEST(McpSymbolQuery, CallerCountsAreReported) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.filePath(QStringLiteral("a.cpp")));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("void counted_callee() {}\n"
+            "void first_user() { counted_callee(); }\n"
+            "void second_user() { counted_callee(); }\n");
+    f.close();
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("symbol")]     = QStringLiteral("counted_callee");
+    req[QStringLiteral("files_only")] = true;
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdFindCaller(req).object();
+    EXPECT_EQ(out.value(QStringLiteral("callers_count")).toInt(), 2)
+        << QJsonDocument(out).toJson().toStdString();
+    const QJsonArray files = out.value(QStringLiteral("files")).toArray();
+    ASSERT_EQ(files.size(), 1) << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(files.at(0).toObject().value(QStringLiteral("count")).toInt(), 2);
+}
+
 // ANTS-2087 — opt-in include_body: find_definition / find_caller attach
 // the symbol body inline via read_region's extractor. The body
 // extraction itself is covered by ReadRegion's own tests (ANTS-2021);
@@ -910,7 +938,10 @@ TEST(McpSymbolQuery, Ants2087IncludeBodyWired) {
     // Glue helper exists and reuses read_region's symbol-body extractor.
     EXPECT_NE(rcCpp.find("sqAttachBody"), std::string::npos)
         << "sqAttachBody helper missing";
-    EXPECT_NE(rcCpp.find("ReadRegion::extract"), std::string::npos)
+    EXPECT_NE(ants_test::slurpFunctionBody(ants_test::stripComments(rcCpp),
+                                           "static void sqAttachBody(")
+                  .find("ReadRegion::extract"),
+              std::string::npos)
         << "sqAttachBody must reuse ReadRegion::extract, not re-slice";
 
     // cmdFindDefinition reads include_body and calls the helper.
@@ -986,7 +1017,10 @@ TEST(McpSymbolQuery, Ants3555FilesOnlyManifest) {
     EXPECT_NE(callBody.find("\"lines\""), std::string::npos)
         << "files_only manifest carries per-file line numbers";
     const auto ctxLoopPos = callBody.find("o[\"context\"]");
-    if (branchPos != std::string::npos && ctxLoopPos != std::string::npos) {
+    // Without this the ordering below goes unchecked when the loop moves.
+    ASSERT_NE(ctxLoopPos, std::string::npos)
+        << "the context-quoting caller loop is no longer in cmdFindCaller";
+    if (branchPos != std::string::npos) {
         EXPECT_LT(branchPos, ctxLoopPos)
             << "files_only must return BEFORE the context-quoting caller loop";
     }
@@ -1152,6 +1186,8 @@ TEST(SymbolQueryCppForms, TrailingCommentDoesNotMakeADeclarationADefinition) {
 
     const auto commented =
         SymbolQuery::findDefinition(root, QStringLiteral("RB_VulkanProbe"), o);
+    // The loop asserts nothing if the commented prototype stops resolving.
+    EXPECT_TRUE(hasKindAt(commented, "seam.h", "declaration"));
     for (const auto &d : commented.definitions) {
         if (!d.file.endsWith(QLatin1String("seam.h"))) continue;
         EXPECT_EQ(d.kind, QStringLiteral("declaration"))

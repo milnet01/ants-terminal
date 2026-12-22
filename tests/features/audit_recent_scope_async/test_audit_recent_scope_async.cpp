@@ -170,7 +170,8 @@ TEST(AuditRecentScopeAsync, NonAsciiPathIsKept) {
 
 // INV-5
 TEST(AuditRecentScopeAsync, NoGitOnTheGuiThread) {
-    const QString src = QString::fromStdString(ants_test::slurpAuditDialog());
+    const QString src = QString::fromStdString(
+        ants_test::stripComments(ants_test::slurpAuditDialog()));
     ASSERT_FALSE(src.isEmpty()) << "AuditDialog sources not readable";
     EXPECT_FALSE(src.contains(QStringLiteral("computeRecentChangeSets(")))
         << "the blocking git reader is still called";
@@ -195,7 +196,8 @@ TEST(AuditRecentScopeAsync, NoGitOnTheGuiThread) {
 // INV-8 — ANTS-8002
 TEST(AuditRecentScopeAsync, GitOutputIsBoundedWhileRead) {
     const QString body = functionBody(
-        QString::fromStdString(ants_test::slurpAuditDialog()),
+        QString::fromStdString(
+        ants_test::stripComments(ants_test::slurpAuditDialog())),
         QStringLiteral("AuditDialog::readRecentChangeSets("));
     ASSERT_FALSE(body.isEmpty()) << "readRecentChangeSets not found";
     EXPECT_TRUE(body.contains(QStringLiteral("ProcessDrain::run(")));

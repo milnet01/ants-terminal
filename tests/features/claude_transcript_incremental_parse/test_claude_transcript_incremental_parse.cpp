@@ -133,6 +133,11 @@ TEST(TranscriptIncremental, IncrementalVisitsOnlyAppendedEvents) {
 
     // Nothing appended — nothing visited.
     EXPECT_EQ(visitCount(p, cur), 0);
+
+    // The sidechain and compact-summary skips apply to a resumed walk too.
+    appendTo(p, "{\"type\":\"assistant\",\"isSidechain\":true}\n"
+                "{\"type\":\"user\",\"isCompactSummary\":true}\n");
+    EXPECT_EQ(visitCount(p, cur), 0);
 }
 
 // --- INV-3 — the cursor tracks consumed bytes, not a size sample ------
@@ -154,6 +159,19 @@ TEST(TranscriptIncremental, CursorTracksConsumedNotSampledSize) {
     // next walk picks those bytes up. ANTS-1458 INV-4 depends on this.
     appendTo(p, todoWrite("completed", "one"));
     EXPECT_LT(cur.offset, QFile(p).size());
+
+    // A write landing DURING the walk: whether this walk reads it or not, it
+    // is visited exactly once over this walk and the next. A cursor taken from
+    // a size sample before the read would visit it twice.
+    writeAll(p, body);
+    ClaudeTranscript::Cursor mid;
+    int visits = 0;
+    ClaudeTranscript::walkFrom(p, mid, [&](const QJsonObject &, qint64) {
+        if (++visits == 1) appendTo(p, todoWrite("completed", "one"));
+    });
+    visits += visitCount(p, mid);
+    EXPECT_EQ(visits, 2);
+    EXPECT_EQ(mid.offset, QFile(p).size());
 }
 
 // --- INV-4 — staleness forces a full re-walk --------------------------
@@ -224,14 +242,17 @@ TEST(TranscriptIncremental, ResumedWalkIgnoresTailCap) {
     ASSERT_TRUE(dir.isValid());
     const QString p = dir.filePath("t.jsonl");
 
-    // Prime on a small file, then append: the appended event sits far below
-    // any tail cap, and a resumed walk must still see it.
+    // Prime on a small file, then append more than the cap: a resumed walk
+    // that applied the tail cap would skip the first of the appended events.
     writeAll(p, todoWrite("pending", "one"));
     ClaudeTranscript::Cursor cur;
     visitCount(p, cur);
 
-    appendTo(p, todoWrite("completed", "one"));
-    EXPECT_EQ(visitCount(p, cur), 1)
+    const QByteArray event =
+        todoWrite("completed", QByteArray(64 * 1024, 's').constData());
+    const int events = int(ClaudeTranscript::kMaxWalkBytes / event.size()) + 2;
+    appendTo(p, event.repeated(events));
+    EXPECT_EQ(visitCount(p, cur), events)
         << "a resumed walk must read to EOF regardless of the cap";
 }
 

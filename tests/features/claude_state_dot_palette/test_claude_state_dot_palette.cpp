@@ -97,9 +97,11 @@ TEST(ClaudeStateDotPalette, Main) {
     if (trackerHeader.empty()) { fail("INV-1", "claudetabtracker.h not readable"); FAIL(); }
     if (cswSource.empty()) { fail("INV-1", "claudestatuswidgets.cpp not readable"); FAIL(); }
 
+    int failures = 0;
+
     // INV-1: helper signature
     if (!contains(header, "static QColor color(Glyph g)"))
-        { fail("INV-1", "ClaudeTabIndicator::color(Glyph) static method missing"); FAIL(); }
+        failures += fail("INV-1", "ClaudeTabIndicator::color(Glyph) static method missing");
 
     // INV-2: all nine non-None glyph cases under helper switch
     const char *glyphs[] = {
@@ -111,27 +113,29 @@ TEST(ClaudeStateDotPalette, Main) {
         // Each appears in the helper definition (source) at least once.
         if (!contains(source, (std::string("case ClaudeTabIndicator::") + g).c_str()) &&
             !contains(source, (std::string("case ") + g).c_str())) {
-            { fail("INV-2", g); FAIL(); }
+            failures += fail("INV-2", g);
         }
     }
 
     // INV-3: hex literals match spec table. Tied to the helper,
     // not the paintEvent — paintEvent must call the helper, not
     // carry duplicates.
-    struct { const char *hex; const char *name; } palette[] = {
-        {"#888888", "Idle"},
-        {"#5BA0E5", "Thinking"},
-        {"#E5C24A", "ToolUse"},
-        {"#6FCF50", "Bash"},
-        {"#5DCFCF", "Planning"},
-        {"#C76DC7", "Auditing"},
-        {"#A87FE0", "Compacting"},
-        {"#F04848", "AwaitingInput"},
-        {"#F07AB4", "Background"},   // ANTS-5773
+    using G = ClaudeTabIndicator::Glyph;
+    struct { G glyph; const char *hex; const char *name; } palette[] = {
+        {G::Idle, "#888888", "Idle"},
+        {G::Thinking, "#5BA0E5", "Thinking"},
+        {G::ToolUse, "#E5C24A", "ToolUse"},
+        {G::Bash, "#6FCF50", "Bash"},
+        {G::Planning, "#5DCFCF", "Planning"},
+        {G::Auditing, "#C76DC7", "Auditing"},
+        {G::Compacting, "#A87FE0", "Compacting"},
+        {G::AwaitingInput, "#F04848", "AwaitingInput"},
+        {G::Background, "#F07AB4", "Background"},   // ANTS-5773
     };
     for (auto p : palette) {
         if (!contains(source, p.hex))
-            { fail("INV-3", p.name); FAIL(); }
+            failures += fail("INV-3", p.name);
+        EXPECT_EQ(ClaudeTabIndicator::color(p.glyph), QColor(p.hex)) << p.name;
     }
 
     // INV-4 (ANTS-1847): paintEvent derives the dot fill via the
@@ -139,27 +143,27 @@ TEST(ClaudeStateDotPalette, Main) {
     // inline hex literals in the dot path; the base palette literals live
     // only in color().
     if (!contains(source, "ClaudeTabIndicator::contrastColor(ind.glyph, m_bg)"))
-        { fail("INV-4", "paintEvent does not call contrastColor(ind.glyph, m_bg)"); FAIL(); }
+        failures += fail("INV-4", "paintEvent does not call contrastColor(ind.glyph, m_bg)");
 
     // INV-5: uniform dot geometry + uniform ring. No per-state radius
     // variable assignment in the dot pass, no `radius = 5`, single
     // constant. The ring is uniform (one ringColor(m_bg) pen, not inside a
     // Glyph::-cased branch) and the old per-state outline marker is gone.
     if (contains(source, "radius = 5"))
-        { fail("INV-5", "AwaitingInput per-state radius=5 still present"); FAIL(); }
+        failures += fail("INV-5", "AwaitingInput per-state radius=5 still present");
     // The constant for the dot radius — must exist exactly once.
     if (!contains(source, "kDotRadius = 4"))
-        { fail("INV-5", "kDotRadius constant missing or not 4"); FAIL(); }
+        failures += fail("INV-5", "kDotRadius constant missing or not 4");
     // Old per-state outline pen branch must be gone. The string
     // `outline.alpha()` was the marker for the variant render path.
     if (contains(source, "outline.alpha()"))
-        { fail("INV-5", "outline-alpha branch still present in dot pass"); FAIL(); }
+        failures += fail("INV-5", "outline-alpha branch still present in dot pass");
     // Uniform ring: the dot pass sets exactly one ring pen from the
     // state-independent ringColor(m_bg) helper.
     if (!contains(source, "ClaudeTabIndicator::ringColor(m_bg)"))
-        { fail("INV-5", "uniform ringColor(m_bg) pen missing from dot pass"); FAIL(); }
+        failures += fail("INV-5", "uniform ringColor(m_bg) pen missing from dot pass");
     if (count(source, "ClaudeTabIndicator::ringColor(m_bg)") != 1)
-        { fail("INV-5", "ring pen is not set exactly once (per-state ring?)"); FAIL(); }
+        failures += fail("INV-5", "ring pen is not set exactly once (per-state ring?)");
 
     // INV-6: ClaudeStatusBarController::apply (formerly
     // mainwindow.cpp::applyClaudeStatusLabel) calls the helper for
@@ -170,34 +174,35 @@ TEST(ClaudeStateDotPalette, Main) {
     // same contrast-adaptation helper as the dot (against bgSecondary),
     // not the unadjusted color(glyph) or th.ansi[…].
     if (!contains(cswSource, "ClaudeTabIndicator::contrastColor(glyph"))
-        { fail("INV-6", "apply() doesn't compute colour via contrastColor(glyph, …)"); FAIL(); }
+        failures += fail("INV-6", "apply() doesn't compute colour via contrastColor(glyph, …)");
 
     // INV-7: ShellState.auditing + Glyph::Auditing exist
     if (!contains(trackerHeader, "bool auditing = false"))
-        { fail("INV-7", "ShellState::auditing missing"); FAIL(); }
+        failures += fail("INV-7", "ShellState::auditing missing");
     if (!contains(header, "Auditing,"))
-        { fail("INV-7", "Glyph::Auditing missing in coloredtabbar.h enum"); FAIL(); }
+        failures += fail("INV-7", "Glyph::Auditing missing in coloredtabbar.h enum");
 
     // INV-8: status-bar applier maps the auditing branch to
     // Glyph::Auditing. ANTS-1146 — applier moved to
     // claudestatuswidgets.cpp; tab-indicator provider lambda also
     // moved (it's inside ClaudeStatusBarController::attach now).
     if (!contains(cswSource, "glyph = ClaudeTabIndicator::Glyph::Auditing"))
-        { fail("INV-8", "ClaudeStatusBarController::apply does not route auditing to Glyph::Auditing"); FAIL(); }
+        failures += fail("INV-8", "ClaudeStatusBarController::apply does not route auditing to Glyph::Auditing");
     // ANTS-1146 — both the status applier AND the provider closure
     // moved to claudestatuswidgets.cpp; mainwindow.cpp's
     // Auditing-glyph references should be zero. ANTS-6126 — the two
     // share one table, stateFace(), so the mapping is written once and
     // each surface must read its glyph from it.
     if (count(mwSource, "ClaudeTabIndicator::Glyph::Auditing") != 0)
-        { fail("INV-8", "mainwindow.cpp still contains Glyph::Auditing references — should be zero post-extraction"); FAIL(); }
+        failures += fail("INV-8", "mainwindow.cpp still contains Glyph::Auditing references — should be zero post-extraction");
     if (count(cswSource, "ClaudeTabIndicator::Glyph::Auditing") != 1)
-        { fail("INV-8", "Glyph::Auditing must be mapped exactly once in claudestatuswidgets.cpp (stateFace)"); FAIL(); }
+        failures += fail("INV-8", "Glyph::Auditing must be mapped exactly once in claudestatuswidgets.cpp (stateFace)");
     if (!contains(cswSource, "ind.glyph = stateFace(r).glyph"))
-        { fail("INV-8", "the tab-dot provider does not read its glyph from stateFace()"); FAIL(); }
+        failures += fail("INV-8", "the tab-dot provider does not read its glyph from stateFace()");
     if (!contains(cswSource, "const StateFace face = stateFace(r);"))
-        { fail("INV-8", "apply() does not read its glyph from stateFace()"); FAIL(); }
+        failures += fail("INV-8", "apply() does not read its glyph from stateFace()");
 
+    ASSERT_EQ(failures, 0);
     std::puts("OK claude_state_dot_palette: 8/8 invariants");
 }
 

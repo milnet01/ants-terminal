@@ -11,6 +11,7 @@
 #include "mcpdversion.h"
 #include "osc133keyfile.h"
 #include "secureio.h"
+#include "shellutils.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -1112,9 +1113,7 @@ QByteArray newKey() {
 
 // ANTS-6620 — single quotes, so the shell expands nothing in the path.
 QByteArray sourceLine(const QString &sourced) {
-    QByteArray q = sourced.toUtf8();
-    q.replace('\'', "'\\''");
-    q = '\'' + q + '\'';
+    const QByteArray q = singleQuote(sourced).toUtf8();
     return "[ -f " + q + " ] && source " + q;
 }
 

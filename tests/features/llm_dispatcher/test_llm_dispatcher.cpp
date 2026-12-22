@@ -54,7 +54,9 @@ TEST(LlmDispatcher, INV6_INV7_ConcurrencyAndCompleteness) {
     LlmDispatcher disp(2);
     int peak = 0;
     std::vector<std::function<void(const LlmResult &)>> pending;
-    disp.setRunner([&](const LlmJob &, std::function<void(const LlmResult &)> done) {
+    QStringList ran;
+    disp.setRunner([&](const LlmJob &j, std::function<void(const LlmResult &)> done) {
+        ran << j.id;
         peak = std::max(peak, disp.inFlight());
         pending.push_back(std::move(done));
     });
@@ -83,6 +85,12 @@ TEST(LlmDispatcher, INV6_INV7_ConcurrencyAndCompleteness) {
     EXPECT_LE(peak, 2);
     EXPECT_EQ(peak, 2);
     EXPECT_EQ(jobFinished, 10);
+    // Each job once: a count alone lets one run twice and another never.
+    ran.sort();
+    QStringList want;
+    for (const LlmJob &j : nJobs(10)) want << j.id;
+    want.sort();
+    EXPECT_EQ(ran, want);
     EXPECT_EQ(allFinished, 1);
     EXPECT_EQ(disp.inFlight(), 0);
     EXPECT_EQ(disp.pending(), 0);

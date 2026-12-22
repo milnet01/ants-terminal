@@ -61,7 +61,9 @@ QHash<QString, QJsonObject> statusMap(const QJsonObject &env) {
 TEST(feedback_query_foreign_resolve, Inv1ResolvesFromSiblingRoadmap) {
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
 
     // Feedback file at the shared root.
     const QString fb = sharedRoot + "/Consumer_Ants_MCP_Feedback.md";
@@ -111,7 +113,9 @@ TEST(feedback_query_foreign_resolve, Inv1ResolvesFromSiblingRoadmap) {
 TEST(feedback_query_foreign_resolve, Inv3NoOwnerStaysForeign) {
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
 
     const QString fb = sharedRoot + "/Consumer_Ants_MCP_Feedback.md";
     ASSERT_TRUE(writeFile(fb, consumerFeedback()));
@@ -142,7 +146,9 @@ TEST(feedback_query_foreign_resolve, Inv3NoOwnerStaysForeign) {
 TEST(feedback_query_foreign_resolve, Inv4SamePrefixUnaffected) {
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
 
     // Feedback file cites ANTS ids; caller roadmap IS an ANTS roadmap.
     const QString fb = sharedRoot + "/Self_Ants_MCP_Feedback.md";
@@ -151,6 +157,13 @@ TEST(feedback_query_foreign_resolve, Inv4SamePrefixUnaffected) {
         QString::fromUtf8(
             "# Self ROADMAP\n\n"
             "- \xE2\x9C\x85 [ANTS-3517] **Shipped locally.**\n")
+            .toUtf8()));
+    // A sibling that owns ANTS and ships 3599: a scan that wrongly ran would
+    // find it.
+    ASSERT_TRUE(writeFile(sharedRoot + "/OwnerProj/ROADMAP.md",
+        QString::fromUtf8(
+            "# Owner ROADMAP\n\n"
+            "- \xE2\x9C\x85 [ANTS-3599] **Shipped elsewhere.**\n")
             .toUtf8()));
 
     RemoteControl rc(nullptr);
@@ -168,6 +181,40 @@ TEST(feedback_query_foreign_resolve, Inv4SamePrefixUnaffected) {
     // Same-prefix id absent from the caller roadmap stays "unknown", not foreign.
     EXPECT_EQ(got.value("ANTS-3599").value("status").toString(),
               QStringLiteral("unknown"));
+    EXPECT_FALSE(got.value("ANTS-3599").contains("resolved_from"));
+}
+
+// ANTS-4905 — search order: the corpus folder first, then its parent, and the
+// first owner wins.
+TEST(feedback_query_foreign_resolve, Ants4905CorpusFolderOwnerWinsOverParent) {
+    QTemporaryDir root;
+    ASSERT_TRUE(root.isValid());
+    const QString sharedRoot = root.path() + "/shared";
+    const QString corpus = sharedRoot + "/Ants_MCP_Feedback_Files";
+    const QString fb = corpus + "/Consumer_Ants_MCP_Feedback.md";
+    ASSERT_TRUE(writeFile(fb, consumerFeedback()));
+    ASSERT_TRUE(writeFile(sharedRoot + "/Consumer/ROADMAP.md",
+        QString::fromUtf8("# Consumer ROADMAP\n\n"
+            "- \xF0\x9F\x93\x8B [CONS-0100] **A local planned item.**\n").toUtf8()));
+    ASSERT_TRUE(writeFile(corpus + "/Near/ROADMAP.md",
+        QString::fromUtf8("# Near ROADMAP\n\n"
+            "- \xF0\x9F\x93\x8B [ANTS-3517] **Planned, says the near one.**\n").toUtf8()));
+    ASSERT_TRUE(writeFile(sharedRoot + "/Far/ROADMAP.md",
+        QString::fromUtf8("# Far ROADMAP\n\n"
+            "- \xE2\x9C\x85 [ANTS-3517] **Shipped, says the far one.**\n").toUtf8()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req["path"]       = fb;
+    req["caller_cwd"] = sharedRoot + "/Consumer";
+    const QJsonObject env = rc.cmdFeedbackQuery(req).object();
+    ASSERT_TRUE(env.value("ok").toBool());
+
+    const auto got = statusMap(env);
+    EXPECT_EQ(got.value("ANTS-3517").value("status").toString(),
+              QString::fromUtf8(kClip));
+    EXPECT_EQ(got.value("ANTS-3517").value("resolved_from").toString(),
+              QStringLiteral("Near"));
 }
 
 // ANTS-4741 — do the stale-binary comparison rather than describe it.
@@ -185,7 +232,9 @@ TEST(feedback_query_foreign_resolve, Ants4741FlagsAShipDateNotOlderThanTheBuild)
 
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
 
     const QString fb = sharedRoot + "/Consumer_Ants_MCP_Feedback.md";
     ASSERT_TRUE(writeFile(fb, consumerFeedback()));
@@ -237,7 +286,9 @@ TEST(feedback_query_foreign_resolve, Ants4741FlagsAShipDateNotOlderThanTheBuild)
 TEST(feedback_query_foreign_resolve, Ants4741QuietWhenEverythingPredatesTheBuild) {
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
 
     ASSERT_TRUE(writeFile(sharedRoot + "/Consumer_Ants_MCP_Feedback.md",
                           consumerFeedback()));
@@ -282,7 +333,9 @@ TEST(feedback_query_foreign_resolve, Ants4741QuietWhenEverythingPredatesTheBuild
 TEST(feedback_query_foreign_resolve, Ants4905ResolvesFromACorpusSubdirectory) {
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
 
     // The corpus is a subdirectory of the shared root, and holds no projects.
     const QString fb =
@@ -330,7 +383,9 @@ TEST(feedback_query_foreign_resolve, Ants4905ResolvesFromACorpusSubdirectory) {
 TEST(feedback_query_foreign_resolve, Ants4905UnownedPrefixStillForeign) {
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
     const QString fb =
         sharedRoot + "/Ants_MCP_Feedback_Files/Consumer_Ants_MCP_Feedback.md";
     ASSERT_TRUE(writeFile(fb, consumerFeedback()));
@@ -365,7 +420,9 @@ TEST(feedback_query_foreign_resolve, Ants4905UnownedPrefixStillForeign) {
 TEST(feedback_query_foreign_resolve, Ants4843FlagsAShippedIdWithNoDate) {
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
-    const QString sharedRoot = root.path();
+    // One level down, so the parent the resolver also searches is this
+    // test's own folder, not the system temp folder.
+    const QString sharedRoot = root.path() + "/shared";
 
     ASSERT_TRUE(writeFile(sharedRoot + "/Consumer_Ants_MCP_Feedback.md",
                           consumerFeedback()));

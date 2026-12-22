@@ -39,6 +39,10 @@ Full design: [docs/specs/ANTS-1282-indie-review-corroborate-accepts.md](../../..
   64 KiB at read time, matching v1 `extractFileLineCitations`'s
   scan window.
 
+- **INV-10** (ANTS-6394) — The verb refuses a `reports_dir` that does not
+  exist (`not_found`), relative or absolute, rather than reading the
+  process's working directory.
+
 ## Out of scope
 
 - Testing the MCP-layer XOR rejection — that's the handler's

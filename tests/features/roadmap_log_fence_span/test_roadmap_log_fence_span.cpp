@@ -170,8 +170,8 @@ TEST(roadmap_log_fence_span, Inv4IndentedFenceUnderBulletStillMasks) {
         "     ```\n"
         "\n")));
 
-    // The decoy inside the fence is seen as a bullet but flagged fenced, so a
-    // write against it refuses rather than editing sample text.
+    // The decoy inside the fence is no bullet, so a write against it finds
+    // none rather than editing sample text.
     RemoteControl rc(nullptr);
     QJsonObject inner = req(tmp.path());
     inner[QStringLiteral("id")]       = QStringLiteral("ANTS-0043");
@@ -181,7 +181,7 @@ TEST(roadmap_log_fence_span, Inv4IndentedFenceUnderBulletStillMasks) {
         rc.cmdRoadmapLogAmendBodyForTest(inner).object();
     // The code, not only ok:false: an unmatched old_text is refused too.
     EXPECT_EQ(innerResp.value(QStringLiteral("code")).toString(),
-              QStringLiteral("anchor_unsafe_context"))
+              QStringLiteral("bullet_not_found"))
         << "an indented fence under a list item must still mask its body";
 
     // …and the closer releases the real bullet after it.

@@ -48,7 +48,9 @@ const char *kCmake =
     "macro(warn msg)\n"                       // 6
     "    message(WARNING ${msg})\n"           // 7
     "endmacro()\n"                            // 8
-    "add_executable(defragr main.asm)\n";     // 9
+    "add_executable(defragr main.asm)\n"      // 9
+    "add_library(engine STATIC e.c)\n"        // 10
+    "add_custom_target(docs)\n";              // 11
 
 const char *kYaml =
     "name: build\n"
@@ -112,6 +114,8 @@ TEST(FileOutlineAsmCmakeYaml, Inv2CmakeOutline) {
         EXPECT_EQ(k.value("add_engine").toStdString(), "func") << name;
         EXPECT_EQ(k.value("warn").toStdString(), "func") << name;
         EXPECT_EQ(k.value("defragr").toStdString(), "type") << name;
+        EXPECT_EQ(k.value("engine").toStdString(), "type") << name;
+        EXPECT_EQ(k.value("docs").toStdString(), "type") << name;
         EXPECT_FALSE(k.contains("${name}")) << name;
     }
 }
@@ -144,8 +148,9 @@ TEST(FileOutlineAsmCmakeYaml, Inv4FileFilter) {
 }
 
 TEST(FileOutlineAsmCmakeYaml, Inv5ExplicitMode) {
-    for (const char *m : {"asm", "cmake", "yaml"})
-        EXPECT_NE(FileOutline::parseMode(QString::fromLatin1(m)), FileOutline::Mode::Auto) << m;
+    EXPECT_EQ(FileOutline::parseMode(QStringLiteral("asm")), FileOutline::Mode::Asm);
+    EXPECT_EQ(FileOutline::parseMode(QStringLiteral("cmake")), FileOutline::Mode::Cmake);
+    EXPECT_EQ(FileOutline::parseMode(QStringLiteral("yaml")), FileOutline::Mode::Yaml);
 }
 
 TEST(FileOutlineAsmCmakeYaml, Inv6FunctionSizes) {

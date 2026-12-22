@@ -22,6 +22,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QLabel>
+#include <QPushButton>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -44,6 +45,7 @@ bool pumpUntil(Pred pred, int budgetMs = 5000) {
 class Dlg : public TestAuditDialog {
 public:
     using TestAuditDialog::TestAuditDialog;
+    using TestAuditDialog::assembleCappedPrompt;
     using TestAuditDialog::briefWork;
     using TestAuditDialog::composeBrief;
     using TestAuditDialog::derivePartition;
@@ -96,6 +98,14 @@ void buildSuite(const QString &root) {
               "def test_a():\n    assert True  # UNIQUEBODYMARKER\n");
     writeFile(root + "/tests/test_b.py",
               "def test_b():\n    assert 1 == 1\n");
+}
+
+// More files than one chunk holds, so there is a second chunk.
+void buildBigSuite(const QString &root) {
+    buildSuite(root);
+    for (int i = 0; i < 13; ++i)
+        writeFile(root + QStringLiteral("/tests/test_more_%1.py").arg(i),
+                  "def test_more():\n    assert True\n");
 }
 
 // ANTS-7340 — a fold-in writes on a worker; this waits for its result.
@@ -203,6 +213,17 @@ TEST(TestAuditDialog, INV4_PromptCapped) {
     EXPECT_LE(req.userPrompt.toUtf8().size(), TestAuditDialog::kPromptCapBytes);
     EXPECT_TRUE(req.userPrompt.contains("truncated"))
         << "a truncation marker must be present";
+
+    // Chunks are cut far below the cap, so hand the assembler an over-budget
+    // brief to see it capped and marked.
+    TestAuditEngine::BriefResult over;
+    over.chunkId = QStringLiteral("over");
+    over.prePassFindings.append(QString(300 * 1024, QLatin1Char('p')));
+    const QString capped = Dlg::assembleCappedPrompt(
+        tmp.path(), {QStringLiteral("flakiness")}, over);
+    EXPECT_LE(capped.toUtf8().size(), TestAuditDialog::kPromptCapBytes);
+    EXPECT_TRUE(capped.contains(QStringLiteral("[brief truncated —")))
+        << capped.left(200).toStdString();
 }
 
 // INV-5 — fold-in ID allocation: narrative none, per-finding one per item.
@@ -224,6 +245,9 @@ TEST(TestAuditDialog, INV5_FoldInIdAllocation) {
     foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("100"));
+    EXPECT_TRUE(readFile(tmp.path() + "/ROADMAP.md")
+                    .contains(QStringLiteral("fixed flake")))
+        << "the narrative text did not reach ROADMAP.md";
 
     // Per-finding with 2 actionable items → counter advances by 2.
     QJsonArray actionable;
@@ -401,11 +425,11 @@ TEST(TestAuditDialog, INV12_ChangedTreeDropsStaleReports) {
 TEST(TestAuditDialog, INV7_ResumeDispatchesUnreviewedOnly) {
     QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
     QTemporaryDir mem; ASSERT_TRUE(mem.isValid());
-    buildSuite(tmp.path());
+    buildBigSuite(tmp.path());
 
     Dlg dlg(tmp.path(), nullptr, nullptr);
     dlg.setSessionMemBaseDir(mem.path());
-    ASSERT_FALSE(dlg.chunks().isEmpty());
+    ASSERT_GE(dlg.chunks().size(), 2) << "setup: nothing would stay pending";
     const QString firstChunk = dlg.chunks().first().id;
 
     // Seed session_memory directly with the first chunk already collected.
@@ -484,7 +508,11 @@ TEST(TestAuditDialog, INV8_DispatchDisabledSmoke) {
     EXPECT_FALSE(ReviewDialogBase::endpointDispatchable(QString()));
     Dlg dlg(tmp.path(), nullptr, nullptr);
     dlg.setSessionMemBaseDir(mem.path());
-    SUCCEED();
+    const QPushButton *dispatch = nullptr;
+    for (const QPushButton *b : dlg.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Dispatch to AI")) dispatch = b;
+    ASSERT_NE(dispatch, nullptr) << "Dispatch to AI button not found";
+    EXPECT_FALSE(dispatch->isEnabled());
 }
 
 // Seed session_memory with `collected` already reviewed under `token`.
@@ -541,6 +569,36 @@ TEST(TestAuditDialog, INV11_StaleTokenIgnoresPersistedCollection) {
     EXPECT_FALSE(dlg.statusLabel()->text().contains(QStringLiteral("resuming")))
         << "a token mismatch must NOT resume; got: "
         << dlg.statusLabel()->text().toStdString();
+}
+
+// INV-11, the writing half — a round's persisted collection keeps the earlier
+// ids only while the token matches.
+TEST(TestAuditDialog, INV11_PersistUnionsOnlyOnTokenMatch) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    buildBigSuite(tmp.path());
+
+    for (const bool sameToken : {true, false}) {
+        QTemporaryDir mem; ASSERT_TRUE(mem.isValid());
+        Dlg dlg(tmp.path(), nullptr, nullptr);
+        dlg.setSessionMemBaseDir(mem.path());
+        ASSERT_GE(dlg.chunks().size(), 2);
+        const QString first = dlg.chunks().at(0).id;
+        const QString second = dlg.chunks().at(1).id;
+        seedResume(tmp.path(), mem.path(),
+                   sameToken ? dlg.partitionToken() : QStringLiteral("old-tree"),
+                   {second});
+        dlg.prepare();
+        dlg.collect({{first, QStringLiteral("## finding\n")}});
+
+        const auto got = SessionMemoryEngine::execute(
+            tmp.path(), SessionMemoryEngine::Op::Get,
+            QStringLiteral("test_audit_resume"), QJsonValue(), mem.path());
+        ASSERT_TRUE(got.ok && got.found) << got.code.toStdString();
+        const QJsonArray ids = got.value.toObject()
+            .value(QStringLiteral("collected_chunk_ids")).toArray();
+        EXPECT_TRUE(ids.contains(first)) << "same token: " << sameToken;
+        EXPECT_EQ(ids.contains(second), sameToken) << "same token: " << sameToken;
+    }
 }
 
 // INV-13 (ANTS-5102) — old report folders are pruned when a round writes its

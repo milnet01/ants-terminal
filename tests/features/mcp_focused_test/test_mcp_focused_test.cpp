@@ -4,6 +4,8 @@
 // See spec.md and docs/specs/ANTS-1302-focused-test-mcp-run-only.md.
 
 #include <gtest/gtest.h>
+
+#include "claudeintegration.h"
 #include "../../_support/srcgrep.h"
 
 #include "focusedtest.h"
@@ -258,7 +260,7 @@ TEST(McpFocusedTest, WiringContract) {
     // full-suite downgrade finishes inside the MCP transport budget instead
     // of surfacing as a spurious -32000 timeout.
     EXPECT_TRUE(has(rcCpp, "ANTS-3449"));
-    EXPECT_TRUE(has(rcCpp, "idealThreadCount"));
+    EXPECT_TRUE(has(rcCpp, "qBound(1, QThread::idealThreadCount(), 4)"));
 
     // INV-11
     EXPECT_TRUE(has(mwCpp, "registerToolProvider(\"focused_test\""));
@@ -266,23 +268,30 @@ TEST(McpFocusedTest, WiringContract) {
         // ANTS-3681 — the registration entry, bounded by the next one.
         const std::string entry = ants_test::regionBetween(
             mwCpp, "registerToolProvider(\"focused_test\"", "registerToolProvider(");
-        ASSERT_FALSE(entry.empty());
+        EXPECT_FALSE(entry.empty());
         EXPECT_TRUE(has(entry, "CallerCwdContract::Required"));
     }
 
-    // INV-12
+    // INV-12 — each table is asked for focused_test's own entry.
+    const QString verb = QStringLiteral("focused_test");
     EXPECT_TRUE(has(ci, "t[\"name\"] = \"focused_test\""));
     EXPECT_TRUE(has(ci, "focused_test"));
-    EXPECT_TRUE(has(ci, "\"test\""));         // kindForName bucket
-    EXPECT_TRUE(has(ci, "800") && has(ci, "4000"));  // kCosts
-    EXPECT_TRUE(has(ci, "C::Required"));
-    EXPECT_TRUE(has(ci, "R::Expensive"));
+    const std::string kind = ants_test::regionBetween(
+        ants_test::slurpFunctionBody(ci, "QString kindForName("),
+        "\"focused_test\"", ";");
+    EXPECT_TRUE(has(kind, "\"test\""));       // kindForName bucket
+    EXPECT_TRUE(has(ants_test::squashWhitespace(ci),
+                    "{QStringLiteral(\"focused_test\"), {800, 4000}}"));  // kCosts
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(verb),
+              ClaudeIntegration::CallerCwdContract::Required);
+    EXPECT_EQ(ClaudeIntegration::rateLimitClassFor(verb),
+              ClaudeIntegration::RateLimitClass::Expensive);
     {
         const auto p = ci.find("t[\"name\"] = \"focused_test\"");
-        ASSERT_NE(p, std::string::npos);
-        const auto end = ci.find("tools.append(t);", p);
-        ASSERT_NE(end, std::string::npos);
-        const std::string block = ci.substr(p, end - p);
+        const auto end = p == std::string::npos
+            ? std::string::npos : ci.find("tools.append(t);", p);
+        const std::string block = end == std::string::npos
+            ? std::string() : ci.substr(p, end - p);
         EXPECT_TRUE(has(block, "selection_hint"));
         EXPECT_TRUE(has(block, "changed_files"));
         EXPECT_TRUE(ants_test::mcpRequiresArg(block, "caller_cwd"));

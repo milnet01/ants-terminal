@@ -32,7 +32,8 @@ QString readText(const QString &path) {
 TEST(OwnerOnlyResultUsed, Inv1NoBareCall) {
     const QString srcDir = QString::fromUtf8(ANTS_SOURCE_DIR "/src");
     static const QRegularExpression bare(
-        QStringLiteral(R"(^\s*setOwnerOnlyPerms\s*\([^;]*\)\s*;)"));
+        QStringLiteral(R"(^[ \t]*setOwnerOnlyPerms\s*\([^;]*\)\s*;)"),
+        QRegularExpression::MultilineOption);
     QStringList hits;
     int scanned = 0;
     QDirIterator it(srcDir, {QStringLiteral("*.cpp"), QStringLiteral("*.h")},
@@ -40,11 +41,13 @@ TEST(OwnerOnlyResultUsed, Inv1NoBareCall) {
     while (it.hasNext()) {
         const QString path = it.next();
         ++scanned;
-        const QStringList lines = readText(path).split(QLatin1Char('\n'));
-        for (int i = 0; i < lines.size(); ++i) {
-            if (bare.match(lines.at(i)).hasMatch())
-                hits << QStringLiteral("%1:%2")
-                            .arg(path.mid(srcDir.size() + 1)).arg(i + 1);
+        // Whole text, so a call split across lines is seen too.
+        const QString text = readText(path);
+        for (auto m = bare.globalMatch(text); m.hasNext();) {
+            const qsizetype at = m.next().capturedStart();
+            hits << QStringLiteral("%1:%2")
+                        .arg(path.mid(srcDir.size() + 1))
+                        .arg(text.left(at).count(QLatin1Char('\n')) + 1);
         }
     }
     ASSERT_GT(scanned, 50) << "setup: src/ was not found or is nearly empty";

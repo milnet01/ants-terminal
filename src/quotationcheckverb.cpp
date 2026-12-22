@@ -396,8 +396,9 @@ std::pair<int, bool> nearestOccurrence(const QByteArray &needle, qsizetype first
 }
 
 // The subjects read so far in one call, one per (ref, path). Past
-// kMaxHeldSubjectBytes the least recently named is dropped (ANTS-6500).
+// its budget the least recently named is dropped (ANTS-6500).
 struct SubjectCache {
+    qsizetype budget = kMaxHeldSubjectBytes;
     std::map<std::pair<QString, QString>, Subject> subjects;
     // ANTS-6500 — the item that last named each held subject, and their bytes.
     std::map<std::pair<QString, QString>, qsizetype> lastUse;
@@ -422,7 +423,7 @@ struct SubjectCache {
                 s.raw = QByteArray();  // a refused read keeps only its reason
             }
             while (!subjects.empty() &&
-                   heldBytes + s.raw.size() > kMaxHeldSubjectBytes) {
+                   heldBytes + s.raw.size() > budget) {
                 const auto oldest = std::min_element(
                     lastUse.begin(), lastUse.end(),
                     [](const auto &a, const auto &b) { return a.second < b.second; });
@@ -532,7 +533,7 @@ ItemOutcome evaluateItem(const QJsonObject &o, qsizetype i, const CallScope &sco
 
 } // namespace
 
-QJsonObject run(const QString &rootIn, const QJsonObject &args)
+QJsonObject run(const QString &rootIn, const QJsonObject &args, qsizetype heldBudget)
 {
     // Shape (§ 2.1): a wrong shape refuses the whole call.
     const QJsonValue itemsV = args.value(QStringLiteral("items"));
@@ -587,6 +588,7 @@ QJsonObject run(const QString &rootIn, const QJsonObject &args)
     const QString root = QFileInfo(rootIn).canonicalFilePath();
     const CallScope scope{root, QDir(root), hasAllowed, allowed, callTolerance};
     SubjectCache cache;
+    cache.budget = heldBudget;
     int nHit = 0, nDisplaced = 0, nMiss = 0, nNotRun = 0, nOutside = 0;
     QJsonArray results, findings, checkErrors;
 

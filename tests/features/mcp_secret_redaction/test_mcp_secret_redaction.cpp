@@ -121,7 +121,8 @@ TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
 
     for (const char *verb : {"cmdRecentErrors", "cmdLastSelection"}) {
         const std::string body = verbBody(verb);
-        ASSERT_FALSE(body.empty()) << verb;
+        EXPECT_FALSE(body.empty()) << verb;
+        if (body.empty()) continue;
         EXPECT_TRUE(has(body, kSwitch)) << verb;
         EXPECT_TRUE(has(body, "redactForClaude(")) << verb;
         EXPECT_TRUE(has(body, "\"redacted\"")) << verb;

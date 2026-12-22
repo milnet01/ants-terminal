@@ -18,6 +18,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
+#include <QTabWidget>
 #include <QTemporaryDir>
 
 
@@ -91,6 +92,7 @@ TEST(DebtSweepDialog, INVD2_DebtFixInlineDeletesLine) {
                           "orphan Q_UNUSED(stale)", true);
     EXPECT_TRUE(dlg.debtFixInline(d));
     const QString body = readFile(root + "/src/foo.cpp");
+    EXPECT_EQ(body.count(QLatin1Char('\n')), 3) << "the marker's line was not removed";
     EXPECT_FALSE(body.contains(QStringLiteral("Q_UNUSED(stale)"))) << body.toStdString();
 }
 
@@ -119,8 +121,14 @@ TEST(DebtSweepDialog, INVD3_DebtDeferToRoadmap) {
     EXPECT_TRUE(rm.contains(QStringLiteral("[ANTS-3001]"))) << rm.toStdString();
     EXPECT_TRUE(rm.contains(QStringLiteral("[ANTS-3002]"))) << rm.toStdString();
 
-    // Wrong heading: false return, counter unchanged (no ID leak).
+    const qsizetype block = rm.indexOf(QStringLiteral("### 🧹 Debt-sweep fold-in ("));
+    EXPECT_GT(block, rm.indexOf(heading)) << "block not inserted after the heading";
+    EXPECT_LT(block, rm.indexOf(QStringLiteral("### Existing")))
+        << "block not inserted directly under the heading";
+
+    // Wrong heading: false return, both files untouched (no ID leak).
     EXPECT_FALSE(dlg.debtDeferToRoadmap(deferred, QStringLiteral("## nope")));
+    EXPECT_EQ(readFile(root + "/ROADMAP.md"), rm);
     EXPECT_EQ(readFile(root + "/.roadmap-counter").trimmed().toStdString(), "3002");
 }
 
@@ -148,16 +156,18 @@ TEST(DebtSweepDialog, INVD4_DebtAllowRoundTrip) {
 // LOGIC is covered behaviourally by DebtSweepEngine.TriageGate* in the
 // debt_sweep_engine suite).
 TEST(DebtSweepDialog, INVD5_BulkDeferGatedByTriageVerdict) {
-    const std::string src = ants_test::slurpAuditDialog();
-    ASSERT_FALSE(src.empty());
-    const auto btn = src.find("Defer all to ROADMAP");
-    ASSERT_NE(btn, std::string::npos);
-    // The connect() lambda's evaluateTriageGate call lands within the button's
-    // construction/wiring region (well under 2000 chars of the label).
-    const auto gate = src.find("evaluateTriageGate", btn);
+    const std::string handler = ants_test::regionBetween(
+        ants_test::stripComments(ants_test::slurpAuditDialog()),
+        "connect(m_debtDeferAllBtn", "addWidget(m_debtDeferAllBtn)");
+    ASSERT_FALSE(handler.empty()) << "the Defer all handler not found";
+    const auto gate = handler.find("evaluateTriageGate(");
     ASSERT_NE(gate, std::string::npos)
         << "Defer-all handler does not call evaluateTriageGate (ANTS-3346)";
-    EXPECT_LT(gate - btn, static_cast<size_t>(2000));
+    const auto refuse = handler.find("if (reply != QMessageBox::Yes) return;", gate);
+    const auto fold = handler.find("startRoadmapFold(");
+    ASSERT_NE(refuse, std::string::npos) << "a refused confirmation does not stop";
+    ASSERT_NE(fold, std::string::npos) << "the fold is not found";
+    EXPECT_LT(refuse, fold) << "the gate does not come before the fold";
 }
 
 // Smoke — the dialog constructs with the Debt Sweep tab present.
@@ -165,5 +175,9 @@ TEST(DebtSweepDialog, ConstructionSmoke) {
     QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
     Config cfg;
     Dlg dlg(QFileInfo(tmp.path()).canonicalFilePath(), nullptr, &cfg);
-    SUCCEED();
+    bool found = false;
+    for (const QTabWidget *tabs : dlg.findChildren<QTabWidget *>())
+        for (int i = 0; i < tabs->count(); ++i)
+            found = found || tabs->tabText(i) == QStringLiteral("Debt Sweep");
+    EXPECT_TRUE(found) << "no Debt Sweep tab";
 }

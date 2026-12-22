@@ -90,7 +90,8 @@ itself (RED when authored; fixed 2026-09-12).
   `QProcess` to callerWidget, so the dialog has none and closing it
   cannot kill them.
 
-  Checked as "dialog has ≥1 `QProcess` child", not "caller has zero" —
+  Checked as "dialog has ≥1 `QProcess` child running `status` or `diff`",
+  not "caller has zero" —
   `show()` also spawns a `rev-parse` / `ls-files` pair for the
   live-refresh watcher via `reseed()`/`enumerate()`, and the fix note
   above only commits to reparenting "the probe `QProcess`es", not every

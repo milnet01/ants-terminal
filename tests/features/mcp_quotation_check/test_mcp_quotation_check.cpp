@@ -13,8 +13,12 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QTemporaryDir>
 
+#include <unistd.h>
+
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 
@@ -43,11 +47,12 @@ QJsonObject item(const QString &path, const QString &text)
     return QJsonObject{{QStringLiteral("path"), path}, {QStringLiteral("text"), text}};
 }
 
-QJsonObject call(const QString &root, const QJsonArray &items, const QJsonObject &extra = {})
+QJsonObject call(const QString &root, const QJsonArray &items, const QJsonObject &extra = {},
+                 qsizetype heldBudget = QuotationCheck::kMaxHeldSubjectBytes)
 {
     QJsonObject args = extra;
     args[QStringLiteral("items")] = items;
-    return QuotationCheck::run(root, args);
+    return QuotationCheck::run(root, args, heldBudget);
 }
 
 QString resultAt(const QJsonObject &env, int i)
@@ -93,6 +98,11 @@ int git(const QString &dir, const QStringList &args)
 {
     QProcess p;
     p.setWorkingDirectory(dir);
+    // The host's git config (hooks, signing) stays out of the fixture.
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
+    p.setProcessEnvironment(env);
     p.start(QStringLiteral("git"),
             QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"),
                         QStringLiteral("-c"), QStringLiteral("user.email=t@t")}
@@ -178,7 +188,7 @@ TEST(QuotationCheck, Inv3EachReasonIsNotRun)
     ASSERT_TRUE(writeFile(dir.filePath("big.md"),
                           QByteArray(QuotationCheck::kMaxSubjectBytes + 1, 'x')));
 
-    const QList<QPair<QJsonObject, QString>> cases = {
+    QList<QPair<QJsonObject, QString>> cases = {
         {item("a\\b.md", "alpha"), "bad_path"},
         {item("gone.md", "alpha"), "not_found"},
         {item("sub", "alpha"), "not_a_file"},
@@ -189,6 +199,11 @@ TEST(QuotationCheck, Inv3EachReasonIsNotRun)
         {QJsonObject{{"path", "a.md"}, {"text", "alpha"}, {"ref", "a b"}}, "bad_ref"},
         {QJsonObject{{"path", "a.md"}, {"text", "alpha"}, {"ref", "HEAD"}}, "ref_unreadable"},
     };
+    if (::geteuid() == 0) {
+        std::fprintf(stderr, "running as root: the `unreadable` case is skipped, "
+                             "as root reads a file with no permissions\n");
+        cases.removeIf([](const auto &c) { return c.second == QLatin1String("unreadable"); });
+    }
     QJsonArray items;
     for (const auto &c : cases)
         items.append(c.first);
@@ -323,13 +338,17 @@ TEST(QuotationCheck, Inv8HeldSubjectsStayUnderTheBudget)
 {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
-    const QByteArray filler(qsizetype{9} * 1024 * 1024, 'x');
+    const QByteArray filler(qsizetype{9} * 1024, 'x');
     ASSERT_TRUE(writeFile(dir.filePath("a.md"), "alpha\n" + filler + "\n"));
     ASSERT_TRUE(writeFile(dir.filePath("b.md"), "beta\n" + filler + "\n"));
+    // A budget that holds one of the two subjects, not both.
     const QJsonObject env = call(dir.path(),
-        QJsonArray{item("a.md", "alpha"), item("b.md", "beta"), item("a.md", "alpha")});
+        QJsonArray{item("a.md", "alpha"), item("b.md", "beta"), item("a.md", "alpha")},
+        {}, qsizetype{16} * 1024);
     EXPECT_EQ(env.value("files_read").toInt(), 3)
-        << "two 9 MiB subjects were held at once";
+        << "two subjects over the budget were held at once";
+    EXPECT_EQ(QuotationCheck::kMaxHeldSubjectBytes, QuotationCheck::kMaxSubjectBytes)
+        << "the default budget is one subject of the largest size";
     EXPECT_EQ(env.value("counts").toObject().value("hit").toInt(), 3);
 }
 
@@ -452,7 +471,7 @@ TEST(QuotationCheck, Inv12NoLineChangesNothingAndShapesRefuse)
     ASSERT_TRUE(writeFile(dir.filePath("s.md"), subject));
     const QJsonObject env = call(dir.path(), QJsonArray{item("s.md", "far down here")});
     EXPECT_EQ(resultAt(env, 0), "hit");
-    ASSERT_TRUE(env.value("counts").toObject().contains("hit_displaced"));
+    EXPECT_TRUE(env.value("counts").toObject().contains("hit_displaced"));
     EXPECT_EQ(env.value("counts").toObject().value("hit_displaced").toInt(), 0);
 
     const auto refusesAtIndex = [&](const QString &key, const QJsonValue &v) {

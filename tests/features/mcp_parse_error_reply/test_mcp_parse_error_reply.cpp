@@ -79,6 +79,10 @@ TEST(McpParseErrorReply, Inv2NonObjectLineGetsInvalidRequest) {
     ASSERT_TRUE(reply.endsWith('\n'))
         << "INV-2: no reply within 3 s: '" << reply.constData() << "'";
     EXPECT_EQ(errorCode(reply), -32600) << reply.constData();
+    const QJsonObject o = replyObject(reply);
+    EXPECT_EQ(o.value(QStringLiteral("jsonrpc")).toString(),
+              QStringLiteral("2.0"));
+    EXPECT_TRUE(o.value(QStringLiteral("id")).isNull()) << reply.constData();
 }
 
 // INV-3 — a request with no newline gets no reply.

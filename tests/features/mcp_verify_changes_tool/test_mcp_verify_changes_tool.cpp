@@ -29,8 +29,8 @@ namespace {
 TEST(McpVerifyChangesTool, ToolNameInToolsList) {
     const std::string ci = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(ci.empty());
-    EXPECT_NE(ci.find("\"verify_changes\""), std::string::npos)
-        << "tool name verify_changes missing from claudeintegration.cpp";
+    EXPECT_NE(ci.find("[\"name\"] = \"verify_changes\""), std::string::npos)
+        << "tools/list has no verify_changes descriptor";
 }
 
 // REG-2

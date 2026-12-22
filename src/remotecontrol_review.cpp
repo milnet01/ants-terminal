@@ -1263,6 +1263,8 @@ QJsonDocument RemoteControl::cmdVerifyChangesImpl(
     if (req.contains(QStringLiteral("timeout_sec"))) {
         opts.timeoutSec = req.value(QStringLiteral("timeout_sec")).toInt(opts.timeoutSec);
     }
+    if (m_verifyTimeoutFloorSec > 0)
+        opts.minPerGateSec = opts.minTotalTimeoutSec = m_verifyTimeoutFloorSec;
 
     // ANTS-1337 — trust client wiring (autotrust env bypass preserved).
     const QByteArray autoTrustEnv =

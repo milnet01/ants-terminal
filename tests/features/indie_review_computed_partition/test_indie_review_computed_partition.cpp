@@ -154,6 +154,8 @@ TEST(IndieReviewComputedPartition, Inv6SuffixFilteredFilesAreReported) {
         QStringLiteral("oneup/settings.toml"),
         QStringLiteral("packaging/appimage.toml"),
         QStringLiteral("packaging/release.py"),
+        // A build tree is noise: not walked, so not counted as dropped.
+        QStringLiteral("build/x.toml"),
     });
 
     IndieReviewEngine::UnassignedSources dropped;
@@ -697,6 +699,10 @@ TEST(IndieReviewComputedPartition, Inv5HandlerLabelsDerivedAndKeepsHint) {
     EXPECT_LT(guard, call);
     EXPECT_NE(body.find("env[\"derived\"]"), std::string::npos)
         << "a computed guess must not ship as a declared partition";
+    EXPECT_NE(body.find("env[\"derived_from\"]"), std::string::npos)
+        << "a derived partition must say what it was derived from";
+    EXPECT_NE(rc.find("env[\"unassigned_hint\"]"), std::string::npos)
+        << "files no lane covers are reported without saying what to do";
     EXPECT_NE(body.find("lanes.size() <= 1 || rp.derived"), std::string::npos)
         << "the sparse hint still applies to a derived partition";
 }
@@ -739,7 +745,7 @@ TEST(IndieReviewComputedPartition, Ants6182ReplyNamesWhatNoLaneCovers) {
     writeFile(root, QStringLiteral("notes/readme.md"), "# no code\n");
     SubsystemMap::clearCacheForTests();
     IndieReviewEngine::UnassignedSources skipped;
-    ASSERT_FALSE(IndieReviewEngine::deriveComputedPartition(root, &skipped).isEmpty());
+    EXPECT_FALSE(IndieReviewEngine::deriveComputedPartition(root, &skipped).isEmpty());
     EXPECT_EQ(skipped.sample, QStringList{QStringLiteral("src/a/Containerfile")});
     const QMap<QString, int> outside = IndieReviewEngine::codeOutsideRoots(root);
     EXPECT_EQ(outside.value(QStringLiteral("scripts")), 1);

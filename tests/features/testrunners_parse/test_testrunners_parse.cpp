@@ -20,7 +20,11 @@ QString fixture(const char *name) {
 #ifdef ANTS_SOURCE_DIR
     QFile f(QStringLiteral(ANTS_SOURCE_DIR "/tests/features/testrunners_parse/fixtures/")
             + QString::fromLatin1(name) + QStringLiteral(".txt"));
-    if (!f.open(QIODevice::ReadOnly)) return {};
+    // A missing fixture must not read as empty output.
+    if (!f.open(QIODevice::ReadOnly)) {
+        ADD_FAILURE() << "cannot open fixture " << name;
+        return {};
+    }
     return QString::fromUtf8(f.readAll());
 #else
     Q_UNUSED(name);

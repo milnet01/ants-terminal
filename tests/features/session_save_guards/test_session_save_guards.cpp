@@ -63,6 +63,27 @@ TEST(SessionSaveGuards, SweepMatchesPerProcessNames) {
     EXPECT_TRUE(s.contains(QStringLiteral("\"session_*.dat.*.tmp\"")));
 }
 
+// INV-4 (ANTS-6472) — a failed close keeps the previous file too. The stand-in
+// flush closes the descriptor, so QFile's own close fails.
+TEST(SessionSaveGuards, FailedCloseKeepsThePreviousFile) {
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("tab_order.txt"));
+    const QString tmpPath = path + QStringLiteral(".tmp");
+    ASSERT_TRUE(writeFileAtomicOwnerOnly(path, tmpPath, "old\n", "test",
+                                         TempPerms::Refuse));
+    g_fsyncTempForTest = [](int fd) { ::close(fd); return 0; };
+    QString why;
+    const bool ok = writeFileAtomicOwnerOnly(path, tmpPath, "new\n", "test",
+                                             TempPerms::Refuse, &why);
+    g_fsyncTempForTest = nullptr;
+    EXPECT_FALSE(ok) << "a failed close must not be renamed into place";
+    EXPECT_TRUE(why.contains(QStringLiteral("close of"))) << why.toStdString();
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll(), QByteArray("old\n"));
+    EXPECT_FALSE(QFile::exists(tmpPath)) << "the temp file must be removed";
+}
+
 // INV-4 (ANTS-6472) — a failed flush to disk keeps the previous file and
 // removes the temp file.
 TEST(SessionSaveGuards, FailedFsyncKeepsThePreviousFile) {

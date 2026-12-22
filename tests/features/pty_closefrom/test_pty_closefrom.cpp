@@ -39,10 +39,12 @@ static int runMain() {
     const std::string src = ants_test::slurpFile(SRC_PTYHANDLER_CPP_PATH);
     // ANTS-7090 — the post-fork child branch calls closeInheritedFds();
     // the invariants below read that function's body.
+    // Comments stripped: a token only a comment names must not count.
+    const std::string code = ants_test::stripComments(src);
     const std::string childBranch =
-        extractBlock(src, R"(if\s*\(\s*m_childPid\s*==\s*0\s*\)\s*\{)");
+        extractBlock(code, R"(if\s*\(\s*m_childPid\s*==\s*0\s*\)\s*\{)");
     const std::string closeBody =
-        extractBlock(src, R"(void\s+closeInheritedFds\s*\(\s*\)\s*\{)");
+        extractBlock(code, R"(void\s+closeInheritedFds\s*\(\s*\)\s*\{)");
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);
@@ -70,11 +72,10 @@ static int runMain() {
     }
 
     // INV-1 — close_range syscall is invoked at the close-inherited-FDs
-    // site. Accept the raw `SYS_close_range` token; mechanism may be a
-    // ::syscall(SYS_close_range, ...) call or a wrapper guarded by an
-    // #ifdef SYS_close_range.
-    if (closeBody.find("SYS_close_range") == std::string::npos) {
-        fail("INV-1: SYS_close_range not referenced inside "
+    // site; the #ifdef alone does not count.
+    if (!std::regex_search(closeBody,
+                           std::regex(R"(\bsyscall\s*\(\s*SYS_close_range\b)"))) {
+        fail("INV-1: SYS_close_range not called inside "
              "closeInheritedFds(). Without close_range(2) the only path is the "
              "fallback loop, defeating the speed/correctness gain.");
     }
@@ -113,11 +114,9 @@ static int runMain() {
 
     // INV-5 — fallback bound is capped to a sane maximum. Look for any
     // of the common spellings of 65536 within closeInheritedFds().
-    bool capped =
-        closeBody.find("65536") != std::string::npos ||
-        closeBody.find("0x10000") != std::string::npos ||
-        closeBody.find("1 << 16") != std::string::npos ||
-        closeBody.find("1<<16") != std::string::npos;
+    // The cap has to bound the value read from rlim_cur.
+    const bool capped = std::regex_search(closeBody, std::regex(
+        R"(rlim_cur;[\s\S]{0,300}?>\s*(?:65536|0x10000|1\s*<<\s*16)\s*\))"));
     if (!capped) {
         fail("INV-5: no numeric cap (65536 / 0x10000 / 1<<16) found inside "
              "closeInheritedFds(). An unbounded RLIMIT_NOFILE-sized "

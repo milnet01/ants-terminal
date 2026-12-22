@@ -71,6 +71,9 @@ DocLint::Options optsFor(const Tree &t) {
     return o;
 }
 
+// Defined with the staged:true fixtures below.
+QJsonObject callDocLint(const QString &root, QJsonObject req);
+
 int countVerb(const DocLint::Result &r, const QString &verb) {
     int n = 0;
     for (const DocFinding::Finding &f : r.findings) if (f.verb == verb) ++n;
@@ -129,6 +132,12 @@ TEST(DocLintVerb, Inv2CheckFilterAndUnknownName) {
     // mutation survived until this assertion replaced it.
     EXPECT_TRUE(handler.contains(QStringLiteral("!DocLint::checkNames().contains(")))
         << "the unknown-name refusal must be GATED on membership, not just mention it";
+
+    const QJsonObject refused = callDocLint(
+        t.root, {{QStringLiteral("checks"), QJsonArray{QStringLiteral("nope")}}});
+    EXPECT_FALSE(refused.value(QStringLiteral("ok")).toBool(true));
+    EXPECT_EQ(refused.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    EXPECT_FALSE(refused.value(QStringLiteral("accepted")).toArray().isEmpty());
 }
 
 // INV-8 — the verb-contract minimum mcp-tools.md § Tests requires of every
@@ -137,7 +146,7 @@ TEST(DocLintVerb, Inv8VerbContractMinimums) {
     // (1) caller_cwd Required — at the call site AND in the static table.
     const QString mw = QString::fromStdString(ants_test::slurpMainWindow());
     ASSERT_FALSE(mw.isEmpty());
-    ASSERT_GE(mw.indexOf(QStringLiteral("registerToolProvider(\"doc_lint\"")), 0);
+    EXPECT_GE(mw.indexOf(QStringLiteral("registerToolProvider(\"doc_lint\"")), 0);
     EXPECT_TRUE(QString::fromStdString(ants_test::regionBetween(
                     mw.toStdString(), "registerToolProvider(\"doc_lint\"",
                     "registerToolProvider("))
@@ -146,8 +155,8 @@ TEST(DocLintVerb, Inv8VerbContractMinimums) {
     const QString ci = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(ci.isEmpty());
     const int cc = ci.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_lint\")"));
-    ASSERT_GE(cc, 0);
-    EXPECT_TRUE(ci.mid(cc, 100).contains(QStringLiteral("C::Required")));
+    EXPECT_GE(cc, 0);
+    EXPECT_TRUE(cc >= 0 && ci.mid(cc, 100).contains(QStringLiteral("C::Required")));
     EXPECT_TRUE(ci.contains(QStringLiteral("docLint[\"name\"] = \"doc_lint\"")));
 
     // (2) a supplied path is validated BEFORE any enumeration → bad_path.
@@ -162,15 +171,19 @@ TEST(DocLintVerb, Inv8VerbContractMinimums) {
     ASSERT_GE(enumerate, 0);
     EXPECT_LT(validate, enumerate)
         << "the path must be validated before the walk, not after it";
+}
 
-    // (3) THE ARM THAT IS NOT A REFUSAL. Nothing to scan, as in a folder holding
-    // no document, is ok:true with an empty checked_docs. A non-existent path
-    // refuses before this (ANTS-5554, test in spec_lint_verb).
+// INV-8 (3) — THE ARM THAT IS NOT A REFUSAL. Nothing to scan, as in a folder
+// holding no document, is ok:true with an empty checked_docs. A non-existent
+// path refuses before this (ANTS-5554, test in spec_lint_verb). Its own case so
+// a wiring miss above cannot hide it.
+TEST(DocLintVerb, Inv8NothingToScanIsOk) {
     const QJsonObject empty = RemoteControl::docLintBuildResponse({}, 500);
     EXPECT_TRUE(empty.value(QStringLiteral("ok")).toBool());
-    EXPECT_TRUE(empty.value(QStringLiteral("findings")).toArray().isEmpty());
-    EXPECT_TRUE(empty.value(QStringLiteral("checked_docs")).toArray().isEmpty());
-    EXPECT_TRUE(empty.value(QStringLiteral("checks_run")).toArray().isEmpty());
+    for (const char *k : {"findings", "checked_docs", "checks_run"}) {
+        const QJsonValue v = empty.value(QString::fromUtf8(k));
+        EXPECT_TRUE(v.isArray() && v.toArray().isEmpty()) << k;
+    }
     EXPECT_FALSE(empty.contains(QStringLiteral("truncated")));
     // ANTS-7816 — skipped and check_errors arrive empty: [] is "every document
     // read, every check finished". The omit-when-empty keys stay absent.
@@ -233,6 +246,17 @@ TEST(DocLintVerb, Inv11CapTruncatesAfterTheSort) {
     EXPECT_TRUE(handler.contains(QStringLiteral("qBound(1,")));
     EXPECT_TRUE(handler.contains(QStringLiteral("5000")));
     EXPECT_TRUE(handler.contains(QStringLiteral("toInt(500)")));
+
+    // Both ends through the handler: clamped, so neither call is refused.
+    Tree t;
+    t.write(QStringLiteral("docs/a.md"), "# A\n\n[x](gone.md)\n\n[y](lost.md)\n");
+    const QJsonObject low = callDocLint(t.root, {{QStringLiteral("max_findings"), 0}});
+    EXPECT_TRUE(low.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(low.value(QStringLiteral("findings")).toArray().size(), 1);
+    EXPECT_TRUE(low.value(QStringLiteral("truncated")).toBool());
+    const QJsonObject high = callDocLint(t.root, {{QStringLiteral("max_findings"), 9999}});
+    EXPECT_TRUE(high.value(QStringLiteral("ok")).toBool());
+    EXPECT_GE(high.value(QStringLiteral("findings")).toArray().size(), 2);
 }
 
 // INV-13 — no doc_lint call can short-circuit to {ok, unchanged}. A REGISTRATION
@@ -437,6 +461,10 @@ TEST(DocLintVerb, Ants7183AllowlistedNameIsNoUnresolvedSymbol) {
         EXPECT_TRUE(s.started());
         const QJsonObject r = s.call(QStringLiteral("doc_lint"),
             QJsonObject{{"caller_cwd", root}, {"checks", QJsonArray{QStringLiteral("doc_symbols")}}});
+        // A call that never ran the check would count 0 too.
+        EXPECT_FALSE(r.value(QStringLiteral("test_timeout")).toBool());
+        EXPECT_TRUE(r.value(QStringLiteral("checks_run")).toArray()
+                        .contains(QJsonValue(QStringLiteral("doc_symbols"))));
         int n = 0;
         for (const QJsonValue &f : r.value(QStringLiteral("findings")).toArray())
             if (f.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("unresolved_symbol"))
@@ -847,6 +875,7 @@ TEST(DocLintVerb, Ants6315ProjectCoverageSwitchReachesTheSpecChecker) {
     q[QStringLiteral("checks")] = QJsonArray{QStringLiteral("spec_lint")};
     const auto gaps = [&] {
         const QJsonObject r = callDocLint(root, q);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
         return r.value(QStringLiteral("counts")).toObject()
             .value(QStringLiteral("spec_lint")).toObject()
             .value(QStringLiteral("test_coverage_gap")).toInt();
@@ -884,6 +913,16 @@ TEST(DocLintVerb, Ants6637SiblingInvNumbersAreNoGap) {
                   .value(QStringLiteral("spec_lint")).toObject()
                   .value(QStringLiteral("invariant_id_gap")).toInt(), 0)
         << dumpJson(r);
+    EXPECT_TRUE(r.value(QStringLiteral("checks_run")).toArray()
+                    .contains(QJsonValue(QStringLiteral("spec_lint")))) << dumpJson(r);
+
+    // Control: without the sibling that owns INV-2, the gap is reported.
+    ASSERT_TRUE(QFile::remove(root + QStringLiteral("/docs/specs/ANTS-2.md")));
+    const QJsonObject alone = callDocLint(root, q);
+    EXPECT_EQ(alone.value(QStringLiteral("counts")).toObject()
+                  .value(QStringLiteral("spec_lint")).toObject()
+                  .value(QStringLiteral("invariant_id_gap")).toInt(), 1)
+        << dumpJson(alone);
 }
 
 // ANTS-6834 — a backticked name the symbol walks find nowhere raises no

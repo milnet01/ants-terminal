@@ -43,10 +43,9 @@ TEST(AutoModelNudgeSharedConfig, WritesThroughMConfig) {
 
     // INV-1 — a fresh Config's save is not in m_config.lastWrittenBytes(),
     // so the watcher misreads it as an external edit (config-hot-reload C1).
-    EXPECT_FALSE(
-        std::regex_search(body, std::regex(R"(\bConfig\s*\()")) ||
-        std::regex_search(body,
-                          std::regex(R"(\bConfig\s+[a-z][A-Za-z0-9_]*\s*;)")))
+    EXPECT_FALSE(std::regex_search(
+        ants_test::stripComments(body),
+        std::regex(R"(\bConfig\s*[({;]|\bConfig\s+\w+\s*[({;=]|\bnew\s+Config\b)")))
         << "INV-1: showClaudeAutoModelNudge constructs a fresh Config";
 
     // INV-2 — both writes still happen, through m_config.

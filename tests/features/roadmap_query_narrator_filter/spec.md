@@ -54,9 +54,6 @@ mirrors the v1 `include_section_headers` design.
 
 ## Test scope
 
-Source-scrape against the remotecontrol TUs,
-`src/claudeintegration.cpp`, and `src/mainwindow.cpp` for the
-anchor strings + key code patterns. INV-7 orthogonality is implicit
-in the `shouldDropUnnumbered` shape (two-flag conjunction); a
-runtime test would require a RemoteControl + Roadmap fixture which
-is out of scope here.
+Source scrapes of the remotecontrol TUs, the `roadmap_query` descriptor and
+`src/mainwindow.cpp` check INV-1 to INV-6. A live `cmdRoadmapQuery` on a
+seeded roadmap checks INV-7 over all four flag combinations.

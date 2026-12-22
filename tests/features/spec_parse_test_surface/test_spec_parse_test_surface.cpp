@@ -332,10 +332,12 @@ TEST(SpecParseTestSurface, Inv6EmptyBulletDoesNotEatTheNextOne) {
         "- **INV-3**\n"
         "  Body on the next line. *Test:* third probe.\n"
         "- **INV-4**\n"
-        "  — Separator on the next line.\n"))
+        "  — Separator on the next line.\n"
+        "- **INV-5**\n"
+        "  : Colon on the next line.\n"))
         .toUtf8().constData());
 
-    expect(p.value(QStringLiteral("invariants_count")).toInt() == 4,
+    expect(p.value(QStringLiteral("invariants_count")).toInt() == 5,
            "INV-6/four-parsed",
            QString::number(p.value(QStringLiteral("invariants_count")).toInt()));
     const QJsonObject i0 = inv(p, 0), i1 = inv(p, 1), i2 = inv(p, 2), i3 = inv(p, 3);
@@ -353,6 +355,8 @@ TEST(SpecParseTestSurface, Inv6EmptyBulletDoesNotEatTheNextOne) {
            "INV-6/next-line-clause", render(i2));
     expect(field(i3, "body") == QStringLiteral("Separator on the next line."),
            "INV-6/next-line-separator-consumed", render(i3));
+    expect(field(inv(p, 4), "body") == QStringLiteral("Colon on the next line."),
+           "INV-6/next-line-colon-consumed", render(inv(p, 4)));
     EXPECT_EQ(0, expect_finish());
 }
 

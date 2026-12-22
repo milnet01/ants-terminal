@@ -151,14 +151,14 @@ TEST(PtyForegroundAttrReset, WiredIntoTheReadPath) {
     ASSERT_FALSE(cpp.empty()) << "could not read " << SRC_PTYHANDLER_CPP_PATH;
     ASSERT_FALSE(stream.empty()) << "could not read " << SRC_VTSTREAM_CPP_PATH;
 
-    EXPECT_TRUE(std::regex_search(
-        cpp, std::regex(R"(foregroundReturnedToShell\s*\()")))
-        << "INV-9: ptyhandler.cpp never calls foregroundReturnedToShell, so "
-           "the state machine is dead code and no reset is ever emitted.";
-
-    EXPECT_NE(cpp.find("tcgetpgrp"), std::string::npos)
-        << "INV-9: ptyhandler.cpp does not call tcgetpgrp, so nothing "
-           "samples the foreground process group.";
+    // In onReadReady's body: the function's own definition and a comment
+    // both name it elsewhere in the file.
+    const std::string read = ants_test::slurpFunctionBody(
+        ants_test::stripComments(cpp), "void Pty::onReadReady(");
+    EXPECT_NE(read.find("foregroundReturnedToShell(::tcgetpgrp("),
+              std::string::npos)
+        << "INV-9: onReadReady does not sample the foreground process group, "
+           "so no reset is ever emitted.";
 
     // ANTS-6658 -- Pty no longer injects the reset as data: only the parser
     // knows whether the exited program's last sequence is complete.

@@ -2468,7 +2468,6 @@ if(ANTS_TESTS)
         LIBS    ants_vt_lib ants_core_lib
         SOURCES tests/features/grid_content_revision/test_grid_content_revision.cpp
                 tests/features/scrollback_redraw/test_redraw.cpp
-                tests/features/scrollback_redraw/test_viewport_stable.cpp
                 tests/features/scrollback_frozen_view/test_frozen_view.cpp
                 tests/features/scroll_region_rotate/test_scroll_region_rotate.cpp
                 tests/features/scroll_region_leak_after_apps/test_scroll_region_leak.cpp
@@ -2678,6 +2677,11 @@ if(ANTS_TESTS)
                 tests/features/resize_reflow_coalesced/test_resize_reflow_coalesced.cpp
                 # ANTS-3464 — output redraws only the rows it changed.
                 tests/features/output_damage_rows/test_output_damage_rows.cpp
+                # The scrolled-up viewport on a real headless widget.
+                tests/features/scrollback_redraw/test_viewport_stable.cpp
+                tests/features/scrollback_frozen_view/test_frozen_view_widget.cpp
+                # ANTS-8015 — a row of text stays on its cells at every font size.
+                tests/features/shaped_run_cache/test_text_on_cells.cpp
                 # ANTS-5646 — go to a tab by typing its name.
                 tests/features/tab_switcher/test_tab_switcher.cpp
                 # ANTS-6146 — one table of default keyboard shortcuts.
@@ -3069,6 +3073,9 @@ if(ANTS_TESTS)
                 tests/features/standalone_mcp_server/test_standalone_mcp_server.cpp
                 # ANTS-5506 — ants-mcpd --call, run as a child process.
                 tests/features/mcpd_call/test_mcpd_call.cpp
+                # ANTS-2094, ANTS-6829 — the same binary's offload and tool_info.
+                tests/features/mcp_result_offload/test_mcp_result_offload_wire.cpp
+                tests/features/mcp_tool_info_verb/test_mcp_tool_info_wire.cpp
                 # ANTS-6771 — an unknown op is bad_mode on every multi-op verb.
                 tests/features/mcp_unknown_op_code/test_mcp_unknown_op_code.cpp
                 # ANTS-5485 — removed verbs say what replaced them.
@@ -3513,6 +3520,10 @@ if(ANTS_TESTS)
                 # re-renders on a migrated project. Behavioural through the
                 # verbs, against stores the migration actually built.
                 tests/features/roadmap_write_half/test_roadmap_write_half.cpp
+                # ANTS-7808 — mode:"ledger" through the verb.
+                tests/features/roadmap_ledger/test_roadmap_ledger_verb.cpp
+                # ANTS-4715 — the shipped_since / shipped_until window.
+                tests/features/roadmap_query_shipped_window/test_roadmap_query_shipped_window.cpp
                 # ANTS-4485 — on a store-backed project the locating writes
                 # find their target in the store, not in ROADMAP.md.
                 tests/features/roadmap_store_locate/test_store_locate.cpp
@@ -3919,6 +3930,9 @@ if(ANTS_TESTS)
                         tests/features/mcpd_trust_prompt/test_mcpd_trust_prompt.cpp
                         # ANTS-5506 — ants-mcpd --call.
                         tests/features/mcpd_call/test_mcpd_call.cpp
+                        # ANTS-2094, ANTS-6829 — offload and tool_info on the wire.
+                        tests/features/mcp_result_offload/test_mcp_result_offload_wire.cpp
+                        tests/features/mcp_tool_info_verb/test_mcp_tool_info_wire.cpp
                         # ANTS-6771 — sends an unknown op to each verb.
                         tests/features/mcp_unknown_op_code/test_mcp_unknown_op_code.cpp
                         # ANTS-5506 — doc_facts INV-26/INV-28: cmdDocLint's
@@ -4370,6 +4384,8 @@ if(ANTS_TESTS)
                 tests/features/audit_project_code_lanes_off/test_audit_project_code_lanes_off.cpp
                 # ANTS-6855..6859 — the audit's Claude hand-off starts on real findings.
                 tests/features/audit_claude_handoff/test_audit_claude_handoff.cpp
+                # ANTS-1710 — the catalogue's own filters drop the safe idioms.
+                tests/features/audit_exclusion_set/test_audit_exclusion_filters.cpp
                 # ANTS-6621 — the smaller audit-dialog bugs from the 2026-11-06 reviews.
                 tests/features/audit_dialog_review_fixes/test_audit_dialog_review_fixes.cpp
                 # ANTS-6539 — closing the audit dialog mid-check.

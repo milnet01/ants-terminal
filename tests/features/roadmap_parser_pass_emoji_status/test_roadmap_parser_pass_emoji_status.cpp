@@ -97,6 +97,13 @@ TEST(roadmap_parser_pass_emoji_status, Inv2AllEmojisSkipped) {
         << "INV-2: `🚧 In-progress` must read 🚧";
     EXPECT_EQ(bullets[2].status, kConsidered)
         << "INV-2: `💭 Deferred` must read 💭";
+
+    // 📋 is skipped too. With a `Todo` keyword the result would be 📋 either
+    // way, so the keyword here is one the fallback cannot produce.
+    const auto planned = RoadmapDialog::parseBullets(QString::fromUtf8(
+        "#### Pass 9.1 A\n- **Status**: \xF0\x9F\x93\x8B Done\n"));
+    ASSERT_EQ(planned.size(), 1);
+    EXPECT_EQ(planned[0].status, kShipped) << "INV-2: `📋 Done` must read ✅";
 }
 
 // INV-3 — a bare emoji with no trailing keyword is authoritative.
@@ -212,9 +219,12 @@ TEST(roadmap_parser_pass_emoji_status, Ants5761TwoWordInProgress) {
     const auto read = RoadmapDialog::parseBullets(QString::fromUtf8(
         "#### Pass 59.104 A\n- **Status**: in progress. Lanes: ui, docs.\n\n"
         "#### Pass 59.105 B\n- **Status**: \xF0\x9F\x9A\xA7 In progress\n"));
-    ASSERT_EQ(read.size(), 2);
-    EXPECT_EQ(read[0].status, kInProgress) << "`in progress` must read 🚧";
-    EXPECT_EQ(read[1].status, kInProgress) << "`🚧 In progress` must read 🚧";
+    // Non-fatal: the two write routes below are independent of the reader.
+    EXPECT_EQ(read.size(), 2);
+    if (read.size() == 2) {
+        EXPECT_EQ(read[0].status, kInProgress) << "`in progress` must read 🚧";
+        EXPECT_EQ(read[1].status, kInProgress) << "`🚧 In progress` must read 🚧";
+    }
 
     const auto file = PassHeadingWrite::flipPassStatus(
         QStringLiteral("#### Pass 59.104 A\n- **Status**: in progress. Lanes: ui, docs.\n"),

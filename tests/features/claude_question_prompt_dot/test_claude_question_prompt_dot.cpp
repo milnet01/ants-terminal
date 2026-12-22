@@ -268,6 +268,18 @@ TEST(ClaudeQuestionPromptDot, DetectTimerIsThrottled) {
     // Claude streams output faster than the 300ms interval.
     EXPECT_FALSE(contains(tw, "\n    m_claudeDetectTimer.start();"))
         << "INV-8: no bare unconditional .start() on the output path";
+    // At any indentation: every restart sits directly under the guard.
+    const std::string call = "m_claudeDetectTimer.start(";
+    int starts = 0;
+    for (auto at = tw.find(call); at != std::string::npos; at = tw.find(call, at + 1)) {
+        ++starts;
+        const auto end = tw.find_last_not_of(" \t\r\n{", at - 1);
+        const std::string guard = "if (!m_claudeDetectTimer.isActive())";
+        EXPECT_TRUE(end + 1 >= guard.size() &&
+                    tw.compare(end + 1 - guard.size(), guard.size(), guard) == 0)
+            << "INV-8: an unguarded restart of the detect timer";
+    }
+    EXPECT_GE(starts, 1) << "INV-8: the detect timer is never started";
 }
 
 // INV-5 — tracker awaiting overlay (no rule) drives the red glyph.

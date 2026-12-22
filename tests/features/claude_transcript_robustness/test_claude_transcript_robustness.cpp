@@ -91,21 +91,23 @@ int inv2TailGrowthBounded() {
     QTemporaryDir tmp;
     if (!tmp.isValid()) return 1;
 
-    // Pathological: 6 MiB of bytes with ZERO newlines. The decoder must
-    // give up at the 4 MiB cap and return cleanly rather than spin.
+    // Pathological: one decidable record, then more newline-free bytes than the
+    // window cap (16 MiB + 1). A reader that stops at the cap sees only junk; a
+    // reader with no cap walks back to the record.
     const QString path = tmp.path() + "/pathological.jsonl";
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly)) return 1;
-    const QByteArray junk(6 * 1024 * 1024, 'x');
-    f.write(junk);
+    f.write(R"({"type":"assistant","message":{"stop_reason":"end_turn",)"
+            R"("content":[{"type":"text","text":"done"}]}})" "\n");
+    f.write(QByteArray(17LL * 1024 * 1024, 'x'));
     f.close();
 
-    ClaudeIntegration ci;
-    ci.parseTranscriptForState(path);  // must not hang / OOM
-    QCoreApplication::processEvents();
-
-    std::fprintf(stderr, "[inv2 tail-growth-bounded]  PASS (returned)\n");
-    return 0;
+    const ClaudeTranscriptSnapshot snap =
+        ClaudeIntegration::parseTranscriptTail(path, false);
+    const bool ok = !snap.stateDetermined;
+    std::fprintf(stderr, "[inv2 tail-growth-bounded] determined=%d (want 0)  %s\n",
+                 snap.stateDetermined ? 1 : 0, ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
 }
 
 int inv3LeafHyphenPreserved() {
@@ -758,6 +760,11 @@ int inv17LocalCommandDoesNotDecideState() {
         R"({"type":"user","promptId":"p3","message":{"content":)"
         R"("<command-name>/go</command-name>\n<command-message>go</command-message>"}})" "\n");
 
+    // The same three records with the command's output on stderr.
+    QByteArray errCommand = localCommand;
+    errCommand.replace("local-command-stdout", "local-command-stderr");
+    const ClaudeTranscriptSnapshot idleErr = parse("idle-err", endTurn, errCommand);
+
     // ANTS-6917: the shape Claude Code v2.1.332 writes (2026-11-25). No
     // promptId; the output is a `system` record of subtype `local_command`
     // whose parentUuid is the command record.
@@ -783,7 +790,8 @@ int inv17LocalCommandDoesNotDecideState() {
         }
     }
 
-    const bool ok = idle.stateDetermined && idle.state == ClaudeState::Idle &&
+    const bool ok = idleErr.stateDetermined && idleErr.state == ClaudeState::Idle &&
+                    idle.stateDetermined && idle.state == ClaudeState::Idle &&
                     busy.stateDetermined && busy.state == ClaudeState::ToolUse &&
                     skill.stateDetermined && skill.state == ClaudeState::Thinking &&
                     idle2.stateDetermined && idle2.state == ClaudeState::Idle &&
@@ -883,6 +891,17 @@ TEST(ClaudeTranscriptRobustness, Inv20WidenedWindowFeedsCompactAndPlanMode) {
     EXPECT_EQ(snap.state, ClaudeState::Compacting)
         << "the /compact walk read only the first window";
     EXPECT_TRUE(snap.planMode) << "the plan-mode walk read only the first window";
+
+    // The /audit walk reads the same widened window.
+    QFile a(tmp.path() + "/audit-under-bookkeeping.jsonl");
+    ASSERT_TRUE(a.open(QIODevice::WriteOnly));
+    a.write(R"({"type":"user","message":{"content":"<command-name>/audit</command-name>"}})" "\n");
+    for (int i = 0; i < 200; ++i)
+        a.write(R"({"type":"attachment","attachment":{"type":"note","text":")" + pad +
+                R"("}})" "\n");
+    a.close();
+    EXPECT_TRUE(ClaudeIntegration::parseTranscriptTail(a.fileName(), false).auditing)
+        << "the /audit walk read only the first window";
 }
 
 // INV-21 (ANTS-5648) — a turn running a long foreground Bash call reads busy

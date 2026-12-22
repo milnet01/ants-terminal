@@ -4,8 +4,11 @@
 #include "roadmapdialog.h"
 #include "roadmapparse.h"
 
+#include "../../_support/roadmap_cards.h"
+
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -23,6 +26,24 @@ TEST(RoadmapDialogKindsCap, EveryCanonicalKindHasAFilter) {
     }
     EXPECT_FALSE(text.contains(QStringLiteral("if (k == QStringLiteral(\"ux\")) return")))
         << "the card glyph lookup keeps its own kind list";
+
+    // Each card's Kind chip carries the glyph its filter box is labelled with.
+    for (const QString &kind : RoadmapParse::canonicalKinds()) {
+        const QRegularExpression entry(QStringLiteral(
+            "\\{\"%1\",\\s*\"roadmap-filter-kind-%1\",\\s*\"([^\"]+)\"\\}")
+                .arg(QRegularExpression::escape(kind)));
+        const QString label = entry.match(text).captured(1);
+        ASSERT_FALSE(label.isEmpty()) << "no table row for " << kind.toStdString();
+        const QString md = QStringLiteral(
+            "## Section\n\n- 📋 [ANTS-9001] **A bullet.**\n  Kind: %1.\n")
+                .arg(kind);
+        const QString html = ants_test::cardsAllOpen(
+            md, 0x1F, {}, QStringLiteral("default"),
+            RoadmapDialog::SortOrder::Document, QString(), {});
+        EXPECT_TRUE(html.contains(
+            QStringLiteral("<span class=\"rm-kind\">%1</span>").arg(label)))
+            << kind.toStdString();
+    }
 }
 
 // INV-2

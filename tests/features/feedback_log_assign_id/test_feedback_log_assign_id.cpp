@@ -401,18 +401,23 @@ TEST(FeedbackAssignId, LiveDryRunAndNoOpSkipWrite) {
     env = rc.cmdFeedbackLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_TRUE(env.value("changed").toBool());
-    const QFileInfo fiWritten(p);
-    const QDateTime mtimeWritten = fiWritten.lastModified();
     const QString after = readStr(p);
     EXPECT_TRUE(after.contains(QStringLiteral("- **Proposed ID:** ANTS-1525")));
 
-    // Re-assign the same value → changed:false, file byte-identical.
+    // Re-assign the same value → changed:false, file byte-identical and not
+    // rewritten: an old mtime survives only if nothing wrote.
+    const QDateTime old(QDate(2001, 1, 1), QTime(0, 0));
+    {
+        QFile f(p);
+        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+        ASSERT_TRUE(f.setFileTime(old, QFileDevice::FileModificationTime));
+    }
     env = rc.cmdFeedbackLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_FALSE(env.value("changed").toBool());
     EXPECT_EQ(env.value("bytes_delta").toInt(), 0);
     EXPECT_EQ(readStr(p), after);   // byte-identical
-    (void)mtimeWritten;             // mtime skip covered by the byte-identity
+    EXPECT_EQ(QFileInfo(p).lastModified(), old) << "the no-op rewrote the file";
 }
 
 // INV-9 — an absent file refuses not_found; path_derived echoed when derived.

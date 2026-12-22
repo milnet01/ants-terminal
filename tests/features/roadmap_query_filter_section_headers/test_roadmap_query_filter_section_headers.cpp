@@ -5,6 +5,13 @@
 #include "../../_support/expect.h"
 
 #include <gtest/gtest.h>
+#include "remotecontrol.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 #include "../../_support/srcgrep.h"
 
 #include <string>
@@ -16,6 +23,36 @@ namespace {
 
 bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
+}
+
+
+// A rollup (status emoji only), a narrator (prose, no id) and a real item.
+QJsonObject liveQuery(const QJsonObject &extra) {
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write("# Roadmap\n\n## Work\n\n"
+            "- \xF0\x9F\x93\x8B\n"
+            "- \xF0\x9F\x93\x8B Trust-model gaps in IPC sockets.\n"
+            "- \xF0\x9F\x93\x8B [ANTS-9201] **A real item.**\n"
+            "  Kind: fix.\n");
+    f.close();
+    RemoteControl rc(nullptr);
+    QJsonObject req = extra;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    return rc.cmdRoadmapQuery(req).object();
+}
+
+// Unnumbered rows in the reply: rollups have no headline, narrators have one.
+int unnumbered(const QJsonObject &resp, bool narrator) {
+    int n = 0;
+    for (const auto &v : resp.value(QStringLiteral("bullets")).toArray()) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("id")).toString().isEmpty()
+            && o.value(QStringLiteral("headline")).toString().isEmpty() != narrator)
+            ++n;
+    }
+    return n;
 }
 
 }  // namespace
@@ -42,6 +79,12 @@ TEST(roadmap_query_filter_section_headers, Inv2RollupPredicate) {
     // headline are empty. Grep for the conjunction structure.
     expect(contains(cpp, "isRollupBullet"),
            "INV-2: isRollupBullet predicate present");
+    // A narrator has a headline, so opting narrators in must not revive the
+    // rollup, and the rollup test must not swallow the narrator.
+    const QJsonObject r =
+        liveQuery({{QStringLiteral("include_narrator_bullets"), true}});
+    EXPECT_EQ(unnumbered(r, /*narrator=*/true), 1);
+    EXPECT_EQ(unnumbered(r, /*narrator=*/false), 0);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -52,6 +95,11 @@ TEST(roadmap_query_filter_section_headers, Inv3aFullFilePathFilters) {
     expect(contains(cpp, "ANTS-1398-INV-3a"),
            "INV-3a anchor comment present (full-file emission "
            "path applies the filter)");
+    const QJsonObject r = liveQuery({});
+    EXPECT_EQ(r.value(QStringLiteral("bullets")).toArray().size(), 1);
+    EXPECT_EQ(unnumbered(r, false), 0);
+    EXPECT_EQ(unnumbered(liveQuery({{QStringLiteral("include_section_headers"),
+                                     true}}), false), 1);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -62,6 +110,10 @@ TEST(roadmap_query_filter_section_headers, Inv3bSectionPathFilters) {
     expect(contains(cpp, "ANTS-1398-INV-3b"),
            "INV-3b anchor comment present (section-mode emission "
            "path applies the filter)");
+    const QJsonObject r =
+        liveQuery({{QStringLiteral("section"), QStringLiteral("work")}});
+    EXPECT_EQ(r.value(QStringLiteral("bullets")).toArray().size(), 1);
+    EXPECT_EQ(unnumbered(r, false), 0);
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -94,5 +146,8 @@ TEST(roadmap_query_filter_section_headers, Inv5EchoOnlyWhenSet) {
     expect(contains(cpp, "ANTS-1398-INV-5"),
            "INV-5 anchor comment present (echo emitted "
            "conditionally to keep wire trim)");
+    EXPECT_FALSE(liveQuery({}).contains(QStringLiteral("include_section_headers")));
+    EXPECT_TRUE(liveQuery({{QStringLiteral("include_section_headers"), false}})
+                    .contains(QStringLiteral("include_section_headers")));
     EXPECT_EQ(0, expect_failures());
 }

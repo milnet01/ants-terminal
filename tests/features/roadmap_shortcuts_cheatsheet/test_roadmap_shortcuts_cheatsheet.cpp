@@ -198,12 +198,12 @@ static int runMain() {
 
     // INV-3 + INV-7: pressing `?` opens the cheatsheet; the window
     // title surfaces for screen readers.
-    {
+    [&] {
         QTest::keyClick(&dialog, Qt::Key_Question);
         QApplication::processEvents();
         auto *cheat = dialog.findChild<RoadmapShortcutsDialog *>();
         if (!cheat)
-            return fail("INV-3",
+            return (void)fail("INV-3",
                 "pressing `?` on RoadmapDialog did NOT create a "
                 "RoadmapShortcutsDialog child.");
         if (!cheat->isVisible())
@@ -221,16 +221,16 @@ static int runMain() {
                 "window title must be tr(\"Roadmap Keyboard "
                 "Shortcuts\") so screen readers announce it.");
         }
-    }
+    }();
 
     // INV-5: cheatsheet QTableWidget shape — 2 columns, 10 rows, row 0
     // contains `?` + the localised "Show this cheatsheet" string.
-    {
+    [&] {
         auto *cheat = dialog.findChild<RoadmapShortcutsDialog *>();
-        if (!cheat) return fail("INV-5", "cheatsheet child missing");
+        if (!cheat) return (void)fail("INV-5", "cheatsheet child missing");
         auto *table = cheat->findChild<QTableWidget *>();
         if (!table)
-            return fail("INV-5",
+            return (void)fail("INV-5",
                 "cheatsheet must host a QTableWidget (not a "
                 "QTextBrowser) — native widgets carry their own a11y "
                 "per ANTS-1235.");
@@ -250,7 +250,7 @@ static int runMain() {
         auto *cellKeys   = table->item(0, 0);
         auto *cellAction = table->item(0, 1);
         if (!cellKeys || !cellAction)
-            return fail("INV-5", "row 0 has null cells");
+            return (void)fail("INV-5", "row 0 has null cells");
         if (cellKeys->text() != QStringLiteral("?"))
             fail("INV-5",
                 "row 0 column 0 must be `?` (the cheatsheet trigger "
@@ -268,25 +268,25 @@ static int runMain() {
                 "translation context (QT_TR_NOOP extraction in "
                 "roadmapdialog.cpp).");
         }
-    }
+    }();
 
     // INV-3: pressing `?` on the cheatsheet closes it.
-    {
+    [&] {
         auto *cheat = dialog.findChild<RoadmapShortcutsDialog *>();
-        if (!cheat) return fail("INV-3", "cheatsheet child missing");
+        if (!cheat) return (void)fail("INV-3", "cheatsheet child missing");
         QTest::keyClick(cheat, Qt::Key_Question);
         QApplication::processEvents();
         if (cheat->isVisible())
             fail("INV-3",
                 "pressing `?` on the cheatsheet did NOT close it — "
                 "the toggle contract is broken.");
-    }
+    }();
 
     // INV-6: re-opening reuses the same instance (QPointer identity).
-    {
+    [&] {
         auto *firstInstance = dialog.findChild<RoadmapShortcutsDialog *>();
         if (!firstInstance)
-            return fail("INV-6", "no cheatsheet instance after close");
+            return (void)fail("INV-6", "no cheatsheet instance after close");
         QTest::keyClick(&dialog, Qt::Key_Question);
         QApplication::processEvents();
         auto *secondInstance = dialog.findChild<RoadmapShortcutsDialog *>();
@@ -301,15 +301,15 @@ static int runMain() {
         // Close again so the search-box test below starts clean.
         secondInstance->close();
         QApplication::processEvents();
-    }
+    }();
 
     // INV-4: with the search box focused, `?` does NOT open the
     // cheatsheet — the key reaches the QLineEdit verbatim.
-    {
+    [&] {
         auto *searchBox = dialog.findChild<QLineEdit *>(
             QStringLiteral("roadmap-search-box"));
         if (!searchBox)
-            return fail("INV-4",
+            return (void)fail("INV-4",
                 "could not locate roadmap-search-box — has its "
                 "objectName drifted?");
         const QString before = searchBox->text();
@@ -340,7 +340,22 @@ static int runMain() {
                 "QLineEdit text did not append exactly one `?` — "
                 "something else swallowed the key.");
         }
-    }
+    }();
+
+    // `Esc` closes the cheatsheet.
+    [&] {
+        // The search box may still hold focus from the block above.
+        if (QWidget *held = QApplication::focusWidget()) held->clearFocus();
+        QTest::keyClick(&dialog, Qt::Key_Question);
+        QApplication::processEvents();
+        auto *cheat = dialog.findChild<RoadmapShortcutsDialog *>();
+        if (!cheat || !cheat->isVisible())
+            return (void)fail("Esc", "the cheatsheet did not reopen");
+        QTest::keyClick(cheat, Qt::Key_Escape);
+        QApplication::processEvents();
+        if (cheat->isVisible())
+            fail("Esc", "Esc did not close the cheatsheet");
+    }();
 
     std::fprintf(stderr, "OK — RoadmapDialog cheatsheet INVs hold.\n");
     return 0;

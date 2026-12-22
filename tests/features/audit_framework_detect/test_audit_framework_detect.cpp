@@ -29,7 +29,7 @@ TEST(AuditFrameworkDetect, Inv4FlaskFromRequirements) {
     writeFile(tmp.path(), "requirements.txt",
               "flask>=2.0\nrequests==2.31.0\n");
     const auto fws = AuditHygiene::detectProjectFrameworks(tmp.path());
-    EXPECT_TRUE(fws.contains("flask"));
+    EXPECT_EQ(fws, QStringList{"flask"});
 }
 
 TEST(AuditFrameworkDetect, Inv4ReactFromPackageJson) {

@@ -106,11 +106,11 @@ QByteArray fixture() {
 }
 
 QString seedMigrated(ants_test::XdgGuard &guard, const QTemporaryDir &tmp,
-                     qint64 *projectId) {
+                     qint64 *projectId, const QByteArray &body = fixture()) {
     guard.setEnv("XDG_DATA_HOME",
                  QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
     const QString rawRoot = QDir(tmp.path()).filePath(QStringLiteral("proj"));
-    if (!writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), fixture()))
+    if (!writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), body))
         return QString();
     QString root = QFileInfo(rawRoot).canonicalFilePath();
 
@@ -191,18 +191,29 @@ TEST(RoadmapAmendBodyRewrap, WrappedMatchIsRewrappedToTheBodysWidth) {
         << "a line is wider than any the body had before:\n" << md;
 }
 
-TEST(RoadmapAmendBodyRewrap, SingleLineMatchIsUntouched) {
-    Fx fx; ASSERT_TRUE(fx.ok());
+// INV-2 — a body with a line past 120 columns has no width to wrap to.
+TEST(RoadmapAmendBodyRewrap, WrappedMatchInAnOutOfRangeBodyIsNotRewrapped) {
+    QByteArray body = fixture();
+    body.replace("One more ordinary line closes the paragraph off neatly here.",
+                 QByteArray("One more line, ") + QByteArray(130, 'x') + '.');
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, &projectId, body);
+    ASSERT_FALSE(root.isEmpty());
     RemoteControl rc(nullptr);
-    const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(amendReq(fx.root,
-        QStringLiteral("One more ordinary line"),
-        QStringLiteral("One more perfectly ordinary line"))).object();
-    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
+    const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(amendReq(root,
+        QStringLiteral("span a line break and still be matched"),
+        QStringLiteral("span a line break, keep every one of its words, and still "
+                       "be matched"))).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    ASSERT_TRUE(resp.value(QStringLiteral("wrapped_match")).toBool());
     EXPECT_FALSE(resp.contains(QStringLiteral("rewrapped")));
-    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
-                    "  One more perfectly ordinary line closes the paragraph off neatly here.\n"));
 }
 
+// INV-2 — a match inside one line is not re-wrapped.
 // ANTS-7001 — the reply sizes the whole body before and after, so an echo of
 // only the edited paragraph does not read as the rest of the body dropped.
 TEST(RoadmapAmendBodyRewrap, Ants7001ReplySizesTheWholeBody) {
@@ -213,6 +224,9 @@ TEST(RoadmapAmendBodyRewrap, Ants7001ReplySizesTheWholeBody) {
         QStringLiteral("One more perfectly ordinary line"))).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_FALSE(resp.contains(QStringLiteral("rewrapped")));
+    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
+                    "  One more perfectly ordinary line closes the paragraph off neatly here.\n"));
     const int before = resp.value(QStringLiteral("body_chars_before")).toInt(-1);
     const int after  = resp.value(QStringLiteral("body_chars")).toInt(-1);
     ASSERT_GT(before, 0) << QJsonDocument(resp).toJson().toStdString();

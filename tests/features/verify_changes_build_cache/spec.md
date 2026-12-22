@@ -24,11 +24,12 @@ Behavioural feature test for the session-scoped cache wrapping
   up to 10,000 files across all of them; past that it is invalid and the
   run is not cached (ANTS-6522).
 - **INV-6 (cap + LRU)** — cap 8; insert past cap evicts the LRU
-  entry; hit on an entry bumps it to MRU.
+  entry; hit on an entry bumps it to MRU. (HitBumpsToMru)
 - **INV-7 (trust-state binding)** — driven via the `cfgSource` +
   `verifyUntrusted` key-material: the key material differs when the
   trust outcome flips, so the same project state hits a different
-  key after a trust grant.
+  key after a trust change. (TrustFlipChangesKeyAndUntrustedIsNotCached,
+  which also covers the untrusted exclusion of INV-4)
 - **INV-8 (force_refresh)** — bypasses lookup; runs gates; inserts on
   success. (ForceRefreshBypassesLookup, ForceRefreshInsertsItsResult)
 - **INV-9 (cache_only + incompatible-args)** — `cache_only:true` on a
@@ -49,9 +50,8 @@ Behavioural feature test for the session-scoped cache wrapping
 - End-to-end `cmdVerifyChanges` driven through a full MainWindow.
   Tests use `cmdVerifyChangesWithRoot(root, req)` against a
   `QTemporaryDir` git project to avoid that cost.
-- Test 13 (TimeoutKilledNotCached) takes ~10 s wall-clock against the
-  real `minTotalTimeoutSec` floor — kept fast by using `/bin/true` for
-  the cheap cases and timing out only one slow test.
+- The real `minTotalTimeoutSec` floor. Test 13 (TimeoutKilledNotCached)
+  lowers it on its own instance with `setVerifyTimeoutFloorForTest(1)`.
 - Trust-modal interaction (`FakeTrustClient` is used for trust-state
   tests; the real modal client is exercised by the
   `verify_trust_gate` test bundle).

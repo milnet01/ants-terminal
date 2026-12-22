@@ -5,7 +5,9 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <QFile>
 #include <QTemporaryDir>
+#include <utility>
 #include "../../_support/xdg_guard.h"
 
 TEST(ConfigAiReviewConcurrency, INV14_DefaultAndClamp) {
@@ -31,4 +33,13 @@ TEST(ConfigAiReviewConcurrency, INV14_DefaultAndClamp) {
 
     cfg.setAiReviewConcurrency(99);
     EXPECT_EQ(cfg.aiReviewConcurrency(), 4);     // clamp high
+
+    // A stored value the setter never saw: the getter clamps it.
+    for (const auto &[stored, want] : {std::pair{99, 4}, std::pair{-3, 1}}) {
+        QFile f(tmp.path() + QStringLiteral("/ants-terminal/config.json"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write("{\"ai_review_concurrency\":" + QByteArray::number(stored) + "}");
+        f.close();
+        EXPECT_EQ(Config().aiReviewConcurrency(), want) << "stored " << stored;
+    }
 }

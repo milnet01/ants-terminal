@@ -51,8 +51,10 @@ TEST(BuildWarningDiffviewerNullDeref, PragmaGuardPresent) {
     // INV-3 (contract §3) — scoped, not file-wide: the pop must fall before
     // the lambda closes (the `};` that ends positionBackToTop), so the
     // suppression covers only the geometry block.
-    const auto lambdaEndPos = src.find("};", popPos);
+    const auto lambdaEndPos = src.find("};", vpGuardPos);
     ASSERT_NE(lambdaEndPos, std::string::npos);
+    EXPECT_LT(popPos, lambdaEndPos)
+        << "pragma pop must fall before positionBackToTop closes";
     const auto nextPushAfterPop =
         src.find("#  pragma GCC diagnostic push", popPos);
     // No second push before the lambda ends → the block is a single scoped pair.

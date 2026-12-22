@@ -429,6 +429,22 @@ TEST(McpSpecLog, AtomicWriteFailure) {
     EXPECT_EQ(readAll(p), before) << "spec must be byte-identical";
 }
 
+// T4 — the malformed inv_id half lives in the handler.
+TEST(McpSpecLog, HandlerRefusesMalformedInvId) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    const QString p = seedSpec(dir, "ANTS-9999", QString::fromUtf8(kSpec));
+    const QByteArray before = readAll(p);
+    RemoteControl rc(nullptr);
+    for (const char *bad : {"NOTANINV", "FOO", "INV-x"}) {
+        QJsonObject req;
+        req["caller_cwd"] = dir.path(); req["id"] = "ANTS-9999";
+        req["op"] = "append_inv"; req["inv_id"] = bad; req["body"] = "x";
+        const QJsonObject env = rc.cmdSpecLog(req).object();
+        EXPECT_EQ(env.value("code").toString(), "bad_args") << bad;
+    }
+    EXPECT_EQ(readAll(p), before);
+}
+
 // T11 (ANTS-2136) — dry_run previews the landing line + bytes without
 // writing the spec, for each of the three section-routed ops.
 TEST(McpSpecLog, HandlerDryRunWritesNothing) {
@@ -467,6 +483,8 @@ TEST(McpSpecLog, HandlerDryRunWritesNothing) {
       ASSERT_TRUE(env.value("ok").toBool())
           << env.value("error").toString().toStdString();
       EXPECT_TRUE(env.value("dry_run").toBool());
+      EXPECT_GT(env.value("line").toInt(), 0);
+      EXPECT_GT(env.value("bytes").toInt(), 0);
       // ANTS-4114 — set_status-only; an append op has no replaced value, and
       // an empty string would read as "the Status was blank".
       EXPECT_FALSE(env.contains("previous_status")); }
@@ -477,7 +495,9 @@ TEST(McpSpecLog, HandlerDryRunWritesNothing) {
       const QJsonObject env = rc.cmdSpecLog(r).object();
       ASSERT_TRUE(env.value("ok").toBool())
           << env.value("error").toString().toStdString();
-      EXPECT_TRUE(env.value("dry_run").toBool()); }
+      EXPECT_TRUE(env.value("dry_run").toBool());
+      EXPECT_GT(env.value("line").toInt(), 0);
+      EXPECT_GT(env.value("bytes").toInt(), 0); }
 
     // None of the three previews touched the spec.
     EXPECT_EQ(readAll(p), before) << "dry_run must not write the spec";

@@ -952,6 +952,8 @@ void WsSearch::parseBudgetAndFilters(const QJsonObject &req) {
             budgetMs = requestedMs;
         }
     }
+    if (RemoteControl::s_searchBudgetMsForTest > 0)
+        budgetMs = RemoteControl::s_searchBudgetMsForTest;
     budgetSec = budgetMs / 1000;
 
     // ANTS-1452: gitignore-bypass + hidden-file opt-ins. Both default to
@@ -3276,7 +3278,8 @@ void MutationBatch::probeOne(qsizetype mi) {
     // taken; a batch of one therefore behaves exactly as before.
     if (!budgetStopped &&
         MutationProbe::budgetExhausted(batchClock.elapsed(), slowestRunMs,
-                                       budgetSec))
+                                       budgetSec,
+                                       RemoteControl::s_probeBudgetSecondMsForTest))
         budgetStopped = true;
     if (budgetStopped) {
         ++notRun;

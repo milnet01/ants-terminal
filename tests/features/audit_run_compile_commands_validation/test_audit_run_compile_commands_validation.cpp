@@ -96,6 +96,8 @@ TEST(AuditRunCompileCommandsValidation, Inv1bEveryIncludeFlagForm) {
         {{"-I=/h/a"}, "/h/a"},
         {{"-I", "=/h/a"}, "/h/a"},
         {{"-isystem=/h/a"}, "/h/a"},
+        {{"-iframework", "/h/a"}, "/h/a"},
+        {{"-ivfsoverlay", "/h/a"}, "/h/a"},
     };
     for (const Case &c : cases) {
         const QStringList got = AuditRunner::internal::extractIncludeArgs(c.args);
@@ -227,10 +229,10 @@ TEST(AuditRunCompileCommandsValidation, Inv7ControlCharRejected) {
         bad, tmp.path(), tmp.path(), &reason));
     EXPECT_TRUE(reason.contains("control char"));
 
+    reason.clear();
     EXPECT_FALSE(AuditRunner::internal::isIncludePathAllowed(
         "\\foo", tmp.path(), tmp.path(), &reason));
-    EXPECT_TRUE(reason.contains("control char")
-             || reason.contains("backslash"));
+    EXPECT_TRUE(reason.contains("backslash"));
 }
 
 // ── INV-8 — relative include resolves against entry dir.
@@ -253,6 +255,12 @@ TEST(AuditRunCompileCommandsValidation, Inv8RelativeResolvesAgainstEntryDir) {
     // entryDir = build/, include = ../../etc/passwd → /etc/passwd ✗
     EXPECT_FALSE(AuditRunner::internal::isIncludePathAllowed(
         "../../etc/passwd", tmp.path() + "/build", tmp.path(), &reason));
+
+    // An empty entry directory resolves against the project root.
+    EXPECT_TRUE(AuditRunner::internal::isIncludePathAllowed(
+        "build/include", QString(), tmp.path(), &reason));
+    EXPECT_FALSE(AuditRunner::internal::isIncludePathAllowed(
+        "../outside", QString(), tmp.path(), &reason));
 }
 
 // ── INV-9 — absent JSON → no error (downstream handles).
@@ -318,9 +326,7 @@ TEST(AuditRunCompileCommandsValidation, Inv11HostileIncludeRefused) {
     QString reason;
     EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(
         tmp.path(), &reason));
-    EXPECT_FALSE(reason.isEmpty());
-    EXPECT_TRUE(reason.contains("id_rsa")
-             || reason.contains("escapes project root"))
+    EXPECT_TRUE(reason.contains("id_rsa"))
         << "reason was: " << reason.toStdString();
 }
 
@@ -343,8 +349,7 @@ TEST(AuditRunCompileCommandsValidation, Inv12CommandStringFormParsed) {
     QString reason;
     EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(
         cwd, &reason));
-    EXPECT_TRUE(reason.contains("shadow")
-             || reason.contains("escapes project root"))
+    EXPECT_TRUE(reason.contains("shadow"))
         << "reason: " << reason.toStdString();
 }
 
@@ -377,6 +382,23 @@ TEST(AuditRunCompileCommandsValidation, Inv14SizeCapsDeclared) {
     ASSERT_FALSE(src.empty());
     EXPECT_TRUE(contains(src, "kCompileCommandsMaxBytes"));
     EXPECT_TRUE(contains(src, "kCompileCommandsMaxEntries"));
+
+    // Both caps refuse, at one over the limit.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QByteArray json = "[";
+    for (int i = 0; i < 50000; ++i) json += "{},";
+    json += "{}]";
+    ASSERT_TRUE(writeFile(tmp.path(), "build/compile_commands.json", json));
+    QString reason;
+    EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(tmp.path(), &reason));
+    EXPECT_TRUE(reason.contains("50000-entry")) << reason.toStdString();
+
+    ASSERT_TRUE(writeFile(tmp.path(), "build/compile_commands.json",
+                          QByteArray(32 * 1024 * 1024 + 1, ' ')));
+    reason.clear();
+    EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(tmp.path(), &reason));
+    EXPECT_TRUE(reason.contains("32 MiB")) << reason.toStdString();
 }
 
 // ── INV-15 (ANTS-3624) — the validator probes every build dir the tools
@@ -396,7 +418,8 @@ TEST(AuditRunCompileCommandsValidation, Inv15NonDefaultBuildDirValidated) {
                                QStringLiteral("build-workstation"),
                                QStringLiteral("build-release"),
                                QStringLiteral("build-debug"),
-                               QStringLiteral("build-test")}) {
+                               QStringLiteral("build-test"),
+                               QStringLiteral(".")}) {   // the project root
         QTemporaryDir tmp;
         ASSERT_TRUE(tmp.isValid());
         ASSERT_TRUE(QDir(tmp.path()).mkpath(dir));

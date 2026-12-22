@@ -163,8 +163,11 @@ TEST(mcp_tool_prefix_tags, Inv1SessionMemoryIsMcpState) {
         extractKindForNameBody(ants_test::slurpClaudeIntegration());
     expect(!body.empty(),
            "INV-1 setup: kindForName function located in source");
-    expect(contains(body, "\"session_memory\"") &&
-           contains(body, "QStringLiteral(\"mcp-state\")"),
+    // The first return after the name is its own branch's.
+    const auto named = body.find("\"session_memory\"");
+    const auto ret = body.find("return ", named);
+    expect(named != std::string::npos && ret != std::string::npos &&
+           body.compare(ret, 34, "return QStringLiteral(\"mcp-state\")") == 0,
            "INV-1: session_memory branch returns mcp-state "
            "(renamed from memory per ANTS-1567)");
     expect(!contains(body, "QStringLiteral(\"memory\")"),

@@ -8,8 +8,10 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QString>
+#include <QStringDecoder>
 #include <QStringList>
 
 namespace VerifyTrust { class Client; }
@@ -22,6 +24,22 @@ enum class GateName { Build, Tests, Lint };
 // the JSON response object (`gates.build`, `gates.tests`, `gates.lint`)
 // and in `.ants/verify.json`'s top-level keys.
 QString gateKey(GateName g);
+
+// A gate's output as it arrives: decoded by one stateful UTF-8 decoder
+// (ANTS-5102) and split into lines. Public so a test can feed it chunks
+// split mid-character.
+class LineSplitter {
+public:
+    // The lines `chunk` completes. An unterminated line longer than
+    // `maxPartialBytes` is split off too.
+    QStringList feed(const QByteArray &chunk, qsizetype maxPartialBytes);
+    // The partial last line, once the output has ended.
+    QString rest() const { return m_carry; }
+
+private:
+    QStringDecoder m_utf8{QStringDecoder::Utf8};
+    QString        m_carry;
+};
 
 // One gate's configuration. `command` is shell-quoted whole-string;
 // the engine runs it via `/bin/sh -c <command>` with `projectPath`
@@ -67,6 +85,9 @@ struct VerifyOptions {
     // per-gate divisor.
     int             minPerGateSec      = 10;
     int             minTotalTimeoutSec = 10;
+    // Test-only. Above 0, each gate is killed after this many milliseconds
+    // instead of after its whole-second budget.
+    int             perGateTimeoutMsForTest = 0;
     // ANTS-1337 — optional trust client gating .ants/verify.json.
     // nullptr (default) preserves pre-ANTS-1337 behaviour: bespoke
     // configs are honoured unconditionally. When non-null, runVerify

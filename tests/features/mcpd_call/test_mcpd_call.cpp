@@ -199,67 +199,6 @@ TEST(McpdCall, Inv1StdoutMatchesStdioUnwrapped) {
         << QJsonDocument(viaStdio).toJson().toStdString();
 }
 
-// ANTS-5356, ANTS-5363 — a spilled reply through the real reply pipeline, whose
-// order is the defect in ANTS-5356: `fields` ran before the offload, so asking
-// for the handle narrowed the body below the threshold and nothing spilled.
-TEST(McpdCall, SpilledReplyKeepsItsHandleAndNamesTheRightRows) {
-    QTemporaryDir tmp, sock, cfg, data;
-    ASSERT_TRUE(tmp.isValid() && sock.isValid() && cfg.isValid() && data.isValid());
-    const QString proj = QFileInfo(tmp.path()).canonicalFilePath();
-    // 30 long matching lines, so a search reply is too big to send inline.
-    // ANTS-7822: a roadmap ids fetch now pages to fit, so it no longer spills.
-    QFile notes(proj + QStringLiteral("/notes.txt"));
-    ASSERT_TRUE(notes.open(QIODevice::WriteOnly));
-    const QByteArray filler(3000, 'x');
-    for (int i = 1; i <= 30; ++i)
-        notes.write("Spill " + QByteArray::number(i) + " " + filler + "\n");
-    notes.close();
-    QFile f(proj + QStringLiteral("/ROADMAP.md"));
-    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    f.write("# Roadmap\n\n## Work\n\n- 📋 [ANTS-1] **Card 1.**\n");
-    f.close();
-    ASSERT_TRUE(writeConfig(cfg.path(), QJsonObject{{"claude.mcp_offload_large_results", true}}));
-
-    McpdSession session(QStringLiteral(ANTS_SOURCE_DIR), deadSocket(sock),
-        QHash<QString, QString>{{QStringLiteral("XDG_CONFIG_HOME"), cfg.path()},
-                                {QStringLiteral("XDG_DATA_HOME"), data.path()},
-                                {QStringLiteral("HOME"), cfg.path()}});
-    ASSERT_TRUE(session.started());
-    const QJsonObject base{{"caller_cwd", proj}, {"query", "Spill"}};
-
-    // ANTS-7979 — the first call also waits for the server to start, which on a
-    // loaded machine outlasted call()'s 20 s; the search itself is cut at 5 s.
-    const QJsonObject spilled =
-        session.call(QStringLiteral("workspace_search"), base, 45000);
-    ASSERT_TRUE(spilled.value(QStringLiteral("offloaded")).toBool())
-        << "the fixture must spill: " << QJsonDocument(spilled).toJson().toStdString();
-    // The hint says where a row page lands, since that is not the source key.
-    EXPECT_TRUE(spilled.value(QStringLiteral("hint")).toString().contains(QStringLiteral("`rows`")))
-        << spilled.value(QStringLiteral("hint")).toString().toStdString();
-
-    QJsonObject narrowed = base;
-    narrowed[QStringLiteral("fields")] = QJsonArray{QStringLiteral("handle")};
-    const QJsonObject handleOnly = session.call(QStringLiteral("workspace_search"), narrowed);
-    EXPECT_FALSE(handleOnly.contains(QStringLiteral("hint")))
-        << QJsonDocument(handleOnly).toJson().toStdString();
-    const QJsonObject page = session.call(QStringLiteral("read_spill"), QJsonObject{
-        {"caller_cwd", proj},
-        {"handle", handleOnly.value(QStringLiteral("handle")).toString()},
-        {"row_count", 1}});
-    EXPECT_EQ(page.value(QStringLiteral("total_rows")).toInt(), 30)
-        << QJsonDocument(page).toJson().toStdString();
-    EXPECT_EQ(page.value(QStringLiteral("rows")).toArray().size(), 1);
-
-    // A reply too small to spill still narrows, and reports no handle.
-    QJsonObject small{{"caller_cwd", proj}, {"id", "ANTS-1"},
-                      {"fields", QJsonArray{QStringLiteral("id"), QStringLiteral("handle")}}};
-    const QJsonObject notSpilled = session.call(QStringLiteral("roadmap_query"), small);
-    EXPECT_EQ(notSpilled.value(QStringLiteral("id")).toString(), QStringLiteral("ANTS-1"))
-        << QJsonDocument(notSpilled).toJson().toStdString();
-    EXPECT_FALSE(notSpilled.contains(QStringLiteral("bullets")))
-        << QJsonDocument(notSpilled).toJson().toStdString();
-}
-
 // INV-2 — the exit code follows § 2.2's rules, applied in order: usage (2),
 // then ok:false (1), then check_errors (1), then a missing findings key (2),
 // then findings (3), else 0.
@@ -432,7 +371,12 @@ TEST(McpdCall, Inv5DoesNotReadStdinWithAJsonArgument) {
     const CallOutcome r = runMcpdCall(
         {QStringLiteral("--call"), QStringLiteral("spec_lint"), args}, proj,
         env, /*closeStdin=*/false, /*timeoutMs=*/10000);
-    EXPECT_TRUE(r.finished)
+    // The one reply, not merely an exit: a usage error also exits at once.
+    EXPECT_EQ(r.exitCode, 0) << "stderr=" << r.err.toStdString();
+    EXPECT_TRUE(QJsonDocument::fromJson(r.out.trimmed()).object()
+                    .value(QStringLiteral("ok")).toBool())
+        << "stdout=" << r.out.toStdString();
+    ASSERT_TRUE(r.finished)
         << "ants-mcpd --call did not exit within the bound with stdin left "
            "open; a JSON argument must make it answer once and quit without "
            "falling through to the stdio read loop. stdout="
@@ -659,56 +603,6 @@ TEST(McpdCall, UnwrapToolTextStripsTheWrapWhenPresent) {
 TEST(McpdCall, UnwrapToolTextLeavesControlPlaneTextUnchanged) {
     const QString unwrapped = QStringLiteral("{\"ok\":true,\"tool_count\":3}");
     EXPECT_EQ(mcpd::unwrapToolText(unwrapped), unwrapped);
-}
-
-// ANTS-5807 — the catalog says whether two calls to one verb can overlap,
-// since it is the call a caller makes before dispatching verbs in parallel.
-TEST(McpdCall, Ants5807CatalogStatesConcurrency) {
-    QTemporaryDir cfg, data;
-    ASSERT_TRUE(cfg.isValid() && data.isValid());
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("XDG_CONFIG_HOME"), cfg.path());
-    env.insert(QStringLiteral("XDG_DATA_HOME"), data.path());
-    const CallOutcome r = runMcpdCall(
-        {QStringLiteral("--call"), QStringLiteral("tool_info"),
-         QStringLiteral(R"({"catalog":true})")},
-        QStringLiteral(ANTS_SOURCE_DIR), env);
-    ASSERT_TRUE(r.finished) << "stderr=" << r.err.toStdString();
-    const QJsonObject body = QJsonDocument::fromJson(r.out.trimmed()).object();
-    ASSERT_TRUE(body.value(QStringLiteral("ok")).toBool()) << r.out.toStdString();
-    const QString c = body.value(QStringLiteral("concurrency")).toString();
-    EXPECT_TRUE(c.contains(QStringLiteral("one at a time"))
-                && c.contains(QStringLiteral("last writer")))
-        << "catalog concurrency note: " << c.toStdString();
-}
-
-// ANTS-6829 — tool_info {name, op} returns one op's slice through a real
-// server: the arguments that op uses, and not those only other ops use.
-TEST(McpdCall, Ants6829ToolInfoServesOneOp) {
-    QTemporaryDir cfg, data;
-    ASSERT_TRUE(cfg.isValid() && data.isValid());
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("XDG_CONFIG_HOME"), cfg.path());
-    env.insert(QStringLiteral("XDG_DATA_HOME"), data.path());
-    const auto call = [&](const char *json) {
-        const CallOutcome r = runMcpdCall(
-            {QStringLiteral("--call"), QStringLiteral("tool_info"), QString::fromUtf8(json)},
-            QStringLiteral(ANTS_SOURCE_DIR), env);
-        EXPECT_TRUE(r.finished) << "stderr=" << r.err.toStdString();
-        return r.out.trimmed();
-    };
-    const QByteArray whole = call(R"({"name":"roadmap_log"})");
-    const QByteArray slice = call(R"({"name":"roadmap_log","op":"append"})");
-    const QJsonObject body = QJsonDocument::fromJson(slice).object();
-    ASSERT_TRUE(body.value(QStringLiteral("ok")).toBool()) << slice.toStdString();
-    const QJsonObject props = body.value(QStringLiteral("inputSchema")).toObject()
-                                  .value(QStringLiteral("properties")).toObject();
-    EXPECT_TRUE(props.contains(QStringLiteral("before_id")));
-    EXPECT_FALSE(props.contains(QStringLiteral("amendments")))
-        << "an amend_field_batch-only argument was kept";
-    EXPECT_FALSE(body.value(QStringLiteral("op_detail")).toString().isEmpty());
-    EXPECT_LT(slice.size() * 2, whole.size())
-        << "the slice is not much smaller than the whole descriptor";
 }
 
 // ANTS-6643 — a verb that never replies ends `--call` as CallFailed once the

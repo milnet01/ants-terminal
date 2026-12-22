@@ -35,6 +35,9 @@ a hot-reload doesn't double-append.
   sentinel; appending twice would emit `... Etag tip: ... Etag
   tip: ...`. Source-scrape asserts the guard is present.
 
+The test also reads two live `tools/list` replies from one server and counts
+the memo in each description.
+
 ## Scope
 
 Single block edit in `mcpToolsList`'s description post-processing

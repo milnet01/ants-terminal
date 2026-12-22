@@ -384,8 +384,7 @@ TEST(RoadmapRenderPassHeadings, Ants6648FailedDialectLookupIsAStoreFailure) {
     {
         QSqlQuery q(RoadmapStoreTestAccess::db(*store));
         ASSERT_TRUE(q.exec(QStringLiteral("ALTER TABLE project RENAME TO project_gone")))
-            << q.lastError().text().toStdString();
-    }
+            << q.lastError().text().toStdString();    }
 
     RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
     err.clear();
@@ -395,6 +394,23 @@ TEST(RoadmapRenderPassHeadings, Ants6648FailedDialectLookupIsAStoreFailure) {
         << "a failed project lookup was read as the ants-v1 dialect";
     EXPECT_EQ(why, RoadmapSource::ReadError::StoreFailed);
     EXPECT_FALSE(err.isEmpty());
+
+    // An ABSENT row is not a failure: it reads as ants-v1.
+    {
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        ASSERT_TRUE(q.exec(QStringLiteral("ALTER TABLE project_gone RENAME TO project")))
+            << q.lastError().text().toStdString();
+        ASSERT_TRUE(q.exec(QStringLiteral("PRAGMA foreign_keys = OFF")));
+        ASSERT_TRUE(q.exec(QStringLiteral("DELETE FROM project")))
+            << q.lastError().text().toStdString();
+    }
+    err.clear();
+    const auto absent = RoadmapSource::bulletsFromStore(
+        *store, loaded.projectId, /*includeArchive=*/false, &why, &err);
+    ASSERT_TRUE(absent.has_value()) << err.toStdString();
+    ASSERT_FALSE(absent->isEmpty());
+    for (const RoadmapParse::BulletRecord &rec : *absent)
+        EXPECT_NE(rec.format, QStringLiteral("pass-headings"));
 }
 
 // INV-5 (ANTS-5230) — a rendered pass-headings file carries no ants-v1 format
@@ -428,11 +444,14 @@ TEST(RoadmapRenderPassHeadings, Inv6OneStatusLinePerBlockAcrossCycles) {
     const QString second =
         migrateThenRender(tmp, QStringLiteral("s2"), first.toUtf8());
     ASSERT_FALSE(second.isEmpty());
-    for (const QString &doc : {first, second})
-        EXPECT_EQ(doc.count(QStringLiteral("**Status**")),
-                  doc.count(QStringLiteral("#### Pass ")))
-            << "a pass block carries more than one Status line:\n"
-            << doc.toStdString();
+    for (const QString &doc : {first, second}) {
+        // Block by block: document totals let a lost line offset a doubled one.
+        const QStringList blocks = doc.split(QStringLiteral("#### Pass "));
+        ASSERT_EQ(blocks.size(), 4) << doc.toStdString();
+        for (int i = 1; i < blocks.size(); ++i)
+            EXPECT_EQ(blocks[i].count(QStringLiteral("**Status**")), 1)
+                << "not one Status line in the block:\n" << blocks[i].toStdString();
+    }
 }
 
 // INV-7 (ANTS-5231) — the author's Status line IS the status slot. A line

@@ -186,6 +186,33 @@ TEST(McpTraceRingBuffer, UnknownToolStillRecorded) {
     EXPECT_EQ(r.value(QStringLiteral("id")).toInt(), 1);
 }
 
+// INV-7 / INV-12 — the dispatcher itself records an unknown tool, with no
+// reply bytes.
+TEST(McpTraceRingBuffer, UnknownToolDispatchIsRecorded) {
+    ClaudeIntegration ci;
+    McpReplyChannel out([](const QByteArray &) {}, [] {}, [] { return true; });
+    ci.handleMcpLine(
+        QJsonDocument(QJsonObject{
+            {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+            {QStringLiteral("id"), 1},
+            {QStringLiteral("method"), QStringLiteral("tools/call")},
+            {QStringLiteral("params"),
+             QJsonObject{{QStringLiteral("name"), QStringLiteral("nonexistent_tool")},
+                         {QStringLiteral("arguments"), simpleArgs()}}}})
+            .toJson(QJsonDocument::Compact),
+        &out);
+    const QJsonArray records = ci.queryMcpTraceForTest(0, 10)
+                                   .value(QStringLiteral("records")).toArray();
+    ASSERT_EQ(records.size(), 1);
+    const QJsonObject r = records.at(0).toObject();
+    EXPECT_EQ(r.value(QStringLiteral("tool")).toString(),
+              QStringLiteral("nonexistent_tool"));
+    EXPECT_EQ(r.value(QStringLiteral("result")).toString(),
+              QStringLiteral("tool_not_found"));
+    EXPECT_EQ(r.value(QStringLiteral("resp_bytes")).toInt(-1), 0);
+    EXPECT_GE(r.value(QStringLiteral("duration_us")).toInt(-1), 0);
+}
+
 // INV-6 — arg_keys carries shape only; no value text.
 TEST(McpTraceRingBuffer, ArgRedactionShapeOnly) {
     ClaudeIntegration ci;
@@ -236,6 +263,15 @@ TEST(McpTraceRingBuffer, CacheHitFlagPropagates) {
     const QJsonObject r = out.value(QStringLiteral("records"))
                               .toArray().at(0).toObject();
     EXPECT_TRUE(r.value(QStringLiteral("cache_hit")).toBool());
+
+    // A record that hard-codes true would pass the check above alone.
+    recordOk(ci, QStringLiteral("tab_list"), simpleArgs(),
+             /*durationUs*/2, /*cacheHit*/false);
+    const QJsonValue miss = ci.queryMcpTraceForTest(0, 10)
+                                .value(QStringLiteral("records"))
+                                .toArray().at(1).toObject()
+                                .value(QStringLiteral("cache_hit"));
+    EXPECT_TRUE(miss.isBool() && !miss.toBool());
 }
 
 // INV-11 — wrap detection fires after eviction; does NOT fire on

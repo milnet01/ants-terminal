@@ -12,8 +12,7 @@ gate by op: reads honour `caller_cwd` directly; writes keep RcGate.
 - **INV-1 / Read ops anchor to caller_cwd.** `cmdSessionMemory`'s
   read branch (`isReadOp`) takes caller_cwd → canonicalise → isDir
   → tenant cwd. No RcGate call on this path. Source anchor:
-  `ANTS-1435 — gate routing is now ASYMMETRIC` in
-  `the remotecontrol TUs::cmdSessionMemory`.
+  `if (isReadOp)` in `cmdSessionMemory`, comments stripped.
 - **INV-2 / Write ops keep RcGate.** The `else` branch (op == Set
   or Delete) still calls `RcGate::checkCallerCwd`. Confirms by
   source-grep: `RcGate::checkCallerCwd` appears AFTER the

@@ -71,9 +71,21 @@ TEST(ReviewChangesNav, Main) {
 
     // INV-5 — target anchors (`<a name=...>`) are emitted, built from
     // fileAnchorId. Accept single- or double-quoted HTML attr forms.
-    if (!hasRe(R"(<a name=)")) {
+    // Comments stripped: they name both tags. Two targets are emitted, one
+    // for a new file and one at a diff hunk, each id from fileAnchorId.
+    const std::string code = ants_test::stripComments(src);
+    const std::regex target(
+        R"(<a name='%1'></a>"\)\s*\.arg\(fileAnchorId\()");
+    if (std::distance(std::sregex_iterator(code.begin(), code.end(), target),
+                      std::sregex_iterator()) < 2) {
         fail("INV-5: the render must emit `<a name=...>` target anchors at "
-             "each file's diff hunk so links have somewhere to jump to");
+             "each file's diff hunk, keyed by fileAnchorId, so links have "
+             "somewhere to jump to");
+    }
+    if (!std::regex_search(code, std::regex(
+            R"(<a href='#%1'>%2</a>"\)\s*\.arg\(fileAnchorId\()"))) {
+        fail("INV-4: the fragment links must take their id from fileAnchorId, "
+             "as the targets do");
     }
 
     // INV-6 — fragment links (`href='#...'`) are emitted for the Status /

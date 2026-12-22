@@ -84,6 +84,46 @@ TEST(TerminalForCallerIsolation, NoMatchReturnsNullptr) {
         << "ANTS-1396 INV-3: explicit NoMatch case missing from helper — "
            "the no-match case must NOT silently degrade to "
            "focusedTerminal() / ExplicitMatch";
+
+    const std::string wrapper = ants_test::squashWhitespace(ants_test::stripComments(
+        functionBody(mwSource(), "TerminalWidget *MainWindow::terminalForCaller(")));
+    EXPECT_NE(wrapper.find("case ants::ResolvedRoot::Source::NoMatch: "
+                           "case ants::ResolvedRoot::Source::Unresolvable: "
+                           "return nullptr;"),
+              std::string::npos)
+        << "ANTS-1396 INV-3: the wrapper's NoMatch arm must return nullptr";
+}
+
+// INV-5 — every caller of terminalForCaller null-checks the return.
+TEST(TerminalForCallerIsolation, CallersNullCheckTheReturn) {
+    const auto body = [](const std::string &src, const char *marker) {
+        return ants_test::squashWhitespace(
+            ants_test::stripComments(functionBody(src, marker)));
+    };
+    const auto has = [](const std::string &hay, const char *needle) {
+        return hay.find(needle) != std::string::npos;
+    };
+    const std::string &mw = mwSource();
+    EXPECT_TRUE(has(body(mw, "void MainWindow::mcpGetScrollback("),
+                    "terminalForCaller(callerCwd); if (!t) { reply(QString()); return; }"))
+        << "get_scrollback";
+    EXPECT_TRUE(has(body(mw, "QString MainWindow::mcpGetCwd("),
+                    "if (auto *t = terminalForCaller(callerCwd))"))
+        << "get_cwd";
+    const std::string last = body(mw, "QString MainWindow::mcpGetLastCommand(");
+    EXPECT_TRUE(has(last, "const bool known = t && t->lastExitCodeKnown();"))
+        << "get_last_command: exit code";
+    EXPECT_TRUE(has(last, "t ? t->lastCommandOutput() : QString()"))
+        << "get_last_command: output";
+    EXPECT_TRUE(has(last, "if (t && t->grid())")) << "get_last_command: duration";
+    EXPECT_TRUE(has(body(mw, "QString MainWindow::mcpGetEnvironment("),
+                    "terminalForCaller(callerCwd); if (!t) return {};"))
+        << "get_environment";
+    const std::string &rc = rcSource();
+    const std::string code = ants_test::squashWhitespace(ants_test::stripComments(rc));
+    EXPECT_TRUE(has(code, "m_main->terminalForCaller(req.value(QStringLiteral("
+                          "\"caller_cwd\")).toString()); if (!target)"))
+        << "the --remote terminal reads";
 }
 
 // INV-3 regression-lock — exactly one focusedTerminal() call in the

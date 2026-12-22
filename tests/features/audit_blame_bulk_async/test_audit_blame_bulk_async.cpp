@@ -47,11 +47,12 @@ bool runGit(const QString &cwd, const QStringList &args,
             QByteArray *out = nullptr) {
     QProcess git;
     git.setWorkingDirectory(cwd);
-    if (!extraEnv.isEmpty()) {
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        for (const QString &key : extraEnv.keys()) env.insert(key, extraEnv.value(key));
-        git.setProcessEnvironment(env);
-    }
+    // The host's git config (signing, hooks, templates) stays out.
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
+    for (const QString &key : extraEnv.keys()) env.insert(key, extraEnv.value(key));
+    git.setProcessEnvironment(env);
     git.start(QStringLiteral("git"), args);
     if (!git.waitForStarted(5000)) return false;
     // Generous bound — a cold-cache git on a loaded runner can be slow, and
@@ -277,40 +278,27 @@ TEST(AuditBlameBulkAsync, ArgvBuildsMultipleRangesPerProcess) {
            "--line-porcelain invocation to anchor on (see "
            "ArgvUsesLinePorcelainFlag).";
 
-    // Bounded window around the flag, the same house pattern
-    // audit_tool_process_group_kill's group-kill scrape uses for "nearby in
-    // the same construction", rather than parsing the enclosing function by
-    // name (which the fix is free to rename).
-    constexpr size_t kWindow = 500;
-    const size_t begin = pcPos > kWindow ? pcPos - kWindow : 0;
-    const size_t end = std::min(stripped.size(), pcPos + kWindow);
-    const std::string region = stripped.substr(begin, end - begin);
+    // From the flag to the start of this one process: the argv is built here.
+    const size_t startPos = stripped.find("HostExec::start(", pcPos);
+    ASSERT_NE(startPos, std::string::npos)
+        << "ANTS-5040 INV-2: no HostExec::start after the blame argv";
+    const std::string region = stripped.substr(pcPos, startPos - pcPos);
 
-    const bool hasRangeFlag = region.find("\"-L\"") != std::string::npos;
-    ASSERT_TRUE(hasRangeFlag)
-        << "ANTS-5040 INV-2: no \"-L\" argument found near the "
-           "--line-porcelain invocation — expected: the blame argv still "
-           "carries per-line -L ranges; actual context: \"" << region << "\"";
+    const size_t rangePos = region.find("\"-L\"");
+    ASSERT_NE(rangePos, std::string::npos)
+        << "ANTS-5040 INV-2: no \"-L\" argument between --line-porcelain and "
+           "the process start: \"" << region << "\"";
 
-    // Multiple ranges per process is satisfied either by an unrolled argv
-    // (the "-L" literal written out more than once) or by a single "-L"
-    // literal built inside a visible loop (the loop runs once per line at
-    // RUNTIME, so the SOURCE only needs the literal once) — both are
-    // correct implementations of "several -L ranges in one process", and
-    // neither should be required over the other.
+    // Either "-L" is written out more than once, or the first one sits in the
+    // body of a loop, with no statement ending between the loop's header and it.
     const bool unrolled = ants_test::countOccurrences(region, "\"-L\"") >= 2;
-    const bool loopBuilt =
-        region.find("for (") != std::string::npos ||
-        region.find("for(") != std::string::npos ||
-        region.find("while (") != std::string::npos ||
-        region.find("while(") != std::string::npos;
+    size_t loopPos = region.rfind("for (", rangePos);
+    if (loopPos == std::string::npos) loopPos = region.rfind("while (", rangePos);
+    const bool loopBuilt = loopPos != std::string::npos &&
+        region.substr(loopPos, rangePos - loopPos).find_first_of(";}") ==
+            std::string::npos;
 
     EXPECT_TRUE(unrolled || loopBuilt)
-        << "ANTS-5040 INV-2: the blame argv near --line-porcelain shows no "
-           "evidence of more than one -L range per process — expected: "
-           "either \"-L\" written more than once, or a for/while loop "
-           "building it (one process per FILE, several ranges); actual: "
-           "exactly one \"-L\" literal and no loop keyword in the "
-           "surrounding " << (2 * kWindow) << "-byte window: \"" << region
-        << "\"";
+        << "ANTS-5040 INV-2: the blame argv carries one -L range per process: \""
+        << region << "\"";
 }

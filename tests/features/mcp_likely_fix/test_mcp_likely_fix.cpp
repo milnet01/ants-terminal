@@ -90,6 +90,10 @@ TEST(McpLikelyFix, ResolveHeader) {
     writeFile(root, QStringLiteral("src/devhotswap.h"),
               QStringLiteral("#pragma once\n"
                              "enum class DeviceHotSwapMode { Off, On };\n"));
+    // The same type also defined in a source file that sorts first: the
+    // header still wins (INV-2).
+    writeFile(root, QStringLiteral("src/aaa_local.cpp"),
+              QStringLiteral("enum class DeviceHotSwapMode { Off, On };\n"));
     // A free function defined only in a source file, with a sibling header
     // that does NOT declare it (INV-3 sibling fallback).
     writeFile(root, QStringLiteral("src/helpers.h"),
@@ -307,6 +311,14 @@ TEST(McpLikelyFix, VerbWiring) {
            "cmdRecentErrors calls enrichLikelyFixes");
     expect(ants_test::countOccurrences(build, "enrichLikelyFixes(") >= 1,
            "cmdBuildStatus calls enrichLikelyFixes");
+
+    // Repeated symbols are looked up once, and distinct ones are capped.
+    const std::string enrich = ants_test::stripComments(
+        ants_test::slurpFunctionBody(rc, "void RemoteControl::enrichLikelyFixes("));
+    expect(ants_test::countOccurrences(enrich, "!wanted.contains(sym)") == 1,
+           "INV-5: enrichLikelyFixes deduplicates symbols");
+    expect(ants_test::countOccurrences(enrich, "wanted.size() < kMaxLookups") == 1,
+           "INV-5: enrichLikelyFixes caps distinct lookups");
 
     EXPECT_EQ(0, expect_finish());
 }

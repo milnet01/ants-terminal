@@ -170,6 +170,17 @@ TEST(ImagePasteUriList, JoinsMultipleImages) {
               "/home/u/a.png /home/u/b.bmp");
 }
 
+// INV-4 — each path of a multi-image paste is quoted on its own: one plain
+// and one unsafe name, in both orders.
+TEST(ImagePasteUriList, QuotesEachPathOfSeveralOnItsOwn) {
+    EXPECT_EQ(pasteTextFor({QStringLiteral("/home/u/a;b.png"),
+                            QStringLiteral("/home/u/c.png")}),
+              "'/home/u/a;b.png' /home/u/c.png");
+    EXPECT_EQ(pasteTextFor({QStringLiteral("/home/u/c.png"),
+                            QStringLiteral("/home/u/a b.bmp")}),
+              "/home/u/c.png '/home/u/a b.bmp'");
+}
+
 // INV-8 (ANTS-5580) — the user's case: a copied image FILE puts text/uri-list
 // AND a plain-text `file://` address on the clipboard. The paste must be the
 // bare local path, with no `file://` anywhere in it.

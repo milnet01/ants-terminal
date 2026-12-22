@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTextStream>
 
 #ifndef ANTS_SOURCE_DIR
@@ -68,17 +69,15 @@ void scanWorkflow(const QString &path, QList<Hit> *hits, int *runBlocks) {
         if (!key.startsWith(QStringLiteral("run:"))) continue;
 
         const QString rest = key.mid(4).trimmed();
-        // Block scalar: `|`, `>`, and their chomping/keep variants.
-        if (!rest.isEmpty() && (rest.at(0) == QLatin1Char('|')
-                                || rest.at(0) == QLatin1Char('>'))) {
-            inRun = true;
-            runIndent = indentOf(line);
-            ++(*runBlocks);
-        } else {
-            ++(*runBlocks);                           // single-line `run: cmd`
-            if (rest.contains(QStringLiteral("${{")))
-                hits->append({base, lineNo, trimmed});
-        }
+        // The body is what is indented past the `run:` key's own column, which
+        // is past the step dash: a sibling `env:` sits at that column. That
+        // covers a block scalar (`|`, `>`) and the continuation lines of a
+        // single-line `run: cmd` alike.
+        inRun = true;
+        runIndent = static_cast<int>(line.indexOf(QStringLiteral("run:")));
+        ++(*runBlocks);
+        if (rest.contains(QStringLiteral("${{")))
+            hits->append({base, lineNo, trimmed});
     }
 }
 
@@ -130,4 +129,33 @@ TEST(WorkflowNoShellInterpolation, NoTemplateExpansionReachesAShellBody) {
            "A `#` comment in the body is not a safe home for one either: the "
            "expansion happens first, and a newline in the value puts what "
            "follows it back on a live line.";
+}
+
+// The guard above proves `run:` is recognised; this one proves an expansion
+// inside it is recorded, and that a sibling `env:` is not.
+TEST(WorkflowNoShellInterpolation, ScannerRecordsExpansionsInRunBodies) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.filePath(QStringLiteral("seed.yml"));
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write("    steps:\n"
+            "      - run: |\n"
+            "          echo ${{ inputs.a }}\n"
+            "        env:\n"
+            "          B: ${{ inputs.b }}\n"
+            "      - run: echo ${{ inputs.c }}\n"
+            "        env:\n"
+            "          D: ${{ inputs.d }}\n"
+            "      - run: echo one\n"
+            "          ${{ inputs.e }}\n");
+    f.close();
+
+    QList<Hit> hits;
+    int runBlocks = 0;
+    scanWorkflow(path, &hits, &runBlocks);
+    EXPECT_EQ(runBlocks, 3);
+    QList<int> lines;
+    for (const Hit &h : hits) lines << h.line;
+    EXPECT_EQ(lines, (QList<int>{3, 6, 10}));
 }

@@ -3,7 +3,7 @@
 ## Invariants
 
 **INV-1 — complete lines are split before the single-line cap.**
-`runOneGate` in `src/verifyengine.cpp` extracts every newline-terminated line
+`LineSplitter::feed` in `src/verifyengine.cpp` extracts every newline-terminated line
 from a read before force-splitting the unterminated remainder, so one large
 read cannot turn many lines into one.
 

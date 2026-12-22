@@ -11,9 +11,8 @@ override.
 `indie_review_partition` (the module-map-driven code-review analogue) had
 **no** equivalent: when a project lacks a CLAUDE.md `## Module map` /
 `docs/subsystems.md`, the derived partition is empty and the caller gets no
-pointer to the now-available `indie_review_brief` `source_paths[]` ad-hoc
-mode (ANTS-3375). The observed failure pattern is "give up and skip the
-verb" (cross-session reports). This is a symmetry follow-up to ANTS-3375.
+pointer to a way forward. The observed failure pattern is "give up and skip the
+verb" (cross-session reports).
 
 ## Surface
 
@@ -45,10 +44,5 @@ verb" (cross-session reports). This is a symmetry follow-up to ANTS-3375.
 ## Test scope
 
 Source-scrape against the remotecontrol TUs, scoped to the
-`cmdIndieReviewPartition` function body (this mirrors how the sibling
-`mcp_cold_eyes` sparse-hint test greps `cmdColdEyesPartition`). The
-ANTS-6639 regression runs the handler with an `ants::ServerCwdRootProvider`
-and no MainWindow. The
-existing `mcp_cold_eyes` test is updated in the same change to scope its
-lookup to `cmdColdEyesPartition` (a second `sparse_partition_hint` now
-precedes it in file order).
+`cmdIndieReviewPartition` function body. INV-3 and the two regressions also
+run the handler with an `ants::ServerCwdRootProvider` and no MainWindow.

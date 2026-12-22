@@ -7,6 +7,11 @@
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
+
+#include "terminalgrid.h"
+#include "terminalwidget.h"
+#include "vtparser.h"
 
 #ifndef SRC_TERMINALWIDGET_H_PATH
 #error "SRC_TERMINALWIDGET_H_PATH compile definition required"
@@ -20,16 +25,12 @@
 #ifndef SRC_CONFIG_CPP_PATH
 #error "SRC_CONFIG_CPP_PATH compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_TXT_PATH
-#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
-#endif
 
 
 TEST(Osc133LastCommand, Main) {
     const std::string hdr   = ants_test::slurpFile(SRC_TERMINALWIDGET_H_PATH);
     const std::string impl  = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string mw    = ants_test::slurpMainWindow();
-    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     const std::string cfg   = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
     int failures = 0;
 
@@ -125,14 +126,31 @@ TEST(Osc133LastCommand, Main) {
             R"(rerunLastCommand\s*\(\s*\)[\s\S]{0,400}?showStatusMessage)")))
         fail("mainwindow.cpp: rerun_last_command handler missing failure toast");
 
-    // (7) CMakeLists.txt wires this test target.
-    if (!std::regex_search(cmake, std::regex(R"(test_osc133_last_command)")))
-        fail("CMakeLists.txt does not list test_osc133_last_command target");
-
     if (failures == 0) {
         std::fprintf(stdout, "OK: osc133_last_command invariants hold\n");
         return;
     }
     std::fprintf(stderr, "osc133_last_command: %d failure(s)\n", failures);
     FAIL();
+}
+
+// (1) Return contract — -1 while no command has completed, the copied length
+// once one has.
+TEST(Osc133LastCommand, ReturnsMinusOneUntilACommandCompletes) {
+    ants_test::XdgGuard env;
+    env.unsetEnv("ANTS_OSC133_KEY");   // unsigned markers are accepted
+    TerminalWidget w;
+    VtParser parser{[&](const VtAction &a) { w.grid()->processAction(a); }};
+    w.grid()->resize(6, 60);
+    const auto feed = [&](const std::string &s) {
+        parser.feed(s.data(), static_cast<int>(s.size()));
+    };
+
+    feed("\x1B]133;A\x07$ \x1B]133;B\x07ls\r\n\x1B]133;C\x07out\r\n");
+    ASSERT_FALSE(w.grid()->promptRegions().empty()) << "no prompt region was recorded";
+    EXPECT_EQ(w.copyLastCommandOutput(), -1);
+    EXPECT_EQ(w.rerunLastCommand(), -1);
+
+    feed("\x1B]133;D;0\x07");
+    EXPECT_GT(w.copyLastCommandOutput(), 0) << "the finished command was not copied";
 }

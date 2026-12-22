@@ -87,10 +87,15 @@ the refusal code is non-empty.
 
 **INV-11 — a success's result carries no `isError`.**
 
+**INV-12 — the refusal code reaches the record.** The dispatch site feeds
+`handlerRefusalCode`'s answer into the result `recordDispatch` gets, only
+where that result is still `"ok"`. Checked in the source.
+
 ## Scope
 
 ### In scope
 - The two rules, as behaviour tests against the statics.
+- The dispatch site's use of them, as a source check.
 
 ### Out of scope
 - `TokenUsageEngine`'s own accumulator routing, owned by ANTS-1432 and

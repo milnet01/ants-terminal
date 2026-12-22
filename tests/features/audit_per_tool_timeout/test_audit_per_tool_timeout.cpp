@@ -64,14 +64,14 @@ TEST(AuditPerToolTimeout, Main) {
         ++failures;
     };
 
-    // INV-1 — AuditCheck declares int timeoutMs with a numeric default.
-    // Match `int timeoutMs = <digits>;` inside the header (must be inside
+    // INV-1 — AuditCheck declares int timeoutMs defaulting to 30000 ms.
+    // Match `int timeoutMs = 30000;` inside the header (must be inside
     // a struct AuditCheck { ... } body in practice; we accept the looser
     // grep because the struct's locality is enforced by the compiler).
     std::regex timeoutMsField(
-        R"(int\s+timeoutMs\s*=\s*\d+\s*;)");
+        R"(int\s+timeoutMs\s*=\s*30000\s*;)");
     if (!std::regex_search(hdr, timeoutMsField)) {
-        fail("INV-1: `int timeoutMs = <default>;` not found in "
+        fail("INV-1: `int timeoutMs = 30000;` not found in "
              "src/auditdialog.h. Without the per-check field, every check "
              "falls back to whatever cap the runner happens to use.");
     }
@@ -105,11 +105,14 @@ TEST(AuditPerToolTimeout, Main) {
              "warning must be parameterized with the actual cap so checks "
              "with longer timeouts report correctly.");
     }
-    // Additionally, ensure the timeout lambda references a per-check cap.
-    // Any per-check read that includes the substring "timeoutMs" counts.
-    if (cpp.find("timeoutMs") == std::string::npos) {
-        fail("INV-3: no `timeoutMs` token anywhere in auditdialog.cpp — "
-             "the field exists in the header but the .cpp never reads it.");
+    // The watchdog's handler formats this check's own cap into the warning.
+    const std::string handler = ants_test::stripComments(
+        extractFnBody(cpp, "AuditDialog::onCheckTimedOut"));
+    if (handler.find("Timed out (%1s)") == std::string::npos
+        || !std::regex_search(handler, std::regex(
+               R"(\.arg\(m_checks\[index\]\.timeoutMs\s*/\s*1000\))"))) {
+        fail("INV-3: onCheckTimedOut does not format the check's timeoutMs "
+             "into the warning");
     }
 
     // INV-4 — ANTS-6197: each known-slow tool sets a cap above 30000 on the

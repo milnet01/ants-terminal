@@ -123,11 +123,14 @@ TEST(PrepushDocsOnlyParity, Inv2DecisionIsAnchoredAndFollowsTheWorkflow) {
     const std::set<std::string> ci =
         ciPathsIgnore(ants_test::slurpFile(SRC_CI_WORKFLOW_PATH));
     expect(!ci.empty(), "4726/ci-paths-ignore-parsed", QString());
+    // One call for all of them: docs-only answers 0 only when every path is.
+    QString literals;
     for (const std::string &g : ci) {
         if (g.find('*') != std::string::npos) continue;   // globs: below
-        expect(docsOnly(QString::fromStdString(g) + QStringLiteral("\n")) == 0,
-               "5322/literal-entry-honoured", QString::fromStdString(g));
+        literals += QString::fromStdString(g) + QLatin1Char('\n');
     }
+    expect(!literals.isEmpty() && docsOnly(literals) == 0,
+           "5322/literal-entry-honoured", literals);
     expect(docsOnly(QStringLiteral("docs/specs/x.md\n")) == 0,
            "5322/docs-subtree-is-docs", QString());
     expect(docsOnly(QStringLiteral("src/docs/x.md\n")) == 1,

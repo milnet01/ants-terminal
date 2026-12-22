@@ -67,13 +67,13 @@ QByteArray roadmapWithSentinelBody(int lines) {
 
 // ANTS-4091 fixture — N long-bodied bullets (ANTS-7800…), so a wide ids[]
 // fetch can prove the scaled default still falls back to the 2000 floor.
-QByteArray roadmapWithNLongBullets(int n) {
+QByteArray roadmapWithNLongBullets(int n, int lines = 60) {
     QByteArray md = "# Roadmap\n\n## Work\n\n";
     for (int b = 0; b < n; ++b) {
         md += "- \xF0\x9F\x93\x8B [ANTS-";
         md += QByteArray::number(7800 + b);
         md += "] **Long-body epic.**\n";
-        for (int i = 0; i < 60; ++i) {
+        for (int i = 0; i < lines; ++i) {
             md += "  Lorem ipsum dolor sit amet consectetur adipiscing.\n";
         }
         md += "  Kind: feature.\n";
@@ -117,7 +117,7 @@ TEST(roadmap_query_id_body_cap, Inv1IdHonoursMaxBodyBytes) {
     QJsonObject req;
     req[QStringLiteral("caller_cwd")]     = tmp.path();
     req[QStringLiteral("id")]             = QStringLiteral("ANTS-7777");
-    req[QStringLiteral("max_body_bytes")] = 6000;
+    req[QStringLiteral("max_body_bytes")] = 2500;
     req[QStringLiteral("include_body")]   = true;
     const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
 
@@ -127,12 +127,10 @@ TEST(roadmap_query_id_body_cap, Inv1IdHonoursMaxBodyBytes) {
     const QString body =
         bodyForId(resp.value(QStringLiteral("bullets")).toArray(),
                   QStringLiteral("ANTS-7777"));
-    // Pre-fix: cached body pre-truncated to 2000 → left(6000) is a no-op,
-    // so body.size() == 2000. Post-fix: cache stores up to 16384, the id
-    // branch emits up to the 6000 cap → the full ~3000-char body.
-    EXPECT_GT(body.size(), 2000)
-        << "id fetch must honour max_body_bytes (got " << body.size()
-        << " chars — the 2000 default cap leaked through)";
+    // The body is ~3000 chars, so a 2500 cap lands exactly: a 2000 list
+    // cap leaking through, or the argument being ignored, both miss it.
+    EXPECT_EQ(body.size(), 2500)
+        << "id fetch must honour max_body_bytes (got " << body.size() << ")";
 }
 
 // INV-2 — the plural ids[] path applies the same raised cap.
@@ -291,6 +289,13 @@ TEST(roadmap_query_id_body_cap, Inv6TargetedDefaultReturnsWholeBody) {
         bodyForId(resp2.value(QStringLiteral("bullets")).toArray(),
                   QStringLiteral("ANTS-7777"));
     EXPECT_EQ(body2, body) << "ids:[X] must behave as id:X";
+
+    // The one-id default is the store cap, so a body past it lands on it.
+    ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapWithSentinelBody(400)));
+    RemoteControl rc3(nullptr);
+    EXPECT_EQ(bodyForId(rc3.cmdRoadmapQuery(req).object()
+                            .value(QStringLiteral("bullets")).toArray(),
+                        QStringLiteral("ANTS-7777")).size(), 16384);
 }
 
 // INV-7 (ANTS-4091) — the `/n` divisor is what makes INV-6 safe: a 9-id
@@ -352,6 +357,22 @@ TEST(roadmap_query_id_body_cap, Inv8ElisionMarkerNamesTheRemedy) {
                   QStringLiteral("ANTS-7777"));
     EXPECT_EQ(body, body2)
         << "the marker must carry no counts — byte-stable across calls";
+
+    // Bodies of different lengths share one marker, so it counts nothing.
+    const auto marker = [](const QString &b) {
+        const int a = b.indexOf(QStringLiteral("[body elided"));
+        return a < 0 ? QString() : b.mid(a, b.indexOf(QLatin1Char(']'), a) - a + 1);
+    };
+    QTemporaryDir longer;
+    ASSERT_TRUE(longer.isValid());
+    ASSERT_TRUE(writeFile(rmPath(longer.path()), roadmapWithSentinelBody(400)));
+    req[QStringLiteral("caller_cwd")] = longer.path();
+    RemoteControl rc3(nullptr);
+    const QString body3 =
+        bodyForId(rc3.cmdRoadmapQuery(req).object()
+                      .value(QStringLiteral("bullets")).toArray(),
+                  QStringLiteral("ANTS-7777"));
+    EXPECT_EQ(marker(body3), marker(body));
 }
 
 // ANTS-4362 — the id/ids paths return bodies WITHOUT include_body while a
@@ -518,7 +539,7 @@ TEST(roadmap_query_id_body_cap, Inv9SingleIdReachesTheMiddleOfALongBody) {
 TEST(roadmap_query_id_body_cap, Inv10WideIdsFetchKeepsItsCeiling) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
-    ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapWithNLongBullets(3)));
+    ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapWithNLongBullets(3, 400)));
 
     RemoteControl rc(nullptr);
     QJsonObject req;
@@ -531,10 +552,12 @@ TEST(roadmap_query_id_body_cap, Inv10WideIdsFetchKeepsItsCeiling) {
     const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
 
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
-    for (const auto &v : resp.value(QStringLiteral("bullets")).toArray()) {
-        EXPECT_LE(v.toObject().value(QStringLiteral("body")).toString().size(),
-                  16384)
-            << "the raised ceiling is single-id only";
+    const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();
+    ASSERT_EQ(bullets.size(), 3);
+    for (const auto &v : bullets) {
+        const QString body = v.toObject().value(QStringLiteral("body")).toString();
+        EXPECT_LE(body.size(), 16384) << "the raised ceiling is single-id only";
+        EXPECT_TRUE(body.contains(QStringLiteral("[body elided")));
     }
 }
 
@@ -750,6 +773,18 @@ TEST(roadmap_query_id_body_cap, Ants4981ClampIsAnnounced) {
     ASSERT_TRUE(asked.value(QStringLiteral("ok")).toBool());
     EXPECT_FALSE(asked.contains(QStringLiteral("body_cap_clamped")))
         << "a cap applied as asked adds no key";
+
+    // Two ids put the ceiling at the store cap; asking past it is announced.
+    req.remove(QStringLiteral("id"));
+    req[QStringLiteral("ids")] = QJsonArray{QStringLiteral("ANTS-7777"),
+                                            QStringLiteral("ANTS-7778")};
+    req[QStringLiteral("max_body_bytes")] = 100000;
+    const QJsonObject high = rc.cmdRoadmapQuery(req).object();
+    ASSERT_TRUE(high.value(QStringLiteral("ok")).toBool())
+        << high.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_TRUE(high.value(QStringLiteral("body_cap_clamped")).toBool())
+        << "a cap lowered to the ceiling must be announced";
+    EXPECT_EQ(high.value(QStringLiteral("max_body_bytes_effective")).toInt(), 16384);
 }
 
 // ---------------------------------------------------------------------------
@@ -887,7 +922,9 @@ TEST(roadmap_query_id_body_cap, Ants5477NoShrinkWhenNothingWouldSpill) {
     const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_FALSE(resp.contains(QStringLiteral("bodies_shrunk_to_fit")));
-    for (const auto &v : resp.value(QStringLiteral("bullets")).toArray()) {
+    const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();
+    ASSERT_EQ(bullets.size(), 6);
+    for (const auto &v : bullets) {
         EXPECT_FALSE(v.toObject().value(QStringLiteral("body")).toString()
                          .contains(QStringLiteral("[body elided")))
             << "a ~3 K body under a 5000 cap is returned whole";
@@ -1105,7 +1142,8 @@ TEST(roadmap_query_id_body_cap, Ants5468KeepsOnlyMatchingLines) {
                      QStringLiteral("ANTS-7777"));
         const QStringList lines =
             row.value(QStringLiteral("body")).toString().split(QLatin1Char('\n'));
-        ASSERT_EQ(lines.size(), 3) << p.name << " path kept the wrong lines";
+        EXPECT_EQ(lines.size(), 3) << p.name << " path kept the wrong lines";
+        if (lines.size() != 3) continue;  // the other paths still report
         EXPECT_TRUE(lines[0].contains(QStringLiteral("HEADSENTINEL"))) << p.name;
         EXPECT_TRUE(lines[1].contains(QStringLiteral("MIDSENTINEL"))) << p.name;
         EXPECT_TRUE(lines[2].contains(QStringLiteral("TAILSENTINEL"))) << p.name;

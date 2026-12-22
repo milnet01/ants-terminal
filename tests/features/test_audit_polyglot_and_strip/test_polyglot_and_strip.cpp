@@ -278,6 +278,20 @@ TEST(TestAuditPyStrip, InvB4PasswordInStringSuppressed) {
            "fire";
 }
 
+// The control for InvB4: the pattern id it counts does fire on real code.
+TEST(TestAuditPyStrip, InvB4RealPasswordStillFires) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    touch(tmp.path(), "pyproject.toml");
+    touch(tmp.path(), "tests/test_real_password.py",
+          QByteArrayLiteral("def test_x():\n"
+                            "    password = \"admin\"\n"
+                            "    assert password\n"));
+    const auto r = partitionAt(tmp.path());
+    EXPECT_TRUE(r.ok);
+    EXPECT_EQ(1, prePassHits(r, QStringLiteral("hardcoded_password")))
+        << "INV-B4: a real password assignment must still fire";
+}
+
 TEST(TestAuditPyStrip, InvB5RealSleepCallStillFires) {
     QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
     touch(tmp.path(), "pyproject.toml");

@@ -144,12 +144,12 @@ const char *kIdlessMentioning =
 // Bulk, because RoadmapMigrateLoad::load() refuses an Interactive connection
 // (ANTS-3765 INV-12); closed before the verb under test runs.
 QString seedMigrated(ants_test::XdgGuard &guard, const QTemporaryDir &tmp,
-                     qint64 *projectId) {
+                     qint64 *projectId, const QByteArray &body = fixture()) {
     guard.setEnv("XDG_DATA_HOME",
                  QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
 
     const QString rawRoot = QDir(tmp.path()).filePath(QStringLiteral("proj"));
-    if (!writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), fixture()))
+    if (!writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), body))
         return QString();
     // The store keys a project on its CANONICAL root (ANTS-3756 INV-8), and
     // /tmp is a symlink on some hosts.
@@ -320,9 +320,34 @@ TEST(RoadmapDivergenceGuard, MentionInBodyIsNotOwnership) {
 
 // ANTS-5087 — a pass-headings file has no leading id slot, so its blocks were
 // invisible to the guard and a hand-added pass block was deleted by the next
-// publish. The premise is asserted behaviourally; the guard's use of the
-// synthesised id is a source check, because fileIds() is file-local.
+// publish. The premise and the refusal are asserted behaviourally, the
+// guard's use of the synthesised id by a source check too.
 TEST(RoadmapDivergenceGuard, PassHeadingIdsAreOwned) {
+    {
+        ants_test::XdgGuard guard;
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        qint64 projectId = 0;
+        const QString root = seedMigrated(guard, tmp, &projectId, QByteArray(
+            "# Demo\n\n## Active\n\n"
+            "#### Pass 4.1 First pass\n- **Status**: todo\n\n"
+            "#### Pass 4.2 Second pass\n- **Status**: done\n"));
+        ASSERT_FALSE(root.isEmpty());
+        const QString roadmap = root + QStringLiteral("/ROADMAP.md");
+        ASSERT_TRUE(appendToFile(roadmap,
+            "\n#### Pass 9.9 A hand-added pass\n- **Status**: todo\n"));
+        const QByteArray before = readAll(roadmap);
+        QJsonObject req = flipReq(root);
+        req[QStringLiteral("id")] = QStringLiteral("PASS-4-1");
+        const QJsonObject resp = runFlip(req);
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("render_would_drop"))
+            << QJsonDocument(resp).toJson().toStdString();
+        EXPECT_TRUE(resp.value(QStringLiteral("error")).toString()
+                        .contains(QStringLiteral("PASS-9-9")));
+        EXPECT_EQ(readAll(roadmap), before);
+    }
+
     const auto bullets = RoadmapParse::parseBullets(QStringLiteral(
         "# Demo\n\n#### Pass 4.1 A hand-added pass\n\n- **Status**: todo\n\n"
         "#### Pass 4.2 Another pass\n\n- **Status**: done\n"));

@@ -42,14 +42,10 @@ TEST(TokenUsageEngine, ResetClearsAndAdvancesSince) {
     Tracker t;
     t.recordCall("foo", 100, 1000);
     t.recordCall("bar", 50, 500);
-    const qint64 sinceBefore = t.sinceUnixMs();
-    // Sleep so the post-reset timestamp is observably later. 20 ms, not
-    // 5 ms: a 10 ms-tick kernel (CONFIG_HZ=100) can leave a 5 ms sleep
-    // landing within the same clock tick, so sinceUnixMs() wouldn't
-    // advance and EXPECT_GT below would flake (ANTS-1607).
-    QThread::msleep(20);
+    const qint64 later = t.sinceUnixMs() + 1000;
+    t.setClockForTest([later] { return later; });
     t.reset();
-    EXPECT_GT(t.sinceUnixMs(), sinceBefore);
+    EXPECT_EQ(t.sinceUnixMs(), later);
     auto snap = t.buildReport(true);
     EXPECT_EQ(snap.calls.size(), 0);
     EXPECT_EQ(snap.totalSaved, 0);
@@ -151,17 +147,6 @@ TEST(TokenUsageEngine, IncludeZeroFilter) {
         EXPECT_EQ(snap.calls.size(), 2);
         EXPECT_EQ(snap.toolsCalled, 2);
     }
-}
-
-// est_tokens_saved arithmetic — (baseline*n - in - out) / 4
-TEST(TokenUsageEngine, SavedArithmetic) {
-    Tracker t;
-    // verify_changes baseline 8192; 1 call; in=100, out=300 → saved bytes
-    // = max(0, 8192 - 400) = 7792; tokens = 7792 / 4 = 1948.
-    t.recordCall("verify_changes", 100, 300);
-    auto snap = t.buildReport(true);
-    ASSERT_EQ(snap.calls.size(), 1);
-    EXPECT_EQ(snap.calls[0].estTokensSaved, qint64(1948));
 }
 
 // Multi-call baseline scaling — baseline is per-call.
@@ -285,7 +270,8 @@ TEST(TokenUsageEngine, V2DefaultedCallMatchesV1Behavior) {
     t.recordCall("verify_changes", 100, 300);  // no v2 args
     auto snap = t.buildReport(true);
     ASSERT_EQ(snap.calls.size(), 1);
-    // v1 fields exact match.
+    // v1 fields exact match: baseline 8192 - (100 + 300) = 7792 bytes,
+    // 7792 / 4 = 1948 tokens.
     EXPECT_EQ(snap.calls[0].estTokensSaved, qint64(1948));
     // v2 fields zero.
     EXPECT_EQ(snap.calls[0].wrapBytes,      qint64(0));

@@ -255,6 +255,9 @@ TEST(ProjectLayoutEngine, Ants6987IsStaleOnDeclaredRoadmapEdit) {
     QTemporaryDir td;
     writeFile(td.path() + "/.ants/project.json", R"({"roadmap": "PLAN.md"})");
     writeFile(td.path() + "/PLAN.md", "# Plan\n");
+    // project.json is probed too: age both, so only the PLAN.md edit is new.
+    makeOld(td.path() + "/.ants/project.json");
+    makeOld(td.path() + "/PLAN.md");
     auto env = PLE::scanLayout(td.path());
     ASSERT_EQ(env.roadmap.path, QStringLiteral("PLAN.md"));
     EXPECT_TRUE(env.probedPaths.contains(QStringLiteral("PLAN.md")));
@@ -362,6 +365,20 @@ TEST(ProjectLayoutEngine, JsonRoundTrip) {
     const auto a = PLE::scanLayout(td.path());
     const auto j = PLE::toJson(a);
     const auto b = PLE::fromJson(j);
+    EXPECT_EQ(a.adrDir, QStringLiteral("docs/decisions"));
+    // The key names callers read: a rename on both sides would round-trip.
+    QStringList keys{"scanned_at_ms", "ttl_days", "root_cwd", "roadmap", "changelog",
+                     "specs_dir", "phases_dir", "standards_dir", "adr_dir",
+                     "appstream_metainfo", "counter_file", "probed_paths",
+                     "probe_set_version", "discovered", "roadmap_found",
+                     "changelog_found", "standards_files"};
+    keys.sort();
+    EXPECT_EQ(j.keys(), keys);
+    QStringList roadmapKeys{"path", "format", "format_marker_present",
+                            "bullet_count_estimate", "size_bytes", "mtime_ms",
+                            "sniffer_branches_tried"};
+    roadmapKeys.sort();
+    EXPECT_EQ(j.value("roadmap").toObject().keys(), roadmapKeys);
     EXPECT_EQ(b.scannedAtMs,                a.scannedAtMs);
     EXPECT_EQ(b.ttlDays,                    a.ttlDays);
     EXPECT_EQ(b.rootCwd,                    a.rootCwd);

@@ -10,6 +10,7 @@
 // Exit 0 = all invariants hold.
 
 #include <cstdio>
+#include <regex>
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
@@ -61,6 +62,14 @@ TEST(ScrollSnapshotIntent, Main) {
     // The fix calls captureScreenSnapshot() inside a branch that
     // mentions m_scrollOffset (== 0), m_smoothScrollTarget (> 0
     // or > 0.0), and m_frozenScreenRows (empty()).
+    // The whole gate, so a dropped condition is seen: without them every
+    // wheel event snapshots, a scroll down at offset 0 included.
+    if (!std::regex_search(wheelBody, std::regex(
+            R"(m_scrollOffset\s*==\s*0\s*&&\s*m_smoothScrollTarget\s*>\s*0(\.0)?\s*&&\s*m_frozenScreenRows\.empty\(\)\s*\)\s*\{\s*captureScreenSnapshot\(\))")))
+        fail("INV-1",
+            "wheelEvent must call captureScreenSnapshot() only under "
+            "m_scrollOffset == 0 && m_smoothScrollTarget > 0 && "
+            "m_frozenScreenRows.empty()");
     if (!contains(wheelBody, "captureScreenSnapshot()"))
         fail("INV-1",
             "wheelEvent body does not call captureScreenSnapshot() — "

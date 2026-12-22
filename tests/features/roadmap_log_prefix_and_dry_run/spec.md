@@ -23,6 +23,10 @@ got `ANTS-0001` instead of a project-shaped prefix) + idea B (`dry_run`).
   `op:append_batch` alike, the refusal echoes the value through
   `sanitiseEcho`: control characters become `?` and the echo stops at
   64 characters. *Test:* `roadmap_log_prefix.Inv3RefusalEchoIsSanitisedOnBothOps`
+- **INV-8** (ANTS-4377) — `op:append` given `note`, which is
+  `op:flip`/`annotate`'s parameter, refuses `bad_op_combo` naming `body`,
+  rather than dropping the text. *Test:*
+  `roadmap_log_prefix.Ants4377NoteOnAppendRefusesInsteadOfDropping`
 - **INV-4** — `dry_run:true` on `op:append` returns
   `{ok:true, dry_run:true, would_be_id, bullet, line}` and leaves
   ROADMAP.md and `.roadmap-counter` byte-for-byte unchanged.

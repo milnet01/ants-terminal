@@ -18,6 +18,7 @@
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
+#include "../../_support/srcgrep.h"
 
 namespace {
 
@@ -128,15 +129,22 @@ TEST(RoadmapIdFold, FoldLeavesNonAsciiUnchanged) {
 
 // INV-2
 TEST(RoadmapIdFold, NoIdKeyUsesQtToLower) {
-    static const QRegularExpression idLower(
-        QStringLiteral(R"((\bid\b|IdFold|"id"\)\)\.toString\(\))[^;\n]*\.toLower\(\))"));
+    // Every toLower() in these files is banned; these fold a kind and a slug.
+    // Add to the list only what is not an id.
+    const QStringList notIds = {QStringLiteral("rawKind.toLower()"),
+                                QStringLiteral("s = s.trimmed().toLower();")};
     for (const char *rel : {"roadmapexport.cpp", "roadmapmigrateload.cpp",
                             "roadmapmigrate.cpp", "roadmapstore.cpp"}) {
         const QString src = source(rel);
         ASSERT_FALSE(src.isEmpty()) << rel;
-        const auto m = idLower.match(src);
-        EXPECT_FALSE(m.hasMatch()) << rel << " keys an id with QString::toLower(): "
-                                   << m.captured(0).toStdString();
+        const QString code = QString::fromStdString(
+            ants_test::stripComments(src.toStdString()));
+        for (QString line : code.split(QLatin1Char('\n'))) {
+            for (const QString &ok : notIds) line.remove(ok);
+            EXPECT_FALSE(line.contains(QLatin1String("toLower(")))
+                << rel << " keys an id with QString::toLower(): "
+                << line.trimmed().toStdString();
+        }
     }
 }
 
@@ -233,7 +241,9 @@ TEST(RoadmapIdFold, RebuildRefusesNonAsciiIds) {
         EXPECT_FALSE(RoadmapExport::rebuildProject(dst.store, &in, &err))
             << "the rebuild stored a non-ASCII id in place of " << which;
         EXPECT_TRUE(err.contains(QLatin1String("ASCII"))) << err.toStdString();
-        EXPECT_EQ(dst.rows("item"), 0) << "a refused rebuild left rows (" << which << ")";
+        for (const char *table : {"project", "section", "item", "relationship"})
+            EXPECT_EQ(dst.rows(table), 0)
+                << "a refused rebuild left " << table << " rows (" << which << ")";
     }
 }
 
@@ -274,5 +284,6 @@ TEST(RoadmapIdFold, MigrationRefusesNonAsciiIdAndNamesTheBullet) {
     EXPECT_FALSE(out.ok) << "the migration stored a non-ASCII id";
     EXPECT_TRUE(out.error.contains(QLatin1String("ASCII"))) << out.error.toStdString();
     EXPECT_TRUE(out.error.contains(QLatin1String("ROADMAP.md:"))) << out.error.toStdString();
-    EXPECT_EQ(s.rows("item"), 0);
+    for (const char *table : {"project", "section", "item", "relationship"})
+        EXPECT_EQ(s.rows(table), 0) << "a refused migration left " << table << " rows";
 }

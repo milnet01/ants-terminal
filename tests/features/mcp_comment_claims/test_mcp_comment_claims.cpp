@@ -272,9 +272,13 @@ TEST(CommentClaims, Inv6StableIds) {
 
 TEST(CommentClaims, Inv7ScopeAndCounts) {
     std::unique_ptr<QTemporaryDir> dir(fixture());
+    writeFile(dir->filePath("src/moc_gen.cpp"), "// ANTS-701 in a generated file\n");
     const QJsonObject r = call(*dir, {{QStringLiteral("paths"), QJsonArray{QStringLiteral(".")}}});
     const QJsonObject s = r.value(QStringLiteral("scanned")).toObject();
     EXPECT_EQ(s.value(QStringLiteral("skipped_tests")).toInt(), 1);
+    EXPECT_EQ(s.value(QStringLiteral("skipped_generated")).toInt(), 1);
+    EXPECT_FALSE(quotes(rows(r, "findings", QStringLiteral("unknown_ticket"))).contains(QStringLiteral("ANTS-701")));
+    EXPECT_EQ(r.value(QStringLiteral("limit")).toInt(), 500) << "the default limit";
     EXPECT_GT(s.value(QStringLiteral("comments")).toInt(), 0);
     EXPECT_EQ(s.value(QStringLiteral("symbols_unchecked")).toInt(), 0);
     EXPECT_FALSE(quotes(rows(r, "findings", QStringLiteral("unknown_ticket"))).contains(QStringLiteral("ANTS-700")));
@@ -489,9 +493,15 @@ TEST(CommentClaims, Inv9Wiring) {
                                        "registerToolProvider(")
                   .find("CallerCwdContract::Required"),
               std::string::npos);
-    const auto scoped = reg.find("registerProjectScopedVerbs");
-    ASSERT_NE(scoped, std::string::npos);
-    EXPECT_LT(scoped, at);
+    // The entry sits in the forwards list, which registerProjectScopedVerbs
+    // runs. test_mcp_undeclared_args_refused owns the closed-schema check.
+    EXPECT_NE(ants_test::slurpFunctionBody(
+                  reg, "void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {")
+                  .find("registerToolProvider(\"comment_claims\""),
+              std::string::npos);
+    EXPECT_NE(ants_test::slurpFunctionBody(reg, "void registerProjectScopedVerbs(")
+                  .find("registerRcForwards(sink, rc);"),
+              std::string::npos);
     EXPECT_NE(ci.find("toolName == QStringLiteral(\"comment_claims\"))"), std::string::npos);
     const auto schema = ci.find("t[\"name\"] = \"comment_claims\";");
     ASSERT_NE(schema, std::string::npos);

@@ -190,6 +190,22 @@ TEST(ReadRegions, SharedBudgetTruncates) {
     EXPECT_TRUE(env.value("truncated").toBool());
 }
 
+// RR-5, RR-6 — the default and ceiling of the shared budget, and the Required
+// caller_cwd registration.
+TEST(ReadRegions, BudgetBoundsAndCallerCwdContract) {
+    EXPECT_EQ(ReadRegion::kDefaultBytesCap, 512 * 1024);
+    EXPECT_EQ(ReadRegion::kMaxBytesCeiling, 4 * 1024 * 1024);
+    Fixture fx;
+    writeFile(fx.root, "big.txt", (QString(1023, QLatin1Char('x')) + "\n").repeated(5 * 1024));
+    QJsonArray items;
+    for (int i = 0; i < 2; ++i) items.append(lineItem("big.txt", 1, 400));
+    // 800 KiB of lines: over the default budget, under the ceiling.
+    EXPECT_TRUE(runRegions(fx.root, items).value("truncated").toBool());
+    EXPECT_FALSE(runRegions(fx.root, items, 2 * 1024 * 1024).value("truncated").toBool());
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(QStringLiteral("read_regions")),
+              ClaudeIntegration::CallerCwdContract::Required);
+}
+
 // RR-6 — wiring contract (handler + schema + provider).
 TEST(ReadRegions, WiringContract) {
     expect_reset();

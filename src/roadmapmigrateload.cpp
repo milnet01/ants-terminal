@@ -81,17 +81,6 @@ QString relativeSourcePath(const QString &projectRoot, const QString &sourcePath
         .relativeFilePath(QFileInfo(sourcePath).canonicalFilePath());
 }
 
-// ANTS-3782 § 2.5's membership test — what ANTS-3758 re-splits the render on.
-// The same name reader ANTS-3766 § 2.2 discovers archives with, and it has to
-// be: a name discovery accepts that the render cannot place is a silently
-// unplaceable section, which is the loss this whole lane exists to close.
-// parseArchiveName() anchors its patterns, so a deeper path fails it.
-bool isPlaceableSourcePath(const QString &rel) {
-    const QLatin1String dir("docs/roadmap/");
-    return rel.startsWith(dir)
-        && RoadmapMigrate::parseArchiveName(rel.mid(dir.size())).has_value();
-}
-
 // One field the plan is authoritative for, paired with what the store holds.
 // `planEmpty` is not `planText.isEmpty()`: an empty lane list renders as `[]`,
 // which is a non-empty string and an absent value.
@@ -1465,6 +1454,17 @@ void markUnresolvedLinks(const RoadmapStore &store, MigrationPlan &plan) {
 }  // namespace
 
 namespace RoadmapMigrateLoad {
+
+// ANTS-3782 § 2.5's membership test — what ANTS-3758 re-splits the render on.
+// The same name reader ANTS-3766 § 2.2 discovers archives with, and it has to
+// be: a name discovery accepts that the render cannot place is a silently
+// unplaceable section, which is the loss this whole lane exists to close.
+// parseArchiveName() anchors its patterns, so a deeper path fails it.
+bool isPlaceableSourcePath(const QString &rel) {
+    const QLatin1String dir("docs/roadmap/");
+    return rel.startsWith(dir)
+        && RoadmapMigrate::parseArchiveName(rel.mid(dir.size())).has_value();
+}
 
 RoadmapStore::ItemWrite itemWriteFrom(const PlannedItem &it, qint64 projectId,
                                       const QString &id, qint64 sectionId) {

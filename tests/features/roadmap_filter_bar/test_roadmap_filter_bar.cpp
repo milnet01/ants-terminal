@@ -10,6 +10,7 @@
 
 #include "config.h"
 #include "roadmapdialog.h"
+#include "roadmapparse.h"
 #include "titlebar.h"
 
 #include "../../_support/app_sheet.h"
@@ -30,6 +31,7 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QUrl>
@@ -106,10 +108,10 @@ TEST(RoadmapFilterBar, CheckboxesSurviveTheReparent) {
 
     // The kind boxes default OFF: an empty kind set means no narrowing
     // (ANTS-1106), the opposite convention to the status set above.
-    for (const char *n : {"roadmap-filter-kind-implement",
-                          "roadmap-filter-kind-fix",
-                          "roadmap-filter-kind-doc"}) {
-        QCheckBox *cb = box(dlg, n);
+    for (const QString &kind : RoadmapParse::canonicalKinds()) {
+        const std::string n =
+            "roadmap-filter-kind-" + kind.toStdString();
+        QCheckBox *cb = box(dlg, n.c_str());
         ASSERT_NE(cb, nullptr) << n << " is no longer reachable by objectName";
         EXPECT_FALSE(cb->isChecked()) << n << " must still default to off";
     }
@@ -137,8 +139,14 @@ TEST(RoadmapFilterBar, SummariesTrackTheCheckboxes) {
 
     box(dlg, "roadmap-filter-kind-fix")->setChecked(true);
     box(dlg, "roadmap-filter-kind-doc")->setChecked(true);
-    EXPECT_TRUE(kind->text().contains(QStringLiteral("2 of ")))
-        << "two kinds on must read 2 of N: " << kind->text().toStdString();
+    int kindBoxes = 0;
+    for (const QCheckBox *cb : dlg.findChildren<QCheckBox *>())
+        kindBoxes += cb->objectName().startsWith(
+            QStringLiteral("roadmap-filter-kind-"));
+    EXPECT_TRUE(kind->text().contains(
+        QStringLiteral("2 of %1").arg(kindBoxes)))
+        << "two kinds on must read 2 of " << kindBoxes << ": "
+        << kind->text().toStdString();
     // …and the two summaries do not derive from one another's shape: status
     // counts what is SHOWN, kind counts what is SELECTED.
     EXPECT_TRUE(status->text().contains(QStringLiteral("5 of 6")));
@@ -267,16 +275,23 @@ TEST(RoadmapFilterBar, ReArmedResetViewStaysArmedForItsOwnWindow) {
         while (t.elapsed() < ms) QCoreApplication::processEvents();
     };
     const QString atRest = reset->text();
+    // Three seconds in the product; shortened on the button's own timer.
+    QTimer *disarm = reset->findChild<QTimer *>();
+    ASSERT_NE(disarm, nullptr);
+    ASSERT_EQ(disarm->interval(), 3000);
+    disarm->setInterval(1200);
 
     reset->click();                       // arm at t = 0
     ASSERT_NE(reset->text(), atRest) << "the first click must arm";
-    pump(1500);
+    pump(600);
     reset->click();                       // confirm
     ASSERT_EQ(reset->text(), atRest) << "the second click must confirm";
-    reset->click();                       // arm again at t = 1.5 s
-    pump(1900);                           // t = 3.4 s: the first arm's 3 s is past
+    reset->click();                       // arm again at t = 0.6 s
+    pump(750);                            // t = 1.35 s: the first window is past
     EXPECT_NE(reset->text(), atRest)
         << "the first arm's timeout disarmed the second arm early";
+    pump(750);                            // t = 2.1 s: the second window is past
+    EXPECT_EQ(reset->text(), atRest) << "the armed button never disarmed";
 }
 
 namespace {
@@ -401,20 +416,31 @@ TEST(RoadmapFilterBar, OpenSectionsAreRememberedPerProject) {
         f.write(kFixture);
     }
     // A click re-renders after the dialog's debounce, so let it fire.
-    const auto shows = [](RoadmapDialog &dlg) {
-        const auto visible = [&] {
-            return dlg.findChild<QTextBrowser *>()->toPlainText().contains(
-                QStringLiteral("A planned thing"));
-        };
+    const auto visible = [](RoadmapDialog &dlg) {
+        return dlg.findChild<QTextBrowser *>()->toPlainText().contains(
+            QStringLiteral("A planned thing"));
+    };
+    // Waits for the items to appear.
+    const auto shows = [&visible](RoadmapDialog &dlg) {
         QElapsedTimer t;
         t.start();
-        while (t.elapsed() < 1000) QCoreApplication::processEvents();
-        return visible();
+        while (!visible(dlg) && t.elapsed() < 5000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        return visible(dlg);
+    };
+    // Twice the debounce, for the cases where nothing should appear.
+    const auto showsAfterSettling = [&visible](RoadmapDialog &dlg) {
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 400)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        return visible(dlg);
     };
     {
         Config cfg;
         RoadmapDialog dlg(h.path, QStringLiteral("light"), nullptr, &cfg);
-        ASSERT_FALSE(shows(dlg)) << "fixture: the section starts closed";
+        ASSERT_FALSE(showsAfterSettling(dlg))
+            << "fixture: the section starts closed";
         emit dlg.findChild<QTextBrowser *>()->anchorClicked(
             QUrl(QStringLiteral("ants://expand-section/now")));
         ASSERT_TRUE(shows(dlg)) << "opening the section did not show its items";
@@ -429,7 +455,7 @@ TEST(RoadmapFilterBar, OpenSectionsAreRememberedPerProject) {
     {
         Config cfg;
         RoadmapDialog dlg(other, QStringLiteral("light"), nullptr, &cfg);
-        EXPECT_FALSE(shows(dlg))
+        EXPECT_FALSE(showsAfterSettling(dlg))
             << "another project's same-named section opened with this one's";
         dlg.close();
     }

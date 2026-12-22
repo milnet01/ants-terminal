@@ -38,10 +38,10 @@ body is never empty (prior contract preserved).
 
 The 2 KiB body cap + `body_truncated` flag is applied at emit by
 `rcSetBodyFields` (ANTS-1517); `parsePassHeadingBullets` does not
-re-implement it. Verified by source-grep that the cap site is untouched.
+re-implement it.
 
 ## Test plan
 
 Behavioural test against `RoadmapDialog::parseBullets` with synthetic
-pass-heading fixtures. INV-5 is a source-grep against remotecontrol.cpp
-confirming `rcSetBodyFields` remains the single truncation site.
+pass-heading fixtures. INV-5 checks that a body longer than the cap comes
+out of the parser whole.

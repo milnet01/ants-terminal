@@ -115,11 +115,8 @@ TEST(DialogCloseFocusReturn, Main) {    const std::string source = ants_test::sl
         for (auto t : sampleTypes) {
             QEvent ev(t);
             if (dialogfocus::shouldRefocusOnDialogClose(dlg, &ev)) {
-                std::fprintf(stderr,
-                    "[INV-2d] FAIL: event type %d should not refocus\n",
-                    static_cast<int>(t));
-                delete dlg;
-                FAIL();
+                ADD_FAILURE() << "[INV-2d] event type " << static_cast<int>(t)
+                              << " should not refocus";
             }
         }
         delete dlg;
@@ -134,26 +131,31 @@ TEST(DialogCloseFocusReturn, Main) {    const std::string source = ants_test::sl
         dlg->show();
         QApplication::processEvents();
         if (dialogfocus::shouldRefocusOnDialogClose(dlg, nullptr)) {
-            delete dlg;
             fail("INV-2", "nullptr event should not refocus");
         }
         delete dlg;
     }
 
+    // INV-3 to INV-6 read the eventFilter body, comments stripped: each token
+    // also appears elsewhere in MainWindow.
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::stripComments(source), "bool MainWindow::eventFilter(");
+    if (body.empty()) fail("INV-3", "could not locate the eventFilter body");
+
     // INV-3: deferred-dispatch primitive used inside eventFilter.
-    if (!contains(source, "QTimer::singleShot(0") &&
-        !contains(source, "QMetaObject::invokeMethod") )
+    if (!contains(body, "QTimer::singleShot(0") &&
+        !contains(body, "QMetaObject::invokeMethod") )
         fail("INV-3",
             "no deferred-dispatch primitive (singleShot(0) or invokeMethod)");
 
     // INV-4: focusedTerminal() invoked inside the deferred lambda.
-    // We don't precisely scope to the lambda; source-grep that the
+    // We don't precisely scope to the lambda; check that the
     // eventFilter body references both shouldRefocusOnDialogClose
     // (the gate) and focusedTerminal() (the resolution).
-    if (!contains(source, "shouldRefocusOnDialogClose"))
+    if (!contains(body, "shouldRefocusOnDialogClose"))
         fail("INV-4",
             "eventFilter body does not invoke shouldRefocusOnDialogClose");
-    if (!contains(source, "focusedTerminal()"))
+    if (!contains(body, "focusedTerminal()"))
         fail("INV-4",
             "eventFilter body does not resolve focusedTerminal()");
 
@@ -164,33 +166,18 @@ TEST(DialogCloseFocusReturn, Main) {    const std::string source = ants_test::sl
     // pointer. We approximate this by requiring `if` and
     // `focusedTerminal()` and `setFocus` all appear inside the
     // eventFilter body region.
-    {
-        const size_t fnStart = source.find(
-            "MainWindow::eventFilter(QObject *watched, QEvent *event)");
-        const size_t fnEndCandidate = source.find(
-            "void MainWindow::closeEvent(", fnStart);
-        if (fnStart == std::string::npos || fnEndCandidate == std::string::npos)
-            fail("INV-5",
-                "could not locate eventFilter body bounds");
-        const std::string body = source.substr(fnStart, fnEndCandidate - fnStart);
-        if (!contains(body, "focusedTerminal()") ||
-            !contains(body, "setFocus") ||
-            !contains(body, "if "))
-            fail("INV-5",
-                "eventFilter body missing null-guarded setFocus pattern");
-    }
+    if (!contains(body, "focusedTerminal()") ||
+        !contains(body, "setFocus") ||
+        !contains(body, "if "))
+        fail("INV-5",
+            "eventFilter body missing null-guarded setFocus pattern");
 
-    // INV-6: shared eventFilter override (current implementation +
-    // future ANTS-1051 path). We assert the close branch exists —
-    // either by direct `QEvent::Close` reference or via the
-    // `shouldRefocusOnDialogClose` helper (which encapsulates the
-    // type check). The latter form is preferred since it's the
-    // current implementation; tightening to a specific form happens
-    // once ANTS-1051 lands.
-    if (!contains(source, "QEvent::Close") &&
-        !contains(source, "shouldRefocusOnDialogClose"))
+    // INV-6: one eventFilter override carries both the Close branch and the
+    // ANTS-1051 mouse/key branch, each through its dialogfocus helper.
+    if (!contains(body, "shouldRefocusOnDialogClose(") ||
+        !contains(body, "shouldSuppressEventForDialog("))
         fail("INV-6",
-            "eventFilter body missing Close-event branch");
+            "eventFilter body missing the Close or the mouse/key branch");
 
     std::fprintf(stderr, "OK — dialog close focus-return INVs hold.\n");
     return;

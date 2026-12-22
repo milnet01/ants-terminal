@@ -19,6 +19,7 @@
 #include <QString>
 
 #include <memory>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -80,6 +81,12 @@ TEST(TerminalWidgetReviewFixes, EveryFailedCommandIsReported) {
     feedBatch(w, command);
     feedBatch(w, command);
     EXPECT_EQ(failed, 2) << "a second failure with the same exit code was not reported";
+
+    // ...and under commandFinished's budget, so a flood is capped.
+    std::string flood;
+    for (int i = 0; i < 400; ++i) flood += command;
+    feedBatch(w, flood);
+    EXPECT_LT(failed, 100) << "commandFailed is outside the commandFinished budget";
 }
 
 // INV-2
@@ -143,10 +150,15 @@ TEST(TerminalWidgetReviewFixes, RichCopyKeepsCombiningMarks) {
     QCoreApplication::sendEvent(&w, &ev);
     ASSERT_TRUE(w.selectedText().contains(QString::fromUtf8("e\xCC\x81")));
 
+    // The clipboard is process-wide: cleared before, so nothing another test
+    // left can be read, and after, so nothing is left for one.
+    QApplication::clipboard()->clear();
     w.copySelectionRich();
     const QMimeData *mime = QApplication::clipboard()->mimeData();
     ASSERT_NE(mime, nullptr);
-    EXPECT_TRUE(mime->html().contains(QString::fromUtf8("e\xCC\x81")))
+    const QString html = mime->html();
+    QApplication::clipboard()->clear();
+    EXPECT_TRUE(html.contains(QString::fromUtf8("e\xCC\x81")))
         << "the HTML half dropped the combining mark";
 }
 
@@ -218,7 +230,9 @@ TEST(TerminalWidgetReviewFixes, EditorLaunchSuitsXdgOpenAndReportsFailure) {
         << "xdg-open gets the `--` older xdg-utils reject";
     const std::size_t launch = b.find("if (!QProcess::startDetached(editor, args))");
     ASSERT_NE(launch, std::string::npos) << "a failed editor launch is silent";
-    EXPECT_NE(b.find("emit captureFailed(", launch), std::string::npos);
+    // Inside that if's own statement, not anywhere after it.
+    EXPECT_TRUE(std::regex_search(b, std::regex(
+        R"(if \(!QProcess::startDetached\(editor, args\)\)\s*\{?\s*emit captureFailed\()")));
 }
 
 // INV-6
@@ -232,6 +246,8 @@ TEST(TerminalWidgetReviewFixes, RecordingHeaderWriteIsChecked) {
     ASSERT_NE(report, std::string::npos);
     ASSERT_NE(start, std::string::npos);
     EXPECT_LT(report, start);
+    EXPECT_NE(b.substr(check, report - check).find("QFile::remove(path)"), std::string::npos)
+        << "a recording with no header leaves its file behind";
 }
 
 // INV-12
@@ -290,6 +306,10 @@ TEST(TerminalWidgetReviewFixes, FoldOnlyWhereTheTriangleIsDrawn) {
     w.toggleFoldAtCursor();
     EXPECT_FALSE(w.grid()->promptRegions()[0].folded)
         << "the fold shortcut folded the newest block, which has no fold triangle";
+
+    // Paint, click, menu and shortcut ask the one rule (definition + 6 sites).
+    EXPECT_GE(ants_test::countOccurrences(tw(), "canFold("), 7u)
+        << "a fold site no longer uses canFold";
 
     feedBatch(w, "\x1B]133;A\x07$ ");
     ASSERT_EQ(w.grid()->promptRegions().size(), 2u);

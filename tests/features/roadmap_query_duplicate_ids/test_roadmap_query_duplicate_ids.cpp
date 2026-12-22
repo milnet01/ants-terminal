@@ -166,7 +166,9 @@ TEST(roadmap_query_duplicate_ids, Inv7CanonicalIdPredicate) {
 // size budget.
 TEST(roadmap_query_duplicate_ids, Inv8DetectorFiltersAndCaps) {
     expect_reset();
-    const std::string cpp = ants_test::slurpRemoteControl();
+    const std::string cpp = ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(),
+        "QJsonArray rcComputeDuplicateIds(const QJsonArray &bullets) {"));
     expect(contains(cpp, "RoadmapIndex::isCanonicalId"),
            "INV-8: rcComputeDuplicateIds keys on the canonical-ID "
            "predicate so anchors/hashes don't masquerade as IDs");

@@ -98,10 +98,21 @@ TEST(DocSymbolsCountOnly, Inv234RowsDroppedCountsKept) {
     EXPECT_EQ(0, expect_finish());
 }
 
-// INV-5 — conflicting arguments refuse rather than being ignored. The
-// handler needs a live MainWindow, so the refusal wiring is scraped.
+// INV-5 — conflicting arguments refuse rather than being ignored.
 TEST(DocSymbolsCountOnly, Inv5ConflictsRefused) {
     expect_reset();
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl handler(nullptr);
+    for (const auto &[key, value] : {std::pair{"mode", "locator"}, std::pair{"only", "unresolved"}}) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        req[QStringLiteral("count_only")] = true;
+        req[QString::fromUtf8(key)] = QString::fromUtf8(value);
+        const QJsonObject r = handler.cmdDocSymbols(req).object();
+        expect(r.value(QStringLiteral("code")).toString() == QStringLiteral("bad_args"),
+               "INV-5: count_only refuses a conflicting argument", QString::fromUtf8(key));
+    }
     const std::string rc = ants_test::slurpRemoteControl();
     expect(rc.find("ANTS-5265-INV-5") != std::string::npos,
            "INV-5: the refusal site carries its anchor");

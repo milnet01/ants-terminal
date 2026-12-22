@@ -243,6 +243,29 @@ TEST(McpPathAnchor, NfcRoundTrips) {
     EXPECT_EQ(check.argvForm, name);
 }
 
+// PV-8 / PV-14: a decomposed spelling of a file stored composed (NFC) is
+// accepted and resolves to that file.
+TEST(McpPathAnchor, NfdInputResolvesNfcFile) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QString nfdName = QStringLiteral("cafe");
+    nfdName += QChar(0x0301);
+    nfdName += QStringLiteral(".txt");
+    const QString nfcName = nfdName.normalized(QString::NormalizationForm_C);
+    ASSERT_NE(nfdName, nfcName);
+    QFile f(root + QLatin1Char('/') + nfcName);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("c");
+    f.close();
+
+    const auto check = PathValidation::validatePath(
+        nfdName, root, QStringLiteral("file_outline"));
+    EXPECT_FALSE(check.bad);
+    EXPECT_EQ(check.resolved, root + QLatin1Char('/') + nfcName)
+        << "the NFC form was not tried";
+}
+
 // PV-9: a path whose head doesn't exist but whose cleaned form
 // escapes still rejects (cleanPath, then its landing path).
 TEST(McpPathAnchor, NonexistentEscapeRejects) {

@@ -28,9 +28,6 @@
 #ifndef SRC_SETTINGSDIALOG_CPP_PATH
 #error "SRC_SETTINGSDIALOG_CPP_PATH compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_TXT_PATH
-#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
-#endif
 #ifndef SRC_DIR
 #error "SRC_DIR compile definition required"
 #endif
@@ -54,7 +51,6 @@ TEST(CommandMarkGutter, Main) {
     const std::string mw     = ants_test::slurpMainWindow();
     const std::string sdHdr  = ants_test::slurpFile(SRC_SETTINGSDIALOG_H_PATH);
     const std::string sdImp  = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
-    const std::string cmake  = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     const std::string gridHdr = ants_test::slurpFile(SRC_DIR "/terminalgrid.h");
     const std::string gridImp = ants_test::slurpFile(SRC_DIR "/terminalgrid.cpp");
     int failures = 0;
@@ -77,6 +73,8 @@ TEST(CommandMarkGutter, Main) {
     // (2) TerminalWidget exposes the setter + has the member with default true.
     if (!std::regex_search(twHdr, std::regex(R"(void\s+setShowCommandMarks\s*\(\s*bool)")))
         fail("terminalwidget.h missing setShowCommandMarks declaration");
+    if (!std::regex_search(twHdr, std::regex(R"(bool\s+showCommandMarks\s*\(\s*\)\s*const)")))
+        fail("terminalwidget.h missing bool showCommandMarks() const getter");
     if (!std::regex_search(twHdr, std::regex(R"(bool\s+m_showCommandMarks\s*=\s*true\s*;)")))
         fail("terminalwidget.h missing m_showCommandMarks default-true member");
 
@@ -97,7 +95,10 @@ TEST(CommandMarkGutter, Main) {
         if (paintBody.find("regions.empty()") == std::string::npos &&
             paintBody.find("promptRegions().empty()") == std::string::npos)
             fail("paintCommandMarkGutter must early-out when promptRegions().empty()");
-        // (4) Gutter positioned just left of the scrollbar.
+        // (4) A 4 px gutter positioned just left of the scrollbar.
+        if (!std::regex_search(paintBody, std::regex(R"(gutterW\s*=\s*4\s*;)")) ||
+            paintBody.find("fillRect(gutterX, y, gutterW,") == std::string::npos)
+            fail("the gutter must be painted 4 px wide");
         if (paintBody.find("m_scrollBar->width()") == std::string::npos)
             fail("gutter painting must subtract m_scrollBar->width() for positioning");
         // (5) Three-state color: exit 0, non-zero exit, and gray for a
@@ -168,10 +169,6 @@ TEST(CommandMarkGutter, Main) {
         fail("settingsdialog.cpp: missing 'Portal binding active' success label");
     if (!std::regex_search(sdImp, std::regex(R"(Portal\s+unavailable)")))
         fail("settingsdialog.cpp: missing 'Portal unavailable' fallback label");
-
-    // (8) CMakeLists.txt wires this target.
-    if (!std::regex_search(cmake, std::regex(R"(test_command_mark_gutter)")))
-        fail("CMakeLists.txt does not list test_command_mark_gutter target");
 
     if (failures == 0) {
         std::fprintf(stdout, "OK: command_mark_gutter invariants hold\n");

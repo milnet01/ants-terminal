@@ -88,6 +88,17 @@ int checkTranscriptMapping(const char *label, const char *jsonl,
                      int(expected));
         return 1;
     }
+    // The tracker reads the same tail to the same answer.
+    ClaudeTabTracker tracker;
+    const pid_t kPid = 4242;
+    tracker.forceRefreshForTest(kPid, path);
+    const ClaudeTabTracker::ShellState tracked = tracker.shellState(kPid);
+    if (tracked.state != expected || tracked.planMode != expectPlanMode) {
+        std::fprintf(stderr, "[%s] FAIL tracker state=%d planMode=%d want=%d/%d\n",
+                     label, int(tracked.state), tracked.planMode,
+                     int(expected), expectPlanMode);
+        return 1;
+    }
     if (expectPlanMode && !snap.planMode) {
         std::fprintf(stderr, "[%s] FAIL planMode expected true\n", label);
         return 1;
@@ -159,20 +170,30 @@ int checkMultiShellIndependence() {
 
     // Independence proof: flip A's transcript to an end_turn and verify
     // B's state is unchanged.
+    // A goes to a state B does not hold, so a bleed would show.
     write_file(pathA,
-        R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"A idle now"}]}}
+        R"({"type":"assistant","message":{"stop_reason":null,"content":[{"type":"text","text":"A busy now"}]}}
 )");
+    spy.clear();
     tracker.forceRefreshForTest(pidA);  // reuse stored path
     auto sA2 = tracker.shellState(pidA);
     auto sB2 = tracker.shellState(pidB);
-    if (sA2.state != ClaudeState::Idle) {
-        std::fprintf(stderr, "[INV-1] FAIL A did not transition to Idle: state=%d\n", int(sA2.state)); return 1;
+    if (sA2.state != ClaudeState::Thinking) {
+        std::fprintf(stderr, "[INV-1] FAIL A did not transition to Thinking: state=%d\n", int(sA2.state)); return 1;
+    }
+    if (spy.count() < 1) {
+        std::fprintf(stderr, "[INV-1] FAIL A's transition emitted nothing\n"); return 1;
+    }
+    for (const auto &emitted : spy) {
+        if (emitted.at(0).value<pid_t>() != pidA) {
+            std::fprintf(stderr, "[INV-1] FAIL A's transition signalled another pid\n"); return 1;
+        }
     }
     if (sB2.state != ClaudeState::Idle) {
         std::fprintf(stderr, "[INV-1] FAIL B bled with A's transition: state=%d\n", int(sB2.state)); return 1;
     }
 
-    std::printf("[%-32s] A=ToolUse→Idle  B=Idle (independent)  PASS\n",
+    std::printf("[%-32s] A=ToolUse→Thinking  B=Idle (independent)  PASS\n",
                 "INV-1-multi-shell-independence");
     return 0;
 }
@@ -286,6 +307,16 @@ int checkUntrackReleasesResources() {
     if (spy.count() != 0) {
         std::fprintf(stderr, "[INV-3] FAIL spurious signal on no-op clear: %d\n",
                      int(spy.count())); return 1;
+    }
+
+    // The watch is released: a write to the old transcript moves nothing.
+    write_file(path,
+        R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{}}]}}
+)");
+    QTest::qWait(600);
+    if (spy.count() != 0 || tracker.trackedCount() != 0) {
+        std::fprintf(stderr, "[INV-3] FAIL a write after untrack still reached the tracker\n");
+        return 1;
     }
 
     std::printf("[%-32s] tracked=0 state=NotRunning  PASS\n", "INV-3-untrack-releases");
@@ -698,7 +729,11 @@ int checkTranscriptBindsAfterClaudeStarts() {
     for (const char *bad : {"../../other/other", "ffffffff-0000-0000-0000-000000000000"}) {
         write_file(sessionsDir + QStringLiteral("/%1.json").arg(child),
                    QByteArray("{\"sessionId\":\"") + bad + "\"}");
-        QTest::qWait(2500);   // one poll interval and a margin
+        // The poll itself, without waiting for its timer.
+        if (!QMetaObject::invokeMethod(&tracker, "pollAllShells", Qt::DirectConnection)) {
+            std::fprintf(stderr, "[INV-11] FAIL pollAllShells is not invokable\n");
+            return 1;
+        }
         if (tracker.transcriptPath(shell) != newPath) {
             std::fprintf(stderr, "[INV-11] FAIL sessionId '%s' moved the binding to %s\n",
                          bad, qUtf8Printable(tracker.transcriptPath(shell)));
@@ -825,16 +860,38 @@ TEST(ClaudeTabStatusIndicator, Main) {
     failures += checkPlanModeLatching();
     failures += checkSessionIdRouting();
     failures += checkBashToolSurfacing();
-    failures += checkProjectCwdScopedTranscript();
     failures += checkOrphanScanCadence();
-    failures += checkTranscriptBindsAfterClaudeStarts();
-    failures += checkRestartDropsOldTranscript();
 
     if (failures) {
         std::fprintf(stderr, "\n%d check(s) failed\n", failures);
         FAIL();
     }
     std::printf("\nAll invariants hold.\n");
+}
+
+// The checks that start processes and wait on timers, apart from Main so a
+// flake in them does not report the whole tracker contract red.
+TEST(ClaudeTabStatusIndicator, ProcessBackedBinding) {
+    int failures = 0;
+    failures += checkProjectCwdScopedTranscript();
+    failures += checkTranscriptBindsAfterClaudeStarts();
+    failures += checkRestartDropsOldTranscript();
+    ASSERT_EQ(failures, 0);
+}
+
+// Spec MUSTs 4 and 5 — the wiring lives in the status bar and MainWindow.
+TEST(ClaudeTabStatusIndicator, ConfigGateAndTabSwitchKeepEntries) {
+    const std::string csw = ants_test::slurpClaudeStatusWidgets();
+    EXPECT_NE(csw.find("!m_tabIndicatorEnabledProvider()) return ind;"), std::string::npos)
+        << "the config toggle no longer gates the tab dot";
+    const std::string mw = ants_test::slurpMainWindow();
+    EXPECT_NE(mw.find("return m_config.claudeTabStatusIndicator();"), std::string::npos)
+        << "the gate is not fed from claude_tab_status_indicator";
+    const std::string refresh = ants_test::slurpFunctionBody(
+        mw, "void MainWindow::refreshStatusBarForActiveTab()");
+    ASSERT_FALSE(refresh.empty());
+    EXPECT_EQ(refresh.find("untrackShell("), std::string::npos)
+        << "a tab switch must keep every tab's entry";
 }
 
 

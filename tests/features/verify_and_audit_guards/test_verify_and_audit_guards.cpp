@@ -30,10 +30,10 @@ QString wholeFile(const char *rel) {
 
 // INV-1
 TEST(VerifyAndAuditGuards, LinesSplitBeforeSingleLineCap) {
-    const QString b = body("verifyengine.cpp", QStringLiteral("GateResult runOneGate("));
+    const QString b = body("verifyengine.cpp", QStringLiteral("QStringList LineSplitter::feed("));
     ASSERT_FALSE(b.isEmpty());
-    const int split = b.indexOf(QStringLiteral("carry.indexOf(QChar('\\n'))"));
-    const int cap = b.indexOf(QStringLiteral("carry.toUtf8().size() > kSingleLineCap"));
+    const int split = b.indexOf(QStringLiteral("m_carry.indexOf(QChar('\\n'))"));
+    const int cap = b.indexOf(QStringLiteral("m_carry.toUtf8().size() > maxPartialBytes"));
     ASSERT_GE(split, 0);
     ASSERT_GE(cap, 0);
     EXPECT_LT(split, cap) << "the single-line cap runs before complete lines are split out";

@@ -50,14 +50,23 @@ std::set<std::string> installedEvents(const std::string &settingsSrc) {
     return out;
 }
 
-// Event names the handler compares against, in either spelling the file
-// uses: `hookName == "X"` and `hookName == QLatin1String("X")`.
+std::string handlerBody(const std::string &ciSrc) {
+    return ants_test::stripComments(
+        bodyAfter(ciSrc, "void ClaudeIntegration::processHookEvent("));
+}
+
+// Event names the handler compares against: `hookName == "X"`, u"X", and the
+// QLatin1String / QStringLiteral spellings.
+const std::regex &comparison() {
+    static const std::regex cmp(
+        R"RX(hookName\s*==\s*(?:(?:QLatin1String|QStringLiteral)\s*\(\s*)?u?"([A-Za-z]+)")RX");
+    return cmp;
+}
+
 std::set<std::string> handledEvents(const std::string &ciSrc) {
-    const std::string body =
-        bodyAfter(ciSrc, "void ClaudeIntegration::processHookEvent(");
+    const std::string body = handlerBody(ciSrc);
     std::set<std::string> out;
-    const std::regex cmp(
-        R"RX(hookName\s*==\s*(?:QLatin1String\s*\(\s*)?"([A-Za-z]+)")RX");
+    const std::regex &cmp = comparison();
     for (auto it = std::sregex_iterator(body.begin(), body.end(), cmp);
          it != std::sregex_iterator(); ++it) {
         out.insert((*it)[1].str());
@@ -83,6 +92,21 @@ TEST(HookEventsWired, Main) {
     const std::set<std::string> handled = handledEvents(ci);
 
     int failures = 0;
+
+    // A comparison written some other way would be invisible to INV-1.
+    const std::string body = handlerBody(ci);
+    const std::regex any(R"RX(hookName\s*==)RX");
+    const auto compared = std::distance(
+        std::sregex_iterator(body.begin(), body.end(), any), std::sregex_iterator());
+    const auto parsed = std::distance(
+        std::sregex_iterator(body.begin(), body.end(), comparison()),
+        std::sregex_iterator());
+    if (compared != parsed) {
+        std::fprintf(stderr,
+            "FAIL: INV-3: processHookEvent holds %td `hookName ==` comparisons "
+            "and only %td were parsed.\n", compared, parsed);
+        ++failures;
+    }
 
     // INV-3 first: an empty set would satisfy the comparisons vacuously.
     if (installed.empty()) {

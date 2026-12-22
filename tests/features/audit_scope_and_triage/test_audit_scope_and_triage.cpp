@@ -41,8 +41,11 @@ TEST(AuditScopeAndTriage, GitFailureIsReported) {
     EXPECT_TRUE(body.contains(QStringLiteral("out.error = runGit(")));
     EXPECT_TRUE(body.contains(QStringLiteral("QStringLiteral(\"hash-object\")")))
         << "a repository without HEAD~N gets no diff at all";
-    EXPECT_TRUE(body.contains(QStringLiteral("p->kill()")))
+    // ProcessDrain::run stops a git that runs past its time.
+    EXPECT_TRUE(body.contains(QStringLiteral("ProcessDrain::run(")))
         << "a timed-out git is left running";
+    EXPECT_TRUE(body.contains(QStringLiteral("if (read.timedOut)")))
+        << "a timed-out git reads as no changes";
 }
 
 // INV-3
@@ -50,8 +53,26 @@ TEST(AuditScopeAndTriage, FiltersStandDownOnError) {
     const QString src = auditSource();
     EXPECT_TRUE(src.contains(QStringLiteral(
         "if (m_recentOnly && m_recentScopeError.isEmpty() && !f.file.isEmpty())")));
-    EXPECT_EQ(src.count(QStringLiteral("visibleSinceBaseline(f, m_recentLines")), 1)
+    // One definition and one call, whatever the call's arguments are.
+    const QString code = QString::fromStdString(
+        ants_test::stripComments(src.toStdString()));
+    EXPECT_EQ(code.count(QStringLiteral("visibleSinceBaseline(")) -
+                  code.count(QStringLiteral("AuditDialog::visibleSinceBaseline(")),
+              1)
         << "a Since baseline call site bypasses passesSinceBaselineFilter";
+    const QString filter = functionBody(src,
+        QStringLiteral("bool AuditDialog::passesSinceBaselineFilter("));
+    ASSERT_FALSE(filter.isEmpty()) << "passesSinceBaselineFilter not found";
+    const int errorBranch = filter.indexOf(
+        QStringLiteral("if (!m_recentScopeError.isEmpty())"));
+    ASSERT_GE(errorBranch, 0) << "the pill filters on changed lines it could not read";
+    EXPECT_LT(errorBranch, filter.indexOf(QStringLiteral("visibleSinceBaseline(f,")));
+    const QString request = functionBody(src,
+        QStringLiteral("void AuditDialog::requestRecentChangeSets("));
+    ASSERT_FALSE(request.isEmpty()) << "requestRecentChangeSets not found";
+    EXPECT_TRUE(request.contains(
+        QStringLiteral("m_recentScopeError = std::move(result->error)")))
+        << "a failed git run's reason is dropped";
     const QString render = functionBody(src, QStringLiteral("void AuditDialog::renderResults()"));
     ASSERT_FALSE(render.isEmpty());
     EXPECT_TRUE(render.contains(QStringLiteral("Changed-lines filter off")));
@@ -67,7 +88,8 @@ TEST(AuditScopeAndTriage, BatchTriageIsBounded) {
     const QString batch = functionBody(src,
         QStringLiteral("void AuditDialog::requestAiTriageBatch("));
     ASSERT_FALSE(batch.isEmpty()) << "requestAiTriageBatch not found";
-    EXPECT_FALSE(batch.contains(QStringLiteral("auto *mgr = new QNetworkAccessManager")))
+    EXPECT_FALSE(QString::fromStdString(ants_test::stripComments(batch.toStdString()))
+                     .contains(QStringLiteral("QNetworkAccessManager")))
         << "each batch builds its own network manager";
     EXPECT_TRUE(batch.contains(QStringLiteral("postTriageRequest(")));
     EXPECT_FALSE(batch.contains(QStringLiteral("renderResults()")));

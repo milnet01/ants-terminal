@@ -140,6 +140,18 @@ TEST(AuditRunIncompleteDetail, Inv7ParseFailureReasonCaptured) {
         << "reason was: " << reason.toStdString();
     EXPECT_TRUE(reason.contains(QStringLiteral("SDL.h")))
         << "reason was: " << reason.toStdString();
+
+    // A long diagnostic is cut to at most 200 characters.
+    const AuditRunner::internal::ParsedCounts l =
+        AuditRunner::internal::parseWithSuppression(
+            QStringLiteral("cppcheck"),
+            QStringLiteral("src/l.cpp:1:1: error: %1 [syntaxError]\n")
+                .arg(QString(500, QLatin1Char('x'))),
+            10, {});
+    const QString capped =
+        l.parseFailureReasons.value(QStringLiteral("src/l.cpp"));
+    EXPECT_GT(capped.size(), 100);
+    EXPECT_LE(capped.size(), 200);
 }
 
 // INV-8 (ANTS-3706) — parseFailureDetails(byTool) emits one {file, tool,
@@ -266,24 +278,30 @@ TEST(AuditRunIncompleteDetail, Inv10CapKillIsTimedOut) {
 }
 
 // INV-12 (ANTS-7414) — one end-of-tool path: a crash and a clean exit with the
-// same output give the same text; a capped or timed-out tool's text is empty.
+// same output give the same text; a capped tool's text is empty, and a timed-out
+// one keeps the whole lines it printed.
 TEST(AuditRunIncompleteDetail, Inv12OneToolEndPath) {
     using AuditRunner::internal::toolEnd;
     const QByteArray out = "a.cpp:1: from stdout\n";
     const QByteArray err = "b.cpp:2: from stderr\n";
     const auto clean = toolEnd(/*outputCapped=*/false, /*timedOut=*/false,
-                               /*crashExit=*/false, out, err);
-    const auto crash = toolEnd(false, false, /*crashExit=*/true, out, err);
+                               /*crashExit=*/false, out, err, /*lineOutput=*/true);
+    const auto crash = toolEnd(false, false, /*crashExit=*/true, out, err, true);
     EXPECT_EQ(clean.status, QStringLiteral("ok"));
     EXPECT_EQ(crash.status, QStringLiteral("crashed"));
     EXPECT_EQ(clean.raw, crash.raw);
     EXPECT_TRUE(clean.raw.contains(QStringLiteral("a.cpp:1")));
     EXPECT_TRUE(clean.raw.contains(QStringLiteral("b.cpp:2")));
     for (const bool crashExit : {false, true}) {
-        const auto cut = toolEnd(false, /*timedOut=*/true, crashExit, out, err);
+        // ANTS-8024 — whole lines are kept; a cut last line and cut JSON are not.
+        const auto cut = toolEnd(false, /*timedOut=*/true, crashExit, out + "c.cpp:3: ha",
+                                 err, /*lineOutput=*/true);
         EXPECT_EQ(cut.status, QStringLiteral("timed_out"));
-        EXPECT_TRUE(cut.raw.isEmpty());
-        const auto capped = toolEnd(/*outputCapped=*/true, true, crashExit, out, err);
+        EXPECT_EQ(cut.raw, clean.raw);
+        const auto json = toolEnd(false, true, crashExit, "[{}", err, /*lineOutput=*/false);
+        EXPECT_EQ(json.status, QStringLiteral("timed_out"));
+        EXPECT_TRUE(json.raw.isEmpty());
+        const auto capped = toolEnd(/*outputCapped=*/true, true, crashExit, out, err, true);
         EXPECT_EQ(capped.status, QStringLiteral("output_too_large"));
         EXPECT_TRUE(capped.raw.isEmpty());
     }

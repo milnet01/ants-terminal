@@ -26,6 +26,9 @@ waits on the GUI thread.
   out. One that prints `kFilesCheckedMarker` lines also says how many files
   it checked and how many are left. With no finding it gives a tool-health
   row instead (ANTS-7978). *Test:* `ATimeoutKeepsWhatWasFound`.
+  The tools that read file by file print those lines (cppcheck, clang-tidy,
+  clazy, Pylint, ShellCheck, Luacheck; ANTS-8025). *Test:*
+  `FileByFileToolsReportEachGroup`.
 
 ## Tests
 

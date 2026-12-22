@@ -233,6 +233,14 @@ TEST(FeedbackAssignIdBatch, Inv6EmptyAssignmentsRefused) {
     EXPECT_EQ(env.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"))
         << QJsonDocument(env).toJson().toStdString();
+
+    // An absent array refuses the same way as an empty one.
+    QJsonObject absent = fx.req({});
+    absent.remove(QStringLiteral("assignments"));
+    const QJsonObject env2 = rc.cmdFeedbackLog(absent).object();
+    EXPECT_EQ(env2.value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_args"))
+        << QJsonDocument(env2).toJson().toStdString();
 }
 
 // ---------------------------------------------------------------- INV-7 -----

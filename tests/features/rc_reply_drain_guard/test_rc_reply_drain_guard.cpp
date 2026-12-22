@@ -14,6 +14,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPointer>
+#include <QTimer>
 #include <QTemporaryDir>
 
 #include <atomic>
@@ -104,12 +105,27 @@ TEST(RcReplyDrainGuard, Inv1StalledReaderIsAborted) {
 }
 
 // INV-2 — a draining reader is not cut.
+TEST(RcReplyDrainGuard, ClosedSocketIsLeftAlone) {
+    Pair pair;
+    ASSERT_TRUE(pair.open(QByteArray("small reply")));
+    ASSERT_TRUE(waitUntil([&] { return closed(pair.peer); }, 3000));
+    ASSERT_TRUE(pair.peer) << "setup: the socket object must still exist";
+    const auto before = pair.peer->findChildren<QTimer *>().size();
+
+    RemoteControl::armReplyDrainGuard(pair.peer, 300);
+
+    EXPECT_EQ(pair.peer->findChildren<QTimer *>().size(), before)
+        << "a closed socket must get no drain timer";
+}
+
 TEST(RcReplyDrainGuard, Inv2DrainingReaderGetsEveryByte) {
     constexpr qsizetype kReply = 2 * 1024 * 1024;
     Pair pair;
     ASSERT_TRUE(pair.open(QByteArray(kReply, 'y')));
 
-    RemoteControl::armReplyDrainGuard(pair.peer, 1000);
+    // The whole drain spans several windows (32 reads, 50 ms apart) while each
+    // gap stays far inside one, so only a window that restarts survives it.
+    RemoteControl::armReplyDrainGuard(pair.peer, 400);
 
     std::atomic<qsizetype> received{0};
     std::atomic<bool> eof{false};
@@ -119,7 +135,7 @@ TEST(RcReplyDrainGuard, Inv2DrainingReaderGetsEveryByte) {
             const ssize_t n = ::read(pair.clientFd, buf, sizeof(buf));
             if (n <= 0) break;
             received += n;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
         eof = true;
     });

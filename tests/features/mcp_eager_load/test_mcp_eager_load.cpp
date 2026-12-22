@@ -76,6 +76,7 @@ TEST(McpEagerLoad, Ants5628WireArgumentsAreShort) {
 
     constexpr int kMaxArgDescription = 140;
     int eager = 0;
+    QStringList eagerNames;
     for (const auto &v : tools) {
         const QJsonObject t = v.toObject();
         if (!t.value(QStringLiteral("_meta")).toObject()
@@ -83,6 +84,7 @@ TEST(McpEagerLoad, Ants5628WireArgumentsAreShort) {
             continue;
         ++eager;
         const QString name = t.value(QStringLiteral("name")).toString();
+        eagerNames << name;
         const QJsonObject props = t.value(QStringLiteral("inputSchema"))
             .toObject().value(QStringLiteral("properties")).toObject();
         for (auto it = props.constBegin(); it != props.constEnd(); ++it) {
@@ -94,6 +96,10 @@ TEST(McpEagerLoad, Ants5628WireArgumentsAreShort) {
         }
     }
     EXPECT_EQ(eager, 4) << "the four always-loaded verbs";
+    eagerNames.sort();
+    EXPECT_EQ(eagerNames, (QStringList{"file_outline", "find_definition",
+                                       "read_region", "workspace_search"}))
+        << "the marked verbs are not the curated four";
 
     // The full text is one tool_info call away.
     const QJsonObject info = mcpCall(ci,
@@ -476,7 +482,8 @@ TEST(McpEagerLoad, Ants7213RareArgumentsListedByNameOnly) {
     for (const auto &row : rows) {
         const QString verb = QString::fromLatin1(row.verb);
         const QJsonObject props = wireProps(verb);
-        ASSERT_FALSE(props.isEmpty()) << row.verb;
+        EXPECT_FALSE(props.isEmpty()) << row.verb;
+        if (props.isEmpty()) continue;
         for (const QString &a : row.hidden) {
             EXPECT_TRUE(props.contains(a)) << row.verb << "/" << a.toStdString()
                                            << " is not listed on the wire";
@@ -575,11 +582,11 @@ TEST(McpEagerLoad, Ants6626SchemasMatchWhatTheVerbAccepts) {
     };
 
     const QJsonObject ws = toolInfoSchema(ci, QStringLiteral("workspace_search"));
-    ASSERT_TRUE(ws.value(QStringLiteral("properties")).toObject().contains(QStringLiteral("query")));
+    EXPECT_TRUE(ws.value(QStringLiteral("properties")).toObject().contains(QStringLiteral("query")));
     EXPECT_FALSE(required(QStringLiteral("workspace_search")).contains(QStringLiteral("pattern")))
         << "a call sending only the alias `query` fails a strict schema check";
 
-    ASSERT_TRUE(toolInfoSchema(ci, QStringLiteral("find_sources"))
+    EXPECT_TRUE(toolInfoSchema(ci, QStringLiteral("find_sources"))
                     .value(QStringLiteral("properties")).toObject()
                     .contains(QStringLiteral("symbol")));
     EXPECT_FALSE(required(QStringLiteral("find_sources")).contains(QStringLiteral("topic")));
@@ -589,7 +596,7 @@ TEST(McpEagerLoad, Ants6626SchemasMatchWhatTheVerbAccepts) {
 
     const QJsonObject rq = toolInfoSchema(ci, QStringLiteral("roadmap_query"))
                                .value(QStringLiteral("properties")).toObject();
-    ASSERT_TRUE(rq.value(QStringLiteral("status")).toObject().value(QStringLiteral("anyOf")).isArray());
+    EXPECT_TRUE(rq.value(QStringLiteral("status")).toObject().value(QStringLiteral("anyOf")).isArray());
     EXPECT_EQ(rq.value(QStringLiteral("filter")).toObject().value(QStringLiteral("anyOf")),
               rq.value(QStringLiteral("status")).toObject().value(QStringLiteral("anyOf")))
         << "`filter` must take an array of lifecycles, as `status` does";
@@ -597,7 +604,7 @@ TEST(McpEagerLoad, Ants6626SchemasMatchWhatTheVerbAccepts) {
     for (const char *verb : {"test_audit_partition", "test_audit_brief"}) {
         const QJsonObject props = toolInfoSchema(ci, QString::fromLatin1(verb))
                                       .value(QStringLiteral("properties")).toObject();
-        ASSERT_FALSE(props.isEmpty()) << verb;
+        EXPECT_FALSE(props.isEmpty()) << verb;
         for (auto it = props.constBegin(); it != props.constEnd(); ++it)
             EXPECT_FALSE(it.value().toObject().value(QStringLiteral("description"))
                              .toString().isEmpty())
@@ -608,7 +615,7 @@ TEST(McpEagerLoad, Ants6626SchemasMatchWhatTheVerbAccepts) {
     // literal backslash-u sequence shows as `\\u2014`.
     for (const char *verb : {"changelog_log", "indie_review_corroborate"}) {
         const QString text = toolInfoText(ci, QString::fromLatin1(verb));
-        ASSERT_TRUE(text.contains(QChar(0x2014))) << verb;
+        EXPECT_TRUE(text.contains(QChar(0x2014))) << verb;
         EXPECT_FALSE(text.contains(QStringLiteral("\\\\u2014")))
             << verb << " sends the six characters \\u2014 for an em dash";
     }

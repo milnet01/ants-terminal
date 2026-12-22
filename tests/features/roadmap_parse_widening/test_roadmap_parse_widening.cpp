@@ -97,6 +97,21 @@ TEST(roadmap_parse_widening, Inv2SourceValue) {
     ASSERT_EQ(bold.size(), 1);
     EXPECT_EQ(bold[0].source, QStringLiteral("in-session-2026-07-31"))
         << "INV-2: the label's closing `**` is markup, not the value";
+
+    // Un-anchored: a key inside a line of prose is read, a backticked
+    // mention of the key is not.
+    const auto inline_ = RoadmapParse::parseBullets(QStringLiteral(
+        "## Active\n"
+        "- 📋 [ANTS-1] **Inline key.**\n"
+        "  Some prose first. Source: in-session-2026-07-31.\n"
+        "- 📋 [ANTS-2] **Quoted key.**\n"
+        "  The `Source:` key is only mentioned here.\n"));
+    ASSERT_EQ(inline_.size(), 2);
+    EXPECT_EQ(inline_[0].source, QStringLiteral("in-session-2026-07-31"))
+        << "INV-2: an inline Source: is captured";
+    EXPECT_TRUE(inline_[1].source.isEmpty())
+        << "INV-2: a backticked mention is not a value; got "
+        << inline_[1].source.toStdString();
 }
 
 // INV-3 — 1-based inclusive spans, trailing blanks excluded, no overlap.
@@ -223,6 +238,9 @@ TEST(RoadmapParseWidening, GfmBoldLeadInIsAnIdOnlyWhenItLooksLikeOne) {
         "ANTS-1438's Vestige fixture depends on it.\n"
         "- [x] Plain bullet with no bold run at all.\n"));
     ASSERT_EQ(recs.size(), 7);
+    for (const auto &rec : recs)
+        EXPECT_TRUE(rec.sourceStatus.isEmpty())
+            << "INV-1: a checkbox bullet carries no Status line";
 
     EXPECT_EQ(recs[0].idToken.toStdString(), std::string("MT1"));
     EXPECT_EQ(recs[1].idToken.toStdString(), std::string("FW W5"))

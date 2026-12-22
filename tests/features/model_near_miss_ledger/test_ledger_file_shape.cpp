@@ -41,6 +41,7 @@ TEST(ModelNearMissLedger, Inv7DefaultPathUnderXdgCache) {
     xdg.setTestMode(false);
 
     const QString path = NM::defaultLedgerPath();
+    EXPECT_TRUE(path.startsWith(cacheDir.path())) << path.toStdString();
     EXPECT_TRUE(path.endsWith(QStringLiteral("/ants-terminal/model-switch-nearmiss.jsonl")));
 }
 
@@ -54,6 +55,11 @@ TEST(ModelNearMissLedger, Inv7AppendCreatesOwnerOnlyFile) {
     EXPECT_TRUE(p.testFlag(QFileDevice::WriteOwner));
     EXPECT_FALSE(p.testFlag(QFileDevice::ReadGroup));
     EXPECT_FALSE(p.testFlag(QFileDevice::ReadOther));
+    EXPECT_FALSE(p.testFlag(QFileDevice::WriteGroup));
+    EXPECT_FALSE(p.testFlag(QFileDevice::WriteOther));
+    EXPECT_FALSE(p.testFlag(QFileDevice::ExeOwner));
+    EXPECT_FALSE(p.testFlag(QFileDevice::ExeGroup));
+    EXPECT_FALSE(p.testFlag(QFileDevice::ExeOther));
 }
 
 TEST(ModelNearMissLedger, Inv7OneJsonPerLine) {

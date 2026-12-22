@@ -8,14 +8,20 @@
 #include "claudetasklistdialog.h"
 
 #include <QAbstractItemDelegate>
+#include <QAction>
 #include <QApplication>
+#include <QClipboard>
+#include <QFontMetrics>
+#include <QKeyEvent>
 #include <QList>
+#include <QMenu>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QSignalSpy>
 #include <QString>
 #include <QStyleOptionViewItem>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include <fstream>
 #include <string>
@@ -151,6 +157,36 @@ TEST_F(TaskListDialogContextMenuTest, Ants1638UserRolesStashed) {
         EXPECT_EQ(row->data(kRoleDescriptionFull).toString(), expectedDesc)
             << "row " << i << " kRoleDescriptionFull mismatch";
     }
+
+    // TodoWrite entries have no id or description. A TaskCreate and its
+    // result give a row both.
+    const QString longDesc(260, QLatin1Char('d'));
+    const QString created = tmp.filePath(QStringLiteral("created.jsonl"));
+    {
+        std::ofstream f(created.toStdString());
+        f << R"({"type":"assistant","timestamp":"2026-05-19T12:00:00Z",)"
+          << R"("message":{"content":[{"type":"tool_use","name":"TaskCreate",)"
+          << R"("id":"tu1","input":{"subject":"Made","description":")"
+          << longDesc.toStdString() << R"(","activeForm":"Making"}}]}})" << "\n"
+          << R"({"type":"user","timestamp":"2026-05-19T12:00:01Z",)"
+          << R"("message":{"content":[{"type":"tool_result",)"
+          << R"("tool_use_id":"tu1",)"
+          << R"("content":"Task #7 created successfully: Made"}]}})" << "\n";
+    }
+    ClaudeTaskListTracker createdTracker;
+    createdTracker.setTranscriptPath(created);
+    createdTracker.rescan();
+    ClaudeTaskListDialog createdDlg(&createdTracker,
+                                    QStringLiteral("Default Dark"));
+    auto *createdList = createdDlg.findChild<QListWidget *>(
+        QStringLiteral("taskListItems"));
+    ASSERT_NE(createdList, nullptr);
+    ASSERT_EQ(createdList->count(), 1);
+    EXPECT_EQ(createdList->item(0)->data(kRoleTaskId).toString(),
+              QStringLiteral("7"));
+    EXPECT_EQ(createdList->item(0)->data(kRoleDescriptionFull).toString(),
+              longDesc)
+        << "the stored description is not the untruncated one";
 }
 
 // ANTS-1638 — context menu policy + signal wired up.
@@ -170,18 +206,73 @@ TEST_F(TaskListDialogContextMenuTest, Ants1638ContextMenuPolicyWired) {
     ASSERT_NE(list, nullptr);
     EXPECT_EQ(list->contextMenuPolicy(), Qt::CustomContextMenu);
 
-    // Confirm something is connected to customContextMenuRequested by
-    // emitting it via QSignalSpy and checking it dispatches without
-    // crash. We can't easily inspect connections, but we can at least
-    // confirm the signal exists on the object and the dialog stays
-    // alive after a synthetic emit (NoFocus + NoSelection means we
-    // pass a pos that's outside any row → slot returns early via
-    // itemAt() == nullptr).
-    QSignalSpy spy(list, &QWidget::customContextMenuRequested);
-    emit list->customContextMenuRequested(QPoint(-1, -1));
-    EXPECT_EQ(spy.count(), 1);
-    // Dialog still alive (no crash from out-of-range item lookup).
-    EXPECT_TRUE(dlg.isHidden() || dlg.isVisible());
+    // A position outside any row returns early, with no menu.
+    {
+        QSignalSpy spy(list, &QWidget::customContextMenuRequested);
+        emit list->customContextMenuRequested(QPoint(-1, -1));
+        EXPECT_EQ(spy.count(), 1);
+    }
+    // disconnect() reports whether there was a connection to remove.
+    EXPECT_TRUE(QObject::disconnect(list, &QWidget::customContextMenuRequested,
+                                    &dlg, nullptr))
+        << "the dialog does not connect the list's context-menu signal";
+}
+
+// ANTS-1638 — markup is shown as text, and "Copy as markdown" copies the whole
+// description.
+TEST_F(TaskListDialogContextMenuTest, Ants1638CopyAsMarkdownCopiesTheRow) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+
+    QList<ClaudeTask> tasks;
+    ClaudeTask t;
+    t.id = "m-1";
+    t.subject = "Markup task";
+    t.activeForm = QStringLiteral("Keep <b>bold</b> as typed ")
+                   + QString(220, QLatin1Char('x'));
+    t.status = "pending";
+    tasks.append(t);
+
+    ClaudeTaskListTracker tracker;
+    const QString p = writeTranscript(tmp.path(), tasks);
+    ASSERT_FALSE(p.isEmpty());
+    tracker.setTranscriptPath(p);
+    tracker.rescan();
+
+    ClaudeTaskListDialog dlg(&tracker, QStringLiteral("Default Dark"));
+    auto *list = dlg.findChild<QListWidget *>(
+        QStringLiteral("taskListItems"));
+    ASSERT_NE(list, nullptr);
+    ASSERT_EQ(list->count(), 1);
+    EXPECT_TRUE(list->item(0)->text().contains(QStringLiteral("<b>bold</b>")));
+    dlg.show();
+    QApplication::processEvents();
+
+    QGuiApplication::clipboard()->clear();
+    bool chosen = false;
+    // The menu runs its own loop, so the choice is made from a timer in it.
+    QTimer pick;
+    QObject::connect(&pick, &QTimer::timeout, &dlg, [&chosen]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu) return;
+        for (QAction *a : menu->actions()) {
+            if (a->text() != QStringLiteral("Copy as markdown")) continue;
+            chosen = true;
+            menu->setActiveAction(a);
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(menu, &press);
+            return;
+        }
+        menu->close();
+    });
+    pick.start(20);
+    emit list->customContextMenuRequested(
+        list->visualItemRect(list->item(0)).center());
+    pick.stop();
+
+    ASSERT_TRUE(chosen) << "no context menu with a Copy as markdown action";
+    EXPECT_EQ(QGuiApplication::clipboard()->text(),
+              QStringLiteral("- [ ] Markup task — ") + t.activeForm);
 }
 
 // ANTS-1639 — rendered row prefixed with "[malformed] " when subject
@@ -323,6 +414,11 @@ TEST_F(TaskListDialogContextMenuTest, Ants1641WrappedRowHeightsEven) {
     EXPECT_LE(h2, h0 * 5)
         << "long row over-reserves height (h2=" << h2
         << " vs single-line h0=" << h0 << ")";
+    // The extra height is whole wrapped lines, two or three of them.
+    const int line = QFontMetrics(list->font()).lineSpacing();
+    const int extraLines = qRound(double(h2 - h0) / line);
+    EXPECT_NEAR(h2 - h0, extraLines * line, 3) << "not a whole number of lines";
+    EXPECT_LE(extraLines, 3) << "h2=" << h2 << " h0=" << h0 << " line=" << line;
 
     dlg.hide();
 }

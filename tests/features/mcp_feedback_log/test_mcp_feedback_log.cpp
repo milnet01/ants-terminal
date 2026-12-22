@@ -36,8 +36,20 @@ QByteArray readAll(const QString &path) {
 // RoadmapStore::defaultPath(), under the bundle main's XDG_DATA_HOME sandbox.
 bool storeHasRow(const QString &path) {
     RoadmapStore store(RoadmapStore::defaultPath());
-    return store.open() && store.feedbackReporter(FeedbackStore::exportKey(path));
+    if (!store.open()) {
+        ADD_FAILURE() << "the sandbox store did not open";
+        return false;
+    }
+    return store.feedbackReporter(FeedbackStore::exportKey(path)).has_value();
 }
+
+// Keeps the ancestor corpus search inside the test's own temp root.
+struct WalkCeiling {
+    explicit WalkCeiling(const QString &dir) {
+        RemoteControl::setFeedbackWalkCeilingForTest(dir);
+    }
+    ~WalkCeiling() { RemoteControl::setFeedbackWalkCeilingForTest(QString()); }
+};
 
 QJsonObject finding(const QString &title, const QString &what = {},
                     const QString &repro = {}) {
@@ -157,6 +169,7 @@ TEST(McpFeedbackLog, AppendTrackingIsRetired) {
 // — otherwise a naive append forks the feedback history into a wrong-named file.
 TEST(McpFeedbackLog, CreatesDeDoubledNameForAntsLeaf) {
     QTemporaryDir root; ASSERT_TRUE(root.isValid());
+    const WalkCeiling ceiling(root.path());
     ASSERT_TRUE(QDir(root.path()).mkdir("DOOM_Ants"));
     const QString caller = root.path() + "/DOOM_Ants";
 
@@ -296,6 +309,7 @@ TEST(McpFeedbackLog, AtomicWriteFailure) {
 // first-time log.
 TEST(McpFeedbackLog, DerivesDefaultPathOnCreate) {
     QTemporaryDir root; ASSERT_TRUE(root.isValid());
+    const WalkCeiling ceiling(root.path());
     ASSERT_TRUE(QDir(root.path()).mkdir("DOOM"));
     const QString caller = root.path() + "/DOOM";
     const QString expect = root.path() + "/DOOM_Ants_MCP_Feedback.md";
@@ -452,6 +466,7 @@ TEST(McpFeedbackLog, Ants5500AmbiguousRemoteMatchStillRefuses) {
 // name is a fine feedback stem.
 TEST(McpFeedbackLog, DottedParentDoesNotBlockDerivation) {
     QTemporaryDir root; ASSERT_TRUE(root.isValid());
+    const WalkCeiling ceiling(root.path());
     ASSERT_TRUE(QDir(root.path()).mkpath(".hidden/Proj"));
     RemoteControl rc(nullptr);
     QJsonObject req;
@@ -470,6 +485,7 @@ TEST(McpFeedbackLog, DottedParentDoesNotBlockDerivation) {
 // the derived (omitted-path) resolution and writes nothing to disk.
 TEST(McpFeedbackLog, DryRunPreviewCarriesPathDerivedNoWrite) {
     QTemporaryDir root; ASSERT_TRUE(root.isValid());
+    const WalkCeiling ceiling(root.path());
     ASSERT_TRUE(QDir(root.path()).mkdir("RetroDB"));
     const QString caller = root.path() + "/RetroDB";
     const QString expect = root.path() + "/RetroDB_Ants_MCP_Feedback.md";
@@ -716,6 +732,7 @@ TEST(McpFeedbackLog, Ants4647RefusesToDeriveForANestedProject) {
 // worse bug than the one it closes.
 TEST(McpFeedbackLog, Ants4647FirstFileInAFreshCorpusStillDerives) {
     QTemporaryDir root; ASSERT_TRUE(root.isValid());
+    const WalkCeiling ceiling(root.path());
     ASSERT_TRUE(QDir(root.path()).mkpath("workspace/Project"));
 
     RemoteControl rc(nullptr);
@@ -754,6 +771,8 @@ TEST(McpFeedbackLog, Ants4647DirectChildOfTheCorpusRootStillDerives) {
         << env.value("error").toString().toStdString();
     EXPECT_TRUE(QFileInfo::exists(
         root.path() + "/NewProject_Ants_MCP_Feedback.md"));
+    // Positive control for every EXPECT_FALSE(storeHasRow(...)) above.
+    EXPECT_TRUE(storeHasRow(root.path() + "/NewProject_Ants_MCP_Feedback.md"));
 }
 
 // ANTS-4513 § 4.6 / INV-10 — set_format_version (ANTS-4707) is retired: the
@@ -823,6 +842,7 @@ TEST(McpFeedbackLog, Ants4900RefusesWhenTheCorpusIsASubdirectory) {
 // on a fresh machine is still creatable.
 TEST(McpFeedbackLog, Ants4900FreshRootWithSubdirsStillDerives) {
     QTemporaryDir root; ASSERT_TRUE(root.isValid());
+    const WalkCeiling ceiling(root.path());
     ASSERT_TRUE(QDir(root.path()).mkpath("Project"));
     ASSERT_TRUE(QDir(root.path()).mkpath("SomeOtherFolder/nested"));
 

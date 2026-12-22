@@ -42,8 +42,15 @@ void spyHandler(QAccessibleEvent *ev) {
 
 } // namespace
 
+// Activation is process-wide: put it back, so a later test in the bundle
+// does not run with a screen reader apparently attached.
+class TerminalA11y : public ::testing::Test {
+protected:
+    void TearDown() override { QAccessible::setActive(false); }
+};
+
 // INV-2 / INV-3 — viewport text, character count, slicing.
-TEST(TerminalA11y, ViewportTextAndSlicing) {
+TEST_F(TerminalA11y, ViewportTextAndSlicing) {
     Harness h;
     h.feed("abc\r\ndef");
     EXPECT_EQ(h.w.accessibleText(), QStringLiteral("abc\ndef"));   // INV-2: trailing rows dropped
@@ -61,7 +68,7 @@ TEST(TerminalA11y, ViewportTextAndSlicing) {
 }
 
 // INV-2 — an all-blank viewport is the empty string.
-TEST(TerminalA11y, EmptyViewport) {
+TEST_F(TerminalA11y, EmptyViewport) {
     Harness h;   // nothing fed
     EXPECT_EQ(h.w.accessibleText(), QString());
     EXPECT_EQ(h.w.accessibleText().size(), 0);
@@ -69,7 +76,7 @@ TEST(TerminalA11y, EmptyViewport) {
 }
 
 // INV-1 — the queried interface is a Terminal with a text interface.
-TEST(TerminalA11y, InterfaceRoleAndTextInterface) {
+TEST_F(TerminalA11y, InterfaceRoleAndTextInterface) {
     Harness h;
     h.feed("hello");
     installTerminalAccessibilityFactory();
@@ -83,14 +90,17 @@ TEST(TerminalA11y, InterfaceRoleAndTextInterface) {
 }
 
 // INV-4 — caret offset tracks the cursor within the viewport text.
-TEST(TerminalA11y, CaretOffset) {
+TEST_F(TerminalA11y, CaretOffset) {
     Harness h;
     h.feed("abc\r\ndef");           // cursor ends at row 1, col 3
     EXPECT_EQ(h.w.accessibleCaretOffset(), 7);   // "abc"(3) + '\n'(1) + "def"(3)
+
+    h.feed("\x1B[2;9H");           // past the trimmed "def": clamped to its end
+    EXPECT_EQ(h.w.accessibleCaretOffset(), 7);
 }
 
 // INV-5 — word/line boundary navigation stays in range; word is correct.
-TEST(TerminalA11y, BoundaryNavigation) {
+TEST_F(TerminalA11y, BoundaryNavigation) {
     Harness h;
     h.feed("foo bar\r\nbaz");
     installTerminalAccessibilityFactory();
@@ -117,7 +127,7 @@ TEST(TerminalA11y, BoundaryNavigation) {
 }
 
 // INV-10 (ANTS-6654) — a line is one terminal row, '\n' included.
-TEST(TerminalA11y, LineBoundaryIsTheRow) {
+TEST_F(TerminalA11y, LineBoundaryIsTheRow) {
     Harness h;
     h.feed("foo bar\r\nbaz");                       // text "foo bar\nbaz"
     installTerminalAccessibilityFactory();
@@ -142,7 +152,7 @@ TEST(TerminalA11y, LineBoundaryIsTheRow) {
 }
 
 // INV-11 (ANTS-6654) — on a boundary, the segment before is the adjacent one.
-TEST(TerminalA11y, TextBeforeABoundaryIsTheAdjacentSegment) {
+TEST_F(TerminalA11y, TextBeforeABoundaryIsTheAdjacentSegment) {
     Harness h;
     h.feed("foo bar");
     installTerminalAccessibilityFactory();
@@ -160,7 +170,7 @@ TEST(TerminalA11y, TextBeforeABoundaryIsTheAdjacentSegment) {
 }
 
 // INV-6 — rect/offset round-trip on single-column ASCII + the -1 cases.
-TEST(TerminalA11y, RectOffsetRoundTrip) {
+TEST_F(TerminalA11y, RectOffsetRoundTrip) {
     Harness h;
     h.feed("abcde");                          // one row of single-column ASCII
     const QRect r0 = h.w.accessibleRectForOffset(0);
@@ -185,11 +195,14 @@ TEST(TerminalA11y, RectOffsetRoundTrip) {
     Harness h2;
     h2.feed("ab\r\ncd");                       // text "ab\ncd"; offset 2 is '\n'
     EXPECT_TRUE(h2.w.accessibleRectForOffset(2).isNull());
+    // Outside the text -> null rect.
+    EXPECT_TRUE(h2.w.accessibleRectForOffset(-1).isNull());
+    EXPECT_TRUE(h2.w.accessibleRectForOffset(99).isNull());
 }
 
 // ANTS-7045 — a wide character is one unit of text: its continuation column
 // adds none, and a point over either of its columns gives its offset.
-TEST(TerminalA11y, WideCharacterIsOneUnit) {
+TEST_F(TerminalA11y, WideCharacterIsOneUnit) {
     Harness h;
     h.feed("\xE4\xB8\xAD" "a");             // U+4E2D (two columns), then 'a'
     EXPECT_EQ(h.w.accessibleText(), QString::fromUtf8("\xE4\xB8\xAD" "a"));
@@ -206,7 +219,7 @@ TEST(TerminalA11y, WideCharacterIsOneUnit) {
 
 // INV-7 — the slot guards on QAccessible::isActive() before any work
 // (bounded source scan of just the function body).
-TEST(TerminalA11y, InactiveGuardSourceCheck) {
+TEST_F(TerminalA11y, InactiveGuardSourceCheck) {
     QFile f(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_TRUE(f.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString src = QString::fromUtf8(f.readAll());
@@ -227,7 +240,7 @@ TEST(TerminalA11y, InactiveGuardSourceCheck) {
 }
 
 // INV-8 — the adapter holds no content cache (no data members at all).
-TEST(TerminalA11y, NoContentCacheSourceCheck) {
+TEST_F(TerminalA11y, NoContentCacheSourceCheck) {
     QFile f(QStringLiteral(SRC_TERMINALACCESSIBLE_PATH));
     ASSERT_TRUE(f.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString hdr = QString::fromUtf8(f.readAll());
@@ -249,7 +262,7 @@ TEST(TerminalA11y, NoContentCacheSourceCheck) {
 // So assert whichever contract the platform actually exposes:
 //   isActive() true  -> exactly one TextCaretMoved per call, carrying the offset.
 //   isActive() false -> no events at all (the zero-cost-when-inactive guarantee).
-TEST(TerminalA11y, OneEventPerInvocationWhenActive) {
+TEST_F(TerminalA11y, OneEventPerInvocationWhenActive) {
     Harness h;
     h.feed("abc");                                  // caret at offset 3
     installTerminalAccessibilityFactory();          // so the event resolves a real interface
@@ -265,5 +278,8 @@ TEST(TerminalA11y, OneEventPerInvocationWhenActive) {
     } else {
         EXPECT_EQ(g_evtCount, 0) << "guard must suppress events when AT inactive";
     }
+    const bool active = QAccessible::isActive();
     QAccessible::installUpdateHandler(prev);
+    if (!active)
+        GTEST_SKIP() << "INV-9 needs Qt >= 6.8 activation";
 }

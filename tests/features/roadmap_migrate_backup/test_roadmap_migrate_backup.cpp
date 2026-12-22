@@ -58,6 +58,15 @@ void writeProbe(RoadmapStore &store, const QString &value, bool create) {
     ASSERT_TRUE(q.exec());
 }
 
+// Owner read and write only, so far as group and other go.
+void expectNobodyElse(QFileDevice::Permissions p) {
+    for (const auto bit : {QFileDevice::ReadGroup, QFileDevice::WriteGroup,
+                           QFileDevice::ExeGroup, QFileDevice::ReadOther,
+                           QFileDevice::WriteOther, QFileDevice::ExeOther,
+                           QFileDevice::ExeOwner})
+        EXPECT_FALSE(p.testFlag(bit)) << "permission bit " << int(bit);
+}
+
 }  // namespace
 
 // INV-1 — the snapshot carries rows that are committed but still resident in
@@ -70,6 +79,8 @@ TEST(RoadmapMigrateBackup, Inv1SnapshotCarriesWalResidentRows) {
     RoadmapStore store(dir.path() + QStringLiteral("/roadmap.sqlite"));
     ASSERT_TRUE(store.open());
     writeProbe(store, QStringLiteral("written-before-snapshot"), true);
+    // Setup: the row is still only in the -wal.
+    ASSERT_GT(QFileInfo(store.path() + QStringLiteral("-wal")).size(), 0);
 
     const QString dest = dir.path() + QStringLiteral("/pre-migrate.sqlite");
     QString err;
@@ -94,9 +105,8 @@ TEST(RoadmapMigrateBackup, Inv2SnapshotIsOwnerOnly) {
     const QFileDevice::Permissions p = QFile::permissions(dest);
     EXPECT_TRUE(p.testFlag(QFileDevice::ReadOwner));
     EXPECT_TRUE(p.testFlag(QFileDevice::WriteOwner));
-    // The half that matters: nobody else can read the machine's whole roadmap.
-    EXPECT_FALSE(p.testFlag(QFileDevice::ReadGroup));
-    EXPECT_FALSE(p.testFlag(QFileDevice::ReadOther));
+    // The half that matters: nobody else can read or replace it.
+    expectNobodyElse(p);
 }
 
 // INV-2, ANTS-6649 row 153 — owner-only for the whole write, not only once
@@ -108,21 +118,27 @@ TEST(RoadmapMigrateBackup, Inv2PartialIsOwnerOnlyBeforeTheVacuum) {
     ASSERT_TRUE(store.open());
     writeProbe(store, QStringLiteral("x"), true);
 
-    bool seen = false, exists = false;
+    const QString dest = dir.path() + QStringLiteral("/pre-migrate.sqlite");
+    bool seen = false, exists = false, destExisted = true;
+    QString vacuumTarget;
     QFileDevice::Permissions p;
     RoadmapStore::setBeforeVacuumHookForTest([&](const QString &tmp) {
         seen = true;
         exists = QFile::exists(tmp);
         p = QFile::permissions(tmp);
+        vacuumTarget = tmp;
+        destExisted = QFile::exists(dest);
     });
-    const bool ok = store.snapshotTo(dir.path() + QStringLiteral("/pre-migrate.sqlite"));
+    const bool ok = store.snapshotTo(dest);
     RoadmapStore::setBeforeVacuumHookForTest({});
 
     ASSERT_TRUE(ok);
     ASSERT_TRUE(seen);
     EXPECT_TRUE(exists) << "the vacuum created the .partial itself, with the umask's mode";
-    EXPECT_FALSE(p.testFlag(QFileDevice::ReadGroup));
-    EXPECT_FALSE(p.testFlag(QFileDevice::ReadOther));
+    expectNobodyElse(p);
+    // INV-3 — the vacuum never writes where a reader looks for a snapshot.
+    EXPECT_NE(vacuumTarget, dest);
+    EXPECT_FALSE(destExisted);
 }
 
 // INV-3 / INV-4 — rolling, and no debris. The second snapshot replaces the
@@ -469,6 +485,30 @@ TEST(RoadmapMigrateBackup, Inv12FailedFolderFallsBackBesideTheStore) {
     const QJsonObject fb = env.value(QStringLiteral("backup_fallback")).toObject();
     EXPECT_EQ(fb.value(QStringLiteral("folder")).toString().toStdString(), snaps.toStdString());
     EXPECT_FALSE(fb.value(QStringLiteral("error")).toString().isEmpty());
+}
+
+// INV-8 / INV-12 — the folder snapshot fails and so does the retake beside the
+// store: the migration is refused.
+TEST(RoadmapMigrateBackup, Inv12BothSnapshotsFailingRefusesTheMigration) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"));
+    ASSERT_FALSE(root.isEmpty());
+    const QString storePath = dir.filePath(QStringLiteral("store/store.sqlite"));
+    const QString snaps = dir.filePath(QStringLiteral("snaps"));
+    ASSERT_TRUE(writeFileAt(snaps + QStringLiteral("/pre-migrate.sqlite"),
+                            QByteArrayLiteral("not a database")));
+    ASSERT_TRUE(writeFileAt(besideStore(storePath),
+                            QByteArrayLiteral("not a database")));
+
+    auto req = migrateRequest(root);
+    req.snapshotDir = snaps;
+    req.snapshotDirSource = QStringLiteral("config");
+    const QJsonObject env = RoadmapMigrateVerb::run(storePath, req);
+    EXPECT_FALSE(env.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(env.value(QStringLiteral("code")).toString().toStdString(),
+              std::string("backup_failed"));
+    EXPECT_NE(projectCount(storePath, QStringLiteral("bk_both")), 1);
 }
 
 // INV-13 — a folder that does not exist is never created: a folder on an

@@ -15,9 +15,10 @@ pattern: anchor on `// ANTS-1283` comments + walk to the next
 |---|---|---|
 | REG-1 | `session_memory` registered under ANTS-1283 anchor | tool name + comment anchor both present in `claudeintegration.cpp` |
 | REG-2 | Schema `required:["op"]` (INV-9) | only `op` is schema-required; key/value enforcement is handler-side |
-| REG-3 | `cmdSessionMemory` extracts every arg | `op`, `key`, `value`, `cwd` all `req.value(...)`d |
-| REG-4 | Error codes complete | `bad_mode`, `bad_key`, `bad_value`, `no_project` strings all present |
-| REG-5 | Provider lambda registered in `mainwindow.cpp` | `registerToolProvider("session_memory", ...)` + `cmdSessionMemory(args)` forwarded |
+| REG-3 | `cmdSessionMemory` extracts its args (ANTS-1336) | `op`, `key`, `value` are `req.value(...)`d; the legacy `cwd` is not |
+| REG-3b | The focused-tab gate covers writes only (ANTS-1336, ANTS-1435) | `RcGate::checkCallerCwd` sits in the else arm of `if (isReadOp)`; reads check `caller_cwd` with `canonicalCallerDir` |
+| REG-4 | Error codes complete | `bad_mode`, `bad_key`, `bad_value` strings all present; `no_project` comes from the gate and the engine |
+| REG-5 | Provider registered (ANTS-1782) | `registerToolProvider("session_memory", ...)` and a `cmdSessionMemory` reference |
 | REG-6 | Handler delegates to engine | `cmdSessionMemory` body calls `SessionMemoryEngine::execute` |
 
 ## Build wiring

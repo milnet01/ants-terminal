@@ -91,3 +91,9 @@ exercise the markdown branch.
 On a migrated project, an item that is in the file and not the store is
 refused by flip and by amend_body with the same code, and both replies carry
 a `suggestions` array. *Test:* `Ants7272FileOnlyItemMissHasOneShape`.
+
+## ANTS-4377 — `note` on append
+
+Kept in this file for its fixture: `op:"append"` refuses a `note` with
+`bad_op_combo`, naming `body`. *Test:*
+`Ants4377NoteOnAppendRefusesInsteadOfDropping`.

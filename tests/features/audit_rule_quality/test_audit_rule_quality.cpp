@@ -127,19 +127,13 @@ void testSuggestTighteningRejectsPureIdentifier() {
     QTemporaryDir tmp;
     RuleQualityTracker t(tmp.path());
 
-    // Two lines whose ONLY common substring is `m_status` (no boundary
-    // char). Should be rejected — no structural punctuation.
-    t.recordSuppression("foo", "k1", "abcdef m_status xyz", "");
-    t.recordSuppression("foo", "k2", "qrstuv m_status mno", "");
+    // The two lines' only long common substring is `_m_status`, which holds
+    // no structural boundary character, so it must be refused.
+    t.recordSuppression("foo", "k1", "xx_m_statusAB", "");
+    t.recordSuppression("foo", "k2", "yy_m_statusCD", "");
 
     const QString s = t.suggestTightening("foo");
-    // The LCS contains a leading space, which IS a structural char. Make
-    // the suggestion structural-boundary check meaningful by verifying
-    // that suggestions DO include boundary chars when present.
-    CHECK(s.isEmpty() || s.contains(' ') || s.contains('(') ||
-          s.contains(')'),
-          "suggestion (if non-empty) must contain a structural boundary "
-          "character (space / paren / brace / bracket / semicolon / quote)");
+    CHECK(s.isEmpty(), "a substring with no boundary character was suggested");
 }
 
 // --- Test 5 — Persistence round-trip. -------------------------------
@@ -336,6 +330,62 @@ void testRootHistoryLeftWhenCacheHasOne() {
     CHECK(!QFile::exists(legacy + ".lock"), "loading left a lock in the root");
 }
 
+// --- Test 14 — a rule with no fires has no rate. ------------------------
+void testSuppressionOnlyRuleHasNoRate() {
+    QTemporaryDir tmp;
+    RuleQualityTracker t(tmp.path());
+    t.recordSuppression("quiet_rule", "k", "some line (x)", "");
+    const auto rows = t.report();
+    CHECK(rows.size() == 1, "the suppressed rule is missing");
+    if (rows.size() == 1) CHECK_EQ(rows[0].fpRate30d, -1, "no fires, so no rate");
+}
+
+// --- Test 15 — a common substring under 6 characters is not suggested. ---
+void testSuggestTighteningRefusesShortSubstring() {
+    QTemporaryDir tmp;
+    RuleQualityTracker t(tmp.path());
+    t.recordSuppression("foo", "k1", "AAA(bcd)XXX", "");
+    t.recordSuppression("foo", "k2", "DDD(bcd)YYY", "");
+    CHECK(t.suggestTightening("foo").isEmpty(), "a 5-character substring was suggested");
+}
+
+// --- Test 16 — fire days past retention are dropped on save. -------------
+void testOldFireDaysDropped() {
+    QTemporaryDir tmp;
+    const QString day = QDate::currentDate().addDays(-91).toString(Qt::ISODate);
+    QFile f(seededHistoryPath(tmp));
+    CHECK(f.open(QIODevice::WriteOnly), "could not write the old fixture");
+    f.write(QString(R"({"schema_version":2,"fire_days":[)"
+                    R"({"rule":"ancient_rule","day":"%1","count":3}],)"
+                    R"("suppressions":[]})").arg(day).toUtf8());
+    f.close();
+    {
+        RuleQualityTracker t(tmp.path());
+        t.recordFire("new_rule", "x");
+        t.save();
+    }
+    RuleQualityTracker reloaded(tmp.path());
+    const auto rows = reloaded.report();
+    CHECK(rows.size() == 1 && rows[0].ruleId == "new_rule",
+          "a fire day 91 days old was kept");
+}
+
+// --- Test 17 — suppression records are clamped at 50000. -----------------
+void testSuppressionsClamped() {
+    QTemporaryDir tmp;
+    {
+        RuleQualityTracker t(tmp.path());
+        for (int i = 0; i < 50001; ++i)
+            t.recordSuppression("rule_a", "k", "l", "");
+        t.save();
+    }
+    RuleQualityTracker reloaded(tmp.path());
+    const auto rows = reloaded.report();
+    CHECK(rows.size() == 1, "one rule expected after reload");
+    if (rows.size() == 1)
+        CHECK_EQ(rows[0].suppressionsAllTime, 50000, "the record cap was not applied");
+}
+
 #define RQ_TEST(NAME) \
     TEST(AuditRuleQuality, NAME) { \
         int before = failures; \
@@ -356,5 +406,9 @@ RQ_TEST(NewerSchemaIsNotRewritten)
 RQ_TEST(HistoryLivesInAuditCache)
 RQ_TEST(LegacyRootHistoryMovesIn)
 RQ_TEST(RootHistoryLeftWhenCacheHasOne)
+RQ_TEST(SuppressionOnlyRuleHasNoRate)
+RQ_TEST(SuggestTighteningRefusesShortSubstring)
+RQ_TEST(OldFireDaysDropped)
+RQ_TEST(SuppressionsClamped)
 
 }  // namespace

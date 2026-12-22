@@ -29,6 +29,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QScopeGuard>
+
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -303,6 +305,13 @@ struct Fixture {
     bool ready = false;
 };
 
+// One key pair for every fixture; its files live until the process ends.
+const KeyPair &fixtureKeyPair() {
+    static QTemporaryDir dir;
+    static const KeyPair kp = makeKeyPair(dir.path(), QStringLiteral("k"));
+    return kp;
+}
+
 // Returns false (and sets skip text) when openssl cannot sign.
 bool makeFixture(Fixture &f, std::string *skip) {
     if (!f.tmp.isValid()) { *skip = "no temp dir"; return false; }
@@ -318,7 +327,7 @@ bool makeFixture(Fixture &f, std::string *skip) {
     tf.close();
     const QString keys = f.tmp.path() + QStringLiteral("/keys");
     QDir().mkpath(keys);
-    f.kp = makeKeyPair(keys, QStringLiteral("k"));
+    f.kp = fixtureKeyPair();
     if (!f.kp.ok) { *skip = "openssl unavailable: " + f.kp.why.toStdString(); return false; }
     QString why;
     if (signBytes(f.kp, keys, QByteArrayLiteral("probe"), &why).size() != 64) {
@@ -525,6 +534,9 @@ TEST(SelfUpdate, Ants6474FailedSyncKeepsTheOriginal) {
     static int synced = 0;
     synced = 0;
     g_fsyncTempForTest = [](int) { ++synced; errno = EIO; return -1; };
+    // A fatal assertion below returns early: the hook must still be cleared,
+    // or every later atomic save in the process fails.
+    const auto clearHook = qScopeGuard([] { g_fsyncTempForTest = nullptr; });
     QString tempPath;
     bool finished = true;
     {
@@ -535,7 +547,6 @@ TEST(SelfUpdate, Ants6474FailedSyncKeepsTheOriginal) {
         s.write(f.newBytes);
         finished = s.finish();
     }
-    g_fsyncTempForTest = nullptr;
     EXPECT_EQ(synced, 1) << "the download is synced once before the swap";
     EXPECT_FALSE(finished);
     EXPECT_EQ(readAll(f.target), f.oldBytes) << "the program file is unchanged";

@@ -550,6 +550,8 @@ TEST(RoadmapLogTrailerUndeclare, Inv7MidLineKeyInNewTextRefuses) {
     const QString root = seedMigrated(guard, tmp, &projectId);
     ASSERT_FALSE(root.isEmpty());
     const QByteArray before = readAll(roadmapPath(root));
+    const auto stored = itemOf(QStringLiteral("DEMO-0007"), projectId);
+    ASSERT_TRUE(stored.has_value());
 
     RemoteControl rc(nullptr);
     const QJsonObject resp =
@@ -569,6 +571,9 @@ TEST(RoadmapLogTrailerUndeclare, Inv7MidLineKeyInNewTextRefuses) {
     EXPECT_TRUE(has(err, "kind")) << err;
     EXPECT_TRUE(has(err, "new_text")) << "the refusal names the argument: " << err;
     EXPECT_EQ(readAll(roadmapPath(root)), before) << "nothing written";
+    const auto after = itemOf(QStringLiteral("DEMO-0007"), projectId);
+    ASSERT_TRUE(after.has_value());
+    EXPECT_EQ(after->body, stored->body) << "the store row changed";
 }
 
 // ---------------------------------------------------------------- INV-8 -----

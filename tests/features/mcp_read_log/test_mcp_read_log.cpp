@@ -13,6 +13,9 @@
 #include <string>
 
 #include <gtest/gtest.h>
+
+#include "claudeintegration.h"
+#include "mcpprojection.h"
 #include "../../_support/peak_memory.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
@@ -84,22 +87,26 @@ const QStringList kFixture = {
 TEST(McpReadLog, WiringContract) {
     expect_reset();
     const std::string rcHdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
-    const std::string rcCpp = ants_test::slurpRemoteControl();
+    const std::string rcCpp = ants_test::stripComments(ants_test::slurpRemoteControl());
     const std::string ciCpp = ants_test::slurpClaudeIntegration();
-    const std::string mwCpp = ants_test::slurpMainWindow();
-    const std::string projCpp =
-        ants_test::slurpFile(std::string(ANTS_SOURCE_DIR) + "/src/mcpprojection.cpp");
+    const std::string mwCpp = ants_test::stripComments(ants_test::slurpMainWindow());
+    const std::string handler = ants_test::slurpFunctionBody(
+        rcCpp, "QJsonDocument RemoteControl::cmdReadLog(");
+    const std::string schema = ants_test::mcpToolDescriptor(
+        ants_test::toolSchemaPiecesText(ciCpp), "read_log");
+    const std::string entry = ants_test::regionBetween(
+        mwCpp, "registerToolProvider(\"read_log\"", "registerToolProvider(");
 
     expect(has(rcHdr, "cmdReadLog(const QJsonObject &req)"), "W1 decl",
            "remotecontrol.h missing cmdReadLog declaration");
-    expect(has(rcCpp, "cmdReadLog") && has(rcCpp, "ReadLog::filter"),
-           "W1 impl", "remotecontrol.cpp cmdReadLog must call ReadLog::filter");
-    expect(has(rcCpp, "validatePath") && has(rcCpp, "read_log"),
+    expect(has(handler, "ReadLog::filter("),
+           "W1 impl", "cmdReadLog must call ReadLog::filter");
+    expect(has(handler, "PathValidation::validatePath("),
            "W1 pathvalidation", "cmdReadLog must validate the path arg");
-    expect(has(ciCpp, "\"read_log\""), "W1 contract+schema",
+    expect(!schema.empty(), "W1 contract+schema",
            "claudeintegration.cpp missing read_log registration");
-    expect(has(ciCpp, "callerCwdContractFor") &&
-           has(ciCpp, "C::Required") && has(ciCpp, "read_log"),
+    expect(ClaudeIntegration::callerCwdContractFor(QStringLiteral("read_log")) ==
+               ClaudeIntegration::CallerCwdContract::Required,
            "W1 Required", "read_log must be callerCwdContractFor → Required");
 
     const char *props[] = {
@@ -108,15 +115,14 @@ TEST(McpReadLog, WiringContract) {
     };
     for (const char *p : props) {
         char label[64]; std::snprintf(label, sizeof label, "W2 prop %s", p);
-        expect(has(ciCpp, p), label, "read_log schema missing a property");
+        expect(has(schema, p), label, "read_log schema missing a property");
     }
     // ANTS-4524 — `fields=` needs no enrolment now; what read_log is still a
     // member of is the compaction table in mcpprojection.cpp.
-    expect(has(projCpp, "read_log"), "W2 compact",
+    expect(mcp::isDefaultCompactTool(QStringLiteral("read_log")), "W2 compact",
            "mcpprojection.cpp's compaction table must include read_log");
-    expect(has(mwCpp, "registerToolProvider(\"read_log\"") &&
-           has(mwCpp, "cmdReadLog"), "W2 dispatch",
-           "mainwindow.cpp must register read_log → cmdReadLog");
+    expect(has(entry, "&RemoteControl::cmdReadLog"), "W2 dispatch",
+           "the read_log registration must delegate to cmdReadLog");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -200,6 +206,21 @@ TEST(McpReadLog, TailClamp) {
     EXPECT_EQ(linesOf(env).size(), 2);
     EXPECT_EQ(env.value("matched").toInt(), kFixture.size());
     EXPECT_TRUE(linesOf(env).value(1).contains("trailing note"));
+
+    // tail:0 is no tail.
+    ReadLog::Options none; none.tail = 0;
+    EXPECT_EQ(linesOf(ReadLog::filter(p, none)).size(), kFixture.size());
+
+    // Past kMaxTail the tail is clamped to it.
+    const int over = ReadLog::kMaxTail + 1;
+    QStringList many;
+    for (int i = 0; i < over; ++i) many << QStringLiteral("x");
+    const QString big = writeLog(dir, "big.log", many);
+    ReadLog::Options wide; wide.tail = 2 * ReadLog::kMaxTail;
+    wide.maxBytes = ReadLog::kMaxBytesCeiling;
+    const QJsonObject clamped = ReadLog::filter(big, wide);
+    EXPECT_EQ(linesOf(clamped).size(), ReadLog::kMaxTail);
+    EXPECT_EQ(clamped.value("matched").toInt(), over);
 }
 
 // B-INV-8 — byte cap drops the OLDEST (newest kept) + truncated.
@@ -211,6 +232,9 @@ TEST(McpReadLog, ByteCapDropsOldest) {
     const QJsonObject env = ReadLog::filter(p, o);
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_TRUE(env.value("truncated").toBool());
+    EXPECT_FALSE(env.value("bytes_cap_clamped").toBool());
+    ReadLog::Options huge; huge.maxBytes = ReadLog::kMaxBytesCeiling + 1;
+    EXPECT_TRUE(ReadLog::filter(p, huge).value("bytes_cap_clamped").toBool());
     const QStringList ls = linesOf(env);
     EXPECT_GE(ls.size(), 1);
     EXPECT_TRUE(ls.last().contains("trailing note"));   // newest kept
@@ -446,10 +470,10 @@ TEST(McpReadLog, Inv14ReturnedLinesAreScrubbed) {
     cut.sinceCursor = QString::number(offset);
     const QJsonObject ec = ReadLog::filter(k, cut);
     const QStringList cl = linesOf(ec);
-    ASSERT_EQ(cl.size(), 3);
-    EXPECT_EQ(cl[0], "[REDACTED:private_key]");
-    EXPECT_EQ(cl[1], "[REDACTED:private_key]");
-    EXPECT_TRUE(cl[2].contains("after the key"));
+    EXPECT_EQ(cl.size(), 3);
+    EXPECT_EQ(cl.value(0), "[REDACTED:private_key]");
+    EXPECT_EQ(cl.value(1), "[REDACTED:private_key]");
+    EXPECT_TRUE(cl.value(2).contains("after the key"));
     EXPECT_FALSE(cl.join('\n').contains("MIIE"));
 
     // The byte cap counts the scrubbed text: both raw lines fit 40 bytes,

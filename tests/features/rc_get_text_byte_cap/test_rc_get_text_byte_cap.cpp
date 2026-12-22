@@ -134,6 +134,18 @@ void testEngine() {
         expect(!r.truncated, "GT-6 small fixture still fits — no truncation");
     }
 
+    // GT-6b the clamp is to 16 MiB: 17 MiB of 1 KiB lines loses the first
+    // 1025 lines, and the sentinel says so.
+    {
+        const QString line = QString(1023, QLatin1Char('q')) + QLatin1Char('\n');
+        const QString raw = line.repeated(17 * 1024);
+        const auto r = RemoteControl::trimScrollbackForGetText(raw,
+                                                               32 * 1024 * 1024);
+        expect(r.capClamped && r.truncated, "GT-6b over-ceiling input is trimmed");
+        expect(r.text.startsWith("<truncated 1049600 bytes / 1025 lines>\n"),
+               "GT-6b sentinel names what a 16 MiB cap drops");
+    }
+
     // GT-7 truncated == false on happy path (always present).
     {
         const QString raw = fixture(10, 40);
@@ -259,8 +271,16 @@ void testWiring() {
     // WI-4 (ANTS-5093) — the trim counts dropped lines without copying the
     // dropped prefix. GT-1..GT-10 keep the counts themselves pinned.
     {
-        expect(hdr.find("utf8.left(snap)") == std::string::npos,
-               "WI-4 trimScrollbackForGetText does not copy the dropped prefix");
+        const std::string trim = ants_test::slurpFunctionBody(
+            ants_test::stripComments(hdr),
+            "static inline GetTextTrim trimScrollbackForGetText(");
+        expect(!trim.empty(), "WI-4 trimScrollbackForGetText body found");
+        for (const char *copy : {"utf8.left(", "utf8.first(", "utf8.chopped(",
+                                 "utf8.sliced(0", "utf8.mid(0", "utf8.chop("}) {
+            expect(trim.find(copy) == std::string::npos,
+                   (std::string("WI-4 the dropped prefix is not copied: ")
+                    + copy).c_str());
+        }
     }
 }
 

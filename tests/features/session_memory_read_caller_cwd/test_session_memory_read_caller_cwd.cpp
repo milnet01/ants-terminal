@@ -39,25 +39,27 @@ std::string bodyBetween(const std::string &cpp,
     return cpp.substr(s, e - s);
 }
 
+// cmdSessionMemory alone, with its comments removed.
+std::string sessionMemoryBody(const std::string &cpp) {
+    return ants_test::stripComments(ants_test::slurpFunctionBody(
+        cpp, "QJsonDocument RemoteControl::cmdSessionMemory"));
+}
+
 }  // namespace
 
 // INV-1 — read branch present + anchored to caller_cwd directly.
 TEST(session_memory_read_caller_cwd, Inv1ReadBranchAnchorsToCallerCwd) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    const std::string body = bodyBetween(
-        cpp,
-        "QJsonDocument RemoteControl::cmdSessionMemory",
-        "// ---------------------------------------------------------------------------\n"
-        "// ANTS-1430");
+    const std::string body = sessionMemoryBody(cpp);
     ASSERT_FALSE(body.empty())
         << "cmdSessionMemory body not bounded";
-    expect(contains(body, "ANTS-1435"),
-           "INV-1: ANTS-1435 anchor present");
-    expect(contains(body, "gate routing is now ASYMMETRIC"),
-           "INV-1: asymmetric-routing anchor present");
-    expect(contains(body, "isReadOp"),
+    expect(contains(body, "const bool isReadOp ="),
+           "INV-1: read ops are classified");
+    expect(contains(body, "if (isReadOp)"),
            "INV-1: isReadOp branch present");
+    expect(contains(body, "req.value(QStringLiteral(\"caller_cwd\"))"),
+           "INV-1: the read branch anchors to caller_cwd");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -66,13 +68,15 @@ TEST(session_memory_read_caller_cwd, Inv1ReadBranchAnchorsToCallerCwd) {
 TEST(session_memory_read_caller_cwd, Inv2WriteBranchKeepsRcGate) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    const std::string body = bodyBetween(
-        cpp,
-        "QJsonDocument RemoteControl::cmdSessionMemory",
-        "// ---------------------------------------------------------------------------\n"
-        "// ANTS-1430");
+    const std::string body = sessionMemoryBody(cpp);
     ASSERT_FALSE(body.empty());
-    const auto readOpPos = body.find("isReadOp");
+    const auto readOpPos = body.find("if (isReadOp)");
+    const auto elsePos   = body.find("} else {", readOpPos);
+    ASSERT_NE(readOpPos, std::string::npos);
+    ASSERT_NE(elsePos, std::string::npos);
+    EXPECT_EQ(body.substr(readOpPos, elsePos - readOpPos).find("RcGate::"),
+              std::string::npos)
+        << "INV-2: the read branch calls the gate";
     const auto gatePos   = body.find("RcGate::checkCallerCwd");
     expect(readOpPos != std::string::npos,
            "INV-2: isReadOp branch present");
@@ -88,11 +92,7 @@ TEST(session_memory_read_caller_cwd, Inv2WriteBranchKeepsRcGate) {
 TEST(session_memory_read_caller_cwd, Inv3_4_4bReadRefusalCodes) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    const std::string body = bodyBetween(
-        cpp,
-        "QJsonDocument RemoteControl::cmdSessionMemory",
-        "// ---------------------------------------------------------------------------\n"
-        "// ANTS-1430");
+    const std::string body = sessionMemoryBody(cpp);
     ASSERT_FALSE(body.empty());
     expect(contains(body, "cwd_missing"),
            "INV-3: cwd_missing literal in read branch");
@@ -135,6 +135,11 @@ TEST(session_memory_read_caller_cwd, ReadRefusalsRun) {
                   QStringLiteral("cwd_bad"));
         EXPECT_EQ(env.value(QStringLiteral("error")).toString(), error);
     };
+
+    const QJsonObject none = call("session_memory", QString());
+    EXPECT_EQ(none.value(QStringLiteral("code")).toString(),
+              QStringLiteral("cwd_missing"));
+    EXPECT_EQ(none.value(QStringLiteral("op")).toString(), QStringLiteral("get"));
 
     expectBad(call("session_memory", missing),
               QStringLiteral("session_memory: caller_cwd \"%1\" does not exist")
@@ -202,11 +207,7 @@ TEST(session_memory_read_caller_cwd, Inv6ContractRegistryEntry) {
 TEST(session_memory_read_caller_cwd, Inv7EnvelopeShapeParity) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    const std::string smBody = bodyBetween(
-        cpp,
-        "QJsonDocument RemoteControl::cmdSessionMemory",
-        "// ---------------------------------------------------------------------------\n"
-        "// ANTS-1430");
+    const std::string smBody = sessionMemoryBody(cpp);
     const std::string plBody = bodyBetween(
         cpp,
         "QJsonDocument RemoteControl::cmdProjectLayout",

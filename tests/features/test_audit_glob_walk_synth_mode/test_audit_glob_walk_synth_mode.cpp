@@ -214,7 +214,8 @@ TEST(TestAuditSynth, G6UnreadableWithOptIn) {
     TestAuditEngine::SynthRequest req;
     req.callerCwd = tmpProject.path();
     req.partitionToken = p.partitionToken;
-    req.reportsDir = QStringLiteral("/tmp/ants-1455-no-such-dir-12345");
+    QTemporaryDir elsewhere; ASSERT_TRUE(elsewhere.isValid());
+    req.reportsDir = elsewhere.path() + QStringLiteral("/never-created");
     req.allowOutsideProject = true;
     const auto r = TestAuditEngine::synthesize(req);
     EXPECT_FALSE(r.ok);
@@ -638,9 +639,9 @@ TEST(TestAuditWalk, G18InTreeScopesStillAccepted) {
         req.callerCwd = root;
         req.scope     = scope;
         const auto r = TestAuditEngine::partition(req);
-        EXPECT_NE(r.code, QStringLiteral("bad_path"))
-            << "in-tree scope " << scope.toStdString()
-            << " wrongly refused as an escape";
+        EXPECT_TRUE(r.ok) << "in-tree scope " << scope.toStdString()
+                          << " refused: " << r.code.toStdString();
+        EXPECT_EQ(r.totalFiles, 1) << scope.toStdString();
     }
 }
 

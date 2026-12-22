@@ -32,7 +32,7 @@ namespace {
 
 TEST(QPointerDestroyedSafe, Main) {
     expect_reset();
-    const std::string cpp = ants_test::slurpMainWindow();
+    const std::string cpp = ants_test::stripComments(ants_test::slurpMainWindow());
     const std::string hdr = ants_test::slurpFile(SRC_MAINWINDOW_H_PATH);
 
     // C-1 / I-5 — regression lock. No `&QObject::destroyed,` block
@@ -56,27 +56,19 @@ TEST(QPointerDestroyedSafe, Main) {
         const std::string needle = "m_allTerminals.removeIf";
         size_t pos = 0;
         int count = 0;
-        size_t lastAt = std::string::npos;
         while ((pos = cpp.find(needle, pos)) != std::string::npos) {
             ++count;
-            lastAt = pos;
             ++pos;
         }
         expect(count == 1,
                "C-1/exactly-one-removeIf-call",
                std::string("found ") + std::to_string(count));
 
-        const auto liveAt =
-            cpp.find("MainWindow::liveTerminals(");
-        expect(liveAt != std::string::npos,
-               "C-1/liveTerminals-definition-present");
-        if (liveAt != std::string::npos && lastAt != std::string::npos) {
-            // The single removeIf must live inside the
-            // liveTerminals() function body — i.e. after its
-            // signature.
-            expect(lastAt > liveAt,
-                   "C-1/removeIf-lives-inside-liveTerminals");
-        }
+        const std::string live = ants_test::slurpFunctionBody(
+            cpp, "MainWindow::liveTerminals(");
+        expect(!live.empty(), "C-1/liveTerminals-definition-present");
+        expect(live.find(needle) != std::string::npos,
+               "C-1/removeIf-lives-inside-liveTerminals");
     }
 
     // C-1b — explicit regression-lock on the exact prior shape.
@@ -90,6 +82,23 @@ TEST(QPointerDestroyedSafe, Main) {
         expect(!std::regex_search(cpp, destroyedThenRemoveIf),
                "C-1b/no-destroyed-then-removeIf-within-400-chars");
     }
+
+    // I-1 — no destroyed slot reads the list or a QPointer's data().
+    for (auto at = cpp.find("&QObject::destroyed"); at != std::string::npos;
+         at = cpp.find("&QObject::destroyed", at + 1)) {
+        const std::string slot = ants_test::slurpFunctionBody(
+            cpp.substr(at), "&QObject::destroyed");
+        expect(slot.find("m_allTerminals") == std::string::npos &&
+                   slot.find(".data()") == std::string::npos,
+               "I-1/destroyed-slot-leaves-the-terminal-list-alone", slot);
+    }
+
+    // I-4 — the destructor does not walk the list.
+    const std::string dtor =
+        ants_test::slurpFunctionBody(cpp, "MainWindow::~MainWindow(");
+    expect(!dtor.empty(), "I-4/destructor-present");
+    expect(dtor.find("m_allTerminals") == std::string::npos,
+           "I-4/destructor-does-not-touch-m_allTerminals");
 
     // C-2 / I-3 — mutable qualifier on m_allTerminals so the
     // `const` liveTerminals can compact lazily.

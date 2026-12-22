@@ -178,8 +178,11 @@ QStringList composedFor(RemoteControl &rc, const QString &root, const QString &i
     const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const QJsonObject bullet =
-        resp.value(QStringLiteral("bullets")).toArray().at(0).toObject();
+    const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();
+    EXPECT_FALSE(bullets.isEmpty()) << id.toStdString() << " was not returned";
+    const QJsonObject bullet = bullets.at(0).toObject();
+    EXPECT_TRUE(bullet.contains(QStringLiteral("composed_trailers")))
+        << QJsonDocument(bullet).toJson().toStdString();
     QStringList out;
     for (const auto &v :
              bullet.value(QStringLiteral("composed_trailers")).toArray())
@@ -221,78 +224,75 @@ void publish(RemoteControl &rc, const QString &root) {
 
 }  // namespace
 
-// A `source` the import supplied is not written back into the file (ANTS-4065
-// § 2.4), so it was never composed — and the read seam said it was.
-TEST(RoadmapComposedTrailers, Ants5087DefaultedSourceIsNotComposed) {
+// One migration and one publish; each block below is one case, and a failed
+// ASSERT in it skips only that block.
+TEST(RoadmapComposedTrailers, Ants5087ComposedFieldMatchesTheRender) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
     publish(rc, fx.root);
+    const QByteArray published = readAll(fx.roadmap());
 
-    const QByteArray block = blockFor(readAll(fx.roadmap()), "CTR-0001");
-    ASSERT_FALSE(block.isEmpty()) << "CTR-0001 is not in the published file";
-    ASSERT_EQ(countLines(block, "Source:"), 0)
-        << "precondition: the render withholds a defaulted Source:\n"
-        << block.toStdString();
+    // A `source` the import supplied is not written back into the file (ANTS-4065
+    // § 2.4), so it was never composed — and the read seam said it was.
+    [&] {
+        SCOPED_TRACE("Ants5087DefaultedSourceIsNotComposed");
+        const QByteArray block = blockFor(published, "CTR-0001");
+        ASSERT_FALSE(block.isEmpty()) << "CTR-0001 is not in the published file";
+        ASSERT_EQ(countLines(block, "Source:"), 0)
+            << "precondition: the render withholds a defaulted Source:\n"
+            << block.toStdString();
 
-    EXPECT_FALSE(composedFor(rc, fx.root, QStringLiteral("CTR-0001"))
-                     .contains(QStringLiteral("source")))
-        << "no Source: line was written, so none was composed";
-}
+        EXPECT_FALSE(composedFor(rc, fx.root, QStringLiteral("CTR-0001"))
+                         .contains(QStringLiteral("source")))
+            << "no Source: line was written, so none was composed";
+    }();
 
-// The same item's other two keys ARE composed: their values live in the columns
-// alone, so the render wrote both lines. Without this the case above would pass
-// on an empty list.
-TEST(RoadmapComposedTrailers, Ants5087ColumnOnlyKeysAreStillComposed) {
-    Fx fx; ASSERT_TRUE(fx.ok());
-    RemoteControl rc(nullptr);
-    publish(rc, fx.root);
+    // The same item's other two keys ARE composed: their values live in the columns
+    // alone, so the render wrote both lines. Without this the case above would pass
+    // on an empty list.
+    [&] {
+        SCOPED_TRACE("Ants5087ColumnOnlyKeysAreStillComposed");
+        const QByteArray block = blockFor(published, "CTR-0001");
+        ASSERT_FALSE(block.isEmpty());
+        ASSERT_EQ(countLines(block, "**Layman:**"), 1) << block.toStdString();
+        ASSERT_EQ(countLines(block, "Kind:"), 1) << block.toStdString();
 
-    const QByteArray block = blockFor(readAll(fx.roadmap()), "CTR-0001");
-    ASSERT_FALSE(block.isEmpty());
-    ASSERT_EQ(countLines(block, "**Layman:**"), 1) << block.toStdString();
-    ASSERT_EQ(countLines(block, "Kind:"), 1) << block.toStdString();
+        const QStringList composed =
+            composedFor(rc, fx.root, QStringLiteral("CTR-0001"));
+        EXPECT_TRUE(composed.contains(QStringLiteral("layman"))) << composed.join(',').toStdString();
+        EXPECT_TRUE(composed.contains(QStringLiteral("kind"))) << composed.join(',').toStdString();
+    }();
 
-    const QStringList composed =
-        composedFor(rc, fx.root, QStringLiteral("CTR-0001"));
-    EXPECT_TRUE(composed.contains(QStringLiteral("layman"))) << composed.join(',').toStdString();
-    EXPECT_TRUE(composed.contains(QStringLiteral("kind"))) << composed.join(',').toStdString();
-}
+    // An unrecognised line-initial `Kind:` does not suppress the render's own —
+    // otherwise the recognised column would be dropped and the next parse would
+    // adopt the fragment. The render writes both lines; the read seam saw a
+    // shadowing declaration and reported nothing composed.
+    [&] {
+        SCOPED_TRACE("Ants5087UnrecognisedBodyKindIsStillComposed");
+        const QByteArray block = blockFor(published, "CTR-0002");
+        ASSERT_FALSE(block.isEmpty()) << "CTR-0002 is not in the published file";
+        ASSERT_EQ(countLines(block, "Kind:"), 2)
+            << "precondition: the body's unrecognised Kind: line AND the render's "
+               "own, both present\n"
+            << block.toStdString();
 
-// An unrecognised line-initial `Kind:` does not suppress the render's own —
-// otherwise the recognised column would be dropped and the next parse would
-// adopt the fragment. The render writes both lines; the read seam saw a
-// shadowing declaration and reported nothing composed.
-TEST(RoadmapComposedTrailers, Ants5087UnrecognisedBodyKindIsStillComposed) {
-    Fx fx; ASSERT_TRUE(fx.ok());
-    RemoteControl rc(nullptr);
-    publish(rc, fx.root);
+        EXPECT_TRUE(composedFor(rc, fx.root, QStringLiteral("CTR-0002"))
+                        .contains(QStringLiteral("kind")))
+            << "the render wrote a Kind: line, so `kind` was composed";
+    }();
 
-    const QByteArray block = blockFor(readAll(fx.roadmap()), "CTR-0002");
-    ASSERT_FALSE(block.isEmpty()) << "CTR-0002 is not in the published file";
-    ASSERT_EQ(countLines(block, "Kind:"), 2)
-        << "precondition: the body's unrecognised Kind: line AND the render's "
-           "own, both present\n"
-        << block.toStdString();
+    // The control: every declaration recognised and in the body, so the render
+    // writes no trailer line of its own and nothing is composed. This is what keeps
+    // the two cases above from passing under a predicate that simply says yes.
+    [&] {
+        SCOPED_TRACE("Ants5087FullyDeclaredBodyComposesNothing");
+        const QByteArray block = blockFor(published, "CTR-0003");
+        ASSERT_FALSE(block.isEmpty());
+        ASSERT_EQ(countLines(block, "Kind:"), 1)
+            << "precondition: the body's own line and no second\n"
+            << block.toStdString();
 
-    EXPECT_TRUE(composedFor(rc, fx.root, QStringLiteral("CTR-0002"))
-                    .contains(QStringLiteral("kind")))
-        << "the render wrote a Kind: line, so `kind` was composed";
-}
-
-// The control: every declaration recognised and in the body, so the render
-// writes no trailer line of its own and nothing is composed. This is what keeps
-// the two cases above from passing under a predicate that simply says yes.
-TEST(RoadmapComposedTrailers, Ants5087FullyDeclaredBodyComposesNothing) {
-    Fx fx; ASSERT_TRUE(fx.ok());
-    RemoteControl rc(nullptr);
-    publish(rc, fx.root);
-
-    const QByteArray block = blockFor(readAll(fx.roadmap()), "CTR-0003");
-    ASSERT_FALSE(block.isEmpty());
-    ASSERT_EQ(countLines(block, "Kind:"), 1)
-        << "precondition: the body's own line and no second\n"
-        << block.toStdString();
-
-    EXPECT_TRUE(composedFor(rc, fx.root, QStringLiteral("CTR-0003")).isEmpty())
-        << "a body that declares every key leaves the render nothing to write";
+        EXPECT_TRUE(composedFor(rc, fx.root, QStringLiteral("CTR-0003")).isEmpty())
+            << "a body that declares every key leaves the render nothing to write";
+    }();
 }

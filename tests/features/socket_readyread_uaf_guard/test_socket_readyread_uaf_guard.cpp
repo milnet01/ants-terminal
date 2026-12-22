@@ -74,22 +74,32 @@ TEST(SocketReadyreadUafGuard, Main) {
             "&QLocalSocket::readyRead, this, [this, socket, idleTimer, channel, buf]";
         expect(claude.find(mcpMarker) != std::string::npos,
                "INV-1/mcp-readyread-handler-present");
-        expect(windowHas(claude, mcpMarker, 3000, "idleTimer->stop()"),
+        const std::string lambda = ants_test::stripComments(
+            ants_test::slurpFunctionBody(claude, mcpMarker.c_str()));
+        const size_t stop = lambda.find("idleTimer->stop()");
+        const size_t call = lambda.find("handleMcpLine(");
+        expect(stop != std::string::npos && call != std::string::npos && stop < call,
                "INV-1/mcp-stops-idle-timer-before-dispatch");
         expect(windowHas(claude, mcpMarker, 3000, "QPointer<McpReplyChannel>"),
                "INV-1/mcp-qpointer-guards-socket");
     }
 
     // INV-2 — the remote-control readyRead handler does the same pair
-    // before dispatch(). remotecontrol.cpp has exactly one readyRead
-    // handler, so anchor on the signal alone. (ANTS-2026)
+    // before dispatch(). Its lambda hands the socket to handleSocketLine().
+    // (ANTS-2026)
     {
-        const std::string rcMarker = "&QLocalSocket::readyRead";
-        expect(remote.find(rcMarker) != std::string::npos,
+        expect(remote.find("&QLocalSocket::readyRead") != std::string::npos,
                "INV-2/remote-readyread-handler-present");
-        expect(windowHas(remote, rcMarker, 3000, "idleTimer->stop()"),
+        const std::string line = ants_test::stripComments(ants_test::slurpFunctionBody(
+            remote, "void RemoteControl::handleSocketLine("));
+        const size_t stop = line.find("idleTimer->stop()");
+        const size_t call = line.find("dispatch(");
+        const size_t posted = line.find("m_dispatchWorkerPoster");
+        expect(stop != std::string::npos && call != std::string::npos
+                   && stop < call && stop < posted,
                "INV-2/remote-stops-idle-timer-before-dispatch");
-        expect(windowHas(remote, rcMarker, 3000, "QPointer<QLocalSocket>"),
+        const size_t guard = line.find("QPointer<QLocalSocket> guard(socket)");
+        expect(guard != std::string::npos && guard < call && guard < posted,
                "INV-2/remote-qpointer-guards-socket");
     }
 

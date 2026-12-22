@@ -96,6 +96,31 @@ TEST(UnarmedConfirm, CallersPassTheTrackedState) {
 
 // ANTS-4944 — the tick arms the poll burst only after a typed /model, and
 // never while a dialog is up, confirmed, or owned by an Ants handshake.
+// INV-8 / INV-9 — both confirm paths send the continuation only when their
+// gate says so.
+TEST(UnarmedConfirm, ContinuationSendsConsultTheirGates) {
+    const std::string src =
+        ants_test::stripComments(ants_test::slurpClaudeStatusWidgets());
+    const std::string confirm =
+        ants_test::slurpFunctionBody(src, "::sendUnarmedConfirm(");
+    const auto g8 = confirm.find(
+        "if (!ModelAutoSwitch::shouldContinueAfterUnarmedConfirm(");
+    ASSERT_NE(g8, std::string::npos);
+    const auto ret = confirm.find("return;", g8);
+    const auto send = confirm.find("sendContinuationLater(");
+    ASSERT_NE(send, std::string::npos);
+    EXPECT_LT(ret, send) << "INV-8: a refused gate returns before the send";
+
+    const std::string poll =
+        ants_test::slurpFunctionBody(src, "::pollUnarmedSwitchConfirm(int");
+    const auto g9 = poll.find(
+        "if (ModelAutoSwitch::shouldContinueAfterDirectSwitch(");
+    ASSERT_NE(g9, std::string::npos) << "INV-9: the direct switch is gated";
+    const auto send9 = poll.find("sendContinuationLater(");
+    ASSERT_NE(send9, std::string::npos);
+    EXPECT_LT(g9, send9);
+}
+
 TEST(UnarmedConfirm, BurstArmsOnlyAfterATypedModelCommand) {
     using ModelAutoSwitch::shouldArmUnarmedPoll;
     EXPECT_TRUE(shouldArmUnarmedPoll(false, false, false, /*userTypedModel=*/true));

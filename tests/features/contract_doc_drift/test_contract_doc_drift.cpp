@@ -219,6 +219,8 @@ TEST(ContractDocDrift, SpecDesignSectionsSkipped) {
         "## Open questions\n\n`maybeLater`?\n\n"
         "## 4.a Rejected — a flag\n\n`rejectedFlag`.\n\n"
         "## Why not a cache\n\n`notACache`.\n\n"
+        "## Non-goals\n\n`notAGoal`.\n\n"
+        "## Alternatives considered\n\n`otherWay`.\n\n"
         "## 5. Tests\n\n`test_missing_file.cpp`.\n";
     ASSERT_TRUE(writeFile(root + "/docs/specs/ANTS-9003.md", body));
     ASSERT_TRUE(writeFile(root + "/docs/specs/ANTS-9004.md",
@@ -230,7 +232,7 @@ TEST(ContractDocDrift, SpecDesignSectionsSkipped) {
     const QString spec = FeatureCoverage::runContractDocDriftSpecsCheck(root);
     for (const char *design : {"goneInProblem`", "goneInProblemChild", "neverBuilt",
                                "maybeLater", "rejectedFlag", "notACache",
-                               "goneWithItsSpec"})
+                               "goneWithItsSpec", "notAGoal", "otherWay"})
         EXPECT_EQ(countMentions(spec, design), 0) << design << "\n" << spec.toStdString();
     EXPECT_EQ(countMentions(spec, "testNamedButMissing"), 1) << spec.toStdString();
     EXPECT_EQ(countMentions(spec, "test_missing_file.cpp"), 1) << spec.toStdString();
@@ -283,7 +285,10 @@ TEST(ContractDocDrift, RegistrationUncapped) {
                            "\"contract_doc_drift_specs\""}) {
         const int idx = src.indexOf(QString::fromLatin1(id));
         ASSERT_GE(idx, 0) << id << " not registered in auditdialog.cpp";
-        const QString window = src.mid(idx, 800);
+        // This registration only: up to the next one.
+        const int next = src.indexOf(QStringLiteral("addInProcessCheck("), idx);
+        ASSERT_GT(next, idx) << "no registration follows " << id;
+        const QString window = src.mid(idx, next - idx);
         EXPECT_TRUE(window.contains(QStringLiteral("maxLines = 0")))
             << id << " must set c.filter.maxLines = 0 (INV-10)";
     }

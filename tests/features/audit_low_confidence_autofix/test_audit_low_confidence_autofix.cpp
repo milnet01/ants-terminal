@@ -112,12 +112,12 @@ TEST(AuditAutofix, Inv2UnsafeNeverFixed) {
         EXPECT_FALSE(ants::autofix::planRepair(
             mk("grep", "todo", 1), p, body, kVer).has_value());
     }
-    // cppcheck unusedInclude but line is NOT an include -> refuse.
+    // Q_UNUSED finding but the statement is not alone on its line -> refuse.
     {
-        const QString body = "int notAnInclude = 1;\n";
+        const QString body = "init(); Q_UNUSED(x);\n";
         const QString p = writeTmp(dir, "b.cpp", body);
         EXPECT_FALSE(ants::autofix::planRepair(
-            mk("cppcheck", "[unusedInclude]", 1), p, body, kVer).has_value());
+            mk("clazy", "dead Q_UNUSED(x)", 1), p, body, kVer).has_value());
     }
     // Q_UNUSED finding but line is real code -> refuse.
     {
@@ -133,12 +133,12 @@ TEST(AuditAutofix, Inv2UnsafeNeverFixed) {
         EXPECT_FALSE(ants::autofix::planRepair(
             mk("perf_rule", "hot path", 1), p, body, kVer).has_value());
     }
-    // line out of range -> refuse.
+    // line out of range -> refuse, for a finding that is otherwise safe.
     {
-        const QString body = "#include <X>\n";
+        const QString body = "    Q_UNUSED(x);\n";
         const QString p = writeTmp(dir, "e.cpp", body);
         EXPECT_FALSE(ants::autofix::planRepair(
-            mk("cppcheck", "[unusedInclude]", 9), p, body, kVer).has_value());
+            mk("clazy", "dead Q_UNUSED(x)", 9), p, body, kVer).has_value());
     }
     // /// doc comment is not reformatted.
     {
@@ -199,15 +199,30 @@ TEST(AuditAutofix, Inv4LogAppendOnly) {
     ASSERT_TRUE(ants::autofix::logRepair(cache, r));
     ASSERT_TRUE(ants::autofix::logRepair(cache, r));
 
-    // Exactly one log file for today.
+    // The log is named by date, so two writes across midnight make two files:
+    // count over all of them.
     QDir d(cache);
     const QStringList logs = d.entryList({"autofix-*.jsonl"}, QDir::Files);
-    ASSERT_EQ(logs.size(), 1);
-    const QString text = readFile(cache + "/" + logs.first());
+    ASSERT_GE(logs.size(), 1);
+    ASSERT_LE(logs.size(), 2);
+    QString text;
+    for (const QString &name : logs) text += readFile(cache + "/" + name);
     EXPECT_TRUE(text.contains("ANTS-1719"));            // header present
-    // header + two records => three newlines.
-    EXPECT_EQ(text.count('\n'), 3);
-    EXPECT_TRUE(text.contains("\"rule\":\"autofix.stale_todo\""));
+    // one header per file + two records.
+    EXPECT_EQ(text.count('\n'), logs.size() + 2);
+    EXPECT_EQ(text.count("\"rule\":\"autofix.stale_todo\""), 2);
+}
+
+// INV-6 — a file without a final newline keeps none.
+TEST(AuditAutofix, Inv6NoFinalNewlineStaysThatWay) {
+    QTemporaryDir dir;
+    const QString body = "void g(){\n    Q_UNUSED(x);\n}";
+    const QString p = writeTmp(dir, "x.cpp", body);
+    const auto r = ants::autofix::planRepair(
+        mk("clazy", "dead Q_UNUSED(x)", 2), p, body, kVer);
+    ASSERT_TRUE(r.has_value());
+    ASSERT_TRUE(ants::autofix::applyRepair(*r));
+    EXPECT_EQ(readFile(p).toStdString(), "void g(){\n}");
 }
 
 // INV-5 — version comparison is conservative.

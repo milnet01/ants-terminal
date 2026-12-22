@@ -50,8 +50,9 @@ TEST(PasteDialogCustom, Main) {
     const std::string dlgBody = extractBlockAfter(
         src, "TerminalWidget::showSendConfirmation(const QString");
     if (dlgBody.empty()) {
+        // No early return: INV-4, INV-7, INV-8, INV-9 and INV-10 do not all
+        // depend on this body and still report.
         fail("showSendConfirmation() body not found — signature changed?");
-        FAIL();
     }
 
     // INV-1: a QDialog is heap-allocated with `new`, not a stack QDialog.
@@ -136,10 +137,21 @@ TEST(PasteDialogCustom, Main) {
     // lambda. Without it, closing the tab (and destroying this
     // TerminalWidget) between show() and the user clicking Paste
     // dereferences a dangling pointer.
-    std::regex qpointerGuard(R"(QPointer<TerminalWidget>)");
-    if (!std::regex_search(body, qpointerGuard)) {
+    const std::string code = ants_test::stripComments(body);
+    std::smatch guard;
+    if (!std::regex_search(code, guard, std::regex(
+            R"(QPointer<TerminalWidget>\s+(\w+)\s*\(\s*this\s*\))"))) {
         fail("INV-8: QPointer<TerminalWidget> self-guard missing — closing "
              "the tab while the paste dialog is up would use-after-free");
+    } else {
+        const std::string name = guard[1].str();
+        const std::regex capturedAndTested(
+            "\\[[^\\]]*\\b" + name + "\\b[^\\]]*\\]\\s*\\(\\s*\\)\\s*\\{"
+            "\\s*if\\s*\\(\\s*!\\s*" + name + "\\s*\\)\\s*return\\s*;");
+        if (!std::regex_search(code, capturedAndTested)) {
+            fail("INV-8: the accept action must capture the guard and return "
+                 "when it is null");
+        }
     }
 
     // INV-9: performPaste() exists as a separate helper and does the

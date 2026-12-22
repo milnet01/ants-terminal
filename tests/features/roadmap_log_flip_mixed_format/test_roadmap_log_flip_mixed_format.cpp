@@ -134,7 +134,10 @@ TEST(roadmap_log_flip_mixed_format, Inv2AnnotateEmojiBulletById) {
     ASSERT_TRUE(f.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString after = QString::fromUtf8(f.readAll());
     f.close();
-    EXPECT_TRUE(after.contains(QStringLiteral("Progress note.")));
+    const qsizetype bulletAt = after.indexOf(QStringLiteral("[3D_E-0031]"));
+    ASSERT_GE(bulletAt, 0);
+    EXPECT_GT(after.indexOf(QStringLiteral("Progress note.")), bulletAt)
+        << after.toStdString();
 }
 
 // INV-3 — flip the emoji bullet by its verbatim headline (em-dash +

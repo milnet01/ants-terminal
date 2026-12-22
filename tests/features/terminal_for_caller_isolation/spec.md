@@ -35,9 +35,9 @@ git status, and got project A's branch/status/log instead.
   silently degrade to focused?" outcome on a typo.
 
 - **INV-5 (caller contract).** Every caller of `terminalForCaller`
-  must null-check the return. Verified at the four invocation
-  sites in `mainwindow.cpp`: `get_scrollback`, `get_last_command`,
-  `get_git_status`, `get_environment`.
+  must null-check the return: the `get_scrollback`, `get_cwd`,
+  `get_last_command` and `get_environment` providers, and the terminal
+  reads in `remotecontrol_terminal.cpp`.
 
 ## Test approach
 

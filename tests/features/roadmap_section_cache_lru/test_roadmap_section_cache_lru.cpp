@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/srcregex.h"
 
 #include <string>
 
@@ -26,8 +27,8 @@ bool contains(const std::string &hay, const char *needle) {
 TEST(RoadmapSectionCacheLru, CapConstantDeclared) {
     const std::string h = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     ASSERT_FALSE(h.empty());
-    EXPECT_TRUE(contains(h,
-        "static constexpr int    kRoadmapSectionCacheCap = 64"))
+    EXPECT_TRUE(ants_test::srcSearch(h,
+        R"(static\s+constexpr\s+int\s+kRoadmapSectionCacheCap\s*=\s*64\b)"))
         << "kRoadmapSectionCacheCap = 64 declaration missing";
 }
 
@@ -35,10 +36,9 @@ TEST(RoadmapSectionCacheLru, CapConstantDeclared) {
 TEST(RoadmapSectionCacheLru, LruMemberDeclared) {
     const std::string h = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     ASSERT_FALSE(h.empty());
-    EXPECT_TRUE(contains(h, "QList<QString>"))
-        << "QList<QString> not found in remotecontrol.h";
-    EXPECT_TRUE(contains(h, "m_roadmapSectionLru"))
-        << "m_roadmapSectionLru member missing";
+    EXPECT_TRUE(ants_test::srcSearch(h,
+        R"(QList<QString>\s+m_roadmapSectionLru\s*;)"))
+        << "m_roadmapSectionLru is not a QList<QString>";
 }
 
 // INV-4: mtime-stale wipe clears the sibling caches in one block.

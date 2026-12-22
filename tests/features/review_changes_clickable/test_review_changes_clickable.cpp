@@ -71,12 +71,18 @@ TEST(ReviewChangesClickable, RefreshShowsDisabledOnClean) {
 
     // The tri-state policy hinges on calling setEnabled(...) and then
     // show() in the successful-probe branch. Check both are present.
-    CHECK(body.contains(QStringLiteral("setEnabled(")),
-          "refreshReviewButton no longer calls setEnabled() — tri-state "
+    CHECK(body.contains(QStringLiteral("setEnabled(rs.dirty || rs.ahead)")),
+          "refreshReviewButton no longer enables the button only for a dirty "
+          "or ahead repo — tri-state "
           "policy (hidden / visible-disabled / visible-enabled) requires it");
     CHECK(body.contains(QStringLiteral("btn->show()")),
           "refreshReviewButton no longer calls btn->show() in its "
           "success branch — visible-disabled state cannot be reached");
+    const int parsed = body.indexOf(QStringLiteral("parseReviewPorcelain(raw)"));
+    const int shown = body.indexOf(QStringLiteral("btn->show()"), parsed);
+    CHECK(parsed >= 0 && shown > parsed &&
+              !body.mid(parsed, shown - parsed).contains(QStringLiteral("hide()")),
+          "refreshReviewButton hides the button in its success branch");
 }
 
 // Invariant 2 — the global QPushButton:hover rule MUST be gated with
@@ -127,7 +133,10 @@ TEST(ReviewChangesClickable, ProbeCoversAheadOfUpstream) {
 
     const QString body = extractFunctionBody(
         src, QStringLiteral("void MainWindow::refreshReviewButton()"));
-    if (body.isEmpty()) return;
+    if (body.isEmpty()) {
+        ADD_FAILURE() << "refreshReviewButton not found — function renamed?";
+        return;
+    }
 
     const bool usesStatusBranch = body.contains(QStringLiteral("\"status\""))
                                  && body.contains(QStringLiteral("\"-b\""));

@@ -44,6 +44,8 @@ thread.
 
 `RemoteControl::runClient` waits for the first byte of a reply for up to its
 overall read deadline, then keeps the 2 s wait between later chunks. A server
-that answers 2.5 s after the request is read, and the client exits 0. Bytes
-that start but do not finish by the deadline still end in the timed-out
-refusal. *Test:* `SharedSocketListener.Ants5138SlowFirstByteIsStillReceived`.
+that answers later than the chunk wait is read, and the client exits 0. A reply
+that starts and then stalls is not printed, and the client exits 1. The tests
+lower the chunk wait to 100 ms. *Tests:*
+`SharedSocketListener.Ants5138SlowFirstByteIsStillReceived` and
+`Ants5138StalledReplyExitsNonZero`.

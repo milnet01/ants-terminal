@@ -29,7 +29,7 @@ that never reads, calls `disconnectFromServer`, then arms the guard with
 a short window. The server socket MUST reach the unconnected state.
 
 **INV-2 — a draining reader is not cut.** The same setup with a client
-that reads the reply in small chunks, each sooner than the window, MUST
+that reads the reply in small chunks, each sooner than the window while the whole drain takes several windows, MUST
 receive every byte.
 
 **INV-3 — the reply write arms the guard.** Source-grep: the reply

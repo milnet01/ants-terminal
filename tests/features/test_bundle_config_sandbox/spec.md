@@ -29,7 +29,8 @@ not a test — its result changes with the machine it runs on.
 ### INV-1 — the config location is a sandbox
 
 Inside a test process, the writable config location does not resolve
-under the invoking user's real config directory. Both bundle mains
+under the invoking user's real config directory: it lies under the temp
+directory, where the bundle main creates it. Both bundle mains
 (`bundle_main_gui.cpp`, `bundle_main_core.cpp`) carry the guard; the
 assertion here rides the GUI bundle, where the damage was measured.
 

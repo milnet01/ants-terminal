@@ -150,6 +150,8 @@ TEST(roadmap_log_flip_idless_antsv1, Inv1FlipByHeadline) {
               QStringLiteral("ants-v1"));
     EXPECT_EQ(resp.value(QStringLiteral("to_status")).toString(),
               QStringLiteral("✅"));
+    EXPECT_TRUE(resp.value(QStringLiteral("id")).toString().isEmpty())
+        << "INV-1: an id-less bullet has no id to report";
 
     const QByteArray md = readFile(roadmapPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 **Second id-less bullet.**"))

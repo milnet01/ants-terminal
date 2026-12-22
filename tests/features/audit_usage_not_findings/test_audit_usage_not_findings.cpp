@@ -92,6 +92,28 @@ TEST(AuditUsageNotFindings, Inv2MessageMentioningUsageIsStillAFinding) {
     EXPECT_EQ(c.findingsCount, 2);
 }
 
+// INV-2 — only the head of the stream is read for a banner, and a JSON
+// tool's stream is not read for one at all.
+TEST(AuditUsageNotFindings, Inv2OnlyTheHeadOfAPlainTextStream) {
+    QString deep;
+    for (int i = 1; i <= 20; ++i)
+        deep += QStringLiteral("/src/a.cpp:%1:1: warning: w [x]\n").arg(i);
+    deep += QStringLiteral("USAGE: not a banner this far down\n");
+    const auto plain = AuditRunner::internal::parseWithSuppression(
+        QStringLiteral("clang-tidy"), deep, 100, {});
+    EXPECT_FALSE(plain.aborted);
+    EXPECT_EQ(plain.findingsCount, 20);
+
+    const auto json = AuditRunner::internal::parseWithSuppression(
+        QStringLiteral("ruff"),
+        QStringLiteral("usage: a log line\n"
+                       "[{\"code\":\"F401\",\"filename\":\"a.py\",\"message\":\"unused\","
+                       "\"location\":{\"row\":1,\"column\":1}}]\n"),
+        10, {});
+    EXPECT_FALSE(json.aborted);
+    EXPECT_EQ(json.findingsCount, 1);
+}
+
 // ANTS-3846 — the sibling plain-text tools share the guard, since the same
 // shape is reachable for any of them (mypy and cppcheck both print usage on a
 // bad invocation).

@@ -470,7 +470,11 @@ TEST_F(McpResultOffload, Inv9OffloadPrecedesRecordDispatch) {
     // absolute first-occurrence search would find the definition, not the
     // call). Offload must precede that recording so the trace captures the
     // offloaded envelope's wire size.
-    const int recordAfter = src.indexOf(QStringLiteral("recordDispatch("), offloadAt);
+    // The success branch's call, told from the refusal branch's by its
+    // outBytes argument.
+    const int recordAfter = src.indexOf(QRegularExpression(QStringLiteral(
+        "recordDispatch\\(toolName, argsObj, argBytes,\\s*"
+        "/\\*rawBytes=\\*/ctx\\.requestBytes, outBytes,")), offloadAt);
     ASSERT_GT(recordAfter, offloadAt);
     // The read_spill verb schema is registered in the tools/list.
     EXPECT_TRUE(src.contains(QStringLiteral("rsTool[\"name\"] = \"read_spill\"")));
@@ -687,6 +691,7 @@ TEST_F(McpResultOffload, Inv13TabularSiblingAndPacked) {
     QJsonObject packed; packed["files"] = cols;
     packed["pad"] = QString(20000, QLatin1Char('x'));
     const QJsonObject po = offloadEnv(QStringLiteral("find_sources"), compact(packed));
+    ASSERT_TRUE(po.value("offloaded").toBool());  // else the absence proves nothing
     EXPECT_FALSE(po.contains("head_rows_key"));   // no root array → byte-head
 
     // Leftover sibling scalar array (find_sources' unmatched_terms) survives
@@ -787,7 +792,7 @@ TEST_F(McpResultOffload, Inv14ReadSpillRowPaging) {
     }
     EXPECT_EQ(seen, N);
     // The paged key equals the offloaded envelope's head_rows_key.
-    ASSERT_TRUE(env.contains("head_rows_key"));
+    EXPECT_TRUE(env.contains("head_rows_key"));
     EXPECT_EQ(env.value("head_rows_key").toString(), QStringLiteral("matches"));
 
     // Final partial page: [40,47) → 7 rows, truncated:false.
@@ -837,8 +842,12 @@ TEST_F(McpResultOffload, Inv14RowModeWiring) {
     EXPECT_TRUE(rc.contains(QStringLiteral("readSpillRows")));
     EXPECT_TRUE(rc.contains(QStringLiteral("\"row_offset\"")));
     EXPECT_TRUE(rc.contains(QStringLiteral("\"row_count\"")));
-    // The observable row-mode discriminator: mode == "rows".
-    EXPECT_TRUE(rc.contains(QStringLiteral("QStringLiteral(\"rows\")")));
+    // The observable row-mode discriminator: cmdReadSpill sets mode "rows".
+    const QString readSpill = QString::fromStdString(ants_test::slurpFunctionBody(
+        rc.toStdString(), "QJsonDocument RemoteControl::cmdReadSpill("));
+    EXPECT_TRUE(readSpill.contains(QRegularExpression(QStringLiteral(
+        "o\\[\"mode\"\\]\\s*=\\s*QStringLiteral\\(\"rows\"\\)"))))
+        << "cmdReadSpill must report row mode";
     // The too_large / not_array refusals each carry a byte-paging redirect
     // `hint`. That hint is built in cmdReadSpill (the SpillRows struct
     // readSpillRows returns has no `hint` field), so it is asserted here by

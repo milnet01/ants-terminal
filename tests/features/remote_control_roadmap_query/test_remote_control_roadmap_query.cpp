@@ -67,26 +67,29 @@ static int runMain() {
             fail("INV-1",
                         "expected exactly 4 status-emoji bullets");
 
-        // INV-3: emojis recognised in document order.
-        const QString expectedStatuses[] = {
-            QStringLiteral("✅"), QStringLiteral("📋"),
-            QStringLiteral("🚧"), QStringLiteral("💭"),
-        };
-        for (int i = 0; i < 4; ++i) {
-            if (bullets[i].status != expectedStatuses[i])
-                fail("INV-3", "status emoji mismatch in document order");
-        }
+        // Indexed checks only when there is something at each index.
+        if (bullets.size() == 4) {
+            // INV-3: emojis recognised in document order.
+            const QString expectedStatuses[] = {
+                QStringLiteral("✅"), QStringLiteral("📋"),
+                QStringLiteral("🚧"), QStringLiteral("💭"),
+            };
+            for (int i = 0; i < 4; ++i) {
+                if (bullets[i].status != expectedStatuses[i])
+                    fail("INV-3", "status emoji mismatch in document order");
+            }
 
-        // INV-2: id matches ^ANTS-\d+$ when token present, else empty.
-        if (bullets[0].id != QStringLiteral("ANTS-1042"))
-            fail("INV-2", "ANTS-1042 not extracted");
-        if (bullets[1].id != QStringLiteral("ANTS-1043"))
-            fail("INV-2", "ANTS-1043 not extracted");
-        if (!bullets[2].id.isEmpty())
-            fail("INV-2",
-                        "no [ANTS-NNNN] token → id field must be empty");
-        if (bullets[3].id != QStringLiteral("ANTS-1099"))
-            fail("INV-2", "ANTS-1099 not extracted");
+            // INV-2: id matches ^ANTS-\d+$ when token present, else empty.
+            if (bullets[0].id != QStringLiteral("ANTS-1042"))
+                fail("INV-2", "ANTS-1042 not extracted");
+            if (bullets[1].id != QStringLiteral("ANTS-1043"))
+                fail("INV-2", "ANTS-1043 not extracted");
+            if (!bullets[2].id.isEmpty())
+                fail("INV-2",
+                            "no [ANTS-NNNN] token → id field must be empty");
+            if (bullets[3].id != QStringLiteral("ANTS-1099"))
+                fail("INV-2", "ANTS-1099 not extracted");
+        }
 
         // INV-3 negative: plain narration bullet must NOT appear.
         for (const auto &b : bullets) {
@@ -144,17 +147,27 @@ static int runMain() {
         const auto bullets = RoadmapDialog::parseBullets(doc);
         if (bullets.size() != 1)
             fail("INV-10", "expected exactly one long-headline bullet");
-        const auto &b = bullets[0];
-        if (b.headline.size() > 121)
-            fail("INV-10", "headline not truncated to the 120-char cap");
-        if (!b.headline.endsWith(QStringLiteral("…")))
-            fail("INV-10", "truncated headline must end with an ellipsis");
-        if (b.headlineFull != longText)
-            fail("INV-10",
-                        "headlineFull must retain the untruncated headline");
-        if (b.headlineFull == b.headline)
-            fail("INV-10",
-                        "headlineFull must differ from the truncated headline");
+
+        // INV-5: the bold chunk may sit on a continuation line.
+        const auto wrapped = RoadmapDialog::parseBullets(QStringLiteral(
+            "## Section W\n\n- 📋 [ANTS-9003] lead words\n"
+            "  then **Second line bold.** tail.\n"));
+        if (wrapped.size() != 1
+            || wrapped[0].headline != QStringLiteral("Second line bold."))
+            fail("INV-5", "a bold chunk on a continuation line is the headline");
+        if (bullets.size() == 1) {
+            const auto &b = bullets[0];
+            if (b.headline.size() > 121)
+                fail("INV-10", "headline not truncated to the 120-char cap");
+            if (!b.headline.endsWith(QStringLiteral("…")))
+                fail("INV-10", "truncated headline must end with an ellipsis");
+            if (b.headlineFull != longText)
+                fail("INV-10",
+                            "headlineFull must retain the untruncated headline");
+            if (b.headlineFull == b.headline)
+                fail("INV-10",
+                            "headlineFull must differ from the truncated headline");
+        }
 
         // Short headline: headlineFull mirrors headline (no spurious echo).
         const QString shortDoc = QStringLiteral(
@@ -173,14 +186,18 @@ static int runMain() {
     if (!contains(rcSrc, "RemoteControl::cmdRoadmapQuery"))
         fail("INV-7", "cmdRoadmapQuery handler body missing");
 
-    // INV-8: unified-shape error when no roadmap is loaded.
-    if (!contains(rcSrc, "no_roadmap_loaded"))
+    // INV-8: unified-shape error when no roadmap is loaded. Anchored in the
+    // function that answers it: other verbs hold both words too.
+    const std::string rcCode = ants_test::stripComments(rcSrc);
+    const std::string resolve = ants_test::slurpFunctionBody(
+        rcCode, "RemoteControl::RoadmapQueryCall::resolveRoadmapFile()");
+    if (!contains(resolve, "out[\"code\"] = QStringLiteral(\"no_roadmap_loaded\")"))
         fail("INV-8",
                     "no_roadmap_loaded error code missing from cmdRoadmapQuery");
     // ANTS-4932 § 2.4 — the host's roadmap path arrives through
     // RootProvider::fallbackRoadmapPath(); the terminal's provider answers it
     // from MainWindow::roadmapPathForRemote().
-    if (!contains(rcSrc, "fallbackRoadmapPath()"))
+    if (!contains(resolve, "fallbackRoadmapPath()"))
         fail("INV-8",
                     "cmdRoadmapQuery must call RootProvider::fallbackRoadmapPath()");
 
@@ -197,9 +214,17 @@ static int runMain() {
             fail("INV-9", f);
     }
 
+    // INV-9: the freshness test reads the cache back.
+    if (!contains(ants_test::squashWhitespace(resolve),
+                  "fresh = (rc.m_roadmapCachePath == path) && "
+                  "(rc.m_roadmapCacheMtimeMs == mtime)"))
+        fail("INV-9", "the verb does not consult the cache before re-parsing");
+
     // INV-10 (ANTS-2075) source surface: roadmap_query emits headline_full
     // via the rcMaybeEmitHeadlineFull helper on the bullets[] path.
-    if (!contains(rcSrc, "rcMaybeEmitHeadlineFull"))
+    if (!contains(ants_test::slurpFunctionBody(
+                      rcCode, "QJsonArray rcBuildBulletCacheArray("),
+                  "rcMaybeEmitHeadlineFull(o, b);"))
         fail("INV-10",
                     "roadmap_query does not emit headline_full (ANTS-2075)");
 

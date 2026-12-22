@@ -108,6 +108,10 @@ TEST(AuditDedup96Bit, Main) {
         }
     }
 
+    if (ddBody.find(".left(16)") != std::string::npos) {
+        fail("INV-1: computeDedup still truncates with the pre-fix .left(16).");
+    }
+
     // INV-2 — backward-compat helper exists. Try the canonical name
     // first (isSuppressed); fall back to any *Suppressed* helper. Body
     // must reference both m_suppressedKeys AND a `.left(16)` legacy

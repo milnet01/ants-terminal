@@ -170,6 +170,9 @@ TEST(GitDiffHunks, EmptyInput) {
 // ANTS-5111 — a merge-conflict combined diff section after a normal file is a
 // file boundary: its lines are not added to the previous file's hunks.
 TEST(GitDiffHunks, CombinedDiffIsNotPartOfPreviousFile) {
+    // git writes either spelling of the combined header.
+    for (const char *header : {"diff --cc ", "diff --combined "}) {
+    SCOPED_TRACE(header);
     const QByteArray diff =
         "diff --git a/src/a.cpp b/src/a.cpp\n"
         "--- a/src/a.cpp\n"
@@ -177,7 +180,7 @@ TEST(GitDiffHunks, CombinedDiffIsNotPartOfPreviousFile) {
         "@@ -1 +1 @@\n"
         "-old\n"
         "+new\n"
-        "diff --cc src/conflict.cpp\n"
+        + QByteArray(header) + "src/conflict.cpp\n"
         "index 111,222..333\n"
         "--- a/src/conflict.cpp\n"
         "+++ b/src/conflict.cpp\n"
@@ -194,6 +197,7 @@ TEST(GitDiffHunks, CombinedDiffIsNotPartOfPreviousFile) {
     ASSERT_EQ(a->hunks.size(), 1);
     EXPECT_EQ(a->hunks.at(0).lines.size(), 2)
         << "combined-diff lines were appended to the previous file's hunk";
+    }
 }
 
 // INV-9 (ANTS-6650) — a header names the file as it is on disk: the tab git

@@ -339,11 +339,16 @@ QString childFeedbackCorpus(const QString &dir) {
     return QString();
 }
 
+// The last ancestor the walk below looks at; empty means up to "/". Set only
+// by tests, whose temp root has ancestors they do not control.
+QString g_feedbackWalkCeiling;
+
 // ANTS-4647 — the nearest ancestor of `dir` holding a corpus, or empty.
 QString ancestorFeedbackCorpus(const QString &dir) {
     QDir up(dir);
     while (up.cdUp()) {
         if (holdsFeedbackCorpus(up.absolutePath())) return up.absolutePath();
+        if (up.absolutePath() == g_feedbackWalkCeiling) break;
     }
     return QString();
 }
@@ -1134,6 +1139,10 @@ QJsonDocument RemoteControl::cmdFeedbackQuery(const QJsonObject &req) {
     // isEtagSupportedTool — it is the sha256 of this envelope, which
     // changes iff the file content (and thus the delta) changes.
     return QJsonDocument(out);
+}
+
+void RemoteControl::setFeedbackWalkCeilingForTest(const QString &dir) {
+    rcdetail::g_feedbackWalkCeiling = QFileInfo(dir).canonicalFilePath();
 }
 
 // ANTS-1962 — test seam for the export write. ANTS-4513 moved the write into

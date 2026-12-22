@@ -181,9 +181,10 @@ TEST(roadmap_body_element_roundtrip, Inv2CodeFenceSurvives) {
     ASSERT_FALSE(out.isEmpty());
 
     const QStringList body = dedented(out);
-    EXPECT_EQ(body.count(QStringLiteral("```bash")) +
-              body.count(QStringLiteral("```")), 2)
-        << "INV-2: exactly two fences — an unbalanced fence swallows the file";
+    EXPECT_EQ(body.count(QStringLiteral("```bash")), 1)
+        << "INV-2: one opening fence";
+    EXPECT_EQ(body.count(QStringLiteral("```")), 1)
+        << "INV-2: one closing fence — an unbalanced fence swallows the file";
     EXPECT_TRUE(body.contains(QStringLiteral("cmake --build build")));
     EXPECT_TRUE(body.contains(QStringLiteral("ctest --preset=default")));
 }

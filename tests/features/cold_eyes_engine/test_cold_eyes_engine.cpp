@@ -482,18 +482,25 @@ TEST(ColdEyesEngine, Ants7282FoldInEscapesTheCitedFile) {
 TEST(ColdEyesEngine, PathRuleDefenceOnCitedCodePaths) {
     Workspace ws;
     ASSERT_TRUE(ws.valid());
+    // The escaped target exists, just outside the workspace, so only the
+    // path rule can keep it out.
+    const QString outsideName = QFileInfo(ws.root()).fileName() + "-outside.h";
+    QFile outside(QFileInfo(ws.root()).absolutePath() + "/" + outsideName);
+    ASSERT_TRUE(outside.open(QIODevice::WriteOnly));
+    outside.close();
     ASSERT_TRUE(ws.writeRel("docs/specs/ANTS-9999.md",
-        QStringLiteral("See `src/../../etc/passwd.h` and "
-                       "`src/legit.h`.\n")));
+        QStringLiteral("See `src/../../%1` and "
+                       "`src/legit.h`.\n").arg(outsideName)));
     ASSERT_TRUE(ws.writeRel("src/legit.h", "x"));
 
     const auto out = ColdEyesEngine::extractCitedCodePaths(
         ws.root(),
         QStringList{QStringLiteral("docs/specs/ANTS-9999.md")});
+    outside.remove();
+    EXPECT_TRUE(out.contains(QStringLiteral("src/legit.h")));
     for (const QString &p : out) {
         EXPECT_FALSE(p.contains(QStringLiteral("..")))
             << "path-escape candidate slipped through: " << p.toStdString();
-        EXPECT_FALSE(p.contains(QStringLiteral("etc/passwd")));
     }
 }
 
@@ -1277,6 +1284,7 @@ TEST(ColdEyesEngine, Ants1633RegexRejectsNonCodeCitations) {
             "Version: 1.2.3:4 (semver-like).\n"
             "Bumped to 0.7.91 on 2026-05-19.\n"
             "URL: https://example.com:443/foo.\n"
+            "Data: `src/table.parquet:7`.\n"
             "Citation: `src/real.cpp:1`.\n")));
 
     QStringList stale;
@@ -1285,6 +1293,8 @@ TEST(ColdEyesEngine, Ants1633RegexRejectsNonCodeCitations) {
         QStringList{QStringLiteral("docs/specs/ANTS-8888.md")},
         &stale);
     EXPECT_TRUE(out.contains(QStringLiteral("src/real.cpp")));
+    // An extension that is not source code is in neither list.
+    EXPECT_FALSE((out + stale).join(' ').contains(QStringLiteral("parquet")));
     // No version-string match should have leaked through.
     for (const QString &p : out) {
         EXPECT_FALSE(p.contains(QStringLiteral("1.2.3")))

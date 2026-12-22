@@ -174,15 +174,31 @@ TEST(Qt62GuardInterrupt, Inv3HandlerMarksVolumeInterruptedAndExitsNonZero) {
         << "no trap precedes the compile in " << SRC_QT62_GUARD_PATH
         << " — there is no handler to mark anything.";
 
-    EXPECT_TRUE(trapRegion.find("interrupted") != std::string::npos)
-        << "the trap's handler does not write anything naming an "
-           "'interrupted' marker for the build volume. Trap statement "
-           "examined:\n"
+    // The handler is the quoted string alone, not the code after it.
+    const std::size_t handlerEnd = trapRegion.find("' INT TERM HUP");
+    ASSERT_NE(handlerEnd, std::string::npos) << trapRegion;
+    const std::string handler = trapRegion.substr(0, handlerEnd);
+    const std::string mark = ": > \"$guard_interrupted_marker\"";
+    const std::string unmark = "rm -f \"$guard_interrupted_marker\"";
+
+    EXPECT_NE(trapRegion.find(mark, handlerEnd), std::string::npos)
+        << "no interrupted marker is written before the compile. Examined:\n"
         << trapRegion;
-    EXPECT_TRUE(hasNonZeroExit(trapRegion))
+    EXPECT_TRUE(hasNonZeroExit(handler))
         << "the trap's handler does not exit non-zero — an interrupted "
-           "compile would report success. Trap statement examined:\n"
-        << trapRegion;
+           "compile would report success. Handler examined:\n"
+        << handler;
+    EXPECT_EQ(handler.find(unmark), std::string::npos)
+        << "the handler removes the marker it should leave:\n" << handler;
+
+    // Removed only once the compile has finished and its status is read.
+    const std::size_t trapAt = code.find(trapRegion);
+    const std::size_t rcAt = code.find("rc=$?", trapAt);
+    ASSERT_NE(rcAt, std::string::npos);
+    const std::size_t firstUnmark = code.find(unmark, trapAt);
+    ASSERT_NE(firstUnmark, std::string::npos) << "the marker is never removed";
+    EXPECT_GT(firstUnmark, rcAt)
+        << "the marker is removed before the compile's status is read";
 }
 
 // INV-4 — the --warm-only branch checks for the interrupted marker and

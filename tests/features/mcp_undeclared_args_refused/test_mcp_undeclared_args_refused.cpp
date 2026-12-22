@@ -138,13 +138,25 @@ TEST(McpUndeclaredArgsRefused, Inv4CompactWorksOutsideTheDefaultTable) {
 
 // INV-5
 TEST(McpUndeclaredArgsRefused, Inv5ToolInfoShowsCompactOnEveryVerb) {
-    Server s;
+    const QString verb = QStringLiteral("doc_dedup");   // writes no `compact`
+    Server s(verb);
     s.listTools();
-    const QJsonObject props = s.call(QStringLiteral("tool_info"), {{"name", kVerb}})
+    const QJsonObject props = s.call(QStringLiteral("tool_info"), {{"name", verb}})
         .value("inputSchema").toObject().value("properties").toObject();
-    ASSERT_TRUE(props.contains("checks")) << "precondition: this is doc_lint's schema";
+    ASSERT_FALSE(props.isEmpty()) << "precondition: the verb has a schema";
     ASSERT_TRUE(props.value("compact").isObject());
     EXPECT_EQ(props.value("compact").toObject().value("type").toString(),
+              QStringLiteral("boolean"));
+
+    // doc_lint's `compact` is left out of tools/list to save its size, so
+    // tool_info leaves it out too (ANTS-7946); asked by name, it answers.
+    Server lean;
+    lean.listTools();
+    EXPECT_FALSE(lean.call(QStringLiteral("tool_info"), {{"name", kVerb}})
+                     .value("inputSchema").toObject().value("properties").toObject()
+                     .contains("compact"));
+    EXPECT_EQ(lean.call(QStringLiteral("tool_info"), {{"name", kVerb}, {"arg", "compact"}})
+                  .value("schema").toObject().value("type").toString(),
               QStringLiteral("boolean"));
 }
 
@@ -158,6 +170,13 @@ TEST(McpUndeclaredArgsRefused, Inv6UnhonouredDispatchArgumentsAreRefused) {
     expectRefused(s.call(kVerb, {{"etag_match", "abc"}}),
                   {QStringLiteral("etag_match")});
     EXPECT_EQ(s.handlerRuns, 0);
+
+    // ... and accepted on a verb that honours it.
+    const QString reader = QStringLiteral("roadmap_query");
+    Server r(reader);
+    r.listTools();
+    expectRan(r.call(reader, {{"etag_match", "abc"}}));
+    EXPECT_EQ(r.handlerRuns, 1);
 }
 
 // INV-8
@@ -168,7 +187,11 @@ TEST(McpUndeclaredArgsRefused, Inv8EveryListedSchemaIsStrict) {
         .object().value("result").toObject().value("tools").toArray();
     ASSERT_GT(tools.size(), 50) << "precondition: the full tools list";
     for (const QJsonValue &v : tools) {
-        const QJsonObject schema = v.toObject().value("inputSchema").toObject();
+        const QJsonValue listed = v.toObject().value("inputSchema");
+        EXPECT_TRUE(listed.isObject())
+            << v.toObject().value("name").toString().toStdString()
+            << " has no inputSchema";
+        const QJsonObject schema = listed.toObject();
         if (schema.isEmpty()) continue;
         EXPECT_EQ(schema.value("additionalProperties"), QJsonValue(false))
             << v.toObject().value("name").toString().toStdString()
@@ -208,4 +231,9 @@ TEST(McpUndeclaredArgsRefused, Inv9NonObjectArgumentsRefuseNamingTheirType) {
         EXPECT_FALSE(env.contains("arguments_empty")) << shown;
     }
     EXPECT_EQ(s.handlerRuns, 0) << "the verb ran on a non-object `arguments`";
+
+    // A null `arguments` is answered exactly as `{}` is.
+    const QString code = s.callRaw(kVerb, QJsonValue::Null).value("code").toString();
+    EXPECT_NE(code, QStringLiteral("bad_args"));
+    EXPECT_EQ(code, s.callRaw(kVerb, QJsonObject{}).value("code").toString());
 }

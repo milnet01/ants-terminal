@@ -63,9 +63,14 @@ TEST(KeybindingDefaults, Inv3MenusBindFromTheTable) {
 
 // INV-4 — Settings lists and resets from the table.
 TEST(KeybindingDefaults, Inv4SettingsReadsTheTable) {
-    const std::string src = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
+    const std::string src = ants_test::stripComments(
+        ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH));
     ASSERT_FALSE(src.empty());
     EXPECT_NE(src.find("Config::defaultKeybindings()"), std::string::npos);
-    EXPECT_EQ(src.find("{\"new_tab\""), std::string::npos)
-        << "settingsdialog.cpp still holds its own shortcut table";
+    // Any spelling of a local table has to write its chords down.
+    for (const auto &[name, key] : Config::defaultKeybindings()) {
+        EXPECT_EQ(src.find("\"" + key.toStdString() + "\""), std::string::npos)
+            << "settingsdialog.cpp spells out the default chord of "
+            << name.toStdString();
+    }
 }

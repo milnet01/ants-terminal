@@ -229,7 +229,7 @@ TEST(RoadmapPassStoreWrite, Inv2DryRunPreviewsWithoutWriting) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_FALSE(resp.value(QStringLiteral("would_write")).toArray().isEmpty())
         << "a store-path preview names the file it would write";
-    EXPECT_EQ(itemOf(QStringLiteral("PASS-43-5-B"), projectId)->status,
+    EXPECT_EQ(itemOf(QStringLiteral("PASS-43-5-B"), projectId).value().status,
               QStringLiteral("planned"));
     EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
 }
@@ -269,7 +269,7 @@ TEST(RoadmapPassStoreWrite, Inv4OpsWithNoStoreRouteRefuse) {
     const QString root = seed(guard, tmp, true, &projectId);
     ASSERT_FALSE(root.isEmpty());
     const QByteArray before = readAll(root + QStringLiteral("/ROADMAP.md"));
-    const QString bodyBefore = itemOf(QStringLiteral("PASS-44-1"), projectId)->body;
+    const QString bodyBefore = itemOf(QStringLiteral("PASS-44-1"), projectId).value().body;
 
     QJsonObject loc;
     loc[QStringLiteral("id")]   = QStringLiteral("PASS-43-5-B");
@@ -302,9 +302,9 @@ TEST(RoadmapPassStoreWrite, Inv4OpsWithNoStoreRouteRefuse) {
     }
     EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before)
         << "a refused op wrote the file behind the store";
-    EXPECT_EQ(itemOf(QStringLiteral("PASS-43-5-B"), projectId)->status,
+    EXPECT_EQ(itemOf(QStringLiteral("PASS-43-5-B"), projectId).value().status,
               QStringLiteral("planned"));
-    EXPECT_EQ(itemOf(QStringLiteral("PASS-44-1"), projectId)->body, bodyBefore);
+    EXPECT_EQ(itemOf(QStringLiteral("PASS-44-1"), projectId).value().body, bodyBefore);
 }
 
 // INV-16 (ANTS-5805) — a repeated flip or annotate must not recommend the batch
@@ -396,6 +396,11 @@ TEST(RoadmapPassStoreWrite, Inv5UnmigratedPassProjectStillWritesTheFile) {
 // and a `---` closing each pass. A flip to shipped with a note must re-date
 // the Status line, keep the rest of it, and keep the note inside the item.
 TEST(RoadmapPassStoreWrite, Ants5395FlipRedatesAndKeepsTheNoteInside) {
+    // A fixed date, so a run across midnight cannot split it.
+    struct ClockGuard {
+        ~ClockGuard() { RoadmapClock::setTodayForTest(QDate()); }
+    } clockGuard;
+    RoadmapClock::setTodayForTest(QDate(2026, 3, 1));
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -414,7 +419,7 @@ TEST(RoadmapPassStoreWrite, Ants5395FlipRedatesAndKeepsTheNoteInside) {
 
     const auto item = itemOf(QStringLiteral("PASS-59-41"), projectId);
     ASSERT_TRUE(item.has_value());
-    const QString today = QDate::currentDate().toString(Qt::ISODate);
+    const QString today = QStringLiteral("2026-03-01");
     EXPECT_TRUE(item->body.contains(QStringLiteral("(%1). Lanes: cache, shutdown.")
                                         .arg(today)))
         << "the Status line kept its planning date or lost its Lanes:\n"
@@ -422,12 +427,11 @@ TEST(RoadmapPassStoreWrite, Ants5395FlipRedatesAndKeepsTheNoteInside) {
     const qsizetype noteAt = item->body.indexOf(QStringLiteral("Closed in the shutdown hook."));
     const qsizetype ruleAt = item->body.lastIndexOf(QStringLiteral("---"));
     ASSERT_GE(noteAt, 0) << item->body.toStdString();
-    if (ruleAt >= 0) {
-        EXPECT_LT(noteAt, ruleAt) << "the note landed after the pass's separator:\n"
-                                  << item->body.toStdString();
-    }
+    ASSERT_GE(ruleAt, 0) << "the separator is gone:\n" << item->body.toStdString();
+    EXPECT_LT(noteAt, ruleAt) << "the note landed after the pass's separator:\n"
+                              << item->body.toStdString();
     // The neighbouring pass is untouched.
-    EXPECT_TRUE(itemOf(QStringLiteral("PASS-59-42"), projectId)->body.contains(
+    EXPECT_TRUE(itemOf(QStringLiteral("PASS-59-42"), projectId).value().body.contains(
         QStringLiteral("planned (2026-09-01)")));
 }
 
@@ -461,6 +465,11 @@ TEST(RoadmapPassStoreWrite, Ants5395FileAnnotateKeepsTheNoteInside) {
 // this roadmap uses (`shipped`), not the canonical `done`. The Progress bullet
 // after the Status line is untouched.
 TEST(RoadmapPassStoreWrite, Ants5404ShippingNoteIsAResolutionAboveStatus) {
+    // A fixed date, so a run across midnight cannot split it.
+    struct ClockGuard {
+        ~ClockGuard() { RoadmapClock::setTodayForTest(QDate()); }
+    } clockGuard;
+    RoadmapClock::setTodayForTest(QDate(2026, 3, 1));
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -477,7 +486,7 @@ TEST(RoadmapPassStoreWrite, Ants5404ShippingNoteIsAResolutionAboveStatus) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
 
-    const QString today = QDate::currentDate().toString(Qt::ISODate);
+    const QString today = QStringLiteral("2026-03-01");
     const QString want = QStringLiteral(
         "- **Resolution** (%1): Token rotated.\n"
         "- **Status**: shipped (%1). Lanes: security, packaging.\n").arg(today);
@@ -705,7 +714,7 @@ TEST(RoadmapPassStoreWrite, Ants5641AppendMovesTheSeparatorOntoThePreviousPass) 
     EXPECT_TRUE(file.contains(QStringLiteral(
         "Lanes: logging.\n\n---\n\n#### Pass 59.43 Test the close.")))
         << file.toStdString();
-    EXPECT_FALSE(itemOf(QStringLiteral("PASS-59-43"), projectId)->body
+    EXPECT_FALSE(itemOf(QStringLiteral("PASS-59-43"), projectId).value().body
                      .contains(QStringLiteral("---")))
         << "the section's new last pass carries no separator";
     expectReimportIsANoOp(root);
@@ -799,7 +808,7 @@ TEST(RoadmapPassStoreWrite, Ants5641BodyAndHeadlineEditsWriteThroughTheStore) {
     ASSERT_TRUE(a.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(a).toJson().toStdString();
     EXPECT_EQ(a.value(QStringLiteral("format")).toString(), QStringLiteral("pass-headings"));
-    EXPECT_TRUE(itemOf(QStringLiteral("PASS-44-1"), projectId)->body
+    EXPECT_TRUE(itemOf(QStringLiteral("PASS-44-1"), projectId).value().body
                     .contains(QStringLiteral("Was blocked on the 43.5 follow-up.")));
 
     QJsonObject head = req(root, QStringLiteral("amend_headline"));
@@ -848,7 +857,7 @@ TEST(RoadmapPassStoreWrite, Ants5641BodyEditCannotMoveTheStatus) {
         << QJsonDocument(a).toJson().toStdString();
     EXPECT_TRUE(a.value(QStringLiteral("error")).toString()
                     .contains(QStringLiteral("op:\"flip\"")));
-    EXPECT_EQ(itemOf(QStringLiteral("PASS-44-1"), projectId)->status,
+    EXPECT_EQ(itemOf(QStringLiteral("PASS-44-1"), projectId).value().status,
               QStringLiteral("in-progress"));
     EXPECT_EQ(readAll(root + QStringLiteral("/ROADMAP.md")), before);
 }

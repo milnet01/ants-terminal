@@ -6,10 +6,12 @@
 #include "claudeintegration.h"
 #include "configbackup.h"  // ConfigWriteLock
 #include "mcpundeclaredargs.h"
+#include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
 
-#include <QElapsedTimer>
+#include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -133,11 +135,10 @@ TEST(McpUndeclaredArgsSurvey, Inv8DispatchDoesNotWaitOnTheLedger) {
         // waits about ConfigWriteLock::kGuiTimeoutMs before going ahead.
         ConfigWriteLock held(path);
         ASSERT_TRUE(held.acquired());
-        QElapsedTimer t;
-        t.start();
         dispatchToolInfo(ci, {{"name", "tool_info"}, {"not_a_tool_info_arg", 1}},
                          /*list=*/false);
-        EXPECT_LT(t.elapsed(), ConfigWriteLock::kGuiTimeoutMs / 2)
+        // An append made in line would have gone ahead before returning.
+        EXPECT_TRUE(fileLines(path).isEmpty())
             << "the dispatch waited on the ledger's lock";
     }
     EXPECT_EQ(fileLines(path).size(), 1) << "the queued line was lost at teardown";
@@ -164,8 +165,23 @@ TEST(McpUndeclaredArgsSurvey, Inv5NoPathOrNothingUndeclaredWritesNothing) {
     QTemporaryDir tmp;
     const QString path = tmp.filePath(QStringLiteral("survey.jsonl"));
     {
-        ClaudeIntegration ci;   // no path set
-        dispatchToolInfo(ci, {{"name", "tool_info"}, {"not_a_tool_info_arg", 1}});
+        // An unset path must not fall back to the user's own ledger.
+        QTemporaryDir cache;
+        QTemporaryDir home;
+        ants_test::XdgGuard env;
+        env.setTestMode(false);
+        env.setEnv("XDG_CACHE_HOME", cache.path().toUtf8());
+        env.setEnv("HOME", home.path().toUtf8());
+        {
+            ClaudeIntegration ci;   // no path set
+            dispatchToolInfo(ci, {{"name", "tool_info"}, {"not_a_tool_info_arg", 1}});
+        }
+        for (const QString &dir : {cache.path(), home.path()}) {
+            QDirIterator found(dir, {QStringLiteral("mcp-undeclared-args.jsonl")},
+                               QDir::Files | QDir::Hidden,
+                               QDirIterator::Subdirectories);
+            EXPECT_FALSE(found.hasNext()) << found.next().toStdString();
+        }
     }
     {
         ClaudeIntegration ci;

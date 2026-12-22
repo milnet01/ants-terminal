@@ -7,6 +7,7 @@
 
 #include <QElapsedTimer>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QString>
 
 
@@ -64,11 +65,17 @@ TEST(SpawnBudget, Inv2MalformedOverrideFallsBackNotToZero) {
         EXPECT_LE(v, 600000)
             << "ANTS-4651: …nor one that lets a genuine hang run past the "
                "ctest TIMEOUT — value was " << bad;
+        EXPECT_EQ(v, ants_test::kDefaultSpawnTimeoutMs)
+            << "ANTS-4651: a junk override falls back to the default — "
+               "value was " << bad;
     }
 }
 
 // INV-3 — a helper that finishes is not waited out.
 TEST(SpawnBudget, Inv3FastHelperReturnsPromptly) {
+    // The default budget, whatever the runner's environment holds: a small
+    // override would hide a helper that is waited out.
+    const auto g = spawnBudgetEnv(nullptr);
     QProcess p;
     p.start(QStringLiteral("/bin/true"), {});
     QElapsedTimer t;
@@ -101,6 +108,10 @@ TEST(SpawnBudget, Inv4OverrunIsKilledAndDiagnosed) {
         << "ANTS-4651: the diagnosis names the command: " << qPrintable(why);
     EXPECT_TRUE(why.contains(QStringLiteral("1000")))
         << "ANTS-4651: …and the budget it blew: " << qPrintable(why);
+    static const QRegularExpression elapsed(
+        QStringLiteral("killed after \\d+ ms"));
+    EXPECT_TRUE(why.contains(elapsed))
+        << "ANTS-4651: …and how long it ran: " << qPrintable(why);
     EXPECT_EQ(p.state(), QProcess::NotRunning)
         << "ANTS-4651: the helper must not be left running";
 }

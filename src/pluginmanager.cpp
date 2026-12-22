@@ -123,9 +123,9 @@ void PluginManager::unloadAll() {
         teardownEngine(m_engines.value(name, nullptr),
                        m_threads.value(name, nullptr));
     }
-    // ANTS-5107 — one deadline for every worker, not kTeardownMs each, so
-    // N stuck plugins still end teardown within kTeardownMs (INV-4).
-    const QDeadlineTimer deadline(kTeardownMs);
+    // ANTS-5107 — one deadline for every worker, not one each, so N stuck
+    // plugins still end teardown within m_teardownMs (INV-4).
+    const QDeadlineTimer deadline(m_teardownMs);
     for (const QString &name : names) {
         finishTeardown(m_engines.value(name, nullptr),
                        m_threads.value(name, nullptr), deadline);
@@ -232,7 +232,7 @@ void PluginManager::finishTeardown(LuaEngine *engine, QThread *thread,
         // number rather than a silent per-event leak.
         emit logMessage(QString("Plugin worker did not stop in %1ms — "
                                 "detached: %2 (%3 plugin workers now leaked)")
-                            .arg(kTeardownMs)
+                            .arg(m_teardownMs)
                             .arg(engine ? engine->pluginName() : QString())
                             .arg(m_zombies.size()));
     }
@@ -353,14 +353,14 @@ void PluginManager::healthTick() {
         // re-arms eventStarted per handler so each stays short; a worker stuck
         // in one C call emits eventStarted then never eventCompleted, so its
         // execution time ages past the deadline. INV-3.
-        if (now - it.value() > engine->pcallBudgetMs() + kHealthGraceMs)
+        if (now - it.value() > engine->pcallBudgetMs() + m_healthGraceMs)
             toDemote << engine;
     }
     for (LuaEngine *engine : toDemote) {
         engine->requestAbort();   // raises luaL_error if the hook can fire
         m_demoted.insert(engine);
         emit logMessage(QString("Plugin demoted (handler exceeded %1ms): %2")
-                            .arg(engine->pcallBudgetMs() + kHealthGraceMs)
+                            .arg(engine->pcallBudgetMs() + m_healthGraceMs)
                             .arg(engine->pluginName()));
     }
 }

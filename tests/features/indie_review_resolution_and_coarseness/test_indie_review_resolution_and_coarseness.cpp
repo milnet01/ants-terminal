@@ -139,7 +139,7 @@ TEST(IndieReviewResolution, Inv3UnresolvedCitationsAreCounted) {
     // total_input_bytes as the tell — it is 0 by design on the disk path.
     const std::string rc = ants_test::slurpRemoteControl();
     ASSERT_FALSE(rc.empty());
-    EXPECT_NE(rc.find("citations_seen"), std::string::npos);
+    EXPECT_NE(rc.find("env[\"citations_seen\"]"), std::string::npos);
     EXPECT_NE(rc.find("citations_resolved"), std::string::npos);
     EXPECT_NE(rc.find("unresolved_citations"), std::string::npos);
 }
@@ -242,7 +242,7 @@ TEST(IndieReviewCoarseness, Inv7SmallLaneIsNotCoarse) {
     // The MCP layer emits the measurement and the flag.
     const std::string rc = ants_test::slurpRemoteControl();
     ASSERT_FALSE(rc.empty());
-    EXPECT_NE(rc.find("file_count"), std::string::npos);
+    EXPECT_NE(rc.find("o[\"file_count\"]"), std::string::npos);
     EXPECT_NE(rc.find("too_coarse_lanes"), std::string::npos);
 }
 

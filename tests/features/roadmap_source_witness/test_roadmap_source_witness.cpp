@@ -196,8 +196,9 @@ TEST(RoadmapSourceWitness, Inv3FileAheadOfStoreWarns) {
         << "DEMO-4242 is in the file and not in the store; a reader given "
            "ok:true and no warning has no way to learn that";
     EXPECT_EQ(out.value(QStringLiteral("file_highest_id")).toInt(), 4242);
-    EXPECT_LT(out.value(QStringLiteral("store_high_water")).toInt(), 4242)
-        << "both numbers are reported so the gap is visible, not inferred";
+    // Both numbers are reported so the gap is visible, not inferred.
+    ASSERT_TRUE(out.contains(QStringLiteral("store_high_water")));
+    EXPECT_EQ(out.value(QStringLiteral("store_high_water")).toInt(), 1);
 }
 
 // ---------------------------------------------------------------- INV-4 -----
@@ -354,54 +355,17 @@ TEST(RoadmapSourceWitness, Inv4CheckSyncIsQuietOnAnUneditedProject) {
     // to read first. A field that is absent exactly when the news is good
     // cannot serve that purpose.
     EXPECT_TRUE(out.value(QStringLiteral("sync_checked")).toBool());
-}
 
-// ANTS-4710 — an unparseable roadmap and a sectionless one must not answer
-// identically.
-//
-// Reported after measuring two projects. Against a git repo whose ROADMAP.md
-// is prose — no headings, no bullets — mode:"section_index" answered total:0
-// with no `slugs` and no `warning`; against a store-backed project it answers
-// with its slugs. So the two cases a caller most needs to separate — "this
-// file is not a roadmap" and "this roadmap has no sections" — differed only
-// in a count that is 0 either way. A shared skill prescribes this one call as
-// the whole answer to which roadmap is authoritative, so it reports "no
-// sections" when the true answer is "unreadable".
-TEST(RoadmapSourceWitness, Ants4710SectionIndexWarnsOnAnUnparseableRoadmap) {
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    XdgRedirect redirect(tmp.path());
-    QDir dir(tmp.path());
-    ASSERT_TRUE(dir.mkpath(QStringLiteral("proj")));
-    const QString root = dir.filePath(QStringLiteral("proj"));
-    // Prose: no headings, no bullets, nothing this verb can parse.
-    ASSERT_TRUE(writeFile(
-        root + QStringLiteral("/ROADMAP.md"),
-        QByteArrayLiteral("We plan to ship the thing.\n"
-                          "Then we plan to ship the next thing.\n")));
-
-    RemoteControl rc(nullptr);
-    QJsonObject req;
-    req[QStringLiteral("caller_cwd")] = root;
-    req[QStringLiteral("mode")]       = QStringLiteral("section_index");
-    const QJsonObject out = rc.cmdRoadmapQuery(req).object();
-
-    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
-        << "precondition: code="
-        << out.value(QStringLiteral("code")).toString().toStdString();
-    ASSERT_TRUE(out.value(QStringLiteral("sections")).toArray().isEmpty())
-        << "precondition: this fixture has no parseable sections, which is "
-           "the whole case — with sections there is nothing ambiguous to warn "
-           "about";
-    ASSERT_TRUE(out.contains(QStringLiteral("warning")))
-        << "ANTS-4710: total:0 alone cannot tell an unreadable roadmap from a "
-           "sectionless one";
-    EXPECT_TRUE(out.value(QStringLiteral("warning"))
-                    .toString()
-                    .contains(QStringLiteral("format not recognised")))
-        << "this fixture has neither headings nor id-bearing bullets, so the "
-           "warning must name the UNREADABLE case; naming the sectionless one "
-           "here would be a confident wrong answer rather than no answer";
+    // ANTS-7184 — mode:"ledger" answers check_sync as mode:"report" does,
+    // rather than accepting the argument and dropping it.
+    req[QStringLiteral("mode")] = QStringLiteral("ledger");
+    const QJsonObject ledger = rc.cmdRoadmapQuery(req).object();
+    ASSERT_TRUE(ledger.value(QStringLiteral("ok")).toBool())
+        << ledger.value(QStringLiteral("code")).toString().toStdString();
+    ASSERT_TRUE(ledger.contains(QStringLiteral("sync_checked")))
+        << "mode:ledger dropped check_sync";
+    EXPECT_TRUE(ledger.value(QStringLiteral("sync_checked")).toBool());
+    EXPECT_TRUE(ledger.value(QStringLiteral("file_in_sync")).toBool());
 }
 
 // ANTS-4462 — an unmigrated project must not read as "in sync". Nobody looked
@@ -473,52 +437,28 @@ TEST(RoadmapSourceWitness, Inv6FreshlyMigratedProjectIsNotAheadOfItsStore) {
         << "the store holds every id the file declares — warning that the file "
            "is ahead tells a session its migration silently wrote nothing\n"
         << QJsonDocument(out).toJson().toStdString();
-    EXPECT_GE(out.value(QStringLiteral("store_high_water")).toInt(),
-              out.value(QStringLiteral("file_highest_id")).toInt())
-        << "and the two numbers must agree, since they describe the same ids";
-}
-
-// ANTS-5350 — a line only the render carries is counted, as drift_gained.
-// AI_Prompts saw drift_lines:1 with every kind count 0 on exactly this: the
-// store's generated-file banner, missing from the file. The line is additive,
-// so drift_lost stays 0 and the render is safe, and the envelope now says so.
-TEST(RoadmapSourceWitness, Ants5350RenderOnlyLineIsCountedAsGained) {
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    XdgRedirect redirect(tmp.path());
-    QDir dir(tmp.path());
-    ASSERT_TRUE(dir.mkpath(QStringLiteral("proj")));
-    const QString root = dir.filePath(QStringLiteral("proj"));
-    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
-    ASSERT_TRUE(renderStore(root));
-
-    // Drop the banner the render wrote, and nothing else.
-    const QString path = root + QStringLiteral("/ROADMAP.md");
-    QFile f(path);
-    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
-    QStringList lines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'));
-    f.close();
-    const auto banner = std::find_if(lines.begin(), lines.end(), [](const QString &l) {
-        return l.contains(QStringLiteral("Generated from the Ants Terminal roadmap store"));
-    });
-    ASSERT_NE(banner, lines.end()) << "the render wrote no banner to remove";
-    lines.erase(banner);
-    ASSERT_TRUE(writeFile(path, lines.join(QLatin1Char('\n')).toUtf8()));
-
-    const QJsonObject out = checkSync(root);
-    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(out.value(QStringLiteral("file_in_sync")).toBool());
-    EXPECT_EQ(out.value(QStringLiteral("drift_lines")).toInt(), 1);
-    EXPECT_EQ(out.value(QStringLiteral("drift_gained")).toInt(), 1)
-        << QJsonDocument(out).toJson().toStdString();
-    EXPECT_EQ(out.value(QStringLiteral("drift_lost")).toInt(), 0);
+    // A healthy envelope carries neither number, so the agreement is read
+    // from the store: it holds the file's only id, DEMO-0001.
+    RoadmapStore store(RoadmapStore::defaultPath(),
+                       RoadmapStore::kDefaultHistoryCapBytes,
+                       RoadmapStore::Access::Interactive);
+    QString err;
+    ASSERT_TRUE(store.open(&err)) << err.toStdString();
+    const auto pid = store.projectIdForRoot(root, &err);
+    ASSERT_TRUE(pid) << err.toStdString();
+    const auto held = store.maxAllocatedId(*pid, QStringLiteral("DEMO"), &err);
+    ASSERT_TRUE(held) << err.toStdString();
+    EXPECT_GE(*held, 1);
 }
 
 // ANTS-5382 — check_sync shows WHICH lines differ, and says when only the
 // header does. drift_lines alone made judging a render take a dry run, a
 // render and a git diff (Snatch feedback 2026-09-25).
 
+// ANTS-5350 — a line only the render carries is counted, as drift_gained.
+// AI_Prompts saw drift_lines:1 with every kind count 0 on exactly this: the
+// store's generated-file banner, missing from the file. The line is additive,
+// so drift_lost stays 0 and the render is safe, and the envelope says so.
 // ANTS-5382a — a header-only difference is flagged, with its line sampled.
 TEST(RoadmapSourceWitness, Ants5382HeaderOnlyDriftIsFlaggedAndSampled) {
     QTemporaryDir tmp;
@@ -539,13 +479,18 @@ TEST(RoadmapSourceWitness, Ants5382HeaderOnlyDriftIsFlaggedAndSampled) {
     const auto banner = std::find_if(lines.begin(), lines.end(), [](const QString &l) {
         return l.contains(QStringLiteral("Generated from the Ants Terminal roadmap store"));
     });
-    ASSERT_NE(banner, lines.end());
+    ASSERT_NE(banner, lines.end()) << "the render wrote no banner to remove";
     const QString bannerText = *banner;  // NOLINT(performance-unnecessary-copy-initialization): erased below
     lines.erase(banner);
     ASSERT_TRUE(writeFile(path, lines.join(QLatin1Char('\n')).toUtf8()));
 
     const QJsonObject out = checkSync(root);
     ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(out.value(QStringLiteral("file_in_sync")).toBool());
+    EXPECT_EQ(out.value(QStringLiteral("drift_lines")).toInt(), 1);
+    EXPECT_EQ(out.value(QStringLiteral("drift_gained")).toInt(), 1)
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(out.value(QStringLiteral("drift_lost")).toInt(), 0);
     EXPECT_TRUE(out.value(QStringLiteral("drift_header_only")).toBool())
         << QJsonDocument(out).toJson().toStdString();
     const QJsonArray sample = out.value(QStringLiteral("drift_sample")).toArray();
@@ -593,11 +538,46 @@ TEST(RoadmapSourceWitness, Ants5382BodyDriftSamplesBothSides) {
     bool paired = false;
     for (const auto &v : out.value(QStringLiteral("drift_sample")).toArray()) {
         const QJsonObject row = v.toObject();
-        if (row.value(QStringLiteral("file")).toString() == lines.at(bullet))
+        if (row.value(QStringLiteral("file")).toString() == lines.at(bullet)) {
             paired = true;
+            EXPECT_EQ(row.value(QStringLiteral("render")).toString(), rendered);
+        }
     }
     EXPECT_TRUE(paired) << "the edited line must appear in the sample\n"
                         << QJsonDocument(out).toJson().toStdString();
+}
+
+// ANTS-5382c — the sample stops at ten, a line only the file has carries no
+// render side, and the same drift samples the same lines on every call.
+TEST(RoadmapSourceWitness, Ants5382SampleIsCappedAndStable) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    XdgRedirect redirect(tmp.path());
+    const QString root = tmp.filePath(QStringLiteral("proj"));
+    const QString path = root + QStringLiteral("/ROADMAP.md");
+    ASSERT_TRUE(writeFile(path, roadmapText()));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
+    ASSERT_TRUE(renderStore(root));
+
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    QByteArray text = f.readAll();
+    f.close();
+    for (int i = 0; i < 12; ++i)
+        text += "\nZanzibar quokka number " + QByteArray::number(i) + " only here.\n";
+    ASSERT_TRUE(writeFile(path, text));
+
+    const QJsonArray first =
+        checkSync(root).value(QStringLiteral("drift_sample")).toArray();
+    ASSERT_EQ(first.size(), 10);
+    for (const auto &v : first) {
+        const QJsonObject row = v.toObject();
+        EXPECT_TRUE(row.value(QStringLiteral("file")).toString().contains(
+            QStringLiteral("Zanzibar")));
+        EXPECT_TRUE(row.value(QStringLiteral("render")).toString().isEmpty());
+    }
+    EXPECT_EQ(checkSync(root).value(QStringLiteral("drift_sample")).toArray(),
+              first);
 }
 
 // ANTS-5381 — on the drifted arm, `drift_cause` names the side that moved

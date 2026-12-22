@@ -37,6 +37,7 @@ namespace {
 // 13     int floor;
 // 14     struct { int n; } inner;
 // 15 } sector_t;
+// 16 typedef struct foo_s foo_t;   <- bodyless, adds nothing
 const char *kHeader =
     "typedef struct vertex_s {\n"       // 1
     "    int x;\n"                       // 2
@@ -52,7 +53,8 @@ const char *kHeader =
     "typedef struct sector_s {\n"        // 12
     "    int floor;\n"                   // 13
     "    struct { int n; } inner;\n"     // 14
-    "} sector_t;\n";                     // 15
+    "} sector_t;\n"                      // 15
+    "typedef struct foo_s foo_t;\n";     // 16
 
 QString writeHeader(const QTemporaryDir &dir) {
     const QString root = QFileInfo(dir.path()).canonicalFilePath();
@@ -100,6 +102,8 @@ TEST(FileOutlineTypedefStruct, TaggedRegistersAliasAndTag) {
     EXPECT_EQ(tag.value("line").toInt(), 1);
     EXPECT_EQ(alias.value("kind").toString().toStdString(), "class");
     EXPECT_TRUE(alias.value("signature").toString().startsWith("struct"));
+    EXPECT_EQ(tag.value("kind").toString().toStdString(), "class");
+    EXPECT_TRUE(tag.value("signature").toString().startsWith("struct"));
 }
 
 // TS-2 — an anonymous typedef registers the alias.
@@ -147,4 +151,6 @@ TEST(FileOutlineTypedefStruct, ForwardDeclUnaffected) {
         path, FileOutline::Mode::Cpp, false, 100);
     const QJsonObject fwd = symByName(outline, "line_s");
     EXPECT_FALSE(fwd.isEmpty()) << "bare forward decl line_s must still register";
+    EXPECT_TRUE(symByName(outline, "foo_t").isEmpty());
+    EXPECT_TRUE(symByName(outline, "foo_s").isEmpty());
 }

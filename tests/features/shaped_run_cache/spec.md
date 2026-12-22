@@ -15,6 +15,10 @@ variant)` so an unchanged run is drawn without re-shaping.
   — returns a laid-out layout, shaping on a miss and reusing on a hit;
   writes the cached `baselineOff` (the ANTS-2100 correction,
   `fontAscent - line.ascent()`).
+- `draw(painter, at, text, variant, font, fontAscent)` — looks the run up the
+  same way and draws it, each character on its own cell.
+- `setCellWidth(px)` — the width `draw` places characters by; 0 keeps the
+  font's own spacing. `TerminalWidget::updateFontMetrics` sets it.
 - `clear()` — drops all entries (font/DPI/theme change).
 - `size()`, `capacity()`, `hits()`, `misses()`, `cachedTextUnits()` —
   observability.
@@ -47,6 +51,10 @@ and hot becomes the new cold. Live entries are bounded to `2 x capacity`.
   `cachedTextUnits()` never exceeds `2 * kTextUnitBudget`, while `size()` stays
   under `2 * capacity`. A space-free line is one whole-row run, so an entry cap
   alone let a few tabs of long runs hold tens of MB after output stopped.
+- **INV-8** (ANTS-8015) — cells are whole pixels, and a font's character width
+  often is not. Where they differ, `draw` places every character of a run at
+  the same offset in its own cell; ligatures stay on. A new cell width drops
+  the entries placed for the old one.
 
 The budget counts UTF-16 units (`QString::size()`), which is never less than
 the codepoint count, so it bounds at least as tightly as a codepoint budget.
@@ -55,3 +63,5 @@ the codepoint count, so it bounds at least as tightly as a codepoint budget.
 
 `test_shaped_run_cache.cpp` (in the `test_vt` GUI bundle — shaping needs the
 offscreen font database). One `TEST(ShapedRunCache, ...)` per invariant.
+`test_text_on_cells.cpp` (`test_chrome`) checks INV-8 on a real
+`TerminalWidget` at font sizes 9 to 16.

@@ -14,7 +14,8 @@ Pairs with docs/specs/ANTS-1289-verify-changes-mcp-tool.md.
   auto-detect when both are present.
 - **INV-2 (timeout)** — gate exceeding `timeoutSec / N` is killed
   and reported `passed:false, exitCode:-1, skippedReason:"timeout
-  after Ns"`.
+  after Ns"`. Checked with INV-11, on a millisecond budget
+  (`VerifyOptions::perGateTimeoutMsForTest`).
 - **INV-3 (log capping)** — `logTail` honours `maxLogLines` AND the
   16 KiB byte cap; `logTotalLines` reports the unfiltered count.
 - **INV-4 (path-traversal)** — `.ants/verify.json` symlinked outside

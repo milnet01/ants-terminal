@@ -40,8 +40,8 @@ bool dashDashBeforeHost(const QString &cmd, const QString &host) {
     return false;
 }
 
-bool check(const char *scenarioName, const SshBookmark &bm) {
-    const QString cmd = bm.toSshCommand(false);
+bool checkOne(const char *scenarioName, const SshBookmark &bm, bool controlMaster) {
+    const QString cmd = bm.toSshCommand(controlMaster);
     if (!cmd.contains(" -- ")) {
         fail(scenarioName,
              "generated command is missing the ` -- ` argv terminator", cmd);
@@ -67,6 +67,13 @@ bool check(const char *scenarioName, const SshBookmark &bm) {
     return true;
 }
 
+// I3 — the separator holds with and without ControlMaster.
+bool check(const char *scenarioName, const SshBookmark &bm) {
+    bool ok = checkOne(scenarioName, bm, false);
+    ok = checkOne(scenarioName, bm, true) && ok;
+    return ok;
+}
+
 }  // namespace
 
 TEST(SshDashHostRejected, Main) {
@@ -75,14 +82,14 @@ TEST(SshDashHostRejected, Main) {
     {
         SshBookmark bm;
         bm.host = "example.com";
-        if (!check("plain host", bm)) FAIL();
+        EXPECT_TRUE(check("plain host", bm)) << "plain host";
     }
     // Scenario 2 — user@host
     {
         SshBookmark bm;
         bm.host = "example.com";
         bm.user = "alice";
-        if (!check("user@host", bm)) FAIL();
+        EXPECT_TRUE(check("user@host", bm)) << "user@host";
     }
     // Scenario 3 — host + identity file + non-default port
     {
@@ -90,14 +97,14 @@ TEST(SshDashHostRejected, Main) {
         bm.host = "jump.example.com";
         bm.identityFile = "/home/alice/.ssh/id_ed25519";
         bm.port = 2222;
-        if (!check("host + identity + port", bm)) FAIL();
+        EXPECT_TRUE(check("host + identity + port", bm)) << "host + identity + port";
     }
     // Scenario 4 — host + extraArgs
     {
         SshBookmark bm;
         bm.host = "example.com";
         bm.extraArgs = "-C -o StrictHostKeyChecking=accept-new";
-        if (!check("host + extraArgs", bm)) FAIL();
+        EXPECT_TRUE(check("host + extraArgs", bm)) << "host + extraArgs";
     }
     // Scenario 5 — the CVE-class malicious host value. The builder must
     // still emit `--` and the dash-prefixed host must land AFTER the
@@ -105,21 +112,24 @@ TEST(SshDashHostRejected, Main) {
     {
         SshBookmark bm;
         bm.host = "-oProxyCommand=evil";
-        const QString cmd = bm.toSshCommand(false);
-        if (!cmd.contains(" -- ")) {
-            fail("malicious host",
-                 "generated command is missing the ` -- ` argv terminator", cmd);
-            FAIL();
-        }
-        QStringList tokens = cmd.split(' ', Qt::SkipEmptyParts);
-        int dashIdx = tokens.indexOf("--");
-        // Every -oProxyCommand occurrence must come AFTER the --.
-        for (int i = 0; i < dashIdx; ++i) {
-            if (tokens[i].contains("-oProxyCommand=")) {
+        for (const bool controlMaster : {false, true}) {
+            const QString cmd = bm.toSshCommand(controlMaster);
+            if (!cmd.contains(" -- ")) {
                 fail("malicious host",
-                     "attacker-controlled `-oProxyCommand=` token "
-                     "appeared before `--`", cmd);
-                FAIL();
+                     "generated command is missing the ` -- ` argv terminator", cmd);
+                ADD_FAILURE() << "malicious host, controlMaster " << controlMaster;
+                continue;
+            }
+            QStringList tokens = cmd.split(' ', Qt::SkipEmptyParts);
+            int dashIdx = tokens.indexOf("--");
+            // Every -oProxyCommand occurrence must come AFTER the --.
+            for (int i = 0; i < dashIdx; ++i) {
+                if (tokens[i].contains("-oProxyCommand=")) {
+                    fail("malicious host",
+                         "attacker-controlled `-oProxyCommand=` token "
+                         "appeared before `--`", cmd);
+                    ADD_FAILURE() << "malicious host, controlMaster " << controlMaster;
+                }
             }
         }
     }

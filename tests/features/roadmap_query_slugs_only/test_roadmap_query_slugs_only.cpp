@@ -118,6 +118,9 @@ TEST(RoadmapQuerySlugsOnly, Ants4467ProjectionHonoursTheStatusFilter) {
                             QStringLiteral("active")}});
     ASSERT_TRUE(activeObjects.value(QStringLiteral("ok")).toBool());
     const QStringList activeReference = slugsOf(activeObjects, "sections");
+    // Pinned, or two empty lists would satisfy the comparisons below.
+    ASSERT_EQ(activeReference, (QStringList{QStringLiteral("alpha-section"),
+                                            QStringLiteral("beta-section")}));
 
     const QJsonObject activeFlat =
         query(tmp.path(), {{QStringLiteral("mode"),

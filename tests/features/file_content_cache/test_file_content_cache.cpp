@@ -134,6 +134,9 @@ TEST(FileContentCache, ByteBudgetHoldsUnderLoad) {
         EXPECT_EQ(got, expected[i])
             << "INV-1: slurpUtf8(" << qUtf8Printable(paths[i])
             << ") returned the wrong content on a fresh read.";
+        // A cache that stores nothing would pass the bound below.
+        EXPECT_GE(FileContentCache::cachedBytes(), perFileChars * 2)
+            << "INV-1: the body just read is not held";
 
         const qint64 bytes = FileContentCache::cachedBytes();
         EXPECT_LE(bytes, budget)
@@ -301,7 +304,8 @@ TEST(FileContentCache, ConcurrentReadersAndClearerDoNotCorruptOrCrash) {
             for (int it = 0; it < kIterationsPerReader && !stop.load(); ++it) {
                 const int idx = (t + it) % kFileCount;
                 const QString got = FileContentCache::slurpUtf8(paths[idx]);
-                if (!got.isEmpty() && got != expected[idx]) {
+                // The files exist for the whole test, so an empty read is wrong too.
+                if (got != expected[idx]) {
                     mismatches.fetch_add(1, std::memory_order_relaxed);
                 }
             }
@@ -322,10 +326,8 @@ TEST(FileContentCache, ConcurrentReadersAndClearerDoNotCorruptOrCrash) {
 
     EXPECT_EQ(mismatches.load(), 0)
         << "INV-4 (guard): " << mismatches.load()
-        << " read(s) returned content that did not match any expected "
-           "file body while a concurrent clear() was in flight. Expected: "
-           "0 mismatches (an empty string from a raced-with-clear open "
-           "failure is tolerated; a WRONG non-empty body is not). Actual: "
+        << " read(s) returned content that did not match the file's body "
+           "while a concurrent clear() was in flight. Expected: 0. Actual: "
         << mismatches.load()
         << " — reaching this assertion at all means the process did not "
            "crash; a crash instead is this guard's other failure mode "

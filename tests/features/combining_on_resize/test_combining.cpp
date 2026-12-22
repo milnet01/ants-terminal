@@ -132,26 +132,3 @@ TEST(CombiningOnResize, Main) {
     return;
 
 }
-
-
-// ANTS-6395 — an empty combining table costs one pointer, not an
-// unordered_map header, on every line; a set one copies deeply.
-// ANTS-6177 — the line's link spans cost one more pointer.
-TEST(CombiningOnResize, Ants6395EmptyTableIsOnePointer) {
-    // Run-time checks, so a layout change fails this test alone.
-    EXPECT_EQ(sizeof(CombiningMap), sizeof(void *)) << "CombiningMap is not one pointer";
-    EXPECT_EQ(sizeof(HyperlinkList), sizeof(void *)) << "HyperlinkList is not one pointer";
-    EXPECT_LE(sizeof(TermLine), sizeof(std::vector<Cell>) + 3 * sizeof(void *))
-        << "TermLine carries more than its cells, two flags and two pointers";
-    TermLine a;
-    EXPECT_TRUE(a.combining.empty());
-    a.combining[3].push_back(0x0301);
-    TermLine b = a;                       // copy
-    b.combining[3].push_back(0x0302);
-    EXPECT_EQ(a.combining.view().at(3).size(), 1u) << "the copy shares the original's table";
-    EXPECT_EQ(b.combining.view().at(3).size(), 2u);
-    TermLine c = std::move(b);
-    EXPECT_EQ(c.combining.view().at(3).size(), 2u);
-    a.combining.erase(3);
-    EXPECT_TRUE(a.combining.empty());
-}

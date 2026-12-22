@@ -26,20 +26,20 @@ TEST(NoAnimStyle, Main) {
         fail("INV-1: class NoAnimStyle : public QProxyStyle not declared in main.cpp");
     }
 
-    // INV-2: styleHint override returns 0 for SH_Widget_Animation_Duration.
-    // Accept either a case label + return 0, or a ternary/if returning 0.
+    // INV-2 / INV-3: inside styleHint, each case label reaches `return 0`
+    // with no other return on the way.
+    const std::string hint = ants_test::slurpFunctionBody(
+        ants_test::stripComments(m), "int styleHint(");
     std::regex hint1(
-        R"(SH_Widget_Animation_Duration[\s\S]{0,200}?return\s*0)");
-    if (!std::regex_search(m, hint1)) {
+        R"(case\s+SH_Widget_Animation_Duration\s*:(?:(?!return)[\s\S])*?return\s+0\s*;)");
+    if (!std::regex_search(hint, hint1)) {
         fail("INV-2: SH_Widget_Animation_Duration -> 0 not found — without it, "
              "Fusion's QWidgetAnimator creates a 60 Hz QPropertyAnimation(geometry) "
              "cycle on the idle window (2026-04-20 dropdown-flicker root cause).");
     }
-
-    // INV-3: SH_Widget_Animate -> 0.
     std::regex hint2(
-        R"(SH_Widget_Animate[\s\S]{0,200}?return\s*0)");
-    if (!std::regex_search(m, hint2)) {
+        R"(case\s+SH_Widget_Animate\s*:(?:(?!return)[\s\S])*?return\s+0\s*;)");
+    if (!std::regex_search(hint, hint2)) {
         fail("INV-3: SH_Widget_Animate -> 0 not found — Fusion consults this "
              "hint alongside SH_Widget_Animation_Duration; missing either "
              "re-enables the animation cycle.");

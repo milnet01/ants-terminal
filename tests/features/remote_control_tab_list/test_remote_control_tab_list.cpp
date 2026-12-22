@@ -67,6 +67,12 @@ static int runMain() {
     if (!contains(mwSrc, "MainWindow::tabsAsJson"))
         fail("INV-3", "tabsAsJson body missing");
 
+    // INV-4..6, INV-8 are read from the two functions themselves.
+    const std::string tj = ants_test::slurpFunctionBody(
+        ants_test::stripComments(mwSrc), "QJsonArray MainWindow::tabsAsJson(");
+    const std::string tlv = ants_test::slurpFunctionBody(
+        ants_test::stripComments(rcSrc), "RemoteControl::cmdTabList(");
+
     // INV-4: per-tab JSON includes the six expected keys.
     const char *expectedKeys[] = {
         "\"index\"",
@@ -77,7 +83,7 @@ static int runMain() {
         "\"color\"",
     };
     for (const char *k : expectedKeys) {
-        if (!contains(mwSrc, k))
+        if (!contains(tj, k))
             fail("INV-4", k);
     }
 
@@ -85,29 +91,29 @@ static int runMain() {
     // and compares against ClaudeState::NotRunning. Match the call
     // shape rather than the exact text, so a future style tweak that
     // splits the comparison across lines doesn't break the invariant.
-    if (!contains(mwSrc, "m_claudeTabTracker->shellState"))
+    if (!contains(tj, "m_claudeTabTracker->shellState"))
         fail("INV-5",
                     "tabsAsJson must consult m_claudeTabTracker->shellState");
-    if (!contains(mwSrc, "ClaudeState::NotRunning"))
+    if (!contains(tj, "ClaudeState::NotRunning"))
         fail("INV-5",
                     "tabsAsJson must compare against ClaudeState::NotRunning");
 
     // INV-8 (ANTS-1865): tabsAsJson also emits the per-tab Claude glyph
     // state so the dot/prompt state is programmatically verifiable.
-    if (!contains(mwSrc, "\"claude_state\""))
+    if (!contains(tj, "\"claude_state\""))
         fail("INV-8", "tabsAsJson must emit claude_state");
-    if (!contains(mwSrc, "\"awaiting_input\""))
+    if (!contains(tj, "\"awaiting_input\""))
         fail("INV-8", "tabsAsJson must emit awaiting_input");
     // ANTS-7840 — both through the resolver that colours the tab.
-    if (!contains(mwSrc, "t[\"claude_state\"] = claudestate::stateName(resolved)") ||
-        !contains(mwSrc, "claudestate::display(resolved) == claudestate::Display::AwaitingInput"))
+    if (!contains(tj, "t[\"claude_state\"] = claudestate::stateName(resolved)") ||
+        !contains(tj, "claudestate::display(resolved) == claudestate::Display::AwaitingInput"))
         fail("INV-8", "claude_state / awaiting_input must agree with the tab colour");
 
     // INV-6: response envelope includes both ok:true and tabs.
-    if (!contains(rcSrc, "out[\"tabs\"] = m_main->tabsAsJson()"))
+    if (!contains(tlv, "out[\"tabs\"] = m_main->tabsAsJson()"))
         fail("INV-6",
                     "cmdTabList must return tabs via tabsAsJson()");
-    if (!contains(rcSrc, "out[\"ok\"] = true"))
+    if (!contains(tlv, "out[\"ok\"] = true"))
         fail("INV-6", "cmdTabList must set ok:true");
 
     // INV-7: tabListForRemote untouched (the existing ls surface).

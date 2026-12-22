@@ -241,6 +241,12 @@ TEST(ClaudeStateResolver, Inv8ApplyUsesHelper) {
         << "INV-8: apply() must read via claudestate::forFocused";
     EXPECT_NE(src.find("claudestate::display("), std::string::npos)
         << "INV-8: apply() must use claudestate::display() ladder";
+    const std::string apply = ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::apply()");
+    EXPECT_NE(apply.find("claudestate::forFocused"), std::string::npos)
+        << "INV-8: the read is not in apply()";
+    EXPECT_NE(apply.find("claudestate::display(r)"), std::string::npos)
+        << "INV-8: the ladder is not in apply()";
 
     // The deleted members must no longer be referenced (cache removed).
     // (The members themselves are removed from the header — checking
@@ -258,6 +264,15 @@ TEST(ClaudeStateResolver, Inv9TabDotUsesHelper) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
     EXPECT_NE(src.find("claudestate::fromShell"), std::string::npos)
         << "INV-9: tab-dot lambda must adapt via claudestate::fromShell";
+    const std::string attach = ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::attach(");
+    const auto provider = attach.find("setClaudeIndicatorProvider(");
+    const auto repaint = attach.find("ClaudeTabTracker::shellStateChanged");
+    ASSERT_NE(provider, std::string::npos);
+    ASSERT_NE(repaint, std::string::npos);
+    EXPECT_NE(attach.substr(provider, repaint - provider).find("claudestate::fromShell"),
+              std::string::npos)
+        << "INV-9: the tab-dot lambda does not adapt via fromShell";
     // The same display() call services both surfaces; finding it twice
     // would be brittle, so we anchor on a single occurrence (above) and
     // assert the fromShell wiring is present here.
@@ -279,6 +294,11 @@ TEST(ClaudeStateResolver, Inv10ShellStateChangedTriggersApply) {
 
     // The same handler must invoke apply() — search for the pair
     // within a single 800-char window (a typical connect lambda).
+    const std::string attach = ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::attach(");
+    EXPECT_NE(attach.find("focused->shellPid() == shellPid) apply();"), std::string::npos)
+        << "INV-10: attach() does not call apply() for the focused tab's change";
+
     bool foundPair = false;
     const std::string needleApply = "apply()";
     for (size_t pos = 0;

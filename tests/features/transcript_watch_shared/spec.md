@@ -23,5 +23,6 @@ against a temporary file.
 ## Tests
 
 `test_transcript_watch_shared.cpp`, suite `TranscriptWatchShared`:
-`Inv1OneWatchCounted`, `Inv2AppendReachesHub`,
+`Inv1OneWatchCounted`, `Inv1TrackersOwnNoWatcher` (no
+`QFileSystemWatcher` in either tracker's sources), `Inv2AppendReachesHub`,
 `Inv3RewatchAfterReplace`.

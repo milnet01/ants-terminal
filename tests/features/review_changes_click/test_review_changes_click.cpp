@@ -45,6 +45,11 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
+#include "dialogfocus.h"
+#include "../../_support/srcgrep.h"
+
 namespace {
 
 // Routes through gtest so that failures actually fail the TEST (prior
@@ -137,20 +142,8 @@ TEST(ReviewChangesClick, QueuedRefocusSkippedWhenDialogActive) {
     QPointer<QWidget> guard(bgTarget);
     QTimer::singleShot(0, &win, [guard, &refocusFired]() {
         if (!guard) return;
-        // Mirror the exact guard from mainwindow.cpp's focusChanged
-        // lambda: walk top-level widgets, skip if any visible QDialog
-        // is live. Visibility is synchronous (set by QWidget::show()
-        // before it returns), so this works regardless of WM/platform
-        // activateWindow timing — unlike QApplication::activeWindow()
-        // which lags by one event-loop iteration on offscreen.
-        const QWidget *mainWin = guard->window();
-        for (QWidget *w : QApplication::topLevelWidgets()) {
-            if (w == mainWin) continue;
-            if (!w->isVisible()) continue;
-            if (w->inherits("QDialog")) {
-                return;
-            }
-        }
+        // The guard the production lambda runs at fire time.
+        if (dialogfocus::visibleDialogBesides(guard->window())) return;
         refocusFired = true;
         guard->setFocus(Qt::OtherFocusReason);
     });
@@ -184,6 +177,19 @@ TEST(ReviewChangesClick, QueuedRefocusSkippedWhenDialogActive) {
 
     dialog->close();
     QApplication::processEvents();
+
+    // Production binding: redirectChromeFocus's queued lambda asks the same
+    // helper before it takes the focus back.
+    const std::string redirect = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpMainWindow()),
+        "void MainWindow::redirectChromeFocus(");
+    const std::size_t queued = redirect.find("QTimer::singleShot(0");
+    ASSERT_NE(queued, std::string::npos) << "the queued refocus is gone";
+    const std::size_t skip = redirect.find(
+        "if (dialogfocus::visibleDialogBesides(guard->window())) return;", queued);
+    ASSERT_NE(skip, std::string::npos)
+        << "the queued refocus no longer skips when a dialog is open";
+    EXPECT_LT(skip, redirect.find("guard->setFocus(", queued));
 }
 
 // Invariant A — production-binding check. The API-level test above
@@ -215,7 +221,8 @@ TEST(ReviewChangesClick, ShowDiffViewerCallsRaiseAndActivate) {
                       << " — test harness wiring broken";
         return;
     }
-    const QString src = QString::fromUtf8(f.readAll());
+    const QString src = QString::fromStdString(
+        ants_test::stripComments(QString::fromUtf8(f.readAll()).toStdString()));
 
     // Find the dialog construction function body. Search for the
     // post-carve-out signature and then balanced-brace-scan from
@@ -244,14 +251,15 @@ TEST(ReviewChangesClick, ShowDiffViewerCallsRaiseAndActivate) {
     // Invariant A production binding: showDiffViewer MUST call raise()
     // and activateWindow() on its dialog after show(). The user-
     // reported "button does nothing" regression was show() alone.
-    CHECK(body.contains(QStringLiteral("dialog->raise()")) ||
-          body.contains(QStringLiteral("->raise();")),
-          "showDiffViewer does not call raise() on its dialog "
+    const int shown = body.indexOf(QStringLiteral("dialog->show();"));
+    const int raised = body.indexOf(QStringLiteral("dialog->raise();"), shown);
+    CHECK(shown >= 0 && raised > shown,
+          "showDiffViewer does not raise() its dialog after show() "
           "(regression: 'Review Changes does nothing' — dialog opens behind main window)");
 
-    CHECK(body.contains(QStringLiteral("dialog->activateWindow()")) ||
-          body.contains(QStringLiteral("->activateWindow();")),
-          "showDiffViewer does not call activateWindow() on its dialog "
+    CHECK(shown >= 0 && body.indexOf(
+              QStringLiteral("dialog->activateWindow();"), shown) > shown,
+          "showDiffViewer does not activateWindow() its dialog after show() "
           "(regression: 'Review Changes does nothing' — dialog lacks input focus, "
           "queued terminal-refocus steals it away)");
 }
@@ -277,14 +285,7 @@ TEST(ReviewChangesClick, QueuedRefocusFiresWhenNoDialog) {
     QPointer<QWidget> guard(bgTarget);
     QTimer::singleShot(0, &win, [guard, &refocusFired]() {
         if (!guard) return;
-        const QWidget *mainWin = guard->window();
-        for (QWidget *w : QApplication::topLevelWidgets()) {
-            if (w == mainWin) continue;
-            if (!w->isVisible()) continue;
-            if (w->inherits("QDialog")) {
-                return;
-            }
-        }
+        if (dialogfocus::visibleDialogBesides(guard->window())) return;
         refocusFired = true;
         guard->setFocus(Qt::OtherFocusReason);
     });

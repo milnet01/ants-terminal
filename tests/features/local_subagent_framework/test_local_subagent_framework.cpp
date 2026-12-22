@@ -112,8 +112,10 @@ static int runMain() {
         if (v0.value("file").toString() != QStringLiteral("foo.spec") ||
             v0.value("line").toInt() != 7)
             fail("INV-3", "violation[0] file/line mismatch");
-        if (!data.contains(QStringLiteral("raw")))
-            fail("INV-6", "raw field missing");
+        const QString raw = data.value("raw").toString();
+        if (!raw.contains(QStringLiteral("foo.spec:7:")) ||
+            !raw.contains(QStringLiteral("metainfo.xml:42:")))
+            fail("INV-6", "raw must carry the script's full stdout");
         if (!data.contains(QStringLiteral("exit_code")))
             fail("INV-6", "exit_code field missing");
         if (data.value("exit_code").toInt() != 7)
@@ -232,15 +234,17 @@ static int runMain() {
     const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     if (cmake.empty())
         fail("INV-1", "CMakeLists.txt not readable");
-    if (!contains(cmake, "option(ANTS_ENABLE_HELPER_CLI"))
+    const std::string option = ants_test::regionBetween(
+        cmake, "option(ANTS_ENABLE_HELPER_CLI", "if(ANTS_ENABLE_HELPER_CLI)");
+    if (!contains(option, "OFF)"))
         fail("INV-1",
-                    "CMakeLists.txt missing ANTS_ENABLE_HELPER_CLI option");
-    if (!contains(cmake, "add_executable(ants-helper"))
+                    "ANTS_ENABLE_HELPER_CLI option missing or not default OFF");
+    const std::string gated = ants_test::regionBetween(
+        cmake, "\nif(ANTS_ENABLE_HELPER_CLI)", "\nendif()");
+    if (!contains(gated, "add_executable(ants-helper "))
         fail("INV-8",
-                    "CMakeLists.txt missing add_executable(ants-helper)");
-    if (!contains(cmake, "if(ANTS_ENABLE_HELPER_CLI)"))
-        fail("INV-8",
-                    "ants-helper target must be gated on the option");
+                    "add_executable(ants-helper) must sit inside "
+                    "if(ANTS_ENABLE_HELPER_CLI)");
 
     std::puts("OK local_subagent_framework: all invariants");
     return 0;

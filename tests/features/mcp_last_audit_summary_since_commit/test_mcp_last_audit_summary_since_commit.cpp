@@ -27,17 +27,11 @@ bool contains(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
 }
 
-// Source-grep helpers: locate the cmdLastAuditSummary body in
-// remotecontrol.cpp so subsequent assertions only consider that
-// function. The body extends from the symbol definition to the
-// next function definition that follows it.
+// The brace-matched cmdLastAuditSummary body, so a literal near its end is
+// still seen however long the function grows.
 std::string lasSummaryBody(const std::string &rcCpp) {
-    const size_t start =
-        rcCpp.find("RemoteControl::cmdLastAuditSummary(");
-    if (start == std::string::npos) return {};
-    // Take a generous window — the function is ~250 lines.
-    const size_t end = std::min(rcCpp.size(), start + 16000);
-    return rcCpp.substr(start, end - start);
+    return ants_test::slurpFunctionBody(
+        rcCpp, "cmdLastAuditSummary(const QJsonObject");
 }
 
 }  // namespace
@@ -83,6 +77,10 @@ TEST(McpLastAuditSummarySinceCommit, WiringContract) {
            "schema builder missing sinceCommitProp QJsonObject "
            "(expected per ANTS-1406 wiring pattern)");
 
+    expect(contains(lasWindow, "sinceCommitProp[\"type\"] = \"string\""),
+           "INV-1 type",
+           "since_commit must be declared type:string");
+
     // INV-2 — schema description names ANTS-1406 + `fresh` flag.
     expect(contains(lasWindow, "ANTS-1406"),
            "INV-2 anchor",
@@ -105,6 +103,14 @@ TEST(McpLastAuditSummarySinceCommit, WiringContract) {
                "INV-3",
                "top-level last_audit_summary description does not "
                "surface the since_commit knob");
+    }
+
+    {
+        const std::string description = ants_test::regionBetween(
+            lasWindow, "lasTool[\"description\"]", "lasTool[\"detail\"]");
+        expect(contains(description, "fresh:false"),
+               "INV-3 fresh",
+               "top-level description does not name fresh:false");
     }
 
     // INV-4 — the freshness-window constant exists and is 5 min.

@@ -18,17 +18,7 @@ namespace {
 
 }  // namespace
 
-// REG-1 — verb registered in mainwindow.cpp.
-TEST(CallerCwdInfoVerb, RegisteredAsMcpTool) {
-    const std::string mw = ants_test::slurpMainWindow();
-    ASSERT_FALSE(mw.empty());
-    EXPECT_NE(mw.find("registerToolProvider(\"caller_cwd_info\""),
-              std::string::npos)
-        << "ANTS-1400 REG-1: caller_cwd_info not registered "
-           "as an MCP tool in mainwindow.cpp";
-}
-
-// REG-2 — handler delegates to resolveCallerCwdRoot and emits
+// REG-1 — verb registered. REG-2 — handler delegates to resolveCallerCwdRoot and emits
 // the four envelope fields.
 TEST(CallerCwdInfoVerb, HandlerDelegatesToHelper) {
     const std::string mw = ants_test::slurpMainWindow();
@@ -40,7 +30,9 @@ TEST(CallerCwdInfoVerb, HandlerDelegatesToHelper) {
     // registerToolProvider( to bound it.
     const std::string region = ants_test::slurpFunctionBody(
         mw, "registerToolProvider(\"caller_cwd_info\"");
-    ASSERT_FALSE(region.empty()) << "caller_cwd_info registration not found";
+    ASSERT_FALSE(region.empty())
+        << "ANTS-1400 REG-1: caller_cwd_info not registered as an MCP tool "
+           "in mainwindow.cpp";
     EXPECT_NE(region.find("ants::resolveCallerCwdRoot"), std::string::npos)
         << "ANTS-1400 REG-2: handler must delegate to "
            "ants::resolveCallerCwdRoot";

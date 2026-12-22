@@ -70,6 +70,29 @@ TEST(AuditRunPartialEnvelope, Inv2PartialDerivation) {
     mixed["ruff"]    = tr("ruff", "ok");
     mixed["semgrep"] = tr("semgrep", "timed_out");
     EXPECT_TRUE(!AuditRunner::internal::incompleteToolNames(mixed).isEmpty());
+
+    // The runner itself sets `partial` when a tool crashes.
+    QTemporaryDir project, cacheHome, bin;
+    ASSERT_TRUE(project.isValid() && cacheHome.isValid() && bin.isValid());
+    QFile f(bin.path() + QStringLiteral("/trivy"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("#!/bin/sh\nkill -SEGV $$\n");
+    f.close();
+    ASSERT_TRUE(f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                 | QFileDevice::ExeOwner));
+    AuditRunner::RunResult r;
+    {
+        ants_test::XdgGuard env;
+        env.setEnv("XDG_CACHE_HOME", cacheHome.path().toLocal8Bit());
+        env.setEnv("PATH", bin.path().toLocal8Bit());
+        AuditRunner::RunRequest req;
+        req.projectRoot = project.path();
+        req.tools = {QStringLiteral("trivy")};
+        r = AuditRunner::runAudit(req);
+    }
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << ": " << r.error.toStdString();
+    EXPECT_TRUE(r.partial);
+    EXPECT_EQ(r.incompleteTools, QStringList{QStringLiteral("trivy")});
 }
 
 // INV-3 — the reply builder serialises the partial surface, and the
@@ -81,6 +104,9 @@ TEST(AuditRunPartialEnvelope, Inv3EnvelopeSerialisesPartial) {
     const QJsonObject env = AuditRunner::doneEnvelope(r);
     EXPECT_TRUE(env.value(QStringLiteral("partial")).toBool())
         << "INV-3: the reply carries the partial flag";
+    EXPECT_TRUE(AuditRunner::doneEnvelope(AuditRunner::RunResult{})
+                    .contains(QStringLiteral("partial")))
+        << "INV-3: partial is always present";
     EXPECT_EQ(env.value(QStringLiteral("incomplete_tools")).toArray(),
               QJsonArray{QStringLiteral("cppcheck")})
         << "INV-3: the reply lists incomplete_tools[]";

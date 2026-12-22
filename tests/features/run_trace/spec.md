@@ -81,5 +81,6 @@ clock and the random source passed in.
   outside the projects directory refuses. No code path picks "the newest"
   transcript.
 - **INV-14 — the verb is registered with the Required contract.** Its
-  schema's strictness is `mcp_undeclared_args_refused` INV-8. This case is a source scrape of
+  schema's strictness is `mcp_undeclared_args_refused` INV-8, and this case
+  checks the line in `decorateToolDescriptors` that sets it. This case is a source scrape of
   `mcptoolregistry.cpp` and `claudeintegration.cpp`.

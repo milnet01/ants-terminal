@@ -13,6 +13,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
 #include "config.h"
+#include "secureio.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -332,6 +333,31 @@ TEST(ConfigParseFailureGuard, Ants6473SaveKeepsAnotherProcessChange) {
     EXPECT_EQ(second.fontSize(), 15) << "the merged value is the one this process now holds";
     second.setFontSize(16);   // a key this process changes still wins
     EXPECT_EQ(fontSizeOnDisk(antsDir + "/config.json"), 16);
+
+    const auto onDisk = [&] {
+        QFile in(antsDir + "/config.json");
+        if (!in.open(QIODevice::ReadOnly)) return QJsonObject();
+        return QJsonDocument::fromJson(in.readAll()).object();
+    };
+    // A key this process removes stays removed, though the file still has it.
+    QJsonObject data = second.rawData();
+    data.remove(QStringLiteral("theme"));
+    second.setRawData(data);
+    EXPECT_FALSE(onDisk().contains(QStringLiteral("theme")));
+
+    // A file that is not an object, then no file: written from memory.
+    {
+        QFile out(antsDir + "/config.json");
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        out.write("[1]");
+    }
+    second.setFontSize(17);
+    EXPECT_EQ(onDisk().value(QStringLiteral("font_size")).toInt(), 17);
+    EXPECT_TRUE(onDisk().contains(QStringLiteral("_schema")));
+    ASSERT_TRUE(QFile::remove(antsDir + "/config.json"));
+    second.setFontSize(18);
+    EXPECT_EQ(onDisk().value(QStringLiteral("font_size")).toInt(), 18);
+    EXPECT_TRUE(onDisk().contains(QStringLiteral("_schema")));
 }
 
 // ANTS-5106 — Invariant 6: a save that meets a lock another process holds
@@ -346,6 +372,7 @@ TEST(ConfigParseFailureGuard, Ants5106LockedSaveIsRetried) {
     ASSERT_GE(held.fd, 0);
 
     Config cfg;
+    cfg.setSaveRetryDelayForTest(20);
     QElapsedTimer t;
     t.start();
     cfg.setFontSize(15);   // triggers save()
@@ -375,6 +402,7 @@ TEST(ConfigParseFailureGuard, Ants5106DeferredSaveIsWrittenOnDestruction) {
 
     auto cfg = std::make_unique<Config>();
     cfg->setFontSize(15);
+    EXPECT_EQ(fontSizeOnDisk(cfgPath), 14) << "premise: the save was deferred";
     held.release();
     cfg.reset();
     EXPECT_EQ(fontSizeOnDisk(cfgPath), 15) << "the deferred save was lost";
@@ -411,5 +439,34 @@ TEST(ConfigParseFailureGuard, Ants7015SaveReportsWhetherItWrote) {
         Config cfg;
         ASSERT_TRUE(cfg.loadFailed());
         EXPECT_FALSE(cfg.save()) << "a save skipped by a latched load failure";
+    }
+    {
+        // The flush to disk fails.
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ants_test::XdgGuard envGuard;
+        const QString cfgPath =
+            setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
+        Config cfg;
+        g_fsyncTempForTest = [](int) { return -1; };
+        const bool wrote = cfg.save();
+        g_fsyncTempForTest = nullptr;
+        EXPECT_FALSE(wrote) << "a save whose write failed";
+        EXPECT_FALSE(QFile::exists(cfgPath + ".tmp"));
+        EXPECT_EQ(fontSizeOnDisk(cfgPath), 14);
+    }
+    {
+        // The rename fails: config.json has become a directory.
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ants_test::XdgGuard envGuard;
+        const QString cfgPath =
+            setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
+        Config cfg;
+        ASSERT_TRUE(QFile::remove(cfgPath));
+        ASSERT_TRUE(QDir().mkpath(cfgPath + "/keep"));
+        EXPECT_FALSE(cfg.save()) << "a save whose rename failed";
+        EXPECT_FALSE(QFile::exists(cfgPath + ".tmp")) << "the tmp file was left";
+        EXPECT_TRUE(QDir(cfgPath + "/keep").exists());
     }
 }

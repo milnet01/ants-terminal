@@ -134,15 +134,26 @@ void testFilter() {
 
 void testSourceInvariants() {
     const std::string rc = ants_test::slurpRemoteControl();
-    const std::string mw = ants_test::slurpMainWindow();
+    const std::string mw = ants_test::squashWhitespace(
+        ants_test::stripComments(ants_test::slurpMainWindow()));
+    const std::string send = ants_test::squashWhitespace(
+        ants_test::slurpFunctionBody(ants_test::stripComments(rc),
+                                     "RemoteControl::cmdSendText"));
 
     // INV-A: cmdSendText consults the raw-bypass flag.
-    expect(rc.find("req.value(\"raw\")") != std::string::npos,
+    expect(send.find("rawBypass = req.value(\"raw\").toBool(false)")
+               != std::string::npos,
            "source: cmdSendText reads raw bypass flag");
 
-    // INV-B: cmdSendText calls filterControlChars.
-    expect(rc.find("filterControlChars(") != std::string::npos,
-           "source: cmdSendText delegates to filterControlChars");
+    // INV-B: the unfiltered bytes go out only on that flag.
+    expect(send.find("rawBypass ? rawBytes : RemoteControl::filterControlChars("
+                     "rawBytes, &stripped)") != std::string::npos,
+           "source: cmdSendText delegates to filterControlChars unless raw");
+    expect(send.find("sendToPty(payload)") != std::string::npos,
+           "source: cmdSendText writes the filtered payload");
+    expect(send.find("if (!rawBypass && stripped > 0) { out[\"stripped\"] = stripped;")
+               != std::string::npos,
+           "source: cmdSendText reports the stripped count");
 
     // ANTS-2119 M2 — the ANTS-1176 dispatch log records whether the raw-bypass
     // flag was set, so a same-UID-attack post-mortem can tell a filtered send
@@ -157,24 +168,19 @@ void testSourceInvariants() {
     // DebugLog::write, which escapes every message (CWE-117); that is
     // tested behaviourally in debuglog_perms (WriteEscapesEveryMessage).
 
-    // INV-C (structural): start() call must appear inside a conditional
-    // rather than at statement-top. Look backward 200 chars from the
-    // first `m_remoteControl->start()` and confirm an `if (` is in
-    // scope. Catches a refactor that removes the gate entirely.
-    // Does NOT depend on the getter's name — the behavioral
-    // round-trip below is what locks `remoteControlEnabled()`
-    // specifically. (Plain-substring, not regex — avoids catastrophic
-    // backtracking on the full mainwindow.cpp body.)
+    // INV-C (structural): start() sits inside the gate, and the gate reads
+    // the config flag, which defaults to off.
     {
         const size_t startCall = mw.find("m_remoteControl->start()");
         const bool found = (startCall != std::string::npos);
         expect(found, "source: RemoteControl::start() call present");
         if (found) {
-            const size_t lookback = std::min<size_t>(startCall, 200);
-            const std::string window = mw.substr(startCall - lookback, lookback);
-            expect(window.find("if (") != std::string::npos ||
-                   window.find("if(") != std::string::npos,
-                   "source: start() lives inside a conditional (not unconditional)");
+            expect(mw.find("if (remoteControlGate || e2eMode) { "
+                           "m_remoteControl->start();") != std::string::npos,
+                   "source: start() lives inside the listener's gate");
+            expect(mw.find("remoteControlGate = m_config.remoteControlEnabled();")
+                       != std::string::npos,
+                   "source: the gate reads remoteControlEnabled()");
         }
     }
 }

@@ -133,6 +133,13 @@ TEST(McpSimilarCode, LiveBehaviour) {
     writeFile(root, QStringLiteral("build/skip.h"), skipBody);
     writeFile(root, QStringLiteral("node_modules/skip.h"), skipBody);
     writeFile(root, QStringLiteral(".hidden/skip.h"), skipBody);
+    writeFile(root, QStringLiteral("build-x/skip.h"), skipBody);
+    // A symlinked directory that leads outside the root is not followed.
+    QTemporaryDir elsewhere;
+    expect(elsewhere.isValid(), "setup: outside dir valid");
+    writeFile(elsewhere.path(), QStringLiteral("skip.h"), skipBody);
+    expect(QFile::link(elsewhere.path(), root + QStringLiteral("/linked")),
+           "setup: directory symlink made");
 
     SimilarCode::Options def;  // all defaults (auto, cap 3)
 
@@ -174,7 +181,7 @@ TEST(McpSimilarCode, LiveBehaviour) {
     bool noSkip = true;
     for (const auto &m : skip.matches)
         if (m.signature.contains(QStringLiteral("SkipMe"))) noSkip = false;
-    expect(noSkip, "skip: build/node_modules/dot-dir classes not matched");
+    expect(noSkip, "skip: build/build-*/node_modules/dot-dir/symlinked classes not matched");
 
     // INV — C++ member def is captured as kind func.
     const auto fn = SimilarCode::findSimilar(
@@ -197,6 +204,19 @@ TEST(McpSimilarCode, LiveBehaviour) {
     }
     expect(pyHit, "lang=py: python signature found");
     expect(!cppLeak, "lang=py: no C++ signatures leak in");
+
+    // INV — lang filter: cpp-only leaves the python def out.
+    SimilarCode::Options cppOnly;
+    cppOnly.lang = SimilarCode::Lang::Cpp;
+    const auto cpp = SimilarCode::findSimilar(
+        root, QStringLiteral("def compute(value) class RoadmapDialog"), cppOnly);
+    bool cppHit = false, pyLeak = false;
+    for (const auto &m : cpp.matches) {
+        if (m.lang == QStringLiteral("cpp")) cppHit = true;
+        if (m.lang == QStringLiteral("py")) pyLeak = true;
+    }
+    expect(cppHit, "lang=cpp: a C++ signature is found");
+    expect(!pyLeak, "lang=cpp: no Python signatures leak in");
 
     // INV — score>0 only: a no-overlap shape returns empty.
     const auto none = SimilarCode::findSimilar(

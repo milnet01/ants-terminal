@@ -188,7 +188,11 @@ TEST(roadmap_log_prefix, Inv3RefusalEchoIsSanitisedOnBothOps) {
         EXPECT_FALSE(err.contains(QChar('\n')))
             << "INV-3: a control character in id_prefix must not reach "
                "the refusal text: " << err.toStdString();
-        EXPECT_FALSE(err.contains(QString(65, QChar('x'))))
+        EXPECT_TRUE(err.contains(QStringLiteral("AB?INJECTED")))
+            << "INV-3: the prefix is echoed with its control character as '?': "
+            << err.toStdString();
+        // 64 characters echoed: the 11 of "AB?INJECTED" and 53 of the x's.
+        EXPECT_FALSE(err.contains(QString(54, QChar('x'))))
             << "INV-3: the echoed id_prefix must be length-capped";
     }
 }
@@ -209,6 +213,7 @@ TEST(roadmap_log_prefix, Inv4AppendDryRunNoWrite) {
     EXPECT_EQ(out["would_be_id"].toString(), QStringLiteral("DOOM-0001"))
         << "INV-4: preview reports the would-be id (ANTS-4508 renamed it)";
     EXPECT_TRUE(out.contains("bullet"));
+    EXPECT_TRUE(out.contains("line")) << QJsonDocument(out).toJson().toStdString();
     EXPECT_EQ(readRoadmap(dir), before)
         << "INV-4: ROADMAP.md must be untouched by a dry_run";
     EXPECT_EQ(readCounter(dir), 0)
@@ -325,4 +330,37 @@ TEST(roadmap_log_prefix, Ants4508PreviewIdIsNotReportedAsAnAllocation) {
     EXPECT_EQ(real["id"].toString(), QStringLiteral("DOOM-0001"))
         << "a real append still allocates under `id`";
     EXPECT_FALSE(real.contains("would_be_id"));
+}
+
+// ANTS-4377 — `note` is op:"flip"/"annotate"'s parameter and op:"append"
+// takes `body`. Both are top-level optional strings on one verb, differing
+// only by which op consumes them, and the unused one was DISCARDED IN
+// SILENCE: a caller who sent 2.3 KB of body prose as `note` got ok:true with
+// a plausible bytes_written — the headline, Kind and Source lines are real
+// bytes — and a bullet with no body at all. They caught it only because the
+// count looked small against the prose they sent.
+TEST(roadmap_log_prefix, Ants4377NoteOnAppendRefusesInsteadOfDropping) {
+    QTemporaryDir base;
+    const QString dir = makeProject(base, freshRoadmap(), 0);
+    ASSERT_FALSE(dir.isEmpty());
+    RemoteControl rc(nullptr);
+
+    QJsonObject req = appendReq(dir,
+        QStringLiteral("A bullet whose body was sent under the wrong key."));
+    req["note"] = QStringLiteral("Prose the caller believed would land in the "
+                                 "body: the measurement, the reasoning and "
+                                 "the blockers.");
+    const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
+
+    EXPECT_FALSE(out["ok"].toBool()) << "silently dropping it is the defect";
+    EXPECT_EQ(out["code"].toString(), QStringLiteral("bad_op_combo"));
+    EXPECT_TRUE(out["error"].toString().contains(QStringLiteral("body")))
+        << "the refusal must name the parameter the op actually takes";
+
+    // Control — the same call with `body` still works, so this narrows one
+    // wrong key rather than breaking the op.
+    QJsonObject good = appendReq(dir,
+        QStringLiteral("A bullet whose body was sent under the right key."));
+    good["body"] = QStringLiteral("Body prose.");
+    EXPECT_TRUE(rc.cmdRoadmapLogAppendForTest(good).object()["ok"].toBool());
 }

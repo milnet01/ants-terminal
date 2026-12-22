@@ -2,7 +2,7 @@
 // end-to-end plumb. Live path: runVerify against a synthetic project
 // with a `sleep 1` gate under `timeout_sec=3` proves the caller-supplied
 // budget actually reaches runOneGate (positive complement to
-// verify_changes_engine.Inv2TimeoutKillsHangingGate).
+// verify_changes_engine.Inv11TimedOutGateReapsBackgroundedChild).
 //
 // Source-scrape INV-4 locks the description headline naming both the
 // tool-side and transport-side timeouts in proximity.
@@ -119,7 +119,7 @@ TEST(Ants1579TimeoutHeadroom, Inv4DescriptionNamesBothSidesInProximity) {
     const size_t gap = (toolSide < transport)
                        ? (transport - toolSide)
                        : (toolSide  - transport);
-    EXPECT_LE(gap, static_cast<size_t>(400))
+    EXPECT_LE(gap, static_cast<size_t>(300))
         << "tool-side / transport keywords are too far apart in the "
         << "description (" << gap << " chars); ANTS-1579 INV-4 "
         << "requires them in proximity so a Claude reader sees the "
@@ -157,7 +157,9 @@ TEST(Ants1628PhaseTiming, DescriptionNamesPhaseTimingFields) {
     const std::string ci = ants_test::slurpClaudeIntegration();
     const size_t anchor = ci.find("t[\"name\"] = \"verify_changes\"");
     ASSERT_NE(anchor, std::string::npos);
-    const size_t windowEnd = std::min(ci.size(), anchor + 5000);
+    // The description literals only: they end where selection_hint starts.
+    const size_t windowEnd = ci.find("t[\"selection_hint\"]", anchor);
+    ASSERT_NE(windowEnd, std::string::npos);
     const std::string window = ci.substr(anchor, windowEnd - anchor);
     expect(window.find("Phase timing (ANTS-1628)") != std::string::npos,
            "INV-B: description anchor names the ANTS-1628 phase-timing block");
@@ -165,7 +167,8 @@ TEST(Ants1628PhaseTiming, DescriptionNamesPhaseTimingFields) {
            "INV-B: description names wall_clock_ms");
     expect(window.find("pre_gate_ms") != std::string::npos,
            "INV-B: description names pre_gate_ms");
-    expect(window.find("gate_ms") != std::string::npos,
+    // Backticked, so pre_gate_ms does not answer for it.
+    expect(window.find("`gate_ms`") != std::string::npos,
            "INV-B: description names gate_ms");
     EXPECT_EQ(0, expect_failures());
 }

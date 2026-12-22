@@ -109,7 +109,8 @@ TEST(AuditCorroborationShift, FindingsWithoutFileLineSkipped) {
     f.severity = Severity::Major;
     // file empty + line=-1
     QList<Finding> findings = {f};
-    QSet<QString> noisy;
+    // Noisy, so it would be demoted if it were not skipped.
+    QSet<QString> noisy = {"rule"};
     AuditEngine::applyCorroborationShift(findings, noisy);
     EXPECT_EQ(int(findings[0].severity), int(Severity::Major));
 }

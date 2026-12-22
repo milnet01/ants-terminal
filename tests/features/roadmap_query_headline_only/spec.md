@@ -18,8 +18,9 @@ implementation in the remotecontrol TUs + `src/claudeintegration.cpp`.
 
 ## Test style
 
-Source-grep against the remotecontrol TUs + `src/claudeintegration.cpp`
-via the `ANTS_RC_SOURCES` / `SRC_CLAUDEINTEGRATION_CPP_PATH`
+Live `cmdRoadmapQuery` calls on a seeded roadmap check INV-2, 3, 5 and 8, and
+`isEtagSupportedTool` is called for INV-4. The rest is source-grep against the
+remotecontrol TUs + `src/claudeintegration.cpp` via the `ANTS_RC_SOURCES` / `SRC_CLAUDEINTEGRATION_CPP_PATH`
 compile-time anchors (same pattern as
 `tests/features/roadmap_query_section_index/`). The pure projection
 helper introduced by the implementation is exercised directly via its
