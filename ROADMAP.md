@@ -131242,6 +131242,13 @@ protocol.
   the Copy click; or log DECSET 1000-1003 per tab in the debug log. A
   copy of the picture's text needs the text to come with the image,
   which is Claude Code's side.
+  Checked 2026-12-23: nothing left to change in Ants. The pictures come from
+  the cc-intelligent-ui plugin (Kitty Unicode placeholders, ANTS-7203). In
+  fullscreen mode it handles the drag and the Copy button itself from the
+  mouse reports Ants forwards (its docs/usage.md, "Picture select"); on the
+  main screen `/iui grab` reads the placeholder cells, which composeCols
+  copies with their row and column marks. Close once the user confirms that a
+  drag and the Copy button both work in a tab.
   **Layman:** In the terminal you could not copy text from a Claude reply shown as a picture, or press its Copy button.
   Kind: fix.
   Source: claude-config session message 2026-12-07 (user report).
