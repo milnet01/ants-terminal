@@ -8,8 +8,8 @@
 //
 // Needs QApplication because QTabBar internally instantiates widgets.
 // Runs under the "offscreen" QPA platform so no display server is
-// required on CI. Uses QStandardPaths::setTestModeEnabled so Config's
-// writes land in ~/.qttest/ rather than the real user config.
+// required on CI. Points XDG_CONFIG_HOME at a QTemporaryDir so Config's
+// writes stay out of the real user config and out of other runs.
 
 #include "coloredtabbar.h"
 #include "config.h"
@@ -24,6 +24,7 @@
 #include <QJsonObject>
 #include <QSet>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QUuid>
 #include <QWidget>
 
@@ -251,6 +252,14 @@ int runPickerMenuSourceContract() {
           "custom entry opens QColorDialog");
     CHECK(body.find("persistTabColor") != std::string::npos,
           "picker persists choices via persistTabColor");
+
+    // §5: a closed tab's entry is pruned from tab_groups.
+    const std::string close = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src, "void MainWindow::performTabClose("));
+    const std::size_t removed = close.find("groups.remove(tabId)");
+    CHECK(removed != std::string::npos &&
+              close.find("m_config.setTabGroups(groups)", removed) != std::string::npos,
+          "closing a tab no longer removes its UUID from tab_groups");
     return failures;
 }
 
@@ -384,15 +393,14 @@ TEST(TabColor, Ants4690LabelReadableThroughTheWash) {
 }
 
 TEST(TabColor, Main) {
-    // Force offscreen QPA so the test runs on CI without a display.
-    // Redirect Config's QStandardPaths reads/writes to ~/.qttest/ so
-    // the real user config is never touched. Must be called BEFORE any
-    // Config instance is constructed (Config's ctor calls load()).
-    // ANTS-2062 — guard restores test mode on scope exit so it doesn't
-    // leak into sibling tests in this gtest bundle (the leak broke
-    // UiStatePersistence's first-launch-defaults invariants).
+    // Config reads and writes a directory of this run's own. Set BEFORE
+    // any Config is constructed (its ctor calls load()). Not QStandardPaths
+    // test mode: that ignores XDG_CONFIG_HOME and shares ~/.qttest/ with
+    // every other process. The guard restores the variable (ANTS-2062).
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
     ants_test::XdgGuard xdg;
-    xdg.setTestMode(true);
+    xdg.setEnv("XDG_CONFIG_HOME", tmp.path().toUtf8());
     int failures = 0;
     failures += runRoundTrip();
     failures += runReorderSurvives();

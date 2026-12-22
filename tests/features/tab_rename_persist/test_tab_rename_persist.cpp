@@ -20,6 +20,7 @@
 #include <QString>
 
 #include <cstdio>
+#include <regex>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
@@ -138,8 +139,10 @@ void checkI4I5() {
     // I4: saveSession call in the save loop passes a pin lookup. Anchored
     // on the construct rather than the full argument list — ANTS-5030
     // renamed the locals the call reads from, which is not a regression.
-    expect(src.contains(QStringLiteral("SessionManager::saveSession("))
-               && src.contains(QStringLiteral(", pinnedTitle);")),
+    // One regex, so the async save's pin cannot stand in for this call's.
+    const std::string code = ants_test::stripComments(ants_test::slurpMainWindow());
+    expect(std::regex_search(code, std::regex(
+               R"(SessionManager::saveSession\([^;]*,\s*pinnedTitle\))")),
            "I4/saveSession-threads-pinnedTitle",
            QStringLiteral("mainwindow.cpp saveAllSessions loop no longer "
                           "passes a pinnedTitle to SessionManager::"
@@ -166,6 +169,11 @@ void checkI4I5() {
            QStringLiteral("m_tabTitlePins[terminal] = saved.pinnedTitle "
                           "missing from restoreSessions — without it, "
                           "next titleChanged re-labels the tab"));
+    expect(std::regex_search(code, std::regex(
+               R"(if\s*\(\s*!saved\.pinnedTitle\.isEmpty\(\)\s*\)\s*\{\s*m_tabTitlePins\[terminal\] = saved\.pinnedTitle)")),
+           "I5/pin-only-when-saved-non-empty",
+           QStringLiteral("the saved pin is assigned without an isEmpty() "
+                          "guard — an empty title would be pinned"));
 }
 
 }  // namespace

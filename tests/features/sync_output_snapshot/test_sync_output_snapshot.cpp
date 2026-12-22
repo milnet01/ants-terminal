@@ -122,18 +122,16 @@ TEST(SyncOutputSnapshot, Main) {
         // Tolerant regex: `m_syncOutputActive || batchEntersSyncOutput(...)`
         // followed within ~150 chars by `captureScreenSnapshot()`.
         std::regex captureGuard(
-            R"((m_syncOutputActive\s*\|\|\s*batchEntersSyncOutput|batchEntersSyncOutput.*?\|\|\s*m_syncOutputActive)[\s\S]{0,200}?captureScreenSnapshot\s*\()");
+            R"((m_syncOutputActive\s*\|\|\s*batchEntersSyncOutput|batchEntersSyncOutput.*?\|\|\s*m_syncOutputActive)[\s\S]{0,40}?&&\s*m_frozenScreenRows\.empty\(\)\)\s*\{\s*captureScreenSnapshot\s*\()");
         if (!std::regex_search(body, captureGuard))
             fail("INV-3",
                 "onVtBatch must capture the snapshot under the "
                 "disjunction `(m_syncOutputActive || batchEntersSyncOutput(*batch))` — "
                 "without it, sync straddling a resize / RIS leaves the "
                 "snapshot stranded and the rest of the sync block paints "
-                "the live mid-state");
-        if (!contains(body, "m_frozenScreenRows.empty()"))
-            fail("INV-3",
-                "capture guard must include `m_frozenScreenRows.empty()` "
-                "to avoid clobbering the existing scroll-up snapshot");
+                "the live mid-state. The same guard must include "
+                "`&& m_frozenScreenRows.empty()`, or it clobbers the "
+                "scroll-up snapshot");
     }
 
     // INV-4 — end-of-loop clear without the prior wasSync gate.
@@ -190,7 +188,7 @@ TEST(SyncOutputSnapshot, Main) {
         // `m_syncOutputActive = false` followed within a small window
         // by `clearScreenSnapshot()`.
         std::regex timerSlot(
-            R"(m_syncOutputActive\s*=\s*false[\s\S]{0,500}?clearScreenSnapshot\s*\()");
+            R"(m_syncOutputActive\s*=\s*false[\s\S]{0,500}?m_scrollOffset\s*==\s*0\s*&&[\s\S]{0,80}?clearScreenSnapshot\s*\()");
         if (!std::regex_search(tw, timerSlot))
             fail("INV-5",
                 "safety-timer slot must call clearScreenSnapshot() "
@@ -293,15 +291,16 @@ TEST(SyncOutputSnapshot, Main) {
             "void TerminalWidget::blinkCursor()");
         if (body.empty())
             fail("INV-9", "blinkCursor body missing");
-        if (!contains(body, "effectiveCursorRow()"))
+        const std::string code = ants_test::stripComments(body);
+        if (countOccurrences(code, "effectiveCursorRow()") != 1)
             fail("INV-9",
-                "blinkCursor must use `effectiveCursorRow()` for the "
-                "partial-update rect; otherwise the rect won't cover "
+                "blinkCursor must call `effectiveCursorRow()` exactly once "
+                "for the partial-update rect; otherwise the rect won't cover "
                 "the cell paintEvent will draw during sync");
-        if (!contains(body, "effectiveCursorCol()"))
+        if (countOccurrences(code, "effectiveCursorCol()") != 1)
             fail("INV-9",
-                "blinkCursor must use `effectiveCursorCol()` for the "
-                "partial-update rect");
+                "blinkCursor must call `effectiveCursorCol()` exactly once "
+                "for the partial-update rect");
         if (contains(body, "m_grid->cursorRow()") ||
             contains(body, "m_grid->cursorCol()"))
             fail("INV-9",

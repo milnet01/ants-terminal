@@ -9,6 +9,7 @@
 #include "../../_support/srcgrep.h"
 
 #include <cctype>
+#include <regex>
 #include <string>
 #include <gtest/gtest.h>
 
@@ -231,6 +232,10 @@ TEST(WindowCloseConfirm, Inv6_everyCancelClearsThePendingRelaunch) {
     expect(contains(body, "&QDialog::rejected") && contains(body, "g_relaunchOnQuit = false"),
            "ANTS-6636-INV-6: the relaunch flag is cleared on the dialog's rejected signal, "
            "which Cancel, Escape and the title bar's close all reach");
+    expect(std::regex_search(body, std::regex(
+               R"(&QDialog::rejected[^{]*\{\s*if\s*\(\s*!m_closeConfirmed\s*\)\s*g_relaunchOnQuit = false;)")),
+           "ANTS-6636-INV-6: the rejected handler leaves the flag alone when "
+           "Close anyway has set m_closeConfirmed");
     expect(!contains(body, "cancelBtn, &QPushButton::clicked"),
            "ANTS-6636-INV-6: clearing the flag on the Cancel button alone leaves Escape and "
            "the title bar's close relaunching the app at the next quit");

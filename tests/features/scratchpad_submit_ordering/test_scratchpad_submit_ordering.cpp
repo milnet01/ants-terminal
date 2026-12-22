@@ -53,7 +53,9 @@ TEST(ScratchpadSubmitOrdering, Main) {
 
     // INV-1: the caller no longer issues the Enter itself. It cannot
     // sequence it — the risky arm of pasteToTerminal is asynchronous.
-    if (send.find(R"(ptyWrite("\r"))") != std::string::npos) {
+    // Any spelling: ptyWrite("\r"), ptyWrite(QByteArray("\r")), '\r' ...
+    if (std::regex_search(ants_test::stripComments(send),
+                          std::regex(R"(ptyWrite\s*\([^;]*\\r)"))) {
         fail("INV-1: sendScratchpad still writes the Enter itself. On the "
              "confirmation-dialog arm pasteToTerminal returns before "
              "pasting, so this Enter reaches the shell alone and fires even "

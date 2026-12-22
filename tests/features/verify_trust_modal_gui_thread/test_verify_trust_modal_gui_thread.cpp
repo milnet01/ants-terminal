@@ -17,6 +17,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QString>
 #include <QTemporaryDir>
@@ -204,6 +205,13 @@ TEST(VerifyTrustModalGuiThread, Inv2RefusedMarshalYieldsHeadlessWithoutRunningBo
         << static_cast<int>(VerifyTrust::Outcome::Headless)
         << ") when the GUI marshal is refused, got outcome="
         << static_cast<int>(result.decision.outcome) << ".";
+
+    EXPECT_EQ(result.decision.shaHex.toStdString(),
+              QCryptographicHash::hash(result.state->cfgBytes,
+                                       QCryptographicHash::Sha256)
+                  .toHex()
+                  .toStdString())
+        << "INV-2: a refused marshal must still carry the config's SHA";
 
     EXPECT_EQ(client.showPromptCalls.load(), 0)
         << "INV-2: expected showPrompt() to never run when the GUI marshal "

@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <regex>
 #include <string>
 
 namespace {
@@ -47,6 +48,10 @@ TEST(WindowCellSize, Inv1ConfigKeysRoundTripWithinBounds) {
         again.setWindowRows(100000);
         EXPECT_EQ(again.windowColumns(), 20);
         EXPECT_EQ(again.windowRows(), 500);
+        again.setWindowColumns(100000);
+        again.setWindowRows(0);
+        EXPECT_EQ(again.windowColumns(), 1000);
+        EXPECT_EQ(again.windowRows(), 5);
     }
 }
 
@@ -89,7 +94,9 @@ TEST(WindowCellSize, Inv4ResizeMovesTheTerminalShareOnly) {
     const std::string src = ants_test::slurpMainWindow();
     const std::string fn = body(src, "void MainWindow::resizeToCells(");
     ASSERT_FALSE(fn.empty());
-    EXPECT_NE(fn.find("m_quakeMode"), std::string::npos) << "quake mode is resized";
+    EXPECT_TRUE(std::regex_search(ants_test::stripComments(fn),
+                    std::regex(R"(if\s*\(\s*m_quakeMode[^)]*\)\s*return;)")))
+        << "quake mode is resized";
     EXPECT_NE(fn.find("m_tabWidget->currentWidget()"), std::string::npos)
         << "a split tab is sized by its focused pane";
     EXPECT_NE(fn.find("sizeForGrid(cols, rows) - area->size()"), std::string::npos)
@@ -122,6 +129,12 @@ TEST(WindowCellSize, Inv6MenuAndSettingsControls) {
     EXPECT_NE(ask.find("gridForSize(area->size())"), std::string::npos)
         << "the dialog starts at the focused pane's size";
     EXPECT_NE(ask.find("m_tabWidget->currentWidget()"), std::string::npos);
+    EXPECT_NE(ask.find("cols->setValue(now.width())"), std::string::npos)
+        << "the columns box does not start at the current size";
+    EXPECT_NE(ask.find("rows->setValue(now.height())"), std::string::npos)
+        << "the rows box does not start at the current size";
+    EXPECT_EQ(ants_test::countOccurrences(ants_test::stripComments(ask), "resizeToCells("), 1u)
+        << "the dialog resizes once";
     const std::string dialog =
         ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     ASSERT_FALSE(dialog.empty());

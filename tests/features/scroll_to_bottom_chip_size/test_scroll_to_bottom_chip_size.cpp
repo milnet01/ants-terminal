@@ -45,23 +45,35 @@ TEST(ScrollToBottomChipSize, Main) {
     expect(contains(src, "QPushButton#scrollToBottomBtn:hover {"),
            "I-2/id-scoped-hover-selector-present");
 
+    // I-3 to I-5: the overrides sit in the chip's own rule. The other chips
+    // carry the same literals, so a whole-file search would not see them go.
+    const std::string rule = ants_test::regionBetween(
+        src, "QPushButton#scrollToBottomBtn {", "}");
+
     // I-3: explicit padding: 0 override defeats the app rule's
     // `padding: 6px 14px;`.
-    expect(contains(src, " padding: 0;"),
+    expect(contains(rule, " padding: 0;"),
            "I-3/padding-zero-override-present");
 
     // I-3: explicit min-width: 32px override defeats the app rule's
     // `min-width: 60px;`.
-    expect(contains(src, " min-width: 32px;"),
+    expect(contains(rule, " min-width: 32px;"),
            "I-3/min-width-32-override-present");
 
     // I-4: max-width / min-height / max-height for full size pinning.
-    expect(contains(src, " max-width: 32px;"),
+    expect(contains(rule, " max-width: 32px;"),
            "I-4/max-width-32-override-present");
-    expect(contains(src, " min-height: 32px;"),
+    expect(contains(rule, " min-height: 32px;"),
            "I-4/min-height-32-override-present");
-    expect(contains(src, " max-height: 32px;"),
+    expect(contains(rule, " max-height: 32px;"),
            "I-4/max-height-32-override-present");
+
+    // I-2: no bare selector, which would leave the cascade in play.
+    const std::string sheet = ants_test::regionBetween(
+        src, "void TerminalWidget::styleScrollToBottomButton(",
+        "if (m_promptPrevBtn)");
+    expect(!sheet.empty() && !contains(sheet, "\"QPushButton {"),
+           "I-2/no-bare-QPushButton-selector");
 
     EXPECT_EQ(0, expect_failures());
 }

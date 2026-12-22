@@ -6527,7 +6527,7 @@ void TerminalWidget::setTriggerRules(const QJsonArray &rules) {
 }
 
 bool TerminalWidget::takeEventBudget(EventBudget &budget, int cap) {
-    if (!budget.window.isValid() || budget.window.elapsed() >= 1000) {
+    if (!budget.window.isValid() || budget.window.elapsed() >= budget.windowMs) {
         budget.window.start();
         budget.count = 0;
     }

@@ -7,6 +7,7 @@
 
 #include "terminalwidget.h"
 
+#include <regex>
 #include <string>
 
 namespace {
@@ -38,7 +39,14 @@ TEST(SessionLogCap, CapIsOneGigabyte) {
 TEST(SessionLogCap, BatchWriteStopsAtTheCapAndSaysSo) {
     const std::string vt = body("void TerminalWidget::recordBatchOutput(");
     ASSERT_FALSE(vt.empty());
-    EXPECT_NE(vt.find("sessionLogRoom("), std::string::npos);
+    // The one log write takes the length sessionLogRoom returned.
+    std::smatch room;
+    ASSERT_TRUE(std::regex_search(
+        vt, room, std::regex(R"(const qint64 (\w+) = sessionLogRoom\()")));
+    EXPECT_NE(vt.find("m_logFile->write(batch->rawBytes.constData(), " +
+                      room[1].str() + ")"),
+              std::string::npos) << "the write is not bounded by the room left";
+    EXPECT_EQ(ants_test::countOccurrences(vt, "m_logFile->write("), 1u);
     EXPECT_EQ(vt.find("m_logFile->write(batch->rawBytes)"), std::string::npos)
         << "an unbounded write of the whole batch is the defect";
     const std::string full = ants_test::regionBetween(vt, "sessionLogRoom(", "m_recording");
@@ -46,6 +54,12 @@ TEST(SessionLogCap, BatchWriteStopsAtTheCapAndSaysSo) {
     EXPECT_NE(full.find("m_loggingEnabled = false"), std::string::npos);
     EXPECT_NE(full.find("emit captureFailed("), std::string::npos);
     EXPECT_NE(full.find("full"), std::string::npos) << "the message says the log is full";
+
+    // ...and MainWindow shows it.
+    EXPECT_TRUE(std::regex_search(
+        ants_test::stripComments(ants_test::slurpMainWindow()),
+        std::regex(R"(connect\(\s*terminal,\s*&TerminalWidget::captureFailed[^;]*showStatusMessage)")))
+        << "captureFailed no longer reaches the status bar";
 }
 
 // INV-4

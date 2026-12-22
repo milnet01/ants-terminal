@@ -75,9 +75,12 @@ TEST(TabbarStatusbarOpaque, Main) {
              "honest (matches the menubar setup) so dropdown compositor-"
              "damage doesn't flicker on KWin");
     }
+    const std::string code = ants_test::stripComments(mw);
+    const std::string theme =
+        ants_test::slurpFunctionBody(code, "void MainWindow::applyTheme(");
     std::regex tabFillCall(
         R"(m_coloredTabBar->setBackgroundFill\s*\()");
-    if (!std::regex_search(mw, tabFillCall)) {
+    if (!std::regex_search(theme, tabFillCall)) {
         fail("INV-2: applyTheme must call m_coloredTabBar->setBackgroundFill("
              "...) — without it the paintEvent override has no colour and "
              "the bar empty-area renders transparent");
@@ -120,9 +123,20 @@ TEST(TabbarStatusbarOpaque, Main) {
              "lazy-creates a plain QStatusBar on the first statusBar() "
              "access and the OpaqueStatusBar pointer is orphaned");
     }
+    // ...and installed before anything in the constructor reads statusBar(),
+    // directly or through a setupStatus* step.
+    const std::string ctor =
+        ants_test::slurpFunctionBody(code, "MainWindow::MainWindow(");
+    const auto installed = ctor.find("setStatusBar(m_statusBar)");
+    if (installed == std::string::npos ||
+        ctor.substr(0, installed).find("statusBar()") != std::string::npos ||
+        ctor.substr(0, installed).find("setupStatus") != std::string::npos) {
+        fail("INV-4: the constructor must call setStatusBar(m_statusBar) "
+             "before the first statusBar() access");
+    }
     std::regex statusFillCall(
         R"(m_statusBar->setBackgroundFill\s*\()");
-    if (!std::regex_search(mw, statusFillCall)) {
+    if (!std::regex_search(theme, statusFillCall)) {
         fail("INV-4: applyTheme must call m_statusBar->setBackgroundFill("
              "...) — without it the OpaqueStatusBar paintEvent has no "
              "colour and falls back to transparent");

@@ -43,6 +43,6 @@ newline), so its chunkEndsLine gate is gone.
 ## Test
 
 Construct a `TerminalWidget`, install a non-instant `notify` trigger, feed
-completed lines through `grid()->processAction` (which fires the widget's
-line-completion callback), and count `triggerFired` via `QSignalSpy`. INV-4 feeds parsed batches
-through `onVtBatch`, where instant rules run.
+completed lines, and count `triggerFired` via `QSignalSpy`. INV-1 and INV-4 feed
+parsed batches through `onVtBatch`, so the per-batch path runs too; INV-2 and
+INV-3 feed `grid()->processAction`, which fires the line-completion callback.

@@ -52,6 +52,9 @@ TEST(StatusProcessStartFailure, RepoVisibilityProbeRecovers) {
     EXPECT_TRUE(body.contains(QStringLiteral("m_repoVisibilityProbeInFlight[repoRoot] = false")));
     EXPECT_TRUE(body.contains(QStringLiteral("proc->kill()")))
         << "a gh that never exits holds the in-flight flag forever";
+    EXPECT_TRUE(ants_test::regionBetween(body.toStdString(), "&QProcess::errorOccurred", "});")
+                    .find("proc->deleteLater()") != std::string::npos)
+        << "a gh that fails to start leaks its QProcess";
 }
 
 // INV-3 and INV-4
@@ -63,4 +66,13 @@ TEST(StatusProcessStartFailure, KWinTrackerCleansUpBothStages) {
         << "both dbus-send stages need a failed-start handler";
     EXPECT_TRUE(body.contains(QStringLiteral("if (error == QProcess::FailedToStart) proc->deleteLater();")))
         << "the first stage leaks its QProcess when it fails to start";
+
+    // INV-4: the second stage's handler unloads, and unload removes the file.
+    const std::string cpp = body.toStdString();
+    EXPECT_NE(ants_test::regionBetween(cpp, "&QProcess::errorOccurred, proc2", "proc2->start(")
+                  .find("unload();"),
+              std::string::npos) << "a second stage that fails to start keeps the script";
+    EXPECT_NE(ants_test::slurpFunctionBody(cpp, "const auto unload =")
+                  .find("QFile::remove(scriptPath);"),
+              std::string::npos) << "unload no longer removes the temp script";
 }

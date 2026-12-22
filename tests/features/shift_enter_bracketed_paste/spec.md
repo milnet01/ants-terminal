@@ -94,16 +94,14 @@ away from literal" bugs, not just this instance.
 
 ## Test strategy
 
-Instantiating a full `TerminalWidget` would pull in QOpenGLWidget,
-a live PTY, the VtParser, the GL renderer, and half of MainWindow's
-indirect dependencies. The keyPressEvent is also `protected`, which
-would require subclassing. Instead, the test:
+The test:
 
-1. Asserts the exact byte sequences that *any* correct implementation
-   must produce, using a local reference function that mirrors the
-   contract.
+1. Builds a `TerminalWidget`, turns DECSET 2004 on or leaves it off, and
+   checks the bytes `encodeKey` returns for Shift+Enter.
 2. Performs a source-level inspection of
    `src/terminalwidget.cpp` to confirm:
+   - `keyPressEvent` runs its Ctrl+Shift table before it calls
+     `encodeEarlyKey`.
    - The Shift+Enter handler in `encodeEarlyKey` uses
      `QByteArrayLiteral("\x1B[200~\n\x1B[201~")` — i.e. the size is
      derived from the literal, not hand-coded.

@@ -87,7 +87,7 @@ a strip on top of the base-class paint) out of the stylesheet's reach.
 - Cross-session persistence via `Config::tabGroups()`: write hex under
   a UUID, construct a fresh `Config` (simulates relaunch), read back,
   assert the colour still parses to the original `QColor`. Driven
-  against `QStandardPaths::setTestModeEnabled(true)` so the real user
+  with `XDG_CONFIG_HOME` pointed at a temporary directory so the real user
   config is never written.
 
 - **Picker menu surface (ANTS-1374, §6):** `ColoredTabBar::palette()`

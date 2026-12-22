@@ -41,6 +41,7 @@
 #include <QTemporaryDir>
 
 #include <fstream>
+#include <regex>
 #include <sstream>
 #include <string>
 #include <gtest/gtest.h>
@@ -116,7 +117,7 @@ struct Sandbox {
 TEST(UiStatePersistence, Inv1_settingsDialogLastTab) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-1 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-1 setup";
 
     {
         Config a;
@@ -144,7 +145,7 @@ TEST(UiStatePersistence, Inv1_settingsDialogLastTab) {
 TEST(UiStatePersistence, Inv2_roadmapActivePreset) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-2 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-2 setup";
 
     {
         Config a;
@@ -206,7 +207,7 @@ TEST(UiStatePersistence, Inv2_roadmapActivePreset) {
 TEST(UiStatePersistence, Inv3_roadmapKindFilters) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-3 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-3 setup";
 
     {
         Config a;
@@ -242,7 +243,7 @@ TEST(UiStatePersistence, Inv3_roadmapKindFilters) {
 TEST(UiStatePersistence, Inv4_roadmapStatusFilters) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-4 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-4 setup";
 
     QJsonObject sf;
     sf["done"]        = true;
@@ -273,7 +274,7 @@ TEST(UiStatePersistence, Inv4_roadmapStatusFilters) {
 TEST(UiStatePersistence, Inv5_auditSeverityFilters) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-5 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-5 setup";
 
     QJsonObject sev;
     sev["blocker"]  = true;
@@ -304,7 +305,7 @@ TEST(UiStatePersistence, Inv5_auditSeverityFilters) {
 TEST(UiStatePersistence, Inv6_auditShowNewOnly) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-6 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-6 setup";
 
     {
         Config a;
@@ -324,7 +325,7 @@ TEST(UiStatePersistence, Inv6_auditShowNewOnly) {
 TEST(UiStatePersistence, Inv7_storeIfChangedShortCircuit) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-7 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-7 setup";
 
     Config c;
 
@@ -354,6 +355,19 @@ TEST(UiStatePersistence, Inv7_storeIfChangedShortCircuit) {
     expect(c.rawData() == snap,
            "ANTS-1150-INV-7: same-value re-set leaves rawData() "
            "byte-identical (storeIfChanged short-circuit)");
+
+    // rawData() alone cannot see a setter that writes and saves regardless:
+    // with the file gone, a save would put it back.
+    const QString cfgPath = sb.configDir + "/config.json";
+    ASSERT_TRUE(QFile::remove(cfgPath)) << "priming wrote no config.json";
+    c.setSettingsDialogLastTab(3);
+    c.setRoadmapActivePreset(QStringLiteral("history"));
+    c.setRoadmapKindFilters({QStringLiteral("fix")});
+    c.setRoadmapStatusFilters(sf);
+    c.setAuditSeverityFilters(sev);
+    c.setAuditShowNewOnly(true);
+    EXPECT_FALSE(QFile::exists(cfgPath))
+        << "ANTS-1150-INV-7: a same-value re-set saved config.json again";
     EXPECT_EQ(0, expect_failures()) << "Inv7_storeIfChangedShortCircuit failed";
 }
 
@@ -363,7 +377,7 @@ TEST(UiStatePersistence, Inv7_storeIfChangedShortCircuit) {
 TEST(UiStatePersistence, StringListGettersDropEmptyEntries) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-7465 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-7465 setup";
 
     const QJsonArray withEmpty{QStringLiteral("a"), QString(), QStringLiteral("b")};
     const QStringList expected{QStringLiteral("a"), QStringLiteral("b")};
@@ -389,7 +403,7 @@ TEST(UiStatePersistence, StringListGettersDropEmptyEntries) {
 TEST(UiStatePersistence, Inv8_firstLaunchDefaults) {
     expect_reset();
     Sandbox sb;
-    if (!sb.valid()) { expect(false, "ANTS-1150-INV-8 setup"); return; }
+    ASSERT_TRUE(sb.valid()) << "ANTS-1150-INV-8 setup";
 
     Config c;
     expect(c.settingsDialogLastTab() == 0,
@@ -422,9 +436,12 @@ TEST(UiStatePersistence, Inv9_settingsDialogWiring) {
            contains(sd, "currentChanged(int)"),
            "ANTS-1150-INV-9: settingsdialog.cpp connects QTabWidget::currentChanged");
     // QSignalBlocker on restore — guards against the restore writing
-    // back through the just-installed handler (cold-eyes MEDIUM #9).
-    expect(contains(sd, "QSignalBlocker"),
-           "ANTS-1150-INV-9: settingsdialog.cpp uses QSignalBlocker on restore");
+    // back through the just-installed handler (cold-eyes MEDIUM #9). It
+    // must sit in the scope of the restore's own setCurrentIndex.
+    expect(std::regex_search(ants_test::stripComments(sd), std::regex(
+               R"(QSignalBlocker\s+\w+\(m_tabs\);\s*m_tabs->setCurrentIndex\()")),
+           "ANTS-1150-INV-9: the restore's setCurrentIndex runs under a "
+           "QSignalBlocker on m_tabs");
     EXPECT_EQ(0, expect_failures()) << "Inv9_settingsDialogWiring failed";
 }
 
@@ -512,8 +529,12 @@ TEST(UiStatePersistence, Inv13_auditDialogCtorSignature) {
     const std::string ahCode = ants_test::stripComments(ah);
     const char *cfgAnchor = contains(ahCode, "Config *config") ? "Config *config"
                           : contains(ahCode, "Config* config") ? "Config* config"
+                          : contains(ahCode, "Config *cfg")    ? "Config *cfg"
+                          : contains(ahCode, "Config* cfg")    ? "Config* cfg"
                           : nullptr;
-    if (cfgAnchor != nullptr) {
+    ASSERT_NE(cfgAnchor, nullptr)
+        << "ANTS-1150-INV-13: no Config* parameter left to check for a default";
+    {
         // From the Config* token to the end of the declaration.
         const std::string tail = ants_test::regionBetween(ahCode, cfgAnchor, ";");
         const bool defaulted = contains(tail, "= nullptr");
@@ -550,10 +571,8 @@ TEST(UiStatePersistence, Inv15_mainWindowAuditDialogCallSite) {
     // rely on a single-line regex — future ctor line-wraps would
     // silently break the test.
     const auto pos = mw.find("new AuditDialog(");
-    if (pos == std::string::npos) {
-        expect(false, "ANTS-1150-INV-15: `new AuditDialog(` call site not found");
-        return;
-    }
+    ASSERT_NE(pos, std::string::npos)
+        << "ANTS-1150-INV-15: `new AuditDialog(` call site not found";
 
     // Walk forward, paren-counted, until depth returns to 0.
     int depth = 0;
@@ -568,11 +587,9 @@ TEST(UiStatePersistence, Inv15_mainWindowAuditDialogCallSite) {
         }
         ++i;
     }
-    if (depth != 0 || end == pos) {
-        expect(false, "ANTS-1150-INV-15: could not find matching `)` for "
-                      "`new AuditDialog(`");
-        return;
-    }
+    ASSERT_TRUE(depth == 0 && end != pos)
+        << "ANTS-1150-INV-15: could not find matching `)` for "
+           "`new AuditDialog(`";
 
     const std::string ctorArgs = mw.substr(pos, end - pos + 1);
     expect(contains(ctorArgs, "&m_config"),

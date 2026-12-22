@@ -108,7 +108,11 @@ TEST(TabSwitcher, Inv4RowsAreReadableAndCarryTheIcon) {
     e.title = QStringLiteral("x");
     e.color = Qt::blue;
     e.glyph = ClaudeTabIndicator::Glyph::Thinking;
-    EXPECT_FALSE(TabListPanel::tabIcon(e, 20, Qt::black, 1.0).isNull());
+    // The stripe is the tab's colour: a blank pixmap is not null either.
+    const QImage icon =
+        TabListPanel::tabIcon(e, 20, Qt::black, 1.0).pixmap(QSize(40, 20), 1.0).toImage();
+    ASSERT_FALSE(icon.isNull());
+    EXPECT_EQ(icon.pixelColor(1, 10), e.color) << "no colour stripe on the icon";
 }
 
 TEST(TabSwitcher, Inv5ClosingReturnsToCommandMode) {

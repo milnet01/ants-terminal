@@ -8,6 +8,7 @@
 // Exit 0 = all invariants hold.
 
 #include <cstdio>
+#include <regex>
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
@@ -48,38 +49,22 @@ TEST(UpdateAvailableMenubar, Main) {
         fail("INV-3",
             "stale m_updateAvailableLabel reference survives in mainwindow.cpp");
 
-    // INV-4: action is added to the menu bar via add/insert. We
-    // accept either form so a future "insert before <X>" tweak
-    // doesn't break the test on a more correct call shape.
-    if (!contains(source,
-            "m_menuBar->addAction(m_updateAvailableAction)") &&
-        !contains(source,
-            "m_menuBar->insertAction(") /* + m_updateAvailableAction below */)
+    // INV-4: action is added to the menu bar via add/insert. We accept
+    // either form, with the action inside that same call's arguments.
+    const std::string code = ants_test::stripComments(source);
+    if (!std::regex_search(code, std::regex(
+            R"(m_menuBar->(addAction|insertAction)\([^;]*m_updateAvailableAction\b)")))
         fail("INV-4",
             "m_updateAvailableAction not added/inserted on m_menuBar");
-    // For the insert path, also require the action token in the
-    // same call. We collapse runs of whitespace in the haystack
-    // first so newline-wrapped calls still match.
-    {
-        std::string normalised = source;
-        for (size_t i = 0; i < normalised.size(); ++i) {
-            if (normalised[i] == '\n' || normalised[i] == '\t')
-                normalised[i] = ' ';
-        }
-        if (!contains(normalised,
-                "m_menuBar->addAction(m_updateAvailableAction)") &&
-            !contains(normalised,
-                "insertAction") /* tolerate either ordering of args */)
-            fail("INV-4",
-                "m_updateAvailableAction not wired into m_menuBar");
-    }
 
-    // INV-5 / INV-6: visibility toggles on the action.
-    if (!contains(source,
+    // INV-5 / INV-6: visibility toggles on the action, in the update check.
+    const std::string check = ants_test::slurpFunctionBody(
+        code, "void MainWindow::checkForUpdates(");
+    if (!contains(check,
             "m_updateAvailableAction->setVisible(true)"))
         fail("INV-5",
             "m_updateAvailableAction->setVisible(true) missing");
-    if (!contains(source,
+    if (!contains(check,
             "m_updateAvailableAction->setVisible(false)"))
         fail("INV-6",
             "m_updateAvailableAction->setVisible(false) missing");
@@ -110,13 +95,12 @@ TEST(UpdateAvailableMenubar, Main) {
                 "QAction::triggered not connected on m_updateAvailableAction");
     }
 
-    // INV-8: action starts hidden (avoids a flash of blank
-    // "Update available" text on every startup until the 5-s probe
-    // settles).
-    if (!contains(source,
-            "m_updateAvailableAction->setVisible(false)") &&
-        !contains(source,
-            "m_updateAvailableAction->setVisible(false);"))
+    // INV-8: action starts hidden (avoids a flash of blank "Update
+    // available" text on every startup until the 5-s probe settles). Read
+    // from the construction step: the update check hides it too.
+    if (!contains(ants_test::slurpFunctionBody(
+                      code, "void MainWindow::setupStatusBarChrome("),
+            "m_updateAvailableAction->setVisible(false)"))
         fail("INV-8",
             "m_updateAvailableAction does not start hidden");
 

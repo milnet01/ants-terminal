@@ -53,8 +53,10 @@ TEST(WideCharBgRunWidth, Main) {
              "(`if (wantBgFill && bgRunWidth > 0 …`) was not found in "
              "src/terminalwidget.cpp.");
     } else {
-        // INV-1 — the extend branch skips a continuation cell.
-        if (extend.find("isWideCont") == std::string::npos) {
+        // INV-1 — the extend branch skips a continuation cell: the add sits
+        // under the test, not merely near a mention of it.
+        if (!std::regex_search(ants_test::stripComments(extend), std::regex(
+                R"(if\s*\(\s*!\s*\w*\.?isWideCont[^)]*\)\s*\{?\s*bgRunWidth\s*\+=)"))) {
             fail("INV-1: the background-run extend branch adds width "
                  "without testing isWideCont. A wide character's lead cell "
                  "already contributes both columns, so the continuation "
