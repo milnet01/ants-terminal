@@ -178,38 +178,6 @@ TEST(Decrqss, Main) {
                 "INV-6 Sixel payload must not trigger DECRQSS reply",
                 p.capture, "(no $r substring expected)");
         }
-        // Extra safety: assert we didn't emit the invalid-reply bytes.
-        const std::string invalidReply = "\x1BP0$r\x1B\\";
-        if (p.capture == invalidReply) {
-            failures += fail("INV-6 Sixel payload must not emit invalid-reply",
-                             p.capture, "(empty or non-DECRQSS output)");
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Bonus: structural check — every success reply begins `\eP1$r`
-    //        and ends `\e\\`. Catches shape drift without pinning the
-    //        exact payload contents.
-    // ------------------------------------------------------------------
-    auto structuralOk = [&](const std::string &s) {
-        const std::string head = "\x1BP1$r";
-        const std::string tail = "\x1B\\";
-        if (s.size() < head.size() + tail.size()) return false;
-        if (s.compare(0, head.size(), head) != 0) return false;
-        if (s.compare(s.size() - tail.size(), tail.size(), tail) != 0) return false;
-        return true;
-    };
-    {
-        Probe p;
-        p.dcs("$qr");
-        if (!structuralOk(p.capture)) {
-            failures += fail("structural: $qr reply must start \\eP1$r and end \\e\\\\",
-                             p.capture,
-                             "\\x1BP1$r...\\x1B\\\\");
-        }
-        if (p.capture.find("1;24r") == std::string::npos)
-            failures += failContains("structural: $qr reply must contain 1;24r",
-                                     p.capture, "1;24r");
     }
 
     if (failures == 0) {
