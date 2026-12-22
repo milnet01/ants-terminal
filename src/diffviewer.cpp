@@ -38,6 +38,10 @@
 #include <memory>
 #include <utility>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 namespace diffviewer {
 
 // Everything between here and show() is internal to this translation unit.
@@ -829,6 +833,21 @@ QString roundKey(const ProbeState &state, const QStringList &untracked) {
 // already built takes under 10 ms.
 constexpr qsizetype kMaxGuiHtmlChars = 256 * 1024;
 
+// Give the memory of a large document back to the system once it is gone.
+// glibc keeps what a worker allocated for that thread's next allocation, and
+// each new worker starts afresh: Ubuntu 24.04 held 224 MiB after three
+// builds of a 1 MiB diff, and 29 MiB with this. Runs on a worker, as it
+// takes about 8 ms.
+void releaseFreedMemory() {
+#ifdef __GLIBC__
+    if (!qApp) return;
+    // Queued, so the destructor announcing the document's end has finished.
+    QMetaObject::invokeMethod(qApp, [] {
+        QThreadPool::globalInstance()->start([] { malloc_trim(0); });
+    }, Qt::QueuedConnection);
+#endif
+}
+
 // A document holding `html`, built on a worker with `like`'s font and style
 // sheet, then handed to `like`'s thread. The shared_ptr is only there because
 // a future's result must be copyable; the receiver moves the document out.
@@ -848,6 +867,7 @@ QFuture<std::shared_ptr<std::unique_ptr<QTextDocument>>> buildDocument(
         doc->setDefaultFont(font);
         doc->setDefaultStyleSheet(css);
         doc->setHtml(html);
+        QObject::connect(doc.get(), &QObject::destroyed, [] { releaseFreedMemory(); });
         doc->moveToThread(target);
         return std::make_shared<std::unique_ptr<QTextDocument>>(std::move(doc));
     });
@@ -960,8 +980,8 @@ void startHeadlines(const ReviewView &view, const std::shared_ptr<ProbeState> &s
 
 // Start one refresh round: cancel the previous one, then start the six async
 // git probes and the roadmap read, and return. Called on dialog open, on every
-// watcher change, and on Refresh. Each round gets a fresh ProbeState so a slow probe from an
-// earlier round cannot poison the new render.
+// watcher change, and on Refresh. Each round gets a fresh ProbeState so a slow
+// probe from an earlier round cannot poison the new render.
 void startRound(const std::shared_ptr<ReviewView> &view) {
     if (!view->dialog) return;
     cancelRound(*view);

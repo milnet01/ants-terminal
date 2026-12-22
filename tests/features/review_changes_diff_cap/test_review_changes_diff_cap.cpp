@@ -60,6 +60,10 @@
 
 #include <gtest/gtest.h>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 #ifndef SRC_DIFFVIEWER_CPP_PATH
 #  error "SRC_DIFFVIEWER_CPP_PATH compile definition required"
 #endif
@@ -569,48 +573,98 @@ TEST(ReviewChangesDiffCap, Ants6514NewFilesHaveABudget) {
 // INV-7 (ANTS-6515) — the diff probe's output is read as git writes it
 // and kept to the 1 MiB cap, so a huge diff never sits whole in memory.
 // ---------------------------------------------------------------------
+namespace {
+
+constexpr int kRenderBudgetMs = 20000;
+
+// Let the dialog's last pool work, the hand-back of freed memory, finish.
+void settleMemory() {
+    for (int i = 0; i < 3; ++i) {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCoreApplication::processEvents();
+        QThreadPool::globalInstance()->waitForDone();
+    }
+}
+
+// A repository whose one tracked file changed to `mib` MiB of new lines.
+bool makeBigDiff(const QTemporaryDir &tmp, int mib) {
+    if (!makeRepoAndCommit(tmp.path(), QStringLiteral("big.txt"), QStringLiteral("one\ntwo\n")))
+        return false;
+    QByteArray block;
+    for (int i = 0; i < 32768; ++i)   // 1 MiB of 32-byte lines
+        block += QByteArray::number(i).rightJustified(8, '0') + QByteArray(23, 'z') + '\n';
+    QFile f(tmp.filePath(QStringLiteral("big.txt")));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    for (int r = 0; r < mib; ++r)
+        if (f.write(block) != block.size()) return false;
+    return true;
+}
+
+// How far one render raises peak memory, in MiB, or -1 where the peak cannot
+// be reset.
+long peakGrowthMiB(const QString &dir) {
+    settleMemory();
+    QFile clear(QStringLiteral("/proc/self/clear_refs"));
+    if (!clear.open(QIODevice::WriteOnly) || clear.write("5") != 1) return -1;
+    clear.close();
+    const long before = procStatusKiB("VmRSS");
+    const bool shown = !renderOnce(dir, kRenderBudgetMs).isEmpty();
+    EXPECT_TRUE(shown) << "the dialog never rendered";
+    return (procStatusKiB("VmHWM") - before) / 1024;
+}
+
+}  // namespace
+
 TEST(ReviewChangesDiffCap, Ants6515DiffProbeMemoryIsBounded) {
 #if defined(__SANITIZE_ADDRESS__)
     GTEST_SKIP() << "ASan keeps freed blocks resident, so the peak measures its quarantine";
 #endif
     if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("big.txt"),
-                                  QStringLiteral("one\ntwo\n")));
-    {
-        QFile f(tmp.filePath(QStringLiteral("big.txt")));
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        QByteArray block;
-        for (int i = 0; i < 20000; ++i)
-            block += QByteArray::number(i).rightJustified(8, '0') + QByteArray(23, 'z') + '\n';
-        for (int r = 0; r < 50; ++r) ASSERT_EQ(f.write(block), block.size());   // ~30 MiB
-    }
+    QTemporaryDir justOverCap, huge;
+    ASSERT_TRUE(makeBigDiff(justOverCap, 2));
+    ASSERT_TRUE(makeBigDiff(huge, 30));
     // Warm: first-call allocations, fonts, styles. Timed, because the probe
-    // renders twice inside ctest's 60 s hang limit: an OBS build host took
-    // longer than that (openSUSE_Tumbleweed, 0.7.116 staging) where this
+    // renders three times inside ctest's 60 s hang limit: an OBS build host
+    // took longer than that (openSUSE_Tumbleweed, 0.7.116 staging) where this
     // machine takes about a second. Memory is the subject, not speed.
-    constexpr int kRenderBudgetMs = 20000;
     QElapsedTimer warm;
     warm.start();
-    if (renderOnce(tmp.path(), kRenderBudgetMs).isEmpty() || warm.elapsed() > kRenderBudgetMs)
-        GTEST_SKIP() << "this host took over " << kRenderBudgetMs / 1000
-                     << " s to render the diff; two renders would pass ctest's 60 s limit";
+    if (renderOnce(huge.path(), kRenderBudgetMs).isEmpty() || warm.elapsed() > kRenderBudgetMs / 2)
+        GTEST_SKIP() << "this host took over " << kRenderBudgetMs / 2000
+                     << " s to render the diff; three renders could pass ctest's 60 s limit";
 
-    QFile clear(QStringLiteral("/proc/self/clear_refs"));
-    if (!clear.open(QIODevice::WriteOnly) || clear.write("5") != 1)
-        GTEST_SKIP() << "cannot reset the peak (/proc/self/clear_refs)";
-    clear.close();
+    // Both show the same 1 MiB, so what the 30 MiB one adds is what the
+    // probe kept past its cap.
+    const long small = peakGrowthMiB(justOverCap.path());
+    const long big = peakGrowthMiB(huge.path());
+    if (small < 0 || big < 0) GTEST_SKIP() << "cannot reset the peak (/proc/self/clear_refs)";
+    std::fprintf(stderr, "Ants6515: peak growth %ld MiB for 2 MiB, %ld MiB for 30 MiB\n", small, big);
+    EXPECT_LT(big - small, 20) << "a 30 MiB diff raised peak memory " << big
+                               << " MiB, a 2 MiB one " << small << " MiB";
+}
+
+// INV-11 (ANTS-7956) — closing a large view gives its memory back.
+TEST(ReviewChangesDiffCap, Ants7956ClosingGivesTheMemoryBack) {
+#if defined(__SANITIZE_ADDRESS__)
+    GTEST_SKIP() << "ASan keeps freed blocks resident";
+#elif !defined(__GLIBC__)
+    GTEST_SKIP() << "only glibc has malloc_trim";
+#endif
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(makeBigDiff(tmp, 2));
+#ifdef __GLIBC__
+    malloc_trim(0);   // what earlier tests freed is not this test's
+#endif
     const long before = procStatusKiB("VmRSS");
-    const QString text = renderOnce(tmp.path(), kRenderBudgetMs);
-    const long peak = procStatusKiB("VmHWM");
-    ASSERT_FALSE(text.isEmpty()) << "the dialog never rendered";
-    ASSERT_GT(before, 0);
-    const long growthMiB = (peak - before) / 1024;
-    std::fprintf(stderr, "Ants6515: peak growth %ld MiB\n", growthMiB);
-    // Measured 2026-11-16: 79 MiB before ANTS-6515, 30-32 MiB after (the
-    // render of the 1 MiB that is kept).
-    EXPECT_LT(growthMiB, 50) << "a 30 MiB diff raised peak memory " << growthMiB << " MiB";
+    for (int i = 0; i < 3; ++i) {
+        if (renderOnce(tmp.path(), kRenderBudgetMs / 2).isEmpty())
+            GTEST_SKIP() << "this host is too slow to render the diff three times";
+        settleMemory();
+    }
+    const long keptMiB = (procStatusKiB("VmRSS") - before) / 1024;
+    std::fprintf(stderr, "Ants7956: %ld MiB kept after three views\n", keptMiB);
+    EXPECT_LT(keptMiB, 50) << "three closed views left " << keptMiB << " MiB resident";
 }
 
 // ---------------------------------------------------------------------

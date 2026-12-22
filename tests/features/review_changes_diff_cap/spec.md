@@ -154,10 +154,10 @@ itself (RED when authored; fixed 2026-09-12).
   30 KiB render as under 1.5 M characters.
 - **INV-7** (ANTS-6515, behavioural — `Ants6515DiffProbeMemoryIsBounded`):
   the diff probe's output is read as git writes it and kept to its
-  1 MiB cap, so a 30 MiB diff raises peak memory by under 50 MiB, most
-  of it the render. The peak is reset through `/proc/self/clear_refs`
+  1 MiB cap, so a 30 MiB diff raises peak memory by under 20 MiB more
+  than a 2 MiB one, which renders the same 1 MiB. The peak is reset through `/proc/self/clear_refs`
   and read as `VmHWM`. The test skips under ASan, and on a host that
-  takes over 20 s to render the diff, since its two renders must finish
+  takes over 10 s to render the diff, since its three renders must finish
   inside ctest's 60 s hang limit.
 - **INV-8** (ANTS-6925, behavioural — `Ants6925NoLinkWithoutATarget`):
   every file link in the render has an anchor to land on. With 200
@@ -174,6 +174,10 @@ itself (RED when authored; fixed 2026-09-12).
   with the viewer's font and style sheet. The scroll position is kept, the
   document it replaces is freed, a later small view still renders, and
   closing the dialog during a build is safe.
+- **INV-11** (ANTS-7956, behavioural — `Ants7956ClosingGivesTheMemoryBack`):
+  opening and closing a large view three times leaves under 50 MiB more
+  resident. glibc otherwise keeps each worker's freed memory. The test skips
+  under ASan and without glibc.
 
 ## Rationale
 
