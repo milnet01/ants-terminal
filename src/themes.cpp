@@ -1,5 +1,7 @@
 #include "themes.h"
 
+#include "inlineimagedecode.h"  // the standard ANSI colours
+
 #include <algorithm>
 #include <QDateTime>
 #include <QDebug>
@@ -341,6 +343,11 @@ static std::vector<Theme> buildThemes() {
         t.push_back(th);
     }
 
+    // ANTS-8013 — bright black is the grey most programs print quiet text in.
+    // These palettes' own value is close to their background (Solarized Dark's
+    // is the background), so it is lifted until it reads.
+    for (Theme &th : t) th.ansi[8] = Themes::readable(th.ansi[8], th.bgPrimary, 4.0);
+
     return t;
 }
 
@@ -456,7 +463,9 @@ std::vector<Theme> Themes::loadUserThemes() {
             return fallback;
         };
 
-        // A missing or mistyped colour falls back to the built-in Dark theme.
+        // A missing or mistyped bg_primary, text_primary or accent falls back to
+        // the built-in Dark theme's; the other colours are derived from this
+        // theme's own.
         th.bgPrimary   = parseColor(obj["bg_primary"], dark.bgPrimary);
         th.bgSecondary = parseColor(obj["bg_secondary"], th.bgPrimary.darker(120));
         th.textPrimary = parseColor(obj["text_primary"], dark.textPrimary);
@@ -465,10 +474,11 @@ std::vector<Theme> Themes::loadUserThemes() {
         th.border      = parseColor(obj["border"], th.bgPrimary.lighter(150));
         th.cursor      = parseColor(obj["cursor"], th.accent);
 
-        // ANSI palette (optional)
+        // ANSI palette (optional). A missing entry takes the standard colour:
+        // Dark's would be too pale on a light background.
         const QJsonArray ansiArr = obj["ansi"].toArray();
         for (int i = 0; i < 16; ++i)
-            th.ansi[i] = parseColor(ansiArr.at(i), dark.ansi[i]);
+            th.ansi[i] = parseColor(ansiArr.at(i), QColor(inlineimage::kAnsi16[i]));
 
         // ANTS-1767 — warn (don't reject) on a primary text/background
         // pair that's hard or impossible to read. Pre-fix a theme with

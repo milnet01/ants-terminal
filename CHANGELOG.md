@@ -66,6 +66,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Coloured text in the terminal uses the chosen theme's own 16 colours, and text already on screen follows a theme change.** (ANTS-8013)
+
 - **Project Audit recognises a Python project by its setup file or package folder, and also looks for code in the tools and scripts folders.** (ANTS-8020)
 
 - **The Project Audit window is readable in every theme: whole button labels, wrapped rows, and colours that stand out from the background.** (ANTS-8019)

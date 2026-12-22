@@ -40,6 +40,7 @@ attributes, modes, scrollback contents, tab stops — and MUST preserve
 1. The default foreground colour.
 2. The default background colour.
 3. The scrollback capacity.
+4. The theme's 16 ANSI colours (`terminal_theme_colours`, INV-4).
 
 Preservation goes through the public setters rather than by assigning
 the members back. Those setters also re-point cells that carry the

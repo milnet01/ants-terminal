@@ -1,5 +1,6 @@
 // User themes load safely — see spec.md. ANTS-5082.
 
+#include "inlineimagedecode.h"
 #include "themes.h"
 
 #include "../../_support/xdg_guard.h"
@@ -55,6 +56,7 @@ TEST(UserThemeLoading, MistypedColourAndOversizedFile) {
     ASSERT_NE(bad, nullptr) << "the theme with a mistyped colour did not load";
     EXPECT_TRUE(bad->bgPrimary.isValid()) << "a mistyped colour loaded as an invalid QColor";
     EXPECT_EQ(bad->bgPrimary, QColor(0x1E, 0x1E, 0x2E));
+    EXPECT_EQ(bad->ansi[3], QColor(inlineimage::kAnsi16[3]));   // no `ansi` key
 
     EXPECT_EQ(findTheme(themes, QStringLiteral("Huge")), nullptr)
         << "an oversized theme file was read and loaded";

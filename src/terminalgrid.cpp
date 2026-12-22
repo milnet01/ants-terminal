@@ -20,6 +20,7 @@
 #include <cstring>
 #include <functional>
 #include <langinfo.h>
+#include <utility>
 
 void TerminalGrid::setDebugLog(bool enabled) {
     m_debugLog = enabled;
@@ -44,9 +45,6 @@ bool TerminalGrid::s_paletteInitialized = false;
 void TerminalGrid::initPalette() {
     if (s_paletteInitialized) return;
     s_paletteInitialized = true;
-
-    // Standard 16 colors (approximate xterm defaults)
-    for (int i = 0; i < 16; ++i) s_palette256[i] = QColor(inlineimage::kAnsi16[i]);
 
     // 216-color cube (6x6x6)
     for (int i = 0; i < 216; ++i) {
@@ -148,7 +146,7 @@ bool isPlainBlank(const Cell &c, CellColor defaultBg) {
     const CellAttrs &a = c.attrs;
     return c.codepoint == ' ' && !c.isWideChar && !c.isWideCont
         && !a.underline && !a.inverse && !a.strikethrough
-        && (!a.bg.isValid() || a.bg == defaultBg);
+        && (!a.bg.isValid() || a.bg.identical(defaultBg));
 }
 }  // namespace
 
@@ -183,6 +181,7 @@ TerminalGrid::TerminalGrid(int rows, int cols, QByteArray osc133Key)
     : m_rows(rows), m_cols(cols)
 {
     initPalette();
+    for (int i = 0; i < 16; ++i) m_ansi[i] = CellColor::ansi(i, QColor(inlineimage::kAnsi16[i]));
     m_scrollBottom = m_rows - 1;
     // ANTS-1204 — the saved main-screen scroll region also defaults to
     // "full screen", so code that reads it outside an alternate-screen
@@ -399,9 +398,19 @@ namespace {
 // cell to a QColor converted the QColor once per cell, twice per theme change.
 struct ColourSwap {
     CellColor fgFrom, fgTo, bgFrom, bgTo;
+    const std::array<CellColor, 16> *ansi;   // null: the ANSI colours stay
+
+    void applyAnsi(CellColor &c) const {
+        if (const int i = c.ansiIndex(); i >= 0) c = (*ansi)[i];
+    }
     void apply(CellAttrs &a) const {
-        if (a.fg == fgFrom) a.fg = fgTo;
-        if (a.bg == bgFrom) a.bg = bgTo;
+        // identical, not ==: an ANSI colour that looks like the old default
+        // is still that ANSI colour.
+        if (a.fg.identical(fgFrom)) a.fg = fgTo;
+        else if (ansi) applyAnsi(a.fg);
+        if (a.bg.identical(bgFrom)) a.bg = bgTo;
+        else if (ansi) applyAnsi(a.bg);
+        if (ansi) applyAnsi(a.underlineColor);
     }
 };
 
@@ -413,26 +422,36 @@ void swapLineColours(Lines &lines, const ColourSwap &swap) {
 }
 }  // namespace
 
-// A theme change swaps the old default colour for the new one everywhere a
-// cell or pen holds it: the visible screen, scrollback, the main screen saved
+// A theme change swaps the old theme's colours for the new one's everywhere a
+// cell or pen holds them: the visible screen, scrollback, the main screen saved
 // while the alternate screen is up, and every saved pen. Missing one leaves
 // the old theme's colour showing once it is restored.
-void TerminalGrid::swapDefaultColours(CellColor fgFrom, CellColor fgTo,
-                                      CellColor bgFrom, CellColor bgTo) {
-    const ColourSwap swap{fgFrom, fgTo, bgFrom, bgTo};
+void TerminalGrid::recolourStored(CellColor fgFrom, CellColor bgFrom, bool ansi,
+                                  std::vector<std::vector<Cell>> *copied) {
+    const ColourSwap swap{fgFrom, m_defaultFg, bgFrom, m_defaultBg, ansi ? &m_ansi : nullptr};
     swapLineColours(m_screenLines, swap);
     swapLineColours(m_scrollback, swap);
     swapLineColours(m_savedMainScreen, swap);
     for (CellAttrs *pen : {&m_currentAttrs, &m_savedAttrs, &m_savedMainAttrs})
         swap.apply(*pen);
+    if (copied)
+        for (std::vector<Cell> &row : *copied)
+            for (Cell &cell : row) swap.apply(cell.attrs);
 }
 
 void TerminalGrid::setDefaultColours(const QColor &fg, const QColor &bg) {
-    const QColor oldFg = m_defaultFg;
-    const QColor oldBg = m_defaultBg;
-    m_defaultFg = fg;
-    m_defaultBg = bg;
-    swapDefaultColours(oldFg, fg, oldBg, bg);
+    const CellColor oldFg = std::exchange(m_defaultFg, fg);
+    const CellColor oldBg = std::exchange(m_defaultBg, bg);
+    recolourStored(oldFg, oldBg, false);
+}
+
+void TerminalGrid::setThemeColours(const QColor &fg, const QColor &bg,
+                                   const QColor (&ansi)[16],
+                                   std::vector<std::vector<Cell>> *copied) {
+    const CellColor oldFg = std::exchange(m_defaultFg, fg);
+    const CellColor oldBg = std::exchange(m_defaultBg, bg);
+    for (int i = 0; i < 16; ++i) m_ansi[i] = CellColor::ansi(i, ansi[i]);
+    recolourStored(oldFg, oldBg, true, copied);
 }
 
 void TerminalGrid::setDefaultFg(const QColor &c) { setDefaultColours(c, m_defaultBg); }
@@ -1122,6 +1141,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             // theme's text on another theme's furniture.
             const QColor cfgFg     = m_defaultFg;
             const QColor cfgBg     = m_defaultBg;
+            const std::array<CellColor, 16> cfgAnsi = m_ansi;
             const int cfgScrollback = m_maxScrollback;
             const int cfgScrollbackMib = m_maxScrollbackMib;  // ANTS-4534 INV-4
             // ANTS-7257 — the cell size describes the widget's font.
@@ -1152,6 +1172,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             // compiled-in value.
             setDefaultFg(cfgFg);
             setDefaultBg(cfgBg);
+            m_ansi = cfgAnsi;   // no cell of the new grid holds one yet
             setMaxScrollback(cfgScrollback);
             setMaxScrollbackMib(cfgScrollbackMib);
             setCellPixelSize(cellPxW, cellPxH);
@@ -1787,7 +1808,7 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
                 } else if (params[i + 1] == 5 && i + 2 < params.size()) {
                     int idx = params[i + 2];
                     if (idx >= 0 && idx < 256)
-                        m_currentAttrs.underlineColor = s_palette256[idx];
+                        m_currentAttrs.underlineColor = paletteColour(idx);
                     i += 2;
                 } else {
                     // ANTS-5136 — an unrecognised selector, or a `5` with no
@@ -1803,7 +1824,7 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
 
         case 30: case 31: case 32: case 33:
         case 34: case 35: case 36: case 37:
-            m_currentAttrs.fg = s_palette256[code - 30];
+            m_currentAttrs.fg = paletteColour(code - 30);
             break;
         case 38:
             if (i + 1 < params.size()) {
@@ -1818,7 +1839,7 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
 
         case 40: case 41: case 42: case 43:
         case 44: case 45: case 46: case 47:
-            m_currentAttrs.bg = s_palette256[code - 40];
+            m_currentAttrs.bg = paletteColour(code - 40);
             break;
         case 48:
             if (i + 1 < params.size()) {
@@ -1832,23 +1853,23 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
 
         case 90: case 91: case 92: case 93:
         case 94: case 95: case 96: case 97:
-            m_currentAttrs.fg = s_palette256[code - 90 + 8];
+            m_currentAttrs.fg = paletteColour(code - 90 + 8);
             break;
 
         case 100: case 101: case 102: case 103:
         case 104: case 105: case 106: case 107:
-            m_currentAttrs.bg = s_palette256[code - 100 + 8];
+            m_currentAttrs.bg = paletteColour(code - 100 + 8);
             break;
         default: break;  // unhandled: ignored, as xterm does
         }
     }
 }
 
-QColor TerminalGrid::parse256Color(const std::vector<int> &params, size_t &i) {
+CellColor TerminalGrid::parse256Color(const std::vector<int> &params, size_t &i) {
     if (i + 2 < params.size()) {
         int idx = params[i + 2];
         i += 2;
-        if (idx >= 0 && idx < 256) return s_palette256[idx];
+        if (idx >= 0 && idx < 256) return paletteColour(idx);
         return m_defaultFg;
     }
     // ANTS-5130 — the index operand is missing, so the colour cannot be

@@ -14,6 +14,7 @@
 #include "shellhistory.h"    // ANTS-5685 — history read on a worker
 #include "shellutils.h"      // ANTS-3828 — shellQuote() for pasted file paths
 #include "stickycommandtext.h" // ANTS-5027 — sticky-header command text
+#include "themes.h"
 #include "utf16append.h"     // codepoint → UTF-16, one rule for every line builder
 
 #include <QImageReader>
@@ -830,11 +831,10 @@ bool TerminalWidget::startShell(const QString &workDir, const QString &shell) {
     return true;
 }
 
-void TerminalWidget::applyThemeColors(const QColor &fg, const QColor &bg,
-                                       const QColor &cursorColor,
-                                       const QColor &accent,
-                                       const QColor &border) {
-    m_grid->setDefaultColours(fg, bg);
+void TerminalWidget::applyThemeColors(const Theme &theme) {
+    const QColor &fg = theme.textPrimary, &bg = theme.bgPrimary;
+    const QColor &cursorColor = theme.cursor, &accent = theme.accent, &border = theme.border;
+    m_grid->setThemeColours(fg, bg, theme.ansi, &m_frozenScreenRows);
     m_cursorColor = cursorColor;
 
     // Cursor glow color (same as cursor, but only show in dark themes)

@@ -24,6 +24,7 @@
 
 #include "terminalgrid.h"
 #include "terminalwidget.h"
+#include "themes.h"
 #include "vtparser.h"
 #include "vtstream.h"
 
@@ -316,8 +317,13 @@ TEST(TerminalWidgetReviewFixes, FoldShortcutFoldsTheNearestBlock) {
 TEST(TerminalWidgetReviewFixes, ThemeChangeKeepsSearchBarStyle) {
     TerminalWidget w;
     w.resize(640, 240);
-    w.applyThemeColors(QColor("#dddddd"), QColor("#101010"), QColor("#ffffff"),
-                       QColor("#3366cc"), QColor("#444444"));
+    Theme theme;
+    theme.textPrimary = QColor("#dddddd");
+    theme.bgPrimary = QColor("#101010");
+    theme.cursor = QColor("#ffffff");
+    theme.accent = QColor("#3366cc");
+    theme.border = QColor("#444444");
+    w.applyThemeColors(theme);
     QKeyEvent ctrlShiftF(QEvent::KeyPress, Qt::Key_F,
                          Qt::ControlModifier | Qt::ShiftModifier);
     QCoreApplication::sendEvent(&w, &ctrlShiftF);
@@ -334,8 +340,11 @@ TEST(TerminalWidgetReviewFixes, ThemeChangeKeepsSearchBarStyle) {
     ASSERT_TRUE(input->styleSheet().contains(QStringLiteral("#f38ba8")));
 
     const QColor newBg("#202830");
-    w.applyThemeColors(QColor("#eeeeee"), newBg, QColor("#ffffff"),
-                       QColor("#cc6633"), QColor("#555555"));
+    theme.textPrimary = QColor("#eeeeee");
+    theme.bgPrimary = newBg;
+    theme.accent = QColor("#cc6633");
+    theme.border = QColor("#555555");
+    w.applyThemeColors(theme);
     EXPECT_TRUE(bar->styleSheet().contains(QStringLiteral("QPushButton:checked")))
         << "a theme change dropped the toggle buttons' on style";
     EXPECT_TRUE(input->styleSheet().contains(newBg.name()))

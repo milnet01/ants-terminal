@@ -147272,13 +147272,15 @@ reports are asked for separately, each time.
   Kind: doc-fix.
   Source: session-466-check-doc-2026-12-18.
 
-- 📋 [ANTS-8013] **Coloured text uses each theme's own 16 colours instead of one standard set.**
+- ✅ [ANTS-8013] **Coloured text uses each theme's own 16 colours instead of one standard set.**
   Every theme in src/themes.cpp fills Theme::ansi[16], but TerminalGrid draws
   from s_palette256, whose first 16 entries are inlineimage::kAnsi16. Nothing
   passes the theme's colours in. Seen 2026-12-22 in the released 0.7.117 with
   Catppuccin Latte: yellow text was C8C81x, not the theme's DF8E1D. Cells store
   the resolved colour, so a theme switch must also decide what happens to text
   already on screen.
+  Limits: a Sixel image starts from the standard colours, and text restored
+  from a saved session keeps the colours it was saved with.
   **Layman:** Red, green, yellow and blue text looks the same in every theme; it should use the chosen theme's colours.
   Kind: fix.
   Source: in-session-2026-12-22 (website screenshots of 0.7.117).

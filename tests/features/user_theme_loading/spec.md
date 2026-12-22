@@ -6,6 +6,9 @@
 `bg_primary` is not a valid colour string loads with `bgPrimary` equal to the
 built-in fallback (`#1E1E2E`), not an invalid colour.
 
+A missing or mistyped `ansi` entry takes the standard terminal colour, not the
+Dark theme's, which is too pale on a light background (ANTS-8013).
+
 **INV-2 — an oversized theme file is skipped.** A `*.json` file larger than
 the size cap in `Themes::loadUserThemes` is not loaded.
 

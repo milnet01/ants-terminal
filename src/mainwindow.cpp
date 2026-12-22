@@ -1035,8 +1035,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     double opacity = m_config.opacity();
     QList<TerminalWidget *> terminals = liveTerminals();
     for (auto *t : terminals) {
-        t->applyThemeColors(theme.textPrimary, theme.bgPrimary, theme.cursor,
-                             theme.accent, theme.border);
+        t->applyThemeColors(theme);
         t->setBackgroundOpacity(opacity);
     }
 

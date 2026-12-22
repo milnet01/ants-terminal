@@ -37,6 +37,7 @@ class QPlainTextEdit;
 class QThread;
 class QMimeData;
 class QUrl;
+struct Theme;
 enum class PluginEvent;  // luaengine.h — Qt-only, but kept out of this header
 
 class TerminalWidget : public QWidget {
@@ -55,10 +56,7 @@ public:
     //            effect instead of being silently dropped on the floor.
     bool startShell(const QString &workDir = QString(),
                     const QString &shell = QString());
-    void applyThemeColors(const QColor &fg, const QColor &bg,
-                          const QColor &cursorColor,
-                          const QColor &accent = QColor(),
-                          const QColor &border = QColor());
+    void applyThemeColors(const Theme &theme);
     int scrollOffset() const { return m_scrollOffset; }
     const QString &shellTitle() const { return m_lastTitle; }
 

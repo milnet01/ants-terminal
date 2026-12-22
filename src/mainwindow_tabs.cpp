@@ -43,9 +43,7 @@ TerminalWidget *MainWindow::createTerminal() {
     applyConfigToTerminal(terminal);
 
     if (!m_currentTheme.isEmpty()) {
-        const Theme &theme = Themes::byName(m_currentTheme);
-        terminal->applyThemeColors(theme.textPrimary, theme.bgPrimary, theme.cursor,
-                                    theme.accent, theme.border);
+        terminal->applyThemeColors(Themes::byName(m_currentTheme));
     }
 
     return terminal;

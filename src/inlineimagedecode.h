@@ -42,8 +42,8 @@ constexpr int kMaxImageDim = 4096;
 // The Sixel payload cap. The first pass walks every byte, so a 10 MiB
 // payload (the parser's DCS cap) would pin the thread for about 10 M steps.
 constexpr std::size_t kMaxSixelBytes = 4ULL * 1024ULL * 1024ULL;
-// The 16 ANSI colours (approximate xterm defaults). TerminalGrid's 256-colour
-// palette and a Sixel image's starting palette both open with them.
+// The 16 ANSI colours (approximate xterm defaults): a TerminalGrid's until a
+// theme sets its own, and the start of a Sixel image's palette.
 inline constexpr QRgb kAnsi16[16] = {
     0xff000000, 0xffcd0000, 0xff00cd00, 0xffcdcd00,
     0xff0000ee, 0xffcd00cd, 0xff00cdcd, 0xffe5e5e5,

@@ -2779,6 +2779,8 @@ if(ANTS_TESTS)
                 tests/features/kitty_key_text_encoding/test_kitty_key_text_encoding.cpp
                 tests/features/mouse_report_encoding/test_mouse_report_encoding.cpp
                 tests/features/terminal_widget_review_fixes/test_terminal_widget_review_fixes.cpp
+                # ANTS-8013 — coloured text uses the theme's own 16 colours.
+                tests/features/terminal_theme_colours/test_terminal_theme_colours.cpp
                 # ANTS-2119 M2 — OSC 8 phishing classifier (static; needs the full
                 # TerminalWidget link set, same as terminal_a11y above).
                 tests/features/osc8_homograph_guard/test_osc8_homograph_guard.cpp

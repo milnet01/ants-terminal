@@ -4,6 +4,7 @@
 #include "inlineimagedecode.h"  // ANTS-1061
 #include "utf16append.h"
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -51,21 +52,43 @@ enum class UnderlineStyle : uint8_t {
 // three, so this cuts a Cell from 64 bytes to 28. It converts to and from
 // QColor, so call sites read and write QColor as before. 8 bits per channel,
 // which is all a terminal colour carries.
+//
+// ANTS-8013 — one of the 16 ANSI colours also remembers which one it is, so a
+// theme change can recolour it. A drawn colour is always opaque, so the alpha
+// byte holds that: index + 1 for an ANSI colour, 255 for any other.
 class CellColor {
 public:
     CellColor() = default;
+    static CellColor ansi(int index, const QColor &c) {
+        CellColor out;
+        out.m_rgba = (static_cast<QRgb>(index + 1) << 24) | (c.rgba() & 0x00ffffffu);
+        return out;
+    }
+    // Which of the 16 ANSI colours this is, or -1.
+    int ansiIndex() const {
+        const int tag = static_cast<int>(m_rgba >> 24);
+        return tag >= 1 && tag <= 16 ? tag - 1 : -1;
+    }
+    // The same colour from the same source; == compares what is drawn.
+    bool identical(CellColor o) const { return m_rgba == o.m_rgba; }
     CellColor(const QColor &c)  // NOLINT(google-explicit-constructor,misc-explicit-constructor) — drop-in for QColor
         : m_rgba(c.isValid() ? encode(c.rgba()) : kUnset) {}
     operator QColor() const {  // NOLINT(google-explicit-constructor,misc-explicit-constructor)
-        return isValid() ? QColor::fromRgba(m_rgba) : QColor();
+        return isValid() ? QColor::fromRgba(rgba()) : QColor();
     }
     bool isValid() const { return m_rgba != kUnset; }
-    // A valid colour's QColor round trip returns m_rgba exactly (8-bit channels
+    // A valid colour's QColor round trip returns the same value (8-bit channels
     // scale by 257 and back), so skip it: the session save calls this twice
     // per cell (ANTS-7323).
-    QRgb rgba() const { return isValid() ? m_rgba : QColor().rgba(); }
-    friend bool operator==(CellColor a, CellColor b) { return a.m_rgba == b.m_rgba; }
-    friend bool operator!=(CellColor a, CellColor b) { return a.m_rgba != b.m_rgba; }
+    QRgb rgba() const {
+        if (!isValid()) return QColor().rgba();
+        return ansiIndex() >= 0 ? m_rgba | 0xff000000u : m_rgba;
+    }
+    friend bool operator==(CellColor a, CellColor b) {
+        return a.m_rgba == b.m_rgba
+            || (a.isValid() && b.isValid() && a.rgba() == b.rgba());
+    }
+    friend bool operator!=(CellColor a, CellColor b) { return !(a == b); }
     // Exact matches for a QColor operand, so older compilers do not find
     // CellColor == QColor ambiguous (the Qt 6.2 floor build did).
     friend bool operator==(CellColor a, const QColor &b) { return a == CellColor(b); }
@@ -73,9 +96,13 @@ public:
 
 private:
     // "Unset" is one fully transparent value. A real colour equal to it is
-    // stored as transparent black instead; both draw as nothing.
+    // stored as transparent black instead; both draw as nothing. One whose
+    // alpha is an ANSI tag (only a damaged saved session has one) is opaque.
     static constexpr QRgb kUnset = 0x00010203u;
-    static constexpr QRgb encode(QRgb v) { return v == kUnset ? 0u : v; }
+    static constexpr QRgb encode(QRgb v) {
+        if (v == kUnset) return 0u;
+        return (v >> 24) >= 1 && (v >> 24) <= 16 ? v | 0xff000000u : v;
+    }
     QRgb m_rgba = kUnset;
 };
 
@@ -449,6 +476,10 @@ public:
     void setDefaultBg(const QColor &c);
     // ANTS-7329 — both at once, in one walk of the stored cells.
     void setDefaultColours(const QColor &fg, const QColor &bg);
+    // ANTS-8013 — those and the theme's 16 ANSI colours, in the same walk.
+    // `copied` is rows of cells the caller holds a copy of, recoloured too.
+    void setThemeColours(const QColor &fg, const QColor &bg, const QColor (&ansi)[16],
+                         std::vector<std::vector<Cell>> *copied = nullptr);
     QColor defaultFg() const { return m_defaultFg; }
     QColor defaultBg() const { return m_defaultBg; }
 
@@ -740,10 +771,11 @@ private:
     // ANTS-7329 — the constructor body with the OSC 133 key given, so RIS
     // keeps the key it holds without reading the key file again.
     TerminalGrid(int rows, int cols, QByteArray osc133Key);
-    // setDefaultFg/Bg/Colours: in every stored cell and pen, a foreground of
-    // fgFrom becomes fgTo and a background of bgFrom becomes bgTo.
-    void swapDefaultColours(CellColor fgFrom, CellColor fgTo,
-                            CellColor bgFrom, CellColor bgTo);
+    // In every stored cell and pen, a foreground of fgFrom becomes the default
+    // foreground, a background of bgFrom the default background, and with
+    // `ansi` each ANSI colour takes its value from m_ansi.
+    void recolourStored(CellColor fgFrom, CellColor bgFrom, bool ansi,
+                        std::vector<std::vector<Cell>> *copied = nullptr);
     void handlePrint(uint32_t cp);
     // ANTS-7935 — a coalesced Print run (VtAction::printRun): its ASCII
     // stretches go to handleAsciiPrintRun, each other character to
@@ -842,7 +874,11 @@ private:
     void moveOpenHyperlinkStart(int top, int bottom, int delta);
 
     // SGR color parsing helpers
-    QColor parse256Color(const std::vector<int> &params, size_t &i);
+    // Colour `index` (0-255) of the 256-colour palette, under this theme.
+    CellColor paletteColour(int index) const {
+        return index < 16 ? m_ansi[index] : CellColor(s_palette256[index]);
+    }
+    CellColor parse256Color(const std::vector<int> &params, size_t &i);
     // colonSep added so we can
     // detect the ITU/ECMA-48 colon-RGB form `38:2::r:g:b`. The empty
     // colorspace slot becomes a colon-separated zero param, shifting
@@ -924,6 +960,7 @@ private:
         return m_currentAttrs.bg.isValid() ? QColor(m_currentAttrs.bg) : m_defaultBg;
     }
 
+    std::array<CellColor, 16> m_ansi;      // the theme's, else kAnsi16
     QColor m_defaultFg{0xCD, 0xD6, 0xF4};  // Light text
     QColor m_defaultBg{0x1E, 0x1E, 0x2E};  // Dark bg
 
