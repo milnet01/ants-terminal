@@ -66,6 +66,8 @@ public:
     bool saveSuppressionForTest(const QString &dedupKey) {
         return saveSuppression(dedupKey, QStringLiteral("rule"), QString());
     }
+    QString sarifForTest() const { return exportSarif(); }
+    QString htmlForTest() const { return exportHtml(); }
     // ANTS-6855 — the Review-with-Claude text for `results`, which replace
     // the completed results.
     QString claudeReviewHandoffForTest(const QList<CheckResult> &results);

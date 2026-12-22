@@ -253,12 +253,12 @@ struct RlAppendInput {
     QString callerCanonical, roadmapPath, counterPath;
 };
 
-// ANTS-7838 — whether an item holds counter id `n`, padded or not. nullopt is
+// ANTS-7838 — whether an item holds counter id `n`, at any padding. nullopt is
 // a failed read.
 std::optional<bool> rlCounterIdFiled(const RoadmapStore &store, qint64 projectId,
                                      const QString &prefix, qint64 n, QString *error) {
     QString err;
-    for (const int width : {1, 4}) {
+    for (const int width : {1, 2, 3, 4}) {
         if (store.findItem(projectId, RoadmapStore::formatCounterId(prefix, n, width), &err))
             return true;
         if (!err.isEmpty()) {
@@ -363,6 +363,10 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
             // allocation itself uses.
             const qint64 hint =
                 req.value(QStringLiteral("id_hint")).toInteger();
+            if (hint < 1)
+                return rlErr(QStringLiteral("bad_args"),
+                    QStringLiteral("roadmap_log: id_hint must be a whole "
+                                   "number of at least 1"));
             if (hint <= highWater) {
                 // ANTS-7838 — shipped work whose record was lost may take
                 // its own old number back, as commits and specs cite it.

@@ -475,8 +475,9 @@ void MainWindow::setupToolsMenu() {
 
     // Project Audit
     QAction *auditAction = toolsMenu->addAction("Project &Audit...");
-    connect(auditAction, &QAction::triggered, this, [this]() {
+    connect(auditAction, &QAction::triggered, this, [this, auditAction]() {
         const QString cwd = focusedCwdOrCurrentPath();
+        auditAction->setEnabled(false);   // until the window opens
         showStatusMessage("Opening Project Audit…", 3000);
         // ANTS-7974 — listing a project's files waits on git and the disk, so
         // a worker does it and the window opens when it is done.
@@ -485,7 +486,8 @@ void MainWindow::setupToolsMenu() {
             *project = AuditProject::detect(cwd);
         });
         connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-        connect(worker, &QThread::finished, this, [this, cwd, project]() {
+        connect(worker, &QThread::finished, this, [this, auditAction, cwd, project]() {
+            auditAction->setEnabled(true);
             auto *dlg = new AuditDialog(cwd, this, &m_config, *project);
             dlg->setAttribute(Qt::WA_DeleteOnClose);
             connect(dlg, &AuditDialog::reviewRequested, this, [this](const QString &resultsFile) {

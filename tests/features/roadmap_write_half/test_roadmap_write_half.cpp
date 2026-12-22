@@ -713,6 +713,15 @@ TEST(RoadmapWriteHalf, Ants7838ShippedItemMayTakeAFreeLowerId) {
     const QJsonObject held = append("Held.", "shipped", 7);
     EXPECT_EQ(held.value(QStringLiteral("code")).toString(), QStringLiteral("id_taken"));
 
+    // Zero, or a value that is no number, names no id.
+    QJsonObject junk = appendReq(root, QStringLiteral("Junk."));
+    junk[QStringLiteral("status")] = QStringLiteral("shipped");
+    for (const QJsonValue &v : {QJsonValue(0), QJsonValue(-3), QJsonValue(QStringLiteral("abc"))}) {
+        junk[QStringLiteral("id_hint")] = v;
+        EXPECT_EQ(rc.cmdRoadmapLogAppendForTest(junk).object()
+                      .value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    }
+
     const QJsonObject far = append("Far ahead.", "planned", 20);
     ASSERT_TRUE(far.value(QStringLiteral("ok")).toBool())
         << far.value(QStringLiteral("error")).toString().toStdString();
