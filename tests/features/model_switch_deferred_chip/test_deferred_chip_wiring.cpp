@@ -148,7 +148,9 @@ TEST(DeferredChipSwitch, Inv7DroppedDeferralClearsQueuedTooltip) {
     const auto noTermTip = body.find(clearTip, noTermPos);
     EXPECT_TRUE(noTermTip != std::string::npos && noTermTip < sendPos)
         << "INV-7: the tab-closed drop must clear the queued tooltip";
-    // A fired switch empties the queued tooltip.
+    // A fired switch hides the chip and empties the queued tooltip.
+    EXPECT_NE(body.find("m_modelBtn->hide();", sendPos), std::string::npos)
+        << "INV-7: a fired switch must hide the chip";
     EXPECT_NE(body.find("m_modelBtn->setToolTip(QString());", sendPos),
               std::string::npos)
         << "INV-7: a fired switch must empty the chip's tooltip";
