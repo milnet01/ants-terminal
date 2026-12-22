@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8024 -->
+<!-- ants-roadmap-id-high-water: ANTS=8025 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147378,6 +147378,13 @@ reports are asked for separately, each time.
   Kind: review-fix.
   Source: session 484, 2026-12-23.
   Lanes: audit, mcp.
+
+- 📋 [ANTS-8025] **Audit window: only cppcheck keeps what it found when time runs out**
+  Most checks in the audit window end in `| head` or `| tail`, which can hold their output until the tool ends, so a timeout keeps nothing and reports no progress. cppcheck reads files in groups and prints how many it has done (ANTS-7978). Hearth's docs/audit-checks-by-language.md asks the same of every tool that reads file by file: pylint, ShellCheck, Luacheck, clazy and clang-tidy.
+  **Layman:** On a big project, some code checks lose their results if they run out of time.
+  Kind: review-fix.
+  Source: session 484 batch review, 2026-12-23.
+  Lanes: audit.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
