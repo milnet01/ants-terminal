@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8005 -->
+<!-- ants-roadmap-id-high-water: ANTS=8006 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -111521,6 +111521,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A lookup tool quietly returned only part of its answer on big files, so a helper nearly missed tests it had to update.
   Kind: fix.
   Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
+
+- ✅ [ANTS-8006] **Clear the two GCC warnings a rebuild of the roadmap store and dialog prints.**
+  Seen 2026-12-22 rebuilding after a roadmapstore.h change: roadmapexport.cpp Restore r{...} -Wmissing-field-initializers (legend, sectionIdOf, itemPkOf, statements), and roadmapdialog.cpp buildBody m_toc->setVisible -Wnull-dereference (a QPointer GCC loses track of; same class as ANTS-3358).
+  Shipped 2026-12-22 (see the ANTS-8006 commit); both files rebuild
+  warning-free.
+  **Layman:** Building the program printed two harmless compiler warnings; this silences them so real ones stand out.
+  Kind: fix.
+  Source: in-session-2026-12-22.
 
 ### Comments and documents (2026-12-03 review)
 
