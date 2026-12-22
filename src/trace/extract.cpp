@@ -11,6 +11,7 @@
 #include <QHash>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -45,6 +46,28 @@ bool haltPastDeadline(TSQueryCursorState *state) {
     auto *q = static_cast<QueryDeadline *>(state->payload);
     q->hit = q->hit || q->deadline->timer.elapsed() > q->deadline->ms;
     return q->hit;   // true halts the query
+}
+
+// ANTS-7846 — Qt's keyword macros are not C++ to the grammar. Each is blanked,
+// byte for byte, in the copy the parser reads, so every offset still indexes
+// the file's own text.
+QByteArray withoutQtKeywords(const QByteArray &text) {
+    static const QRegularExpression re(
+        QStringLiteral(R"re(^[ \t]*\K(?:Q_OBJECT|Q_GADGET|Q_NAMESPACE)\b)re"
+                       R"re(|^[ \t]*\K(?:signals|Q_SIGNALS)[ \t]*:(?!:))re"
+                       R"re(|\b(?:public|protected|private)[ \t]+\K(?:slots|Q_SLOTS)\b)re"
+                       R"re(|\b(?:emit|Q_EMIT)\b(?=[ \t]+[A-Za-z_]))re"
+                       R"re(|^[ \t]*\KQ_(?:PROPERTY|ENUM|ENUM_NS|FLAG|FLAG_NS|CLASSINFO|INTERFACES)re"
+                       R"re(|DISABLE_COPY|DISABLE_COPY_MOVE|DECLARE_METATYPE)\s*(\((?:[^()]|(?1))*\)))re"),
+        QRegularExpression::MultilineOption);
+    QByteArray out = text;
+    // Latin-1 maps each byte to one character, so match offsets are byte offsets.
+    for (auto it = re.globalMatch(QString::fromLatin1(text)); it.hasNext();) {
+        const auto m = it.next();
+        for (qsizetype i = m.capturedStart(0); i < m.capturedEnd(0); ++i)
+            if (out.at(i) != '\n') out[i] = ' ';
+    }
+    return out;
 }
 
 QString nodeText(const QByteArray &text, TSNode n) {
@@ -151,7 +174,8 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
     deadline.ms = timeoutMs;
     deadline.timer.start();
     TSParseOptions opts{&deadline, &cancelPastDeadline};
-    struct Payload { const QByteArray *text; } payload{&text};
+    const QByteArray parsed = langId == QLatin1String("cpp") ? withoutQtKeywords(text) : text;
+    struct Payload { const QByteArray *text; } payload{&parsed};
     TSInput input{&payload,
                   [](void *p, uint32_t byte, TSPoint, uint32_t *read) -> const char * {
                       const QByteArray *t = static_cast<Payload *>(p)->text;

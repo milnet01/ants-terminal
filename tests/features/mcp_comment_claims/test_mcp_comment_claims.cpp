@@ -315,14 +315,25 @@ TEST(CommentClaims, Ants7813FindingsSurviveACandidateFlood) {
     EXPECT_LE(QJsonDocument(r).toJson(QJsonDocument::Compact).size(),
               PaginationEngine::softCapBytes());
     EXPECT_TRUE(s.value(QStringLiteral("rows_truncated")).toBool());
-    EXPECT_TRUE(r.value(QStringLiteral("hint")).toString()
-                    .contains(QStringLiteral("cut to %1 of 400").arg(sent)))
-        << r.value(QStringLiteral("hint")).toString().toStdString();
+    // ANTS-7967 — the cut names the next page, and offset reaches it.
+    EXPECT_TRUE(r.value(QStringLiteral("truncated")).toBool());
+    EXPECT_EQ(r.value(QStringLiteral("next_offset")).toInt(), sent);
+    EXPECT_TRUE(r.value(QStringLiteral("warning")).toString()
+                    .contains(QStringLiteral("1 to %1 of 400").arg(sent)))
+        << r.value(QStringLiteral("warning")).toString().toStdString();
+    int seen = 0, offset = 0;
+    for (int page = 0; page < 40; ++page) {
+        const QJsonObject p = call(dir, {{QStringLiteral("offset"), offset}});
+        seen += p.value(QStringLiteral("candidates")).toArray().size();
+        if (!p.contains(QStringLiteral("next_offset"))) break;
+        offset = p.value(QStringLiteral("next_offset")).toInt();
+    }
+    EXPECT_EQ(seen, 400);
 
-    // A reply under the cap is untouched: no hint, nothing marked cut.
+    // A reply under the cap is untouched: no warning, nothing marked cut.
     std::unique_ptr<QTemporaryDir> small(fixture());
     const QJsonObject s2 = call(*small);
-    EXPECT_FALSE(s2.contains(QStringLiteral("hint")));
+    EXPECT_FALSE(s2.contains(QStringLiteral("warning")));
     EXPECT_FALSE(s2.value(QStringLiteral("scanned")).toObject()
                      .value(QStringLiteral("rows_truncated")).toBool());
 }

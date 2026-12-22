@@ -239,6 +239,15 @@ TEST(SourceScrapes, Inv7FilteredAndOrdered) {
                     .value(QStringLiteral("rows_truncated")).toBool());
     EXPECT_FALSE(b.value(QStringLiteral("scanned")).toObject()
                      .value(QStringLiteral("rows_truncated")).toBool());
+    // ANTS-8004 — the cut is said at the top, with the totals.
+    EXPECT_TRUE(capped.value(QStringLiteral("truncated")).toBool());
+    const int total = capped.value(QStringLiteral("scanned")).toObject()
+                          .value(QStringLiteral("scrapes_total")).toInt();
+    EXPECT_TRUE(capped.value(QStringLiteral("warning")).toString()
+                    .contains(QStringLiteral("1 of %1 scrapes").arg(total)))
+        << capped.value(QStringLiteral("warning")).toString().toStdString();
+    EXPECT_FALSE(b.contains(QStringLiteral("truncated")));
+    EXPECT_FALSE(b.contains(QStringLiteral("warning")));
 }
 
 TEST(SourceScrapes, Inv8Refusals) {
@@ -948,4 +957,66 @@ TEST(SourceScrapes, Ants8010NoticeWhenMostTestFilesAreUnread) {
     const QJsonObject even = forPath(dir, "src/a.cpp");
     EXPECT_EQ(even.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("unread_test_files")).toInt(), 2);
     EXPECT_FALSE(even.contains(QStringLiteral("notices"))) << QJsonDocument(even).toJson().constData();
+}
+
+// ANTS-7834 — the text a test replaces is text it pins, also where the read is
+// through a name holding the file and the literal opens the next line.
+TEST(SourceScrapes, Ants7834ReplacedTextIsAnAnchor) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("tools_src/run.sh"), "ROOT=/x\n");
+    writeFile(dir.filePath("tests/test_r.py"),
+              "from pathlib import Path\n"                                    // 1
+              "SCRIPT = Path(__file__).resolve().parents[1] / 'tools_src' / 'run.sh'\n" // 2
+              "def test_copy(tmp_path):\n"                                    // 3
+              "    (tmp_path / 'run.sh').write_text(SCRIPT.read_text().replace(\n" // 4
+              "        'ROOT=/x', 'ROOT=/y', 1))\n"                           // 5
+              "    text = SCRIPT.read_text()\n"                               // 6
+              "    text.replace('inline', '')\n");                            // 7
+    QStringList got;
+    for (const QJsonValue v : forPath(dir, "tools_src/run.sh").value(QStringLiteral("scrapes")).toArray())
+        got << QStringLiteral("%1:%2").arg(v.toObject().value(QStringLiteral("line")).toInt())
+                   .arg(v.toObject().value(QStringLiteral("anchor")).toString());
+    EXPECT_EQ(got, (QStringList{QStringLiteral("5:ROOT=/x"), QStringLiteral("7:inline")}));
+}
+
+// ANTS-7837 — a checker under scripts/ is read beside the tests, a literal
+// beside a directory name reads its file, and a C++ directory scan over a
+// definition copied with file(TO_CMAKE_PATH) reads every file it lists.
+TEST(SourceScrapes, Ants7837CheckerScriptsAndDirectoryScans) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("CMakeLists.txt"),
+              "file(TO_CMAKE_PATH \"${CMAKE_CURRENT_SOURCE_DIR}\" FWD)\n"
+              "target_compile_definitions(t PRIVATE GAME_DIR=\"${FWD}\")\n");
+    writeFile(dir.filePath("src/view.cpp"), "int v;\n");
+    writeFile(dir.filePath("src/art/card.h"), "int c;\n");
+    writeFile(dir.filePath("tests/ui.cpp"),
+              "TEST(Ui, Scan) {\n"
+              "    QDirIterator it(QStringLiteral(GAME_DIR \"/src\"),\n"
+              "                    QStringList{QStringLiteral(\"*.cpp\")}, QDir::Files,\n"
+              "                    QDirIterator::Subdirectories);\n"
+              "    const QString path = it.next();\n"
+              "    QFile source(path);\n"
+              "    const QString all = QString::fromUtf8(source.readAll());\n"
+              "    EXPECT_FALSE(all.contains(QLatin1String(\"singleShot(\")));\n"
+              "}\n");
+    writeFile(dir.filePath("scripts/art-check.py"),
+              "from pathlib import Path\n"
+              "SRC = Path(__file__).resolve().parent.parent / \"src\"\n"
+              "CARD = \"art/card.h\"\n");
+
+    const QJsonObject view = forPath(dir, "src/view.cpp");
+    ASSERT_EQ(readersFrom(view, QStringLiteral("tests/ui.cpp")).size(), 1)
+        << QJsonDocument(view).toJson().constData();
+    ASSERT_EQ(view.value(QStringLiteral("scrapes")).toArray().size(), 1);
+    EXPECT_EQ(view.value(QStringLiteral("scrapes")).toArray().first().toObject()
+                  .value(QStringLiteral("anchor")).toString(), QStringLiteral("singleShot("));
+
+    const QJsonObject card = forPath(dir, "src/art/card.h");
+    EXPECT_EQ(readersFrom(card, QStringLiteral("scripts/art-check.py")).size(), 1)
+        << QJsonDocument(card).toJson().constData();
+    EXPECT_TRUE(readersFrom(card, QStringLiteral("tests/ui.cpp")).isEmpty())
+        << "the scan's name filter is *.cpp";
+    const QJsonObject scanned = card.value(QStringLiteral("scanned")).toObject();
+    EXPECT_EQ(scanned.value(QStringLiteral("test_files")).toInt(), 1);
+    EXPECT_EQ(scanned.value(QStringLiteral("script_files")).toInt(), 1);
 }

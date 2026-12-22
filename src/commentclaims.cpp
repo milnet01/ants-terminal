@@ -33,6 +33,7 @@ namespace {
 
 inline constexpr int kDefaultLimit = 500;
 inline constexpr int kMaxLimit = 5000;
+inline constexpr int kMaxOffset = 1000000;
 inline constexpr int kMinQuotation = 12;
 int g_maxPaths = 200000;   // walkPaths' bound on a huge root (ANTS-6628 seam)
 
@@ -638,6 +639,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QJsonObject badLimit = mcp::boundedInt(args, verb, QStringLiteral("limit"),
                                                  kDefaultLimit, 1, kMaxLimit, &limit);
     if (!badLimit.isEmpty()) return badLimit;
+    int offset = 0;
+    const QJsonObject badOffset = mcp::boundedInt(args, verb, QStringLiteral("offset"),
+                                                  0, 0, kMaxOffset, &offset);
+    if (!badOffset.isEmpty()) return badOffset;
     const CodeWalk::Result files = CodeWalk::collectFromArgs(rootCanonical, args, verb);
     if (!files.refusal.isEmpty()) return files.refusal;
 
@@ -683,7 +688,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         o[QStringLiteral("why")] = r.why;
         if (r.finding) {
             if (findingsTotal++ < limit) findings.append(o);
-        } else if (candidatesTotal++ < limit) {
+        } else if (candidatesTotal++ >= offset && candidates.size() < limit) {
             candidates.append(o);
         }
     }
@@ -695,8 +700,9 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     scanned[QStringLiteral("symbols_unchecked")] = unchecked;
     scanned[QStringLiteral("paths_unchecked")] = checker.pathsUnchecked;
     scanned[QStringLiteral("unread_files")] = static_cast<int>(checker.unread.size());
-    // True when `limit` cut either bucket; `truncated` is the file walk's cap.
-    scanned[QStringLiteral("rows_truncated")] = findingsTotal > limit || candidatesTotal > limit;
+    // Set below, once the size cap has had its cut; `truncated` in `scanned`
+    // is the file walk's own cap.
+    scanned[QStringLiteral("rows_truncated")] = false;
     QJsonObject env;
     env[QStringLiteral("ok")] = true;
     env[QStringLiteral("findings")] = findings;
@@ -730,7 +736,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                            : QJsonDocument(v.toObject()).toJson(QJsonDocument::Compact).size();
     };
     if (bytes(env) > cap) {
-        constexpr qint64 kHintRoom = 256;
+        constexpr qint64 kHintRoom = 384;
         QJsonObject bare = env;
         bare[QStringLiteral("candidates")] = QJsonArray();
         qint64 used = bytes(bare) + kHintRoom;
@@ -742,14 +748,33 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
             used += sz;
         }
         if (kept.size() < candidates.size()) {
+            candidates = kept;
             env[QStringLiteral("candidates")] = kept;
-            scanned[QStringLiteral("rows_truncated")] = true;
-            env[QStringLiteral("scanned")] = scanned;
-            env[QStringLiteral("hint")] = QStringLiteral(
-                "candidates cut to %1 of %2 to keep this reply under its size cap; "
-                "findings are never cut. Narrow paths to see the rest.")
-                .arg(kept.size()).arg(candidatesTotal);
         }
+    }
+
+    // ANTS-7967 — say what was left out and how to get it, under `warning`,
+    // which a fields projection and a spilled reply both keep.
+    QStringList cut;
+    const int end = offset + static_cast<int>(candidates.size());
+    if (end < candidatesTotal) {
+        if (candidates.isEmpty()) {
+            cut << QStringLiteral("no room for any of the %1 candidates; narrow paths to see them")
+                       .arg(candidatesTotal);
+        } else {
+            env[QStringLiteral("next_offset")] = end;
+            cut << QStringLiteral("candidates %1 to %2 of %3 returned; pass offset:%2 for the rest")
+                       .arg(offset + 1).arg(end).arg(candidatesTotal);
+        }
+    }
+    if (findingsTotal > limit)
+        cut << QStringLiteral("findings cut to %1 of %2; pass a higher limit (at most %3)")
+                   .arg(limit).arg(findingsTotal).arg(kMaxLimit);
+    if (!cut.isEmpty()) {
+        scanned[QStringLiteral("rows_truncated")] = true;
+        env[QStringLiteral("scanned")] = scanned;
+        env[QStringLiteral("truncated")] = true;
+        env[QStringLiteral("warning")] = cut.join(QStringLiteral(". ")) + QLatin1Char('.');
     }
     return env;
 }

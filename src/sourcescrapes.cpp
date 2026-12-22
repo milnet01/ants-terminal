@@ -246,12 +246,15 @@ QStringList callArgs(const QString &code, int open, int *end) {
     return args;
 }
 
+std::optional<QString> under(const QString &base, const QString &rel);
+
 class Pass {
 public:
     Pass(const QString &text, const Readers &r, const std::function<bool(const QString &)> &existing,
          QHash<QString, QSet<QString>> *exportHelpers, const QStringList &fileDirs = {},
-         const ByName &byName = {})
-        : m_r(r), m_existing(existing), m_export(exportHelpers), m_byName(byName) {
+         const ByName &byName = {}, const ListFiles &listFiles = {})
+        : m_r(r), m_existing(existing), m_export(exportHelpers), m_byName(byName),
+          m_listFiles(listFiles) {
         m_out.cutShort = !lex(text, &m_events, &m_lits);
         for (const QString &d : fileDirs) m_dirs.insert(d);
         static const QRegularExpression ident(QStringLiteral("\\b[A-Za-z_]\\w*\\b"));
@@ -353,6 +356,42 @@ private:
         return m_r.helpers.value(id);
     }
 
+    QSet<QString> listed(const QString &code, int line, bool record) {
+        static const QRegularExpression token(
+            QStringLiteral("\\b([A-Za-z_]\\w*)\\b(?:[\\s)+]*") + litRe(QStringLiteral("(\\d+)"))
+            + QStringLiteral(")?"));
+        static const QRegularExpression glob(QStringLiteral("^\\*\\.\\w+$"));
+        QStringList globs;
+        for (auto it = litIndexRe().globalMatch(code); it.hasNext();) {
+            const QString &text = m_lits.at(it.next().captured(1).toInt()).text;
+            if (glob.match(text).hasMatch()) globs << text;
+        }
+        if (globs.isEmpty()) globs << QStringLiteral("*");
+        const bool recurse = code.contains(QLatin1String("Subdirectories"))
+                             || code.contains(QLatin1String("recursive_"));
+        QSet<QString> out;
+        for (auto it = token.globalMatch(code); it.hasNext();) {
+            const auto m = it.next();
+            if (!m_r.dirTokens.contains(m.captured(1))) continue;
+            const QString written = m.captured(2).isEmpty() ? QString()
+                                                            : m_lits.at(m.captured(2).toInt()).text;
+            QString sub = written;
+            while (sub.startsWith(QLatin1Char('/'))) sub.remove(0, 1);
+            const std::optional<QString> dir = under(m_r.dirTokens.value(m.captured(1)), sub);
+            if (!dir) continue;
+            QSet<QString> found;
+            for (const QString &g : std::as_const(globs)) {
+                const QStringList files = m_listFiles(*dir, g, recurse);
+                found += QSet<QString>(files.cbegin(), files.cend());
+            }
+            if (record && !found.isEmpty())
+                m_out.reads.append({m_item.test, line,
+                                    QStringLiteral("%1 \"%2\"").arg(m.captured(1), written), found, true});
+            out += found;
+        }
+        return out;
+    }
+
     // What `code` reads: tokens, helper calls, bound variables and, where the
     // file names a directory token, source-shaped literals under it.
     QSet<QString> reads(const QString &code, int line, bool record) {
@@ -384,6 +423,11 @@ private:
             }
             out += boundPaths(id);
         }
+        // ANTS-7837 — a directory iterator over a directory token reads every
+        // file it matches.
+        static const QRegularExpression iterator(
+            QStringLiteral("\\b(?:QDirIterator|(?:recursive_)?directory_iterator)\\b"));
+        if (m_listFiles && iterator.match(code).hasMatch()) out += listed(code, line, record);
         if (m_byName) {
             // ANTS-6374 — `MACRO "/path"` or `std::string(MACRO) + "/path"`
             // (a root set outside CMake) and `localHelper("name")`. Only a
@@ -524,6 +568,10 @@ private:
                 }
                 if (kFinds.contains(name) && !recv.isEmpty() && !args.isEmpty()) {
                     if (!anchorArg(args.first(), false, recv)) m_out.unresolved.append(recv);
+                } else if (name == QLatin1String("replace") && !recv.isEmpty() && !args.isEmpty()) {
+                    // ANTS-7834 — the replaced text is pinned. std::string's
+                    // replace takes a position, so no literal is no anchor.
+                    anchorArg(args.first(), false, recv);
                 } else if ((name == QLatin1String("match") || name == QLatin1String("globalMatch"))
                            && !regexVar(recvId).isEmpty() && !args.isEmpty()) {
                     const auto a = leadIdent.match(args.first());
@@ -610,6 +658,7 @@ private:
     QList<Literal> m_lits;
     QSet<QString> m_dirs;
     ByName m_byName;
+    ListFiles m_listFiles;
     QSet<QString> m_definedFns;   // functions this file defines (ANTS-6374)
     QList<bool> m_braces;   // true for a namespace brace
     int m_itemDepth = 0;
@@ -744,9 +793,6 @@ QString moduleFile(QString dotted, const QStringList &roots,
     return QString();
 }
 
-// Files under a repository directory matching a glob, as repository paths.
-using ListFiles = std::function<QStringList(const QString &dir, const QString &glob, bool recurse)>;
-
 // ANTS-6782 — a call that turns a path into its text.
 const QRegularExpression &pythonReadCall() {
     static const QRegularExpression re(QStringLiteral("\\.read(?:_text|_bytes)?\\(|getsource\\("));
@@ -754,11 +800,12 @@ const QRegularExpression &pythonReadCall() {
 }
 
 // ANTS-6782 — anchors on one Python line: `"x" in S`, `"x" not in S`,
-// `S.count/find/rfind/index/rindex("x")` and `re.search/match/fullmatch/
-// findall/finditer(r"x", S)`, where S is a name holding a file's text
-// (`textOf`) or a read written inline on this line (`lineText`). An f-string
-// and an expression spanning lines are not read.
-void pythonAnchors(const QString &line, int lineNo, const QString &test,
+// `S.count/find/rfind/index/rindex("x")`, `S.replace("x", …)` and
+// `re.search/match/fullmatch/findall/finditer(r"x", S)`, where S is a name
+// holding a file's text (`textOf`) or a read written inline on this line
+// (`lineText`). An f-string and an expression spanning lines are not read,
+// except a `replace(` whose literal opens the `next` line.
+void pythonAnchors(const QString &line, const QString &next, int lineNo, const QString &test,
                    const std::function<QSet<QString>(const QString &)> &textOf,
                    const QSet<QString> &lineText, FileResult *out) {
     const QString lit = QStringLiteral(
@@ -790,6 +837,19 @@ void pythonAnchors(const QString &line, int lineNo, const QString &test,
     for (auto it = search.globalMatch(line); it.hasNext();) {
         const auto m = it.next();
         add(m.captured(1), true, subject(m.capturedEnd(0)));
+    }
+    // ANTS-7834 — the text a test replaces is text it pins.
+    static const QRegularExpression replaced(
+        QStringLiteral("(?:(?<![\\w.])([A-Za-z_]\\w*)|(\\.read(?:_text|_bytes)?\\([^()]*\\)))"
+                       "\\s*\\.replace\\(\\s*") + lit);
+    const QString joined = line.trimmed().endsWith(QLatin1String("replace(")) ? line + next.trimmed() : line;
+    for (auto it = replaced.globalMatch(joined); it.hasNext();) {
+        const auto m = it.next();
+        const QSet<QString> paths = took(m, 1) ? textOf(m.captured(1)) : lineText;
+        const QString quoted = m.captured(3);
+        if (!paths.isEmpty())
+            out->anchors.append({test, lineNo + (m.capturedStart(3) >= line.size() ? 1 : 0),
+                                 quoted.mid(1, quoted.size() - 2), false, paths});
     }
 }
 
@@ -870,9 +930,11 @@ public:
             scanWalks(line, i + 1);
             scanOsWalks(line, i + 1);
             scanSources(line, i + 1, lineText);
-            pythonAnchors(line, i + 1, m_test,
+            scanHeldReads(line, lineText);
+            pythonAnchors(line, lines.value(i + 1), i + 1, m_test,
                           [this](const QString &name) { return textOf(name); }, lineText, m_out);
             scanAssignment(line, lineText);
+            scanDirLiterals(line, i + 1);
         }
     }
 
@@ -967,6 +1029,46 @@ private:
             if (p.isEmpty()) continue;
             m_out->reads.append({m_test, lineNo, m.captured(0), {p}});
             lineText.insert(p);
+        }
+    }
+
+    // ANTS-7834 — `P.read_text()`, where P holds a file, reads its text.
+    void scanHeldReads(const QString &line, QSet<QString> &lineText) const {
+        static const QRegularExpression re(
+            QStringLiteral("(?<![\\w.])([A-Za-z_]\\w*)\\.read(?:_text|_bytes)?\\("));
+        for (auto it = re.globalMatch(line); it.hasNext();) {
+            const std::optional<QString> p = pathHeldBy(it.next().captured(1));
+            if (p && m_existing(*p)) lineText.insert(*p);
+        }
+    }
+
+    // ANTS-7837 — beside a name holding a directory, a literal naming a file
+    // under it reads that file (`read(SRC / name)` with the name a constant).
+    // A literal after `/` or `,` is a join's own piece, often into a tmp_path
+    // fixture, so it is left to the join.
+    void scanDirLiterals(const QString &line, int lineNo) {
+        static const QRegularExpression shape(
+            QStringLiteral("^[\\w.+-]+(?:/[\\w.+-]+)*\\.[A-Za-z0-9]+$"));
+        QSet<QString> dirs;
+        for (const auto *names : {&m_globals, &m_locals})
+            for (const std::optional<QString> &held : *names)
+                if (held && !held->isEmpty() && !m_existing(*held)) dirs.insert(*held);
+        if (dirs.isEmpty()) return;
+        for (auto it = m_re.piece.globalMatch(line); it.hasNext();) {
+            const auto m = it.next();
+            const QString literal = took(m, 1) ? m.captured(1) : m.captured(2);
+            if (!shape.match(literal).hasMatch()
+                || line.left(m.capturedStart(0)).trimmed().endsWith(QLatin1Char('/'))
+                || line.left(m.capturedStart(0)).trimmed().endsWith(QLatin1Char(',')))
+                continue;
+            for (const QString &dir : std::as_const(dirs)) {
+                const std::optional<QString> p = under(dir, literal);
+                if (!p || !m_existing(*p)) continue;
+                const bool seen = std::any_of(m_out->reads.cbegin(), m_out->reads.cend(), [&](const Read &r) {
+                    return r.line == lineNo && r.paths.contains(*p);
+                });
+                if (!seen) m_out->reads.append({m_test, lineNo, m.captured(0), {*p}});
+            }
         }
     }
 
@@ -1400,17 +1502,17 @@ private:
 
     QSet<QString> textOf(const QString &name) const { return binding(name).text; }
 
-    // `S.includes/indexOf/lastIndexOf/startsWith/endsWith("x")` and
+    // `S.includes/indexOf/lastIndexOf/startsWith/endsWith/replace("x")` and
     // `expect(S).toContain("x")` or `.toMatch("x")` are literal anchors;
-    // `S.match/matchAll/search(/x/)`, `/x/.test(S)`, `/x/.exec(S)` and
+    // `S.match/matchAll/search/replace(/x/)`, `/x/.test(S)`, `/x/.exec(S)` and
     // `expect(S).toMatch(/x/)` are regex anchors. S is a name holding a file's
     // text, or, inside expect(), a read written on this line.
     void scanAnchors(const JsLine &l, int lineNo, const QSet<QString> &lineText) {
         static const QString subject = QStringLiteral("(?<![\\w$.])([A-Za-z_$][\\w$]*)");
         static const QRegularExpression method(
-            subject + QStringLiteral("\\.(?:includes|indexOf|lastIndexOf|startsWith|endsWith)\\(\\s*") + lit());
+            subject + QStringLiteral("\\.(?:includes|indexOf|lastIndexOf|startsWith|endsWith|replace|replaceAll)\\(\\s*") + lit());
         static const QRegularExpression search(
-            subject + QStringLiteral("\\.(?:match|matchAll|search)\\(\\s*") + regexLit());
+            subject + QStringLiteral("\\.(?:match|matchAll|search|replace|replaceAll)\\(\\s*") + regexLit());
         static const QRegularExpression test(regexLit() + QStringLiteral("\\.(?:test|exec)\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)"));
         static const QRegularExpression expect(QStringLiteral("(?<![\\w$.])expect\\s*\\("));
         static const QRegularExpression matcher(QStringLiteral("^\\s*(?:\\.\\s*not)?\\s*\\.\\s*(toContain|toMatch)\\(\\s*(?:")
@@ -1503,8 +1605,8 @@ void collectHelpers(const QString &text, Readers *r) {
 
 FileResult analyse(const QString &text, const Readers &r,
                    const std::function<bool(const QString &)> &existing,
-                   const QStringList &fileDirs, const ByName &byName) {
-    return Pass(text, r, existing, nullptr, fileDirs, byName).run();
+                   const QStringList &fileDirs, const ByName &byName, const ListFiles &listFiles) {
+    return Pass(text, r, existing, nullptr, fileDirs, byName, listFiles).run();
 }
 
 QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
@@ -1580,6 +1682,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         if (!walk.refusal.isEmpty()) return walk.refusal;
     }
     QStringList files;
+    int testFiles = 0;
     QHash<QString, int> unread;   // ANTS-8010 — test-root files no scanner reads, by suffix
     int unreadTotal = 0;
     for (const QString &abs : std::as_const(walk.files)) {
@@ -1589,6 +1692,22 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
             ++unread[fi.suffix().isEmpty() ? QStringLiteral("(no suffix)") : QLatin1Char('.') + fi.suffix()];
             ++unreadTotal;
         }
+    }
+    testFiles = int(files.size());
+    // ANTS-7837 — checker scripts beside the tests read sources too.
+    QJsonArray scriptRoots;
+    for (const char *d : {"scripts", "tools"}) {
+        const QString dir = QString::fromLatin1(d);
+        if (QFileInfo(root.filePath(dir)).isDir() && !declaredRoots.contains(dir)) scriptRoots.append(dir);
+    }
+    if (!scriptRoots.isEmpty()) {
+        CodeWalk::Options opts;
+        opts.includeTests = true;
+        const CodeWalk::Result scripts = CodeWalk::collect(rootCanonical, scriptRoots, opts, verb);
+        if (!scripts.refusal.isEmpty()) return scripts.refusal;
+        const QSet<QString> seen(files.cbegin(), files.cend());
+        for (const QString &abs : scripts.files)
+            if ((isPython(abs) || isShell(abs)) && !seen.contains(abs)) files.append(abs);
     }
     QStringList moduleRoots = settings.sourceRoots.value_or(QStringList{QStringLiteral("src")});
     moduleRoots.append(QString());
@@ -1653,7 +1772,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         const QString text = readText(abs);
         const FileResult fr = isCppSource(abs)
                                   ? analyse(text, readers, existing,
-                                            fileRelativeDirs(rel, text, root), byName)
+                                            fileRelativeDirs(rel, text, root), byName, listFiles)
                                   : analyseScript(rel, text, moduleRoots, existing, listFiles);
         if (fr.cutShort) ++filesCutShort;
         for (const Anchor &a : fr.anchors)
@@ -1696,7 +1815,8 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     for (int i = 0; i < readersAll.size() && i < limit; ++i) readersShown.append(readersAll.at(i).obj);
 
     QJsonObject scanned;
-    scanned[QStringLiteral("test_files")] = int(files.size());
+    scanned[QStringLiteral("test_files")] = testFiles;
+    scanned[QStringLiteral("script_files")] = int(files.size()) - testFiles;
     scanned[QStringLiteral("unread_test_files")] = unreadTotal;
     scanned[QStringLiteral("definitions")] = int(defs.size());
     scanned[QStringLiteral("helpers")] = int(readers.helpers.size());
@@ -1718,6 +1838,15 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     env[QStringLiteral("readers")] = readersShown;
     env[QStringLiteral("limit")] = limit;
     env[QStringLiteral("scanned")] = scanned;
+    // ANTS-8004 — said at the top, where a fields projection and a spilled
+    // reply both keep it.
+    if (total > limit || readersAll.size() > limit) {
+        env[QStringLiteral("truncated")] = true;
+        env[QStringLiteral("warning")] = QStringLiteral(
+            "limit %1 cut the answer: %2 of %3 scrapes and %4 of %5 readers are returned. "
+            "Pass a higher limit (at most 5000) or fewer paths.")
+            .arg(limit).arg(scrapes.size()).arg(total).arg(readersShown.size()).arg(readersAll.size());
+    }
     env[QStringLiteral("not_covered")] = QJsonArray{
         QStringLiteral("a path built at run time, such as a directory token joined to a variable"),
         QStringLiteral("definitions in a CMakeLists.txt other than the root one and the test roots' own"),
@@ -1729,12 +1858,12 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         QStringLiteral("in a JavaScript or TypeScript test, a read other than readFileSync or readFile, "
                        "such as an import, and a read or test title whose call spans lines"),
         QStringLiteral("test files other than C++, Python, shell, JavaScript and TypeScript")};
-    if (files.isEmpty()) {
+    if (testFiles == 0) {
         env[QStringLiteral("notices")] = QJsonArray{
             QStringLiteral("no C++, Python, shell, JavaScript or TypeScript test file found under test_roots "
                            "(%1): empty rows do not mean nothing reads these paths")
                 .arg(declaredRoots.join(QStringLiteral(", ")))};
-    } else if (unreadTotal > files.size()) {
+    } else if (unreadTotal > testFiles) {
         // ANTS-8010 — most of the tests went unread, so empty rows say little.
         QStringList bySuffix = unread.keys();
         std::sort(bySuffix.begin(), bySuffix.end(), [&unread](const QString &a, const QString &b) {
@@ -1744,7 +1873,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         env[QStringLiteral("notices")] = QJsonArray{
             QStringLiteral("%1 of the %2 files under test_roots are in languages this verb does not read "
                            "(%3): empty rows do not mean nothing reads these paths")
-                .arg(unreadTotal).arg(unreadTotal + files.size()).arg(bySuffix.join(QStringLiteral(", ")))};
+                .arg(unreadTotal).arg(unreadTotal + testFiles).arg(bySuffix.join(QStringLiteral(", ")))};
     }
     return env;
 }
