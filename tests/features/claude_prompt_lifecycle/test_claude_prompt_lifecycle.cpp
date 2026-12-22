@@ -1,7 +1,7 @@
 // Feature-conformance test for tests/features/claude_prompt_lifecycle/spec.md
 // (ANTS-1850 / ANTS-1851).
 //
-// INV-1..3 + INV-5 lock GUI-lambda wiring that needs a live QStatusBar +
+// INV-1..3, INV-5 and INV-7 lock GUI-lambda wiring that needs a live QStatusBar +
 // PTY-backed terminals to drive end-to-end, so they are asserted by
 // source-scrape (same approach as claude_statusbar_focus_routing). INV-4
 // (tracker rule retention) is exercised behaviourally through the real
@@ -110,6 +110,31 @@ TEST(ClaudePromptLifecycle, PromptAnchorWiring) {
         << "could not isolate refreshStatusBarForActiveTab";
     EXPECT_TRUE(contains(refresh, "maybeShowPromptForActiveTab(t->shellPid())"))
         << "INV-5: refreshStatusBarForActiveTab must call the rebuild on switch";
+}
+
+// INV-7 (ANTS-7843) — the scroll scan lights a background tab, keeps its rule,
+// and puts the light out when the prompt goes. Only the button is for the tab
+// in front.
+TEST(ClaudePromptLifecycle, ScrollScanLightsABackgroundTab) {
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string show = between(
+        mw, "void MainWindow::showScrollScanPermissionButton(",
+        "void MainWindow::connectTerminal(");
+    ASSERT_FALSE(show.empty()) << "INV-7: showScrollScanPermissionButton not found";
+    const auto light = show.find("markShellAwaitingInput(scrollScanAwaitingPid, true, rule)");
+    const auto gate = show.find("terminal != focusedTerminal()");
+    const auto button = show.find("new QPushButton");
+    ASSERT_NE(light, std::string::npos) << "INV-7: the tab is not lit with its rule";
+    ASSERT_NE(gate, std::string::npos) << "INV-7: the button shows for a background tab";
+    EXPECT_LT(light, gate) << "INV-7: a background tab's prompt is dropped";
+    EXPECT_LT(gate, button) << "INV-7: the button shows for a background tab";
+
+    const std::string cleared = between(
+        mw, "connect(terminal, &TerminalWidget::claudePermissionCleared, this,", "});");
+    EXPECT_TRUE(contains(cleared, "markShellAwaitingInput(pid, false)"))
+        << "INV-7: a background tab stays lit after its prompt has gone";
+    EXPECT_TRUE(contains(cleared, "!terminal->claudeQuestionActive()"))
+        << "INV-7: the end of a permission prompt puts out a question's light";
 }
 
 // INV-6 (ANTS-1852) — a still-pending BACKGROUND tab's anchor is kept

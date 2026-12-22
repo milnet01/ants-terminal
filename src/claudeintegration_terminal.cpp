@@ -186,7 +186,7 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                     "List all open terminal tabs in this Ants instance. Each tab: "
                     "{index, title, cwd, shell_pid, claude_running, color}, plus, "
                     "for a tracked Claude session, claude_state "
-                    "(not_running|idle|thinking|tool_use|compacting), "
+                    "(not_running|idle|thinking|tool_use|compacting|prompting), "
                     "awaiting_input, and plan_mode / auditing / tool when set. "
                     "Envelope: {ok:true, tabs:[...]}.");
                 tabListTool["detail"] = QStringLiteral(
@@ -195,8 +195,10 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                     "claude_running, color}. When a tab runs a tracked "
                     "Claude session it also carries (ANTS-1865) "
                     "`claude_state` (not_running|idle|thinking|tool_use|"
-                    "compacting), `awaiting_input` (bool — permission prompt "
-                    "active), and the lean overlays `plan_mode` / `auditing` "
+                    "compacting|prompting), `awaiting_input` (bool — true "
+                    "with prompting: Claude waits on the user for a "
+                    "permission, a question or a plan, as the red tab "
+                    "shows), and the lean overlays `plan_mode` / `auditing` "
                     "(emitted only when true) + `tool` (the active tool name "
                     "when tool_use) — so a session can verify the per-tab "
                     "Claude dot/prompt state programmatically instead of "

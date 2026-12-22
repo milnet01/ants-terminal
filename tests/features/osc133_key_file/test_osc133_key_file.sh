@@ -37,7 +37,7 @@ check() {  # <label> <output> <expected key>
     fi
 }
 
-export TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="$env_key"
+export TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY="$env_key"
 
 run() {  # <shell> <script> <xdg dir>
     XDG_CONFIG_HOME="$3" "$1" -c "$body" _ "$2" 2>&1

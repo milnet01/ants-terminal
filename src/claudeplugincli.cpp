@@ -19,7 +19,8 @@ namespace {
 constexpr int kStepTimeoutMs = 180 * 1000;
 }  // namespace
 
-void run(QObject *owner, const QStringList &args, const Done &done) {
+void run(QObject *owner, const QStringList &args, const Done &done,
+         const QString &workingDir) {
     const QString claude = claude_setup::claudeProgram();
     if (claude.isEmpty()) {
         done(-1, {}, QByteArrayLiteral("Claude Code is not installed"));
@@ -32,6 +33,7 @@ void run(QObject *owner, const QStringList &args, const Done &done) {
         env.remove(QString::fromLatin1(name));
     proc->setProcessEnvironment(env);
     proc->setStandardInputFile(QProcess::nullDevice());
+    proc->setWorkingDirectory(workingDir);
     auto *timer = new QTimer(proc);
     timer->setSingleShot(true);
     QObject::connect(timer, &QTimer::timeout, proc, [proc] {
@@ -64,6 +66,17 @@ Listed pluginIn(const QByteArray &json, const QString &id) {
         if (o.value(QStringLiteral("id")).toString() != id) continue;
         out.found = true;
         out.enabled = out.enabled || o.value(QStringLiteral("enabled")).toBool();
+    }
+    return out;
+}
+
+QList<Install> pluginInstalls(const QByteArray &json, const QString &id) {
+    QList<Install> out;
+    for (const QJsonValue &v : QJsonDocument::fromJson(json).array()) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("id")).toString() != id) continue;
+        out.append({o.value(QStringLiteral("scope")).toString(QStringLiteral("user")),
+                    o.value(QStringLiteral("projectPath")).toString()});
     }
     return out;
 }

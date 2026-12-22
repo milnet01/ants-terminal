@@ -34,9 +34,9 @@ Resolved forFocused(const ClaudeTabTracker *tracker,
 Display display(const Resolved &r) {
     if (r.awaitingInput) return Display::AwaitingInput;
     // ANTS-5718 — a question with choices, or a plan awaiting approval,
-    // blocks on the user while it is the tool in flight. The screen scan
-    // (ANTS-1858) lights only the focused tab; this lights every tab.
-    // Tool names here match without case, like the Bash check below.
+    // blocks on the user while it is the tool in flight. This needs no hook
+    // and no screen scan. Tool names here match without case, like the Bash
+    // check below.
     if (r.base == ClaudeState::ToolUse
         && (r.tool.compare(QLatin1String("AskUserQuestion"),
                            Qt::CaseInsensitive) == 0
@@ -67,6 +67,18 @@ Display display(const Resolved &r) {
         case ClaudeState::NotRunning: return Display::Hidden;
     }
     return Display::Hidden;
+}
+
+QString stateName(const Resolved &r) {
+    if (display(r) == Display::AwaitingInput) return QStringLiteral("prompting");
+    switch (r.base) {  // no default, as in display()
+        case ClaudeState::NotRunning: return QStringLiteral("not_running");
+        case ClaudeState::Idle:       return QStringLiteral("idle");
+        case ClaudeState::Thinking:   return QStringLiteral("thinking");
+        case ClaudeState::ToolUse:    return QStringLiteral("tool_use");
+        case ClaudeState::Compacting: return QStringLiteral("compacting");
+    }
+    return QStringLiteral("idle");
 }
 
 QString backgroundLabel(const Resolved &r) {

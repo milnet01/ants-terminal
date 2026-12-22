@@ -157,8 +157,8 @@ else
 fi
 
 if [ -z "$event" ]; then
-    printf '[ants:inbox] %s unread %s from other sessions — read with session_message (op:"inbox"), then ack each.\n' \
-        "$count" "$noun"
+    printf '[ants:inbox] %s unread %s from other sessions — read with session_message (op:"inbox", caller_cwd:"%s"), then ack each.\n' \
+        "$count" "$noun" "$cwd"
     exit 0
 fi
 
@@ -168,7 +168,7 @@ else
     seen="$count unread $noun"
 fi
 visible="[ants:inbox] $seen from other sessions."
-context="[ants:inbox] $seen from other sessions are waiting in this project's inbox. Read them now, before continuing other work: call session_message with op:\"inbox\", act on or answer each, then ack each with op:\"ack\". Tell the user what they asked for."
+context="[ants:inbox] $seen from other sessions are waiting in this project's inbox. Read them now, before continuing other work: call session_message with op:\"inbox\" and caller_cwd:\"$cwd\", act on or answer each, then ack each with op:\"ack\" and the same caller_cwd. Tell the user what they asked for."
 # An event name came from jq, so jq is present here.
 jq -cn --arg ev "$event" --arg vis "$visible" --arg ctx "$context" \
     '{systemMessage: $vis, hookSpecificOutput: {hookEventName: $ev, additionalContext: $ctx}}'

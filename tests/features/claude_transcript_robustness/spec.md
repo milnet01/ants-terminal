@@ -177,14 +177,12 @@ plus `data-flow-records`, `tools-used`, `queue-operation`,
 pre-ANTS-5779 walk both readings were undetermined, so the tab kept the
 last turn's "idle".
 
-**INV-22** — In Code Mode, a question asked from a script reads as that
-question while it waits (ANTS-7824). The newest `data-flow-records` record
-that names a tool, with no assistant or user record after it, listing an
-`AskUserQuestion` or `ExitPlanMode` entry that carries
-`inner_call_index`, returns `ToolUse` and that tool. A record carrying
-`snapshot`, which lists every tool the session used, does not count. The
-Poll's result after it returns `Thinking` again. Before the fix the
-question read `Thinking`, so the tab never showed "prompting".
+**INV-22** — A `data-flow-records` record never changes the state
+(ANTS-7842). Claude Code writes a Code Mode question's record only once the
+question is answered (measured 2026-12-04), so an `AskUserQuestion` entry
+with `inner_call_index` after a tool result still reads `Thinking`. The
+open question is read from the hooks and Claude Code's own status instead
+(`claude_question_prompt_dot` INV-10 and INV-11).
 
 ## Out of scope
 

@@ -18,7 +18,7 @@ time printed it too, when tracing was already on (ANTS-7803).
 ## How it is tested
 
 `test_osc133_xtrace.sh` sources each file in a fresh non-interactive shell
-with `TERM_PROGRAM=ants-terminal` and a test key. It turns tracing on,
+with `TERM_PROGRAM=AntsTerminal` and a test key. It turns tracing on,
 sources the file, calls the emit helper, and searches the sequence and the trace together for the
 key. The signed sequence proves the signer ran. The zsh half is skipped,
 with a message, when zsh is not installed. The whole test is skipped when

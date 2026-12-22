@@ -61,6 +61,7 @@ public:
         writeFile(bin + "/claude",
             "#!/bin/sh\n"
             "echo \"$*\" >> \"$FAKE_CLAUDE_LOG\"\n"
+            "case \"$*\" in \"plugin uninstall\"*) pwd -P >> \"$FAKE_CLAUDE_LOG.cwd\";; esac\n"
             "if [ -n \"$FAKE_CLAUDE_FAIL\" ]; then case \"$*\" in *\"$FAKE_CLAUDE_FAIL\"*) "
             "echo \"failed: $*\" >&2; exit 1;; esac; fi\n"
             "case \"$*\" in\n"
@@ -209,6 +210,41 @@ TEST(ClaudeWorkflowPack, Inv4OffRemovesOnlyAntsOwnMarketplace) {
                                         "plugin uninstall " + kPlugin + " --scope user",
                                         "plugin marketplace list --json"}));
     EXPECT_TRUE(QFileInfo::exists(box.cacheDir()));
+}
+
+// INV-6 (ANTS-7971) — claude uninstalls a project or local install only at that
+// scope and from that project's folder.
+TEST(ClaudeWorkflowPack, Inv6OffUninstallsAtEachListedScope) {
+    Box box;
+    Config config;
+    const QString one = box.base.path() + "/one", two = box.base.path() + "/two";
+    ASSERT_TRUE(QDir().mkpath(one) && QDir().mkpath(two));
+    const QString entry =
+        QStringLiteral(R"({"id":"ants-workflow@ants-workflow","scope":"%1","projectPath":"%2"})");
+    box.guard.setEnv("FAKE_LIST_JSON",
+        ("[" + entry.arg("project", one) + "," + entry.arg("local", two) + "," +
+         entry.arg("local", box.base.path() + "/deleted") +
+         R"(,{"id":"ants-workflow@ants-workflow","scope":"user"}])").toUtf8());
+
+    const auto [on, status] = flip(config, {box.pack}, false);
+    EXPECT_FALSE(on) << status.toStdString();
+    EXPECT_EQ(box.calls(), (QStringList{"plugin list --json",
+                                        "plugin uninstall " + kPlugin + " --scope project",
+                                        "plugin uninstall " + kPlugin + " --scope local",
+                                        "plugin uninstall " + kPlugin + " --scope user",
+                                        "plugin marketplace list --json"}));
+    QFile cwds(box.log + ".cwd");
+    ASSERT_TRUE(cwds.open(QIODevice::ReadOnly));
+    EXPECT_EQ(QString::fromUtf8(cwds.readAll()).split('\n').mid(0, 2),
+              (QStringList{QDir(one).canonicalPath(), QDir(two).canonicalPath()}));
+
+    // One that fails leaves the switch on and stops there.
+    box.reset();
+    box.guard.setEnv("FAKE_CLAUDE_FAIL", "--scope local");
+    const auto [stillOn, why] = flip(config, {box.pack}, false);
+    EXPECT_TRUE(stillOn);
+    EXPECT_TRUE(why.startsWith("Still on")) << why.toStdString();
+    EXPECT_EQ(box.calls().size(), 3) << box.calls().join(" | ").toStdString();
 }
 
 TEST(ClaudeWorkflowPack, Inv5ShippedPackNamesNoMachineFolder) {

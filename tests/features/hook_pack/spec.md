@@ -217,7 +217,8 @@ fresh one; after one warned grep the old one is gone and the others remain.
 
 - With an unread count of 2 it prints one line beginning
   `[ants:inbox] 2 unread messages from other sessions`; with 1, the
-  singular `1 unread message from`.
+  singular `1 unread message from`. The line names the `caller_cwd` to
+  pass, which `session_message` requires (ANTS-7856).
 - It prints nothing with a count of 0, on a refusal, when `ants-mcpd`
   fails, or when no `ants-mcpd` is found — and exits 0 each time.
 - It asks about the `cwd` from the hook payload, and from a subdirectory
@@ -232,7 +233,7 @@ When the payload names its event, the hook answers in JSON instead of the
 plain line: `systemMessage` (shown to the user) beginning
 `[ants:inbox] 2 unread messages`, and `hookSpecificOutput` with that
 `hookEventName` and an `additionalContext` telling Claude to read the
-inbox (`op:"inbox"`) before other work.
+inbox (`op:"inbox"`, with the `caller_cwd` to pass) before other work.
 
 On PostToolUse it keeps the count it last announced per `session_id`
 (under `$XDG_RUNTIME_DIR/ants-inbox/`). It speaks only when the count has

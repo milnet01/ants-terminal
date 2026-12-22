@@ -171,6 +171,22 @@ TEST(ClaudeStateResolver, Inv5bChoiceToolsAwaitInput) {
     EXPECT_EQ(claudestate::display(r), Display::Thinking);
 }
 
+// ANTS-7840 — tab_list's claude_state word follows the red tab, and is the base
+// state for every other display.
+TEST(ClaudeStateResolver, Ants7840StateNameFollowsTheTab) {
+    const auto name = [](const ClaudeTabTracker::ShellState &s) {
+        return claudestate::stateName(claudestate::fromShell(s)).toStdString();
+    };
+    EXPECT_EQ(name(makeShell(ClaudeState::Thinking, {}, false, false, true)), "prompting");
+    EXPECT_EQ(name(makeShell(ClaudeState::ToolUse, QStringLiteral("AskUserQuestion"))),
+              "prompting");
+    EXPECT_EQ(name(makeShell(ClaudeState::ToolUse, QStringLiteral("Bash"))), "tool_use");
+    EXPECT_EQ(name(makeShell(ClaudeState::Thinking, {}, /*planMode=*/true)), "thinking");
+    EXPECT_EQ(name(makeShell(ClaudeState::Idle)), "idle");
+    EXPECT_EQ(name(makeShell(ClaudeState::Compacting)), "compacting");
+    EXPECT_EQ(name(makeShell(ClaudeState::NotRunning)), "not_running");
+}
+
 // INV-6 — NotRunning collapses to Hidden; awaitingInput is the one
 // signal that can fire BEFORE any transcript event lands.
 TEST(ClaudeStateResolver, Inv6NotRunningHidden) {

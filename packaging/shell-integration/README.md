@@ -114,7 +114,7 @@ likely the key file is missing or empty. Check with
   nothing.
 
 - **TERM_PROGRAM gate**: the hook only activates when `TERM_PROGRAM` is
-  `ants-terminal`. Inside tmux / screen / a different terminal, the hook
+  `AntsTerminal`, which Ants sets in each tab. Inside tmux / screen / a different terminal, the hook
   no-ops so it never emits OSC 133 markers a non-Ants terminal might
   not understand.
 

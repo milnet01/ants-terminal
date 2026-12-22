@@ -13,6 +13,7 @@
 using ants::claude_plugin::lastLine;
 using ants::claude_plugin::marketplaceIn;
 using ants::claude_plugin::pluginIn;
+using ants::claude_plugin::pluginInstalls;
 using ants::claude_plugin::run;
 
 namespace {
@@ -135,6 +136,24 @@ void WorkflowPackSwitch::install() {
         });
 }
 
+void WorkflowPackSwitch::uninstallEach(QList<ants::claude_plugin::Install> left,
+                                       const std::function<void()> &done) {
+    if (left.isEmpty()) return done();
+    const ants::claude_plugin::Install at = left.takeFirst();
+    // A deleted project folder: there is nowhere to uninstall it from.
+    if (!at.projectPath.isEmpty() && !QFileInfo(at.projectPath).isDir())
+        return uninstallEach(left, done);
+    run(this, {"plugin", "uninstall", QString::fromLatin1(kPlugin), "--scope", at.scope},
+        [this, left, done](int c, const QByteArray &o, const QByteArray &e) {
+            if (c != 0)
+                return finish(true, QStringLiteral("Still on: could not uninstall "
+                                                   "the workflow pack (%1).")
+                                        .arg(lastLine(e, o)));
+            uninstallEach(left, done);
+        },
+        at.projectPath);
+}
+
 void WorkflowPackSwitch::turnOff() {
     if (m_running) return;
     m_running = true;
@@ -169,14 +188,6 @@ void WorkflowPackSwitch::turnOff() {
             if (code != 0)
                 return finish(true, QStringLiteral("Still on: could not list the plugins (%1).")
                                         .arg(lastLine(err, out)));
-            if (!pluginIn(out, plugin).found) return removeOurs();
-            run(this, {"plugin", "uninstall", plugin, "--scope", "user"},
-                [this, removeOurs](int c, const QByteArray &o, const QByteArray &e) {
-                    if (c != 0)
-                        return finish(true, QStringLiteral("Still on: could not uninstall "
-                                                           "the workflow pack (%1).")
-                                                .arg(lastLine(e, o)));
-                    removeOurs();
-                });
+            uninstallEach(pluginInstalls(out, plugin), removeOurs);
         });
 }

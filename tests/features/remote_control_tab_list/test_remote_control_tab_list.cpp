@@ -98,6 +98,10 @@ static int runMain() {
         fail("INV-8", "tabsAsJson must emit claude_state");
     if (!contains(mwSrc, "\"awaiting_input\""))
         fail("INV-8", "tabsAsJson must emit awaiting_input");
+    // ANTS-7840 — both through the resolver that colours the tab.
+    if (!contains(mwSrc, "t[\"claude_state\"] = claudestate::stateName(resolved)") ||
+        !contains(mwSrc, "claudestate::display(resolved) == claudestate::Display::AwaitingInput"))
+        fail("INV-8", "claude_state / awaiting_input must agree with the tab colour");
 
     // INV-6: response envelope includes both ok:true and tabs.
     if (!contains(rcSrc, "out[\"tabs\"] = m_main->tabsAsJson()"))

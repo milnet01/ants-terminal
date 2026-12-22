@@ -88,7 +88,7 @@ sign_in() {  # <shell> <script> <PATH> [<$ANTS_OSC133_KEY>]
     rm -f "$tmp/openssl-calls" "$tmp/python-argv"
     # ANTS-6441 — no key file, so the hooks sign with $ANTS_OSC133_KEY, not
     # the user's real key file.
-    (cd "$tmp/plant" && TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="${4:-$key}" PATH="$3" \
+    (cd "$tmp/plant" && TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY="${4:-$key}" PATH="$3" \
         XDG_CONFIG_HOME="$tmp/no-config" \
         "$(command -v "$1")" -c \
         'source "$1"; __ants_osc133_promptid=7; __ants_osc133_hmac D 0' _ "$2" 2>&1)
@@ -117,7 +117,7 @@ check_shell() {  # <shell> <script>
 # A, B and C (new id) each verify.
 prompt_in() {  # <shell> <script> <PATH>
     rm -f "$tmp/helper-calls" "$tmp/python-calls"
-    (cd "$tmp/plant" && TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="$key" PATH="$3" \
+    (cd "$tmp/plant" && TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY="$key" PATH="$3" \
         XDG_CONFIG_HOME="$tmp/no-config" CNT1="$tmp/helper-calls" CNT2="$tmp/python-calls" \
         "$(command -v "$1")" -c \
         'source "$1"; __ants_osc133_precmd >/dev/null; : > "$CNT1"; : > "$CNT2"; false
