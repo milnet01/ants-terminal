@@ -682,6 +682,25 @@ TEST(RoadmapReadSeam, Inv2BackendsAgree) {
     EXPECT_EQ(idless.sectionHeading, QStringLiteral("Work"));
     EXPECT_EQ(idless.sectionSlug, QStringLiteral("work-2"))
         << "uniqueSlug() is stateful across the whole walk";
+
+    // ANTS-7948 — a slug-filtered read reads only its sections' items, and
+    // returns exactly the whole read's records in those sections, in order.
+    // "work-2" exists only after the stateful slugger has seen "work".
+    for (const QSet<QString> &slugs :
+         {QSet<QString>{QStringLiteral("work")}, QSet<QString>{QStringLiteral("work-2")},
+          QSet<QString>{QStringLiteral("work"), QStringLiteral("work-2")}}) {
+        const auto filtered = RoadmapSource::bulletsFromStore(
+            *interactive, projectId, false, &why, &err, {}, &slugs);
+        ASSERT_TRUE(filtered.has_value()) << err.toStdString();
+        QStringList want, got;
+        for (const BulletRecord &r : *fromStore)
+            if (slugs.contains(r.sectionSlug))
+                want << describe(r);
+        for (const BulletRecord &r : *filtered)
+            got << describe(r);
+        EXPECT_FALSE(want.isEmpty());
+        EXPECT_EQ(got, want) << QStringList(slugs.values()).join(u',').toStdString();
+    }
 }
 
 TEST(RoadmapReadSeam, Inv2Membership) {

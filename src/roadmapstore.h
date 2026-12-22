@@ -750,6 +750,11 @@ public:
     // iterating. RoadmapRender::render() builds exactly this hash by hand today.
     std::optional<QHash<qint64, ItemWrite>> readItems(qint64 projectId,
                                                       QString *error = nullptr) const;
+    // ANTS-7948 — readItems() narrowed to the items filed in `sectionIds`, for
+    // a section= read that needs one subtree. Empty set → empty hash, no query.
+    std::optional<QHash<qint64, ItemWrite>>
+    readItemsInSections(qint64 projectId, const QSet<qint64> &sectionIds,
+                        QString *error = nullptr) const;
 
     // ANTS-3816's second half — how big is this project, WITHOUT materialising
     // it. One aggregate query; the point is that asking costs no rows.
@@ -1431,6 +1436,11 @@ public:
     static QString canonicalJson(const QJsonValue &o);
 
 private:
+    // readItems() and readItemsInSections(): one item query, with an optional
+    // " AND …" over kItemColumns' aliases appended to its WHERE.
+    std::optional<QHash<qint64, ItemWrite>>
+    readItemsWhere(qint64 projectId, const QString &andClause, QString *error) const;
+
     // ANTS-6720 — the one send path; sendMessage() is it with dedupe off.
     bool sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
                          const QString &body, const QString &fromSession,

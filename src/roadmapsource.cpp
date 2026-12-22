@@ -624,24 +624,6 @@ buildFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
                     QStringLiteral("project %1 holds %2 items, over the %3-item read ceiling")
                         .arg(projectId).arg(*count).arg(kItemCeiling));
 
-    // Then every item body in ONE query. This was a readItem() per item until
-    // INV-3's p95 case measured it: 83.4 ms of a 101.5 ms read on a
-    // 1,839-item project, against a 50 ms budget, with the whole
-    // render-and-parse half costing 8.6 ms (2026-08-04). § 4 named the batched
-    // reader as the remedy in advance and said to build it only if the budget
-    // red — it did, so ANTS-3816's first half lands here.
-    auto itemOf = store.readItems(projectId, error);
-    if (!itemOf)
-        return fail(ReadError::StoreFailed,
-                    QStringLiteral("could not read items for project %1").arg(projectId));
-
-    // An item with no element row reads back with sectionId 0: the unfiled tail.
-    QVector<std::pair<QString, qint64>> unfiled;   // (id_fold, item_pk)
-    for (auto it = itemOf->cbegin(); it != itemOf->cend(); ++it) {
-        if (it->sectionId == 0)
-            unfiled.append({RoadmapParse::foldId(it->id), it.key()});
-    }
-
     // Step 1 — sections, scoped by the caller's archive flag. SectionRow::
     // sourcePath is nullopt for the live roadmap and set for an archive, which
     // is the same distinction ANTS-3758's render routes files by.
@@ -668,25 +650,49 @@ buildFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
         return fail(ReadError::StoreFailed,
                     QStringLiteral("could not list elements for project %1").arg(projectId));
 
-    QVector<PendingRecord> pending;
-    pending.reserve(itemOf->size());
-    // Step 4 — accumulated across the WHOLE walk and never per section: the
-    // parser's uniqueSlug() is stateful, appending -2/-3 to a repeated heading
-    // text, and a stateless per-section slug diverges on the first duplicated
-    // title.
+    // Step 4 — slugs accumulate across the WHOLE walk and never per section:
+    // the parser's uniqueSlug() is stateful, appending -2/-3 to a repeated
+    // heading text, and a stateless per-section slug diverges on the first
+    // duplicated title. They come first so a section= read (ANTS-7349) knows
+    // its subtree before it reads any item (ANTS-7948).
     QSet<QString> seenSlugs;
-
-    for (const RoadmapStore::SectionRow &s : ordered) {
-        QString heading;
-        int level = 0;
-        QString slug;
+    QStringList slugOf;
+    slugOf.reserve(ordered.size());
+    QSet<qint64> wantedSections;
+    for (const RoadmapStore::SectionRow &s : std::as_const(ordered)) {
         // § 2.8's level-0 synthetic root emits no heading line at all, so the
         // parser attributes its bullets to no section.
-        if (s.level != 0) {
-            heading = s.title;
-            level   = s.level;
-            slug    = RoadmapIndex::uniqueSlug(seenSlugs, s.title);
+        slugOf.append(s.level != 0 ? RoadmapIndex::uniqueSlug(seenSlugs, s.title) : QString());
+        if (onlySlugs && onlySlugs->contains(slugOf.constLast()))
+            wantedSections.insert(s.sectionId);
+    }
+
+    // Then the item bodies in ONE query, not a readItem() per item: that N+1
+    // cost 83.4 ms of a 101.5 ms read on a 1,839-item project (2026-08-04,
+    // ANTS-3816). A section= read loads only its subtree's items.
+    auto itemOf = onlySlugs ? store.readItemsInSections(projectId, wantedSections, error)
+                            : store.readItems(projectId, error);
+    if (!itemOf)
+        return fail(ReadError::StoreFailed,
+                    QStringLiteral("could not read items for project %1").arg(projectId));
+
+    // An item with no element row reads back with sectionId 0: the unfiled
+    // tail. A section= read returns none of it (Step 6).
+    QVector<std::pair<QString, qint64>> unfiled;   // (id_fold, item_pk)
+    if (!onlySlugs) {
+        for (auto it = itemOf->cbegin(); it != itemOf->cend(); ++it) {
+            if (it->sectionId == 0)
+                unfiled.append({RoadmapParse::foldId(it->id), it.key()});
         }
+    }
+
+    QVector<PendingRecord> pending;
+    pending.reserve(itemOf->size());
+    for (qsizetype i = 0; i < ordered.size(); ++i) {
+        const RoadmapStore::SectionRow &s = ordered.at(i);
+        const QString &slug = slugOf.at(i);
+        const QString heading = s.level != 0 ? s.title : QString();
+        const int level = s.level;
 
         // Step 3 — the id arrives on the row (ANTS-3817). This was a
         // findSection() per section, with a "vanished between reads" error path
@@ -718,10 +724,9 @@ buildFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
     // an unfiled item has no section, therefore no sourcePath for the flag to
     // test, and hiding it from the live read would hide it from the only read
     // likely to surface the fault ANTS-3758's INV-4 refuses the render over.
-    // By the store's id_fold (foldId() reproduces it), then item_pk.
+    // By the store's id_fold (foldId() reproduces it), then item_pk. A
+    // section= read collected none: an unfiled item is in no subtree.
     std::sort(unfiled.begin(), unfiled.end());
-    if (onlySlugs)
-        unfiled.clear();
     for (const auto &[fold, pk] : std::as_const(unfiled))
         pending.append({&*itemOf->constFind(pk), QString(), 0, QString()});
 

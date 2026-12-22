@@ -3671,11 +3671,33 @@ std::optional<RoadmapStore::ItemWrite> RoadmapStore::readItem(qint64 itemPk,
 
 std::optional<QHash<qint64, RoadmapStore::ItemWrite>>
 RoadmapStore::readItems(qint64 projectId, QString *error) const {
+    return readItemsWhere(projectId, QString(), error);
+}
+
+std::optional<QHash<qint64, RoadmapStore::ItemWrite>>
+RoadmapStore::readItemsInSections(qint64 projectId, const QSet<qint64> &sectionIds,
+                                  QString *error) const {
+    if (sectionIds.isEmpty())
+        return QHash<qint64, ItemWrite>{};
+    // Section ids are store-issued integers, so they are spliced, not bound:
+    // a subtree can outnumber SQLite's bind-parameter limit.
+    QStringList ids;
+    ids.reserve(sectionIds.size());
+    for (const qint64 id : sectionIds)
+        ids << QString::number(id);
+    return readItemsWhere(projectId,
+                          QStringLiteral(" AND e.section_id IN (%1)").arg(ids.join(u',')),
+                          error);
+}
+
+std::optional<QHash<qint64, RoadmapStore::ItemWrite>>
+RoadmapStore::readItemsWhere(qint64 projectId, const QString &andClause,
+                             QString *error) const {
     QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
     // ANTS-6049 — every read below walks its rows once, so none keeps Qt's
     // per-row cache: it copied every column of every row a second time.
     q.setForwardOnly(true);
-    q.prepare(QLatin1String(kItemColumns) + QStringLiteral("WHERE i.project_id = ?"));
+    q.prepare(QLatin1String(kItemColumns) + QStringLiteral("WHERE i.project_id = ?") + andClause);
     q.addBindValue(projectId);
     if (!q.exec()) {
         if (error)
