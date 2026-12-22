@@ -116,9 +116,26 @@ TEST(DocDedupVerb, Inv8RefusalMinimums) {
     ASSERT_GE(enumerate, 0);
     EXPECT_LT(validate, enumerate)
         << "the path must be validated before the walk, not after it";
+}
 
-    // (3) nothing to scan → ok:true with EMPTY arrays, not a refusal: a docs
-    // folder holding no document. A non-existent path refuses (ANTS-5554).
+// INV-8 (3) — nothing to scan → ok:true with EMPTY arrays, not a refusal: a
+// docs folder holding no document. A non-existent path refuses (ANTS-5554).
+// Its own case so a wiring miss above cannot hide it.
+TEST(DocDedupVerb, Inv8NothingToScanIsOk) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/docs")));
+    RemoteControl rc(nullptr);
+    const QJsonObject handled =
+        rc.cmdDocDedup({{QStringLiteral("caller_cwd"), root}}).object();
+    EXPECT_TRUE(handled.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(handled).toJson().toStdString();
+    for (const char *k : {"findings", "pairs", "clusters", "checked_docs"}) {
+        const QJsonValue v = handled.value(QString::fromUtf8(k));
+        EXPECT_TRUE(v.isArray() && v.toArray().isEmpty()) << k;
+    }
+
     const QJsonObject empty = RemoteControl::docDedupBuildResponse({}, {});
     EXPECT_TRUE(empty.value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(empty.value(QStringLiteral("findings")).toArray().isEmpty());

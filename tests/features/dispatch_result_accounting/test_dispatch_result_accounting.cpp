@@ -7,6 +7,7 @@
 // Behaviour tests: both rules are exposed as statics so they can be
 // checked without driving a dispatch.
 
+#include "../../_support/srcgrep.h"
 #include "claudeintegration.h"
 
 #include <QJsonArray>
@@ -112,6 +113,25 @@ TEST(DispatchResultAccounting, Inv10RefusalResultCarriesIsError) {
     ASSERT_EQ(content.size(), 1);
     EXPECT_EQ(content.at(0).toObject().value(QStringLiteral("text")).toString(),
               wrapped) << "the body must travel unchanged";
+}
+
+// INV-12 — the dispatch site hands the refusal code to recordDispatch and
+// leaves a dispatcher-level result alone. Source-grep: driving a whole
+// dispatch is out of this test's reach.
+TEST(DispatchResultAccounting, Inv12RefusalCodeReachesRecordDispatch) {
+    const std::string ci =
+        ants_test::stripComments(ants_test::slurpClaudeIntegration());
+    EXPECT_NE(ci.find("reply.refusalCode = handlerRefusalCode(responseText);"),
+              std::string::npos);
+    const std::string site = ants_test::regionBetween(
+        ci, "if (dispatchResult == QLatin1String(\"ok\"))", "haveResult = true;");
+    ASSERT_FALSE(site.empty()) << "the refusal code may override only \"ok\"";
+    const auto feed = site.find("dispatchResult = reply.refusalCode;");
+    const auto record = site.find("recordDispatch(toolName");
+    ASSERT_NE(feed, std::string::npos);
+    ASSERT_NE(record, std::string::npos);
+    EXPECT_LT(feed, record);
+    EXPECT_NE(site.find("dispatchResult)", record), std::string::npos);
 }
 
 TEST(DispatchResultAccounting, Inv11SuccessResultCarriesNoIsError) {

@@ -28,6 +28,8 @@
 
 #include <string>
 
+#include <unistd.h>
+
 #include <gtest/gtest.h>
 
 #if !defined(ANTS_RC_SOURCES)
@@ -532,6 +534,7 @@ TEST(DocLintFix, Inv15CapDoesNotBoundRepairs) {
 // INV-14 — a write that fails is contained, and reports nothing as repaired.
 // ---------------------------------------------------------------------------
 TEST(DocLintFix, Inv14WriteFailureIsContained) {
+    if (::geteuid() == 0) GTEST_SKIP() << "root writes a directory whatever its mode";
     Tree t;
     t.write(QStringLiteral("docs/a.md"), kSimple);
 
@@ -712,6 +715,13 @@ TEST(DocLintFix, Inv16DryRunRequiresFix) {
            "envelope of a plain read";
     EXPECT_TRUE(src.contains(QStringLiteral("dry_run requires fix:true")))
         << "the refusal no longer says which pair was wrong";
+
+    Tree t;
+    RemoteControl rc(nullptr);
+    const QJsonObject r = rc.cmdDocLint({{QStringLiteral("caller_cwd"), t.root},
+                                         {QStringLiteral("dry_run"), true}}).object();
+    EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
+        << QJsonDocument(r).toJson().toStdString();
 }
 
 // ANTS-7280 — a CRLF document is repaired as DocIntegrity reads it, `\r`

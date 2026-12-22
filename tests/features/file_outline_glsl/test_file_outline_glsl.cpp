@@ -118,10 +118,14 @@ TEST(FileOutlineGlsl, ExtensionSetMatchesTheSymbolQueryLane) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
 
-    const QString shader = writeShader(dir, QStringLiteral("x.tese"));
-    EXPECT_EQ(FileOutline::compute(shader, FileOutline::Mode::Auto, true, 1000)
-                  .value(QStringLiteral("language")).toString(),
-              QStringLiteral("glsl"));
+    // Every extension in the one list SymbolQuery asks too.
+    ASSERT_TRUE(FileOutline::glslExtensions().contains(QStringLiteral("tesc")));
+    for (const QString &ext : FileOutline::glslExtensions()) {
+        const QString shader = writeShader(dir, QStringLiteral("x.") + ext);
+        EXPECT_EQ(FileOutline::compute(shader, FileOutline::Mode::Auto, true, 1000)
+                      .value(QStringLiteral("language")).toString(),
+                  QStringLiteral("glsl")) << ext.toStdString();
+    }
 
     const QString fsharp = writeShader(dir, QStringLiteral("x.fs"));
     EXPECT_NE(FileOutline::compute(fsharp, FileOutline::Mode::Auto, true, 1000)
@@ -160,4 +164,7 @@ TEST(FileOutlineGlsl, CarriesStructsAndFileScopeConstants) {
 
     EXPECT_TRUE(syms.contains(QStringLiteral("Ray")))
         << "struct missing — symbols: " << syms.join(QStringLiteral(",")).toStdString();
+    EXPECT_TRUE(syms.contains(QStringLiteral("kEpsilon")))
+        << "file-scope const missing — symbols: "
+        << syms.join(QStringLiteral(",")).toStdString();
 }

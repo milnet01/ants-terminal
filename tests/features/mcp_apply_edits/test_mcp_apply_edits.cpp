@@ -48,24 +48,30 @@ TEST(McpApplyEdits, WiringContract) {
     const std::string rcCpp = ants_test::slurpRemoteControl();
     const std::string ciCpp = ants_test::slurpClaudeIntegration();
     const std::string mwCpp = ants_test::slurpMainWindow();
+    // Scoped to this verb: other verbs validate paths and write atomically too.
+    const std::string handler =
+        ants_test::slurpFunctionBody(rcCpp, "RemoteControl::cmdApplyEdits");
+    const std::string contract =
+        ants_test::slurpFunctionBody(ciCpp, "ClaudeIntegration::callerCwdContractFor");
+    const std::string::size_type row = contract.find("\"apply_edits\"");
 
     expect(has(rcHdr, "cmdApplyEdits(const QJsonObject &req)"), "W1 decl",
            "remotecontrol.h missing cmdApplyEdits declaration");
-    expect(has(rcCpp, "cmdApplyEdits") && has(rcCpp, "ApplyEdits::applyToContent"),
+    expect(has(handler, "ApplyEdits::applyToContent"),
            "W1 impl", "remotecontrol.cpp cmdApplyEdits must call ApplyEdits::applyToContent");
-    expect(has(rcCpp, "validatePath") && has(rcCpp, "apply_edits"),
+    expect(has(handler, "validatePath"),
            "W1 pathvalidation", "cmdApplyEdits must validate each path arg");
-    expect(has(rcCpp, "QSaveFile") && has(rcCpp, "fsyncParentDir"),
+    expect(has(handler, "QSaveFile") && has(handler, "fsyncParentDir"),
            "W1 atomic", "cmdApplyEdits must write atomically (QSaveFile + fsyncParentDir)");
     expect(has(ciCpp, "\"apply_edits\""), "W1 schema",
            "claudeintegration.cpp missing apply_edits registration");
-    expect(has(ciCpp, "callerCwdContractFor") &&
-           has(ciCpp, "C::Required") && has(ciCpp, "apply_edits"),
+    expect(row != std::string::npos && has(contract.substr(row, 100), "C::Required"),
            "W1 Required", "apply_edits must be callerCwdContractFor → Required");
     expect(has(ciCpp, "\"edits\""), "W1 prop edits",
            "apply_edits schema missing the edits property");
-    expect(has(mwCpp, "registerToolProvider(\"apply_edits\"") &&
-           has(mwCpp, "cmdApplyEdits"), "W1 dispatch",
+    expect(has(ants_test::regionBetween(mwCpp, "registerToolProvider(\"apply_edits\"",
+                                        "registerToolProvider("),
+               "cmdApplyEdits"), "W1 dispatch",
            "mainwindow.cpp must register apply_edits → cmdApplyEdits");
     EXPECT_EQ(0, expect_failures());
 }
@@ -917,6 +923,13 @@ TEST(McpApplyEdits, Ants4838PerEditCountsAndExpectCount) {
     EXPECT_EQ(counts.at(1).toObject().value("index").toInt(), 1);
     EXPECT_EQ(counts.at(1).toObject().value("replacements").toInt(), 2);
 
+    // A dry run reports the same counts.
+    writeText("a a a b b\n");
+    req["dry_run"] = true;
+    EXPECT_EQ(rc.cmdApplyEdits(req).object()
+                  .value(QStringLiteral("edit_replacements")).toArray(), counts);
+    req.remove("dry_run");
+
     // A count mismatch skips the edit and leaves the file untouched.
     writeText("x x x\n");
     QJsonObject guarded = edit("x", "Y");
@@ -1004,6 +1017,17 @@ TEST(McpApplyEdits, Ants4856PartialBatchIsFlagged) {
         const QJsonObject r = run(whole, false);
         EXPECT_EQ(r.value(QStringLiteral("edits_skipped")).toInt(), 0);
         EXPECT_FALSE(r.contains(QStringLiteral("partial")));
+    }
+    // Nothing applied is not "partial", in a real run or a preview.
+    for (const bool dry : {false, true}) {
+        ASSERT_FALSE(seedDoc(dir).isEmpty());
+        QJsonArray none;
+        none.append(oldEdit("no such line", "x"));
+        none.append(oldEdit("nor this one", "y"));
+        const QJsonObject r = run(none, dry);
+        EXPECT_EQ(r.value(QStringLiteral("edits_skipped")).toInt(), 2);
+        EXPECT_FALSE(r.contains(QStringLiteral("partial")));
+        EXPECT_FALSE(r.contains(QStringLiteral("would_be_partial")));
     }
 }
 

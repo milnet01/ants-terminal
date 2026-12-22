@@ -174,10 +174,14 @@ TEST(FileOutlineCppScanner, ExternCLinkageFunctionDetected) {
         "{\n"
         "    std::vector<int> exts(4);\n"
         "    (void)exts;\n"
+        "}\n"
+        "extern \"C++\" void RB_Cpp_Init(void)\n"
+        "{\n"
         "}\n"));
     const QStringList fns = funcNames(path);
     EXPECT_TRUE(fns.contains(QStringLiteral("RB_VulkanProbe")));
     EXPECT_TRUE(fns.contains(QStringLiteral("RB_Vulkan_Init")));
+    EXPECT_TRUE(fns.contains(QStringLiteral("RB_Cpp_Init")));
     EXPECT_FALSE(fns.contains(QStringLiteral("devs")));   // MVP local, not a func
     EXPECT_FALSE(fns.contains(QStringLiteral("exts")));   // MVP local, not a func
 }

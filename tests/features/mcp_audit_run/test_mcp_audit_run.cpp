@@ -25,6 +25,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include <cctype>
+#include <filesystem>
 #include <string>
 
 ANTS_TEST_SCOPE();
@@ -151,7 +153,8 @@ TEST(mcp_audit_run, Inv10EnvScrubToolResolve) {
            "INV-10: env blocklist declared");
     expect(contains(cpp, "SSH_AUTH_SOCK"),
            "INV-10: SSH_AUTH_SOCK on blocklist");
-    expect(contains(cpp, "PATH"),
+    expect(contains(ants_test::slurpFunctionBody(cpp, "kEnvAllowlist() {"),
+                    "QStringLiteral(\"PATH\")"),
            "INV-10: PATH on allowlist");
     expect(contains(cpp, "AWS_"),
            "INV-10: AWS_* prefix block");
@@ -190,13 +193,65 @@ TEST(mcp_audit_run, Ants6776CapMessageKeepsWholeCharacters) {
     EXPECT_EQ(after.toUtf8().size(), 256) << "a whole character before the cut was dropped";
 }
 
+// INV-10 — the child keeps LC_* and drops what no list names, read back from
+// the environment a stand-in tool actually got.
+TEST(mcp_audit_run, Inv10ChildEnvironmentKeepsLcOnly) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString seen = tmp.filePath(QStringLiteral("seen.env"));
+    QFile tool(tmp.filePath(QStringLiteral("ruff")));
+    ASSERT_TRUE(tool.open(QIODevice::WriteOnly));
+    tool.write("#!/bin/sh\nenv > '" + seen.toUtf8() + "'\necho '[]'\n");
+    tool.close();
+    ASSERT_TRUE(tool.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                    QFileDevice::ExeOwner));
+    const QByteArray savedPath = qgetenv("PATH");
+    qputenv("PATH", tmp.path().toLocal8Bit() + ":/usr/bin:/bin");
+    qputenv("LC_ANTS_PROBE", "1");
+    qputenv("AWS_ANTS_PROBE", "1");
+    qputenv("ANTS_NOT_LISTED", "1");
+    AuditRunner::RunRequest req;
+    req.projectRoot = tmp.path();
+    req.tools = {QStringLiteral("ruff")};
+    AuditRunner::runAudit(req);
+    qputenv("PATH", savedPath);
+    qunsetenv("LC_ANTS_PROBE");
+    qunsetenv("AWS_ANTS_PROBE");
+    qunsetenv("ANTS_NOT_LISTED");
+
+    QFile got(seen);
+    ASSERT_TRUE(got.open(QIODevice::ReadOnly)) << "the stand-in tool never ran";
+    const QByteArray env = got.readAll();
+    EXPECT_TRUE(env.contains("LC_ANTS_PROBE=1"));
+    EXPECT_FALSE(env.contains("AWS_ANTS_PROBE"));
+    EXPECT_FALSE(env.contains("ANTS_NOT_LISTED"));
+}
+
+// INV-13 — the sample cascade: 10 kept while the reply fits, else 5, else 3.
+TEST(mcp_audit_run, Inv13SampleCascade) {
+    const struct { int messageBytes; int kept; } rows[] = {
+        {100, 10}, {3000, 5}, {6000, 3}};
+    for (const auto &row : rows) {
+        QHash<QString, AuditRunner::ToolResult> byTool;
+        AuditRunner::ToolResult &t = byTool[QStringLiteral("ruff")];
+        for (int i = 0; i < 10; ++i)
+            t.samples.append(QJsonObject{
+                {QStringLiteral("message"), QString(row.messageBytes, QLatin1Char('x'))}});
+        bool trimmed = false;
+        AuditRunner::internal::trimSamplesCascade(byTool, trimmed);
+        EXPECT_EQ(byTool.value(QStringLiteral("ruff")).samples.size(), row.kept)
+            << row.messageBytes;
+        EXPECT_EQ(trimmed, row.kept < 10) << row.messageBytes;
+    }
+}
+
 // INV-15 — scope tag sanitisation (source anchor).
 TEST(mcp_audit_run, Inv15ScopeTagRegex) {
     expect_reset();
     const std::string cpp = ants_test::slurpFile(SRC_AUDITRUNNER_CPP_PATH);
     expect(contains(cpp, "^[A-Za-z0-9._/+-]{1,128}$"),
            "INV-15: tag sanitisation regex present");
-    expect(contains(cpp, "startsWith(QLatin1Char('-'))"),
+    expect(contains(cpp, "!tag.startsWith(QLatin1Char('-'))"),
            "INV-15: leading-'-' reject");
     EXPECT_EQ(0, expect_failures());
 }
@@ -209,10 +264,7 @@ TEST(mcp_audit_run, Inv16CapRanges) {
     // auto-detect a compile-commands path. A QTemporaryDir keeps the
     // refusal-path-only contract intact.
     QTemporaryDir tmp;
-    if (!tmp.isValid()) {
-        expect(false, "INV-16: QTemporaryDir setup");
-        return;
-    }
+    ASSERT_TRUE(tmp.isValid()) << "INV-16: QTemporaryDir setup";
     const QString root = tmp.path();
 
     AuditRunner::RunRequest bad1;
@@ -421,7 +473,11 @@ TEST(mcp_audit_run, Ants2185ToolArgvAppliesFlagGuard) {
     expect(!contains(cpp, "args += scopedPaths"),
            "INV-18: tool branches must append the guarded `scoped` list, "
            "not the raw scopedPaths (argv option-injection)");
-    expect(contains(cpp, "flagSafeScopedPathImpl"),
+    const QStringList argv = AuditRunner::internal::toolArgv(
+        QStringLiteral("ruff"), QStringLiteral("/nonexistent-proj"),
+        {QStringLiteral("-x.py")});
+    expect(argv.contains(QStringLiteral("./-x.py")) &&
+               !argv.contains(QStringLiteral("-x.py")),
            "INV-18: toolArgv normalises scoped positionals via the "
            "flag-safe guard");
     EXPECT_EQ(0, expect_failures());
@@ -956,6 +1012,37 @@ TEST(mcp_audit_run, Ants3658TimeoutOverrideNamesALiveTest) {
         }
     }
     expect(registered, "ANTS-3658: the named test is registered in this bundle");
+
+    // Every other name in the file may live in another bundle, so it is
+    // checked against the test sources: a name with no TEST() is ignored by
+    // CTest, and its override lapses in silence.
+    std::string sources;
+    const std::filesystem::path testsDir =
+        std::filesystem::path(SLOW_TEST_TIMEOUTS_CMAKE).parent_path();
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(testsDir)) {
+        if (entry.path().extension() != ".cpp") continue;
+        for (char ch : ants_test::slurpFile(entry.path().string().c_str()))
+            if (!std::isspace(static_cast<unsigned char>(ch))) sources += ch;
+    }
+    int named = 0;
+    const QRegularExpression call(QStringLiteral("set_tests_properties\\(([^)]*?)PROPERTIES"));
+    const QRegularExpression name(QStringLiteral("(\\w+)\\.(\\w+)"));
+    auto calls = call.globalMatch(QString::fromStdString(cmake));
+    while (calls.hasNext()) {
+        auto names = name.globalMatch(calls.next().captured(1));
+        while (names.hasNext()) {
+            const auto m = names.next();
+            const std::string args = "(" + m.captured(1).toStdString() + ","
+                                     + m.captured(2).toStdString() + ")";
+            const bool defined = sources.find("TEST" + args) != std::string::npos
+                                 || sources.find("TEST_F" + args) != std::string::npos;
+            const std::string why = "slow_test_timeouts.cmake names no TEST(): "
+                                    + m.captured(0).toStdString();
+            expect(defined, why.c_str());
+            ++named;
+        }
+    }
+    expect(named > 1, "the names in slow_test_timeouts.cmake were parsed");
     EXPECT_EQ(0, expect_failures());
 }
 

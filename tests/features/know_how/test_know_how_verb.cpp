@@ -261,6 +261,8 @@ TEST(KnowHowVerb, SchemaDeclaresEveryArgumentRead) {
     const QString registry = readSource("src/mcptoolregistry.cpp");
     const int reg = registry.indexOf(QStringLiteral("registerToolProvider(\"know_how\""));
     ASSERT_GE(reg, 0);
-    EXPECT_LT(registry.indexOf(QStringLiteral("registerProjectScopedVerbs")), reg);
+    const int scoped = registry.indexOf(QStringLiteral("registerProjectScopedVerbs"));
+    ASSERT_GE(scoped, 0);
+    EXPECT_LT(scoped, reg);
     EXPECT_TRUE(QString::fromStdString(ants_test::slurpClaudeIntegration()).contains(QStringLiteral("toolName == QStringLiteral(\"know_how\")")));
 }

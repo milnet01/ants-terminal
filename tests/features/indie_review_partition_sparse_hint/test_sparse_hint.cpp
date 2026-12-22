@@ -43,13 +43,15 @@ std::string bodyOf(const std::string &src, const std::string &fnMarker) {
 TEST(indie_review_partition_sparse_hint, HintMentionsAdhocAndOverride) {
     expect_reset();
     const std::string rc = ants_test::slurpRemoteControl();
-    const std::string body =
-        bodyOf(rc, "RemoteControl::cmdIndieReviewPartition");
+    // Comments stripped: one explaining the hint must not satisfy a search.
+    const std::string body = ants_test::stripComments(
+        bodyOf(rc, "RemoteControl::cmdIndieReviewPartition"));
     expect(!body.empty(),
            "cmdIndieReviewPartition body present in remotecontrol.cpp");
     expect(body.find("sparse_partition_hint") != std::string::npos,
            "INV: cmdIndieReviewPartition emits sparse_partition_hint");
-    expect(body.find("ANTS-3567") != std::string::npos,
+    expect(bodyOf(rc, "RemoteControl::cmdIndieReviewPartition")
+                   .find("ANTS-3567") != std::string::npos,
            "INV: ANTS-3567 anchor present");
     // ANTS-6226 — indie_review_brief was removed (ANTS-5485); the hint names
     // what replaced it.
@@ -76,6 +78,35 @@ TEST(indie_review_partition_sparse_hint, GatedOnSparsePartition) {
     expect(body.find("sparse_partition") != std::string::npos,
            "INV-3: sparse_partition boolean flag emitted alongside the hint");
     EXPECT_EQ(0, expect_failures());
+}
+
+// INV-3, run for real: a two-lane partition carries neither key.
+TEST(indie_review_partition_sparse_hint, TwoLanePartitionHasNoSparseHint) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const auto write = [&](const QString &rel, const QByteArray &body) {
+        const QString p = QDir(tmp.path()).filePath(rel);
+        QDir().mkpath(QFileInfo(p).absolutePath());
+        QFile f(p);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(body);
+    };
+    write(QStringLiteral("src/a.cpp"), "int a() { return 0; }\n");
+    write(QStringLiteral("src/b.cpp"), "int b() { return 0; }\n");
+    write(QStringLiteral(".indie-review/partition.json"),
+          R"({"version":1,"lanes":[)"
+          R"({"name":"one","summary":"s","sourcePaths":["src/a.cpp"]},)"
+          R"({"name":"two","summary":"s","sourcePaths":["src/b.cpp"]}]})");
+
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    const QJsonObject out = rc.cmdIndieReviewPartition(req).object();
+    const std::string dump = QJsonDocument(out).toJson().toStdString();
+    ASSERT_EQ(out.value(QStringLiteral("lanes")).toArray().size(), 2) << dump;
+    EXPECT_FALSE(out.contains(QStringLiteral("sparse_partition_hint"))) << dump;
+    EXPECT_FALSE(out.contains(QStringLiteral("sparse_partition"))) << dump;
 }
 
 // ANTS-4846 — the partition reply names a rejected override instead of

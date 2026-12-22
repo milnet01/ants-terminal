@@ -25,11 +25,12 @@ const QByteArray kDiff =
     "+newName(1);\n"
     "+other();\n"
     " keep2\n"
-    "@@ -30 +31,2 @@\n"
+    "@@ -30 +31,3 @@\n"
     "-x\n"
     "+NewName(2);\n"
     "+++ y\n"
-    "\\ No newline at end of file\n";
+    "\\ No newline at end of file\n"
+    "+after\n";
 
 // `git grep -z` output with each NUL written as `|`.
 QByteArray z(const char *s) {
@@ -48,7 +49,7 @@ DiffFile parsedFile() {
 // INV-1 — every `+` line, numbered in the new file, marker stripped.
 TEST(GitStateFilters, AddedLinesCarryNewFileLineNumbers) {
     const QVector<AddedLine> a = GitWrap::addedLines(parsedFile(), {});
-    ASSERT_EQ(a.size(), 4);
+    ASSERT_EQ(a.size(), 5);
     EXPECT_EQ(a.at(0).line, 11);   // after one context line at 10
     EXPECT_EQ(a.at(0).text, QStringLiteral("newName(1);"));
     EXPECT_EQ(a.at(1).line, 12);
@@ -57,6 +58,7 @@ TEST(GitStateFilters, AddedLinesCarryNewFileLineNumbers) {
     EXPECT_EQ(a.at(2).text, QStringLiteral("NewName(2);"));
     EXPECT_EQ(a.at(3).line, 32);
     EXPECT_EQ(a.at(3).text, QStringLiteral("++ y"));
+    EXPECT_EQ(a.at(4).line, 33);   // the `\\ No newline` marker did not
 }
 
 // INV-2 — the match is a case-sensitive substring.

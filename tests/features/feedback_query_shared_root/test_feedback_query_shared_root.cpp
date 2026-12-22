@@ -204,6 +204,16 @@ TEST(feedback_query_shared_root, Inv3DefaultDirStillSearchedAndDeduped) {
         if (c.toString() == sibling) ++hits;
     EXPECT_EQ(hits, 1)
         << "scanning one directory twice must not offer the same file twice";
+
+    // A key pointing elsewhere adds to the default directory, never replaces it.
+    ASSERT_TRUE(writeFile(l.corpusFilePath, corpusFile()));
+    {
+        Config cfg;
+        cfg.setClaudeMcpFeedbackRoot(l.corpusDir);
+    }
+    EXPECT_TRUE(queryFor(l.callerProj).value(QStringLiteral("candidates")).toArray()
+                    .contains(QJsonValue(sibling)))
+        << "the default directory's file was lost to the configured root";
 }
 
 // ANTS-4647 — the WRITE side of the same key. ANTS-4647 refuses to derive for
@@ -405,6 +415,18 @@ TEST(feedback_query_shared_root, Inv7PendingKeepsDerivedRootAndDedupes) {
         << "both roots are scanned — configuring the key must not cost the "
            "directory that was scanned before it existed";
     EXPECT_EQ(fp.value(QStringLiteral("files_with_pending")).toInt(), 2);
+
+    // The key naming the derived directory by another spelling (a symlink):
+    // one directory, one count.
+    const QString spelled = QDir(tmp.path()).filePath(QStringLiteral("caller-link"));
+    ASSERT_TRUE(QFile::link(parent, spelled));
+    {
+        Config cfg;
+        cfg.setClaudeMcpFeedbackRoot(spelled);
+    }
+    EXPECT_EQ(feedbackPendingFor(l.callerProj)
+                  .value(QStringLiteral("files_scanned")).toInt(), 1)
+        << "one directory reached twice was counted twice";
 }
 
 // ANTS-4941 — a finding with NO `**Proposed ID:**` line at all is a THIRD
@@ -447,6 +469,7 @@ TEST(feedback_query_shared_root, Ants4941SlotlessFindingIsPendingInput) {
     ants_test::XdgGuard g;
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
+    sandboxConfig(g, tmp);
     const Layout l = makeLayout(tmp);
     ASSERT_TRUE(makeMaintainerProject(l.callerProj));
     {
@@ -498,6 +521,7 @@ TEST(feedback_query_shared_root, Ants4941TriagedFileStaysSilent) {
     ants_test::XdgGuard g;
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
+    sandboxConfig(g, tmp);
     const Layout l = makeLayout(tmp);
     ASSERT_TRUE(makeMaintainerProject(l.callerProj));
     {
@@ -557,6 +581,7 @@ TEST(feedback_query_shared_root, Ants4513Inv12StoreCountsMatchParse) {
     ants_test::XdgGuard g;
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
+    sandboxConfig(g, tmp);
     const Layout l = makeLayout(tmp);
     ASSERT_TRUE(makeMaintainerProject(l.callerProj));
     {
@@ -597,6 +622,7 @@ TEST(feedback_query_shared_root, Ants4513RefusedImportIsListedNotCounted) {
     ants_test::XdgGuard g;
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
+    sandboxConfig(g, tmp);
     const Layout l = makeLayout(tmp);
     ASSERT_TRUE(makeMaintainerProject(l.callerProj));
     {

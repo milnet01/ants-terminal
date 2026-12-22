@@ -89,6 +89,8 @@ TEST(McpAliasClash, ApplyEditsPerEdit) {
                 {"old", "old_string"});
     expectClash(h, edits(obj({{"path", "f"}, {"old", "a"}, {"new", "b"}, {"new_text", "b"}})),
                 {"new", "new_text"});
+    expectClash(h, edits(obj({{"path", "f"}, {"old", "a"}, {"new", "b"}, {"new_string", "b"}})),
+                {"new", "new_string"});
     // All three spellings of one argument: every name sent is listed.
     expectClash(h, edits(obj({{"path", "f"}, {"old_string", "a"}, {"old_text", "a"},
                               {"old", "a"}, {"new", "b"}})),

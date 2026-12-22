@@ -47,7 +47,11 @@ std::vector<std::unique_ptr<QLocalSocket>> fillPastCap(const QString &path) {
     }
     pump(100);
     clients.push_back(connectIdle(path));
-    pump(1000);
+    // The refusal drops it: stop as soon as it does, within the spec's second.
+    QElapsedTimer window;
+    window.start();
+    while (clients.back()->state() == QLocalSocket::ConnectedState && window.elapsed() < 1000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
     return clients;
 }
 

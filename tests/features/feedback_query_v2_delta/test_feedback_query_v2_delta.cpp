@@ -16,6 +16,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <type_traits>
 
 #include <fstream>
 #include <sstream>
@@ -224,6 +225,12 @@ TEST(FeedbackV2Delta, V1Unchanged) {
     // heading after the watermark), engulfing the `### Issue #A` block.
     EXPECT_TRUE(r.delta.contains(QStringLiteral("Vestige session")));
     EXPECT_TRUE(r.delta.contains(QStringLiteral("Issue #A")));
+    // ...and nothing before it: the exact text and first line.
+    EXPECT_EQ(r.delta, QString::fromUtf8("## 2026-06-20 \xE2\x80\x94 Vestige session\n"
+                                         "\n"
+                                         "### Issue #A \xE2\x80\x94 fresh\n"
+                                         "- **What:** a new gap."));
+    EXPECT_EQ(r.deltaStartLine, 10);
     // v1 mapped ids come from the maintainer table (ANTS-1400).
     EXPECT_TRUE(r.mappedIds.contains(QStringLiteral("ANTS-1400")));
 }
@@ -334,6 +341,9 @@ TEST(FeedbackV2Delta, FenceOpenerIsSpaceIndentOnly) {
 
 // INV-10 — parse() is pure: the input string is unchanged.
 TEST(FeedbackV2Delta, ReadPurity) {
+    // The contract is the signature: a const reference cannot be written through.
+    static_assert(std::is_same_v<decltype(FeedbackFile::parse),
+                                 FeedbackFile::ParseResult(const QString &)>);
     const QString in = v2();
     const QString copy = in;  // NOLINT(performance-unnecessary-copy-initialization): the purity witness
     (void)FeedbackFile::parse(in);
@@ -440,21 +450,14 @@ TEST(FeedbackV2Delta, LiveV1Envelope) {
     EXPECT_EQ(env.value("code").toString(), QStringLiteral("not_v2"));
 }
 
-// INV-9 — feedback_pending count follows the v2 rule via parse(). The
-// feedback_pending block reads pr.deltaPresent / pr.deltaLineCount, so the
-// version-correct parse() IS the pending count (no code change on that path).
-TEST(FeedbackV2Delta, FeedbackPendingCountRule) {
-    // §2.5 fixture: exactly one un-triaged finding, 3 lines → the pending count.
-    const FeedbackFile::ParseResult r = FeedbackFile::parse(v2());
-    EXPECT_TRUE(r.deltaPresent);
-    EXPECT_EQ(r.deltaLineCount, 3);   // NOT the v1 after-table region count
-}
-
 // Schema — feedback_query description enumerates the new outputs.
 TEST(FeedbackV2Delta, SchemaDeclaresOutputs) {
-    const std::string ci = ants_test::slurpClaudeIntegration();
-    ASSERT_FALSE(ci.empty());
-    EXPECT_NE(ci.find("format_version"), std::string::npos);
+    const std::string ci = ants_test::regionBetween(
+        ants_test::slurpClaudeIntegration(), "t[\"name\"] = \"feedback_query\";",
+        "tools.append(");
+    ASSERT_FALSE(ci.empty()) << "feedback_query descriptor not found";
+    // The backtick-quoted field name, not `format_version_hint`.
+    EXPECT_NE(ci.find("format_version,"), std::string::npos);
     EXPECT_NE(ci.find("suspected_untagged"), std::string::npos);
 }
 

@@ -1,5 +1,6 @@
 // read_region, pagination and index cache guards — see spec.md. ANTS-5103.
 
+#include "../../_support/srcgrep.h"
 #include "paginationengine.h"
 #include "readregion.h"
 
@@ -57,8 +58,17 @@ TEST(IndexReadPagingGuards, CodebaseIndexChecksCacheCommit) {
         return f.open(QIODevice::ReadOnly | QIODevice::Text)
             ? QString::fromUtf8(f.readAll()) : QString();
     };
-    EXPECT_TRUE(src("codebaseindex.cpp").contains(QStringLiteral("IndexCache::loadRefreshWrite(")))
+    const auto code = [&src](const char *rel) {
+        return ants_test::stripComments(src(rel).toStdString());
+    };
+    EXPECT_NE(code("codebaseindex.cpp").find("IndexCache::loadRefreshWrite("),
+              std::string::npos)
         << "codebase_index must write its cache through IndexCache";
-    EXPECT_TRUE(src("indexcache.h").contains(QStringLiteral("|| !sf.commit())")))
+    const std::string write = ants_test::slurpFunctionBody(code("indexcache.h"),
+                                                          "inline void write(");
+    ASSERT_FALSE(write.empty());
+    EXPECT_NE(write.find("sf.write(body) != body.size()"), std::string::npos)
+        << "IndexCache::write ignores a short write";
+    EXPECT_NE(write.find("|| !sf.commit())"), std::string::npos)
         << "IndexCache::write ignores QSaveFile::commit()'s result";
 }

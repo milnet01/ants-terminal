@@ -68,6 +68,20 @@ singular function TakeDamage(int Damage)
     Health -= Damage;
 }
 
+latent function WaitForWave()
+{
+}
+
+exec function SpawnWave()
+{
+}
+
+native function NativeHook();
+
+iterator function EachMonster()
+{
+}
+
 defaultproperties
 {
      MaxMonsters=16
@@ -135,6 +149,11 @@ TEST(FileOutlineUnrealScript, Inv2ExtractsClassAndEveryFunctionSpelling) {
         << "`singular function` missing: " << all;
     EXPECT_TRUE(syms.contains(QStringLiteral("WaveSpec")))
         << "struct missing: " << all;
+    for (const char *name : {"WaitForWave", "SpawnWave", "NativeHook", "EachMonster"})
+        EXPECT_TRUE(syms.contains(QLatin1String(name))) << name << " missing: " << all;
+    // INV-2b: a return type is not taken for the function's name.
+    EXPECT_FALSE(syms.contains(QStringLiteral("bool"))) << all;
+    EXPECT_FALSE(syms.contains(QStringLiteral("int"))) << all;
 }
 
 // INV-3 — the shared rule set is not widened for the other languages. A

@@ -95,20 +95,13 @@ QJsonObject makeMatchEnv(int n, bool scanTruncated, int contextLines = 8) {
     return out;
 }
 
-// Mirrors rcApplyHeadlineOnly: text→headline, drop context, keep also_at.
-void matchProj(QJsonArray &m) {
-    for (int i = 0; i < m.size(); ++i) {
-        const QJsonObject o = m.at(i).toObject();
-        QJsonObject p;
-        p["file"] = o.value("file");
-        p["line"] = o.value("line");
-        if (o.contains("text"))    p["headline"] = o.value("text");
-        if (o.contains("also_at")) p["also_at"]  = o.value("also_at");
-        m.replace(i, p);
-    }
-}
-
 }  // namespace
+
+// Declared here, not included: remotecontrol_internal.h stays inside the
+// remotecontrol sources (RcTuSplit INV-5).
+namespace rcdetail {
+void rcApplyHeadlineOnly(QJsonArray &matches);
+}
 
 // ─── Engine INV-1: default (absent) projector never downshifts ───────────────
 TEST(list_downshift, Inv1DefaultProjectorNoDownshift) {
@@ -195,7 +188,7 @@ TEST(list_downshift, Inv8DownshiftMatchesTruthTable) {
     {
         QJsonObject out = makeMatchEnv(40, /*scan*/false);
         RemoteControl::downshiftMatches(out, /*alreadyLean*/false,
-                                        /*scanTruncated*/false, maxBytes, matchProj);
+                                        /*scanTruncated*/false, maxBytes, rcdetail::rcApplyHeadlineOnly);
         EXPECT_TRUE(out.value("downshifted").toBool());
         EXPECT_TRUE(out.value("headline_only").toBool());
         EXPECT_FALSE(out.contains("results_dropped"));
@@ -206,7 +199,7 @@ TEST(list_downshift, Inv8DownshiftMatchesTruthTable) {
     {
         QJsonObject out = makeMatchEnv(40, /*scan*/true);
         RemoteControl::downshiftMatches(out, false, /*scanTruncated*/true,
-                                        maxBytes, matchProj);
+                                        maxBytes, rcdetail::rcApplyHeadlineOnly);
         EXPECT_TRUE(out.value("downshifted").toBool());
         EXPECT_TRUE(out.value("truncated").toBool());          // scan cutoff kept
         EXPECT_FALSE(out.contains("results_dropped"));
@@ -215,7 +208,7 @@ TEST(list_downshift, Inv8DownshiftMatchesTruthTable) {
     {
         QJsonObject out = makeMatchEnv(500, /*scan*/true);
         RemoteControl::downshiftMatches(out, false, /*scanTruncated*/true,
-                                        maxBytes, matchProj);
+                                        maxBytes, rcdetail::rcApplyHeadlineOnly);
         EXPECT_TRUE(out.value("downshifted").toBool());
         EXPECT_TRUE(out.contains("results_dropped"));
         EXPECT_TRUE(out.value("truncated").toBool());
@@ -225,7 +218,7 @@ TEST(list_downshift, Inv8DownshiftMatchesTruthTable) {
     {
         QJsonObject out = makeMatchEnv(500, /*scan*/false);
         RemoteControl::downshiftMatches(out, false, /*scanTruncated*/false,
-                                        maxBytes, matchProj);
+                                        maxBytes, rcdetail::rcApplyHeadlineOnly);
         EXPECT_TRUE(out.value("downshifted").toBool());
         EXPECT_TRUE(out.contains("results_dropped"));
         EXPECT_TRUE(out.value("truncated").toBool());
@@ -236,7 +229,7 @@ TEST(list_downshift, Inv8DownshiftMatchesTruthTable) {
 TEST(list_downshift, Inv9AlreadyLeanNoDownshift) {
     QJsonObject out = makeMatchEnv(500, /*scan*/false);
     RemoteControl::downshiftMatches(out, /*alreadyLean*/true,
-                                    /*scanTruncated*/false, 6000, matchProj);
+                                    /*scanTruncated*/false, 6000, rcdetail::rcApplyHeadlineOnly);
     EXPECT_FALSE(out.contains("downshifted"));   // gated off
     EXPECT_TRUE(out.contains("results_dropped")); // capped exactly as pre-3543
 }
@@ -255,7 +248,7 @@ TEST(list_downshift, Inv10AlsoAtPreservedLeanOnly) {
         matches.replace(0, m0);
         out["matches"] = matches;
     }
-    RemoteControl::downshiftMatches(out, false, false, 6000, matchProj);
+    RemoteControl::downshiftMatches(out, false, false, 6000, rcdetail::rcApplyHeadlineOnly);
     ASSERT_TRUE(out.value("downshifted").toBool());
     const QJsonObject first = out.value("matches").toArray().at(0).toObject();
     EXPECT_TRUE(first.contains("also_at"));            // dedup fan-out survives
@@ -269,7 +262,7 @@ TEST(list_downshift, BytesCapClampedPreserved) {
     QJsonObject out = makeMatchEnv(3, /*scan*/false);  // tiny, fits under ceiling
     RemoteControl::downshiftMatches(out, /*alreadyLean*/true, false,
                                     RemoteControl::kReadToolMaxBytesCeiling + 1,
-                                    matchProj);
+                                    rcdetail::rcApplyHeadlineOnly);
     EXPECT_TRUE(out.value("bytes_cap_clamped").toBool());
 }
 

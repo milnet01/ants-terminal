@@ -40,6 +40,8 @@ set -euo pipefail
 BUILD_DIR=build
 readonly VERSION_FILE=CMakeLists.txt
 export ANTS_LOG_LEVEL=warn
+declare -r RETRY_LIMIT=3
+declare DIST_DIR=dist
 
 say() {
     local message="$1"
@@ -116,6 +118,7 @@ TEST(FileOutlineSh, DetectsShellExtensionsAndExtractsFunctions) {
         EXPECT_TRUE(syms.contains(QStringLiteral("die")))
             << "the `function name` spelling must be found too: "
             << syms.join(QStringLiteral(",")).toStdString();
+        EXPECT_EQ(kindOf(out, QStringLiteral("die")), QStringLiteral("func"));
         EXPECT_EQ(kindOf(out, QStringLiteral("say")), QStringLiteral("func"));
     }
 }
@@ -140,6 +143,11 @@ TEST(FileOutlineSh, TopLevelBindingsOnly) {
         << "a `readonly NAME=` constant must be found";
     EXPECT_TRUE(syms.contains(QStringLiteral("ANTS_LOG_LEVEL")))
         << "an `export NAME=` constant must be found";
+    EXPECT_EQ(kindOf(out, QStringLiteral("VERSION_FILE")), QStringLiteral("const"));
+    EXPECT_TRUE(syms.contains(QStringLiteral("RETRY_LIMIT")))
+        << "a `declare -r NAME=` constant must be found";
+    EXPECT_TRUE(syms.contains(QStringLiteral("DIST_DIR")))
+        << "a `declare NAME=` constant must be found";
 
     EXPECT_FALSE(syms.contains(QStringLiteral("message")))
         << "an indented `local message=` is a body local, not a landmark: "
@@ -178,6 +186,16 @@ TEST(FileOutlineSh, ShebangDetectsAnExtensionlessScript) {
               QStringLiteral("sh"))
         << "an extensionless script must be recognised by its shebang";
     EXPECT_TRUE(symbolNames(out).contains(QStringLiteral("run_engine")));
+
+    // The direct form, beside the `env` form above.
+    for (const char *body : {"#!/bin/sh\nrun_engine() {\n    :\n}\n",
+                             "#!/bin/bash\nrun_engine() {\n    :\n}\n"}) {
+        const QJsonObject direct = FileOutline::compute(
+            writeScript(dir, QStringLiteral("launcher"), body),
+            FileOutline::Mode::Auto, true, 1000);
+        EXPECT_EQ(direct.value(QStringLiteral("language")).toString(),
+                  QStringLiteral("sh")) << body;
+    }
 }
 
 // INV-5 — a file with NO shebang and no known extension stays unknown. The

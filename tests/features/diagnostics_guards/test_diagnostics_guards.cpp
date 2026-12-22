@@ -7,6 +7,7 @@
 #include "buildcache.h"
 #include "testrescache.h"
 #include "debuglog.h"
+#include "remotecontrol.h"
 
 #include <QDir>
 #include <QFile>
@@ -59,6 +60,17 @@ TEST(DiagnosticsGuards, ReadLogRefusesNonRegularFiles) {
     ASSERT_GE(read, 0);
     ASSERT_GE(guard, 0) << "read_log opens a FIFO and blocks";
     EXPECT_LT(guard, read);
+
+    // The guard's own answer: a directory is not a regular file.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("logs")));
+    RemoteControl rc(nullptr);
+    const QJsonObject r = rc.cmdReadLog({{QStringLiteral("caller_cwd"), tmp.path()},
+                                         {QStringLiteral("path"), QStringLiteral("logs")}})
+                              .object();
+    EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_path"))
+        << QJsonDocument(r).toJson().toStdString();
 }
 
 // INV-3
@@ -105,6 +117,19 @@ struct ScratchLog {
         QFile f(path);
         return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
     }
+};
+
+// Puts stderr back when the scope ends, a fatal assertion included.
+struct StderrRestore {
+    int saved = ::dup(STDERR_FILENO);
+    void now() {
+        if (saved < 0) return;
+        std::fflush(stderr);
+        ::dup2(saved, STDERR_FILENO);
+        ::close(saved);
+        saved = -1;
+    }
+    ~StderrRestore() { now(); }
 };
 
 }  // namespace
@@ -356,7 +381,7 @@ TEST(DiagnosticsGuards, BusyRotationLockKeepsFileLogging) {
     }
     const QString capture = log.dir.path() + "/stderr.txt";
     std::fflush(stderr);
-    const int saved = ::dup(STDERR_FILENO);
+    StderrRestore restoreStderr;
     const int errFd = ::open(capture.toLocal8Bit().constData(),
                              O_WRONLY | O_CREAT | O_TRUNC, 0600);
     ASSERT_GE(errFd, 0);
@@ -375,9 +400,7 @@ TEST(DiagnosticsGuards, BusyRotationLockKeepsFileLogging) {
     ::close(lockFd);
     DebugLog::write(DebugLog::Events, QStringLiteral("third line"));
     DebugLog::setActive(0);
-    std::fflush(stderr);
-    ::dup2(saved, STDERR_FILENO);
-    ::close(saved);
+    restoreStderr.now();
     EXPECT_TRUE(whileHeld.contains("second line"))
         << "a busy rotation lock turned file logging off";
     EXPECT_TRUE(ScratchLog::read(path).contains("third line"))
@@ -422,6 +445,15 @@ TEST(DiagnosticsGuards, FailedRotationStopsFileLogging) {
         << "file logging went on after the rotation failed";
     EXPECT_EQ(ScratchLog::read(capture).count("could not rotate"), 1)
         << "a failed rotation was not reported on stderr exactly once";
+
+    // clear() lifts the failure: the next write reaches the file again.
+    QFile::remove(path);
+    DebugLog::clear();
+    DebugLog::setActive(DebugLog::Events);
+    DebugLog::write(DebugLog::Events, QStringLiteral("after clear"));
+    DebugLog::setActive(0);
+    EXPECT_TRUE(ScratchLog::read(path).contains("after clear"))
+        << "clear() left file logging off";
 }
 
 // INV-16 (ANTS-7143) — a rotation lock file that cannot be opened is not a

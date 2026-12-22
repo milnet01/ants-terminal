@@ -163,6 +163,20 @@ TEST(DocIntegrityVerb, KindsFilterNarrowsCounts) {
     EXPECT_FALSE(onlyCounts.contains("ungranted_tool"));
     EXPECT_FALSE(onlyCounts.contains("list_count"));
 
+    // INV-18 — every kind survives its own filter, alone: one missing from the
+    // counts map narrows to nothing silently.
+    for (const char *kind : {"dead_anchor", "broken_link", "toc_gap", "heading_sequence",
+                             "ungranted_tool", "list_count", "table_columns"}) {
+        const QString k = QString::fromUtf8(kind);
+        const QJsonObject one = RemoteControl::docIntegrityBuildResponse(
+            findings, QSet<QString>{k}, {"docs/a.md"});
+        const QJsonArray fs = one.value("findings").toArray();
+        EXPECT_EQ(fs.size(), 1) << kind;
+        EXPECT_EQ(fs.at(0).toObject().value("kind").toString(), k);
+        EXPECT_EQ(one.value("counts").toObject().value(k).toInt(), 1) << kind;
+    }
+    EXPECT_FALSE(onlyCounts.contains("table_columns"));
+
     // ANTS-3719 — the newest kind filters like any other, and its own count
     // survives the narrowing. Same shape as the ANTS-3700 case below, kept
     // explicit because the counter is a switch: a kind added to the enum and
@@ -214,8 +228,11 @@ TEST(DocIntegrityVerb, WiringRegistered) {
     EXPECT_TRUE(ci.contains("\"doc_integrity\""));  // schema + registrations
     // callerCwdContractFor → Required for doc_integrity.
     const int cc = ci.indexOf("toolName == QStringLiteral(\"doc_integrity\")");
-    ASSERT_GE(cc, 0);
-    EXPECT_TRUE(ci.mid(cc, 100).contains("C::Required"));
+    // EXPECT, so a respelled table entry cannot hide the checks below.
+    EXPECT_GE(cc, 0);
+    EXPECT_TRUE(cc >= 0 && ci.mid(cc, 100).contains("C::Required"));
+    // INV-10 — enrolled for the ETag-304 short-circuit.
+    EXPECT_TRUE(ci.contains("|| toolName == QStringLiteral(\"doc_integrity\")"));
 
     const QString rc = QString::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(rc.isEmpty());
@@ -225,6 +242,11 @@ TEST(DocIntegrityVerb, WiringRegistered) {
     // Window widened for ANTS-4106's `paths[]` block (validation loop +
     // rationale comment) — the enumerateMany dispatch is the last line of the
     // handler's scoping section.
+    const QString handler = QString::fromStdString(ants_test::slurpFunctionBody(
+        rc.toStdString(), "RemoteControl::cmdDocIntegrity"));
+    const int single = handler.indexOf("docVerbRefusal(");
+    EXPECT_GE(single, 0) << "the single `path` is not validated";
+    EXPECT_LT(single, handler.indexOf("docIntegrityEnumerate("));
     const QString body = rc.mid(h, 3600);
     EXPECT_TRUE(body.contains("validatePath("));
     EXPECT_TRUE(body.contains("check.err"));

@@ -855,13 +855,14 @@ TEST(McpAsyncDispatch, Ants5086Inv8bTeardownRefusesBothLanesMarshals) {
     ASSERT_TRUE(h->dir.isValid());
     ASSERT_TRUE(h->start());
 
-    std::atomic<int> entered{0}, callablesRan{0}, returned{0};
+    std::atomic<int> entered{0}, marshalling{0}, callablesRan{0}, returned{0};
     std::atomic<bool> go{false};
     const auto probe = [&](const QJsonObject &) -> QString {
         ++entered;
         QElapsedTimer t;
         t.start();
         while (!go && t.elapsed() < 5000) QThread::msleep(5);
+        ++marshalling;
         (void)ants::onGuiThread([&]() { ++callablesRan; return 1; });
         ++returned;
         return QStringLiteral("{\"ok\":true}");
@@ -880,6 +881,12 @@ TEST(McpAsyncDispatch, Ants5086Inv8bTeardownRefusesBothLanesMarshals) {
     go = true;   // released on both paths, so a red run does not stall teardown
     ASSERT_TRUE(bothRunning)
         << "both lanes' jobs must be running at once; entered=" << entered.load();
+    // Not pumpUntil: pumping would serve the marshals. A worker that had not
+    // reached onGuiThread would meet a refusing teardown and prove nothing.
+    QElapsedTimer arrive;
+    arrive.start();
+    while (marshalling.load() < 2 && arrive.elapsed() < 10000) QThread::msleep(1);
+    ASSERT_EQ(marshalling.load(), 2);
     QThread::msleep(200);   // both park in onGuiThread; this thread does not pump
 
     QElapsedTimer clock;

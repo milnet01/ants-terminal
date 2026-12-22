@@ -30,6 +30,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "mcpprojection.h"
 
 #include <string>
 
@@ -264,15 +265,17 @@ TEST(CoChangeFamily, OrderingIsDeterministic) {
 // --max-columns. A match on a line longer than the column cap (500) is not
 // parsed, so a minified or generated file cannot flood the assembler.
 TEST(CoChangeFamily, Ants5096LongLinesAreNotScanned) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
+    // Returns bool: an ASSERT in here would only leave the lambda.
     const auto put = [&](const char *name, const QByteArray &body) {
         QFile f(QDir(tmp.path()).filePath(QString::fromLatin1(name)));
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write(body);
+        return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
     };
-    put("a.cpp", "  claudeMcpEnabled();\n");
-    put("b.cpp", QByteArray(600, 'x') + " claudeMcpEnabled();\n");
+    ASSERT_TRUE(put("a.cpp", "  claudeMcpEnabled();\n"));
+    ASSERT_TRUE(put("b.cpp", QByteArray(600, 'x') + " claudeMcpEnabled();\n"));
 
     RemoteControl rc(nullptr);
     QJsonObject req;
@@ -371,6 +374,18 @@ TEST(CoChangeFamily, RefusalCodes) {
     ASSERT_FALSE(body.empty()) << "cmdCoChangeFamily not found in any RC TU";
     EXPECT_TRUE(has(body, "bad_args"));
     EXPECT_TRUE(has(body, "rg_failed"));
+
+    // Both gates through the handler: the all-stopword one and the charset one.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc2(nullptr);
+    for (const char *stem : {"isEnabled", "a.*b"}) {
+        const QJsonObject r = rc2.cmdCoChangeFamily(
+            {{QStringLiteral("caller_cwd"), tmp.path()},
+             {QStringLiteral("stem"), QString::fromUtf8(stem)}}).object();
+        EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
+            << stem;
+    }
 }
 
 // INV-10 — the seam TU is pure, so it links into test_core alone.
@@ -415,6 +430,11 @@ TEST(CoChangeFamily, RegistrationAndSchema) {
         ants_test::slurpFunctionBody(ci, "ClaudeIntegration::callerCwdContractFor");
     ASSERT_FALSE(contract.empty());
     EXPECT_TRUE(has(contract, "co_change_family"));
+    const std::string etag =
+        ants_test::slurpFunctionBody(ci, "ClaudeIntegration::isEtagSupportedTool");
+    ASSERT_FALSE(etag.empty());
+    EXPECT_TRUE(has(etag, "QStringLiteral(\"co_change_family\")"));
+    EXPECT_TRUE(mcp::isDefaultCompactTool(QStringLiteral("co_change_family")));
 }
 
 // INV-12 — a stem's words cannot inject pattern syntax into the rg argv.

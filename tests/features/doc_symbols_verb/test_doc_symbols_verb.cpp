@@ -66,7 +66,7 @@ TEST(DocSymbolsVerb, Inv6RefusalMinimums) {
     const QString mw = QString::fromStdString(ants_test::slurpMainWindow());
     ASSERT_FALSE(mw.isEmpty());
     const int reg = mw.indexOf(QStringLiteral("registerToolProvider(\"doc_symbols\""));
-    ASSERT_GE(reg, 0);
+    EXPECT_GE(reg, 0);
     // ANTS-3681 — the registration entry, bounded by the next one.
     EXPECT_TRUE(QString::fromStdString(ants_test::regionBetween(
                     mw.toStdString(), "registerToolProvider(\"doc_symbols\"",
@@ -76,8 +76,8 @@ TEST(DocSymbolsVerb, Inv6RefusalMinimums) {
     const QString ci = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(ci.isEmpty());
     const int cc = ci.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_symbols\")"));
-    ASSERT_GE(cc, 0);
-    EXPECT_TRUE(ci.mid(cc, 100).contains(QStringLiteral("C::Required")));
+    EXPECT_GE(cc, 0);
+    EXPECT_TRUE(cc >= 0 && ci.mid(cc, 100).contains(QStringLiteral("C::Required")));
     EXPECT_TRUE(ci.contains(QStringLiteral("docSym[\"name\"] = \"doc_symbols\"")));
 
     // (2) a supplied path is validated before any enumeration → bad_path.
@@ -87,15 +87,24 @@ TEST(DocSymbolsVerb, Inv6RefusalMinimums) {
         rc.toStdString(), "RemoteControl::cmdDocSymbols"));   // ANTS-3681
     ASSERT_FALSE(handler.isEmpty()) << "cmdDocSymbols body not found";
     // The validation is docVerbRefusal's, shared by the doc verbs.
-    EXPECT_TRUE(handler.contains(QStringLiteral("docVerbRefusal(")));
+    const int validate = handler.indexOf(QStringLiteral("docVerbRefusal("));
+    const int enumerate = handler.indexOf(QStringLiteral("docIntegrityEnumerate("));
+    EXPECT_GE(validate, 0);
+    EXPECT_GE(enumerate, 0);
+    EXPECT_LT(validate, enumerate) << "the path must be validated before the walk";
     const QString opening = QString::fromStdString(ants_test::slurpFunctionBody(
         rc.toStdString(), "static QJsonDocument docVerbRefusal("));
     EXPECT_TRUE(opening.contains(QStringLiteral("validatePath(")));
     EXPECT_TRUE(opening.contains(QStringLiteral("check.err")));
+}
 
-    // (3) nothing to scan → ok:true with an EMPTY symbols[], not a refusal.
+// INV-6 (3) — nothing to scan → ok:true with an EMPTY symbols[], not a refusal.
+// Its own case so a wiring miss above cannot hide it.
+TEST(DocSymbolsVerb, Inv6NothingToScanIsOk) {
     const QJsonObject empty = RemoteControl::docSymbolsBuildResponse({}, {}, false, {});
     EXPECT_TRUE(empty.value(QStringLiteral("ok")).toBool());
+    EXPECT_TRUE(empty.value(QStringLiteral("symbols")).isArray()) << "symbols[] missing";
+    EXPECT_TRUE(empty.value(QStringLiteral("findings")).isArray()) << "findings[] missing";
     EXPECT_TRUE(empty.value(QStringLiteral("symbols")).toArray().isEmpty());
     EXPECT_TRUE(empty.value(QStringLiteral("findings")).toArray().isEmpty());
     EXPECT_FALSE(empty.value(QStringLiteral("truncated")).toBool());
