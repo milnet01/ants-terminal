@@ -1809,7 +1809,7 @@ if(ANTS_TESTS)
              COMMAND test_core --gtest_filter=GitEnvGuard.*)
     set_tests_properties(git_env_guard_polluted PROPERTIES
         ENVIRONMENT
-            "GIT_DIR=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy/.git;GIT_WORK_TREE=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy;GIT_INDEX_FILE=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy/index;GIT_COMMON_DIR=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy"
+            "GIT_DIR=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy/.git;GIT_WORK_TREE=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy;GIT_INDEX_FILE=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy/index;GIT_COMMON_DIR=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy;GIT_OBJECT_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/ants-git-env-decoy/objects"
         LABELS "features;fast"
         TIMEOUT 60)
 
@@ -1964,6 +1964,7 @@ if(ANTS_TESTS)
     set_tests_properties(claude_git_context_script PROPERTIES
         LABELS "features;fast"
         TIMEOUT 30
+        SKIP_RETURN_CODE 77
         ENVIRONMENT "SRC_SETTINGSDIALOG_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/settingsdialog.cpp;SRC_CLAUDESETUP_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/claudesetup.cpp")
 
     # ANTS-1252 — token-saving hook pack conformance (shell harness).
@@ -1982,6 +1983,14 @@ if(ANTS_TESTS)
         LABELS "features;fast"
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
+
+    # ANTS-7806 — a filtered baseline save dates only the rows it measured; see
+    # tests/features/perf_report_baseline/spec.md.
+    add_test(NAME perf_report_baseline
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/perf_report_baseline/test_perf_report_baseline.sh")
+    set_tests_properties(perf_report_baseline PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
 
     # ANTS-5721 — a commit adding a src/ source file carries a Reload: line.
     add_test(NAME commit_msg_reload
@@ -2183,9 +2192,8 @@ if(ANTS_TESTS)
         LABELS "perf"
         TIMEOUT 60)
 
-    # bench_search_throughput — scrollback scan (performSearch) + per-cell
-    # match lookup (isCellSearchMatch) throughput (ANTS-3462, baseline for
-    # ANTS-1115 rows 3/7). Reproduces the algorithmic core with Qt6::Core
+    # bench_search_throughput — scrollback scan (performSearch) throughput
+    # (ANTS-3462, baseline for ANTS-1115 rows 3/7). Reproduces the algorithmic core with Qt6::Core
     # only — no widget. Scale with `ANTS_PERF_LINES=500000`.
     add_executable(bench_search_throughput
         tests/perf/bench_search_throughput.cpp
