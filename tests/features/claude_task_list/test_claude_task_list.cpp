@@ -342,6 +342,10 @@ void testInv6_subagentDispatchFiltered() {
         assistantToolUse(QStringLiteral("Task"),
             R"({"subagent_type":"general-purpose","prompt":"go do something","description":"thing"})",
             QStringLiteral("toolu_sd")),
+        // A call the parser would otherwise list, so only the filter decides.
+        assistantToolUse(QStringLiteral("TaskCreate"),
+            R"({"subagent_type":"general-purpose","subject":"Dispatched","description":"x","activeForm":"x"})",
+            QStringLiteral("toolu_sd2")),
     });
 
     const auto tasks = ClaudeTaskListTracker::parseTranscript(p);
@@ -401,10 +405,13 @@ void testInv9_widgetHiddenOnEmpty() {
     // The refresh function must reference both an empty/zero check and
     // setVisible(false) (or hide()). Heuristic: any of "setVisible(false)",
     // "->hide()", "tasksBtn->hide" co-located with empty/0 check.
+    const std::string body = ants_test::slurpFunctionBody(
+        csw, "void ClaudeStatusBarController::refreshTasksButton()");
+    const auto gate = body.find("if (total <= 0 || done >= total) {");
     const bool hasHide =
-        contains(csw, "m_tasksBtn") &&
-        (contains(csw, "m_tasksBtn->hide") ||
-         contains(csw, "m_tasksBtn->setVisible(false)"));
+        gate != std::string::npos &&
+        contains(ants_test::slurpFunctionBody(body, "if (total <= 0 || done >= total)"),
+                 "m_tasksBtn->hide();");
     expect(hasHide,
            "ANTS-1158-INV-9: claudestatuswidgets.cpp hides m_tasksBtn on empty list");
 }
@@ -438,6 +445,13 @@ void testInv11_dialogRendersRows() {
     }
     // Heuristic: rebuild() body iterates m_tracker->tasks() and adds
     // rows to a QListWidget (addItem) per task.
+    const std::string rebuild = ants_test::slurpFunctionBody(
+        dlg, "void ClaudeTaskListDialog::rebuild()");
+    expect(contains(rebuild, "for (const auto &t : tasks)") &&
+               contains(rebuild, "new QListWidgetItem(rowText(t), m_list)"),
+           "ANTS-1158-INV-11: rebuild() adds a row per task");
+    expect(contains(rebuild, "tracker->tasks()"),
+           "ANTS-1158-INV-11: rebuild() reads the tracker's tasks");
     expect(contains(dlg, "QListWidget") || contains(dlg, "addItem"),
            "ANTS-1158-INV-11: dialog renders rows via QListWidget/addItem");
     expect(contains(dlg, "tasks()") || contains(dlg, "->tasks"),
@@ -452,9 +466,11 @@ void testInv12_dialogRebuildsOnTasksChanged() {
     }
     // Connect tasksChanged → rebuild (or scheduleRebuild) somewhere
     // in the dialog source.
-    const bool wired =
-        contains(dlg, "tasksChanged") &&
-        (contains(dlg, "rebuild") || contains(dlg, "scheduleRebuild"));
+    const bool wired = contains(
+        ants_test::squashWhitespace(dlg),
+        ants_test::squashWhitespace(
+            "connect(m_tracker, &ClaudeTaskListTracker::tasksChanged, "
+            "this, &ClaudeTaskListDialog::rebuild);"));
     expect(wired,
            "ANTS-1158-INV-12: dialog connects tracker tasksChanged to rebuild slot");
 }
@@ -526,6 +542,10 @@ void testAnts1221Inv2_allRunningChipStaysVisible() {
     expect(tracker.pendingCount() == 0,
            "ANTS-1221/1246: all-running list has no pending tasks",
            "got pending=" + std::to_string(tracker.pendingCount()));
+    // 0 done of 2 is inside the chip's show range.
+    expect(contains(ants_test::slurpClaudeStatusWidgets(),
+                    "if (total <= 0 || done >= total) {"),
+           "ANTS-1246: the chip hides only on an empty or all-done list");
     expect(tracker.completedCount() == 0,
            "ANTS-1246: all-running list has 0 completed (chip shows ☰ 0/N, "
            "stays visible — closes the hole left by 1221's pending-only "
@@ -680,6 +700,8 @@ void testAnts1327Inv1_compactSummaryPreservesState() {
             R"({"content":"Post-compact only","status":"in_progress","activeForm":"Doing post"})"
             R"(]})",
             QStringLiteral("toolu_post")),
+        // Last, so a parser that cleared on compact would end with nothing.
+        compactSummaryEvent(),
     });
 
     const auto tasks = ClaudeTaskListTracker::parseTranscript(p);
@@ -742,6 +764,7 @@ void testAnts1327Inv2_multipleCheckpointsAllNoop() {
         assistantToolUse(QStringLiteral("TodoWrite"),
             R"({"todos":[{"content":"Phase 3","status":"in_progress","activeForm":"P3"}]})",
             QStringLiteral("toolu_p3")),
+        compactSummaryEvent(),
     });
 
     const auto tasks = ClaudeTaskListTracker::parseTranscript(p);
@@ -758,11 +781,8 @@ void testAnts1327Inv3_sidechainCompactStillFiltered() {
     QTemporaryDir dir;
     if (!dir.isValid()) { expect(false, "ANTS-1327-INV-3 setup"); return; }
 
-    // Sidechain CompactSummary must be filtered by INV-5 sidechain
-    // skip BEFORE the INV-1 no-op fires. Behaviour-wise this is
-    // identical to the deprecated 1224-INV-3 — the order matters
-    // even though INV-1's body changed from clear-and-continue to
-    // continue.
+    // A sidechain compact marker leaves the parent's list alone. Which of the
+    // two filters drops it cannot be seen from outside, since neither acts.
     const QString sidechainCheckpoint = QStringLiteral(
         R"({"type":"user","isSidechain":true,"isCompactSummary":true,"message":{"role":"user","content":"side"}})");
     const QString p = writeFixture(dir, "fix1327d.jsonl", {
@@ -774,8 +794,7 @@ void testAnts1327Inv3_sidechainCompactStillFiltered() {
 
     const auto tasks = ClaudeTaskListTracker::parseTranscript(p);
     expect(tasks.size() == 1,
-           "ANTS-1327-INV-3: sidechain isCompactSummary does not reach the INV-1 skip "
-           "(INV-5 sidechain filter fires first)",
+           "ANTS-1327-INV-3: a sidechain isCompactSummary leaves the list alone",
            "got " + std::to_string(tasks.size()));
 }
 

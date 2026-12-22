@@ -119,6 +119,11 @@ TEST_F(ChangelogLogAmend, Inv4RequiredInputs) {
     noNew[QStringLiteral("old_text")]   = QStringLiteral("First entry");
     EXPECT_EQ(code(rc.cmdChangelogLog(noNew).object()),
               QStringLiteral("missing_field"));
+    QJsonObject noOld = noNew;
+    noOld.remove(QStringLiteral("old_text"));
+    noOld[QStringLiteral("new_text")] = QStringLiteral("x");
+    EXPECT_EQ(code(rc.cmdChangelogLog(noOld).object()),
+              QStringLiteral("missing_field"));
     EXPECT_EQ(bytes(), QByteArray(kChangelog));
 }
 
@@ -230,6 +235,23 @@ TEST_F(ChangelogLogAmend, Inv10AJoinedLineIsWrappedAgain) {
 // INV-11 (ANTS-6796) — new_text written in the file's own layout is not
 // indented again, and the reply echoes every line the amend wrote.
 TEST_F(ChangelogLogAmend, Inv11QuotedIndentIsNotDoubled) {
+    // INV-10 — a re-wrap never starts a piece with text that opens a block.
+    // Every break point in this text sits before such a token or a word.
+    ASSERT_TRUE(amend(QStringLiteral("wraps over two lines here."),
+                      QStringLiteral("aa - bb # cc 1. ").repeated(12).trimmed())
+                    .value(QStringLiteral("ok")).toBool());
+    const QList<QByteArray> rows = bytes().split('\n');
+    int pieces = 0;
+    for (const QByteArray &row : rows) {
+        if (!row.startsWith("  ")) continue;
+        ++pieces;
+        const QByteArray body = row.trimmed();
+        EXPECT_FALSE(body.startsWith("- ") || body.startsWith('#')
+                     || body.startsWith("1. ")) << row.toStdString();
+    }
+    EXPECT_GT(pieces, 8) << "the joined line was not wrapped";
+    write(kChangelog);
+
     const QJsonObject r = amend(
         QStringLiteral("A phrase that wraps over\n  two lines here."),
         QStringLiteral("A phrase that now wraps over\n  two lines there."));

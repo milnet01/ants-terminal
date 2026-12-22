@@ -29,6 +29,24 @@ TEST(ClaudeDialogEmptyStates, UnreadableAllowlistIsReported) {
             reported = true;
     }
     EXPECT_TRUE(reported) << "a corrupt settings file shows empty lists with no message";
+
+    // Valid JSON that is not an object is reported too, and opening it again
+    // keeps the message.
+    const QString array = dir.filePath(QStringLiteral("array.json"));
+    {
+        QFile f(array);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("[]");
+    }
+    dlg.setSettingsPath(array);
+    dlg.setSettingsPath(array);
+    bool shown = false;
+    for (const QLabel *label : dlg.findChildren<QLabel *>(QString())) {
+        if (!label->isHidden() && label->text().contains(array)
+            && label->text().contains(QStringLiteral("could not be read")))
+            shown = true;
+    }
+    EXPECT_TRUE(shown) << "a non-object settings file, opened twice, shows no message";
 }
 
 // INV-1, ANTS-6490 — a settings file that is there but cannot be opened is
@@ -61,4 +79,6 @@ TEST(ClaudeDialogEmptyStates, ToolResultOnlyUserEntryIsNotBlank) {
     ASSERT_GE(user, 0);
     ASSERT_GE(guard, 0) << "a tool-result-only user entry renders an empty User line";
     EXPECT_LT(guard, user);
+    EXPECT_TRUE(text.mid(guard, user - guard).contains(QStringLiteral("[tool result]")))
+        << "the guarded branch must show [tool result]";
 }

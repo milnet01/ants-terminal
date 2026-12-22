@@ -4,6 +4,8 @@
 // default tool set (deps-less mypy = import-not-found false positives) while
 // keeping it a KNOWN tool so an explicit tools:["mypy"] still runs.
 
+#include "auditrunner.h"
+
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
@@ -42,6 +44,7 @@ TEST(AuditRunDefaultTools, AutoDetectSetDropsMypy) {
         << "auto-detect set must derive from kKnownTools()";
     EXPECT_TRUE(contains(autod, "removeAll") && contains(autod, "\"mypy\""))
         << "auto-detect set must drop mypy";
+    EXPECT_FALSE(AuditRunner::kAutoDetectTools().contains("mypy"));
 }
 
 TEST(AuditRunDefaultTools, EmptyToolsDefaultsToAutoDetectSet) {

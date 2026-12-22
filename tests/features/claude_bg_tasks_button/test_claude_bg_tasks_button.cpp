@@ -24,6 +24,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QPushButton>
+#include <QSignalSpy>
 #include <QStringLiteral>
 #include <QTemporaryDir>
 #include <utime.h>
@@ -609,6 +610,29 @@ TEST(ClaudeBgTasksButton, SweepLivenessUnlatchesResumedTask) {
         << "a reappeared output file must un-latch the liveness-finish";
 }
 
+// INV-3 — rescan emits tasksChanged only when the task list changes shape.
+TEST(ClaudeBgTasksButton, RescanOfAnUnchangedTranscriptEmitsNothing) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString outPath = dir.filePath(QStringLiteral("task1.output"));
+    {
+        QFile f(outPath);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("progress\n");
+    }
+    const QString tp = dir.filePath(QStringLiteral("session.jsonl"));
+    writeBgTranscript(tp, outPath, /*withCompletion=*/false);
+
+    ClaudeBgTaskTracker tracker;
+    QSignalSpy spy(&tracker, &ClaudeBgTaskTracker::tasksChanged);
+    tracker.setTranscriptPath(tp);
+    ASSERT_EQ(tracker.tasks().size(), 1);
+    ASSERT_EQ(spy.count(), 1) << "the first read reports the new task";
+    tracker.rescan();
+    tracker.rescan();
+    EXPECT_EQ(spy.count(), 1) << "an unchanged list must not be announced again";
+}
+
 // ANTS-1840 — a transcript-authoritative finish (BashOutput status
 // completed / KillShell) is permanent: sweepLiveness must NOT resurrect it
 // even if the output file is touched afterwards.
@@ -686,13 +710,9 @@ TEST(ClaudeBgTasksButton, DialogClosesWhenTrackerDestroyed) {
 }
 
 // INV-17: a Refresh click after the tracker is gone must not dereference
-// it. Under Release this can only be observed cleanly when INV-16's fix
-// already closed the dialog (Refresh becomes unreachable); while the
-// defect is live the dialog stays open with the button still wired to a
-// dead tracker, which is itself the failure this reports — a click is
-// then attempted as a best-effort probe (reliable under ASan, not
-// guaranteed under Release, which matches the bug report's own "Not
-// reproduced").
+// it. With INV-16's fix the dialog is already gone, so Refresh is
+// unreachable; a dialog still open with the button wired to a dead tracker
+// is itself the failure this reports.
 TEST(ClaudeBgTasksButton, RefreshAfterTrackerDestroyedDoesNotCrash) {
     auto *tracker = new ClaudeBgTaskTracker();
     auto *dlg = new ClaudeBgTasksDialog(tracker, QStringLiteral("Dark"),
@@ -726,15 +746,10 @@ TEST(ClaudeBgTasksButton, RefreshAfterTrackerDestroyedDoesNotCrash) {
         "exposes a live Refresh button — clicking it runs "
         "ClaudeBgTasksDialog::rebuild(), which dereferences the freed "
         "ClaudeBgTaskTracker through m_tracker->tasks(). This is a "
-        "use-after-free: reliably caught under a sanitizer build, "
-        "silent or non-deterministic under Release. Clicking now as a "
-        "best-effort probe. saw: dialog still open, Refresh still wired "
-        "to a dead tracker";
-    refreshBtn->click();
-    QApplication::processEvents();
-    std::printf("INV-17: refresh click returned without crashing this "
-                "Release run (non-deterministic use-after-free; see a "
-                "sanitizer build for a reliable signal)\n");
+        "use-after-free. saw: dialog still open, Refresh still wired to a "
+        "dead tracker";
+    // Not clicked: a use-after-free in the shared bundle process can corrupt
+    // the heap under later tests.
     delete dlg;
 }
 
@@ -1201,6 +1216,10 @@ TEST(ClaudeBgTasksButton, Ants6321HelperShellEnds) {
 
     const QString endInHelper = dir.filePath(QStringLiteral("a.jsonl"));
     writeLines(endInHelper, helperCompleted(ahelper));
+    writeLines(helperFile(dir, "a", "ahelper"), shell);
+    // Without a notice the helper's shell counts, so a 0 below is the notice.
+    ASSERT_EQ(ClaudeBgTaskTracker::runningCounts(
+                  ClaudeBgTaskTracker::parseTranscript(endInHelper)).shells, 1);
     writeLines(helperFile(dir, "a", "ahelper"),
                shell + QList<QJsonObject>{helperLine(
                    userNotification("2026-10-30T18:31:02.000Z", "b", "failed"))});
@@ -1208,6 +1227,10 @@ TEST(ClaudeBgTasksButton, Ants6321HelperShellEnds) {
                   ClaudeBgTaskTracker::parseTranscript(endInHelper)).shells, 0);
 
     const QString endInMain = dir.filePath(QStringLiteral("m.jsonl"));
+    writeLines(endInMain, helperCompleted(ahelper));
+    writeLines(helperFile(dir, "m", "ahelper"), shell);
+    ASSERT_EQ(ClaudeBgTaskTracker::runningCounts(
+                  ClaudeBgTaskTracker::parseTranscript(endInMain)).shells, 1);
     writeLines(endInMain, helperCompleted(ahelper)
         + QList<QJsonObject>{queueNotification("2026-10-30T18:31:01.000Z", "b", "failed")});
     writeLines(helperFile(dir, "m", "ahelper"), shell);

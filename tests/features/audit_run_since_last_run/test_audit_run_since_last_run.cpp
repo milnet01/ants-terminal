@@ -8,11 +8,13 @@
 // against a real git repo in a QTemporaryDir; the runAudit/envelope wiring
 // is pinned by source-scrape. GUI-free (no QCoreApplication needed).
 
+#include "auditcache.h"
 #include "auditrunner.h"
 #include "auditscope.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
@@ -100,6 +102,19 @@ std::string describe(const AuditScope::Resolution &r) {
 bool forceInitialBranch(const QString &dir, const QString &branch) {
     return runGit(dir, {QStringLiteral("symbolic-ref"), QStringLiteral("HEAD"),
                          QStringLiteral("refs/heads/") + branch});
+}
+
+// One repo on branch "master" with one commit tagged v1, built once for the
+// read-only resolver tests. "" when a git step failed.
+const QString &oneCommitRepo() {
+    static QTemporaryDir repo;
+    static const bool ok = repo.isValid() && initRepo(repo.path())
+        && forceInitialBranch(repo.path(), QStringLiteral("master"))
+        && writeFile(repo.path(), QStringLiteral("a.cpp"), QStringLiteral("int x;\n"))
+        && commitAll(repo.path(), QStringLiteral("init"))
+        && runGit(repo.path(), {QStringLiteral("tag"), QStringLiteral("v1")});
+    static const QString path = ok ? repo.path() : QString();
+    return path;
 }
 
 }  // namespace
@@ -269,6 +284,42 @@ TEST(AuditScopeSinceLastRun, Inv1UntrackedFileInNewDirListed) {
     EXPECT_FALSE(r.files.contains(QStringLiteral("newdir/"))) << describe(r);
 }
 
+// INV-7 — no changes since the last run: nothing is spawned or recorded.
+TEST(AuditScopeSinceLastRun, Inv7NoChangesRecordsNothing) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin;
+    ASSERT_TRUE(repo.isValid() && bin.isValid());
+    ASSERT_TRUE(initRepo(repo.path()));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral(".gitignore"),
+                          QStringLiteral(".audit_cache/\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("init")));
+
+    const QJsonObject lastRun{
+        {QStringLiteral("iso_timestamp"), QStringLiteral("2026-01-01T00:00:00Z")},
+        {QStringLiteral("commit"),
+         gitOut(repo.path(), {QStringLiteral("rev-parse"), QStringLiteral("HEAD")})}};
+    QJsonObject prior;
+    ASSERT_TRUE(AuditCache::recordRun(repo.path(), lastRun, &prior, {}).ok);
+    const QJsonObject before = AuditCache::loadManifest(repo.path()).lastRun;
+
+    ASSERT_TRUE(writeFile(bin.path(), QStringLiteral("mypy"),
+                          QStringLiteral("#!/bin/sh\nexit 0\n")));
+    ASSERT_TRUE(QFile::setPermissions(bin.path() + QStringLiteral("/mypy"),
+        QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    AuditRunner::RunRequest req;
+    req.projectRoot = repo.path();
+    req.tools = {QStringLiteral("mypy")};
+    req.scope = QStringLiteral("since-last-run");
+    const AuditRunner::RunResult r = AuditRunner::runAudit(req);
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << ": " << r.error.toStdString();
+    EXPECT_TRUE(r.noChanges);
+    EXPECT_TRUE(r.byTool.isEmpty()) << "no tool may be spawned";
+    EXPECT_EQ(AuditCache::loadManifest(repo.path()).lastRun, before)
+        << "the run must not be recorded";
+}
+
 // ── INV-9 — pure/impure split (source-scrape) ─────────────────────────
 
 TEST(AuditScopeSinceLastRun, Inv9PureHelpersDoNotSpawnGit) {
@@ -301,8 +352,13 @@ TEST(AuditScopeSinceLastRun, Inv2And5RunAuditWiring) {
         << "repo-global tools must be classified";
     EXPECT_TRUE(has(src, "not_file_scoped"));
     EXPECT_TRUE(has(src, "no_changed_files_for_languages"));
-    // INV-5: git-derived paths re-validated before argv.
-    EXPECT_TRUE(has(src, "isAuditArgSafe(p)"))
+    // INV-5: git-derived paths re-validated before argv. Read resolveScope
+    // alone: validateRequest checks the caller's own paths the same way. Its
+    // full-sweep arm and its narrowed arm each drop unsafe paths.
+    const std::string scope = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src, "bool resolveScope(const RunRequest"));
+    ASSERT_FALSE(scope.empty());
+    EXPECT_GE(ants_test::countOccurrences(scope, "isAuditArgSafe(p)"), 2u)
         << "scoped paths must pass isAuditArgSafe before argv";
 }
 
@@ -335,18 +391,14 @@ TEST(AuditScopeSinceLastRun, Inv8EnvelopeFields) {
 // clean tree, not for a failed git call.
 TEST(AuditScopeSinceLastRun, Inv10BranchDiffNoMainBranchDemotes) {
     if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
-    QTemporaryDir repo;
-    ASSERT_TRUE(repo.isValid());
-    ASSERT_TRUE(initRepo(repo.path()));
-    ASSERT_TRUE(forceInitialBranch(repo.path(), QStringLiteral("master")));
-    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.cpp"), QStringLiteral("int x;\n")));
-    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("init")));
+    const QString repo = oneCommitRepo();
+    ASSERT_FALSE(repo.isEmpty());
     // Sanity: this repo really has no "main" ref.
-    ASSERT_FALSE(runGit(repo.path(), {QStringLiteral("rev-parse"),
+    ASSERT_FALSE(runGit(repo, {QStringLiteral("rev-parse"),
                                        QStringLiteral("--verify"),
                                        QStringLiteral("main")}));
 
-    const auto r = AuditScope::resolveChangedFiles(repo.path(),
+    const auto r = AuditScope::resolveChangedFiles(repo,
         QStringLiteral("branch-diff"), QString());
     EXPECT_FALSE(r.noChanges) << describe(r);
     EXPECT_FALSE(r.demotedReason.isEmpty()) << describe(r);
@@ -359,17 +411,14 @@ TEST(AuditScopeSinceLastRun, Inv10BranchDiffNoMainBranchDemotes) {
 // noChanges=true on a repo that was never actually diffed.
 TEST(AuditScopeSinceLastRun, Inv11SinceTagUnresolvableDemotes) {
     if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
-    QTemporaryDir repo;
-    ASSERT_TRUE(repo.isValid());
-    ASSERT_TRUE(initRepo(repo.path()));
-    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.cpp"), QStringLiteral("int x;\n")));
-    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("init")));
+    const QString repo = oneCommitRepo();
+    ASSERT_FALSE(repo.isEmpty());
     // Sanity: this tag really doesn't exist in the repo.
-    ASSERT_FALSE(runGit(repo.path(), {QStringLiteral("rev-parse"),
+    ASSERT_FALSE(runGit(repo, {QStringLiteral("rev-parse"),
                                        QStringLiteral("--verify"),
                                        QStringLiteral("does-not-exist-v1")}));
 
-    const auto r = AuditScope::resolveChangedFiles(repo.path(),
+    const auto r = AuditScope::resolveChangedFiles(repo,
         QStringLiteral("since-tag:does-not-exist-v1"), QString());
     EXPECT_FALSE(r.noChanges) << describe(r);
     EXPECT_FALSE(r.demotedReason.isEmpty()) << describe(r);
@@ -382,14 +431,10 @@ TEST(AuditScopeSinceLastRun, Inv11SinceTagUnresolvableDemotes) {
 // ANTS-1504 § 2.8 short-circuit (noChanges, no demotion) must still hold.
 TEST(AuditScopeSinceLastRun, Inv12SinceTagAtExactTagStaysNoChanges) {
     if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
-    QTemporaryDir repo;
-    ASSERT_TRUE(repo.isValid());
-    ASSERT_TRUE(initRepo(repo.path()));
-    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.cpp"), QStringLiteral("int x;\n")));
-    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("init")));
-    ASSERT_TRUE(runGit(repo.path(), {QStringLiteral("tag"), QStringLiteral("v1")}));
+    const QString repo = oneCommitRepo();
+    ASSERT_FALSE(repo.isEmpty());
 
-    const auto r = AuditScope::resolveChangedFiles(repo.path(),
+    const auto r = AuditScope::resolveChangedFiles(repo,
         QStringLiteral("since-tag:v1"), QString());
     EXPECT_TRUE(r.noChanges) << describe(r);
     EXPECT_TRUE(r.demotedReason.isEmpty()) << describe(r);

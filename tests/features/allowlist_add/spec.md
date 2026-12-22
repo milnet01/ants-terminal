@@ -196,8 +196,10 @@ wildcard, never as the literal character.
   `show()` + `raise()` + `activateWindow()` on `m_claudeDialog`.
   Same pattern as `review_changes_click`'s Invariant A production
   binding.
-- §E API-level: a `QDialog` shown on a frameless `QMainWindow`
-  parent becomes the active window ONLY after show+raise+activate.
+- §E harness precondition: under the offscreen platform a `QDialog` on a
+  frameless `QMainWindow` parent is active after show+raise+activate. It
+  does not exercise the production dialog, and does not show that
+  show+raise alone would fail.
 
 ### Out of scope (covered by integration or future tests)
 - Parsing the raw permission prompt text from the terminal scrollback

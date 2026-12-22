@@ -72,6 +72,21 @@ const Scenario kScenarios[] = {
 )",
         false, false
     },
+    // The mode is matched exactly: neither another case nor an empty value.
+    {
+        "capital-plan-is-not-plan",
+        R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}}
+{"type":"permission-mode","permissionMode":"Plan","sessionId":"abc"}
+)",
+        false, false
+    },
+    {
+        "empty-mode-is-not-plan",
+        R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}}
+{"type":"permission-mode","permissionMode":"","sessionId":"abc"}
+)",
+        false, false
+    },
     {
         "no-permission-mode-events",
         R"({"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}}

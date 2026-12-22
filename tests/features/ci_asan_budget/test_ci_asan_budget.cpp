@@ -26,12 +26,10 @@ bool has(const std::string &hay, const std::string &needle) {
 // The `build-asan` job's text, from its heading to the next top-level job.
 // Slicing rather than parsing is deliberate (spec.md § What this does NOT
 // cover): a rename defeats it loudly instead of passing silently.
+std::string jobBlock(const std::string &wf, const std::string &id);
+
 std::string asanJob(const std::string &wf) {
-    const std::size_t begin = wf.find("\n  build-asan:");
-    if (begin == std::string::npos) return {};
-    const std::size_t end = wf.find("\n  qt62-baseline:", begin);
-    return wf.substr(begin, end == std::string::npos ? std::string::npos
-                                                     : end - begin);
+    return jobBlock(wf, "build-asan");
 }
 
 // The single `- name:` step block containing `needle`. Bounding this matters:

@@ -137,7 +137,11 @@ TEST(AuditRunCache, AuditCacheUsesAtomicWriteWithOwnerPerms) {
     ASSERT_FALSE(src.empty());
 
     // INV-6 / INV-10 — QSaveFile + setOwnerOnlyPerms wrap the manifest write.
-    EXPECT_TRUE(contains(src, "QSaveFile"))
+    // Read recordRun itself: the #include line also names QSaveFile.
+    const std::string record = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src, "RecordedRun recordRun("));
+    ASSERT_FALSE(record.empty());
+    EXPECT_TRUE(contains(record, "QSaveFile sf(manifestPath)"))
         << "auditcache must persist via QSaveFile (atomic write)";
     EXPECT_TRUE(contains(src, "setOwnerOnlyPerms"))
         << "auditcache must call setOwnerOnlyPerms for 0600 manifest";
@@ -154,8 +158,12 @@ TEST(AuditRunCache, ReaperRunsAfterManifestCommit) {
     const std::string src = ants_test::slurpFile(SRC_AUDITCACHE_CPP_PATH);
     ASSERT_FALSE(src.empty());
 
-    const auto commitPos = src.find("sf.commit()");
-    const auto reaperPos = src.find("Reaper (INV-4)");
+    // Order the real calls inside recordRun, not a comment beside them.
+    const std::string record = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src, "RecordedRun recordRun("));
+    ASSERT_FALSE(record.empty());
+    const auto commitPos = record.find("sf.commit()");
+    const auto reaperPos = record.find("reapDroppedArtefacts(");
     ASSERT_NE(commitPos, std::string::npos) << "commit() call not found";
     ASSERT_NE(reaperPos, std::string::npos) << "reaper block not found";
     EXPECT_LT(commitPos, reaperPos)

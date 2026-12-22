@@ -56,6 +56,9 @@ const NormCase kNormalize[] = {
     // ANTS-7249 — a dangerous command stays bare: `rm *` deletes anything.
     {"bare-rm-kept",         "Bash(rm)",                   "Bash(rm)"},
     {"bare-sudo-kept",       "Bash(sudo)",                 "Bash(sudo)"},
+    {"sudo-to-askpass",      "Bash(sudo ls -la)",
+     "Bash(SUDO_ASKPASS=/usr/libexec/ssh/ksshaskpass sudo -A ls -la)"},
+    {"edit-add-slashslash",  "Edit(/etc/hosts)",           "Edit(//etc/hosts)"},
     {"bare-xargs-kept",      "Bash(xargs)",                "Bash(xargs)"},
     {"webfetch-add-domain",  "WebFetch(example.com)",      "WebFetch(domain:example.com)"},
     {"read-add-slashslash",  "Read(/etc/passwd)",          "Read(//etc/passwd)"},
@@ -245,15 +248,10 @@ int checkSubsume() {
 
 // --- §E API-level invariant -------------------------------------------------
 //
-// A QDialog shown on a frameless QMainWindow parent becomes the active
-// window ONLY after show+raise+activateWindow. show() + raise() alone
-// is not sufficient — the dialog is raised in the stacking order but
-// not marked as the input-focus target, so when a queued refocus (from
-// the focusChanged redirect lambda in mainwindow.cpp) fires it can
-// re-activate the main window over it. Exactly the same invariant as
-// tests/features/review_changes_click's Invariant A; we duplicate it
-// here so the allowlist-add test fails independently if the dialog's
-// show sequence ever reverts.
+// Harness precondition only: under the offscreen platform a QDialog on a
+// frameless QMainWindow ends up active after show+raise+activateWindow.
+// It builds its own dialog, so it cannot see the production show sequence;
+// checkDialogShowSequence() below guards that.
 
 int checkDialogActivation() {
     int failures = 0;
@@ -280,7 +278,7 @@ int checkDialogActivation() {
     dialog->resize(400, 300);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
 
-    // The exact sequence openClaudeAllowlistDialog must end with.
+    // The sequence openClaudeAllowlistDialog ends with.
     dialog->show();
     dialog->raise();
     dialog->activateWindow();
@@ -480,6 +478,10 @@ void typeAndAdd(ClaudeAllowlistDialog &dlg, const QString &rule) {
 int checkEnvValueWildcard() {
     int failures = 0;
 
+    // The variable the hint must name, in `refused` order.
+    const QStringList variables = {QStringLiteral("QT_LOGGING_RULES"),
+                                   QStringLiteral("DESTDIR"),
+                                   QStringLiteral("DESTDIR")};
     const QStringList refused = {
         // The `*` sits inside a quoted value.
         QStringLiteral(R"(Bash(QT_LOGGING_RULES="*.debug=true" QT_DEBUG_PLUGINS=1 /opt/app/bin/app))"),
@@ -492,6 +494,16 @@ int checkEnvValueWildcard() {
         {
             ClaudeAllowlistDialog dlg;
             dlg.prefillRule(rule);
+            const QString named = variables.at(refused.indexOf(rule)) + QLatin1Char('=');
+            bool hinted = false;
+            for (const QLabel *l : dlg.findChildren<QLabel *>())
+                if (l->text().startsWith(QLatin1String("Not added"))
+                    && l->text().contains(named)) hinted = true;
+            if (!hinted) {
+                std::fprintf(stderr, "[F/hint] no hint names %s  FAIL\n",
+                             qUtf8Printable(named));
+                ++failures;
+            }
             const QStringList got = allRules(dlg);
             if (!got.isEmpty()) {
                 std::fprintf(stderr, "[F/prefill] %s was added as: %s  FAIL\n",
@@ -571,6 +583,17 @@ TEST(AllowlistAdd, AddedHintNamesRealButtonAndHidesOnReopen) {
     ASSERT_TRUE(dir.isValid());
     dlg.setSettingsPath(dir.filePath(QStringLiteral("settings.local.json")));
     EXPECT_TRUE(hint->isHidden()) << "a reopened dialog shows an empty hint row";
+
+    // A load error reported after the reset still shows.
+    const QString bad = dir.filePath(QStringLiteral("bad.json"));
+    QFile f(bad);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("{ not json");
+    f.close();
+    dlg.setSettingsPath(bad);
+    EXPECT_FALSE(hint->isHidden()) << "the load error must show";
+    EXPECT_TRUE(hint->text().contains(QLatin1String("could not be read")))
+        << qPrintable(hint->text());
 }
 
 // ANTS-7249 — a refused save says why, not "check permissions" for every
@@ -620,6 +643,17 @@ TEST(AllowlistAdd, Main) {
     // by the bundle main).
     failures += checkNormalize();
     failures += checkGeneralize();
+    // Generalising a generalised rule offers nothing further.
+    for (const auto &c : kGeneralize) {
+        const QString once = QString::fromUtf8(c.expected);
+        if (once.isEmpty()) continue;
+        const QString twice = ClaudeAllowlistDialog::generalizeRule(once);
+        if (!twice.isEmpty() && twice != once) {
+            std::fprintf(stderr, "[gen/idempotent] %s became %s  FAIL\n",
+                         c.expected, qUtf8Printable(twice));
+            ++failures;
+        }
+    }
     failures += checkSubsume();
     failures += checkDialogActivation();
     failures += checkDialogShowSequence();

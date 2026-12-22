@@ -179,6 +179,15 @@ TEST(ClaudePromptLifecycle, BackgroundAnchorSurvivesSwitch) {
     ASSERT_FALSE(refresh.empty());
     EXPECT_TRUE(contains(refresh, "clearPromptAnchorsForTabSwitch("))
         << "INV-6: Category-C teardown must route through the controller helper";
+    // The old tab's anchors go before the new tab's prompt is painted.
+    const auto teardownAt = refresh.find("clearPromptAnchorsForTabSwitch(");
+    const auto paintAt = refresh.find("maybeShowPromptForActiveTab(");
+    ASSERT_NE(paintAt, std::string::npos);
+    EXPECT_LT(teardownAt, paintAt)
+        << "INV-6: the teardown would delete the prompt just painted";
+    // With no tab to switch to (pid <= 0), nothing is kept alive.
+    EXPECT_TRUE(contains(teardown, "newlyFocusedPid > 0 &&"))
+        << "INV-6: a teardown must delete every anchor";
     // Reverting INV-6 means restoring the blanket loop — guard against it.
     EXPECT_FALSE(contains(refresh, "for (QWidget *w : staleAllowBtns)"))
         << "INV-6: the blanket findChildren->deleteLater loop must be replaced";

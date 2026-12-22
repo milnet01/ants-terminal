@@ -42,6 +42,17 @@ TEST(ClaudeBgTasksDialogReads, FinishedOutputReadOnce) {
     ASSERT_FALSE(rebuild.isEmpty());
     EXPECT_TRUE(rebuild.contains(QStringLiteral("m_outputTails")))
         << "every rebuild re-reads finished tasks' output";
+    // The one read sits inside the finished/cache check's own block.
+    EXPECT_EQ(rebuild.count(QStringLiteral("tailFile(")), 1);
+    const int gate = rebuild.indexOf(QStringLiteral("if (!t.finished || !tail.settled) {"));
+    ASSERT_GE(gate, 0) << "the finished-task check is gone";
+    int close = rebuild.indexOf(QLatin1Char('{'), gate) + 1;
+    for (int depth = 1; depth > 0 && close < rebuild.size(); ++close) {
+        if (rebuild.at(close) == QLatin1Char('{')) ++depth;
+        else if (rebuild.at(close) == QLatin1Char('}')) --depth;
+    }
+    EXPECT_TRUE(rebuild.mid(gate, close - gate).contains(QStringLiteral("tailFile(")))
+        << "a finished task's output is read on every rebuild";
     const QString rewatch = functionBody(src, QStringLiteral("void ClaudeBgTasksDialog::rewatch()"));
     ASSERT_FALSE(rewatch.isEmpty());
     EXPECT_TRUE(rewatch.contains(QStringLiteral("!t.finished")))

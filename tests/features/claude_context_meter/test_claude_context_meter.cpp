@@ -113,10 +113,18 @@ TEST(ClaudeContextMeter, Inv9EstimatesRecordsAfterTheLastReply) {
                 R"({"type":"tool_result","tool_use_id":"t1","content":")"
                 + output + R"("}]},"toolUseResult":{"stdout":")" + output
                 + R"("}})" "\n");
+        // A typed prompt and a text block count; an image does not.
+        const QByteArray typed(4000, 'b');
+        f.write(R"({"type":"user","message":{"role":"user","content":")" + typed
+                + R"("}})" "\n");
+        f.write(R"({"type":"user","message":{"role":"user","content":[)"
+                R"({"type":"text","text":")" + typed
+                + R"("},{"type":"image","source":{"type":"base64","data":")" + output
+                + R"("}}]}})" "\n");
     }
     auto snap = ClaudeIntegration::parseTranscriptTail(path, false);
-    EXPECT_EQ(snap.contextTokens, 457127 + 10000)
-        << "the tool output is counted once, at bytes / 4";
+    EXPECT_EQ(snap.contextTokens, 457127 + 12000)
+        << "tool output, prompt and text are counted once, at bytes / 4";
     EXPECT_TRUE(snap.contextEstimated);
 
     // The next reply is the real figure again.
@@ -243,9 +251,9 @@ TEST(ClaudeContextMeter, Inv3ConfigDefaultAndClamp) {
         Config cfg;
         EXPECT_EQ(cfg.claudeContextWindowTokens(), 250'000);
         cfg.setClaudeContextWindowTokens(5);
-        EXPECT_EQ(cfg.claudeContextWindowTokens(), Config::kMinContextWindowTokens);
+        EXPECT_EQ(cfg.claudeContextWindowTokens(), 10'000);
         cfg.setClaudeContextWindowTokens(2'000'000'000);
-        EXPECT_EQ(cfg.claudeContextWindowTokens(), Config::kMaxContextWindowTokens);
+        EXPECT_EQ(cfg.claudeContextWindowTokens(), 10'000'000);
     }
 }
 
@@ -449,6 +457,8 @@ TEST(ClaudeContextMeter, Inv14MeterFollowsTheSessionAfterClear) {
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         f.write("{\"sessionId\":\"" + newId.toUtf8() + "\"}");
     }
+    // Poll now rather than waiting out the 2 s timer.
+    ASSERT_TRUE(QMetaObject::invokeMethod(&ci, "pollClaudeProcess", Qt::DirectConnection));
     EXPECT_TRUE(QTest::qWaitFor([&]() { return ci.contextTokens() == 9000; }, 8000))
         << "the meter still reads the cleared session: tokens=" << ci.contextTokens();
 }

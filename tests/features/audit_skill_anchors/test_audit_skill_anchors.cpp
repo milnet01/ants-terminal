@@ -1,7 +1,8 @@
-// ANTS-1410 — spec-anchor drift detection. The shipped /audit
-// skill lives at ~/.claude/skills/audit/SKILL.md (outside this
-// repo). We don't source-scrape the global file; we scrape
-// docs/specs/ANTS-1410-audit-skill-enumerates-project-specific.md for the anchors the skill MUST contain.
+// ANTS-1410 — document-integrity checks on
+// docs/specs/ANTS-1410-audit-skill-enumerates-project-specific.md. They do
+// NOT read the shipped /audit skill, which lives outside this repo, so the
+// skill can drift with these tests green. The manual recipe in spec.md is
+// what checks the skill.
 
 #include "../../_support/expect.h"
 

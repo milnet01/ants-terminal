@@ -67,9 +67,15 @@ TEST(CallerCwdSchemaTruth, Main) {
         ++failures;
     };
 
+    // INV-1..3 judge what a caller is sent: the description expression alone,
+    // not the comment above it, which names the same words.
+    const std::string desc = ants_test::regionBetween(
+        ants_test::stripComments(region), "p[\"description\"] =", "return p;");
+    ASSERT_FALSE(desc.empty()) << "description assignment not found";
+
     // INV-1 — no promise of a fallback that the dispatcher refuses.
-    if (region.find("fall back to the focused") != std::string::npos ||
-        region.find("falls back to the focused") != std::string::npos) {
+    if (desc.find("fall back to the focused") != std::string::npos ||
+        desc.find("falls back to the focused") != std::string::npos) {
         fail("INV-1: the shared caller_cwd description still promises a "
              "focused-tab fallback. ANTS-1415 Phase 3b removed it and "
              "refuses tab_or_cwd_required instead, so a session that "
@@ -78,14 +84,14 @@ TEST(CallerCwdSchemaTruth, Main) {
     }
 
     // INV-2 — it names what a caller actually meets.
-    if (region.find("tab_or_cwd_required") == std::string::npos) {
+    if (desc.find("tab_or_cwd_required") == std::string::npos) {
         fail("INV-2: the shared caller_cwd description does not name the "
              "tab_or_cwd_required refusal, which is what a per-tab verb "
              "returns when neither routing key is present.");
     }
 
     // INV-3 — `get_*` does not describe the classified set.
-    if (region.find("`get_*`") != std::string::npos) {
+    if (desc.find("`get_*`") != std::string::npos) {
         fail("INV-3: the description still calls the per-tab set `get_*`. "
              "recent_errors and last_selection are TabSpecific and neither "
              "carries that prefix.");

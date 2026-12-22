@@ -18,6 +18,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QVariant>
@@ -80,6 +81,23 @@ const Expected kScenarios[] = {
 )",
         ClaudeState::Idle, ""
     },
+    {
+        "assistant-stop-sequence",
+        R"({"type":"assistant","message":{"stop_reason":"stop_sequence","content":[{"type":"text","text":"x"}]}}
+)",
+        ClaudeState::Idle, ""
+    },
+    {
+        "assistant-refusal",
+        R"({"type":"assistant","message":{"stop_reason":"refusal","content":[{"type":"text","text":"x"}]}}
+)",
+        ClaudeState::Idle, ""
+    },
+    {
+        "empty-transcript",
+        "",
+        ClaudeState::NotRunning, ""
+    },
 };
 
 int runTranscriptScenarios() {
@@ -130,6 +148,17 @@ int runTranscriptScenarios() {
     return failures;
 }
 
+// A reaped child's PID: it has no children, so no real Claude on the host can
+// be found under it.
+pid_t childlessPid() {
+    QProcess proc;
+    proc.start(QStringLiteral("true"), QStringList{});
+    proc.waitForStarted(3000);
+    const auto pid = static_cast<pid_t>(proc.processId());
+    proc.waitForFinished(3000);
+    return pid;
+}
+
 int runTabSwitchStateReset() {
     // Scenario: ClaudeIntegration is watching shell PID 1000 which has
     // Claude running in ToolUse state. User switches to tab whose shell
@@ -145,12 +174,19 @@ int runTabSwitchStateReset() {
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly)) return 1;
     f.write(
-        R"({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","input":{}}]}})");
+        R"({"type":"assistant","message":{"stop_reason":"tool_use","usage":{"input_tokens":500000},"content":[{"type":"tool_use","name":"Bash","input":{}}]}})");
     f.close();
 
-    // Pretend we were bound to shell 1000 with Claude active.
-    ci.setShellPid(1000);
+    // Pretend we were bound to a shell with Claude active.
+    const pid_t first = childlessPid();
+    const pid_t second = childlessPid();
+    if (first <= 0 || second <= 0 || first == second) return 1;
+    ci.setShellPid(first);
     ci.parseTranscriptForState(path);
+    if (ci.contextPercent() <= 0) {
+        std::fprintf(stderr, "[tab-switch-setup] no context reading to clear  FAIL\n");
+        return 1;
+    }
 
     const ClaudeState pre = ci.currentState();
     const QString preTool = ci.currentTool();
@@ -166,7 +202,7 @@ int runTabSwitchStateReset() {
     // Now switch to a different shell PID. Expect immediate state reset
     // and a stateChanged(NotRunning, …) emission.
     QSignalSpy spy(&ci, &ClaudeIntegration::stateChanged);
-    ci.setShellPid(2000);
+    ci.setShellPid(second);
 
     const ClaudeState post = ci.currentState();
     const QString postTool = ci.currentTool();

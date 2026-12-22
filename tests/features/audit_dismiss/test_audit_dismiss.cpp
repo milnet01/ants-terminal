@@ -349,6 +349,18 @@ TEST(AuditDismiss, Inv9BatchRefusesASharedIdentityAndEmptyEntries) {
                   .value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"));
 
+    // A lone top-level `fingerprint` is a shared identity too.
+    QJsonObject byPrint;
+    byPrint[QStringLiteral("caller_cwd")] = tmp.path();
+    byPrint[QStringLiteral("rule")]       = QStringLiteral("vulture");
+    byPrint[QStringLiteral("fingerprint")] = ants::auditfp::computeFingerprint(
+        QStringLiteral("app.py"), QStringLiteral("vulture"), QStringLiteral("other"));
+    byPrint[QStringLiteral("entries")] =
+        QJsonArray{byMessage("app.py", "unused function 'index'")};
+    EXPECT_EQ(rc.cmdAuditDismiss(byPrint).object()
+                  .value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_args")) << "INV-9: fingerprint beside entries";
+
     QJsonObject req;
     req[QStringLiteral("caller_cwd")] = tmp.path();
     req[QStringLiteral("rule")]       = QStringLiteral("vulture");

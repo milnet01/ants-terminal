@@ -262,6 +262,15 @@ TEST(AiContextRedaction, Main) {
         }
         expectRedacted(r.text, pc.rawSecret, pc.expectedKind);
         expectSurvives(r.text, pc.expectedFragment);
+
+        // INV-6: one marker replaces the whole block, BEGIN/END included,
+        // and the lines around it stay.
+        if (QLatin1String(pc.label) == QLatin1String("PEM_private_key_multiline")
+            && r.text != QStringLiteral("$ cat ~/.ssh/id_rsa\n"
+                                        "[REDACTED:private_key]\n"
+                                        "$ ")) {
+            fail("INV-6: PEM block must become one marker with the lines around it kept");
+        }
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -373,6 +382,16 @@ TEST(AiContextRedaction, Main) {
                 fail("INV-7e: scrubbedUser.text must populate userMsg[\"content\"] — "
                      "a dangling scrub call with no consumer is a silent regression");
             }
+            // The raw values must not also reach the request.
+            const std::string code = ants_test::stripComments(body);
+            for (const char *raw : {".arg(m_terminalContext)", "userPrompt = userMessage",
+                                    "[\"content\"] = userMessage", "+ userMessage",
+                                    "+ m_terminalContext"}) {
+                if (code.find(raw) != std::string::npos) {
+                    std::fprintf(stderr, "  raw use: %s\n", raw);
+                    fail("INV-7f: sendRequest must not put an unscrubbed value on the wire");
+                }
+            }
         }
     }
 
@@ -389,10 +408,14 @@ TEST(AiContextRedaction, Main) {
         if (pos != std::string::npos) {
             const std::string body = ants_test::slurpFunctionBody(
                 src, "void AiDialog::sendRequest(const QString &userMessage)");
-            const bool hasAppendSystem = body.find("appendMessage(QStringLiteral(\"System\")") != std::string::npos
-                                      || body.find("appendMessage(\"System\"") != std::string::npos;
-            const bool gatedOnCount   = body.find("totalRedacted > 0") != std::string::npos
-                                     || body.find("redactedCount > 0") != std::string::npos;
+            // The notice must sit inside the count's own block.
+            const std::string code = ants_test::stripComments(body);
+            std::string gate = ants_test::slurpFunctionBody(code, "if (totalRedacted > 0)");
+            if (gate.empty())
+                gate = ants_test::slurpFunctionBody(code, "redactedCount > 0)");
+            const bool hasAppendSystem = gate.find("appendMessage(QStringLiteral(\"System\")") != std::string::npos
+                                      || gate.find("appendMessage(\"System\"") != std::string::npos;
+            const bool gatedOnCount = !gate.empty();
             if (!hasAppendSystem) {
                 fail("INV-8a: sendRequest should call appendMessage(\"System\", …) to surface "
                      "redactions — silent redaction is worse than visible redaction");
@@ -401,6 +424,24 @@ TEST(AiContextRedaction, Main) {
                 fail("INV-8b: the user-notice appendMessage must be gated on a redactedCount "
                      "(>0) check — unconditional notices spam every request");
             }
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // INV-9: the "You:" line in the chat shows what the user typed; only
+    // the request is redacted.
+    // ─────────────────────────────────────────────────────────────
+    {
+        g_currentCase = "chat_history_shows_typed_text";
+        const std::string src = ants_test::stripComments(
+            ants_test::slurpFile(SRC_AIDIALOG_CPP_PATH));
+        const std::string append =
+            ants_test::slurpFunctionBody(src, "void AiDialog::appendMessage(");
+        if (src.find("appendMessage(\"You\", text);") == std::string::npos) {
+            fail("INV-9: the chat must show the typed text, not a scrubbed copy");
+        }
+        if (append.empty() || append.find("SecretRedact") != std::string::npos) {
+            fail("INV-9: appendMessage must not redact");
         }
     }
 

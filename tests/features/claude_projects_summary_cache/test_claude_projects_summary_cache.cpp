@@ -98,6 +98,12 @@ TEST(ClaudeProjectsSummaryCache, Inv1LazySummaryIsKept) {
     }
 
     ClaudeIntegration ci;
+    // The sixth is the one the preload leaves to the dialog.
+    const auto found = ClaudeIntegration::discoverProjects();
+    ASSERT_EQ(found.size(), 1);
+    ASSERT_EQ(found[0].sessions.size(), 6);
+    ASSERT_TRUE(found[0].sessions[5].firstMessage.isEmpty());
+    ASSERT_FALSE(found[0].sessions[5].summaryLoaded);
     Config cfg;
     ClaudeProjectsDialog dlg(&ci, &cfg);
     const auto [projects, sessions] = treesOf(dlg);

@@ -106,7 +106,7 @@ TEST_F(ConfigSurfacingDefaults, TokensSavedDefaults) {
 
 // ANTS-3572 — the chip flag saves on set (normal idiom); the three DATA
 // setters are store-only, so they persist only after an explicit save()
-// (INV-7 — the fold batches all three behind one write).
+// (ANTS-3572 INV-7 — the fold batches all three behind one write).
 TEST_F(ConfigSurfacingDefaults, TokensSavedRoundTrip) {
     {
         Config cfg;
@@ -116,7 +116,7 @@ TEST_F(ConfigSurfacingDefaults, TokensSavedRoundTrip) {
         cfg.setClaudeTokensSavedMonthly(monthly);    // store-only
         cfg.setClaudeTokensSavedLifetime(123456);    // store-only
         cfg.setClaudeTokensSavedSince("2026-07-18"); // store-only
-        cfg.save();                                  // single write (INV-7)
+        cfg.save();                        // single write (ANTS-3572 INV-7)
     }
     Config cfg2;
     EXPECT_FALSE(cfg2.claudeTokensSavedChipEnabled());
@@ -128,7 +128,7 @@ TEST_F(ConfigSurfacingDefaults, TokensSavedRoundTrip) {
 }
 
 // ANTS-3572 — the store-only data setters do NOT persist without a save()
-// (proves INV-7's "no per-call write" — a bare setter leaves disk untouched).
+// (proves ANTS-3572 INV-7's "no per-call write" — a bare setter leaves disk untouched).
 TEST_F(ConfigSurfacingDefaults, TokensSavedDataSettersAreStoreOnly) {
     {
         Config cfg;

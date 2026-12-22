@@ -6,6 +6,7 @@
 #include "../../_support/xdg_guard.h"
 #include "changelogquery.h"
 #include "changeloglog.h"
+#include "claudeintegration.h"
 #include "mcpprojection.h"
 #include "mcpspill.h"
 #include "paginationengine.h"
@@ -22,6 +23,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QScopeGuard>
 #include <QString>
 #include <QStringLiteral>
 #include <QTemporaryDir>
@@ -206,6 +208,23 @@ TEST(ChangelogQueryParse, MixedParentheticalExcludesNonIds) {
     // Only ANTS-1335 — NOT UTF-8 / lane-2 / M2.
     ASSERT_EQ(r.entries[0].ids.size(), 1);
     EXPECT_EQ(r.entries[0].ids[0], QStringLiteral("ANTS-1335"));
+}
+
+// INV-2 / INV-3 — a heading with no separator or a hyphen, a tab-indented
+// continuation, and one id cited twice.
+TEST(ChangelogQueryParse, Inv2SeparatorsTabContinuationAndRepeatedIds) {
+    const ParseResult r = ChangelogQuery::parse(QStringLiteral(
+        "## [0.2.0] 2026-01-02\n\n### Added\n\n"
+        "- **Bare heading.** (ANTS-1, ANTS-1)\n"
+        "\tTab line.\n\n"
+        "## [0.1.0] - 2026-01-01\n\n### Fixed\n\n"
+        "- **Hyphen heading.** (ANTS-2)\n"), kPrefix);
+    ASSERT_EQ(r.entries.size(), 2);
+    EXPECT_EQ(r.entries[0].version, QStringLiteral("0.2.0"));
+    EXPECT_EQ(r.entries[0].date, QStringLiteral("2026-01-02"));
+    EXPECT_EQ(r.entries[0].body, QStringLiteral("Tab line."));
+    EXPECT_EQ(r.entries[0].ids, QStringList{QStringLiteral("ANTS-1")});
+    EXPECT_EQ(r.entries[1].date, QStringLiteral("2026-01-01"));
 }
 
 // INV-3 — a parenthesised id-shaped non-id (SHA-256) with prefix ≠ P → no id.
@@ -512,6 +531,12 @@ TEST(ChangelogQueryHandler, Ants5651ExplicitLimitPageCutToSoftCap) {
     f.write(md);
     f.close();
 
+    // Offload is process-wide: put it back for the rest of the bundle.
+    const auto restore = qScopeGuard(
+        [on = mcp::offloadDefault(), threshold = mcp::offloadThresholdBytes(),
+         head = mcp::offloadHeadBytes()] {
+            mcp::setOffloadConfig(on, threshold, head);
+        });
     mcp::setOffloadConfig(true, 16384, 2048);
     RemoteControl rc(nullptr);
     QJsonObject req;
@@ -554,8 +579,9 @@ TEST(ChangelogQueryWiring, RegisteredAndAllowlisted) {
     // universal, so there is nothing here for this verb to opt into.
     EXPECT_TRUE(mcp::isDefaultCompactTool(QStringLiteral("changelog_query")));
 
+    // A bad path here must not hide the checks below.
     const std::string proj = ants_test::slurpFile(SRC_MCPPROJECTION_CPP_PATH);
-    ASSERT_FALSE(proj.empty());
+    EXPECT_FALSE(proj.empty());
     const std::string offloadBody =
         ants_test::slurpFunctionBody(proj, "isOffloadEligible");
     EXPECT_NE(offloadBody.find("changelog_query"), std::string::npos);
@@ -564,10 +590,10 @@ TEST(ChangelogQueryWiring, RegisteredAndAllowlisted) {
     ASSERT_FALSE(ci.empty());
     const std::string etagBody =
         ants_test::slurpFunctionBody(ci, "ClaudeIntegration::isEtagSupportedTool");
-    const std::string contractBody =
-        ants_test::slurpFunctionBody(ci, "ClaudeIntegration::callerCwdContractFor");
     EXPECT_NE(etagBody.find("changelog_query"), std::string::npos);
-    EXPECT_NE(contractBody.find("changelog_query"), std::string::npos);
+    EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(
+                  QStringLiteral("changelog_query")),
+              ClaudeIntegration::CallerCwdContract::Required);
 }
 
 // The category list is public (hoisted for the bad_category echo).

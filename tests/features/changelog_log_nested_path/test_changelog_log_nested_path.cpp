@@ -224,6 +224,12 @@ TEST(changelog_log_nested_path, Inv6DiscoveryRefusesASymlinkOutOfTheRoot) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("no_changelog"));
     EXPECT_EQ(readFileStd(victim), std::string(kSeed)) << "the outside file must be untouched";
+    // The read side refuses the same symlink.
+    QJsonObject through;
+    through[QStringLiteral("caller_cwd")] = tmp.path();
+    EXPECT_FALSE(RemoteControl(nullptr).cmdChangelogQuery(through).object()
+                     .value(QStringLiteral("ok")).toBool())
+        << "a query must not read through a symlink out of the root";
 
     // The .ants/project.json override climbing out is refused too; ProjectSettings::load
     // holds it inside the root.

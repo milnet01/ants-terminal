@@ -240,6 +240,15 @@ TEST(AuditRunBaseline, Inv5NarrowedRunRefusesSave) {
     const AuditRunner::RunResult rp = AuditRunner::runAudit(req);
     EXPECT_FALSE(rp.ok);
     EXPECT_EQ(rp.code, QStringLiteral("bad_args")) << "INV-5: paths";
+    AuditRunner::RunRequest narrowedChecks;
+    narrowedChecks.projectRoot  = proj.path();
+    narrowedChecks.tools        = {QStringLiteral("clang-tidy")};
+    narrowedChecks.checks       = {QStringLiteral("bugprone-*")};
+    narrowedChecks.saveBaseline = true;
+    const AuditRunner::RunResult rc = AuditRunner::runAudit(narrowedChecks);
+    EXPECT_EQ(rc.code, QStringLiteral("bad_args")) << "INV-5: checks";
+    EXPECT_TRUE(rc.error.contains(QStringLiteral("save_baseline")))
+        << "INV-5: checks: " << rc.error.toStdString();
     EXPECT_FALSE(QFile::exists(baselinePath(proj.path())))
         << "INV-5: a refused save writes nothing";
 
