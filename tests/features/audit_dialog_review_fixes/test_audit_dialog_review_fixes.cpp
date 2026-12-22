@@ -62,7 +62,7 @@ TEST(AuditDialogReviewFixes, BlameReadsTheWorkingTree) {
     const QString blame = functionText(src, "void AuditDialog::startQueuedBlame() {");
     ASSERT_FALSE(blame.isEmpty()) << "startQueuedBlame not found";
     ASSERT_TRUE(blame.contains(QStringLiteral("--line-porcelain")));
-    EXPECT_FALSE(blame.contains(QStringLiteral("QStringLiteral(\"HEAD\")")))
+    EXPECT_FALSE(blame.contains(QStringLiteral("HEAD")))
         << "blame reads HEAD while findings carry working-tree line numbers";
     const QString run = functionText(src, "void AuditDialog::runAudit() {");
     ASSERT_FALSE(run.isEmpty()) << "runAudit not found";
@@ -77,7 +77,7 @@ TEST(AuditDialogReviewFixes, DebtPromptDropsTheFindingByContent) {
     ASSERT_FALSE(body.isEmpty()) << "onDebtAnchorClicked not found";
     const qsizetype prompt = body.indexOf(QStringLiteral("QInputDialog::getText("));
     ASSERT_GE(prompt, 0) << "the allow prompt not found";
-    EXPECT_FALSE(body.mid(prompt).contains(QStringLiteral("removeAt(idx)")))
+    EXPECT_FALSE(body.mid(prompt).contains(QStringLiteral("removeAt(")))
         << "an index taken before a modal prompt removes whatever a re-scan "
            "put there meanwhile";
     EXPECT_EQ(body.count(QStringLiteral("dropDebtFinding(m_debtFindings, f)")), 2)
@@ -101,11 +101,15 @@ TEST(AuditDialogReviewFixes, SarifSuppressionAndFingerprint) {
     EXPECT_FALSE(sarif.contains(QStringLiteral("if (reason.isEmpty()) reason = f.aiReasoning;")))
         << "a TRUE_POSITIVE rationale is exported as a suppression's justification";
     const qsizetype fallback = sarif.indexOf(QStringLiteral("reason = f.aiReasoning;"));
-    ASSERT_GE(fallback, 0) << "the learned-FP note is no longer exported";
-    const qsizetype guard = sarif.lastIndexOf(QStringLiteral("if (reason.isEmpty()"), fallback);
-    ASSERT_GE(guard, 0);
-    EXPECT_TRUE(sarif.mid(guard, fallback - guard).contains(QStringLiteral("FALSE_POSITIVE")))
-        << "the fallback does not check the verdict";
+    // Non-fatal, so the INV-6 checks below still report.
+    EXPECT_GE(fallback, 0) << "the learned-FP note is no longer exported";
+    const qsizetype guard = fallback < 0 ? -1
+        : sarif.lastIndexOf(QStringLiteral("if (reason.isEmpty()"), fallback);
+    EXPECT_GE(guard, 0) << "the fallback has no guard";
+    if (guard >= 0) {
+        EXPECT_TRUE(sarif.mid(guard, fallback - guard).contains(QStringLiteral("FALSE_POSITIVE")))
+            << "the fallback does not check the verdict";
+    }
 
     const qsizetype fp = sarif.indexOf(QStringLiteral("partialFp[\"primaryLocationLineHash/v1\"]"));
     ASSERT_GE(fp, 0) << "the partial fingerprint not found";
@@ -120,6 +124,10 @@ TEST(AuditDialogReviewFixes, ProjectTextIsEscapedInRichText) {
     const QString src = auditSource();
     EXPECT_TRUE(src.contains(QStringLiteral("\"<b>Project:</b> \" + m_projectPath.toHtmlEscaped()")))
         << "the project path goes into a rich-text label unescaped";
+    static const QRegularExpression rawPath(QStringLiteral(
+        R"(<[^"\n]*>[^"\n]*"\s*\+\s*m_projectPath(?!\.toHtmlEscaped\(\)))"));
+    EXPECT_FALSE(src.contains(rawPath))
+        << "another rich-text string takes the project path unescaped";
     EXPECT_TRUE(src.contains(QStringLiteral("prev.timestamp.left(10).toHtmlEscaped()")))
         << "trend.json's timestamp goes into rich text unescaped";
 }
@@ -167,6 +175,10 @@ TEST(AuditDialogReviewFixes, PercentInANameIsNotFilledIn) {
     ASSERT_FALSE(row.isEmpty()) << "findingRowHtml not found";
     EXPECT_FALSE(row.contains(QStringLiteral(".arg(f.file.toHtmlEscaped()).arg(f.line)")))
         << "a %2 in the file name takes the line number in the results pane";
+    static const QRegularExpression oneArg(QStringLiteral(
+        R"(\.arg\(\s*f\.file\.toHtmlEscaped\(\)\s*,\s*QString::number\(f\.line\)\s*\))"));
+    EXPECT_TRUE(row.contains(oneArg))
+        << "the row's file and line no longer go in by one multi-arg call";
 }
 
 // INV-10 and INV-11 — rows 306 and 1322
@@ -193,7 +205,9 @@ TEST(AuditDialogReviewFixes, FilteredViewShowsNoTrendLine) {
     ASSERT_FALSE(trend.isEmpty()) << "trendLineHtml not found";
     const qsizetype ret = trend.indexOf(QStringLiteral("return QString();"));
     ASSERT_GE(ret, 0) << "trendLineHtml has no early return";
-    const QString gate = trend.left(ret);
+    const qsizetype cond = trend.lastIndexOf(QStringLiteral("if ("), ret);
+    ASSERT_GE(cond, 0) << "the early return has no condition";
+    const QString gate = trend.mid(cond, ret - cond);
     for (const char *flag : {"m_showNewOnly", "m_sinceBaseline", "m_recentOnly"})
         EXPECT_TRUE(gate.contains(QLatin1String(flag)))
             << "the trend line compares a filtered count with a full run's; "
@@ -264,16 +278,16 @@ TEST(AuditDialogReviewFixes, FindingInAFolderGitIgnoresIsDropped) {
     };
     const QString key = QStringLiteral("./.ci-tools/cmake/key.pfx");
     Config cfg;
-    {
-        // Before any ignore rule the folder is the project's, and is kept.
-        AuditDialog dlg(project.path(), nullptr, &cfg);
-        EXPECT_TRUE(dlg.keepsFindingForTest(finding(key)));
-    }
     QProcess git;
     git.setWorkingDirectory(project.path());
     git.start(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-q")});
     ASSERT_TRUE(git.waitForFinished(10000));
     ASSERT_EQ(git.exitCode(), 0);
+    {
+        // Before any ignore rule the folder is the project's, and is kept.
+        AuditDialog dlg(project.path(), nullptr, &cfg);
+        EXPECT_TRUE(dlg.keepsFindingForTest(finding(key)));
+    }
     QFile ignore(root.filePath(QStringLiteral(".gitignore")));
     ASSERT_TRUE(ignore.open(QIODevice::WriteOnly));
     ignore.write(".ci-tools/\n");

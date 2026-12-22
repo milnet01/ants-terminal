@@ -307,6 +307,10 @@ TEST(AdapterWriteFlip, Inv8BulletAmbiguous) {
     const QJsonArray suggestions =
         env.value("suggestions").toArray();
     EXPECT_GE(suggestions.size(), 1);
+
+    // ROADMAP and counter unchanged, as for bullet_not_found.
+    EXPECT_EQ(readFile(root + QStringLiteral("/ROADMAP.md")), md);
+    EXPECT_EQ(readCounter(root), -1);
 }
 
 // INV-9 — flip by bold-ID does NOT consume the counter.
@@ -463,6 +467,7 @@ TEST(AdapterWriteFlip, Inv11FencedCodeRefusal) {
     // File unchanged.
     const QString after = readFile(root + QStringLiteral("/ROADMAP.md"));
     EXPECT_EQ(after, md);
+    EXPECT_EQ(readCounter(root), -1);
 }
 
 // INV-12 — id_hint under op:"flip" is bad_op_combo.
@@ -526,6 +531,8 @@ TEST(AdapterWriteFlip, AppendPathStillRequiresAllAppendFields) {
     // was constructed nullptr; either way it must not succeed).
     const QJsonObject env = rc.cmdRoadmapLog(req).object();
     EXPECT_FALSE(env.value("ok").toBool());
+    // Only the append path answers this way for a request naming no bullet.
+    EXPECT_EQ(env.value("code").toString(), QStringLiteral("no_main"));
 }
 
 // Declared here, not included: remotecontrol_internal.h stays inside the

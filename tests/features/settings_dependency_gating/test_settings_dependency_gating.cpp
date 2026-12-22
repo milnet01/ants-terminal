@@ -9,12 +9,12 @@
 
 #include "../../_support/expect.h"
 
-#include <regex>
 #include <string>
 
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/srcregex.h"
 #ifndef SRC_SETTINGSDIALOG_CPP_PATH
 #  error "SRC_SETTINGSDIALOG_CPP_PATH compile definition required"
 #endif
@@ -34,59 +34,57 @@ bool contains(const std::string &h, const std::string &n) {
 
 static int runMain() {
     expect_reset();
-    const std::string src = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
+    const std::string src = ants_test::stripComments(
+        ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH));
 
-    // I1 — AI tab: master `m_aiEnabled` toggled-wired to
-    // setEnabled on the four AI fields, plus a one-shot sync.
-    expect(contains(src, "auto syncAi = [this]()"),
-           "I1/ai-sync-lambda-defined");
-    expect(contains(src, "m_aiEndpoint->setEnabled(on)"),
-           "I1/ai-endpoint-gated");
-    expect(contains(src, "m_aiApiKey->setEnabled(on)"),
-           "I1/ai-apikey-gated");
-    expect(contains(src, "m_aiModel->setEnabled(on)"),
-           "I1/ai-model-gated");
-    expect(contains(src, "m_aiContextLines->setEnabled(on)"),
+    // Each gate is checked inside its own sync lambda, each master's toggled
+    // signal must drive that lambda, and the one-shot call follows it.
+    auto lambdaBody = [&src](const char *head) {
+        return ants_test::regionBetween(src, head, "};");
+    };
+    auto wired = [&src](const char *connectRe, const char *syncCall) {
+        ants_test::SrcMatch m;
+        return ants_test::srcFirst(src, connectRe, &m)
+               && src.find(syncCall, m.pos + m.len) != std::string::npos;
+    };
+
+    // I1 and I4 — AI tab.
+    const std::string ai = lambdaBody("auto syncAi = [this]()");
+    expect(contains(ai, "const bool on = m_aiEnabled->isChecked();"),
+           "I1/ai-follows-master-both-ways");
+    expect(contains(ai, "m_aiEndpoint->setEnabled(on)"), "I1/ai-endpoint-gated");
+    expect(contains(ai, "m_aiApiKey->setEnabled(on)"), "I1/ai-apikey-gated");
+    expect(contains(ai, "m_aiModel->setEnabled(on)"), "I1/ai-model-gated");
+    expect(contains(ai, "m_aiContextLines->setEnabled(on)"),
            "I1/ai-context-lines-gated");
-    {
-        std::regex aiConnect(
-            R"(connect\(\s*m_aiEnabled\s*,\s*&QCheckBox::toggled\s*,)");
-        expect(std::regex_search(src, aiConnect),
-               "I1/ai-toggled-connect");
-    }
-    // I4 — one-shot sync call.
-    expect(contains(src, "syncAi();"),
-           "I4/ai-initial-sync-call");
+    expect(wired(R"(connect\(\s*m_aiEnabled\s*,\s*&QCheckBox::toggled\s*,\s*this\s*,\s*syncAi\s*\))",
+                 "syncAi();"),
+           "I1/ai-toggled-connect-and-I4-initial-sync");
 
-    // I2 — Auto color scheme.
-    expect(contains(src, "auto syncAutoColor = [this]()"),
-           "I2/autocolor-sync-lambda-defined");
-    expect(contains(src, "m_darkThemeCombo->setEnabled(on)"),
+    // I2 and I4 — Auto color scheme.
+    const std::string color = lambdaBody("auto syncAutoColor = [this]()");
+    expect(contains(color, "const bool on = m_autoColorScheme->isChecked();"),
+           "I2/autocolor-follows-master-both-ways");
+    expect(contains(color, "m_darkThemeCombo->setEnabled(on)"),
            "I2/dark-combo-gated");
-    expect(contains(src, "m_lightThemeCombo->setEnabled(on)"),
+    expect(contains(color, "m_lightThemeCombo->setEnabled(on)"),
            "I2/light-combo-gated");
-    {
-        std::regex acConnect(
-            R"(connect\(\s*m_autoColorScheme\s*,\s*&QCheckBox::toggled\s*,)");
-        expect(std::regex_search(src, acConnect),
-               "I2/autocolor-toggled-connect");
-    }
-    expect(contains(src, "syncAutoColor();"),
-           "I4/autocolor-initial-sync-call");
+    expect(wired(R"(connect\(\s*m_autoColorScheme\s*,\s*&QCheckBox::toggled\s*,\s*this\s*,\s*syncAutoColor\s*\))",
+                 "syncAutoColor();"),
+           "I2/autocolor-toggled-connect-and-I4-initial-sync");
 
-    // I3 — Quake mode.
-    expect(contains(src, "auto syncQuake = [this, portalStatus]()"),
-           "I3/quake-sync-lambda-defined");
-    expect(contains(src, "m_quakeHotkey->setEnabled(on)"),
+    // I3 and I4 — Quake mode.
+    const std::string quake =
+        lambdaBody("auto syncQuake = [this, portalStatus]()");
+    expect(contains(quake, "const bool on = m_quakeMode->isChecked();"),
+           "I3/quake-follows-master-both-ways");
+    expect(contains(quake, "m_quakeHotkey->setEnabled(on)"),
            "I3/quake-hotkey-gated");
-    {
-        std::regex qConnect(
-            R"(connect\(\s*m_quakeMode\s*,\s*&QCheckBox::toggled\s*,)");
-        expect(std::regex_search(src, qConnect),
-               "I3/quake-toggled-connect");
-    }
-    expect(contains(src, "syncQuake();"),
-           "I4/quake-initial-sync-call");
+    expect(contains(quake, "portalStatus->setEnabled(on)"),
+           "I3/portal-status-gated");
+    expect(wired(R"(connect\(\s*m_quakeMode\s*,\s*&QCheckBox::toggled\s*,\s*this\s*,\s*syncQuake\s*\))",
+                 "syncQuake();"),
+           "I3/quake-toggled-connect-and-I4-initial-sync");
 
     return expect_finish();
 }

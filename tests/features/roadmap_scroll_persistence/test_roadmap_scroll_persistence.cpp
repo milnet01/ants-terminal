@@ -107,9 +107,20 @@ TEST(RoadmapScrollPersistence, Inv6SourceWiring) {
     auto has = [&](const char *needle) {
         return src.find(needle) != std::string::npos;
     };
-    EXPECT_TRUE(has("captureScrollAnchor()"))
+    // Each call inside the function that must make it: a whole-file search
+    // is met by the definitions alone.
+    const std::string code = ants_test::stripComments(src);
+    auto bodyHas = [&code](const char *function, const char *call) {
+        return ants_test::slurpFunctionBody(code, function).find(call)
+               != std::string::npos;
+    };
+    EXPECT_TRUE(bodyHas("void RoadmapDialog::done(", "persistOnClose()"))
+        << "done() must persist on close";
+    EXPECT_TRUE(bodyHas("void RoadmapDialog::closeEvent(", "persistOnClose()"))
+        << "closeEvent must persist on close";
+    EXPECT_TRUE(bodyHas("void RoadmapDialog::persistOnClose(", "captureScrollAnchor()"))
         << "closing must capture the scroll anchor";
-    EXPECT_TRUE(has("restoreScrollAnchor()"))
+    EXPECT_TRUE(bodyHas("void RoadmapDialog::showEvent(", "restoreScrollAnchor()"))
         << "showEvent must restore the scroll anchor";
     EXPECT_TRUE(has("void RoadmapDialog::showEvent"))
         << "a showEvent override is required for first-show restore";

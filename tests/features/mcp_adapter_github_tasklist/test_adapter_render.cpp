@@ -1,4 +1,4 @@
-// ANTS-1428 Tier 3 — dialog renderer parity (INV-10). Behavioural
+// ANTS-1428 Tier 3 — dialog renderer parity (INV-17). Behavioural
 // tests against `RoadmapDialog::renderCardsHtml`. Asserts on the
 // emitted HTML so an unintentional refactor that drops the GFM
 // support trips loud.
@@ -43,7 +43,7 @@ int countSubstr(const QString &hay, const QString &needle) {
 
 }  // namespace
 
-// INV-10 — one card per GFM bullet.
+// INV-17 — one card per GFM bullet.
 TEST(AdapterRenderGfm, OneCardPerBullet) {
     const QString md = QStringLiteral(
         "# Vestige\n\n"
@@ -59,30 +59,36 @@ TEST(AdapterRenderGfm, OneCardPerBullet) {
         << html.toUtf8().constData();
 }
 
-// INV-10 — status icon mapping. `- [x]` renders the ✅ glyph;
+// INV-17 — status icon mapping. `- [x]` renders the ✅ glyph;
 // `- [ ]` renders 📋.
 TEST(AdapterRenderGfm, StatusIconMapping) {
-    const QString md = QStringLiteral(
-        "## Section\n"
-        "- [x] Done item\n"
-        "- [ ] Planned item\n");
-    const QString html = render(md);
-    EXPECT_TRUE(html.contains(QStringLiteral("✅")))
-        << html.toUtf8().constData();
-    EXPECT_TRUE(html.contains(QStringLiteral("📋")));
+    // One bullet per render: the column header holds both glyphs too, so
+    // only the card's own state span tells which bullet got which.
+    const auto state = [](const char *glyph) {
+        return QStringLiteral("<span class=\"rm-state\">%1</span>")
+            .arg(QString::fromUtf8(glyph));
+    };
+    const QString done = render(QStringLiteral("## Section\n- [x] Done item\n"));
+    EXPECT_TRUE(done.contains(state("✅"))) << done.toUtf8().constData();
+    EXPECT_FALSE(done.contains(state("📋")));
+    const QString planned =
+        render(QStringLiteral("## Section\n- [ ] Planned item\n"));
+    EXPECT_TRUE(planned.contains(state("📋"))) << planned.toUtf8().constData();
+    EXPECT_FALSE(planned.contains(state("✅")));
 }
 
-// INV-10 — inline-emoji override (e.g. 🚧 ahead of [x]) wins.
+// INV-17 — inline-emoji override (e.g. 🚧 ahead of [x]) wins.
 TEST(AdapterRenderGfm, InlineEmojiOverride) {
     const QString md = QStringLiteral(
         "## Section\n"
         "- [ ] 🚧 In-progress override\n");
     const QString html = render(md);
-    EXPECT_TRUE(html.contains(QStringLiteral("🚧")))
+    EXPECT_TRUE(html.contains(QStringLiteral("<span class=\"rm-state\">🚧</span>")))
         << html.toUtf8().constData();
+    EXPECT_FALSE(html.contains(QStringLiteral("<span class=\"rm-state\">📋</span>")));
 }
 
-// INV-10 — synthetic-ID cards carry rm-card-synthetic class on
+// INV-17 — synthetic-ID cards carry rm-card-synthetic class on
 // the card row (not just the CSS stylesheet rule). ANTS-3392: the
 // card container is a `<tr>`, not a `<div>`.
 TEST(AdapterRenderGfm, SyntheticCardCarriesClass) {
@@ -95,7 +101,7 @@ TEST(AdapterRenderGfm, SyntheticCardCarriesClass) {
         << html.toUtf8().constData();
 }
 
-// INV-10 — bold-ID cards do NOT carry rm-card-synthetic on the
+// INV-17 — bold-ID cards do NOT carry rm-card-synthetic on the
 // card row. ANTS-3392: the container is a `<tr>`; the synthetic
 // accent moved to a `.rm-col-syn` first-cell class, but the row
 // still carries the `rm-card-synthetic` marker class for synthetic
@@ -114,7 +120,7 @@ TEST(AdapterRenderGfm, BoldIdCardLacksSyntheticClass) {
         << html.toUtf8().constData();
 }
 
-// INV-10 — the dashed-border CSS rule for synthetic cards is emitted
+// INV-17 — the dashed-border CSS rule for synthetic cards is emitted
 // in the stylesheet. ANTS-3392 moved the accent to the first cell:
 // `.rm-col-syn{border-left-style:dashed;}`.
 TEST(AdapterRenderGfm, SyntheticCssRulePresent) {
@@ -128,7 +134,7 @@ TEST(AdapterRenderGfm, SyntheticCssRulePresent) {
         << html.toUtf8().constData();
 }
 
-// INV-10 — kind/lanes/layman chips suppressed when source bullet
+// INV-17 — kind/lanes/layman chips suppressed when source bullet
 // lacks those fields. The rm-kind span is only emitted when
 // rec.kind is non-empty; GFM bullets don't have Kind: lines so
 // no rm-kind span should appear.
@@ -137,11 +143,13 @@ TEST(AdapterRenderGfm, KindChipSuppressedWhenEmpty) {
         "## Section\n"
         "- [ ] **Sh4.** Bullet with no Kind line\n");
     const QString html = render(md);
+    ASSERT_EQ(countSubstr(html, QStringLiteral("<tr class=\"rm-card\"")), 1)
+        << "no card rendered, so the absence below would prove nothing";
     EXPECT_FALSE(html.contains(QStringLiteral("class=\"rm-kind\"")))
         << html.toUtf8().constData();
 }
 
-// INV-10 — bold-ID rendered verbatim in the ID slot.
+// INV-17 — bold-ID rendered verbatim in the ID slot.
 TEST(AdapterRenderGfm, BoldIdRenderedInIdSlot) {
     const QString md = QStringLiteral(
         "## Section\n"
@@ -153,7 +161,7 @@ TEST(AdapterRenderGfm, BoldIdRenderedInIdSlot) {
         << html.toUtf8().constData();
 }
 
-// INV-10 — synthetic ID rendered as the raw 10-char hash (parser
+// INV-17 — synthetic ID rendered as the raw 10-char hash (parser
 // produces it without project prefix; dialog renders #hash).
 TEST(AdapterRenderGfm, SyntheticIdRenderedAsHash) {
     const QString md = QStringLiteral(

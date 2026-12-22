@@ -220,6 +220,8 @@ static int runMain() {
             RoadmapDialog::SortOrder::Document,
             QStringLiteral("Shipped foo"),  // matches headline
             {}, opts);
+        if (!html.contains(QStringLiteral("rm-ANTS-9998")))
+            fail("INV-6", "the headline match did not render the card");
         if (html.contains(QStringLiteral("<p class=\"rm-body-first\">")))
             fail("INV-6",
                 "predicate matching the headline triggered "

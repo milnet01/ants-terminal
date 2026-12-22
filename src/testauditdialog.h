@@ -125,10 +125,14 @@ private:
     static RoundEnd writeReportsAndSynthesize(const TestAuditEngine::SynthRequest &sreq,
                                               const QHash<QString, QString> &reportsById);
     QString reportsRelDir() const;
+protected:
     // Static: the brief work calls it on a worker thread (ANTS-5624).
+    // Protected so the cap test can hand it an over-budget brief.
     static QString assembleCappedPrompt(const QString &root,
                                         const QStringList &dimensionsActive,
                                         const TestAuditEngine::BriefResult &b);
+
+private:
 
     QString                          m_token;
     // Held by each brief worker too, so it outlives a dialog closed mid-round.

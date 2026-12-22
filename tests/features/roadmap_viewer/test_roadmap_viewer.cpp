@@ -41,6 +41,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/srcregex.h"
 #include "../../_support/roadmap_cards.h"
 namespace {
 
@@ -147,8 +148,16 @@ static int runMain() {
     QStringList sigs;
     sigs << QStringLiteral("done thing");
     QString hl = ants_test::cardsAllOpen(sample, allOn, sigs);
-    if (!qcontains(hl, "rm-current"))
-        fail("INV-4", "rm-current missing for a matched signal");
+    // On the matched card's own row, not anywhere in the page.
+    {
+        const qsizetype at = hl.indexOf(QStringLiteral("rm-current"));
+        const qsizetype rowStart = at < 0 ? -1 : hl.lastIndexOf(QStringLiteral("<tr"), at);
+        const qsizetype rowEnd = at < 0 ? -1 : hl.indexOf(QStringLiteral("</tr>"), at);
+        if (rowStart < 0 || rowEnd < 0
+            || !hl.mid(rowStart, rowEnd - rowStart)
+                    .contains(QStringLiteral("Done thing.")))
+            fail("INV-4", "rm-current is not on the matched card's row");
+    }
 
     // INV-5: no signal phrases, no rm-current row. The stylesheet names
     // only .rm-cur and .rm-col-cur, so this matches applied rows alone.
@@ -156,24 +165,27 @@ static int runMain() {
     if (qcontains(plain, "rm-current"))
         fail("INV-5", "rm-current applied with no signal phrases");
 
-    // INV-6: refreshRoadmapButton hides the button on absence.
-    if (!contains(mwSource, "void MainWindow::refreshRoadmapButton"))
-        fail("INV-6", "refreshRoadmapButton method missing");
-    // The hide() call must be reachable from the absent-roadmap branch
-    // — easiest source-grep is for the post-loop "found.isEmpty()"
-    // hide() pattern.
-    if (!contains(mwSource, "found.isEmpty()"))
-        fail("INV-6", "absent-ROADMAP found.isEmpty() guard missing");
-    if (!contains(mwSource, "m_roadmapBtn->hide()"))
-        fail("INV-6", "m_roadmapBtn->hide() missing");
+    // Each check below reads the function or statement the spec names, with
+    // comments stripped.
+    const std::string code = ants_test::stripComments(source);
+    const std::string mwCode = ants_test::stripComments(mwSource);
 
-    // INV-7: scroll-preservation triple.
-    if (!contains(source, "maximum"))
-        fail("INV-7", "rebuild path doesn't reference vbar maximum");
-    if (!contains(source, "qMin"))
-        fail("INV-7", "rebuild path doesn't clamp via qMin");
-    if (!contains(source, "vbar->value()"))
-        fail("INV-7", "rebuild path doesn't capture vbar value before setHtml");
+    // INV-6: refreshRoadmapButton hides the button on absence.
+    const std::string refresh = ants_test::slurpFunctionBody(
+        mwCode, "void MainWindow::refreshRoadmapButton()");
+    if (!ants_test::srcSearch(refresh,
+            R"(if \(found\.isEmpty\(\)\)\s*\{\s*m_roadmapBtn->hide\(\);)"))
+        fail("INV-6", "refreshRoadmapButton does not hide the button when no roadmap is found");
+
+    // INV-7: scroll-preservation triple, inside rebuild().
+    const std::string rebuild = ants_test::slurpFunctionBody(
+        code, "void RoadmapDialog::rebuild()");
+    if (!contains(rebuild, "vbar->value()"))
+        fail("INV-7", "rebuild() does not capture the vbar value");
+    if (!contains(rebuild, "vbar->maximum()"))
+        fail("INV-7", "rebuild() does not read the vbar maximum");
+    if (!contains(rebuild, "vbar->setValue(qMin(saved, vbar->maximum()))"))
+        fail("INV-7", "rebuild() does not restore the value clamped by qMin");
 
     // INV-8: case-insensitive filename probe.
     if (!contains(mwSource, "Qt::CaseInsensitive"))
@@ -184,8 +196,9 @@ static int runMain() {
         fail("INV-9", "m_roadmapBtn not constructed");
     if (!contains(mwSource, "MainWindow::showRoadmapDialog"))
         fail("INV-9", "showRoadmapDialog slot missing");
-    if (!contains(mwSource, "connect(m_roadmapBtn"))
-        fail("INV-9", "m_roadmapBtn click signal not connected");
+    if (!ants_test::srcSearch(mwCode,
+            R"(connect\(m_roadmapBtn,\s*&QPushButton::clicked,\s*this,\s*&MainWindow::showRoadmapDialog\))"))
+        fail("INV-9", "m_roadmapBtn click does not open the roadmap dialog");
 
     // INV-10: refreshStatusBarForActiveTab calls refreshRoadmapButton.
     // Locate the function start and assert the call appears within it.
@@ -239,8 +252,10 @@ static int runMain() {
         fail("INV-13", "roadmap-toc objectName missing");
     if (!contains(source, "QSplitter"))
         fail("INV-13", "QSplitter not used in dialog body");
-    if (!contains(source, "scrollToAnchor"))
-        fail("INV-13", "scrollToAnchor not invoked from TOC handler");
+    if (!contains(ants_test::regionBetween(code, "const auto jumpToEntry", "};"),
+                  "scrollToAnchor")
+        || !contains(code, "connect(m_toc, &QListWidget::itemClicked, this, jumpToEntry)"))
+        fail("INV-13", "scrollToAnchor not invoked from the TOC handler");
 
     // INV-14: Close button is a plain QPushButton wired to close.
     // 0.7.50 retired QDialogButtonBox::Close — its role-dispatch path
@@ -257,14 +272,11 @@ static int runMain() {
                     "dropped clicks on KWin/Wayland (QTBUG-79126)");
     if (!contains(source, "roadmap-close-button"))
         fail("INV-14", "roadmap-close-button objectName missing");
-    if (!contains(source, "&QPushButton::clicked"))
+    if (!contains(code,
+                  "connect(closeBtn, &QPushButton::clicked, this, &QDialog::close);"))
         fail("INV-14",
-                    "QPushButton::clicked connect missing — Close button "
-                    "must wire clicked() directly to QDialog::close");
-    if (!contains(source, "&QDialog::close"))
-        fail("INV-14",
-                    "QDialog::close target missing — Close button must "
-                    "be wired to close the dialog");
+                    "Close button must wire clicked() directly to "
+                    "QDialog::close");
 
     std::puts("OK roadmap_viewer: 14/14 invariants");
     return 0;

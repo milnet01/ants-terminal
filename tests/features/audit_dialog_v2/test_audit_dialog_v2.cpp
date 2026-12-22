@@ -252,6 +252,7 @@ TEST(AuditDialogV2, INV14_FoldFindingsIntoRoadmap) {
     // A wrong heading is a no-op (no further counter advance, no second block).
     EXPECT_FALSE(dlg.foldFindingsIntoRoadmap(
         findings, QStringLiteral("## no-such-heading")));
+    EXPECT_EQ(readFile(root + "/ROADMAP.md"), rm) << "ROADMAP.md was rewritten";
     EXPECT_EQ(readFile(root + "/.roadmap-counter").trimmed().toStdString(), "2002");
 }
 

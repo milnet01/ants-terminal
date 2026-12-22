@@ -158,7 +158,7 @@ static int runMain() {
     {
         const std::string src = ants_test::slurpFile(ROADMAPDIALOG_CPP);
         if (src.empty()) fail("INV-6", "roadmapdialog.cpp not readable");
-        if (!contains(src, "Kind:"))
+        if (!contains(src, "new QLabel(tr(\"Kind:\")"))
             fail("INV-6", "Kind: row label missing in dialog setup");
         if (!contains(src, "roadmap-filter-kind-implement"))
             fail("INV-7",

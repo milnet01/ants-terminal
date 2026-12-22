@@ -9,7 +9,7 @@ for ANTS-1428. See `docs/specs/ANTS-1428-adapter-mode-non-ants-roadmap.md` for t
 ### Tier 1 — `RoadmapDialog::parseBullets` adapter branch
 
 - **INV-1 / Read-side detection.** No `<!-- ants-roadmap-format:
-  1 -->` marker AND ≥ 1 `^- \[[ x]\]` line in first 100 non-
+  1 -->` marker AND ≥ 1 `^- \[[ x]\]` line in the first 300 non-
   empty lines → adapter engages. Marker present → native parser
   regardless of content.
 - **INV-2 / Bold-ID preservation.** A GFM bullet that begins
@@ -66,6 +66,15 @@ for ANTS-1428. See `docs/specs/ANTS-1428-adapter-mode-non-ants-roadmap.md` for t
 - **INV-16 / The counter is written before the file (ANTS-5094).**
   On `op:"flip"` and `op:"flip_batch"`, a failed counter write refuses
   `counter_write_failed` with the roadmap file and the counter unchanged.
+
+### Dialog renderer
+
+- **INV-17 / Renderer parity.** `renderCardsHtml` draws one card row per
+  GFM bullet, with the state glyph the bullet's checkbox or inline emoji
+  gives, its bold-ID or hashed synthetic ID in the ID slot, the
+  `rm-card-synthetic` mark on synthetic rows only, and no Kind chip when the
+  bullet has no Kind. *Test:* `test_adapter_render.cpp`, bundle
+  `test_dialogs`.
 
 ### Bullet-field sanitiser
 

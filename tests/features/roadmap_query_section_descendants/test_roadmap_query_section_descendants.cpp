@@ -6,6 +6,8 @@
 // INV-5 locks the two backends against each other. See spec.md.
 
 #include "../../_support/expect.h"
+#include "../../_support/roadmap_migrated_store.h"
+#include "../../_support/xdg_guard.h"
 #include "roadmapindex.h"
 #include "roadmapparse.h"
 #include "remotecontrol.h"
@@ -127,6 +129,41 @@ TEST(roadmap_query_section_descendants, Inv5BackendParity) {
            "slice yields");
     expect(!fromStore.contains(QStringLiteral("ANTS-0003")),
            "INV-5: the following section's bullet is in neither");
+
+    // The real store backend: the verb on a migrated project.
+    QTemporaryDir xdg, proj;
+    ASSERT_TRUE(xdg.isValid() && proj.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("XDG_DATA_HOME", xdg.path().toLocal8Bit());
+    const QByteArray md =
+        QByteArray("<!-- ants-roadmap-format: 1 -->\n# Roadmap\n\n") + kDoc;
+    QFile f(proj.filePath(QStringLiteral("ROADMAP.md")));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(md);
+    f.close();
+    ASSERT_TRUE(ants_test::migrateDefaultStore(proj.path()));
+    // New headlines in the file only, so the reply shows which backend served.
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(QByteArray(md).replace("child item", "file item"));
+    f.close();
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req["caller_cwd"] = proj.path();
+    req["section"]    = QStringLiteral("parent-sweep");
+    req["status"]     = QStringLiteral("all");
+    const QJsonObject out = rc.cmdRoadmapQuery(req).object();
+    QSet<QString> fromVerb;
+    const QJsonArray bullets = out.value(QStringLiteral("bullets")).toArray();
+    for (const auto &v : bullets) {
+        const QJsonObject o = v.toObject();
+        fromVerb.insert(o.value(QStringLiteral("id")).toString());
+        expect(o.value(QStringLiteral("headline")).toString()
+                   .contains(QStringLiteral("child item")),
+               "INV-5: the reply came from the store, not the file");
+    }
+    expect(fromVerb == fromSlice,
+           "INV-5: the store-backed section= read yields the markdown ids");
     EXPECT_EQ(0, expect_finish());
 }
 
@@ -231,6 +268,7 @@ TEST(roadmap_query_section_descendants, Ants5315FindByVersion) {
         return s ? s->slug : QString();
     };
     EXPECT_FALSE(slugOf("0.10.0").isEmpty());
+    EXPECT_FALSE(slugOf("0.9.0").isEmpty());
     EXPECT_NE(slugOf("0.10.0"), slugOf("0.9.0")) << "0.1 must not prefix-match 0.10";
     EXPECT_EQ(slugOf("v0.10.0"), slugOf("0.10.0")) << "a leading v is tolerated";
     EXPECT_FALSE(slugOf("0.4.x").isEmpty()) << "a patch stream is a version heading";

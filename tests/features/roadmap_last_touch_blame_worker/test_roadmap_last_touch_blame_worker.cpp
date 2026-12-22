@@ -29,25 +29,11 @@
 #include "../../_support/srcgrep.h"
 
 #include <QByteArray>
-#include <QFile>
 #include <QString>
-#include <QTemporaryDir>
 
 #include <gtest/gtest.h>
 
 namespace {
-
-// Write `bytes` to `path` verbatim; returns false on any I/O error so the
-// caller can ASSERT_TRUE(...) at the call site. (Deliberately NOT an
-// ASSERT_* inside a void helper: gtest only unwinds the helper itself on a
-// fatal failure there, not the calling TEST — the caller has to check.) No
-// trailing newline is added — a caller testing EOF-without-a-blank-line
-// behaviour controls that via what it passes.
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    return f.write(bytes) == bytes.size();
-}
 
 // One --line-porcelain-style record: "<40-hex> <line> <line>\nauthor-time
 // <when>\n\t<text>\n". `text` is raw UTF-8 bytes (a plain narrow literal is
@@ -74,10 +60,6 @@ QByteArray blameRecord(int line, qint64 when, const char *text) {
 // INV-1 — the date belongs to what blame's own text says, not to a re-read
 // of the file taken after blame already finished.
 TEST(RoadmapLastTouchBlameWorker, Inv1DateComesFromBlameTextNotAFileReread) {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("ROADMAP.md"));
-
     // Blame's own line 5 names ANTS-7001.
     QByteArray blame;
     blame += blameRecord(1, 1000, "# ROADMAP");
@@ -88,18 +70,6 @@ TEST(RoadmapLastTouchBlameWorker, Inv1DateComesFromBlameTextNotAFileReread) {
         "- \xF0\x9F\x9A\xA7 [ANTS-7001] **A thing blame actually saw.**");
     blame += blameRecord(6, 5000, "  Kind: implement.");
     blame += blameRecord(7, 1000, "");
-
-    // The file on disk names a DIFFERENT id at the same line — standing in
-    // for a roadmap_log write that landed between blame finishing and
-    // lastTouchFromBlame()'s re-read, exactly the ANTS-5047 race.
-    ASSERT_TRUE(writeFile(path,
-        "# ROADMAP\n"
-        "\n"
-        "## Now\n"
-        "\n"
-        "- \xF0\x9F\x9A\xA7 [ANTS-8002] **A different thing the write replaced it with.**\n"
-        "  Kind: implement.\n"
-        "\n"));
 
     const auto out = RoadmapDialog::lastTouchFromBlame(blame);
 
@@ -119,10 +89,6 @@ TEST(RoadmapLastTouchBlameWorker, Inv1DateComesFromBlameTextNotAFileReread) {
 // commit already printed one earlier) must still get that commit's OWN
 // author-time, not whatever commit's header most recently appeared.
 TEST(RoadmapLastTouchBlameWorker, Inv2ReusedPorcelainCommitKeepsItsOwnTime) {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("ROADMAP.md"));
-
     const QByteArray shaA(40, 'a');
     const QByteArray shaB(40, 'b');
 
@@ -140,16 +106,6 @@ TEST(RoadmapLastTouchBlameWorker, Inv2ReusedPorcelainCommitKeepsItsOwnTime) {
     blame += shaA + " 4 4\n\t\n";
     blame += shaA + " 5 5\n\t- \xF0\x9F\x9A\xA7 [ANTS-3001] **thing**\n";
     blame += shaA + " 6 6\n\t  Kind: implement.\n";
-
-    // The file mirrors blame's text exactly, so this isolates the sha-reuse
-    // bug from the separate file-vs-blame-text bug INV-1 covers.
-    ASSERT_TRUE(writeFile(path,
-        "# ROADMAP\n"
-        "\n"
-        "## Now\n"
-        "\n"
-        "- \xF0\x9F\x9A\xA7 [ANTS-3001] **thing**\n"
-        "  Kind: implement.\n"));
 
     const auto out = RoadmapDialog::lastTouchFromBlame(blame);
 
@@ -212,24 +168,23 @@ TEST(RoadmapLastTouchBlameWorker, Inv4ParseRunsOnAWorkerThreadNotTheGuiThread) {
         << "lastTouchFromBlame(...) is no longer called from "
            "refreshLastTouchDatesIfStale() at all.\nfunction body:\n" << body;
 
-    EXPECT_GT(callPos, threadPos)
-        << "lastTouchFromBlame(...) (offset " << callPos << " in the "
-           "comment-stripped body) must be called from INSIDE the "
-           "runOnGlobalPool(...) worker lambda (offset " << threadPos
-        << "), not directly in the GUI-thread finished handler.\n"
+    // The worker call's argument span, by matching its parentheses.
+    std::size_t end = body.find('(', threadPos);
+    for (int depth = 0; end < body.size(); ++end) {
+        if (body[end] == '(') ++depth;
+        else if (body[end] == ')' && --depth == 0) break;
+    }
+    ASSERT_LT(end, body.size()) << "runOnGlobalPool( is never closed";
+    EXPECT_NE(body.substr(threadPos, end - threadPos).find("lastTouchFromBlame("),
+              std::string::npos)
+        << "lastTouchFromBlame(...) must be called from INSIDE the "
+           "runOnGlobalPool(...) worker lambda, not on the GUI thread.\n"
            "function body:\n" << body;
 }
 
-// INV-5 (GUARD, not a red invariant) — the block rule (bullet line + every
-// contiguous 2-space-indented continuation, MAX, stopping at blank /
-// new-bullet / EOF) is unchanged by *where* the line text comes from. Blame
-// and file agree here, so this passes identically under today's
-// file-reading implementation and under a fixed blame-text implementation.
+// INV-5 (GUARD) — the block rule: bullet line + every contiguous 2-space-
+// indented continuation, MAX, stopping at blank / new bullet / EOF.
 TEST(RoadmapLastTouchBlameWorker, Inv5GuardBlockRuleSurvivesEitherTextSource) {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("ROADMAP.md"));
-
     QByteArray blame;
     blame += blameRecord(1, 1000, "# ROADMAP");
     blame += blameRecord(2, 1000, "");
@@ -243,19 +198,8 @@ TEST(RoadmapLastTouchBlameWorker, Inv5GuardBlockRuleSurvivesEitherTextSource) {
         "- \xF0\x9F\x9A\xA7 [ANTS-4002] **Second, block ends at EOF.**");
     blame += blameRecord(9, 9500, "  Kind: fix.");          // MAX for ANTS-4002
 
-    // File text matches blame's content lines exactly, with NO trailing
-    // newline after line 9 — the EOF-without-a-blank-line case.
-    const QByteArray fileText =
-        "# ROADMAP\n"
-        "\n"
-        "## Now\n"
-        "\n"
-        "- \xF0\x9F\x9A\xA7 [ANTS-4001] **First, block ends at a new bullet.**\n"
-        "  Kind: implement.\n"
-        "  Source: fixture.\n"
-        "- \xF0\x9F\x9A\xA7 [ANTS-4002] **Second, block ends at EOF.**\n"
-        "  Kind: fix.";
-    ASSERT_TRUE(writeFile(path, fileText));
+    // EOF with neither a blank line nor a final newline.
+    blame.chop(1);
 
     const auto out = RoadmapDialog::lastTouchFromBlame(blame);
 

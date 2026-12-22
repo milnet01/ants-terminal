@@ -56,21 +56,11 @@ checkbox or applied something.
 
 ## How this test anchors to reality
 
-Runtime test:
-
-1. Construct a Config with explicit `ai_enabled=false`,
-   `auto_color_scheme=false`, `quake_mode=false`.
-2. Construct a SettingsDialog from it.
-3. Assert each dependent field returns `isEnabled() == false`.
-4. Programmatically `setChecked(true)` on each master checkbox.
-5. Assert dependents now return `isEnabled() == true`.
-6. Repeat with the opposite initial state for I4: construct a
-   Config with `ai_enabled=true`, etc., open the dialog, and
-   assert dependents are enabled WITHOUT having to manually
-   toggle anything.
-
-Source-grep portion: each setup* method must contain `connect(
-master, &QCheckBox::toggled, ...)` and a one-shot sync call.
+A source scrape of `src/settingsdialog.cpp`, comments stripped. For each
+master checkbox: the dependents' `setEnabled(on)` calls sit inside its sync
+lambda, `on` is the master's checked state, the master's `toggled` signal is
+connected to that lambda, and the lambda is called once after the connect. No
+dialog is constructed, so the widgets' live state is not asserted.
 
 ## Regression history
 

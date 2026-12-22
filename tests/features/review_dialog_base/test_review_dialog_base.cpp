@@ -144,7 +144,9 @@ TEST(ReviewDialogBase, INV13_AllocateFoldInIdsCounterFailure) {
     QString reason;
     const QList<int> ids = TestReviewDialog::allocateFoldInIds(tmp.path(), 2, &reason);
     EXPECT_TRUE(ids.isEmpty());
-    EXPECT_FALSE(reason.isEmpty()) << "reason not surfaced";
+    EXPECT_TRUE(reason.contains(QStringLiteral("corrupt"))
+                && reason.contains(QStringLiteral("not-a-number")))
+        << "not the corrupt-counter reason: " << reason.toStdString();
     // No write: corrupt counter is left intact.
     EXPECT_EQ(readFile(counter), QStringLiteral("not-a-number\n"));
 }
@@ -473,6 +475,25 @@ TEST(ReviewDialogBase, INV21_DispatchButtonDisabledDuringRound) {
     }
     EXPECT_TRUE(dispatchBtn->isEnabled())
         << "Dispatch must re-enable once the round finishes";
+
+    // A Re-review round does the same, also when one of its lanes fails.
+    pending.clear();
+    dlg.redispatch({ "a", "b" });
+    EXPECT_FALSE(dispatchBtn->isEnabled())
+        << "Dispatch must be disabled during a redispatch round";
+    ASSERT_TRUE(pumpUntil([&] { return pending.size() == 2u; }));
+    LlmResult failed;
+    failed.ok = false;
+    failed.error = QStringLiteral("connection refused");
+    LlmResult fine;
+    fine.ok = true;
+    fine.text = QStringLiteral("ok");
+    pending[0](failed);
+    EXPECT_FALSE(dispatchBtn->isEnabled())
+        << "Dispatch re-enabled with a lane still running";
+    pending[1](fine);
+    EXPECT_TRUE(dispatchBtn->isEnabled())
+        << "Dispatch must re-enable after a round with a failed lane";
 }
 
 // INV-22 (regression) — startDispatch with no lanes must not start a
@@ -551,6 +572,7 @@ TEST(ReviewDialogBase, INV23_PlaintextPromptWarningLabelBothEntryPoints) {
     // Entry point 2: redispatch. Reset the label first so a stale value
     // from the previous round can't make this assertion pass vacuously.
     calls = 0;
+    dlg.statusLabel()->clear();
     dlg.redispatch({ "a" });
     ASSERT_TRUE(pumpUntil([&] { return dlg.allCollectedCalls == 2; }));
     EXPECT_EQ(dlg.statusLabel()->text(), expected)
@@ -628,6 +650,10 @@ TEST(ReviewDialogBase, INV24_MidRoundRedispatchAndSetLanesIgnored) {
 
     // Mid-round: both calls must be no-ops.
     dlg.redispatch({ "B" });
+    // Read at once: the queued-job check below is a timed negative.
+    ASSERT_NE(dlg.statusLabel(), nullptr);
+    EXPECT_EQ(dlg.statusLabel()->text(), QStringLiteral("A review round is still running."))
+        << "a mid-round redispatch was not refused";
     dlg.setLanes({ ReviewLane{"C", "C", ""} });
 
     LlmResult ok;

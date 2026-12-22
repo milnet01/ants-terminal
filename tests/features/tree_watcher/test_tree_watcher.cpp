@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 namespace {
@@ -36,6 +37,27 @@ bool pumpUntil(Pred pred, int budgetMs) {
     }
     return pred();
 }
+
+// A second watcher on a folder of its own. Its report, for a write made after
+// the one under test, shows that the first watcher's debounce has had its turn.
+struct Sentinel {
+    DirTreeWatcher watcher;
+    QString dir;
+    int seen = 0;
+    int writes = 0;
+
+    explicit Sentinel(const QString &path) : dir(path) {
+        QDir().mkpath(dir);
+        QObject::connect(&watcher, &DirTreeWatcher::changed, [this] { ++seen; });
+        watcher.addDirs({dir});
+    }
+    bool flush() {
+        seen = 0;
+        if (!writeFile(dir + QStringLiteral("/s%1").arg(++writes), "x\n"))
+            return false;
+        return pumpUntil([this] { return seen > 0; }, 3000);
+    }
+};
 
 }  // namespace
 
@@ -194,13 +216,35 @@ TEST(DirTreeWatcher, MovedOutFolderStopsReporting) {
 
     ASSERT_TRUE(QDir().rename(inside, away));
     ASSERT_TRUE(pumpUntil([&fired] { return fired > 0; }, 3000));
-    pumpUntil([] { return false; }, 800);   // let the release's own event settle
-    EXPECT_EQ(w.watchCount(), 0);
+    EXPECT_TRUE(pumpUntil([&w] { return w.watchCount() == 0; }, 3000));
+    EXPECT_TRUE(w.takeTreeMayHaveGrown()) << "a lost folder was not flagged";
+    Sentinel sentinel(tmp.path() + "/sentinel");
+    ASSERT_TRUE(sentinel.flush()) << "the sentinel folder never reported";
     fired = 0;
 
     ASSERT_TRUE(writeFile(away + "/after.txt", "x\n"));
-    pumpUntil([] { return false; }, 1200);
+    ASSERT_TRUE(sentinel.flush()) << "the sentinel folder never reported";
     EXPECT_EQ(fired, 0) << "a folder moved out of the tree still fired changed()";
+}
+
+// INV-3 — a burst of writes is reported once.
+TEST(DirTreeWatcher, BurstCoalesces) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    DirTreeWatcher w;
+    ASSERT_TRUE(w.ok());
+    int fired = 0;
+    QObject::connect(&w, &DirTreeWatcher::changed, [&fired] { ++fired; });
+    ASSERT_EQ(w.addDirs({tmp.path()}), 1);
+
+    for (int i = 0; i < 20; ++i)
+        ASSERT_TRUE(writeFile(tmp.path() + QStringLiteral("/f%1").arg(i), "x\n"));
+    ASSERT_TRUE(pumpUntil([&fired] { return fired > 0; }, 3000));
+    QTemporaryDir other;
+    ASSERT_TRUE(other.isValid());
+    Sentinel sentinel(other.path());
+    ASSERT_TRUE(sentinel.flush()) << "the sentinel folder never reported";
+    EXPECT_EQ(fired, 1) << "a burst was not coalesced";
 }
 
 // INV-8 (ANTS-6650) — after a parent is renamed, re-seeding the new names
@@ -284,11 +328,13 @@ TEST(DirTreeWatcher, MovedOutFolderReleasesTheFoldersInsideIt) {
 
     ASSERT_TRUE(QDir().rename(inside, away));
     ASSERT_TRUE(pumpUntil([&fired] { return fired > 0; }, 3000));
-    pumpUntil([] { return false; }, 800);   // let the releases' own events settle
-    EXPECT_EQ(w.watchCount(), 0) << "the folder inside the moved one is still watched";
+    EXPECT_TRUE(pumpUntil([&w] { return w.watchCount() == 0; }, 3000))
+        << "the folder inside the moved one is still watched";
+    Sentinel sentinel(tmp.path() + "/sentinel");
+    ASSERT_TRUE(sentinel.flush()) << "the sentinel folder never reported";
     fired = 0;
 
     ASSERT_TRUE(writeFile(away + "/b/after.txt", "x\n"));
-    pumpUntil([] { return false; }, 1200);
+    ASSERT_TRUE(sentinel.flush()) << "the sentinel folder never reported";
     EXPECT_EQ(fired, 0) << "a folder inside a moved-out folder still fired changed()";
 }

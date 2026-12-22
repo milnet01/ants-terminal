@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/srcregex.h"
 #ifndef SRC_CLAUDEALLOWLIST_CPP_PATH
 #  error "SRC_CLAUDEALLOWLIST_CPP_PATH compile definition required"
 #endif
@@ -56,7 +57,7 @@ static int runMain() {
     const std::string settings  = ants_test::slurpFile(SRC_CLAUDESETUP_CPP_PATH);
 
     // I1 — claudeallowlist.cpp refuses on parse failure.
-    expect(contains(allowlist, "rotateCorruptFileAside(m_settingsPath)"),
+    expect(countMatches(allowlist, "rotateCorruptFileAside(m_settingsPath)") == 1,
            "I1/allowlist-rotates-corrupt-file");
     // The rotation must be followed (within ~500 chars) by an early
     // `return false;` so the write path is unreachable on the
@@ -79,6 +80,12 @@ static int runMain() {
     expect(contains(allowlist,
                "(would risk clobbering"),
            "I3/allowlist-comment-explains-clobber-risk");
+
+    // The branch itself returns: the two phrases above live in its log line.
+    expect(ants_test::srcSearch(
+               ants_test::stripComments(allowlist),
+               R"(if\s*\(!file\.open\(QIODevice::ReadOnly\)\)\s*\{[^{}]*?return\s+false;\s*\})"),
+           "I3/allowlist-open-failure-returns-false");
 
     // I2 — claudesetup.cpp: the shared reader rotates a corrupt
     // settings.json aside, and BOTH installers read through it. ANTS-6296 —

@@ -31,6 +31,8 @@
 
 #include <gtest/gtest.h>
 
+#include <unistd.h>
+
 namespace {
 
 int fail(const char *label, const char *why) {
@@ -79,6 +81,8 @@ QString stripStyleBlock(QString html) {
 }
 
 }  // namespace
+
+constexpr int kRootSkip = -2;
 
 static int runMain() {
     // ----- INV-1: default CardRenderOptions{} == explicit Cozy -----
@@ -168,6 +172,15 @@ static int runMain() {
             fail("INV-2b",
                 "Cozy render contains `font-size:18px` — sentinel "
                 "is not Comfortable-unique.");
+
+        // Each tier's codePx reaches the .rm-id rule (10 / 12 / 14).
+        const auto idRule = [](int px) {
+            return QStringLiteral(".rm-id{font-family:monospace;font-size:%1px;")
+                .arg(px);
+        };
+        if (!hCompact.contains(idRule(10)) || !hCozy.contains(idRule(12))
+            || !hComfortable.contains(idRule(14)))
+            fail("INV-2b", "a tier's .rm-id font-size moved off its codePx");
 
         // INV-8: 9px floor — no tier emits font-size below 9.
         static const QRegularExpression rxPx(
@@ -270,16 +283,19 @@ static int runMain() {
             fail("INV-7", "could not write fixture roadmap");
         f.write(fixtureMarkdown().toUtf8());
     }
-    {
+    // A lambda, so a missing widget ends only this block.
+    [&] {
         Config cfg;
         RoadmapDialog dlg(roadmapPath, QStringLiteral("light"),
                           nullptr, &cfg);
         QComboBox *combo = dlg.findChild<QComboBox *>(
             QStringLiteral("roadmap-density-combo"));
-        if (!combo)
-            return fail("INV-7",
+        if (!combo) {
+            fail("INV-7",
                 "Density combo not found by objectName "
                 "\"roadmap-density-combo\" — ctor wiring is broken.");
+            return;
+        }
         if (combo->accessibleName() != QStringLiteral("Roadmap card density"))
             fail("INV-7",
                 "Density combo accessibleName drifted away from "
@@ -290,14 +306,18 @@ static int runMain() {
         // assert state unchanged.
         QLineEdit *search = dlg.findChild<QLineEdit *>(
             QStringLiteral("roadmap-search-box"));
-        if (!search)
-            return fail("INV-5", "search box not found");
+        if (!search) {
+            fail("INV-5", "search box not found");
+            return;
+        }
         search->setText(QStringLiteral("sample-density-probe"));
 
         QCheckBox *filterDone = dlg.findChild<QCheckBox *>(
             QStringLiteral("roadmap-filter-done"));
-        if (!filterDone)
-            return fail("INV-5", "filter-done checkbox not found");
+        if (!filterDone) {
+            fail("INV-5", "filter-done checkbox not found");
+            return;
+        }
         const bool doneBefore = filterDone->isChecked();
         filterDone->setChecked(!doneBefore);  // flip
         const bool doneSeed = filterDone->isChecked();
@@ -315,7 +335,7 @@ static int runMain() {
             fail("INV-5",
                 "filter-done checkbox state was lost across a "
                 "density change — rebuild() is resetting filters.");
-    }
+    }();
 
     // ----- INV-9: persistence-failure path -----
     // Make the parent directory read-only (0500) — Config::save()
@@ -323,6 +343,7 @@ static int runMain() {
     // permission on the *directory*, not just the target file. A
     // chmod 0400 on the file alone is insufficient: rename(2)
     // respects directory perms, not file perms.
+    if (geteuid() == 0) return kRootSkip;  // root writes through 0500
     {
         Config cfg;
         cfg.setRoadmapDensity(QStringLiteral("cozy"));  // last
@@ -381,5 +402,8 @@ static int runMain() {
 }
 
 TEST(RoadmapDensity, Main) {
-    ASSERT_EQ(0, runMain());
+    const int rc = runMain();
+    if (rc == kRootSkip)
+        GTEST_SKIP() << "INV-9 needs a non-root user: root ignores 0500";
+    ASSERT_EQ(0, rc);
 }

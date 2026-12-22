@@ -18,6 +18,8 @@
 #include <QSplitter>
 #include <QString>
 #include <QTemporaryDir>
+#include <QTextBrowser>
+#include <QUrl>
 #include <QToolButton>
 
 #include <gtest/gtest.h>
@@ -134,12 +136,21 @@ TEST(RoadmapTocToggle, HiddenPaneCostsNothingAndRefillsOnReturn) {
     btn->setChecked(false);
     toc->clear();   // prove the render does not refill it while hidden
 
-    // Drive a real render the way the user would: change a filter. rebuild()
-    // runs, and with the pane hidden it must not touch the list.
-    if (auto *cb = dlg.findChild<QCheckBox *>(
-            QStringLiteral("roadmap-filter-done")))
-        cb->setChecked(false);
+    // Drive a real render the way the user would: change a filter and open a
+    // section. rebuild() runs, and with the pane hidden it must not touch the
+    // list.
+    auto *viewer = dlg.findChild<QTextBrowser *>();
+    ASSERT_NE(viewer, nullptr);
+    const QString before = viewer->toPlainText();
+    auto *cb = dlg.findChild<QCheckBox *>(
+        QStringLiteral("roadmap-filter-done"));
+    ASSERT_NE(cb, nullptr);
+    cb->setChecked(false);
+    emit viewer->anchorClicked(
+        QUrl(QStringLiteral("ants://expand-section/beta-section")));
     forceRebuild(dlg);
+    ASSERT_NE(viewer->toPlainText(), before)
+        << "the render stopped at the unchanged-HTML cache, before the pane";
     EXPECT_EQ(toc->count(), 0)
         << "a hidden pane was repopulated — the render is doing TOC work with "
            "no observer, which is the whole cost this toggle removes";

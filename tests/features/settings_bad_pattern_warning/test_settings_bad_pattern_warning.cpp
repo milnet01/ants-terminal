@@ -45,12 +45,16 @@ TEST(SettingsBadPatternWarning, OkAndApplySaveNothingWhileOneIsBad) {
     const std::string guard = "if (!patternsSaveable()) return;";
     const size_t okGuard = handlers.find(guard);
     ASSERT_NE(okGuard, std::string::npos) << "OK saves without checking the patterns";
-    EXPECT_LT(okGuard, handlers.find("applySettings();"));
+    const size_t okSave = handlers.find("applySettings();");
+    ASSERT_NE(okSave, std::string::npos) << "OK no longer calls applySettings()";
+    EXPECT_LT(okGuard, okSave);
     const size_t apply = handlers.find("QDialogButtonBox::Apply");
     ASSERT_NE(apply, std::string::npos);
     const size_t applyGuard = handlers.find(guard, apply);
     ASSERT_NE(applyGuard, std::string::npos) << "Apply saves without checking the patterns";
-    EXPECT_LT(applyGuard, handlers.find("applySettings();", apply));
+    const size_t applySave = handlers.find("applySettings();", apply);
+    ASSERT_NE(applySave, std::string::npos) << "Apply no longer calls applySettings()";
+    EXPECT_LT(applyGuard, applySave);
 
     const std::string check =
         ants_test::slurpFunctionBody(src, "bool SettingsDialog::patternsSaveable(");

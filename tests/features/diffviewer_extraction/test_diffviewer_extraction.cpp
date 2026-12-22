@@ -135,11 +135,11 @@ static int runMain() {
         "\"Copy Diff\"",
         "● refreshing…",
         "● live — auto-refresh on git changes",
-        "Status",
-        "Unpushed commits (current branch)",
-        "Branches",
-        "Unpushed across all branches",
-        "Diff",
+        "section(QStringLiteral(\"Status\"))",
+        "section(QStringLiteral(\"Unpushed commits (current branch)\"))",
+        "section(QStringLiteral(\"Branches\"))",
+        "section(QStringLiteral(\"Unpushed across all branches\"))",
+        "section(QStringLiteral(\"Diff\"))",
         "No status, diff, or unpushed commits",
     };
     for (const char *s : kUserStrings) {
@@ -162,31 +162,6 @@ static int runMain() {
                 << n << "` — feature-coverage QA helpers won't find this "
                    "widget";
     }
-
-    // INV-6 (ANTS-3509): live-refresh wiring. The dialog seeds the watch set
-    // from a gitignore-aware `git ls-files … --exclude-standard`, and runs its
-    // git probes with GIT_OPTIONAL_LOCKS=0 so a read-only `status` can't
-    // rewrite .git/index and self-trigger a re-probe loop. And the old
-    // QFileSystemWatcher must be gone (it dropped child content edits).
-    static const char *kLiveMarkers[] = {
-        "DirTreeWatcher",
-        "GIT_OPTIONAL_LOCKS",
-        "--exclude-standard",
-        "directoriesContaining",
-    };
-    for (const char *m : kLiveMarkers) {
-        if (!contains(dvImpl, m))
-            ADD_FAILURE_AT(__FILE__, __LINE__)
-                << "[INV-6] diffviewer.cpp missing live-refresh marker `"
-                << m << "` — ANTS-3509 watcher wiring incomplete";
-    }
-    // Check for actual USE (instantiation), not a bare mention — the rationale
-    // comment legitimately names QFileSystemWatcher to explain the switch.
-    if (contains(dvImpl, "new QFileSystemWatcher"))
-        ADD_FAILURE_AT(__FILE__, __LINE__)
-            << "[INV-6] diffviewer.cpp still instantiates QFileSystemWatcher — it "
-               "cannot see child content edits; ANTS-3509 replaced it with "
-               "DirTreeWatcher";
 
     // INV-3a: MainWindow::showDiffViewer body ≤ 50 meaningful LoC.
     const std::string body = showDiffViewerBody(mw);
@@ -229,4 +204,36 @@ static int runMain() {
 
 TEST(DiffviewerExtraction, Main) {
     ASSERT_EQ(0, runMain());
+}
+
+// ANTS-3509 — its own test, so a live-refresh regression is not reported as
+// a failed extraction.
+TEST(DiffviewerLiveRefresh, WiringIsPresent) {
+    const std::string dvImpl = ants_test::slurpFile(SRC_DIFFVIEWER_CPP_PATH);
+    ASSERT_FALSE(dvImpl.empty()) << "src/diffviewer.cpp not readable";
+
+    // INV-6 (ANTS-3509): live-refresh wiring. The dialog seeds the watch set
+    // from a gitignore-aware `git ls-files … --exclude-standard`, and runs its
+    // git probes with GIT_OPTIONAL_LOCKS=0 so a read-only `status` can't
+    // rewrite .git/index and self-trigger a re-probe loop. And the old
+    // QFileSystemWatcher must be gone (it dropped child content edits).
+    static const char *kLiveMarkers[] = {
+        "DirTreeWatcher",
+        "GIT_OPTIONAL_LOCKS",
+        "--exclude-standard",
+        "directoriesContaining",
+    };
+    for (const char *m : kLiveMarkers) {
+        if (!contains(dvImpl, m))
+            ADD_FAILURE_AT(__FILE__, __LINE__)
+                << "[INV-6] diffviewer.cpp missing live-refresh marker `"
+                << m << "` — ANTS-3509 watcher wiring incomplete";
+    }
+    // Check for actual USE (instantiation), not a bare mention — the rationale
+    // comment legitimately names QFileSystemWatcher to explain the switch.
+    if (contains(dvImpl, "new QFileSystemWatcher"))
+        ADD_FAILURE_AT(__FILE__, __LINE__)
+            << "[INV-6] diffviewer.cpp still instantiates QFileSystemWatcher — it "
+               "cannot see child content edits; ANTS-3509 replaced it with "
+               "DirTreeWatcher";
 }

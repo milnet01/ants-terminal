@@ -20,7 +20,8 @@ them. `loadMarkdown` cut the live `ROADMAP.md` at 8 MiB with no notice.
 ## Test surface
 
 `test_roadmap_dialog_kinds_cap.cpp`: INV-1 reads `src/roadmapdialog.cpp`
-(located from the test's own path) for each canonical kind; INV-2 writes a
+(located from the test's own path) for each canonical kind, and renders one
+card per kind to see that its Kind chip reads as the filter's label; INV-2 writes a
 file just over 8 MiB with a marker at its end and calls `loadMarkdown`.
 
 ## Regression history

@@ -3451,25 +3451,25 @@ QString RoadmapDialog::loadMarkdown(const QString &roadmapPath,
         return a.key.minor > b.key.minor;
     });
 
+    const QString truncated = QStringLiteral(
+        "\n\n---\n\n<!-- archive: truncated past 64 MiB cap -->\n\n");
     for (const Entry &e : entries) {
-        // INV-5a: stop adding archives once the assembled buffer
-        // would exceed the total cap. Emit a single sentinel marking
-        // the truncation point and break out of the loop.
-        if (markdown.size() >= kAssembledCap) {
-            markdown += QStringLiteral(
-                "\n\n---\n\n<!-- archive: truncated past 64 MiB cap -->\n\n");
-            break;
-        }
         QFile af(d.filePath(e.name));
         if (!af.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
         // INV-4: thematic-break + HTML-comment sentinel separator
         // before each archive's content. Markdown's `---` thematic
         // break terminates any open list/heading context the prior
         // file's truncated tail might have left dangling.
-        markdown += QStringLiteral("\n\n---\n\n<!-- archive: ");
-        markdown += e.name;
-        markdown += QStringLiteral(" -->\n\n");
-        markdown += QString::fromUtf8(af.read(kPerFileCap));
+        const QString archive = QStringLiteral("\n\n---\n\n<!-- archive: ") + e.name
+                                + QStringLiteral(" -->\n\n")
+                                + QString::fromUtf8(af.read(kPerFileCap));
+        // INV-5a: stop before the archive that would pass the total cap,
+        // leaving room for the one marker that says so.
+        if (markdown.size() + archive.size() + truncated.size() > kAssembledCap) {
+            markdown += truncated;
+            break;
+        }
+        markdown += archive;
     }
     return markdown;
 }

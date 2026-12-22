@@ -149,17 +149,16 @@ static int runMain(int argc, char **argv) {
             if (b.id == QStringLiteral("ANTS-9001")) with = &b;
             else if (b.id == QStringLiteral("ANTS-9002")) without = &b;
         }
-        if (!with) fail("INV-4", "ANTS-9001 not parsed");
-        if (with->layman.isEmpty())
-            fail("INV-4", "layman empty when Layman: line present");
-        if (with->layman != QStringLiteral(
-                "A new widget that users have asked for")) {
+        if (!with) {
+            fail("INV-4", "ANTS-9001 not parsed");
+        } else if (with->layman != QStringLiteral(
+                       "A new widget that users have asked for")) {
             std::fprintf(stderr, "got layman='%s'\n",
                          with->layman.toUtf8().constData());
             fail("INV-4", "layman text doesn't match");
         }
         if (!without) fail("INV-4", "ANTS-9002 not parsed");
-        if (!without->layman.isEmpty())
+        else if (!without->layman.isEmpty())
             fail("INV-4", "layman set when no Layman: line");
     }
 
@@ -442,8 +441,9 @@ static int runMain(int argc, char **argv) {
             else if (b.id == QStringLiteral("ANTS-7002")) b2 = &b;
             else if (b.id == QStringLiteral("ANTS-7003")) b3 = &b;
         }
-        if (!b1 || !b2 || !b3)
+        if (!b1 || !b2 || !b3) {
             fail("UniqueSlugs", "missing one of ANTS-7001/02/03");
+        } else {
         if (b1->sectionSlug != QStringLiteral("performance")) {
             std::fprintf(stderr, "got slug1='%s'\n",
                          b1->sectionSlug.toUtf8().constData());
@@ -461,6 +461,7 @@ static int runMain(int argc, char **argv) {
                          b3->sectionSlug.toUtf8().constData());
             fail("UniqueSlugs",
                 "third Performance h3 slug != 'performance-3'");
+        }
         }
     }
     {
@@ -538,7 +539,7 @@ static int runMain(int argc, char **argv) {
         if (!contains(src, ".rm-section-toggle{color:@heading@;"))
             fail("LinkColor",
                 ".rm-section-toggle must set explicit color");
-        if (!contains(src, "QPalette::Link"))
+        if (!contains(src, "vp.setColor(QPalette::Link, th.textPrimary)"))
             fail("LinkColor",
                 "viewer palette must set QPalette::Link from theme");
     }
@@ -742,10 +743,16 @@ static int runMain(int argc, char **argv) {
         opts.expandedSections.insert(QStringLiteral("0-8-0-feature-delivery"));
         opts.expandedSections.insert(QStringLiteral("considered"));
         opts.expandedSections.insert(QStringLiteral("0-9-0-far-future"));
+        // INV-21 — a heading that leads with an emoji gets no state label.
+        QString md = fixtureMarkdown();
+        md.replace(QStringLiteral("## empty-section-only"),
+                   QStringLiteral("## 🐛 empty-section-only"));
         const QString html = RD::renderCardsHtml(
-            fixtureMarkdown(), kAllOn, {}, QStringLiteral("light"),
+            md, kAllOn, {}, QStringLiteral("light"),
             RD::SortOrder::Document, QString(), {}, opts);
         const std::string h = html.toStdString();
+        if (!contains(h, "empty-section-only"))
+            fail("StateLabel", "setup: the 🐛 heading was not rendered");
 
         // INV-18: each rm-state span is immediately followed by an
         // rm-state-label span carrying the right lowercase word.
@@ -827,6 +834,9 @@ static int runMain(int argc, char **argv) {
                 "QTextDocument.toPlainText() missing one of the "
                 "four status labels — Qt accessibility surface "
                 "won't see them either");
+        else if (!(posShipped < posInProg && posInProg < posPlanned
+                   && posPlanned < posConsid))
+            fail("PlainText", "status labels are not in card order");
     }
 
     // INV-19 + INV-22 + INV-23: source-grep guards.
