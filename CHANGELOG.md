@@ -13886,7 +13886,7 @@ that turned out to be duplicates of work already shipped in pull
   `timeout_sec` so callers can verify what they got. Hard-kill error
   envelope grows a `hint` field naming the three viable next steps
   (narrower filter / raise timeout_sec / fall back to `Bash rg`).
-  Schema in `src/claudeintegration.cpp:1968-1996` declares the new
+  Schema in `src/claudeintegration.cpp` declares the new
   property; description names it + the new default. Spec
   `docs/specs/ANTS-1565-workspace-search-configurable-wall-clock.md`; tests
   `tests/features/mcp_workspace_search_timeout_sec/` (6 invariants).
@@ -14015,7 +14015,7 @@ real enhancements (one each for `cold_eyes_partition` and
   `cold_eyes_cross_doc_diff` now accepts inline `reports` map XOR
   `reports_dir` string (exactly one required), mirroring
   `indie_review_corroborate`'s shape. Already shipped in
-  ANTS-1509 at `src/remotecontrol.cpp:5945–6000`. The /cold-eyes
+  ANTS-1509 at `src/remotecontrol.cpp`. The /cold-eyes
   skill no longer needs a disk fan-out. Pull-11 sweep verified;
   closing the duplicate finding from RetroDB (Issue 4) +
   Music_Production reports.
@@ -14392,7 +14392,7 @@ Four-item cleanup pass — three behavioural fixes + one duplicate-resolution.
 - **ANTS-1514 (fix, duplicate-resolution)** — `last_audit_summary`
   raw-scanner-output fallback was already shipped via ANTS-1459
   (cppcheck XML) + ANTS-1494 (clang-tidy text + semgrep JSON).
-  The `pickLatest` chain at `src/remotecontrol.cpp:4180-4197`
+  The `pickLatest` chain at `src/remotecontrol.cpp`
   walks `cppcheck-*.xml` / `clang-tidy-*.txt` / `semgrep-*.json`
   when no `audit-*.sarif` exists; the engine has the four matching
   parsers. RetroArch's recurring `not_audited` was on an older
@@ -15766,7 +15766,7 @@ once real consumers hit it.
 - **ANTS-1454 — `caller_cwd_required` refusals now count as failed
   calls in `token_usage`.** Closes the ANTS-1356 follow-up. The
   ANTS-1404 refusal branch at
-  `src/claudeintegration.cpp:3570-3599` set `toolHandled = true`
+  `src/claudeintegration.cpp` set `toolHandled = true`
   but left `dispatchResult` at its `"ok"` default; `recordDispatch`
   derives `succeeded = (result == "ok")`, so every refused call
   flowed into `token_usage`'s successful-call accumulator and the
@@ -16953,7 +16953,7 @@ hostile-content findings.
 
 - **MCP output sanitisation — frame user-supplied content as data,
   not instructions (ANTS-1294).** Every `tools/call` response that
-  flows through the registry at `src/mainwindow.cpp:3671–3917` is
+  flows through the registry at `src/mainwindow.cpp` is
   now wrapped in `<ants_mcp_data tool="…">…</ants_mcp_data>` at
   the single dispatch chokepoint in
   `src/claudeintegration.cpp:processTools`. The wrap is a syntactic
@@ -17920,7 +17920,7 @@ tokens. Qt dialog deferred to ANTS-1258 v2.
 ### Added
 
 - **ANTS-1112 — `IndieReviewEngine` helper** (`src/indiereviewengine.{h,cpp}`,
-  Qt::Core only). Six pure functions:
+  Qt::Core only). Its functions:
   - `derivePartition(projectPath)` — reads CLAUDE.md `## Module map
     (src/)` via the existing `SubsystemMap::cachedLanes` helper, walks
     `src/` to compute per-lane source-file lists; honours
