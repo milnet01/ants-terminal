@@ -4,6 +4,7 @@
 #include "clipboardguard.h"  // ANTS-1014 — clipboard write funnel
 #include "debuglog.h"
 #include "dialogchrome.h"     // ANTS-6766 — send-confirmation chrome
+#include "futurecallback.h"   // ANTS-8007
 #include "kittyplaceholder.h"  // ANTS-7203
 #include "luaengine.h"  // ANTS-4272 — PluginEvent values
 #include "procstat.h"         // fields of /proc/<pid>/stat by name
@@ -6744,8 +6745,8 @@ void TerminalWidget::loadHistory() {
     m_historyRequested = true;
     auto promise = std::make_shared<QPromise<QStringList>>();
     // `this` as the context drops the result if the tab closes first.
-    promise->future().then(this, [this](const QStringList &entries) {
-        m_historyEntries = entries;
+    onFutureFinished(promise->future(), this, [this](const QFuture<QStringList> &entries) {
+        m_historyEntries = entries.result();
         m_lastSuggestionInput.clear();  // the next batch matches against it
     });
     promise->start();

@@ -5,6 +5,7 @@
 #include "config.h"
 #include "projectsettings.h"   // ANTS-3771 — the declared id format
 #include "dialogchrome.h"      // ANTS-1242 — frameless dialog chrome
+#include "futurecallback.h"    // ANTS-8007
 #include "roadmapindex.h"      // ANTS-1287 — canonical home for heading/slug helpers
 // ANTS-3793 — the read seam and the store behind it. Included HERE and not in
 // roadmapdialog.h: roadmapstore.h pulls <QSqlDatabase>, and ants_dialogs_lib
@@ -3088,7 +3089,9 @@ void RoadmapDialog::refreshLastTouchDatesIfStale() {
         // the dialog closes first.
         m_lastTouchParsing = true;
         auto promise = std::make_shared<QPromise<QHash<QString, qint64>>>();
-        promise->future().then(this, [this](const QHash<QString, qint64> &dates) {
+        onFutureFinished(promise->future(), this,
+                         [this](const QFuture<QHash<QString, qint64>> &parsed) {
+            const QHash<QString, qint64> dates = parsed.result();
             m_lastTouchParsing = false;
             m_lastTouchRan = true;   // answered, even if the answer is "nothing"
             if (dates == m_lastTouchDates) return;   // nothing to repaint

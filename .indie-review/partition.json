@@ -45,6 +45,7 @@
         "src/shapedruncache.h",
         "src/shellhistory.cpp",
         "src/shellhistory.h",
+        "src/futurecallback.h",
         "src/stickycommandtext.h",
         "src/terminalaccessible.cpp",
         "src/terminalaccessible.h",

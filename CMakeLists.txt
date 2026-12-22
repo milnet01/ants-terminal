@@ -2595,7 +2595,9 @@ if(ANTS_TESTS)
                 # ANTS-7409 — main-window setup, focus and event-filter split.
                 tests/features/mainwindow_named_setups/test_mainwindow_named_setups.cpp
                 # ANTS-7410 — one tab lookup, pane teardown and peer fold.
-                tests/features/mainwindow_shared_steps/test_mainwindow_shared_steps.cpp)
+                tests/features/mainwindow_shared_steps/test_mainwindow_shared_steps.cpp
+                # ANTS-8007 — a worker's result never reaches a destroyed object.
+                tests/features/future_context_callback/test_future_context_callback.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.

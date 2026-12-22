@@ -7,6 +7,7 @@
 #include "sessionmanager.h"
 #include "claudeintegration.h"
 #include "claudetabtracker.h"
+#include "futurecallback.h"
 #include <QApplication>
 #include <QDir>
 #include <QSplitter>
@@ -311,14 +312,11 @@ void MainWindow::beginTabWake(TerminalWidget *t) {
     it->decode = decode;
     // `this` as the context drops the call if the window closes first; the
     // guard, if the tab does. A wake that already ran makes it a no-op.
-    // then() runs this at once when the read has already finished, so the
-    // wake is queued: it always runs after this call returns, and never
-    // while then() is still running on a future the wake destroys.
-    decode.then(this, [this, guard = QPointer<TerminalWidget>(t)](
-                          const SessionManager::Decoded &) {
-        QMetaObject::invokeMethod(this, [this, guard] {
-            if (guard) wakeRestoredTab(guard);
-        }, Qt::QueuedConnection);
+    // The wake always runs after this call returns, even when the read has
+    // already finished.
+    onFutureFinished(decode, this, [this, guard = QPointer<TerminalWidget>(t)](
+                                       const QFuture<SessionManager::Decoded> &) {
+        if (guard) wakeRestoredTab(guard);
     });
 }
 
