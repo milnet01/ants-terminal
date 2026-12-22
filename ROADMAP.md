@@ -109264,7 +109264,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-7957] **Repaint only changed rows while inline images are on screen, once F6 is narrowed safely.**
+- ✅ [ANTS-7957] **Repaint only changed rows while inline images are on screen, once F6 is narrowed safely.**
   Split from ANTS-7381 (A-03-L3). harvestOutputDamage's F6 (ANTS-3464
   § 2.1) forces a full repaint for every output batch while any inline
   image exists. paintInlineImages draws each image whole through the
@@ -109278,6 +109278,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: OutputDamageRows.Inv1PartialPaintsMatchAFullPaint with
   the new scenarios; a count of full repaints per batch with an image on
   screen, before and after.
+  F6 now asks whether the image list changed: each image's QImage cache key,
+  position and size, plus kittyGeneration. No dirty bit was needed.
+  - A replacement at the cap changes the list, so it still repaints all.
+  - A scroll region never moves img.row; only bulk changes touch the list.
+  Measured 2026-12-22 offscreen: one typed character beside a still image
+  repainted the whole 240 px window before, and only the cursor row's band
+  after. INV-1 has Sixel, Kitty and stretched iTerm2 scenarios.
   **Layman:** While a picture is shown in the terminal, every update redraws the whole window; redrawing only the changed lines needs a careful check first.
   Kind: perf.
   Source: session-458-2026-12-16.

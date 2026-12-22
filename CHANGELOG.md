@@ -23,6 +23,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **While a picture is on screen, new output redraws only the lines that changed instead of the whole window** (ANTS-7957)
+
 - **The Review Changes window stays responsive while it reads a large roadmap or lays out a very large diff** (ANTS-7956)
 
 - **Plugins and project queries that run many lines of Lua do so with about a quarter less work** (ANTS-7955)

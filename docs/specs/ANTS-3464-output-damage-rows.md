@@ -62,8 +62,10 @@ It sets `m_outputDamageFull` instead when any of these holds:
 - **F3** `scrollbackPushed()` moved during the batch.
 - **F4** every screen row is dirty.
 - **F5** `cursorVisible()` or `cursorShape()` differs from the last harvest.
-- **F6** `inlineImages()` is non-empty, or its size differs from the last
-  harvest.
+- **F6** the inline images changed since the last harvest: an image's
+  identity, position or size, their number, or `kittyGeneration()`. A still
+  image needs no repaint of its own: a dirty row's band redraws the part of
+  the image over it (ANTS-7957).
 - **F7** `promptRegions()` changed since the last harvest: its size, or the
   last region's `id`, `endLine`, `commandEndMs`, `exitCode`, `hasOutput` or
   `outputStartLine`.
@@ -102,11 +104,14 @@ frame's damage: a test runs no event loop, and the pacer never fires.
   the last row and a row above it, wide and combining text, bracket
   matching, a trigger rule highlighting a completed line). After each feed
   it paints only `takeOutputDamageForTest()` onto a kept canvas and
-  compares the canvas with a fresh full paint. *Breaks when:* a change
-  sets no dirty bit and no fallback covers it.
+  compares the canvas with a fresh full paint.
+  `OutputDamageRows.Ants7957PartialPaintsMatchWithImagesOnScreen` does the
+  same with images on screen. *Breaks when:* a change sets no dirty bit and
+  no fallback covers it.
 - **INV-2** — One typed character at an unscrolled prompt issues damage no
   taller than the cursor row's band. *Test:*
-  `OutputDamageRows.Inv2OneCharacterDamagesOneRow`. *Breaks when:* the
+  `OutputDamageRows.Inv2OneCharacterDamagesOneRow`, and
+  `Ants7957StillImageKeepsRowDamage` with an image on screen. *Breaks when:* the
   harvest falls back to full, or adds rows nothing changed.
 - **INV-3** — Each of F1 to F9 issues a full update. *Test:*
   `OutputDamageRows.Inv3FallbacksRepaintEverything`, one case per

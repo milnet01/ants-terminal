@@ -2516,7 +2516,11 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
                                          bool selectionCleared) {
     const int rows = m_grid->rows();
     const int cursorRow = effectiveCursorRow();
-    const size_t imageCount = m_grid->inlineImages().size();
+    std::vector<ImageMark> images;
+    images.reserve(m_grid->inlineImages().size());
+    for (const InlineImage &img : m_grid->inlineImages())
+        images.push_back({img.image.cacheKey(), img.row, img.col,
+                          img.cellWidth, img.cellHeight, img.pixelSized});
     const auto &regions = m_grid->promptRegions();
     PromptMark promptMark{regions.size()};
     if (!regions.empty()) {
@@ -2536,7 +2540,7 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
         || dirtyRows == rows                                           // F4
         || m_grid->cursorVisible() != m_damageCursorVisible            // F5
         || m_grid->cursorShape() != m_damageCursorShape
-        || imageCount != 0 || m_damageImageCount != 0                  // F6
+        || images != m_damageImages                                    // F6
         || m_grid->kittyGeneration() != m_damageKittyGeneration
         || promptMark != m_damagePromptMark                            // F7
         || m_showPerfOverlay || m_urlQuickSelectActive                 // F8
@@ -2563,7 +2567,7 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
     m_damageCursorRow = cursorRow;
     m_damageCursorVisible = m_grid->cursorVisible();
     m_damageCursorShape = m_grid->cursorShape();
-    m_damageImageCount = imageCount;
+    m_damageImages = std::move(images);
     m_damageKittyGeneration = m_grid->kittyGeneration();
     m_damagePromptMark = promptMark;
 }

@@ -1114,7 +1114,16 @@ private:
     int m_damageCursorRow = -1;
     bool m_damageCursorVisible = true;
     CursorShape m_damageCursorShape = CursorShape::BlinkBlock;
-    size_t m_damageImageCount = 0;
+    // ANTS-7957 — what paintInlineImages draws, per image. An unchanged list
+    // needs no repaint of its own: a dirty row's band redraws the part of the
+    // image over it.
+    struct ImageMark {
+        qint64 imageKey = 0;   // QImage::cacheKey
+        int row = 0, col = 0, width = 0, height = 0;
+        bool pixelSized = false;
+        bool operator==(const ImageMark &) const = default;
+    };
+    std::vector<ImageMark> m_damageImages;
     uint64_t m_damageKittyGeneration = 0;  // ANTS-7203
     // The newest prompt region as the last harvest saw it; a change to any
     // field repaints everything (F7).

@@ -125,6 +125,55 @@ TEST(OutputDamageRows, Inv1PartialPaintsMatchAFullPaint) {
     }
 }
 
+namespace {
+
+// A Sixel image `columns` pixels wide and six high, drawn at the cursor.
+std::string sixel(int columns) {
+    return "\x1bPq#1;2;100;0;0#1!" + std::to_string(columns) + "~\x1b\\";
+}
+
+}  // namespace
+
+// INV-1 with images on screen (ANTS-7957) — text changing beside, under and
+// around a still image, then the image list changing.
+TEST(OutputDamageRows, Ants7957PartialPaintsMatchWithImagesOnScreen) {
+    Harness h;
+    const std::vector<std::string> steps = {
+        "\x1b[2;3H" + sixel(60),
+        // a Kitty image, transmitted and displayed
+        "\x1b[4;10H\x1b_Ga=T,f=24,s=2,v=2,i=7;/wAA/wAA/wAA/wAA\x1b\\",
+        // an iTerm2 image, a 5x4 PNG stretched over 7 by 3 cells
+        "\x1b[3;20H\x1b]1337;File=inline=1;width=7;height=3:"
+        "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAECAIAAADJUWIXAAAARElEQVR4nA3HMQ3AMAxFwUchFALBWT0GihUMhlAElsLjg/BQUO1tB2AQUNB/cMxH+Cxf7RsSyxm5K0/nA8K0Qqd0W+8HqF8S1YTihNYAAAAASUVORK5CYII=\x07",
+        "\x1b[4;18Hacross the stretched one", "\x1b[5;1Hits last row",
+        "\x1b[2;1Hunder the image", "\x1b[1;1Habove", "\x1b[3;1Hbelow",
+        "\x1b[2;4Hx", "\x1b[2;1H\x1b[2K", "\x1b[6;1Hfar away",
+        // a scroll region scrolls behind the image
+        "\x1b[1;4r\x1b[4;1H\n\x1b[r",
+        // one more image, then the Kitty one deleted
+        "\x1b[5;1H" + sixel(30), "\x1b_Ga=d,d=i,i=7\x1b\\", "\x1b[5;1Hz",
+    };
+    for (const std::string &s : steps) {
+        h.feed(s);
+        expectSamePicture(h, s);
+    }
+    EXPECT_EQ(h.w.grid()->inlineImages().size(), 3u) << "a fixture image never landed";
+}
+
+// INV-2 with an image on screen (ANTS-7957).
+TEST(OutputDamageRows, Ants7957StillImageKeepsRowDamage) {
+    Harness h;
+    h.feed("\x1b[4;1H" + sixel(60) + "\x1b[1;1H$ ");
+    ASSERT_FALSE(h.w.grid()->inlineImages().empty());
+    h.repaintCanvas();
+    h.feed("x");
+    const QRegion damage = h.repaintCanvas();
+    ASSERT_FALSE(damage.isEmpty());
+    EXPECT_LE(damage.boundingRect().height(), h.w.cellHeightForTest() + 8)
+        << "one character repainted " << damage.boundingRect().height()
+        << " px while a still image was on screen";
+}
+
 // INV-2 — one typed character damages no more than the cursor row's band.
 TEST(OutputDamageRows, Inv2OneCharacterDamagesOneRow) {
     Harness h;
@@ -154,14 +203,19 @@ TEST(OutputDamageRows, Inv3FallbacksRepaintEverything) {
         {"F4 every row changes", nullptr, "\x1b[2J"},
         {"F5 the cursor hides", nullptr, "\x1b[?25l"},
         {"F5 the cursor changes shape", nullptr, "\x1b[4 q"},
-        {"F6 an image is on screen",
+        // A 1x1 RGB Kitty image, transmitted and displayed.
+        {"F6 an image arrives", nullptr, "\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\"},
+        {"F6 an image replaces the oldest at the cap",
          [](Harness &h) {
-             // A 1x1 RGB Kitty image, transmitted and displayed.
-             h.feed("\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\");
-             ASSERT_FALSE(h.w.grid()->inlineImages().empty());
+             size_t before = 0;
+             do {   // until another image no longer grows the list
+                 before = h.w.grid()->inlineImages().size();
+                 h.feed("\x1b[2;1H" + sixel(8));
+             } while (h.w.grid()->inlineImages().size() > before);
+             ASSERT_GT(before, 1u);
              h.repaintCanvas();
          },
-         "x"},
+         "\x1b[2;1H" + sixel(8)},
         {"F7 a prompt mark arrives", nullptr, "\x1b]133;A\x07"},
         {"F8 the performance overlay is on",
          [](Harness &h) { h.w.setShowPerformanceOverlay(true); h.repaintCanvas(); }, "x"},
