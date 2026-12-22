@@ -2,6 +2,7 @@
 // repository. See tests/features/git_env_guard/spec.md.
 #include <gtest/gtest.h>
 
+#include <QByteArray>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
@@ -10,15 +11,17 @@
 
 #include <cstdlib>
 
+#include "../../_support/git_env_guard.h"
+
 namespace {
 
-// The set tests/_support/git_env_guard.h scrubs. Kept in step with it by
-// INV-3, which asserts the scrub is scoped to redirecting variables only.
+// The set tests/_support/git_env_guard.h must scrub, stated independently of it.
 const char *const kRedirectingVars[] = {
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
     "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
 };
 
 bool gitAvailable()
@@ -32,7 +35,7 @@ bool gitAvailable()
 }  // namespace
 
 // INV-1 — nothing that redirects git survives into a test process. The
-// polluted ctest entry (git_env_guard_polluted) exports all four, so this
+// polluted ctest entry (git_env_guard_polluted) exports all of them, so this
 // assertion is only meaningful there; the ordinary entry runs it clean.
 TEST(GitEnvGuard, NoRedirectingGitVariableSurvivesIntoTheTestProcess)
 {
@@ -80,8 +83,17 @@ TEST(GitEnvGuard, GitInitLandsInsideTheFixtureNotWhereTheCallerPointed)
 // by each fixture, so clearing it here would break nothing and prove nothing.
 TEST(GitEnvGuard, ScrubIsScopedToRepositoryRedirectingVariables)
 {
-    EXPECT_EQ(std::size(kRedirectingVars), 4u)
-        << "The scrubbed set changed. Adding a variable is fine if it "
-        << "redirects WHICH repository git acts on; if it does not, it does "
-        << "not belong in this guard (spec.md INV-3).";
+    // Variables that change how git behaves, not which repository it uses.
+    const char *const kKept[] = {"GIT_AUTHOR_NAME", "GIT_CONFIG_NOSYSTEM"};
+    for (const char *name : kKept) {
+        const bool had = ::getenv(name) != nullptr;
+        const QByteArray before = had ? QByteArray(::getenv(name)) : QByteArray();
+        ::setenv(name, "1", 1);
+        ants_test::scrubInheritedGitEnv();
+        EXPECT_NE(::getenv(name), nullptr)
+            << name << " was scrubbed, but it cannot send a write elsewhere "
+            << "(spec.md INV-3).";
+        if (had) ::setenv(name, before.constData(), 1);
+        else     ::unsetenv(name);
+    }
 }

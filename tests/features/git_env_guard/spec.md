@@ -27,8 +27,9 @@ wrapper exporting the variable, which is what happened — not every push.
 ## Invariants under test
 
 - **INV-1** — no redirecting git variable survives into a test process.
-  `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and `GIT_COMMON_DIR` are unset
-  by the time any `TEST` body runs, whatever the caller exported.
+  `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR` and
+  `GIT_OBJECT_DIRECTORY` are unset by the time any `TEST` body runs, whatever
+  the caller exported.
 - **INV-2** — the behaviour that matters, not just the variable: `git -C
   <fixture> init` creates its repository inside the fixture. This is what INV-1
   exists to protect, and it fails independently if the scrub is removed.
@@ -41,7 +42,7 @@ wrapper exporting the variable, which is what happened — not every push.
 Under a normal run nothing exports these variables, so INV-1 and INV-2 pass
 without exercising the scrub — the vacuous pass this suite must not rely on.
 So the same test is registered a second time as `git_env_guard_polluted`, with
-the four variables pointed at a decoy path through ctest's `ENVIRONMENT`
+those variables pointed at a decoy path through ctest's `ENVIRONMENT`
 property. That entry is the one that goes red if the scrub is removed; the
 ordinary entry only proves the scrub is harmless when there was nothing to
 scrub.
@@ -50,6 +51,8 @@ scrub.
 3.22, and this project's floor is 3.20.
 
 ## Test shape
+
+INV-3 sets such variables, runs the scrub, and checks they survive.
 
 gtest in the `test_core` bundle. The scrub itself lives in
 `tests/_support/git_env_guard.h` and is called from both `tests/bundle_main_

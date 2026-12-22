@@ -114,8 +114,6 @@ using namespace mainwindowdetail;
 #include <QJsonValue>
 #include <QFileDialog>
 #include <QTextStream>
-#include <QDBusMessage>
-#include <QDBusConnection>
 #include <QTextEdit>
 #include <QClipboard>
 #include <QHBoxLayout>
@@ -2696,22 +2694,9 @@ void MainWindow::setTabLabel(int index, const QString &full) {
 void MainWindow::onTriggerFired(const QString &pattern, const QString &actionType,
                                  const QString &actionValue) {
     if (actionType == "notify") {
-        // Desktop notification via D-Bus
-        QString summary = actionValue.isEmpty() ? "Trigger matched" : actionValue;
-        QDBusMessage msg = QDBusMessage::createMethodCall(
-            "org.freedesktop.Notifications",
-            "/org/freedesktop/Notifications",
-            "org.freedesktop.Notifications",
-            "Notify");
-        msg << "Ants Terminal"      // app_name
-            << uint(0)              // replaces_id
-            << ""                   // app_icon
-            << QString("Terminal Trigger") // summary
-            << QString("Pattern '%1' matched: %2").arg(pattern, summary) // body
-            << QStringList()        // actions
-            << QVariantMap()        // hints
-            << int(5000);           // timeout ms
-        QDBusConnection::sessionBus().send(msg);
+        const QString what = actionValue.isEmpty() ? QStringLiteral("Trigger matched") : actionValue;
+        showDesktopNotification(QStringLiteral("Terminal Trigger"),
+                                QStringLiteral("Pattern '%1' matched: %2").arg(pattern, what));
     } else if (actionType == "sound" || actionType == "bell") {
         QApplication::beep();
     } else if (actionType == "command") {

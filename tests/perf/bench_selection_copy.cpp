@@ -12,7 +12,8 @@
 //            text the release built and hands it to the clipboard
 //
 // A selection that did not span the scrollback would time a small copy and
-// look fast, so the run fails (exit 2) unless the text covers most of it.
+// look fast, so the run fails (exit 2) unless the text, and what the copy put
+// on the clipboard, cover most of it.
 //
 //   case,scrollback_lines,chars,extract_ms,copy_ms
 //
@@ -23,6 +24,7 @@
 #include "vtparser.h"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QKeyEvent>
 #include <QMouseEvent>
 
@@ -87,6 +89,8 @@ int main(int argc, char **argv) {
     const QString text = w.selectedText(-1, nullptr);
     const double extractMs = msSince(t0);
 
+    // Emptied first, so what is read back afterwards came from this copy.
+    QApplication::clipboard()->clear();
     t0 = std::chrono::steady_clock::now();
     sendKey(w, Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier);
     const double copyMs = msSince(t0);
@@ -97,6 +101,13 @@ int main(int argc, char **argv) {
                              "the drag did not span the scrollback\n",
                      static_cast<long long>(text.size()),
                      static_cast<long long>(expected));
+        return 2;
+    }
+    const qsizetype copied = QApplication::clipboard()->text().size();
+    if (copied < expected / 2) {
+        std::fprintf(stderr, "VACUOUS: Ctrl+Shift+C put %lld chars on the clipboard, "
+                             "expected about %lld\n",
+                     static_cast<long long>(copied), static_cast<long long>(expected));
         return 2;
     }
 

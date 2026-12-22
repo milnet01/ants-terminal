@@ -120,12 +120,12 @@ namespace {
 // by default: a false/empty field a caller BRANCHES on (spec_lint's
 // sections_checked, feedback_query's delta_present) must survive for a caller
 // who never asked (ANTS-4673).
-struct DispatchProjection {
+struct DefaultCompaction {
     const char *tool;
     bool defaultCompact;
 };
 
-const DispatchProjection kDispatchProjection[] = {
+const DefaultCompaction kDefaultCompaction[] = {
     //  tool                  defaultCompact
     { "roadmap_query",          true  },
     { "changelog_query",        true  },  // ANTS-3533
@@ -179,8 +179,8 @@ const DispatchProjection kDispatchProjection[] = {
     { "doc_citations",          false },
 };
 
-const DispatchProjection *lookupDispatchProjection(const QString &toolName) {
-    for (const auto &row : kDispatchProjection)
+const DefaultCompaction *defaultCompactionFor(const QString &toolName) {
+    for (const auto &row : kDefaultCompaction)
         if (toolName == QLatin1String(row.tool)) return &row;
     return nullptr;
 }
@@ -188,7 +188,7 @@ const DispatchProjection *lookupDispatchProjection(const QString &toolName) {
 }  // namespace
 
 bool isDefaultCompactTool(const QString &toolName) {
-    const DispatchProjection *row = lookupDispatchProjection(toolName);
+    const DefaultCompaction *row = defaultCompactionFor(toolName);
     return row && row->defaultCompact;
 }
 

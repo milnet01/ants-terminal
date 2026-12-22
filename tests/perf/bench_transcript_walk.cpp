@@ -177,6 +177,14 @@ int main(int argc, char **argv) {
     std::printf("bgtasks,%.4f,%d\n", bgMs, bgEntries);
     std::printf("both,%.4f,%d\n", taskMs + bgMs, taskEntries + bgEntries);
 
+    // The synthetic transcript holds both kinds of event, so an empty result
+    // means a walk that read nothing and a time that measures nothing.
+    if (synthetic && (taskEntries <= 0 || bgEntries <= 0)) {
+        std::fprintf(stderr, "VACUOUS: the walk found %d tasks and %d background tasks\n",
+                     taskEntries, bgEntries);
+        return 2;
+    }
+
     // ANTS-5050 — the quantity the fix is about: what ONE debounced append
     // costs now. Prime both cursors on the whole file, then append a chunk
     // and resume, which is what a tracker does per fileChanged burst.

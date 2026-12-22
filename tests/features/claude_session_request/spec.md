@@ -28,6 +28,8 @@ arguments and fails on demand.
   folder's `'` escaped. The file matches the message. A real `bash` runs
   the line: the message reaches `claude` as one argument, and nothing in it
   runs.
+- `NewClockForgetsTheLastAccept` (ANTS-7969) — a clock set for a test starts
+  with no accepted request behind it, so tests sharing a process stay apart.
 - `Inv5MessageFileIsPrivateAndDeleted` — mode 0600; deleted by Claude seen in
   its own tab (not another), at 600 s (not 1 ms before), and at exit.
 - `Inv6ClientExitCodes` — 3 with no listener; 2 for a 102,401-byte file with

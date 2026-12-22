@@ -247,6 +247,28 @@ TEST(ClaudeWorkflowPack, Inv6OffUninstallsAtEachListedScope) {
     EXPECT_EQ(box.calls().size(), 3) << box.calls().join(" | ").toStdString();
 }
 
+// INV-7 (ANTS-8023) — a project's own install is not the user's.
+TEST(ClaudeWorkflowPack, Inv7OnCountsOnlyAUserInstall) {
+    Box box;
+    Config config;
+    const QString project = QStringLiteral(
+        R"({"id":"ants-workflow@ants-workflow","enabled":true,"scope":"project","projectPath":"/x"})");
+
+    box.guard.setEnv("FAKE_LIST_JSON", ("[" + project + "]").toUtf8());
+    auto [on, status] = flip(config, {box.pack}, true);
+    EXPECT_TRUE(on) << status.toStdString();
+    EXPECT_EQ(box.calls().last(), "plugin install " + kPlugin + " --scope user");
+
+    // A disabled user install beside it is enabled, at user scope.
+    box.reset();
+    box.guard.setEnv("FAKE_LIST_JSON",
+        ("[" + project +
+         R"(,{"id":"ants-workflow@ants-workflow","enabled":false,"scope":"user"}])").toUtf8());
+    std::tie(on, status) = flip(config, {box.pack}, true);
+    EXPECT_TRUE(on) << status.toStdString();
+    EXPECT_EQ(box.calls().last(), "plugin enable " + kPlugin + " --scope user");
+}
+
 TEST(ClaudeWorkflowPack, Inv5ShippedPackNamesNoMachineFolder) {
     const QString pack = QStringLiteral(ANTS_SOURCE_DIR "/share/ants-terminal/claude-workflow");
     ASSERT_EQ(WorkflowPackSwitch::findPack({pack}), pack);

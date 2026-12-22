@@ -25,7 +25,7 @@ name opens with its number.
   refused, on any verb.
 - **INV-4** — `compact:true` drops the reply's `false` and empty fields on
   every verb, including one outside the default-compaction table
-  (`kDispatchProjection`). There, an absent `compact` or `compact:false`
+  (`kDefaultCompaction`). There, an absent `compact` or `compact:false`
   leaves the reply whole.
 - **INV-5** — `tool_info {name}` shows `compact` among the arguments of a verb
   whose own schema does not write it.
@@ -46,4 +46,4 @@ name opens with its number.
 ## Tests
 
 The tests drive `ClaudeIntegration::handleMcpLine` with a counting handler
-registered under `doc_lint`, a verb outside `kDispatchProjection`.
+registered under `doc_lint`, a verb outside `kDefaultCompaction`.

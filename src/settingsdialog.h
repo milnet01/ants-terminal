@@ -20,8 +20,6 @@
 
 class Config;
 class QFormLayout;
-class ReplyPagesSwitch;
-class WorkflowPackSwitch;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -104,13 +102,6 @@ private:
     QSpinBox *m_notificationTimeout = nullptr;    // status-bar toast timeout
     QPushButton *m_installClaudeHooksBtn = nullptr;
     QLabel *m_claudeHooksStatus = nullptr;
-    // ANTS-7912 — the reply-pages switch, its status line and its runner.
-    QCheckBox *m_replyPagesCheck = nullptr;
-    QLabel *m_replyPagesStatus = nullptr;
-    ReplyPagesSwitch *m_replyPagesSwitch = nullptr;
-    QCheckBox *m_workflowPackCheck = nullptr;     // ANTS-5570
-    QLabel *m_workflowPackStatus = nullptr;
-    WorkflowPackSwitch *m_workflowPackSwitch = nullptr;
     QPushButton *m_installClaudeGitContextBtn = nullptr;
     QLabel *m_claudeGitContextStatus = nullptr;
     QPushButton *m_installHookPackBtn = nullptr;  // ANTS-6708

@@ -568,6 +568,8 @@ public:
     // semantics are otherwise unchanged.
     void setDoublingGuardSuspended(bool suspended) { m_doublingGuardSuspended = suspended; }
     bool doublingGuardSuspended() const { return m_doublingGuardSuspended; }
+    // Widens the repaint window so a test does not depend on the clock.
+    void setCsiClearRedrawWindowMsForTest(qint64 ms) { m_csiClearRedrawWindowMs = ms; }
 
     // Kitty keyboard protocol
     int kittyKeyFlags() const { return m_kittyKeyFlags; }
@@ -1150,6 +1152,7 @@ private:
     QElapsedTimer m_csiClearRedrawTimer;
     QElapsedTimer m_recentMode2Timer;
     static constexpr qint64 kCsiClearRedrawWindowMs = 250;
+    qint64 m_csiClearRedrawWindowMs = kCsiClearRedrawWindowMs;
     static constexpr qint64 kMode2FollowupWindowMs = 50;
 
     // Alternate screen. While it is active, the m_savedMain* fields hold

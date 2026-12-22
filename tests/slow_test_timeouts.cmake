@@ -8,8 +8,8 @@
 #
 # Naming a test that does not exist is silently ignored here — `if(TEST ...)`
 # cannot see lazily discovered tests either, so the drift guard lives in the
-# test binary instead: mcp_audit_run.TimeoutOverrideNamesThisSuite fails if the
-# name below stops matching a registered test.
+# test binary instead: mcp_audit_run.Ants3658TimeoutOverrideNamesALiveTest fails
+# if a name below stops matching a test.
 #
 # The bundle default is TIMEOUT 60 — a hang guard, not a runtime budget. Only a
 # test whose honest runtime approaches it belongs here, and only with the

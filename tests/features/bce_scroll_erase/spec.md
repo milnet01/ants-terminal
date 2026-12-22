@@ -39,6 +39,10 @@ Operations that do NOT apply BCE:
   rightmost 5 cells have bg=blue.
 - **ICH**: `CSI 44m CSI 3@` → 3 inserted cells have bg=blue.
 - **ED 2**: `CSI 44m CSI 2J` → every cell has bg=blue.
+- **ED 0 / 1, EL 0 / 1 / 2**: from row 5 col 10, every cleared cell has
+  bg=blue.
+- **No BCE**: after `CSI 44m`, a resize, alt-screen enter and RIS each
+  leave every cell at the default bg.
 - **LF scroll**: put cursor at bottom row, `CSI 44m` + LF → new
   bottom row has bg=blue.
 - **SGR reset**: `CSI 44m CSI 0m CSI 2J` → every cell has bg=default

@@ -124,13 +124,12 @@ TEST(Osc8ApcMemoryCaps, Osc8AtCapAccepted) {
 TEST(Osc8ApcMemoryCaps, ApcSingleFrameNotAffected) {
     TerminalGrid grid(24, 80);
     VtParser parser = makeParser(grid);
-    // INV-APC-A: a single `m=0` APC frame below the cap should leave
-    // the chunk buffer empty regardless of image decode outcome. The
-    // cap path must not be the reason it's empty — this is the sanity
-    // check that the guard doesn't fire in the normal case.
-    // We use a bogus delete action (a=d) to avoid dragging in a real
-    // PNG decoder; APC parsing still consumes `data` and clears state.
-    feed(parser, apcEnv("a=d,d=a", "ignored"));
+    // INV-APC-A: a single `m=0` APC frame below the cap decodes and is
+    // stored, so the cap guard did not fire, and leaves nothing staged.
+    // Raw RGBA pixels, so no PNG decoder is involved.
+    const QByteArray pixels(8 * 8 * 4, '\x7f');
+    feed(parser, apcEnv("a=T,f=32,s=8,v=8,i=1", pixels.toBase64().toStdString()));
+    EXPECT_EQ(grid.imageBytesUsedForTest(), static_cast<size_t>(pixels.size()));
     if (grid.kittyChunkBufferSizeForTest() != 0) {
         fail("APC-A single frame left buffer non-empty");
     }
@@ -150,29 +149,21 @@ TEST(Osc8ApcMemoryCaps, ApcOverflowDropped) {
     // force the accumulator to trip.
     const size_t kFrameBytes = 1 * 1024 * 1024;
     const std::string frameData(kFrameBytes, 'A');
+    // The last of these frames is the first to cross the cap.
     const size_t frameCount =
-        (TerminalGrid::MAX_KITTY_CHUNK_BYTES / kFrameBytes) + 8;
+        (TerminalGrid::MAX_KITTY_CHUNK_BYTES / kFrameBytes) + 1;
 
     for (size_t i = 0; i < frameCount; ++i) {
         feed(parser, apcEnv("a=t,f=100,m=1,i=99", frameData));
     }
-    // After exceeding the cap, the fix clears the buffer. A subsequent
-    // `m=1` frame landing on an empty buffer would re-accumulate; we
-    // expect the cumulative effect to stay bounded well below N × 1 MiB.
-    const size_t afterSize = grid.kittyChunkBufferSizeForTest();
-    if (afterSize >= TerminalGrid::MAX_KITTY_CHUNK_BYTES) {
-        char detail[128];
-        std::snprintf(detail, sizeof(detail),
-                      "buffer size = %zu, cap = %zu", afterSize,
-                      static_cast<size_t>(TerminalGrid::MAX_KITTY_CHUNK_BYTES));
-        fail("APC-B buffer grew past cap", detail);
-    }
+    // Drain and drop: the trip empties the buffer.
+    EXPECT_EQ(grid.kittyChunkBufferSizeForTest(), 0u);
 
-    // Feed a closing `m=0` frame. The test only cares that the stale
-    // accumulator isn't silently preserved across the cap trip — i.e.
-    // the behaviour is predictable and bounded, not that any image gets
-    // rendered.
-    feed(parser, apcEnv("a=t,f=100,m=0,i=99", "end"));
+    // A closing `m=0` frame holding a whole image: stale bytes joined to it
+    // would stop it decoding.
+    const QByteArray pixels(8 * 8 * 4, '\x7f');
+    feed(parser, apcEnv("a=T,f=32,s=8,v=8,m=0,i=99", pixels.toBase64().toStdString()));
+    EXPECT_EQ(grid.imageBytesUsedForTest(), static_cast<size_t>(pixels.size()));
     if (grid.kittyChunkBufferSizeForTest() != 0) {
         fail("APC-B final m=0 did not clear buffer");
     }

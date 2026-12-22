@@ -691,6 +691,46 @@ TEST(RoadmapWriteHalf, Inv3Allocation) {
         << "the store path must not create the counter file";
 }
 
+// ANTS-7838 — a shipped item whose record was lost takes its old number back:
+// only when no item holds the number, and without moving the next allocation.
+TEST(RoadmapWriteHalf, Ants7838ShippedItemMayTakeAFreeLowerId) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    const auto append = [&](const char *headline, const char *status, int hint) {
+        QJsonObject req = appendReq(root, QString::fromLatin1(headline));
+        req[QStringLiteral("status")] = QString::fromLatin1(status);
+        if (hint > 0)
+            req[QStringLiteral("id_hint")] = hint;
+        return rc.cmdRoadmapLogAppendForTest(req).object();
+    };
+
+    // DEMO-0007 is filed.
+    const QJsonObject held = append("Held.", "shipped", 7);
+    EXPECT_EQ(held.value(QStringLiteral("code")).toString(), QStringLiteral("id_taken"));
+
+    const QJsonObject far = append("Far ahead.", "planned", 20);
+    ASSERT_TRUE(far.value(QStringLiteral("ok")).toBool())
+        << far.value(QStringLiteral("error")).toString().toStdString();
+
+    // 15 is free: planned work may not have it, shipped work may, once.
+    EXPECT_EQ(append("Planned.", "planned", 15).value(QStringLiteral("code")).toString(),
+              QStringLiteral("id_taken"));
+    const QJsonObject back = append("Restored.", "shipped", 15);
+    EXPECT_TRUE(back.value(QStringLiteral("ok")).toBool())
+        << back.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_EQ(back.value(QStringLiteral("id")).toString(), QStringLiteral("DEMO-0015"));
+    EXPECT_EQ(append("Again.", "shipped", 15).value(QStringLiteral("code")).toString(),
+              QStringLiteral("id_taken"));
+
+    EXPECT_EQ(append("Next.", "planned", 0).value(QStringLiteral("id")).toString(),
+              QStringLiteral("DEMO-0021"));
+}
+
 // ---------------------------------------------------------------- INV-4 -----
 
 // A body write re-derives the trailer columns the request did not supply. This

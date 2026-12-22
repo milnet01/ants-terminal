@@ -54,6 +54,10 @@ truncated; a multi-byte character that does not fit is dropped whole and a
 later ASCII byte that fits is kept. `StringBodyRunHonoursPayloadCap` feeds
 each case whole and in 4 KiB chunks.
 
+**Classification.** Since the feeds share the scanner,
+`ScannerStopsAtEveryNonPrintableByte` also checks every byte value at every
+lane position against `[0x20..0x7E]`.
+
 ## Scope
 
 ### In scope

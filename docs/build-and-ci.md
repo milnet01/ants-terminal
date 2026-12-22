@@ -77,6 +77,9 @@ says who holds it, and waits. Contract: `tests/features/build_lock/spec.md`.
   existing `build/`.
 - `tools/ci-parity.sh --full` runs every job, including those the hook
   leaves to GitHub.
+- `tools/ci-parity.sh --distro` builds and tests in `build-distro/` with the
+  openSUSE package flags and LTO (`tools/distro-guard.sh`).
+  `packaging/release.sh` runs it; the push hook and `--full` do not.
 - A tool the GitHub runner lacks cannot be caught locally.
   `tests/features/ci_workflow_deps` checks the recipes statically. **A new
   carrier that runs `ctest` must be added to that test.**

@@ -237,7 +237,7 @@ place when it saves a Claude session real tokens or round-trips
 
    **Emit the evidence as a field a caller READS, not as a `false` it must
    know to look for — and pick a shape step 8's compaction keeps.** On a
-   verb carrying a `kDispatchProjection` row, an empty array folds exactly
+   verb carrying a `kDefaultCompaction` row, an empty array folds exactly
    like the boolean, so `declined_candidates: []` on a clean run is no
    evidence at all; on a verb with no row — step 8's common case — nothing
    folds it. **Prefer a count either way** — numbers survive, including
@@ -453,7 +453,7 @@ place when it saves a Claude session real tokens or round-trips
    about COMPACTION and does not compete with this: a count survives
    folding, a `warning` survives folding and narrowing both.
 
-   What you DO answer is compaction, in `mcp::kDispatchProjection`
+   What you DO answer is compaction, in `mcp::kDefaultCompaction`
    (`src/mcpprojection.cpp`). An explicit `compact` is honoured on every
    verb, and the dispatcher declares it on every schema (ANTS-4659). A row's
    `defaultCompact` column says whether an ABSENT

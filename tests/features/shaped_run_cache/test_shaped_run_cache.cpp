@@ -76,6 +76,7 @@ TEST(ShapedRunCache, Inv3BaselineStableAndTextRoundTrips) {
                                          kAscent, offMiss);
     ASSERT_NE(first, nullptr);
     EXPECT_EQ(first->text(), QStringLiteral("baseline"));
+    EXPECT_NE(offMiss, -999) << "the miss path never wrote baselineOff";
 
     qreal offHit = -999;
     QTextLayout *second = cache.layoutFor(QStringLiteral("baseline"), 0, font,

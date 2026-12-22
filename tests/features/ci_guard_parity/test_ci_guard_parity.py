@@ -33,8 +33,12 @@ with open(GUARD) as f:
 
 # INV-1 — no configure or build line of the guard's own. An `echo` line is a
 # message that may name the command, not a run of it.
-commands = "\n".join(l for l in code.splitlines() if not l.lstrip().startswith("echo "))
-own = re.findall(r"\bcmake\s+(?:-S|-B|--build)\b[^\n]*", commands)
+# Continuation lines are joined first, so a flag counts wherever it sits among
+# a command's arguments.
+commands = "\n".join(l for l in code.replace("\\\n", " ").splitlines()
+                     if not l.lstrip().startswith("echo "))
+own = [c for c in re.findall(r"\bcmake\b[^\n;&|]*", commands)
+       if re.search(r"(?<!\S)(?:-S|-B|--build)", c)]
 check(not own, f"INV-1 the guard runs no cmake of its own (found {own})")
 
 # INV-2 — one container run, and it runs the job through ci_workflow.py.

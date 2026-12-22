@@ -43,6 +43,15 @@ TEST(AboutDialogFits, BodyIsNeverClipped) {
         << "INV-2: the body label is shorter than its wrapped text at width "
         << label->width();
 
+    // ANTS-7972 — let the Ants MCP worker answer before the test ends: a
+    // thread left running carries on into the process's teardown.
+    const QString pending = QStringLiteral("checking…");
+    QElapsedTimer wait;
+    wait.start();
+    while (label->text().contains(pending) && wait.elapsed() < 15000)
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+    EXPECT_FALSE(label->text().contains(pending)) << "the Ants MCP line never arrived";
+
     dlg->close();
     QApplication::processEvents();
 }

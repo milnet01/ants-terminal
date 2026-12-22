@@ -1,20 +1,16 @@
-// bench_search_throughput — throughput of the terminal find feature's two
-// hot paths: the scrollback scan (performSearch) and the per-cell match
-// lookup the widget once ran for every painted cell while a search was
-// active (paintRow now precomputes each row's spans, ANTS-3457).
-// ANTS-3462 (baseline scaffolding for ANTS-1115 rows 3/7).
+// bench_search_throughput — throughput of the terminal find feature's
+// scrollback scan (performSearch). ANTS-3462 (baseline scaffolding for
+// ANTS-1115 rows 3/7).
 //
 // It mirrors the algorithmic core of src/terminalwidget.cpp without the
 // widget: `performSearch` runs `QRegularExpression::globalMatch` over every
-// scrollback line and appends {globalLine, start, len} matches (already
-// sorted by line, since lines are scanned in order); the per-cell lookup
-// then binary-searches that sorted vector for the first match at/after a
-// line and iterates the matches on it. Both are reproduced faithfully so the
-// numbers guide ANTS-3457 (per-cell match) and the row-7 lazy-lower index.
+// scrollback line and appends {globalLine, start, len} matches. What painting
+// the highlighted matches costs is bench_widget_search's paint_ms, which
+// drives the widget.
 //
 // Output is one CSV line per corpus:
 //
-//   corpus,lines,matches,scan_ms,cells,lookup_ms,scan_lines_per_sec
+//   corpus,lines,matches,scan_ms,scan_lines_per_sec
 //
 // Scrollback depth scales with `ANTS_PERF_LINES=<n>` (default 50000, the
 // scrollback default). Exits 0 unless `ANTS_PERF_MIN_LPS=<floor>` (scan
@@ -23,7 +19,6 @@
 #include <QRegularExpression>
 #include <QString>
 
-#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -75,16 +70,6 @@ std::vector<Match> scan(const std::vector<QString> &sb, const QRegularExpression
     return matches;
 }
 
-// Faithful reproduction of the per-cell lower_bound lookup.
-bool cellIsMatch(const std::vector<Match> &matches, int globalLine, int col) {
-    auto it = std::lower_bound(matches.begin(), matches.end(), globalLine,
-                               [](const Match &m, int line) { return m.globalLine < line; });
-    for (; it != matches.end() && it->globalLine == globalLine; ++it) {
-        if (col >= it->startCol && col < it->startCol + it->len) return true;
-    }
-    return false;
-}
-
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -113,11 +98,7 @@ int main(int argc, char *argv[]) {
         QRegularExpression(QStringLiteral("error"),
                            QRegularExpression::CaseInsensitiveOption)});
 
-    // Emulate a full-viewport per-cell match sweep (40 rows x 160 cols) over
-    // the visible window — the cost a per-cell lookup adds to every frame.
-    constexpr int kRows = 40, kCols = 160;
-
-    std::printf("corpus,lines,matches,scan_ms,cells,lookup_ms,scan_lines_per_sec\n");
+    std::printf("corpus,lines,matches,scan_ms,scan_lines_per_sec\n");
     int belowFloor = 0;
     for (auto &c : corpora) {
         auto t0 = std::chrono::steady_clock::now();
@@ -125,25 +106,13 @@ int main(int argc, char *argv[]) {
         auto t1 = std::chrono::steady_clock::now();
         const double scanMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
-        const int firstLine = lines > kRows ? lines - kRows : 0;
-        volatile int hits = 0;
-        auto t2 = std::chrono::steady_clock::now();
-        for (int r = 0; r < kRows; ++r)
-            for (int col = 0; col < kCols; ++col)
-                if (cellIsMatch(matches, firstLine + r, col)) hits = hits + 1;
-        auto t3 = std::chrono::steady_clock::now();
-        const double lookupMs = std::chrono::duration<double, std::milli>(t3 - t2).count();
-
         const double lps = (scanMs > 0.0) ? lines / (scanMs / 1000.0) : 0.0;
-        std::printf("%s,%d,%zu,%.2f,%d,%.3f,%.2f\n", c.name, lines,
-                    matches.size(), scanMs, kRows * kCols, lookupMs, lps);
-        // ANTS-5133 — scan reported as a rate (the line count is an env knob);
-        // the per-cell lookup as time, since its cell count is fixed.
-        {
-            const std::string base = std::string("search.") + c.name;
-            AntsPerf::reportHigherBetter((base + ".scan_lines_per_sec").c_str(), lps, "lines/s");
-            AntsPerf::reportLowerBetter((base + ".lookup_ms").c_str(), lookupMs, "ms");
-        }
+        std::printf("%s,%d,%zu,%.2f,%.2f\n", c.name, lines,
+                    matches.size(), scanMs, lps);
+        // ANTS-5133 — scan reported as a rate (the line count is an env knob).
+        AntsPerf::reportHigherBetter(
+            (std::string("search.") + c.name + ".scan_lines_per_sec").c_str(),
+            lps, "lines/s");
         if (minLps > 0.0 && lps < minLps) {
             std::fprintf(stderr,
                          "REGRESSION: corpus '%s' at %.0f lines/s is below the "

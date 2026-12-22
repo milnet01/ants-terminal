@@ -11,7 +11,6 @@
 #include "terminalgrid.h"
 #include "vtparser.h"
 
-#include <clocale>
 #include <cstdio>
 #include <gtest/gtest.h>
 #include <string>
@@ -42,8 +41,6 @@ void failAt(const char *file, int line, const char *label, const char *detail){
 }  // namespace
 
 TEST(SixelRepeatWorkCap, Main) {
-    std::setlocale(LC_CTYPE, "");
-
     // --- INV-1: repeat/`$` bomb is refused ---
     // Each group paints a full 4096-wide band with every sixel bit set,
     // then `$` rewinds to column zero so the next group repaints it.

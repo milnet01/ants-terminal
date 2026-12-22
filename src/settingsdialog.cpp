@@ -175,6 +175,46 @@ bool confirmWorkflowPack(QWidget *parent) {
     return answer == QMessageBox::Yes;
 }
 
+// ANTS-7970 — adds `check`, a Settings switch that runs `claude plugin`
+// commands, with its status line. The Switch that runs them belongs to the
+// window, so a run survives the dialog closing (a config change elsewhere
+// rebuilds it) and a reopened dialog finds it. `confirm`, when set, is asked
+// before turning on.
+template <class Switch, class... Args>
+void addPluginSwitchRow(QDialog *dialog, QFormLayout *layout, QCheckBox *check,
+                        const std::function<bool()> &confirm, Args &&...args) {
+    QObject *owner = dialog->parentWidget() ? static_cast<QObject *>(dialog->parentWidget())
+                                            : dialog;
+    auto *sw = owner->findChild<Switch *>(QString(), Qt::FindDirectChildrenOnly);
+    if (!sw) sw = new Switch(std::forward<Args>(args)..., owner);
+    auto *status = new QLabel(check->parentWidget());
+    status->setWordWrap(true);
+    if (sw->isRunning()) {
+        check->setEnabled(false);
+        status->setText("Working…");
+    }
+    // `check` is the context, so both connections end with the dialog.
+    QObject::connect(check, &QCheckBox::toggled, check, [=](bool on) {
+        if (on && confirm && !confirm()) {
+            const QSignalBlocker block(check);
+            check->setChecked(false);
+            return;
+        }
+        check->setEnabled(false);
+        status->setText(on ? "Turning on…" : "Turning off…");
+        if (on) sw->turnOn();
+        else sw->turnOff();
+    });
+    QObject::connect(sw, &Switch::finished, check, [=](bool on, const QString &text) {
+        const QSignalBlocker block(check);
+        check->setChecked(on);
+        check->setEnabled(true);
+        status->setText(text);
+    });
+    layout->addRow(QString(), check);
+    layout->addRow(QString(), status);
+}
+
 }  // namespace
 
 void SettingsDialog::setupGeneralTab(QWidget *tab) {
@@ -261,41 +301,16 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     // ANTS-7912 — Ants' copy of Intelligent UI, from this repository's Claude
     // Code marketplace. On installs it and turns the original add-on off; off
     // reverses both. The claude commands run in the background.
-    m_replyPagesCheck = new QCheckBox(
+    auto *replyPages = new QCheckBox(
         "Draw Claude's answers as pages (Ants copy of Intelligent UI)", tab);
-    m_replyPagesCheck->setObjectName(QStringLiteral("replyPagesSwitch"));
-    m_replyPagesCheck->setToolTip(
+    replyPages->setObjectName(QStringLiteral("replyPagesSwitch"));
+    replyPages->setToolTip(
         "Installs Ants' copy of the Intelligent UI add-on for Claude Code, "
         "which draws Claude's answers as formatted pages and gives each code "
         "block a \"Resume in new session\" button. Turns the original add-on "
         "off while it is on.");
-    m_replyPagesCheck->setChecked(m_config->claudeReplyPagesEnabled());
-    m_replyPagesStatus = new QLabel(tab);
-    m_replyPagesStatus->setWordWrap(true);
-    // The switch belongs to the window, so a run survives the dialog closing
-    // (a config change elsewhere rebuilds it); a reopened dialog finds it.
-    QObject *owner = parentWidget() ? static_cast<QObject *>(parentWidget()) : this;
-    m_replyPagesSwitch = owner->findChild<ReplyPagesSwitch *>(QString(), Qt::FindDirectChildrenOnly);
-    if (!m_replyPagesSwitch) m_replyPagesSwitch = new ReplyPagesSwitch(m_config, owner);
-    if (m_replyPagesSwitch->isRunning()) {
-        m_replyPagesCheck->setEnabled(false);
-        m_replyPagesStatus->setText("Working…");
-    }
-    connect(m_replyPagesCheck, &QCheckBox::toggled, this, [this](bool on) {
-        m_replyPagesCheck->setEnabled(false);
-        m_replyPagesStatus->setText(on ? "Turning on…" : "Turning off…");
-        if (on) m_replyPagesSwitch->turnOn();
-        else m_replyPagesSwitch->turnOff();
-    });
-    connect(m_replyPagesSwitch, &ReplyPagesSwitch::finished, this,
-            [this](bool on, const QString &status) {
-                const QSignalBlocker block(m_replyPagesCheck);
-                m_replyPagesCheck->setChecked(on);
-                m_replyPagesCheck->setEnabled(true);
-                m_replyPagesStatus->setText(status);
-            });
-    layout->addRow(QString(), m_replyPagesCheck);
-    layout->addRow(QString(), m_replyPagesStatus);
+    replyPages->setChecked(m_config->claudeReplyPagesEnabled());
+    addPluginSwitchRow<ReplyPagesSwitch>(this, layout, replyPages, {}, m_config);
     addWorkflowPackRow(tab, layout);
 
     // Claude Code `UserPromptSubmit` git-context hook (user ask 2026-04-24).
@@ -585,44 +600,16 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
 // with the token-cost warning, then installs it; off uninstalls it. Like
 // the reply-pages switch, it belongs to the window and runs in the background.
 void SettingsDialog::addWorkflowPackRow(QWidget *tab, QFormLayout *layout) {
-    m_workflowPackCheck = new QCheckBox("Add the Claude Code workflow pack (uses extra tokens)", tab);
-    m_workflowPackCheck->setObjectName(QStringLiteral("workflowPackSwitch"));
-    m_workflowPackCheck->setToolTip(
+    auto *check = new QCheckBox("Add the Claude Code workflow pack (uses extra tokens)", tab);
+    check->setObjectName(QStringLiteral("workflowPackSwitch"));
+    check->setToolTip(
         "Installs the ants-workflow plugin for Claude Code: skills that write, "
         "test, document and check code with a check at each step, plus "
         "standards and a project skeleton. It makes tasks cost more tokens.");
-    m_workflowPackCheck->setChecked(m_config->claudeWorkflowPackEnabled());
-    m_workflowPackStatus = new QLabel(tab);
-    m_workflowPackStatus->setWordWrap(true);
-    QObject *owner = parentWidget() ? static_cast<QObject *>(parentWidget()) : this;
-    m_workflowPackSwitch = owner->findChild<WorkflowPackSwitch *>(QString(), Qt::FindDirectChildrenOnly);
-    if (!m_workflowPackSwitch)
-        m_workflowPackSwitch = new WorkflowPackSwitch(
-            m_config, WorkflowPackSwitch::defaultPackDirs(), owner);
-    if (m_workflowPackSwitch->isRunning()) {
-        m_workflowPackCheck->setEnabled(false);
-        m_workflowPackStatus->setText("Working…");
-    }
-    connect(m_workflowPackCheck, &QCheckBox::toggled, this, [this](bool on) {
-        if (on && !confirmWorkflowPack(this)) {
-            const QSignalBlocker block(m_workflowPackCheck);
-            m_workflowPackCheck->setChecked(false);
-            return;
-        }
-        m_workflowPackCheck->setEnabled(false);
-        m_workflowPackStatus->setText(on ? "Turning on…" : "Turning off…");
-        if (on) m_workflowPackSwitch->turnOn();
-        else m_workflowPackSwitch->turnOff();
-    });
-    connect(m_workflowPackSwitch, &WorkflowPackSwitch::finished, this,
-            [this](bool on, const QString &status) {
-                const QSignalBlocker block(m_workflowPackCheck);
-                m_workflowPackCheck->setChecked(on);
-                m_workflowPackCheck->setEnabled(true);
-                m_workflowPackStatus->setText(status);
-            });
-    layout->addRow(QString(), m_workflowPackCheck);
-    layout->addRow(QString(), m_workflowPackStatus);
+    check->setChecked(m_config->claudeWorkflowPackEnabled());
+    addPluginSwitchRow<WorkflowPackSwitch>(
+        this, layout, check, [this] { return confirmWorkflowPack(this); }, m_config,
+        WorkflowPackSwitch::defaultPackDirs());
 }
 
 void SettingsDialog::setupAppearanceTab(QWidget *tab) {

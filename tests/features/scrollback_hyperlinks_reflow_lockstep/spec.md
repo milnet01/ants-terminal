@@ -16,7 +16,8 @@ the per-row spans behave per INV-2 / INV-3 / INV-4.
 - **INV-2.** Span survives across in-place reflow (clipped if
   endCol exceeds new cols).
 - **INV-3.** Slow-path rewrap emits empty spans.
-- **INV-4.** Screen→scrollback overflow push emits empty spans.
+- **INV-4.** A screen row re-wrapped into scrollback by a width change
+  carries no span. A rows-only shrink moves the line whole, span included.
 - **INV-5.** Cap-trim keeps the surviving spans on their lines.
 
 ## Repro before the fix

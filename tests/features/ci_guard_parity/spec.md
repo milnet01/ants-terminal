@@ -8,8 +8,9 @@ could drift from ci.yml.
 The test reads ci.yml with PyYAML, reads the guard's code lines (comments
 dropped) as text, and runs the guard's `--print` for each job.
 
-**INV-1 — the guard runs no `cmake -S`, `cmake -B` or `cmake --build` of its
-own.** A line starting with `echo` is a message, not a run, and is skipped.
+**INV-1 — the guard runs no `cmake` with `-S`, `-B` or `--build` among its
+arguments, on one line or across continuation lines.** A line starting with
+`echo` is a message, not a run, and is skipped.
 
 **INV-2 — the guard has one `podman run`, and it executes
 `tools/ci_workflow.py run "$job"`.**

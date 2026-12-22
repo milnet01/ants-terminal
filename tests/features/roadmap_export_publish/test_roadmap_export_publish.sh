@@ -2,6 +2,8 @@
 # ANTS-3794 INV-7, INV-8, INV-9, INV-10, INV-12, INV-13, INV-14, INV-15 — tools/roadmap-export-publish.sh
 # and the snapshot record. Contract: tests/features/roadmap_export_publish/spec.md
 set -uo pipefail
+# With GIT_DIR exported, the git calls below would land on the caller's repo.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 PUBLISH="$ROOT/tools/roadmap-export-publish.sh"

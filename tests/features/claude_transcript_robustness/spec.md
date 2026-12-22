@@ -77,15 +77,13 @@ a `claude` child forked from a live non-leader thread (union path). Skips
 gracefully when no `sleep` binary is on PATH.
 
 **INV-9** — `findClaudeChildPid` finds a child whose forking thread has
-exited (ANTS-1867). A child forked by a thread that then terminates is no
-longer reachable through the forking thread's `task/<tid>/children` (the
-tid is gone), but its `ppid` remains the process — so the `/proc` ppid
-scan must still find it. This is the load-bearing fallback: the union fast
-path can legitimately miss a child (the exact failure shape behind INV-7's
-CI redness), and the function must not return 0 without the scan.
-`findClaudeChildPid(getpid())` must return a `claude` child forked from a
-QThread that has since exited. Skips gracefully when no `sleep` binary is
-on PATH.
+exited (ANTS-1867). `findClaudeChildPid(getpid())` must return a `claude`
+child forked from a QThread that has since exited. Whether the kernel lists
+such a child under a live thread's `task/<tid>/children` is its own choice
+(Linux 7.3 does), so the `/proc` ppid scan behind the union is proven apart:
+`procChildren()` lists the child, and a childless process given a map that
+names the child finds it with the scan and not without. Skips gracefully when
+no `sleep` binary is on PATH.
 
 **INV-11** — A transcript record longer than the old 64 KiB readLine cap is
 read whole (ANTS-5089). `loadTranscript` returns all three records of a
@@ -95,11 +93,9 @@ first user message longer than 64 KiB. INV-19 covers a record over the
 
 **INV-12** — `findClaudeChildPid(pid, scanOrphans=false)` skips the `/proc`
 ppid scan (ANTS-5089). A child forked from a live worker thread is still
-found (INV-8's fixture). Whether a child orphaned by its forking thread is
-visible without the scan depends on whether the kernel lists it under a
-live thread, so INV-9 does not assert it; the skip itself is pinned by
-`claude_tab_status_indicator`'s `checkOrphanScanCadence` source-grep, along
-with the periodic callers, `pollClaudeProcess` and
+found (INV-8's fixture). INV-9's map-only lookup shows the
+skip; `claude_tab_status_indicator`'s `checkOrphanScanCadence` source-grep
+pins it too, along with the periodic callers, `pollClaudeProcess` and
 `ClaudeTabTracker::detectClaudeChild`, asking for the scan while a Claude
 child is tracked or once every `kOrphanScanEveryPolls` polls.
 

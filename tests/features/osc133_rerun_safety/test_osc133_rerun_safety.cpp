@@ -89,6 +89,37 @@ TEST(Osc133RerunSafety, Inv3UnsignedRerunConfirms) {
         << "re-run must check whether the markers are signed";
     EXPECT_NE(body.find("showSendConfirmation("), std::string::npos)
         << "an unsigned re-run must go through the confirmation dialog";
+
+    // Order: the direct write sits inside the signed branch; every other
+    // write comes after the dialog call.
+    const auto check = body.find("if (m_grid->osc133HmacEnforced()) {");
+    ASSERT_NE(check, std::string::npos) << "the signed branch moved";
+    const auto branchEnd = body.find("return;", check);
+    const auto dialog = body.find("showSendConfirmation(");
+    ASSERT_NE(branchEnd, std::string::npos);
+    ASSERT_NE(dialog, std::string::npos);
+    EXPECT_GT(body.find("ptyWrite("), check) << "writes before the check";
+    EXPECT_LT(body.find("ptyWrite(", check), branchEnd)
+        << "the signed branch no longer writes";
+    EXPECT_LT(branchEnd, dialog) << "the signed branch reaches the dialog";
+    EXPECT_GT(body.find("ptyWrite(", branchEnd), dialog)
+        << "an unsigned re-run writes before it confirms";
+}
+
+// INV-4 — an id still finds its region after eviction drops the one in front.
+TEST(Osc133RerunSafety, Inv4RegionIdSurvivesEviction) {
+    TerminalGrid grid(5, 40);
+    grid.setMaxScrollback(1000);
+    feed(grid, kBlock);
+    ASSERT_EQ(grid.promptRegions().size(), 1u);
+    const quint64 firstId = grid.promptRegions()[0].id;
+    feed(grid, newlines(500));
+    feed(grid, kBlock);
+    ASSERT_EQ(grid.promptRegions().size(), 2u);
+    const quint64 secondId = grid.promptRegions()[1].id;
+    feed(grid, newlines(700));         // evicts the first block's lines only
+    EXPECT_EQ(grid.promptRegionIndexById(firstId), -1);
+    EXPECT_EQ(grid.promptRegionIndexById(secondId), 0);
 }
 
 // INV-4 (ANTS-5078) — each region has a unique id. Looking an id up finds its

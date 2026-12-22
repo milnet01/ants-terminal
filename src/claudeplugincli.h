@@ -35,8 +35,9 @@ struct Listed {
     bool enabled = false;
 };
 
-// An id in `claude plugin list --json` (one entry per scope).
-Listed pluginIn(const QByteArray &json, const QString &id);
+// An id in `claude plugin list --json` (one entry per scope); a `scope`
+// reads only that scope's entries.
+Listed pluginIn(const QByteArray &json, const QString &id, const QString &scope = {});
 
 // Where a plugin is installed: its scope, and the project folder for a
 // `project` or `local` one. `claude` uninstalls those only from that folder

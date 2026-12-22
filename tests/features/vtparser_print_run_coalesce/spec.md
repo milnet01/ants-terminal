@@ -13,8 +13,8 @@ The contract is **grid-state equivalence**: for any input byte sequence
 `S`, running `VtParser::feed(S, |S|)` through `TerminalGrid` (which
 triggers the SIMD + batched-write path whenever `S` contains safe-ASCII
 runs) produces the exact same post-feed state as feeding `S` one byte at
-a time (where each printable ASCII byte arrives as a one-byte run, so
-for ASCII the two feeds differ in run length, not in code path).
+a time with every run split into one `Print` action per codepoint, so
+that the second grid takes `handlePrint`.
 
 "Exact same state" means:
 
@@ -89,8 +89,8 @@ go through the SIMD+batched path. Final state is identical to the
 byte-by-byte feed.
 
 **INV-6 — Empty input is a no-op.**
-`feed("", 0)` produces no state change. Degenerate but catches the
-`len == 0` guard inside `handleAsciiPrintRun`.
+`feed("", 0)` produces no state change, and neither does a `Print`
+action carrying an empty run.
 
 **INV-7 — Combining characters on previously-written cells are cleared.**
 If cell `(r, c)` has combining characters attached, writing a new base

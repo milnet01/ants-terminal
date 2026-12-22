@@ -52,6 +52,10 @@ change in the value; the verdict accounts for the direction.
 prints the values with no percentages. These are wall-clock measurements, and a
 percentage across two machines measures the machines.
 
+**The baseline's header dates its rows.** A save that keeps old rows (`-R`, or a
+benchmark not built or failing) keeps the header, and each row it measured
+carries its own date and commit.
+
 ## Adding a benchmark
 
 1. Write `tests/perf/bench_<name>.cpp`.

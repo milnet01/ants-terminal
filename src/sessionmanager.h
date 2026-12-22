@@ -12,6 +12,10 @@ class TerminalGrid;
 // ANTS-5225 — the three fields a saved tab needs before its history loads.
 struct SessionPeek { QString title; QString cwd; QString pinnedTitle; };
 
+// A test sets this to hold the save worker, so the calls that must wait for
+// it are sure to overlap it.
+inline void (*g_saveWorkerHoldForTest)() = nullptr;
+
 // Serializes and deserializes terminal session state (scrollback + screen)
 class SessionManager {
 public:

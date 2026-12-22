@@ -65,10 +65,17 @@ void fail(const char *label, const char *detail){
     ADD_FAILURE() << label << ": " << detail;
 }
 
+// wcwidth() needs a UTF-8 LC_CTYPE; put the old one back afterwards.
+struct RestoreCType {
+    const std::string saved = std::setlocale(LC_CTYPE, nullptr);
+    ~RestoreCType() { std::setlocale(LC_CTYPE, saved.c_str()); }
+};
+
 }  // namespace
 
 TEST(CombiningAtWideRightEdge, Main) {
-    std::setlocale(LC_CTYPE, "en_US.UTF-8");
+    const RestoreCType restoreCType;
+    ASSERT_TRUE(TerminalGrid::ensureUtf8CType());
 
     constexpr uint32_t kCJK = 0x4E2D;       // 中 (wide)
     constexpr uint32_t kAccent = 0x0301;    // COMBINING ACUTE ACCENT

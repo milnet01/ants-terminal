@@ -92,6 +92,8 @@ static int runMain() {
            "I1/cap-value-1MiB");
     expect(contains(manifest, "f.read(kMaxManifestBytes)"),
            "I1/uses-bounded-read-not-readAll");
+    expect(contains(manifest, "f.size() > kMaxManifestBytes"),
+           "I1/oversize-manifest-refused");
     expect(!contains(manifest, "f.readAll(), &err"),
            "I1/no-unbounded-readAll-feeding-fromJson");
 

@@ -116,7 +116,8 @@ void WorkflowPackSwitch::install() {
             if (code != 0)
                 return finish(false, QStringLiteral("Off: could not list the plugins (%1).")
                                          .arg(lastLine(err, out)));
-            const auto listed = pluginIn(out, plugin);
+            // A project's own install leaves the pack off everywhere else.
+            const auto listed = pluginIn(out, plugin, QStringLiteral("user"));
             const auto done = [this] {
                 m_config->setClaudeWorkflowPackEnabled(true);
                 finish(true, QStringLiteral("On: new Claude Code sessions have the "
@@ -124,7 +125,7 @@ void WorkflowPackSwitch::install() {
             };
             if (listed.found && listed.enabled) return done();
             const QStringList args = listed.found
-                ? QStringList{"plugin", "enable", plugin}
+                ? QStringList{"plugin", "enable", plugin, "--scope", "user"}
                 : QStringList{"plugin", "install", plugin, "--scope", "user"};
             run(this, args, [this, done](int c, const QByteArray &o, const QByteArray &e) {
                 if (c != 0)

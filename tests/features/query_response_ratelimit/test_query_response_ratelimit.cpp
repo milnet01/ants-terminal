@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -78,4 +79,15 @@ TEST(QueryResponseRateLimit, DeliveredReplyContentIntact) {
     parser.feed("\x1B[6n", 4);
     // Cursor at home (row 1, col 1) → CSI 1;1 R.
     EXPECT_EQ(captured, std::string("\x1B[1;1R"));
+
+    // And while the cap is engaged: every reply let through is whole.
+    std::vector<std::string> replies;
+    grid.setResponseCallback(
+        [&replies](const std::string &s) { replies.push_back(s); });
+    for (int i = 0; i < 4000; ++i)
+        parser.feed("\x1B[6n", 4);
+    ASSERT_FALSE(replies.empty());
+    ASSERT_LT(replies.size(), 4000u) << "the cap never engaged";
+    for (const std::string &r : replies)
+        ASSERT_EQ(r, std::string("\x1B[1;1R"));
 }

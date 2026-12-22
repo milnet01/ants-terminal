@@ -42,7 +42,9 @@ bad() { echo "  FAIL — $1"; FAIL=$((FAIL + 1)); }
 # expect <label> <expected> <actual>: prints both on a mismatch.
 expect() { [ "$2" = "$3" ] && ok "$1" || bad "$1 — expected [$2], actual [$3]"; }
 
-TODAY=$(date +%F)
+# A fixed day, handed to release.sh by the `date` shim: the real clock can
+# cross midnight between this line and a later run.
+TODAY=2031-03-05
 TODAY_DEB=$(LC_ALL=C date -d "$TODAY" '+%a, %d %b %Y')
 TODAY_RFC=$(LC_ALL=C date -d "$TODAY" -R)
 STAGING_PROJECT="home:milnet:ants-terminal-staging"
@@ -66,6 +68,9 @@ seed_repo() {                       # $1 = repo dir
     git -C "$d" remote add origin "${d}-origin.git"
 
     # gh: logs every call; exit codes and outputs come from STUB_* variables.
+    printf '#!/usr/bin/env bash\n[ "$*" = "+%%F" ] && { echo %s; exit 0; }\nexec %s "$@"\n' \
+        "$TODAY" "$(type -P date)" > "${d}-bin/date"
+    chmod +x "${d}-bin/date"
     cat > "${d}-bin/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >> "$STUB_LOG_DIR/gh.log"
@@ -262,7 +267,7 @@ D=$TMPROOT/inv3a; seed_repo "$D"; write_cmake "$D" 0.7.98
 write_changelog "$D" "$THEME" "" ""           # Theme only: no bullet, no category
 write_metainfo "$D" 0.7.98 2026-06-24; write_debian "$D" 0.7.98 "Wed, 24 Jun 2026 12:00:00 +0200"; commit_all "$D"
 S0=$(snap "$D"); run "$D" "${NOSTAGE[@]}"
-{ [ "$RC" -ne 0 ] && [ "$(snap "$D")" = "$S0" ]; } \
+{ [ "$RC" -ne 0 ] && grep -qF 'nothing to release' <<<"$OUT" && [ "$(snap "$D")" = "$S0" ]; } \
     && ok "INV-3 empty [Unreleased], no version section: refused" || bad "INV-3a (rc=$RC): $OUT"
 D=$TMPROOT/inv3b; seed_repo "$D"; write_cmake "$D" 0.7.98
 write_changelog "$D" "" "## [0.7.98] — unreleased" "$THEME
@@ -270,7 +275,7 @@ write_changelog "$D" "" "## [0.7.98] — unreleased" "$THEME
 _Placeholder, no changes yet._"
 write_metainfo "$D" 0.7.98 2026-06-24; write_debian "$D" 0.7.98 "Wed, 24 Jun 2026 12:00:00 +0200"; commit_all "$D"
 S0=$(snap "$D"); run "$D" "${NOSTAGE[@]}"
-{ [ "$RC" -ne 0 ] && [ "$(snap "$D")" = "$S0" ]; } \
+{ [ "$RC" -ne 0 ] && grep -qF 'nothing to release' <<<"$OUT" && [ "$(snap "$D")" = "$S0" ]; } \
     && ok "INV-3 empty [Unreleased], placeholder version section: refused" || bad "INV-3b (rc=$RC): $OUT"
 
 # ── INV-4 — no Theme line means refuse, and write nothing ────────────────────
@@ -433,13 +438,13 @@ STUB_RUN_EMPTY_FIRST=2 RELEASE_POLL_MAX=5 run "$D" "${FULL[@]}"
 # ── INV-8 — red staging gate, skip, missing script ──────────────────────────
 D=$TMPROOT/inv8a; std_repo "$D"
 STUB_STAGING_STATUS_RC=1 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98 && grep -qi 'staging' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98 && grep -qF 'STAGING GATE FAILED' <<<"$OUT"; } \
     && ok "INV-8 red staging status: non-zero, no tag, names staging" || bad "INV-8 red status (rc=$RC): $OUT"
 { ! obs_log "$D" | grep -q 'args=\[\] '; } && ok "INV-8 real OBS never touched after a red gate" || bad "INV-8 real OBS called: $(obs_log "$D")"
 { ! gh_log "$D" | grep -qF -- 'ci.yml'; } && ok "INV-21 no CI lookup after a red staging gate" || bad "INV-21 CI looked up after a red gate: $(gh_log "$D")"
 D=$TMPROOT/inv8b; std_repo "$D"
 STUB_STAGING_SUBMIT_RC=1 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98 && grep -qi 'staging' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98 && grep -qF 'STAGING GATE FAILED' <<<"$OUT"; } \
     && ok "INV-8 red staging submit: non-zero, no tag, names staging" || bad "INV-8 red submit (rc=$RC): $OUT"
 D=$TMPROOT/inv8c; std_repo "$D"
 STUB_STAGING_SUBMIT_RC=1 STUB_STAGING_STATUS_RC=1 run "$D" "${NOSTAGE[@]}"
@@ -447,11 +452,11 @@ STUB_STAGING_SUBMIT_RC=1 STUB_STAGING_STATUS_RC=1 run "$D" "${NOSTAGE[@]}"
     && ok "INV-8 --skip-staging: gate not called, warning printed, release proceeds" || bad "INV-8 skip (rc=$RC): $OUT | $(obs_log "$D")"
 D=$TMPROOT/inv8d; std_repo "$D"; chmod -x "$D/packaging/obs/obs-status.sh"; commit_all "$D" "status not executable"
 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98; } \
+{ [ "$RC" -ne 0 ] && grep -qF 'the staging gate cannot run' <<<"$OUT" && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98; } \
     && ok "INV-8 non-executable gate script refuses, no tag" || bad "INV-8 not executable (rc=$RC): $OUT"
 D=$TMPROOT/inv8e; std_repo "$D"; git -C "$D" rm -q packaging/obs/obs-submit.sh; commit_all "$D" "submit missing"
 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98; } \
+{ [ "$RC" -ne 0 ] && grep -qF 'the staging gate cannot run' <<<"$OUT" && ! has_tag "$D" v0.7.98 && ! has_otag "$D" v0.7.98; } \
     && ok "INV-8 missing gate script refuses, no tag" || bad "INV-8 missing (rc=$RC): $OUT"
 
 # ── INV-11 — re-run after a red gate merges the fix entry ───────────────────
@@ -505,27 +510,27 @@ expect "INV-13 origin main unchanged" "$O0" "$(git -C "${D}-origin.git" rev-pars
 # ── INV-14 — failures after the tag push keep the tag and say what to fix ───
 D=$TMPROOT/inv14a; std_repo "$D"
 STUB_REAL_SUBMIT_RC=1 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qi 'obs' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qF 'OBS submit failed' <<<"$OUT"; } \
     && ok "INV-14 failing real obs-submit: tag kept, non-zero, names OBS" || bad "INV-14 submit (rc=$RC): $OUT"
 D=$TMPROOT/inv14b; std_repo "$D"
 STUB_REAL_STATUS_RC=1 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qi 'obs' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qF 'an OBS package build did not finish green' <<<"$OUT"; } \
     && ok "INV-14 failing real obs-status: tag kept, non-zero, names OBS" || bad "INV-14 status (rc=$RC): $OUT"
 D=$TMPROOT/inv14c; std_repo "$D"
 STUB_RUN_RC=1 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qiE 'workflow|release\.yml' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qE 'release\.yml run 12345 failed' <<<"$OUT"; } \
     && ok "INV-14 failed workflow run: tag kept, non-zero, names the workflow" || bad "INV-14 run failed (rc=$RC): $OUT"
 D=$TMPROOT/inv14d; std_repo "$D"
 STUB_RUN_NONE=1 RELEASE_POLL_MAX=2 run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qiE 'workflow|release\.yml' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qF 'no release.yml run appeared' <<<"$OUT"; } \
     && ok "INV-14 workflow run never appears: tag kept, non-zero, names the workflow" || bad "INV-14 no run (rc=$RC): $OUT"
 D=$TMPROOT/inv14e; std_repo "$D"
 STUB_ASSET_OMIT="Ants_Terminal-0.7.98-x86_64.AppImage.manifest.sig" run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qi 'release' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qF 'is missing a file' <<<"$OUT"; } \
     && ok "INV-14 release missing .manifest.sig: tag kept, non-zero, names the release" || bad "INV-14 asset sig (rc=$RC): $OUT"
 D=$TMPROOT/inv14f; std_repo "$D"
 STUB_ASSET_OMIT="Ants_Terminal-x86_64.AppImage" run "$D" "${FULL[@]}"
-{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qi 'release' <<<"$OUT"; } \
+{ [ "$RC" -ne 0 ] && has_tag "$D" v0.7.98 && has_otag "$D" v0.7.98 && grep -qF 'is missing a file' <<<"$OUT"; } \
     && ok "INV-14 release missing the stable-name AppImage: tag kept, non-zero, names the release" || bad "INV-14 asset stable (rc=$RC): $OUT"
 
 # ── INV-15 — rehearsal mutates nothing; status is read-only ─────────────────
@@ -607,14 +612,14 @@ D=$TMPROOT/inv20; std_repo "$D"
 printf '#!/usr/bin/env bash\necho "drift: carriers disagree" >&2\nexit 1\n' > "$D/packaging/check-version-drift.sh"
 commit_all "$D" "drift stub fails"; S0=$(snap "$D")
 run "$D" "${NOSTAGE[@]}"
-{ [ "$RC" -ne 0 ] && [ "$(snap "$D")" = "$S0" ]; } && ok "INV-20 version drift refuses, nothing changed" || bad "INV-20 (rc=$RC): $OUT"
+{ [ "$RC" -ne 0 ] && grep -qF 'version drift detected' <<<"$OUT" && [ "$(snap "$D")" = "$S0" ]; } && ok "INV-20 version drift refuses, nothing changed" || bad "INV-20 (rc=$RC): $OUT"
 
 # ── INV-21 — CI gate: read GitHub's verdict on the tested commit before tagging
 ci_lists()   { gh_log "$1" | grep -cF -- 'run list --workflow ci.yml' || true; }
 ci_watches() { gh_log "$1" | grep -cF -- 'run watch 777 ' || true; }
 ci_disp()    { gh_log "$1" | grep -cF -- 'workflow run' || true; }
 oline()      { grep -n -m1 -- "$2" "${1}-log/obs.log" 2>/dev/null | cut -d: -f1; }
-names_ci()   { grep -qiE '\bci\b|ci\.yml' <<<"$1"; }
+names_ci()   { grep -qE 'GitHub CI FAILED|no GitHub CI run appeared' <<<"$1"; }
 # refused_by_ci <label> <dir> <rc> <out>: the shape point 4 of INV-21 requires.
 refused_by_ci() {
     local l=$1 d=$2 rc=$3 out=$4

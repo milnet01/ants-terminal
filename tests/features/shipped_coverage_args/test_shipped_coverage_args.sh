@@ -49,23 +49,38 @@ sqlite3 "$db" "
     INSERT INTO item VALUES (1, 'ANTS-1', 'fix', 'A thing shipped.',
                              'shipped', '2026-02-01', '');"
 
+# A sqlite3 shim that logs each query, so "refused before any query" is seen.
+mkdir -p "$tmp/bin"
+printf '#!/bin/sh\necho query >> "%s"\nexec "%s" "$@"\n' "$tmp/queries" "$(command -v sqlite3)" \
+    > "$tmp/bin/sqlite3"
+chmod +x "$tmp/bin/sqlite3"
+
 run() {  # run <args...>: sets $out and $rc; a hang ends at 10 s as rc 124
-    out=$(cd "$repo" && XDG_DATA_HOME="$tmp/data" timeout 10 bash "$SCRIPT" "$@" 2>&1)
+    rm -f "$tmp/queries"
+    out=$(cd "$repo" && PATH="$tmp/bin:$PATH" XDG_DATA_HOME="$tmp/data" \
+          timeout 10 bash "$SCRIPT" "$@" 2>&1)
     rc=$?
+}
+refused() {
+    check "exit 2 (got $rc)" "$([[ $rc -eq 2 ]] && echo 0 || echo 1)"
+    check "it says a date is needed" \
+          "$(grep -q -- '--since needs a date' <<<"$out" && echo 0 || echo 1)"
+    check "no query ran" "$([[ ! -e "$tmp/queries" ]] && echo 0 || echo 1)"
 }
 
 echo "--since with no value is refused, not looped on"
 run --since
-check "exit 2 (got $rc)" "$([[ $rc -eq 2 ]] && echo 0 || echo 1)"
+refused
 
 echo "--since that is not a date is refused before it reaches SQL"
 run --since "2026-01-01' OR '1'='1"
-check "exit 2 (got $rc)" "$([[ $rc -eq 2 ]] && echo 0 || echo 1)"
+refused
 
 echo "a checkout path holding a ' still finds its project"
 run --since 2026-01-01
 check "exit 1: the uncited item is reported (got $rc)" \
       "$([[ $rc -eq 1 ]] && echo 0 || echo 1)"
+check "control: the query log sees a real run" "$([[ -s "$tmp/queries" ]] && echo 0 || echo 1)"
 check "the report names ANTS-1" "$(grep -q 'ANTS-1' <<<"$out" && echo 0 || echo 1)"
 check "the gate did not skip" "$(grep -q 'SKIPPED' <<<"$out" && echo 1 || echo 0)"
 

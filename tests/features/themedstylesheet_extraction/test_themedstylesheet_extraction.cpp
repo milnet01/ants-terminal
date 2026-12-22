@@ -72,7 +72,7 @@ TEST(ThemedstylesheetExtraction, Main) {
     if (tssH.empty())
         { fail("INV-1", "src/themedstylesheet.h not present — extraction not done"); return; }
     if (!contains(tssH, "namespace themedstylesheet"))
-        { fail("INV-1", "themedstylesheet.h missing `namespace themedstylesheet`"); return; }
+        { fail("INV-1", "themedstylesheet.h missing `namespace themedstylesheet`"); }
     static const char *kSignatures[] = {
         "QString buildAppStylesheet(const Theme &theme);",
         "QString buildMenuBarStylesheet(const Theme &theme);",
@@ -83,7 +83,7 @@ TEST(ThemedstylesheetExtraction, Main) {
     };
     for (const char *sig : kSignatures) {
         if (!contains(tssH, sig))
-            { fail("INV-1", std::string("themedstylesheet.h missing signature `") + sig + "`"); return; }
+            { fail("INV-1", std::string("themedstylesheet.h missing signature `") + sig + "`"); }
     }
 
     // INV-2 — migrated QSS selectors byte-for-byte in the new TU.
@@ -109,7 +109,7 @@ TEST(ThemedstylesheetExtraction, Main) {
     };
     for (const char *m : kQssMarkers) {
         if (!contains(tssCpp, m))
-            { fail("INV-2", std::string("themedstylesheet.cpp missing QSS marker `") + m + "`"); return; }
+            { fail("INV-2", std::string("themedstylesheet.cpp missing QSS marker `") + m + "`"); }
     }
 
     // INV-3 — distinctive QSS markers no longer present in mainwindow.cpp.
@@ -120,7 +120,7 @@ TEST(ThemedstylesheetExtraction, Main) {
     };
     for (const char *m : kRemovedFromMw) {
         if (contains(mw, m))
-            { fail("INV-3", std::string("mainwindow.cpp still contains migrated QSS marker `") + m + "`"); return; }
+            { fail("INV-3", std::string("mainwindow.cpp still contains migrated QSS marker `") + m + "`"); }
     }
 
     // INV-4 — applyTheme calls each of the six helpers.
@@ -132,9 +132,12 @@ TEST(ThemedstylesheetExtraction, Main) {
         "themedstylesheet::buildGitSeparatorStylesheet(",
         "themedstylesheet::buildChipStylesheet(",
     };
+    const std::string applyTheme =
+        ants_test::slurpFunctionBody(mw, "void MainWindow::applyTheme(");
+    if (applyTheme.empty()) fail("INV-4", "MainWindow::applyTheme not found");
     for (const char *c : kHelperCalls) {
-        if (!contains(mw, c))
-            { fail("INV-4", std::string("mainwindow.cpp missing call to `") + c + "`"); return; }
+        if (!contains(applyTheme, c))
+            { fail("INV-4", std::string("applyTheme missing call to `") + c + "`"); }
     }
 
     // INV-5 — refreshRepoVisibility reuses buildChipStylesheet. The
@@ -147,7 +150,7 @@ TEST(ThemedstylesheetExtraction, Main) {
         const std::string body = mw.substr(sigPos,
             nextDef == std::string::npos ? std::string::npos : nextDef - sigPos);
         if (!contains(body, "themedstylesheet::buildChipStylesheet("))
-            { fail("INV-5", "refreshRepoVisibility no longer reuses buildChipStylesheet"); return; }
+            { fail("INV-5", "refreshRepoVisibility no longer reuses buildChipStylesheet"); }
     }
 
     // INV-6 — cache-and-compare guard locked in.
@@ -162,7 +165,7 @@ TEST(ThemedstylesheetExtraction, Main) {
     };
     for (const char *m : kCacheMembers) {
         if (!contains(mwH, m))
-            { fail("INV-6", std::string("mainwindow.h missing cache member `") + m + "`"); return; }
+            { fail("INV-6", std::string("mainwindow.h missing cache member `") + m + "`"); }
     }
     {
         const auto sigPos = mw.find("void MainWindow::updateStatusBar(");
@@ -172,19 +175,19 @@ TEST(ThemedstylesheetExtraction, Main) {
         const std::string body = mw.substr(sigPos,
             nextDef == std::string::npos ? std::string::npos : nextDef - sigPos);
         if (!contains(body, "themedstylesheet::buildChipStylesheet("))
-            { fail("INV-6", "updateStatusBar does not call themedstylesheet::buildChipStylesheet"); return; }
+            { fail("INV-6", "updateStatusBar does not call themedstylesheet::buildChipStylesheet"); }
         if (!contains(body, "newQss != m_lastBranchChipQss"))
-            { fail("INV-6", "updateStatusBar missing string-comparison guard `newQss != m_lastBranchChipQss`"); return; }
+            { fail("INV-6", "updateStatusBar missing string-comparison guard `newQss != m_lastBranchChipQss`"); }
         if (!contains(body, "m_lastBranchChipValid = true"))
-            { fail("INV-6", "updateStatusBar missing `m_lastBranchChipValid = true` post-update"); return; }
+            { fail("INV-6", "updateStatusBar missing `m_lastBranchChipValid = true` post-update"); }
     }
 
-    // INV-7 — two-sided LoC anchor.
+    // INV-7 — one-sided LoC floor on the new file.
     const std::size_t tssLoc = lineCount(tssCpp);
     if (tssLoc < 200)
         { fail("INV-7",
             "themedstylesheet.cpp has only " + std::to_string(tssLoc) +
-            " lines; sanity floor is 200"); return; }
+            " lines; sanity floor is 200"); }
 
     // INV-8 — unit-level helper tests. Direct calls into the
     // pure functions; assert structural substrings.
@@ -196,9 +199,9 @@ TEST(ThemedstylesheetExtraction, Main) {
     {
         const QString app = themedstylesheet::buildAppStylesheet(theme);
         if (!containsQ(app, "QMainWindow { background-color:"))
-            { fail("INV-8", "buildAppStylesheet missing QMainWindow rule"); return; }
+            { fail("INV-8", "buildAppStylesheet missing QMainWindow rule"); }
         if (!containsQ(app, "QPushButton:hover:enabled"))
-            { fail("INV-8", "buildAppStylesheet missing QPushButton:hover:enabled rule"); return; }
+            { fail("INV-8", "buildAppStylesheet missing QPushButton:hover:enabled rule"); }
         // (No tab-close data-URI assertion — that QSS rule was removed in
         // ANTS-2098; it never rendered, the close glyph is a themed
         // QToolButton drawn by ColoredTabBar now.)
@@ -207,19 +210,19 @@ TEST(ThemedstylesheetExtraction, Main) {
         const QString chip4 =
             themedstylesheet::buildChipStylesheet(theme, QColor("#00ff00"), 4);
         if (!containsQ(chip4, "color: #00ff00"))
-            { fail("INV-8", "buildChipStylesheet didn't render fgColor `#00ff00`"); return; }
+            { fail("INV-8", "buildChipStylesheet didn't render fgColor `#00ff00`"); }
         if (!containsQ(chip4, "margin: 2px 6px 2px 4px"))
-            { fail("INV-8", "buildChipStylesheet didn't render leftMarginPx=4"); return; }
+            { fail("INV-8", "buildChipStylesheet didn't render leftMarginPx=4"); }
         if (!containsQ(chip4, "border-radius: 3px"))
-            { fail("INV-8", "buildChipStylesheet missing border-radius"); return; }
+            { fail("INV-8", "buildChipStylesheet missing border-radius"); }
         if (!containsQ(chip4, "font-weight: 600"))
-            { fail("INV-8", "buildChipStylesheet missing font-weight: 600"); return; }
+            { fail("INV-8", "buildChipStylesheet missing font-weight: 600"); }
     }
     {
         const QString chip0 =
             themedstylesheet::buildChipStylesheet(theme, QColor("#ff0000"), 0);
         if (!containsQ(chip0, "margin: 2px 6px 2px 0"))
-            { fail("INV-8", "buildChipStylesheet didn't render leftMarginPx=0 (visibility-badge variant)"); return; }
+            { fail("INV-8", "buildChipStylesheet didn't render leftMarginPx=0 (visibility-badge variant)"); }
     }
 
     std::fprintf(stderr,

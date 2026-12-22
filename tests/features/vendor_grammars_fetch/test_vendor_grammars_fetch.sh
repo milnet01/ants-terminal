@@ -70,6 +70,8 @@ run
 check "exit non-zero (got $rc)" "$([[ $rc -ne 0 ]] && echo 0 || echo 1)"
 check "the old runtime is still there" \
       "$([[ -f "$tree/third_party/tree-sitter/kept.txt" ]] && echo 0 || echo 1)"
+check "nothing was added to the runtime" \
+      "$([[ ! -e "$tree/third_party/tree-sitter/lib" ]] && echo 0 || echo 1)"
 check "no hash was pinned" \
       "$([[ "$(jq -r .runtime.sha256 "$manifest")" == "" ]] && echo 0 || echo 1)"
 
@@ -83,6 +85,8 @@ STUB_TARBALL="$tmp/ts.tar.gz" run
 check "exit 0 (got $rc)" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
 check "the new runtime is in place" \
       "$([[ -f "$tree/third_party/tree-sitter/lib/src/lib.c" ]] && echo 0 || echo 1)"
+check "the old runtime is gone" \
+      "$([[ ! -e "$tree/third_party/tree-sitter/kept.txt" ]] && echo 0 || echo 1)"
 check "the tarball's hash is pinned" \
       "$([[ "$(jq -r .runtime.sha256 "$manifest")" == "$(sha256sum "$tmp/ts.tar.gz" | cut -d' ' -f1)" ]] \
          && echo 0 || echo 1)"
@@ -102,6 +106,8 @@ rm -f "$tmp/bin/jq"
 check "exit non-zero (got $rc)" "$([[ $rc -ne 0 ]] && echo 0 || echo 1)"
 check "the old runtime is still there" \
       "$([[ -f "$tree/third_party/tree-sitter/kept.txt" ]] && echo 0 || echo 1)"
+check "nothing was added to the runtime" \
+      "$([[ ! -e "$tree/third_party/tree-sitter/lib" ]] && echo 0 || echo 1)"
 check "the failure is named" \
       "$(grep -q 'not written to the manifest' <<<"$out" && echo 0 || echo 1)"
 
@@ -116,6 +122,8 @@ check "it says the entry has no sha256" \
       "$(grep -q 'has no sha256; rerun with --pin' <<<"$out" && echo 0 || echo 1)"
 check "the old runtime is still there" \
       "$([[ -f "$tree/third_party/tree-sitter/kept.txt" ]] && echo 0 || echo 1)"
+check "nothing was added to the runtime" \
+      "$([[ ! -e "$tree/third_party/tree-sitter/lib" ]] && echo 0 || echo 1)"
 
 echo "the runtime and a grammar download at the same time (ANTS-7326)"
 mkdir -p "$tmp/src/ts-abc/src/tree_sitter"

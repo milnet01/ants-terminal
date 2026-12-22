@@ -123,6 +123,12 @@ TEST(OscColorQuery, Main) {
         if (!p.capture.empty())
             failures += fail("INV-4 OSC 10 set `#ff0000` must not respond",
                              p.capture, "");
+        // Ignored, not applied: the query still answers the theme colour.
+        p.capture.clear();
+        p.osc("10;?");
+        if (p.capture != fmtExpected("10", fg))
+            failures += fail("INV-4 OSC 10 set changed the colour",
+                             p.capture, fmtExpected("10", fg));
     }
     {
         Probe p;
@@ -132,6 +138,12 @@ TEST(OscColorQuery, Main) {
         if (!p.capture.empty())
             failures += fail("INV-4 OSC 11 set `rgb:ff/00/00` must not respond",
                              p.capture, "");
+        // Ignored, not applied: the query still answers the theme colour.
+        p.capture.clear();
+        p.osc("11;?");
+        if (p.capture != fmtExpected("11", bg))
+            failures += fail("INV-4 OSC 11 set changed the colour",
+                             p.capture, fmtExpected("11", bg));
     }
     {
         Probe p;
@@ -141,6 +153,12 @@ TEST(OscColorQuery, Main) {
         if (!p.capture.empty())
             failures += fail("INV-4 OSC 12 set `#123456` must not respond",
                              p.capture, "");
+        // Ignored, not applied: the query still answers the theme colour.
+        p.capture.clear();
+        p.osc("12;?");
+        if (p.capture != fmtExpected("12", fg))
+            failures += fail("INV-4 OSC 12 set changed the colour",
+                             p.capture, fmtExpected("12", fg));
     }
 
     // ------------------------------------------------------------------

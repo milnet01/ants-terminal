@@ -20,6 +20,7 @@
 #include "luaengine.h"
 
 #include "../../_support/expect.h"
+#include "../../_support/srcgrep.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -187,7 +188,9 @@ void runA3(const QString &dir) {
     engine.fireEvent(PluginEvent::CommandFinished, QString());
     const qint64 killMs = timer.elapsed();
     if (killMs > kRuntimeBoundMs) {
-        // The kill-path latency itself is covered by A1; don't double-report.
+        expect(false, "A3/kill-within-bound",
+               QStringLiteral("the event-path kill took %1ms, so the recovery "
+                              "checks did not run").arg(killMs));
         QFile::remove(path);
         return;
     }
@@ -439,10 +442,12 @@ void runSourceChecks() {
                           "lua_sethook(..., LUA_MASKLINE, 1) once latched"));
 
     // Sanity: instructionHook actually called by initialize() too.
-    expect(cppSrc.contains(QStringLiteral("lua_sethook(m_state,")) &&
-               cppSrc.indexOf(QStringLiteral("instructionHook")) > 0,
+    const QString buildVm = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "bool LuaEngine::buildVm("));
+    expect(buildVm.contains(
+               QStringLiteral("lua_sethook(m_state, &LuaEngine::instructionHook")),
            "source/initialize-uses-instructionHook",
-           QStringLiteral("initialize() must pass instructionHook to "
+           QStringLiteral("buildVm() must pass instructionHook to "
                           "lua_sethook (so the in-hook re-arm uses the "
                           "same symbol)"));
 }

@@ -20,6 +20,10 @@ demand.
   `ants-workflow` marketplace, and the plugin is installed for the user, in
   that order. `claude.workflow_pack_enabled` is set. *Test:*
   `Inv1OnCopiesAddsAndInstalls`.
+- **INV-7** — Only a user-scope install counts as installed. With the plugin
+  listed for a project only, on still installs it for the user; a disabled
+  user install is enabled at user scope (ANTS-8023). *Test:*
+  `Inv7OnCountsOnlyAUserInstall`.
 - **INV-2** — An install of Ants without the pack runs no `claude` command and
   stays off. *Test:* `Inv2NoPackRunsNothing`.
 - **INV-3** — A failing marketplace listing, marketplace add or install

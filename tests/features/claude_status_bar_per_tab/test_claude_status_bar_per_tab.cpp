@@ -528,11 +528,16 @@ TEST(ClaudeStatusBarPerTab, Ants6321TabPollCountsHelperShell) {
     proc.start(fakeClaude, {QStringLiteral("30")});
     ASSERT_TRUE(proc.waitForStarted(3000));
     const QString cmdline = QStringLiteral("/proc/%1/cmdline").arg(proc.processId());
-    for (int i = 0; i < 200; ++i) {
+    // ANTS-7973 — wait for the argv[0] the tracker reads. Before the exec the
+    // child still shows this binary's argv, which also contains "claude".
+    const QByteArray argv0 = QFile::encodeName(fakeClaude) + '\0';
+    bool execed = false;
+    for (int i = 0; i < 300 && !execed; ++i) {
         QFile f(cmdline);
-        if (f.open(QIODevice::ReadOnly) && f.readAll().contains("claude")) break;
-        QThread::msleep(10);
+        execed = f.open(QIODevice::ReadOnly) && f.readAll().startsWith(argv0);
+        if (!execed) QThread::msleep(10);
     }
+    ASSERT_TRUE(execed) << "the fake Claude never ran";
 
     const QString main = dir.filePath(QStringLiteral("s.jsonl"));
     {

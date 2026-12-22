@@ -227,7 +227,10 @@ TEST(McpdCall, SpilledReplyKeepsItsHandleAndNamesTheRightRows) {
     ASSERT_TRUE(session.started());
     const QJsonObject base{{"caller_cwd", proj}, {"query", "Spill"}};
 
-    const QJsonObject spilled = session.call(QStringLiteral("workspace_search"), base);
+    // ANTS-7979 — the first call also waits for the server to start, which on a
+    // loaded machine outlasted call()'s 20 s; the search itself is cut at 5 s.
+    const QJsonObject spilled =
+        session.call(QStringLiteral("workspace_search"), base, 45000);
     ASSERT_TRUE(spilled.value(QStringLiteral("offloaded")).toBool())
         << "the fixture must spill: " << QJsonDocument(spilled).toJson().toStdString();
     // The hint says where a row page lands, since that is not the source key.
@@ -549,7 +552,7 @@ TEST(McpdCall, Inv9ReplyShapingArgsAndTerseAreOverridden) {
 // compaction actually changes.
 //
 // ANTS-5506 Q3 mutation finding — Inv1 and Inv9 above both call spec_lint /
-// doc_lint, and neither is in `mcp::kDispatchProjection`
+// doc_lint, and neither is in `mcp::kDefaultCompaction`
 // (src/mcpprojection.cpp: isDefaultCompactTool), so terseDefault() being on
 // or off makes no difference to either reply's shape — a mutant that left
 // terse ON for --call passed both untouched. `read_region` IS

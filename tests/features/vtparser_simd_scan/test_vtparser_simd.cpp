@@ -315,6 +315,32 @@ TEST(VtparserSimdScan, Main) {
 }
 
 
+// Every feed strategy above shares the run scanner, so also hold its
+// classification against [0x20..0x7E] directly: each byte value, at every
+// position of a 16-byte lane and the one after.
+TEST(VtparserSimdScan, ScannerStopsAtEveryNonPrintableByte) {
+    for (int b = 0; b < 256; ++b) {
+        const bool printable = b >= 0x20 && b <= 0x7E;
+        for (std::size_t off = 0; off < 32; ++off) {
+            std::vector<std::uint8_t> input(off, 'A');
+            input.push_back(static_cast<std::uint8_t>(b));
+            input.insert(input.end(), 32, 'A');
+            std::vector<std::uint32_t> prints, expected;
+            for (const VtAction &a : parseWhole(input))
+                if (a.type == VtAction::Print) prints.push_back(a.codepoint);
+            if (printable) {
+                for (std::uint8_t c : input) expected.push_back(c);
+                ASSERT_EQ(prints, expected) << "byte " << b << " at " << off;
+            } else {
+                // A control or lone high byte never prints as itself.
+                for (std::uint32_t cp : prints)
+                    ASSERT_TRUE(cp == 'A' || cp == 0xFFFD)
+                        << "byte " << b << " at " << off << " printed " << cp;
+            }
+        }
+    }
+}
+
 // ANTS-7327 — a string body's printable-ASCII run is appended in one step, and
 // the 10 MiB payload cap must still apply as the per-byte append applied it:
 // a multi-byte character that does not fit is dropped whole, a later ASCII

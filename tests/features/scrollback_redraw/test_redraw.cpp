@@ -27,6 +27,7 @@ constexpr int kLinesPerPhase = 100;   // L1 = L2 = 100, both > kRows.
 
 int runScenario(const char *scenarioName, const char *clearSeq, bool repaintIdenticalContent) {
     TerminalGrid grid(kRows, kCols);
+    grid.setCsiClearRedrawWindowMsForTest(3600000);  // no load stall closes it
     VtParser parser([&grid](const VtAction &a) { grid.processAction(a); });
 
     auto feed = [&](const std::string &s) {
@@ -94,6 +95,7 @@ int runScenario(const char *scenarioName, const char *clearSeq, bool repaintIden
 //       suppression window.
 static int runInkOverflowScenario() {
     TerminalGrid grid(kRows, kCols);
+    grid.setCsiClearRedrawWindowMsForTest(3600000);  // no load stall closes it
     VtParser parser([&grid](const VtAction &a) { grid.processAction(a); });
 
     auto feed = [&](const std::string &s) {
@@ -158,6 +160,7 @@ static int runInkOverflowScenario() {
 // 2J/3J pair within the Ink-window is otherwise identical.
 static int runUserClearScenario() {
     TerminalGrid grid(kRows, kCols);
+    grid.setCsiClearRedrawWindowMsForTest(3600000);  // no load stall closes it
     VtParser parser([&grid](const VtAction &a) { grid.processAction(a); });
 
     auto feed = [&](const std::string &s) {
@@ -196,6 +199,7 @@ static int runUserClearScenario() {
 // meaning of mode 3.
 static int runStandaloneMode3Scenario() {
     TerminalGrid grid(kRows, kCols);
+    grid.setCsiClearRedrawWindowMsForTest(3600000);  // no load stall closes it
     VtParser parser([&grid](const VtAction &a) { grid.processAction(a); });
 
     auto feed = [&](const std::string &s) {

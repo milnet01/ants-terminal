@@ -55,7 +55,22 @@ TEST(ScrollbackTrimBlankTails, Inv2VisibleTailKept) {
     Term t;
     t.feed("\x1b[44mbg\x1b[K\x1b[0m\r\n");            // blue to end of line
     t.feed("\x1b[4mul   \x1b[0m\r\n");                 // underlined spaces
+    t.feed("\x1b[7miv   \x1b[0m\r\n");                 // inverse spaces
+    t.feed("\x1b[9mst   \x1b[0m\r\n");                 // struck-through spaces
+    ASSERT_TRUE(TerminalGrid::ensureUtf8CType());
     t.flush();
+    for (const char *head : {"iv", "st"}) {
+        const int i = findLine(t.grid, head);
+        ASSERT_GE(i, 0) << head;
+        EXPECT_EQ(t.grid.scrollbackLine(i).size(), 5u) << head;
+    }
+    // INV-1: a space carrying a combining mark is not a plain blank.
+    Term marked;
+    marked.feed("cm \xCC\x81\r\n");
+    marked.flush();
+    const int cm = findLine(marked.grid, "cm");
+    ASSERT_GE(cm, 0);
+    EXPECT_EQ(marked.grid.scrollbackLine(cm).size(), 3u);
     const int bg = findLine(t.grid, "bg");
     const int ul = findLine(t.grid, "ul");
     ASSERT_GE(bg, 0);

@@ -90,6 +90,19 @@ TEST(SgrAttributeReset, Strikethrough) {
     runPair({"strikethrough", 9, 29, &CellAttrs::strikethrough});
 }
 
+TEST(SgrAttributeReset, Dim) {
+    runPair({"dim", 2, 22, &CellAttrs::dim});
+}
+
+// SGR 24 clears the underline alone.
+TEST(SgrAttributeReset, UnderlineResetKeepsBold) {
+    Probe probe;
+    probe.reset();
+    probe.feed("\x1b[1;4mX\x1b[24mY");
+    EXPECT_TRUE(probe.cellAt(0, 1).bold);
+    EXPECT_FALSE(probe.cellAt(0, 1).underline);
+}
+
 TEST(SgrAttributeReset, FullReset) {
     Probe probe;
     probe.reset();

@@ -63,6 +63,8 @@ TEST(OscTitleCap, Inv3Osc0IsBoundedToo) {
     p.osc("0;" + huge);
     EXPECT_LE(p.grid.windowTitle().size(), kBound)
         << "OSC 0 and OSC 2 both set the title and must share the bound";
+    EXPECT_GT(p.grid.windowTitle().size(), 0)
+        << "the OSC 0 title must be truncated, not discarded";
 }
 
 TEST(OscTitleCap, Inv4RestorePathIsBounded) {

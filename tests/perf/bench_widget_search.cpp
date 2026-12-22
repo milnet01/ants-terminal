@@ -21,7 +21,7 @@
 //
 // Output is one CSV line per case:
 //
-//   case,lines,cols,matches,scans,ms_per_scan,scan_lines_per_sec
+//   case,lines,cols,matches,scans,ms_per_scan,scan_lines_per_sec,paint_ms
 //
 // Scrollback depth: ANTS_PERF_LINES (default 50000, the scrollback default;
 // the grid clamps to [1000, 1000000]). Scans per case: ANTS_PERF_SCANS
@@ -36,6 +36,7 @@
 #include <QCoreApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPixmap>
 #include <QPushButton>
 #include <QString>
 
@@ -80,9 +81,18 @@ long matchCount(const QLabel *label) {
 }
 
 // ANTS-5418 — a long search runs in slices between event-loop turns, and
-// the label's total ends in "…" until the last one. Time the whole scan.
+// the label's total ends in "…" until the last one. Time the whole scan. A
+// scan that never finishes fails the run instead of hanging it.
 void drainScan(const QLabel *label) {
-    while (label->text().endsWith(QChar(0x2026))) QCoreApplication::processEvents();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (label->text().endsWith(QChar(0x2026))) {
+        if (std::chrono::steady_clock::now() > deadline) {
+            std::fprintf(stderr, "STUCK: a search did not finish in 60 s (label '%s')\n",
+                         qPrintable(label->text()));
+            std::exit(2);
+        }
+        QCoreApplication::processEvents();
+    }
 }
 
 }  // namespace
@@ -125,14 +135,16 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    struct Case { const char *name; const char *text; };
+    // literalMatches: whether the same text, read as a plain string with regex
+    // mode off, finds anything. Where it does not, that half is not timed.
+    struct Case { const char *name; const char *text; bool literalMatches; };
     const Case cases[] = {
-        {"literal_term", "ERROR"},
-        {"regex_term",   "host\\.[a-z]+\\.com"},
-        {"single_space", " "},
+        {"literal_term", "ERROR", true},
+        {"regex_term",   "host\\.[a-z]+\\.com", false},
+        {"single_space", " ", true},
     };
 
-    std::printf("case,lines,cols,matches,scans,ms_per_scan,scan_lines_per_sec\n");
+    std::printf("case,lines,cols,matches,scans,ms_per_scan,scan_lines_per_sec,paint_ms\n");
     int vacuous = 0;
     const int scrollback = w.grid()->scrollbackSize();
     const int totalLines = scrollback + w.grid()->rows();
@@ -148,26 +160,45 @@ int main(int argc, char **argv) {
         if (!regexBtn->isChecked()) regexBtn->toggle();
         input->setText(QString::fromUtf8(c.text));
 
-        const auto t0 = std::chrono::steady_clock::now();
+        double totalMs = 0.0;
+        int scanCount = 0;
+        bool emptyScan = false;
+        const auto timedToggle = [&](bool timed) {
+            const auto t0 = std::chrono::steady_clock::now();
+            regexBtn->toggle();
+            drainScan(label);
+            const auto t1 = std::chrono::steady_clock::now();
+            if (!timed) return;
+            totalMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
+            ++scanCount;
+            if (matchCount(label) <= 0) emptyScan = true;
+        };
         for (int i = 0; i < scans; ++i) {
-            regexBtn->toggle();   // off: scans the escaped literal
-            drainScan(label);
-            regexBtn->toggle();   // on:  scans the pattern
-            drainScan(label);
+            timedToggle(c.literalMatches);   // off: scans the escaped literal
+            timedToggle(true);               // on:  scans the pattern
         }
-        const auto t1 = std::chrono::steady_clock::now();
 
         const long matches = matchCount(label);
-        const int scanCount = scans * 2;
-        const double msPerScan =
-            std::chrono::duration<double, std::milli>(t1 - t0).count() / scanCount;
+        const double msPerScan = totalMs / scanCount;
         const double lps = msPerScan > 0.0 ? totalLines / (msPerScan / 1000.0) : 0.0;
 
-        std::printf("%s,%d,%d,%ld,%d,%.2f,%.0f\n", c.name, totalLines,
-                    w.grid()->cols(), matches, scanCount, msPerScan, lps);
+        // One frame with the matches highlighted: the per-row span lookup is
+        // part of every paint while a search is open.
+        QPixmap frame(w.size());
+        w.render(&frame);   // warm the shaped-run cache
+        const auto p0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < scans; ++i) w.render(&frame);
+        const double paintMs = std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - p0).count() / scans;
 
-        if (matches <= 0) {
-            std::fprintf(stderr, "VACUOUS: case '%s' matched nothing (label '%s') — "
+        std::printf("%s,%d,%d,%ld,%d,%.2f,%.0f,%.2f\n", c.name, totalLines,
+                    w.grid()->cols(), matches, scanCount, msPerScan, lps, paintMs);
+        AntsPerf::reportLowerBetter(
+            (std::string("search.widget.") + c.name + ".paint_ms").c_str(),
+            paintMs, "ms");
+
+        if (emptyScan) {
+            std::fprintf(stderr, "VACUOUS: case '%s' timed a scan that matched nothing (label '%s') — "
                                  "the scan measured nothing.\n",
                          c.name, qPrintable(label->text()));
             ++vacuous;

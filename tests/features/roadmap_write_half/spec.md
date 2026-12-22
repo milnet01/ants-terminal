@@ -389,6 +389,13 @@ as a small diff. It is absent when text was lost, since rendering first
 loses the same text, and on `render` and `convert`, which are the
 re-layout. *Test:* `RoadmapWriteHalf.Ants5399LayoutDriftPointsAtRender`.
 
+## ANTS-7838 — a shipped item may take a free lower id
+
+On the store path, `append` with `status:"shipped"` and an `id_hint` at or
+below the highest id is accepted when no item holds that number. The next
+allocation does not move. Any other status, or a held number, is `id_taken`.
+*Test:* `RoadmapWriteHalf.Ants7838ShippedItemMayTakeAFreeLowerId`.
+
 ## ANTS-6738 — a counter id keeps the prefix's width
 
 On the store path, `append` and `append_batch` pad a counter id to four

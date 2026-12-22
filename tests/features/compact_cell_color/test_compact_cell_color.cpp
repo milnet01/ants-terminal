@@ -58,5 +58,7 @@ TEST(CompactCellColor, Inv4SgrColoursLandInTheCell) {
     EXPECT_EQ(QColor(a.attrs.bg), QColor(4, 5, 6));
     EXPECT_EQ(QColor(a.attrs.underlineColor), QColor(7, 8, 9));
     const Cell &b = grid.cellAt(0, 1);
+    EXPECT_EQ(QColor(b.attrs.fg), grid.defaultFg());
+    EXPECT_EQ(QColor(b.attrs.bg), grid.defaultBg());
     EXPECT_FALSE(QColor(b.attrs.underlineColor).isValid());
 }

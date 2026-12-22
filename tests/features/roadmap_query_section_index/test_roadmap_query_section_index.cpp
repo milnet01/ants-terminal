@@ -107,7 +107,7 @@ TEST(roadmap_query_section_index, Inv4EmitEverySection) {
 // rule (ANTS-1437 INV-7). Under status:active/shipped the emission loop
 // drops sections whose matching id-only tally is 0; status:all keeps
 // every section. Source-scrape style, matching the sibling emission INVs.
-TEST(roadmap_query_section_index, Inv7Ants1848StatusFiltersEmission) {
+TEST(roadmap_query_section_index, Inv12Ants1848StatusFiltersEmission) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "ANTS-1848 — status filter drops zero-id-count"),
@@ -195,7 +195,7 @@ TEST(roadmap_query_section_index, SchemaModePropAdvertised) {
 // rcBuildBulletCacheArray, which sets section_slug. A future fill that
 // assigns the cache any other way, or a hand-built row loop, can leave
 // section_index reading "" for every bullet.
-TEST(roadmap_query_section_index, Inv7SectionSlugOnEveryCacheFill) {
+TEST(roadmap_query_section_index, Inv9SectionSlugOnEveryCacheFill) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
     // ANTS-2036 — count within cmdRoadmapQuery's body only. The pre-fix
@@ -407,24 +407,24 @@ TEST(roadmap_query_section_index, Inv11IdOnlyParallelsRollUp) {
     EXPECT_EQ(parent.totalWithId,   0);
 }
 
-// ANTS-1622 INV-12 — emission side: section_index response shape
+// ANTS-1622 INV-11 — emission side: section_index response shape
 // carries the parallel counts and the legacy-format hint surface.
 // Source-scrape style (matches the sibling INVs).
-TEST(roadmap_query_section_index, Inv12EmitsIdOnlyAndLegacyHint) {
+TEST(roadmap_query_section_index, Inv11EmitsIdOnlyAndLegacyHint) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "active_count_id_only"),
-           "INV-12: active_count_id_only emitted on each section");
+           "INV-11: active_count_id_only emitted on each section");
     expect(contains(cpp, "shipped_count_id_only"),
-           "INV-12: shipped_count_id_only emitted on each section");
+           "INV-11: shipped_count_id_only emitted on each section");
     expect(contains(cpp, "total_count_id_only"),
-           "INV-12: total_count_id_only emitted on each section");
+           "INV-11: total_count_id_only emitted on each section");
     expect(contains(cpp, "legacy_format_sections"),
-           "INV-12: top-level legacy_format_sections list emitted");
+           "INV-11: top-level legacy_format_sections list emitted");
     expect(contains(cpp, "legacy_format_hint"),
-           "INV-12: top-level legacy_format_hint string emitted");
+           "INV-11: top-level legacy_format_hint string emitted");
     expect(contains(cpp, "ANTS-1622"),
-           "INV-12: anchor comment present");
+           "INV-11: anchor comment present");
     EXPECT_EQ(0, expect_failures());
 }
 

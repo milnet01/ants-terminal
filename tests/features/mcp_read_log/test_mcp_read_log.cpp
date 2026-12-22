@@ -26,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QElapsedTimer>
 #include <QRegularExpression>
+#include <QScopeGuard>
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -746,6 +747,31 @@ TEST(McpReadLog, Ants6632DebugLogDefaultOmitsInputLines) {
     const QJsonObject asked =
         rc.cmdReadLog(QJsonObject{{"include_input_pty", true}}).object();
     EXPECT_EQ(linesOf(asked), (QStringList{inputLine, normalLine}));
+}
+
+// B-INV-15 (ANTS-8022) — lines DebugLog itself writes are recognised: a change
+// to its line layout that readlog.cpp does not follow would show typed text.
+TEST(McpReadLog, Ants8022LinesDebugLogWritesAreRecognised) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_DATA_HOME", tmp.path().toUtf8());
+    ASSERT_TRUE(DebugLog::logFilePath().startsWith(tmp.path()));
+    const quint32 before = DebugLog::active();
+    const auto restore = qScopeGuard([before] { DebugLog::setActive(before); });
+    DebugLog::setActive(0);
+    DebugLog::setActive(DebugLog::Input | DebugLog::Pty | DebugLog::Claude);
+    DebugLog::write(DebugLog::Input, QStringLiteral("typed-one"));
+    DebugLog::write(DebugLog::Pty, QStringLiteral("typed-two"));
+    DebugLog::write(DebugLog::Claude, QStringLiteral("kept"));
+    DebugLog::setActive(0);
+
+    ReadLog::Options omit; omit.omitInputPty = true;
+    const QJsonObject env = ReadLog::filter(DebugLog::logFilePath(), omit);
+    EXPECT_EQ(env.value("input_pty_omitted").toInt(), 2);
+    const QString shown = linesOf(env).join(QLatin1Char('\n'));
+    EXPECT_FALSE(shown.contains(QStringLiteral("typed-"))) << shown.toStdString();
+    EXPECT_TRUE(shown.contains(QStringLiteral("kept"))) << shown.toStdString();
 }
 
 // B-INV-16 (ANTS-6642) — when the default debug log is not a regular file,

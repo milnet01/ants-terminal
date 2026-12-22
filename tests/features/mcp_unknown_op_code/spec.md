@@ -24,6 +24,8 @@ temp dir; it shows the code.
 ## Test
 
 `test_mcp_unknown_op_code.cpp` in the `test_claude` bundle drives a real
-`ants-mcpd` child (`McpdSession`) against a fresh project directory. INV-1
+`ants-mcpd` child (`McpdSession`) against a fresh project directory, one
+level inside its own temp folder, so `feedback_log` cannot read another
+process's feedback file beside it (ANTS-7987). INV-1
 fails against the code before the change for every verb that answered
 another code.

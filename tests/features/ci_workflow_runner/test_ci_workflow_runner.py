@@ -116,13 +116,13 @@ with tempfile.TemporaryDirectory() as tmp:
     wf = os.path.join(tmp, "ci.yml")
     with open(wf, "w") as f:
         f.write(FIXTURE)
-    os.environ["DISPLAY"] = ":99"
     benv = os.path.join(tmp, "benv.sh")
     with open(benv, "w") as f:
         f.write("exit 7\n")
-    os.environ["BASH_ENV"] = benv
-    os.environ["ANTS_GATE_SKIPPED"] = os.path.join(tmp, "skipped")
-    rc, out = runner("run", "j", workflow=wf)
+    # Set for this call only, so no later case inherits them.
+    rc, out = runner("run", "j", workflow=wf,
+                     extra_env={"DISPLAY": ":99", "BASH_ENV": benv,
+                                "ANTS_GATE_SKIPPED": os.path.join(tmp, "skipped")})
     check("MARK-ENV-OK" in out,
           "INV-3 workflow/job/step env incl. CCACHE_, cwd, CI/LC_ALL, "
           "no DISPLAY, no BASH_ENV, no ANTS_GATE_SKIPPED, timeout shim")
@@ -157,12 +157,26 @@ with tempfile.TemporaryDirectory() as tmp:
              "jobs:\n  j:\n    steps:\n      - run: true\n        continue-on-error: true\n"),
             ("write to $GITHUB_ENV",
              "jobs:\n  j:\n    steps:\n      - run: echo A=1 >> \"$GITHUB_ENV\"\n"),
+            ("write to $GITHUB_PATH",
+             "jobs:\n  j:\n    steps:\n      - run: echo /x >> \"$GITHUB_PATH\"\n"),
+            ("write to $GITHUB_OUTPUT",
+             "jobs:\n  j:\n    steps:\n      - run: echo a=1 >> \"$GITHUB_OUTPUT\"\n"),
             ("unset runner var",
              "jobs:\n  j:\n    steps:\n      - run: echo ${RUNNER_TEMP}\n")):
         with open(wf, "w") as f:
             f.write(text)
         rc, out = runner("plan", "j", workflow=wf)
         check(rc == 3 and "refused" in out, f"INV-4 {label} is refused")
+
+    # INV-4 — a refused job fails ci-parity.sh; it is not skipped.
+    with open(wf, "w") as f:
+        f.write("jobs:\n  build-test:\n    steps:\n"
+                "      - run: echo A=1 >> \"$GITHUB_ENV\"\n")
+    p = subprocess.run(["bash", PARITY], capture_output=True, text=True,
+                       env=dict(os.environ, CI_WORKFLOW_FILE=wf))
+    out = p.stdout + p.stderr
+    check(p.returncode == 1 and "refused" in out and "✗ build-test" in out,
+          f"INV-4 ci-parity.sh fails on a refused job (got {p.returncode}: {out[-300:]})")
 
     # INV-5
     with open(wf, "w") as f:
@@ -258,6 +272,36 @@ with open(HOOK) as f:
     hook = f.read()
 check('ANTS_PUSH_GATE=1 python3 "$runner" run build-test' in hook,
       "INV-6 the pre-push hook sets ANTS_PUSH_GATE=1 for build-test")
+
+# INV-10 — --distro alone builds and tests with rpm's package flags, and runs
+# no ci.yml job; link threads are capped at 4. Stubs stand in for rpm, cmake and ctest, and log their calls.
+with tempfile.TemporaryDirectory() as tmp:
+    log = os.path.join(tmp, "calls")
+    for name, body in (
+            ("rpm", "echo '-O2 -DMARK_OPTFLAGS -flto=auto'"),
+            ("cmake", f'echo "cmake $*" >> "{log}"'),
+            ("ctest", f'echo "ctest $*" >> "{log}"')):
+        stub = os.path.join(tmp, name)
+        with open(stub, "w") as f:
+            f.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(stub, 0o755)
+    env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"],
+               ANTS_BUILD_LOCK=os.path.join(tmp, "build.lock"))
+    p = subprocess.run(["bash", PARITY, "--distro"], env=env,
+                       capture_output=True, text=True)
+    calls = []
+    if os.path.exists(log):
+        with open(log) as f:
+            calls = f.read().splitlines()
+    out = (p.stdout + p.stderr)[-300:]
+    check(p.returncode == 0 and len(calls) == 3 and "ci.yml job:" not in p.stdout,
+          f"INV-10 --distro runs its own leg only (got {p.returncode}: {calls} {out})")
+    check(len(calls) == 3
+          and "-B build-distro" in calls[0]
+          and "-DCMAKE_CXX_FLAGS=-O2 -DMARK_OPTFLAGS -flto=4" in calls[0]
+          and calls[1] == "cmake --build build-distro"
+          and calls[2].startswith("ctest --test-dir build-distro"),
+          f"INV-10 it configures with the package flags, builds, then tests (got {calls})")
 
 print(f"\n{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

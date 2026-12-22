@@ -266,9 +266,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     idHintProp["minimum"] = 1;
                     idHintProp["description"] = QStringLiteral(
                         "Optional explicit ID under op:\"append\". "
-                        "Must exceed the current .roadmap-counter "
-                        "value or returns code=id_taken. Not accepted "
-                        "under op:\"flip\" (bad_op_combo).");
+                        "Must exceed the highest id or returns id_taken; "
+                        "status:\"shipped\" may take a lower free one.");
 
                     // ANTS-1428 flip-mode fields.
                     QJsonObject opProp;

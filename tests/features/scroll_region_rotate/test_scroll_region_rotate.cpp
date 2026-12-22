@@ -177,6 +177,8 @@ TEST(ScrollRegionRotate, AltScreenScrollUpNoScrollback) {
     h.scrollUp(3);
     const int pushed = h.grid.scrollbackSize() - sbBefore;
     EXPECT(pushed == 0, "I6: alt-screen scrollUp pushed %d rows to scrollback", pushed);
+    EXPECT(rowText(h.grid, 0) == "alt3", "I6: row 0 got '%s', want 'alt3'",
+           rowText(h.grid, 0).c_str());
 }
 
 // ----- I7 — hyperlinks follow their row.
@@ -199,6 +201,11 @@ TEST(ScrollRegionRotate, HyperlinksFollowRow) {
         EXPECT(h.grid.screenHyperlinks(3)[0].uri == "https://example.com/a",
                "I7: shifted hyperlink uri got '%s'",
                h.grid.screenHyperlinks(3)[0].uri.c_str());
+        EXPECT(h.grid.screenHyperlinks(3)[0].startCol == 0 &&
+                   h.grid.screenHyperlinks(3)[0].endCol == 3,
+               "I7: shifted hyperlink moved columns: %d..%d",
+               h.grid.screenHyperlinks(3)[0].startCol,
+               h.grid.screenHyperlinks(3)[0].endCol);
     }
     EXPECT(h.grid.screenHyperlinks(5).empty(),
            "I7: row 5 should have no hyperlinks after shift, got %zu",
