@@ -90,6 +90,12 @@ discard is remembered per file for the life of the process. A dry run
 neither reads nor records it. *Test:*
 `RoadmapLogSetIntro.Ants5369RepeatedDiscardIsNamed`.
 
+## ANTS-5095 — a store error is not "unregistered"
+
+Kept in this file for its fixture: `op:"convert"` over a store whose project
+lookup fails refuses `store_failed`, not `project_not_registered`. *Test:*
+`RoadmapLogSetIntro.Ants5095StoreErrorIsNotReportedAsUnregistered`.
+
 ## ANTS-5161 — a registered project the store does not serve is named
 
 `repair_trailers`, `backfill_dates` and `render` share one refusal for a

@@ -183,3 +183,16 @@ unknown status, `too_many_matches` above 500 items, the trailer guard
 
 A `before_id` that matches no item is echoed with its control characters
 replaced. *Test:* `RoadmapLogAmendField.Ants7272BeforeIdEchoIsSanitised`.
+
+## Other cases kept in this file
+
+These reuse its fixtures; their contracts are not the ones above.
+
+- `op:"create_section"` on a store: `RoadmapLogCreateSectionStore.*`.
+- `roadmap_query` modes, ids and paging:
+  `RoadmapQueryAggregateModes.*`, `RoadmapQueryIds.*`,
+  `RoadmapQueryPaging.*`.
+- A refusal echoes a bad value capped and cleaned:
+  `RoadmapLogRefusalEcho.*`.
+- A body `Kind:` spelled differently from the column does not shadow it on
+  append: `RoadmapLogAppendStore.*`.

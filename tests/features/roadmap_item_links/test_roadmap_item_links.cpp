@@ -607,6 +607,10 @@ TEST(RoadmapItemLinks, TrailersRoundTripOnAntsV1) {
     EXPECT_LT(f1.indexOf("Source: seed.\n  Splits-from: DEMO-0001."), f1.size());
     EXPECT_GE(f1.indexOf("Source: seed.\n  Splits-from: DEMO-0001."), 0) << f1.toStdString();
 
+    // Into an empty store, so the rows can only come from the rendered files.
+    fx.guard.setEnv("XDG_DATA_HOME",
+                    QDir(fx.tmp.path()).filePath(QStringLiteral("xdg2")).toUtf8());
+    ASSERT_TRUE(migrate(fx.vestRoot, QStringLiteral("Vest"), QStringLiteral("vest")));
     ASSERT_TRUE(migrate(fx.root, QStringLiteral("Demo"), QStringLiteral("demo")));
     ASSERT_TRUE(render(rc, fx.root).value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(readAll(fx.roadmap()), f1) << "the file moved on re-import";

@@ -215,6 +215,13 @@ TEST(RoadmapQueryBulletFields, Inv6EmptyOrMistypedRefuses) {
     EXPECT_FALSE(b.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(b.value(QStringLiteral("code")).toString().toStdString(),
               std::string("bad_args"));
+
+    QJsonObject numbers;
+    numbers[QStringLiteral("bullet_fields")] = QJsonArray{1, 2};
+    const QJsonObject c = queryWith(root, numbers);
+    EXPECT_FALSE(c.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(c.value(QStringLiteral("code")).toString().toStdString(),
+              std::string("bad_args"));
 }
 
 // INV-7 (ANTS-5703) — a plain list reply is lean by default, on both list

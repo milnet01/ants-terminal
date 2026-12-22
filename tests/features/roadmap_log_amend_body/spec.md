@@ -100,3 +100,11 @@ apart: an anchor where one exists, an id where the ids differ and the id was
 not the locator, the headline where the headlines differ and it was not the
 locator. Where none can, the refusal says no locator can address them.
 *Test:* `Ants7272AmbiguousMessageNamesOnlyOpenRoutes`.
+
+## ANTS-4372 — `op:"amend_headline"`
+
+The same patch on a bullet's headline line. The reply echoes
+`op:"amend_headline"`. A `new_text` that would remove the id or the bold
+delimiters refuses `bad_args`; a miss refuses `headline_match_not_found`;
+text that is only in the body does not match. Nothing is written by a
+refusal. *Tests:* the `Ants4372*` cases.

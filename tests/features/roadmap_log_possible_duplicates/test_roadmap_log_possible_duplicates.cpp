@@ -181,6 +181,9 @@ TEST(roadmap_log_possible_duplicates, Inv2NearMatchSurfaced) {
               QStringLiteral("ANTS-9001"));
     EXPECT_GE(score, 60);
     EXPECT_LT(score, 100);
+    // INV-4 — the near match still writes, with no force.
+    EXPECT_EQ(readCounter(dir.path()), 9101);
+    EXPECT_TRUE(readRoadmap(dir.path()).contains(QStringLiteral("[ANTS-9101]")));
 }
 
 // INV-3 — a clean headline omits the field entirely.

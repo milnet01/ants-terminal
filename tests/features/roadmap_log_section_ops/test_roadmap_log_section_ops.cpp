@@ -112,6 +112,10 @@ QByteArray fixture() {
         "\n"
         "The emptied section's intro.\n"
         "\n"
+        "| left | right |\n"
+        "|------|-------|\n"
+        "| one  | two   |\n"
+        "\n"
         "## Parent\n"
         "\n"
         "### Child\n"
@@ -224,6 +228,10 @@ TEST(RoadmapLogSectionOps, DeleteEmptySectionReturnsWhatItHeld) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_TRUE(has(resp.value(QStringLiteral("removed_intro")).toString().toStdString(),
                     "The emptied section's intro."));
+    const QByteArray removed = QJsonDocument(
+        resp.value(QStringLiteral("removed_elements")).toArray())
+        .toJson(QJsonDocument::Compact);
+    EXPECT_TRUE(removed.contains("| left | right |")) << removed.toStdString();
     const std::string md = readAll(roadmapPath(fx.root)).toStdString();
     EXPECT_FALSE(has(md, "## Empty"));
     EXPECT_TRUE(has(md, "## Parent")) << "a neighbour went with it";

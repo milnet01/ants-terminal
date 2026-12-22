@@ -251,6 +251,12 @@ TEST(RoadmapDroppedStatus, Inv2MigratedDroppedBulletRoundTrips) {
     ASSERT_TRUE(it);
     EXPECT_EQ(it->status, QStringLiteral("dropped"));
 
+    // Take the seeded line out, so only the render can put it back.
+    QString seeded = readAll(fx.roadmap());
+    seeded.remove(QString::fromUtf8(kDroppedLine));
+    ASSERT_FALSE(seeded.contains(QStringLiteral("[DEMO-0009]")));
+    ASSERT_TRUE(writeFile(fx.roadmap(), seeded.toUtf8()));
+
     RemoteControl rc(nullptr);
     QJsonObject r;
     r[QStringLiteral("caller_cwd")] = fx.root;
@@ -371,11 +377,14 @@ TEST(RoadmapDroppedStatus, Inv6ShippedToDroppedClearsTheShipDate) {
     const QJsonObject s = rc.cmdRoadmapLogFlipForTest(
         flipReq(fx.root, QStringLiteral("DEMO-0007"), QStringLiteral("shipped"))).object();
     ASSERT_TRUE(s.value(QStringLiteral("ok")).toBool()) << dump(s);
-    ASSERT_FALSE(fx.item(QStringLiteral("DEMO-0007"))->shipped.isEmpty());
+    const auto was = fx.item(QStringLiteral("DEMO-0007"));
+    ASSERT_TRUE(was);
+    ASSERT_FALSE(was->shipped.isEmpty());
     const QJsonObject d = rc.cmdRoadmapLogFlipForTest(
         flipReq(fx.root, QStringLiteral("DEMO-0007"), QStringLiteral("dropped"))).object();
     ASSERT_TRUE(d.value(QStringLiteral("ok")).toBool()) << dump(d);
     const auto it = fx.item(QStringLiteral("DEMO-0007"));
+    ASSERT_TRUE(it);
     EXPECT_EQ(it->status, QStringLiteral("dropped"));
     EXPECT_TRUE(it->shipped.isEmpty()) << "a dropped item carries a ship date";
 }

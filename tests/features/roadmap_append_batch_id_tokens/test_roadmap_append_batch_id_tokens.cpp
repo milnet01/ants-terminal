@@ -189,9 +189,13 @@ QJsonObject batchReq(const QString &root, const QJsonArray &bullets) {
 TEST(RoadmapAppendBatchIdTokens, SiblingsCiteEachOther) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
+    QJsonObject withLayman = bullet(QStringLiteral("Second item."),
+                                    QStringLiteral("The other half of {{id:0}}."));
+    withLayman[QStringLiteral("layman")] = QStringLiteral("Follows {{id:0}}.");
     const QJsonObject resp = rc.cmdRoadmapLogAppendBatchForTest(batchReq(fx.root, {
-        bullet(QStringLiteral("First item."), QStringLiteral("Pairs with {{id:1}}.")),
-        bullet(QStringLiteral("Second item."), QStringLiteral("The other half of {{id:0}}.")),
+        bullet(QStringLiteral("First item, before {{id:1}}."),
+               QStringLiteral("Pairs with {{id:1}}.")),
+        withLayman,
     })).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
@@ -202,6 +206,8 @@ TEST(RoadmapAppendBatchIdTokens, SiblingsCiteEachOther) {
     const std::string md = readAll(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, ("Pairs with " + id1 + ".").c_str())) << md;
     EXPECT_TRUE(has(md, ("The other half of " + id0 + ".").c_str())) << md;
+    EXPECT_TRUE(has(md, ("before " + id1 + ".").c_str())) << md;   // headline
+    EXPECT_TRUE(has(md, ("Follows " + id0 + ".").c_str())) << md;  // layman
     EXPECT_FALSE(has(md, "{{id:")) << "a token reached the published file";
 }
 
@@ -217,11 +223,16 @@ TEST(RoadmapAppendBatchIdTokens, TokenToASkippedBulletRefusesTheCall) {
     })).object();
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    const std::string error =
+        resp.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_TRUE(has(error, "bullet 0 cites {{id:1}}")) << error;
+    EXPECT_TRUE(has(error, "was skipped")) << error;
     EXPECT_EQ(readAll(roadmapPath(fx.root)), before) << "a partial batch was written";
 }
 
 TEST(RoadmapAppendBatchIdTokens, TokenPastTheBatchRefuses) {
     Fx fx; ASSERT_TRUE(fx.ok());
+    const QByteArray before = readAll(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLogAppendBatchForTest(batchReq(fx.root, {
         bullet(QStringLiteral("Cites nothing real."), QStringLiteral("See {{id:7}}.")),
@@ -229,4 +240,7 @@ TEST(RoadmapAppendBatchIdTokens, TokenPastTheBatchRefuses) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
     EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "does not exist"));
+    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+                    "bullet 0 cites {{id:7}}"));
+    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
 }

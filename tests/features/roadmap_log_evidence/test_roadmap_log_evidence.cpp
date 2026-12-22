@@ -12,6 +12,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "../../_support/roadmap_migrated_store.h"
+#include "../../_support/xdg_guard.h"
 #include "remotecontrol.h"
 #include "roadmapdialog.h"
 
@@ -122,6 +124,7 @@ TEST(roadmap_log_evidence, Inv3NoEvidenceIsAdditive) {
     const QString md = readRoadmap(tmp.path());
     EXPECT_FALSE(md.contains(QStringLiteral("Evidence:")));
     const auto b = findBullet(md, QStringLiteral("Plain item"));
+    ASSERT_FALSE(b.headline.isEmpty()) << "the appended bullet was not found";
     EXPECT_TRUE(b.evidence.isEmpty());
 }
 
@@ -226,6 +229,34 @@ TEST(roadmap_log_evidence, Inv6ProseEvidenceIsReported) {
     const QJsonArray els = w.value(QStringLiteral("elements")).toArray();
     ASSERT_EQ(els.size(), 1);
     EXPECT_EQ(els.at(0).toString(), QStringLiteral("user screenshot"));
+}
+
+// INV-6 on the store path: a migrated project is warned too.
+TEST(roadmap_log_evidence, Inv6ProseEvidenceIsReportedOnTheStorePath) {
+    QTemporaryDir xdg;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(xdg.isValid() && tmp.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("XDG_DATA_HOME", xdg.path().toLocal8Bit());
+    ASSERT_TRUE(writeRoadmap(tmp.path(), QString::fromUtf8(
+        "<!-- ants-roadmap-format: 1 -->\n\n# Demo — Roadmap\n\n## Backlog\n\n"
+        "- \xF0\x9F\x93\x8B [ANTS-9001] **An existing bullet.**\n"
+        "  Layman: A thing.\n  Kind: implement.\n  Source: test.\n")));
+    ASSERT_TRUE(writeCounter(tmp.path(), 9001));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(tmp.path()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject req = appendReq(tmp.path(), QStringLiteral("Fog is wrong."));
+    req["layman"]   = QStringLiteral("A plain sentence.");
+    req["evidence"] = QJsonArray{QStringLiteral("user screenshot")};
+    const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
+
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(out).toJson().toStdString();
+    ASSERT_TRUE(out.contains(QStringLiteral("items_rendered")))
+        << "did not take the store path\n" << QJsonDocument(out).toJson().toStdString();
+    EXPECT_FALSE(evidenceWarning(out).isEmpty())
+        << QJsonDocument(out).toJson().toStdString();
 }
 
 // INV-7 (ANTS-4527) — the control, and the one that stops the advisory being

@@ -24,6 +24,7 @@ with `counter_missing`, the `rlRoadmapHasAnyBulletId` discriminator.
 | 2 | `Inv2BatchGreenfieldAutoInit` | `op:append_batch` (2 bullets) on the same greenfield project succeeds, allocates `<prefix>-0001`/`-0002`, counter ends at `2`. |
 | 3 | `Inv3ExistingIdsNoCounterRecovers` | A roadmap WITH counter-style ids (`[ANTS-9001]`) but no counter file RECOVERS: `op:append` succeeds, allocates `ANTS-9002` (above the recovered mark, never reissuing 9001), and seeds `.roadmap-counter` to `9002`. |
 | 3b | `Inv3bExistingIdsNoCounterRecoversBatch` | Same recovery on `op:append_batch` — 2 bullets consume `9002`/`9003`, counter ends at `9003`. |
+| 3c | `Inv3cStringIdsNoCounterRefuses` | A roadmap whose only ids are strings (`**Photo mode**`) and no counter file: `op:append` and `op:append_batch` refuse `counter_missing` and create no counter. |
 | 4 | `Inv4HelperPresent` | `remotecontrol.cpp` still carries the `rlRoadmapHasAnyBulletId` discriminator (now guarding only the unrecoverable-desync refusal). |
 | 5 | `Inv5DryRunLeavesNoCounter` | A SUCCEEDING `dry_run` append on the greenfield project creates no `.roadmap-counter` and still reports `would_be_id` `CL-0001` — the same id INV-1's real append allocates. |
 | 6 | `Inv6RefusedDryRunLeavesNoCounter` | A `dry_run` append REFUSED with `section_has_subsections` creates no `.roadmap-counter`. The seed runs before the section gate, so this is the case that leaked. |

@@ -143,7 +143,7 @@ TEST(RoadmapLogGreenfieldCounter, Ants6235EmptyCounterAppendRefusesFlipReadsZero
     flip[QStringLiteral("headline")]   = QStringLiteral("Set up the build.");
     flip[QStringLiteral("prefix_hint")] = QStringLiteral("CL");
     const QJsonObject f = rc.cmdRoadmapLogFlipForTest(flip).object();
-    ASSERT_TRUE(f.value(QStringLiteral("ok")).toBool())
+    EXPECT_TRUE(f.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(f).toJson().toStdString();
     EXPECT_EQ(readCounter(tmp.path()), 1) << "the flip's anchor is the first: "
         << QJsonDocument(f).toJson().toStdString();
@@ -242,6 +242,25 @@ TEST(RoadmapLogGreenfieldCounter, Inv3bExistingIdsNoCounterRecoversBatch) {
     EXPECT_TRUE(QFile::exists(counterPath(tmp.path())));
     EXPECT_EQ(readCounter(tmp.path()), 9003)
         << "two bullets consume 9002 and 9003 above the recovered mark";
+}
+
+// ANTS-3397 — a roadmap whose ids are strings, with no counter file, has no
+// high-water mark to recover: both appends refuse rather than restart at 1.
+TEST(RoadmapLogGreenfieldCounter, Inv3cStringIdsNoCounterRefuses) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), QByteArray(
+        "# My Project Roadmap\n\n## To Do\n\n"
+        "- [ ] **Photo mode** \xE2\x80\x94 take pictures.\n")));
+    RemoteControl rc(nullptr);
+    const auto code = [](const QJsonDocument &d) {
+        return d.object().value(QStringLiteral("code")).toString();
+    };
+    EXPECT_EQ(code(rc.cmdRoadmapLogAppendForTest(appendReq(tmp.path()))),
+              QStringLiteral("counter_missing"));
+    EXPECT_EQ(code(rc.cmdRoadmapLogAppendBatchForTest(batchReq(tmp.path()))),
+              QStringLiteral("counter_missing"));
+    EXPECT_FALSE(QFile::exists(counterPath(tmp.path())));
 }
 
 // INV-4 — the greenfield discriminator helper is present in source.

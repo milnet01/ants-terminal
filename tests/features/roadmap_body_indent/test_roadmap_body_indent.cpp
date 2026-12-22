@@ -274,6 +274,8 @@ TEST(RoadmapBodyIndent, Inv4RerenderKeepsNestedDepth) {
 
     const std::string md =
         readAll(QDir(root).filePath(QStringLiteral("ROADMAP.md"))).toStdString();
+    // The seed already holds the lines below, so prove this is a new render.
+    ASSERT_TRUE(has(md, "Progress: an unrelated write.")) << md;
     EXPECT_TRUE(has(md, "\n    - a nested sub-bullet at four spaces"))
         << "the re-render flattened a nested sub-bullet into the parent";
     EXPECT_TRUE(has(md, "\n      cmake --build build --target demo"))

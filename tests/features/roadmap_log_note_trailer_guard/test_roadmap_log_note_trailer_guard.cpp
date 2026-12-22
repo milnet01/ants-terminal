@@ -104,7 +104,10 @@ TEST(roadmap_log_note_trailer_guard, Inv1AnnotateRefusesTrailerInNote) {
         (resp.value(QStringLiteral("error")).toString() +
          resp.value(QStringLiteral("hint")).toString()).toStdString();
     EXPECT_TRUE(has(err, "kind")) << "INV-6: the refusal names the key";
-    EXPECT_TRUE(has(err, "Kind:")) << "INV-6: the refusal quotes the text";
+    EXPECT_TRUE(has(err, "Kind: keyword in this sentence"))
+        << "INV-6: the refusal quotes the text: " << err;
+    EXPECT_TRUE(has(err, "backtick")) << "INV-6: first remedy: " << err;
+    EXPECT_TRUE(has(err, "own line")) << "INV-6: second remedy: " << err;
     EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
         << "INV-1: the file must be untouched";
 }

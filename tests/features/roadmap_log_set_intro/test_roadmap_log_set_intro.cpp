@@ -203,6 +203,15 @@ TEST(RoadmapLogSetIntro, ReplacesVerbatimAndRenders) {
     EXPECT_TRUE(has(md, "## Work\n\nNew work intro.\n  - an indented point\n"))
         << "the intro was not stored verbatim:\n" << md;
     EXPECT_FALSE(has(md, "The old work intro."));
+
+    // Leading and trailing blank lines and trailing whitespace are trimmed.
+    const QJsonObject padded = rc.cmdRoadmapLogSetIntroForTest(
+        introReq(fx.root, QStringLiteral("work"),
+                 QStringLiteral("\n\nTrimmed intro.   \n\n\n")), false).object();
+    ASSERT_TRUE(padded.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(padded).toJson().toStdString();
+    const std::string trimmed = readAll(roadmapPath(fx.root)).toStdString();
+    EXPECT_TRUE(has(trimmed, "## Work\n\nTrimmed intro.\n\n- ")) << trimmed;
 }
 
 TEST(RoadmapLogSetIntro, HeadingLineRefused) {
@@ -273,6 +282,20 @@ TEST(RoadmapLogSetIntro, DryRunWritesNothing) {
     const QJsonObject resp = rc.cmdRoadmapLogSetIntroForTest(req, false).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+
+    // The file is only a rendering of the store, so an unrelated write must
+    // publish the old intro still.
+    QJsonObject note;
+    note[QStringLiteral("caller_cwd")] = fx.root;
+    note[QStringLiteral("op")]         = QStringLiteral("annotate");
+    note[QStringLiteral("id")]         = QStringLiteral("DEMO-0007");
+    note[QStringLiteral("note")]       = QStringLiteral("Progress: unrelated.");
+    const QJsonObject later = rc.cmdRoadmapLogFlipForTest(note).object();
+    ASSERT_TRUE(later.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(later).toJson().toStdString();
+    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    EXPECT_TRUE(has(md, "## Work\n\nThe old work intro.\n")) << md;
+    EXPECT_FALSE(has(md, "Preview.")) << md;
 }
 
 TEST(RoadmapLogSetPreamble, ReplacesTheTitle) {
@@ -504,9 +527,17 @@ TEST(RoadmapLogSetIntro, Ants5369RepeatedDiscardIsNamed) {
         return f.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
                f.write(md.toUtf8()) > 0;
     };
+    const auto preview = [&] {
+        QJsonObject req = introReq(fx.root, QStringLiteral("work"),
+                                   QStringLiteral("Preview."));
+        req[QStringLiteral("dry_run")] = true;
+        return rc.cmdRoadmapLogSetIntroForTest(req, false).object();
+    };
     ASSERT_TRUE(write("First.").value(QStringLiteral("ok")).toBool());
 
+    // A dry run records no discard, so the write after it is the first.
     ASSERT_TRUE(handRestore());
+    ASSERT_TRUE(preview().value(QStringLiteral("ok")).toBool());
     QJsonObject resp = write("Second.");
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
     ASSERT_GT(resp.value(QStringLiteral("discarded_text_lines")).toInt(), 0)
@@ -514,6 +545,8 @@ TEST(RoadmapLogSetIntro, Ants5369RepeatedDiscardIsNamed) {
     EXPECT_FALSE(resp.contains(QStringLiteral("discard_repeated")));
 
     ASSERT_TRUE(handRestore());
+    // Nor does it read one.
+    EXPECT_FALSE(preview().contains(QStringLiteral("discard_repeated")));
     resp = write("Third.");
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(resp.value(QStringLiteral("discard_repeated")).toBool())

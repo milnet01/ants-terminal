@@ -135,7 +135,12 @@ TEST(roadmap_log_flip_gfm_headline, Inv3PlainHeadlineLegacy) {
 TEST(roadmap_log_flip_gfm_headline, Inv4MissSuggestionsCarryLine) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
-    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedGfm()));
+    // The overlapping bullet comes second, so an unranked list fails.
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), QByteArray(
+        "# Test Roadmap\n\n## Work Items\n\n"
+        "- [ ] Plain bullet no bold at all.\n"
+        "- [ ] **AX11. Audio device hot-swap** \xE2\x80\x94 "
+        "automatically re-route audio when devices change\n\n")));
 
     RemoteControl rc(nullptr);
     // Shares the token "audio" with the AX11 canonical headline.
@@ -153,6 +158,9 @@ TEST(roadmap_log_flip_gfm_headline, Inv4MissSuggestionsCarryLine) {
     const QJsonObject first = sugg.first().toObject();
     EXPECT_TRUE(first.contains(QStringLiteral("line")))
         << "each suggestion carries the bullet line";
+    EXPECT_TRUE(first.value(QStringLiteral("headline")).toString()
+                    .contains(QStringLiteral("re-route audio")))
+        << QJsonDocument(resp).toJson().toStdString();
     // The displayed headline is the canonical form (no `**` markup).
     EXPECT_FALSE(first.value(QStringLiteral("headline"))
                      .toString().contains(QStringLiteral("**")));

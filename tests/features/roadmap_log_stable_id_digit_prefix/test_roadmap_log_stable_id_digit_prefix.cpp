@@ -150,6 +150,11 @@ TEST(roadmap_log_stable_id_digit_prefix, Inv3BatchAgreesWithAppend) {
     expect(out.value(QStringLiteral("skipped_count")).toInt() == 1,
            "INV-3: the bare-number bullet is still skipped, not the other way "
            "round");
+    const QJsonArray skipped = out.value(QStringLiteral("skipped")).toArray();
+    expect(skipped.size() == 1 &&
+               skipped.at(0).toObject().value(QStringLiteral("bullet_index"))
+                       .toInt(-1) == 1,
+           "INV-3: the skipped bullet is the second, the bare number");
     EXPECT_EQ(0, expect_finish())
         << QJsonDocument(out).toJson().toStdString();
 }
@@ -179,7 +184,13 @@ TEST(roadmap_log_stable_id_digit_prefix, Inv4SnifferSeesADigitLedId) {
     const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
     const QString body = QString::fromUtf8(QJsonDocument(out).toJson());
 
-    expect(body.contains(QStringLiteral("3D_E-0629")),
+    expect(!out.value(QStringLiteral("ok")).toBool(true),
+           "INV-4: the append is refused");
+    expect(out.value(QStringLiteral("code")).toString() ==
+               QStringLiteral("stable_prefix_unsupported"),
+           "INV-4: it is the missing-counter refusal for a stable-id roadmap");
+    expect(out.value(QStringLiteral("detected_prefix_example")).toString() ==
+               QStringLiteral("3D_E-0629"),
            "INV-4: the missing-counter refusal names the digit-led id it "
            "found, so the caller is pointed at the stable_prefix strategy");
     EXPECT_EQ(0, expect_finish()) << body.toStdString();

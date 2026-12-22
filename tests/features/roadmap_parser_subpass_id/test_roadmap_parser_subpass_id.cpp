@@ -4,13 +4,17 @@
 // RetroDB false-duplicate set (parent 41.5 vs sub-pass 41.5.B both
 // synthesising PASS-41-5) and locks in the distinct-ID fix.
 
-#include "roadmapindex.h"
+#include "remotecontrol.h"
 #include "roadmapdialog.h"
 
 #include <gtest/gtest.h>
 
-#include <QHash>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
+#include <QTemporaryDir>
 #include <QStringLiteral>
 
 namespace {
@@ -35,22 +39,6 @@ QString subPassDoc() {
         "- **Finding**: sub-pass B.\n");
 }
 
-// Mirror of rcComputeDuplicateIds' canonical-keyed dedup (which lives
-// in remotecontrol.cpp's anonymous namespace and is not linkable
-// here). Returns the count of canonical ids seen on >1 bullet.
-int canonicalDuplicateCount(const QVector<RoadmapDialog::BulletRecord> &b) {
-    QHash<QString, int> seen;
-    for (const auto &rec : b) {
-        if (!RoadmapIndex::isCanonicalId(rec.id)) continue;
-        ++seen[rec.id];
-    }
-    int dupes = 0;
-    for (auto it = seen.cbegin(); it != seen.cend(); ++it) {
-        if (it.value() > 1) ++dupes;
-    }
-    return dupes;
-}
-
 }  // namespace
 
 // INV-1 — parent and each .LETTER sub-pass get distinct ids.
@@ -70,10 +58,26 @@ TEST(roadmap_parser_subpass_id, Inv1DistinctIds) {
 
 // INV-2 — no false duplicate from a parent + its sub-passes.
 TEST(roadmap_parser_subpass_id, Inv2NoFalseDuplicate) {
-    const auto bullets = RoadmapDialog::parseBullets(subPassDoc());
-    EXPECT_EQ(canonicalDuplicateCount(bullets), 0)
+    // Asked of roadmap_query, so the real detector answers.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    ASSERT_GT(f.write(subPassDoc().toUtf8()), 0);
+    f.close();
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("status")]     = QStringLiteral("all");
+    const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    ASSERT_EQ(resp.value(QStringLiteral("bullets")).toArray().size(), 3);
+    EXPECT_FALSE(resp.contains(QStringLiteral("duplicate_ids")))
         << "INV-2: parent + .LETTER sub-passes must not be flagged as "
-           "duplicate ids (RetroDB false PASS-41-5 set)";
+           "duplicate ids (RetroDB false PASS-41-5 set)\n"
+        << QJsonDocument(resp).toJson().toStdString();
 }
 
 // INV-3 — a plain heading with no sub-pass is byte-for-byte unchanged.

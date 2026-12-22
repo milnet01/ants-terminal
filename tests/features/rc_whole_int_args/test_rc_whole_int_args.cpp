@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <initializer_list>
 #include <string>
 
 #ifndef ANTS_RC_SOURCES
@@ -30,41 +31,53 @@ bool readsWholeInts(const std::string &body) {
 
 }  // namespace
 
-// INV-1 — the three public verbs, driven on a bare RemoteControl. The check
-// runs before any tab is looked up, so no MainWindow is needed. The scrape
-// comes first: before the fix each verb calls MainWindow with a null pointer,
-// and the ASSERT stops the test before that call can crash the bundle.
-TEST(RcWholeIntArgs, Inv1FractionOrHugeNumberRefusesBadArgs) {
-    using Handler = QJsonDocument (RemoteControl::*)(const QJsonObject &);
-    struct Case { const char *verb; Handler fn; const char *arg; };
-    const Case cases[] = {
-        {"cmdGetText",       &RemoteControl::cmdGetText,       "tab"},
-        {"cmdGetText",       &RemoteControl::cmdGetText,       "lines"},
-        {"cmdGetText",       &RemoteControl::cmdGetText,       "max_bytes"},
-        {"cmdRecentErrors",  &RemoteControl::cmdRecentErrors,  "tab"},
-        {"cmdRecentErrors",  &RemoteControl::cmdRecentErrors,  "lines"},
-        {"cmdRecentErrors",  &RemoteControl::cmdRecentErrors,  "max_results"},
-        {"cmdLastSelection", &RemoteControl::cmdLastSelection, "tab"},
-        {"cmdLastSelection", &RemoteControl::cmdLastSelection, "max_bytes"},
-    };
+namespace {
+
+using Handler = QJsonDocument (RemoteControl::*)(const QJsonObject &);
+
+// The scrape comes first: before the fix each verb calls MainWindow with a
+// null pointer, and the ASSERT stops the test before that call can crash the
+// bundle.
+void refusesBadNumbers(const char *verb, Handler fn,
+                       std::initializer_list<const char *> args) {
     RemoteControl rc(nullptr);
-    for (const Case &c : cases) {
-        const std::string body = verbBody(c.verb);
-        ASSERT_FALSE(body.empty()) << c.verb << " body not found";
-        ASSERT_TRUE(readsWholeInts(body))
-            << c.verb << " must check its numbers with wholeIntArg";
+    const std::string body = verbBody(verb);
+    ASSERT_FALSE(body.empty()) << verb << " body not found";
+    ASSERT_TRUE(readsWholeInts(body))
+        << verb << " must check its numbers with wholeIntArg";
+    for (const char *arg : args) {
         for (const double bad : {1.5, 1e10}) {
             QJsonObject req;
-            req[QString::fromLatin1(c.arg)] = bad;
-            const QJsonObject r = (rc.*c.fn)(req).object();
+            req[QString::fromLatin1(arg)] = bad;
+            const QJsonObject r = (rc.*fn)(req).object();
             EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool(true))
-                << c.verb << " " << c.arg << "=" << bad;
+                << verb << " " << arg << "=" << bad;
             EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
                       QStringLiteral("bad_args"))
-                << c.verb << " " << c.arg << "=" << bad << ": "
+                << verb << " " << arg << "=" << bad << ": "
                 << QJsonDocument(r).toJson().toStdString();
         }
     }
+}
+
+}  // namespace
+
+// INV-1 — the three public verbs, driven on a bare RemoteControl, one test
+// each so one verb's failure does not hide the others. The check runs before
+// any tab is looked up, so no MainWindow is needed.
+TEST(RcWholeIntArgs, Inv1FractionOrHugeNumberRefusesBadArgs) {
+    refusesBadNumbers("cmdGetText", &RemoteControl::cmdGetText,
+                      {"tab", "lines", "max_bytes"});
+}
+
+TEST(RcWholeIntArgs, Inv1RecentErrorsRefusesBadArgs) {
+    refusesBadNumbers("cmdRecentErrors", &RemoteControl::cmdRecentErrors,
+                      {"tab", "lines", "max_results"});
+}
+
+TEST(RcWholeIntArgs, Inv1LastSelectionRefusesBadArgs) {
+    refusesBadNumbers("cmdLastSelection", &RemoteControl::cmdLastSelection,
+                      {"tab", "max_bytes"});
 }
 
 // INV-2 — select-window and set-title are private, so their bodies are

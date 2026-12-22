@@ -427,6 +427,8 @@ TEST(RoadmapConvert, idsStableAcrossCommit) {
     const auto synthBefore =
         store->idHighWater(row->projectId, QStringLiteral("PROJ#S"), &err);
     store.reset();
+    // Without a counter both comparisons below would read -1 against -1.
+    ASSERT_TRUE(highBefore.has_value() || synthBefore.has_value());
 
     // ANTS-5256 — the forced abort runs AFTER mutate() has allocated and BEFORE
     // the commit, which is exactly the window this invariant is about.
@@ -557,6 +559,34 @@ TEST(RoadmapConvert, orphansRefuseInsteadOfResurrecting) {
     EXPECT_EQ(hashOf(roadmap), hashBefore) << "a refused convert changed the file";
     EXPECT_EQ(storedFormatOf(root), QStringLiteral("github-task-list"))
         << "a refused convert changed the stored format";
+}
+
+// INV-15 — the orphaned-id list is capped, and the reply says it was cut.
+TEST(RoadmapConvert, orphansListIsCappedAndSaysSo) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QByteArray head("# Demo Roadmap\n\n## To Do\n\n");
+    const auto item = [](int i) {
+        return "- [ ] Checklist bullet number " + QByteArray::number(i)
+               + ".\n  Layman: A plain-language line.\n  Kind: chore.\n"
+                 "  Source: ants-5326-test.\n";
+    };
+    QByteArray md = head;
+    for (int i = 0; i < 202; ++i)
+        md += item(i);
+    const QString root = seed(guard, tmp, md);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(migrate(root));
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), head + item(0)));
+
+    const QJsonObject resp = convert(root, /*dryRun=*/true);
+    const std::string dump = QJsonDocument(resp).toJson().toStdString();
+    ASSERT_EQ(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("orphans_present")) << dump;
+    EXPECT_EQ(resp.value(QStringLiteral("items_orphaned")).toInt(), 201) << dump;
+    EXPECT_EQ(resp.value(QStringLiteral("orphaned_ids")).toArray().size(), 200);
+    EXPECT_EQ(resp.value(QStringLiteral("orphaned_ids_shown")).toInt(), 200);
 }
 
 // ------------------------------------------- ANTS-6724 — pass-headings ----
@@ -1485,6 +1515,18 @@ TEST(RoadmapConvert, plannedTableIsFilteredAndCapped) {
     EXPECT_EQ(idsOf(two).value(QStringLiteral("planned")).toArray().size(), 2);
     EXPECT_EQ(idsOf(two).value(QStringLiteral("planned_total")).toInt(), 4);
     EXPECT_TRUE(idsOf(two).value(QStringLiteral("planned_truncated")).toBool());
+    EXPECT_EQ(idsOf(two).value(QStringLiteral("planned_shown")).toInt(), 2);
+    EXPECT_EQ(idsOf(two).value(QStringLiteral("planned_max")).toInt(), 2);
+    EXPECT_EQ(idsOf(two).value(QStringLiteral("planned_filter")).toString(),
+              QStringLiteral("all"));
+    EXPECT_EQ(idsOf(nd).value(QStringLiteral("planned_filter")).toString(),
+              QStringLiteral("needs_decision"));
+
+    // max_planned is clamped to 0..5000, and the echo says what was used.
+    const QJsonObject over = dryWith({{QStringLiteral("max_planned"), 9999}});
+    EXPECT_EQ(idsOf(over).value(QStringLiteral("planned_max")).toInt(), 5000);
+    const QJsonObject under = dryWith({{QStringLiteral("max_planned"), -3}});
+    EXPECT_EQ(idsOf(under).value(QStringLiteral("planned_max")).toInt(-1), 0);
 
     const QJsonObject none = dryWith({{QStringLiteral("max_planned"), 0}});
     EXPECT_TRUE(idsOf(none).value(QStringLiteral("planned")).toArray().isEmpty());

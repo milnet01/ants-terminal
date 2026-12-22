@@ -18,6 +18,15 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+// flip's ants-v1 fallback: from its anchor comment up to the locator match.
+std::string flipFallback(const std::string &cpp) {
+    const auto from = cpp.find("ANTS-1441 — try ants-v1 native format");
+    if (from == std::string::npos) return {};
+    const auto to = cpp.find("rlAntsV1Matches(v1bullets", from);
+    if (to == std::string::npos) return {};
+    return cpp.substr(from, to - from);
+}
+
 }  // namespace
 
 // INV-1 — walker recognises ants-v1 shape + fence handling.
@@ -42,7 +51,9 @@ TEST(roadmap_log_flip_ants_v1, Inv1WalkerAnchors) {
     expect(!contains(cpp, "[A-Z][A-Z0-9_-]*-\\\\d{1,8}"),
            "INV-1: the old uppercase-only lead is gone (regression guard for "
            "the lowercase-id refusal)");
-    expect(contains(cpp, "insideFence"),
+    expect(contains(ants_test::slurpFunctionBody(
+                        cpp, "QVector<AntsV1Bullet> walkAntsV1Bullets(const QStringList"),
+                    "insideFence"),
            "INV-1: walker tracks fenced-code state");
     EXPECT_EQ(0, expect_failures());
 }
@@ -53,7 +64,7 @@ TEST(roadmap_log_flip_ants_v1, Inv2FormatFallthroughOrder) {
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "ANTS-1441 — try ants-v1 native format"),
            "INV-2: fallthrough anchor present in cmdRoadmapLogFlip");
-    expect(contains(cpp, "walkAntsV1Bullets(lines)"),
+    expect(contains(flipFallback(cpp), "walkAntsV1Bullets(lines)"),
            "INV-2: ants-v1 walker called inside the zero-GFM branch");
     expect(contains(cpp,
         "neither GFM-task-list nor ants-v1 native format"),
@@ -67,11 +78,13 @@ TEST(roadmap_log_flip_ants_v1, Inv3AnchorRejected) {
     const std::string cpp = ants_test::slurpRemoteControl();
     // String spans a line break in source (`"is not " "supported..."`);
     // match the leading clause + the format-name suffix separately.
-    expect(contains(cpp, "anchor locator is not"),
+    const std::string arm = flipFallback(cpp);
+    expect(contains(arm, "anchor locator is not"),
            "INV-3: anchor-locator clause present");
-    expect(contains(cpp, "ants-v1 native format"),
+    expect(contains(arm, "ants-v1 native format"),
            "INV-3: refusal names ants-v1 native format");
-    expect(contains(cpp, "bad_op_combo"),
+    expect(contains(arm, "use `id`"), "INV-3: refusal names the remedy");
+    expect(contains(arm, "bad_op_combo"),
            "INV-3: refusal uses bad_op_combo code");
     EXPECT_EQ(0, expect_failures());
 }

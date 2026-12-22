@@ -188,7 +188,11 @@ TEST(roadmap_log_prefix, Inv3RefusalEchoIsSanitisedOnBothOps) {
         EXPECT_FALSE(err.contains(QChar('\n')))
             << "INV-3: a control character in id_prefix must not reach "
                "the refusal text: " << err.toStdString();
-        EXPECT_FALSE(err.contains(QString(65, QChar('x'))))
+        EXPECT_TRUE(err.contains(QStringLiteral("AB?INJECTED")))
+            << "INV-3: the prefix is echoed with its control character as '?': "
+            << err.toStdString();
+        // 64 characters echoed: the 11 of "AB?INJECTED" and 53 of the x's.
+        EXPECT_FALSE(err.contains(QString(54, QChar('x'))))
             << "INV-3: the echoed id_prefix must be length-capped";
     }
 }
@@ -209,6 +213,7 @@ TEST(roadmap_log_prefix, Inv4AppendDryRunNoWrite) {
     EXPECT_EQ(out["would_be_id"].toString(), QStringLiteral("DOOM-0001"))
         << "INV-4: preview reports the would-be id (ANTS-4508 renamed it)";
     EXPECT_TRUE(out.contains("bullet"));
+    EXPECT_TRUE(out.contains("line")) << QJsonDocument(out).toJson().toStdString();
     EXPECT_EQ(readRoadmap(dir), before)
         << "INV-4: ROADMAP.md must be untouched by a dry_run";
     EXPECT_EQ(readCounter(dir), 0)

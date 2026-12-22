@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QFile>
 #include <QIODevice>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -170,6 +171,16 @@ TEST(roadmap_log_amend_body, Inv2RequiredFields) {
         EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
                   QStringLiteral("missing_field"));
     }
+    {   // old_text empty
+        QJsonObject r = req(tmp.path());
+        r[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");
+        r[QStringLiteral("old_text")] = QString();
+        r[QStringLiteral("new_text")] = QStringLiteral("x");
+        const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(r).object();
+        EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("missing_field"));
+    }
     {   // old_text present, new_text key absent
         QJsonObject r = req(tmp.path());
         r[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");
@@ -290,6 +301,9 @@ TEST(roadmap_log_amend_body, Inv6NewTextScrubbed) {
     EXPECT_TRUE(contains(md, "clean text"));
     EXPECT_FALSE(contains(md, "<parameter"))
         << "leaked <parameter> wrapper must be scrubbed from new_text";
+    EXPECT_TRUE(resp.value(QStringLiteral("note_scrubbed_params")).toArray()
+                    .contains(QStringLiteral("lanes")))
+        << QJsonDocument(resp).toJson().toStdString();
 }
 
 // INV-7 — dry_run returns the would-be edit and writes nothing.
@@ -550,11 +564,18 @@ TEST(roadmap_log_amend_body, Ants4372AmendHeadline) {
     // And the BODY is untouched: this op edits one line.
     EXPECT_TRUE(contains(md, "Layman: the value is pinned in the spec here."));
 
-    // The guard that makes the op strictly SAFER than the hand-edit it
-    // replaces: a new_text that would eat the id or the bold delimiters is
-    // refused. Editing those orphans the id or breaks the parse every query
-    // verb depends on, and a caller doing this by hand has nothing stopping
-    // them.
+}
+
+// The guard that makes the op strictly SAFER than the hand-edit it replaces:
+// a new_text that would eat the id or the bold delimiters is refused. Editing
+// those orphans the id or breaks the parse every query verb depends on, and a
+// caller doing this by hand has nothing stopping them.
+TEST(roadmap_log_amend_body, Ants4372AmendHeadlineKeepsIdAndBold) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    RemoteControl rc(nullptr);
+
     QJsonObject bad = req(tmp.path());
     bad[QStringLiteral("op")]       = QStringLiteral("amend_headline");
     bad[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");
@@ -567,11 +588,18 @@ TEST(roadmap_log_amend_body, Ants4372AmendHeadline) {
     EXPECT_EQ(badOut.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"));
     EXPECT_TRUE(contains(readFile(roadmapPath(tmp.path())).toStdString(),
-                         "[ANTS-0042] **Renamed bullet headline.**"))
+                         "[ANTS-0042] **Seed bullet headline.**"))
         << "a refusal must not have written anything";
+}
 
-    // A miss reports the surface the caller ASKED for — body_match_not_found
-    // from an amend_headline call reads as a different op's error.
+// A miss reports the surface the caller ASKED for — body_match_not_found
+// from an amend_headline call reads as a different op's error.
+TEST(roadmap_log_amend_body, Ants4372AmendHeadlineMissNamesTheHeadline) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    RemoteControl rc(nullptr);
+
     QJsonObject miss = req(tmp.path());
     miss[QStringLiteral("op")]       = QStringLiteral("amend_headline");
     miss[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");
@@ -582,9 +610,16 @@ TEST(roadmap_log_amend_body, Ants4372AmendHeadline) {
     EXPECT_FALSE(missOut.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(missOut.value(QStringLiteral("code")).toString(),
               QStringLiteral("headline_match_not_found"));
+}
 
-    // The body is deliberately out of reach: a phrase that exists only in the
-    // BODY must not be matched by amend_headline, or the two ops would be one.
+// The body is deliberately out of reach: a phrase that exists only in the
+// BODY must not be matched by amend_headline, or the two ops would be one.
+TEST(roadmap_log_amend_body, Ants4372AmendHeadlineNeverMatchesTheBody) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    RemoteControl rc(nullptr);
+
     QJsonObject cross = req(tmp.path());
     cross[QStringLiteral("op")]       = QStringLiteral("amend_headline");
     cross[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");

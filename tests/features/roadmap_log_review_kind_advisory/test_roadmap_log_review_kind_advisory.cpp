@@ -131,6 +131,54 @@ TEST(RoadmapLogReviewKindAdvisory, Inv2AndInv6WiredIntoBothWritePaths) {
         << "ANTS-4989 INV-2: it is an ADVISORY — it must never become a refusal";
 }
 
+// INV-2 — the single append, on the file and on the store: the write succeeds
+// and carries one warning.
+TEST(RoadmapLogReviewKindAdvisory, Inv2SingleAppendWarnsOnBothBackends) {
+    for (const bool migrated : {false, true}) {
+        QTemporaryDir xdg;
+        QTemporaryDir proj;
+        ASSERT_TRUE(xdg.isValid() && proj.isValid());
+        ants_test::XdgGuard env;
+        env.setEnv("XDG_DATA_HOME", xdg.path().toLocal8Bit());
+        {
+            QFile f(proj.path() + QStringLiteral("/ROADMAP.md"));
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+            f.write("<!-- ants-roadmap-format: 1 -->\n\n# Demo — Roadmap\n\n");
+            f.write(QByteArray("Preamble prose. ").repeated(80));
+            f.write("\n\n## Work\n\n"
+                    "- \xF0\x9F\x93\x8B [DEMO-0007] **An open item.**\n"
+                    "  Layman: A thing.\n  Kind: implement.\n  Source: fixture.\n");
+            QFile counter(proj.path() + QStringLiteral("/.roadmap-counter"));
+            ASSERT_TRUE(counter.open(QIODevice::WriteOnly));
+            counter.write("7\n");
+        }
+        if (migrated) ASSERT_TRUE(ants_test::migrateDefaultStore(proj.path()));
+
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = proj.path();
+        req[QStringLiteral("op")]         = QStringLiteral("append");
+        req[QStringLiteral("section")]    = QStringLiteral("work");
+        req[QStringLiteral("status")]     = QStringLiteral("planned");
+        req[QStringLiteral("headline")]   = QStringLiteral("A finding.");
+        req[QStringLiteral("layman")]     = QStringLiteral("A plain sentence.");
+        req[QStringLiteral("kind")]       = QStringLiteral("fix");
+        req[QStringLiteral("source")]     = QStringLiteral("indie-review-2026-11-20");
+
+        RemoteControl rc(nullptr);
+        const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
+        const std::string dump = QJsonDocument(out).toJson().toStdString();
+        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump;
+        EXPECT_EQ(out.contains(QStringLiteral("items_rendered")), migrated) << dump;
+
+        int hits = 0;
+        for (const auto &w : out.value(QStringLiteral("warnings")).toArray())
+            if (w.toObject().value(QStringLiteral("code")).toString()
+                    == QLatin1String("kind_ignores_review_provenance"))
+                ++hits;
+        EXPECT_EQ(hits, 1) << (migrated ? "store\n" : "file\n") << dump;
+    }
+}
+
 // INV-7 — the store path warns too, once, naming the ids it allocated. The
 // batch op's store write built its own reply and left this advisory out
 // (ANTS-6176), so every migrated project filed review fixes as `fix` unwarned.

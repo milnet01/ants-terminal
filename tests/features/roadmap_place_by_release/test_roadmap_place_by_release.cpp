@@ -100,6 +100,9 @@ bool git(const QString &dir, const QStringList &args, const QString &date = {}) 
     QProcess p;
     p.setWorkingDirectory(dir);
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    // A developer's own git config (signing, hooks, templates) stays out.
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
     if (!date.isEmpty()) {
         // A lightweight tag's creator date is its commit's committer date.
         env.insert(QStringLiteral("GIT_AUTHOR_DATE"), date);
@@ -265,8 +268,12 @@ Fixture seed(ants_test::XdgGuard &guard, const QTemporaryDir &tmp,
     }
 
     // INV-4 — a shipped date must not become a placement.
-    if (const auto pk = store->findItem(out.projectId, QStringLiteral("DEMO-0014"), &err))
-        store->setItemField(*pk, QStringLiteral("shipped"), QStringLiteral("2026-02-15"), &err);
+    const auto pk14 = store->findItem(out.projectId, QStringLiteral("DEMO-0014"), &err);
+    if (!pk14 || !store->setItemField(*pk14, QStringLiteral("shipped"),
+                                      QStringLiteral("2026-02-15"), &err)) {
+        ADD_FAILURE() << "dating DEMO-0014: " << err.toStdString();
+        return fx;
+    }
 
     // INV-8 — the 0.1.0 section lives in an archive file.
     if (!noEvidenceUnderFirst) {
@@ -515,6 +522,16 @@ TEST(RoadmapPlaceByRelease, Inv4TitlesAndDatesNeverPlace) {
 
     const QString home = sectionSlugOf(fx.projectId, QStringLiteral("DEMO-0014"));
     ASSERT_EQ(home, RoadmapIndex::slugifyHeading(kFirst));
+    {
+        // The premise: it carries the shipped date that must not place it.
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        const auto pk = store->findItem(fx.projectId, QStringLiteral("DEMO-0014"));
+        ASSERT_TRUE(pk);
+        const auto item = store->readItem(*pk);
+        ASSERT_TRUE(item);
+        ASSERT_EQ(item->shipped, QStringLiteral("2026-02-15"));
+    }
     const QJsonObject applied = dryRunThenApply(fx);
     ASSERT_VERB_OK(applied);
     const QJsonObject row = rowFor(applied.value(QStringLiteral("unplaced")).toArray(),

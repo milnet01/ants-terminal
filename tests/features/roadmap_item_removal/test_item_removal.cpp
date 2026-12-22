@@ -137,6 +137,7 @@ TEST(RoadmapItemRemoval, appendRefusesExactDuplicateOnTheStorePath) {
         "<!-- ants-roadmap-format: 1 -->\n\n# Demo — Roadmap\n\n## Work\n\n"
         "- \xF0\x9F\x93\x8B [DEMO-0001] **The widget cache grows without bound "
         "during long sessions.**\n  Layman: A thing.\n  Kind: implement.\n  Source: test.\n")));
+    qint64 projectId = 0;
     {
         const QString dbPath = RoadmapStore::defaultPath();
         QDir().mkpath(QFileInfo(dbPath).path());
@@ -149,16 +150,55 @@ TEST(RoadmapItemRemoval, appendRefusesExactDuplicateOnTheStorePath) {
         RoadmapMigrateLoad::Options opts;
         opts.changedAt   = QStringLiteral("2026-09-27T10:00:00Z");
         opts.projectRoot = root;
-        ASSERT_TRUE(RoadmapMigrateLoad::load(
+        const auto loaded = RoadmapMigrateLoad::load(
             store, RoadmapMigrate::planFrom(*disc, QStringLiteral("Demo"), QStringLiteral("demo")),
-            opts).ok);
+            opts);
+        ASSERT_TRUE(loaded.ok);
+        projectId = loaded.projectId;
     }
 
+    // Reword the file's copy, so only the store can name DEMO-0001.
+    const QString roadmap = root + QStringLiteral("/ROADMAP.md");
+    QString reworded = readText(roadmap);
+    reworded.replace(QString::fromUtf8(kDupHeadline), QStringLiteral("Something else."));
+    ASSERT_TRUE(writeText(roadmap, reworded));
+    const auto itemCount = [&projectId] {
+        RoadmapStore store(RoadmapStore::defaultPath(),
+                           RoadmapStore::kDefaultHistoryCapBytes,
+                           RoadmapStore::Access::Interactive);
+        QString err;
+        if (!store.open(&err)) return qsizetype(-1);
+        const auto items = store.readItems(projectId, &err);
+        return items ? qsizetype(items->size()) : qsizetype(-1);
+    };
+    ASSERT_EQ(itemCount(), 1);
+
     RemoteControl rc(nullptr);
-    const QJsonObject out = rc.cmdRoadmapLogAppendForTest(
-        appendReq(root, QStringLiteral("work"), QString::fromUtf8(kDupHeadline))).object();
+    QJsonObject req = appendReq(root, QStringLiteral("work"),
+                                QString::fromUtf8(kDupHeadline));
+    const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
     EXPECT_EQ(out.value(QStringLiteral("code")).toString().toStdString(),
               std::string("duplicate_item")) << QJsonDocument(out).toJson().toStdString();
     EXPECT_EQ(out.value(QStringLiteral("duplicate_of")).toString().toStdString(),
               std::string("DEMO-0001"));
+
+    req["dry_run"] = true;
+    EXPECT_EQ(rc.cmdRoadmapLogAppendForTest(req).object()
+                  .value(QStringLiteral("code")).toString().toStdString(),
+              std::string("duplicate_item")) << "a dry run refuses too";
+
+    QJsonObject batch;
+    batch["caller_cwd"] = root;
+    batch["op"]         = QStringLiteral("append_batch");
+    batch["section"]    = QStringLiteral("work");
+    req.remove(QStringLiteral("dry_run"));
+    batch["bullets"]    = QJsonArray{req};
+    const QJsonObject skippedOut = rc.cmdRoadmapLogAppendBatchForTest(batch).object();
+    const QJsonArray skipped = skippedOut.value(QStringLiteral("skipped")).toArray();
+    ASSERT_EQ(skipped.size(), 1) << QJsonDocument(skippedOut).toJson().toStdString();
+    EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString().toStdString(),
+              std::string("duplicate_item"));
+
+    EXPECT_EQ(itemCount(), 1) << "a refused append added an item";
+    EXPECT_EQ(readText(roadmap), reworded) << "a refused append wrote the file";
 }

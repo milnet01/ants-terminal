@@ -270,8 +270,12 @@ TEST(RoadmapLogAmendField, Inv4NotNullEmptyRefused) {
     const QJsonObject ok = rc.cmdRoadmapLogAmendFieldForTest(
         fieldReq(fx.root, QStringLiteral("DEMO-0003"), QStringLiteral("layman"),
                  QString())).object();
-    EXPECT_NE(ok.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
-        << "layman is the one nullable trailer column";
+    ASSERT_TRUE(ok.value(QStringLiteral("ok")).toBool())
+        << "layman is the one nullable trailer column\n"
+        << QJsonDocument(ok).toJson().toStdString();
+    const auto item = itemOf(QStringLiteral("DEMO-0003"), fx.projectId);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_TRUE(item->layman.isEmpty()) << item->layman.toStdString();
 }
 
 // ---------------------------------------------------------------- INV-5 -----
@@ -396,8 +400,9 @@ TEST(RoadmapLogAmendField, Ants4813ComposedTrailersAreNamed) {
         const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
         EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
             << QJsonDocument(resp).toJson().toStdString();
-        return resp.value(QStringLiteral("bullets")).toArray()
-                   .at(0).toObject();
+        const QJsonArray found = resp.value(QStringLiteral("bullets")).toArray();
+        EXPECT_EQ(found.size(), 1) << id.toStdString();
+        return found.at(0).toObject();
     };
     auto keys = [](const QJsonObject &o) {
         QStringList out;
@@ -421,6 +426,8 @@ TEST(RoadmapLogAmendField, Ants4813ComposedTrailersAreNamed) {
     // amend_body owns them. Naming them here would send a caller to the wrong
     // op just as surely as naming none does.
     const QJsonObject bodyDeclared = bulletFor(QStringLiteral("DEMO-0007"));
+    ASSERT_TRUE(bodyDeclared.value(QStringLiteral("body")).toString()
+                    .contains(QStringLiteral("Closing prose line.")));
     EXPECT_FALSE(keys(bodyDeclared).contains(QStringLiteral("layman")))
         << "a body-declared trailer is stored prose, not a composed line";
     EXPECT_FALSE(keys(bodyDeclared).contains(QStringLiteral("kind")));
@@ -692,6 +699,24 @@ TEST(RoadmapLogAmendField, Ants5094ValuesSanitisedLikeAppend) {
     ASSERT_TRUE(item.has_value());
     ASSERT_EQ(item->evidence.size(), 1)
         << "a comma inside one evidence element split it";
+
+    // layman and source lose control characters and are capped.
+    resp = rc.cmdRoadmapLogAmendFieldForTest(
+        fieldReq(fx.root, QStringLiteral("DEMO-0003"), QStringLiteral("layman"),
+                 QString(1500, QLatin1Char('l')))).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    resp = rc.cmdRoadmapLogAmendFieldForTest(
+        fieldReq(fx.root, QStringLiteral("DEMO-0003"), QStringLiteral("source"),
+                 QStringLiteral("a\001b\n") + QString(300, QLatin1Char('s')))).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    item = itemOf(QStringLiteral("DEMO-0003"), fx.projectId);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_LE(item->layman.size(), 1001);
+    EXPECT_LE(item->source.size(), 201);
+    EXPECT_FALSE(item->source.contains(QChar(1)));
+    EXPECT_FALSE(item->source.contains(QChar('\n')));
 }
 
 // ANTS-5094 — report mode refuses a malformed window instead of changing it.
@@ -707,6 +732,12 @@ TEST(RoadmapLogAmendField, Ants5094ReportRefusesMalformedWindow) {
         << "a malformed since silently fell back to the default periods: "
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+
+    req.remove(QStringLiteral("since"));
+    req[QStringLiteral("until")] = QStringLiteral("not-a-date");
+    const QJsonObject until = rc.cmdRoadmapQueryForTest(req).object();
+    EXPECT_EQ(until.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
+        << QJsonDocument(until).toJson().toStdString();
 }
 
 // ---------------------------------------------------------- ANTS-4948 -----
@@ -822,6 +853,9 @@ TEST(RoadmapLogAmendField, Ants4948AlreadyThereWritesNothing) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_FALSE(resp.value(QStringLiteral("amended")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("moved_count")).toInt(), 0);
+    EXPECT_TRUE(resp.value(QStringLiteral("already_there")).toArray()
+                    .contains(QStringLiteral("DEMO-0003")))
+        << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
 }
 
@@ -981,6 +1015,11 @@ TEST(RoadmapLogAmendField, Ants5589MoveIntoSectionWithUncuredItem) {
                  QStringLiteral("backlog"))).object();
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("moved_count")).toInt(), 1);
+    const auto item = itemOf(QStringLiteral("DEMO-0007"), fx.projectId);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_EQ(item->sectionId,
+              sectionIdOf(QStringLiteral("backlog"), fx.projectId));
 }
 
 TEST(RoadmapLogAmendField, Ants5589MoveRefusalNamesTheRouteAMoveHas) {
@@ -1567,6 +1606,10 @@ TEST(RoadmapLogAppendStore, BodyKindInAnotherSpellingDoesNotShadow) {
         const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(r).object();
         EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
             << spelling.toStdString() << ": " << QJsonDocument(resp).toJson().toStdString();
+        const auto item = itemOf(resp.value(QStringLiteral("id")).toString(),
+                                 fx.projectId);
+        ASSERT_TRUE(item.has_value()) << spelling.toStdString();
+        EXPECT_EQ(item->kind, QStringLiteral("fix")) << spelling.toStdString();
     }
 }
 

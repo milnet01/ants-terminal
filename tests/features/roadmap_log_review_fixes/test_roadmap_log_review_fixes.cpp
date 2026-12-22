@@ -282,7 +282,7 @@ TEST(RoadmapLogReviewFixes, Row101PassFileAppendRefusesATakenDesignator) {
     preview[QStringLiteral("headline")] = QStringLiteral("New pass.");
     preview[QStringLiteral("dry_run")]  = true;
     const QJsonObject r2 = logOf(preview);
-    ASSERT_TRUE(r2.value(QStringLiteral("ok")).toBool()) << dump(r2);
+    EXPECT_TRUE(r2.value(QStringLiteral("ok")).toBool()) << dump(r2);
     EXPECT_EQ(r2.value(QStringLiteral("would_be_id")).toString(), QStringLiteral("PASS-1-3"))
         << dump(r2);
     EXPECT_FALSE(r2.contains(QStringLiteral("id"))) << dump(r2);
@@ -322,17 +322,18 @@ TEST(RoadmapLogReviewFixes, Row101PassBatchRefusesAnInBatchDuplicate) {
         b[QStringLiteral("headline")] = QStringLiteral("Second 1.6.");
         batch[QStringLiteral("bullets")] = QJsonArray{a, b};
         const QJsonObject r = logOf(batch);
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << backend << dump(r);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << backend << dump(r);
         EXPECT_EQ(r.value(QStringLiteral("applied_count")).toInt(), 1) << backend << dump(r);
         const QJsonArray skipped = r.value(QStringLiteral("skipped")).toArray();
-        ASSERT_EQ(skipped.size(), 1) << backend << dump(r);
+        EXPECT_EQ(skipped.size(), 1) << backend << dump(r);
         EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("bullet_index")).toInt(), 1)
             << backend << dump(r);
         EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
                   QStringLiteral("id_taken")) << backend << dump(r);
 
         QFile f(root + QStringLiteral("/ROADMAP.md"));
-        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+        EXPECT_TRUE(f.open(QIODevice::ReadOnly));
+        if (!f.isOpen()) continue;
         EXPECT_EQ(QString::fromUtf8(f.readAll()).count(QStringLiteral("#### Pass 1.6 ")), 1)
             << backend << "one designator, one heading";
     }
@@ -393,7 +394,7 @@ TEST(RoadmapLogReviewFixes, Row118IdHintFarAboveTheHighWaterRefuses) {
         // A dry run reports would_apply_count; applied_count is always 0.
         EXPECT_EQ(r3.value(QStringLiteral("would_apply_count")).toInt(), 0) << backend << dump(r3);
         const QJsonArray skipped = r3.value(QStringLiteral("skipped")).toArray();
-        ASSERT_EQ(skipped.size(), 1) << backend << dump(r3);
+        EXPECT_EQ(skipped.size(), 1) << backend << dump(r3);
         EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_args")) << backend << dump(r3);
 

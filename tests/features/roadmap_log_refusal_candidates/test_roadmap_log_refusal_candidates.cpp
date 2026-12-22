@@ -193,6 +193,8 @@ TEST(RoadmapLogRefusalCandidates, AmbiguousIdNamesTheHeadlineRoute) {
     const QString err = env["error"].toString();
     EXPECT_FALSE(err.contains(QStringLiteral("narrow with anchor or id")))
         << "the refusal still names the locator that failed: " << err.toStdString();
+    EXPECT_FALSE(err.contains(QStringLiteral("anchor")))
+        << "no matched bullet carries an anchor: " << err.toStdString();
     EXPECT_TRUE(err.contains(QStringLiteral("headline")))
         << "no open route named: " << err.toStdString();
     // The route it names has to be usable, so the headlines must be in hand.

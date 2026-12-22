@@ -59,6 +59,8 @@ TEST(roadmap_parser_pass_body, Inv3LeadingBlankTrimmed) {
     ASSERT_EQ(bullets.size(), 2);
     EXPECT_FALSE(bullets[0].body.startsWith(QChar('\n')))
         << "INV-3: leading blank line stripped from the body";
+    EXPECT_FALSE(bullets[0].body.endsWith(QChar('\n')))
+        << "INV-3: trailing blank line stripped from the body";
     EXPECT_TRUE(bullets[0].body.startsWith(QStringLiteral("- **Status**")))
         << "INV-3: body begins at the first content line";
 }
@@ -80,4 +82,14 @@ TEST(roadmap_parser_pass_body, Inv4EmptySectionFallsBackToHeadline) {
     ASSERT_EQ(bullets.size(), 3);
     EXPECT_EQ(bullets[0].body, bullets[0].headline)
         << "INV-4: bare heading keeps body == headline (never empty)";
+}
+
+// INV-5 — the parser keeps the whole body; rcSetBodyFields caps it at emit.
+TEST(roadmap_parser_pass_body, Inv5ParserDoesNotTruncate) {
+    const QString longProse(5000, QLatin1Char('x'));
+    const auto bullets = RoadmapDialog::parseBullets(
+        twoPassDoc() + QStringLiteral("- **Finding**: ") + longProse +
+        QLatin1Char('\n'));
+    ASSERT_EQ(bullets.size(), 2);
+    EXPECT_TRUE(bullets[1].body.contains(longProse));
 }

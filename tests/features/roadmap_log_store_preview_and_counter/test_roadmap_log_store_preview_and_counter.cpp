@@ -287,6 +287,15 @@ TEST(RoadmapLogStorePreviewAndCounter, Ants4969StoreCounterMoveIsMarkedMirrored)
         << "setup: the cache must have moved for the marker to apply";
     EXPECT_TRUE(env[QStringLiteral("counter_mirrored")].toBool())
         << "a store-path counter move must be marked as a mirror";
+
+    // A single append says so too.
+    const QJsonObject one = rc.cmdRoadmapLogAppendForTest(
+        appendReq(fx.root, QStringLiteral("Mirrored alone."))).object();
+    ASSERT_TRUE(one[QStringLiteral("ok")].toBool())
+        << QJsonDocument(one).toJson().toStdString();
+    assertStoreBranch(one, "append");
+    EXPECT_TRUE(one[QStringLiteral("counter_mirrored")].toBool())
+        << QJsonDocument(one).toJson().toStdString();
 }
 
 // ANTS-4861 — a migrated project whose store holds no items answers from the

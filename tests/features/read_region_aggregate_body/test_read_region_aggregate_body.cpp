@@ -126,6 +126,44 @@ TEST(ReadRegionAggregateBody, PrefersDefinitionOverForwardDeclaration) {
 
 // INV-2 — a nested method body inside the aggregate doesn't end the range
 // early; the close is the aggregate's own matching brace.
+TEST(ReadRegionAggregateBody, ClassAndUnionBodies) {
+    QTemporaryDir dir;
+    const QString root = QFileInfo(dir.path()).canonicalFilePath();
+    QDir().mkpath(root + "/src");
+    const char *doc =
+        "class Box {\n"          // 1
+        "    int w;\n"           // 2
+        "    int h;\n"           // 3
+        "};\n"                   // 4
+        "union Cell {\n"         // 5
+        "    int i;\n"           // 6
+        "    float f;\n"         // 7
+        "};\n";                  // 8
+    QJsonObject env = extractSym(root + "/src/box.h", doc, "Box");
+    ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_EQ(env.value("end_line").toInt(), 4);
+    env = extractSym(root + "/src/box.h", doc, "Cell");
+    ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_EQ(env.value("end_line").toInt(), 8);
+}
+
+// INV-4 — a body-less declaration brace-matches past the next symbol, so the
+// outline end is kept.
+TEST(ReadRegionAggregateBody, BodylessDeclarationKeepsTheOutlineEnd) {
+    QTemporaryDir dir;
+    const QString root = QFileInfo(dir.path()).canonicalFilePath();
+    QDir().mkpath(root + "/src");
+    const QJsonObject env = extractSym(root + "/src/d.h",
+        "void declaredOnly();\n"      // 1
+        "\n"                          // 2
+        "void defined() {\n"          // 3
+        "    work();\n"               // 4
+        "}\n",                        // 5
+        "declaredOnly");
+    ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_LT(env.value("end_line").toInt(), 3);
+}
+
 TEST(ReadRegionAggregateBody, NestedBracesBalanced) {
     QTemporaryDir dir;
     const QString root = QFileInfo(dir.path()).canonicalFilePath();
@@ -159,6 +197,8 @@ TEST(ReadRegionAggregateBody, FunctionUnaffected) {
         "struct Tail { int z; };\n",  // 4
         "go");
     ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_EQ(env.value("end_line").toInt(), 3);
+    EXPECT_TRUE(joinLines(env).contains(QStringLiteral("stepOne();")));
     EXPECT_FALSE(joinLines(env).contains(QStringLiteral("struct Tail")));
 }
 

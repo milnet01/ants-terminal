@@ -178,8 +178,11 @@ QStringList composedFor(RemoteControl &rc, const QString &root, const QString &i
     const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const QJsonObject bullet =
-        resp.value(QStringLiteral("bullets")).toArray().at(0).toObject();
+    const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();
+    EXPECT_FALSE(bullets.isEmpty()) << id.toStdString() << " was not returned";
+    const QJsonObject bullet = bullets.at(0).toObject();
+    EXPECT_TRUE(bullet.contains(QStringLiteral("composed_trailers")))
+        << QJsonDocument(bullet).toJson().toStdString();
     QStringList out;
     for (const auto &v :
              bullet.value(QStringLiteral("composed_trailers")).toArray())

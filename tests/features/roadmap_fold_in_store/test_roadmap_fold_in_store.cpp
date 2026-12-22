@@ -3,6 +3,7 @@
 
 #include "../../_support/xdg_guard.h"
 
+#include "roadmapclock.h"
 #include "roadmapfoldin.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
@@ -147,6 +148,11 @@ TEST_F(RoadmapFoldInStore, Inv1NextWriteIsNotRefused) {
 
 // INV-2
 TEST_F(RoadmapFoldInStore, Inv2BulletsAreStoreRows) {
+    // A fixed date, so a run across midnight cannot move the expected one.
+    struct ClockGuard {
+        ~ClockGuard() { RoadmapClock::setTodayForTest(QDate()); }
+    } clockGuard;
+    RoadmapClock::setTodayForTest(QDate(2026, 3, 1));
     migrate();
     ASSERT_TRUE(foldIn(kHeading, kBlock));
     const auto w = item(QStringLiteral("DEMO-0010"));
@@ -156,7 +162,7 @@ TEST_F(RoadmapFoldInStore, Inv2BulletsAreStoreRows) {
     EXPECT_EQ(w->kind, QStringLiteral("audit-fix"));
     EXPECT_EQ(w->source, QStringLiteral("audit-2026-10-31"));
     EXPECT_EQ(w->lanes, QStringList{QStringLiteral("a")});
-    EXPECT_EQ(w->created, QDate::currentDate().toString(Qt::ISODate));
+    EXPECT_EQ(w->created, QStringLiteral("2026-03-01"));
     EXPECT_TRUE(w->body.contains(QStringLiteral("src/a.cpp:3")));
     EXPECT_TRUE(readFile(roadmap).contains("[DEMO-0010]"));
 }

@@ -76,6 +76,9 @@ bool git(const QString &dir, const QStringList &args, const QString &authorDate 
     QProcess p;
     p.setWorkingDirectory(dir);
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    // A developer's own git config (signing, hooks, templates) stays out.
+    env.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    env.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
     if (!authorDate.isEmpty()) {
         // Both, because a commit takes its author date from one and its
         // committer date from the other, and leaving the second to the wall
@@ -415,6 +418,8 @@ TEST(RoadmapBackfill, DryRunReportsTheRealRunAndWritesNothing) {
     const QJsonObject preview = runBackfill(root, /*dryRun=*/true);
     ASSERT_VERB_OK(preview);
     EXPECT_TRUE(preview.value(QStringLiteral("dry_run")).toBool());
+    // createdNull is also the answer for a row that could not be read.
+    ASSERT_TRUE(datesOf(projectId, QStringLiteral("DEMO-0007")).found);
     EXPECT_TRUE(datesOf(projectId, QStringLiteral("DEMO-0007")).createdNull)
         << "dry_run wrote to the store";
 
