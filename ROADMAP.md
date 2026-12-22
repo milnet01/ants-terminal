@@ -109066,8 +109066,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: in-session-2026-12-15.
 
-- 📋 [ANTS-7942] **roadmap_log's full argument text in tool_info is 49.6K characters; move its ticket history out.**
+- ✅ [ANTS-7942] **roadmap_log's full argument text in tool_info is 49.6K characters; move its ticket history out.**
   Measured 2026-12-15 (after ANTS-7342): tool_info {name:"roadmap_log"} is 58,611 characters, of which the inputSchema is 49,608 and detail 9,200. ExperiRays (2026-12-14) asked for the history to move out of the default reply. Check how much of each argument's full text is ticket history before cutting, and keep every fact a caller needs.
+  Shipped 2026-12-22 as b24140839: tool_info roadmap_log 59,429 ->
+  40,519 bytes (op 16.7K -> 8.1K chars, detail 9.2K -> 4.1K). Stopped at
+  31%: further cuts would drop caller facts.
   **Layman:** Asking for the full help on the roadmap tool still returns a very long text, much of it old history. Trimming it saves tokens whenever a session looks it up.
   Kind: perf.
   Source: in-session-2026-12-15.
@@ -109121,7 +109124,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-7346 review lane 2026-12-16.
 
-- 📋 [ANTS-7948] **A `section=` read on a store project reads only its own subtree's items from the store.**
+- ✅ [ANTS-7948] **A `section=` read on a store project reads only its own subtree's items from the store.**
   ANTS-7349 made bulletsFromStore build records only for the subtree
   (onlySlugs), but RoadmapStore::readItems still reads every item of the
   project (bodies, authored links, extras) before the filter. Measured
@@ -109131,6 +109134,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   subtree's sections), keeping the authored-link and extras reads.
   How to prove: callgrind before and after on the same call; the reply
   bytes unchanged.
+  Shipped 2026-12-22 as 25871d207: RoadmapStore::readItemsInSections;
+  buildFromStore computes slugs before the item read. callgrind section=
+  include_body read 2,094M -> 1,666M instructions (buildFromStore 554M
+  -> 127M), reply bytes identical.
   **Layman:** Looking up one roadmap section still loads every item's text first. This loads only that section's items.
   Kind: perf.
   Source: ANTS-7349-followup-2026-12-16.

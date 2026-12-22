@@ -23,6 +23,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **Looking up one roadmap section loads only that section's items, cutting the lookup's work by about a fifth** (ANTS-7948)
+
+- **The full help for the roadmap-writing tool is about a third shorter, so looking it up costs fewer tokens** (ANTS-7942)
+
 - **Text in other alphabets is parsed in runs, as plain English text already was** (ANTS-7935)
   A line of Cyrillic, Chinese or emoji now travels from the parser to the
   screen as one record instead of one per character, so busy non-English
