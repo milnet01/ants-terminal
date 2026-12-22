@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-4908 — A work queue with leases for Colony
 
-**Status:** spec draft (2026-12-23).
+**Status:** accepted (2026-12-23); cold-eyes loops 1 and 2 folded.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-4908 (user-request-2026-09-06, ADR-0005 D4).
 **Blocker for:** ANTS-4910, ANTS-4911, ANTS-4912.
@@ -66,8 +66,9 @@ One JSON object per queued item, at `extras.colony`:
 
 Times are UTC, `yyyy-MM-ddTHH:mm:ssZ`. The expiry is derived, not stored: a
 claim is **stale** when `heartbeat_at` is more than `kStaleAfterSec` (900)
-old. The owner is the worktree path because it outlives a process and is
-unique per worker (ADR-0005 D4).
+old. The owner is the worktree path because it outlives a process (ADR-0005
+D4). A requeued task's next worker can get the same path, so the queue cannot
+tell the two apart; § 2.3's fence before `release` does.
 
 ### 2.2 The store keeps the key to itself
 
@@ -199,8 +200,8 @@ shapes the reply.
   passed in. *Breaks when:* `claim` treats age as release, so two workers run
   one task.
 - **INV-5** — After a `release`, the former holder's `heartbeat`, `report` and
-  `release` reply `claim_lost` and change nothing, also when another worker
-  now holds the task. *Test:* `tests/features/colony_queue`.
+  `release` reply `claim_lost` and change nothing, also when a worker in
+  another worktree now holds the task. *Test:* `tests/features/colony_queue`.
   *Breaks when:* an op checks the state without the owner.
 - **INV-6** — Each op refuses the caller § 2.3 does not name for it, and the
   owner stored is the calling worktree's root, from any folder inside it.
