@@ -173,6 +173,9 @@ QStringList literalEscapeFields(const QJsonObject &req);
 // strip, as before.
 QStringList argumentClosingTagFields(const QJsonObject &req);
 
+// Characters of a headline kept for display (BulletRecord::headline).
+inline constexpr int kHeadlineDisplayCap = 120;
+
 // Bullet record surfaced via the `roadmap-query` IPC verb (ANTS-1117).
 // One entry per top-level status-emoji-prefixed bullet in document
 // order; plain narration bullets without an emoji are omitted (they
@@ -184,7 +187,7 @@ struct BulletRecord {
     // `[Cl9]`, or on a GFM bullet a content hash of the headline. Empty if none.
     QString id;
     QString status;      // one of the kEmoji* glyphs above
-    QString headline;    // first **bold** chunk after the emoji; cut at 120 chars plus "…"
+    QString headline;    // first **bold** chunk after the emoji; cut at kHeadlineDisplayCap plus "…"
     QString headlineFull; // ANTS-2075 — untruncated headline for locator use
     QString kind;        // value from `Kind:` line; "" if absent
     QStringList lanes;   // values from `Lanes:` line; [] if absent

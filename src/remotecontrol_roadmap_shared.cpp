@@ -1960,8 +1960,6 @@ bool rcdetail::rlDeriveTrailerColumns(RoadmapStore &store, qint64 itemPk,
                         *code = QStringLiteral("bad_kind");
                     return false;
                 }
-                if (current == newValue)
-                    continue;
             }
             if (current == newValue)
                 continue;  // § 2.6 writes each one that CHANGED.

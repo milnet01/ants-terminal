@@ -383,10 +383,6 @@ QString resolveCompileCommands(const QString &projectRoot) {
            QStringLiteral("/compile_commands.json");
 }
 
-namespace {
-
-}  // namespace
-
 // File-scope helpers carried over from auditdialog.cpp. Now public
 // so the dialog can call them too — closes the silent-divergence
 // vector ANTS-1123 indie-review H1 flagged.

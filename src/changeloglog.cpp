@@ -440,7 +440,9 @@ BulletStyle styleOf(const QList<WrittenBullet> &bullets) {
     st.bold = bold >= plain;
     if (!st.bold) {
         st.idBeforePeriod = idBefore * 2 > plain;
-        if (wrapped) st.wrap = std::clamp(widest, 40, 120);
+        // One short or one very long line is not a house width.
+        constexpr int kNarrowestWrap = 40, kWidestWrap = 120;
+        if (wrapped) st.wrap = std::clamp(widest, kNarrowestWrap, kWidestWrap);
     }
     // The last bullet's gap is the block's end, not the house style.
     int pairs = 0, gaps = 0;

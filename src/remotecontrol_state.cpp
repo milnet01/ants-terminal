@@ -3286,11 +3286,11 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
             }
         };
         if (!terms.paths.isEmpty()) {
-            // Each path costs its own `git log`, so only the first five are
-            // read.
+            // Each path costs its own `git log`.
+            constexpr int kMaxHistoryPaths = 5;
             int used = 0;
             for (const QString &p : terms.paths) {
-                if (used >= 5) break;
+                if (used >= kMaxHistoryPaths) break;
                 ++used;
                 QJsonObject gs;
                 gs["caller_cwd"] = rootCanonical;

@@ -1445,10 +1445,12 @@ WsRescan WsSearch::timeoutFallback(const QStringList &argv, qint64 stdoutCap) co
     const qint64 left = fallbackMs - spent.elapsed();
     if (left <= 0) return {QStringLiteral("git_failed"), {}};
 
-    // The skip globs go last among the globs. The 3 is argv's `-- pattern
-    // lane` tail, pushed last where argv is built.
-    QStringList argv2 = argv.mid(0, argv.size() - 3);
-    argv2 << SearchPrefilter::skipArgs(skip) << argv.mid(argv.size() - 3);
+    // The skip globs go last among the globs, before argv's `-- pattern lane`
+    // tail, pushed last where argv is built.
+    constexpr int kTailArgs = 3;
+    const auto tailAt = argv.size() - kTailArgs;
+    QStringList argv2 = argv.mid(0, tailAt);
+    argv2 << SearchPrefilter::skipArgs(skip) << argv.mid(tailAt);
     WsScanRun rescan = scanOnce(argv2, static_cast<int>(left),
                                 wall.elapsed() + left * 2, stdoutCap);
     const RgRun &second = rescan.run;

@@ -6063,7 +6063,8 @@ void TerminalWidget::checkForClaudePermissionPrompt() {
     int totalLines = scrollbackSize + m_grid->rows();
     // The tool header sits above the command's details, so its search (Step 2)
     // reaches further back than kLookbackLines.
-    int scanStart = std::max(0, totalLines - 30);
+    constexpr int kHeaderLookbackLines = 30;
+    int scanStart = std::max(0, totalLines - kHeaderLookbackLines);
 
     // Step 1: Find the Claude Code prompt footer: a line holding one of
     // ClaudePromptDetect::containsPermissionAnchor's phrases ("Tab to

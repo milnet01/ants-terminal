@@ -143,7 +143,7 @@ static void truncateEllipsis(QString &s, int maxChars) {
 
 // ANTS-2075 — store both the untruncated headline (for locator use:
 // roadmap_log's headline locator hashes the FULL disk headline, so a
-// caller handed only the 120-char display cap can't re-target a long
+// caller handed only the display-capped headline can't re-target a long
 // narrator bullet) and the display-capped headline. Single source of
 // truth for the truncate-then-assign pattern repeated at every headline
 // site in the parser.
@@ -156,7 +156,7 @@ static void truncateEllipsis(QString &s, int maxChars) {
 // match would silently strip nothing.
 static void assignHeadline(BulletRecord &rec, QString h, int headlineEnd) {
     rec.headlineFull = h;
-    truncateEllipsis(h, 120);  // ANTS-1811 — surrogate-safe
+    truncateEllipsis(h, kHeadlineDisplayCap);  // ANTS-1811 — surrogate-safe
     rec.headline = std::move(h);
     rec.headlineEnd = headlineEnd;
 }
