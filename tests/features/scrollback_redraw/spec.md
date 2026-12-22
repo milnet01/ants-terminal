@@ -154,7 +154,8 @@ amount of subsequent output `data`:
 
 `test_viewport_stable.cpp` asserts the must-hold case across the
 pause-only path (pure scrolled-up, no `CSI 2J`) and the CSI-clear
-path (pause + suppression window both active).
+path (pause + suppression window both active), on a headless
+`TerminalWidget` (bundle `test_chrome`).
 
 ### Why this complements §Contract above
 

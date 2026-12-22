@@ -242,7 +242,8 @@ struct CtestParser {
 GateResult runOneGate(const QString &projectPath,
                       const GateConfig &gc,
                       int maxLogLines,
-                      int perGateTimeoutSec) {
+                      int perGateTimeoutSec,
+                      int timeoutMsForTest) {
     GateResult r;
     r.name = gc.name;
 
@@ -251,10 +252,7 @@ GateResult runOneGate(const QString &projectPath,
     p.setProcessChannelMode(QProcess::MergedChannels);
 
     QStringList lines;
-    QString carry;                 // partial last line (no trailing '\n' yet)
-    // ANTS-5102 — one stateful decoder for the run: decoding each read on its
-    // own turned a UTF-8 character split across two reads into U+FFFDs.
-    QStringDecoder utf8(QStringDecoder::Utf8);
+    LineSplitter splitter;
     int totalLines = 0;
     constexpr qsizetype kSingleLineCap = kHardByteCap * 2;
     const bool isCtest = gc.format == QStringLiteral("ctest");
@@ -270,23 +268,9 @@ GateResult runOneGate(const QString &projectPath,
 
     QObject::connect(&p, &QProcess::readyReadStandardOutput,
                      [&]() {
-        QByteArray chunk = p.readAllStandardOutput();
-        carry += utf8.decode(chunk);
-        // One split per read: removing each line from the front of `carry`
-        // moved the rest of the read once per line (quadratic in the read).
-        if (carry.indexOf(QChar('\n')) >= 0) {
-            QStringList parts = carry.split(QChar('\n'));
-            carry = parts.takeLast();   // partial last line, or empty
-            for (QString &l : parts) pushLine(std::move(l));
-        }
-        // Hard-cap an unterminated single line so an attacker can't
-        // make us buffer multi-MiB of garbage. Force-split. ANTS-5102 —
-        // checked AFTER the split: checked first, one large read carrying
-        // many complete lines (ctest's FAILED list) became a single line.
-        if (carry.toUtf8().size() > kSingleLineCap) {
-            pushLine(carry);
-            carry.clear();
-        }
+        const QStringList complete =
+            splitter.feed(p.readAllStandardOutput(), kSingleLineCap);
+        for (const QString &l : complete) pushLine(l);
     });
 
     QElapsedTimer wallClock;
@@ -304,7 +288,8 @@ GateResult runOneGate(const QString &projectPath,
     // Floor enforcement happens at the caller (`runVerify` clamps via
     // `opts.minPerGateSec`); runOneGate trusts the value passed in so
     // tests can drive a sub-floor budget without a second clamp here.
-    const int perGateMs = perGateTimeoutSec * 1000;
+    const int perGateMs =
+        timeoutMsForTest > 0 ? timeoutMsForTest : perGateTimeoutSec * 1000;
     if (!p.waitForFinished(perGateMs)) {
         // ANTS-5063 — stop the gate's whole process group: TERM first, so a
         // build tool can stop cleanly (a SIGKILLed ninja can corrupt
@@ -336,7 +321,7 @@ GateResult runOneGate(const QString &projectPath,
     r.durationSec = wallClock.elapsed() / 1000.0;
 
     // Flush any remaining carry as a final line.
-    if (!carry.isEmpty()) pushLine(carry);
+    if (!splitter.rest().isEmpty()) pushLine(splitter.rest());
     r.logTotalLines = totalLines;
     bool truncated = false;
     r.logTail = assembleLogTail(lines, maxLogLines, &truncated);
@@ -354,6 +339,26 @@ GateResult runOneGate(const QString &projectPath,
 }
 
 }  // anonymous
+
+QStringList LineSplitter::feed(const QByteArray &chunk, qsizetype maxPartialBytes) {
+    m_carry += m_utf8.decode(chunk);
+    QStringList lines;
+    // One split per read: removing each line from the front of the carry
+    // moved the rest of the read once per line (quadratic in the read).
+    if (m_carry.indexOf(QChar('\n')) >= 0) {
+        lines = m_carry.split(QChar('\n'));
+        m_carry = lines.takeLast();   // partial last line, or empty
+    }
+    // Hard-cap an unterminated single line so an attacker can't make us
+    // buffer multi-MiB of garbage. Force-split. ANTS-5102 — checked AFTER
+    // the split: checked first, one large read carrying many complete lines
+    // (ctest's FAILED list) became a single line.
+    if (m_carry.toUtf8().size() > maxPartialBytes) {
+        lines.append(m_carry);
+        m_carry.clear();
+    }
+    return lines;
+}
 
 QString gateKey(GateName g) {
     switch (g) {
@@ -521,7 +526,8 @@ VerifyReport runVerify(const QString &projectPath,
                 continue;
             }
         }
-        r = runOneGate(projectPath, *gc, maxLines, perGateSec);
+        r = runOneGate(projectPath, *gc, maxLines, perGateSec,
+                       opts.perGateTimeoutMsForTest);
         resultsByOrder.append(r);
         if (g == GateName::Build) priorBuildIdx = resultsByOrder.size() - 1;
     }

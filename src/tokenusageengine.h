@@ -14,6 +14,8 @@
 #include <QList>
 #include <QString>
 
+#include <functional>
+
 namespace TokenUsageEngine {
 
 // Adding a field means updating ToolReport below and every list of the
@@ -93,10 +95,13 @@ public:
     static qint64 baselineFor(const QString &toolName);
 
     qint64 sinceUnixMs() const { return m_sinceUnixMs; }
+    // Test-only. reset() reads the time from `clock` instead of the wall clock.
+    void setClockForTest(std::function<qint64()> clock) { m_clock = std::move(clock); }
 
 private:
     QHash<QString, ToolCounter> m_counters;
     qint64                       m_sinceUnixMs = 0;
+    std::function<qint64()>      m_clock;
 };
 
 // ANTS-3572 — pure persistence helpers for the tokens-saved aggregate

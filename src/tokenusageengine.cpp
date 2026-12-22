@@ -108,7 +108,7 @@ void Tracker::recordCall(const QString &toolName,
 
 void Tracker::reset() {
     m_counters.clear();
-    m_sinceUnixMs = QDateTime::currentMSecsSinceEpoch();
+    m_sinceUnixMs = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
 }
 
 qint64 Tracker::baselineFor(const QString &toolName) {

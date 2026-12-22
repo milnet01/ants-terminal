@@ -18,23 +18,7 @@ bool contains(const std::string &hay, const char *needle) {
 
 }  // namespace
 
-// INV-1 (ANTS-1826, superseded by ANTS-2121) — the AI-triage POST refuses to
-// send the Bearer key over cleartext. ANTS-2121 folded that refusal — plus the
-// scheme / SSRF / URL-userinfo gates — into the shared
-// LlmClient::endpointEgressError validator, so the auditdialog path now enforces
-// it by routing through that helper rather than an inline isPlaintextRemote
-// check. The cleartext predicate + message now live in llmclient.cpp (contract
-// covered by LlmClient.Ants2121_EndpointEgressError).
-TEST(AuditDialogRenderHardening, AiTriageRefusesCleartextKey) {
-    const std::string src = ants_test::slurpAuditDialog();
-    ASSERT_FALSE(src.empty());
-
-    EXPECT_TRUE(contains(src, "LlmClient::endpointEgressError("))
-        << "AI-triage POST must enforce the egress policy (incl. cleartext-key "
-           "refusal) via the shared LlmClient::endpointEgressError validator";
-}
-
-// INV-3 (ANTS-2108, ANTS-2121, ANTS-6174) — every AI-triage POST goes through
+// INV-1 and INV-3 (ANTS-1826, ANTS-2108, ANTS-2121, ANTS-6174) — every AI-triage POST goes through
 // AuditDialog::postTriageRequest, which runs the shared egress validator and
 // refuses redirects. Neither triage path routes through LlmClient::send, so
 // the chokepoint guard in send() does not cover them. Comments are stripped:

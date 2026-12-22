@@ -2468,7 +2468,6 @@ if(ANTS_TESTS)
         LIBS    ants_vt_lib ants_core_lib
         SOURCES tests/features/grid_content_revision/test_grid_content_revision.cpp
                 tests/features/scrollback_redraw/test_redraw.cpp
-                tests/features/scrollback_redraw/test_viewport_stable.cpp
                 tests/features/scrollback_frozen_view/test_frozen_view.cpp
                 tests/features/scroll_region_rotate/test_scroll_region_rotate.cpp
                 tests/features/scroll_region_leak_after_apps/test_scroll_region_leak.cpp
@@ -2678,6 +2677,9 @@ if(ANTS_TESTS)
                 tests/features/resize_reflow_coalesced/test_resize_reflow_coalesced.cpp
                 # ANTS-3464 — output redraws only the rows it changed.
                 tests/features/output_damage_rows/test_output_damage_rows.cpp
+                # The scrolled-up viewport on a real headless widget.
+                tests/features/scrollback_redraw/test_viewport_stable.cpp
+                tests/features/scrollback_frozen_view/test_frozen_view_widget.cpp
                 # ANTS-5646 — go to a tab by typing its name.
                 tests/features/tab_switcher/test_tab_switcher.cpp
                 # ANTS-6146 — one table of default keyboard shortcuts.
@@ -4370,6 +4372,8 @@ if(ANTS_TESTS)
                 tests/features/audit_project_code_lanes_off/test_audit_project_code_lanes_off.cpp
                 # ANTS-6855..6859 — the audit's Claude hand-off starts on real findings.
                 tests/features/audit_claude_handoff/test_audit_claude_handoff.cpp
+                # ANTS-1710 — the catalogue's own filters drop the safe idioms.
+                tests/features/audit_exclusion_set/test_audit_exclusion_filters.cpp
                 # ANTS-6621 — the smaller audit-dialog bugs from the 2026-11-06 reviews.
                 tests/features/audit_dialog_review_fixes/test_audit_dialog_review_fixes.cpp
                 # ANTS-6539 — closing the audit dialog mid-check.

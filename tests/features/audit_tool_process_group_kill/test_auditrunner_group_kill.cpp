@@ -71,6 +71,9 @@ const QTemporaryDir &sharedToolDir() {
 
 }  // namespace
 
+// One fake tool forks both helpers, so one capped run covers both claims:
+// a plain sleeper, and (ANTS-6622) one that ignores SIGTERM and so outlives
+// the leader, which exits inside the grace period.
 TEST(AuditRunnerGroupKill, PerToolCapStopsTheWholeToolTree) {
     const QTemporaryDir &toolDir = sharedToolDir();
     QTemporaryDir projectDir;
@@ -78,11 +81,16 @@ TEST(AuditRunnerGroupKill, PerToolCapStopsTheWholeToolTree) {
     ASSERT_TRUE(projectDir.isValid());
 
     const QString pidFile = toolDir.path() + QStringLiteral("/mypy.pid");
+    const QString stubbornFile = toolDir.path() + QStringLiteral("/mypy-term.pid");
+    QFile::remove(pidFile);
+    QFile::remove(stubbornFile);
     const QString script = QStringLiteral(
         "#!/bin/sh\n"
         "sleep 300 &\n"
         "echo $! > \"%1\"\n"
-        "wait\n").arg(pidFile);
+        "sh -c \"trap '' TERM; exec sleep 300\" >/dev/null 2>&1 &\n"
+        "echo $! > \"%2\"\n"
+        "wait\n").arg(pidFile, stubbornFile);
     ASSERT_TRUE(writeExecutable(toolDir.path() + QStringLiteral("/mypy"), script))
         << "test setup: could not write the fake mypy script";
 
@@ -127,6 +135,20 @@ TEST(AuditRunnerGroupKill, PerToolCapStopsTheWholeToolTree) {
            "a zombie); actual: still a live, non-zombie process. The cap's "
            "proc->terminate()/proc->kill() reach only the QProcess's "
            "direct child, not the tool's process group.";
+
+    QFile sf(stubbornFile);
+    ASSERT_TRUE(sf.open(QIODevice::ReadOnly))
+        << "test setup: fake mypy never wrote its helper's pid";
+    const qint64 helperPid =
+        QString::fromUtf8(sf.readAll()).trimmed().toLongLong(&ok);
+    ASSERT_TRUE(ok) << "test setup: pid file did not contain a number";
+    const bool helperGone =
+        ants_test::pollProcessGone(static_cast<pid_t>(helperPid));
+    if (!helperGone) ::kill(static_cast<pid_t>(helperPid), SIGKILL);
+    EXPECT_TRUE(helperGone)
+        << "ANTS-6622: helper pid " << helperPid << " ignored SIGTERM and "
+           "outlived the run; the reap killed only a group whose leader was "
+           "still running.";
 }
 
 // ANTS-6198 — a crashed tool's output is both channels merged, as for a tool
@@ -167,50 +189,3 @@ TEST(AuditRunnerGroupKill, CrashedToolKeepsBothOutputChannels) {
            "handler kept stderr only.";
 }
 
-// ANTS-6622 — the leader exits on the cap's SIGTERM inside the grace period,
-// but the helper it forked ignores SIGTERM. The run ends as the leader goes,
-// which cancelled the SIGKILL grace timer, and the reap's group kill was
-// skipped because the leader was no longer running, so the helper survived.
-TEST(AuditRunnerGroupKill, HelperIgnoringSigtermDiesWhenLeaderExitsFirst) {
-    const QTemporaryDir &toolDir = sharedToolDir();
-    QTemporaryDir projectDir;
-    ASSERT_TRUE(toolDir.isValid());
-    ASSERT_TRUE(projectDir.isValid());
-
-    const QString pidFile = toolDir.path() + QStringLiteral("/mypy-term.pid");
-    QFile::remove(pidFile);
-    const QString script = QStringLiteral(
-        "#!/bin/sh\n"
-        "sh -c \"trap '' TERM; exec sleep 300\" >/dev/null 2>&1 &\n"
-        "echo $! > \"%1\"\n"
-        "wait\n").arg(pidFile);
-    ASSERT_TRUE(writeExecutable(toolDir.path() + QStringLiteral("/mypy"), script))
-        << "test setup: could not write the fake mypy script";
-
-    ScopedPathPrepend pathGuard(toolDir.path());
-
-    AuditRunner::RunRequest req;
-    req.projectRoot       = projectDir.path();
-    req.tools             = {QStringLiteral("mypy")};
-    req.capPerToolSeconds = 5;  // AuditRunner::internal::kCapPerToolMin
-
-    const AuditRunner::RunResult r = AuditRunner::runAudit(req);
-    ASSERT_TRUE(r.byTool.contains(QStringLiteral("mypy")))
-        << "test setup: the fake mypy never resolved/ran — code: "
-        << r.code.toStdString() << " error: " << r.error.toStdString();
-
-    QFile pf(pidFile);
-    ASSERT_TRUE(pf.open(QIODevice::ReadOnly))
-        << "test setup: fake mypy never wrote its helper's pid";
-    bool ok = false;
-    const qint64 helperPid =
-        QString::fromUtf8(pf.readAll()).trimmed().toLongLong(&ok);
-    ASSERT_TRUE(ok) << "test setup: pid file did not contain a number";
-
-    const bool gone = ants_test::pollProcessGone(static_cast<pid_t>(helperPid));
-    if (!gone) ::kill(static_cast<pid_t>(helperPid), SIGKILL);   // never leak it
-    EXPECT_TRUE(gone)
-        << "ANTS-6622: helper pid " << helperPid << " ignored SIGTERM and "
-           "outlived the run; the reap killed only a group whose leader was "
-           "still running.";
-}

@@ -108,42 +108,6 @@ TEST(VerifyEngine, PytestIniAloneAutoDetectsPytestGate) {
 }
 
 // ---------------------------------------------------------------------------
-// INV-2 — timeout enforcement.
-// ---------------------------------------------------------------------------
-TEST(VerifyEngine, Inv2TimeoutKillsHangingGate) {
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    // sleep 30 gets killed after ~1 s once we drop both per-gate and
-    // total floors via the test-only injectables on VerifyOptions.
-    // Production callers leave the floors at the 10 s default; this
-    // test asserts the kill-on-expiry path without paying the 10 s
-    // floor on every CI run.
-    writeFile(tmp.path(), ".ants/verify.json", R"({
-        "build": {"command": "sleep 30", "format": "plain"}
-    })");
-
-    VerifyEngine::VerifyOptions opts;
-    opts.timeoutSec         = 1;  // 1 / 1 gate = 1 s per gate
-    opts.minPerGateSec      = 1;  // override 10 s floor for the per-gate clamp
-    opts.minTotalTimeoutSec = 1;  // override 10 s floor for the total clamp
-    const auto rep = VerifyEngine::runVerify(tmp.path(), opts);
-
-    auto *g = findGate(const_cast<VerifyEngine::VerifyReport &>(rep),
-                       VerifyEngine::GateName::Build);
-    ASSERT_NE(g, nullptr);
-    EXPECT_TRUE(g->ran);
-    EXPECT_FALSE(g->passed);
-    EXPECT_EQ(g->exitCode, -1);
-    EXPECT_TRUE(g->skippedReason.contains(QLatin1String("timeout")))
-        << "skippedReason: " << g->skippedReason.toStdString();
-    // Wall-clock upper bound only: the lower bound was dropped
-    // post-test-audit 2026-05-18 because the timeout semantics are
-    // already proven by ran/passed/exitCode/skippedReason above; a
-    // fast-runner pass should not flake here.
-    EXPECT_LE(g->durationSec, 5.0);
-}
-
-// ---------------------------------------------------------------------------
 // INV-3 — log capping (line + byte).
 // ---------------------------------------------------------------------------
 TEST(VerifyEngine, Inv3LogCappingHonoursLineAndByteCap) {
@@ -468,7 +432,8 @@ TEST(VerifyEngine, Ants6462SymlinkedDirOutOfProjectIsNotWalked) {
 // does not survive the timeout. runOneGate today kills only the /bin/sh
 // leader (the gate shell); a grandchild it backgrounded and detached from
 // via `wait` is reparented and keeps running. Locks the reap, whichever
-// mechanism provides it (process group, pid tracking, ...).
+// mechanism provides it (process group, pid tracking, ...). Also holds INV-2's
+// timeout report: exit code -1 and a bounded wall clock.
 // ---------------------------------------------------------------------------
 TEST(VerifyEngine, Inv11TimedOutGateReapsBackgroundedChild) {
     QTemporaryDir tmp;
@@ -488,6 +453,7 @@ TEST(VerifyEngine, Inv11TimedOutGateReapsBackgroundedChild) {
     opts.timeoutSec         = 1;  // 1 / 1 gate = 1 s per gate
     opts.minPerGateSec      = 1;
     opts.minTotalTimeoutSec = 1;
+    opts.perGateTimeoutMsForTest = 300;
     const auto rep = VerifyEngine::runVerify(tmp.path(), opts);
 
     auto *g = findGate(const_cast<VerifyEngine::VerifyReport &>(rep),
@@ -495,6 +461,8 @@ TEST(VerifyEngine, Inv11TimedOutGateReapsBackgroundedChild) {
     ASSERT_NE(g, nullptr);
     ASSERT_TRUE(g->ran);
     ASSERT_FALSE(g->passed);
+    EXPECT_EQ(g->exitCode, -1);
+    EXPECT_LE(g->durationSec, 5.0);
     EXPECT_TRUE(g->skippedReason.contains(QLatin1String("timeout")))
         << "skippedReason: " << g->skippedReason.toStdString();
 
@@ -558,6 +526,7 @@ TEST(VerifyEngine, Inv12TimeoutSendsTermBeforeKillToDescendant) {
     opts.timeoutSec         = 1;
     opts.minPerGateSec      = 1;
     opts.minTotalTimeoutSec = 1;
+    opts.perGateTimeoutMsForTest = 300;
     const auto rep = VerifyEngine::runVerify(tmp.path(), opts);
 
     auto *g = findGate(const_cast<VerifyEngine::VerifyReport &>(rep),
@@ -638,24 +607,13 @@ TEST(VerifyEngine, GateKeyMapsToCanonicalStrings) {
               QStringLiteral("lint"));
 }
 
-// ANTS-5102 — build output is decoded with one stateful decoder, so a UTF-8
+// ANTS-5102 — gate output is decoded with one stateful decoder, so a UTF-8
 // character split across two reads survives. It was decoded per read, and
-// each half became U+FFFD. The sleep forces the split: the first byte of
-// "€" arrives, then the other two.
+// each half became U+FFFD.
 TEST(VerifyEngine, Ants5102Utf8SplitAcrossReadsSurvives) {
-    QTemporaryDir tmp;
-    ASSERT_TRUE(tmp.isValid());
-    writeFile(tmp.path(), ".ants/verify.json", R"({
-        "build": {"command": "printf '\\342'; sleep 0.5; printf '\\202\\254 euro\\n'",
-                  "format": "plain"}
-    })");
-    VerifyEngine::VerifyOptions opts;
-    const auto rep = VerifyEngine::runVerify(tmp.path(), opts);
-    auto *g = findGate(const_cast<VerifyEngine::VerifyReport &>(rep),
-                       VerifyEngine::GateName::Build);
-    ASSERT_NE(g, nullptr);
-    ASSERT_TRUE(g->ran);
-    EXPECT_TRUE(g->logTail.contains(QString::fromUtf8("\xE2\x82\xAC euro")))
-        << "log tail: " << g->logTail.toStdString();
-    EXPECT_FALSE(g->logTail.contains(QChar(0xFFFD)));
+    VerifyEngine::LineSplitter splitter;
+    EXPECT_TRUE(splitter.feed(QByteArray("\xE2", 1), 1024).isEmpty());
+    EXPECT_EQ(splitter.feed(QByteArray("\x82\xAC euro\n"), 1024),
+              QStringList{QString::fromUtf8("\xE2\x82\xAC euro")});
+    EXPECT_TRUE(splitter.rest().isEmpty());
 }

@@ -2,7 +2,7 @@
 // end-to-end plumb. Live path: runVerify against a synthetic project
 // with a `sleep 1` gate under `timeout_sec=3` proves the caller-supplied
 // budget actually reaches runOneGate (positive complement to
-// verify_changes_engine.Inv2TimeoutKillsHangingGate).
+// verify_changes_engine.Inv11TimedOutGateReapsBackgroundedChild).
 //
 // Source-scrape INV-4 locks the description headline naming both the
 // tool-side and transport-side timeouts in proximity.

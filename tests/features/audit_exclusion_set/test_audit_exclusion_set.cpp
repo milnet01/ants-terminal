@@ -151,20 +151,6 @@ TEST(AuditExclusionSet, OpenUrlRuleModelsFromLocalFile) {
         << "openUrl rule must treat QUrl::fromLocalFile as a validated source";
 }
 
-// INV-9 — applyFilter drops a fromLocalFile-bearing openUrl line.
-TEST(AuditExclusionSet, ApplyFilterDropsFromLocalFileLine) {
-    OutputFilter f;
-    f.dropIfContains = {QStringLiteral("fromLocalFile")};
-    f.maxLines = 20;
-    const QString raw = QStringLiteral(
-        "src/foo.cpp:42: QDesktopServices::openUrl(QUrl::fromLocalFile(p));\n");
-    const AuditEngine::FilterResult r =
-        AuditEngine::applyFilter(raw, f, QStringLiteral("."));
-    EXPECT_EQ(r.count, 0)
-        << "fromLocalFile line should be dropped; body was: "
-        << r.body.toStdString();
-}
-
 // INV-10 — ANTS-1707 regression lock: header_guards probes #pragma once
 // whole-file BEFORE the head-limited #ifndef probe.
 TEST(AuditExclusionSet, HeaderGuardsMatchesPragmaOnceWholeFile) {
@@ -195,20 +181,6 @@ TEST(AuditExclusionSet, InsecureHttpDropsLicenseUrls) {
         << "insecure_http must drop GNU license-header URLs";
 }
 
-// INV-12 — applyFilter drops a license-header http:// line.
-TEST(AuditExclusionSet, ApplyFilterDropsLicenseUrlLine) {
-    OutputFilter f;
-    f.dropIfContains = {QStringLiteral("apache.org/licenses")};
-    f.maxLines = 30;
-    const QString raw = QStringLiteral(
-        "src/foo.cpp:3: // http://www.apache.org/licenses/LICENSE-2.0\n");
-    const AuditEngine::FilterResult r =
-        AuditEngine::applyFilter(raw, f, QStringLiteral("."));
-    EXPECT_EQ(r.count, 0)
-        << "license-header URL line should be dropped; body was: "
-        << r.body.toStdString();
-}
-
 // INV-13 — ANTS-1710: secrets_scan models the env-read idiom as safe.
 TEST(AuditExclusionSet, SecretsScanDropsEnvReadIdiom) {
     const std::string src = ants_test::slurpAuditDialog();
@@ -217,22 +189,8 @@ TEST(AuditExclusionSet, SecretsScanDropsEnvReadIdiom) {
     ASSERT_NE(rule, std::string::npos);
     EXPECT_NE(src.find("qEnvironmentVariable", rule), std::string::npos)
         << "secrets_scan must treat qEnvironmentVariable reads as non-secrets";
-    EXPECT_NE(src.find("getenv", rule), std::string::npos)
+    EXPECT_NE(src.find("\"getenv\"", rule), std::string::npos)
         << "secrets_scan must treat getenv reads as non-secrets";
-}
-
-// INV-14 — applyFilter drops a secret-from-env line.
-TEST(AuditExclusionSet, ApplyFilterDropsEnvReadSecretLine) {
-    OutputFilter f;
-    f.dropIfContains = {QStringLiteral("qEnvironmentVariable")};
-    f.maxLines = 50;
-    const QString raw = QStringLiteral(
-        "src/foo.cpp:9: password = qEnvironmentVariable(\"APP_PASSWORD\");\n");
-    const AuditEngine::FilterResult r =
-        AuditEngine::applyFilter(raw, f, QStringLiteral("."));
-    EXPECT_EQ(r.count, 0)
-        << "env-read secret line should be dropped; body was: "
-        << r.body.toStdString();
 }
 
 // ANTS-6463 — a tool output path that leads out of the project is not read for

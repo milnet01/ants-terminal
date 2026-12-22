@@ -8,7 +8,7 @@ test enforces.
 A caller-supplied `timeout_sec` actually reaches `runOneGate`'s
 per-gate budget. A gate that runs under the supplied budget completes
 naturally — it is NOT killed by the kill timer. Pairs with the
-existing `verify_changes_engine.Inv2TimeoutKillsHangingGate` for
+existing `verify_changes_engine.Inv11TimedOutGateReapsBackgroundedChild` for
 bidirectional plumb coverage.
 
 ## Invariants

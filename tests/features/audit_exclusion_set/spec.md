@@ -108,6 +108,9 @@ blind spots that produced false positives on correct, idiomatic code:
 - **INV-14** `AuditEngine::applyFilter` drops a `password =
   qEnvironmentVariable(...)` finding line.
 
+INV-9, INV-12 and INV-14 are tested with each rule's own filter, read from a
+dialog (`test_audit_exclusion_filters.cpp`, bundle `test_dialogs`).
+
 The third tightening — `hardcoded_ips` constraining each group to a valid
 octet (0-255) so build numbers like `1.2.300.4` no longer false-match — is
 a **regex** change, locked by `tests/audit_self_test.sh` +

@@ -46,6 +46,9 @@ public:
     // Scan for plugins and load enabled ones. An EMPTY enabledList enables
     // every plugin found; it does not disable them all.
     void scanAndLoad(const QStringList &enabledList);
+    // Test-only: the teardown deadline and the health check's grace.
+    void setTeardownMsForTest(int ms) { m_teardownMs = ms; }
+    void setHealthGraceMsForTest(qint64 ms) { m_healthGraceMs = ms; }
     void reloadAll(const QStringList &enabledList);
 
     // Plugin list
@@ -163,9 +166,9 @@ private:
     // (ANTS-6507), one for events (ANTS-7375).
     void reportDroppedMessages();
 
-    static constexpr int kTeardownMs = 2000;     // INV-4 teardown deadline
     static constexpr int kServiceSliceMs = 10;   // wait between deliveries
-    static constexpr qint64 kHealthGraceMs = 1000;  // budget + grace slack
+    int m_teardownMs = 2000;        // INV-4 teardown deadline
+    qint64 m_healthGraceMs = 1000;  // budget + grace slack
 
     QString m_pluginDir;
     QList<PluginInfo> m_plugins;

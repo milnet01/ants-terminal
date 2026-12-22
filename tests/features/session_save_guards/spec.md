@@ -29,7 +29,8 @@ The ANTS-5106 performance pass found that two copies of Ants shared
 
 `test_session_save_guards.cpp` reads `src/sessionmanager.cpp` (located from the
 test's own path). INV-4 runs `writeFileAtomicOwnerOnly` with a stand-in `fsync`
-(`g_fsyncTempForTest`) that fails.
+(`g_fsyncTempForTest`) that fails, and with one that closes the descriptor so
+the close fails.
 
 ## Regression history
 

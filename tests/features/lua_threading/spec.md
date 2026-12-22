@@ -35,8 +35,9 @@ responsive no matter what a plugin does.
   - `Ants5107BacklogDoesNotZombifyAHealthyPlugin`: three queued runaway
     handlers do not hold Unload back. Under 1 s, nothing detached.
   - `Ants5107WedgedWorkersShareOneDeadline`: two workers stuck in one
-    uninterruptible `string.find` are both detached in under 2.7 s, not
-    2 s each.
+    uninterruptible `string.find` are both detached under one shared
+    deadline, not one each. The test sets it to 600 ms
+    (`setTeardownMsForTest`) and requires under 1050 ms.
 - **R6 (ANTS-6846) — a load announces itself before any plugin runs.**
   `Ants6846EntryDeliveredDuringAPromptSurvivesTheLoad`: a permission
   prompt that pumps the event loop delivers an earlier plugin's palette

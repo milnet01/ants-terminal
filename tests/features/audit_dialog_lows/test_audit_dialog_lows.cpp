@@ -89,14 +89,19 @@ TEST(AuditDialogLows, RecentFilesMatchAtSeparator) {
 TEST(AuditDialogLows, NoStackProcessOutlivesItsTimeout) {
     const QString src = auditSource();
     ASSERT_FALSE(src.isEmpty());
-    static const QRegularExpression stackProcess(QStringLiteral(R"(\n\s+QProcess \w+;)"));
-    const QRegularExpressionMatch m = stackProcess.match(src);
+    const std::string code = ants_test::stripComments(src.toStdString());
+    static const QRegularExpression stackProcess(
+        QStringLiteral(R"(\bQProcess\s+\w+\s*[;({])"));
+    const QRegularExpressionMatch m = stackProcess.match(QString::fromStdString(code));
     EXPECT_FALSE(m.hasMatch())
         << "a stack QProcess waits for its child again on destruction: "
         << m.captured(0).trimmed().toStdString();
-    // The definition, the destructor's release and the git runner's deleter.
-    EXPECT_GE(src.count(QStringLiteral("releaseProcess")), 3)
-        << "the destructor and the git runner no longer release their process";
+    const std::string dtor = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src.toStdString(), "AuditDialog::~AuditDialog()"));
+    EXPECT_NE(dtor.find("releaseProcess(p)"), std::string::npos)
+        << "the destructor no longer releases its processes";
+    EXPECT_NE(code.find("new QProcess, auditdialogdetail::releaseProcess"), std::string::npos)
+        << "the git runner no longer releases its process";
 }
 
 // INV-8
