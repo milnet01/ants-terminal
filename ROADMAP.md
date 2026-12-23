@@ -74494,7 +74494,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: claude-ab-request-2026-09-24.
   Lanes: roadmap.
 
-- 📋 [ANTS-5409] **indie_review_partition names tracked source outside every lane's walked roots.**
+- ✅ [ANTS-5409] **indie_review_partition names tracked source outside every lane's walked roots.**
   unassigned_count counts only leftovers inside the roots the verb walks, so
   tracked source outside them reads as covered. Two cases, same day:
   UT_Ants (computed partition, .ants/project.json source_roots:["src"])
@@ -74505,12 +74505,13 @@ fixes don't address. Roadmapped here as their own design tasks.
   Proposed: emit unwalked_roots (tracked dirs holding outlineable source —
   file_outline's languages — that no walked root contains), with a count and
   a hint naming source_roots / partition.json as the place to widen.
+  Shipped 2026-12-23: pushed in de5d9a64c, CI run 51423465690 green.
   **Layman:** The review planner should say when whole folders of code were never looked at, instead of reporting almost full coverage.
   Kind: enhancement.
   Source: code-audit-2026-09-26 (with UT_Ants session report).
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-5410] **audit_dismiss can revoke a verdict with an append-only tombstone that audit_run honours.**
+- ✅ [ANTS-5410] **audit_dismiss can revoke a verdict with an append-only tombstone that audit_run honours.**
   learned-fp.jsonl is append-only and must not be hand-edited, but
   audit_dismiss has no reverse op. UT_Ants dismissed three shell=True hits
   (bandit, ruff S602, semgrep subprocess-shell-true) that a later review
@@ -74518,6 +74519,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   returned with the same message. Proposed: op:"revoke" by fingerprint or
   rule+file+message, appending a tombstone the matcher applies after the
   dismissal, so history survives and the suppression lifts.
+  Shipped 2026-12-23: pushed in de5d9a64c, CI run 51423465690 green.
   **Layman:** If a finding was wrongly marked as a false alarm, there should be a supported way to take that back.
   Kind: enhancement.
   Source: code-audit-2026-09-26 (UT_Ants session report).
