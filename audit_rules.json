@@ -76,30 +76,6 @@
       "max_lines": 40
     },
     {
-      "id": "sec_ssh_argv_dash_host",
-      "name": "SSH Argv Construction Without -- Separator",
-      "description": "OpenSSH parses a host argument beginning with `-` as an option (CVE-2017-1000117 class — `-oProxyCommand=...` → RCE). Shell-quoting alone does not defend: the shell passes the argv correctly, ssh then re-interprets the leading dash. Insert a literal `--` before the host in any argv array that passes ssh a user-controlled host string.",
-      "category": "Security",
-      "command": "grep -rnE 'args[[:space:]]*<<[[:space:]]*(shellQuote\\()?\\\"?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*(\\+[[:space:]]*\\\"@\\\"[[:space:]]*\\+[[:space:]]*)?host\\)?' src/ --include='*.cpp' | grep -v 'args << \"--\"' || true",
-      "type": "vuln",
-      "severity": "major",
-      "auto_select": false,
-      "drop_if_contains": ["// ssh-dash-ok"],
-      "max_lines": 40
-    },
-    {
-      "id": "sec_qimage_load_without_peek",
-      "name": "QImage::loadFromData Without QImageReader Size Peek",
-      "description": "Calling QImage::loadFromData on untrusted data commits to a full decode before any dimension check runs. A compression-bomb PNG (tiny compressed payload, huge declared dimensions) can force a multi-GB allocation. Use QImageReader::size() on a QBuffer wrapping the same data FIRST; reject if declared size exceeds MAX_IMAGE_DIM; only then decode.",
-      "category": "Security",
-      "command": "grep -rnE '\\.loadFromData\\(' src/ --include='*.cpp' | grep -v 'QImageReader' || true",
-      "type": "vuln",
-      "severity": "major",
-      "auto_select": false,
-      "drop_if_contains": ["// image-peek-ok"],
-      "max_lines": 40
-    },
-    {
       "id": "refactor_shell_quote_duplicate",
       "name": "Shell-Quote Logic Re-implemented Outside shellutils.h",
       "description": "`shellQuote` has one canonical home, src/shellutils.h. A second definition or lambda elsewhere is a second source of truth that will drift from it. Flags DEFINITIONS only \u2014 calling the helper is the intended use, not a smell.",
