@@ -735,15 +735,47 @@ QStringList missingHookScripts(const QJsonObject &hooks) {
             for (const auto entries = group.toObject().value(QStringLiteral("hooks")).toArray();
                  const auto &h : entries) {
                 const QString cmd = h.toObject().value(QStringLiteral("command")).toString();
-                if (!cmd.startsWith(QLatin1Char('/'))) continue;
-                const QString path = cmd.section(QLatin1Char(' '), 0, 0);
+                QString path;
+                if (cmd.startsWith(QLatin1String("'/"))) {   // shellWord()'s form
+                    QString bare = cmd;
+                    bare.replace(QLatin1String("'\\''"), QChar(1));
+                    path = bare.section(QLatin1Char('\''), 1, 1)
+                               .replace(QChar(1), QLatin1Char('\''));
+                } else if (cmd.startsWith(QLatin1Char('/'))) {
+                    path = cmd.section(QLatin1Char(' '), 0, 0);
+                } else {
+                    continue;
+                }
                 if (!QFileInfo::exists(path) && !missing.contains(path)) missing << path;
             }
     return missing;
 }
 
-QString packCommand(const QString &hooksDir, const PackHook &h) {
+// Claude Code runs a command through a shell, so a path holding a space or a
+// shell character is single-quoted. tools/install-hooks.sh's `word` matches.
+QString shellWord(const QString &path) {
+    static const QRegularExpression plain(
+        QStringLiteral("\\A[\\p{L}\\p{N}_./@%+=:,-]+\\z"));
+    if (plain.match(path).hasMatch()) return path;
+    QString body = path;
+    body.replace(QLatin1Char('\''), QLatin1String("'\\''"));
+    return QLatin1Char('\'') + body + QLatin1Char('\'');
+}
+
+QString packPath(const QString &hooksDir, const PackHook &h) {
     return hooksDir + QLatin1Char('/') + QLatin1String(h.script);
+}
+
+QString packCommand(const QString &hooksDir, const PackHook &h) {
+    return shellWord(packPath(hooksDir, h));
+}
+
+// Pack commands as an earlier install wrote them, where quoting differs.
+QStringList unquotedCommands(const QString &hooksDir) {
+    QStringList out;
+    for (const PackHook &h : kPackHooks)
+        if (packCommand(hooksDir, h) != packPath(hooksDir, h)) out << packPath(hooksDir, h);
+    return out;
 }
 
 QStringList packCommands(const QString &hooksDir) {
@@ -884,6 +916,7 @@ Outcome installHookPack(const QStringList &packDirs) {
     QJsonObject hooks = root.value(QStringLiteral("hooks")).toObject();
     bool changed = !root.value(QLatin1String(kPackSentinel)).toBool();
     changed = dropCommands(hooks, retiredCommands(dst)) || changed;
+    changed = dropCommands(hooks, unquotedCommands(dst)) || changed;
     // A changed registration: take the pack's entries out, so its groups are
     // appended afresh. Current ones stay where they are.
     const QStringList have = packRegistrations(hooks, dst);

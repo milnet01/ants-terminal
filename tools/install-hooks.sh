@@ -71,11 +71,16 @@ fi
 mkdir -p "$(dirname "$target")"
 mkdir -p "$hooks_dir"
 
+# Claude Code runs a command through a shell, so a path holding a space or a
+# shell character is single-quoted. claudesetup.cpp's shellWord() matches.
+# shellcheck disable=SC2016  # jq's program, not the shell's
+word_def='def word: if test("^[\\p{L}\\p{N}_./@%+=:,-]+$") then . else @sh end;'
+
 # Build the hook entries we want to splice in. Schema mirrors the
 # Claude Code hook config docs (event → matcher → command). Each command
-# is a script name; jq prefixes $hooks_dir, so a `"` or `\` in it is escaped.
+# is a script name; jq prefixes $hooks_dir and quotes the result.
 hook_entries() {
-    jq --arg d "$hooks_dir" '.hooks[][].hooks[].command |= ($d + "/" + .)' <<'EOF'
+    jq --arg d "$hooks_dir" "$word_def"'.hooks[][].hooks[].command |= ($d + "/" + . | word)' <<'EOF'
 {
   "ants_hooks_pack_v1": true,
   "hooks": {
@@ -139,8 +144,8 @@ splice_install() {
     # Not jq's `*`, which REPLACES arrays and so dropped every existing
     # group under an event the pack also uses (INV-13).
     jq --argjson pack "$(hook_entries)" --argjson drop "$drop" \
-       --argjson retired "$retired_commands" "$strip_def"'
-        strip($drop + $retired)
+       --argjson retired "$retired_commands" --argjson unquoted "$unquoted_commands" "$strip_def"'
+        strip($drop + $retired + $unquoted)
         | .ants_hooks_pack_v1 = true
         | .hooks = (reduce ($pack.hooks | to_entries[]) as $e (.hooks // {};
             (.[$e.key] // []) as $have
@@ -168,12 +173,16 @@ registrations_current() {
 # another folder is kept, and a new hook goes in hook_entries only.
 pack_files=("$src_dir"/ants-*.sh "$src_dir"/_common.sh)
 pack_commands="$(hook_entries | jq -c '[.hooks[][].hooks[].command] | unique')"
+# The same commands without the quoting, as an earlier install wrote them.
+unquoted_commands="$(printf '%s\n' "${pack_files[@]##*/}" \
+    | jq -R --arg d "$hooks_dir" "$word_def"'($d + "/" + .) | select(word != .)' | jq -sc '.')"
 
 splice_uninstall() {
     local current
     current="$(read_settings)"
     jq --argjson cmds "$pack_commands" --argjson retired "$retired_commands" \
-        "$strip_def"' del(.ants_hooks_pack_v1) | strip($cmds + $retired)' <<<"$current"
+        --argjson unquoted "$unquoted_commands" \
+        "$strip_def"' del(.ants_hooks_pack_v1) | strip($cmds + $unquoted + $retired)' <<<"$current"
 }
 
 # True when the sentinel is set, the registrations are current and every pack

@@ -68,8 +68,12 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
     the pack ships, never another `ants-*.sh` in the hooks dir. It
     matches a hook by its full path, so a user's same-named script in
     another folder survives (ANTS-6974).
-15. **INV-15 (hooks dir escaped).** A `--hooks-dir` holding `"` or
-    `\` installs, and each command is that exact path (ANTS-6974).
+15. **INV-15 (hooks dir escaped).** A `--hooks-dir` holding `"`, `\`, `'`
+    or a space installs, and each command read by a shell is that one path
+    (ANTS-6974, ANTS-7113). An install replaces the pack's unquoted entry, and
+    an uninstall removes the quoted ones. Every hook script is executable.
+    `claudesetup.cpp`'s install writes the same commands
+    (`HookPackInstall.Ants7113SpaceInHomeIsQuoted`).
 
 16. **ANTS-6094 (registrations).** A re-run over an install whose pack
     registrations differ from `hook_entries` (one missing, a matcher changed)

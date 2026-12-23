@@ -99,6 +99,53 @@ TEST(HookPackInstall, Inv16CopiesPackAndMatchesInstallScript) {
         << "\nscript: " << qPrintable(compact(readJson(other).value("hooks").toObject()));
 }
 
+// ANTS-7113 — a HOME holding a space: each command is quoted for the shell,
+// an unquoted entry is replaced, the status reads Installed, and
+// tools/install-hooks.sh writes the same hooks.
+TEST(HookPackInstall, Ants7113SpaceInHomeIsQuoted) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    sb.home = sb.path(QStringLiteral("a home"));
+    ASSERT_TRUE(QDir().mkpath(sb.home));
+    sb.env.setEnv("HOME", sb.home.toUtf8());
+    const QString raw = hooksDir(sb) + QStringLiteral("/ants-bash-veto.sh");
+    const QByteArray start =
+        QStringLiteral("{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":"
+                       "[{\"type\":\"command\",\"command\":\"%1\"}]}]}}")
+            .arg(raw).toUtf8();
+    ASSERT_TRUE(writeFile(settingsPath(sb), start));
+
+    ASSERT_TRUE(installHookPack({kPackDir}).ok);
+    const QJsonObject hooks = readJson(settingsPath(sb)).value("hooks").toObject();
+    int commands = 0;
+    for (const auto &event : hooks)
+        for (const auto groups = event.toArray(); const auto &g : groups)
+            for (const auto entries = g.toObject().value("hooks").toArray();
+                 const auto &h : entries) {
+                const QString cmd = h.toObject().value("command").toString();
+                EXPECT_TRUE(cmd.startsWith(QLatin1Char('\'')) && cmd.endsWith(QLatin1Char('\'')))
+                    << qPrintable(cmd);
+                ++commands;
+            }
+    EXPECT_GT(commands, 0);
+    EXPECT_EQ(hookPackStatus({kPackDir}).state, State::Installed)
+        << qPrintable(hookPackStatus({kPackDir}).detail);
+
+    const QString jq = QStandardPaths::findExecutable(QStringLiteral("jq"));
+    if (jq.isEmpty()) GTEST_SKIP() << "jq not installed; parity half not run";
+    const QString other = sb.path(QStringLiteral("script/settings.json"));
+    ASSERT_TRUE(writeFile(other, start));
+    QProcess p;
+    p.start(QStringLiteral("bash"),
+            {QStringLiteral(SRC_INSTALL_HOOKS_SH), QStringLiteral("--target"), other,
+             QStringLiteral("--hooks-dir"), hooksDir(sb)});
+    ASSERT_TRUE(p.waitForFinished(30000));
+    ASSERT_EQ(p.exitCode(), 0) << p.readAllStandardError().toStdString();
+    EXPECT_EQ(readJson(other).value("hooks").toObject(), hooks)
+        << "C++: " << qPrintable(compact(hooks))
+        << "\nscript: " << qPrintable(compact(readJson(other).value("hooks").toObject()));
+}
+
 // INV-16 — a settings.json that does not parse is refused and left alone.
 TEST(HookPackInstall, Inv16RefusesCorruptSettings) {
     Sandbox sb;
