@@ -587,6 +587,21 @@ TEST(SelfUpdate, Ants7335SyncOnAWorkerInstalls) {
                 && body.contains(QStringLiteral("syncFile(")));
 }
 
+// ANTS-5843 — a refused download address says so; a session that was never
+// started has no error to show.
+TEST(SelfUpdate, Ants5843RefusedUrlHasItsOwnMessage) {
+    const QString dlg = QString::fromUtf8(readAll(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
+    const qsizetype at = dlg.indexOf(QStringLiteral("void UpdateDialog::fetchAppImage("));
+    ASSERT_GE(at, 0);
+    const QString body = dlg.mid(at, dlg.indexOf(QStringLiteral("\nvoid UpdateDialog::"), at + 1) - at);
+    const qsizetype url = body.indexOf(QStringLiteral("if (!SelfUpdate::isAllowedUrl(url)) {"));
+    const qsizetype begin = body.indexOf(QStringLiteral("if (!m_session->begin()) {"));
+    ASSERT_GE(url, 0) << "the address check is not on its own";
+    ASSERT_GT(begin, url);
+    EXPECT_FALSE(body.mid(url, begin - url).contains(QStringLiteral("m_session->error()")))
+        << "a refused address reports the session's empty error";
+}
+
 TEST(SelfUpdate, InstallKind) {
     expect_reset();
     using SelfUpdate::InstallKind;

@@ -237,7 +237,12 @@ void UpdateDialog::onSmallFetched() {
 void UpdateDialog::fetchAppImage() {
     const QString asset = SelfUpdate::assetName(m_release.version());
     const QUrl url = m_release.assets.value(asset);
-    if (!SelfUpdate::isAllowedUrl(url) || !m_session->begin()) {
+    if (!SelfUpdate::isAllowedUrl(url)) {
+        fail(tr("This release carries no signed update (%1). Download it from the "
+                "release page instead.").arg(asset));
+        return;
+    }
+    if (!m_session->begin()) {
         fail(tr("The download could not start: %1").arg(m_session->error()));
         return;
     }
