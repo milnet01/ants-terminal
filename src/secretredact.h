@@ -211,8 +211,9 @@ inline const std::vector<Rule> &rules()
         // quotes, and shell metacharacters so we don't slurp the rest
         // of a command line. ANTS-6638 — a quote may close the keyword,
         // so the JSON form `"password": "…"` matches too.
+        // ANTS-8052 — AWS_SECRET_ACCESS_KEY, SECRET_KEY, SECRET_KEY_BASE.
         { QRegularExpression(QStringLiteral(
-              "(?i)(?:api[_-]?key|token|password|passwd|secret)['\"]?\\s*[:=]\\s*['\"]?([A-Za-z0-9+/=_\\-\\.]{8,})['\"]?")),
+              "(?i)(?:api[_-]?key|token|password|passwd|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)['\"]?\\s*[:=]\\s*['\"]?([A-Za-z0-9+/=_\\-\\.]{8,})['\"]?")),
           QStringLiteral("generic_secret"), 1 },
     };
     return kRules;

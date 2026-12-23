@@ -226,6 +226,17 @@ TEST(AiContextRedaction, Main) {
           QStringLiteral("sneakyvalue123"),
           QStringLiteral("generic_secret"),
           QStringLiteral("api_key:") },
+        // ANTS-8052 — a keyword that goes on before the separator.
+        { "Aws_secret_access_key",
+          QStringLiteral("AWS_SECRET_ACCESS_KEY=") + QString(40, QLatin1Char('q')),
+          QString(40, QLatin1Char('q')),
+          QStringLiteral("generic_secret"),
+          QStringLiteral("AWS_SECRET_ACCESS_KEY=") },
+        { "Secret_key_base",
+          QStringLiteral("SECRET_KEY_BASE: sneakyvalue123"),
+          QStringLiteral("sneakyvalue123"),
+          QStringLiteral("generic_secret"),
+          QStringLiteral("SECRET_KEY_BASE:") },
         // ANTS-6638 — the quote closing a JSON key used to stop the match.
         { "Generic_secret_json",
           QStringLiteral("{\"password\": \"hunter22xyzlong\"}"),

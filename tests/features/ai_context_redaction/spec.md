@@ -4,8 +4,7 @@
 
 When the user opens the AI dialog (`Ctrl+Alt+A`), `MainWindow` populates
 it with recent terminal scrollback via
-`m_aiDialog->setTerminalContext(t->recentOutput(m_config.aiContextLines()))`
-(`mainwindow.cpp:1160`). `AiDialog::sendRequest` then interpolates
+`m_aiDialog->setTerminalContext(t->recentLogicalOutput(m_config.aiContextLines()))`. `AiDialog::sendRequest` then interpolates
 `m_terminalContext` verbatim into the system prompt
 (`aidialog.cpp:182`) and POSTs the resulting JSON body to whatever
 endpoint the user has configured — OpenAI, Anthropic, an in-house
@@ -127,7 +126,7 @@ contract break):
 | Bearer header | `(?i)bearer\s+\S{20,}` — replace `bearer <token>` with `[REDACTED:bearer]` | `bearer` |
 | Basic header (ANTS-6638) | `[Bb]asic\s+[A-Za-z0-9+/]{16,}={0,2}` — replace `Basic <b64>` with `[REDACTED:basic_auth]` | `basic_auth` |
 | URL password (ANTS-6638) | `scheme://user:password@` — replace the password only | `url_credentials` |
-| Generic secret assignment | `(?i)(api[_-]?key\|token\|password\|passwd\|secret)['"]?\s*[:=]\s*['"]?\S{8,}['"]?` — replace value only; the optional quote after the keyword covers JSON's `"password": "…"` (ANTS-6638) | `generic_secret` |
+| Generic secret assignment | `(?i)(api[_-]?key\|token\|password\|passwd\|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)['"]?\s*[:=]\s*['"]?\S{8,}['"]?` — replace value only; the optional quote after the keyword covers JSON's `"password": "…"` (ANTS-6638), and the tail after `secret` covers `AWS_SECRET_ACCESS_KEY` (ANTS-8052) | `generic_secret` |
 | PEM private key block | `-----BEGIN [^\-\n]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [^\-\n]*PRIVATE KEY(?: BLOCK)?-----` (multi-line) | `private_key` |
 
 Precedence: higher-specificity patterns match first
