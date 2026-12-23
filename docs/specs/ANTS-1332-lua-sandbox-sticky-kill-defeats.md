@@ -1,6 +1,6 @@
 # ANTS-1332 — Lua sandbox sticky-kill defeats pcall-nesting wall-clock evasion
 
-**Status:** spec → test → implement
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Kind:** security
 **Source:** indie-review-2026-05-14 (lane-6 H-1)
 **Pairs with:** ANTS-1172 (the original wall-clock budget added the

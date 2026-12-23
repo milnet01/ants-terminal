@@ -3915,6 +3915,18 @@ for the rotation contract.
   Kind: fix. Source: user-2026-05-08.
   Source: user-2026-05-08.
 
+- ✅ [ANTS-1217] **Hybrid GoogleTest bundle consolidation: tests build as a few shared programs, not one each.**
+  Shipped in 0.7.80 (first commit 04789db1). A build on
+  2026-05-09 ran the machine out of memory. The sources moved into static
+  libraries, tests into shared bundles, and Ninja job pools cap how many
+  compiles and links run at once.
+  Spec: docs/specs/ANTS-1217-hybrid-googletest-bundle-consolidation.md.
+  Record restored 2026-12-23 under its own id (ANTS-7838).
+  **Layman:** Building the tests no longer uses up the machine's memory and takes other programs down.
+  Kind: refactor.
+  Source: user-incident-2026-05-09.
+  Lanes: build, tests.
+
 ## 0.7.81 — released 2026-05-10
 
 - ✅ [ANTS-1218] **Tasks chip "X/Y" semantics are inverted — reads as completed-of-total but is actually remaining-of-total.**
@@ -11750,6 +11762,28 @@ for the rotation contract.
   now leads with a notice giving its heading count. Locked by
   roadmap_dialog_cards INV-30.
   Lanes: roadmapdialog.
+
+- ✅ [ANTS-1332] **Lua sandbox stops a timed-out plugin for good, however deeply it nests `pcall`.**
+  Shipped in 0.7.92 (commit 88ab1096). Once the time budget is
+  spent, a sticky flag makes every later hook call raise the error and
+  drops the hook interval to one instruction.
+  Spec: docs/specs/ANTS-1332-lua-sandbox-sticky-kill-defeats.md.
+  Record restored 2026-12-23 under its own id (ANTS-7838).
+  **Layman:** A plugin that runs too long is always stopped, even if it tries to catch the stop signal.
+  Kind: security.
+  Source: review-code-2026-05-14.
+  Lanes: plugins.
+
+- ✅ [ANTS-1372] **MCP verbs that change a project refuse when the caller's folder is not the focused tab's.**
+  Shipped in 0.7.92 (commit 6cbadb30, together with ANTS-1342).
+  Every verb scoped to a project root checks the caller's folder first and
+  refuses with `cwd_mismatch`.
+  Spec: docs/specs/ANTS-1372-caller-cwd-gate-mutating-mcp.md.
+  Record restored 2026-12-23 under its own id (ANTS-7838).
+  **Layman:** A Claude session in one project can no longer change another project's files by mistake.
+  Kind: security.
+  Source: incident-2026-05-14.
+  Lanes: mcp.
 
 ## 0.7.93 — released 2026-06-04
 
@@ -113681,7 +113715,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7533] **Fix the ANTS-7247 commit sha and the missing ANTS-1217, 1332 and 1372 citations.**
+- ✅ [ANTS-7533] **Fix the ANTS-7247 commit sha and the missing ANTS-1217, 1332 and 1372 citations.**
   Review type: Document.
   Area: roadmap store bodies, commit record and docs/specs ledger; problem
   type: citation does not resolve.
@@ -113706,6 +113740,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   All three shipped (first tags v0.7.80, v0.7.92,
   v0.7.92). ANTS-1332's spec Status still reads "spec → test →
   implement".
+  2026-12-23: LQ3-2 done through ANTS-7838; roadmap_query lists none of
+  the three as missing.
   **Layman:** Some records point at commits, ids or releases that do not exist or do not match. Fixing them keeps the project history trustworthy.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
@@ -113853,7 +113889,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7838] **Restore the lost roadmap records ANTS-1217, ANTS-1332 and ANTS-1372 under their own ids.**
+- ✅ [ANTS-7838] **Restore the lost roadmap records ANTS-1217, ANTS-1332 and ANTS-1372 under their own ids.**
   All three shipped (commits 04789db1, 88ab1096, 6cbadb30; first tags
   v0.7.80, v0.7.92, v0.7.92) and have specs and CHANGELOG bullets, but
   roadmap_query ids lists them in missing_ids. roadmap_log op:append
@@ -113862,6 +113898,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   free old id, or rewording the citations. Then set ANTS-1332's spec
   Status to shipped in 0.7.92.
   How to prove: roadmap_query ids for the three lists no missing_ids.
+  2026-12-23: a shipped item may take back a free old id (6135fc99c).
+  ANTS-1217, 1332 and 1372 are restored under their own ids, and the
+  ANTS-1332 spec says shipped in 0.7.92.
   **Layman:** Three finished pieces of work lost their entries in the project to-do list; the tool that adds entries cannot reuse an old number, so they need another way back.
   Kind: doc-fix.
   Source: ANTS-7533 follow-up, 2026-12-04.
