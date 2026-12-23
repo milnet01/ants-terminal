@@ -2156,11 +2156,12 @@ const QRegularExpression &rxLinkLine() {
 }
 
 // The ids of a link line, or empty when the value is not a clean id list.
-// Not idTokenPattern(): it takes a letter-led prefix and any number of `-`
-// parts, so `PASS-41-5-B` passes and `3D_E-0042` does not.
+// Besides idTokenPattern(), a letter-led prefix with any number of `-` parts
+// is taken, for `PASS-41-5-B`.
 QStringList linkIdsIn(QString value) {
     static const QRegularExpression rxId(
-        QStringLiteral("^[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+$"));
+        QStringLiteral("^(?:[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+|") +
+        idTokenPattern() + QStringLiteral(")$"));
     value = value.trimmed();
     if (value.endsWith(QLatin1Char('.')))
         value.chop(1);

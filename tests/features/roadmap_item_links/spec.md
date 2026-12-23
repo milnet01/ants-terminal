@@ -34,4 +34,7 @@ drives `roadmap_log`, `roadmap_query` and `feedback_query` through
 - **INV-10** `feedback_query` reports a cited parent's open part in
   `mapped_id_parts`, and `mapped_id_status` keeps the parent's own status.
 
+- **INV-11** A link line takes every project id shape, a digit-led prefix
+  (`3D_E-0042`) among them, and the multi-part pass id.
+
 *Test:* `test_roadmap_item_links.cpp`.

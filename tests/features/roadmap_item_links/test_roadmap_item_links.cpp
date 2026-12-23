@@ -11,6 +11,7 @@
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
+#include "roadmapparse.h"
 #include "roadmapstore.h"
 
 #include <gtest/gtest.h>
@@ -800,4 +801,13 @@ TEST(RoadmapItemLinks, BodyWriteRederivesRelatesTo) {
     r = amend(rc, root, "DEMO-0002", "Dependencies: DEMO-0003.", "Dependencies: none.");
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
     EXPECT_TRUE(relates("DEMO-0003").isEmpty()) << "neither end declares it now";
+}
+
+// INV-11 — a link line takes every project id shape, a digit-led prefix too.
+TEST(RoadmapItemLinks, Ants5873DigitLedPrefixLinks) {
+    const auto lines = RoadmapParse::extractLinkLines(
+        QStringLiteral("Blocked-by: 3D_E-0042, PASS-41-5-B."), false);
+    EXPECT_EQ(lines.byType.value(QStringLiteral("blocked-by")),
+              (QStringList{QStringLiteral("3D_E-0042"), QStringLiteral("PASS-41-5-B")}));
+    EXPECT_TRUE(lines.body.isEmpty());
 }
