@@ -37,12 +37,15 @@ export function isResumePrompt(language: string, paragraph: string): boolean {
 // live typst block keeps its own, or it would show as code.
 export function markResumeBlocks(md: string): string {
   let open: string | null = null
+  let indent = 0 // where the open block's fence starts
   let paragraph: string[] = []
   let ended = false // a blank line came after `paragraph`
   return md.split('\n').map(line => {
     if (open) {
-      const bare = line.replace(/^[ \t>]*/, '').trimEnd()
-      if (bare.startsWith(open) && bare === open[0]!.repeat(bare.length)) open = null
+      const prefix = /^[ \t>]*/.exec(line)![0]
+      const bare = line.slice(prefix.length).trimEnd()
+      // A fence indented 4 or more past the opening one is the block's text.
+      if (prefix.length <= indent + 3 && bare.startsWith(open) && bare === open[0]!.repeat(bare.length)) open = null
       return line
     }
     const m = OPENING.exec(line)
@@ -50,6 +53,7 @@ export function markResumeBlocks(md: string): string {
       const [, before, mark, language, rest] = m as unknown as [string, string, string, string, string]
       const isOne = !isTypstInfo(language) && isResumePrompt(language, paragraph.join(' '))
       open = mark
+      indent = before.length
       paragraph = []
       return isOne ? `${before}${mark}${RESUME_LANGUAGE}${rest}` : line
     }

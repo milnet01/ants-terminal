@@ -11,10 +11,12 @@
 # When the payload names its event the hook now answers in JSON: a
 # `systemMessage` the user sees, plus `additionalContext` telling Claude to
 # read the mail before anything else. On PostToolUse and (ANTS-5716)
-# UserPromptSubmit it speaks only when the count has RISEN since this session
-# was last told; PostToolUse also asks ants-mcpd at most once per
+# UserPromptSubmit it speaks only when the count has RISEN, or a newer message
+# has arrived, since this session was last told; PostToolUse also asks ants-mcpd at most once per
 # ANTS_INBOX_INTERVAL seconds (default 30). A payload with no event gets the
-# plain line, as before.
+# plain line, as before. Without jq the event is unknown, except that a
+# PostToolUse payload is recognised and left alone: it has no session id to
+# throttle by.
 #
 # Unlike the rest of the pack it is NOT gated on `.ants-project`: the store
 # mailbox serves every registered project. ants-mcpd decides which project the
@@ -45,6 +47,9 @@ if command -v jq >/dev/null 2>&1; then
         IFS= read -r -d '' sid
     } < <(jq -j '[.hook_event_name, .agent_id, .cwd, .session_id]
                  | map((. // "") | tostring | . + "\u0000") | add' 2>/dev/null)
+else
+    IFS= read -r -d '' payload
+    [[ $payload =~ \"hook_event_name\"[[:space:]]*:[[:space:]]*\"PostToolUse\" ]] && exit 0
 fi
 # A session id names a state file, so only a valid one is used.
 sid="$(ants_validate_session_id "$sid")"
@@ -126,15 +131,21 @@ reply="$(timeout 2 "$mcpd" --call session_message "$request" 2>/dev/null || true
 # ANTS-7324 — a bash regex, not grep | head | cut.
 [[ $reply =~ \"unacked_count\":([0-9]+) ]] || exit 0
 count="${BASH_REMATCH[1]}"
+# The one message asked for is the newest. Its id tells new mail apart when an
+# ack and an arrival leave the count unchanged.
+newest=0
+[[ $reply =~ \"message_id\":([0-9]+) ]] && newest="${BASH_REMATCH[1]}"
 
 told=0
+told_id=0
 if [ -n "$state" ] && [ -r "$state" ]; then
-    told="$(head -n 1 "$state" 2>/dev/null || echo 0)"
+    { read -r told; read -r told_id; } < "$state"
     case "$told" in ''|*[!0-9]*) told=0 ;; esac
+    case "$told_id" in ''|*[!0-9]*) told_id=0 ;; esac
 fi
 remember() {
     [ -n "$state" ] || return 0
-    { [ -d "$state_dir" ] || mkdir -p "$state_dir" 2>/dev/null; } && printf '%s\n' "$1" > "$state" 2>/dev/null
+    { [ -d "$state_dir" ] || mkdir -p "$state_dir" 2>/dev/null; } && printf '%s\n' "$1" "$newest" > "$state" 2>/dev/null
 }
 
 if [ "$count" = 0 ]; then
@@ -144,7 +155,8 @@ fi
 # Mid-session, speak only about mail that arrived since this session was told.
 # ANTS-5716: UserPromptSubmit too; only SessionStart repeats a known count.
 if { [ "$event" = "PostToolUse" ] || [ "$event" = "UserPromptSubmit" ]; } \
-    && [ "$count" -le "$told" ]; then
+    && [ "$count" -le "$told" ] \
+    && { [ "$told_id" -eq 0 ] || [ "$newest" -le "$told_id" ]; }; then
     remember "$count"
     exit 0
 fi

@@ -295,7 +295,8 @@ int runMain() {
     const std::pair<const char *, const char *> oneShot[] = {
         {"mcp list", "run:mcp list|X=\n"}, {"update", "update\n"},
         {"-p hi", "run:-p hi|X=\n"},       {"--version", "run:--version|X=\n"},
-        {"--help", "run:--help|X=\n"},     {"--model opus -p hi", "run:--model opus -p hi|X=\n"}};
+        {"--help", "run:--help|X=\n"},     {"--model opus -p hi", "run:--model opus -p hi|X=\n"},
+        {"remote-control", "run:remote-control|X=\n"}};
     for (const auto &[args, expected] : oneShot) {
         log = runCase(s, args);
         check(log == first + expected, "ANTS-7844-INV-2",

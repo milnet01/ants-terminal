@@ -16,7 +16,8 @@ in [`claude-plugins/ants-intelligent-ui/`](../../../claude-plugins/ants-intellig
   `tests/resume.test.ts` and `tests/stream.test.ts`: one click on a block
   starts one request until it ends.
 - **ANTS-7985** — the same run: which blocks of a reply are resume prompts,
-  and that no other block's language changes.
+  and that no other block's language changes. *(ANTS-8071)* A fence indented
+  four or more past a block's opening fence does not close it.
 - **ANTS-7925** — the same run's `tests/stream.test.ts`: a reply is drawn
   from its text so far while it streams, and an old live picture's folder is
   deleted once a newer one shows.

@@ -17,6 +17,8 @@ source is `packaging/cc-job/cc-job`.
 
 - **INV-5** — A variable exported to `cc-job start` reaches the job with its
   exact value, and `--help` says so.
+  *(ANTS-8071)* That holds for names cc-job uses itself, such as `log`,
+  `rec`, `vars` and `name`, and none of them redirects the job's files.
   *Breaks when:* a test job silently falls back to its defaults, such as a
   live database.
 - **INV-6** — The session's own variables, such as `CLAUDE_CODE_SESSION_ID`
@@ -92,6 +94,8 @@ source is `packaging/cc-job/cc-job`.
   *Breaks when:* a busy machine refuses one connection and a running job is
   reported as stopped, or its log is deleted.
 
+- **INV-22** *(ANTS-8071)* — Two `start`s of one name at the same moment
+  start one job; the other is refused as already running.
 - **INV-20** *(ANTS-5737)* — `summary <name> [N]` prints the status line, then
   tests passed and failed from ctest, pytest, cargo test and GoogleTest output,
   then each failing test's name. GoogleTest lines are left out where ctest
@@ -102,11 +106,15 @@ source is `packaging/cc-job/cc-job`.
   exits `0` whatever the job's code, and counts as showing the log only when it
   found something. `--help` names it.
   *Breaks when:* a session reads a whole log to learn which tests failed.
+  *(ANTS-8071)* An invalid pattern in `.ants/job-noise` is reported and the
+  file ignored; a NUL byte in the log, or an exception named like
+  `TypeError:`, hides no error line.
 - **INV-21** *(ANTS-6774)* — `status --here`, with or without `--all`, lists
   only jobs started under the current git root, or under the current folder
   outside a repository. A folder whose name merely begins the same is another
   project. Every status line names the job's folder. `--here` with a job name
   exits `2`. `--help` names it.
+  *(ANTS-8071)* A job started through a symlinked path is listed too.
   *Breaks when:* a session searches every project's jobs to find its own.
 
 The test starts its job through a stand-in `systemd-run`, so it needs no

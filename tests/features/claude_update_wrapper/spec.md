@@ -21,7 +21,8 @@ the real claude with the same arguments.
 **INV-2 — other uses do not update.** A subcommand (`mcp`, `update`,
 `doctor` and the rest of `claude --help`'s list), `-p`/`--print`,
 `-v`/`--version` or `-h`/`--help` anywhere in the arguments, or a stdin or stdout that is not a
-terminal runs the real claude straight away.
+terminal runs the real claude straight away. `remote-control` is one of the
+subcommands (ANTS-8071).
 
 **INV-3 — the switch.** `"claude.update_before_session": false` in
 `config.json` turns updating off. The wrapper reads it at each launch.
