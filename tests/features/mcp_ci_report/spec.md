@@ -59,6 +59,18 @@ name build output (`ccache`, `sccache`, `build`): that is one download cached
 on purpose. Different paths, or a shared build-output path, still fire, as
 does a shared key with no path. Test: `McpCiReport.Ants6739IdenticalDownloadCacheIsQuiet`.
 
+## ANTS-6425, 6426, 6704 — durations, places and a declined label
+
+- `McpCiReport.Ants6425DurationsPerWorkflow` — `durations[]` gives each
+  workflow's successful runs: median, 90th percentile, longest, and the median
+  wait before the first job starts. A failed run is not timed.
+- `McpCiReport.Ants6426RunnerLatestNamesFileLineAndMatrixEntry` — a
+  `runner_latest` finding names the file, the `runs-on:` line, and each matrix
+  label it means with its line.
+- `McpCiReport.Ants6704RunnerLatestCanBeDeclined` — a comment line naming a
+  `-latest` label with `declined`, `by measurement` or `not worth` keeps the
+  check quiet for that file; a step printing the words does not.
+
 ## ANTS-5706 — `op:"checks"`
 
 `op:"checks"` with `pr` replies the head commit's check counts, the sorted

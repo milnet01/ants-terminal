@@ -63,7 +63,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "runner_latest, cache_size, cache_key_shared, cache_save_skipped, "
                         "test_parallelism, repo_ambiguous (a fork it cannot tell apart). "
                         "Each finding names its runs, SHAs and the "
-                        "standard it cites. source:\"saved\" reads the last report with no "
+                        "standard it cites. durations[] gives each workflow's median, "
+                        "p90 and longest run. source:\"saved\" reads the last report with no "
                         "network. op:\"checks\" with pr or ref instead returns one commit's "
                         "check counts, failing names and what also fails on the base "
                         "branch. caller_cwd Required.");
@@ -75,7 +76,12 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "workflow files, else today's; one it cannot read is listed in "
                         "unread[], never guessed. queue_wait (ANTS-6705): a job's "
                         "median wait from its own creation to its start is over 5 "
-                        "minutes, so one long wait among fast runs draws none.");
+                        "minutes, so one long wait among fast runs draws none. "
+                        "durations[] (ANTS-6425): per workflow, its successful runs' "
+                        "median_secs, p90_secs, max_secs and queue_wait_median_secs. "
+                        "runner_latest carries file, line and matrix[] {label, line}, "
+                        "and stays quiet where a comment line in that file names a "
+                        "-latest label with declined, by measurement or not worth.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;

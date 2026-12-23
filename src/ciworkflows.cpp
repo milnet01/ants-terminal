@@ -527,6 +527,65 @@ double shellGuardMinutes(const QString &run) {
     return unit == QLatin1Char('s') ? n / 60.0 : unit == QLatin1Char('h') ? n * 60.0 : n;
 }
 
+namespace {
+
+// Whether `line` holds `label` as a whole runner label.
+bool namesLabel(const QString &line, const QString &label) {
+    const QRegularExpression word(QStringLiteral("(?<![\\w.-])")
+                                  + QRegularExpression::escape(label)
+                                  + QStringLiteral("(?![\\w.-])"));
+    return word.match(line).hasMatch();
+}
+
+// ANTS-6426, ANTS-6704 — what the parsed values do not keep: the line each
+// job names its runner on, and a comment declining a versioned runner label.
+void locateRunners(Workflow &w, const QString &body) {
+    static const QRegularExpression keyLine(
+        QStringLiteral(R"(^( *)(?:- +)?["']?([^\s"':]+)["']?\s*:(?:\s|$))"));
+    static const QRegularExpression declined(
+        QStringLiteral(R"(-latest\b.*(?:declined|by measurement|not worth)|(?:declined|by measurement|not worth).*-latest\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    bool inJobs = false;
+    int jobIndent = -1;     // of the job ids, from the first one
+    Job *job = nullptr;
+    int number = 0;
+    for (const QString &line : body.split(QLatin1Char('\n'))) {
+        ++number;
+        const QString text = line.trimmed();
+        if (text.isEmpty()) continue;
+        if (text.startsWith(QLatin1Char('#'))) {
+            w.latestDeclined = w.latestDeclined || declined.match(text).hasMatch();
+            continue;
+        }
+        const auto key = keyLine.match(line);
+        const int indent = key.hasMatch() ? int(key.capturedLength(1)) : -1;
+        if (indent == 0) {
+            inJobs = key.captured(2) == QLatin1String("jobs");
+            job = nullptr;
+            continue;
+        }
+        if (!inJobs) continue;
+        if (indent > 0 && (jobIndent < 0 || indent == jobIndent)) {
+            jobIndent = indent;
+            const auto it = std::find_if(w.jobs.begin(), w.jobs.end(), [&key](const Job &j) {
+                return j.id == key.captured(2);
+            });
+            job = it == w.jobs.end() ? nullptr : &*it;
+            continue;
+        }
+        if (!job) continue;
+        if (job->runsOnLine == 0 && key.captured(2) == QLatin1String("runs-on")) {
+            job->runsOnLine = number;
+            continue;
+        }
+        for (const QString &label : job->matrixRunsOn)
+            if (!job->matrixLabelLines.contains(label) && namesLabel(line, label))
+                job->matrixLabelLines.insert(label, number);
+    }
+}
+
+}  // namespace
+
 void parseInto(Result &out, const QString &rel, const QString &body, const FileReader &readFile) {
     // ANTS-6637 — the parse rescans text per nesting level; a file past the
     // cap is no workflow anyone wrote, and is unread rather than parsed.
@@ -578,6 +637,7 @@ void parseInto(Result &out, const QString &rel, const QString &body, const FileR
         }
         w.jobs.append(j);
     }
+    locateRunners(w, body);
     out.workflows.append(w);
 }
 

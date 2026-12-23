@@ -1458,6 +1458,69 @@ TEST(McpCiReport, Ants6420RunnerLatestThroughAMatrix) {
         << "a matrix it cannot read names no runner";
 }
 
+// ANTS-6426 (LottoTracker): the finding points at the runs-on line, and at
+// each matrix entry it means.
+TEST(McpCiReport, Ants6426RunnerLatestNamesFileLineAndMatrixEntry) {
+    const CiWorkflows::Result wf = workflow(QStringLiteral(
+        "name: CI\n"                                   // 1
+        "jobs:\n"                                      // 2
+        "  plain:\n"                                   // 3
+        "    # the image GitHub gives\n"               // 4
+        "    runs-on: ubuntu-latest\n"                 // 5
+        "    steps:\n      - run: make\n"             // 6, 7
+        "  legs:\n"                                    // 8
+        "    strategy:\n      matrix:\n"              // 9, 10
+        "        include:\n"                           // 11
+        "          - os: ubuntu-24.04\n"               // 12
+        "          - os: macos-latest\n"               // 13
+        "    runs-on: ${{ matrix.os }}\n"));           // 14
+    const CiReport::Analysis a = CiReport::analyse(QJsonObject(), wf, kNow, 30);
+    const QList<QJsonObject> f = ofCheck(a, "runner_latest");
+    ASSERT_EQ(f.size(), 2) << dump(a.findings);
+    const QString file = QStringLiteral(".github/workflows/ci.yml");
+    EXPECT_EQ(f[0].value("job").toString(), QStringLiteral("legs"));
+    EXPECT_EQ(f[0].value("file").toString(), file);
+    EXPECT_EQ(f[0].value("line").toInt(), 14);
+    EXPECT_EQ(f[0].value("matrix").toArray(),
+              (QJsonArray{QJsonObject{{"label", "macos-latest"}, {"line", 13}}})) << dump(f[0]);
+    EXPECT_EQ(f[1].value("job").toString(), QStringLiteral("plain"));
+    EXPECT_EQ(f[1].value("line").toInt(), 5);
+    EXPECT_FALSE(f[1].contains("matrix"));
+}
+
+// ANTS-6704 (contact-list): a comment line naming a -latest label and a
+// decline keeps the check quiet for that file; either half alone does not.
+TEST(McpCiReport, Ants6704RunnerLatestCanBeDeclined) {
+    const auto fires = [](const char *comment) {
+        const CiWorkflows::Result wf = workflow(QStringLiteral(
+            "name: CI\n%1\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n"
+            "      - run: echo 'ubuntu-latest declined'\n").arg(QString::fromLatin1(comment)));
+        return !ofCheck(CiReport::analyse(QJsonObject(), wf, kNow, 30), "runner_latest").isEmpty();
+    };
+    EXPECT_FALSE(fires("# ubuntu-latest on purpose: a pinned label is declined (DESIGN.md 3)"));
+    EXPECT_FALSE(fires("# Not worth pinning: ubuntu-latest is what users have."));
+    EXPECT_TRUE(fires("# ubuntu-latest is the newest image"));
+    EXPECT_TRUE(fires("# the cache row is declined"));
+    EXPECT_TRUE(fires("")) << "a step that prints the words declines nothing";
+}
+
+// ANTS-6425 (LottoTracker): each workflow's successful runs, timed from the
+// first job's start to the last one's end.
+TEST(McpCiReport, Ants6425DurationsPerWorkflow) {
+    History h;
+    for (int i = 1; i <= 10; ++i)
+        h.add(i, kNow.addSecs(-3600 * i), QStringLiteral("b"), 5, 60 * i);
+    h.add(11, kNow.addSecs(-60), QStringLiteral("b"), 5, 9000, QStringLiteral("failure"));
+    h.add(12, kNow.addSecs(-120), QStringLiteral("s"), 7, 30, QStringLiteral("success"), {},
+          QStringLiteral("push"), QStringLiteral("Lint"));
+    const CiReport::Analysis a = CiReport::analyse(h.json(), CiWorkflows::Result(), kNow, 30);
+    EXPECT_EQ(a.durations, (QJsonArray{
+        QJsonObject{{"workflow", "CI"}, {"runs", 10}, {"median_secs", 330}, {"p90_secs", 540},
+                    {"max_secs", 600}, {"queue_wait_median_secs", 5}},
+        QJsonObject{{"workflow", "Lint"}, {"runs", 1}, {"median_secs", 30}, {"p90_secs", 30},
+                    {"max_secs", 30}, {"queue_wait_median_secs", 7}}})) << dump(a.durations);
+}
+
 // ANTS-6700 (UT_Ants): a job named by a matrix expression matches the names
 // the matrix expands it to, from an axis or `include` entries; a value no
 // entry holds stays unread.

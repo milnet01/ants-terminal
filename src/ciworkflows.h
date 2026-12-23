@@ -45,6 +45,11 @@ struct Job {
     // The labels a `runs-on: ${{ matrix.<key> }}` expands to: <key>'s axis
     // values and its `include` entries' values (ANTS-6420). Empty otherwise.
     QStringList matrixRunsOn;
+    // ANTS-6426 — the 1-based line of the job's `runs-on:` key, and of the
+    // first line in the job naming each matrixRunsOn label; 0 or absent when
+    // the text does not show it plainly.
+    int runsOnLine = 0;
+    QHash<QString, int> matrixLabelLines;
     // An anchored pattern for the API names a `name:` holding
     // `${{ matrix.<key> }}` expands to (ANTS-6700). Empty otherwise.
     // Compiled once per parse, not per match (ANTS-7357).
@@ -63,6 +68,10 @@ struct Workflow {
     QString name;           // top-level `name:`, else `file`
     QStringList envKeys;
     QList<Job> jobs;
+    // ANTS-6704 — a comment line naming a `-latest` label with "declined",
+    // "by measurement" or "not worth": this project tracks it on purpose.
+    // The words are local-gate.md § 9's for a declined cache.
+    bool latestDeclined = false;
 };
 
 struct Result {

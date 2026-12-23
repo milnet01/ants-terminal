@@ -365,6 +365,7 @@ QJsonDocument RemoteControl::cmdCiReport(const QJsonObject &req) {
                                                {QStringLiteral("runs"), a.runs},
                                                {QStringLiteral("workflows"), a.workflows},
                                                {QStringLiteral("files"), a.files}}},
+        {QStringLiteral("durations"), a.durations},
         {QStringLiteral("truncated"), !fetched.truncatedReason.isEmpty()},
         {QStringLiteral("truncated_reason"), CiWorkflows::orNull(fetched.truncatedReason)},
         {QStringLiteral("findings"), a.findings},

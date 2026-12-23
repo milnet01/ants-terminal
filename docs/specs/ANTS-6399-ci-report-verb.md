@@ -132,6 +132,17 @@ Reply:
 `window.files` names each workflow file the checks read, with or without
 runs (ANTS-6421).
 
+`durations` is `[{workflow, runs, median_secs, p90_secs, max_secs,
+queue_wait_median_secs}]`, one row for each workflow with a successful run in
+the window, on a clean report too (ANTS-6425). A run is timed by its latest
+attempt, from its first job's start to its last job's end. The queue wait runs
+from the first job's creation to that start, and is null when no job carries one.
+
+A finding read from the workflow files names its `file` (`files` for
+`cache_key_shared`). `runner_latest` adds `line`, the `runs-on:` line, and
+`matrix`, `[{label, line}]`, for labels a matrix supplies; a line the reader
+cannot place is null (ANTS-6426).
+
 `ci` is `"github"` or `"none"`. With `"none"` the reply carries
 `ci_none_reason` (`"no_workflows"` or `"no_github_remote"`), an empty
 `findings`, and writes no saved report. Both reasons are decided before any
@@ -187,7 +198,7 @@ or hygiene change.
 | `scheduled_red` | problem | A workflow's newest `schedule` run failed. The message says since when it has been red: the newest successful scheduled run's date, or "no green run in the window". | `local-gate.md` § 9, slow-legs row |
 | `queue_wait` | advice | A job's median wait from creation to start exceeds 5 minutes. | none |
 | `annotation` | advice | A warning annotation on the newest run of a workflow mentions deprecation or a runner image being retired (case-insensitive `deprecat`, `retire`, `will be removed`, `brownout`). Quotes the annotation. | none |
-| `runner_latest` | advice | A job's `runs-on` is a `*-latest` label, or is `${{ matrix.<key> }}` and `<key>`'s axis or `include` entries hold one (ANTS-6420). | `local-gate.md` § 9, warm-containers row, condition 1 |
+| `runner_latest` | advice | A job's `runs-on` is a `*-latest` label, or is `${{ matrix.<key> }}` and `<key>`'s axis or `include` entries hold one (ANTS-6420). Quiet for a file with a comment line naming a `-latest` label with `declined`, `by measurement` or `not worth` (ANTS-6704). | `local-gate.md` § 9, warm-containers row, condition 1 |
 | `cache_size` | advice | The repository's Actions cache usage is 80% or more of 10 GB. | `local-gate.md` § 9, caches row (prune) |
 | `cache_key_shared` | advice | Two jobs save `actions/cache` keys with the same prefix: the key with its last `${{ … }}` and everything after it removed, compared as text (`${{ runner.os }}-ccache-release-`). | `local-gate.md` § 9, caches row |
 | `cache_save_skipped` | advice | An `actions/cache/save` step's `if:` does not run after a failure (it holds none of `always()`, `failure()` or `!cancelled()`), or a job uses the combined `actions/cache`, whose save does not run when the job fails. | `local-gate.md` § 9, caches row |

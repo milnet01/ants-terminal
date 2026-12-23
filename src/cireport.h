@@ -26,6 +26,9 @@ struct Analysis {
     QJsonArray workflows;      // names seen in the window, sorted
     QList<qint64> logJobs;     // jobs whose log a finding reads, most useful first
     QJsonArray unread;         // [{file, job, field, workflow?}]: a workflow or job no file matched
+    // ANTS-6425 — [{workflow, runs, median_secs, p90_secs, max_secs,
+    // queue_wait_median_secs|null}] over the window's successful runs.
+    QJsonArray durations;
     QJsonArray files;          // [{file, workflow}]: the workflow files the checks read
 };
 

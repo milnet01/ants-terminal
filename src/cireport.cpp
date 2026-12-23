@@ -608,12 +608,20 @@ void checkAnnotations(const QList<RunRec> &runs, const QJsonObject &annotations,
 
 void checkRunnerLatest(const CiWorkflows::Result &wf, QList<Finding> &out) {
     static const QRegularExpression latest(QStringLiteral(R"((?:^|[\s,\[])[\w.]+-latest\b)"));
-    for (const CiWorkflows::Workflow &w : wf.workflows)
+    const auto lineOrNull = [](int line) { return line > 0 ? QJsonValue(line) : QJsonValue(); };
+    for (const CiWorkflows::Workflow &w : wf.workflows) {
+        if (w.latestDeclined) continue;   // ANTS-6704
         for (const CiWorkflows::Job &j : w.jobs) {
             // A label in a matrix the runs-on expression reads counts too (ANTS-6420).
             QStringList viaMatrix;
+            QJsonArray matrixEntries;   // ANTS-6426 — which entries, and where
             for (const QString &v : j.matrixRunsOn)
-                if (latest.match(v).hasMatch()) viaMatrix.append(QLatin1Char('\'') + v + QLatin1Char('\''));
+                if (latest.match(v).hasMatch()) {
+                    viaMatrix.append(QLatin1Char('\'') + v + QLatin1Char('\''));
+                    matrixEntries.append(QJsonObject{
+                        {QStringLiteral("label"), v},
+                        {QStringLiteral("line"), lineOrNull(j.matrixLabelLines.value(v))}});
+                }
             if (!latest.match(j.runsOn).hasMatch() && viaMatrix.isEmpty()) continue;
             Finding f = makeFinding("runner_latest", Severity::Advice);
             f.workflow = w.name;
@@ -626,8 +634,14 @@ void checkRunnerLatest(const CiWorkflows::Result &wf, QList<Finding> &out) {
                                  "when GitHub says so; a versioned label changes only with the workflow.")
                       .arg(j.runsOn, viaMatrix.join(QStringLiteral(" and ")),
                            viaMatrix.size() == 1 ? QStringLiteral("s") : QString());
+            f.message += QStringLiteral(" To keep it, say so in a comment line of that file "
+                                        "naming the label and the word declined.");
+            f.extra = {{QStringLiteral("file"), w.file},
+                       {QStringLiteral("line"), lineOrNull(j.runsOnLine)}};
+            if (!matrixEntries.isEmpty()) f.extra[QStringLiteral("matrix")] = matrixEntries;
             out.append(f);
         }
+    }
 }
 
 void checkCacheSize(const QJsonObject &usage, QList<Finding> &out) {
@@ -651,6 +665,7 @@ bool savesCache(const CiWorkflows::Step &s) {
 void checkCacheKeys(const CiWorkflows::Result &wf, QList<Finding> &out) {
     QMap<QString, QStringList> jobsByPrefix;
     QMap<QString, QString> wfOf;
+    QMap<QString, QJsonArray> filesOf;   // ANTS-6426
     // ANTS-6739 — each sharer's full key and path, joined. One shape across
     // every sharer, with a path that is not build output, is a cache shared
     // on purpose (the same download), not one job restoring another's build.
@@ -668,6 +683,7 @@ void checkCacheKeys(const CiWorkflows::Result &wf, QList<Finding> &out) {
                 const QString who = w.name + QStringLiteral(" / ") + j.name;
                 if (!jobsByPrefix[prefix].contains(who)) jobsByPrefix[prefix].append(who);
                 if (!wfOf.contains(prefix)) wfOf[prefix] = w.name;
+                if (!filesOf[prefix].contains(w.file)) filesOf[prefix].append(w.file);
                 shapesByPrefix[prefix].insert(s.cacheKey + QLatin1Char('\n') + s.cachePath);
                 const bool download = !s.cachePath.trimmed().isEmpty()
                     && !buildOutput.match(s.cachePath).hasMatch();
@@ -680,6 +696,7 @@ void checkCacheKeys(const CiWorkflows::Result &wf, QList<Finding> &out) {
         Finding f = makeFinding("cache_key_shared", Severity::Advice);
         f.workflow = wfOf.value(it.key());
         f.job = it.value().join(QStringLiteral(", "));
+        f.extra = {{QStringLiteral("files"), filesOf.value(it.key())}};
         f.cites = {kCachesCite};
         f.message = QStringLiteral("%1 save cache keys starting '%2', so each restores the other's "
                                    "compiled output.").arg(it.value().join(QStringLiteral(" and ")), it.key());
@@ -717,6 +734,7 @@ void checkCacheSave(const CiWorkflows::Result &wf, QList<Finding> &out) {
                 f.workflow = w.name;
                 f.job = j.name;
                 f.step = inAction ? s.calledBy : s.displayName();
+                f.extra = {{QStringLiteral("file"), w.file}};
                 f.cites = {kCachesCite};
                 f.message = why;
                 out.append(f);
@@ -852,6 +870,7 @@ void checkTestParallelism(const CiWorkflows::Result &wf, QList<Finding> &out) {
                 f.workflow = w.name;
                 f.job = j.name;
                 f.step = s.displayName();
+                f.extra = {{QStringLiteral("file"), w.file}};
                 f.cites = {QStringLiteral("local-gate.md § 9 (test-parallelism row)")};
                 f.message = QStringLiteral("ctest runs one test at a time here, and each test has "
                     "a --timeout. If the tests are isolated (no shared files, ports or global "
@@ -898,6 +917,47 @@ QJsonObject toJson(Finding f, const QJsonObject &logs) {
                                                     : QStringLiteral("unknown");
     }
     return o;
+}
+
+// ANTS-6425 — how long each workflow's runs take: its successful runs in the
+// window, each by its latest attempt, from the first job's start to the last
+// one's end. The queue wait is from the first job's creation to that start.
+QJsonArray durationsOf(const QList<RunRec> &runs) {
+    struct Times { QList<double> took, waited; };
+    QMap<QString, Times> byWorkflow;
+    for (const RunRec &r : runs) {
+        if (r.status != QLatin1String("completed") || r.conclusion != QLatin1String("success"))
+            continue;
+        QDateTime created, started, ended;
+        for (const JobRec &j : r.attempts.at(r.attempt - 1)) {
+            const qint64 span = j.span();
+            if (j.conclusion == QLatin1String("skipped") || span < 0) continue;
+            const QDateTime end = j.started.addSecs(span);
+            if (!started.isValid() || j.started < started) started = j.started;
+            if (!ended.isValid() || end > ended) ended = end;
+            if (j.created.isValid() && (!created.isValid() || j.created < created))
+                created = j.created;
+        }
+        if (!started.isValid()) continue;
+        Times &t = byWorkflow[r.workflow];
+        t.took.append(double(started.secsTo(ended)));
+        if (created.isValid()) t.waited.append(double(std::max<qint64>(0, created.secsTo(started))));
+    }
+    QJsonArray out;
+    for (auto it = byWorkflow.begin(); it != byWorkflow.end(); ++it) {
+        QList<double> &took = it->took;
+        std::sort(took.begin(), took.end());
+        const qsizetype rank90 = qsizetype(std::ceil(double(took.size()) * 0.9)) - 1;
+        out.append(QJsonObject{
+            {QStringLiteral("workflow"), it.key()},
+            {QStringLiteral("runs"), int(took.size())},
+            {QStringLiteral("median_secs"), std::round(median(took))},
+            {QStringLiteral("p90_secs"), took.at(rank90)},
+            {QStringLiteral("max_secs"), took.last()},
+            {QStringLiteral("queue_wait_median_secs"),
+             it->waited.isEmpty() ? QJsonValue() : QJsonValue(std::round(median(it->waited)))}});
+    }
+    return out;
 }
 
 // ANTS-6722 — the caller marks a history read from a fork whose repository
@@ -970,6 +1030,7 @@ Analysis analyse(const QJsonObject &history, const CiWorkflows::Result &workflow
     a.counts = {{QStringLiteral("problem"), problems},
                 {QStringLiteral("advice"), int(found.size()) - problems}};
     a.runs = int(runs.size());
+    a.durations = durationsOf(runs);
     QStringList names;
     for (const RunRec &r : runs)
         if (!names.contains(r.workflow)) names.append(r.workflow);
