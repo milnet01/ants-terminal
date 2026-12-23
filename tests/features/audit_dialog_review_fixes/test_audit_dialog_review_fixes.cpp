@@ -336,40 +336,94 @@ TEST(AuditDialogReviewFixes, CodeConstructChecksMatchInCodeOnly) {
                 & QRegularExpression::CaseInsensitiveOption);
 }
 
+namespace {
+// The audit's checks for a scratch C++ project, and whether one keeps a hit.
+struct NoiseFilters {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    QHash<QString, AuditCheck> byId;
+
+    NoiseFilters() {
+        for (const char *rel : {"CMakeLists.txt", "a.cpp"}) {
+            QFile f(QDir(project.path()).filePath(QLatin1String(rel)));
+            EXPECT_TRUE(f.open(QIODevice::WriteOnly));
+            f.write("int main() { return 0; }\n");
+        }
+        Config cfg;
+        AuditDialog dlg(project.path(), nullptr, &cfg);
+        for (const AuditCheck &c : dlg.checksForTest()) byId.insert(c.id, c);
+    }
+
+    bool kept(const char *id, const QString &line) const {
+        const auto check = byId.constFind(QLatin1String(id));
+        EXPECT_TRUE(check != byId.constEnd()) << id;
+        return check != byId.constEnd() &&
+               !AuditEngine::applyFilter(line, check->filter, project.path()).body.isEmpty();
+    }
+};
+}  // namespace
+
 // INV-18 — ANTS-5848: the path words judge a hit's path, never its text, and
 // the TODO and conflict-marker scans take no noise list at all.
 TEST(AuditDialogReviewFixes, NoiseListSparesTodoAndConflictHits) {
-    ants_test::XdgGuard env;
-    QTemporaryDir project;
-    ASSERT_TRUE(project.isValid());
-    for (const char *rel : {"CMakeLists.txt", "a.cpp"}) {
-        QFile f(QDir(project.path()).filePath(QLatin1String(rel)));
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write("int main() { return 0; }\n");
-    }
-    Config cfg;
-    AuditDialog dlg(project.path(), nullptr, &cfg);
-    QHash<QString, AuditCheck> byId;
-    for (const AuditCheck &c : dlg.checksForTest()) byId.insert(c.id, c);
-    ASSERT_TRUE(byId.contains(QStringLiteral("todo_scan")));
-    ASSERT_TRUE(byId.contains(QStringLiteral("conflict_markers")));
-    ASSERT_TRUE(byId.contains(QStringLiteral("unsafe_c_funcs")));
-    const auto kept = [&](const char *id, const QString &line) {
-        return !AuditEngine::applyFilter(line, byId[QLatin1String(id)].filter,
-                                         project.path()).body.isEmpty();
-    };
-    EXPECT_TRUE(kept("todo_scan", QStringLiteral("./src/a.cpp:1:// TODO: fix")));
-    EXPECT_TRUE(kept("todo_scan", QStringLiteral("./tests/a.cpp:1:// FIXME: x")));
-    EXPECT_TRUE(kept("conflict_markers",
+    NoiseFilters f;
+    EXPECT_TRUE(f.kept("todo_scan", QStringLiteral("./src/a.cpp:1:// TODO: fix")));
+    EXPECT_TRUE(f.kept("todo_scan", QStringLiteral("./tests/a.cpp:1:// FIXME: x")));
+    EXPECT_TRUE(f.kept("conflict_markers",
                      QStringLiteral("./tests/a.cpp:1:<<<<<<< HEAD")));
-    EXPECT_TRUE(kept("unsafe_c_funcs",
+    EXPECT_TRUE(f.kept("unsafe_c_funcs",
                      QStringLiteral("./src/a.cpp:3: strcpy(sampleBuf, src);")));
-    EXPECT_FALSE(kept("unsafe_c_funcs",
+    EXPECT_FALSE(f.kept("unsafe_c_funcs",
                       QStringLiteral("./tests/a.cpp:3: strcpy(dst, src);")));
 }
 
+// INV-19 — ANTS-5848: a stand-in value or a reserved host is still noise for
+// the secret and URL scans; the same word elsewhere on the line is not.
+TEST(AuditDialogReviewFixes, SecretAndUrlScansDropStandInsOnly) {
+    NoiseFilters f;
+    for (const char *line : {
+             "./src/a.cpp:1:password = \"dummy-password-0123456\"",
+             "./src/a.cpp:1:api_key: 'sk_test_0123456789abcdef'",
+             "./cfg.yaml:1:auth_token: mock-0123456789abcdef"})
+        EXPECT_FALSE(f.kept("secrets_scan", QLatin1String(line))) << line;
+    EXPECT_TRUE(f.kept("secrets_scan", QStringLiteral(
+        "./src/a.cpp:1:password = \"q8Zr2LmN5vXw7Ty1\"; // used by the test")));
+    EXPECT_TRUE(f.kept("secrets_scan", QStringLiteral(
+        "./src/a.cpp:1:password = \"thelatestq8Zr2LmN5\"")));
+    for (const char *host : {"example.org/x", "a.example.net", "db.test:80/",
+                             "x.example", "y.invalid", "app.localhost"})
+        EXPECT_FALSE(f.kept("insecure_http",
+                          QStringLiteral("./a.json:1:\"http://%1\"").arg(QLatin1String(host))))
+            << host;
+    EXPECT_TRUE(f.kept("insecure_http",
+                     QStringLiteral("./src/a.js:1:re.test(\"http://api.corp.io\")")));
+}
 
-// INV-19 — ANTS-5852: the over-cap tail was never filtered, so it is left out
+// INV-20 — ANTS-5848: a path word counts only where a word of the path starts.
+TEST(AuditDialogReviewFixes, PathWordsMatchOnlyWhereAWordStarts) {
+    NoiseFilters f;
+    const auto hit = [&](const char *path) {
+        return f.kept("unsafe_c_funcs",
+                    QStringLiteral("./%1:3: strcpy(d, s);").arg(QLatin1String(path)));
+    };
+    for (const char *path : {"src/resampler.cpp", "src/attestation.cpp",
+                             "src/latest.cpp"})
+        EXPECT_TRUE(hit(path)) << path;
+    for (const char *path : {"tests/a.cpp", "testing/a.cpp", "samples/a.cpp",
+                             "src/test_foo.cpp", "src/FooTest.cpp"})
+        EXPECT_FALSE(hit(path)) << path;
+}
+
+// INV-21 — ANTS-5848: an annotation on a line does not hide the hit on it.
+TEST(AuditDialogReviewFixes, TodoAnnotationKeepsTheHit) {
+    NoiseFilters f;
+    for (const char *tag : {"TODO:", "FIXME:"})
+        EXPECT_TRUE(f.kept("unsafe_c_funcs",
+            QStringLiteral("./src/a.cpp:3: strcpy(dst, src); // %1 bounds check")
+                .arg(QLatin1String(tag)))) << tag;
+}
+
+// INV-22 — ANTS-5852: the over-cap tail was never filtered, so it is left out
 // of every baseline view.
 TEST(AuditDialogReviewFixes, BaselineViewsLeaveOutTheOverCapTail) {
     const QString src = auditSource();

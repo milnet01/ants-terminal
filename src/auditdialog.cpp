@@ -129,7 +129,7 @@ const QStringList kCommonNoisePathExcludes = {
     "test", "mock", "example", "sample", "placeholder", "dummy",
 };
 const QStringList kCommonNoiseExcludes = {
-    "TODO:", "FIXME:", "//  removed", "// cppcheck-suppress",
+    "//  removed", "// cppcheck-suppress",
 };
 
 // Filesystems that don't enforce POSIX permission bits. On these, every file

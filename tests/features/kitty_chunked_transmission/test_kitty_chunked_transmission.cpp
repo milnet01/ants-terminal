@@ -125,5 +125,7 @@ TEST(KittyChunkedTransmission, UnfinishedAltScreenUploadIsDroppedOnExit) {
     feed(f.parser, apc("a=T,f=24,s=2,v=1", raw));
     ASSERT_EQ(f.grid.inlineImages().size(), 1u)
         << "the alternate screen's half-sent bytes joined the next image";
-    EXPECT_EQ(f.grid.inlineImages().back().image.width(), 2);
+    // Bytes joined on in front would still give a picture of this size.
+    EXPECT_EQ(f.grid.inlineImages().back().image.pixel(0, 0), qRgb(1, 2, 3));
+    EXPECT_EQ(f.grid.inlineImages().back().image.pixel(1, 0), qRgb(4, 5, 6));
 }
