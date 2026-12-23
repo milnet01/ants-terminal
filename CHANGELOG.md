@@ -14,6 +14,17 @@ for security-relevant changes.
 
 ### Added
 
+- **A coordinating Claude session can start a worker in its own tab** (ANTS-4909)
+  The new `colony_spawn` tool opens a background tab in a task's git worktree and
+  starts Claude there, without touching the tab you are typing in.
+  `colony_max_workers` in `config.json` caps how many run at once: 2 by default,
+  and 0 turns it off.
+
+- **A work queue for several Claude sessions on one project** (ANTS-4908)
+  A coordinating session queues roadmap items with the new `colony` tool. Worker
+  sessions, each in its own git worktree, claim one, keep it alive and report it.
+  Two workers never win the same task.
+
 - **Project Audit recognises TypeScript, shows each language's share of the project, offers only the checks that fit it, and lists the ones it leaves out** (ANTS-7974)
 
 - **`roadmap_log` can file an already shipped item under a free older id** (ANTS-7838)
@@ -26,6 +37,8 @@ for security-relevant changes.
   Claude Code sessions pick it up.
 
 ### Changed
+
+- **Every roadmap write from a git worktree is refused, with the main checkout named** (ANTS-4907)
 
 - **Audit checks that run out of time keep what they found and say how many files they read: cppcheck, clang-tidy, clazy, Pylint, ShellCheck and Luacheck** (ANTS-8025)
 
@@ -85,6 +98,15 @@ for security-relevant changes.
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
 
 ### Fixed
+
+- **The test audit finds passwords, API keys and real web addresses in Python and C++ tests** (ANTS-8033)
+
+- **File outlines and symbol reads include C and C++ unions** (ANTS-8032)
+
+- **Trigger notifications show the pattern you typed** (ANTS-8031)
+
+- **A tab whose shell cannot be run stays open and says so** (ANTS-8030)
+  The tools that open tabs report the failure too.
 
 - **Scrolled back a few lines, the view stays put while new output arrives** (ANTS-8026)
 
