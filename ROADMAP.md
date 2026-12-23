@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8029 -->
+<!-- ants-roadmap-id-high-water: ANTS=8034 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147422,6 +147422,41 @@ reports are asked for separately, each time.
   Kind: fix.
   Source: session 484, 2026-12-23.
   Lanes: model-switching.
+
+- 📋 [ANTS-8030] **A tab whose shell cannot be run reports that it started, then closes itself.**
+  `Pty::start()` returned true once the fork succeeded; the exec then failed in the child with exit 127. So `new-tab`, `launch` and `colony_spawn` never answered `shell_failed` for a missing shell, and the last tab closing could end the program. Found by the review of ANTS-4909.
+  **Layman:** If the shell chosen in Settings is missing, the new tab stays open and says so instead of vanishing.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: src/ptyhandler.cpp.
+
+- 📋 [ANTS-8031] **A trigger notification shows an internal match-limit prefix before the user's pattern.**
+  `triggerFired` carried the compiled pattern with its `(*LIMIT_MATCH=…)` prefix. Caught by a strengthened test on 2026-12-23.
+  **Layman:** A notification from one of your trigger rules shows the pattern you typed, not internal codes.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: src/terminalwidget.cpp.
+
+- 📋 [ANTS-8032] **A C or C++ union is missing from file outlines and from read_region's symbol lookup.**
+  `rxCppType` in `src/fileoutline.cpp` and `scSymbolFromSignature` in `src/remotecontrol_symbols.cpp` named class, struct and enum only. The codebase index version rises so stored outlines are rebuilt.
+  **Layman:** The code tools Claude uses can find unions, not only structs and classes.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: src/fileoutline.cpp, src/remotecontrol_symbols.cpp.
+
+- 📋 [ANTS-8033] **The test audit's password, API-key and real-network rules never fire in Python or C++ tests.**
+  `prePassFile` matched after string contents were stripped, and these three rules look inside strings.
+  **Layman:** The test checker now spots passwords and real web addresses left in Python and C++ tests.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: src/testauditengine.cpp.
+
+- 📋 [ANTS-8034] **roadmap_query's default shipped_until ignores the clock the rest of the roadmap code reads.**
+  It read `QDate::currentDate()` where every other date comes from `RoadmapClock::today()`.
+  **Layman:** Lists of recently shipped work use one clock, so their tests hold on any date.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: src/remotecontrol_roadmap_query_verb.cpp.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
