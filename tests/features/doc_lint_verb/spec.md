@@ -102,6 +102,12 @@ On a project that numbers invariants once across its specs, an INV number a
 sibling spec owns is no `invariant_id_gap` in `doc_lint`, as in `spec_lint`.
 *Test:* `DocLintVerb.Ants6637SiblingInvNumbersAreNoGap`.
 
+## ANTS-4917 — the reply counts distinct names
+
+`check_stats.doc_symbols` carries `needles_total`, the distinct names the run
+had, and `needles_checked`, how many it looked up (ANTS-3663 INV-32).
+*Test:* `DocLintVerb.Ants4917NeedleTotalsReachTheReply`.
+
 ## ANTS-7833 — doc_symbols' unresolved list stands alone
 
 Each `doc_symbols` row names its `doc`. `unresolved_by_shape` counts the

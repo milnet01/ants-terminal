@@ -74,6 +74,13 @@ QString spanShape(const QString &span);
 
 struct Resolutions;
 
+// What Options::literalUses found. `complete` is false when the search was
+// stopped or cut, so a name it does not hold was not ruled out.
+struct LiteralUses {
+    QHash<QString, SymbolQuery::CallMatch> found;
+    bool complete = true;
+};
+
 struct Options {
     // Verb names, schema argument names and refusal codes — the corpus's
     // largest backtick population. They are registered by STRING and declared
@@ -112,8 +119,9 @@ struct Options {
     // they skip: an installer's attribute, a workflow's environment variable.
     // Given those names, returns where each is first written in such a file;
     // the name is then Referenced. This engine opens no file itself (ANTS-3664
-    // INV-5), so the caller fills it. Unset → no such lookup.
-    std::function<QHash<QString, SymbolQuery::CallMatch>(const QStringList &)> literalUses;
+    // INV-5), so the caller fills it. Unset → no such lookup. Asked about each
+    // unambiguous name once per run, in batches; the deadline does not cover it.
+    std::function<LiteralUses(const QStringList &)> literalUses;
 
     // ANTS-7362 — set by a caller scanning many documents: scan() walks
     // nothing and takes each needle's state from here, where a needle it

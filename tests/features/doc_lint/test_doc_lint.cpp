@@ -131,10 +131,11 @@ TEST(DocLint, Ants5099SymbolDeadlineIsRunWide) {
                            QStringLiteral("docs/c.md")};
     fx.write(docs.at(0), "# A\n\nSee `AlphaThing::run()` for it.\n");
     fx.write(docs.at(1), "# B\n\nSee `BetaThing::run()` for it.\n");
-    // ANTS-7362 — the run resolves its needles together, 128 to a walk, so
-    // more than one walk's worth is needed for the deadline to stop it.
+    // ANTS-7362 — the run resolves its needles together, 1024 to a walk
+    // (ANTS-4917), so more than one walk's worth is needed for the deadline
+    // to stop it.
     QByteArray many = "# C\n\n";
-    for (int i = 0; i < 130; ++i)
+    for (int i = 0; i < 1030; ++i)
         many += QStringLiteral("See `Gamma::step%1()`.\n").arg(i).toUtf8();
     fx.write(docs.at(2), many);
 
@@ -165,6 +166,35 @@ TEST(DocLint, Ants7362NeedleSharedAcrossDocumentsIsWalkedOnce) {
     EXPECT_EQ(2, r.stats.symbolsResolved) << render(r);
     EXPECT_EQ(0, r.stats.symbolsNotChecked) << render(r);
     EXPECT_FALSE(r.stats.symbolsTruncated) << render(r);
+}
+
+// ANTS-3663-INV-32 (ANTS-4917) — a run's own symbol budget covers a corpus,
+// where the 500 a single-document call gets left the rest not_checked, and the
+// stats say how many distinct names there were and how many were looked up.
+TEST(DocLint, Ants4917RunBudgetCoversACorpusAndIsCounted) {
+    Fixture fx;
+    fx.write(QStringLiteral("src/alpha.cpp"), "void AlphaThing::run() {}\n");
+    const QString doc = QStringLiteral("docs/a.md");
+    QByteArray many = "# A\n\n`AlphaThing::run()` twice: `AlphaThing::run()`.\n";
+    for (int i = 0; i < 599; ++i)
+        many += QStringLiteral("See `Gamma::step%1()`.\n").arg(i).toUtf8();
+    fx.write(doc, many);
+
+    DocLint::Options o = baseOpts(fx);
+    o.checks = {kSymbols};
+    o.symbols.resolveDeadlineMs = 0;   // the budget alone, on a busy host too
+
+    const DocLint::Result r = DocLint::run({doc}, o);
+    EXPECT_EQ(0, r.stats.symbolsNotChecked);
+    EXPECT_FALSE(r.stats.symbolsTruncated);
+    EXPECT_EQ(600, r.stats.symbolNeedlesTotal);
+    EXPECT_EQ(600, r.stats.symbolNeedlesChecked);
+
+    o.symbols.maxSymbolsPerRun = 200;
+    const DocLint::Result cut = DocLint::run({doc}, o);
+    EXPECT_TRUE(cut.stats.symbolsTruncated);
+    EXPECT_EQ(600, cut.stats.symbolNeedlesTotal);
+    EXPECT_EQ(200, cut.stats.symbolNeedlesChecked);
 }
 
 // INV-3 — an ok citation is never a finding, INCLUDING one whose anchor moved.
@@ -762,6 +792,8 @@ TEST(DocLint, DISABLED_CorpusCalibration) {
     fprintf(stderr, "symbols total/resolved/unresolved/not_checked  %d/%d/%d/%d\n",
             r.stats.symbolsTotal, r.stats.symbolsResolved,
             r.stats.symbolsUnresolved, r.stats.symbolsNotChecked);
+    fprintf(stderr, "symbol needles checked/total  %d/%d\n",
+            r.stats.symbolNeedlesChecked, r.stats.symbolNeedlesTotal);
     fprintf(stderr, "unparsed_total   %d\n", r.stats.unparsedTotal);
     fprintf(stderr, "sections_checked %s\n", r.stats.sectionsChecked ? "true" : "false");
     fprintf(stderr, "specs line_count entries %d\n", int(r.stats.lineCount.size()));

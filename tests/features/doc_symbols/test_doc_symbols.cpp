@@ -714,8 +714,8 @@ TEST(DocSymbols, Ants6834LiteralUseIsReferenced) {
     opts.rootCanonical = root;
     opts.literalUses = [&asked](const QStringList &names) {
         asked = names;
-        QHash<QString, SymbolQuery::CallMatch> out;
-        out.insert(QStringLiteral("UpgradeCode"),
+        DocSymbols::LiteralUses out;
+        out.found.insert(QStringLiteral("UpgradeCode"),
                    {QStringLiteral("packaging/app.wxs"), 4, QStringLiteral("UpgradeCode=\"x\""), {}});
         return out;
     };
@@ -736,6 +736,80 @@ TEST(DocSymbols, Ants6834LiteralUseIsReferenced) {
     EXPECT_EQ(got.value(QStringLiteral("GoneForGood()")).resolution, R::Unresolved);
     EXPECT_EQ(r.referenced, 1);
     EXPECT_EQ(r.findings.size(), 1);
+}
+
+// INV-14 (ANTS-4917) — a run asks the literal lookup once for each name,
+// however many documents write it, and never for more than 512 in one call:
+// the lookup is a grep over the whole tree, and one per document outlasts the
+// walks on a corpus.
+TEST(DocSymbols, Ants4917RunAsksEachLiteralNameOnce) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(seedTree(root));
+
+    QStringList asked;
+    qsizetype calls = 0, largest = 0;
+    DocSymbols::Options opts;
+    opts.rootCanonical = root;
+    opts.maxSymbolsPerRun = 2000;
+    opts.resolveDeadlineMs = 0;
+    opts.literalUses = [&](const QStringList &names) {
+        ++calls;
+        largest = qMax(largest, names.size());
+        asked += names;
+        DocSymbols::LiteralUses out;
+        if (names.contains(QStringLiteral("UpgradeCode")))
+            out.found.insert(QStringLiteral("UpgradeCode"),
+                       {QStringLiteral("packaging/app.wxs"), 4,
+                        QStringLiteral("UpgradeCode=\"x\""), {}});
+        return out;
+    };
+    QString many = QStringLiteral("`UpgradeCode`\n");
+    for (int i = 0; i < 599; ++i) many += QStringLiteral("`GoneForGood%1()`\n").arg(i);
+    const QStringList texts{many, QStringLiteral("Again `UpgradeCode` and `GoneForGood0()`.\n")};
+
+    const DocSymbols::Resolutions run = DocSymbols::resolveRun(texts, opts);
+    opts.resolved = &run;
+    int referenced = 0, unresolved = 0;
+    for (const QString &t : texts) {
+        const DocSymbols::ScanResult r = DocSymbols::scan(t, QStringLiteral("docs/x.md"), opts);
+        referenced += r.referenced;
+        unresolved += r.unresolved;
+    }
+    EXPECT_EQ(referenced, 2);
+    EXPECT_EQ(unresolved, 600);
+    EXPECT_EQ(asked.size(), 600);
+    EXPECT_EQ(QSet<QString>(asked.cbegin(), asked.cend()).size(), 600);
+    EXPECT_EQ(calls, 2);
+    EXPECT_LE(largest, 512);
+}
+
+// INV-7 (ANTS-4917) — a literal lookup that was stopped or cut has not ruled
+// out the names it did not reach, so they are not_checked, never unresolved.
+TEST(DocSymbols, Ants4917CutLiteralLookupLeavesNamesNotChecked) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(seedTree(root));
+
+    DocSymbols::Options opts;
+    opts.rootCanonical = root;
+    opts.literalUses = [](const QStringList &) {
+        DocSymbols::LiteralUses out;
+        out.found.insert(QStringLiteral("UpgradeCode"),
+                         {QStringLiteral("packaging/app.wxs"), 4,
+                          QStringLiteral("UpgradeCode=\"x\""), {}});
+        out.complete = false;
+        return out;
+    };
+    const DocSymbols::ScanResult r = DocSymbols::scan(
+        QStringLiteral("`UpgradeCode` `GoneForGood()`\n"), QStringLiteral("docs/x.md"), opts);
+    EXPECT_EQ(r.referenced, 1);
+    EXPECT_EQ(r.unresolved, 0);
+    EXPECT_EQ(r.notChecked, 1);
+    EXPECT_TRUE(r.truncated);
+    EXPECT_TRUE(r.findings.isEmpty());
 }
 
 // INV-15 (ANTS-7158) — an unresolved bare name (no `()`, no `::`) stays in

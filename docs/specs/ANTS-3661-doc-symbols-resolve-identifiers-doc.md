@@ -14,7 +14,11 @@ exclusion, and INV-11. No reviewer was dispatched.
 **Amended 2026-11-09 by ANTS-5357**: § 2.2's fourth state, `referenced`, and
 INV-12. No reviewer was dispatched.
 **Amended 2026-11-09 by ANTS-5669**: § 2.1's `std::` exclusion, § 2.2's
-dependency pass, and INV-13. No reviewer was dispatched.**Kind:** implement.
+dependency pass, and INV-13. No reviewer was dispatched.
+**Amended 2026-12-23 by ANTS-4917**: § 4's chunk size, the literal lookup's
+run-wide batching (INV-14) and `doc_lint`'s own budget. No reviewer was
+dispatched.
+**Kind:** implement.
 **Source:** ROADMAP.md ANTS-3661 (user-request-2026-07-27).
 **Blocked by:** ANTS-3664 — the finding shape this emits.
 **Composes with:** ANTS-3601 (`doc_integrity`, whose verb-layer walk this
@@ -560,7 +564,12 @@ fixture does not need a live registry to exercise the exclusion.
   installer's attribute, a workflow's variable. A document, a code file and an
   untracked file do not count, so INV-12's comment rule still holds. *Test:*
   `DocSymbols.Ants6834LiteralUseIsReferenced` and
-  `DocLintVerb.Ants6834NameInASkippedTrackedFileIsNoFinding`.
+  `DocLintVerb.Ants6834NameInASkippedTrackedFileIsNoFinding`. A run asks about
+  each such unambiguous name once, however many documents write it, in batches
+  of at most 512. A lookup that was stopped or cut leaves the names it did not
+  find `not_checked`, as INV-7 has it. *Test:*
+  `DocSymbols.Ants4917RunAsksEachLiteralNameOnce` and
+  `DocSymbols.Ants4917CutLiteralLookupLeavesNamesNotChecked`.
 - **INV-15** — An unresolved bare candidate (no `()`, no `::`) stays in
   `symbols[]` as `unresolved` and counts in `unresolvedBare`, but produces
   no `DocFinding`. An environment variable or an outside library's type
@@ -609,8 +618,9 @@ flag `maxSymbolsPerRun` sets, because to a caller both mean the identical thing:
 the run stopped asking. § 2.2 is why they are `not_checked` and not
 `unresolved`; a cap that silently converted "not looked up" into "does not
 exist" would make the honesty guarantee weakest exactly where the run is
-largest. A deadline that fires is a calibration
-signal, not a normal outcome; if the corpus sweep trips it, the cap is too high.
+largest. On one document a deadline that fires is a calibration signal, not a
+normal outcome. On `doc_lint`'s corpus sweep it is the limit that is meant to
+bind (below).
 
 **The cap was gated at "≤ 250 distinct needles for the whole `docs/specs/` +
 `docs/standards/` sweep". Measured 2026-08-15, that sweep has 3,638 — fourteen
@@ -625,12 +635,13 @@ worst 133; the earlier "median 20, worst 132" counted spans and called them
 needles — ANTS-3721. `Foo::bar()`, `Foo::bar` and `bar` are three spans for one
 needle, so a span count overstates the population it is compared against.) So
 500 is comfortably right for the design point and hopeless for a
-267-document sweep, and the honest correction is to state the design point
-rather than raise the cap:
+267-document sweep, and the honest correction for this verb is to state the
+design point rather than raise the cap (`doc_lint`, the corpus caller, has its
+own budget, below):
 
 - **One document, or a handful, is the supported run.** There the cap never
   binds and every needle is looked up.
-- **A full-corpus sweep truncates by design, and says so.** 15,616 of 16,681
+- **A full-corpus sweep through this verb truncates by design, and says so.** 15,616 of 16,681
   occurrences came back `not_checked` in the measured run. That is a
   disappointing answer but not a wrong one, which is the entire point of § 2.2's
   third state: before it existed this sweep would have reported eleven thousand
@@ -649,13 +660,37 @@ past roughly 39 needles the *deadline* governed and `maxSymbolsPerRun` was never
 reached.
 
 **ANTS-3680 shipped that resolver and inverted it.** Resolution runs in chunks
-of 128 needles, one tree walk each, so a document costs its chunk count rather
+of needles, one tree walk each, so a document costs its chunk count rather
 than its needle count. Measured 2026-09-03 on this tree: this same calibration
 run went **41.8 s to 3.4 s** for byte-identical output, and a 200-needle batch
 went 15.6 s to 0.35 s. The deadline no longer governs any document in this
 corpus and `maxSymbolsPerRun` is the binding limit again, which is what the cap
 was for. The deadline is now checked between chunks — coarser, and still what
 stops a runaway run and reports the rest `not_checked`.
+
+**ANTS-4917 raised the chunk to 1024 and gave `doc_lint` its own budget**,
+`kRunSymbolBudget` in `src/doclint.h`. A walk's cost is the tree's, not the
+chunk's. Measured 2026-12-23 on this tree, on a busy host:
+
+| Needles in one walk | CPU | Peak memory |
+|---|---|---|
+| 128 | 11.5 s | 61 MB |
+| 1024 | 11.2 s | 155 MB |
+| 2048 | 13.4 s | 265 MB |
+| 4096 | 26.3 s | 490 MB |
+
+So 1024 looks up eight times as many needles before the same deadline. The
+same day's sweep of `docs/` held 8,932 distinct needles. With the deadline off
+it resolved them all in nine walks and 159 s, at a peak of 174 MB. With the 10 s
+deadline on that busy host it stopped after one walk, 1,024 needles, where the
+old chunk stopped at 128. The unambiguous needles go first, since only those
+can raise a finding. `doc_symbols` itself keeps the 500 cap.
+
+**The literal lookup (INV-14) runs once, after the walks, and the deadline does
+not cover it.** It is one `git grep` per batch of 512 names, as one
+alternation: measured the same day, 512 names took 2.5 s that way and 18.8 s as
+512 separate patterns, with identical output. Per document, a sweep ran one
+grep for nearly every document it scanned.
 
 *(The per-needle figure previously read "~150 ms", which did not follow from the
 1,016-needles-in-77 s measurement beside it — that arithmetic gives ~76 ms.
@@ -675,9 +710,8 @@ Build cost is the family default (ANTS-3664 § 4), with no deviation.
   kind. Filed only when one is measured to rot.
 - **Markdown outside `docs/`.** The walk matches `doc_integrity`'s: `docs_dir`
   by default, any in-root path on request.
-- **A corpus-wide sweep.** The resolver it needed shipped (**ANTS-3680**), so
-  the walk no longer blocks it; `maxSymbolsPerRun` does. Raising that cap is a
-  separate decision about what one call may spend.
+- **A corpus-wide sweep by this verb.** `doc_lint` is the corpus-wide caller
+  and carries its own budget (§ 4).
 - **Schema argument names as an injected exclusion.** No accessor returns the
   `tools/list` payload. Deferred: **ANTS-3679**.
 
@@ -700,6 +734,7 @@ and the three refusals), matching how ANTS-3601 splits engine from verb. Label
 | 11 | `DocSymbols.Inv11SingleCapitalisedWordReportedOnlyWhenResolved`, `DocSymbols.Inv11SingleCapitalisedWordResolvesLast` |
 | 12 | `DocSymbols.Ants5357NameUsedByCodeIsReferenced`, `DocSymbolsVerb.ResolutionReachesTheWireAsDistinctStates` |
 | 13 | `DocSymbols.Ants5669StdSkippedAndDepsResolve` |
+| 14 | `DocSymbols.Ants6834LiteralUseIsReferenced`, `DocSymbols.Ants4917RunAsksEachLiteralNameOnce`, `DocSymbols.Ants4917CutLiteralLookupLeavesNamesNotChecked`, `DocLintVerb.Ants6834NameInASkippedTrackedFileIsNoFinding` |
 | 15 | `DocSymbols.Ants7158BareUnresolvedIsListedNotFound` |
 
 **Verified RED against feature-absent code before the implementation lands.**

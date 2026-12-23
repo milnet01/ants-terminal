@@ -41,6 +41,7 @@ make these rows pass or fail for reasons unrelated to `doc_lint`.
 | `Inv24LeakedMarkupIgnoresCode` | INV-24 | `leaked_markup` fires on a bare `invoke`/`function_results` tag and ignores the same tag inside an inline code span or a fence. |
 | `Inv25VersionDriftReadsOnlyClaims` | INV-25 | `version_drift` fires only on a plain-text version claim that differs from the injected version; the same text inside backticks, a `CHANGELOG.md` file, and an empty `projectVersion` (which also sets `version_unavailable`) are all excluded. |
 | `Inv27VerbArgsTopLevelOnly` | INV-27 | `verb_arg_unknown` checks only TOP-LEVEL keys of a known verb's `{…}`/`key:value` call against the injected map; a nested key, an unmapped verb name and a non-call span are not checked. An empty `verbArgs` sets `schema_unavailable` and disables the kind. Carries `verb_calls_checked`. |
+| `Ants4917RunBudgetCoversACorpusAndIsCounted` | INV-32 | A run looks up more distinct names than one `doc_symbols` call may, and the stats carry the distinct total beside the number looked up. The resolve deadline is off, so a busy host cannot redden it. |
 | `DISABLED_CorpusCalibration` | — | Not a contract. Prints the figures § 6 asks for, measured against the real docs tree, so a later sweep can re-measure rather than trust a pasted number. Re-runnable. |
 
 ## Two fixture choices worth stating
@@ -83,6 +84,7 @@ rebuilt, run, restored and byte-compared):
 | INV-25: drop the `CHANGELOG` exclusion | `Inv25VersionDriftReadsOnlyClaims` (`CHANGELOG.md:3` fired) |
 | INV-27: descend into nested values (key reading AND the nested `{` opening, together) | `Inv27VerbArgsTopLevelOnly` (`bogus` fired) |
 | INV-22 (ANTS-6598, 2026-11-26): restore `doc_facts`' `count_mismatch` | `Ants6598MiscountedLeadInReportedOnce` (2 findings on line 3) |
+| INV-32 (ANTS-4917, 2026-12-23): `DocSymbols`' own 500 budget | `Ants4917RunBudgetCoversACorpusAndIsCounted` (100 `not_checked`) |
 | INV-27: either half of that alone | **Nothing** — each half alone changes no behaviour; a mutant, not a fixture, gap |
 
 ### The surviving mutation, and why it is not a weak fixture
@@ -102,10 +104,10 @@ and this row starts earning its place.
 Its figures are deliberately NOT copied into this document — a pasted number
 goes stale silently, and the whole point is that a later reader can re-run it.
 Two things its first run established that no fixture could. One open per
-document holds at corpus scale, not just over the three-file INV-1 tree. And the
-inherited symbol budget is exhausted early in a whole-corpus run, leaving most
-needles `not_checked` — reported honestly through the tri-state and the
-truncation flag, but thin enough to be worth a decision; ANTS-4917 carries it.
+document holds at corpus scale, not just over the three-file INV-1 tree. And a
+symbol budget sized for one document is exhausted early in a whole-corpus run,
+leaving most needles `not_checked`; ANTS-4917 gave the run its own
+(`kRunSymbolBudget`).
 
 ## Not covered here, deliberately
 

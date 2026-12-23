@@ -66,6 +66,11 @@ survivor to a needle, and resolves distinct needles through
   `Widget::gone`, none resolving → five `unresolved` rows, two findings
   (`GoneForGood`, `gone`). The call and qualified rows stop the rule being met
   by dropping every finding.
+- **INV-14 a run asks the literal lookup once per name (ANTS-4917)** — over
+  two documents that share names, `literalUses` is asked about each unresolved,
+  unambiguous name once and never for more than 512 in one call, and a name it answers is
+  `referenced` in both documents. A lookup that was cut leaves the rest
+  `not_checked` with no finding, never `unresolved`.
 - **INV-5 document order** — `symbols[]` ascends by `docLine` then `docCol`,
   stable across runs.
 - **INV-7 elided needle is `not_checked`** — a needle the run never looked up

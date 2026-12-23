@@ -65,6 +65,19 @@ struct Probe {
     int opens = 0;
 };
 
+// ANTS-4917 — how many distinct names one doc_lint run may look up.
+// DocSymbols' own default is sized for a document or a handful; this verb's
+// ordinary call is a whole corpus. The resolve deadline usually stops the
+// walks first; this caps what is kept, and the literal greps no deadline
+// covers.
+constexpr int kRunSymbolBudget = 10000;
+
+inline DocSymbols::Options runSymbolOptions() {
+    DocSymbols::Options o;
+    o.maxSymbolsPerRun = kRunSymbolBudget;
+    return o;
+}
+
 struct Options {
     QString rootCanonical;
 
@@ -98,7 +111,7 @@ struct Options {
                                       // of the disk
     DocCitations::Options citations;
     DocDedup::Options     dedup;
-    DocSymbols::Options   symbols;
+    DocSymbols::Options   symbols = runSymbolOptions();
     SpecLint::Options     spec;
 
     // ANTS-3669 — the only part of this family that writes to a file. `dryRun`
@@ -182,6 +195,10 @@ struct Stats {
     int  symbolsNotChecked = 0;
     int  symbolsReferenced = 0;   // ANTS-5357
     bool symbolsTruncated  = false;
+    // ANTS-4917 — RUN-scoped: distinct names, not occurrences. Fewer checked
+    // than total is the share of the run the counters above do not describe.
+    int  symbolNeedlesTotal   = 0;
+    int  symbolNeedlesChecked = 0;
 
     // spec_lint — flag OR-ed, line_count MERGED by project-relative path. A
     // composer that treats line_count as a scalar overwrites it once per

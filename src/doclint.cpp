@@ -482,6 +482,13 @@ Result run(const QStringList &relDocs, const Options &opts) {
         const DocSymbols::Resolutions run = DocSymbols::resolveRun(texts, opts.symbols);
         DocSymbols::Options so = opts.symbols;
         so.resolved = &run;
+        // Not run.needlesLookedUp: a needle a later step left unfinished was
+        // looked up there and is NotChecked all the same.
+        r.stats.symbolNeedlesTotal   = int(run.state.size());
+        r.stats.symbolNeedlesChecked = int(std::count_if(
+            run.state.cbegin(), run.state.cend(), [](DocSymbols::Resolution s) {
+                return s != DocSymbols::Resolution::NotChecked;
+            }));
         for (const auto &[rel, text] : std::as_const(symbolDocs)) {
             const DocSymbols::ScanResult sr = DocSymbols::scan(text, rel, so);
             r.findings.append(sr.findings);

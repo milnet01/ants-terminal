@@ -168,6 +168,11 @@ QVector<Candidate> candidatesOf(const QString &text, const Options &opts) {
     return cands;
 }
 
+struct NeedleOrder {
+    QStringList needles;
+    qsizetype   unambiguous = 0;   // how many of the leading ones are
+};
+
 // Distinct needles in first-appearance order across `docs` — the set that
 // costs a walk — but UNAMBIGUOUS ones first (ANTS-3692). Bare lowercase spans
 // outnumber `()`/`::`/mixed-case ones about 17:1 across docs/*.md, and most
@@ -175,23 +180,51 @@ QVector<Candidate> candidatesOf(const QString &text, const Options &opts) {
 // the budget is spent on names nobody will be told about while the symbols the
 // check exists for come back not_checked. A needle reachable by both shapes is
 // claimed by the first pass, which is the stronger of its two claims.
-QStringList needleOrder(const QList<QVector<Candidate>> &docs) {
-    QStringList order;
+NeedleOrder needleOrder(const QList<QVector<Candidate>> &docs) {
+    NeedleOrder order;
     QSet<QString> seen;
-    for (const bool ambiguousPass : {false, true})
+    for (const bool ambiguousPass : {false, true}) {
         for (const QVector<Candidate> &cands : docs)
             for (const Candidate &c : cands)
                 if (c.ambiguous == ambiguousPass && !seen.contains(c.needle)) {
                     seen.insert(c.needle);
-                    order << c.needle;
+                    order.needles << c.needle;
                 }
+        if (!ambiguousPass) order.unambiguous = order.needles.size();
+    }
     return order;
 }
 
+// ANTS-6834 — last, a literal lookup for the names both walks left unresolved.
+// An ambiguous span is dropped unless it resolved, so it is not asked about.
+// ANTS-4917 — asked once per run, not once per document: each call greps the
+// whole tree, and no deadline covers it. A batch keeps the names, at most 128
+// characters each, inside one command-line argument.
+void lookUpLiteralUses(const NeedleOrder &order, const Options &opts, Resolutions &out) {
+    if (!opts.literalUses) return;
+    constexpr qsizetype kLiteralBatch = 512;
+    QStringList unwalked;
+    for (qsizetype i = 0; i < order.unambiguous; ++i)
+        if (out.state.value(order.needles.at(i)) == Resolution::Unresolved)
+            unwalked << order.needles.at(i);
+    for (qsizetype from = 0; from < unwalked.size(); from += kLiteralBatch) {
+        const QStringList batch = unwalked.mid(from, kLiteralBatch);
+        const LiteralUses literal = opts.literalUses(batch);
+        for (const QString &needle : batch)
+            if (const auto it = literal.found.constFind(needle); it != literal.found.cend()) {
+                out.state[needle] = Resolution::Referenced;
+                out.uses[needle]  = *it;
+            } else if (!literal.complete) {
+                out.state[needle] = Resolution::NotChecked;   // INV-7
+            }
+    }
+}
+
 // Resolves `order` in chunked walks of the project, then of each dependency,
-// within opts' needle budget and deadline. A needle either stops short of is
-// NotChecked (INV-7).
-Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
+// within opts' needle budget and deadline, then asks opts.literalUses about
+// the rest. A needle the budget or deadline stops short of is NotChecked
+// (INV-7).
+Resolutions resolveNeedles(const NeedleOrder &order, const Options &opts) {
     Resolutions out;
     auto &state = out.state;
     auto &defs  = out.defs;
@@ -199,12 +232,12 @@ Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
     QElapsedTimer clock;
     clock.start();
     // ANTS-3680 — resolve a CHUNK of needles per tree walk instead of one, the
-    // walk being the same walk every time. Measured on this tree: 200 needles
-    // went 15.6 s to 0.35 s, same matches. The chunk is not a RAM bound (the
-    // scan holds one file's lines whatever the needle count) — it is the only
-    // point at which the deadline can still fire and report the rest
-    // NotChecked honestly, which a single whole-document walk could not do.
-    constexpr int kResolveChunk = 128;
+    // walk being the same walk every time. Between chunks is the only point at
+    // which the deadline can fire and report the rest NotChecked honestly.
+    // ANTS-4917 — a walk's cost is the tree's, not the chunk's: 1024 needles
+    // take the CPU 128 do. Much larger chunks cost memory and CPU both (spec
+    // § 4 has the figures).
+    constexpr int kResolveChunk = 1024;
     QStringList pending;
     pending.reserve(kResolveChunk);
 
@@ -235,7 +268,7 @@ Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
         pending.clear();
     };
 
-    for (const QString &needle : std::as_const(order)) {
+    for (const QString &needle : order.needles) {
         const bool outOfBudget =
             out.needlesLookedUp + pending.size() >= opts.maxSymbolsPerRun
             || opts.rootCanonical.isEmpty()
@@ -291,6 +324,7 @@ Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
             depCandidates.removeAt(i);
         }
     }
+    lookUpLiteralUses(order, opts, out);
     return out;
 }
 
@@ -322,7 +356,7 @@ Resolutions resolveRun(const QStringList &texts, const Options &opts) {
 ScanResult scan(const QString &text, const QString &relPath, const Options &opts) {
     ScanResult res;
     const QVector<Candidate> cands = candidatesOf(text, opts);
-    const QStringList order = needleOrder({cands});
+    const NeedleOrder order = needleOrder({cands});
 
     // ANTS-7362 — a run's shared walks where the caller made them, else this
     // document's own.
@@ -332,32 +366,16 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
         res.needlesLookedUp = own.needlesLookedUp;
     }
     const Resolutions &found = opts.resolved ? *opts.resolved : own;
-    QHash<QString, Resolution> state = found.state;
+    const QHash<QString, Resolution> &state = found.state;
     const QHash<QString, QVector<SymbolQuery::DefMatch>> &defs = found.defs;
-    QHash<QString, SymbolQuery::CallMatch> uses = found.uses;
+    const QHash<QString, SymbolQuery::CallMatch> &uses = found.uses;
     // Tracked over NEEDLES, not over emitted occurrences: an elided ambiguous
     // needle never reaches symbols[] (ANTS-3692), so deriving `truncated` from
     // notChecked > 0 would report a complete run over an incomplete one.
     bool anyNeedleElided = false;
-    for (const QString &needle : order)
+    for (const QString &needle : order.needles)
         if (state.value(needle, Resolution::NotChecked) == Resolution::NotChecked)
             anyNeedleElided = true;
-
-    // ANTS-6834 — last, one lookup for the names both walks left unresolved.
-    // An ambiguous span is dropped unless it resolved, so it is not asked about.
-    QStringList unwalked;
-    for (const Candidate &c : std::as_const(cands))
-        if (!c.ambiguous && state.value(c.needle) == Resolution::Unresolved
-            && !unwalked.contains(c.needle))
-            unwalked << c.needle;
-    if (opts.literalUses && !unwalked.isEmpty()) {
-        const QHash<QString, SymbolQuery::CallMatch> literal = opts.literalUses(unwalked);
-        for (const QString &needle : std::as_const(unwalked))
-            if (literal.contains(needle)) {
-                state[needle] = Resolution::Referenced;
-                uses[needle]  = literal.value(needle);
-            }
-    }
 
     for (const Candidate &c : std::as_const(cands)) {
         const Resolution r = state.value(c.needle, Resolution::NotChecked);

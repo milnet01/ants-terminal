@@ -965,6 +965,34 @@ TEST(DocLintVerb, Ants6834NameInASkippedTrackedFileIsNoFinding) {
     EXPECT_FALSE(all.contains(QStringLiteral("RELEASE_SIGNING_KEY"))) << dumpJson(r);
 }
 
+// ANTS-3663-INV-32 (ANTS-4917) — the reply says how many distinct names the run
+// had and how many it looked up, so a thin doc_symbols result reads as one.
+TEST(DocLintVerb, Ants4917NeedleTotalsReachTheReply) {
+    Tree t;
+    t.write(QStringLiteral("src/a.cpp"), "void AlphaThing::run() {}\n");
+    t.write(QStringLiteral("docs/a.md"), "# A\n\n`AlphaThing::run()` and `GoneHelper()`.\n");
+    t.write(QStringLiteral("docs/b.md"), "# B\n\n`GoneHelper()` again.\n");
+    const QJsonObject r = callDocLint(
+        t.root, {{QStringLiteral("checks"), QJsonArray{QStringLiteral("doc_symbols")}}});
+    const QJsonObject s = r.value(QStringLiteral("check_stats")).toObject()
+                              .value(QStringLiteral("doc_symbols")).toObject();
+    EXPECT_EQ(s.value(QStringLiteral("needles_total")).toInt(-1), 2) << dumpJson(r);
+    EXPECT_EQ(s.value(QStringLiteral("needles_checked")).toInt(-1), 2) << dumpJson(r);
+    EXPECT_EQ(s.value(QStringLiteral("counts")).toObject()
+                  .value(QStringLiteral("total")).toInt(), 3) << dumpJson(r);
+
+    // Checked and total are not one number written twice.
+    DocLint::Result cut;
+    cut.checksRun << QStringLiteral("doc_symbols");
+    cut.stats.symbolNeedlesTotal   = 9;
+    cut.stats.symbolNeedlesChecked = 4;
+    const QJsonObject c = RemoteControl::docLintBuildResponse(cut, 500)
+                              .value(QStringLiteral("check_stats")).toObject()
+                              .value(QStringLiteral("doc_symbols")).toObject();
+    EXPECT_EQ(c.value(QStringLiteral("needles_total")).toInt(), 9);
+    EXPECT_EQ(c.value(QStringLiteral("needles_checked")).toInt(), 4);
+}
+
 // ANTS-7298 — `exclude` leaves documents out of the walk by path glob (a
 // fixture tree of deliberately broken files failed doc_citations), and
 // `max_doc_bytes` raises the per-document cap that skipped ROADMAP.md.

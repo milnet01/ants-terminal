@@ -434,18 +434,26 @@ static QSet<QString> docSymbolsExcludedNames(
 // whole word. A comment or string in code stays no use (ANTS-5357), or a
 // removed function named in one would never report; the one exception is an
 // environment-variable-shaped name quoted whole (ANTS-7833).
-static std::function<QHash<QString, SymbolQuery::CallMatch>(const QStringList &)>
+static std::function<DocSymbols::LiteralUses(const QStringList &)>
 docSymbolsLiteralUses(const QString &rootCanonical) {
     return [rootCanonical](const QStringList &names) {
-        QStringList argv{QStringLiteral("grep"), QStringLiteral("--no-color"),
-                         QStringLiteral("-n"), QStringLiteral("-z"), QStringLiteral("-I"),
-                         QStringLiteral("-w"), QStringLiteral("-F")};
-        for (const QString &n : names) argv << QStringLiteral("-e") << n;
-        argv << QStringLiteral("--") << QStringLiteral(".")
-             << QStringLiteral(":(exclude)*.md") << QStringLiteral(":(exclude)*.markdown");
-        const GitWrap::Result g = GitWrap::run(rootCanonical, argv);
+        // ANTS-4917 — one alternation, not one -e per name: git tries each
+        // pattern on each line, so 512 of them ran seven times as long. A needle
+        // is an identifier (isValidSymbol), so it needs no escaping. A killed
+        // or cut grep leaves names not_checked, so both limits are wide.
+        constexpr int kGrepBudgetMs = 15000;
+        constexpr int kGrepStdoutCap = 4 * 1024 * 1024;
+        const QStringList argv{QStringLiteral("grep"), QStringLiteral("--no-color"),
+                               QStringLiteral("-n"), QStringLiteral("-z"), QStringLiteral("-I"),
+                               QStringLiteral("-w"), QStringLiteral("-E"), QStringLiteral("-e"),
+                               QLatin1Char('(') + names.join(QLatin1Char('|')) + QLatin1Char(')'),
+                               QStringLiteral("--"), QStringLiteral("."),
+                               QStringLiteral(":(exclude)*.md"),
+                               QStringLiteral(":(exclude)*.markdown")};
+        const GitWrap::Result g =
+            GitWrap::runWithin(rootCanonical, argv, kGrepStdoutCap, kGrepBudgetMs, false);
         QByteArray bytes = g.stdoutBytes;
-        if (g.stdoutTruncated) bytes.truncate(bytes.lastIndexOf('\n') + 1);  // a cut line
+        if (g.stdoutTruncated || g.timedOut) bytes.truncate(bytes.lastIndexOf('\n') + 1);  // a cut line
         QList<QRegularExpression> words;
         for (const QString &n : names)
             words << QRegularExpression(
@@ -458,7 +466,9 @@ docSymbolsLiteralUses(const QString &rootCanonical) {
             return text.contains(QLatin1Char('"') + n + QLatin1Char('"'))
                 || text.contains(QLatin1Char('\'') + n + QLatin1Char('\''));
         };
-        QHash<QString, SymbolQuery::CallMatch> out;
+        DocSymbols::LiteralUses uses;
+        uses.complete = !g.timedOut && !g.stdoutTruncated;
+        QHash<QString, SymbolQuery::CallMatch> &out = uses.found;
         for (const GitWrap::GrepHit &h : GitWrap::parseGrepZ(bytes, QString())) {
             if (out.size() == names.size()) break;   // ANTS-7359: every name found
             const bool walked = SymbolQuery::isWalkedFile(h.path);
@@ -471,7 +481,7 @@ docSymbolsLiteralUses(const QString &rootCanonical) {
                 if (use) out.insert(n, {h.path, h.line, h.text.trimmed(), QString()});
             }
         }
-        return out;
+        return uses;
     };
 }
 
@@ -2583,6 +2593,9 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
                          {QStringLiteral("unresolved"), result.stats.symbolsUnresolved},
                          {QStringLiteral("not_checked"), result.stats.symbolsNotChecked},
                          {QStringLiteral("referenced"), result.stats.symbolsReferenced}}},
+            // ANTS-4917 — distinct names, and how many of them were looked up.
+            {QStringLiteral("needles_total"), result.stats.symbolNeedlesTotal},
+            {QStringLiteral("needles_checked"), result.stats.symbolNeedlesChecked},
             {QStringLiteral("truncated"), result.stats.symbolsTruncated}};
     if (run.contains(QStringLiteral("spec_lint"))) {
         QJsonObject lineCount;

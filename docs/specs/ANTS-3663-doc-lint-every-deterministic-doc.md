@@ -6,7 +6,9 @@ folded; ANTS-3669 merged back. Loop 7 was a consolidation rather than a review �
 2026-09-28 by ANTS-5506: a sixth checker, `doc_facts` (§ 2.6, INV-22 to
 INV-28), accepted for implementation the same day (loops 8–9). Amended
 2026-10-21 by ANTS-5294: `staged` (§ 2.7, INV-29 to INV-31), accepted for
-implementation the same day (loops 11–12).
+implementation the same day (loops 11–12). Amended 2026-12-23 by ANTS-4917:
+the run's own symbol budget and the two needle totals (§ 2.1, § 4, INV-32). No
+reviewer was dispatched.
 **Kind:** enhancement.
 **Covers:** **ANTS-3663** — the walk, the five-checker composition, the adapters,
 the envelope and the ordering — and **ANTS-3669**, the fix path. One verb, one
@@ -195,9 +197,9 @@ returned at *its* top level needs a route or it is lost. The shape is
 | counter | **sum** | `unparsed_total`, `examples_suppressed`, the four members of `doc_symbols`' `counts`, `doc_facts`' three `*_checked` counters |
 | flag | **logical OR** (true if true for any document) | `doc_symbols`' and `spec_lint`'s `truncated`, `sections_checked`, `doc_facts`' `version_unavailable` and `schema_unavailable` |
 | per-document map | **merged**, keyed by project-relative path | `line_count` |
-| run-scoped | **taken verbatim, never combined** | `doc_dedup`'s `passages_total`, `passages_compared` and `truncated` |
+| run-scoped | **taken verbatim, never combined** | `doc_dedup`'s `passages_total`, `passages_compared` and `truncated`; `doc_symbols`' `needles_total` and `needles_checked` |
 
-**The fourth class exists for one checker.** `doc_dedup` is the accumulate
+**`doc_dedup` is why the fourth class exists.** It is the accumulate
 exception ANTS-3664 § 2.3 names: it ingests documents into one index
 (`DocDedup::Accumulator::add()`, then `finish()`) and produces its three scalars
 **once per run**, not once per document. Summing them multiplies each by the
@@ -208,7 +210,7 @@ is wrong by two orders of magnitude on a real corpus.
 | Checker | `check_stats` entries |
 |---|---|
 | `doc_citations` | `unparsed_total`, `unresolved_total` (ANTS-7812), `examples_suppressed` |
-| `doc_symbols` | a nested `counts` object — `total`, `resolved`, `unresolved`, `not_checked` — plus `truncated` |
+| `doc_symbols` | a nested `counts` object — `total`, `resolved`, `unresolved`, `not_checked` — plus `needles_total`, `needles_checked` and `truncated` |
 | `spec_lint` | `sections_checked`, `line_count`, `truncated` |
 | `doc_integrity` | — (its envelope carries no scalar beyond `counts`) |
 | `doc_dedup` | `passages_total`, `passages_compared`, `truncated` (`pairs[]` and `clusters[]` are hoisted to the top level) |
@@ -231,7 +233,7 @@ the run covered:
 | Where | Means |
 |---|---|
 | top level | this **response** is partial — `max_findings` capped `findings[]`, or a cap elided a document (§ 2.4) |
-| `check_stats["doc_symbols"]` | some symbol **needles** were never looked up. Does **not** pair with that checker's `counts.not_checked`: since ANTS-3692 an elided needle whose span was ambiguous is dropped from `symbols[]`, so `counts.not_checked:0` with `truncated:true` is a valid combination and a caller keying on the count will read a curtailed run as a complete one |
+| `check_stats["doc_symbols"]` | some symbol **needles** were never looked up. Does **not** pair with that checker's `counts.not_checked`: since ANTS-3692 an elided needle whose span was ambiguous is dropped from `symbols[]`, so `counts.not_checked:0` with `truncated:true` is a valid combination and a caller keying on the count will read a curtailed run as a complete one. `needles_checked` against `needles_total` says how much of the run was looked up |
 | `check_stats["doc_dedup"]` | some passages were never compared |
 | `check_stats["spec_lint"]` | some documents' findings hit that checker's own per-document cap |
 | `doc_citations`' own | **not in `check_stats` at all** — it means that document's citation set is partial, so it routes to `check_errors[]` as `citations_truncated` (§ 2.2) |
@@ -1169,6 +1171,12 @@ A run with no staged documents returns `ok:true` with an empty
   `staged:true, fix:true` → `bad_mode_combo`, every file byte-identical. A
   temp directory outside any git work tree with `staged:true` →
   `not_a_git_repo`.
+- **INV-32** — A run looks up more distinct names than one `doc_symbols` call
+  may, and `check_stats["doc_symbols"]` says how many it had (`needles_total`)
+  and how many it looked up (`needles_checked`). *Test:* one document naming
+  600 distinct names, the resolve deadline off → nothing `not_checked` and both
+  totals 600; the same run with the budget at 200 → `truncated`, 600 and 200.
+  Through the verb, two documents sharing one of two names → both totals 2.
 
 ## 4. RAM / build cost
 
@@ -1198,7 +1206,7 @@ document's 12 MiB:
 | Run-scoped state | Bound | Owner |
 |---|---|---|
 | `doc_dedup`'s passage index | `maxPassages`, `maxPostings` | ANTS-3660 § 4 owns the figure |
-| `doc_symbols`' resolution cache | `maxSymbolsPerRun` distinct needles | ANTS-3661 § 4 |
+| `doc_symbols`' resolution cache | `kRunSymbolBudget` distinct needles | ANTS-3661 § 4 |
 | the accumulated `findings[]` | the six checkers' own caps — **not** `max_findings`, which pages the response and must not bound what the fixer sees (INV-15) | this spec |
 | under `staged` only, every document's index copy, which `textByRel` hands `DocIntegrity` in one call (§ 2.7) | `maxDocsPerRun` × `maxDocBytes` | this spec |
 
@@ -1213,11 +1221,13 @@ would report.
 
 Caps are inherited, not re-invented: `maxDocsPerRun` and `maxDocBytes` from
 `DocIntegrity::Options`, `maxPassages` and `maxPostings` from ANTS-3660,
-`maxSymbolsPerRun` from ANTS-3661. `doc_lint` adds exactly one of its own —
-`max_findings`, with `truncated:true` past it — because `findings[]` is the one
-thing it produces that none of the six bounds, and ANTS-3636's discipline is
-that every truncation sets a flag. `counts` is computed before the cap, so a
-truncated response still reports the true totals.
+and the resolve deadline from ANTS-3661. `doc_lint` sets two of its own.
+`kRunSymbolBudget` (`src/doclint.h`) replaces `maxSymbolsPerRun`'s default,
+which is sized for a document or a handful. `max_findings` exists because
+`findings[]` is the one thing it produces that none of the six bounds, and it
+sets `truncated:true`, since ANTS-3636's discipline is that every truncation
+sets a flag. `counts` is computed before the cap, so a truncated response still
+reports the true totals.
 
 The fix path adds one transient per repaired document — the regenerated table of
 contents, built and written inside the same iteration and dropped before the
@@ -1314,6 +1324,7 @@ directory.
 | INV-29 | `DocLintVerb.Inv29StagedTextReachesEveryChecker` | ANTS-5294 |
 | INV-30 | `DocLintVerb.Inv30StagedSetIsGits` | ANTS-5294 |
 | INV-31 | `DocLintVerb.Inv31StagedRefusalsRunNothing` | ANTS-5294 |
+| INV-32 | `DocLint.Ants4917RunBudgetCoversACorpusAndIsCounted`, `DocLintVerb.Ants4917NeedleTotalsReachTheReply` | ANTS-4917 |
 
 **INV-13 is a phase-1 row, and the phase column is the claim.** § 2.5 states the
 `isEtagSupportedTool` exclusion is unconditional from the first ship — there is
@@ -1354,6 +1365,7 @@ confirming the fixture still fails:
 | INV-28 | leave the dispatch arguments out of `verbArgs` |
 | INV-29 | make either adapter read the disk while its override is set |
 | INV-30 | build the staged set from `docIntegrityEnumerate` |
+| INV-32 | give `DocLint::Options` `DocSymbols`' own budget; emit `needles_total` under both keys |
 
 INV-12's mutation is deliberately not "assemble the preview separately": a
 separately-assembled preview can coincidentally report the same `fixed[]` and
