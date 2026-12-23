@@ -6,6 +6,7 @@
 // WI-* grep the wired call sites for the five fixes.
 
 #include "../../_support/expect.h"
+#include "privatejsoncache.h"
 #include "secureio.h"
 #include "sessionmemoryengine.h"
 
@@ -290,4 +291,35 @@ TEST(LocalPersistenceHardening, Ants5106HeldLockDelaysMutateOnlyBriefly) {
     const qint64 ms = t.elapsed();
     EXPECT_LT(ms, 1000) << "mutateLocked waited " << ms << " ms for the lock";
     EXPECT_TRUE(r.ok);
+}
+
+// INV-10 (ANTS-8053) — a link planted at the temp file's fixed name.
+TEST(LocalPersistenceHardening, Ants8053APlantedLinkIsNotWrittenThrough) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const auto contents = [](const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    const QString victim = tmp.filePath(QStringLiteral("victim"));
+    QFile v(victim);
+    ASSERT_TRUE(v.open(QIODevice::WriteOnly));
+    v.write("mine");
+    v.close();
+    const QString path = tmp.filePath(QStringLiteral("out.json"));
+    const QString tempFile = path + QStringLiteral(".tmp");
+    ASSERT_TRUE(QFile::link(victim, tempFile));
+
+    EXPECT_TRUE(writeFileAtomicOwnerOnly(path, tempFile, "new", "test", TempPerms::Refuse));
+    EXPECT_EQ(contents(path), QByteArray("new"));
+    EXPECT_FALSE(QFileInfo(path).isSymLink());
+    EXPECT_EQ(contents(victim), QByteArray("mine")) << "the write followed the link";
+
+    // The cache folder itself being a link is refused.
+    ASSERT_TRUE(QDir(tmp.path()).mkdir(QStringLiteral("elsewhere")));
+    ASSERT_TRUE(QFile::link(tmp.filePath(QStringLiteral("elsewhere")),
+                            tmp.filePath(QStringLiteral(".audit_cache"))));
+    EXPECT_FALSE(PrivateJsonCache::write(tmp.filePath(QStringLiteral(".audit_cache/build.json")),
+                                         QJsonObject(), "test"));
+    EXPECT_TRUE(QDir(tmp.filePath(QStringLiteral("elsewhere"))).isEmpty());
 }

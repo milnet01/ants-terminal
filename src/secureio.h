@@ -56,10 +56,12 @@
 // ANTS-5106 — open `path` for writing (truncated), created 0600 by open(2).
 // The alternative, umask(0077) around a QFile::open, changes the PROCESS-wide
 // mask, so a file another thread creates in that window gets the wrong mode.
-// False on failure, with errno set; `file` is left closed.
-[[nodiscard]] inline bool openOwnerOnlyForWrite(QFile &file, const QString &path) {
+// False on failure, with errno set; `file` is left closed. `extraFlags` go
+// to open(2) as well.
+[[nodiscard]] inline bool openOwnerOnlyForWrite(QFile &file, const QString &path,
+                                                int extraFlags = 0) {
     const int fd = ::open(path.toLocal8Bit().constData(),
-                          O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+                          O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | extraFlags, 0600);
     if (fd < 0) return false;
     if (!file.open(fd, QIODevice::WriteOnly, QFileDevice::AutoCloseHandle)) {
         ::close(fd);
@@ -131,8 +133,12 @@ inline int (*g_fsyncTempForTest)(int) = nullptr;
         if (why) *why = msg;
         return false;
     };
+    // ANTS-8053 — some temp files sit inside a project folder, where a link
+    // planted at their fixed name would send the write to another file. Remove
+    // what is there; O_EXCL then refuses anything put back, links included.
+    ::unlink(tmpPath.toLocal8Bit().constData());
     QFile file;
-    if (!openOwnerOnlyForWrite(file, tmpPath)) {
+    if (!openOwnerOnlyForWrite(file, tmpPath, O_EXCL)) {
         const int err = errno;
         return fail(QStringLiteral("could not open %1 (%2)")
                         .arg(tmpPath, QString::fromLocal8Bit(std::strerror(err))));

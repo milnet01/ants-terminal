@@ -63,3 +63,7 @@ by the indie-review #6 sweep:
 - **INV-9** (ANTS-5106) — with the store's `.lock` held elsewhere,
   `mutateLocked` returns within 1 s and the operation still succeeds. Test:
   `Ants5106HeldLockDelaysMutateOnlyBriefly`.
+- **INV-10** (ANTS-8053) — `writeFileAtomicOwnerOnly` replaces whatever is at
+  its temp name, so a link planted there is not written through, and
+  `PrivateJsonCache::write` refuses a cache folder that is a link. Test:
+  `Ants8053APlantedLinkIsNotWrittenThrough`.

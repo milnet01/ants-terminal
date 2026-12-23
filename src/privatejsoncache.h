@@ -9,7 +9,6 @@
 #include "secureio.h"
 
 #include <QByteArray>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -32,7 +31,8 @@ inline QString dir(const QString &canonProject) {
 // the warning writeFileAtomicOwnerOnly logs.
 [[nodiscard]] inline bool write(const QString &path, const QJsonObject &obj,
                                 const char *what) {
-    if (path.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath()))
+    // ANTS-8053 — ensurePrivateDir refuses a .audit_cache that is a link.
+    if (path.isEmpty() || !ensurePrivateDir(QFileInfo(path).absolutePath()))
         return false;
     return writeFileAtomicOwnerOnly(
         path, path + QLatin1String(".tmp"),
