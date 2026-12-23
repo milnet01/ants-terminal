@@ -14,6 +14,8 @@
 
 #include <QElapsedTimer>
 
+#include <algorithm>
+#include <limits>
 #include <string>
 
 namespace {
@@ -85,18 +87,26 @@ TEST(AuditEngineStreamLineSplit, Inv3ThroughputBail) {
     OutputFilter f;
     f.maxLines = 5;
 
-    QElapsedTimer t;
-    t.start();
+    // The best of several runs: on a loaded machine one run can lose the
+    // CPU for longer than the capped call takes.
+    const auto bestNs = [&raw, &f] {
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int i = 0; i < 7; ++i) {
+            QElapsedTimer t;
+            t.start();
+            AuditEngine::applyFilter(raw, f, QString());
+            best = std::min(best, t.nsecsElapsed());
+        }
+        return best;
+    };
     const auto r = AuditEngine::applyFilter(raw, f, QString());
-    const qint64 cappedNs = t.nsecsElapsed();
-    const qint64 elapsedMs = t.elapsed();
+    const qint64 cappedNs = bestNs();
+    const qint64 elapsedMs = cappedNs / 1000000;
 
     // The same input uncapped, so the bound below scales with the build and
     // the machine. An up-front split costs the capped call about as much.
     f.maxLines = 0;
-    t.restart();
-    AuditEngine::applyFilter(raw, f, QString());
-    const qint64 fullNs = t.nsecsElapsed();
+    const qint64 fullNs = bestNs();
     EXPECT_LT(cappedNs * 10, fullNs)
         << "capped " << cappedNs << " ns against uncapped " << fullNs
         << " ns: applyFilter did work on the whole input before maxLines";
