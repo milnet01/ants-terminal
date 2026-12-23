@@ -1563,7 +1563,17 @@ void AuditDialog::addLanguageChecks() {
             "eslint", "ESLint Analysis",
             hasNpm ? "Lint JavaScript/TypeScript" : "(npm not installed)", "JavaScript/TypeScript",
             // --no-install: npx would otherwise fetch ESLint from the network.
-            "npx --no-install eslint . --max-warnings=50" + AuditEngine::eslintIgnoreExpr() + " 2>&1 | head -100",
+            // ANTS-8041 — no ESLint format prints the file on each finding's
+            // line, so Node turns the JSON report, one line of output, into
+            // file:line:column rows. Errors go to stderr, which the window reads.
+            "npx --no-install eslint . --format json" + AuditEngine::eslintIgnoreExpr() +
+            R"JS( | node -e 'let s = "";
+process.stdin.on("data", d => s += d).on("end", () => {
+  const report = s.split("\n").find(l => /^\[[{\]]/.test(l)) || "[]";
+  for (const f of JSON.parse(report)) for (const m of f.messages)
+    console.log(require("path").relative("", f.filePath) + ":" + (m.line || 1) + ":" + (m.column || 1)
+      + ": " + m.message.replace(/\s+/g, " ") + " [" + (m.ruleId || "eslint") + "]");
+});' | head -100)JS",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 100 },
             /*autoSelect=*/false, /*available=*/hasNpm, /*toggle=*/nullptr
         });

@@ -2,6 +2,7 @@
 // checks it then offers. Contract: spec.md beside this file.
 
 #include "auditdialog.h"
+#include "auditengine.h"
 #include "config.h"
 
 #include <gtest/gtest.h>
@@ -11,6 +12,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTextDocumentFragment>
 
@@ -89,6 +92,44 @@ TEST(AuditProjectDetection, SkippedFoldersDoNotCount) {
     ASSERT_TRUE(QFile::link(elsewhere.path(), project.filePath("linked")));
     const QString linked = detectedIn(project.path());
     EXPECT_TRUE(linked.contains(QStringLiteral("Unknown"))) << linked.toStdString();
+}
+
+// INV-8 — ANTS-8041. Runs the check's own command over a stand-in ESLint.
+TEST(AuditProjectDetection, EslintFindingsNameTheirFileAndLine) {
+    if (QStandardPaths::findExecutable(QStringLiteral("npx")).isEmpty()
+        || QStandardPaths::findExecutable(QStringLiteral("node")).isEmpty())
+        GTEST_SKIP() << "Node is not installed";
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    const QString root = QFileInfo(project.path()).canonicalFilePath();
+    ASSERT_TRUE(writeFile(project, "package.json", "{}"));
+    ASSERT_TRUE(writeFile(project, "src/a.js", "var unused = 1;\n"));
+    const QByteArray report = "[{\"filePath\":\"" + root.toUtf8() + R"(/src/a.js","messages":[)"
+        R"({"ruleId":"no-unused-vars","severity":1,"message":"unused\nis never used.","line":4,"column":5},)"
+        R"({"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error"}]}])";
+    ASSERT_TRUE(writeFile(project, "node_modules/.bin/eslint",
+                          "#!/bin/sh\necho '[config] loading'\ncat <<'END'\n" + report + "\nEND\nexit 1\n"));
+    ASSERT_TRUE(QFile::setPermissions(project.filePath("node_modules/.bin/eslint"),
+                                      QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    AuditCheck eslint;
+    for (const AuditCheck &c : dlg.checksForTest())
+        if (c.id == QLatin1String("eslint")) eslint = c;
+    ASSERT_FALSE(eslint.command.isEmpty());
+
+    QProcess p;
+    p.setWorkingDirectory(root);
+    p.start(QStringLiteral("bash"), {QStringLiteral("-c"), eslint.command});
+    ASSERT_TRUE(p.waitForFinished(60000));
+    const QList<Finding> found = AuditEngine::parseFindings(
+        QString::fromUtf8(p.readAllStandardOutput()), eslint);
+    ASSERT_EQ(found.size(), 2) << p.readAllStandardError().constData();
+    EXPECT_EQ(found.at(0).file, QStringLiteral("src/a.js"));
+    EXPECT_EQ(found.at(0).line, 4);
+    EXPECT_EQ(found.at(0).message, QStringLiteral("unused is never used. [no-unused-vars]"));
+    EXPECT_EQ(found.at(1).file, QStringLiteral("src/a.js"));
+    EXPECT_EQ(found.at(1).line, 1);
 }
 
 // INV-4 — ANTS-7974

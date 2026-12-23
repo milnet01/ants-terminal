@@ -25,6 +25,8 @@ detection on a worker thread before it opens the window.
   its manifest. `package.json` alone offers `npm_audit` and not `eslint`.
 - **INV-7.** A tool's time limit is the larger of its own and half a second
   per file it reads, the second capped at 15 minutes.
+- **INV-8.** (ANTS-8041) Each ESLint finding names its file, relative to the
+  project, and its line. A line a config prints before the report is skipped.
 
 A tool that fits and is not installed stays listed, off, and says so.
 
