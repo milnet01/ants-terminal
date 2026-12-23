@@ -1619,7 +1619,8 @@ int passClassifyingStatusLine(const QStringList &lines, int from, int to) {
 }
 
 bool isPassBlockEnd(const QString &line) {
-    return line.startsWith(QChar('#')) && !line.startsWith(QStringLiteral("#####"));
+    static const QRegularExpression rxHeading(QStringLiteral("^#{1,4}(?:\\s|$)"));
+    return rxHeading.match(line).hasMatch();
 }
 
 int passBlockEnd(const QStringList &lines, int head) {
