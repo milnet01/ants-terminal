@@ -255,6 +255,101 @@ env CC_JOB_DIR="$sum" PATH="$fake:$PATH" "$bin" wait build --sumary >/dev/null 2
 [ "$rc" -eq 2 ] || { fail "INV-13: an unknown wait option exited $rc, want 2"; }
 case "$("$bin" --help)" in *"--summary"*"--grep"*) ;; *) fail "INV-13: --help omits --summary or --grep" ;; esac
 
+# INV-20 — summary names what passed and failed, for each runner it reads. The
+# stand-in systemctl reports every job here as not running.
+sm="$prefix/summary"
+proj="$prefix/proj"
+mkdir -p "$sm" "$proj/sub" "$proj/.ants" "$proj-two"
+git init -q "$proj"
+result() { cat >"$sm/$1.log"; echo "$2" >"$sm/$1.exit"; echo "cwd=$proj/sub" >"$sm/$1.info"; }
+summary() { env CC_JOB_DIR="$sm" PATH="$fake:$PATH" "$bin" summary "$@"; }
+# want <job> <lines after the status line>
+want() {
+    local got; got="$(summary "$1" | sed 1d)"
+    [ "$got" = "$2" ] || fail "INV-20: summary $1 printed: $got"
+}
+result ct 8 <<'EOF'
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Inner.Case
+
+67% tests passed, 1 tests failed out of 3
+
+The following tests did not run:
+	  3 - Baz (Skipped)
+
+The following tests FAILED:
+	  2 - Foo.Bar (Failed)
+Errors while running CTest
+EOF
+want ct $'ctest: 2 passed, 1 failed\nfailed: Foo.Bar (Failed)'
+printf '\033[31mFAILED\033[0m tests/a.py::t - boom\n=== 1 failed, 10 passed, 2 skipped in 1.20s ===\n' | result py 1
+want py $'pytest: 10 passed, 1 failed\nfailed: tests/a.py::t'
+result ca 101 <<'EOF'
+test a::b ... ok
+test a::c ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured
+EOF
+want ca $'cargo test: 5 passed, 1 failed\nfailed: a::c'
+result gt 1 <<'EOF'
+[       OK ] X.Y (0 ms)
+[  FAILED  ] X.Z/0, where GetParam() = 3 (1 ms)
+[  PASSED  ] 1 test.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] X.Z/0, where GetParam() = 3
+EOF
+want gt $'GoogleTest: 1 passed, 1 failed\nfailed: X.Z/0'
+echo '100% tests passed, 0 tests failed out of 12' | result good 0
+want good 'ctest: 12 passed, 0 failed'
+# No runner in the log: the lines that look like errors, less the known noise.
+echo 'harmless' >"$proj/.ants/job-noise"
+result bd 1 <<'EOF'
+[1/2] Building CXX object error.cpp.o
+g++ -Werror -c foo.cpp
+foo.cpp:3: error: bad
+error: a harmless one
+EOF
+want bd 'foo.cpp:3: error: bad'
+# Tests passed and the job still failed: the error lines say why.
+printf '100%% tests passed, 0 tests failed out of 12\nfatal: no space left\n' | result late 1
+want late $'ctest: 12 passed, 0 failed\nfatal: no space left'
+for i in 1 2 3; do echo "error: $i"; done | result many 1
+[ "$(summary many 2 | sed 1d)" = $'error: 1\nerror: 2\n... 1 more; the log has them' ] ||
+    { fail "INV-20: summary many 2 printed: $(summary many 2)"; }
+grep -q '^ct: finished, exit 8' <<<"$(summary ct)" ||
+    { fail "INV-20: the first line is not the status: $(summary ct)"; }
+[ -e "$sm/ct.read" ] || { fail "INV-20: a summary did not count as reading the log"; }
+echo 'all fine' | result quiet 0
+summary quiet >/dev/null
+[ ! -e "$sm/quiet.read" ] || { fail "INV-20: a summary that found nothing counted as reading the log"; }
+rc=0; summary ct none >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ] || { fail "INV-20: a bad line count exited $rc, want 2"; }
+case "$("$bin" --help)" in *"cc-job summary"*) ;; *) fail "INV-20: --help omits summary" ;; esac
+
+# INV-21 — status --here lists only the jobs started in this project, and each
+# line names the folder.
+hr="$prefix/here"
+mkdir "$hr"
+git init -q "$prefix/empty"
+for pair in "inside $proj/sub" "root $proj" "beside $proj-two"; do
+    read -r name dir <<<"$pair"
+    : >"$hr/$name.log"; echo 0 >"$hr/$name.exit"; echo "cwd=$dir" >"$hr/$name.info"
+done
+here() { (cd "$1" && shift && env CC_JOB_DIR="$hr" PATH="$fake:$PATH" "$bin" status "$@"); }
+for args in "--here" "--all --here"; do
+    # shellcheck disable=SC2086 # split on purpose: each case is an argument list
+    out="$(here "$proj/sub" $args)"
+    [ "$(cut -d: -f1 <<<"$out" | sort | tr '\n' ' ')" = "inside root " ] ||
+        { fail "INV-21: status $args in the project listed: $out"; }
+done
+grep -q " — in $proj/sub — log: " <<<"$out" || { fail "INV-21: no folder on the line: $out"; }
+[ "$(here "$proj" --all | wc -l)" = 3 ] || { fail "INV-21: status --all left a job out"; }
+[ "$(here "$prefix/empty" --here)" = "no jobs started in $prefix/empty" ] ||
+    { fail "INV-21: a project with no jobs printed: $(here "$prefix/empty" --here)"; }
+rc=0; here "$proj" root --here >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ] || { fail "INV-21: a name with --here exited $rc, want 2"; }
+case "$("$bin" --help)" in *"--here"*) ;; *) fail "INV-21: --help omits --here" ;; esac
+
 # INV-14 — prune removes finished jobs older than the limit whose session has
 # ended, read or not; start runs it at most once a day. The stand-in systemctl
 # reports oldrun as running.
@@ -444,4 +539,4 @@ out="$(nj wait long)" || rc=$?
 [ "$rc" -eq 7 ] || { fail "INV-19: wait after one missed answer exited $rc, want 7: $out"; }
 
 [ "$failures" -eq 0 ] || { echo "$failures check(s) failed"; exit 1; }
-echo "PASS: $bin installs, names its needs, logs under XDG_STATE_HOME, refuses watch without Konsole, forwards exported variables, lists status cheaply, records and cleans by owner, summarises a finished job, prunes old jobs, keeps an unread log on a reused name, closes only its own job's watch window, refuses to wait on another project's job, takes tail -n"
+echo "PASS: $bin installs, names its needs, logs under XDG_STATE_HOME, refuses watch without Konsole, forwards exported variables, lists status cheaply, records and cleans by owner, summarises a finished job, names failed tests, lists one project's jobs, prunes old jobs, keeps an unread log on a reused name, closes only its own job's watch window, refuses to wait on another project's job, takes tail -n"

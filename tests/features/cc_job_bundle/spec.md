@@ -91,6 +91,23 @@ source is `packaging/cc-job/cc-job`.
   *Breaks when:* a busy machine refuses one connection and a running job is
   reported as stopped, or its log is deleted.
 
+- **INV-20** *(ANTS-5737)* — `summary <name> [N]` prints the status line, then
+  tests passed and failed from ctest, pytest, cargo test and GoogleTest output,
+  then each failing test's name. GoogleTest lines are left out where ctest
+  printed a total, since ctest repeats its tests' output. Where the log has no
+  totals, or the job failed with no failing test, it prints the lines that look
+  like errors, less those matching a line of `.ants/job-noise` in the job's
+  project. N, default 20, caps each list, and a last line counts the rest. It
+  exits `0` whatever the job's code, and counts as showing the log only when it
+  found something. `--help` names it.
+  *Breaks when:* a session reads a whole log to learn which tests failed.
+- **INV-21** *(ANTS-6774)* — `status --here`, with or without `--all`, lists
+  only jobs started under the current git root, or under the current folder
+  outside a repository. A folder whose name merely begins the same is another
+  project. Every status line names the job's folder. `--here` with a job name
+  exits `2`. `--help` names it.
+  *Breaks when:* a session searches every project's jobs to find its own.
+
 The test starts its job through a stand-in `systemd-run`, so it needs no
 `systemd --user`.
 

@@ -22,6 +22,16 @@ cc-job start <name> [--watch] -- <command> [args...]
 cc-job status [<name>]      running / finished with exit code / stopped; no name lists
                             running jobs and the newest 20 others
 cc-job status --all         the same for every job, by name
+cc-job status [--all] --here
+                            only jobs started in this project: under the git root, or
+                            under the current folder outside a repository
+cc-job summary <name> [lines]
+                            tests passed and failed, with the failing names, read from
+                            ctest, pytest, cargo test and GoogleTest output. Where the
+                            log holds none of those, or the job failed with no failing
+                            test, the lines that look like errors. At most <lines>
+                            (default 20) of each; a regular expression per line in
+                            .ants/job-noise, in the job's project, hides known noise
 cc-job tail <name> [[-n] lines]
                             last lines of output (default 40)
 cc-job wait <name> [--summary [lines]] [--grep <regex>] [--foreign]
@@ -35,8 +45,9 @@ cc-job watch <name>         open a Konsole window following the output live
 cc-job stop <name>          stop the job
 cc-job clean <name> [--force]
                             delete a finished job's log and records; refused
-                            until `tail`, or a `wait --summary` or `--grep` that
-                            printed lines, has shown the log, unless --force
+                            until `tail`, or a `summary`, `wait --summary` or
+                            `--grep` that printed lines, has shown the log, unless
+                            --force
 cc-job clean --mine [--force]
                             the same for every finished job this Claude Code
                             session started; names the jobs it kept. Subagents
@@ -193,10 +204,11 @@ status_one() {
     else
         echo "$name: no such job"; return 1
     fi
-    local started owner
+    local started owner cwd
     started=$(info_field "$name" started)
     owner=$(info_field "$name" owner)
-    echo "$name: $state${started:+ — started $started}${owner:+ — session ${owner:0:8}} — log: $JOB_DIR/$name.log"
+    cwd=$(info_field "$name" cwd)
+    echo "$name: $state${started:+ — started $started}${owner:+ — session ${owner:0:8}}${cwd:+ — in $cwd} — log: $JOB_DIR/$name.log"
 }
 
 # The value of <key>= in a job's .info file, or nothing.
@@ -347,25 +359,46 @@ prune_daily() {
     (prune_jobs "$PRUNE_DAYS" 1) || true
 }
 
-# Every job by name.
-status_all() {
-    shopt -s nullglob
-    local f b found=0
-    for f in "$JOB_DIR"/*.log; do
-        if ((!found)); then snapshot_running; found=1; fi
-        b=${f##*/}
-        status_one "${b%.log}"
-    done
-    ((found)) || echo "no jobs"
+# The git root of folder $1, or the folder itself outside a repository.
+project_root() { git -C "$1" rev-parse --show-toplevel 2>/dev/null || printf '%s\n' "$1"; }
+
+# Keep, of the job names on stdin, those started under folder $1. One awk reads
+# every record: a process per job would take minutes over thousands.
+started_under() {
+    awk -v root="${1%/}/" '
+        FILENAME == "-" { names[++n] = $0; next }
+        /^cwd=/ && index(substr($0, 5) "/", root) == 1 {
+            job = FILENAME; sub(/.*\//, "", job); sub(/\.info$/, "", job); here[job] = 1
+        }
+        END { for (i = 1; i <= n; i++) if (names[i] in here) print names[i] }
+    ' - "$JOB_DIR"/*.info
 }
 
+# Every job by name; only those started under folder $1 when one is given.
+status_all() {
+    shopt -s nullglob
+    local f name names=()
+    for f in "$JOB_DIR"/*.log; do f=${f##*/}; names+=("${f%.log}"); done
+    if [[ -n $1 ]] && ((${#names[@]})); then
+        mapfile -t names < <(printf '%s\n' "${names[@]}" | started_under "$1")
+    fi
+    if ((${#names[@]} == 0)); then no_jobs "$1"; return 0; fi
+    snapshot_running
+    for name in "${names[@]}"; do status_one "$name"; done
+}
+no_jobs() { echo "no jobs${1:+ started in $1}"; }
+
 # Running jobs, then the newest others. A finished job is kept, since its log is
-# the only copy of its output, so the list has to bound itself.
+# the only copy of its output, so the list has to bound itself. $1 as status_all's.
 status_recent() {
+    shopt -s nullglob
     local keep=20 names name shown=0 hidden=0
     mapfile -t names < <(find -H "$JOB_DIR" -maxdepth 1 -name '*.log' -printf '%T@ %f\n' |
                          sort -k1,1rn -k2,2 | sed 's/^[^ ]* //; s/\.log$//')
-    if ((${#names[@]} == 0)); then echo "no jobs"; return 0; fi
+    if [[ -n $1 ]] && ((${#names[@]})); then
+        mapfile -t names < <(printf '%s\n' "${names[@]}" | started_under "$1")
+    fi
+    if ((${#names[@]} == 0)); then no_jobs "$1"; return 0; fi
     snapshot_running
     for name in "${names[@]}"; do
         if running "$name"; then status_one "$name"; fi
@@ -380,7 +413,28 @@ status_recent() {
         fi
     done
     if ((hidden)); then
-        echo "... $hidden older finished jobs not shown; 'cc-job status --all' lists them"
+        echo "... $hidden older finished jobs not shown; 'cc-job status --all${1:+ --here}' lists them"
+    fi
+}
+
+status_cmd() {
+    local all=0 root="" name=""
+    while (($#)); do
+        case $1 in
+            --all)  all=1 ;;
+            --here) root=$(project_root "$PWD") ;;
+            *)      [[ -z $name ]] || die "status takes one job name"
+                    checkname "$1"; name=$1 ;;
+        esac
+        shift
+    done
+    if [[ -n $name ]]; then
+        if ((all)) || [[ -n $root ]]; then
+            die "status takes a job name or --all and --here, not both"
+        fi
+        status_one "$name"
+    elif ((all)); then status_all "$root"
+    else status_recent "$root"
     fi
 }
 
@@ -401,6 +455,112 @@ tail_job() {
         die "tail takes a number of lines: tail <name> [[-n] lines]"
     fi
     tail -n "$lines" "$JOB_DIR/$name.log"; : >"$JOB_DIR/$name.read"
+}
+
+# Read a log for test results: a "count" line per ctest or pytest run and per
+# other runner, then a "fail" line per failing test, each "<kind><tab><text>".
+# GoogleTest lines count only where ctest printed no total: ctest repeats the
+# output of the tests it ran.
+test_results() {
+    awk '
+        function failed_test(name) {
+            if (!(name in seen)) { seen[name] = 1; fails[++nf] = name }
+        }
+        function count(runner, passed, failed) {
+            printf "count\t%s: %d passed, %d failed\n", runner, passed, failed
+        }
+        { sub(/\r+$/, ""); sub(/.*\r/, ""); gsub(/\033\[[0-9;]*[A-Za-z]/, "") }
+
+        /tests passed(, [0-9]+ tests? failed)? out of [0-9]+/ {
+            total = $NF; bad = 0; ctest = 1; listing = 0
+            for (i = 2; i <= NF; i++) if ($i ~ /^tests?$/ && $(i + 1) == "failed") bad = $(i - 1)
+            count("ctest", total - bad, bad); next
+        }
+        /^The following tests/ { listing = /FAILED/; next }
+        listing && /^[ \t]*[0-9]+ - / {
+            sub(/^[ \t]*[0-9]+ - /, ""); failed_test($0); next
+        }
+
+        /(^|[ =])[0-9]+ (passed|failed|errors?|skipped)[, ].* ?in [0-9.]+s/ {
+            line = $0; gsub(/=/, "", line); passed = 0; bad = 0
+            parts = split(line, part, ",")
+            for (i = 1; i <= parts; i++) {
+                split(part[i], word, " ")
+                if (word[2] == "passed") passed = word[1]
+                if (word[2] ~ /^(failed|errors?)$/) bad += word[1]
+            }
+            count("pytest", passed, bad); next
+        }
+        /^(FAILED|ERROR) [^ ]+\.py/ { failed_test($2); next }
+
+        /^test result: / {
+            cargo = 1
+            for (i = 2; i <= NF; i++) {
+                if ($i ~ /^passed/) cargo_ok += $(i - 1)
+                if ($i ~ /^failed/) cargo_bad += $(i - 1)
+            }
+            next
+        }
+        /^test .* \.\.\. FAILED$/ { failed_test($2); next }
+
+        /^\[  PASSED  \] [0-9]+ test/ { gtest = 1; gtest_ok += $4; next }
+        /^\[  FAILED  \] [0-9]+ test/ { gtest = 1; gtest_bad += $4; next }
+        /^\[  FAILED  \] [^ ]+\.[^ ]/ { sub(/,$/, "", $4); gtest_fail[++ng] = $4; next }
+
+        END {
+            if (cargo) count("cargo test", cargo_ok, cargo_bad)
+            if (gtest && !ctest) {
+                count("GoogleTest", gtest_ok, gtest_bad)
+                for (i = 1; i <= ng; i++) failed_test(gtest_fail[i])
+            }
+            for (i = 1; i <= nf; i++) printf "fail\t%s\n", fails[i]
+        }
+    ' "$1"
+}
+
+# A log's lines that look like errors, without build progress, passing tests and
+# the job's project's own noise list.
+error_lines() { # <name>
+    local noise root
+    root=$(info_field "$1" cwd)
+    [[ -d $root ]] && root=$(project_root "$root")
+    noise="$root/.ants/job-noise"
+    [[ -n $root && -f $noise ]] || noise=/dev/null
+    sed -E 's/\r+$//; s/.*\r//; s/\x1b\[[0-9;]*[A-Za-z]//g' "$JOB_DIR/$1.log" |
+        { grep -E '(^|[^[:alnum:]_-])([Ee]rror|ERROR|[Ff]atal|FATAL|FAIL|FAILED|Traceback|panicked|Killed|Segmentation fault|undefined reference|No such file or directory|command not found)([^[:alnum:]_-]|$)' || true; } |
+        { grep -vE '^\[[0-9]+/[0-9]+\]|^\[ +OK \]|Passed +[0-9.]+ sec|\.\.\. ok$' || true; } |
+        { grep -vEf <(grep -v '^[[:space:]]*$' "$noise") || true; }
+}
+
+# Print at most $1 of the remaining arguments, then how many were left out.
+print_capped() {
+    local cap=$1; shift
+    printf '%s\n' "${@:1:cap}"
+    (($# <= cap)) || echo "... $(($# - cap)) more; the log has them"
+}
+
+summary_job() {
+    local name=${1:-} cap=${2:-20}; checkname "$name"
+    if [[ ! $cap =~ ^[1-9][0-9]*$ ]] || (($# > 2)); then
+        die "summary takes a name and a number of lines"
+    fi
+    [[ -f $JOB_DIR/$name.log ]] || die "no job named '$name'"
+    status_one "$name"
+    local kind text counts=() fails=() errors=() code=0
+    while IFS=$'\t' read -r kind text; do
+        if [[ $kind == count ]]; then counts+=("$text"); else fails+=("failed: $text"); fi
+    done < <(test_results "$JOB_DIR/$name.log")
+    ((${#counts[@]} == 0)) || printf '%s\n' "${counts[@]}"
+    ((${#fails[@]} == 0)) || print_capped "$cap" "${fails[@]}"
+    [[ ! -f $JOB_DIR/$name.exit ]] || code=$(<"$JOB_DIR/$name.exit")
+    if ((${#fails[@]} == 0)) && [[ ${#counts[@]} -eq 0 || $code != 0 ]]; then
+        mapfile -t errors < <(error_lines "$name")
+        if ((${#errors[@]})); then print_capped "$cap" "${errors[@]}"
+        else echo "no test totals and no lines that look like errors"
+        fi
+    fi
+    # clean keeps a log nobody has read; this read it only if it showed something.
+    if ((${#counts[@]} + ${#fails[@]} + ${#errors[@]})); then : >"$JOB_DIR/$name.read"; fi
 }
 
 wait_job() {
@@ -460,11 +620,8 @@ wait_job() {
 cmd=${1:-}; shift || true
 case $cmd in
     start)  start_job "$@" ;;
-    status)
-        if [[ ${1:-} == --all ]]; then status_all
-        elif (($#)); then checkname "$1"; status_one "$1"
-        else status_recent
-        fi ;;
+    status) status_cmd "$@" ;;
+    summary) summary_job "$@" ;;
     tail)   tail_job "$@" ;;
     wait)   wait_job "$@" ;;
     watch)  checkname "${1:-}"; watch_job "$1" ;;
