@@ -60,7 +60,9 @@
 #include <QFuture>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <numeric>
 #include <cstdio>    // ANTS-5134 — the first-paint marker on stderr
 #include <memory>
 #include <optional>  // lazily built LineColumns maps
@@ -69,8 +71,9 @@
 namespace {
 
 // ANTS-1148 — pre-scan a VtBatch for `CSI ?2026h` (BSU). Returns
-// true iff the batch's last `?2026` is a set (finalChar 'h'): it enters
-// sync output and is still in it when the batch ends. ANTS-7330 — a block
+// the index of the batch's last `?2026` when that is a set (finalChar 'h'):
+// it enters sync output there and is still in it when the batch ends.
+// Otherwise -1. ANTS-7330 — a block
 // whose ESU (`?2026l`) is in the same batch was never on screen, since
 // nothing paints mid-batch, so it needs no snapshot and no full repaint.
 // Other DEC modes set in the same sequence (e.g. `\e[?1004;2026;2031h`)
@@ -80,19 +83,23 @@ namespace {
 // reference-style dot access here doesn't trip the
 // vtbatch_zero_copy I4 sentinel (which substring-greps for the
 // stale smart-pointer dot-access pattern).
-bool batchEntersSyncOutput(const VtBatch &b) {
-    bool inSync = false;
-    for (const auto &a : b.actions) {
+std::ptrdiff_t lastSyncBegin(const VtBatch &b) {
+    std::ptrdiff_t begin = -1;
+    for (std::size_t i = 0; i < b.actions.size(); ++i) {
+        const VtAction &a = b.actions[i];
         if (a.type == VtAction::CsiDispatch &&
             a.intermediate == "?" &&
             (a.finalChar == 'h' || a.finalChar == 'l')) {
             for (int p : a.params) {
-                if (p == 2026) inSync = (a.finalChar == 'h');
+                if (p == 2026)
+                    begin = a.finalChar == 'h' ? static_cast<std::ptrdiff_t>(i) : -1;
             }
         }
     }
-    return inSync;
+    return begin;
 }
+
+bool batchEntersSyncOutput(const VtBatch &b) { return lastSyncBegin(b) >= 0; }
 
 // Shift plus one of these scrolls the view (keyPressEvent), so it must not
 // snap the view to the bottom first.
@@ -672,6 +679,7 @@ void TerminalWidget::setSessionLogging(bool enabled) {
             qWarning("Could not secure log directory %s — session logging off",
                      qPrintable(dir));
             m_loggingEnabled = false;
+            emit captureFailed(tr("Session logging is off: could not make %1 private").arg(dir));
             return;
         }
         // ANTS-5237 — the Settings toggle enables every tab in one loop, so
@@ -691,7 +699,11 @@ void TerminalWidget::setSessionLogging(bool enabled) {
         m_logBytes = 0;   // ANTS-6493 — a new log starts a fresh 1 GB
         if (!opened) {
             qWarning("Failed to open log file: %s", qPrintable(filename));
+            const QString reason = m_logFile->errorString();
             m_logFile.reset();
+            m_loggingEnabled = false;
+            emit captureFailed(tr("Session logging is off: could not open %1 (%2)")
+                                   .arg(filename, reason));
         } else if (!setOwnerOnlyPerms(*m_logFile)) {
             // Defence in depth behind the 0700 directory above, so the log
             // stays private if that directory is later loosened by hand.
@@ -751,6 +763,7 @@ void TerminalWidget::sendKeyData(const QByteArray &data, const QKeyEvent *event)
 }
 
 void TerminalWidget::goToBottom() {
+    stopSmoothScroll();
     m_scrollOffset = 0;
     m_newOutputMarkerLine = -1;
     updateScrollBar();
@@ -2157,8 +2170,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
                         // ANTS-6967, ANTS-6977 — the click's route, so a link
                         // gets the same checks and opens as a click opens it.
                         openUrlSpan(UrlSpan{ql.startCol, ql.endCol, ql.matchText,
-                                            ql.isFilePath, ql.isOsc8},
-                                    ql.globalLine);
+                                            ql.isFilePath, ql.isOsc8, ql.visible});
                     } else {
                         // Non-URL match (SHA, IP, email) — copy to clipboard
                         clipboardguard::writeText(ql.matchText,
@@ -2305,6 +2317,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
 
     // Shift+Home/End/PageUp/PageDown scroll the view; they never reach the shell.
     if ((mods & Qt::ShiftModifier) && isShiftScrollKey(key)) {
+        stopSmoothScroll();
         if (key == Qt::Key_Home)
             m_scrollOffset = m_grid->scrollbackSize();
         else if (key == Qt::Key_End)
@@ -2642,8 +2655,8 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     //   5. recordBatchOutput and noteBatchOutput: session log, asciicast,
     //      idle tracking, title and pointer, from the finished grid.
     // The worker is acknowledged last, once every GUI-side state is current.
-    const BatchStart start = beginBatch(batch);
-    applyBatchActions(batch);
+    BatchStart start = beginBatch(batch);
+    start.syncFrameDone = applyBatchActions(batch);
     anchorScrollToBatch(start);
     releaseSyncOutput(start);
     logPinnedBatch(start, batch);
@@ -2749,10 +2762,16 @@ TerminalWidget::BatchStart TerminalWidget::beginBatch(const VtBatchPtr &batch) {
     }
 
     return {pushedBefore, sbSizeBefore, scrollOffsetBefore, wasPinned, selectionCleared,
-            csiInBatch, escInBatch};
+            csiInBatch, escInBatch, false};
 }
 
-void TerminalWidget::applyBatchActions(const VtBatchPtr &batch) {
+bool TerminalWidget::applyBatchActions(const VtBatchPtr &batch) {
+    // ANTS-8069 — a batch that ends one sync block and opens the next holds a
+    // finished frame between them. Show that one, not the frame before the
+    // batch: a program redrawing without a pause kept the display frozen.
+    // A scrolled-up view keeps the snapshot it was given.
+    const std::ptrdiff_t nextFrame = m_scrollOffset == 0 ? lastSyncBegin(*batch) : -1;
+    bool frameDone = false;
     // ANTS-1061 — hand each action the image the worker decoded from it.
     // A coalesced print run arrives as one action whose printRun points into
     // batch->rawBytes (VtBatchBuilder); processAction hands it to
@@ -2764,8 +2783,13 @@ void TerminalWidget::applyBatchActions(const VtBatchPtr &batch) {
             predecoded = image->second.get();
             ++image;
         }
+        if (static_cast<std::ptrdiff_t>(i) == nextFrame && !m_grid->synchronizedOutput()) {
+            captureScreenSnapshot();
+            frameDone = true;
+        }
         m_grid->processAction(batch->actions[i], predecoded);
     }
+    return frameDone;
 }
 
 void TerminalWidget::anchorScrollToBatch(const BatchStart &start) {
@@ -2830,9 +2854,14 @@ void TerminalWidget::releaseSyncOutput(const BatchStart &start) {
         // queued keystrokes during heavy Claude Code output.
         scheduleCoalescedUpdate();
         m_syncTimer.stop();
-    } else if (!wasSync) {
-        // BSU just arrived this batch; beginBatch already captured.
-        // Start the safety timer.
+    } else if (!wasSync || start.syncFrameDone) {
+        // A new sync block: its safety timer starts, and the frame that ended
+        // before it is painted from the snapshot.
+        if (start.syncFrameDone) {
+            harvestOutputDamage(m_grid->scrollbackPushed() != start.pushedBefore,
+                                /*snapshotShown=*/true, start.selectionCleared);
+            scheduleCoalescedUpdate();
+        }
         m_syncTimer.start();
     }
 }
@@ -2890,7 +2919,8 @@ void TerminalWidget::recordBatchOutput(const VtBatchPtr &batch) {
         QString line = QString("[%1, \"o\", \"%2\"]\n")
             .arg(elapsed, 0, 'f', 6)
             .arg(ScrollbackExporter::escapeJson(raw));
-        m_recordFile->write(line.toUtf8());
+        const QByteArray bytes = line.toUtf8();
+        if (m_recordFile->write(bytes) != bytes.size()) stopRecording();
     }
 }
 
@@ -2953,11 +2983,16 @@ void TerminalWidget::smoothScrollStep() {
     }
     // Ease toward target: move 30% of remaining distance each frame
     double step = m_smoothScrollTarget * 0.30;
-    if (std::abs(step) < 0.5) step = (m_smoothScrollTarget > 0) ? 0.5 : -0.5;
+    // At least half a line a frame, but never past the target: a longer last
+    // step left the target on the other side, and the glide ran for ever.
+    if (std::abs(step) < 0.5)
+        step = std::clamp(m_smoothScrollTarget, -0.5, 0.5);
     m_smoothScrollCurrent += step;
     m_smoothScrollTarget -= step;
 
-    int intStep = static_cast<int>(m_smoothScrollCurrent);
+    // The steps add up to a whole line only to within rounding.
+    int intStep = static_cast<int>(m_smoothScrollCurrent
+                                   + std::copysign(1e-6, m_smoothScrollCurrent));
     if (intStep != 0) {
         m_scrollOffset = std::clamp(m_scrollOffset + intStep, 0, m_grid->scrollbackSize());
         m_smoothScrollCurrent -= intStep;
@@ -2965,6 +3000,12 @@ void TerminalWidget::smoothScrollStep() {
         updateScrollToBottomButton();
         update();
     }
+}
+
+void TerminalWidget::stopSmoothScroll() {
+    m_smoothScrollTimer.stop();
+    m_smoothScrollTarget = 0.0;
+    m_smoothScrollCurrent = 0.0;
 }
 
 int TerminalWidget::finishedCommandFailure() const {
@@ -3173,7 +3214,7 @@ void TerminalWidget::pasteFromClipboard(QClipboard::Mode mode) {
 }
 
 void TerminalWidget::pasteToTerminal(const QByteArray &data,
-                                     bool submitAfter) {
+                                     bool submitAfter, std::function<void()> onSent) {
     if (!hasPty() || data.isEmpty()) return;
 
     // Defense-in-depth: paste-confirmation dialog is policy-independent of
@@ -3183,6 +3224,7 @@ void TerminalWidget::pasteToTerminal(const QByteArray &data,
     if (reasons.isEmpty()) {
         performPaste(data);
         if (submitAfter) ptyWrite("\r");
+        if (onSent) onSent();
         return;
     }
 
@@ -3197,12 +3239,13 @@ void TerminalWidget::pasteToTerminal(const QByteArray &data,
         QString("<b>Paste looks risky: %1.</b><br>Review before confirming.")
             .arg(reasons.join(", ")),
         QString::fromUtf8(data), QStringLiteral("&Paste"),
-        [self, payload = data, submitAfter]() {
+        [self, payload = data, submitAfter, sent = std::move(onSent)]() {
             if (!self) return;
             self->performPaste(payload);
             // The Enter belongs to the accepted paste. Sending it from the
             // caller fired it on Cancel too (ANTS-4456).
             if (submitAfter) self->ptyWrite("\r");
+            if (sent) sent();
         });
 }
 
@@ -3586,12 +3629,15 @@ QByteArray TerminalWidget::encodeKittyKey(const QKeyEvent *event) const {
         }
     }
 
-    // For Enter/Tab/Backspace in disambiguate-only mode (flag 1, not flag 8):
-    // send legacy bytes, not CSI u
+    // Enter, Tab and Backspace on their own keep their legacy bytes unless
+    // "all keys as escape codes" is set, so a shell stays usable after a
+    // program that set flag 1 crashes. With a modifier they are ambiguous, and
+    // flag 1 sends the escape code (ANTS-8069).
     if (keyCode > 0 && (keyCode == 13 || keyCode == 9 || keyCode == 127)) {
         if (!(flags & 8)) {
-            // Legacy behavior for these keys unless "all keys as escape codes" is set
-            return {};  // Let the normal handler deal with it
+            if (modVal <= 1) return {};  // the normal handler sends it
+            return QByteArray("\x1B[") + QByteArray::number(keyCode) + ";"
+                   + QByteArray::number(modVal) + "u";
         }
     }
 
@@ -3806,6 +3852,7 @@ void TerminalWidget::navigatePrompt(int direction) {
 }
 
 void TerminalWidget::scrollToGlobalLine(int line) {
+    stopSmoothScroll();
     const int scrollbackSize = m_grid->scrollbackSize();
     m_scrollOffset = std::clamp(scrollbackSize - line, 0, scrollbackSize);
     updateScrollBar();  // ANTS-5078 — keep the bar in step with the view
@@ -3829,6 +3876,33 @@ QSize TerminalWidget::sizeForGrid(int cols, int rows) const {
 QSize TerminalWidget::gridForSize(QSize size) const {
     const QSize avail = (size - gridMargins()).expandedTo(QSize(0, 0));
     return {avail.width() / m_cellWidth, avail.height() / m_cellHeight};
+}
+
+void TerminalWidget::resizeGrid(int rows, int cols) {
+    const bool reflow = cols != m_grid->cols();
+    const bool selection = m_hasSelection || m_selecting;
+    std::vector<int> lines = m_bookmarks;
+    if (selection) lines.insert(lines.end(), {m_selStart.line, m_selEnd.line});
+    m_grid->resize(rows, cols, &lines);
+    if (selection) {
+        const int end = lines.back();
+        lines.pop_back();
+        const int start = lines.back();
+        lines.pop_back();
+        // A re-wrap moves the selected text to other columns, so the selection
+        // goes; otherwise it stays on its lines.
+        if (reflow || start < 0 || end < 0) {
+            clearSelection();
+            m_selecting = false;
+            m_selectionScrollTimer.stop();
+        } else {
+            m_selStart.line = start;
+            m_selEnd.line = end;
+        }
+    }
+    std::erase_if(lines, [](int line) { return line < 0; });
+    lines.erase(std::unique(lines.begin(), lines.end()), lines.end());
+    m_bookmarks = std::move(lines);
 }
 
 void TerminalWidget::recalcGridSize() {
@@ -3865,7 +3939,7 @@ void TerminalWidget::recalcGridSize() {
         // next slice can restore cols(), which the exporter's own check misses.
         if (m_exporter && cols != m_grid->cols())
             finishExport(false, tr("the terminal was resized"));
-        m_grid->resize(rows, cols);
+        resizeGrid(rows, cols);
         resizePty(rows, cols);
         // Invalidate the frozen-view snapshot: its row/col dimensions
         // no longer match the live grid, and the grid's reflow may
@@ -3884,6 +3958,7 @@ void TerminalWidget::recalcGridSize() {
         if (m_syncOutputActive) {
             captureScreenSnapshot();
         }
+        if (m_searchRe) performSearch();  // the matches hold old line numbers
     } else if (ptyPixelsFor(rows, cols) != m_ptyPixels) {
         resizePty(rows, cols);  // ANTS-7203 — same cells, new font size
     }
@@ -3994,8 +4069,7 @@ TerminalWidget::GlobalRow TerminalWidget::globalRow(int globalLine) const {
     // without the shift the view repeated a line per push. At the bottom only
     // a paused display holds the snapshot, and it shows it as captured.
     const std::vector<Cell> &live = m_grid->screenRowCells(sr);
-    const uint64_t frozenRow = static_cast<uint64_t>(sr)
-        + (m_scrollOffset > 0 ? m_grid->scrollbackPushed() - m_frozenPushed : 0);
+    const std::size_t frozenRow = frozenRowFor(sr);
     if (frozenRow < m_frozenScreenRows.size()) {
         row.cells = &m_frozenScreenRows[frozenRow];
         row.liveCells = &live;
@@ -4034,6 +4108,11 @@ const Cell &TerminalWidget::cellAtGlobal(int globalLine, int col) const {
     return globalRow(globalLine).cell(col);
 }
 
+std::size_t TerminalWidget::frozenRowFor(int screenRow) const {
+    return static_cast<std::size_t>(screenRow)
+        + (m_scrollOffset > 0 ? m_grid->scrollbackPushed() - m_frozenPushed : 0);
+}
+
 void TerminalWidget::captureScreenSnapshot() {
     const int rows = m_grid->rows();
     const int cols = m_grid->cols();
@@ -4041,6 +4120,8 @@ void TerminalWidget::captureScreenSnapshot() {
     m_frozenScreenRows.reserve(rows);
     m_frozenScreenCombining.clear();
     m_frozenScreenCombining.reserve(rows);
+    m_frozenScreenHyperlinks.clear();
+    m_frozenScreenHyperlinks.reserve(rows);
     for (int r = 0; r < rows; ++r) {
         std::vector<Cell> row;
         row.reserve(cols);
@@ -4048,6 +4129,7 @@ void TerminalWidget::captureScreenSnapshot() {
             row.push_back(m_grid->cellAt(r, c));
         m_frozenScreenRows.push_back(std::move(row));
         m_frozenScreenCombining.push_back(m_grid->screenCombining(r));
+        m_frozenScreenHyperlinks.push_back(m_grid->screenHyperlinks(r));
     }
     // ANTS-1148 — snapshot the cursor position too. Pre-1148 the
     // snapshot was scrolled-up-only and the cursor was always
@@ -4063,6 +4145,7 @@ void TerminalWidget::captureScreenSnapshot() {
 void TerminalWidget::clearScreenSnapshot() {
     m_frozenScreenRows.clear();
     m_frozenScreenCombining.clear();
+    m_frozenScreenHyperlinks.clear();
     m_frozenCursorRow = 0;
     m_frozenCursorCol = 0;
 }
@@ -4193,7 +4276,7 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
             const auto &spans = urlSpansForLine(cell.line);
             for (const auto &s : spans) {
                 if (cell.col >= s.startCol && cell.col <= s.endCol) {
-                    openUrlSpan(s, cell.line);
+                    openUrlSpan(s);
                     return;
                 }
             }
@@ -4277,8 +4360,9 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
 }
 
 void TerminalWidget::mouseMoveEvent(QMouseEvent *event) {
-    // Mouse motion reporting
-    if (mouseReportingActive() && !(event->modifiers() & Qt::ShiftModifier)) {
+    // Mouse motion reporting. A selection started with Shift keeps the mouse
+    // until its button is up, though Shift is let go first.
+    if (mouseReportingActive() && !(event->modifiers() & Qt::ShiftModifier) && !m_selecting) {
         bool anyButton = event->buttons() != Qt::NoButton;
         if (m_grid->mouseAnyMode() || (m_grid->mouseMotionMode() && anyButton)) {
             CellPos cell = pixelToCell(event->pos());
@@ -4347,12 +4431,13 @@ Qt::CursorShape TerminalWidget::restingCursor() const {
 }
 
 void TerminalWidget::mouseReleaseEvent(QMouseEvent *event) {
-    if (mouseReportingActive() && !(event->modifiers() & Qt::ShiftModifier)) {
+    const bool endsSelection = event->button() == Qt::LeftButton && m_selecting;
+    if (mouseReportingActive() && !(event->modifiers() & Qt::ShiftModifier) && !endsSelection) {
         sendMouseEvent(event, false, true);
         return;
     }
 
-    if (event->button() == Qt::LeftButton && m_selecting) {
+    if (endsSelection) {
         m_selecting = false;
         m_selectionScrollTimer.stop();
         m_selectionScrollDirection = 0;
@@ -4880,9 +4965,15 @@ std::vector<TerminalWidget::UrlSpan> TerminalWidget::detectUrls(int globalLine) 
     if (globalLine >= 0 && globalLine < scrollbackSize) {
         hlSpans = &m_grid->scrollbackHyperlinks(globalLine);
     } else {
+        // The links of the row as shown: the snapshot's while one is held, as
+        // globalRow does for the text.
         int sr = globalLine - scrollbackSize;
-        if (sr >= 0 && sr < m_grid->rows())
-            hlSpans = &m_grid->screenHyperlinks(sr);
+        if (sr >= 0 && sr < m_grid->rows()) {
+            const std::size_t frozen = frozenRowFor(sr);
+            hlSpans = frozen < m_frozenScreenHyperlinks.size()
+                          ? &m_frozenScreenHyperlinks[frozen]
+                          : &m_grid->screenHyperlinks(sr);
+        }
     }
     if (hlSpans) {
         for (const auto &hl : *hlSpans) {
@@ -4899,6 +4990,26 @@ std::vector<TerminalWidget::UrlSpan> TerminalWidget::detectUrls(int globalLine) 
         if (!lineCols) lineCols = lineColumns(globalLine);
         return *lineCols;
     };
+
+    // ANTS-8069 — what each OSC 8 link shows, for openHyperlink's check. Links
+    // to one host that touch read as one word on screen, so they are read as
+    // one here: "github" and ".com" in two links must not pass as two labels.
+    std::vector<std::size_t> order(spans.size());
+    std::iota(order.begin(), order.end(), std::size_t(0));
+    std::stable_sort(order.begin(), order.end(), [&spans](std::size_t a, std::size_t b) {
+        return spans[a].startCol < spans[b].startCol;
+    });
+    for (std::size_t i = 0; i < order.size();) {
+        const QString host = QUrl(spans[order[i]].url).host();
+        int endCol = spans[order[i]].endCol;
+        std::size_t next = i + 1;
+        for (; next < order.size() && spans[order[next]].startCol <= endCol + 1
+               && QUrl(spans[order[next]].url).host() == host; ++next)
+            endCol = std::max(endCol, spans[order[next]].endCol);
+        const qsizetype from = colsOf().offsetAt(spans[order[i]].startCol);
+        const QString visible = text.mid(from, colsOf().offsetAt(endCol + 1) - from);
+        for (; i < next; ++i) spans[order[i]].visible = visible;
+    }
 
     // Detect URLs
     auto it = urlRe.globalMatch(text);
@@ -4993,14 +5104,10 @@ TerminalWidget::classifyHyperlink(const QString &visibleLabel, const QString &ur
 }
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param) — by value on purpose (ANTS-5028)
-void TerminalWidget::openHyperlink(UrlSpan span, int globalLine) {
+void TerminalWidget::openHyperlink(UrlSpan span) {
     // Phishing check: only relevant for OSC 8 where the visible text ≠ URL.
     if (span.isOsc8) {
-        // The span is in cells; the label is the text those cells hold.
-        const LineColumns spanCols = lineColumns(globalLine);
-        const qsizetype from = spanCols.offsetAt(span.startCol);
-        const QString visible = lineText(globalLine).mid(
-            from, spanCols.offsetAt(span.endCol + 1) - from);
+        const QString &visible = span.visible;
         const HyperlinkWarning warn = classifyHyperlink(visible, span.url);
         if (warn != HyperlinkWarning::None) {
             const QString actualHost = QUrl(span.url).host().toLower();
@@ -5029,16 +5136,8 @@ void TerminalWidget::openHyperlink(UrlSpan span, int globalLine) {
     }
     // ANTS-6654 — a file:// URL printed as plain text hands a local file to
     // its default application, so it opens only once the user agrees.
-    if (!span.isOsc8 && QUrl(span.url).isLocalFile()) {
-        QMessageBox box(this);
-        box.setWindowTitle("Open local file");
-        box.setIcon(QMessageBox::Question);
-        box.setText(QString("Open this file with its default application?"));
-        box.setInformativeText(QUrl(span.url).toLocalFile());
-        box.setStandardButtons(QMessageBox::Open | QMessageBox::Cancel);
-        box.setDefaultButton(QMessageBox::Cancel);
-        if (box.exec() != QMessageBox::Open) return;
-    }
+    if (!span.isOsc8 && QUrl(span.url).isLocalFile()
+        && !confirmOpenLocalFile(QUrl(span.url).toLocalFile())) return;
     // ants-audit: scheme-validated — OSC 8 URLs filtered to
     // http/https/mailto at ingestion (TerminalGrid::handleOsc); URLs found in
     // plain text are http(s), ftp or file (file:// asks first, above); bare
@@ -5046,9 +5145,20 @@ void TerminalWidget::openHyperlink(UrlSpan span, int globalLine) {
     QDesktopServices::openUrl(QUrl(span.url));
 }
 
-void TerminalWidget::openUrlSpan(UrlSpan span, int globalLine) {
+bool TerminalWidget::confirmOpenLocalFile(const QString &path) {
+    QMessageBox box(this);
+    box.setWindowTitle("Open local file");
+    box.setIcon(QMessageBox::Question);
+    box.setText(QString("Open this file with its default application?"));
+    box.setInformativeText(path);
+    box.setStandardButtons(QMessageBox::Open | QMessageBox::Cancel);
+    box.setDefaultButton(QMessageBox::Cancel);
+    return box.exec() == QMessageBox::Open;
+}
+
+void TerminalWidget::openUrlSpan(UrlSpan span) {
     if (span.isFilePath) openFileAtPath(span.url);
-    else openHyperlink(std::move(span), globalLine);
+    else openHyperlink(std::move(span));
 }
 
 void TerminalWidget::openFileAtPath(const QString &path) {
@@ -5194,7 +5304,11 @@ void TerminalWidget::openFileAtPath(const QString &path) {
     }
     // ANTS-6654 — xdg-utils before 1.2 rejects `--` as an unknown option.
     // pathSafe already keeps the path from reading as a flag.
-    if (editorBase == "xdg-open") args.removeAll(QStringLiteral("--"));
+    if (editorBase == "xdg-open") {
+        args.removeAll(QStringLiteral("--"));
+        // It is not an editor: it hands the file to its default application.
+        if (!confirmOpenLocalFile(filePath)) return;
+    }
 
     // ANTS-6654 — a launch that fails says so.
     if (!QProcess::startDetached(editor, args))
@@ -5211,6 +5325,8 @@ void TerminalWidget::showSearchBar() {
     m_searchInput->setFocus();
     m_searchInput->selectAll();
     recalcGridSize();
+    // hideSearchBar kept the text and dropped its matches.
+    if (!m_searchRe && !m_searchInput->text().isEmpty()) performSearch();
     update();
 }
 
@@ -5642,6 +5758,7 @@ void TerminalWidget::enterUrlQuickSelect() {
             ql.matchText = s.url;
             ql.isFilePath = s.isFilePath;
             ql.isOsc8 = s.isOsc8;
+            ql.visible = s.visible;
             ql.isLink = true;
             ql.label = labels.mid(labelIdx, 1);
             m_quickSelectLabels.push_back(ql);
@@ -5797,7 +5914,11 @@ void TerminalWidget::sendScratchpad() {
     auto *edit = m_scratchpad->findChild<QPlainTextEdit *>();
     if (!edit) return;
     QString text = edit->toPlainText();
-    if (!text.isEmpty() && hasPty()) {
+    if (text.isEmpty()) {
+        hideScratchpad();
+        return;
+    }
+    if (hasPty()) {
         // ANTS-4456 — the Enter must ride WITH the paste, not follow this
         // call. pasteToTerminal returns immediately when the payload trips
         // the confirmation dialog, so writing \r here sent a bare Enter to
@@ -5805,9 +5926,11 @@ void TerminalWidget::sendScratchpad() {
         // and then delivered the scratchpad text with no Enter at all. On
         // Cancel the Enter had already gone. A newline is itself a risk
         // reason, so this was the scratchpad's normal path.
-        pasteToTerminal(text.toUtf8(), /*submitAfter=*/true);
+        // The text goes only once it is sent: a cancelled confirmation leaves
+        // it in the pad.
+        pasteToTerminal(text.toUtf8(), /*submitAfter=*/true,
+                        [pad = QPointer<QPlainTextEdit>(edit)] { if (pad) pad->clear(); });
     }
-    edit->clear();
     hideScratchpad();
 }
 
@@ -5887,10 +6010,14 @@ void TerminalWidget::startRecording(const QString &path) {
 void TerminalWidget::stopRecording() {
     if (!m_recording) return;
     m_recording = false;
-    if (m_recordFile) {
-        m_recordFile->close();
-        m_recordFile.reset();
-    }
+    if (!m_recordFile) return;
+    // A write can also fail when the buffer goes to disk.
+    const bool whole = m_recordFile->error() == QFileDevice::NoError && m_recordFile->flush();
+    const QString path = m_recordFile->fileName();
+    m_recordFile->close();
+    m_recordFile.reset();
+    if (!whole)
+        emit captureFailed(tr("Recording stopped: could not write all of %1").arg(path));
 }
 
 // --- Bookmarks ---
@@ -5905,6 +6032,19 @@ void TerminalWidget::dropFrontLines(qint64 dropped) {
     if (!m_bookmarks.empty()) {
         std::erase_if(m_bookmarks, [&](int bm) { return bm < dropped; });
         for (int &bm : m_bookmarks) bm -= static_cast<int>(dropped);
+    }
+    if (m_hasSelection || m_selecting) {
+        if (std::max(m_selStart.line, m_selEnd.line) < dropped && !m_selecting) {
+            clearSelection();
+        } else {
+            // The part whose lines are gone is cut off.
+            for (CellPos *pos : {&m_selStart, &m_selEnd}) {
+                if (pos->line < dropped)
+                    *pos = CellPos{0, m_rectSelection ? pos->col : 0};
+                else
+                    pos->line -= static_cast<int>(dropped);
+            }
+        }
     }
 }
 
@@ -6285,6 +6425,10 @@ void TerminalWidget::writeCommand(const QString &cmd) {
 // --- Right-click context menu ---
 
 void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
+    // The program that takes the mouse has had this click; Shift asks for the
+    // menu. The keyboard's menu key is not a mouse report, so it opens it too.
+    if (event->reason() == QContextMenuEvent::Mouse && mouseReportingActive()
+        && !(event->modifiers() & Qt::ShiftModifier)) return;
     QMenu menu(this);
 
     QAction *copyAction = menu.addAction("Copy");
@@ -6336,13 +6480,10 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
     // Open URL (if cursor is on a link)
     CellPos cell = pixelToCell(event->pos());
     const auto &spans = urlSpansForLine(cell.line);
-    int ctxLine = cell.line;
     for (const auto &s : spans) {
         if (cell.col >= s.startCol && cell.col <= s.endCol) {
             QAction *openUrl = menu.addAction("Open Link");
-            connect(openUrl, &QAction::triggered, this, [s, ctxLine, this]() {
-                openUrlSpan(s, ctxLine);
-            });
+            connect(openUrl, &QAction::triggered, this, [s, this]() { openUrlSpan(s); });
             QAction *copyUrl = menu.addAction("Copy Link");
             connect(copyUrl, &QAction::triggered, this, [s]() {
                 clipboardguard::writeText(s.url,
@@ -6708,6 +6849,11 @@ void TerminalWidget::onGridLineCompleted(int screenRow) {
     // Global-line view is what lineText() expects.
     int globalLine = m_grid->scrollbackSize() + screenRow;
     QString text = lineText(globalLine);
+    // Without the blanks that pad the line to the grid width, so a rule ending
+    // in `$` matches what the program printed. Only the tail is cut.
+    qsizetype used = text.size();
+    while (used > 0 && text.at(used - 1) == QLatin1Char(' ')) --used;
+    text.truncate(used);
     if (text.isEmpty()) return;
     // Match offsets are UTF-16 units; applyRowAttrs / addRowHyperlink take
     // cell columns. Built on the first span-producing match.

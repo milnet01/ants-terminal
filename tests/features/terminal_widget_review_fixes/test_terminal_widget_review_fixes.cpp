@@ -9,13 +9,21 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QClipboard>
+#include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QDialog>
+#include <QDir>
 #include <QFile>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QMetaObject>
 #include <QMimeData>
@@ -24,6 +32,11 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTimer>
+#include <QWheelEvent>
+
+#include <csignal>
+#include <sys/resource.h>
 
 #include <memory>
 #include <regex>
@@ -69,6 +82,69 @@ std::string tw() { return ants_test::stripComments(ants_test::slurpFile(SRC_TERM
 std::string body(const std::string &src, const std::string &anchor) {
     return ants_test::slurpFunctionBody(src, anchor);
 }
+
+void sendMouse(TerminalWidget &w, QEvent::Type type, QPoint at,
+               Qt::KeyboardModifiers mods = Qt::NoModifier) {
+    const bool move = type == QEvent::MouseMove;
+    const bool up = type == QEvent::MouseButtonRelease;
+    QMouseEvent ev(type, QPointF(at), w.mapToGlobal(QPointF(at)),
+                   move ? Qt::NoButton : Qt::LeftButton,
+                   up ? Qt::NoButton : Qt::LeftButton, mods);
+    QCoreApplication::sendEvent(&w, &ev);
+}
+
+// The word at a screen cell, as a double-click selects it.
+QString wordAt(TerminalWidget &w, int row, int col) {
+    sendMouse(w, QEvent::MouseButtonDblClick, w.cellRectForTest(row, col).center());
+    sendMouse(w, QEvent::MouseButtonRelease, w.cellRectForTest(row, col).center());
+    return w.selectedText();
+}
+
+void sendKey(QObject *to, int key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+    QKeyEvent ev(QEvent::KeyPress, key, mods);
+    QCoreApplication::sendEvent(to, &ev);
+}
+
+void wheel(TerminalWidget &w, int angle) {
+    const QPointF at(w.width() / 2.0, w.height() / 2.0);
+    QWheelEvent ev(at, w.mapToGlobal(at), QPoint(), QPoint(0, angle), Qt::NoButton,
+                   Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&w, &ev);
+}
+
+template <typename Done> bool waitFor(Done &&done, int ms = 3000) {
+    const QDeadlineTimer until(ms);
+    while (!done()) {
+        if (until.hasExpired()) return false;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        QThread::msleep(2);
+    }
+    return true;
+}
+
+std::string lines(int count, const std::string &text) {
+    std::string out;
+    for (int i = 0; i < count; ++i) out += text + "\r\n";
+    return out;
+}
+
+// Lowers one process limit for as long as it lives.
+class LowerLimit {
+public:
+    LowerLimit(int what, rlim_t value) : m_what(what) {
+        getrlimit(static_cast<__rlimit_resource_t>(m_what), &m_old);
+        rlimit now = m_old;
+        now.rlim_cur = value;
+        setrlimit(static_cast<__rlimit_resource_t>(m_what), &now);
+    }
+    ~LowerLimit() { setrlimit(static_cast<__rlimit_resource_t>(m_what), &m_old); }
+    LowerLimit(const LowerLimit &) = delete;
+    LowerLimit &operator=(const LowerLimit &) = delete;
+
+private:
+    int m_what;
+    rlimit m_old{};
+};
 
 bool has(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
@@ -467,9 +543,16 @@ TEST(TerminalWidgetReviewFixes, Ants7381NineKittyImagesScaleOnce) {
 TEST(TerminalWidgetReviewFixes, ScaledKittyImagesStayUnderTheirLimit) {
     TerminalWidget w;
     w.resize(640, 400);
+    // A square box, so the image fills its first cell, with a scaled copy of
+    // about 28 MiB whatever the font's size.
+    const QSize cell = w.cellRectForTest(0, 0).size();
+    const int side = 2700;
+    const int rows = side / cell.height();
+    const int cols = side / cell.width();
     std::string out;
     for (int id = 1; id <= 9; ++id)
-        out += "\x1b_Ga=T,f=24,s=2,v=2,U=1,q=2,c=250,r=250,i=" + std::to_string(id)
+        out += "\x1b_Ga=T,f=24,s=2,v=2,U=1,q=2,c=" + std::to_string(cols)
+             + ",r=" + std::to_string(rows) + ",i=" + std::to_string(id)
              + ";AAAAAAAAAAAAAAAA\x1b\\\x1b[38;2;0;0;" + std::to_string(id) + "m"
              + "\xf4\x8e\xbb\xae\xcc\x85\xcc\x85\x1b[0m\r\n";
     feedBatch(w, out);
@@ -538,4 +621,296 @@ TEST(TerminalWidgetReviewFixes, AnImagePartlyScrolledOffStillShows) {
     feedBatch(w, "\x1b[" + std::to_string(w.grid()->rows()) + ";1H\n\n");
     const int half = pixels();
     EXPECT_NEAR(half, whole / 2, whole / 10);
+}
+
+// INV-24 (ANTS-8069)
+TEST(TerminalWidgetReviewFixes, AWheelGlideEnds) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    feedBatch(w, lines(200, "fill"));
+    wheel(w, 120);
+    ASSERT_TRUE(w.smoothScrollRunningForTest());
+    EXPECT_TRUE(waitFor([&w] { return !w.smoothScrollRunningForTest(); }))
+        << "the glide stepped past its target and back for ever";
+    EXPECT_EQ(w.scrollOffset(), 3) << "one wheel notch is three lines";
+}
+
+// INV-25
+TEST(TerminalWidgetReviewFixes, AJumpStopsAGlide) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    feedBatch(w, lines(200, "fill"));
+    wheel(w, 1200);
+    ASSERT_TRUE(waitFor([&w] { return w.scrollOffset() > 0; }));
+    sendKey(&w, Qt::Key_End, Qt::ShiftModifier);
+    waitFor([] { return false; }, 200);
+    EXPECT_EQ(w.scrollOffset(), 0) << "the glide pulled the view off the bottom again";
+}
+
+// INV-26
+TEST(TerminalWidgetReviewFixes, BackToBackSyncFramesAreShown) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    feedBatch(w, "\x1b[?2026h\x1b[1;1Hfirst");
+    feedBatch(w, "\x1b[?2026l\x1b[?2026h\x1b[1;1Hother");
+    EXPECT_EQ(wordAt(w, 0, 1), QStringLiteral("first"))
+        << "the finished frame was not shown, or the half-drawn one was";
+    feedBatch(w, "\x1b[?2026l");
+    EXPECT_EQ(wordAt(w, 0, 1), QStringLiteral("other"));
+}
+
+// INV-27
+TEST(TerminalWidgetReviewFixes, ASelectionMovesWithItsLines) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    w.setMaxScrollback(kCap);
+    feedBatch(w, lines(kCap + 100, "fill"));
+    feedBatch(w, "MARK");
+    ASSERT_EQ(w.grid()->scrollbackSize(), kCap);
+    ASSERT_EQ(wordAt(w, w.grid()->cursorRow(), 1), QStringLiteral("MARK"));
+    feedBatch(w, "\r\n" + lines(10, "next"));
+    EXPECT_EQ(w.selectedText(), QStringLiteral("MARK"))
+        << "the selection stayed on its old line numbers";
+    feedBatch(w, lines(kCap + 100, "next"));
+    EXPECT_TRUE(w.selectedText().isEmpty()) << "the selected line is gone";
+}
+
+// INV-28
+TEST(TerminalWidgetReviewFixes, ALogThatCannotOpenTurnsLoggingOff) {
+    QTemporaryDir data;
+    ASSERT_TRUE(data.isValid());
+    const QByteArray old = qgetenv("XDG_DATA_HOME");
+    qputenv("XDG_DATA_HOME", QFile::encodeName(data.path()));
+    ASSERT_TRUE(QDir().mkpath(data.filePath(QStringLiteral("ants-terminal/logs"))));
+    TerminalWidget w;
+    int failures = 0;
+    QObject::connect(&w, &TerminalWidget::captureFailed, &w,
+                     [&failures](const QString &) { ++failures; });
+    {
+        const LowerLimit noNewFiles(RLIMIT_NOFILE, 3);
+        w.setSessionLogging(true);
+    }
+    qputenv("XDG_DATA_HOME", old);
+    EXPECT_FALSE(w.sessionLogging()) << "logging reads as on with no log file";
+    EXPECT_EQ(failures, 1);
+}
+
+// INV-29
+TEST(TerminalWidgetReviewFixes, ARecordingThatCannotBeWrittenSaysSo) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    TerminalWidget w;
+    int failures = 0;
+    QObject::connect(&w, &TerminalWidget::captureFailed, &w,
+                     [&failures](const QString &) { ++failures; });
+    w.startRecording(dir.filePath(QStringLiteral("a.cast")));
+    ASSERT_TRUE(w.isRecording());
+    auto *before = std::signal(SIGXFSZ, SIG_IGN);
+    {
+        const LowerLimit fullDisk(RLIMIT_FSIZE, 512);
+        feedBatch(w, std::string(400, 'a'));   // fits in the file's buffer
+        feedBatch(w, std::string(400, 'b'));
+        w.stopRecording();
+    }
+    std::signal(SIGXFSZ, before);
+    EXPECT_FALSE(w.isRecording());
+    EXPECT_EQ(failures, 1) << "a cut-off recording was reported as saved";
+}
+
+// INV-30
+TEST(TerminalWidgetReviewFixes, ASelectionEndsThoughShiftIsLetGoFirst) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    QByteArray sent;
+    w.setPtyCaptureForTest([&sent](const QByteArray &d) { sent += d; });
+    feedBatch(w, "\x1b[?1002h\x1b[?1006hhello world");
+    const auto at = [&w](int col) { return w.cellRectForTest(0, col).center(); };
+    sendMouse(w, QEvent::MouseButtonPress, at(0), Qt::ShiftModifier);
+    sendMouse(w, QEvent::MouseMove, at(2), Qt::ShiftModifier);
+    sendMouse(w, QEvent::MouseMove, at(4));
+    sendMouse(w, QEvent::MouseButtonRelease, at(4));
+    const QString selected = w.selectedText();
+    EXPECT_EQ(selected, QStringLiteral("hello"));
+    sendMouse(w, QEvent::MouseMove, at(9), Qt::ShiftModifier);
+    EXPECT_EQ(w.selectedText(), selected) << "the drag went on after the button was up";
+    EXPECT_TRUE(sent.isEmpty()) << "half of the drag went to the program";
+}
+
+// INV-31
+TEST(TerminalWidgetReviewFixes, ARightClickTheProgramTookOpensNoMenu) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    w.show();
+    feedBatch(w, "\x1b[?1000h\x1b[?1006h");
+    const auto opensMenu = [&w](QContextMenuEvent::Reason reason, Qt::KeyboardModifiers mods) {
+        bool opened = false;
+        QTimer closer;
+        closer.setInterval(5);
+        QObject::connect(&closer, &QTimer::timeout, [&opened] {
+            if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                opened = true;
+                menu->close();
+            }
+        });
+        closer.start();
+        const QPoint at(20, 20);
+        QContextMenuEvent ev(reason, at, w.mapToGlobal(at), mods);
+        QCoreApplication::sendEvent(&w, &ev);
+        return opened;
+    };
+    EXPECT_FALSE(opensMenu(QContextMenuEvent::Mouse, Qt::NoModifier));
+    EXPECT_TRUE(opensMenu(QContextMenuEvent::Mouse, Qt::ShiftModifier));
+    EXPECT_TRUE(opensMenu(QContextMenuEvent::Keyboard, Qt::NoModifier));
+}
+
+// INV-32
+TEST(TerminalWidgetReviewFixes, ACancelledScratchpadSendKeepsItsText) {
+    TerminalWidget w;
+    w.resize(640, 400);
+    QByteArray sent;
+    w.setPtyCaptureForTest([&sent](const QByteArray &d) { sent += d; });
+    w.showScratchpad();
+    auto *pad = w.findChild<QPlainTextEdit *>();
+    ASSERT_NE(pad, nullptr);
+    const QString text = QStringLiteral("one\ntwo");
+    const auto sendAndAnswer = [&](const QString &answer) {
+        sendKey(pad, Qt::Key_Return, Qt::ControlModifier);
+        auto *ask = w.findChild<QDialog *>(QStringLiteral("confirmPasteDialog"));
+        ASSERT_NE(ask, nullptr) << "two lines are confirmed before they are sent";
+        for (auto *b : ask->findChildren<QPushButton *>())
+            if (b->text() == answer) b->click();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    pad->setPlainText(text);
+    sendAndAnswer(QStringLiteral("Cancel"));
+    EXPECT_EQ(pad->toPlainText(), text) << "the text was lost with nothing sent";
+    EXPECT_TRUE(sent.isEmpty());
+    w.showScratchpad();
+    sendAndAnswer(QStringLiteral("&Paste"));
+    EXPECT_TRUE(pad->toPlainText().isEmpty());
+    EXPECT_TRUE(sent.contains("two\r")) << sent.toStdString();
+}
+
+// INV-33
+TEST(TerminalWidgetReviewFixes, AHeldViewKeepsItsLinks) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    feedBatch(w, lines(100, "fill"));
+    feedBatch(w, "\x1b[3;1H\x1b[2K\x1b]8;;https://example.com/x\x07" "docs" "\x1b]8;;\x07");
+    const int line = w.grid()->scrollbackSize() + 2;
+    ASSERT_EQ(w.urlSpanColumnsForTest(line).size(), 1u);
+    sendKey(&w, Qt::Key_PageUp, Qt::ShiftModifier);
+    ASSERT_GT(w.scrollOffset(), 0);
+    feedBatch(w, "\x1b[3;1H\x1b[2Kplain");
+    EXPECT_EQ(w.urlSpanColumnsForTest(line).size(), 1u)
+        << "the text shown is the held one, its link is the live row's";
+}
+
+// INV-34
+TEST(TerminalWidgetReviewFixes, AFileGoesToItsDefaultAppOnlyOnceAgreed) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString target = dir.filePath(QStringLiteral("run.txt"));
+    const QString opened = dir.filePath(QStringLiteral("opened"));
+    const auto put = [](const QString &path, const QByteArray &data) {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+    };
+    ASSERT_TRUE(put(target, "x"));
+    const QString fake = dir.filePath(QStringLiteral("xdg-open"));
+    ASSERT_TRUE(put(fake, "#!/bin/sh\n: > '" + QFile::encodeName(opened) + "'\n"));
+    ASSERT_TRUE(QFile::setPermissions(fake, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    TerminalWidget w;
+    w.resize(1200, 240);
+    w.setEditorCommand(fake);
+    feedBatch(w, target.toStdString());
+    int asked = 0;
+    const auto click = [&](QMessageBox::StandardButton answer) {
+        QTimer answerer;
+        answerer.setInterval(5);
+        QObject::connect(&answerer, &QTimer::timeout, [&] {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                ++asked;
+                box->button(answer)->click();
+            }
+        });
+        answerer.start();
+        sendMouse(w, QEvent::MouseButtonPress, w.cellRectForTest(0, 4).center(),
+                  Qt::ControlModifier);
+    };
+    click(QMessageBox::Cancel);
+    EXPECT_EQ(asked, 1) << "a file named by output went to its default application unasked";
+    EXPECT_FALSE(waitFor([&] { return QFile::exists(opened); }, 300));
+    click(QMessageBox::Open);
+    EXPECT_TRUE(waitFor([&] { return QFile::exists(opened); }));
+}
+
+// INV-35
+TEST(TerminalWidgetReviewFixes, ATriggerCanMatchTheEndOfALine) {
+    TerminalWidget w;
+    w.grid()->resize(kRows, 40);
+    QJsonObject rule;
+    rule[QStringLiteral("pattern")] = QStringLiteral("done$");
+    rule[QStringLiteral("action_type")] = QStringLiteral("notify");
+    rule[QStringLiteral("action_value")] = QStringLiteral("x");
+    rule[QStringLiteral("instant")] = false;
+    w.setTriggerRules(QJsonArray{rule});
+    int fired = 0;
+    QObject::connect(&w, &TerminalWidget::triggerFired, &w, [&fired] { ++fired; });
+    feedBatch(w, "done with step one\r\nall done\r\n");
+    EXPECT_EQ(fired, 1) << "the blanks padding the row stood after the text";
+}
+
+// INV-36
+TEST(TerminalWidgetReviewFixes, AReopenedSearchBarSearchesAgain) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    feedBatch(w, "find me");
+    const auto openBar = [&w] {
+        sendKey(&w, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+    };
+    openBar();
+    auto *bar = w.findChild<QWidget *>(QStringLiteral("searchBar"));
+    auto *input = w.findChild<QLineEdit *>();
+    ASSERT_TRUE(bar && input && bar->isVisibleTo(&w));
+    input->setText(QStringLiteral("me"));
+    const int line = w.grid()->scrollbackSize();
+    ASSERT_TRUE(waitFor([&] { return w.searchMatchColumnsForTest(line).size() == 1; }));
+    sendKey(&w, Qt::Key_Escape);
+    ASSERT_FALSE(bar->isVisibleTo(&w));
+    openBar();
+    ASSERT_EQ(input->text(), QStringLiteral("me"));
+    EXPECT_EQ(w.searchMatchColumnsForTest(line).size(), 1u)
+        << "the bar shows the old text with nothing found";
+}
+
+// INV-37
+TEST(TerminalWidgetReviewFixes, ANewWidthKeepsBookmarksAndMatchesOnTheirText) {
+    TerminalWidget w;
+    w.resize(900, 240);
+    w.show();
+    waitFor([] { return false; }, 200);   // the first size settles
+    const int before = w.grid()->cols();
+    feedBatch(w, lines(30, std::string(static_cast<std::size_t>(before) - 2, 'x')) + "MARK");
+    w.toggleBookmark();
+    feedBatch(w, "\r\n" + lines(100, "next"));
+    sendKey(&w, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+    auto *input = w.findChild<QLineEdit *>();
+    ASSERT_NE(input, nullptr);
+    input->setText(QStringLiteral("MARK"));
+    ASSERT_TRUE(waitFor([&w] {
+        return w.searchMatchColumnsForTest(w.bookmarks().front()).size() == 1;
+    }));
+    ASSERT_FALSE(wordAt(w, 0, 1).isEmpty());
+
+    w.resize(500, 240);
+    ASSERT_TRUE(waitFor([&] { return w.grid()->cols() < before; }));
+    ASSERT_EQ(w.bookmarks().size(), 1u);
+    const int bm = w.bookmarks().front();
+    ASSERT_LT(bm, w.grid()->scrollbackSize());
+    EXPECT_TRUE(lineStartsWith(w.grid(), bm, "MARK")) << "the bookmark is on other text";
+    EXPECT_TRUE(waitFor([&] { return w.searchMatchColumnsForTest(bm).size() == 1; }))
+        << "the match is on its old line";
+    EXPECT_TRUE(w.selectedText().isEmpty()) << "a selection the re-wrap moved away was kept";
 }

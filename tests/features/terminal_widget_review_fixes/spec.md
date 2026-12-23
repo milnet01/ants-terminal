@@ -70,8 +70,38 @@ needs a live PTY, a launched process or a modal dialog.
 - **INV-22 — a recording starts at zero.** Its times count from
   `startRecording`, not from the opening of the tab.
 - **INV-23 — an image partly scrolled off the top shows its rest.**
+- **INV-24 — a wheel glide ends.** One notch moves three lines, and the timer
+  then stops.
+- **INV-25 — a jump stops a glide.** Shift+End, Shift+Home, Shift+PageUp and
+  PageDown, a jump to a line and the jump to the bottom each drop what is left
+  of a wheel glide.
+- **INV-26 — a frame finished inside a batch is shown.** When one batch ends a
+  synchronized-output block (mode 2026) and opens the next, the screen shows
+  the frame just finished.
+- **INV-27 — a selection moves with its lines** when old lines leave the full
+  scrollback, and goes when all its lines have left.
+- **INV-28 — a session log that cannot be opened turns logging off** and emits
+  `captureFailed` once.
+- **INV-29 — a recording that cannot be written stops and says so**, also when
+  the failure shows only at the last flush.
+- **INV-30 — a selection started with Shift keeps the mouse** until the button
+  is up, though Shift is let go first and the program takes the mouse.
+- **INV-31 — a right-click the program takes opens no menu.** Shift+right-click
+  and the menu key do.
+- **INV-32 — a cancelled scratchpad send keeps the text.** The pad is emptied
+  once the text is sent.
+- **INV-33 — a held view keeps its links.** While the screen is held for a
+  scrolled-up view, its links are the held rows', as its text is.
+- **INV-34 — a file goes to its default application only once agreed.** Only
+  `xdg-open` asks; a named editor opens at once.
+- **INV-35 — a trigger matches a line without its padding**, so `done$` fires.
+- **INV-36 — a reopened search bar searches for the text it shows.**
+- **INV-37 — a new width keeps bookmarks and search matches on their text.** A
+  selection is cleared, since a re-wrap moves its columns.
 
 ## Regression history
+
+- **ANTS-8069:** INV-24 to INV-37, from the 2026-12-24 full review.
 
 - **ANTS-6654:** each invariant above was a finding of the 2026-11-06
   reviews (`docs/reviews/close-findings-2026-11-06.md`).

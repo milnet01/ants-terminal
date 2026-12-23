@@ -54,6 +54,11 @@ Split the policy out of the modal dialog into a pure, unit-testable
   Only the SHA, IP and email matches quick-select adds are copied.
 - **INV-10 (ANTS-5825)** — each letter is matched on its own, so a letter
   with no label does not stop the next one.
+- **INV-11 (ANTS-8069)** — links to one host whose cells touch are read as one
+  label, so `goo` and `gle.com` in two links are checked as `google.com`.
+- **INV-12 (ANTS-8069)** — the label is the text shown when the link was
+  picked or its menu opened. Output that rewrites the row afterwards does not
+  change it.
 
 ## Test
 

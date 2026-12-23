@@ -99,7 +99,7 @@ TEST(Osc8HomographGuard, Inv7OpenHyperlinkTakesSpanByValue) {
     const std::string header = ants_test::squashWhitespace(
         ants_test::slurpFile(SRC_TERMINALWIDGET_H_PATH));
     ASSERT_FALSE(header.empty()) << "terminalwidget.h not readable";
-    EXPECT_NE(header.find("void openHyperlink(UrlSpan span, int globalLine);"),
+    EXPECT_NE(header.find("void openHyperlink(UrlSpan span);"),
               std::string::npos)
         << "openHyperlink must take its UrlSpan by value";
 }
@@ -137,7 +137,9 @@ struct QuickSelectHarness {
 
     // Quick-select, press the only label ("a"), and answer any warning with
     // `answer`. The warning runs a nested event loop; the timer fires inside it.
-    void pickOnlyLabel(QMessageBox::StandardButton answer, const char *stray = nullptr) {
+    // `output` arrives while the labels are shown.
+    void pickOnlyLabel(QMessageBox::StandardButton answer, const char *stray = nullptr,
+                       const std::string &output = {}) {
         QTimer answerer;
         answerer.setInterval(10);
         QObject::connect(&answerer, &QTimer::timeout, [&] {
@@ -153,6 +155,7 @@ struct QuickSelectHarness {
         });
         answerer.start();
         w.enterUrlQuickSelect();
+        parser.feed(output.data(), static_cast<int>(output.size()));
         if (stray) {
             QKeyEvent miss(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier, QString::fromLatin1(stray));
             QCoreApplication::sendEvent(&w, &miss);
@@ -210,6 +213,25 @@ TEST(Osc8HomographGuard, Inv10QuickSelectRecoversFromAStrayLetter) {
     h.pickOnlyLabel(QMessageBox::Open, "z");
     ASSERT_EQ(h.recorder.opened.size(), 1u)
         << "after one unmatched letter no label matched";
+}
+
+// INV-11 (ANTS-8069) — a host split over two links is read whole.
+TEST(Osc8HomographGuard, Inv11TouchingLinksReadAsOneLabel) {
+    QuickSelectHarness h("http://evil.example/a",
+                         "goo\x1B]8;;\x07\x1B]8;;http://evil.example/b\x07gle.com");
+    h.pickOnlyLabel(QMessageBox::Cancel);
+    EXPECT_EQ(h.dialogTitle.toStdString(), "Suspicious hyperlink")
+        << "google.com over evil.example passed as two harmless labels";
+    EXPECT_TRUE(h.recorder.opened.empty());
+}
+
+// INV-12 (ANTS-8069) — the check reads the text the user picked.
+TEST(Osc8HomographGuard, Inv12LaterOutputDoesNotChangeTheLabel) {
+    QuickSelectHarness h("http://evil.example/a", "github.com");
+    h.pickOnlyLabel(QMessageBox::Cancel, nullptr, "\x1b[1;1H\x1b[2Kdownload");
+    EXPECT_EQ(h.dialogTitle.toStdString(), "Suspicious hyperlink")
+        << "the row was rewritten, and the check read the new text";
+    EXPECT_TRUE(h.recorder.opened.empty());
 }
 
 // AUTOMOC: Osc8UrlRecorder is a QObject declared in this file.

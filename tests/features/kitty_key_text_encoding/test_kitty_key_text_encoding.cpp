@@ -60,3 +60,23 @@ TEST(KittyKeyTextEncoding, ShiftAloneIsText) {
     EXPECT_EQ(h.key(Qt::Key_A, Qt::AltModifier, QStringLiteral("a")),
               QByteArray("\x1B[97;3u"));
 }
+
+// INV-4
+TEST(KittyKeyTextEncoding, ModifiedEnterTabBackspaceUnderDisambiguate) {
+    Harness h(1);
+    EXPECT_EQ(h.key(Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r")), QByteArray("\r"));
+    EXPECT_EQ(h.key(Qt::Key_Tab, Qt::NoModifier, QStringLiteral("\t")), QByteArray("\t"));
+    EXPECT_EQ(h.key(Qt::Key_Return, Qt::ControlModifier, QStringLiteral("\r")),
+              QByteArray("\x1B[13;5u"));
+    EXPECT_EQ(h.key(Qt::Key_Backtab, Qt::ShiftModifier), QByteArray("\x1B[9;2u"));
+    EXPECT_EQ(h.key(Qt::Key_Backspace, Qt::AltModifier), QByteArray("\x1B[127;3u"));
+}
+
+// INV-5
+TEST(KittyKeyTextEncoding, OnlyImplementedFlagsAreKept) {
+    Harness h(31);
+    EXPECT_EQ(h.w.grid()->kittyKeyFlags(), 9);
+    const std::string set = "\x1B[=31;1u";
+    h.parser.feed(set.data(), static_cast<int>(set.size()));
+    EXPECT_EQ(h.w.grid()->kittyKeyFlags(), 9);
+}

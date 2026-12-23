@@ -412,7 +412,9 @@ public:
     // otherwise, so passing null is always correct, only slower.
     void processAction(const VtAction &action,
                        const PredecodedImage *predecoded = nullptr);
-    void resize(int rows, int cols);
+    // `lines`, when given, holds global lines: each comes back as the line its
+    // text is on afterwards, or -1 when that text left the scrollback.
+    void resize(int rows, int cols, std::vector<int> *lines = nullptr);
 
     int rows() const { return m_rows; }
     int cols() const { return m_cols; }
@@ -895,7 +897,11 @@ private:
                                      int rows, int cols) const;
     void resizeLiveScreen(int rows, int cols, ResizeMap &map);
     void resizeSavedMainScreen(int rows, int cols, int oldCols, ResizeMap &map);
-    void renumberLines(int rows, const ResizeMap &map);
+    // The Kitty keyboard flags encodeKittyKey implements: 1 (disambiguate) and
+    // 8 (every key as an escape code). Only these are stored, so a query never
+    // claims one of the others.
+    static constexpr int kKittyKeyFlags = 0x09;
+    void renumberLines(int rows, const ResizeMap &map, std::vector<int> *lines);
     void handleDcs(const std::string &payload, bool truncated = false);  // Sixel graphics and DECRQSS
     void handleSixel(const std::string &payload);  // terminalgrid_images.cpp, as are the other decoders
     void handleApc(const std::string &payload, bool truncated = false);  // Kitty graphics

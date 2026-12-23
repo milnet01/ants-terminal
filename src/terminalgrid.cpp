@@ -1101,7 +1101,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             int flags = (!p.empty() && p[0] > 0) ? p[0] : 0;
             if (m_kittyKeyStack.size() < 256) {
                 m_kittyKeyStack.push_back(m_kittyKeyFlags);
-                m_kittyKeyFlags = flags & 0x1F; // Only bits 0-4 valid
+                m_kittyKeyFlags = flags & kKittyKeyFlags;
             }
         } else if (a.intermediate == "<") {
             // CSI < number u — Kitty keyboard: pop flags from stack
@@ -1123,7 +1123,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             // CSI = flags ; mode u — Kitty keyboard: set/or/not flags
             int flags = (!p.empty() && p[0] > 0) ? p[0] : 0;
             int mode = (p.size() > 1 && p[1] > 0) ? p[1] : 1;
-            flags &= 0x1F;
+            flags &= kKittyKeyFlags;
             switch (mode) {
             case 1: m_kittyKeyFlags = flags; break;           // set
             case 2: m_kittyKeyFlags |= flags; break;          // or
@@ -3274,7 +3274,7 @@ struct TerminalGrid::ResizeMap {
     std::vector<ResizeRowDest> liveDest, savedDest;
 };
 
-void TerminalGrid::resize(int rows, int cols) {
+void TerminalGrid::resize(int rows, int cols, std::vector<int> *lines) {
     ++m_contentRevision;  // ANTS-5030
     if (rows == m_rows && cols == m_cols) return;
 
@@ -3306,7 +3306,7 @@ void TerminalGrid::resize(int rows, int cols) {
     applyPromptRegionShift();
     ResizeMap map;
     map.remapRegions = cols != m_cols &&
-        (m_commandOutputStart >= 0 || !m_promptRegions.empty() || !m_savedMainPromptRegions.empty() ||
+        ((lines && !lines->empty()) || m_commandOutputStart >= 0 || !m_promptRegions.empty() || !m_savedMainPromptRegions.empty() ||
          !m_inlineImages.empty() || !m_savedMainInlineImages.empty());
     map.oldScrollback = static_cast<int>(m_scrollback.size());
     map.reflowedScrollback = map.oldScrollback;
@@ -3319,7 +3319,12 @@ void TerminalGrid::resize(int rows, int cols) {
     // scrollback was trimmed, so trim again: the cap is a hard bound.
     trimScrollbackToCap();
 
-    if (map.remapRegions) renumberLines(rows, map);
+    if (map.remapRegions) renumberLines(rows, map, lines);
+    // applyPromptRegionShift above left the count at zero, so it now holds
+    // this resize's evictions.
+    if (lines)
+        for (int &line : *lines)
+            line = static_cast<int>(std::max<qint64>(-1, line - m_promptRegionShift));
 
     m_rows = rows;
     m_cols = cols;
@@ -3650,12 +3655,12 @@ void TerminalGrid::resizeSavedMainScreen(int rows, int cols, int oldCols, Resize
 // m_promptRegionShift, which the next read settles (ANTS-5029). An image's
 // row counts from the top of the screen, which an eviction does not move
 // (ANTS-8043).
-void TerminalGrid::renumberLines(int rows, const ResizeMap &map) {
+void TerminalGrid::renumberLines(int rows, const ResizeMap &map, std::vector<int> *lines) {
     const int screenTop = map.reflowedScrollback + map.pushedAfter;
     auto renumber = [&](std::vector<PromptRegion> &regions,
                         std::vector<InlineImage> &images,
                         const std::vector<ResizeRowDest> *screen,
-                        int *outputStart) {
+                        int *outputStart, std::vector<int> *extra) {
         auto line = [&](int g) {
             if (g < 0) return g;
             if (g < map.oldScrollback)
@@ -3673,17 +3678,19 @@ void TerminalGrid::renumberLines(int rows, const ResizeMap &map) {
             pr.outputStartLine = line(pr.outputStartLine);
         }
         if (outputStart) *outputStart = line(*outputStart);
+        if (extra)
+            for (int &l : *extra) l = line(l);
         for (InlineImage &img : images)
             img.row = line(map.oldScrollback + img.row) - screenTop;
     };
     // While the alternate screen runs, the saved members hold the main screen's
     // regions and images, and the alternate screen is copied, not re-wrapped.
     if (m_altScreenActive) {
-        renumber(m_promptRegions, m_inlineImages, nullptr, nullptr);
+        renumber(m_promptRegions, m_inlineImages, nullptr, nullptr, lines);
         renumber(m_savedMainPromptRegions, m_savedMainInlineImages, &map.savedDest,
-                 &m_commandOutputStart);
+                 &m_commandOutputStart, nullptr);
     } else {
-        renumber(m_promptRegions, m_inlineImages, &map.liveDest, &m_commandOutputStart);
+        renumber(m_promptRegions, m_inlineImages, &map.liveDest, &m_commandOutputStart, lines);
     }
 }
 

@@ -63,7 +63,7 @@ TEST(ScratchpadSubmitOrdering, Main) {
     }
 
     // INV-2: it asks pasteToTerminal to submit instead.
-    std::regex asksSubmit(R"(pasteToTerminal\s*\([\s\S]{0,90}?true\s*\))");
+    std::regex asksSubmit(R"(pasteToTerminal\s*\([\s\S]{0,90}?true\s*[,)])");
     if (!std::regex_search(send, asksSubmit)) {
         fail("INV-2: sendScratchpad does not pass the submit-after argument "
              "to pasteToTerminal — the scratchpad text would paste but never "

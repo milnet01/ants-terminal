@@ -496,9 +496,12 @@ private:
         bool wasPinned = false;
         bool selectionCleared = false;
         int csiInBatch = 0, escInBatch = 0;  // ANTS-1118 diagnostic counts
+        bool syncFrameDone = false;          // filled by applyBatchActions
     };
     BatchStart beginBatch(const VtBatchPtr &batch);
-    void applyBatchActions(const VtBatchPtr &batch);
+    // True when a sync-output frame was finished and the next one opened: the
+    // snapshot then holds the finished frame.
+    bool applyBatchActions(const VtBatchPtr &batch);
     void anchorScrollToBatch(const BatchStart &start);
     void releaseSyncOutput(const BatchStart &start);
     void logPinnedBatch(const BatchStart &start, const VtBatchPtr &batch) const;
@@ -629,7 +632,10 @@ private:
     Qt::CursorShape restingCursor() const;
 
     // URL and file path detection (includes OSC 8 hyperlinks)
-    struct UrlSpan { int startCol = 0; int endCol = 0; QString url; bool isFilePath = false; bool isOsc8 = false; };
+    // `visible` is the text an OSC 8 link shows, joined with links to the same
+    // host that touch it; empty for a link found in plain text. It is read with
+    // the span, so later output cannot change what the link's check sees.
+    struct UrlSpan { int startCol = 0; int endCol = 0; QString url; bool isFilePath = false; bool isOsc8 = false; QString visible = {}; };
     std::vector<UrlSpan> detectUrls(int globalLine) const;
     // ANTS-1841 — cached front-end for detectUrls. Returns the line's
     // spans from m_urlSpanCache, computing + memoising on a miss. Event
@@ -668,11 +674,14 @@ private:
     // Takes the span by value (ANTS-5028): the warning dialog runs a nested
     // event loop, and output during it can clear the span cache a caller's
     // reference points into.
-    void openHyperlink(UrlSpan span, int globalLine);
+    void openHyperlink(UrlSpan span);
+    // Asks before a local file named by terminal output goes to its default
+    // application, which may run it.
+    bool confirmOpenLocalFile(const QString &path);
     // Opens a detected link as a click does: a bare file path through
     // openFileAtPath, every other span through openHyperlink. Ctrl+Click, the
     // context menu's Open Link and URL quick-select all go through here.
-    void openUrlSpan(UrlSpan span, int globalLine);
+    void openUrlSpan(UrlSpan span);
 
 public:
     // Test-only probes (the *ForTest convention): the cell columns, inclusive,
@@ -684,6 +693,7 @@ public:
     // as rect(). Issues what is pending first, as the pacer's tick would.
     QRegion takeOutputDamageForTest();
     int cellHeightForTest() const { return m_cellHeight; }
+    bool smoothScrollRunningForTest() const { return m_smoothScrollTimer.isActive(); }
     // Where screen row `row`, column `col` is painted.
     QRect cellRectForTest(int row, int col) const {
         return {m_padding + col * m_cellWidth, gridTop() + row * m_cellHeight,
@@ -780,7 +790,9 @@ private:
     // goes through this: a clipboard image is saved and its path pasted, a
     // copied image file pastes its path, anything else pastes its text.
     void pasteFromClipboard(QClipboard::Mode mode);
-    void pasteToTerminal(const QByteArray &data, bool submitAfter = false);
+    // `onSent` runs once the paste is sent, and not when the user cancels it.
+    void pasteToTerminal(const QByteArray &data, bool submitAfter = false,
+                         std::function<void()> onSent = {});
 private:
     // Unconditional paste — pasteToTerminal() funnels into this after the
     // (possibly-async) confirmation step.
@@ -920,6 +932,7 @@ private:
     std::vector<std::vector<Cell>> m_frozenScreenRows;
     std::vector<std::unordered_map<int, std::vector<uint32_t>>>
         m_frozenScreenCombining;
+    std::vector<std::vector<HyperlinkSpan>> m_frozenScreenHyperlinks;
     // ANTS-1148 — cursor position snapshot. Captured alongside
     // m_frozenScreenRows by captureScreenSnapshot(); read by
     // effectiveCursorRow() / Col() accessors below from paintEvent
@@ -931,6 +944,9 @@ private:
     // The grid's scrollbackPushed() at the capture, filled with it.
     uint64_t m_frozenPushed = 0;
     void captureScreenSnapshot();
+    // The snapshot row that screen row `screenRow` shows; past its end when the
+    // row is read live.
+    std::size_t frozenRowFor(int screenRow) const;
     void clearScreenSnapshot();
     int effectiveCursorRow() const { return m_frozenScreenRows.empty() ? m_grid->cursorRow() : m_frozenCursorRow; }
     int effectiveCursorCol() const { return m_frozenScreenRows.empty() ? m_grid->cursorCol() : m_frozenCursorCol; }
@@ -1371,6 +1387,10 @@ private:
     QPoint m_wheelReportAccum;
     QTimer m_smoothScrollTimer;
     void smoothScrollStep();
+    // Drops a glide still running, so a jump stays where it went.
+    void stopSmoothScroll();
+    // Resizes the grid and moves the bookmarks and the selection with it.
+    void resizeGrid(int rows, int cols);
 
     // Selection auto-scroll (drag past edge)
     QTimer m_selectionScrollTimer;
@@ -1407,7 +1427,7 @@ private:
     bool m_urlQuickSelectActive = false;
     // isLink: the label is a detected link (a UrlSpan), not a SHA, IP or email
     // match, which is copied instead.
-    struct QuickSelectLabel { int globalLine = 0; int startCol = 0; int endCol = 0; QString matchText; QString label; bool isFilePath = false; bool isOsc8 = false; bool isLink = false; };
+    struct QuickSelectLabel { int globalLine = 0; int startCol = 0; int endCol = 0; QString matchText; QString label; bool isFilePath = false; bool isOsc8 = false; bool isLink = false; QString visible = {}; };
     std::vector<QuickSelectLabel> m_quickSelectLabels;
     QString m_quickSelectInput;
 
