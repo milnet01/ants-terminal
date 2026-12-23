@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8041 -->
+<!-- ants-roadmap-id-high-water: ANTS=8059 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -127212,6 +127212,191 @@ Worked together from the fix sections above; pushed as one batch.
   **Layman:** Text from the repository was shown to Claude at startup as if it were instructions.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
+
+## Full code review (2026-12-24)
+
+Findings of the review-code run started 2026-12-23, each confirmed by a second
+reader before it was filed.
+
+### Batch 1 — inline images (2026-12-24)
+
+- 📋 [ANTS-8042] **A page of small images can exhaust memory before the image budget runs.**
+  src/vtstream.cpp decodes every image of a read on the parse thread with no byte
+  count; the 256 MB budget runs later on the GUI thread. A 19-byte Sixel costs
+  64 MiB. Fix: one shared count of bytes held by live decoded images, checked
+  before each of the four decode paths allocates; over it, leave the decode to
+  the grid, behind its own budget.
+  **Layman:** Showing a hostile file could crash the terminal and close every tab.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: terminal.
+
+- 📋 [ANTS-8043] **Inline images do not scroll, move or clear with their text.**
+  src/terminalgrid_images.cpp sets an image's row once; no scroll, line or erase
+  function in src/terminalgrid.cpp changes it.
+  **Layman:** A picture shown in the terminal stays in place while the text moves away under it.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8044] **The cursor does not move past a Sixel or Kitty image, and iTerm2 images do not scroll the screen.**
+  Only the iTerm2 path moves the cursor, and it stops at the last row instead of
+  scrolling. Kitty: also move right, and stay put when C=1.
+  **Layman:** The next prompt prints on top of the picture.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8045] **Every Kitty graphics query is answered OK.**
+  src/terminalgrid_images.cpp replies OK to a=q before looking at the medium or the
+  data, so a client is told shared memory and missing files work. Run a query
+  through the same checks as a transmission, without storing. The test
+  Inv3KittyRepliesFollowIAndQ pins the wrong answer.
+  **Layman:** Picture tools are told a method works when it does not, and then show nothing.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8046] **Scaled copies of Kitty images can reach about 2 GB in one tab.**
+  scaledKittyImage in src/terminalwidget.cpp checks its byte limit only once eight
+  copies are held, and each may be 256 MiB.
+  **Layman:** Large pictures can use far more memory than the limit says.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+### Batch 2 — terminal grid (2026-12-24)
+
+- 📋 [ANTS-8047] **Any control sequence cancels the pending wrap, so text at the right edge is overwritten.**
+  handleCsi, handleEsc and handleExecute in src/terminalgrid.cpp clear m_wrapNext
+  for every sequence, colour and charset ones included. xterm clears it only when
+  the cursor moves or text is erased or edited. DECSC and DECRC save it.
+  **Layman:** Coloured text that ends exactly at the right edge loses a letter and copies with a wrong line break.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: terminal.
+
+- 📋 [ANTS-8048] **Output right after `clear` is missing from the scrollback.**
+  In eraseInDisplay the 2J of `clear` opens the redraw-suppression window and the 3J
+  leaves it open, against the comment above it and tests/features/scrollback_redraw.
+  **Layman:** After running clear and then a long command, the first part of its output cannot be scrolled back to.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: terminal.
+
+- 📋 [ANTS-8049] **The DEC line-drawing character set is ignored.**
+  ESC ( 0 and SO/SI do nothing, while TERM is xterm-256color.
+  **Layman:** Older programs draw boxes as letters such as lqqk.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+### Batch 3 — shutdown and secrets (2026-12-24)
+
+- 📋 [ANTS-8050] **Closing the terminal by a signal can loop on the close question and never quit.**
+  The handler in src/main.cpp never reads its pipe, so it fires on every event-loop
+  pass; each pass saves the session and opens another dialog. A signal is a
+  decision already made: skip the question and quit once.
+  **Layman:** Logging out or stopping Ants from outside can open the "really close?" question over and over.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: app.
+
+- 📋 [ANTS-8051] **A secret that wraps over two terminal rows is sent to Claude unredacted.**
+  get-text, get_scrollback, get_last_command, last_selection and the AI dialog redact
+  physical rows joined by newlines, so a wrapped token matches no rule.
+  recentLogicalOutput already joins wrapped rows; only recent_errors uses it.
+  **Layman:** A password that runs over the edge of the window is not hidden.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp, terminal.
+
+- 📋 [ANTS-8052] **AWS_SECRET_ACCESS_KEY and SECRET_KEY assignments are not redacted.**
+  The generic rule in src/secretredact.h wants the keyword right before the
+  separator. tests/features/ai_context_redaction/spec.md says this value is replaced.
+  **Layman:** A cloud password printed in a terminal is not hidden from Claude.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp.
+
+- 📋 [ANTS-8053] **An owner-only write follows a link planted at its temporary name.**
+  writeFileAtomicOwnerOnly in src/secureio.h opens a fixed name with no O_EXCL or
+  O_NOFOLLOW. Fix it there and not in openOwnerOnlyForWrite, whose callers write real
+  destinations. PrivateJsonCache must also refuse a linked .audit_cache folder.
+  **Layman:** A hostile project folder could make Ants overwrite one of your own files.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: mcp, security.
+
+### Batch 4 — recording, alerts and broadcast (2026-12-24)
+
+- 📋 [ANTS-8054] **A new recording starts with a silence as long as the tab has been open.**
+  src/terminalwidget.cpp stamps recordings with the tab clock; m_recordTimer is
+  started and never read.
+  **Layman:** Playing a recording back begins with a long wait.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+- 📋 [ANTS-8055] **An unfocused running command raises "Command Failed" because the one before it failed.**
+  The idle notification in src/terminalwidget.cpp reads the last exit code, which only
+  changes when a command ends. Say nothing while a command runs.
+  **Layman:** False failure alerts while a Claude session is working.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8056] **In broadcast mode an accepted suggestion reaches the other panes as a Right arrow.**
+  Send it as text with no key event, as input-method text is.
+  **Layman:** Typing into several panes at once sends the others a cut-off command.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+### Batch 5 — plugins and update (2026-12-24)
+
+- 📋 [ANTS-8057] **Plugin log, notify and clipboard text has no size limit before it is queued.**
+  src/luaengine.cpp limits how many messages, not how large. Cut or refuse the text
+  before the emit, as ants.send does.
+  **Layman:** A broken plugin could use up the terminal's memory.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: plugins.
+
+- 📋 [ANTS-8058] **Settings has no switch to turn a plugin on or off, though the guide describes one.**
+  setEnabledPlugins has no caller; PLUGINS.md and the --new-plugin text name the
+  switch. An empty enabled_plugins list means all, so "none" needs another form.
+  **Layman:** You cannot turn a plugin off from the Settings window.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: plugins, settings.
+
+- 📋 [ANTS-8059] **A build that is not an AppImage can offer to update over another program's AppImage.**
+  src/selfupdate.cpp trusts an inherited APPIMAGE. One helper should accept it only
+  when APPDIR holds this program, at every place that reads it: installKind,
+  updatedialog, relaunch, the menu entry, claudesetup, ptyhandler and reportissue.
+  **Layman:** Pressing Update now could replace a different program's file.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: app, update.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
