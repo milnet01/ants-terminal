@@ -457,6 +457,8 @@ MergeOutcome mergeSettings(const QString &settingsPath,
         if (add)
             sessionStart.append(canonical);
     }
+    // Nothing of ours to take out: do not add the keys the removal would use.
+    if (!add && removed == 0) return MergeOutcome::Kept;
 
     hooks.insert(QStringLiteral("SessionStart"), sessionStart);
     root.insert(QStringLiteral("hooks"), hooks);
