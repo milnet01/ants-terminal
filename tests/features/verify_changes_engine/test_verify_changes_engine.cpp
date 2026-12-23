@@ -307,6 +307,27 @@ TEST(VerifyEngine, Inv17AutoDetectedCtestWithNoTestsDidNotRun) {
     EXPECT_EQ(rep.ranCount, 0);
 }
 
+// INV-18 (ANTS-5981) — a ctest command with no format is read as ctest's,
+// and a second ctest that selects nothing is seen past the first's summary.
+TEST(VerifyEngine, Inv18NoTestsSeenWithoutFormatAndAfterASummary) {
+    for (const char *config :
+         {R"({"tests": {"command": "ctest -L typo"}})",
+          R"({"tests": {"command": "printf '100%% tests passed, 0 tests failed out of 1\n' && ctest -L typo"}})"}) {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        writeFile(tmp.path(), ".ants/verify.json", config);
+        FakeEmptyCtest fake(tmp.path());
+        VerifyEngine::VerifyOptions opts;
+        opts.timeoutSec = 30;
+        auto rep = VerifyEngine::runVerify(tmp.path(), opts);
+        const auto *g = findGate(rep, VerifyEngine::GateName::Tests);
+        ASSERT_NE(g, nullptr);
+        EXPECT_TRUE(g->ran) << config;
+        EXPECT_FALSE(g->passed) << config;
+        EXPECT_EQ(g->skippedReason, QStringLiteral("no tests were found")) << config;
+    }
+}
+
 // ANTS-4996 — ctest's green summary has no "tests failed" clause, and the
 // parser required it, so a green run left the counts unset.
 TEST(VerifyEngine, Ants4996GreenCtestSummaryWithoutFailedClause) {

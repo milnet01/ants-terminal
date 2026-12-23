@@ -67,7 +67,12 @@ QList<GateConfig> parseVerifyJson(const QByteArray &raw, bool *parseError) {
         const QString cmd  = o.value(QStringLiteral("command")).toString();
         QString fmt        = o.value(QStringLiteral("format")).toString();
         if (cmd.isEmpty()) return;
-        if (fmt.isEmpty()) fmt = QStringLiteral("plain");
+        if (fmt.isEmpty()) {
+            static const QRegularExpression runsCtest(
+                QStringLiteral(R"((^|[\s;&|(/])ctest($|[\s;&|)]))"));
+            fmt = runsCtest.match(cmd).hasMatch() ? QStringLiteral("ctest")
+                                                  : QStringLiteral("plain");
+        }
         GateConfig gc;
         gc.name    = g;
         gc.command = cmd;
@@ -336,7 +341,9 @@ GateResult runOneGate(const QString &projectPath,
         // overrides ctest's exit 0.
         if (r.totalCount >= 0 && r.passedCount >= 0) {
             r.passed = r.passed && (r.passedCount == r.totalCount);
-        } else if (r.ran && r.passed && ctest.noTests) {
+        }
+        // Checked beside a summary too: a chain may run ctest twice.
+        if (r.ran && r.passed && ctest.noTests) {
             // A guessed gate on a project with no tests did not run; one
             // the user configured was meant to run some.
             r.ran = !gc.autoDetected;

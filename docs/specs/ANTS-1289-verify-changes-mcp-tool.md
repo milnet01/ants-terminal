@@ -173,7 +173,9 @@ Each gate is optional — omitted gates are skipped. `format` hints to the
 parser:
 - `"ctest"` → parse "Passed: N / N" line + Failed listing
 - `"lint"` → exit 0 = pass, non-zero = fail (no count parsing)
-- `"plain"` (default) → exit 0 = pass
+- `"plain"` → exit 0 = pass
+
+Omitted, `format` is `"ctest"` when the command runs `ctest`, else `"plain"`.
 
 `command` is shell-quoted whole-string; runs via `/bin/sh -c <command>`
 with the project root as `cwd`. **No shell metacharacter sanitization** —
