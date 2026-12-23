@@ -116,6 +116,11 @@ bullets and still trips — `kMalformedChangelog` puts its `---` two lines
 below `### Added`'s bullet, so INV-9's original assertion is unchanged.
 The bullet-seen flag resets at each `### `.
 
+**ANTS-7056 — a dated topic (`ChangelogLog::isDatedTopic`) is not a category
+heading.** Its body is prose by design, as `changelog_query mode:"lint"` reads
+it, so nothing under it is flagged. The next flat `### ` heading starts the
+check again. Test: `Ants7056DatedTopicProseIsNotFlagged`.
+
 ### INV-10 — add_from_roadmap reuses the untruncated headline (ANTS-2127)
 
 `op:"add_from_roadmap"` builds the bold summary from the bullet's
