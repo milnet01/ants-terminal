@@ -31,7 +31,7 @@ adds ~80 bytes of wrapper formatting per session).
 | `pattern`     | string  | (required; alias `query`) | Literal or regex; mode picked by `regex`. |
 | `regex`       | bool    | `false`    | When `true`, pattern is treated as Rust regex (ripgrep default). |
 | `lane`        | string  | `""`       | Subdir under repo root (e.g. `"src"`, `"docs"`, `"tests/features"`). Empty = whole repo. **Path-escape guard**: resolved via `QFileInfo::canonicalFilePath()` (resolves symlinks, unlike lexical `cleanPath`); rejected if the canonical result doesn't startsWith the project root. NFC-normalised before compare; bytes < 0x20 rejected; `\` reserved (Linux-only, no Windows-style path semantics). |
-| `glob`        | string  | `""`       | Passed as ripgrep `--glob`. Capped at 256 bytes; rejected if it contains `..` segments. |
+| `glob`        | string or array | `""` | Each passed as ripgrep `--glob`; a file matching any one is searched. Each capped at 256 bytes; rejected if it contains `..` segments. |
 | `max_results` | int     | `50`       | Cap (server clamps to ≤ 500). |
 | `context`     | int     | `0`        | Lines of context above+below each hit (ripgrep `-C`). |
 | `case`        | string  | `"smart"`  | `"smart"` / `"sensitive"` / `"insensitive"`. |

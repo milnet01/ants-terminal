@@ -425,7 +425,7 @@ TEST(McpWorkspaceSearch, Ants3704ExcludeGlobWiring) {
            "exclude_glob entries are not rendered as ripgrep --glob '!<pattern>'");
 
     // Order: the positive glob's argv append must precede the exclusion loop.
-    const size_t posGlob = rcCpp.find("if (!glob.isEmpty()) argv");
+    const size_t posGlob = rcCpp.find("for (const QString &g : std::as_const(globs))");
     const size_t exGlob  = rcCpp.find("for (const QString &ex : std::as_const(excludeGlobs))");
     expect(posGlob != std::string::npos && exGlob != std::string::npos
                && posGlob < exGlob,
@@ -595,6 +595,52 @@ TEST(McpWorkspaceSearch, Ants5117SlashGlobResolvesUnderLane) {
                      {QStringLiteral("glob"), QStringLiteral("**/a.cpp")}}),
               1)
         << "a glob starting **/ is passed unchanged, not prefixed with the lane";
+}
+
+// ANTS-6698 — `glob` takes a list, as exclude_glob does. A list may be longer
+// than one glob's byte cap, and one bad entry refuses the search.
+TEST(McpWorkspaceSearch, Ants6698GlobTakesAList) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    for (const char *rel : {"docs/a.md", "docs/b.md", "src/c.cpp", "src/d.txt"}) {
+        const QString p = root + QLatin1Char('/') + QString::fromUtf8(rel);
+        QDir().mkpath(QFileInfo(p).path());
+        QFile f(p);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("needle_6698\n");
+    }
+    const auto search = [&root](const QJsonValue &glob, const QJsonObject &extra = {}) {
+        QJsonObject req = extra;
+        req[QStringLiteral("caller_cwd")] = root;
+        req[QStringLiteral("pattern")] = QStringLiteral("needle_6698");
+        req[QStringLiteral("glob")] = glob;
+        req[QStringLiteral("count_only")] = true;
+        RemoteControl rc(nullptr);
+        return rc.cmdWorkspaceSearch(req).object();
+    };
+    const auto count = [](const QJsonObject &o) {
+        return o.value(QStringLiteral("count")).toInt(-1);
+    };
+
+    EXPECT_EQ(count(search(QJsonArray{"docs/a.md", "*.cpp"})), 2) << "any one glob is enough";
+    EXPECT_EQ(count(search("*.cpp")), 1) << "a single string is unchanged";
+    EXPECT_EQ(count(search(QJsonArray{})), 4) << "an empty list filters nothing";
+    EXPECT_EQ(count(search(QJsonArray{"a.md", "b.md"}, {{"lane", "docs"},
+                                                        {"exclude_glob", "b.md"}})), 1)
+        << "an exclusion still narrows the list";
+
+    QJsonArray many{"docs/a.md"};
+    for (int i = 0; i < 20; ++i)
+        many.append(QStringLiteral("docs/no-such-document-%1.md").arg(i));
+    EXPECT_EQ(count(search(many)), 1) << "the byte cap is per glob, not for the list";
+
+    for (const QJsonValue &bad : {QJsonValue("!*.md"), QJsonValue("../x"), QJsonValue(3),
+                                  QJsonValue(QString(300, QLatin1Char('x')))}) {
+        const QJsonObject o = search(QJsonArray{"*.cpp", bad});
+        EXPECT_EQ(o.value(QStringLiteral("code")).toString(), QStringLiteral("bad_glob"))
+            << QJsonDocument(o).toJson().constData();
+    }
 }
 
 // ANTS-5711 — a search that times out keeps what it found, in every mode.

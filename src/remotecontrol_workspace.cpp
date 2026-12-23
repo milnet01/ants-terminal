@@ -570,7 +570,7 @@ struct WsSearch {
     QString pattern;
     QString rootCanonical;
     QString laneAbs;
-    QString glob;
+    QStringList globs;
     QStringList excludeGlobs;
     QStringList presetGlobs;
     int maxResults = 50;
@@ -655,7 +655,34 @@ std::optional<QJsonDocument> WsSearch::parsePattern(const QJsonObject &req) {
     return std::nullopt;
 }
 
-// Where to search: the lane, the positive glob and the exclusions.
+// Reads `key`, one glob or an array of them (ANTS-6698), into `out`.
+// ANTS-1248-INV-9: each is NFC-normalised, within the byte cap and free of
+// "..". `negated` completes the refusal for a leading "!".
+std::optional<QJsonDocument> parseGlobs(const QJsonObject &req, const char *key,
+                                        const QString &negated, QStringList &out) {
+    const QJsonValue v = req.value(QLatin1String(key));
+    const QJsonArray sent = v.isArray() ? v.toArray() : QJsonArray{v};
+    for (const QJsonValue &entry : sent) {
+        if (entry.isUndefined() || entry.isNull()) continue;
+        const QString g = entry.toString().normalized(QString::NormalizationForm_C);
+        QString wrong;
+        if (!entry.isString())
+            wrong = QStringLiteral("must be a string or an array of strings");
+        else if (g.toUtf8().size() > kWorkspaceSearchGlobBytesCap)
+            wrong = QStringLiteral("exceeds %1 bytes").arg(kWorkspaceSearchGlobBytesCap);
+        else if (g.contains(QStringLiteral("..")))
+            wrong = QStringLiteral("contains \"..\" segments");
+        else if (g.startsWith(QLatin1Char('!')))
+            wrong = negated;
+        if (!wrong.isEmpty())
+            return QJsonDocument(wsErr("bad_glob",
+                QStringLiteral("workspace-search: \"%1\" %2").arg(QLatin1String(key), wrong)));
+        if (!g.isEmpty()) out << g;
+    }
+    return std::nullopt;
+}
+
+// Where to search: the lane, the positive globs and the exclusions.
 std::optional<QJsonDocument> WsSearch::parseScope(const QJsonObject &req) {
     // ANTS-1248-INV-2 / ANTS-1295: lane validation through the central
     // PathValidation chokepoint. The historical contract requires the
@@ -680,78 +707,22 @@ std::optional<QJsonDocument> WsSearch::parseScope(const QJsonObject &req) {
         laneAbs = check.resolved;
     }
 
-    // ANTS-1248-INV-9: glob validation — NFC normalise, 256-byte cap,
-    // reject `..` substrings.
-    glob = req.value("glob").toString().normalized(QString::NormalizationForm_C);
-    if (!glob.isEmpty()) {
-        if (glob.toUtf8().size() > kWorkspaceSearchGlobBytesCap) {
-            return QJsonDocument(wsErr("bad_glob",
-                QStringLiteral("workspace-search: \"glob\" exceeds %1 bytes")
-                    .arg(kWorkspaceSearchGlobBytesCap)));
-        }
-        if (glob.contains(QStringLiteral(".."))) {
-            return QJsonDocument(wsErr("bad_glob",
-                QStringLiteral("workspace-search: \"glob\" contains \"..\" segments")));
-        }
-        // ANTS-1274: reject a leading '!'. ripgrep treats a !-prefixed
-        // --glob as a NEGATION whose precedence is ABOVE .gitignore, so
-        // "!.git" / "!node_modules/**" resurrects trees the ignore files
-        // excluded. workspace-search only ever wants inclusion globs; the
-        // negation operator has no legitimate use here and is the one
-        // gitignore-glob shape that can un-exclude an ignored directory.
-        if (glob.startsWith(QChar('!'))) {
-            return QJsonDocument(wsErr("bad_glob",
-                QStringLiteral("workspace-search: \"glob\" must not start with \"!\" "
-                               "(negation) — use \"exclude_glob\" instead")));
-        }
-    }
-
-    // ANTS-3704 — the positive-only `glob` above has no way to express
-    // "everywhere EXCEPT here", so a doc-heavy repo whose hit list is dominated
-    // by prose forced callers out to `Bash rg`, which is what this verb exists
-    // to replace. `exclude_glob` is that expression, kept as a separate arg so
-    // `glob` stays unambiguously positive and the ANTS-1274 guard above can
-    // stand unchanged.
-    //
-    // On ANTS-1274's stated worry — that a `!`-prefixed --glob outranks
-    // .gitignore and "resurrects trees the ignore files excluded" — measured on
-    // ripgrep 15.2.0 against a seeded repo with `node_modules/` gitignored:
-    // `--glob '!node_modules'`, `'!node_modules/**'` and `'!.git'` each left the
-    // ignored tree unsearched, and a POSITIVE `--glob '*.txt'` did not surface
-    // it either. The premise does not hold on the shipped rg, so exclusion here
-    // is subtractive only. The guard stays anyway: it costs nothing and now
-    // names the alternative rather than only what is forbidden.
-    {
-        const QJsonValue ex = req.value("exclude_glob");
-        QStringList raw;
-        if (ex.isString()) raw << ex.toString();
-        else if (ex.isArray()) for (const auto elems = ex.toArray(); const auto &v : elems)
-            if (v.isString()) raw << v.toString();
-
-        for (QString g : raw) {
-            g = g.normalized(QString::NormalizationForm_C);
-            if (g.isEmpty()) continue;
-            // A leading '!' here would double-negate into an INCLUSION, so it is
-            // refused rather than stripped — silently rewriting a caller's
-            // pattern into its opposite is the worse failure.
-            if (g.startsWith(QChar('!'))) {
-                return QJsonDocument(wsErr("bad_glob",
-                    QStringLiteral("workspace-search: \"exclude_glob\" entries are already "
-                                   "negations — drop the leading \"!\"")));
-            }
-            if (g.toUtf8().size() > kWorkspaceSearchGlobBytesCap) {
-                return QJsonDocument(wsErr("bad_glob",
-                    QStringLiteral("workspace-search: \"exclude_glob\" entry exceeds %1 bytes")
-                        .arg(kWorkspaceSearchGlobBytesCap)));
-            }
-            if (g.contains(QStringLiteral(".."))) {
-                return QJsonDocument(wsErr("bad_glob",
-                    QStringLiteral("workspace-search: \"exclude_glob\" entry contains "
-                                   "\"..\" segments")));
-            }
-            excludeGlobs << g;
-        }
-    }
+    // ANTS-1274: a leading '!' in `glob` is refused. ripgrep reads it as a
+    // negation, and this argument only ever includes.
+    if (auto refusal = parseGlobs(req, "glob",
+                                  QStringLiteral("must not start with \"!\" (negation) — "
+                                                 "use \"exclude_glob\" instead"),
+                                  globs))
+        return refusal;
+    // ANTS-3704 — "everywhere EXCEPT here", which `glob` cannot express. A
+    // leading '!' here would double-negate into an INCLUSION, so it is refused
+    // rather than stripped: silently rewriting a caller's pattern into its
+    // opposite is the worse failure.
+    if (auto refusal = parseGlobs(req, "exclude_glob",
+                                  QStringLiteral("is already a negation — drop the "
+                                                 "leading \"!\""),
+                                  excludeGlobs))
+        return refusal;
     // ANTS-5524 — a named set of exclusions. "history" is the folders that
     // record old names on purpose, which a rename sweep must not report.
     // Echoed in the reply, so the caller sees what was left out.
@@ -972,7 +943,7 @@ void WsSearch::parseBudgetAndFilters(const QJsonObject &req) {
     // unambiguous statement of intent, and the default filter silently defeats
     // it. Recorded here, spent by `hiddenGlobZero` below.
     hiddenGlobSkipped =
-        !include_hidden && rcGlobNamesHiddenPath(glob);
+        !include_hidden && std::any_of(globs.cbegin(), globs.cend(), rcGlobNamesHiddenPath);
 }
 
 // The rg command line. Settles laneRel and generatedSkipped on the way,
@@ -1015,18 +986,23 @@ QStringList WsSearch::buildRgArgv(const QJsonObject &req) {
             argv << QStringLiteral("--before-context") << QString::number(ctxBefore)
                  << QStringLiteral("--after-context") << QString::number(ctxAfter);
     }
-    if (!glob.isEmpty()) argv << QStringLiteral("--glob") << laneGlob(glob);
-    // ANTS-3704 — rendered AFTER the positive glob: rg resolves competing globs
+    // rg searches a file any one of these matches (ANTS-6698).
+    QStringList included = globs;
+    for (const QString &g : std::as_const(globs)) {
+        argv << QStringLiteral("--glob") << laneGlob(g);
+        included << laneGlob(g);
+    }
+    // ANTS-3704 — rendered AFTER the positive globs: rg resolves competing globs
     // by last-one-wins, so an exclusion must follow the inclusion it narrows.
     for (const QString &ex : std::as_const(excludeGlobs))
         argv << QStringLiteral("--glob") << (QLatin1Char('!') + laneGlob(ex));
     // ANTS-5705 — files the project marks as generated are left out, unless
-    // the caller asks for them or the glob names one. The globs are
+    // the caller asks for them or a glob names one. The marked globs are
     // root-relative and rg runs from the root, so they take no laneGlob.
     if (!req.value(QStringLiteral("include_generated")).toBool(false)) {
         const QStringList marked = ProjectSettings::generatedGlobs(rootCanonical);
         for (const QString &g : marked)
-            if (g != glob && g != laneGlob(glob)) generatedSkipped << g;
+            if (!included.contains(g)) generatedSkipped << g;
     }
     for (const QString &g : std::as_const(generatedSkipped))
         argv << QStringLiteral("--glob") << (QLatin1Char('!') + g);
@@ -1642,7 +1618,7 @@ void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
         }
     }
     // ANTS-6202 — ripgrep reads `|` in a glob as a literal character.
-    if (nothingFound && glob.contains(QLatin1Char('|')))
+    if (nothingFound && !globs.filter(QStringLiteral("|")).isEmpty())
         out["glob_hint"] = QStringLiteral(
             "`|` in a glob is a literal character; write alternatives as {a,b}");
 }

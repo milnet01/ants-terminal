@@ -83,6 +83,14 @@ unchanged, as is any entry with no `/`. *Test:*
 `McpWorkspaceSearch.Ants5117SlashGlobResolvesUnderLane`, through the real verb
 and ripgrep on a fixture tree.
 
+## ANTS-6698 — a list of globs
+
+`glob` takes a string or an array of strings, and a file matching any one is
+searched. The 256-byte cap, the `..` check and the leading `!` check apply to
+each entry, and one that fails refuses `bad_glob`; so does an entry that is
+not text. `exclude_glob` is read by the same code. *Test:*
+`McpWorkspaceSearch.Ants6698GlobTakesAList`.
+
 ## ANTS-5279 — one side of context at a time
 
 `context_before` and `context_after` (each 0 to 10) set one side's window and

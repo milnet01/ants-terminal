@@ -370,18 +370,19 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                                         "DIFFERENT tree, set caller_cwd to "
                                         "that tree's root and confine with "
                                         "glob.");
-                    QJsonObject globProp;     globProp["type"]     = "string";
-                                              globProp["description"] =
-                        QStringLiteral("Ripgrep --glob filter (e.g. \"*.cpp\"). "
+                    QJsonObject globProp;
+                    globProp["type"] = QJsonArray{QStringLiteral("string"),
+                                                  QStringLiteral("array")};
+                    globProp["items"] = QJsonObject{{"type", "string"}};
+                    globProp["description"] =
+                        QStringLiteral("Ripgrep --glob filter (e.g. \"*.cpp\"), or "
+                                       "an array of them: a file matching any "
+                                       "one is searched (ANTS-6698). "
                                        "INCLUSION only — a leading \"!\" refuses "
                                        "bad_glob; use exclude_glob instead. "
-                                       "ANTS-4672: ONE pattern, never an array "
-                                       "— name several paths with a brace "
-                                       "group, \"docs/{coding,testing}.md\". "
-                                       "`exclude_glob` takes an array and this "
-                                       "does not; that asymmetry is ripgrep's "
-                                       "own shape, and a brace group works in "
-                                       "both.");
+                                       "A brace group also names several paths, "
+                                       "\"docs/{coding,testing}.md\". Each glob is "
+                                       "capped at 256 bytes.");
                     // ANTS-3704 — the "everywhere EXCEPT here" half. Separate
                     // arg rather than a "!" in `glob`, so `glob` stays
                     // unambiguously positive at the call site.
@@ -395,8 +396,8 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                         "last-one-wins narrows rather than widens. Write the "
                         "pattern positively (\"docs/**\", not \"!docs/**\"). Use for "
                         "\"search everywhere but the prose\" on a doc-heavy repo, "
-                        "which `lane` (one subdir) and `glob` (one positive "
-                        "pattern) cannot express. ANTS-4568 — it is also how you "
+                        "which `lane` (one subdir) and `glob` (what to "
+                        "include) cannot express. ANTS-4568 — it is also how you "
                         "keep a COLD REVIEW LANE inside its permitted set. An "
                         "agent told which files it may read cannot honour that "
                         "through an unscoped search: one project-wide match "
