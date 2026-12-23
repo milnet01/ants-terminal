@@ -224,6 +224,28 @@ elif [[ -n "$BASE_MACHINE" && "$BASE_MACHINE" != "$MACHINE" ]]; then
     BASELINE_STATE=other_machine
 fi
 
+# ── compare ──────────────────────────────────────────────────────────────────
+declare -A DELTA VERDICT
+regressions=0 improvements=0
+if [[ "$BASELINE_STATE" == ok ]]; then
+    for n in "${!VALUE[@]}"; do
+        if [[ -z "${BASE[$n]:-}" ]]; then DELTA[$n]="new"; continue; fi
+        read -r pct verdict < <(awk -v new="${VALUE[$n]}" -v old="${BASE[$n]}" -v dir="${DIR[$n]}" \
+                                    -v th="$THRESHOLD" 'BEGIN{
+            if (old == 0) { print "0.0 same"; exit }
+            pct = (new - old) / old * 100.0;
+            better = (dir == "lower_is_better") ? -pct : pct;
+            v = (better < -th) ? "worse" : ((better > th) ? "better" : "same");
+            printf "%+.1f %s", pct, v;
+        }')
+        DELTA[$n]="${pct}%" VERDICT[$n]="$verdict"
+        case "$verdict" in
+            worse)  ((regressions++)) ;;
+            better) ((improvements++)) ;;
+        esac
+    done
+fi
+
 # ── JSON ─────────────────────────────────────────────────────────────────────
 if [[ "$JSON" == 1 ]]; then
     # "comparable" keeps its numeric codes for whatever reads the JSON.
@@ -236,8 +258,11 @@ if [[ "$JSON" == 1 ]]; then
         printf '    "%s": {"value": %s, "unit": "%s", "direction": "%s", "baseline": %s}' \
                "$n" "${VALUE[$n]}" "${UNIT[$n]}" "${DIR[$n]}" "${BASE[$n]:-null}"
     done
-    printf '\n  }\n}\n'
-    [[ "$crashed_count" -gt 0 ]] && exit 1
+    printf '\n  },\n  "skipped": ['
+    sep=""
+    for s in "${skipped[@]}"; do printf '%s"%s"' "$sep" "${s%% *}"; sep=", "; done
+    printf ']\n}\n'
+    [[ "$regressions" -gt 0 || "$crashed_count" -gt 0 ]] && exit 1
     exit 0
 fi
 
@@ -268,28 +293,13 @@ echo
 printf '%-42s %12s %-9s %10s\n' "metric" "value" "unit" "vs base"
 printf '%s\n' "------------------------------------------------------------------------------"
 
-regressions=0 improvements=0
 for n in $(printf '%s\n' "${!VALUE[@]}" | sort); do
-    v="${VALUE[$n]}"; u="${UNIT[$n]}"; d="${DIR[$n]}"
-    delta="" mark=""
-    if [[ "$BASELINE_STATE" == ok && -n "${BASE[$n]:-}" ]]; then
-        read -r pct verdict < <(awk -v new="$v" -v old="${BASE[$n]}" -v dir="$d" \
-                                    -v th="$THRESHOLD" 'BEGIN{
-            if (old == 0) { print "0.0 same"; exit }
-            pct = (new - old) / old * 100.0;
-            better = (dir == "lower_is_better") ? -pct : pct;
-            v = (better < -th) ? "worse" : ((better > th) ? "better" : "same");
-            printf "%+.1f %s", pct, v;
-        }')
-        delta="${pct}%"
-        case "$verdict" in
-            worse)  mark="  REGRESSION"; ((regressions++)) ;;
-            better) mark="  improved";   ((improvements++)) ;;
-        esac
-    elif [[ "$BASELINE_STATE" == ok ]]; then
-        delta="new"
-    fi
-    printf '%-42s %12s %-9s %10s%s\n' "$n" "$v" "$u" "$delta" "$mark"
+    mark=""
+    case "${VERDICT[$n]:-}" in
+        worse)  mark="  REGRESSION" ;;
+        better) mark="  improved" ;;
+    esac
+    printf '%-42s %12s %-9s %10s%s\n' "$n" "${VALUE[$n]}" "${UNIT[$n]}" "${DELTA[$n]:-}" "$mark"
 done
 
 echo
