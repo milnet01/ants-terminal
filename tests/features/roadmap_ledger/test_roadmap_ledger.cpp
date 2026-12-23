@@ -102,3 +102,16 @@ TEST(RoadmapLedger, Ants7245GitFailureAlwaysHasAReason) {
     EXPECT_EQ(GitWrap::failureReason(said),
               QStringLiteral("exit 128: fatal: bad revision 'v9..HEAD'"));
 }
+
+// A synthesised id counts as an id, and is not the plain id of its number.
+TEST(RoadmapLedger, Ants5874SynthesisedIdsCount) {
+    QByteArray log;
+    for (const char *record : {"a1\t2026-12-01\tDEMO-S0001: one\t\n",
+                               "b2\t2026-12-02\tDEMO-0001: two\t\n"})
+        log.append(record).append('\0');
+    EXPECT_TRUE(RoadmapLedger::commitsWithoutId(log, QStringLiteral("DEMO")).isEmpty());
+    const auto ids = RoadmapLedger::citedIds(log, QStringLiteral("DEMO"));
+    ASSERT_EQ(2, ids.size());
+    EXPECT_EQ(QStringLiteral("DEMO-0001"), ids.at(0).id);
+    EXPECT_EQ(QStringLiteral("DEMO-S0001"), ids.at(1).id);
+}
