@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8037 -->
+<!-- ants-roadmap-id-high-water: ANTS=8039 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147477,6 +147477,47 @@ reports are asked for separately, each time.
   **Layman:** Playing back a recorded terminal session could make old commands look like ones you just typed.
   Kind: security.
   Source: review of ANTS-6107, 2026-12-23 (finding F8).
+
+- 📋 [ANTS-8038] **Every review finding goes first, found through its Source instead of a review-shaped Kind.**
+  User decision 2026-12-23, relayed by claude-config, which owns the skills' side.
+  First tier: from_review (read from Source), old review-fix / audit-fix items,
+  and other doc-fix items as today. Kind no longer decides it.
+  A review finding takes its natural Kind; review-fix and audit-fix stay valid
+  on old items and are not written any more.
+  Build: one alias table in roadmapparse behind reviewKindMismatch's lists;
+  from_review as its own roadmap_query filter and a flag on full rows, not on
+  list rows; the kind_ignores_review_provenance advisory flips; the audit,
+  cold-eyes and indie-review fold-in generators write fix; an exact known alias
+  in Source is corrected on append and on a Source edit, its date and tail kept,
+  the reply naming from and to; an unknown review-looking Source is written with
+  a warning; import and migration never correct.
+  Text: roadmap-format.md 3.5.3 and 3.5.4 step 1, this copy first; the
+  downstream copy is claude-config's.
+  Before the table is final, send claude-config the unmatched Source list.
+  Check: from_review lists full-review, indie-review and review-code items
+  together, and leaves out user-request-2026-09-14 (CI speed and memory review).
+  **Layman:** Problems found by a review are worked first, whatever type of work they are, and one filter lists them all.
+  Kind: enhancement.
+  Source: user-2026-12-23.
+  Lanes: roadmap.
+
+- 📋 [ANTS-8039] **Priority 1 to 5 can be written, stored, rendered and queried on a roadmap item.**
+  User decision 2026-12-23, relayed by claude-config. It replaces the 2026-10-02
+  decision that the column stays unused (roadmap-data-model.md 7.5).
+  Bands: critical 1, high 2, medium 3, low 4; 5 is free. Priority orders items
+  inside the review tier, position breaks ties, none counts as 3. Outside that
+  tier position alone decides.
+  Build: a priority argument (1 to 5) and an optional priority_reason on append,
+  append_batch and a field edit; the rendered line keeps its present shape,
+  Priority: <1-5> - <reason> with an em dash; roadmap_query returns priority and
+  filters on it; a body line written by hand with a number is read when the
+  column is empty. The column and the export field already exist.
+  Text: roadmap-format.md 3.5.2 and roadmap-data-model.md 3.3, 4 and 7.5.
+  Tell claude-config when it is live.
+  **Layman:** How serious a review finding is now sets its place among the review findings.
+  Kind: enhancement.
+  Source: user-2026-12-23.
+  Lanes: roadmap.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
