@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-4909 — Open a worker's tab from the orchestrator
 
-**Status:** spec draft (2026-12-23).
+**Status:** spec draft (2026-12-23); cold-eyes loop 1 folded.
 **Kind:** implement.
 **Source:** ROADMAP ANTS-4909 (user-request-2026-09-06, ADR-0005 D3).
 **Pairs with:** ANTS-4908 (the queue a worker claims from).
@@ -52,9 +52,10 @@ It opens a tab in `cwd` whose shell receives one line:
 claude 'Colony task ANTS-1234: <prompt>'
 ```
 
-The reply is `{ok, id, cwd, index}`, where `index` is the new tab's. The verb
-does not claim the task: the worker does, from its worktree. A worker that never
-starts therefore leaves the task `queued`.
+The reply is `{ok, id, cwd, index}`. `cwd` is canonical, as the queue stores
+`owner`, and `index` is the new tab's. The verb does not claim the task: the
+worker does, from its worktree. A worker that never starts therefore leaves the
+task `queued`.
 
 ### 4.2 What reaches the shell
 
@@ -66,19 +67,31 @@ The prompt is one shell word: `singleQuote()` (`src/shellutils.h`) over
 as a flag, a subcommand or a slash command. `<id>` is the id as the store holds
 it, not as the caller typed it.
 
-A `prompt` is refused `bad_args` when it is empty, longer than
-`kPromptMaxBytes` (2000) in UTF-8, or holds a control character, a line break
-included. The line is typed before the shell is ready to read it, and a terminal
-in that state keeps only 4095 bytes of a line. Longer instructions go in a file
-the prompt names.
+That quoting holds only in the shells `ClaudeSessionRequests::refusalCode()`
+(`src/claudesessionrequest.cpp`) lists. The list moves to `src/shellutils.h`, so
+both read one. Any other tab shell is refused `unsupported_shell`. `fish` reads `\\` and `\'` as escapes inside single quotes,
+so there a backslash can end the word and run the rest as commands. Under `fish`
+a prompt holding a backslash is refused `bad_args`.
+
+A `prompt` is refused `bad_args` when it is empty, holds a control character, or
+makes the typed line longer than `kLineMaxBytes` (4000) in UTF-8. A control
+character is any of Unicode category Cc. That includes a line break, and DEL,
+which erases what was typed before it. The line is typed before the shell is
+ready to read it, and a terminal in that state keeps only 4095 bytes of a line.
+The cap is on the line because each `'` in the prompt is typed as four bytes.
+Longer instructions go in a file the prompt names.
 
 ### 4.3 Which folder is accepted
 
-`cwd` is accepted when it is the canonical root of a linked worktree whose
-`GitRepo::linkedMainCheckout()` is the caller's own main checkout. Everything
-else is `not_a_worktree`: a plain folder, another project's worktree, the main
-checkout, a folder inside the worktree. A `cwd` with a control character or a
+`cwd` is made canonical, then accepted when it is the root of a linked worktree
+whose `GitRepo::linkedMainCheckout()` is the caller's own main checkout.
+Everything else is `not_a_worktree`: a plain folder, another project's worktree,
+the main checkout, a folder inside the worktree. A `cwd` with a control character or a
 backslash is `bad_cwd`, as on `launch`.
+
+The caller's main checkout is the one holding
+`ProjectSettings::repoRootOf(caller_cwd)`, so an outer folder that declares a
+`repo_root` can spawn too.
 
 A caller that is itself in a linked worktree is a worker, and is refused
 `worktree_write`. So a worker cannot start more workers.
@@ -89,13 +102,18 @@ The config key `colony_max_workers` (integer, default 2, 0 to 16) caps the
 worktree tabs open at once for one project. At the cap the verb refuses
 `worker_limit`, and 0 turns the verb off. The key is read on each call.
 
-The count is every tab whose shell sits in a linked worktree of the caller's main
-checkout. It is read from the tabs and not remembered, so it survives a restart
-of the terminal. A worktree tab the user opened counts too: it uses the same
+The count is the linked worktrees of the caller's main checkout that hold a
+shell, at the root or below it. Every pane of every tab in every window is read.
+A tab restored at start-up has no shell until it is first shown, so its saved
+folder is read instead. A new shell starts in the terminal's own folder and
+moves to its own a moment later, so a tab this verb opened counts by `cwd` until
+its line is typed. No list of workers is kept, so the count survives a restart of
+the terminal. A worktree tab the user opened counts too: it uses the same
 machine.
 
-A tab whose shell already sits in `cwd` refuses `worktree_busy`. Two workers in
-one worktree would be one owner to the queue.
+When `cwd` already holds such a shell, the verb refuses `worktree_busy`. Two
+workers in one worktree would be one owner to the queue. This is decided before
+the cap, except that a cap of 0 always answers `worker_limit`.
 
 ### 4.5 The tab
 
@@ -111,7 +129,8 @@ they are. Every existing caller is unchanged.
 | `worktree_write` | The caller is in a linked worktree |
 | `not_a_worktree` | `cwd` is not the root of a linked worktree of the caller's main checkout |
 | `bad_cwd` | `cwd` holds a control character or a backslash |
-| `worktree_busy` (new) | A tab's shell already sits in `cwd` |
+| `worktree_busy` (new) | A shell already sits in `cwd` (§ 4.4) |
+| `unsupported_shell` (new) | The tab shell is not one § 4.2 accepts |
 | `worker_limit` (new) | The cap is reached, or is 0. Carries `limit` and `open` |
 | `not_queued` | The task has no record, or is not `queued` |
 | `item_closed` | The item is shipped or dropped |
@@ -126,7 +145,9 @@ Every refusal but `shell_failed` opens nothing.
 
 The verb opens a tab, so it is terminal-scoped: registered in
 `src/mainwindow_mcp.cpp` and named in `mcp::terminalScopedVerbNames()`, which
-gives `ants-mcpd` its forwarder.
+gives `ants-mcpd` its forwarder. It is registered as a lambda, which runs on the
+terminal's own thread, where a tab may be opened. `rcDelegate` would run it on
+the dispatch worker (`mcp-tools.md` step 2a).
 
 `src/colonyspawn.{h,cpp}` holds every decision as one function over plain
 values, in `ants_roadmapstore_lib` beside `colonyqueue`:
@@ -136,7 +157,8 @@ namespace ColonySpawn {
 struct Request { QString id, cwd, prompt; };
 struct Facts {
     QString mainRoot;      // the caller's main checkout, canonical
-    QStringList tabCwds;   // each tab's shell folder
+    QStringList shellCwds; // every folder § 4.4 reads
+    QString shell;         // the tab shell, from Pty::resolveShell()
     int maxWorkers = 0;
 };
 struct Plan {
@@ -148,8 +170,8 @@ Plan plan(RoadmapStore &store, qint64 projectId, const Request &request, const F
 ```
 
 `RemoteControl::cmdColonySpawn()` in `src/remotecontrol_terminal.cpp` resolves
-the caller, gathers the facts from `MainWindow`, calls `plan()` and opens the
-tab. Resolving a caller to its project and role is the code
+the caller, gathers the facts from every `MainWindow`, calls `plan()` and opens
+the tab. Resolving a caller to its project and role is the code
 `RemoteControl::cmdColony()` already has, moved to one shared function.
 
 ## 5. Invariants
@@ -163,19 +185,25 @@ tab. Resolving a caller to its project and role is the code
   `Colony task`. *Test:* `tests/features/colony_spawn`: prompts holding a quote,
   `$(…)`, a backtick, `;`, a leading `--dangerously-skip-permissions` and the
   bare word `update` are each run through `sh -c` with a stand-in `claude` that
-  prints its arguments; it prints one argument, the whole text.
+  prints its arguments; it prints one argument, the whole text. With `fish` as the
+  tab shell a backslash is refused, and `tcsh` is refused outright.
   *Breaks when:* the prompt is typed unquoted, or alone.
 - **INV-3** — A prompt that is empty, over the cap or holds a control character
-  is refused, not cleaned. *Test:* `tests/features/colony_spawn`.
+  is refused, not cleaned. *Test:* `tests/features/colony_spawn`, with a line
+  break, a DEL, and a short prompt of quotes whose line passes the cap.
   *Breaks when:* a line break splits the command in two.
 - **INV-4** — No more than `colony_max_workers` worktree tabs of one project are
   open through this verb, never two in one worktree, and 0 opens none. *Test:*
   `tests/features/colony_spawn`, with the tab folders passed in; another
-  project's tabs do not count. *Breaks when:* the count is of claimed tasks,
-  which a worker that has not claimed yet is missing from.
+  project's tabs do not count, and a busy worktree at the cap answers
+  `worktree_busy`. `tests/features/colony_spawn_tab`: the folders gathered
+  include a second window's and a restored tab's, and a second spawn straight
+  after the first is refused. *Breaks when:* the count is of claimed tasks, which
+  a worker that has not claimed yet is missing from.
 - **INV-5** — A worker cannot spawn, and only a `queued` task is spawned for.
-  *Test:* `tests/features/colony_spawn`. *Breaks when:* a claimed or reported task
-  gets a second worker.
+  *Test:* `tests/features/colony_spawn` for the task, and
+  `tests/features/colony_spawn_tab` for the caller. *Breaks when:* a claimed or
+  reported task gets a second worker.
 - **INV-6** — Opening a worker's tab changes neither the current tab nor the
   keyboard focus. *Test:* `tests/features/colony_spawn_tab`, on an offscreen
   `MainWindow`. *Breaks when:* the background path calls `setCurrentIndex()` or
@@ -187,9 +215,12 @@ tab. Resolving a caller to its project and role is the code
   worker's tab and the task stays `queued`.
 - **The worker never claims.** The task stays `queued`; the tab shows why. The
   orchestrator sees no `claimed` row in `colony op:"list"`.
-- **Two spawns at once for one task.** They run one after the other on the
+- **Two spawns at once for one worktree.** They run one after the other on the
   terminal's own thread, so the second finds the tab and answers
   `worktree_busy`.
+- **Two spawns for one task, in two worktrees.** Both open: the verb does not
+  match `id` to `cwd`, which is the orchestrator's choice. The later `claim` of
+  that id answers `claim_held`.
 - **The shell is slow to start.** The line waits in the terminal's input buffer,
   which is why § 4.2 caps it.
 - **The worktree's folder is not trusted yet.** Claude Code may ask before it
@@ -200,7 +231,8 @@ tab. Resolving a caller to its project and role is the code
 - `tests/features/colony_spawn/` in `test_core`: `ColonySpawn::plan()` against a
   store in a temporary folder (INV-1 to INV-5).
 - `tests/features/colony_spawn_tab/` in the bundle that builds a `MainWindow`
-  (INV-6), and the verb's refusal of a worker caller (INV-5).
+  (INV-6), the verb's refusal of a worker caller (INV-5) and the folders it
+  gathers (INV-4).
 
 Label `features;fast`.
 
@@ -227,7 +259,7 @@ Label `features;fast`.
 | Rule | What catches a breach |
 |------|----------------------|
 | INV-1 to INV-5 | `tests/features/colony_spawn` |
-| INV-6 | `tests/features/colony_spawn_tab` |
+| INV-4's folders, INV-5's caller, INV-6 | `tests/features/colony_spawn_tab` |
 | The verb is in both registers | `tests/features/mcp_dispatch_forward_completeness` |
 | `claude` accepts the prompt as one argument and starts | **nothing** — a live run, once, before ANTS-4913 |
 
@@ -241,7 +273,7 @@ with no restart.
 
 ## 12. Cross-doc impact
 
-- `docs/standards/mcp-error-codes.md`: the two new codes, and `colony_spawn` on
+- `docs/standards/mcp-error-codes.md`: the new codes, and `colony_spawn` on
   `not_a_worktree`, `not_queued`, `item_closed` and `worktree_write`.
 - `docs/standards/mcp-behavioural-notes.md` and `mcp-config-keys.md`.
 - ADR-0005 D3: the verb does not take a command.
