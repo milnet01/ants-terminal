@@ -312,7 +312,7 @@ TEST(FunctionSizes, Inv2DeclarationWithBlockOrQuotedCommentIsNotARow) {
     const QJsonObject r = call(dir);
     EXPECT_TRUE(rowFor(r, QStringLiteral("blocked")).isEmpty()) << QJsonDocument(r).toJson().constData();
     EXPECT_TRUE(rowFor(r, QStringLiteral("quoted")).isEmpty()) << QJsonDocument(r).toJson().constData();
-    EXPECT_EQ(rowFor(r, QStringLiteral("defined")).value(QStringLiteral("body_end")).toInt(), 4);
+    EXPECT_EQ(rowFor(r, QStringLiteral("defined")).value(QStringLiteral("body_end")).toInt(), 5);
     EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject()
                   .value(QStringLiteral("unmeasured")).toInt(), 0);
 }

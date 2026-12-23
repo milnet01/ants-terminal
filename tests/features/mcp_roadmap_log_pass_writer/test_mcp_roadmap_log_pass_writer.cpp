@@ -407,7 +407,7 @@ TEST(McpRoadmapLogPassWriter, Ants6928WriterDatesReadTheRoadmapClock) {
     QJsonObject flip = baseReq(tmp.path());
     flip[QStringLiteral("op")]     = QStringLiteral("flip");
     flip[QStringLiteral("id")]     = QStringLiteral("PASS-1-1");
-    flip[QStringLiteral("status")] = QStringLiteral("shipped");
+    flip[QStringLiteral("to_status")] = QStringLiteral("shipped");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(flip).object()));
 
     QJsonObject ann = baseReq(tmp.path());
