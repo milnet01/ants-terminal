@@ -7,6 +7,7 @@
 
 #include <clocale>   // wcwidth() needs a UTF-8 locale to return 2 for CJK
 #include <cstdio>
+#include <cwchar>
 #include <gtest/gtest.h>
 #include <string>
 
@@ -36,8 +37,7 @@ void fail(const char *label, const char *detail) {
     ADD_FAILURE();
 }
 
-// Sanity: did wcwidth actually give us width=2 under the test locale?
-// If not, the test premise is broken and every subcase would be a noop.
+// Does the grid lay U+4E2D out as a wide pair? Every subcase needs it.
 bool wideCharPremiseHolds() {
     Harness h;
     h.feed(kZhong);
@@ -52,13 +52,13 @@ bool wideCharPremiseHolds() {
 TEST(WideCharOverwriteMate, Main) {
 
     std::setlocale(LC_CTYPE, "");
+    TerminalGrid::ensureUtf8CType();
 
-    if (!wideCharPremiseHolds()) {
-        std::fprintf(stderr,
-                     "SKIP: wcwidth(U+4E2D) != 2 under current locale — "
-                     "wide-char overwrite test cannot run meaningfully.\n");
-        return;  // don't fail CI on a pure environment issue
-    }
+    // Skip on what the C library says, never on what the grid does.
+    if (const int w = wcwidth(static_cast<wchar_t>(kZhongCp)); w != 2)
+        GTEST_SKIP() << "no locale here sizes U+4E2D as wide: wcwidth = " << w;
+    ASSERT_TRUE(wideCharPremiseHolds())
+        << "wcwidth(U+4E2D) is 2 but the grid did not lay out a wide pair";
 
     // --- INV-1: narrow over right-half — left-half must stop claiming wide ---
     {

@@ -70,6 +70,9 @@ spans the write overprints.
 - **INV-5**: operations that don't overlap any wide pair leave existing
   wide pairs untouched.
 
+The test skips only when `wcwidth()` itself does not size U+4E2D as 2. Where
+it does and the grid lays out no wide pair, the test fails.
+
 ## Out of scope
 
 - Resizing: wide chars at the resize seam are already handled by the
