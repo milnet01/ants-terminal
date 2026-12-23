@@ -2429,3 +2429,39 @@ TEST(RoadmapMigrateLoad, Ants5862FailedLinkLookupRefusesTheLoad) {
     EXPECT_TRUE(out.error.startsWith(QStringLiteral("link lookup: ")))
         << out.error.toStdString();
 }
+
+// ANTS-5867 — the other endpoint's read failing is not "it declares nothing".
+// A temp view makes that one item's body, and only it, unreadable.
+TEST(RoadmapMigrateLoad, Ants5867FailedEndpointReadKeepsTheRow) {
+    Fixture f;
+    ASSERT_TRUE(f.store.open());
+    PlannedItem two = item(QStringLiteral("PROJ-0002"), QStringLiteral("two"),
+                           QStringLiteral("s"), 1);
+    two.body = QStringLiteral("Dependencies: PROJ-0001.");
+    const auto out = RoadmapMigrateLoad::load(
+        f.store, planOf({item(QStringLiteral("PROJ-0001"), QStringLiteral("one"),
+                              QStringLiteral("s"), 0), two}), f.opts());
+    ASSERT_TRUE(out.ok) << out.error.toStdString();
+    const auto pk = f.store.findItem(out.projectId, QStringLiteral("PROJ-0001"));
+    const auto other = f.store.findItem(out.projectId, QStringLiteral("PROJ-0002"));
+    ASSERT_TRUE(pk && other);
+    ASSERT_EQ(f.count(QStringLiteral("relationship")), 1);
+
+    QSqlQuery q(RoadmapStoreTestAccess::db(f.store));
+    ASSERT_TRUE(q.exec(QStringLiteral("PRAGMA main.table_xinfo(item)")));
+    QStringList columns;
+    while (q.next()) {
+        const QString name = q.value(1).toString();
+        columns << (name == QLatin1String("body")
+            ? QStringLiteral("CASE WHEN item_pk = %1 THEN json('x') ELSE body END AS body")
+                  .arg(*other)
+            : name);
+    }
+    ASSERT_TRUE(q.exec(QStringLiteral("CREATE TEMP VIEW item AS SELECT %1 FROM main.item")
+                           .arg(columns.join(QStringLiteral(", ")))));
+
+    QString err;
+    EXPECT_FALSE(f.store.syncConvertedLinks(*pk, QString(), nullptr, &err));
+    EXPECT_FALSE(err.isEmpty());
+    EXPECT_EQ(f.count(QStringLiteral("relationship")), 1);
+}

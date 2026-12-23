@@ -225,4 +225,5 @@ than filing the id under `unresolved_links`. An id several projects hold is
 still unresolved, not a failure.
 *Tests:* `Ants5865FailedReadIsNotAMissingItem`,
 `Ants5867FailedLookupFailsTheSync`,
+`Ants5867FailedEndpointReadKeepsTheRow`,
 `Ants5862FailedLinkLookupRefusesTheLoad`.
