@@ -671,6 +671,36 @@ TEST(changelog_log_writer, Ants4103AdvisoryFalsePositives) {
     EXPECT_EQ(stray.malformed_line, 9);
 }
 
+// ANTS-7056 — a dated topic's body is prose by design, so text after its
+// bullets is not flagged; a flat block after the topic is still checked.
+TEST(changelog_log_writer, Ants7056DatedTopicProseIsNotFlagged) {
+    const auto insert = [](const char *afterFlatBullet) {
+        const QByteArray md = QByteArray(
+            "# Changelog\n\n"                          // 1, 2
+            "## [Unreleased]\n\n"                      // 3, 4
+            "### Added\n\n"                            // 5, 6
+            "- **An entry.** (ANTS-1)\n\n"             // 7, 8
+            "### 2026-09-01 Fixed \xE2\x80\x94 A topic. (ANTS-2)\n\n"
+            "- A detail.\n\n"
+            "A closing paragraph of the topic.\n\n"
+            "### Fixed\n\n"
+            "- **A fix.** (ANTS-3)\n\n") + afterFlatBullet +
+            "## [0.1.0] - 2026-01-01\n\n- old.\n";
+        return ChangelogLog::insertUnreleasedEntry(
+            QString::fromUtf8(md), QStringLiteral("Added"),
+            QStringLiteral("- **New one.** (ANTS-9)"));
+    };
+    const auto topic = insert("");
+    ASSERT_TRUE(topic.ok) << topic.error.toStdString();
+    EXPECT_FALSE(topic.malformed_section)
+        << "a dated topic's prose is not interleaved prose, line " << topic.malformed_line;
+
+    const auto stray = insert("Stray text.\n\n");
+    ASSERT_TRUE(stray.ok) << stray.error.toStdString();
+    EXPECT_TRUE(stray.malformed_section)
+        << "a dated topic above a flat block must not switch the check off";
+}
+
 // ANTS-2125 — the handler surfaces the advisory string on a successful
 // write into a malformed section, and omits it for a clean one.
 TEST(changelog_log_writer, Ants2125MalformedSectionAdvisoryHandler) {

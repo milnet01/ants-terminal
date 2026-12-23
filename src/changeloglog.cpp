@@ -214,13 +214,15 @@ QVector<InterleavedProse> collectInterleavedProse(const QStringList &lines,
         // ANTS-5108 — column 0 only; an indented `#` line is a continuation.
         if (raw.startsWith(QLatin1Char('#'))) {     // any heading line
             if (isH3Heading(raw)) {
-                sawCategory      = true;
+                // A dated topic's body is prose by design, as changelog_query's
+                // lint reads it; only a flat category block is bullets alone.
+                sawCategory      = !isDatedTopic(t.mid(4).trimmed());
                 sawBulletInBlock = false;           // ANTS-4103 — new block
             }
             lastBullet = -1;                        // ANTS-3381 — barrier
             continue;
         }
-        if (!sawCategory) continue;                 // pre-category preamble
+        if (!sawCategory) continue;                 // preamble or dated topic
         // A list item is a `-`/`*`/`+` marker followed by a space; a bare
         // run like `---`/`***` is a thematic break (the stray-footer
         // separator), NOT a bullet, so it must still trip the advisory.
