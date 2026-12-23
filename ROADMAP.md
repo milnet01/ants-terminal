@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8035 -->
+<!-- ants-roadmap-id-high-water: ANTS=8037 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147465,6 +147465,18 @@ reports are asked for separately, each time.
   **Layman:** Closing the app while it is still doing something in the background could crash it at the very end. It now waits up to five seconds for that work.
   Kind: fix.
   Source: in-session-2026-12-23, core dump of test_dialogs 2026-12-18.
+
+- 📋 [ANTS-8036] **cc-job reads "systemd could not be asked" as "the job has ended".**
+  running() took any non-zero exit of systemctl --user is-active as not active, a refused connection included. wait then reported a running job as stopped (seen twice on 2026-12-23), and start, clean and prune could remove its log.
+  **Layman:** On a busy machine, a job that was still running could be reported as stopped, and its log could be deleted.
+  Kind: fix.
+  Source: claude-config session message 2026-12-23 (seen by experirays and here).
+
+- 📋 [ANTS-8037] **A command marker replayed from a recorded session is accepted as genuine.**
+  verifyOsc133Hmac checks the signature but not whether that marker id was seen before, so OSC 133 markers printed from a recording of the same session pass. Direction: remember the ids already used, or refuse an id that does not increase.
+  **Layman:** Playing back a recorded terminal session could make old commands look like ones you just typed.
+  Kind: security.
+  Source: review of ANTS-6107, 2026-12-23 (finding F8).
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
