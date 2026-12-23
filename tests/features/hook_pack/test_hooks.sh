@@ -35,8 +35,8 @@ for f in "$HOOKS_DIR"/ants-session-preamble.sh \
          "$HOOKS_DIR"/ants-inbox-notice.sh \
          "$HOOKS_DIR"/ants-know-how-notice.sh \
          "$HOOKS_DIR"/_common.sh; do
-    if [ ! -f "$f" ]; then
-        fail "missing: $f"
+    if [ ! -x "$f" ]; then
+        fail "missing or not executable: $f"
     fi
 done
 [ "$failures" -gt 0 ] && exit "$failures"
@@ -1487,10 +1487,36 @@ JSON
     odd_dir="$tmp/odd\"q\\b"
     odd_set="$tmp/odd-settings.json"
     if bash "$INSTALLER" --target "$odd_set" --hooks-dir "$odd_dir" >/dev/null 2>&1 \
-       && jq -e --arg c "$odd_dir/ants-bash-veto.sh" '[.hooks.PreToolUse[].hooks[].command] | index($c) != null' "$odd_set" >/dev/null 2>&1; then
+       && sh -c "set -- $(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$odd_set"); [ \$# = 1 ] && [ \"\$1\" = \"\$0\" ]" "$odd_dir/ants-bash-veto.sh"; then
         pass "INV-15 install escapes a hooks dir holding a quote and a backslash"
     else
         fail "INV-15 install broke on hooks dir $odd_dir: $(jq -c .hooks "$odd_set" 2>&1)"
+    fi
+
+    # INV-15 — every command runs through a shell from a hooks dir holding a
+    # space and a quote; an install replaces an unquoted entry; uninstall
+    # leaves none.
+    sp_dir="$tmp/it's a dir"
+    sp_set="$tmp/space-settings.json"
+    jq -n --arg c "$sp_dir/ants-bash-veto.sh" \
+        '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:$c}]}]}}' > "$sp_set"
+    bash "$INSTALLER" --target "$sp_set" --hooks-dir "$sp_dir" >/dev/null 2>&1
+    sp_bad=""
+    sp_count=0
+    while IFS= read -r cmd; do
+        sp_count=$((sp_count + 1))
+        sh -c "set -- $cmd; [ \$# = 1 ] && [ -x \"\$1\" ]" 2>/dev/null || sp_bad="$sp_bad [$cmd]"
+    done < <(jq -r '.hooks[][].hooks[].command' "$sp_set")
+    if [ "$sp_count" -gt 0 ] && [ -z "$sp_bad" ]; then
+        pass "INV-15 every command survives a space in the hooks dir"
+    else
+        fail "INV-15 $sp_count commands, not runnable:$sp_bad"
+    fi
+    bash "$INSTALLER" --uninstall --target "$sp_set" --hooks-dir "$sp_dir" >/dev/null 2>&1
+    if [ "$(jq -c '[.hooks[]?[]?.hooks[]?]' "$sp_set")" = "[]" ]; then
+        pass "INV-15 uninstall removes the quoted commands"
+    else
+        fail "INV-15 uninstall left: $(jq -c .hooks "$sp_set")"
     fi
 
     # ANTS-6094 — a re-run applies a registration that differs from the pack's,

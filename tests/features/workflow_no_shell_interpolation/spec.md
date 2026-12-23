@@ -24,7 +24,8 @@ suite to install it, which is the ANTS-4391 / ANTS-4717 trap.
 
 ## The invariant
 
-**INV-1** — in every workflow under `.github/workflows/`, no `${{` appears
+**INV-1** — in every workflow under `.github/workflows/` and every composite
+action's `action.yml` under `.github/actions/`, no `${{` appears
 inside a `run:` body, whether a block scalar (`run: |`) or the single-line
 form. Values reach the shell through `env:`, where the runner passes them as
 environment variables and no substitution into script text occurs.

@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
@@ -81,30 +82,37 @@ void scanWorkflow(const QString &path, QList<Hit> *hits, int *runBlocks) {
     }
 }
 
-QString workflowsDir() {
-    return QString::fromUtf8(ANTS_SOURCE_DIR)
-           + QStringLiteral("/.github/workflows");
+// Every workflow, and every local composite action's metadata file, under
+// `githubDir`.
+QStringList guardedFiles(const QString &githubDir) {
+    QStringList out;
+    const QDir workflows(githubDir + QStringLiteral("/workflows"));
+    for (const QString &f : workflows.entryList(
+             {QStringLiteral("*.yml"), QStringLiteral("*.yaml")}, QDir::Files, QDir::Name))
+        out << workflows.filePath(f);
+    QDirIterator actions(githubDir + QStringLiteral("/actions"),
+                         {QStringLiteral("action.yml"), QStringLiteral("action.yaml")},
+                         QDir::Files, QDirIterator::Subdirectories);
+    while (actions.hasNext()) out << actions.next();
+    return out;
 }
 
 }  // namespace
 
-// INV-1 — no workflow expands ${{ }} into a shell script body. Enumerates the
+// INV-1 — no workflow or composite action expands ${{ }} into a shell script body. Enumerates the
 // DIRECTORY: guarding a named list is what turns a class defect into a queue
 // of surfaces, each found by a later build (ANTS-4717).
 TEST(WorkflowNoShellInterpolation, NoTemplateExpansionReachesAShellBody) {
-    const QDir dir(workflowsDir());
-    ASSERT_TRUE(dir.exists()) << workflowsDir().toStdString() << " not found";
-
-    const QStringList files =
-        dir.entryList({QStringLiteral("*.yml"), QStringLiteral("*.yaml")},
-                      QDir::Files, QDir::Name);
+    const QString github =
+        QString::fromUtf8(ANTS_SOURCE_DIR) + QStringLiteral("/.github");
+    const QStringList files = guardedFiles(github);
     ASSERT_FALSE(files.isEmpty())
-        << "no workflow files under " << workflowsDir().toStdString();
+        << "no workflow files under " << github.toStdString();
 
     QList<Hit> hits;
     int runBlocks = 0;
     for (const QString &f : files)
-        scanWorkflow(dir.filePath(f), &hits, &runBlocks);
+        scanWorkflow(f, &hits, &runBlocks);
 
     // Guard the guard: a scanner that recognises no `run:` at all would report
     // a clean sweep of nothing. Both workflows that matter are dense with
@@ -158,4 +166,28 @@ TEST(WorkflowNoShellInterpolation, ScannerRecordsExpansionsInRunBodies) {
     QList<int> lines;
     for (const Hit &h : hits) lines << h.line;
     EXPECT_EQ(lines, (QList<int>{3, 6, 10}));
+}
+
+// A composite action's `run:` body is guarded as a workflow's is.
+TEST(WorkflowNoShellInterpolation, CompositeActionsAreScanned) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("actions/seed")));
+    const QString path = tmp.filePath(QStringLiteral("actions/seed/action.yml"));
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write("runs:\n"
+            "  using: composite\n"
+            "  steps:\n"
+            "    - shell: bash\n"
+            "      run: echo ${{ inputs.x }}\n");
+    f.close();
+
+    const QStringList files = guardedFiles(tmp.path());
+    ASSERT_EQ(files, QStringList{path});
+    QList<Hit> hits;
+    int runBlocks = 0;
+    scanWorkflow(files.first(), &hits, &runBlocks);
+    ASSERT_EQ(hits.size(), 1);
+    EXPECT_EQ(hits.first().line, 5);
 }

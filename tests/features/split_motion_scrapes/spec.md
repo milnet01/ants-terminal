@@ -24,6 +24,8 @@ although the commit cut nothing the test reads (ANTS-6423, ANTS-6424).
   is reported as edited (ANTS-6078).
 - **INV-7 — inserting inside the call counts.** A commit that only adds lines
   inside a multi-line window call has edited it (ANTS-6079).
+- **INV-8 — a lambda is callable in its own block only.** A later block
+  calling the same name lists none of its windows (ANTS-6836).
 
 Test: `test_split_motion_scrapes.py` builds a throwaway git repository per
 case, commits a parent and a child, and runs the tool on the pair.

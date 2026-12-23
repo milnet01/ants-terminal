@@ -12,6 +12,9 @@
 # src/auditdialog.cpp and src/auditdialog_*.cpp. CTest runs us after every
 # build so a pattern that stops matching its fixtures is caught immediately.
 #
+# The rules in audit_rules.json run their own commands over the same kind of
+# fixture pair.
+#
 # Exits with the number of failed rules.
 
 set -u
@@ -157,10 +160,54 @@ run_rule "cmake_no_version_floor" 'find_package\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s+
 run_rule "bash_c_non_literal"
 run_rule "ssh_argv_dash_host"
 run_rule "qimage_load_without_peek"
-run_rule "refactor_shell_quote_duplicate" '(QString|auto)[[:space:]]+shellQuote[[:space:]]*[=(]|shellQuote[[:space:]]*=[[:space:]]*\['
 run_rule "setPermissions_pair_no_helper"
 # test_health is a raw m_checks.append grep, not addGrepCheck(); same sync rule.
 run_rule "test_health"      '(GTEST_SKIP[[:space:]]*\(|QSKIP[[:space:]]*\(|\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\([^)]*\bDISABLED_|@Disabled|@Ignore|pytest\.mark\.(skip|xfail)|unittest\.skip|skipIf\(|skipUnless\(|(^|[^[:alnum:]_$])(it|describe|test)\.(skip|only)[[:space:]\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\(|\btodo\.only)'
+
+# ---------------------------------------------------------------------------
+# The project rule pack, audit_rules.json: each rule's own command runs over
+# its fixtures, laid out as src/terminalgrid.cpp, which every command reads.
+# Two rules double a built-in check and share that check's fixtures.
+# ---------------------------------------------------------------------------
+pack_out=$(python3 - "$SCRIPT_DIR/.." "$FIXTURE_DIR" <<'PY'
+import json, pathlib, re, subprocess, sys, tempfile
+root, fixtures = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+shared = {"sec_ssh_argv_dash_host": "ssh_argv_dash_host",
+          "sec_qimage_load_without_peek": "qimage_load_without_peek"}
+rules = json.loads((root / "audit_rules.json").read_text(encoding="utf-8"))["rules"]
+if not rules:
+    print("FAIL: audit_rules.json holds no rule")
+for rule in rules:
+    rid = rule["id"]
+    where = fixtures / shared.get(rid, rid)
+    got, want = {}, 0
+    for kind in ("bad", "good"):
+        src = where / (kind + ".cpp")
+        if not src.is_file():
+            print(f"FAIL: {rid} (fixture missing: {src})")
+            break
+        text = src.read_text(encoding="utf-8")
+        if kind == "bad":
+            want = len(re.findall(r"@expect\s+%s(?![\w-])" % re.escape(rid), text))
+        with tempfile.TemporaryDirectory(prefix="audit-pack-") as tmp:
+            target = pathlib.Path(tmp, "src", "terminalgrid.cpp")
+            target.parent.mkdir()
+            target.write_text(text, encoding="utf-8")
+            out = subprocess.run(["bash", "-c", rule["command"]], cwd=tmp,
+                                 capture_output=True, text=True, timeout=20).stdout
+        got[kind] = [l for l in out.splitlines()
+                     if not any(d in l for d in rule.get("drop_if_contains", []))]
+    else:
+        if want and len(got["bad"]) == want and not got["good"]:
+            print(f"PASS: {rid} ({want} match(es) in bad, 0 in good)")
+        else:
+            print(f"FAIL: {rid} (bad: expected {want}, got {len(got['bad'])}; "
+                  f"good: expected 0, got {len(got['good'])}) {got['bad']} {got['good']}")
+PY
+) || pack_out+=$'\nFAIL: audit_rules.json canaries did not run'
+printf '%s\n' "$pack_out"
+pass=$((pass + $(grep -c '^PASS:' <<<"$pack_out")))
+fail=$((fail + $(grep -c '^FAIL:' <<<"$pack_out")))
 
 # ---------------------------------------------------------------------------
 # Inline suppression token recognition — the regex in commentSuppresses()

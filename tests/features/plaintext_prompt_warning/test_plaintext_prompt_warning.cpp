@@ -12,6 +12,7 @@
 #include "auditdialog.h"
 #include "auditengine.h"
 #include "config.h"
+#include "elidedlabel.h"
 #include "llmclient.h"
 
 #include "../../_support/srcgrep.h"
@@ -20,6 +21,7 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QNetworkReply>
@@ -395,6 +397,7 @@ namespace {
 struct TriageClick {
     bool asked = false;
     QString question;
+    QString status;   // the dialog's status line once the click returns
     bool sent = false;
 };
 
@@ -437,6 +440,11 @@ TriageClick clickTriage(const QString &endpoint, QMessageBox::StandardButton ans
     dlg.requestAiTriageForTest({r}, f.dedupKey);
     answerer.stop();
     out.sent = !dlg.findChildren<QNetworkReply *>().isEmpty();
+    // ElidedLabel has no Q_OBJECT, so it is found among the QLabels.
+    for (QLabel *label : dlg.findChildren<QLabel *>())
+        if (auto *elided = dynamic_cast<ElidedLabel *>(label))
+            if (elided->fullText().contains(QStringLiteral("AI triage: querying")))
+                out.status = elided->fullText();
     return out;
 }
 
@@ -457,6 +465,9 @@ TEST(PlaintextPromptWarning, Ants7250SingleTriageAsksBeforePlainHttp) {
     const TriageClick yes = clickTriage(plain, QMessageBox::Yes);
     EXPECT_TRUE(yes.asked);
     EXPECT_TRUE(yes.sent) << "answering Yes must send the request";
+    // The status line elides from the right, so the warning leads it.
+    EXPECT_TRUE(yes.status.startsWith(expectedWarning(host)))
+        << "the status line was:\n" << yes.status.toStdString();
 
     const TriageClick https =
         clickTriage(QStringLiteral("https://%1/v1").arg(host), QMessageBox::No);

@@ -281,13 +281,13 @@ static int runMain() {
         writeFile(archDir, QStringLiteral("0.7.0.md"),
                   QByteArrayLiteral("BAD-PATCH-SUFFIX\n"));
         writeFile(archDir, QStringLiteral("latest.md"),
-                  QByteArrayLiteral("BAD-NAME\n"));
+                  QByteArrayLiteral("BAD-LATEST\n"));
         writeFile(archDir, QStringLiteral("0.7.MD"),
                   QByteArrayLiteral("BAD-CASE\n"));
         writeFile(archDir, QStringLiteral("0.7.md.bak"),
                   QByteArrayLiteral("BAD-EXT\n"));
         writeFile(archDir, QStringLiteral("README.md"),
-                  QByteArrayLiteral("BAD-NAME-2\n"));
+                  QByteArrayLiteral("BAD-README\n"));
         // ANTS-6964: the store's rule (RoadmapMigrate::parseArchiveName)
         // refuses a leading zero and a trailing newline, so the window must.
         writeFile(archDir, QStringLiteral("00.7.md"),
@@ -301,13 +301,13 @@ static int runMain() {
             fail("INV-4a", "valid 0.7.md was filtered out");
         if (assembled.contains(QStringLiteral("BAD-PATCH-SUFFIX")))
             fail("INV-4a", "0.7.0.md leaked through filter");
-        if (assembled.contains(QStringLiteral("BAD-NAME")))
+        if (assembled.contains(QStringLiteral("BAD-LATEST")))
             fail("INV-4a", "latest.md leaked through filter");
         if (assembled.contains(QStringLiteral("BAD-CASE")))
             fail("INV-4a", "0.7.MD (uppercase) leaked through filter");
         if (assembled.contains(QStringLiteral("BAD-EXT")))
             fail("INV-4a", "0.7.md.bak leaked through filter");
-        if (assembled.contains(QStringLiteral("BAD-NAME-2")))
+        if (assembled.contains(QStringLiteral("BAD-README")))
             fail("INV-4a", "README.md leaked through filter");
         if (assembled.contains(QStringLiteral("BAD-LEADING-ZERO")))
             fail("INV-4a", "00.7.md (leading zero) leaked through filter");

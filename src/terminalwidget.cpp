@@ -722,6 +722,7 @@ pid_t TerminalWidget::ptyChildPid() const {
 void TerminalWidget::ptyWrite(const QByteArray &data) {
     // Queued invoke so the PTY master FD is only touched on the worker
     // thread.
+    if (m_ptyCaptureForTest) m_ptyCaptureForTest(data);
     if (!m_vtStream) return;
     QMetaObject::invokeMethod(m_vtStream, "write", Qt::QueuedConnection,
                               Q_ARG(QByteArray, data));
@@ -3331,8 +3332,10 @@ void TerminalWidget::performPaste(const QByteArray &data) {
     // ANTS-5075 — one call hands the whole paste to the worker, which feeds the
     // PTY in slices as its write queue drains, so no tail and no end marker is
     // dropped.
-    QMetaObject::invokeMethod(m_vtStream, "writePaste", Qt::QueuedConnection,
-                              Q_ARG(QByteArray, payload));
+    if (m_ptyCaptureForTest) m_ptyCaptureForTest(payload);
+    if (m_vtStream)
+        QMetaObject::invokeMethod(m_vtStream, "writePaste", Qt::QueuedConnection,
+                                  Q_ARG(QByteArray, payload));
 }
 
 namespace {

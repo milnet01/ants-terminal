@@ -251,7 +251,7 @@ TEST(DocSymbolsLocator, Inv9QualifierIsHonoured) {
     o.rootCanonical = root;
     const DocSymbols::ScanResult r = DocSymbols::scan(QStringLiteral(
         "`Alpha::fire()` `Beta::fire` `Gamma::fire()` `ns::helperFn` `fire()` "
-        "`Delta::loose()`\n"),
+        "`Delta::loose()` `ns::Alpha::fire()` `Alpha::Gamma::fire()`\n"),
         QStringLiteral("docs/x.md"), o);
     const DocSymbols::Locators l = DocSymbols::locate(r.symbols, [&root](const QString &rel) {
         QFile f(root + QLatin1Char('/') + rel);
@@ -267,6 +267,12 @@ TEST(DocSymbolsLocator, Inv9QualifierIsHonoured) {
            l.located.value(QStringLiteral("Beta::fire")));
     expect(l.unresolved.contains(QStringLiteral("Gamma::fire()")),
            "INV-9: no `fire` lives in Gamma, so nothing is located");
+    expect(l.located.value(QStringLiteral("ns::Alpha::fire()"))
+               == QLatin1String("src/shapes.cpp:2"),
+           "INV-9: of several qualifiers the innermost is checked",
+           l.located.value(QStringLiteral("ns::Alpha::fire()")));
+    expect(l.unresolved.contains(QStringLiteral("Alpha::Gamma::fire()")),
+           "INV-9: an outer qualifier that matches does not stand in for the innermost");
     expect(l.located.value(QStringLiteral("ns::helperFn")) == QLatin1String("src/shapes.h:9"),
            "INV-9: a namespace qualifier", l.located.value(QStringLiteral("ns::helperFn")));
     expect(l.located.value(QStringLiteral("fire()")) == QLatin1String("src/shapes.cpp:2"),

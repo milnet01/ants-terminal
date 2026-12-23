@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QPointF>
@@ -50,6 +51,18 @@ TEST(MouseReportDoubleClick, ReportingOnSelectsNothing) {
     h.feed("\x1B[?1000h");
     h.doubleClick();
     EXPECT_EQ(h.w.selectedText(), QString());
+}
+
+// INV-4
+TEST(MouseReportDoubleClick, ReportingOnSendsThePress) {
+    Harness h;
+    QByteArray sent;
+    h.w.setPtyCaptureForTest([&sent](const QByteArray &d) { sent += d; });
+    h.doubleClick();
+    EXPECT_EQ(sent, QByteArray()) << "reporting off, yet something was sent";
+    h.feed("\x1B[?1000h\x1B[?1006h");
+    h.doubleClick();
+    EXPECT_EQ(sent.toStdString(), std::string("\x1B[<0;1;1M"));
 }
 
 // INV-3

@@ -55,6 +55,12 @@ would otherwise fetch or fail without: `packaging/debian/control` has
 and `libqt6sql6-sqlite` in `Depends`; the PKGBUILD has `gtest>=1.13` and
 `git` in `makedepends`.
 
+**INV-3** — every component of the top-level
+`find_package(Qt6 ... REQUIRED COMPONENTS ...)` has a `cmake(Qt6<Name>)`
+line in `packaging/opensuse/ants-terminal.spec` (ANTS-3791). Debian's
+`qt6-base-dev` holds every module, so CI cannot see a missing one, and
+`debian/control` names no module to check.
+
 ## Why the match strips comments
 
 The RPM spec discusses `ripgrep` in prose as well as declaring it, so a
@@ -76,8 +82,7 @@ comments before searching — a marker all four carriers share.
   carry.
 - **It does not verify the package name installs the binary.** `ripgrep` the
   Debian package provides `rg` the executable; nothing here proves that.
-- **It does not check Qt or any other build-time component** against the
-  recipes. That is a different invariant, tracked as ANTS-3791.
+- **It does not check build-time components** other than INV-3's Qt ones.
 - **It does not run anything.** It is a source scrape, and it is cheap enough
   to run on every build for that reason.
 

@@ -32,9 +32,9 @@ a git tree (`RoadmapDialog::projectRootFor`). A roadmap at
 
 Archive files use **`<MAJOR>.<MINOR>.md`** verbatim — no leading `v`,
 no `roadmap-` prefix, no padding (`0.7.md` not `00.07.md`), no patch
-suffix (`0.7.0.md` is rejected). The naming rule is enforced by a
-case-sensitive regex `^[0-9]+\.[0-9]+\.md$` applied to each entry the
-loader sees; non-matching entries are skipped silently. This filter
+suffix (`0.7.0.md` is rejected). The naming rule is the store's own,
+`RoadmapMigrate::parseArchiveName`, applied to each entry the loader
+sees; an entry it refuses is skipped silently. This filter
 defends against `latest.md`, `README.md`, `0.7.md.bak`, hidden files,
 and the `0.7.0.md`/patch-suffix mistake.
 
@@ -216,21 +216,18 @@ Source-grep + pure-helper drive. Same harness pattern as
   archives with known content and checking `loadRoadmapMarkdown` for
   the exact emitted order and presence of the sentinel string.
 
-- **INV-4a** Filename filter is the case-sensitive regex
-  `^[0-9]+\.[0-9]+\.md$`. Non-matching entries — `0.7.0.md`,
-  `latest.md`, `README.md`, `0.7.md.bak`, `0.7.MD`, hidden files,
-  non-`.md` — are skipped silently. Asserted by populating the
-  archive dir with one matching file and several non-matching
-  entries and checking that only the matching content appears.
-  (ANTS-6964) The filter is the store's own rule,
+- **INV-4a** (ANTS-6964) The filename filter is the store's own rule,
   `RoadmapMigrate::parseArchiveName`, so the window and the migration
-  agree: a leading zero (`00.7.md`) and a trailing newline
-  (`0.8.md\n`, `P07.md\n`) are skipped too. Asserted in the same
-  fixture.
+  agree. A version archive is `<MAJOR>.<MINOR>.md`, case-sensitive,
+  with no leading zero in either number. `0.7.0.md`, `latest.md`,
+  `README.md`, `0.7.md.bak`, `0.7.MD`, a leading zero (`00.7.md`), a
+  trailing newline (`0.8.md\n`, `P07.md\n`), hidden files and non-`.md`
+  files are skipped silently. Asserted by populating the archive dir
+  with one matching file and these non-matching entries and checking
+  that only the matching content appears.
 
-- **INV-4b** (ANTS-4073) A closed phase archive, named by the
-  case-sensitive regex `^P[0-9]+(\.[0-9]+)?\.md$` (`P01.md`,
-  `P07.5.md`), loads too (roadmap-format.md § 3.9). Phase archives
+- **INV-4b** (ANTS-4073) A closed phase archive, `P<N>[.<sub>].md`
+  with a capital `P` (`P01.md`, `P07.5.md`), loads too (roadmap-format.md § 3.9). Phase archives
   follow every version archive, descending by `(phase, sub)` with an
   absent `sub` reading as 0. `FP03.md` and `p01.md` are skipped.
   Asserted by populating the archive dir with `1.0.md`, four phase
@@ -363,6 +360,6 @@ ctest --test-dir build -R roadmap_viewer_archive
   `m_lastHtml`; the cost is paid once per History switch.
 - **Per-patch archive files (X.Y.Z.md).** Archives are per-minor
   only — `0.7.md` covers all 0.7.x patch releases. INV-4a's
-  `^[0-9]+\.[0-9]+\.md$` filter rejects `0.7.0.md` precisely so a
+  filter rejects `0.7.0.md` precisely so a
   future contributor doesn't accidentally introduce a parallel
   per-patch convention.

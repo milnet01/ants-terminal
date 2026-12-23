@@ -1121,13 +1121,13 @@ def check_scrapes(pre: str, post: str, stem: str) -> int:
 
         for s, e, _ in blocks:
             block_scope = bindings_in(code, mask, s, e, lines)
-            # This block's lambdas that cut windows join the callables, and
-            # stay for the blocks after it.
+            # This block's lambdas that cut windows are callable in it only.
+            visible = {name: list(spans) for name, spans in callables.items()}
             for name, entries in block_scope.items():
                 for b in entries:
                     if b and code[b.start:b.end].lstrip().startswith("[") \
                             and WINDOW_CALL.search(mask, b.start, b.end):
-                        callables.setdefault(name, []).append((b.start, b.end))
+                        visible.setdefault(name, []).append((b.start, b.end))
             scope = [block_scope, file_scope]
             holders = names_holding_class(code, scope, reader)
 
@@ -1184,7 +1184,7 @@ def check_scrapes(pre: str, post: str, stem: str) -> int:
                     site.first_line <= n < site.last_line for n in inserted_after)
                 (changed_edited if edited else changed_unedited).append(site)
 
-            unevaluated += callable_windows(path, code, mask, lines, (s, e), callables,
+            unevaluated += callable_windows(path, code, mask, lines, (s, e), visible,
                                             touches_class)
 
     seen = set()

@@ -42,7 +42,9 @@ Usage:
 
 `--ns` defaults to `anon` only, so name rcdetail for remotecontrol.cpp.
 
-Exit status: 0 if every seam is in open code (or no seams given), 1 otherwise.
+Exit status: 0 if every seam is in open code (or no seams given), 1 if one is
+not, 2 if seams were given and `--ns` matched no block at all, so none was
+judged.
 """
 
 from __future__ import annotations
@@ -196,6 +198,9 @@ def main() -> int:
 
     if not args.seams:
         return 0
+    if not blocks:
+        print(f"no {label} namespace found: no seam judged; check --ns", file=sys.stderr)
+        return 2
 
     seams = [int(s) for s in args.seams.split(",") if s.strip()]
     print("\nseam containment:")

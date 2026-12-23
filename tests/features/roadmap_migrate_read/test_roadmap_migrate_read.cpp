@@ -1144,10 +1144,12 @@ TEST(roadmap_migrate_read, Ants3766Inv2SectionSlugGolden) {
         QStringList want;
         for (const auto v : it.value().toArray()) want.append(v.toString());
 
-        // mixedformat/ and badutf8/ refuse the whole call by design; their live
-        // slugs are still golden-listed, so skip rather than fail.
+        // mixedformat/, badutf8/ and declaredformat/ refuse the whole call by
+        // design; their live slugs are still golden-listed, so skip rather
+        // than fail.
         if (name.endsWith(QLatin1String("/mixedformat"))
-            || name.endsWith(QLatin1String("/badutf8")))
+            || name.endsWith(QLatin1String("/badutf8"))
+            || name.endsWith(QLatin1String("/declaredformat")))
             continue;
         QString err;
         const auto disc = RoadmapMigrate::findRoadmaps(
@@ -1168,7 +1170,7 @@ TEST(roadmap_migrate_read, Ants3766Inv2SectionSlugGolden) {
                "unconditionally rather than only for indices >= 1, which "
                "re-slugs every project's live sections and orphans its corpus";
     }
-    EXPECT_EQ(compared, roots.size() - 2);
+    EXPECT_EQ(compared, roots.size() - 3);
 }
 
 // --------------------------------------------------------- ANTS-3766 INV-3 --
