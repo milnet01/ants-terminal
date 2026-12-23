@@ -650,3 +650,25 @@ TEST(FileOutlineCppScanner, Ants7368SignatureHasNoLeadingIndent) {
             sig = v.toObject().value(QStringLiteral("signature")).toString();
     EXPECT_EQ(sig, QStringLiteral("int width() const;"));
 }
+
+// ANTS-5995 — a raw string spanning lines: its braces move no depth and its
+// text declares nothing.
+TEST(FileOutlineCppScanner, Ants5995MultiLineRawStringBracesAreLiteral) {
+    QTemporaryDir dir;
+    const QString path = writeCpp(dir, QStringLiteral(
+        "void h() {\n"
+        "    auto s = R\"x(\n"
+        "{\n"
+        ")\"\n"
+        ")x\";\n"
+        "}\n"
+        "static const char *kFixture = u8R\"(\n"
+        "void inside() {\n"
+        ")\";\n"
+        "void after() {\n"
+        "}\n"));
+    const QStringList fns = funcNames(path);
+    EXPECT_TRUE(fns.contains(QStringLiteral("h")));
+    EXPECT_TRUE(fns.contains(QStringLiteral("after"))) << fns.join(", ").toStdString();
+    EXPECT_FALSE(fns.contains(QStringLiteral("inside"))) << fns.join(", ").toStdString();
+}

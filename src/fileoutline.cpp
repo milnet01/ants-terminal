@@ -5,6 +5,7 @@
 
 #include "markdownscan.h"   // ANTS-4520 — shared blockquote strip
 #include "pathvalidation.h"
+#include "rawstring.h"
 #include "utf8cut.h"
 
 #include <QSet>
@@ -359,18 +360,25 @@ const QRegularExpression &rxCppTypeOnly() {
 // ANTS-2159 — net `{` minus `}` on a line, ignoring braces inside string /
 // char literals, line comments, and block comments, so the scope counter
 // doesn't drift on `"{"` or `// {`. `inBlock` carries block-comment state
-// across lines. A heuristic: a raw string is skipped only when it closes on
-// the line it opens, so one spanning lines is not tracked.
+// across lines, and `rawClose` the text that ends an open raw string.
 // ANTS-3735 — `lastCodeIdxOut` optionally reports the index of the line's
 // last non-space CODE character (comments excluded), which is what the
 // declaration-vs-definition terminator test needs.
-int netBraceDelta(const QString &line, bool &inBlock, int *parenDeltaOut = nullptr,
-                  int *lastCodeIdxOut = nullptr) {
+int netBraceDelta(const QString &line, bool &inBlock, QString &rawClose,
+                  int *parenDeltaOut = nullptr, int *lastCodeIdxOut = nullptr) {
     int delta = 0;
     if (parenDeltaOut) *parenDeltaOut = 0;
     if (lastCodeIdxOut) *lastCodeIdxOut = -1;
     const int n = line.size();
-    for (int i = 0; i < n; ++i) {
+    int first = 0;
+    if (!rawClose.isEmpty()) {
+        const int end = line.indexOf(rawClose);
+        if (end < 0) return 0;
+        first = end + rawClose.size();
+        if (lastCodeIdxOut) *lastCodeIdxOut = first - 1;
+        rawClose.clear();
+    }
+    for (int i = first; i < n; ++i) {
         const QChar c = line.at(i);
         if (inBlock) {
             if (c == QLatin1Char('*') && i + 1 < n
@@ -390,21 +398,15 @@ int netBraceDelta(const QString &line, bool &inBlock, int *parenDeltaOut = nullp
         // inside a phantom function for the rest of the file.
         if (lastCodeIdxOut && !c.isSpace()) *lastCodeIdxOut = i;
         if (c == QLatin1Char('"')) {
-            // Raw string R"delim( … )delim" (L/u8/u/U prefix keyed on the
-            // immediately-preceding 'R'): its content — incl. braces in a
+            // Raw string R"delim( … )delim": its content — incl. braces in a
             // regex literal like R"({1,6})" — is fully literal and must not
             // move the depth. Critical for self-scan (this codebase's regex
             // builders sit inside function bodies).
-            if (i > 0 && line.at(i - 1) == QLatin1Char('R')) {
-                int j = i + 1;
-                QString delim;
-                while (j < n && line.at(j) != QLatin1Char('(')) {
-                    delim.append(line.at(j)); ++j;
-                }
-                const QString close =
-                    QStringLiteral(")") + delim + QStringLiteral("\"");
-                const int end = (j < n) ? line.indexOf(close, j) : -1;
-                if (end < 0) break;   // unterminated on this line
+            QString close;
+            qsizetype open = 0;
+            if (RawString::opensAt(line, i, &close, &open)) {
+                const int end = line.indexOf(close, open + 1);
+                if (end < 0) { rawClose = close; break; }  // runs on
                 i = end + close.size() - 1;
                 if (lastCodeIdxOut) *lastCodeIdxOut = i;
                 continue;
@@ -832,6 +834,7 @@ struct CppScanner {
     int  funcOpenAtDepth = -1;      // depth a function body opened at; -1 = file/type scope
     bool funcBodyEntered = false;   // the body's opening '{' has been seen
     bool inBlockComment = false;    // block-comment carry for netBraceDelta
+    QString rawClose;               // open raw string's closer, ditto
     QString pendingType;            // prior file-scope line that was a bare return type
     // ANTS-2148 follow-up — wrapped-parameter-list collector state. When a
     // function header opens '(' without closing it on the same line, collect
@@ -856,8 +859,16 @@ struct CppScanner {
         // per line.
         int parenDelta  = 0;
         int lastCodeIdx = -1;
-        const int braceDelta =
-            netBraceDelta(line, inBlockComment, &parenDelta, &lastCodeIdx);
+        const bool startsInRawString = !rawClose.isEmpty();
+        const int braceDelta = netBraceDelta(line, inBlockComment, rawClose,
+                                             &parenDelta, &lastCodeIdx);
+        // Text inside a raw string declares nothing. A wrapped parameter list
+        // still collects it, as part of a default argument.
+        if (startsInRawString && !inFuncArgs) {
+            trackScope(line, braceDelta, false);
+            closeTypedefs(line, out);
+            return;
+        }
         // ANTS-3735 — the declaration/definition discriminator. A trailing
         // comment must not hide the ';': `extern "C" int f(char* c);  // n`
         // is a DECLARATION, but `line.trimmed().endsWith(';')` reads it as a
@@ -896,7 +907,7 @@ struct CppScanner {
     // body, so a long line cannot hide every later function. netBraceDelta is
     // a linear scan with no regex.
     void scanBracesOnly(const QString &line, SymbolSink &out) {
-        const int braceDelta = netBraceDelta(line, inBlockComment);
+        const int braceDelta = netBraceDelta(line, inBlockComment, rawClose);
         trackScope(line, braceDelta, false);
         closeTypedefs(QString(), out);
     }

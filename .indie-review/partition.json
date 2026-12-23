@@ -515,6 +515,7 @@
         "src/codewalk.cpp",
         "src/codewalk.h",
         "src/digitseparator.h",
+        "src/rawstring.h",
         "src/fileoutline.cpp",
         "src/fileoutline.h",
         "src/findsources.cpp",
