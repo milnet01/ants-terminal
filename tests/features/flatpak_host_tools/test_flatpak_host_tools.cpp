@@ -89,6 +89,11 @@ TEST(FlatpakHostTools, HostStartFailureReadsAsMissingTool) {
     // Outside a sandbox, or with another exit code, it is git's own result.
     EXPECT_FALSE(HostExec::hostStartFailed(false, 1, refusal));
     EXPECT_FALSE(HostExec::hostStartFailed(true, 128, refusal));
+    // `git config` runs under env, which reports a missing git itself.
+    const QByteArray viaEnv(
+        "env: \xE2\x80\x98git\xE2\x80\x99: No such file or directory\n");
+    EXPECT_TRUE(HostExec::hostStartFailed(true, 127, viaEnv));
+    EXPECT_FALSE(HostExec::hostStartFailed(false, 127, viaEnv));
     // git itself failing, and a portal that cannot be reached at all.
     EXPECT_FALSE(HostExec::hostStartFailed(
         true, 1, QByteArray("fatal: not a git repository\n")));
