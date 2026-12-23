@@ -129,18 +129,23 @@ retired_commands="$(printf '%s\n' "${retired_scripts[@]}" \
     | jq -R --arg d "$hooks_dir" '$d + "/" + .' | jq -sc '.')"
 
 splice_install() {
-    local current
+    local current drop='[]'
     current="$(read_settings)"
-    # Take the pack's old entries out, then append its groups to whatever
-    # each event already holds, so a changed registration is applied.
+    # A changed registration: take the pack's old entries out, so its groups
+    # are appended afresh. Current ones stay where they are.
+    registrations_current 2>/dev/null || drop="$pack_commands"
+    # Append the pack's groups to whatever each event already holds, skipping
+    # a group whose command is already there.
     # Not jq's `*`, which REPLACES arrays and so dropped every existing
     # group under an event the pack also uses (INV-13).
-    jq --argjson pack "$(hook_entries)" --argjson cmds "$pack_commands" \
+    jq --argjson pack "$(hook_entries)" --argjson drop "$drop" \
        --argjson retired "$retired_commands" "$strip_def"'
-        strip($cmds + $retired)
+        strip($drop + $retired)
         | .ants_hooks_pack_v1 = true
         | .hooks = (reduce ($pack.hooks | to_entries[]) as $e (.hooks // {};
-            .[$e.key] = (.[$e.key] // []) + $e.value))
+            (.[$e.key] // []) as $have
+            | ([$have[].hooks[]?.command]) as $cmds
+            | .[$e.key] = $have + [$e.value[] | select((.hooks[0].command) as $c | $cmds | index($c) | not)]))
     ' <<<"$current"
 }
 
