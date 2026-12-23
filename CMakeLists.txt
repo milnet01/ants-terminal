@@ -1994,13 +1994,15 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
 
+    # ANTS-7805 — CLAUDE_PROJECT_DIR is set as a run from Claude Code has it:
+    # the test goes red if it stops clearing the variable.
     add_test(NAME claude_git_context_script
              COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/claude_git_context_hook/test_script.sh")
     set_tests_properties(claude_git_context_script PROPERTIES
         LABELS "features;fast"
         TIMEOUT 30
         SKIP_RETURN_CODE 77
-        ENVIRONMENT "SRC_SETTINGSDIALOG_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/settingsdialog.cpp;SRC_CLAUDESETUP_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/claudesetup.cpp")
+        ENVIRONMENT "CLAUDE_PROJECT_DIR=${CMAKE_CURRENT_SOURCE_DIR};SRC_SETTINGSDIALOG_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/settingsdialog.cpp;SRC_CLAUDESETUP_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/claudesetup.cpp")
 
     # ANTS-1252 — token-saving hook pack conformance (shell harness).
     add_test(NAME hook_pack
