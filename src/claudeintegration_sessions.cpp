@@ -1,6 +1,5 @@
 // ANTS-1677 claudeintegration piece 2/9 — Claude Code process detection, transcripts and project discovery
 #include "claudeintegration.h"
-#include "claudeintegration_internal.h"
 #include "configpaths.h"
 #include "debuglog.h"
 #include "procstat.h"
