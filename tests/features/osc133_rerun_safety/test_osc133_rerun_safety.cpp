@@ -405,9 +405,9 @@ TEST(Osc133RerunSafety, Inv12OnlyThisTabsShellIsTrusted) {
     };
     for (const auto &c : cases) {
         SCOPED_TRACE(c.what);
-        const std::size_t before = grid.promptRegions().size();
+        const quint64 before = grid.promptRegions().back().id;
         feed(grid, c.bytes);
-        EXPECT_EQ(grid.promptRegions().size(), before + 1);
+        EXPECT_NE(grid.promptRegions().back().id, before);
         EXPECT_FALSE(lastIsOurs());
     }
 

@@ -204,8 +204,11 @@ private:
 // scrollback exporter build lines through this. ANTS-2000: search builds
 // every history line on every query, so it writes through a pointer into a
 // buffer sized for the worst case (two units a codepoint) and trims once.
+// The space for a wide character's second cell keeps columns lined up;
+// `skipWideCont` leaves it out, for text that leaves the terminal.
 inline QString cellLineText(const std::vector<Cell> &cells,
-                            const CombiningMap::Map &combining, int cols) {
+                            const CombiningMap::Map &combining, int cols,
+                            bool skipWideCont = false) {
     cols = std::max(cols, 0);
     const int stored = std::min(cols, static_cast<int>(cells.size()));
     qsizetype capacity = qsizetype(cols) * 2;
@@ -216,6 +219,7 @@ inline QString cellLineText(const std::vector<Cell> &cells,
     const char16_t *const begin = reinterpret_cast<char16_t *>(text.data());
     char16_t *out = reinterpret_cast<char16_t *>(text.data());
     for (int c = 0; c < cols; ++c) {
+        if (skipWideCont && c < stored && cells[c].isWideCont) continue;
         uint32_t cp = c < stored ? cells[c].codepoint : ' ';
         if (cp == 0) cp = ' ';
         out = Utf16::put(out, cp);
@@ -434,7 +438,10 @@ public:
     bool lastExitCodeKnown() const { return m_lastExitCodeKnown; }  // ANTS-7083
     // Between OSC 133 C and D: the shell said a command started and not yet ended.
     bool commandRunning() const { return m_shellIntegState == 'C'; }
-    int commandOutputStartLine() const { return m_commandOutputStart; }
+    int commandOutputStartLine() const {
+        applyPromptRegionShift();
+        return m_commandOutputStart;
+    }
 
     // DECSTBM scroll region — 0-indexed, both inclusive. Defaults to
     // [0, rows()-1] (full screen). Exposed for diagnostics + tests
@@ -1058,7 +1065,9 @@ private:
     // Last command exit code (OSC 133 D)
     int m_lastExitCode = 0;
     bool m_lastExitCodeKnown = false;  // ANTS-7083
-    int m_commandOutputStart = -1; // global line where command output starts
+    // Global line where command output starts; shifted and re-wrapped with the
+    // prompt regions (ANTS-8067).
+    mutable int m_commandOutputStart = -1;
 
     // Mouse reporting modes
     bool m_mouseButtonMode = false;   // ?1000 — report button press/release
@@ -1108,7 +1117,8 @@ private:
         int count = 0;
         qint64 bytes = 0;  // only the OSC 52 quota counts bytes
         void roll(qint64 now, qint64 windowMs) {
-            if (now - startMs >= windowMs) {
+            // A clock set back starts a new window too (ANTS-8067).
+            if (now < startMs || now - startMs >= windowMs) {
                 startMs = now;
                 count = 0;
                 bytes = 0;
@@ -1262,6 +1272,7 @@ private:
     // settles it before any region is read or written.
     mutable qint64 m_promptRegionShift = 0;
     void applyPromptRegionShift() const;
+    void dropErasedPromptRegions(int top, int bottom);
     // True from OSC 133 B until the prompt ends or a new width re-wraps it,
     // which leaves the region's commandStartCol pointing elsewhere.
     bool m_commandStartKnown = false;

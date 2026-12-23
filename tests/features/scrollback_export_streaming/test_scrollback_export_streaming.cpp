@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <clocale>
 #include <string>
 
 namespace {
@@ -69,6 +70,19 @@ TEST(ScrollbackExportStreaming, Inv1TextMatchesExportAsText) {
     ASSERT_EQ(drain(ex), Step::Done) << ex.error().toStdString();
     EXPECT_EQ(readAll(path), kTextExpected)
         << "INV-1: text export differs from exportAsText";
+}
+
+// ANTS-8067 — a wide character is one character, with no space after it.
+TEST(ScrollbackExportStreaming, Ants8067WideTextHasNoAddedSpaces) {
+    std::setlocale(LC_CTYPE, "");
+    QTemporaryDir dir;
+    const QString path = dir.filePath("wide.txt");
+    TerminalGrid grid(2, 10);
+    feed(grid, "漢字 a");
+    Exporter ex(grid, textRequest(path));
+    ASSERT_TRUE(ex.open()) << ex.error().toStdString();
+    ASSERT_EQ(drain(ex), Step::Done) << ex.error().toStdString();
+    EXPECT_EQ(readAll(path), QByteArray("漢字 a"));
 }
 
 // INV-2

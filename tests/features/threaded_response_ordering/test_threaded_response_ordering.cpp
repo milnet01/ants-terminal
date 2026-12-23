@@ -92,10 +92,10 @@ TEST(ThreadedResponseOrdering, Main) {
         "\x1B[5n";        // DSR operating status
 
     const std::vector<Check> expected = {
-        {"DA1",          "\x1B[?62;22c"},
+        {"DA1",          "\x1B[?62;4;22c"},
         {"CPR",          "\x1B[1;1R"},        // nothing printed: cursor at home
         {"DA2",          "\x1B[>41;0;0c"},
-        {"ColorSchemeN", "\x1B[?996;1n"},
+        {"ColorSchemeN", "\x1B[?997;1n"},
         {"DSR-OK",       "\x1B[0n"},
     };
 

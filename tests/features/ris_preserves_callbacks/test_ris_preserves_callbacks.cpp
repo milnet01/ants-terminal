@@ -62,7 +62,7 @@ void installCallbacks(TerminalGrid &grid, Counters &c) {
 // gated on whether a key is installed; we exercise the non-forgery triggers
 // here and call triggerForgery() separately when a key is set.
 void triggerAllNonForgery(TerminalGrid &grid, VtParser &parser) {
-    // 1. responseCallback: DA (CSI c) emits `\x1b[?62;22c`.
+    // 1. responseCallback: DA (CSI c) emits `\x1b[?62;4;22c`.
     feed(grid, parser, "\x1b[c");
     // 2. bellCallback: BEL.
     feed(grid, parser, "\x07");

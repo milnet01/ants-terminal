@@ -80,6 +80,19 @@ follows the invariant.
 - **INV-26** (ANTS-8049). `ESC ( 0` and `ESC ) 0` select DEC line drawing for
   G0 and G1, SO and SI choose between them, and `_` to `~` then print as
   xterm's box characters. DECSC and DECRC carry it; DECSTR and RIS end it.
+- **INV-27** (ANTS-8067). Prompt regions stay in line order. An erase drops the
+  finished prompts on the rows it clears, and a new prompt drops any left below
+  it. The start of the last command's output follows its text through eviction
+  and a re-wrap.
+- **INV-28** (ANTS-8067). The column a wide character leaves empty when it wraps
+  is not text: a re-wrap drops it. A printed space there is kept.
+- **INV-29** (ANTS-8067). A link covers its last character at the right edge,
+  ends when the screen is switched, and is stored once however often its
+  trigger matches.
+- **INV-30** (ANTS-8067). DA1 lists Sixel, and `CSI ? 996 n` answers `997;1`
+  for a dark background or `997;2` for a light one.
+- **INV-31** (ANTS-8067). `CSI 3 J` clears the scrollback and keeps the screen.
+- **INV-32** (ANTS-8067). A prompt id over 256 bytes is not kept.
 
 ## Test
 

@@ -385,6 +385,24 @@ void TerminalGrid::applyPromptRegionShift() const {
     };
     shift(m_promptRegions);
     shift(m_savedMainPromptRegions);
+    // Output whose first lines were evicted now starts at the oldest line left.
+    if (m_commandOutputStart >= 0)
+        m_commandOutputStart = static_cast<int>(std::max<qint64>(m_commandOutputStart - n, 0));
+}
+
+// ANTS-8067 — an erase of screen rows `top` to `bottom` takes the prompts on
+// them too. The last region stays: its command may still be running, or its
+// prompt being redrawn.
+void TerminalGrid::dropErasedPromptRegions(int top, int bottom) {
+    applyPromptRegionShift();
+    if (m_promptRegions.size() < 2) return;
+    const int screenTop = static_cast<int>(m_scrollback.size());
+    m_promptRegions.erase(
+        std::remove_if(m_promptRegions.begin(), m_promptRegions.end() - 1,
+                       [&](const PromptRegion &r) {
+                           return r.startLine >= screenTop + top && r.startLine <= screenTop + bottom;
+                       }),
+        m_promptRegions.end() - 1);
 }
 
 int TerminalGrid::promptRegionIndexById(quint64 id) const {
@@ -667,7 +685,9 @@ void TerminalGrid::handlePrint(uint32_t cp) {
     // For double-width chars, check if we need to wrap
     if (charWidth == 2 && m_cursorCol >= m_cols - 1) {
         if (m_autoWrap) {
-            m_screenLines[m_cursorRow].softWrapped = true;
+            TermLine &line = m_screenLines[m_cursorRow];
+            line.softWrapped = true;
+            if (m_cols > 1 && line.cells.back().codepoint == ' ') line.cells.back().codepoint = 0;  // see endsInWrapPad
             m_cursorCol = 0;
             newLine();
         } else {
@@ -1015,7 +1035,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             // DA1: Primary Device Attributes
             int da = p.empty() ? 0 : p[0];
             if (da == 0 && m_responseCallback)
-                sendQueryResponse("\x1B[?62;22c"); // VT220 + ANSI color
+                sendQueryResponse("\x1B[?62;4;22c"); // VT220 + Sixel + ANSI color
         } else if (a.intermediate == ">") {
             // DA2: Secondary Device Attributes
             int da = p.empty() ? 0 : p[0];
@@ -1061,8 +1081,8 @@ void TerminalGrid::handleCsi(const VtAction &a) {
         } else if (a.intermediate == "?") {
             // CSI ? 996 n — Color scheme query
             if (!p.empty() && p[0] == 996 && m_responseCallback) {
-                // Report current color scheme preference (1=dark, 2=light)
-                sendQueryResponse("\x1B[?996;1n");
+                sendQueryResponse(m_defaultBg.lightness() < 128 ? "\x1B[?997;1n"    // dark
+                                                                : "\x1B[?997;2n");  // light
             }
         }
         break;
@@ -1564,7 +1584,8 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         if (eq == std::string::npos) continue;
         std::string k = p.substr(0, eq);
         std::string v = p.substr(eq + 1);
-        if (k == "aid") promptId = v;
+        // Every region keeps its id, so its length is capped (ANTS-8067).
+        if (k == "aid" && v.size() <= 256) promptId = v;
         else if (k == "ahmac") providedHmacHex = v;
         else if (k == "cmd") commandParam = v;
     }
@@ -1613,6 +1634,9 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         m_commandStartKnown = false;
         // ANTS-7239 — the program that set a pointer shape has ended.
         m_pointerShape.reset();
+        // Regions are kept in line order; one below this prompt was erased.
+        while (!m_promptRegions.empty() && m_promptRegions.back().startLine > globalLine)
+            m_promptRegions.pop_back();
         m_promptRegions.push_back({.startLine = globalLine,
                                    .endLine = globalLine,
                                    .id = m_nextPromptRegionId++,
@@ -2115,18 +2139,23 @@ void TerminalGrid::eraseInDisplay(int mode) {
     case 0:
         eraseInLine(0);
         for (int r = m_cursorRow + 1; r < m_rows; ++r) clearRow(r);
+        dropErasedPromptRegions(m_cursorRow + (m_cursorCol > 0 ? 1 : 0), m_rows - 1);
         break;
     case 1:
         for (int r = 0; r < m_cursorRow; ++r) clearRow(r);
         eraseInLine(1);
+        dropErasedPromptRegions(0, m_cursorRow - 1);
         break;
     case 2:
-    case 3:
         for (int r = 0; r < m_rows; ++r) clearRow(r);
+        dropErasedPromptRegions(0, m_rows - 1);
+        break;
+    case 3:
         // Mode 3 clears scrollback *unless* it's the Ink-repaint pattern.
         // Standalone `\e[3J` (no recent 2J, or on alt screen) is the
-        // explicit user-asked clear-scrollback semantics.
-        if (mode == 3 && !isInkOverflowRepaint) clearScrollback();
+        // explicit user-asked clear-scrollback semantics. The screen is
+        // kept, as in xterm (ANTS-8067).
+        if (!isInkOverflowRepaint) clearScrollback();
         break;
     default: break;  // unhandled: ignored, as xterm does
     }
@@ -2136,7 +2165,7 @@ void TerminalGrid::eraseInDisplay(int mode) {
         if (mode == 0)
             return c.top() > m_cursorRow || (c.top() == m_cursorRow && c.left() >= m_cursorCol);
         if (mode == 1) return c.bottom() < m_cursorRow;
-        return mode == 2 || mode == 3;
+        return mode == 2;
     });
 
     // Record the mode-2 time so a follow-up mode-3 in the same byte-burst
@@ -2557,6 +2586,8 @@ void TerminalGrid::pushHyperlinkSpansForActive() {
     const int startRow = m_hyperlinkStartRow;
     const int endRow = m_cursorRow;
     const int cols = m_cols;
+    // With a wrap pending the cursor still stands on the last character.
+    const int endCol = m_wrapNext ? m_cursorCol : std::max(m_cursorCol - 1, 0);
     if (startRow >= endRow) {
         // startRow == endRow: single-row span.
         // startRow >  endRow: the cursor moved up while the link was open
@@ -2566,7 +2597,7 @@ void TerminalGrid::pushHyperlinkSpansForActive() {
         //   shape so the hyperlink_resize_clamp invariants stay green.
         HyperlinkSpan s;
         s.startCol = m_hyperlinkStartCol;
-        s.endCol = m_cursorCol > 0 ? m_cursorCol - 1 : 0;
+        s.endCol = endCol;
         s.uri = m_hyperlinkUri;
         s.id = m_hyperlinkId;
         // ANTS-5076 — a link closed with no text covers no column; storing
@@ -2594,8 +2625,7 @@ void TerminalGrid::pushHyperlinkSpansForActive() {
         pushSpan(startRow, m_hyperlinkStartCol, cols - 1);
         for (int r = startRow + 1; r < endRow; ++r)
             pushSpan(r, 0, cols - 1);
-        const int eCol = m_cursorCol > 0 ? m_cursorCol - 1 : 0;
-        pushSpan(endRow, 0, eCol);
+        pushSpan(endRow, 0, endCol);
     }
 }
 
@@ -2690,6 +2720,9 @@ void TerminalGrid::addRowHyperlink(int row, int startCol, int endCol,
     span.startCol = start;
     span.endCol   = end;
     span.uri      = uri.toStdString();
+    // A row completed again matches its trigger again (ANTS-8067).
+    for (const HyperlinkSpan &have : m_screenLines[row].hyperlinks.view())
+        if (have.startCol == start && have.endCol == end && have.uri == span.uri) return;
     m_screenLines[row].hyperlinks.push_back(std::move(span));
     m_screenLines[row].dirty = true;
 }
@@ -2717,6 +2750,9 @@ void TerminalGrid::writeInlineError(const QString &text) {
 
 void TerminalGrid::enterAltScreen(int mode) {
     if (m_altScreenActive) return;
+    // A link belongs to the screen it was opened on (ANTS-8067).
+    pushHyperlinkSpansForActive();
+    dropActiveHyperlink();
     m_altScreenActive = true;
     m_wrapNext = false;
     // ANTS-1130 — track the mode that entered so
@@ -2777,6 +2813,7 @@ void TerminalGrid::exitAltScreen() {
     if (!m_altScreenActive) return;
     m_altScreenActive = false;
     m_wrapNext = false;
+    dropActiveHyperlink();  // see enterAltScreen
     // ANTS-1130 — entry mode determines exit
     // semantics, NOT the exit code that arrived.
     // Programs sometimes enter with 1049 and exit
@@ -2993,6 +3030,14 @@ struct LogicalLine {
     std::vector<HyperlinkSpan> spans;
 };
 
+// ANTS-8067 — a wide character that did not fit leaves the last column empty.
+// The wrap marks that cell with codepoint 0, so a re-wrap does not take it for
+// a printed space.
+bool endsInWrapPad(const TermLine &tl) {
+    return tl.softWrapped && !tl.cells.empty() && tl.cells.back().codepoint == 0
+        && !tl.cells.back().isWideCont;
+}
+
 std::vector<LogicalLine> joinLogical(const std::vector<TermLine> &lines, CellColor defaultBg) {
     std::vector<LogicalLine> out;
     LogicalLine cur;
@@ -3016,6 +3061,8 @@ std::vector<LogicalLine> joinLogical(const std::vector<TermLine> &lines, CellCol
         // and rewrap stops it at the end of its row.
         if (!sl.softWrapped)
             while (len > 0 && isPlainBlank(cells[len - 1], defaultBg)) --len;
+        else if (endsInWrapPad(sl))
+            --len;
         int before = static_cast<int>(cur.cells.size());
         cur.cells.insert(cur.cells.end(), cells.begin(), cells.begin() + len);
         // Merge combining entries, shifted by the logical-line offset.
@@ -3076,6 +3123,12 @@ struct Rewrap {
                && !logical.cells[contentEnd - 1].isWideChar
                && !logical.cells[contentEnd - 1].isWideCont)
             --contentEnd;
+        // Sorted, so each row takes the next few instead of reading them all.
+        std::vector<int> marks;
+        marks.reserve(logical.combining.size());
+        for (const auto &kv : logical.combining) marks.push_back(kv.first);
+        std::sort(marks.begin(), marks.end());
+        size_t mark = 0;
         while (pos < total) {
             int chunk = std::min(cols, total - pos);
             // ANTS-1203 — never split a wide character across a wrap.
@@ -3087,18 +3140,15 @@ struct Rewrap {
             // next reflowed line — visual corruption under CJK / emoji
             // resize. The min-1 guard ensures forward progress (a
             // chunk of 1 always emits at least the trailing lead).
-            if (chunk > 1 && pos + chunk < total &&
-                logical.cells[pos + chunk - 1].isWideChar) {
-                --chunk;
-            }
+            const bool pushedDown = chunk > 1 && pos + chunk < total &&
+                                    logical.cells[pos + chunk - 1].isWideChar;
+            if (pushedDown) --chunk;
             TermLine tl;
             // Redistribute combining entries that fall in [pos, pos+chunk).
             int lastCombining = -1;
-            for (auto &kv : logical.combining) {
-                if (kv.first >= pos && kv.first < pos + chunk) {
-                    tl.combining[kv.first - pos] = kv.second;
-                    lastCombining = std::max(lastCombining, kv.first - pos);
-                }
+            for (; mark < marks.size() && marks[mark] < pos + chunk; ++mark) {
+                lastCombining = marks[mark] - pos;
+                tl.combining[lastCombining] = std::move(logical.combining[marks[mark]]);
             }
             const auto first = logical.cells.begin() + pos;
             int width = cols;
@@ -3110,6 +3160,7 @@ struct Rewrap {
             tl.cells.reserve(width);
             tl.cells.insert(tl.cells.end(), first, first + std::min(chunk, width));
             tl.cells.resize(width, blank);
+            if (pushedDown && width == cols) tl.cells.back().codepoint = 0;  // see endsInWrapPad
             // A span split by the wrap keeps one piece per row.
             for (const HyperlinkSpan &sp : logical.spans) {
                 if (sp.endCol < pos || sp.startCol >= pos + chunk) continue;
@@ -3138,7 +3189,7 @@ std::vector<std::pair<int, int>> rowPositions(const std::vector<TermLine> &lines
     for (const TermLine &tl : lines) {
         pos.emplace_back(logical, offset);
         if (tl.softWrapped) {
-            offset += static_cast<int>(tl.cells.size());
+            offset += static_cast<int>(tl.cells.size()) - (endsInWrapPad(tl) ? 1 : 0);
         } else {
             ++logical;
             offset = 0;
@@ -3255,7 +3306,7 @@ void TerminalGrid::resize(int rows, int cols) {
     applyPromptRegionShift();
     ResizeMap map;
     map.remapRegions = cols != m_cols &&
-        (!m_promptRegions.empty() || !m_savedMainPromptRegions.empty() ||
+        (m_commandOutputStart >= 0 || !m_promptRegions.empty() || !m_savedMainPromptRegions.empty() ||
          !m_inlineImages.empty() || !m_savedMainInlineImages.empty());
     map.oldScrollback = static_cast<int>(m_scrollback.size());
     map.reflowedScrollback = map.oldScrollback;
@@ -3603,7 +3654,8 @@ void TerminalGrid::renumberLines(int rows, const ResizeMap &map) {
     const int screenTop = map.reflowedScrollback + map.pushedAfter;
     auto renumber = [&](std::vector<PromptRegion> &regions,
                         std::vector<InlineImage> &images,
-                        const std::vector<ResizeRowDest> *screen) {
+                        const std::vector<ResizeRowDest> *screen,
+                        int *outputStart) {
         auto line = [&](int g) {
             if (g < 0) return g;
             if (g < map.oldScrollback)
@@ -3620,16 +3672,18 @@ void TerminalGrid::renumberLines(int rows, const ResizeMap &map) {
             if (endSet) pr.endLine = line(pr.endLine);
             pr.outputStartLine = line(pr.outputStartLine);
         }
+        if (outputStart) *outputStart = line(*outputStart);
         for (InlineImage &img : images)
             img.row = line(map.oldScrollback + img.row) - screenTop;
     };
     // While the alternate screen runs, the saved members hold the main screen's
     // regions and images, and the alternate screen is copied, not re-wrapped.
     if (m_altScreenActive) {
-        renumber(m_promptRegions, m_inlineImages, nullptr);
-        renumber(m_savedMainPromptRegions, m_savedMainInlineImages, &map.savedDest);
+        renumber(m_promptRegions, m_inlineImages, nullptr, nullptr);
+        renumber(m_savedMainPromptRegions, m_savedMainInlineImages, &map.savedDest,
+                 &m_commandOutputStart);
     } else {
-        renumber(m_promptRegions, m_inlineImages, &map.liveDest);
+        renumber(m_promptRegions, m_inlineImages, &map.liveDest, &m_commandOutputStart);
     }
 }
 

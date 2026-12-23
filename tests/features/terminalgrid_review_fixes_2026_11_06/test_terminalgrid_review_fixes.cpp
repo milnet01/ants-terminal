@@ -642,3 +642,114 @@ TEST(TerminalGridReviewFixes, Inv26DecLineDrawingPrintsBoxes) {
     EXPECT_EQ(printed("\x1b(0\x1b" "cq"), "q") << "a full reset ends it";
     EXPECT_EQ(printed("\x1b(0\xc3\xa9q\x1b[2b"), "é───") << "text and REP";
 }
+
+// INV-27
+TEST(TerminalGridReviewFixes, Inv27PromptsStayInLineOrder) {
+    const std::string prompt = "\x1b]133;A\x07$ \x1b]133;B\x07";
+    const std::string run = prompt + "x\r\n\x1b]133;C\x07out\r\n\x1b]133;D;1\x07";
+    Term t(10, 20);
+    t.feed(run + run + prompt + "\x1b[H\x1b[2J" + prompt);
+    ASSERT_EQ(t.grid.promptRegions().size(), 1u) << "the erased prompts are gone";
+    EXPECT_EQ(t.grid.promptRegions()[0].startLine, 0);
+
+    // The running command's own region outlives its erase, for the D to come.
+    Term c(10, 20);
+    c.feed(run + prompt + "clear\r\n\x1b]133;C\x07\x1b[H\x1b[2J");
+    ASSERT_EQ(c.grid.promptRegions().size(), 1u);
+    c.feed("\x1b]133;D;3\x07");
+    EXPECT_EQ(c.grid.promptRegions()[0].exitCode, 3);
+
+    // The output start follows the text through eviction and a re-wrap.
+    Term s(5, 20);
+    s.grid.setMaxScrollback(1000);
+    s.feed(run);
+    for (int i = 0; i < 1200; ++i) s.feed("old\r\n");
+    s.feed(prompt + "y\r\n\x1b]133;C\x07");
+    for (int i = 0; i < 10; ++i) s.feed("a longer line of text\r\n");
+    s.feed("\x1b]133;D;1\x07");
+    ASSERT_FALSE(s.grid.promptRegions().empty());
+    EXPECT_EQ(s.grid.commandOutputStartLine(), s.grid.promptRegions().back().outputStartLine);
+    s.grid.resize(5, 12);
+    EXPECT_EQ(s.grid.commandOutputStartLine(), s.grid.promptRegions().back().outputStartLine);
+    for (int i = 0; i < 1200; ++i) s.feed("more\r\n");
+    EXPECT_EQ(s.grid.commandOutputStartLine(), 0) << "its first lines were evicted";
+}
+
+// INV-28
+TEST(TerminalGridReviewFixes, Inv28RewrapAddsNoSpaceToWideText) {
+    std::setlocale(LC_CTYPE, "");
+    const std::string text = "漢字仮名交文章例題";
+    const auto joined = [](const TerminalGrid &g) {
+        QString out;
+        const auto add = [&out](const std::vector<Cell> &cells) {
+            for (const Cell &c : cells)
+                if (!c.isWideCont && c.codepoint != 0) out += QChar(static_cast<ushort>(c.codepoint));
+        };
+        for (int i = 0; i < g.scrollbackSize(); ++i) add(g.scrollbackLine(i));
+        for (int r = 0; r < g.rows(); ++r) add(g.screenRowCells(r));
+        return out.trimmed().toStdString();
+    };
+    Term t(6, 9);   // an odd width: every wrap leaves its last column empty
+    t.feed(text);
+    EXPECT_EQ(joined(t.grid), text);
+    for (const int cols : {10, 7, 12, 5, 18}) {
+        t.grid.resize(6, cols);
+        EXPECT_EQ(joined(t.grid), text) << cols << " columns";
+    }
+    EXPECT_EQ(t.grid.cellAt(0, 16).codepoint, uint32_t{U'題'}) << "all on one row again";
+
+    // A space the program printed there is kept.
+    Term sp(4, 5);
+    sp.feed("漢漢 漢");
+    sp.grid.resize(4, 10);
+    EXPECT_EQ(sp.grid.cellAt(0, 4).codepoint, uint32_t{' '});
+    EXPECT_EQ(sp.grid.cellAt(0, 5).codepoint, uint32_t{U'漢'});
+}
+
+// INV-29
+TEST(TerminalGridReviewFixes, Inv29LinksCoverTheirTextOnly) {
+    const std::string open = "\x1b]8;;https://example.com\x07", close = "\x1b]8;;\x07";
+    Term edge(4, 10);
+    edge.feed(open + "0123456789" + close);
+    ASSERT_EQ(edge.grid.screenHyperlinks(0).size(), 1u);
+    EXPECT_EQ(edge.grid.screenHyperlinks(0)[0].endCol, 9);
+
+    Term alt(12, 20);
+    alt.feed("\x1b[11;1H\x1b[?1049h\x1b[3;1H" + open + "x\x1b[?1049l" + close);
+    for (int r = 0; r < 12; ++r) EXPECT_TRUE(alt.grid.screenHyperlinks(r).empty()) << r;
+
+    Term rep(4, 20);
+    rep.feed("abc");
+    for (int i = 0; i < 100; ++i) rep.grid.addRowHyperlink(0, 0, 2, "https://example.com");
+    EXPECT_EQ(rep.grid.screenHyperlinks(0).size(), 1u);
+}
+
+// INV-30
+TEST(TerminalGridReviewFixes, Inv30ReportsSayWhatIsTrue) {
+    Term t;
+    t.feed("\x1b[c\x1b[?996n");
+    t.grid.setDefaultBg(QColor(Qt::white));
+    t.feed("\x1b[?996n");
+    ASSERT_EQ(t.replies.size(), 3u);
+    EXPECT_EQ(t.replies[0], "\x1b[?62;4;22c") << "4 is Sixel";
+    EXPECT_EQ(t.replies[1], "\x1b[?997;1n") << "dark";
+    EXPECT_EQ(t.replies[2], "\x1b[?997;2n") << "light";
+}
+
+// INV-31
+TEST(TerminalGridReviewFixes, Inv31EraseScrollbackKeepsTheScreen) {
+    Term t(3, 20);
+    t.feed("1\r\n2\r\n3\r\n4\r\nabc");
+    ASSERT_GT(t.grid.scrollbackSize(), 0);
+    t.feed("\x1b[3J");
+    EXPECT_EQ(t.grid.scrollbackSize(), 0);
+    EXPECT_EQ(t.grid.cellAt(2, 0).codepoint, uint32_t{'a'});
+}
+
+// INV-32
+TEST(TerminalGridReviewFixes, Inv32LongPromptIdIsNotKept) {
+    Term t;
+    t.feed("\x1b]133;A;aid=" + std::string(100000, 'x') + "\x07");
+    ASSERT_EQ(t.grid.promptRegions().size(), 1u);
+    EXPECT_LE(t.grid.promptRegions()[0].promptId.size(), 256u);
+}

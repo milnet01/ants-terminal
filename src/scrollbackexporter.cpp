@@ -170,7 +170,7 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
         // Lines are joined with '\n' and trailing empty lines are dropped,
         // so an empty line's separator is written only once a later
         // non-empty line proves it is not trailing.
-        QString line = cellLineText(cells, combining, m_cols);
+        QString line = cellLineText(cells, combining, m_cols, /*skipWideCont=*/true);
         while (line.endsWith(' ')) line.chop(1);
         // m_next is this line's index. A text export always starts at line 0,
         // so m_next > 0 means "not the first line"; a ranged text export
@@ -240,7 +240,7 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
         return write(html.toUtf8());
     }
     case Format::Cast: {
-        QString line = cellLineText(cells, combining, m_cols);
+        QString line = cellLineText(cells, combining, m_cols, /*skipWideCont=*/true);
         while (!line.isEmpty() && line.back().isSpace() && line.back() != '\n')
             line.chop(1);
         line += '\n';
