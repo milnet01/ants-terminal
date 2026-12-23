@@ -140,3 +140,9 @@ A heading inside a fenced block neither opens the Invariants section nor ends
 it, so a fenced `## Invariants` example before the real section is not read
 as the section, and the parser and the lint count the real section's
 invariants. Test: `SpecLint.Ants6972InvariantsSectionSkipsFencedHeadings`.
+
+## ANTS-5969 — a long id gap skips sibling-owned numbers
+
+A run of missing numbers too long to list one by one still leaves out the
+numbers a sibling spec owns. Each part left is reported by its own length.
+Test: `SpecLint.Ants5969LongGapSkipsSiblingNumbers`.

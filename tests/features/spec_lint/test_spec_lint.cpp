@@ -2265,3 +2265,29 @@ TEST(SpecLint, Ants7281RangeBulletCountsOnlyInInvariants) {
         "- **INV-2 to INV-4** — how a range bullet is written.\n"), QStringLiteral("r.md"), {});
     EXPECT_EQ(countKind(r, "invariant_id_gap"), 3);
 }
+
+// ANTS-5969 — a long id gap drops the numbers a sibling spec owns, as a short
+// one does, and reports what is left.
+TEST(SpecLint, Ants5969LongGapSkipsSiblingNumbers) {
+    const QString doc = QStringLiteral(
+        "# ANTS-1 — s\n\n## 3. Invariants\n\n"
+        "- **INV-1** — a. *Test:* t → ok.\n"
+        "- **INV-200** — b. *Test:* t → ok.\n");
+
+    SpecLint::Options all;
+    for (int n = 2; n < 200; ++n) all.siblingInvNumbers.insert(n);
+    const SpecLint::Result owned = SpecLint::check(doc, QStringLiteral("s.md"), all);
+    EXPECT_EQ(countKind(owned, "invariant_id_gap"), 0);
+    EXPECT_EQ(owned.idGapsSuppressed, 198);
+
+    SpecLint::Options one;
+    one.siblingInvNumbers = QSet<int>{100};
+    const SpecLint::Result r = SpecLint::check(doc, QStringLiteral("s.md"), one);
+    QStringList messages;
+    for (const auto &f : r.findings)
+        if (f.kind == QLatin1String("invariant_id_gap")) messages << f.message;
+    ASSERT_EQ(messages.size(), 2);
+    EXPECT_TRUE(messages.at(0).contains(QStringLiteral("INV-2 to INV-99")));
+    EXPECT_TRUE(messages.at(1).contains(QStringLiteral("INV-101 to INV-199")));
+    EXPECT_EQ(r.idGapsSuppressed, 1);
+}

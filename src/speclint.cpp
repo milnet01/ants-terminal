@@ -1000,22 +1000,8 @@ void checkIdGaps(const QStringList &lines, const QVector<bool> &fence,
                                    QStringLiteral("INV-%1").arg(n)}}
                     : QJsonObject{});
         };
-        QList<int> nums(have.cbegin(), have.cend());
-        std::sort(nums.begin(), nums.end());
-        for (qsizetype k = 0; k + 1 < nums.size(); ++k) {
-            const int a = nums.at(k), b = nums.at(k + 1);
-            const qint64 run = qint64(b) - a - 1;
-            if (run <= 0) continue;
-            if (run <= kLongRun) {
-                for (int n = a + 1; n < b; ++n) reportGap(n);
-                continue;
-            }
-            // A long run is reported as a probable typo in `b`, not as missing
-            // invariants, so only the floor applies: numbers a sibling spec
-            // owns are not suppressed here as reportGap suppresses them.
-            int from = a + 1;
-            if (b - 1 < idBase) { r.idGapsSuppressed += int(run); continue; }
-            if (from < idBase) { r.idGapsSuppressed += idBase - from; from = idBase; }
+        // One run too long to list, from `from` to `to`, before anchor `b`.
+        const auto reportRun = [&](int from, int to, int b) {
             // INV-<b> may be held only as a lettered id (INV-7b) or by a
             // range bullet: then the first anchored id from b on (ANTS-7281).
             int line = anchorLine.value(QStringLiteral("INV-%1").arg(b), 0);
@@ -1027,12 +1013,40 @@ void checkIdGaps(const QStringList &lines, const QVector<bool> &fence,
                 QStringLiteral("INV-%1 to INV-%2 (%3 numbers) are missing from "
                                "the id sequence — a run this long is more likely "
                                "a mistyped id than withdrawn invariants")
-                    .arg(from).arg(b - 1).arg(qint64(b) - from),
+                    .arg(from).arg(to).arg(qint64(to) - from + 1),
                 false,
                 opts.diff.active
                     ? QJsonObject{{QStringLiteral("invariant"),
                                    QStringLiteral("INV-%1").arg(from)}}
                     : QJsonObject{});
+        };
+        QList<int> nums(have.cbegin(), have.cend());
+        std::sort(nums.begin(), nums.end());
+        for (qsizetype k = 0; k + 1 < nums.size(); ++k) {
+            const int a = nums.at(k), b = nums.at(k + 1);
+            const qint64 run = qint64(b) - a - 1;
+            if (run <= 0) continue;
+            if (run <= kLongRun) {
+                for (int n = a + 1; n < b; ++n) reportGap(n);
+                continue;
+            }
+            // A long run is reported as a probable typo in `b`. The floor and
+            // the sibling specs' numbers come out of it first, and each part
+            // left is reported by its own length.
+            int from = a + 1;
+            if (b - 1 < idBase) { r.idGapsSuppressed += int(run); continue; }
+            if (from < idBase) { r.idGapsSuppressed += idBase - from; from = idBase; }
+            QList<int> stops;
+            for (const int n : opts.siblingInvNumbers)
+                if (n >= from && n < b) stops << n;
+            std::sort(stops.begin(), stops.end());
+            r.idGapsSuppressed += int(stops.size());
+            stops << b;
+            for (const int stop : stops) {
+                if (stop - from > kLongRun) reportRun(from, stop - 1, b);
+                else for (int n = from; n < stop; ++n) reportGap(n);
+                from = stop + 1;
+            }
         }
     }
 }
