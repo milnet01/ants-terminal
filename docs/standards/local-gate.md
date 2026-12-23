@@ -507,7 +507,9 @@ record it skipped on. `githooks/pre-push` does this.
 
 **Run a gate by hand as `~/.claude/githooks/pre-push --run-gate`.** It runs
 the gate on the working files, where a push would run it, and writes the
-record on a full pass, so the push does not run it twice. The key is the tree the working files make, untracked
+record on a full pass, so the push does not run it twice. It first scans for
+secrets what a push of those files would send, and starts no gate on a
+finding. The key is the tree the working files make, untracked
 ones included, so the push skips only when its commit holds exactly those
 files. A file that changed during the run writes no record. A repository with
 a hook of its own gets the skip only if that hook reads the record.
