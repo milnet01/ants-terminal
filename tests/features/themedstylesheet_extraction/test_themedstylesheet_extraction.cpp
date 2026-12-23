@@ -391,18 +391,18 @@ TEST(ThemedstylesheetExtraction, Ants7885ButtonTextIsReadableInEveryState) {
     const struct {
         const char *name;
         QStyle::State state;
-        bool required;
+        double floor;
     } states[] = {
-        {"normal", kOn, true},
-        {"hover", kOn | QStyle::State_MouseOver, true},
-        {"pressed by mouse", kOn | QStyle::State_MouseOver | QStyle::State_Sunken, true},
-        {"pressed by keyboard", kOn | QStyle::State_Sunken, true},
-        {"checked", kOn | QStyle::State_On, true},
-        {"checked, hover", kOn | QStyle::State_On | QStyle::State_MouseOver, true},
+        {"normal", kOn, 4.5},
+        {"hover", kOn | QStyle::State_MouseOver, 4.5},
+        {"pressed by mouse", kOn | QStyle::State_MouseOver | QStyle::State_Sunken, 4.5},
+        {"pressed by keyboard", kOn | QStyle::State_Sunken, 4.5},
+        {"checked", kOn | QStyle::State_On, 4.5},
+        {"checked, hover", kOn | QStyle::State_On | QStyle::State_MouseOver, 4.5},
         {"checked, pressed by mouse",
-         kOn | QStyle::State_On | QStyle::State_MouseOver | QStyle::State_Sunken, true},
-        // WCAG 1.4.3 exempts a disabled control, so a low figure is only printed.
-        {"disabled", QStyle::State_None, false},
+         kOn | QStyle::State_On | QStyle::State_MouseOver | QStyle::State_Sunken, 4.5},
+        // WCAG 1.4.3 exempts a disabled control; the user asked for 3:1.
+        {"disabled", QStyle::State_None, 3.0},
     };
     const struct {
         const char *name;
@@ -424,13 +424,8 @@ TEST(ThemedstylesheetExtraction, Ants7885ButtonTextIsReadableInEveryState) {
                 const double ratio =
                     drawnTextContrast(image, image.rect().adjusted(6, 6, -6, -6));
                 ++measured;
-                if (s.required) {
-                    EXPECT_GE(ratio, 4.5) << theme.name.toStdString() << ": "
+                EXPECT_GE(ratio, s.floor) << theme.name.toStdString() << ": "
                                           << kind.name << ", " << s.name;
-                } else if (ratio < 4.5) {
-                    std::fprintf(stderr, "note: %s: %s, %s: %.2f\n",
-                                 qPrintable(theme.name), kind.name, s.name, ratio);
-                }
             }
         }
     }
@@ -573,6 +568,13 @@ TEST(ThemedstylesheetExtraction, Ants7885HighlightedAndMutedTextIsReadable) {
         // The sheet starts "color: #rrggbb;".
         const QColor program(themedstylesheet::buildStatusProcessStylesheet(theme).mid(7, 7));
         check("status bar, program name", Themes::contrastRatio(program, theme.bgSecondary));
+        // The badges: branch, Public and Private, Broadcast.
+        for (const int i : {1, 2, 3}) {
+            const QColor badge = ruleTextColour(
+                themedstylesheet::buildChipStylesheet(theme, theme.ansi[i], 0),
+                QStringLiteral("QLabel"));
+            check("status bar badge", Themes::contrastRatio(badge, theme.bgSecondary));
+        }
 
         QListWidget list;
         QTreeWidget tree;

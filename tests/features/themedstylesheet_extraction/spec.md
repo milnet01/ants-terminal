@@ -60,10 +60,11 @@ exercised without instantiating any QWidget).
   Covers each kind of button `buildAppStylesheet` has rules for: push
   buttons, the Roadmap window's tool buttons and the pulsing model chip. The
   test draws each button and reads both colours off the drawing. A disabled
-  button's figure is printed, not required. The same floor holds for text on
+  button's text needs 3:1. The same floor holds for text on
   a selection or highlight: a menu-bar or menu entry, a selected or hovered
   tab, a selected or hovered list, tree, table or command-palette row, a
   selected combo-box row, and selected text in a line, text or number field.
-  It holds too for the program name on the status bar, and for the names of
-  unselected tabs and the status bar's own text, both drawn in `mutedText`; `applyTheme` gives the tab bar that same colour.
+  It holds too for the program name and the badges on the status bar, and for
+  the names of unselected tabs and the status bar's own text, both drawn in
+  `mutedText`; `applyTheme` gives the tab bar that same colour.
   The selected tab alone has a line under it, at least 3:1 against the tab.

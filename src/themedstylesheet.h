@@ -35,6 +35,10 @@ QString buildAppStylesheet(const Theme &theme);
 // colour wash by the contrast of the name drawn over it.
 QColor mutedText(const Theme &theme);
 
+// The theme's textSecondary as the text of a switched-off control, at least
+// 3:1 on bgSecondary and bgPrimary.
+QColor disabledText(const Theme &theme);
+
 // Per-widget templates — each takes only the data its QSS needs.
 QString buildMenuBarStylesheet(const Theme &theme);
 QString buildStatusMessageStylesheet(const Theme &theme);
@@ -47,7 +51,8 @@ QString buildGitSeparatorStylesheet(const Theme &theme);
 // chip, 0 on the repo-visibility chip), so the helper takes it
 // as a parameter. Foreground colour comes from the caller —
 // branch chip picks green/amber by primary-branch flag, the
-// visibility chip picks green/red by Public/Private. Different
+// visibility chip picks green/amber by Public/Private. The chip moves that
+// colour's lightness where the theme's own is under 4.5:1. Different
 // policies, same QSS shape.
 QString buildChipStylesheet(const Theme &theme, const QColor &fgColor, int leftMarginPx);
 

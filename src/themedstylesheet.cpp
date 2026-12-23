@@ -16,6 +16,10 @@ namespace {
 // fill behind it: WCAG 2.1's figure for ordinary text.
 constexpr double kTextContrast = 4.5;
 
+// The least contrast a switched-off control's text may have: clear enough to
+// read, faint enough to look switched off (user, 2026-12-23).
+constexpr double kDisabledTextContrast = 3.0;
+
 // Text on an accent fill (a hovered button, a selected row, selected text, a
 // highlighted menu entry): whichever of the theme's two backgrounds reads
 // better there, lightened or darkened where neither reaches the floor.
@@ -69,6 +73,13 @@ QColor mutedText(const Theme &theme) {
     return Themes::readable(theme.textSecondary, theme.bgSecondary, kTextContrast);
 }
 
+QColor disabledText(const Theme &theme) {
+    // Buttons sit on bgSecondary and text fields on bgPrimary.
+    return Themes::readable(
+        Themes::readable(theme.textSecondary, theme.bgSecondary, kDisabledTextContrast),
+        theme.bgPrimary, kDisabledTextContrast);
+}
+
 QString buildAppStylesheet(const Theme &theme) {
     // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
     // The `opacity` config key only affects the terminal content area — this is
@@ -84,7 +95,7 @@ QString buildAppStylesheet(const Theme &theme) {
     //
     // Placeholders, filled by the .arg() call at the end in this order:
     //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border
-    //   %5 accent       %6 textSecondary  %7 text on accent
+    //   %5 accent       %6 disabled text  %7 text on accent
     //   %8 button text on border         %9 muted text on bgSecondary
     // menuBarRules() is joined on, not passed to .arg(): .arg() numbers the
     // placeholders it finds in order, so a gap would hand one the wrong value.
@@ -278,7 +289,7 @@ QString buildAppStylesheet(const Theme &theme) {
           theme.textPrimary.name(),                            // %3
           theme.border.name(),                                 // %4
           theme.accent.name(),                                 // %5
-          theme.textSecondary.name(),                          // %6
+          disabledText(theme).name(),                          // %6
           textOnAccent(theme).name(),                          // %7
           Themes::readable(theme.textPrimary, theme.border,
                            kTextContrast).name(),              // %8
@@ -320,7 +331,9 @@ QString buildChipStylesheet(const Theme &theme, const QColor &fgColor, int leftM
     // branch chip (paired with the git-separator), 0 on the
     // repo-visibility badge (sits flush against the title bar).
     // Foreground colour is the caller's policy (green/amber for
-    // primary-vs-feature branch, green/red for Public/Private).
+    // primary-vs-feature branch, green/amber for Public/Private, red for
+    // Broadcast); only its lightness moves, where the theme's own is hard to
+    // read on the chip (user, 2026-12-23).
     //
     // Margin formatting mirrors CSS-spec convention exactly: zero
     // is unit-free (`0`), non-zero carries the `px` suffix
@@ -334,7 +347,7 @@ QString buildChipStylesheet(const Theme &theme, const QColor &fgColor, int leftM
         "QLabel { color: %1; background: %2; border: 1px solid %3; "
         "border-radius: 3px; padding: 1px 8px; margin: 2px 6px 2px %4; "
         "font-size: 11px; font-weight: 600; }")
-        .arg(fgColor.name(),
+        .arg(Themes::readable(fgColor, theme.bgSecondary, kTextContrast).name(),
              theme.bgSecondary.name(),
              theme.border.name(),
              marginLeft);
