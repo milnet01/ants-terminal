@@ -299,3 +299,28 @@ TEST(roadmap_query_prose_no_id_warning, Ants7297QueryHeadlineOnly) {
             << "query_fields must not claim the body was searched";
     }
 }
+
+// ANTS-6281 (keyword filter INV-13) — under regex:true a query starting
+// "regex:" gets a query_hint: the prefix is matched as text.
+TEST(roadmap_query_prose_no_id_warning, Ants6281LiteralRegexPrefixIsHinted) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Roadmap\n\n## Work\n\n"
+                "- \xF0\x9F\x93\x8B [ANTS-7001] **First fix.**\n");
+    }
+    for (const char *query : {"regex:absent|First", "absent|First"}) {
+        RemoteControl rc(nullptr);
+        const QJsonObject o = rc.cmdRoadmapQuery(
+            {{QStringLiteral("caller_cwd"), tmp.path()},
+             {QStringLiteral("regex"), true},
+             {QStringLiteral("query"), QLatin1String(query)}}).object();
+        ASSERT_TRUE(o.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(o).toJson().constData();
+        EXPECT_EQ(o.contains(QStringLiteral("query_hint")),
+                  QLatin1String(query).startsWith(QLatin1String("regex:")))
+            << QJsonDocument(o).toJson().constData();
+    }
+}

@@ -70,6 +70,9 @@ It is a list-path filter, not a targeted selector.
 - **INV-12** (ANTS-7297) — `query_headline_only:true` leaves the body out of
   the `query` match, and `query_fields` then omits `body`.
   *Test:* `roadmap_query_prose_no_id_warning.Ants7297QueryHeadlineOnly`.
+- **INV-13** (ANTS-6281) — under `regex:true` a `query` starting `regex:`
+  gets a `query_hint` saying the prefix is matched as literal text.
+  *Test:* `roadmap_query_prose_no_id_warning.Ants6281LiteralRegexPrefixIsHinted`.
 - **INV-7** (ANTS-3420 → ANTS-3422) — the `mainwindow.cpp` `roadmap_query`
   provider forwards `query` (and the ANTS-3402 `max_body_bytes` /
   ANTS-1907 `include_section_etags` / `section_etag_match` companions) to
