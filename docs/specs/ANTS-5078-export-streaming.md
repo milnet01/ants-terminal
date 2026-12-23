@@ -151,8 +151,10 @@ fixture sets both to fixed values through `promptRegions()`.
   trailing-empty-line trim, which only a sliced writer can get wrong
   across slices. *Test:* `tests/features/scrollback_export_streaming`.
 - **INV-2** — Html output is byte-identical to `exportAsHtml`, including
-  inverse, bold and a non-default background. Broken by a changed span
-  rule. *Test:* `tests/features/scrollback_export_streaming`.
+  inverse, bold and a non-default background. It departs from that function
+  in two places: a change of bold, italic, underline or strikethrough alone
+  also starts a span, and combining marks follow their cell (ANTS-5822).
+  Broken by a changed span rule. *Test:* `tests/features/scrollback_export_streaming`.
 - **INV-3** — Cast output is byte-identical to `exportBlockAsCast`, for a
   block whose output starts in scrollback and ends on the screen, with a
   quote and a backslash in it. A tab from the parser moves the cursor and

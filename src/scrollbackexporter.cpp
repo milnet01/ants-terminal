@@ -184,6 +184,7 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
     case Format::Html: {
         QString html;
         QColor lastFg, lastBg;
+        int lastStyle = -1;   // the span's classes, one bit each
         bool inSpan = false;
         // ANTS-6703 — a cell past a row's stored cells (scrollback drops a
         // row's plain-blank tail) exports as the blank the grid would have
@@ -200,8 +201,11 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
             QColor bg = cell.attrs.bg;
             if (cell.attrs.inverse) std::swap(fg, bg);
 
-            // Open new span if colors changed
-            if (fg != lastFg || bg != lastBg || c == 0) {
+            const int cellStyle = (cell.attrs.bold ? 1 : 0)
+                                | (cell.attrs.italic ? 2 : 0)
+                                | (cell.attrs.underline ? 4 : 0)
+                                | (cell.attrs.strikethrough ? 8 : 0);
+            if (fg != lastFg || bg != lastBg || cellStyle != lastStyle || c == 0) {
                 if (inSpan) html += "</span>";
                 QString style = "color:" + fg.name() + ";";
                 if (bg != m_request.defaultBg)
@@ -218,6 +222,7 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
                 inSpan = true;
                 lastFg = fg;
                 lastBg = bg;
+                lastStyle = cellStyle;
             }
 
             uint32_t cp = cell.codepoint;
@@ -226,6 +231,9 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
             else if (cp == '>') html += "&gt;";
             else if (cp == '&') html += "&amp;";
             else html += QString::fromUcs4(reinterpret_cast<const char32_t *>(&cp), 1);
+            if (const auto it = combining.find(c); it != combining.end())
+                for (const uint32_t mark : it->second)
+                    html += QString::fromUcs4(reinterpret_cast<const char32_t *>(&mark), 1);
         }
         if (inSpan) html += "</span>";
         html += "\n";
