@@ -1483,6 +1483,21 @@ JSON
         fail "INV-15 install broke on hooks dir $odd_dir: $(jq -c .hooks "$odd_set" 2>&1)"
     fi
 
+    # ANTS-6098 — no backup, no rewrite. A directory where the backup's own
+    # name would land makes the copy fail.
+    reg="$tmp/reg-settings.json"
+    bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1
+    rm -f "$reg.ants-backup"
+    mkdir -p "$reg.ants-backup/${reg##*/}"
+    cp "$reg" "$tmp/before-uninstall.json"
+    rc=0
+    bash "$INSTALLER" --uninstall --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] && cmp -s "$reg" "$tmp/before-uninstall.json"; then
+        pass "ANTS-6098 uninstall stops when the backup fails"
+    else
+        fail "ANTS-6098 uninstall rewrote settings.json without a backup (rc=$rc)"
+    fi
+
     # INV-5 symlink abort.
     rm -f "$tmp/symlink-target"
     ln -s /etc/hosts "$tmp/symlink-target"

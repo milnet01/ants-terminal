@@ -71,6 +71,9 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
 15. **INV-15 (hooks dir escaped).** A `--hooks-dir` holding `"` or
     `\` installs, and each command is that exact path (ANTS-6974).
 
+16. **ANTS-6098 (backup first).** When the backup copy fails, uninstall exits
+    non-zero and leaves settings.json as it was.
+
 ## ANTS-2141 — grep/find soft-warn (appended; existing 1-13 unchanged)
 
 Source spec: [docs/specs/ANTS-2141-soft-warn-grep-find-over.md](../../../docs/specs/ANTS-2141-soft-warn-grep-find-over.md).

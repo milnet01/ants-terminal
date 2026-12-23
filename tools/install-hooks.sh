@@ -215,7 +215,7 @@ if [ "$uninstall" -eq 1 ]; then
         exit 0
     fi
     if [ -f "$target" ]; then
-        cp --no-dereference -- "$target" "${target}.ants-backup" 2>/dev/null || true
+        cp --no-dereference -- "$target" "${target}.ants-backup"
     fi
     atomic_write_settings "$new_content"
     for f in "${pack_files[@]}"; do
