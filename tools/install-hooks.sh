@@ -151,12 +151,13 @@ splice_install() {
 
 # True when the pack's commands are registered exactly as hook_entries
 # writes them: same events, matchers and settings.
-registrations_current() {
-    jq -e --argjson pack "$(hook_entries)" --argjson cmds "$pack_commands" '
-        def regs: [(.hooks // {}) | to_entries[] | .key as $e | .value[]
+# shellcheck disable=SC2016  # jq's $cmds, not the shell's
+regs_def='def regs: [(.hooks // {}) | to_entries[] | .key as $e | .value[]
                    | .matcher as $m | .hooks[]?
                    | select(.command as $c | $cmds | index($c))
-                   | [$e, $m, .]] | sort;
+                   | [$e, $m, .]] | sort;'
+registrations_current() {
+    jq -e --argjson pack "$(hook_entries)" --argjson cmds "$pack_commands" "$regs_def"'
         regs == ($pack | regs)' "$target" >/dev/null
 }
 
@@ -262,6 +263,16 @@ if sentinel_and_scripts_current; then
 fi
 
 new_content="$(splice_install)"
+
+# Name each registration of the pack's that differs and is about to be
+# replaced: it may be the user's own edit. settings.json.ants-backup keeps it.
+if [ -f "$target" ]; then
+    verb="replaced"
+    [ "$dry_run" -eq 1 ] && verb="would replace"
+    jq -r --argjson pack "$(hook_entries)" --argjson cmds "$pack_commands" --arg verb "$verb" "$regs_def"'
+        (regs - ($pack | regs))[]
+        | "\($verb): \(.[0]) [\(.[1] // "no matcher")] \(.[2] | tojson)"' "$target"
+fi
 
 if [ "$dry_run" -eq 1 ]; then
     echo "[dry-run] would write to: $target"

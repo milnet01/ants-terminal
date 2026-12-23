@@ -1500,7 +1500,15 @@ JSON
     want="$(jq -S . "$reg")"
     jq 'del(.hooks.UserPromptSubmit) | .hooks.PreToolUse[0].matcher = "Edit"' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
     bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1
-    if [ "$(jq -S . "$reg")" = "$want" ]; then
+    reg_changed="$(jq -S . "$reg")"
+    jq '.hooks.UserPromptSubmit[0].hooks[0].timeout = 99' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
+    said="$(bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" 2>&1)"
+    if printf '%s' "$said" | grep -q 'replaced: UserPromptSubmit.*"timeout":99'; then
+        pass "ANTS-6094 a re-run names the registration it replaced"
+    else
+        fail "ANTS-6094 an edited timeout was reset without a word: $said"
+    fi
+    if [ "$reg_changed" = "$want" ]; then
         pass "ANTS-6094 a re-run applies a missing and a changed registration"
     else
         fail "ANTS-6094 re-run left the registrations as they were: $(jq -c .hooks "$reg")"

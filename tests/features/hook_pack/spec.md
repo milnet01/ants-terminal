@@ -73,7 +73,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
 
 16. **ANTS-6094 (registrations).** A re-run over an install whose pack
     registrations differ from `hook_entries` (one missing, a matcher changed)
-    writes them again. A user's own hook does not force a re-install.
+    writes them again, naming each one it replaced. A user's own hook does
+    not force a re-install.
 17. **ANTS-6098 (backup first).** When the backup copy fails, uninstall exits
     non-zero and leaves settings.json as it was.
 
