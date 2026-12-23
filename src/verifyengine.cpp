@@ -473,6 +473,7 @@ VerifyReport runVerify(const QString &projectPath,
     int timeoutTotal = qBound(opts.minTotalTimeoutSec, opts.timeoutSec, kTimeoutHi);
 
     // Apply `only` filter — if non-empty, keep only matching gates.
+    const QList<GateConfig> allConfigured = configured;
     if (!opts.only.isEmpty()) {
         QList<GateConfig> filtered;
         for (const auto &gc : configured) {
@@ -514,7 +515,12 @@ VerifyReport runVerify(const QString &projectPath,
         const GateConfig *gc = findConfigured(g);
         if (!gc) {
             r.ran = false;
-            r.skippedReason = QStringLiteral("no command configured");
+            const bool excluded = std::any_of(
+                allConfigured.cbegin(), allConfigured.cend(),
+                [g](const GateConfig &c) { return c.name == g; });
+            r.skippedReason = excluded
+                ? QStringLiteral("excluded by gates filter")
+                : QStringLiteral("no command configured");
             resultsByOrder.append(r);
             continue;
         }

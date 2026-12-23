@@ -141,7 +141,7 @@ tool did its job.
 |---|---|---|---|
 | `ran` | bool | did the gate execute (process started) | always |
 | `passed` | bool | exit code 0 (or, for `tests`, all tests passed; a `ctest` run that found none does not pass) | always |
-| `skipped_reason` | string | why the gate didn't run cleanly | `ran:false`, ran-but-killed (timeout / SIGKILL), or a `ctest` gate that found no tests |
+| `skipped_reason` | string | why the gate didn't run cleanly | `ran:false` (unconfigured, left out by the `gates` filter, or a prior gate failed), ran-but-killed (timeout / SIGKILL), or a `ctest` gate that found no tests |
 | `exit_code` | int | the underlying process's exit | `ran:true` only |
 | `duration_sec` | number | wall-clock, 1-decimal precision | `ran:true` only |
 | `log_tail` | string | tail of stdout+stderr, see § 2.5 | `ran:true` only |

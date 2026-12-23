@@ -250,6 +250,26 @@ TEST(VerifyEngine, Inv15CtestWithNoTestsDoesNotPass) {
     EXPECT_FALSE(rep.allPassed);
 }
 
+// INV-16 (ANTS-5982) — a gate the caller filtered out is not "unconfigured".
+TEST(VerifyEngine, Inv16FilteredGateSaysItWasExcluded) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), ".ants/verify.json", R"({
+        "build": {"command": "true", "format": "plain"},
+        "tests": {"command": "true", "format": "plain"}
+    })");
+    VerifyEngine::VerifyOptions opts;
+    opts.timeoutSec = 30;
+    opts.only = {VerifyEngine::GateName::Build};
+    auto rep = VerifyEngine::runVerify(tmp.path(), opts);
+    const auto *tests = findGate(rep, VerifyEngine::GateName::Tests);
+    const auto *lint = findGate(rep, VerifyEngine::GateName::Lint);
+    ASSERT_NE(tests, nullptr);
+    ASSERT_NE(lint, nullptr);
+    EXPECT_EQ(tests->skippedReason, QStringLiteral("excluded by gates filter"));
+    EXPECT_EQ(lint->skippedReason, QStringLiteral("no command configured"));
+}
+
 // ANTS-4996 — ctest's green summary has no "tests failed" clause, and the
 // parser required it, so a green run left the counts unset.
 TEST(VerifyEngine, Ants4996GreenCtestSummaryWithoutFailedClause) {

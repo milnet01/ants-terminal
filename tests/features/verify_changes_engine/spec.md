@@ -76,6 +76,11 @@ Pairs with docs/specs/ANTS-1289-verify-changes-mcp-tool.md.
   exits 0 having printed `No tests were found` and no summary reports
   `passed:false`, `skipped_reason:"no tests were found"`.
 
+- **INV-16 (a filtered gate says so, ANTS-5982)** — a configured gate the
+  `gates` filter leaves out reports
+  `skipped_reason:"excluded by gates filter"`; an unconfigured one keeps
+  `"no command configured"`.
+
 ## Out of scope
 
 - **Inverse check** (a CMake source-list entry pointing at a
