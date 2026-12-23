@@ -1965,20 +1965,17 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     t["name"] = "audit_dismiss";
                     t["description"] = QStringLiteral(
                         "Record learned false-positive verdicts in "
-                        "<project>/.audit_cache/learned-fp.jsonl, the fingerprint "
-                        "ledger audit_run and the Audit dialog both filter on, so a "
-                        "finding stays suppressed on later sweeps. Pass `rule` plus "
-                        "EITHER `fingerprint` OR `file`+`message`, or `entries[]` for "
-                        "many. Re-dismissing changes nothing unless `replace_reason` "
-                        "is set. op:\"revoke\" lifts a dismissal that proved wrong, so "
-                        "the finding is reported again; beside a `fingerprint` it needs "
-                        "no `rule`. Returns {ok, path, fingerprint, computed, rule, "
-                        "reason, timestamp, outcome, hint?}; with entries {ok, path, "
-                        "applied[], applied_count, skipped[], skipped_count, "
-                        "changed, hint?}. Refusals: bad_args, bad_mode, bad_op_combo, "
-                        "no_project, read_failed, write_failed. "
-                        "caller_cwd required. Not audit_falsepos_log, which writes the "
-                        "reviewers' prose ledger. Many files, one rule: "
+                        "<project>/.audit_cache/learned-fp.jsonl, which audit_run and "
+                        "the Audit dialog filter on, so a finding stays suppressed. "
+                        "Pass `rule` plus EITHER `fingerprint` OR `file`+`message`, or "
+                        "`entries[]` for many. Re-dismissing changes nothing unless "
+                        "`replace_reason` is set. op:\"revoke\" lifts a wrong "
+                        "dismissal, so the finding is reported again. Returns {ok, "
+                        "path, fingerprint, rule, reason, outcome, hint?}; with "
+                        "entries {applied[], skipped[], changed}. Refusals: bad_args, "
+                        "bad_mode, bad_op_combo, no_project, read_failed, "
+                        "write_failed. caller_cwd required. Not audit_falsepos_log "
+                        "(reviewers' prose). Many files, one rule: "
                         ".audit_allowlist.json.");
                     t["detail"] = QStringLiteral(
                         "Record learned-false-positive verdicts into "
@@ -2045,9 +2042,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "files added later. This verb does not write that "
                         "file.");
                     t["selection_hint"] = QStringLiteral(
-                        "Use when you have verified an audit finding is a "
-                        "false positive and want audit_run and the Audit "
-                        "dialog to stop reporting it, or with op:\"revoke\" "
+                        "Use when an audit finding is verified as a "
+                        "false positive and audit_run and the Audit dialog "
+                        "should stop reporting it, or with op:\"revoke\" "
                         "when a dismissed finding proved real. NOT for a "
                         "reviewer's prose claim: that is audit_falsepos_log.");
                     QJsonObject schema;
