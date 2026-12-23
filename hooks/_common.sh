@@ -146,11 +146,17 @@ ants_is_source_search() {
     # pre is the first pipeline stage, so "X | grep" is not a search.
     ants_nudge_command_head "$cmd" || return 1
     local pre="$ANTS_NUDGE_PRE"
+    local first second
+    read -r first second _ <<<"$pre"
+    # Only a search command goes on: the bounded test below strips quoted text
+    # one match at a time, which takes seconds on a long heredoc command.
+    case "$first" in
+        rg|ag|ack|ack-grep|grep|egrep|fgrep|git|find) ;;
+        *) return 1 ;;
+    esac
     ants_search_output_bounded "$cmd" "$pre" && return 1
 
     # Eligibility — inspect the leading command token(s).
-    local first second
-    read -r first second _ <<<"$pre"
     case "$first" in
         rg)            ANTS_NUDGE_TOOL=rg;       return 0 ;;
         ag)            ANTS_NUDGE_TOOL=ag;       return 0 ;;

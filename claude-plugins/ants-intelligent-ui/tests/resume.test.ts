@@ -128,6 +128,13 @@ test('any other block keeps its language', () => {
   expect(markResumeBlocks(drawing)).toBe(drawing)
 })
 
+test('a deeply indented fence inside a resume block does not close it', () => {
+  const md = 'Resume prompt:\n\n```resume\nRun:\n    ```bash\n    make\n    ```\nThen /clear\n```\n'
+  expect(markResumeBlocks(md)).toBe(md)
+  const listed = '- ```sh\n  ls\n  ```\n\nResume prompt:\n\n```\nx\n```\n'
+  expect(markResumeBlocks(listed)).toContain('```resume\nx')
+})
+
 test('only the language of a resume prompt changes, and Claude is asked for it', () => {
   expect(markResumeBlocks('Resume prompt:\n\n~~~~text title\n```sh\nls\n```\n~~~~\n\n```sh\nls\n```\n'))
     .toBe('Resume prompt:\n\n~~~~resume title\n```sh\nls\n```\n~~~~\n\n```sh\nls\n```\n')

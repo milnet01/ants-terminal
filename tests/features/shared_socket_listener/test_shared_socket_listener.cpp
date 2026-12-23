@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -28,6 +29,7 @@
 #include <thread>
 #include <vector>
 
+#include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -643,4 +645,41 @@ TEST(SharedSocketListener, Ants5138StalledReplyExitsNonZero) {
         std::this_thread::sleep_for(std::chrono::milliseconds(600));
     });
     EXPECT_EQ(rc, 1) << "a half-written reply was printed as an answer";
+}
+
+// ANTS-8074 — a capped reply plus its envelope is over 1 MiB and is printed.
+TEST(SharedSocketListener, Ants8074ClientAcceptsAReplyOverOneMiB) {
+    std::fflush(stdout);
+    const int saved = ::dup(1);
+    const int sink = ::open("/dev/null", O_WRONLY);
+    ::dup2(sink, 1);
+    const int rc = runClientAgainst([](int cfd) {
+        const QByteArray reply = "{\"ok\":true,\"text\":\"" +
+                                 QByteArray(1536 * 1024, 'x') + "\"}\n";
+        qsizetype off = 0;
+        while (off < reply.size()) {
+            const ssize_t n = ::send(cfd, reply.constData() + off,
+                                     static_cast<size_t>(reply.size() - off), MSG_NOSIGNAL);
+            if (n <= 0) break;
+            off += n;
+        }
+    });
+    std::fflush(stdout);
+    ::dup2(saved, 1);
+    ::close(saved);
+    ::close(sink);
+    EXPECT_EQ(rc, 0);
+}
+
+// ANTS-8074 — the probe and the listen are one turn: while another process
+// holds it, acquire takes nothing.
+TEST(SharedSocketListener, Ants8074AcquireWaitsItsTurn) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.filePath(QStringLiteral("turn.sock"));
+    QLockFile other(path + QStringLiteral(".lock"));
+    ASSERT_TRUE(other.lock());
+    EXPECT_EQ(ants::LocalSocketHub::instance().acquire(path), nullptr);
+    other.unlock();
+    EXPECT_NE(ants::LocalSocketHub::instance().acquire(path), nullptr);
 }

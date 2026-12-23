@@ -64,3 +64,6 @@ nowhere, so the C route would add a build dependency on `sqlite3.h`; the
 QSQLITE driver owns sqlite today. `VACUUM INTO` gives the same consistency
 under WAL and runs through `QSqlQuery`. It cannot run inside a transaction,
 which is why INV-6 orders the snapshot before `begin()`.
+
+ANTS-8072: a second snapshot to a destination one is already being written to
+is refused and leaves the first one's temp file alone.

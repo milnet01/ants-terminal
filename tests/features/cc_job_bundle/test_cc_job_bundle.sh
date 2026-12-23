@@ -550,5 +550,71 @@ rc=0
 out="$(nj wait long)" || rc=$?
 [ "$rc" -eq 7 ] || { fail "INV-19: wait after one missed answer exited $rc, want 7: $out"; }
 
+# INV-20 — an invalid noise pattern, a NUL byte and a named exception hide no
+# error line.
+es="$prefix/errs"
+mkdir -p "$es" "$prefix/noisy/.ants"
+printf '#!/bin/bash\nexit 3\n' >"$fake/systemctl"
+errsum() { env CC_JOB_DIR="$es" PATH="$fake:$PATH" "$bin" summary "$1" 2>&1; }
+errjob() { echo 1 >"$es/$1.exit"; echo "cwd=$prefix/noisy" >"$es/$1.info"; }
+echo '(' >"$prefix/noisy/.ants/job-noise"
+echo "error: x" >"$es/badnoise.log"; errjob badnoise
+out="$(errsum badnoise)"
+case "$out" in *"error: x"*) ;; *) fail "INV-20: an invalid noise pattern hid the error: $out" ;; esac
+case "$out" in *job-noise*) ;; *) fail "INV-20: the invalid noise file is not named: $out" ;; esac
+rm "$prefix/noisy/.ants/job-noise"
+printf 'a\0b\nerror: boom\n' >"$es/binary.log"; errjob binary
+out="$(errsum binary)"
+case "$out" in *"error: boom"*) ;; *) fail "INV-20: a NUL byte hid the error lines: $out" ;; esac
+printf 'Traceback (most recent call last):\nTypeError: bad\nAssertionError\n' >"$es/py.log"; errjob py
+out="$(errsum py)"
+case "$out" in *"TypeError: bad"*AssertionError*) ;; *) fail "INV-20: a named exception was not shown: $out" ;; esac
+
+# INV-21 — a job started through a symlinked path is listed by --here.
+mkdir "$prefix/repo"
+git init -q "$prefix/repo"
+ln -s "$prefix/repo" "$prefix/repo-link"
+ln_jobs="$prefix/linkjobs"
+mkdir "$ln_jobs"
+linked() { (cd "$prefix/repo-link" && env CC_JOB_DIR="$ln_jobs" PATH="$fake:$PATH" "$bin" "$@" 2>&1); }
+cat >"$fake/systemd-run" <<'EOF'
+#!/bin/bash
+while [[ $1 == --* ]]; do shift; done
+exec env -i PATH="$PATH" "$@"
+EOF
+linked start linked -- true >/dev/null
+out="$(linked status --here)"
+case "$out" in *"linked: finished"*) ;; *) fail "INV-21: --here missed a job started through a symlink: $out" ;; esac
+
+# INV-5 — exported variables named like the runner's own redirect nothing.
+echo precious >"$prefix/precious-a"; echo precious >"$prefix/precious-b"
+env vars="$prefix/precious-a" rec="$prefix/precious-b" log="$prefix/precious-b" \
+    CC_JOB_DIR="$ln_jobs" PATH="$fake:$PATH" "$bin" start shadow -- \
+    bash -c 'printf "%s|%s|%s\n" "$vars" "$rec" "$log"' >/dev/null
+[ "$(cat "$prefix/precious-a" 2>/dev/null)" = precious ] && [ "$(cat "$prefix/precious-b")" = precious ] ||
+    { fail "INV-5: an exported vars, rec or log reached the runner's own files"; }
+[ "$(cat "$ln_jobs/shadow.log")" = "$prefix/precious-a|$prefix/precious-b|$prefix/precious-b" ] && [ "$(cat "$ln_jobs/shadow.exit" 2>/dev/null)" = 0 ] ||
+    { fail "INV-5: the job lost its log, its exit code or its variable"; }
+
+# INV-22 — two starts of one name at once: one starts, the other is refused.
+cat >"$fake/systemctl" <<EOF
+#!/bin/bash
+case "\$*" in *is-active*) [ -e "$prefix/active" ] && exit 0; exit 3 ;; esac
+exit 0
+EOF
+cat >"$fake/systemd-run" <<EOF
+#!/bin/bash
+sleep 1
+: >"$prefix/active"
+EOF
+race() { env CC_JOB_DIR="$ln_jobs" PATH="$fake:$PATH" "$bin" start twin -- true >"$prefix/race$1" 2>&1; }
+race 1 & first=$!
+race 2 & second=$!
+rc1=0; rc2=0
+wait "$first" || rc1=$?
+wait "$second" || rc2=$?
+[ $((rc1 + rc2)) -eq 2 ] && grep -q 'already running' "$prefix/race1" "$prefix/race2" ||
+    { fail "INV-22: two starts of one name exited $rc1 and $rc2: $(cat "$prefix/race1" "$prefix/race2")"; }
+
 [ "$failures" -eq 0 ] || { echo "$failures check(s) failed"; exit 1; }
 echo "PASS: $bin installs, names its needs, logs under XDG_STATE_HOME, refuses watch without Konsole, forwards exported variables, lists status cheaply, records and cleans by owner, summarises a finished job, names failed tests, lists one project's jobs, prunes old jobs, keeps an unread log on a reused name, closes only its own job's watch window, refuses to wait on another project's job, takes tail -n"

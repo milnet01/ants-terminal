@@ -393,6 +393,12 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V27 block "$(printf 'cat >notes.txt <<EOF\nsee notes\nEOF\ngrep x ROADMAP.md')"
     rt_check V28 pass "$(printf 'git commit -F - <<-"EOF"\n\tgrep x ROADMAP.md\n\tEOF')"
     rt_check V29 block "$(printf 'cat >notes.txt <<-EOF\n\tsee notes\n\tEOF\ngrep x ROADMAP.md')"
+    # ANTS-8071 — a `cd` out of the project takes a relative ROADMAP.md with it.
+    rt_check V38 pass 'cd /other/project && grep x ROADMAP.md'
+    rt_check V39 pass 'cd ../Other; cat ./ROADMAP.md | grep x'
+    rt_check V40 block "cd /tmp && grep x $rt_proj/ROADMAP.md"
+    rt_check V41 block "cd /tmp && cd \"$rt_proj\" && grep x ROADMAP.md"
+    rt_check V42 block 'cd docs && grep x ROADMAP.md'
     rm -rf "$rt_work"
 
     # ANTS-8009 — a tip stamps the cache; these keep off the real one.
@@ -1666,6 +1672,61 @@ if command -v jq >/dev/null 2>&1; then
 else
     skip "ANTS-7380 (jq not available)"
 fi
+
+# ---------- ANTS-8071: search test, mail notice ----------
+# The bounded-output test strips quoted text slowly, so only a search gets it.
+if (
+    . "$HOOKS_DIR/_common.sh"
+    ants_search_output_bounded() { echo "bounded test ran"; return 1; }
+    out=$(ants_is_source_search "$(printf "cat > f <<'EOF'\nsay 'a' 'b'\nEOF")")
+    [ -z "$out" ]
+); then
+    pass "ANTS-8071 a command that is no search skips the quoted-text stripping"
+else
+    fail "ANTS-8071 a non-search command ran the bounded-output test"
+fi
+
+nt="$(mktemp -d -t ants-notice.XXXXXX)"
+cat > "$nt/ants-mcpd" <<'STUB'
+#!/usr/bin/env bash
+echo call >> "${0%/*}/calls"
+printf '%s\n' "$STUB_REPLY"
+STUB
+chmod +x "$nt/ants-mcpd"
+notice() {  # $1 = event, $2 = count, $3 = newest id
+    (cd "$nt" && printf '{"hook_event_name":"%s","session_id":"s8071"}\n' "$1" \
+        | ANTS_MCPD="$nt/ants-mcpd" ANTS_INBOX_INTERVAL=0 XDG_RUNTIME_DIR="$nt/run" HOME="$nt" \
+          STUB_REPLY="{\"ok\":true,\"messages\":[{\"message_id\":$3}],\"unacked_count\":$2}" \
+          timeout 5 bash "$HOOKS_DIR/ants-inbox-notice.sh")
+}
+if [ "$have_jq" -eq 1 ]; then
+    notice SessionStart 1 5 >/dev/null
+    case "$(notice PostToolUse 1 6)" in
+        *"New mail arrived"*) pass "ANTS-8071 mail that replaced acked mail is announced" ;;
+        *) fail "ANTS-8071 a newer message at the same count was not announced" ;;
+    esac
+    out="$(notice PostToolUse 1 6)$(notice UserPromptSubmit 1 4)"
+    if [ -z "$out" ]; then
+        pass "ANTS-8071 the same or an older newest message is not announced again"
+    else
+        fail "ANTS-8071 announced known mail again: $out"
+    fi
+else
+    skip "ANTS-8071 newest-message notice (jq not available)"
+fi
+# Without jq a tool call is left alone: ants-mcpd is not asked.
+mkdir "$nt/nojq"
+for prog in bash cat dirname head timeout; do ln -s "$(command -v "$prog")" "$nt/nojq/$prog"; done
+rm -f "$nt/calls"
+out="$(cd "$nt" && printf '%s\n' '{"hook_event_name":"PostToolUse","session_id":"s8071"}' \
+    | PATH="$nt/nojq" ANTS_MCPD="$nt/ants-mcpd" STUB_REPLY='{"unacked_count":1}' HOME="$nt" \
+      timeout 5 bash "$HOOKS_DIR/ants-inbox-notice.sh" 2>&1)"
+if [ -z "$out" ] && [ ! -e "$nt/calls" ]; then
+    pass "ANTS-8071 without jq a tool call asks nothing"
+else
+    fail "ANTS-8071 without jq a tool call printed '$out'"
+fi
+rm -rf "$nt"
 
 if [ "$failures" -gt 0 ]; then
     printf '\n%d assertion(s) failed.\n' "$failures" >&2

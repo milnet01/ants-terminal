@@ -70,13 +70,15 @@ void MainWindow::setupClaudeMcpProviders() {
     // the rest into the same file.
     m_claudeIntegration->setUndeclaredArgsLedgerPath(
         McpUndeclaredArgs::defaultLedgerPath());
+    // A value inherited from the terminal that launched this one must not reach
+    // the tabs when nothing is bound here.
+    qunsetenv("ANTS_MCP_SOCKET");
     if (mcpOn) {
         // ANTS-5236 — the private runtime directory; empty when it is not
         // usable, and then nothing binds and nothing is exported.
         const QString mcpSocket = privateSocketPath(
             QStringLiteral("mcp-") + QString::number(QApplication::applicationPid()));
-        if (!mcpSocket.isEmpty()) {
-            m_claudeIntegration->startMcpServer(mcpSocket);
+        if (!mcpSocket.isEmpty() && m_claudeIntegration->startMcpServer(mcpSocket)) {
 
             // ANTS-1897 INV-14 — export the MCP socket path into the parent
             // process env so every PTY spawned after this point (via the
@@ -310,7 +312,13 @@ QString MainWindow::mcpGetCwd(const QJsonObject &args) {
         const QString cwd = t->shellCwd();
         if (!cwd.isEmpty()) return cwd;
     }
-    return QDir::currentPath();
+    // Never this process's own folder: no tab is in it.
+    const QJsonObject refusal{
+        {QStringLiteral("ok"), false},
+        {QStringLiteral("code"), QStringLiteral("no_terminal")},
+        {QStringLiteral("error"),
+         QStringLiteral("get_cwd: no open terminal tab matches caller_cwd")}};
+    return QString::fromUtf8(QJsonDocument(refusal).toJson(QJsonDocument::Compact));
 }
 
 // ANTS-7070 — get_last_command's provider. Registered in setupClaudeMcpProviders.

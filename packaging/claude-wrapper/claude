@@ -53,8 +53,8 @@ is_session() {
             # subcommand missing from it only costs an update first.
             accept-program | agents | attach | auth | auto-mode | doctor | \
             gateway | import | install | logs | mcp | plugin | plugins | \
-            purge | respawn | rm | setup-token | stop | kill | ultrareview | \
-            update | upgrade) return 1 ;;
+            purge | remote-control | respawn | rm | setup-token | stop | kill | \
+            ultrareview | update | upgrade) return 1 ;;
             *) return 0 ;;
         esac
     done

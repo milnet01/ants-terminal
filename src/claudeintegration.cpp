@@ -1420,7 +1420,10 @@ void ClaudeIntegration::onMcpConnection() {
             [socket] { return socket->state() == QLocalSocket::ConnectedState; },
             socket);
         connect(socket, &QLocalSocket::readyRead, this, [this, socket, idleTimer, channel, buf]() {
-            if (socket->property("_handled").toBool()) return;
+            if (socket->property("_handled").toBool()) {
+                socket->readAll();   // dropped, or the socket buffers it all
+                return;
+            }
             const qsizetype scanFrom = buf->size();
             *buf += socket->readAll();
             // ANTS-6626 — answer, then close; and latch as the hook path does,
@@ -1775,6 +1778,8 @@ void ClaudeIntegration::handleMcpRequest(const QJsonDocument &doc,
     if (method == "initialize") {
         result = mcpInitialize();
         haveResult = true;
+    } else if (method == "ping") {
+        haveResult = true;   // MCP: answered with an empty result
     } else if (method == "tools/list") {
         result = mcpToolsList(request);
         haveResult = true;

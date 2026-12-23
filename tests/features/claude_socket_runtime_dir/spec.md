@@ -28,3 +28,6 @@ legacy route uses a copy of `bash` named `ants-terminal` as the fake
 ancestor. It skips where `python3` or `bash` is absent. INV-1 and INV-9 also
 scrape `MainWindow::setupClaudeMcpProviders`, because they are claims about
 where code sits.
+
+- **INV-10** (ANTS-8074) — `ANTS_MCP_SOCKET` is unset first and exported only
+  once the server is bound. Case `Inv10McpSocketExportedOnlyWhenBound`.

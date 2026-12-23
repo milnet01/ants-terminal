@@ -96,6 +96,9 @@ TEST(ReportIssue, LogWarningOnlyWhenALogExists) {
     const QString logPath = dir.filePath(QStringLiteral("debug.log"));
 
     QDialog *none = ReportIssue::createDialog(nullptr, logPath);
+    // ANTS-8073 — opening the page already sends the title and the details.
+    for (const QLabel *label : none->findChildren<QLabel *>())
+        EXPECT_FALSE(label->text().contains(QStringLiteral("nothing is sent")));
     EXPECT_EQ(none->findChild<QLabel *>(QStringLiteral("reportIssueLogWarning")), nullptr)
         << "INV-5: warning shown with no log";
     EXPECT_EQ(none->findChild<QPushButton *>(QStringLiteral("reportIssueOpenLogFolder")), nullptr);

@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QThread>
 #include <QTimer>
 
@@ -141,6 +142,12 @@ LocalSocketHub *LocalSocketHub::existing() {
 QLocalServer *LocalSocketHub::acquire(const QString &path) {
     const auto held = m_paths.constFind(path);
     if (held != m_paths.cend() && held->server) return held->server;
+
+    // Held from the probe to the listen, or two processes starting together
+    // both find the path free and the second replaces the first's socket.
+    QLockFile lock(path + QStringLiteral(".lock"));
+    if (!lock.tryLock(2000) && lock.error() == QLockFile::LockFailedError)
+        return nullptr;
 
     // § 2.2 — settle what holds the path BEFORE listen. With a socket option
     // set, QLocalServer::listen binds in a private directory and renames the

@@ -100,3 +100,8 @@ reaches the reader.
   as "close-tag scrub tolerates less than the open-tag scrub (`[^>]*`
   on the open form only)". Verified against source and fixed. Locked by
   this spec.
+
+## ANTS-8074 — the scrub stays linear
+
+Both patterns take at most 256 characters after the tag name, so 1 MiB of
+unclosed tags on one line wraps in seconds. A longer tag still loses its name.

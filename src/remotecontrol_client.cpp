@@ -61,16 +61,18 @@ int RemoteControl::runClient(const QString &command,
         return 1;
     }
     // Read until newline or disconnect. ANTS-1169: cap the receive
-    // buffer at 1 MiB to mirror the server's frame cap. Without this
+    // buffer. Without this
     // a same-UID malicious local process could answer the client
     // (set $ANTS_REMOTE_SOCKET to its own listener) and reply with a
     // multi-hundred-MB body that saturates this client process.
-    constexpr qint64 kMaxResponseBytes = 1 * 1024 * 1024;
+    // Well above a server's 1 MiB text cap, which JSON escaping and the
+    // envelope take a capped reply past.
+    constexpr qint64 kMaxResponseBytes = 8 * 1024 * 1024;
     // ANTS-1671 M5 — overall read deadline. The per-iteration 2 s timeout
     // resets every loop, so a hostile peer (one that won $ANTS_REMOTE_SOCKET
     // and answers in this client's place) could dribble one byte just under
     // every 2 s and tie this process up indefinitely while staying under the
-    // 1 MiB byte cap. The byte cap bounds total data, not total time — so
+    // byte cap. The byte cap bounds total data, not total time — so
     // bound the cumulative wait as well.
     constexpr qint64 kOverallTimeoutMs = 10 * 1000;
     const qint64 deadline =

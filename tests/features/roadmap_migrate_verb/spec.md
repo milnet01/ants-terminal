@@ -327,3 +327,7 @@ generated-file notice from its first commit. The reply carries
 - **`Ants7429EachRequestFieldReadOnce`** — a source scrape:
   `cmdRoadmapMigrate` reads `op`, `dry_run`, `project_name` and
   `export_slug` from the request once each.
+
+ANTS-8072: absent items are kept when the stored project is store-served,
+whatever the file's dialect. `op:"init"` refuses a root the store holds and a
+symlinked `ROADMAP.md`. The reroot refusal names a remedy that works.

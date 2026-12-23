@@ -38,3 +38,6 @@ unmodified.
 `XDG_CONFIG_HOME` sandbox (`tests/bundle_main_gui.cpp`), so it opens the test
 process's store and never the user's. `ANTS_MCP_SOCKET` is always set, to a stub
 or to a path with no listener, so no case forwards to a running terminal.
+
+ANTS-8074: with requests still unanswered at exit, `ants-mcpd` is killed ten
+seconds later if its teardown has not finished.

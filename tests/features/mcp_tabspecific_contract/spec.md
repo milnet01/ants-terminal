@@ -41,3 +41,6 @@ other four route on `caller_cwd` only.
   `recordDispatch` counts it as a failed call.
 - **INV-9.** `callerCwdContractFor` still classifies all six tools as
   `CallerCwdContract::TabSpecific` (no reclassification).
+
+ANTS-8074: `get_cwd` refuses `no_terminal` when no tab answers for the caller,
+never reporting the terminal's own folder.

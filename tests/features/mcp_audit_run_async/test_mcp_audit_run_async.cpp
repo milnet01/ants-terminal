@@ -329,3 +329,12 @@ TEST(McpAuditRunAsync, Inv10WorkerFreesItself) {
     EXPECT_FALSE(has(wiring, "worker->deleteLater()"))
         << "INV-10: the ClaudeIntegration completion slot must not free the worker";
 }
+
+TEST(McpAuditRunAsync, Ants8074WorkerExceptionBecomesARefusal) {
+    const std::string body = ants_test::stripComments(
+        ants_test::slurpFunctionBody(mainwindowSrc(), "void startAuditWorker("));
+    ASSERT_FALSE(body.empty()) << "startAuditWorker was not found";
+    EXPECT_TRUE(has(body, "try {"));
+    EXPECT_TRUE(has(body, "catch (...)"));
+    EXPECT_TRUE(has(body, "handler_failed"));
+}

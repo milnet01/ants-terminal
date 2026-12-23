@@ -38,3 +38,6 @@ drives `roadmap_log`, `roadmap_query` and `feedback_query` through
   (`3D_E-0042`) among them, and the multi-part pass id.
 
 *Test:* `test_roadmap_item_links.cpp`.
+
+ANTS-8072: `contentDigest()` covers the link rows, and a target stored both as a
+row and in `unresolved_links` is listed once.

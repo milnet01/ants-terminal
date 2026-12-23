@@ -242,6 +242,27 @@ bool repointMovedCopies(QJsonArray &entries, const QString &scriptPath) {
     return changed;
 }
 
+// Every file an event's entries run our script from, the installer's included.
+QStringList ourScripts(const QJsonArray &entries, const QString &scriptPath) {
+    QStringList out;
+    for (const auto &v : entries)
+        for (const auto elems = v.toObject().value(QStringLiteral("hooks")).toArray();
+             const auto &h : elems) {
+            const QString command = h.toObject().value(QStringLiteral("command")).toString();
+            if (runsOurScript(command, QFileInfo(scriptPath).fileName()))
+                out << commandPath(command);
+        }
+    return out;
+}
+
+// The first copy other than `scriptPath` that the entries run, beside it or
+// instead of it; `scriptPath` when there is none.
+QString movedCopyRun(const QJsonArray &entries, const QString &scriptPath) {
+    for (const QString &path : ourScripts(entries, scriptPath))
+        if (path != scriptPath) return path;
+    return scriptPath;
+}
+
 // Added to an Installed row whose entries run `ran`, not `scriptPath`.
 QString movedCopyNote(const QString &ran, const QString &scriptPath) {
     if (ran == scriptPath) return {};
@@ -453,6 +474,7 @@ Status statusHooksStatus() {
     const bool scriptPresent = QFile::exists(scriptPath);
     bool hooksWired = true;   // ANTS-2205 — EVERY event the installer writes
     bool timeoutsShort = false;   // ANTS-7989
+    QString moved = installPath;
     // ANTS-6620 — runs our script, not merely has the key: the user's own
     // hooks sit on these events too.
     for (const QString &event : claudeHookEvents()) {
@@ -463,6 +485,7 @@ Status statusHooksStatus() {
         }
         timeoutsShort = timeoutsShort
             || anyTimeoutTooShort(entries, command, kForwarderTimeoutSec);
+        if (moved == installPath) moved = movedCopyRun(entries, installPath);
     }
     if (scriptPresent && hooksWired && timeoutsShort)
         return {State::Partial,
@@ -472,7 +495,7 @@ Status statusHooksStatus() {
     if (scriptPresent && hooksWired)
         return {State::Installed,
                 QStringLiteral("✓ Hooks installed. Status updates in real time.")
-                    + movedCopyNote(scriptPath, installPath)};
+                    + movedCopyNote(moved, installPath)};
     if (scriptPresent)
         return {State::Partial,
                 QStringLiteral("Helper script present but ~/.claude/settings.json "
@@ -520,11 +543,9 @@ Outcome refreshStatusHookScript() {
     // ANTS-6022 — and each copy in another folder that an entry still runs.
     QStringList paths{scriptPath};
     const QJsonObject hooks = readHooks();
-    for (const QString &event : claudeHookEvents()) {
-        const QString wired =
-            commandPath(wiredCommand(hooks.value(event).toArray(), scriptPath));
-        if (!paths.contains(wired)) paths.append(wired);
-    }
+    for (const QString &event : claudeHookEvents())
+        for (const QString &ran : ourScripts(hooks.value(event).toArray(), scriptPath))
+            if (!paths.contains(ran)) paths.append(ran);
     for (const QString &path : std::as_const(paths)) {
         if (!QFileInfo::exists(path)) continue;
         QFile current(path);
@@ -614,7 +635,7 @@ Status gitContextStatus() {
         return {State::Installed,
                 QStringLiteral("✓ Installed globally. Every Claude Code prompt "
                                "carries a <git-context> block.")
-                    + movedCopyNote(scriptPath, installPath)};
+                    + movedCopyNote(movedCopyRun(entries, installPath), installPath)};
     if (scriptPresent)
         return {State::Partial,
                 QStringLiteral("Helper script present but the UserPromptSubmit "
@@ -721,7 +742,7 @@ QString gitContextHookScript() {
         "fi\n"
         "\n"
         "porcelain=$(GIT_OPTIONAL_LOCKS=0 git status --porcelain --ignore-submodules=dirty 2>/dev/null || true)\n"
-        "staged=0; unstaged=0; untracked=0\n"
+        "staged=0; unstaged=0; untracked=0; conflicted=0\n"
         "if [[ -n \"$porcelain\" ]]; then\n"
         "    while IFS= read -r line; do\n"
         "        x=\"${line:0:1}\"\n"
@@ -730,6 +751,7 @@ QString gitContextHookScript() {
         "            untracked=$((untracked + 1))\n"
         "            continue\n"
         "        fi\n"
+        "        case \"$x$y\" in DD|AU|UD|UA|DU|AA|UU) conflicted=$((conflicted + 1)); continue;; esac\n"
         "        case \"$x\" in [MADRC]) staged=$((staged + 1));; esac\n"
         "        case \"$y\" in [MDARC]) unstaged=$((unstaged + 1));; esac\n"
         "    done <<< \"$porcelain\"\n"
@@ -747,6 +769,7 @@ QString gitContextHookScript() {
         "    printf 'Staged: %s file(s)\\n' \"$staged\"\n"
         "    printf 'Unstaged: %s file(s)\\n' \"$unstaged\"\n"
         "    printf 'Untracked: %s file(s)\\n' \"$untracked\"\n"
+        "    (( conflicted == 0 )) || printf 'Conflicted: %s file(s)\\n' \"$conflicted\"\n"
         "    printf '</git-context>'\n"
         ")\n"
         "\n"
@@ -1225,8 +1248,24 @@ void registerMcp(QObject *owner, const std::function<void(const Outcome &)> &don
     const QStringList launch = thisBuildLaunch();
     if (launch.isEmpty())
         return done(fail(QStringLiteral("no ants-mcpd was found beside Ants Terminal or on PATH")));
-    const bool registered = !mcpd::registeredLaunch(claudeJsonPath()).program.isEmpty();
-    runMcpCommand(owner, claude, mcpRegistrationCommands(launch, registered), 0, done);
+    const mcpd::Launch old = mcpd::registeredLaunch(claudeJsonPath());
+    // A failure after the `remove` would leave no registration: add the old
+    // one again.
+    const McpDone restoring = [owner, claude, old, done](const Outcome &failed) {
+        if (failed.ok || old.program.isEmpty()
+            || !mcpd::registeredLaunch(claudeJsonPath()).program.isEmpty())
+            return done(failed);
+        const QStringList before = QStringList{old.program} + old.args;
+        runMcpCommand(owner, claude, mcpRegistrationCommands(before, false), 0,
+                      [failed, done](const Outcome &back) {
+            done(fail(failed.message
+                      + (back.ok ? QStringLiteral("\nThe previous registration was put back.")
+                                 : QStringLiteral("\nThe previous registration was removed "
+                                                  "and could not be put back."))));
+        });
+    };
+    runMcpCommand(owner, claude,
+                  mcpRegistrationCommands(launch, !old.program.isEmpty()), 0, restoring);
 }
 
 // --- the CLAUDE.md note ---------------------------------------------------
@@ -1318,7 +1357,10 @@ ShellPlan planShell(const QStringList &scriptDirs) {
     const bool bash = p.shell == QLatin1String("bash");
     p.keyFile = osc133KeyFilePath();
     p.profileFile = home + (bash ? QStringLiteral("/.profile") : QStringLiteral("/.zshenv"));
-    p.rcFile  = home + (bash ? QStringLiteral("/.bashrc")  : QStringLiteral("/.zshrc"));
+    // zsh reads .zshrc from ZDOTDIR when it is set.
+    const QString zdotdir = qEnvironmentVariable("ZDOTDIR");
+    p.rcFile  = bash ? home + QStringLiteral("/.bashrc")
+                     : (zdotdir.isEmpty() ? home : zdotdir) + QStringLiteral("/.zshrc");
     return p;
 }
 
@@ -1397,7 +1439,10 @@ Status shellIntegrationStatus(const QStringList &scriptDirs) {
     const bool haveKey  = !keyFileKey(p).isEmpty();
     const bool oldBlock = !blockBody(readBytes(p.profileFile), kShBegin, kShEnd).isNull();
     const bool rcBlock  = !blockBody(readBytes(p.rcFile), kShBegin, kShEnd).isNull();
-    const bool script   = QFileInfo(p.sourced).isFile();
+    // An AppImage's per-user copy is current only while it matches the
+    // bundled script.
+    const bool script   = QFileInfo(p.sourced).isFile()
+        && (p.sourced == p.script || readBytes(p.sourced) == readBytes(p.script));
     if (haveKey && rcBlock && script && !oldBlock)
         return {State::Installed, QStringLiteral("✓ Installed for %1.").arg(p.shell)};
     if (haveKey || rcBlock || oldBlock)

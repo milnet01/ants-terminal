@@ -52,8 +52,10 @@ QString ClaudeIntegration::wrapMcpData(const QString &toolName,
     // src/doccitations.cpp carries a copy of both patterns to disclose
     // what will be rewritten; it was widened in the same change and
     // tests/features/envelope_close_tag_scrub checks they still match.
+    // The tail is bounded: unbounded, every unclosed tag on one long line
+    // rescanned the rest of that line.
     static const QRegularExpression closeTagVariantRe(
-        QStringLiteral(R"(</\s*ants_mcp_data\b(?:[^>\n]*>)?)"),
+        QStringLiteral(R"(</\s*ants_mcp_data\b(?:[^>\n]{0,256}>)?)"),
         QRegularExpression::CaseInsensitiveOption);
     sanitised.replace(closeTagVariantRe,
                       QStringLiteral("<ants_mcp_data_escaped/>"));
@@ -67,7 +69,7 @@ QString ClaudeIntegration::wrapMcpData(const QString &toolName,
     // `data` is followed by `_`, itself a word char, so no word boundary
     // exists there and the sentinel is never re-matched.)
     static const QRegularExpression openTagVariantRe(
-        QStringLiteral(R"(<\s*ants_mcp_data\b(?:[^>\n]*>)?)"),
+        QStringLiteral(R"(<\s*ants_mcp_data\b(?:[^>\n]{0,256}>)?)"),
         QRegularExpression::CaseInsensitiveOption);
     sanitised.replace(openTagVariantRe,
                       QStringLiteral("<ants_mcp_data_escaped/>"));

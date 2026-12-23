@@ -35,6 +35,9 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonObject>
 #include <QSaveFile>
 
 QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
@@ -209,9 +212,40 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
             return QJsonDocument(e);
         }
 
+        const auto refuse = [](const char *code, const QString &error) {
+            return QJsonDocument(QJsonObject{{QStringLiteral("ok"), false},
+                                             {QStringLiteral("code"), QLatin1String(code)},
+                                             {QStringLiteral("error"), error}});
+        };
+        // A registered project with its file gone: migrating the skeleton over
+        // its rows would replace the section intros the store holds.
+        if (QFile::exists(RoadmapStore::defaultPath())) {
+            RoadmapStore store(RoadmapStore::defaultPath());
+            QString storeErr;
+            if (!store.open(&storeErr))
+                return refuse("store_failed",
+                              QStringLiteral("roadmap_migrate op:\"init\": %1").arg(storeErr));
+            const auto held = store.readProjectByRoot(root, &storeErr);
+            if (held)
+                return refuse("roadmap_exists",
+                              QStringLiteral("roadmap_migrate op:\"init\": the store already "
+                                             "holds project \"%1\" at \"%2\". Write its file "
+                                             "again with roadmap_log op:\"render\".")
+                                  .arg(held->exportSlug, root));
+            if (!storeErr.isEmpty())
+                return refuse("store_failed",
+                              QStringLiteral("roadmap_migrate op:\"init\": %1").arg(storeErr));
+        }
+
         const QString name = nameArg.isEmpty() ? leaf : nameArg;
         const QString target = root + QStringLiteral("/ROADMAP.md");
         const QString skeleton = RoadmapMigrateVerb::initSkeleton(name);
+        // A dangling link passes the check above, and the write would follow it
+        // and create its target, wherever that is.
+        if (QFileInfo(target).isSymLink())
+            return refuse("bad_path",
+                          QStringLiteral("roadmap_migrate op:\"init\": \"%1\" is a "
+                                         "symlink; remove it first").arg(target));
 
         if (dryRun) {
             QJsonObject o;

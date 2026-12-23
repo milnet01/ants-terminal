@@ -139,6 +139,11 @@ curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude
 - **INV-17** — `hookPackStatus` is `Missing` before an install and `Installed` after. A changed pack registration is not `Installed`. It is `Partial` naming a deleted pack script, or any other hook whose script is gone. It is `Unavailable` with no pack and nothing missing. Broken by a status that reads `settings.json` alone, which reports a reinstalled machine as set up. *Test:* `HookPackInstall.Inv17StatusFlagsMissingScripts`.
 - **INV-18** — Registering runs `claude` in the background: the click returns at once, the button stays disabled until the commands finish, `remove` runs before `add`, and a failure shows its stderr and stops the chain. Broken by waiting on the process from the click handler, which freezes the dialog for up to 30 s per command. *Test:* `WelcomeDialog.Ants7387McpRegistrationDoesNotBlock` clicks the row with a stub `claude` that sleeps 1 s, then with one that fails.
 
+A status also reports a moved hook copy running beside the installed one. A
+registration that fails after its `remove` puts the old one back. An
+AppImage's script copy that differs from the bundled one is `Partial`. zsh's
+`.zshrc` is the one under `ZDOTDIR` when that is set (ANTS-8073).
+
 ## 4. RAM / build cost
 
 The dialog exists only while open. One new translation unit for the dialog and one for the setup module, both in the main application's sources.

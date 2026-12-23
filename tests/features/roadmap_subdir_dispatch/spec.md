@@ -72,3 +72,5 @@ by the same line.
   `.git` file at a real worktree dir of a migrated project; `roadmap_query`
   from it reports `markdown`. *Breaks when:* the `gitdir:` line alone is
   trusted — the folder reads, and writes, as that project.
+
+ANTS-8072: a `ROADMAP.md` that resolves outside its folder is not found.

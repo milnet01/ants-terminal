@@ -24,3 +24,6 @@ methods are pure QHash/QMutex — no event loop needed).
 The full async→poll→done cycle against a real sweep is CI-gated (skipped
 when the toolchain is absent) and is not part of this unconditional
 source-grep + registry-bound coverage.
+
+ANTS-8074: an exception escaping the audit worker becomes a `handler_failed`
+result (`Ants8074WorkerExceptionBecomesARefusal`).

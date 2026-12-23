@@ -439,9 +439,9 @@ QString clipToBytes(const QString &line, int maxBytes, bool *clipped) {
 // The rewrite is correct and must not be bypassed — it is what stops a hostile
 // file line from closing the wrap — so the citation discloses instead.
 bool needsEscaping(const QString &line) {
-    static const QRegularExpression closeRe(QStringLiteral(R"(</\s*ants_mcp_data\b(?:[^>\n]*>)?)"),
+    static const QRegularExpression closeRe(QStringLiteral(R"(</\s*ants_mcp_data\b(?:[^>\n]{0,256}>)?)"),
                                             QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression openRe(QStringLiteral(R"(<\s*ants_mcp_data\b(?:[^>\n]*>)?)"),
+    static const QRegularExpression openRe(QStringLiteral(R"(<\s*ants_mcp_data\b(?:[^>\n]{0,256}>)?)"),
                                            QRegularExpression::CaseInsensitiveOption);
     return line.contains(QLatin1String("<!--")) || line.contains(QLatin1String("-->"))
            || line.contains(closeRe) || line.contains(openRe);

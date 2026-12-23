@@ -290,3 +290,14 @@ TEST(ClaudeWorkflowPack, Inv5ShippedPackNamesNoMachineFolder) {
     EXPECT_GT(files, 1);
     EXPECT_TRUE(named.isEmpty()) << named.join(", ").toStdString();
 }
+
+// ANTS-8073 — on updates a plugin Claude Code already lists.
+TEST(ClaudeWorkflowPack, Ants8073OnUpdatesAListedPlugin) {
+    Box box;
+    Config config;
+    box.guard.setEnv("FAKE_LIST_JSON",
+        R"([{"id":"ants-workflow@ants-workflow","enabled":true}])");
+    const auto [on, status] = flip(config, {box.pack}, true);
+    EXPECT_TRUE(on) << status.toStdString();
+    EXPECT_EQ(box.calls().last(), "plugin update " + kPlugin + " --scope user");
+}

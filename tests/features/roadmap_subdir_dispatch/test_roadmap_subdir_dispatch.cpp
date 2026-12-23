@@ -478,3 +478,24 @@ TEST(RoadmapSubdirDispatch, Ants4885OneInstanceAgreesAcrossRootAndSubdirectory) 
               b.value(QStringLiteral("source")).toString())
         << "one instance reported two backends for one roadmap file";
 }
+
+// ANTS-8072 — a ROADMAP.md that is a symlink out of the project is not found,
+// so no verb reads or rewrites its target.
+TEST(RoadmapSubdirDispatch, Ants8072RoadmapSymlinkOutOfTheProjectIsIgnored) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir outside, tmp;
+    ASSERT_TRUE(outside.isValid() && tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME",
+                 QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QString victim = QDir(outside.path()).filePath(QStringLiteral("victim.md"));
+    ASSERT_TRUE(writeFile(victim, QByteArray(kRoadmap)));
+    ASSERT_TRUE(QFile::link(victim, QDir(tmp.path()).filePath(QStringLiteral("ROADMAP.md"))));
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = QFileInfo(tmp.path()).canonicalFilePath();
+    RemoteControl rc(nullptr);
+    const QJsonObject resp = rc.cmdRoadmapQueryForTest(req).object();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("no_roadmap_loaded"))
+        << QJsonDocument(resp).toJson().toStdString();
+}

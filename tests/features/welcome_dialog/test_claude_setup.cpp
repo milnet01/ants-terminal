@@ -28,7 +28,9 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1198,4 +1200,95 @@ TEST(ClaudeSetup, Ants6022RefreshReachesTheFolderTheEntriesName) {
     EXPECT_TRUE(refreshStatusHookScript().ok);
     EXPECT_EQ(readFile(wired), statusHookScript().toUtf8());
     EXPECT_FALSE(QFile::exists(ConfigPaths::antsClaudeForwardScript()));
+}
+
+// ANTS-8073 — a copy in another folder that runs beside the installed one is
+// seen too: the status says so and the refresh rewrites it.
+TEST(ClaudeSetup, Ants8073AMovedCopyBesideTheInstalledOneIsSeen) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString settings = sb.home + QStringLiteral("/.claude/settings.json");
+    sb.env.setEnv("XDG_CONFIG_HOME", sb.path(QStringLiteral("one")).toUtf8());
+    ASSERT_TRUE(installStatusHooks().ok);
+    const QString old = ConfigPaths::antsClaudeForwardScript();
+    sb.env.setEnv("XDG_CONFIG_HOME", sb.path(QStringLiteral("two")).toUtf8());
+    const QString current = ConfigPaths::antsClaudeForwardScript();
+    ASSERT_TRUE(writeFile(current, statusHookScript().toUtf8()));
+    ASSERT_TRUE(writeFile(old, "stale"));
+    QJsonObject root = readJson(settings);
+    QJsonObject hooks = root.value("hooks").toObject();
+    for (const QString &event : hooks.keys()) {
+        QJsonArray entries = hooks.value(event).toArray();
+        entries.append(QJsonObject{{"hooks", QJsonArray{QJsonObject{
+            {"type", "command"}, {"command", current}, {"timeout", 10}}}}});
+        hooks[event] = entries;
+    }
+    root["hooks"] = hooks;
+    ASSERT_TRUE(writeFile(settings, QJsonDocument(root).toJson()));
+
+    const Status st = statusHooksStatus();
+    EXPECT_TRUE(st.detail.contains(QStringLiteral("install again"))) << st.detail.toStdString();
+    EXPECT_TRUE(refreshStatusHookScript().ok);
+    EXPECT_EQ(readFile(old), statusHookScript().toUtf8());
+}
+
+// ANTS-8073 — an `add` that fails after the `remove` puts the old
+// registration back.
+TEST(ClaudeSetup, Ants8073AFailedRegistrationRestoresTheOldOne) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString bin = sb.path(QStringLiteral("bin"));
+    const QString log = sb.path(QStringLiteral("claude.log"));
+    const QString json = sb.home + QStringLiteral("/.claude.json");
+    sb.env.unsetEnv("CLAUDE_CONFIG_DIR");
+    ASSERT_TRUE(writeFile(json, R"({"mcpServers":{"ants":{"command":"/old/ants-mcpd"}}})"));
+    ASSERT_TRUE(writeFile(bin + QStringLiteral("/claude"),
+        "#!/bin/sh\n"
+        "echo \"$*\" >> \"$HOME/../claude.log\"\n"
+        "case \"$*\" in\n"
+        "  \"mcp remove\"*) echo '{}' > \"$HOME/.claude.json\";;\n"
+        "  *\"-- /new/ants.AppImage --mcpd\") exit 1;;\n"
+        "esac\n"));
+    QFile::setPermissions(bin + QStringLiteral("/claude"),
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                              QFileDevice::ExeOwner);
+    sb.env.setEnv("PATH", QFile::encodeName(bin) + ":/usr/bin:/bin");
+    sb.env.setEnv("APPIMAGE", QByteArrayLiteral("/new/ants.AppImage"));
+
+    QObject owner;
+    bool finished = false;
+    Outcome got{true, QString()};
+    registerMcp(&owner, [&](const Outcome &o) { got = o; finished = true; });
+    QElapsedTimer clock;
+    clock.start();
+    while (!finished && clock.elapsed() < 20000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    ASSERT_TRUE(finished);
+    EXPECT_FALSE(got.ok);
+    EXPECT_TRUE(got.message.contains(QStringLiteral("put back"))) << got.message.toStdString();
+    EXPECT_TRUE(readFile(log).trimmed().endsWith(
+        "mcp add --scope user ants -- /old/ants-mcpd")) << readFile(log).constData();
+}
+
+// ANTS-8073 — zsh reads .zshrc from ZDOTDIR, and an AppImage's copy of the
+// script that no longer matches the bundled one is not Installed.
+TEST(ClaudeSetup, Ants8073ShellIntegrationFollowsZdotdirAndTheBundle) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString fx = sb.path(QStringLiteral("fx"));
+    const QString script = fx + QStringLiteral("/ants-osc133.zsh");
+    ASSERT_TRUE(writeFile(script, "# v1\n"));
+    const QString zdot = sb.path(QStringLiteral("zdot"));
+    QDir().mkpath(zdot);
+    sb.env.setEnv("SHELL", QByteArrayLiteral("/usr/bin/zsh"));
+    sb.env.setEnv("ZDOTDIR", zdot.toUtf8());
+    sb.env.setEnv("APPIMAGE", QByteArrayLiteral("/opt/ants.AppImage"));
+
+    ASSERT_TRUE(installShellIntegration({fx}).ok);
+    EXPECT_TRUE(readFile(zdot + QStringLiteral("/.zshrc")).contains("ants-osc133.zsh"));
+    EXPECT_FALSE(QFile::exists(sb.home + QStringLiteral("/.zshrc")));
+    ASSERT_EQ(shellIntegrationStatus({fx}).state, State::Installed);
+
+    ASSERT_TRUE(writeFile(script, "# v2\n"));
+    EXPECT_EQ(shellIntegrationStatus({fx}).state, State::Partial);
 }

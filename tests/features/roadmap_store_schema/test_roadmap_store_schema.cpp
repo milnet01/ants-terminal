@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -1493,4 +1494,52 @@ TEST(RoadmapStoreSchema, Ants7093CreateSchemaHoldsNoDdl) {
     const qsizetype to = text.indexOf(QStringLiteral("\n}\n"), from);
     ASSERT_GT(to, from);
     EXPECT_FALSE(text.mid(from, to - from).contains(QStringLiteral("R\"(CREATE")));
+}
+
+// ANTS-8072 — a row loop that fails part way refuses; it never returns the rows
+// read so far as the whole list.
+TEST(RoadmapStoreSchema, Ants8072AFailedReadIsNotAShortList) {
+    Fixture f;
+    ASSERT_TRUE(f.store.open());
+    const qint64 p = f.project(QStringLiteral("demo"));
+    const qint64 s = f.section(p);
+    const QString marker = QStringLiteral("LASTPAGEMARKER");
+    for (int i = 0; i < 200; ++i) {
+        RoadmapStore::ItemWrite w;
+        w.projectId = p;
+        w.sectionId = s;
+        w.position = i;
+        w.id = QStringLiteral("DEMO-%1").arg(i + 1, 4, 10, QLatin1Char('0'));
+        w.status = QStringLiteral("planned");
+        w.headline = (i == 180 ? marker : QString()) + QString(600, QLatin1Char('h'));
+        w.kind = QStringLiteral("implement");
+        w.source = QStringLiteral("test");
+        QString err;
+        ASSERT_TRUE(f.store.putItem(w, &err)) << err.toStdString();
+    }
+    const QString path = f.dir.path() + QStringLiteral("/roadmap.sqlite");
+    {
+        QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                     QStringLiteral("ants8072"));
+        raw.setDatabaseName(path);
+        ASSERT_TRUE(raw.open());
+        QSqlQuery q(raw);
+        ASSERT_TRUE(q.exec(QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE)")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("ants8072"));
+    RoadmapStore reader(path);   // its page cache holds none of the item pages
+    ASSERT_TRUE(reader.open());
+
+    QFile db(path);
+    ASSERT_TRUE(db.open(QIODevice::ReadWrite));
+    const qint64 at = db.readAll().indexOf(marker.toUtf8());
+    ASSERT_GE(at, 0);
+    ASSERT_TRUE(db.seek(at - at % 4096));
+    ASSERT_EQ(db.write("\xff", 1), 1);   // the page's type byte
+    db.close();
+
+    QString err;
+    const auto items = reader.listItems(p, &err);
+    EXPECT_FALSE(items) << "returned " << (items ? items->size() : 0) << " rows";
+    EXPECT_FALSE(err.isEmpty());
 }

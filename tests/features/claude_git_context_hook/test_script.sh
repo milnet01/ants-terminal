@@ -319,6 +319,33 @@ if ! grep -qxF "Branch: $sha" <<< "$out11"; then
     printf '  %s\n' "$out11"
 fi
 
+# --- Test 12: a merge conflict is counted (ANTS-8073) ----------------------
+mkdir -p "$tmp/conflict"
+(
+    cd "$tmp/conflict"
+    git init -q
+    git checkout -q -b main 2>/dev/null || true
+    git config user.email "test@example.com"
+    git config user.name "Test User"
+    echo a > f1
+    git add f1
+    git commit -q -m "initial"
+    git checkout -q -b other
+    echo b > f1
+    git commit -q -am "other"
+    git checkout -q main
+    echo c > f1
+    git commit -q -am "main"
+    git merge -q other >/dev/null 2>&1 || true
+)
+out12=$(cd "$tmp/conflict" && "$extracted" </dev/null 2>/dev/null)
+for needle in 'Conflicted: 1 file(s)' 'Staged: 0 file(s)' 'Unstaged: 0 file(s)'; do
+    if ! grep -qF "$needle" <<< "$out12"; then
+        report_fail "conflict: missing '$needle' in output:"
+        printf '  %s\n' "$out12"
+    fi
+done
+
 if (( fail > 0 )); then
     echo
     echo "$fail behavioral invariant(s) failed — see spec.md"

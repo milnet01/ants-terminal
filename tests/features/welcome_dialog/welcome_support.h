@@ -81,6 +81,7 @@ struct Sandbox {
         env.setEnv("XDG_CONFIG_HOME", (home + QStringLiteral("/.config")).toUtf8());
         env.unsetEnv("XDG_DATA_HOME");
         env.unsetEnv("APPIMAGE");
+        env.unsetEnv("ZDOTDIR");
         env.setEnv("SHELL", QByteArrayLiteral("/bin/bash"));
     }
     bool valid() const { return root.isValid(); }

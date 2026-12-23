@@ -179,16 +179,27 @@ function heredoc(s,   strip, w) {
     esc = 0
 }') ;;
 esac
+# A relative ROADMAP.md is this project's own until a `cd` leaves the project.
+_rel=ROADMAP.md
 while IFS= read -r _seg; do
     _seg=${_seg#"${_seg%%[![:space:]]*}"}
     read -r -a _words <<<"$_seg" || :
     case "${_words[0]:-}" in
         $'\002') roadmap_cat=0 ;;
+        cd)
+            _to=${_words[1]:-$HOME}
+            _to=${_to#[\"\']}; _to=${_to%[\"\']}
+            _to=${_to//$'\001'/ }
+            case "$_to" in "~"|"~/"*) _to=$HOME${_to#"~"} ;; esac
+            case "$_to" in
+                "$ANTS_PROJECT_ROOT"|"$ANTS_PROJECT_ROOT"/*) _rel=ROADMAP.md ;;
+                /*|..|../*) _rel=$'\003' ;;   # matches no word
+            esac ;;
         cat)
             for _w in "${_words[@]:1}"; do
                 _w=${_w#[\"\']}; _w=${_w%[\"\']}
                 case "$_w" in
-                    ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") roadmap_cat=1 ;;
+                    "$_rel"|"./$_rel"|"$ANTS_PROJECT_ROOT/ROADMAP.md") roadmap_cat=1 ;;
                 esac
             done ;;
         grep)
@@ -201,7 +212,7 @@ while IFS= read -r _seg; do
                 _w=${_w//$'\001'/ }
                 _named=0
                 case "$_w" in
-                    ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") _named=1 ;;
+                    "$_rel"|"./$_rel"|"$ANTS_PROJECT_ROOT/ROADMAP.md") _named=1 ;;
                 esac
                 if [ -n "$_skip" ]; then
                     [ "$_skip" = pattern ] && [ "$_named" -eq 1 ] && _pat_own=1

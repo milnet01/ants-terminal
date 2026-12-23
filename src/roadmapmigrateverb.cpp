@@ -978,8 +978,12 @@ QJsonObject RoadmapMigrateVerb::run(const QString &storePath, const Request &req
     // ANTS-6732 (user decision 2026-11-11) — once the store serves a project,
     // its file is an output, and a stale copy re-migrated must not delete the
     // items only the store holds. Deleting them is opt-in: accept_deletions.
-    const bool absentKept = owner && !ownerDeregistered && isStoreBackedPlan(plan)
-                            && !req.acceptDeletions;
+    // Served is what the store's project is, or what this file would make it: a
+    // file in a dialect the store does not serve still lands on those rows.
+    const bool absentKept =
+        owner && !ownerDeregistered && !req.acceptDeletions
+        && (isStoreBackedPlan(plan)
+            || RoadmapSource::isStoreServedDialect(owner->sourceFormat));
     opts.keepAbsent = absentKept;
     const auto out = RoadmapMigrateLoad::load(store, plan, opts);
 
@@ -1374,9 +1378,11 @@ QJsonObject RoadmapMigrateVerb::reroot(const QString &storePath, const RerootReq
         return mcp::refusal(QStringLiteral("store_failed"),
                      QStringLiteral("roadmap_migrate: project lookup failed: %1").arg(err));
     if (holder) {
+        // Deregistering frees no root: the row stays, keyed on it.
         QJsonObject e = mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("roadmap_migrate: \"%1\" is already the root of project "
-                           "\"%2\"; deregister that one first if it is a stale copy")
+                           "\"%2\", and a project keeps its root when deregistered. "
+                           "Move this tree to another folder and reroot it there")
                 .arg(req.newRoot, holder->exportSlug));
         e[QStringLiteral("holder_export_slug")] = holder->exportSlug;
         return e;

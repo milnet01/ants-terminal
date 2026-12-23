@@ -114,39 +114,43 @@ watch_job() {
         konsole --hold -p tabtitle="cc-job: $name" -e tail -n +1 -F "$log"
 }
 
-# Write this shell's exported variables to file $1, mode 0600, as commands for
-# bash to read. Left out are those describing this session and terminal rather
+# Print this shell's exported variables as commands for bash to read. Left out are those describing this session and terminal rather
 # than the job, so a job does not act as Claude Code's or Ants' own child.
+# Call it before declaring locals: one named like an exported variable takes
+# over that variable's value here.
 write_vars() {
-    local var
-    (
-        umask 077
-        for var in $(compgen -e); do
-            case $var in
-                CLAUDE*|AI_AGENT|ANTS_CLAUDE_HOOK_SOCKET|ANTS_MCP_SOCKET|ANTS_OSC133_KEY|ANTS_OSC133_TAB) ;;
-                BASHOPTS|SHELLOPTS|SHLVL|PWD|OLDPWD|_) ;;
-                INVOCATION_ID|JOURNAL_STREAM|MANAGERPID|MANAGERPIDFDID|SYSTEMD_EXEC_PID) ;;
-                MEMORY_PRESSURE_*|NOTIFY_SOCKET|LISTEN_*) ;;
-                TERM|TERM_PROGRAM|TERM_PROGRAM_VERSION|COLORTERM|COLORFGBG|GPG_TTY) ;;
-                *) printf 'export %s=%q\n' "$var" "${!var}" ;;
-            esac
-        done >"$1"
-    )
+    local cj_var
+    for cj_var in $(compgen -e); do
+        case $cj_var in
+            CLAUDE*|AI_AGENT|ANTS_CLAUDE_HOOK_SOCKET|ANTS_MCP_SOCKET|ANTS_OSC133_KEY|ANTS_OSC133_TAB) ;;
+            BASHOPTS|SHELLOPTS|SHLVL|PWD|OLDPWD|_) ;;
+            INVOCATION_ID|JOURNAL_STREAM|MANAGERPID|MANAGERPIDFDID|SYSTEMD_EXEC_PID) ;;
+            MEMORY_PRESSURE_*|NOTIFY_SOCKET|LISTEN_*) ;;
+            TERM|TERM_PROGRAM|TERM_PROGRAM_VERSION|COLORTERM|COLORFGBG|GPG_TTY) ;;
+            *) printf 'export %s=%q\n' "$cj_var" "${!cj_var}" ;;
+        esac
+    done
 }
 
 start_job() {
+    local cj_env; cj_env=$(write_vars)
     local name=${1:-}; checkname "$name"; shift
     local watch=0
     if [[ ${1:-} == --watch ]]; then watch=1; shift; fi
     if [[ ${1:-} == -- ]]; then shift; fi
     (($#)) || die "start needs a command after --"
+    prune_daily
+    # Held until systemd-run returns, so a second start of one name cannot
+    # pass the running check while this one rewrites the job's files.
+    local lock
+    exec {lock}>>"$JOB_DIR/.start.lock"
+    flock "$lock"
     local up=0
     running "$name" || up=$?
     case $up in
         0) die "job '$name' is already running" ;;
         2) die "systemd did not answer, so job '$name' may still be running; try again" ;;
     esac
-    prune_daily
     # A failed unit of this name that was started without --collect stays
     # loaded, and systemd-run then refuses the name (measured 2026-11-19).
     systemctl --user reset-failed "$(unit "$name")" 2>/dev/null || true
@@ -160,7 +164,7 @@ start_job() {
     rm -f "$rec" "$JOB_DIR/$name.read"
     : >"$log"
     {
-        echo "cwd=$PWD"
+        echo "cwd=$(pwd -P)"   # project_root answers with physical paths
         echo "started=$(date -Is)"
         echo "command=$(printf '%q ' "$@")"
         # The owner lets a session clean its own jobs and no one else's.
@@ -174,18 +178,20 @@ start_job() {
     # The values travel in a private file because --setenv would show them,
     # tokens included, in `ps` and in the unit's properties.
     local vars="$JOB_DIR/$name.env"
-    write_vars "$vars"
+    (umask 077; printf '%s\n' "$cj_env" >"$vars")
 
     # The inner script is single-quoted on purpose: $1, $2, $3 and "$@" belong
     # to that inner bash, which receives log, rec, vars and the command as
-    # arguments.
+    # arguments. It sets no variable of its own, since an exported one of the
+    # same name would replace it.
     # --expand-environment=no: otherwise systemd substitutes ${VAR} in the
     # command itself, so `exit ${PIPESTATUS[0]}` ran as `exit` and reported 0.
     # shellcheck disable=SC2016
     systemd-run --user --quiet --collect --unit="$(unit "$name")" --expand-environment=no \
         --working-directory="$PWD" --setenv=LANG="${LANG:-C.UTF-8}" \
-        /bin/bash -c 'log=$1 rec=$2 vars=$3; shift 3; . "$vars"; rm -f "$vars"; unset vars; "$@" >>"$log" 2>&1; rc=$?; echo "$rc" >"$rec"; exit "$rc"' \
+        /bin/bash -c '. "$3"; rm -f "$3"; "${@:4}" >>"$1" 2>&1; set -- "$?" "$2"; echo "$1" >"$2"; exit "$1"' \
         cc-job "$log" "$rec" "$vars" "$@" || { local rc=$?; rm -f "$vars"; exit "$rc"; }
+    exec {lock}>&-
     echo "started '$name' — log: $log"
     if ((watch)); then watch_job "$name"; fi
 }
@@ -360,7 +366,9 @@ prune_daily() {
 }
 
 # The git root of folder $1, or the folder itself outside a repository.
-project_root() { git -C "$1" rev-parse --show-toplevel 2>/dev/null || printf '%s\n' "$1"; }
+project_root() { git -C "$1" rev-parse --show-toplevel 2>/dev/null || physical "$1"; }
+# Folder $1 with symlinks resolved, or as given when it is gone.
+physical() { (cd -- "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
 
 # Keep, of the job names on stdin, those started under folder $1. One awk reads
 # every record: a process per job would take minutes over thousands.
@@ -444,7 +452,8 @@ foreign_job() {
     local owner cwd
     owner=$(info_field "$1" owner); cwd=$(info_field "$1" cwd)
     [[ -n $owner && -n $cwd && -n ${CLAUDE_CODE_SESSION_ID:-} ]] || return 1
-    [[ $owner != "$CLAUDE_CODE_SESSION_ID" && $PWD/ != "$cwd"/* && $cwd/ != "$PWD"/* ]]
+    local here; here=$(pwd -P); cwd=$(physical "$cwd")
+    [[ $owner != "$CLAUDE_CODE_SESSION_ID" && $here/ != "$cwd"/* && $cwd/ != "$here"/* ]]
 }
 
 # Record that the whole log has been shown, which lets clean delete it. Not
@@ -532,10 +541,18 @@ error_lines() { # <name>
     [[ -d $root ]] && root=$(project_root "$root")
     noise="$root/.ants/job-noise"
     [[ -n $root && -f $noise ]] || noise=/dev/null
+    # One invalid pattern makes grep -v print nothing at all.
+    local rc=0
+    grep -qEf <(grep -v '^[[:space:]]*$' "$noise") </dev/null 2>/dev/null || rc=$?
+    if ((rc == 2)); then
+        echo "cc-job: $noise holds an invalid regular expression, so it is ignored" >&2
+        noise=/dev/null
+    fi
+    # -a: one NUL byte in a log would otherwise print "binary file matches".
     sed -E 's/\r+$//; s/.*\r//; s/\x1b\[[0-9;]*[A-Za-z]//g' "$JOB_DIR/$1.log" |
-        { grep -E '(^|[^[:alnum:]_-])([Ee]rror|ERROR|[Ff]atal|FATAL|FAIL|FAILED|Traceback|panicked|Killed|Segmentation fault|undefined reference|No such file or directory|command not found)([^[:alnum:]_-]|$)' || true; } |
-        { grep -vE '^\[[0-9]+/[0-9]+\]|^\[ +OK \]|Passed +[0-9.]+ sec|\.\.\. ok$' || true; } |
-        { grep -vEf <(grep -v '^[[:space:]]*$' "$noise") || true; }
+        { grep -aE '(^|[^[:alnum:]_-])([Ee]rror|ERROR|[Ff]atal|FATAL|FAIL|FAILED|Traceback|panicked|Killed|Segmentation fault|undefined reference|No such file or directory|command not found)([^[:alnum:]_-]|$)|[[:alnum:]_](Error|Exception)(:|$)' || true; } |
+        { grep -avE '^\[[0-9]+/[0-9]+\]|^\[ +OK \]|Passed +[0-9.]+ sec|\.\.\. ok$' || true; } |
+        { grep -avEf <(grep -v '^[[:space:]]*$' "$noise") || true; }
 }
 
 # Print at most $1 of the remaining arguments, then how many were left out.
@@ -624,8 +641,8 @@ wait_job() {
     exit "$(<"$JOB_DIR/$name.exit")"
 }
 
-cmd=${1:-}; shift || true
-case $cmd in
+cj_cmd=${1:-}; shift || true   # not `cmd`, which a job may have exported
+case $cj_cmd in
     start)  start_job "$@" ;;
     status) status_cmd "$@" ;;
     summary) summary_job "$@" ;;

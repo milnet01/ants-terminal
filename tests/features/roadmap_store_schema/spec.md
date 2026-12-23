@@ -199,3 +199,6 @@ Verified by mutating the implementation per each *Breaks when* clause:
   `Ants7457NoRsPrefixedHelpers` names it.
 - a second copy of the element-kind read or the all-digit id filter in
   `roadmapstore.cpp` → `Ants7416KindReadAndIdFilterHaveOneHome` counts it.
+
+ANTS-8072: a row loop that fails part way refuses with the error; it never
+returns the rows read so far.

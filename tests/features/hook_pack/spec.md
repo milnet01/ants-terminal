@@ -327,8 +327,18 @@ Taken over from claude-config's `bash-veto-roadmap-target` test on
 | V22–V25 | Only a command that starts with `grep`, or a `cat` of the file followed by one, reads it: `git log --grep`, a grep elsewhere in the line and a quoted commit message do not block, and another program's `-v` does not lift a real read (ANTS-7894). |
 | V26–V29 | A heredoc's body is text: a grep line inside one does not block, whatever the delimiter's quoting or `<<-`, and a grep after the closing line, tab-stripped for `<<-`, still blocks (ANTS-7302). |
 
+| V38–V42 | After a `cd` out of the project a relative `ROADMAP.md` is another file and does not block; the project's absolute path, a `cd` back into it and a `cd` into a subfolder still block (ANTS-8071). |
+
 Every allow is paired with a block: allows alone pass against a hook
 that blocks nothing.
+
+## ANTS-8071 — search test and mail notice
+
+- A command that is not a search is not run through the bounded-output test,
+  which takes seconds on a long heredoc.
+- The notice also speaks when a newer message has arrived at an unchanged
+  count.
+- Without `jq`, a PostToolUse call asks `ants-mcpd` nothing.
 
 ## Skip behaviour
 

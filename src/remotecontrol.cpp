@@ -135,8 +135,12 @@ QString findRoadmapUnder(const QString &canonicalRoot, QString *ownerDir) {
         }
         for (const QString &n : ProjectLayoutEngine::kRoadmapCandidates) {
             const QString rel = ProjectLayoutEngine::caseInsensitiveResolve(dir, n);
-            if (!rel.isEmpty() && QFileInfo(dir + QLatin1Char('/') + rel).isFile())
-                return dir + QLatin1Char('/') + rel;
+            const QString c = dir + QLatin1Char('/') + rel;
+            // Inside the folder, as for the changelog below (ANTS-6434): the
+            // writers rewrite through a symlink.
+            if (!rel.isEmpty() && QFileInfo(c).isFile()
+                && PathValidation::isInsideProject(dir, c))
+                return c;
         }
         return {};
     };
