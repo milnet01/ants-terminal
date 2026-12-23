@@ -65,12 +65,20 @@ checkname() {
 # minutes (ANTS-6354). Empty otherwise, so `wait` always asks afresh.
 declare -A ACTIVE=()
 USE_SNAPSHOT=0
+# 0 running, 1 not running, 2 systemd could not be asked. Never read 2 as "not
+# running": a busy machine refuses the connection while the job runs on.
 running() {
     if ((USE_SNAPSHOT)); then
         [[ -n ${ACTIVE[cc-job-$1.service]:-} ]]
-    else
-        systemctl --user is-active --quiet "$(unit "$1")"
+        return
     fi
+    local rc=0
+    systemctl --user is-active --quiet "$(unit "$1")" 2>/dev/null || rc=$?
+    case $rc in
+        0)   return 0 ;;
+        3|4) return 1 ;;   # systemd's codes for not active and no such unit
+        *)   return 2 ;;
+    esac
 }
 # On failure the listing asks per job: slow, but a running job never reads as
 # finished.
@@ -121,7 +129,12 @@ start_job() {
     if [[ ${1:-} == --watch ]]; then watch=1; shift; fi
     if [[ ${1:-} == -- ]]; then shift; fi
     (($#)) || die "start needs a command after --"
-    running "$name" && die "job '$name' is already running"
+    local up=0
+    running "$name" || up=$?
+    case $up in
+        0) die "job '$name' is already running" ;;
+        2) die "systemd did not answer, so job '$name' may still be running; try again" ;;
+    esac
     prune_daily
     # A failed unit of this name that was started without --collect stays
     # loaded, and systemd-run then refuses the name (measured 2026-11-19).
@@ -167,11 +180,14 @@ start_job() {
 }
 
 status_one() {
-    local name=$1 state
-    if running "$name"; then
+    local name=$1 state up=0
+    running "$name" || up=$?
+    if ((up == 0)); then
         state="running"
     elif [[ -f $JOB_DIR/$name.exit ]]; then
         state="finished, exit $(<"$JOB_DIR/$name.exit")"
+    elif [[ $up -eq 2 && -f $JOB_DIR/$name.log ]]; then
+        state="unknown (systemd did not answer; it may still be running)"
     elif [[ -f $JOB_DIR/$name.log ]]; then
         state="stopped (ended before it could record an exit code)"
     else
@@ -218,10 +234,14 @@ take_owned() { # <session>
 }
 
 # Remove one finished job. Returns 1 if it is running, 2 if its output is unread
-# and force is off; removes nothing in either case.
+# and force is off, 3 if systemd did not answer; removes nothing in those cases.
 clean_one() {
-    local name=$1 force=$2
-    running "$name" && return 1
+    local name=$1 force=$2 up=0
+    running "$name" || up=$?
+    case $up in
+        0) return 1 ;;
+        2) return 3 ;;
+    esac
     # The log is the only copy of the output (CFG-0729: a clean before reading
     # it forced a re-run). Refuse until tail has shown it.
     if ((!force)) && [[ -s $JOB_DIR/$name.log && ! -e $JOB_DIR/$name.read ]]; then return 2; fi
@@ -246,6 +266,7 @@ clean_cmd() {
         case $rc in
             1) die "job '$1' is still running — stop it first" ;;
             2) die "job '$1' has output nobody has read — run 'cc-job tail $1' first, or clean --force" ;;
+            3) die "systemd did not answer, so job '$1' may still be running; try again" ;;
         esac
         echo "removed '$1'"; return 0
     fi
@@ -264,6 +285,7 @@ clean_cmd() {
         case $rc in
             0) removed=$((removed + 1)) ;;
             1) kept+=("$name (running)"); relist+=("$name") ;;
+            3) kept+=("$name (systemd did not answer)"); relist+=("$name") ;;
             *) kept+=("$name (unread; 'cc-job tail $name' or --force)"); relist+=("$name") ;;
         esac
     done <<<"$mine"
@@ -277,7 +299,7 @@ clean_cmd() {
 # The age is the log's: the last time the job wrote output.
 PRUNE_DAYS=30
 prune_jobs() {
-    local days=$1 quiet=${2:-0} f name owner removed=0
+    local days=$1 quiet=${2:-0} f name owner removed=0 up
     local sessions="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
     local -A live=()
     # Claude Code keeps one <pid>.json per running session, naming its id.
@@ -290,7 +312,8 @@ prune_jobs() {
         name=${f##*/}; name=${name%.log}
         owner=$(info_field "$name" owner)
         [[ -n $owner && -n ${live[$owner]:-} ]] && continue
-        running "$name" && continue
+        up=0; running "$name" || up=$?
+        ((up == 1)) || continue   # running, or systemd did not answer
         # Not clean_one: its per-job systemctl call takes minutes over
         # thousands of jobs, and no watch window follows a job this old.
         rm -f "$JOB_DIR/$name".{log,exit,info,read,env,prev}
@@ -401,7 +424,22 @@ wait_job() {
     if ((!foreign)) && foreign_job "$name"; then
         die "job '$name' was started by another session in $(info_field "$name" cwd); 'wait $name --foreign' waits on it anyway"
     fi
-    while running "$name"; do sleep 2; done
+    # Unanswered, the job's own exit record settles it; without one, ask again
+    # for five minutes before giving up.
+    local up unanswered=0
+    while :; do
+        up=0; running "$name" || up=$?
+        ((up == 1)) && break
+        if ((up == 0)); then
+            unanswered=0
+        else
+            [[ -f $JOB_DIR/$name.exit ]] && break
+            unanswered=$((unanswered + 1))
+            ((unanswered < 150)) ||
+                die "systemd has not answered for five minutes; job '$name' may still be running"
+        fi
+        sleep 2
+    done
     status_one "$name"
     if [[ -n $pattern ]]; then
         # grep exits 1 on no match, which is an answer here, not a failure.

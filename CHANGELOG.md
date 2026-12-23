@@ -99,6 +99,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **cc-job never takes a busy machine's missing answer as "the job has ended"** (ANTS-8036)
+  wait asks again, status says unknown, and start, clean and prune leave the
+  job's log alone.
+
 - **Turning off the Undo button for model switches also hides one already on show** (ANTS-7186)
 
 - **A restored tab shows the text that was on its screen when you quit, just above the new prompt** (ANTS-5729)
