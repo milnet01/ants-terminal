@@ -60,6 +60,11 @@ design spec's INV-1..16 and from the format-mismatch test's INVs).
 Pure-helper unit cases additionally cover `passStatusKeyword` (the total
 4→keyword map) and `passIdFromDesignator` (leading-zero stripping).
 
+## ANTS-6928 — the writers' dates
+
+The date a flip writes on a Status line, and the date on an annotate note, are
+`RoadmapClock::today()`. *Test:* `Ants6928WriterDatesReadTheRoadmapClock`.
+
 ## ANTS-7272 — every writer reads the reader's Status line
 
 The redate, the resolution note and the house-word vote all act on the first

@@ -7,6 +7,7 @@
 #include "remotecontrol.h"
 #include "roadmapdialog.h"
 #include "passheadingwrite.h"
+#include "roadmapclock.h"
 
 #include <gtest/gtest.h>
 
@@ -387,6 +388,41 @@ TEST(McpRoadmapLogPassWriter, Inv8Annotate) {
     empty[QStringLiteral("note")] = QStringLiteral("");
     EXPECT_EQ(code(rc.cmdRoadmapLogFlipForTest(empty).object()),
               QStringLiteral("bad_args"));
+}
+
+// ---- Every date a pass writer stamps is RoadmapClock's day.
+TEST(McpRoadmapLogPassWriter, Ants6928WriterDatesReadTheRoadmapClock) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(seed(tmp.path(),
+        "# P\n\n## Active\n\n"
+        "#### Pass 1.1 First\n- **Status**: todo (2020-01-01). Lanes: a.\n\n"
+        "#### Pass 1.2 Second\n- **Status**: todo\n"));
+    RemoteControl rc(nullptr);
+    struct ClockPin {
+        ~ClockPin() { RoadmapClock::setTodayForTest(QDate()); }
+    } pin;
+    RoadmapClock::setTodayForTest(QDate(2031, 5, 6));
+
+    QJsonObject flip = baseReq(tmp.path());
+    flip[QStringLiteral("op")]     = QStringLiteral("flip");
+    flip[QStringLiteral("id")]     = QStringLiteral("PASS-1-1");
+    flip[QStringLiteral("status")] = QStringLiteral("shipped");
+    ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(flip).object()));
+
+    QJsonObject ann = baseReq(tmp.path());
+    ann[QStringLiteral("op")]   = QStringLiteral("annotate");
+    ann[QStringLiteral("id")]   = QStringLiteral("PASS-1-2");
+    ann[QStringLiteral("note")] = QStringLiteral("plain words");
+    ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(ann).object()));
+
+    const QString after = QString::fromUtf8(readFile(rmPath(tmp.path())));
+    EXPECT_TRUE(after.contains(
+        QStringLiteral("- **Status**: done (2031-05-06). Lanes: a.")))
+        << after.toStdString();
+    EXPECT_TRUE(after.contains(
+        QStringLiteral("- **Progress** (2031-05-06): plain words")))
+        << after.toStdString();
 }
 
 // ---- INV-10 — no pass write path mutates .roadmap-counter.
