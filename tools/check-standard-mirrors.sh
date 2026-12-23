@@ -105,10 +105,15 @@ for f in "${STANDARD_FILES[@]}"; do
 
     if [ "$mode" = "write" ]; then
         tmp="$f.mirror.$$"
-        { head -n "$begin" "$f"; owner_body "$owner"; tail -n +"$end" "$f"; } > "$tmp" \
-            && mv "$tmp" "$f" \
-            && echo "$f: refreshed from $owner"
-        checked=$((checked + 1))
+        if { head -n "$begin" "$f"; owner_body "$owner"; tail -n +"$end" "$f"; } > "$tmp" \
+                && mv "$tmp" "$f"; then
+            echo "$f: refreshed from $owner"
+            checked=$((checked + 1))
+        else
+            rm -f "$tmp"
+            echo "$f: could not be rewritten" >&2
+            status=1
+        fi
     else
         echo "$f: DRIFTED from $owner" >&2
         diff <(owner_body "$owner") \
