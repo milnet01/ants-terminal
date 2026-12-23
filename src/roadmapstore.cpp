@@ -255,7 +255,7 @@ QString provenanceWith(const QString &storedJson, const QString &key,
 }
 
 // The same, read from item `itemPk`. nullopt with "no such item" when the row
-// is absent or the read fails.
+// is absent, and with SQLite's own text when the read fails.
 std::optional<QString> mergedItemProvenance(const QSqlDatabase &db, qint64 itemPk,
                                             const QString &key, const QString &value,
                                             QString *error) {
@@ -264,7 +264,8 @@ std::optional<QString> mergedItemProvenance(const QSqlDatabase &db, qint64 itemP
     cur.addBindValue(itemPk);
     if (!cur.exec() || !cur.next()) {
         if (error)
-            *error = QStringLiteral("no such item %1").arg(itemPk);
+            *error = cur.lastError().isValid() ? lastErr(cur)
+                                               : QStringLiteral("no such item %1").arg(itemPk);
         return std::nullopt;
     }
     return provenanceWith(cur.value(0).toString(), key, value);
@@ -1578,9 +1579,11 @@ bool RoadmapStore::relateDocument(const QString &type, qint64 srcPk,
 // reason: id_fold is SQLite's ASCII-only fold.
 std::optional<RoadmapStore::LinkTarget>
 RoadmapStore::resolveLinkTarget(qint64 callerProjectId, const QString &id,
-                                QString *error) const {
+                                QString *error, bool *queryFailed) const {
     if (error)
         error->clear();
+    if (queryFailed)
+        *queryFailed = false;
     auto &db = const_cast<QSqlDatabase &>(m_db);
     LinkTarget t;
     t.idFold = RoadmapParse::foldId(id);
@@ -1595,6 +1598,8 @@ RoadmapStore::resolveLinkTarget(qint64 callerProjectId, const QString &id,
     if (!q.exec()) {
         if (error)
             *error = lastErr(q);
+        if (queryFailed)
+            *queryFailed = true;
         return std::nullopt;
     }
     if (q.next()) {
@@ -1625,6 +1630,8 @@ RoadmapStore::resolveLinkTarget(qint64 callerProjectId, const QString &id,
     if (!p.exec()) {
         if (error)
             *error = lastErr(p);
+        if (queryFailed)
+            *queryFailed = true;
         return std::nullopt;
     }
     if (!p.next())
@@ -1831,9 +1838,18 @@ bool RoadmapStore::syncConvertedLinks(qint64 itemPk, const QString &body,
     // What this body declares, resolved as op:"link" resolves a target.
     QSet<qint64> wantPk;
     QSet<QPair<QString, QString>> wantCross;
+    // An ambiguous id is unconverted; a lookup that failed fails the sync.
+    QString lookupError;
+    const auto resolve = [&](qint64 project, const QString &dep) {
+        QString why;
+        bool failed = false;
+        auto t = resolveLinkTarget(project, dep, &why, &failed);
+        if (failed)
+            lookupError = why;
+        return t;
+    };
     for (const QString &dep : want.dependencies) {
-        QString ignored;   // an ambiguous id is unconverted, not a failure
-        const auto t = resolveLinkTarget(self->projectId, dep, &ignored);
+        const auto t = resolve(self->projectId, dep);
         if (t && t->itemPk && *t->itemPk != itemPk)
             wantPk.insert(*t->itemPk);
         // Only another project's unfiled id is stored: that project may not
@@ -1851,8 +1867,7 @@ bool RoadmapStore::syncConvertedLinks(qint64 itemPk, const QString &body,
         if (!o)
             return false;
         for (const QString &dep : RoadmapParse::convertedLinksIn(o->body).dependencies) {
-            QString ignored;
-            const auto t = resolveLinkTarget(o->projectId, dep, &ignored);
+            const auto t = resolve(o->projectId, dep);
             if (t && t->itemPk && *t->itemPk == itemPk)
                 return true;
         }
@@ -1893,6 +1908,11 @@ bool RoadmapStore::syncConvertedLinks(qint64 itemPk, const QString &body,
             continue;
         }
         stale.append(relId);
+    }
+    if (!lookupError.isEmpty()) {
+        if (error)
+            *error = lookupError;
+        return false;
     }
     for (const qint64 relId : std::as_const(stale))
         if (!dropRow(relId))
@@ -3682,10 +3702,13 @@ RoadmapStore::ItemWrite itemFromRow(const QSqlQuery &q) {
 qint64 RoadmapStore::allocationFloor(qint64 projectId, const QString &prefix,
                                      QString *error) const {
     qint64 floor = 0;
-    if (const auto hw = idHighWater(projectId, prefix, error))
+    QString hwError, mxError;
+    if (const auto hw = idHighWater(projectId, prefix, &hwError))
         floor = std::max(floor, *hw);
-    if (const auto mx = maxAllocatedId(projectId, prefix, error))
+    if (const auto mx = maxAllocatedId(projectId, prefix, &mxError))
         floor = std::max(floor, *mx);
+    if (error && !(hwError + mxError).isEmpty())
+        *error = hwError.isEmpty() ? mxError : hwError;
     return floor;
 }
 

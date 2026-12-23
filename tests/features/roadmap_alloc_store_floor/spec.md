@@ -88,3 +88,8 @@ file is in.
   `INT_MAX`. *Test:* `Ants6648FoldInRefusesAFloorPastIntMax` raises the
   store's high-water to 3,000,000,000. *Breaks when:* the floor is cast to
   `int` — the next id is then negative.
+
+- **INV-9** (ANTS-5868) — a migrated project whose store floor cannot be read
+  refuses: the store append and `append_batch` answer `store_failed`, and
+  `allocateIds` and `peekIds` return no ids. *Test:*
+  `Ants5868UnreadableFloorRefuses`.

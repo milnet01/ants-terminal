@@ -129,3 +129,15 @@ TEST(roadmap_trailer_wrapped_value, Inv7UnwrappedFormsUnchanged) {
     ASSERT_EQ(b.at(7).lanes.size(), 1);
     EXPECT_EQ(b.at(7).lanes.at(0), QStringLiteral("solo"));
 }
+
+// INV-8 — a lowercase `layman:` line ends a wrapped value, as its own reader
+// takes it.
+TEST(roadmap_trailer_wrapped_value, Inv8LowercaseLaymanEndsValue) {
+    const auto b = RoadmapDialog::parseBullets(QString::fromUtf8(
+        "# Roadmap\n\n## Work\n\n"
+        "- \xF0\x9F\x93\x8B [ANTS-1008] **Lowercase key.**\n"
+        "  Lanes: a, b\n"
+        "  layman: Plain words.\n"));
+    ASSERT_EQ(b.size(), 1);
+    EXPECT_EQ(b.at(0).lanes, (QStringList{QStringLiteral("a"), QStringLiteral("b")}));
+}

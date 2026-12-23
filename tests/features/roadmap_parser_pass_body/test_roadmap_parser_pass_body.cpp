@@ -93,3 +93,17 @@ TEST(roadmap_parser_pass_body, Inv5ParserDoesNotTruncate) {
     ASSERT_EQ(bullets.size(), 2);
     EXPECT_TRUE(bullets[1].body.contains(longProse));
 }
+
+// INV-6 — only a heading closes a pass block; a `#hashtag` line does not.
+TEST(roadmap_parser_pass_body, Inv6HashtagLineDoesNotCloseBlock) {
+    const auto bullets = RoadmapDialog::parseBullets(QStringLiteral(
+        "## Active\n\n"
+        "#### Pass 6.1 (LOW, S) Tagged\n"
+        "#triage\n"
+        "- **Status**: done\n\n"
+        "#### Pass 6.2 (LOW, S) Other\n"
+        "- **Status**: todo\n"));
+    ASSERT_EQ(bullets.size(), 2);
+    EXPECT_TRUE(bullets[0].body.contains(QStringLiteral("**Status**: done")))
+        << bullets[0].body.toStdString();
+}

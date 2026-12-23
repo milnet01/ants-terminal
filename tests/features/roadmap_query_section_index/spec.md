@@ -114,6 +114,18 @@ tripping a full bullet payload.
   a `warning` saying the format is not recognised. *Test:*
   `Ants4710SectionIndexWarnsOnAnUnparseableRoadmap`.
 
+### ANTS-5927 — kept narrator bullets are not ids
+
+With `include_narrator_bullets`, a roadmap holding neither headings nor
+`[PROJ-NNNN]` bullets still warns "format not recognised".
+*Test:* `Ants5927NarratorBulletsAreNotIds`.
+
+### ANTS-5925, ANTS-5914 — a section query and its bodies
+
+A `section=` call with `query` matches text past the body cap, as the
+whole-file list does. A reply without bodies carries no `body_bytes`.
+*Test:* `Ants5925SectionQueryReadsWholeBody`.
+
 ## Test scope
 
 Source-scrape against the remotecontrol TUs and

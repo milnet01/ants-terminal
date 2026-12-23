@@ -33,11 +33,11 @@ QVector<Record> records(const QByteArray &gitLog) {
     return out;
 }
 
-// Not idTokenPattern(): it matches THIS project's prefix only, and no
-// synthesised (`-S`) id.
+// Not idTokenPattern(): it matches THIS project's prefix only. Capture 1 is the
+// `S` of a synthesised id, capture 2 the number.
 QRegularExpression idPattern(const QString &idPrefix) {
     return QRegularExpression(QStringLiteral("\\b") + QRegularExpression::escape(idPrefix) +
-                              QStringLiteral("-(\\d+)\\b"));
+                              QStringLiteral("-(S?)(\\d+)\\b"));
 }
 
 }  // namespace
@@ -74,12 +74,14 @@ QVector<Commit> commitsWithoutId(const QByteArray &gitLog, const QString &idPref
 QVector<CitedId> citedIds(const QByteArray &gitLog, const QString &idPrefix) {
     if (idPrefix.isEmpty()) return {};
     const QRegularExpression rx = idPattern(idPrefix);
-    QMap<qint64, CitedId> byNumber;
+    // Number order; the flag keeps `-S0001` apart from `-0001`.
+    using Key = std::pair<qint64, bool>;
+    QMap<Key, CitedId> byNumber;
     for (const Record &r : records(gitLog)) {
-        QSet<qint64> seen;   // a commit counts once per id it names
+        QSet<Key> seen;   // a commit counts once per id it names
         for (auto it = rx.globalMatch(r.text); it.hasNext();) {
             const auto m = it.next();
-            const qint64 n = m.captured(1).toLongLong();
+            const Key n{m.captured(2).toLongLong(), !m.captured(1).isEmpty()};
             if (seen.contains(n)) continue;
             seen.insert(n);
             CitedId &c = byNumber[n];

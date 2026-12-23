@@ -13,6 +13,8 @@ half lives in `src/roadmapledger.cpp`. The `RoadmapLedger` tests cover it; the
 - **`RoadmapLedger.CommitsWithoutIdMatchTheWholeIdOnly`** — an id anywhere in
   the subject or the body counts; an id inside a longer word (`XANTS-12`,
   `ANTS-12a`) does not.
+- **`RoadmapLedger.Ants5874SynthesisedIdsCount`** — a synthesised id
+  (`DEMO-S0001`) names an item, apart from `DEMO-0001`.
 - **`RoadmapLedger.Ants7868CitedIdsCarryFirstLastAndCount`** — each id the
   commits name comes back once, in id-number order, with the dates of its
   oldest and newest commit and how many commits name it; a commit naming an

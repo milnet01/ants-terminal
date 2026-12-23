@@ -36,3 +36,8 @@ caller asking a triage question wants the ids, not the field.
 
 No `kind` argument returns what it returned before, and the envelope
 echoes `kind` only when one was applied.
+
+### INV-5 — an alias is its canonical kind
+
+`kind:"bugfix"` and `kind:"fix"` answer the same rows, an item written
+`Kind: bugfix` among them, and the echo names the canonical kind.

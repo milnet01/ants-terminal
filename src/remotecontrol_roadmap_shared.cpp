@@ -2388,10 +2388,17 @@ rcdetail::LocateOutcome rcdetail::rlLocateTarget(RoadmapStore &store, qint64 pro
 // and an example id in its prose once read as the high water (ANTS-4631).
 // The un-migrated markdown path still floors to the corpus, and must: with
 // no project row there is no column to ask.
-qint64 rcdetail::rlStoreIdHighWater(RoadmapStore &store, qint64 projectId,
-                                 const QString &prefix) {
-    QString ignored;
-    return store.allocationFloor(projectId, prefix, &ignored);
+std::optional<qint64> rcdetail::rlStoreIdHighWater(
+        RoadmapStore &store, qint64 projectId, const QString &prefix, QString *error) {
+    QString why;
+    const qint64 floor = store.allocationFloor(projectId, prefix, &why);
+    // A floor that could not be read is partial, and would reissue held ids.
+    if (!why.isEmpty()) {
+        if (error)
+            *error = why;
+        return std::nullopt;
+    }
+    return floor;
 }
 
 namespace rcdetail {

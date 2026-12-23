@@ -442,7 +442,8 @@ LocateOutcome rlLocateTarget(RoadmapStore &store, qint64 projectId,
                              const QStringList &fileIds,
                              const QStringList &fileHeadlines,
                              HeadlineLocatorIndex *index = nullptr);
-qint64 rlStoreIdHighWater(RoadmapStore &store, qint64 projectId, const QString &prefix);
+std::optional<qint64> rlStoreIdHighWater(RoadmapStore &store, qint64 projectId,
+                                         const QString &prefix, QString *error);
 // ANTS-6640 — how far above the high-water an id_hint may sit. A hint near
 // INT64_MAX overflows the next allocation and raises the high-water for good,
 // so append and append_batch refuse it bad_args with this message. Callers

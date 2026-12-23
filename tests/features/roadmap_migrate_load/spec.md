@@ -215,3 +215,14 @@ still arrive empty: its stored headline stands, as the ANTS-4522 tests lock.
 **Must fail first:** with the check absent, the test fails on the bare SQL
 message. With the matched-item exemption absent, the three tests that send an
 empty headline for a stored item fail.
+
+## ANTS-5865, ANTS-5867, ANTS-5862 — a failed store read is reported
+
+A read that SQLite refuses is not an answer. A field write reports SQLite's
+text rather than "no such item"; `syncConvertedLinks()` returns false rather
+than dropping a relates-to row; and a load refuses `project_refused` rather
+than filing the id under `unresolved_links`. An id several projects hold is
+still unresolved, not a failure.
+*Tests:* `Ants5865FailedReadIsNotAMissingItem`,
+`Ants5867FailedLookupFailsTheSync`,
+`Ants5862FailedLinkLookupRefusesTheLoad`.

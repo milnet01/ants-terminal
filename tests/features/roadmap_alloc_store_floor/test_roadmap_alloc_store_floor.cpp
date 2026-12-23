@@ -14,6 +14,7 @@
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
+#include "../../_support/roadmapstoreaccess.h"
 
 #include <gtest/gtest.h>
 
@@ -23,6 +24,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSqlQuery>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -621,4 +623,42 @@ TEST(RoadmapAllocStoreFloor, Ants6648FoldInRefusesAFloorPastIntMax) {
         << "a floor past INT_MAX was truncated into an id";
     EXPECT_TRUE(RoadmapFoldIn::peekIds(root, 1).isEmpty())
         << "the dry-run preview must refuse as the allocation does";
+}
+
+// ANTS-5868 — a floor that cannot be read refuses, on the store append and the
+// fold-in preview, rather than allocating from what was left of it.
+TEST(RoadmapAllocStoreFloor, Ants5868UnreadableFloorRefuses) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProject(guard, tmp);
+    ASSERT_FALSE(root.isEmpty());
+    // All ants-v1, so the append is served from the store.
+    QByteArray md = "<!-- ants-roadmap-format: 1 -->\n# Demo Roadmap\n\n";
+    for (int i = 0; i < 20; ++i)
+        md += "Intro prose that pads this fixture past the size gate.\n";
+    md += "\n## To Do\n\n"
+          "- \xF0\x9F\x93\x8B [DEMO-0001] **One.**\n"
+          "  Layman: A thing.\n  Kind: chore.\n  Source: seed.\n";
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), md));
+
+    qint64 allocated = 0;
+    ASSERT_TRUE(migrate(root, &allocated));
+    {
+        auto store = openStore(RoadmapStore::Access::Bulk);
+        ASSERT_TRUE(store);
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        ASSERT_TRUE(q.exec(QStringLiteral(
+            "ALTER TABLE id_prefix RENAME COLUMN high_water TO high_water_gone")));
+    }
+
+    EXPECT_TRUE(RoadmapFoldIn::peekIds(root, 1).isEmpty());
+
+    RemoteControl rc(nullptr);
+    QJsonObject req = appendReq(root);
+    req[QStringLiteral("dry_run")] = true;
+    const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(req).object();
+    EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("store_failed"))
+        << QJsonDocument(resp).toJson().toStdString();
 }

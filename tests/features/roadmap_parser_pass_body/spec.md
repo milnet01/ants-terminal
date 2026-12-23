@@ -40,6 +40,11 @@ The 2 KiB body cap + `body_truncated` flag is applied at emit by
 `rcSetBodyFields` (ANTS-1517); `parsePassHeadingBullets` does not
 re-implement it.
 
+### INV-6 — only a heading closes a block
+
+A level 1-4 heading closes a pass block. A line starting `#` with no space
+after the hashes is prose and stays in the body.
+
 ## Test plan
 
 Behavioural test against `RoadmapDialog::parseBullets` with synthetic

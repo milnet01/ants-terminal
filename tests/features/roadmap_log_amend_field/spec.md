@@ -196,3 +196,7 @@ These reuse its fixtures; their contracts are not the ones above.
   `RoadmapLogRefusalEcho.*`.
 - A body `Kind:` spelled differently from the column does not shadow it on
   append: `RoadmapLogAppendStore.*`.
+
+- **INV-12 (ANTS-5929)** — `field:"kind"` takes any spelling the parser
+  recognises, an alias or another case, and stores the canonical value.
+  *Test:* `Ants5929KindAliasIsStoredCanonical`.

@@ -2366,3 +2366,66 @@ TEST(RoadmapMigrateLoad, Ants6790AmbiguousTitleIsNotAdopted) {
     EXPECT_EQ(f.scalar(QStringLiteral("SELECT COUNT(*) FROM section WHERE slug IN ('a','b')")),
               QStringLiteral("2"));
 }
+
+namespace {
+// Makes every query that names `column` fail, as a damaged store would.
+bool hideColumn(Fixture &f, const char *table, const char *column) {
+    QSqlQuery q(RoadmapStoreTestAccess::db(f.store));
+    return q.exec(QStringLiteral("ALTER TABLE %1 RENAME COLUMN %2 TO %2_gone")
+                      .arg(QLatin1String(table), QLatin1String(column)));
+}
+}  // namespace
+
+// ANTS-5865 — a provenance read that fails says so, not "no such item".
+TEST(RoadmapMigrateLoad, Ants5865FailedReadIsNotAMissingItem) {
+    Fixture f;
+    ASSERT_TRUE(f.store.open());
+    const auto out = RoadmapMigrateLoad::load(
+        f.store, planOf({item(QStringLiteral("PROJ-0001"), QStringLiteral("one"),
+                              QStringLiteral("s"), 0)}), f.opts());
+    ASSERT_TRUE(out.ok) << out.error.toStdString();
+    const auto pk = f.store.findItem(out.projectId, QStringLiteral("PROJ-0001"));
+    ASSERT_TRUE(pk);
+    ASSERT_TRUE(hideColumn(f, "item", "provenance"));
+
+    QString err;
+    EXPECT_FALSE(f.store.setItemField(*pk, QStringLiteral("layman"),
+                                      QStringLiteral("x"), &err));
+    EXPECT_FALSE(err.isEmpty());
+    EXPECT_FALSE(err.contains(QStringLiteral("no such item"))) << err.toStdString();
+}
+
+// ANTS-5867 — a dependency lookup that fails fails the sync.
+TEST(RoadmapMigrateLoad, Ants5867FailedLookupFailsTheSync) {
+    Fixture f;
+    ASSERT_TRUE(f.store.open());
+    const auto out = RoadmapMigrateLoad::load(
+        f.store, planOf({item(QStringLiteral("PROJ-0001"), QStringLiteral("one"),
+                              QStringLiteral("s"), 0)}), f.opts());
+    ASSERT_TRUE(out.ok) << out.error.toStdString();
+    const auto pk = f.store.findItem(out.projectId, QStringLiteral("PROJ-0001"));
+    ASSERT_TRUE(pk);
+    ASSERT_TRUE(hideColumn(f, "item", "id_fold"));
+
+    QString err;
+    QStringList unconverted;
+    EXPECT_FALSE(f.store.syncConvertedLinks(
+        *pk, QStringLiteral("Dependencies: OTHER-0001."), &unconverted, &err));
+    EXPECT_FALSE(err.isEmpty());
+}
+
+// ANTS-5862 — a link lookup that fails refuses the load rather than filing the
+// id as unresolved.
+TEST(RoadmapMigrateLoad, Ants5862FailedLinkLookupRefusesTheLoad) {
+    Fixture f;
+    ASSERT_TRUE(f.store.open());
+    ASSERT_TRUE(hideColumn(f, "item", "id_fold"));
+    PlannedItem it = item(QStringLiteral("PROJ-0001"), QStringLiteral("one"),
+                          QStringLiteral("s"), 0);
+    it.links.insert(QStringLiteral("blocked-by"), {QStringLiteral("OTHER-0001")});
+
+    const auto out = RoadmapMigrateLoad::load(f.store, planOf({it}), f.opts());
+    EXPECT_FALSE(out.ok);
+    EXPECT_TRUE(out.error.startsWith(QStringLiteral("link lookup: ")))
+        << out.error.toStdString();
+}

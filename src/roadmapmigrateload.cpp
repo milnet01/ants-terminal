@@ -1410,20 +1410,24 @@ namespace {
 // id back in its line. An id resolves when the plan files it, or when another
 // project holds it or owns its prefix; an id of this project the plan drops,
 // or the item's own id, does not.
-void markUnresolvedLinks(const RoadmapStore &store, MigrationPlan &plan) {
+bool markUnresolvedLinks(const RoadmapStore &store, MigrationPlan &plan, QString *error) {
     const std::optional<qint64> self = store.projectIdForSlug(plan.exportSlug);
     QSet<QString> planned;
     for (const PlannedItem &it : std::as_const(plan.items))
         if (!it.id.isEmpty())
             planned.insert(RoadmapParse::foldId(it.id));
-    // A failed lookup reads as "does not resolve": the id is reported, not lost.
+    QString lookupError;
     const auto resolves = [&](const QString &id, const QString &own) {
         const QString fold = RoadmapParse::foldId(id);
         if (fold == own)
             return false;
         if (planned.contains(fold))
             return true;
-        const auto dst = store.resolveLinkTarget(self.value_or(0), id);
+        QString why;
+        bool failed = false;
+        const auto dst = store.resolveLinkTarget(self.value_or(0), id, &why, &failed);
+        if (failed)
+            lookupError = why;
         return dst && (!self || dst->projectId != *self);
     };
     for (PlannedItem &it : plan.items) {
@@ -1450,6 +1454,12 @@ void markUnresolvedLinks(const RoadmapStore &store, MigrationPlan &plan) {
         if (!unconverted.isEmpty())
             it.extras.insert(QStringLiteral("unconverted_dependencies"), unconverted);
     }
+    if (!lookupError.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("link lookup: ") + lookupError;
+        return false;
+    }
+    return true;
 }
 }  // namespace
 
@@ -1588,7 +1598,11 @@ Outcome load(RoadmapStore &store, const MigrationPlan &plan, const Options &opts
 
     // ANTS-4079 § 2.5 — the one plan-level edit a load makes, on a copy.
     MigrationPlan linked = plan;
-    markUnresolvedLinks(store, linked);
+    if (!markUnresolvedLinks(store, linked, &err)) {
+        if (!opts.borrowTransaction)
+            store.rollback(nullptr);
+        return refuse("project_refused", err);
+    }
     Loader loader{store, linked, opts, out, sourcePaths};
     if (!loader.run()) {
         // Every failure but § 2.5's one stated exception aborts the project.

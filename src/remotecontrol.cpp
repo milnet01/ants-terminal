@@ -513,12 +513,14 @@ void rcStripBodyFields(QJsonArray &arr) {
         QJsonObject o = arr.at(i).toObject();
         if (o.contains(QStringLiteral("body")) ||
             o.contains(QStringLiteral("body_truncated")) ||
+            o.contains(QStringLiteral("body_bytes")) ||
             // ANTS-4813 — it describes lines INSIDE `body`, so it goes with
             // it. Left behind, it would answer a question about text the
             // reply does not carry.
             o.contains(QStringLiteral("composed_trailers"))) {
             o.remove(QStringLiteral("body"));
             o.remove(QStringLiteral("body_truncated"));
+            o.remove(QStringLiteral("body_bytes"));
             o.remove(QStringLiteral("composed_trailers"));
             arr.replace(i, o);
         }

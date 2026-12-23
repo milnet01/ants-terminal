@@ -354,8 +354,10 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
         // no reference to the rendered file. The corpus floor that
         // used to live inside rlStoreIdHighWater() read a documented
         // sample id as an allocation and burned ~5,370 ids.
-        const qint64 highWater =
-            rlStoreIdHighWater(store, projectId, prefix);
+        const auto floor = rlStoreIdHighWater(store, projectId, prefix, &seamErr);
+        if (!floor)
+            return rlErr(QStringLiteral("store_failed"), seamErr);
+        const qint64 highWater = *floor;
         allocated = highWater + 1;
         if (req.contains(QStringLiteral("id_hint"))) {
             // The rule is the markdown path's, unchanged; only the
@@ -496,8 +498,10 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
             w.position = endPos + 1;
         }
         if (!useStablePrefix) {
-            const qint64 highWater =
-                rlStoreIdHighWater(store, projectId, prefix);
+            const auto floor = rlStoreIdHighWater(store, projectId, prefix, err);
+            if (!floor)
+                return false;
+            const qint64 highWater = *floor;
             if (restoring) {
                 const auto held = rlCounterIdFiled(store, projectId, prefix, allocated, err);
                 if (!held)
@@ -1217,6 +1221,24 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         }
     }
 
+    // The advisories a preview and a real write both report.
+    const auto addAdvisories = [&](QJsonObject &o) {
+        // ANTS-1551 — name the sibling parameters the scrub stripped.
+        rlAddScrubWarning(o, scrubbedNames, scrubbedUnnamed, scrubbedFragments,
+                          /*batch=*/false);
+        if (const QJsonObject ev = rlEvidenceAdvisoryForReq(req); !ev.isEmpty())
+            rlAddWarning(o, ev);                                  // ANTS-4527
+        if (const QJsonObject rk = rlReviewKindAdvisory(kind, source); !rk.isEmpty())
+            rlAddWarning(o, rk);                                  // ANTS-4989
+        if (!guessedPrefix.isEmpty())                             // ANTS-5353
+            rlAddWarning(o, rlGuessedPrefixAdvisory(guessedPrefix));
+        // ANTS-2080 — confirm-after compact echo of the appended bullet.
+        if (rcReturnHeadlineOnly(req)) {
+            o["post_bullets"] =
+                QJsonArray{ rcCompactBullet(idStr, status, headline) };
+        }
+    };
+
     if (dryRun) {
         QJsonObject out;
         out["ok"]          = true;
@@ -1235,6 +1257,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         if (!possibleDuplicates.isEmpty()) {
             out["possible_duplicates"] = possibleDuplicates;
         }
+        addAdvisories(out);
         return QJsonDocument(out);
     }
 
@@ -1274,20 +1297,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     if (!possibleDuplicates.isEmpty()) {
         out["possible_duplicates"] = possibleDuplicates;
     }
-    // ANTS-1551 — name the sibling parameters the scrub stripped.
-    rlAddScrubWarning(out, scrubbedNames, scrubbedUnnamed, scrubbedFragments,
-                      /*batch=*/false);
-    if (const QJsonObject ev = rlEvidenceAdvisoryForReq(req); !ev.isEmpty())
-        rlAddWarning(out, ev);                                  // ANTS-4527
-    if (const QJsonObject rk = rlReviewKindAdvisory(kind, source); !rk.isEmpty())
-        rlAddWarning(out, rk);                                  // ANTS-4989
-    if (!guessedPrefix.isEmpty())                               // ANTS-5353
-        rlAddWarning(out, rlGuessedPrefixAdvisory(guessedPrefix));
-    // ANTS-2080 — confirm-after compact echo of the appended bullet.
-    if (rcReturnHeadlineOnly(req)) {
-        out["post_bullets"] =
-            QJsonArray{ rcCompactBullet(idStr, status, headline) };
-    }
+    addAdvisories(out);
     return QJsonDocument(out);
 }
 
@@ -4054,6 +4064,12 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
             kinds.sort();
             e[QStringLiteral("accepted")] = QJsonArray::fromStringList(kinds);
             return e;
+        }
+        // The column takes canonical values only; an alias is mapped to its.
+        if (field == QLatin1String("kind")) {
+            const QString lower = stored.toLower();
+            const QString mapped = RoadmapParse::mappedKind(lower);
+            stored = display = mapped.isEmpty() ? lower : mapped;
         }
     }
 

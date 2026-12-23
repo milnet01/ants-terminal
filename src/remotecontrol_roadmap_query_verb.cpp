@@ -1162,6 +1162,13 @@ bool modeEmitsRows(const QString &mode) {
         && mode != QLatin1String("report") && mode != QLatin1String("sources")
         && mode != QLatin1String("ledger");
 }
+
+// A kind's canonical spelling: lowercase, with an alias mapped to its value.
+QString foldedKind(const QString &kind) {
+    const QString lower = kind.trimmed().toLower();
+    const QString mapped = RoadmapParse::mappedKind(lower);
+    return mapped.isEmpty() ? lower : mapped;
+}
 }  // namespace
 
 // ANTS-1117 v1: roadmap-query — parse the active tab's ROADMAP.md
@@ -1390,10 +1397,7 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     // scrubbed, matching the bad_status / id echo hygiene. The match runs
     // pre-pagination while the `body` field is still present
     // (rcStripBodyFields runs post-slice), so it works even when
-    // include_body is false. On the full-file path it sees the cache's
-    // whole body; the section path caps the body at kRoadmapQueryBodyCap
-    // first (unless body_match is set), so there a keyword past the cap
-    // won't match.
+    // include_body is false. It sees the whole body on every path.
     // ANTS-4927 — `q` is accepted as an alias for `query`. Third instance of
     // the same shape on this verb, after ANTS-3698's `filter`/`status` and
     // ANTS-4701's `max_results`/`limit`: a name a caller naturally reaches for
@@ -1593,7 +1597,7 @@ auto RemoteControl::RoadmapQueryCall::parseKind() -> std::optional<QJsonDocument
         // The status / id echoes' hygiene, so a stray value cannot smuggle
         // ANSI bytes into the refusal.
         kindArg = rcdetail::sanitiseEcho(kindArg);
-        const QString folded = kindArg.toLower();
+        const QString folded = foldedKind(kindArg);
         if (!kAcceptedKinds.contains(folded)) {
             out["ok"]       = false;
             out["error"]    = QStringLiteral("unknown kind filter: %1")
@@ -1611,7 +1615,7 @@ void RemoteControl::RoadmapQueryCall::applyKindFilter(QJsonArray &arr) {
     if (kindArg.isEmpty()) return;
     QJsonArray kept;
     for (const auto &v : std::as_const(arr)) {
-        if (v.toObject().value(QStringLiteral("kind")).toString().toLower()
+        if (foldedKind(v.toObject().value(QStringLiteral("kind")).toString())
             == kindArg)
             kept.append(v);
     }
@@ -3243,13 +3247,14 @@ auto RemoteControl::RoadmapQueryCall::buildSectionRows(
 void RemoteControl::RoadmapQueryCall::warnOnEmptySectionIndex(
         const QJsonArray &sections) {
     if (sections.isEmpty()) {
-        // Kept, not id-bearing: include_narrator_bullets keeps id-less
-        // bullets too, so they count here (ANTS-5927).
-        bool anyBulletKept = false;
+        bool anyIdBearing = false;
         for (const auto &v : std::as_const(rc.m_roadmapCacheBullets)) {
-            if (!shouldDropUnnumbered(v)) { anyBulletKept = true; break; }
+            if (!v.toObject().value(QStringLiteral("id")).toString().isEmpty()) {
+                anyIdBearing = true;
+                break;
+            }
         }
-        out["warning"] = anyBulletKept
+        out["warning"] = anyIdBearing
             ? QStringLiteral(
                   "this roadmap parsed but carries no section headings, so "
                   "there are no slugs to return. total:0 here means \"no "
@@ -3810,12 +3815,13 @@ auto RemoteControl::RoadmapQueryCall::sectionOrVersion() -> QJsonDocument {
             rc.m_roadmapSectionShape.insert(sec->slug,
                                          rcSectionShape(slice));
         }
-        // ANTS-1517 — body (truncated). ANTS-5468 — whole when body_match
-        // will filter it, so a line past the cap is seen; the list cap is
-        // applied after the filter.
+        // ANTS-1517 — body (truncated). ANTS-5468 — whole when body_match or
+        // `query` reads it, so text past the cap is seen; the list cap is
+        // applied after the filters.
         sectionBullets = rcBuildBulletCacheArray(
-            bullets, bodyMatchActive ? kRoadmapQueryBodyCacheCap
-                                     : kRoadmapQueryBodyCap);   // ANTS-4557
+            bullets, bodyMatchActive || (!queryArg.isEmpty() && !queryHeadlineOnly)
+                         ? kRoadmapQueryBodyCacheCap
+                         : kRoadmapQueryBodyCap);   // ANTS-4557
         for (qsizetype i = 0; i < sectionBullets.size(); ++i) {
             // ANTS-1287-INV-7, narrowed by ANTS-4824: a slug the index
             // placed in this subtree is that bullet's own and is kept, so

@@ -436,8 +436,11 @@ public:
     // when it allocates.
     // An id held by several projects resolves to the caller's own, and is an
     // error otherwise.
+    // `queryFailed` tells a failed read from an id several projects hold; both
+    // set `error`.
     std::optional<LinkTarget> resolveLinkTarget(qint64 callerProjectId, const QString &id,
-                                                QString *error = nullptr) const;
+                                                QString *error = nullptr,
+                                                bool *queryFailed = nullptr) const;
     // One authored edge, by its row form. nullopt on an SQL error.
     std::optional<bool> hasRelation(const QString &type, qint64 srcPk,
                                     const LinkTarget &dst, QString *error = nullptr) const;
