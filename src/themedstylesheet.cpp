@@ -22,6 +22,20 @@ QColor menuBarHighlightText(const Theme &theme) {
            ? theme.bgPrimary : theme.textPrimary;
 }
 
+// The least contrast button text may have with the button's fill: WCAG 2.1's
+// figure for ordinary text.
+constexpr double kButtonTextContrast = 4.5;
+
+// Button text on the accent fill a hover paints: whichever of the theme's two
+// backgrounds reads better there, lightened or darkened where neither reaches
+// the floor.
+QColor buttonHoverText(const Theme &theme) {
+    const bool secondary = Themes::contrastRatio(theme.bgSecondary, theme.accent)
+                           >= Themes::contrastRatio(theme.bgPrimary, theme.accent);
+    return Themes::readable(secondary ? theme.bgSecondary : theme.bgPrimary,
+                            theme.accent, kButtonTextContrast);
+}
+
 // The menu bar's rules, shared by the application stylesheet and the
 // stylesheet MainWindow sets on the menu bar itself (which wins), so the two
 // cannot drift. Placeholders: %1 bar background, %2 text, %3 border,
@@ -76,7 +90,8 @@ QString buildAppStylesheet(const Theme &theme) {
     //
     // Placeholders, filled by the .arg() call at the end in this order:
     //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border
-    //   %5 accent       %6 textSecondary
+    //   %5 accent       %6 textSecondary  %7 button text on accent
+    //   %8 button text on border
     // menuBarRules() is joined on, not passed to .arg(): .arg() numbers the
     // placeholders it finds in order, so a gap would hand one the wrong value.
     return QStringLiteral("QMainWindow { background-color: %1; }")
@@ -150,7 +165,7 @@ QString buildAppStylesheet(const Theme &theme) {
         // and search boxes hold tool buttons that must keep their own size.
         "QPushButton, QToolButton[objectName^=\"roadmap-\"] { background-color: %1; color: %3;"
         "  border: 1px solid %4; padding: 6px 14px; border-radius: 4px; min-width: 60px; }"
-        "QToolButton[objectName^=\"roadmap-\"]:checked { background-color: %4; }"
+        "QToolButton[objectName^=\"roadmap-\"]:checked { background-color: %4; color: %8; }"
         "QToolButton[objectName^=\"roadmap-\"]:focus { border-color: %5; }"
         // Status and Kind carry their own arrow in the text.
         "QToolButton[objectName^=\"roadmap-\"]::menu-indicator { image: none; }"
@@ -169,9 +184,11 @@ QString buildAppStylesheet(const Theme &theme) {
         // user think the button should work. See
         // tests/features/review_changes_clickable/spec.md.
         "QPushButton:hover:enabled, QToolButton[objectName^=\"roadmap-\"]:hover:enabled {"
-        "  background-color: %5; color: %2; border-color: %5; }"
+        "  background-color: %5; color: %7; border-color: %5; }"
+        // The pointer is still over a pressed button, so without a colour here
+        // it would keep the hover text, which is close to this fill.
         "QPushButton:pressed:enabled, QToolButton[objectName^=\"roadmap-\"]:pressed:enabled {"
-        "  background-color: %4; }"
+        "  background-color: %4; color: %8; }"
         "QPushButton:default { border: 1px solid %5; }"
         "QPushButton:disabled, QToolButton[objectName^=\"roadmap-\"]:disabled {"
         "  color: %6; border-color: %4; background-color: %2; }"
@@ -264,7 +281,10 @@ QString buildAppStylesheet(const Theme &theme) {
           theme.textPrimary.name(),                            // %3
           theme.border.name(),                                 // %4
           theme.accent.name(),                                 // %5
-          theme.textSecondary.name());                         // %6
+          theme.textSecondary.name(),                          // %6
+          buttonHoverText(theme).name(),                       // %7
+          Themes::readable(theme.textPrimary, theme.border,
+                           kButtonTextContrast).name());       // %8
 }
 
 QString buildMenuBarStylesheet(const Theme &theme) {

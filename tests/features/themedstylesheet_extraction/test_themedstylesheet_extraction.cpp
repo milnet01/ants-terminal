@@ -13,11 +13,20 @@
 #include <string>
 
 #include <QColor>
+#include <QFont>
+#include <QImage>
+#include <QPainter>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QString>
+#include <QStyle>
+#include <QStyleOptionButton>
+#include <QStyleOptionToolButton>
+#include <QToolButton>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "themedstylesheet.h"
 #include "themes.h"
@@ -285,4 +294,120 @@ TEST(ThemedstylesheetExtraction, Ants5576MenuBarHighlightTextIsReadable) {
             }
         }
     }
+}
+
+namespace {
+
+enum class ButtonKind { Push, RoadmapTool, PulsingChip };
+
+// One button of each kind the application stylesheet has rules for, with
+// letters large enough that their strokes hold whole pixels of the text colour.
+std::unique_ptr<QAbstractButton> styledButton(ButtonKind kind, const QString &sheet) {
+    std::unique_ptr<QAbstractButton> button;
+    if (kind == ButtonKind::RoadmapTool) {
+        button = std::make_unique<QToolButton>();
+        button->setObjectName(QStringLiteral("roadmap-contrast-test"));
+    } else {
+        button = std::make_unique<QPushButton>();
+    }
+    if (kind == ButtonKind::PulsingChip) {
+        button->setObjectName(QStringLiteral("claudeModelStateBtn"));
+        button->setProperty("pulse", true);
+    }
+    QFont font = button->font();
+    font.setPixelSize(40);
+    font.setBold(true);
+    button->setFont(font);
+    button->setStyleSheet(sheet);
+    button->resize(240, 90);
+    button->ensurePolished();
+    return button;
+}
+
+// Draws the button in one state, through the style that applies the stylesheet.
+QImage drawButton(QAbstractButton &button, QStyle::State state) {
+    QImage image(button.size(), QImage::Format_RGB32);
+    image.fill(Qt::magenta);
+    QPainter painter(&image);
+    if (qobject_cast<QToolButton *>(&button)) {
+        QStyleOptionToolButton opt;
+        opt.initFrom(&button);
+        opt.state = state;
+        opt.text = QStringLiteral("MMM");
+        opt.font = button.font();
+        opt.subControls = QStyle::SC_ToolButton;
+        opt.toolButtonStyle = Qt::ToolButtonTextOnly;
+        button.style()->drawComplexControl(QStyle::CC_ToolButton, &opt, &painter, &button);
+    } else {
+        QStyleOptionButton opt;
+        opt.initFrom(&button);
+        opt.state = state;
+        opt.text = QStringLiteral("MMM");
+        button.style()->drawControl(QStyle::CE_PushButton, &opt, &painter, &button);
+    }
+    return image;
+}
+
+// The contrast between the button's fill and its text, both read off the
+// drawing. The fill is a pixel in the left padding; the text is the pixel
+// inside the border that stands out most, as smoothed edges fall between.
+double drawnTextContrast(const QImage &image) {
+    constexpr int kInset = 6;  // clear of the border and its rounded corners
+    const QColor fill = image.pixelColor(kInset, image.height() / 2);
+    double most = 1.0;
+    for (int y = kInset; y < image.height() - kInset; ++y)
+        for (int x = kInset; x < image.width() - kInset; ++x)
+            most = std::max(most, Themes::contrastRatio(image.pixelColor(x, y), fill));
+    return most;
+}
+
+}  // namespace
+
+// INV-9
+TEST(ThemedstylesheetExtraction, Ants7885ButtonTextIsReadableInEveryState) {
+    constexpr QStyle::State kOn = QStyle::State_Enabled;
+    const struct {
+        const char *name;
+        QStyle::State state;
+        bool required;
+    } states[] = {
+        {"normal", kOn, true},
+        {"hover", kOn | QStyle::State_MouseOver, true},
+        {"pressed by mouse", kOn | QStyle::State_MouseOver | QStyle::State_Sunken, true},
+        {"pressed by keyboard", kOn | QStyle::State_Sunken, true},
+        {"checked", kOn | QStyle::State_On, true},
+        {"checked, hover", kOn | QStyle::State_On | QStyle::State_MouseOver, true},
+        {"checked, pressed by mouse",
+         kOn | QStyle::State_On | QStyle::State_MouseOver | QStyle::State_Sunken, true},
+        // WCAG 1.4.3 exempts a disabled control, so a low figure is only printed.
+        {"disabled", QStyle::State_None, false},
+    };
+    const struct {
+        const char *name;
+        ButtonKind kind;
+    } kinds[] = {
+        {"push button", ButtonKind::Push},
+        {"roadmap tool button", ButtonKind::RoadmapTool},
+        {"pulsing model chip", ButtonKind::PulsingChip},
+    };
+    int measured = 0;
+    for (const Theme &theme : Themes::all()) {
+        if (theme.isUserTheme) continue;
+        const QString sheet = themedstylesheet::buildAppStylesheet(theme);
+        for (const auto &kind : kinds) {
+            const auto button = styledButton(kind.kind, sheet);
+            for (const auto &s : states) {
+                const double ratio = drawnTextContrast(drawButton(*button, s.state));
+                ++measured;
+                if (s.required) {
+                    EXPECT_GE(ratio, 4.5) << theme.name.toStdString() << ": "
+                                          << kind.name << ", " << s.name;
+                } else if (ratio < 4.5) {
+                    std::fprintf(stderr, "note: %s: %s, %s: %.2f\n",
+                                 qPrintable(theme.name), kind.name, s.name, ratio);
+                }
+            }
+        }
+    }
+    EXPECT_GT(measured, 0) << "no built-in theme was measured";
 }
