@@ -17,8 +17,16 @@ flags="${flags//-flto=auto/-flto=4}"
 
 # The build type and tests switch of packaging/opensuse/ants-terminal.spec,
 # and the linker flags its %cmake macro passes.
+# Progress for `quiet-machine queue`; does nothing outside a queued run or
+# without that tool.
+tasks() { ! command -v quiet-machine >/dev/null 2>&1 || quiet-machine tasks "$@" || true; }
+
+tasks 3
 cmake -S . -B build-distro -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_TESTS=ON \
     -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
     -DCMAKE_EXE_LINKER_FLAGS="-Wl,--as-needed -Wl,--no-undefined -Wl,-z,now"
+tasks +1
 tools/build-lock.sh cmake --build build-distro
+tasks +1
 env -u ANTS_OSC133_KEY ctest --test-dir build-distro --output-on-failure -j4 -LE 'perf|e2e'
+tasks +1

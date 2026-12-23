@@ -111,6 +111,18 @@ if [[ ${#TESTS[@]} -eq 0 ]]; then
     exit 2
 fi
 
+# Progress for `quiet-machine queue`; does nothing outside a queued run or
+# without that tool.
+tasks() { ! command -v quiet-machine >/dev/null 2>&1 || quiet-machine tasks "$@" || true; }
+
+if [[ -n "$FILTER" ]]; then
+    run_count=0
+    for t in "${TESTS[@]}"; do [[ "$t" =~ $FILTER ]] && ((run_count++)); done
+else
+    run_count=${#TESTS[@]}
+fi
+(( run_count == 0 )) || tasks "$run_count"
+
 declare -A VALUE UNIT DIR
 ran=0 metric_count=0 skipped_count=0 crashed_count=0
 skipped=() crashed=()
@@ -121,6 +133,7 @@ for t in "${TESTS[@]}"; do
     if [[ ! -x "$exe" ]]; then
         skipped+=("bench_$t — not built (cmake --build $BUILD_DIR --target bench_$t)")
         ((skipped_count++))
+        tasks +1
         continue
     fi
     for ((i = 0; i < REPEAT; i++)); do
@@ -148,6 +161,7 @@ for t in "${TESTS[@]}"; do
         done <<< "$out"
     done
     ((ran++))
+    tasks +1
 done
 
 if [[ "$metric_count" -eq 0 ]]; then

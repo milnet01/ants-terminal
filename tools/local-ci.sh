@@ -175,6 +175,27 @@ fi
 # warm-up; with no podman at all the job runs here and the image leg is
 # declared skipped (local-gate.md § 7.1).
 # ANTS_PREPUSH_NO_UBUNTU24=1 keeps the job on this machine for one push.
+
+# Progress for `quiet-machine queue`; does nothing outside a queued run or
+# without that tool.
+tasks() { ! command -v quiet-machine >/dev/null 2>&1 || quiet-machine tasks "$@" || true; }
+
+# Passes the job's output through and counts each step the runner reports done.
+count_steps() {
+    local line
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        printf '%s\n' "$line"
+        case "$line" in "   ✓ "*|"   ✗ "*) tasks +1 ;; esac
+    done
+    return 0
+}
+# One task per step of the build-test job, one for the sanitizer leg and one
+# for the Qt 6.2 guard, each counted whether its leg runs or is skipped.
+if [[ -n "${QUIET_MACHINE_RUN:-}" ]]; then
+    job_steps="$(ANTS_PUSH_GATE=1 python3 "$runner" plan build-test 2>/dev/null | grep -c '^\[run')"
+    tasks "$(( ${job_steps:-0} + 2 ))"
+fi
+
 job_in_image=0
 if [[ -z "${ANTS_PREPUSH_NO_UBUNTU24:-}" && -x tools/qt62-guard.sh ]] \
    && command -v podman >/dev/null 2>&1; then
@@ -245,14 +266,14 @@ trap qt62_finish EXIT
 if [[ "$job_in_image" == 1 ]]; then
     echo "pre-push: running ci.yml's build-test job in CI's image (tools/qt62-guard.sh --run-job)…"
     echo "          bypass with 'git push --no-verify'; every job: tools/ci-parity.sh --full"
-    ANTS_PUSH_GATE=1 tools/qt62-guard.sh --job build-test --run-job
+    ANTS_PUSH_GATE=1 tools/qt62-guard.sh --job build-test --run-job | count_steps
 else
     echo "pre-push: running ci.yml's build-test job on this machine (tools/ci_workflow.py)…"
     echo "          CI's image is not used, so this is this box's Qt and compiler, not CI's."
     echo "          bypass with 'git push --no-verify'; every job: tools/ci-parity.sh --full"
-    ANTS_PUSH_GATE=1 python3 "$runner" run build-test
+    ANTS_PUSH_GATE=1 python3 "$runner" run build-test | count_steps
 fi
-job_rc=$?
+job_rc=$?   # the job's own: pipefail is set and count_steps returns 0
 if [[ "$job_in_image" == 1 ]] && (( job_rc == 4 )); then
     echo >&2
     echo "pre-push: CI's build-test image could not run the job — push blocked." >&2
@@ -484,6 +505,7 @@ else
     fi
     exec 9>&-
 fi
+tasks +1
 
 # --- qt62-baseline leg (ANTS-4131) ------------------------------------------
 # The Qt 6.2 floor guard. This dev box runs a much newer Qt, so an API newer
@@ -542,5 +564,6 @@ fi
 # above already ran whole in CI's image (ubuntu 24.04, GCC 13, mold); without
 # podman there is no image to compile in, and that skip is recorded above.
 
+tasks +1
 echo "pre-push: correctness suite green — push allowed."
 exit 0

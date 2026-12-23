@@ -95,6 +95,10 @@ if [[ "$stress" == 1 ]]; then
     trap 'kill "$stress_pid" 2>/dev/null || true' EXIT
 fi
 
+# Progress for `quiet-machine queue`; does nothing outside a queued run or
+# without that tool.
+tasks() { ! command -v quiet-machine >/dev/null 2>&1 || quiet-machine tasks "$@" || true; }
+
 host_job() {
     echo "══ ci.yml job: $1 (this machine)"
     python3 tools/ci_workflow.py run "$1" || FAILED+=("$1")
@@ -111,12 +115,19 @@ container_leg() {
     fi
 }
 
-for j in "${host_jobs[@]}"; do [[ "${wanted[$j]}" == 1 ]] && host_job "$j"; done
-[[ "${wanted[qt62-baseline]}" == 1 ]] && container_leg "qt62-baseline: ubuntu:22.04 / Qt 6.2 build"
-[[ "$do_ubuntu24" == 1 ]] && container_leg "build-test job in CI's image: ubuntu:24.04 (build, suite, lints)" --job build-test --run-job
+tasks "$(( do_build_test + do_asan + do_lints + do_qt62 + do_ubuntu24 + do_distro ))"
+for j in "${host_jobs[@]}"; do
+    [[ "${wanted[$j]}" == 1 ]] && { host_job "$j"; tasks +1; }
+done
+[[ "${wanted[qt62-baseline]}" == 1 ]] && { container_leg "qt62-baseline: ubuntu:22.04 / Qt 6.2 build"; tasks +1; }
+[[ "$do_ubuntu24" == 1 ]] && {
+    container_leg "build-test job in CI's image: ubuntu:24.04 (build, suite, lints)" --job build-test --run-job
+    tasks +1
+}
 if [[ "$do_distro" == 1 ]]; then
     echo "══ openSUSE package flags (this machine)"
     bash tools/distro-guard.sh || FAILED+=("openSUSE package flags")
+    tasks +1
 fi
 
 echo

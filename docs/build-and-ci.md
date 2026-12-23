@@ -68,6 +68,11 @@ says who holds it, and waits. Contract: `tests/features/build_lock/spec.md`.
   `tools/asan-nightly.sh --install`; `--remove` takes it out. A night the
   machine was off, it runs after the next boot, at the lowest priority. It
   builds only, and steps aside while the push gate holds the tree.
+- `quiet-machine queue` shows how many steps of a run are done. The gate,
+  `ci-parity.sh`, `qt62-guard.sh`, `distro-guard.sh`, `perf-report.sh` and
+  `packaging/release.sh` report them through their `tasks` function: a step
+  added to one of them adds to its total and its `tasks +1`. The gate counts
+  `ci.yml`'s steps itself.
 - This box's newer Qt can pass a test CI's Qt fails (ANTS-5479's button
   test). Reproduce a CI-only failure with the `--run-job` command above.
 - A push that `ci.yml`'s `paths-ignore` treats as docs-only runs

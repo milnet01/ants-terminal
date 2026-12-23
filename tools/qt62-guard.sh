@@ -368,8 +368,15 @@ guard_ensure_image() {
     return $rc
 }
 
+# Progress for `quiet-machine queue`; does nothing outside a queued run or
+# without that tool.
+tasks() { ! command -v quiet-machine >/dev/null 2>&1 || quiet-machine tasks "$@" || true; }
+
+# The image, then the run in it.
+tasks 2
 guard_ensure_image || {
     echo "qt62-guard: image build failed" >&2; exit 4; }
+tasks +1
 
 # --- the job run --------------------------------------------------------------
 # The build tree lives in the named volume, which is what makes a re-run
@@ -439,6 +446,7 @@ if (( rc >= 125 )); then
     exit 4
 fi
 rm -f "$guard_interrupted_marker"
+tasks +1
 
 if [[ "$run_job" == 1 ]]; then
     if (( rc != 0 )); then

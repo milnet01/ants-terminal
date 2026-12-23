@@ -624,7 +624,13 @@ prepare_release_commit() {
         "No tag was created and nothing was pushed."
 }
 
+# Progress for `quiet-machine queue`; does nothing outside a queued run or
+# without that tool.
+tasks() { ! command -v quiet-machine >/dev/null 2>&1 || quiet-machine tasks "$@" || true; }
+
 cmd_release() {
+    # Every numbered step of the header; a rehearsal ends its work at step 3.
+    if [ "$DO_PUSH" = 1 ]; then tasks 10; else tasks 3; fi
     require_clean_main
     require_no_version_drift
     report_shipped_coverage
@@ -655,18 +661,27 @@ cmd_release() {
         exit 1
     fi
 
+    # A resumed run already did the commit, the build, the staging and the CI
+    # wait, so it has six steps left.
+    if [ "$resuming" = 1 ] && [ "$DO_PUSH" = 1 ]; then tasks 6; fi
+    tasks +1
     if [ "$resuming" = 0 ]; then
         prepare_release_commit "$base" "$tag" "$today"
+        tasks +1
         build_and_test
+        tasks +1
     fi
     sha=$(git rev-parse HEAD)
 
     # main must be on origin before the gate: obs_scm clones from GitHub.
     run_or_rehearse git push origin main
+    tasks +1
 
     if [ "$resuming" = 0 ]; then
         staging_gate "$sha" "$base"
+        tasks +1
         ci_gate "$sha"
+        tasks +1
         if [ "$DO_PUSH" = 1 ]; then
             # The gates take the better part of an hour; tag what they tested.
             if [ "$(git rev-parse HEAD)" != "$sha" ] || ! git diff --quiet || ! git diff --cached --quiet; then
@@ -681,6 +696,7 @@ cmd_release() {
         fi
     fi
     run_or_rehearse git push origin "${tag}"
+    tasks +1
 
     if [ "$DO_PUSH" != 1 ]; then
         echo "  [rehearsal] would run: ${OBS_SUBMIT}"
@@ -689,8 +705,11 @@ cmd_release() {
     fi
 
     submit_to_obs          # starts the OBS builds; they run while GitHub builds
+    tasks +1
     wait_for_github_release "$tag" "$base"
+    tasks +1
     wait_for_obs
+    tasks +1
 
     echo
     if [ "${#ATTENTION[@]}" -gt 0 ]; then
