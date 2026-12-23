@@ -670,6 +670,44 @@ TEST(StandaloneMcpServer, Ants4845SlowTerminalIsATimeoutNotNoTerminal) {
         << "a running terminal was told to be started: " << failure.toStdString();
 }
 
+// ANTS-5912 — a terminal that took the request and closed without a whole
+// reply may have run it: not `no_terminal`.
+TEST(StandaloneMcpServer, Ants5912SentThenClosedIsReplyLost) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.filePath(QStringLiteral("closing.sock"));
+    QLocalServer closing;
+    QLocalServer::removeServer(path);
+    ASSERT_TRUE(closing.listen(path));
+    QObject::connect(&closing, &QLocalServer::newConnection, &closing, [&closing] {
+        while (QLocalSocket *s = closing.nextPendingConnection())
+            QObject::connect(s, &QLocalSocket::readyRead, s, [s] {
+                s->readAll();
+                s->disconnectFromServer();
+            });
+    });
+    const QByteArray oldSocket = qgetenv("ANTS_MCP_SOCKET");
+    qputenv("ANTS_MCP_SOCKET", path.toUtf8());
+
+    mcpd::Forwarder forwarder;
+    QString failure;
+    bool replied = false;
+    QEventLoop loop;
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    forwarder.forward(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tab_list"}})",
+        [&](const QByteArray &) { replied = true; loop.quit(); },
+        [&](const QString &env) { failure = env; loop.quit(); });
+    loop.exec();
+    if (oldSocket.isNull()) qunsetenv("ANTS_MCP_SOCKET");
+    else qputenv("ANTS_MCP_SOCKET", oldSocket);
+
+    ASSERT_FALSE(replied);
+    const QJsonObject env = QJsonDocument::fromJson(failure.toUtf8()).object();
+    EXPECT_EQ(env.value(QStringLiteral("code")).toString(),
+              QStringLiteral("reply_lost")) << failure.toStdString();
+}
+
 // ANTS-7347 — a long reply reaches the forwarder over many reads, and each
 // read searched everything received so far for the newline. A server thread
 // writes an 8 MiB reply in 4 KiB pieces; it must arrive whole.
