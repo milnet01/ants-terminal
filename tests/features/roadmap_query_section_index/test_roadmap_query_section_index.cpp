@@ -644,3 +644,45 @@ TEST(roadmap_query_section_index, Ants4710SectionIndexWarnsOnAnUnparseableRoadma
            "warning must name the UNREADABLE case; naming the sectionless one "
            "here would be a confident wrong answer rather than no answer";
 }
+
+// ANTS-5927 — id-less bullets kept by include_narrator_bullets do not make an
+// ID-less, heading-less roadmap read as merely sectionless.
+TEST(roadmap_query_section_index, Ants5927NarratorBulletsAreNotIds) {
+    const QJsonObject out = liveQuery(
+        QByteArrayLiteral("- \xF0\x9F\x93\x8B **No id here.**\n"
+                          "- \xF0\x9F\x93\x8B **Nor here.**\n"),
+        {{QStringLiteral("mode"), QStringLiteral("section_index")},
+         {QStringLiteral("include_narrator_bullets"), true}});
+
+    ASSERT_TRUE(out.value(QStringLiteral("sections")).toArray().isEmpty());
+    EXPECT_TRUE(out.value(QStringLiteral("warning"))
+                    .toString()
+                    .contains(QStringLiteral("format not recognised")))
+        << out.value(QStringLiteral("warning")).toString().toStdString();
+}
+
+// ANTS-5925 — a `section=` query reads the whole body, not the capped one.
+// ANTS-5914 — and a reply without bodies carries no body_bytes.
+TEST(roadmap_query_section_index, Ants5925SectionQueryReadsWholeBody) {
+    QByteArray md = "# Roadmap\n\n## Work\n\n"
+                    "- \xF0\x9F\x93\x8B [ANTS-9701] **Long.**\n";
+    for (int i = 0; i < 100; ++i)
+        md += "  Filler prose line number one hundred or so.\n";
+    md += "  The needleword sits in the middle.\n";
+    for (int i = 0; i < 100; ++i)
+        md += "  Filler prose line number one hundred or so.\n";
+
+    const QJsonObject hit = liveQuery(md,
+        {{QStringLiteral("section"), QStringLiteral("work")},
+         {QStringLiteral("query"), QStringLiteral("needleword")}});
+    EXPECT_EQ(hit.value(QStringLiteral("count")).toInt(), 1)
+        << QJsonDocument(hit).toJson().toStdString();
+
+    const QJsonObject lean = liveQuery(md,
+        {{QStringLiteral("section"), QStringLiteral("work")},
+         {QStringLiteral("bullet_fields"),
+          QJsonArray{QStringLiteral("id"), QStringLiteral("body_bytes")}}});
+    const QJsonArray rows = lean.value(QStringLiteral("bullets")).toArray();
+    ASSERT_EQ(rows.size(), 1) << QJsonDocument(lean).toJson().toStdString();
+    EXPECT_FALSE(rows.at(0).toObject().contains(QStringLiteral("body_bytes")));
+}
