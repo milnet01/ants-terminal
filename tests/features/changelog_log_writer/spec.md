@@ -219,3 +219,9 @@ Both release paths refuse `nothing_to_release` when `[Unreleased]` holds only
 headings, comments and paragraphs wrapped whole in parentheses, such as the
 skeleton's `(Nothing yet. …)`. An entry beside such a note still releases.
 *Test:* `Ants6624PlaceholderNoteIsNothingToRelease`.
+
+### ANTS-6030 — a release date is an ISO date
+
+`op:"release"` with a `date` that is not `YYYY-MM-DD` refuses `bad_args` and
+writes nothing.
+*Test:* `Ants6030ReleaseDateMustBeIso`.

@@ -809,6 +809,13 @@ ReleaseResult closeUnreleased(const QString &markdown,
     const QString effDate = date.trimmed().isEmpty()
         ? QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"))
         : date.trimmed();
+    if (!QDate::fromString(effDate, QStringLiteral("yyyy-MM-dd")).isValid()) {
+        r.code  = QStringLiteral("bad_args");
+        r.error = QStringLiteral(
+            "changelog_log: `date` goes into the release heading, so it must "
+            "be YYYY-MM-DD: \"%1\"").arg(effDate);
+        return r;
+    }
     r.heading = QStringLiteral("## [%1]%2%3")
                     .arg(ver, releaseHeadingDash(lines), effDate);
     r.date    = effDate;   // ANTS-4833 — resolved, so the caller sees the default

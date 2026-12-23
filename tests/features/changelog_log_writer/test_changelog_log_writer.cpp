@@ -2015,3 +2015,15 @@ TEST(changelog_log_writer, Ants7447OneFenceClassifierAndOneFlattener) {
     EXPECT_NE(feedback.find("MarkdownScan::flattenNewlines("), std::string::npos);
     EXPECT_EQ(ants_test::countOccurrences(log, "QStringLiteral(\"\\r\\n\"), QStringLiteral(\" \")"), 0u);
 }
+
+// ANTS-6030 — a release date that is not YYYY-MM-DD never reaches the heading.
+TEST(changelog_log_writer, Ants6030ReleaseDateMustBeIso) {
+    const QString before = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- **A thing.** (PROJ-1)\n");
+    for (const QString &date : {QStringLiteral("soon"),
+                                QStringLiteral("2026-01-01\n## [x]")}) {
+        const auto r = ChangelogLog::closeUnreleased(before, QStringLiteral("0.2.0"), date);
+        EXPECT_FALSE(r.ok) << date.toStdString();
+        EXPECT_EQ(r.code, QStringLiteral("bad_args"));
+    }
+}
