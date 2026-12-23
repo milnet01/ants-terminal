@@ -60,11 +60,22 @@ dialog.
 
 ## Added 2026-12-23 (ANTS-6107)
 
-- **INV-9 — output is never the command.** `commandTextAt` returns text only
-  for a block with a B and a C on a later line. When both come after Enter, or
-  one is missing, it returns nothing, so re-run and Copy Command do nothing.
-  Test: `Inv9OutputIsNeverTheCommand`.
-- **INV-10 — a wrapped command is one line.** Rows the grid wrapped at the
-  right edge are joined with nothing between them and keep their spaces. A
-  line break there would run the first part of the command alone. Test:
-  `Inv10WrappedCommandIsOneLine`.
+- **INV-9 — output is never the command.** The grid records the command when
+  C arrives, from the cells between B and C, and `commandTextAt` returns that
+  record. Nothing the command prints, moves or erases changes it. When C is
+  not on a later line than B, or either is missing, it is empty, and the menu
+  offers neither re-run nor Copy Command. Test:
+  `Inv9OutputIsNeverTheCommand`.
+- **INV-10 — the text is what was typed, or empty.** Rows the grid wrapped at
+  the right edge are joined with nothing between them and keep their spaces; a
+  line break there would run the first part of the command alone. A wide
+  character adds no space. The record is empty where the cells do not tell: a
+  wrapped row ending in two blanks, or in one before a wide character, and a
+  width change after the last B. Tests: `Inv10WrappedCommandIsOneLine`,
+  `Inv10AnUnclearCommandIsNotGuessed`.
+- **INV-11 — the shell can send the text.** A `cmd=` parameter on C,
+  percent-encoded UTF-8 of at most 4096 bytes, is the command, whatever the
+  screen shows. One that is longer, not UTF-8, or holds a control character
+  other than a line break leaves the record empty. Its writer is
+  `tests/features/osc133_prompt_rebuild/spec.md` INV-3. Test:
+  `Inv11CommandSentWithC`.

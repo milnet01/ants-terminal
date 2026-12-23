@@ -348,6 +348,10 @@ struct PromptRegion {
     int commandStartCol = 0;    // cursor column at OSC 133 B fire — lets UI extract command text from the prompt line (0.7.0).
     int outputStartLine = -1;   // global line at OSC 133 C — where command output begins, -1 if unset (0.7.0).
     quint64 id = 0;             // ANTS-5078 — unique per grid, from 1; stable while the region lives.
+    // ANTS-6107 — the command typed at this prompt, recorded at OSC 133 C, so
+    // nothing the command prints or erases can change it. Empty when the
+    // markers do not show what was typed; re-run sends this to the shell.
+    QString commandText{};
 };
 
 // Represents the terminal screen buffer and handles all actions from the parser.
@@ -1207,6 +1211,12 @@ private:
     // settles it before any region is read or written.
     mutable qint64 m_promptRegionShift = 0;
     void applyPromptRegionShift() const;
+    // True from OSC 133 B until the prompt ends or a new width re-wraps it,
+    // which leaves the region's commandStartCol pointing elsewhere.
+    bool m_commandStartKnown = false;
+    // The command as it stands on the screen between B and `outputLine`, or
+    // empty when the cells cannot tell what was typed.
+    QString typedCommand(const PromptRegion &pr, int outputLine) const;
     int m_shellIntegState = 0; // 0=none, 'A'=prompt start, 'B'=command start, 'C'=output start
     quint64 m_nextPromptRegionId = 1;  // ANTS-5078 — next PromptRegion::id; never reused
 

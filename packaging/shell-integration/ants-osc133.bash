@@ -36,6 +36,8 @@
 #
 # Twin: ants-osc133.zsh signs the same markers the same way. Change the
 # signed message, a marker or the key rule in both, and in the verifier.
+# One difference: this hook sends B at the end of the prompt, the zsh one
+# after Enter, with the command's text in its C marker (ANTS-6107).
 
 # ANTS-6441 — the key: the key file's first line, else $ANTS_OSC133_KEY. The
 # terminal applies the same rule (src/osc133keyfile.h); change them together.

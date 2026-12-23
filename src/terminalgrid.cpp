@@ -1386,6 +1386,65 @@ void TerminalGrid::oscClipboard(const std::string &rest) {
     }
 }
 
+namespace {
+constexpr int kMaxCommandBytes = 4096;
+
+// The C marker's cmd= value: percent-encoded UTF-8. Re-run types it into the
+// shell, so of the control characters only a line break is accepted.
+QString decodeCommandParam(const std::string &value) {
+    if (value.empty() || value.size() > kMaxCommandBytes) return {};
+    const QByteArray raw = QByteArray::fromPercentEncoding(
+        QByteArray(value.data(), static_cast<qsizetype>(value.size())));
+    const QString text = QString::fromUtf8(raw);
+    if (text.toUtf8() != raw) return {};
+    for (const QChar ch : text)
+        if (ch.category() == QChar::Other_Control && ch != '\n') return {};
+    return text;
+}
+}  // namespace
+
+QString TerminalGrid::typedCommand(const PromptRegion &pr, int outputLine) const {
+    // Enter puts C on a later line. A shell hook that sends both after Enter
+    // gives no way to tell the command from what stood there before.
+    if (!m_commandStartKnown || pr.endLine < 0 || outputLine <= pr.endLine) return {};
+    const int history = static_cast<int>(m_scrollback.size());
+    const auto rowAt = [&](int line) -> const TermLine & {
+        return line < history ? m_scrollback[line] : m_screenLines[line - history];
+    };
+    const auto isBlank = [](const TermLine &row, int col) {
+        return row.cells[col].codepoint == ' ' || row.cells[col].codepoint == 0;
+    };
+    QString text;
+    for (int line = pr.endLine; line < outputLine; ++line) {
+        const TermLine &row = rowAt(line);
+        const int cols = static_cast<int>(row.cells.size());
+        const auto &combining = row.combining.view();
+        for (int col = line == pr.endLine ? pr.commandStartCol : 0; col < cols; ++col) {
+            const Cell &cell = row.cells[col];
+            if (cell.isWideCont) continue;  // the glyph's second half
+            Utf16::append(text, cell.codepoint == 0 ? U' ' : cell.codepoint);
+            const auto marks = combining.find(col);
+            if (marks == combining.end()) continue;
+            for (const uint32_t mark : marks->second) Utf16::append(text, mark);
+        }
+        if (text.size() > kMaxCommandBytes) return {};
+        if (row.softWrapped && line + 1 < outputLine) {
+            // The row runs on. A blank at its edge is a typed space, except
+            // where a wide glyph did not fit, or an edit shortened the row
+            // and left its wrap mark: then the cells cannot tell.
+            const bool wideNext = !rowAt(line + 1).cells.empty() &&
+                                  rowAt(line + 1).cells[0].isWideChar;
+            if (cols < 2 || (isBlank(row, cols - 1) && !row.cells[cols - 1].isWideCont &&
+                             (wideNext || isBlank(row, cols - 2))))
+                return {};
+            continue;
+        }
+        while (text.endsWith(' ')) text.chop(1);  // the padding cells
+        if (line + 1 < outputLine) text += '\n';
+    }
+    return text;
+}
+
 // OSC 133 — Shell integration: OSC 133 ; A/B/C/D [ ; key=value ]* ST
 //
 // 0.7.0: parse extends from the legacy `OSC 133;<marker>[;<exitCode>]`
@@ -1397,6 +1456,10 @@ void TerminalGrid::oscClipboard(const std::string &rest) {
 // Without one the legacy permissive behaviour is unchanged.
 //
 // `rest` is what follows "133;": the marker letter first.
+// ANTS-6107 — C may carry the typed command as cmd=<percent-encoded UTF-8>,
+// from a shell whose screen does not show it exactly, as zsh with a right
+// prompt. The signature does not cover it: whoever can produce a valid C for
+// a prompt could as well write the command on the screen.
 void TerminalGrid::oscShellIntegration(const std::string &rest) {
     const char marker = rest[0];
     // ANTS-1209 — bound the marker set BEFORE the HMAC verifier
@@ -1429,6 +1492,7 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
     std::string promptId;
     std::string providedHmacHex;
     std::string exitCodeStr;
+    std::string commandParam;
     // For D, parts[1] is the bare exit code (legacy positional form).
     // Trailing key=value pairs start at parts[2] for D, parts[1] for A/B/C.
     const size_t kvStart = (marker == 'D' && parts.size() >= 2) ? 2 : 1;
@@ -1441,6 +1505,7 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         std::string v = p.substr(eq + 1);
         if (k == "aid") promptId = v;
         else if (k == "ahmac") providedHmacHex = v;
+        else if (k == "cmd") commandParam = v;
     }
 
     // Verify before mutating any state. On failure: increment the
@@ -1484,6 +1549,7 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
     switch (marker) {
     case 'A': // Prompt start
         m_shellIntegState = 'A';
+        m_commandStartKnown = false;
         // ANTS-7239 — the program that set a pointer shape has ended.
         m_pointerShape.reset();
         m_promptRegions.push_back({.startLine = globalLine,
@@ -1499,13 +1565,21 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
             // ends and the user's command text begins on the prompt line.
             // Block UI uses this to extract just the command (strip PS1).
             m_promptRegions.back().commandStartCol = m_cursorCol;
+            // With a wrap pending, the text starts on the next row instead.
+            m_commandStartKnown = !m_wrapNext;
         }
         break;
     case 'C': // Command output start
         m_shellIntegState = 'C';
         if (!m_promptRegions.empty()) {
-            m_promptRegions.back().hasOutput = true;
-            m_promptRegions.back().outputStartLine = globalLine;
+            PromptRegion &pr = m_promptRegions.back();
+            // The first C ends the typing; a second one stands below output.
+            if (!pr.hasOutput)
+                pr.commandText = commandParam.empty() ? typedCommand(pr, globalLine)
+                                                      : decodeCommandParam(commandParam);
+            m_commandStartKnown = false;
+            pr.hasOutput = true;
+            pr.outputStartLine = globalLine;
         }
         m_commandOutputStart = globalLine;
         break;
@@ -3064,6 +3138,8 @@ void TerminalGrid::resize(int rows, int cols) {
     // so we compare to the snapshotted oldCols.)
     if (cols != oldCols) {
         m_freeCellBuffers.clear();
+        // The shell redraws its prompt, with B, for the new width.
+        m_commandStartKnown = false;
     }
     m_cursorRow = std::clamp(m_cursorRow, 0, m_rows - 1);
     m_cursorCol = std::clamp(m_cursorCol, 0, m_cols - 1);

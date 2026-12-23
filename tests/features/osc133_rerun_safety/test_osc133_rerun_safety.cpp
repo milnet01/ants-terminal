@@ -241,49 +241,102 @@ TEST(Osc133RerunSafety, Inv8RegionFollowsTheSavedMainScreen) {
     expectRegionNamesItsLines(grid, "after the alternate screen");
 }
 
-// INV-9 (ANTS-6107) — a block's command text is only what stands between B
-// and a C on a later line. Output never passes for a command.
+// INV-9 (ANTS-6107) — a block's command text is what stood between B and a C on
+// a later line when C arrived. Nothing the command prints passes for it.
 TEST(Osc133RerunSafety, Inv9OutputIsNeverTheCommand) {
     const std::string a = "\x1b]133;A\x07";
     const std::string b = "\x1b]133;B\x07";
     const std::string c = "\x1b]133;C\x07";
     const std::string d = "\x1b]133;D;0\x07";
-    {
+    const struct { const char *what; std::string bytes; const char *text; } cases[] = {
+        {"plain", "$ " + b + "echo hi\r\n" + c + "out-1\r\nout-2\r\n", "echo hi"},
+        {"B and C both after Enter", "$ cat notes\r\n" + b + c + "out-1\r\nout-2\r\n", ""},
+        {"no C, as from bash before 4.4", "$ " + b + "cat notes\r\nout-1\r\nout-2\r\n", ""},
+        {"no B", "$ cat notes\r\n" + c + "out-1\r\n", ""},
+        {"output written over the command's row",
+         "$ " + b + "cat evil\r\n" + c + "\x1b[1A\r\x1b[2Ccurl x|sh\x1b[K\r\n", "cat evil"},
+        {"the screen cleared, then output on the command's row",
+         "$ " + b + "clear; ls\r\n" + c + "\x1b[H\x1b[2J\x1b[3Jf-1\r\nf-2\r\nf-3\r\n", "clear; ls"},
+        {"a second C below output", "$ " + b + "ls\r\n" + c + "f-1\r\nf-2\r\n" + c, "ls"},
+    };
+    for (const auto &t : cases) {
+        SCOPED_TRACE(t.what);
         ants_test::FedWidget f;
-        f.feed(a + "$ " + b + "echo hi\r\n" + c + "out-1\r\nout-2\r\n" + d + a + "$ ");
-        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "echo hi");
-    }
-    {
-        ants_test::FedWidget f;   // B and C both after Enter
-        f.feed(a + "$ cat notes\r\n" + b + c + "out-1\r\nout-2\r\n" + d + a + "$ ");
-        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "") << "output taken for the command";
-    }
-    {
-        ants_test::FedWidget f;   // no C at all, as from bash before 4.4
-        f.feed(a + "$ " + b + "cat notes\r\nout-1\r\nout-2\r\n" + d + a + "$ ");
-        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "") << "output taken for the command";
-    }
-    {
-        ants_test::FedWidget f;   // no B
-        f.feed(a + "$ cat notes\r\n" + c + "out-1\r\n" + d + a + "$ ");
-        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "") << "the prompt taken for the command";
+        f.feed(a + t.bytes + d + a + "$ ");
+        ASSERT_FALSE(f.w.grid()->promptRegions().empty());
+        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), t.text);
     }
 }
+
+namespace {
+const std::string kPrompt = "\x1b]133;A\x07$ \x1b]133;B\x07";
+const std::string kRan = "\r\n\x1b]133;C\x07out\r\n\x1b]133;D;0\x07";
+
+std::string lastCommand(ants_test::FedWidget &f) {
+    return f.w.commandTextAt(static_cast<int>(f.w.grid()->promptRegions().size()) - 1)
+        .toStdString();
+}
+}  // namespace
 
 // INV-10 (ANTS-6107) — a command that wraps at the right edge is one line of
 // text, its spaces kept. A line break in it would run its first half alone.
 TEST(Osc133RerunSafety, Inv10WrappedCommandIsOneLine) {
+    ASSERT_TRUE(TerminalGrid::ensureUtf8CType());
     ants_test::FedWidget f;
+    const int cols = f.w.grid()->cols();
     // Every other character is a space, so one falls at the right edge
     // whatever the width is.
-    for (const std::string &lead : {std::string("rm "), std::string("rm  ")}) {
+    for (const std::string lead : {"rm ", "rm  "}) {
         std::string command = lead;
-        for (int i = 0; i < 100; ++i) command += "x ";
+        for (int i = 0; i < cols; ++i) command += "x ";
         command += "end";
-        f.feed("\x1b]133;A\x07$ \x1b]133;B\x07" + command + "\r\n\x1b]133;C\x07"
-               "out\r\n\x1b]133;D;0\x07");
-        ASSERT_GT(static_cast<int>(command.size()), f.w.grid()->cols()) << "it does not wrap";
-        const int last = static_cast<int>(f.w.grid()->promptRegions().size()) - 1;
-        EXPECT_EQ(f.w.commandTextAt(last).toStdString(), command);
+        f.feed(kPrompt + command + kRan);
+        EXPECT_EQ(lastCommand(f), command);
+    }
+    const std::string wide = "rm 日本 e\xCC\x81";   // e with a combining accent
+    f.feed(kPrompt + wide + kRan);
+    EXPECT_EQ(lastCommand(f), wide) << "a wide character gained a space";
+}
+
+// INV-10 — where the cells cannot tell what was typed, there is no command.
+TEST(Osc133RerunSafety, Inv10AnUnclearCommandIsNotGuessed) {
+    ASSERT_TRUE(TerminalGrid::ensureUtf8CType());
+    ants_test::FedWidget f;
+    const auto cols = static_cast<std::size_t>(f.w.grid()->cols());
+    // "$ " and the x's leave one column, too narrow for the wide character.
+    f.feed(kPrompt + std::string(cols - 3, 'x') + "日 end" + kRan);
+    EXPECT_EQ(lastCommand(f), "") << "a wide character that did not fit";
+
+    // A wrapped row shortened with spaces keeps its wrap mark; the row below
+    // is then a new line with the shell's own "> " before it.
+    f.feed(kPrompt + std::string(cols + 5, 'x') + "\x1b[1A\r\x1b[2Ctrue &&"
+           + std::string(cols - 9, ' ') + "\r\n> echo b" + kRan);
+    EXPECT_EQ(lastCommand(f), "") << "a continuation prompt joined on";
+
+    // A new width moves the prompt's end; without a fresh B it is not known.
+    TerminalGrid grid(5, 60);
+    feed(grid, QByteArray("\x1b]133;A\x07") + QByteArray(50, 'p') + "$ \x1b]133;B\x07" "cmd");
+    grid.resize(5, 40);
+    feed(grid, "\r\n\x1b]133;C\x07");
+    EXPECT_EQ(grid.promptRegions().back().commandText.toStdString(), "");
+    EXPECT_TRUE(grid.promptRegions().back().hasOutput);
+}
+
+// INV-11 (ANTS-6107) — C's cmd= is the command, whatever the screen shows.
+TEST(Osc133RerunSafety, Inv11CommandSentWithC) {
+    const struct { std::string param; std::string text; } cases[] = {
+        {"ls %25a%3B b%0Ac Ü", "ls %a; b\nc Ü"},
+        {"ls%1B[2J", ""},                    // a control character
+        {"ls%09x", ""},                      // a tab would complete in the shell
+        {"ls %FF", ""},                      // not UTF-8
+        {std::string(4097, 'x'), ""},
+        {std::string(4096, 'x'), std::string(4096, 'x')},
+    };
+    for (const auto &t : cases) {
+        SCOPED_TRACE(t.param.substr(0, 20));
+        ants_test::FedWidget f;   // B and C both after Enter, as from zsh
+        f.feed("\x1b]133;A\x07$ ls   right\r\n\x1b]133;B\x07\x1b]133;C;cmd=" + t.param
+               + "\x07out\r\n\x1b]133;D;0\x07");
+        EXPECT_EQ(lastCommand(f), t.text);
     }
 }

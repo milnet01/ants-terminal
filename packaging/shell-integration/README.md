@@ -140,5 +140,11 @@ legacy OSC 133 D form (`OSC 133 ; D ; <exit> ST`). `aid=` and `ahmac=`
 are appended as key=value params. Order of key=value params is not
 significant; unknown keys are ignored for forward compatibility.
 
+C may also carry `cmd=<text>`: the typed command, percent-encoded, at most
+4096 bytes. "Re-run Command" and "Copy Command" use it. The zsh script sends
+it. Without it, and with B sent at the end of the prompt, as the bash script
+does, the terminal reads the command off the screen when C arrives. The
+message C signs does not include it.
+
 Hex case is not significant — the verifier accepts both `abcd...` and
 `ABCD...` so shells using `printf %X` work alongside openssl's `-hex`.

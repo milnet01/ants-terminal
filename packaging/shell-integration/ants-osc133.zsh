@@ -31,12 +31,13 @@
 #
 # Twin: ants-osc133.bash signs the same markers the same way, and the HMAC
 # verifier is in terminalgrid.cpp. Change the signed message, a marker or the
-# key rule in all three.
+# key rule in all three. One difference: this hook sends B after Enter, the
+# bash one at the end of the prompt. So this one also sends the command's
+# text with C, which the terminal cannot find on the screen (ANTS-6107).
 #
-# D and A are printed by precmd, before the prompt. B stands at the end of
-# PS1, so the terminal knows where the typed command starts. C is printed by
-# preexec, after Enter. B must not move there: the terminal would then read
-# the command's output as the command, and "Re-run" would run it (ANTS-6107).
+# zsh has both preexec and precmd, so we get the cleanest separation of
+# A (precmd, before PS1), B (preexec, after Enter), C (preexec, just
+# before the command runs), D (precmd, on the next prompt).
 
 # ANTS-6441 — the key: the key file's first line, else $ANTS_OSC133_KEY. The
 # terminal applies the same rule (src/osc133keyfile.h); change them together.
@@ -103,11 +104,27 @@ __ants_osc133_hmac() {
 
 __ants_osc133_print() {  # <marker> <extra> <id> <hmac>
     [ -z "$4" ] && return 0
-    if [[ "$1" == "D" && -n "$2" ]]; then
+    if [[ "$1" == "C" ]]; then
+        printf '\033]133;C;aid=%s;ahmac=%s%s\007' "$3" "$4" "$2"
+    elif [[ "$1" == "D" && -n "$2" ]]; then
         printf '\033]133;%s;%s;aid=%s;ahmac=%s\007' "$1" "$2" "$3" "$4"
     else
         printf '\033]133;%s;aid=%s;ahmac=%s\007' "$1" "$3" "$4"
     fi
+}
+
+# C's cmd= parameter: the typed command, percent-encoded. Nothing when it is
+# empty, too long, or holds a control character other than a line break; the
+# terminal then offers no "Re-run" for it.
+__ants_osc133_cmd() {
+    emulate -L zsh
+    setopt nomultibyte   # so that the length counts bytes
+    local cmd="$1"
+    cmd="${cmd//\%/%25}"
+    cmd="${cmd//;/%3B}"
+    cmd="${cmd//$'\n'/%0A}"
+    [[ -z "$cmd" || ${#cmd} -gt 4096 || "$cmd" == *[$'\x01'-$'\x1f'$'\x7f']* ]] && return 0
+    typeset -g __ants_osc133_cmdparam=";cmd=$cmd"
 }
 
 # B and C use the signatures precmd made for this prompt id, and sign on
@@ -150,31 +167,18 @@ __ants_osc133_precmd() {
     typeset -g __ants_osc133_hmac_b="${macs[2]:-}"
     typeset -g __ants_osc133_hmac_c="${macs[3]:-}"
     typeset -g __ants_osc133_signed_id="$new"
-    # This prompt's B, as PS1 text of no width.
-    typeset -g __ants_osc133_new_b="%{$(__ants_osc133_emit B)%}"
-    return $last_exit
-}
-
-# Put this prompt's B at the end of PS1, in place of the last prompt's. It is
-# kept last in precmd_functions, so a prompt theme that rebuilds PS1 on every
-# prompt has done so by then.
-__ants_osc133_place_b() {
-    local last_exit=$?
-    emulate -L zsh   # the user's options must not change what // matches
-    [ -n "${__ants_osc133_shown_b:-}" ] && PS1="${PS1//$__ants_osc133_shown_b/}"
-    PS1="${PS1}${__ants_osc133_new_b}"
-    typeset -g __ants_osc133_shown_b="$__ants_osc133_new_b"
-    precmd_functions=(${precmd_functions:#__ants_osc133_place_b} __ants_osc133_place_b)
     return $last_exit
 }
 
 __ants_osc133_preexec() {
-    __ants_osc133_emit C
+    typeset -g __ants_osc133_cmdparam=""
+    __ants_osc133_cmd "$1"
+    __ants_osc133_emit "B"
+    __ants_osc133_emit "C" "$__ants_osc133_cmdparam"
 }
 
 # autoload + add-zsh-hook is the idiomatic way to chain into precmd /
 # preexec without clobbering existing user hooks.
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd  __ants_osc133_precmd
-add-zsh-hook precmd  __ants_osc133_place_b
 add-zsh-hook preexec __ants_osc133_preexec

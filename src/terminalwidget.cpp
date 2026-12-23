@@ -5962,13 +5962,6 @@ QString TerminalWidget::recentOutput(int lines) const {
     return result.join('\n');
 }
 
-bool TerminalWidget::lineWraps(int globalLine) const {
-    const int scrollbackSize = m_grid->scrollbackSize();
-    return globalLine < scrollbackSize
-        ? m_grid->scrollbackLineWrapped(globalLine)
-        : m_grid->screenLineWrapped(globalLine - scrollbackSize);
-}
-
 // ANTS-5061 — one line per LOGICAL line: a row the grid soft-wrapped is
 // joined to the row after it. The window is recentOutput's last `lines`
 // rows, widened backwards to the start of the line it opens in.
@@ -5976,16 +5969,20 @@ QString TerminalWidget::recentLogicalOutput(int lines) const {
     constexpr int kMaxBackRows = 1000;  // bound the widening on a huge line
     const int scrollbackSize = m_grid->scrollbackSize();
     const int totalLines = scrollbackSize + m_grid->rows();
+    const auto wrapped = [&](int i) {
+        return i < scrollbackSize ? m_grid->scrollbackLineWrapped(i)
+                                  : m_grid->screenLineWrapped(i - scrollbackSize);
+    };
 
     int start = std::max(0, totalLines - lines);
-    for (int back = 0; start > 0 && back < kMaxBackRows && lineWraps(start - 1); ++back)
+    for (int back = 0; start > 0 && back < kMaxBackRows && wrapped(start - 1); ++back)
         --start;
 
     QStringList result;
     QString current;
     for (int i = start; i < totalLines; ++i) {
         current += lineText(i);
-        if (!lineWraps(i) || i == totalLines - 1) {
+        if (!wrapped(i) || i == totalLines - 1) {
             result.append(current);
             current.clear();
         }
@@ -6326,6 +6323,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
         header->setEnabled(false);
 
         QAction *copyCmd = menu.addAction("Copy Command");
+        copyCmd->setEnabled(!pr.commandText.isEmpty());
         connect(copyCmd, &QAction::triggered, this, [this, blockId]() {
             const int idx = m_grid->promptRegionIndexById(blockId);
             if (idx < 0) return;
@@ -6347,7 +6345,8 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
         });
 
         QAction *rerun = menu.addAction("Re-run Command");
-        rerun->setEnabled(pr.commandEndMs > 0);  // don't re-run mid-execution
+        // Not mid-execution, nor when the command is not known.
+        rerun->setEnabled(pr.commandEndMs > 0 && !pr.commandText.isEmpty());
         connect(rerun, &QAction::triggered, this, [this, blockId]() {
             const int idx = m_grid->promptRegionIndexById(blockId);
             if (idx >= 0) rerunCommandAt(idx);
@@ -6962,8 +6961,7 @@ void TerminalWidget::selectCommandOutput(int globalLine) {
 // Block = one PromptRegion. Range = [startLine, nextRegion.startLine) (or end
 // of grid for the last region). Inside a block:
 //   prompt line   : region.startLine ... region.endLine
-//   command text  : line[endLine], columns [commandStartCol..cols)
-//                   plus any soft-wrapped continuation lines up to outputStartLine
+//   command text  : region.commandText
 //   output text   : TerminalGrid::promptRegionOutputLines
 
 int TerminalWidget::promptRegionIndexAtLine(int globalLine) const {
@@ -6981,41 +6979,7 @@ int TerminalWidget::promptRegionIndexAtLine(int globalLine) const {
 QString TerminalWidget::commandTextAt(int index) const {
     const auto &regions = m_grid->promptRegions();
     if (index < 0 || index >= static_cast<int>(regions.size())) return {};
-    const PromptRegion &pr = regions[index];
-
-    // ANTS-6107 — the command is what stands between B, where the prompt ends,
-    // and C, which Enter puts on a later line. A shell script that sends both
-    // after Enter, or leaves one out, gives no way to tell the command from
-    // its output, and rerunCommandAt would run that output.
-    if (pr.commandStartMs == 0 || !pr.hasOutput || pr.outputStartLine <= pr.endLine)
-        return {};
-
-    QString cmd;
-    QString logicalLine;
-    for (int gl = pr.endLine; gl < pr.outputStartLine; ++gl) {
-        QString line = lineText(gl);
-        if (gl == pr.endLine) {
-            // First line — strip the PS1 prefix up to commandStartCol, a
-            // cell column, turned into a text offset (an emoji or combining
-            // mark in the prompt is more than one UTF-16 unit per cell).
-            const qsizetype from = line.size() == m_grid->cols()
-                ? qsizetype(pr.commandStartCol)
-                : lineColumns(gl).offsetAt(pr.commandStartCol);
-            if (from > 0 && from < line.size())
-                line = line.mid(from);
-            else if (from >= line.size())
-                line.clear();
-        }
-        logicalLine += line;
-        // A wrapped row is full and runs on, unless output starts below it.
-        if (lineWraps(gl) && gl + 1 < pr.outputStartLine) continue;
-        // Cells past the command are padded with spaces.
-        chopTrailingWhitespace(logicalLine);
-        if (!cmd.isEmpty()) cmd += '\n';
-        cmd += logicalLine;
-        logicalLine.clear();
-    }
-    return cmd;
+    return regions[index].commandText;
 }
 
 QString TerminalWidget::outputTextAt(int index) const {
@@ -7048,8 +7012,8 @@ void TerminalWidget::rerunCommandAt(int index) {
     // ANTS-5029 — only signed OSC 133 markers prove this block came from the
     // shell; program output can print unsigned ones. So an unsigned re-run
     // shows the exact command first and writes it only when accepted.
-    // ANTS-6107 — so does one over several lines, whose text also holds the
-    // shell's own continuation prompts, such as "> ".
+    // ANTS-6107 — so does one over several lines, whose text may also hold
+    // the shell's own continuation prompts, such as "> ".
     const bool isSigned = m_grid->osc133HmacEnforced();
     if (isSigned && !cmd.contains('\n')) {
         ptyWrite(bytes);
