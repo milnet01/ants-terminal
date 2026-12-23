@@ -307,6 +307,14 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         p["description"] = QStringLiteral("How many rows to return (default 20).");
                         props["top"] = p;
                     }
+                    props["min_lines"] = QJsonObject{   // ANTS-7872
+                        {"type", "integer"}, {"minimum", 1},
+                        {"description", QStringLiteral(
+                             "Only functions this long or longer; scanned.functions_at_min_lines counts them.")}};
+                    props["offset"] = QJsonObject{   // ANTS-6429
+                        {"type", "integer"}, {"minimum", 0},
+                        {"description", QStringLiteral(
+                             "Start each list this many rows in; next_offset gives the next page.")}};
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));
                     {

@@ -420,6 +420,58 @@ TEST(FunctionSizes, Inv12PerPathTopAppliesToEachPath) {
                   .value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
 }
 
+// INV-13 (ANTS-7872, ANTS-6429) — `min_lines` drops shorter functions, and
+// `offset` reaches every function and every unmeasured symbol under any top.
+TEST(FunctionSizes, Inv13MinLinesAndOffsetReachEveryRow) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("a/x.cpp"), kCpp);
+    writeFile(dir.filePath("b/y.cpp"), kCpp);
+    writeFile(dir.filePath("b/z.rb"), "def one\n  1\nend\ndef two\n  2\nend\n");
+    const QJsonArray paths{QStringLiteral("a"), QStringLiteral("b")};
+    const auto with = [&](QJsonObject args) {
+        args[QStringLiteral("paths")] = paths;
+        return call(dir, args);
+    };
+    const auto names = [](const QJsonObject &r, const char *list, const char *key) {
+        QStringList out;
+        for (const QJsonValue v : r.value(QLatin1String(list)).toArray())
+            out << v[QStringLiteral("file")].toString() + QLatin1Char(' ') + v[QLatin1String(key)].toString();
+        return out;
+    };
+
+    const QJsonObject longOnes = with({{QStringLiteral("min_lines"), 4}});
+    EXPECT_EQ(names(longOnes, "functions", "symbol"),
+              (QStringList{QStringLiteral("a/x.cpp long_one"), QStringLiteral("b/y.cpp long_one")}));
+    EXPECT_EQ(longOnes[QStringLiteral("scanned")][QStringLiteral("functions_measured")].toInt(), 4);
+    EXPECT_EQ(longOnes[QStringLiteral("scanned")][QStringLiteral("functions_at_min_lines")].toInt(), 2);
+    EXPECT_FALSE(longOnes.contains(QStringLiteral("next_offset")));
+
+    const QJsonObject all = with({});
+    for (const char *list : {"functions", "unmeasured"}) {
+        const QStringList want = names(all, list, "symbol");
+        ASSERT_GE(want.size(), 2) << list;
+        QStringList got;
+        QJsonValue at = 0;
+        for (int calls = 0; !at.isUndefined() && calls < 20; ++calls) {
+            const QJsonObject page = with({{QStringLiteral("top"), 1}, {QStringLiteral("offset"), at}});
+            got += names(page, list, "symbol");
+            at = page.value(QStringLiteral("next_offset"));
+        }
+        EXPECT_EQ(got, want) << list;
+    }
+
+    const QJsonObject second = with({{QStringLiteral("top"), 1}, {QStringLiteral("offset"), 1},
+                                     {QStringLiteral("per_path"), true}});
+    EXPECT_EQ(names(second, "functions", "symbol"),
+              (QStringList{QStringLiteral("a/x.cpp short_one"), QStringLiteral("b/y.cpp short_one")}))
+        << "each entry's own second row";
+
+    EXPECT_EQ(with({{QStringLiteral("min_lines"), 0}})[QStringLiteral("code")].toString(),
+              QStringLiteral("bad_args"));
+    EXPECT_EQ(with({{QStringLiteral("offset"), -1}})[QStringLiteral("code")].toString(),
+              QStringLiteral("bad_args"));
+}
+
 // INV-11 (ANTS-6501) — a file over CodeWalk::kMaxFileBytes is never read; the
 // reply counts it in scanned.skipped_too_large. A file that grows past the
 // limit between the walk and the read is not covered here: nothing can write

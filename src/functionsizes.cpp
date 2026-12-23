@@ -15,6 +15,8 @@
 #include <QJsonArray>
 
 #include <algorithm>
+#include <limits>
+#include <tuple>
 
 namespace FunctionSizes {
 
@@ -188,6 +190,14 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QJsonObject bad =
         mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, kMaxTop, &top);
     if (!bad.isEmpty()) return bad;
+    // ANTS-7872, ANTS-6429 — only functions this long, and pages past `top`.
+    int minLines = 1, offset = 0;
+    for (const auto &[key, from, value] : {std::tuple("min_lines", 1, &minLines),
+                                           std::tuple("offset", 0, &offset)}) {
+        const QJsonObject wrong = mcp::boundedInt(args, verb, QLatin1String(key), from, from,
+                                                  std::numeric_limits<int>::max(), value);
+        if (!wrong.isEmpty()) return wrong;
+    }
     // ANTS-7305 — per_path: top applies to each paths entry, not to the whole set.
     const bool perPath = args.value(QStringLiteral("per_path")).toBool();
     QList<QPair<QString, QString>> groups;   // {entry as given, its root-relative path}
@@ -219,6 +229,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     QList<Row> rows;
     QJsonArray unmeasuredRows;
     int unmeasured = 0;
+    int unmeasuredSeen = 0;
     int grewTooLarge = 0;
     const QDir root(rootCanonical);
     for (const QString &abs : files.files) {
@@ -253,6 +264,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         }
         unmeasured += int(skipped.size());
         for (const Unmeasured &u : std::as_const(skipped)) {
+            if (++unmeasuredSeen <= offset) continue;
             if (unmeasuredRows.size() >= top) break;
             unmeasuredRows.append(QJsonObject{{QStringLiteral("file"), rel},
                                               {QStringLiteral("symbol"), u.symbol},
@@ -260,6 +272,8 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                                               {QStringLiteral("why"), u.why}});
         }
     }
+    const int measuredTotal = int(rows.size());
+    rows.removeIf([minLines](const Row &r) { return r.lines() < minLines; });
     std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
         if (a.lines() != b.lines()) return a.lines() > b.lines();
         if (a.file != b.file) return a.file < b.file;
@@ -276,12 +290,17 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         }
         return -1;
     };
-    QList<int> taken(groups.size(), 0);
+    // Rows seen so far in each group; one group for all of them without per_path.
+    QList<qsizetype> seen(qMax<qsizetype>(1, groups.size()), 0);
+    const qsizetype pageEnd = qsizetype(offset) + top;
+    bool more = unmeasured > pageEnd;
     QJsonArray functions;
-    for (int i = 0; i < rows.size() && (perPath || i < top); ++i) {
-        const Row &r = rows.at(i);
+    for (const Row &r : std::as_const(rows)) {
         const int g = perPath ? groupOf(r.file) : -1;
-        if (perPath && (g < 0 || taken[g]++ >= top)) continue;
+        if (perPath && g < 0) continue;
+        const qsizetype at = seen[qMax(g, 0)]++;
+        more = more || at >= pageEnd;
+        if (at < offset || at >= pageEnd) continue;
         QJsonObject o;
         if (g >= 0) o[QStringLiteral("path")] = groups.at(g).first;
         o[QStringLiteral("id")] =
@@ -300,22 +319,25 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         return a.file < b.file;
     });
     QJsonArray topLevel;
-    for (int i = 0; i < topRows.size() && i < top; ++i)
-        topLevel.append(QJsonObject{{QStringLiteral("file"), topRows.at(i).file},
-                                    {QStringLiteral("lines"), topRows.at(i).t.lines},
-                                    {QStringLiteral("first_line"), topRows.at(i).t.firstLine},
-                                    {QStringLiteral("last_line"), topRows.at(i).t.lastLine}});
+    more = more || topRows.size() > pageEnd;
+    for (const TopRow &r : topRows.mid(offset, top))
+        topLevel.append(QJsonObject{{QStringLiteral("file"), r.file},
+                                    {QStringLiteral("lines"), r.t.lines},
+                                    {QStringLiteral("first_line"), r.t.firstLine},
+                                    {QStringLiteral("last_line"), r.t.lastLine}});
 
     QJsonObject scanned = CodeWalk::scannedSummary(files);
     scanned[QStringLiteral("files")] = int(files.files.size()) - grewTooLarge;
     scanned[QStringLiteral("skipped_too_large")] = files.skippedTooLarge + grewTooLarge;
-    scanned[QStringLiteral("functions_measured")] = int(rows.size());
+    scanned[QStringLiteral("functions_measured")] = measuredTotal;
+    if (minLines > 1) scanned[QStringLiteral("functions_at_min_lines")] = int(rows.size());
     scanned[QStringLiteral("unmeasured")] = unmeasured;
     scanned[QStringLiteral("top_level_lines")] = topLevelLines;
     QJsonObject env;
     env[QStringLiteral("ok")] = true;
     env[QStringLiteral("functions")] = functions;
     env[QStringLiteral("top")] = top;
+    if (more) env[QStringLiteral("next_offset")] = double(pageEnd);
     env[QStringLiteral("scanned")] = scanned;
     env[QStringLiteral("unmeasured")] = unmeasuredRows;
     env[QStringLiteral("top_level")] = topLevel;
