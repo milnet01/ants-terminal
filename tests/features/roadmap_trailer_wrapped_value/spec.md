@@ -73,6 +73,8 @@ replaced.
 - **INV-7** — Regression: the unwrapped forms ANTS-2058 locked still
   parse — inline `Kind: X. Lanes: Y.` on one line, and a line-initial
   `Lanes:` on its own line.
+- **INV-8** — A `layman:` or `evidence:` line in any case ends a wrapped
+  value.
 
 ## Tests
 

@@ -563,16 +563,19 @@ bool lineBeginsTrailerDecl(QStringView line) {
         line = line.mid(2);
     // ANTS-4079 — the link keys too: the render writes them directly below
     // the trailers, so a wrapped value must not swallow one.
-    static const QStringList keys = [] {
-        QStringList k;
+    // Each key matches in the case its own reader takes it.
+    static const QVector<QPair<QString, Qt::CaseSensitivity>> keys = [] {
+        QVector<QPair<QString, Qt::CaseSensitivity>> k;
         for (const QString &f : trailerFields())
-            k << trailerKeyLabel(f) + QLatin1Char(':');
+            k.push_back({trailerKeyLabel(f) + QLatin1Char(':'),
+                         f == QLatin1String("layman") || f == QLatin1String("evidence")
+                             ? Qt::CaseInsensitive : Qt::CaseSensitive});
         for (const QString &t : authoredLinkTypes())
-            k << linkKeyForType(t) + QLatin1Char(':');
+            k.push_back({linkKeyForType(t) + QLatin1Char(':'), Qt::CaseSensitive});
         return k;
     }();
-    for (const QString &key : keys)
-        if (line.startsWith(key))
+    for (const auto &[key, cs] : keys)
+        if (line.startsWith(key, cs))
             return true;
     return false;
 }
