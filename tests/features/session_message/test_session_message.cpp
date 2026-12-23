@@ -1351,3 +1351,51 @@ TEST(SessionMessage, Ants7398InboxCapIsCheckedInOnePlace) {
     EXPECT_EQ(src.count(QStringLiteral("insertMessage(")), 2)
         << "insertMessage should have its definition and one caller";
 }
+
+// INV-17 (ANTS-5412) — send strips leaked tool-call markup from the subject
+// and the body, stores the cleaned text, and names what it removed.
+TEST(SessionMessage, Ants5412SendScrubsLeakedToolMarkup) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("xdg")).toUtf8());
+    ASSERT_TRUE(RoadmapStore::defaultPath().startsWith(tmp.path()))
+        << "the store must be sandboxed";
+    const auto mk = [&](const char *leaf) {
+        QDir().mkpath(tmp.filePath(QLatin1String(leaf)));
+        return QFileInfo(tmp.filePath(QLatin1String(leaf))).canonicalFilePath();
+    };
+    const QString alpha = mk("alpha"), beta = mk("beta");
+    qint64 alphaId = 0;
+    {
+        RoadmapStore store(RoadmapStore::defaultPath());
+        QString err;
+        ASSERT_TRUE(store.open(&err)) << err.toStdString();
+        alphaId = store.registerProject(alpha, QStringLiteral("alpha"),
+                                        QStringLiteral("alpha"), &err).value_or(0);
+        ASSERT_GT(alphaId, 0) << err.toStdString();
+        ASSERT_TRUE(store.registerProject(beta, QStringLiteral("beta"),
+                                          QStringLiteral("beta"), &err).has_value());
+    }
+    RemoteControl rc(nullptr);
+    const QJsonObject sent = rc.cmdSessionMessage(QJsonObject{
+        {QStringLiteral("caller_cwd"), beta},
+        {QStringLiteral("op"), QStringLiteral("send")},
+        {QStringLiteral("to"), QStringLiteral("alpha")},
+        {QStringLiteral("subject"), QStringLiteral("Heads up</invoke>")},
+        {QStringLiteral("body"), QStringLiteral("The note.\n<parameter name=\"kind\">fix</parameter>")}}).object();
+    ASSERT_TRUE(sent.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(sent).toJson().toStdString();
+    EXPECT_EQ(sent.value(QStringLiteral("scrubbed_params")).toArray(),
+              QJsonArray{QStringLiteral("kind")});
+    EXPECT_FALSE(sent.value(QStringLiteral("removed_fragments")).toArray().isEmpty());
+
+    RoadmapStore store(RoadmapStore::defaultPath());
+    QString err;
+    QVector<RoadmapStore::Message> rows;
+    int unacked = 0;
+    ASSERT_TRUE(store.open(&err));
+    ASSERT_TRUE(store.inboxFor(alphaId, true, 0, 0, &rows, &unacked, &err));
+    ASSERT_EQ(rows.size(), 1);
+    EXPECT_EQ(rows.at(0).body.toStdString(), "Heads up\n\nThe note.");
+}

@@ -101,3 +101,7 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
   with no blank line between, is that row's finding and not a row: the log
   still takes a paragraph row. A bullet after a blank line is a row.
   *Test:* `Ants7891FindingBulletsUnderAParagraphRowAreNotRows`.
+- T27 — (ANTS-5412) `body`, `test`, `cells` and `status` are stripped of
+  leaked tool-call markup before they are written; the reply names matched
+  parameters in `scrubbed_params` and other removed text in
+  `removed_fragments`. *Test:* `Ants5412AppendInvScrubsLeakedToolMarkup`.
