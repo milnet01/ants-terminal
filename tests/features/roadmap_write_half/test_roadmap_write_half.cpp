@@ -4681,3 +4681,35 @@ TEST(RoadmapWriteHalf, Ants5880InProgressIsAStatusWord) {
     EXPECT_EQ(env.value(QStringLiteral("discarded_text_lines")).toInt(), 0)
         << QJsonDocument(env).toJson().toStdString();
 }
+
+// ANTS-5880 — a line break between `in` and `progress` does not make the two
+// halves lost text. The third line is truly lost, so each line is tested alone.
+TEST(RoadmapWriteHalf, Ants5880InProgressAcrossALineBreak) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QString roadmap = root + QStringLiteral("/ROADMAP.md");
+
+    RemoteControl rc(nullptr);
+    QJsonObject first = appendReq(root, QStringLiteral("A settling bullet."));
+    first[QStringLiteral("body")] = QStringLiteral(
+        "The grid work is in progress and the parser waits for it.");
+    ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(first).object()
+        .value(QStringLiteral("ok")).toBool());
+
+    QByteArray hand = readAll(roadmap);
+    const QByteArray whole = "The grid work is in progress and the parser waits for it.";
+    ASSERT_TRUE(hand.contains(whole));
+    hand.replace(whole, "The grid work is in\n  progress and the parser waits for it.\n"
+                        "  A sentence that exists nowhere in the store.");
+    ASSERT_TRUE(writeFile(roadmap, hand));
+
+    const QJsonObject env = rc.cmdRoadmapLogAppendForTest(
+        appendReq(root, QStringLiteral("A bullet after it."))).object();
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(env.value(QStringLiteral("discarded_text_lines")).toInt(), 1)
+        << QJsonDocument(env).toJson().toStdString();
+}

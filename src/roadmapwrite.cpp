@@ -100,7 +100,9 @@ constexpr int kNameCap = 25;
 // both reduce to `lotto 0001 headline`, which is what makes them recognisable
 // as the same line in two dialects. Emoji, brackets, asterisks and pipes are
 // all non-alphanumeric and fall out for free.
-QString contentKey(QStringView line) {
+// `keepInProgress` leaves the two-word status in, for text a line break may
+// split it across.
+QString contentKey(QStringView line, bool keepInProgress = false) {
     // ANTS-6907 — its own vocabulary, not RoadmapParse::kStatuses: it holds
     // other dialects' words (ok, wip, doing) and leaves out `shipped`, so
     // reading the table would change the key of every line holding them.
@@ -125,7 +127,7 @@ QString contentKey(QStringView line) {
     const auto flush = [&] {
         if (tok.isEmpty()) return;
         // `in-progress` is one status word in two tokens.
-        if (tok == QLatin1String("progress") &&
+        if (!keepInProgress && tok == QLatin1String("progress") &&
             (out == QLatin1String("in") || out.endsWith(QLatin1String(" in")))) {
             out.chop(out.size() == 2 ? 2 : 3);
         } else if (!kStatusWords.contains(tok)) {
@@ -302,12 +304,20 @@ DriftBreakdown driftLines(const QString &have, const QString &want) {
     // one run against the render's whole word stream, and a failed run line by
     // line. Under three words stays lost: a short phrase can occur by chance
     // in a large render, and a missed loss costs more than a false alarm here.
-    QString stream;   // built only when some line has no twin
-    const auto survives = [&](const QString &key) {
-        if (key.count(u' ') < 2) return false;
-        if (stream.isEmpty())
-            stream = QLatin1Char(' ') + contentKey(want) + QLatin1Char(' ');
-        return stream.contains(QLatin1Char(' ') + key + QLatin1Char(' '));
+    // Both keyings, `in progress` dropped and kept: a file line broken between
+    // the two words matches only with them kept.
+    QString streams[2];   // built only when some line has no twin
+    const auto survives = [&](QStringView text) {
+        for (const bool keep : {false, true}) {
+            const QString key = contentKey(text, keep);
+            if (key.count(u' ') < 2) continue;
+            QString &stream = streams[keep];
+            if (stream.isEmpty())
+                stream = QLatin1Char(' ') + contentKey(want, keep) + QLatin1Char(' ');
+            if (stream.contains(QLatin1Char(' ') + key + QLatin1Char(' ')))
+                return true;
+        }
+        return false;
     };
     const auto lose = [&](QStringView l) {
         ++d.lost;
@@ -326,12 +336,12 @@ DriftBreakdown driftLines(const QString &have, const QString &want) {
             run += unmatched.at(i).second;
             run += u'\n';
         }
-        if (survives(contentKey(run))) {
+        if (survives(run)) {
             d.restyled += static_cast<int>(e - s);
         } else {
             for (qsizetype i = s; i < e; ++i) {
                 const QStringView l = unmatched.at(i).second;
-                if (e - s > 1 && survives(contentKey(l))) ++d.restyled;
+                if (e - s > 1 && survives(l)) ++d.restyled;
                 else lose(l);
             }
         }
