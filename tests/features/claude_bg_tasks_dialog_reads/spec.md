@@ -22,9 +22,14 @@ checked again. Checked by `RereadsOnlyChangedOutput`.
 
 **INV-5 — an agent's output is readable.** An agent's output file is a link
 to its transcript. `tailPathSafe` also accepts a canonical path to a regular
-`.jsonl` file under a `subagents` folder of `ConfigPaths::claudeProjectsDir`,
+`.jsonl` file of this session's agents (INV-6),
 and the dialog shows the agent's text and tool names from it. Checked by
 `AgentOutputLinkShowsItsTranscript`.
+
+**INV-6 — only this session's agents.** The transcript must sit under
+`subagents` in the folder named for the tracker's transcript, so a record
+cannot show another session's agent. Checked by
+`AnotherSessionsAgentIsNotShown`.
 
 ## Rationale
 
@@ -37,7 +42,7 @@ included.
 
 `test_claude_bg_tasks_dialog_reads.cpp` reads `src/claudebgtasksdialog.cpp`
 (located from the test's own path) and checks the three function bodies
-and the dialog header. INV-5 runs the dialog against a scratch projects folder
+and the dialog header. INV-5 and INV-6 run the dialog against a scratch projects folder
 and a link under `/tmp/claude-$UID/`.
 
 ## Regression history
