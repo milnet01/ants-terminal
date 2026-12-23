@@ -83,7 +83,9 @@ only where the owning spec § 2.1 states the text is stable enough to do so.
 - **INV-8** (ANTS-7250, regression) — `AuditDialog::requestAiTriage` with a
   keyless remote plain-http endpoint asks a `QMessageBox::question` whose
   text holds `LlmClient::plaintextPromptWarning`'s text, before sending.
-  No sends nothing; Yes sends. An https endpoint sends with no question.
+  No sends nothing; Yes sends, and the status line then starts with the
+  warning, since it elides from the right (ANTS-5020). An https endpoint
+  sends with no question.
   Sent means a `QNetworkReply` exists under the dialog. Driven through
   `AuditDialog::requestAiTriageForTest`, which renders the given results
   first; a timer answers the modal. Test:
