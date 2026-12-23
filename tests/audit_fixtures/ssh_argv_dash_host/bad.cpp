@@ -17,6 +17,6 @@ static QStringList buildArgvPlain(const QString &host) {
 static QStringList buildArgvWithUser(const QString &user, const QString &host) {
     QStringList args;
     args << "-i" << "/home/me/.ssh/id_ed25519";
-    args << shellQuote(user + "@" + host);    // @expect ssh_argv_dash_host
+    args << shellQuote(user + "@" + host);    // @expect ssh_argv_dash_host @expect sec_ssh_argv_dash_host
     return args;
 }
