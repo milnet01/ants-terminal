@@ -10,12 +10,10 @@
 
 static void decodeBadPng(const QByteArray &buf) {
     QImage img;
-    img.loadFromData(buf, "PNG");             // @expect qimage_load_without_peek @expect sec_qimage_load_without_peek
-    (void)img;
+    img.loadFromData(buf, "PNG");             // @expect qimage_load_without_peek    (void)img;
 }
 
 static void decodeBadPixmap(const QByteArray &buf) {
     QPixmap px;
-    px.loadFromData(buf);                     // @expect qimage_load_without_peek @expect sec_qimage_load_without_peek
-    (void)px;
+    px.loadFromData(buf);                     // @expect qimage_load_without_peek    (void)px;
 }

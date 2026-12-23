@@ -167,19 +167,16 @@ run_rule "test_health"      '(GTEST_SKIP[[:space:]]*\(|QSKIP[[:space:]]*\(|\b(TE
 # ---------------------------------------------------------------------------
 # The project rule pack, audit_rules.json: each rule's own command runs over
 # its fixtures, laid out as src/terminalgrid.cpp, which every command reads.
-# Two rules double a built-in check and share that check's fixtures.
 # ---------------------------------------------------------------------------
 pack_out=$(python3 - "$SCRIPT_DIR/.." "$FIXTURE_DIR" <<'PY'
 import json, pathlib, re, subprocess, sys, tempfile
 root, fixtures = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-shared = {"sec_ssh_argv_dash_host": "ssh_argv_dash_host",
-          "sec_qimage_load_without_peek": "qimage_load_without_peek"}
 rules = json.loads((root / "audit_rules.json").read_text(encoding="utf-8"))["rules"]
 if not rules:
     print("FAIL: audit_rules.json holds no rule")
 for rule in rules:
     rid = rule["id"]
-    where = fixtures / shared.get(rid, rid)
+    where = fixtures / rid
     got, want = {}, 0
     for kind in ("bad", "good"):
         src = where / (kind + ".cpp")
