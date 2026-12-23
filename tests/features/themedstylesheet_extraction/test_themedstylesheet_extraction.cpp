@@ -489,16 +489,21 @@ double itemContrast(QWidget &w, QStyle::ControlElement element, const Option &op
     return drawnTextContrast(drawItem(w, element, opt, state), middleStrip(250));
 }
 
-// Measures the text a field shows selected.
-double selectionContrast(QWidget &field) {
+// Measures the text a field shows selected: the pixel that stands out most
+// from `highlight`, inside the block painted in it. 0 when nothing is.
+double selectionContrast(QWidget &field, const QColor &highlight) {
     QImage image(kSampleSize, QImage::Format_RGB32);
     image.fill(Qt::magenta);
     field.render(&image);
-    // A number box shows two digits, so stop before its buttons.
-    const int right = qobject_cast<QAbstractSpinBox *>(&field)
-        ? 90
-        : 22 + QFontMetrics(sampleFont()).horizontalAdvance(QStringLiteral("  MMM"));
-    return drawnTextContrast(image, middleStrip(right));
+    QRect block;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+            if (image.pixelColor(x, y) == highlight) block |= QRect(x, y, 1, 1);
+    double most = 0;
+    for (int y = block.top(); y <= block.bottom(); ++y)
+        for (int x = block.left(); x <= block.right(); ++x)
+            most = std::max(most, Themes::contrastRatio(image.pixelColor(x, y), highlight));
+    return most;
 }
 
 }  // namespace
@@ -612,37 +617,35 @@ TEST(ThemedstylesheetExtraction, Ants7885HighlightedAndMutedTextIsReadable) {
             field->setText(kSampleText);
             field->selectAll();
         }
-        check("line edit selection", selectionContrast(line));
-        check("command palette input selection", selectionContrast(paletteInput));
+        check("line edit selection", selectionContrast(line, theme.accent));
+        check("command palette input selection", selectionContrast(paletteInput, theme.accent));
 
         QTextEdit text;
         applySheet(text, sheet);
         text.setPlainText(kSampleText);
         text.selectAll();
-        check("text edit selection", selectionContrast(text));
+        check("text edit selection", selectionContrast(text, theme.accent));
         QPlainTextEdit plain;
         applySheet(plain, sheet);
         plain.setPlainText(kSampleText);
         plain.selectAll();
-        check("plain text selection", selectionContrast(plain));
+        check("plain text selection", selectionContrast(plain, theme.accent));
         QTextBrowser browser;
         applySheet(browser, sheet);
         browser.setPlainText(kSampleText);
         browser.selectAll();
-        check("text browser selection", selectionContrast(browser));
+        check("text browser selection", selectionContrast(browser, theme.accent));
 
         QSpinBox spin;
         applySheet(spin, sheet);
-        spin.setPrefix(QStringLiteral("  "));
         spin.setValue(88);
         spin.selectAll();
-        check("number box selection", selectionContrast(spin));
+        check("number box selection", selectionContrast(spin, theme.accent));
         QDoubleSpinBox decimal;
         applySheet(decimal, sheet);
-        decimal.setPrefix(QStringLiteral("  "));
         decimal.setValue(88);
         decimal.selectAll();
-        check("decimal box selection", selectionContrast(decimal));
+        check("decimal box selection", selectionContrast(decimal, theme.accent));
     }
     EXPECT_GT(measured, 0) << "no built-in theme was measured";
 }
