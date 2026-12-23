@@ -266,9 +266,10 @@ TEST_F(SwitchSurfacing, Inv9UndoWindow) {
     rig.fire(shell.term, Tier::Opus, Tier::Haiku, shell.dir);
     QTimer *hide = singleShotOf(rig.controller, 10000);
     ASSERT_NE(hide, nullptr);
-    QThread::msleep(200);
+    // Nearly run out, with room for a coarse timer's 5% rounding below.
+    hide->start(3000);
     rig.fire(shell.term, Tier::Sonnet, Tier::Haiku, shell.dir);
-    EXPECT_GT(hide->remainingTime(), 9900) << "the second switch kept the old deadline";
+    EXPECT_GT(hide->remainingTime(), 6000) << "the second switch kept the old deadline";
     EXPECT_EQ(rig.undo()->text(), QStringLiteral("Undo: back to Sonnet"));
 
     hide->start(1);  // run the window out
