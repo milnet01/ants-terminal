@@ -315,11 +315,10 @@ ants_tip_already_shown() {
 # ~/.claude on every session start is a much larger blast radius than a
 # line of text, and the fix is one command the reader can run deliberately.
 #
-# Meant to fire only where the pack is AUTHORED, the only place a hook is
-# edited and so the only session that can act on it. The check is looser:
-# any project with a `hooks/` folder of *.sh files passes, so another
-# project's own hooks would be reported as stale (ANTS-6093). With no
-# `hooks/` folder there is nothing to compare against, and it stays silent.
+# Fires only where the pack is AUTHORED, the only place a hook is edited and
+# so the only session that can act on it: `hooks/` holds _common.sh and
+# tools/install-hooks.sh sits beside it. Only the files the installer copies
+# are compared.
 #
 # Silent when the install dir is absent: that is "never installed", which
 # this cannot distinguish from "installed elsewhere", and reporting every
@@ -328,10 +327,11 @@ ants_hook_drift_line() {
     local src="${1:-${ANTS_PROJECT_ROOT:-}/hooks}"
     local dst="${2:-${HOME:-/nonexistent}/.claude/hooks}"
     [ -d "$src" ] && [ -d "$dst" ] || return 0
+    [ -f "$src/_common.sh" ] && [ -f "$src/../tools/install-hooks.sh" ] || return 0
     command -v cmp >/dev/null 2>&1 || return 0
 
     local drifted="" f base
-    for f in "$src"/*.sh; do
+    for f in "$src"/ants-*.sh "$src"/_common.sh; do
         [ -f "$f" ] || continue
         base="${f##*/}"
         # cmp against a missing file is a difference, which is right: a hook

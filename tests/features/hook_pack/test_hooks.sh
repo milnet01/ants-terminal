@@ -113,14 +113,19 @@ rm -rf "${RC_HOME:?}"
         exit 1
     fi
 
-    drift_src="$(mktemp -d)"
+    drift_root="$(mktemp -d)"
+    drift_src="$drift_root/hooks"
     drift_dst="$(mktemp -d)"
-    trap 'rm -rf "$drift_src" "$drift_dst"' EXIT
+    trap 'rm -rf "$drift_root" "$drift_dst"' EXIT
+    mkdir -p "$drift_src" "$drift_root/tools"
+    : > "$drift_root/tools/install-hooks.sh"
+    printf '# common\n' > "$drift_src/_common.sh"
+    cp "$drift_src/_common.sh" "$drift_dst/_common.sh"
 
-    printf '#!/bin/sh\nexit 0\n' > "$drift_src/alpha.sh"
-    printf '#!/bin/sh\nexit 0\n' > "$drift_src/beta.sh"
-    cp "$drift_src/alpha.sh" "$drift_dst/alpha.sh"
-    cp "$drift_src/beta.sh" "$drift_dst/beta.sh"
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/ants-alpha.sh"
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/ants-beta.sh"
+    cp "$drift_src/ants-alpha.sh" "$drift_dst/ants-alpha.sh"
+    cp "$drift_src/ants-beta.sh" "$drift_dst/ants-beta.sh"
 
     # In sync: silent. A warning that fires when nothing is wrong is a
     # warning nobody reads.
@@ -131,7 +136,7 @@ rm -rf "${RC_HOME:?}"
     fi
 
     # Installed copy edited behind the repo's back — the month-stale case.
-    printf '#!/bin/sh\n# stale\nexit 0\n' > "$drift_dst/alpha.sh"
+    printf '#!/bin/sh\n# stale\nexit 0\n' > "$drift_dst/ants-alpha.sh"
     stale_line="$(ants_hook_drift_line "$drift_src" "$drift_dst")"
     case "$stale_line" in
         *alpha*) pass "ANTS-4516 names the drifted hook" ;;
@@ -150,8 +155,8 @@ rm -rf "${RC_HOME:?}"
     # A hook added to the pack and never installed is drift too: that is
     # exactly the never-installed shape, and cmp against a missing file
     # must not read as agreement.
-    cp "$drift_src/alpha.sh" "$drift_dst/alpha.sh"
-    printf '#!/bin/sh\nexit 0\n' > "$drift_src/gamma.sh"
+    cp "$drift_src/ants-alpha.sh" "$drift_dst/ants-alpha.sh"
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/ants-gamma.sh"
     case "$(ants_hook_drift_line "$drift_src" "$drift_dst")" in
         *gamma*) pass "ANTS-4516 an uninstalled new hook counts as drift" ;;
         *)       fail "ANTS-4516 missed a hook absent from the install dir" ;;
@@ -163,6 +168,22 @@ rm -rf "${RC_HOME:?}"
         pass "ANTS-4516 silent when there is nothing to compare against"
     else
         fail "ANTS-4516 reported drift against a non-existent install dir"
+    fi
+    # ANTS-6093 — a file the installer does not copy, and another project's
+    # own hooks/ folder, are not this pack's.
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/own.sh"
+    cp "$drift_src/ants-gamma.sh" "$drift_dst/ants-gamma.sh"
+    if [ -z "$(ants_hook_drift_line "$drift_src" "$drift_dst")" ]; then
+        pass "ANTS-6093 a script outside the pack is not compared"
+    else
+        fail "ANTS-6093 reported a script the installer does not copy"
+    fi
+    rm "$drift_src/_common.sh"
+    printf '#!/bin/sh\n# stale\nexit 0\n' > "$drift_dst/ants-alpha.sh"
+    if [ -z "$(ants_hook_drift_line "$drift_src" "$drift_dst")" ]; then
+        pass "ANTS-6093 another project's hooks folder is not compared"
+    else
+        fail "ANTS-6093 reported another project's hooks as stale"
     fi
     [ "$failures" -eq 0 ]
 ) || failures=$((failures + 1))
