@@ -267,7 +267,9 @@ void AiDialog::sendRequest(const QString &userMessage) {
     // the pre-redaction text — redaction is a network-boundary
     // concern, not a UX one. Contract:
     // tests/features/ai_context_redaction/spec.md.
-    const auto scrubbedContext = SecretRedact::scrub(m_terminalContext);
+    QString context = m_terminalContext;
+    const int cutKeys = SecretRedact::scrubCutPemHead(context);   // ANTS-8064
+    const auto scrubbedContext = SecretRedact::scrub(context);
     const auto scrubbedUser    = SecretRedact::scrub(userMessage);
 
     const QString systemPrompt = QString(
@@ -276,7 +278,8 @@ void AiDialog::sendRequest(const QString &userMessage) {
         "Provide concise, actionable answers. When suggesting commands, put them in code blocks."
     ).arg(scrubbedContext.text);
 
-    const int totalRedacted = scrubbedContext.redactedCount + scrubbedUser.redactedCount;
+    const int totalRedacted =
+        scrubbedContext.redactedCount + scrubbedUser.redactedCount + cutKeys;
     if (totalRedacted > 0) {
         // Tell the user the payload differs from what they saw/typed so
         // they don't wonder why the AI's answer doesn't match their

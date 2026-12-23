@@ -276,7 +276,7 @@ void MainWindow::mcpGetScrollback(const QJsonObject &args,
     const int readLines = read.envelope
         ? sinceCursorLines(*t->grid(), sinceStr, lines, read.env) : lines;
     read.req = RemoteControl::capScrollbackRequest(readLines, available, 0);
-    read.text = t->recentOutput(read.req.lines);
+    read.text = t->recentLogicalOutput(read.req.lines);
     // ANTS-7332 — redacting a read at the line cap took about 22 ms, and the
     // default read about 0.1 ms (that item's measurement, 2026-12-15), so only
     // a large read waits in the worker's queue.

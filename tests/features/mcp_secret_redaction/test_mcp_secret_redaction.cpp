@@ -5,14 +5,19 @@
 #include "scrollbackreply.h"
 #include "selectiontail.h"
 #include "config.h"
+#include "terminalgrid.h"
+#include "terminalwidget.h"
+#include "vtparser.h"
 #include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMouseEvent>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
@@ -210,7 +215,7 @@ TEST(McpSecretRedaction, Ants5623SelectionBuildStopsAtCap) {
                             "\n}\n"),
                     "assembleSelectionTail("));
     const std::string body = verbBody("cmdLastSelection");
-    EXPECT_TRUE(has(body, "->selectedText(cap, &selLinesSkipped)"));
+    EXPECT_TRUE(has(body, "->selectedText(cap, &selLinesSkipped,"));
 }
 
 // ANTS-5623 — a cap that cuts a private key between its BEGIN and END lines
@@ -241,8 +246,11 @@ TEST(McpSecretRedaction, Ants5623CutPrivateKeyIsRedacted) {
     EXPECT_EQ(SecretRedact::scrubCutPemHead(plain), 0);
     EXPECT_EQ(plain, QStringLiteral("abc\ndef"));
 
-    const std::string body = verbBody("cmdLastSelection");
-    EXPECT_TRUE(before(body, "scrubCutPemHead(", "redactForClaude("));
+    // ANTS-8064 — every read of the terminal is such a window.
+    const auto clean = RemoteControl::redactForClaude(tail.text, true);
+    EXPECT_EQ(clean.text, QStringLiteral("[REDACTED:private_key]\n$ ls"));
+    EXPECT_EQ(clean.redacted, 1);
+    EXPECT_EQ(RemoteControl::redactForClaude(tail.text, false).text, tail.text);
 }
 
 // INV-5
@@ -289,4 +297,47 @@ TEST(McpSecretRedaction, Inv6ReadOfSecretFileWarns) {
 
     const std::string sw = ants_test::slurpClaudeStatusWidgets();
     EXPECT_TRUE(has(sw, "&ClaudeIntegration::sensitiveFileRead"));
+}
+
+// INV-3a (ANTS-8051) — a token that wraps onto the next row reaches the
+// redaction rules in one piece, by every route text takes to Claude.
+TEST(McpSecretRedaction, Ants8051WrappedSecretIsReadWhole) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    TerminalGrid &grid = *w.grid();
+    grid.resize(6, 30);
+    grid.setOsc133KeyForTest(QByteArray());   // whatever the host has
+    VtParser parser([&grid](const VtAction &a) { grid.processAction(a); });
+    const QString token = QStringLiteral("gh") + QStringLiteral("p_")
+        + QStringLiteral("0123456789abcdefghijklmnopqrstuvwxyz");
+    const std::string out = "\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]133;C\x07token is: "
+        + token.toStdString() + " end\r\n";
+    parser.feed(out.data(), static_cast<int>(out.size()));
+
+    const auto at = [&w](QEvent::Type type, QPointF pos, Qt::MouseButton button) {
+        QMouseEvent ev(type, pos, w.mapToGlobal(pos), button, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&w, &ev);
+    };
+    at(QEvent::MouseButtonPress, {2, 2}, Qt::LeftButton);
+    at(QEvent::MouseMove, {639, 239}, Qt::NoButton);
+
+    int skipped = 0;
+    for (const QString &text : {w.recentLogicalOutput(3), w.lastCommandOutput(),
+                                w.selectedText(-1, &skipped, true)}) {
+        EXPECT_TRUE(text.contains(token)) << text.toStdString();
+        const auto clean = RemoteControl::redactForClaude(text, true);
+        EXPECT_EQ(clean.redacted, 1);
+        EXPECT_FALSE(clean.text.contains(token.right(6))) << clean.text.toStdString();
+    }
+    EXPECT_FALSE(w.selectedText().contains(token)) << "copying still gives one line per row";
+
+    // Cut inside the token: its last part goes too, as no rule could match it.
+    const QString tail = w.selectedText(8, &skipped, true);
+    ASSERT_GT(skipped, 0);
+    EXPECT_FALSE(tail.contains(token.right(6))) << tail.toStdString();
+    EXPECT_TRUE(tail.contains(QStringLiteral("end"))) << tail.toStdString();
+
+    EXPECT_TRUE(has(verbBody("cmdGetText"), "recentLogicalOutput("));
+    EXPECT_TRUE(has(verbBody("cmdLastSelection"), "joinWrapped=*/true")
+                || has(verbBody("cmdLastSelection"), "selLinesSkipped, true"));
 }

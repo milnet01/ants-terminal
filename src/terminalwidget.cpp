@@ -4458,7 +4458,10 @@ QString TerminalWidget::selectedText() const {
 // ANTS-5623 — maxChars >= 0 keeps the selection's tail and builds only
 // enough lines to hold that many characters (assembleSelectionTail), so a
 // selection over the whole scrollback does not stall the GUI thread.
-QString TerminalWidget::selectedText(qsizetype maxChars, int *linesSkipped) const {
+QString TerminalWidget::selectedText(qsizetype maxChars, int *linesSkipped,
+                                     bool joinWrapped) const {
+    // Marks a row to join; no cell holds a control character.
+    const QChar kJoin(0x01);
     if (linesSkipped) *linesSkipped = 0;
     if (!m_hasSelection) return {};
 
@@ -4468,6 +4471,8 @@ QString TerminalWidget::selectedText(qsizetype maxChars, int *linesSkipped) cons
     auto lineAt = [&](int gl) {
         const auto [startCol, endCol] = sel.colsOn(gl, cols);
         QString line = composeCols(gl, startCol, endCol + 1);
+        if (joinWrapped && !sel.rect && gl < sel.endLine && rowWrapped(gl))
+            return line + kJoin;   // its trailing spaces are part of the line
         chopTrailingSpaces(line);
         return line;
     };
@@ -4475,7 +4480,22 @@ QString TerminalWidget::selectedText(qsizetype maxChars, int *linesSkipped) cons
     const SelectionTail tail =
         assembleSelectionTail(sel.startLine, sel.endLine, lineAt, maxChars);
     if (linesSkipped) *linesSkipped = tail.linesSkipped;
-    return tail.text;
+    if (!joinWrapped) return tail.text;
+    QString text = tail.text;
+    text.remove(QString(kJoin) + QLatin1Char('\n'));
+    // A cut tail can start inside a word whose head was never built, and half
+    // a secret matches no rule: drop that word.
+    if (tail.linesSkipped > 0 && !sel.rect && rowWrapped(sel.startLine + tail.linesSkipped - 1)) {
+        static const QRegularExpression space(QStringLiteral("\\s"));
+        text.remove(0, qMax<qsizetype>(0, text.indexOf(space)));
+    }
+    return text;
+}
+
+bool TerminalWidget::rowWrapped(int globalLine) const {
+    const int scrollbackSize = m_grid->scrollbackSize();
+    return globalLine < scrollbackSize ? m_grid->scrollbackLineWrapped(globalLine)
+                                       : m_grid->screenLineWrapped(globalLine - scrollbackSize);
 }
 
 // --- Accessibility (ANTS-1078) ---
@@ -5987,23 +6007,19 @@ QString TerminalWidget::recentOutput(int lines) const {
 // joined to the row after it. The window is recentOutput's last `lines`
 // rows, widened backwards to the start of the line it opens in.
 QString TerminalWidget::recentLogicalOutput(int lines) const {
+    if (lines <= 0) return {};
     constexpr int kMaxBackRows = 1000;  // bound the widening on a huge line
-    const int scrollbackSize = m_grid->scrollbackSize();
-    const int totalLines = scrollbackSize + m_grid->rows();
-    const auto wrapped = [&](int i) {
-        return i < scrollbackSize ? m_grid->scrollbackLineWrapped(i)
-                                  : m_grid->screenLineWrapped(i - scrollbackSize);
-    };
+    const int totalLines = m_grid->scrollbackSize() + m_grid->rows();
 
     int start = std::max(0, totalLines - lines);
-    for (int back = 0; start > 0 && back < kMaxBackRows && wrapped(start - 1); ++back)
+    for (int back = 0; start > 0 && back < kMaxBackRows && rowWrapped(start - 1); ++back)
         --start;
 
     QStringList result;
     QString current;
     for (int i = start; i < totalLines; ++i) {
         current += lineText(i);
-        if (!wrapped(i) || i == totalLines - 1) {
+        if (!rowWrapped(i) || i == totalLines - 1) {
             result.append(current);
             current.clear();
         }
@@ -6871,13 +6887,17 @@ QString TerminalWidget::lastCommandOutput() const {
 
     int scrollbackSize = m_grid->scrollbackSize();
     int endLine = scrollbackSize + m_grid->cursorRow();
-    // Cap output to last 100 lines to avoid huge strings
+    // Cap output to last 100 lines to avoid huge strings, starting where a
+    // wrapped line does (ANTS-8051).
+    const int outputStart = startLine;
     if (endLine - startLine > 100) startLine = endLine - 100;
+    for (int back = 0; back < 1000 && startLine > outputStart && rowWrapped(startLine - 1); ++back)
+        --startLine;
 
     QString output;
     for (int gl = startLine; gl < endLine; ++gl) {
         output += lineText(gl);
-        output += '\n';
+        if (!rowWrapped(gl)) output += '\n';
     }
     return output.trimmed();
 }

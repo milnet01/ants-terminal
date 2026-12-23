@@ -110,7 +110,9 @@ public:
     QString recentOutput(int lines = 50) const;
     // ANTS-5061 — the same window, with each soft-wrapped row joined to the
     // row it continues, so one output line wider than the pane reads as one
-    // line. For parsers (recent_errors); recentOutput stays row-per-line.
+    // line. For parsers, and for all text sent to an AI: a secret split over
+    // two rows matches no redaction rule (ANTS-8051). recentOutput stays
+    // row-per-line.
     QString recentLogicalOutput(int lines = 50) const;
 
     // Write a command string to the PTY (for SSH manager, plugins)
@@ -342,7 +344,11 @@ public:
     // Last command exit code (via OSC 133 D marker)
     int lastExitCode() const;
     bool lastExitCodeKnown() const;  // ANTS-7083 — false after a bare OSC 133 D
-    // Last command output text (between OSC 133 C and D markers)
+    // The exit code to raise "Command Failed" with, or 0 for none. While a
+    // command runs the last code is the previous one's (ANTS-8055).
+    int finishedCommandFailure() const;
+    // Last command output text (between OSC 133 C and D markers), with
+    // soft-wrapped rows joined.
     QString lastCommandOutput() const;
 
     // Prompt navigation (OSC 133 shell integration). -1 = previous, +1 = next.
@@ -549,8 +555,10 @@ public:
     QString selectedText() const;
     // ANTS-5623 — the selection's tail, built only until it holds maxChars
     // characters (maxChars < 0 = whole selection). *linesSkipped receives
-    // the count of leading lines left unbuilt.
-    QString selectedText(qsizetype maxChars, int *linesSkipped) const;
+    // the count of leading lines left unbuilt. joinWrapped joins each
+    // soft-wrapped row to the next (ANTS-8051); copying keeps one row a line.
+    QString selectedText(qsizetype maxChars, int *linesSkipped,
+                         bool joinWrapped = false) const;
 
 private:
     void copySelection();
@@ -1301,6 +1309,8 @@ private:
     int a11yLastNonBlankCol(int globalLine) const;
     // Not a11y-only: selectedText() (clipboard copy) builds its lines with it.
     QString composeCols(int globalLine, int beginCol, int endCol) const;
+    // True when the grid soft-wrapped this row onto the next one.
+    bool rowWrapped(int globalLine) const;
     QStringList a11yViewportLines() const;
 
     // ANTS-1780 — IME pre-edit (composition) text. Held between

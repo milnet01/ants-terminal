@@ -576,7 +576,7 @@ QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
     //   - `lines` optional; default 100. Number of trailing lines from
     //     scrollback + screen, joined with `\n`. Negative or zero
     //     falls back to the default (matches the existing
-    //     TerminalWidget::recentOutput contract). Capped at 10 000
+    //     TerminalWidget::recentLogicalOutput contract). Capped at 10 000
     //     here so a script that writes `--remote-lines 1000000`
     //     against a million-line scrollback doesn't return a 100 MB
     //     JSON envelope. Beyond 10 000 lines the caller probably
@@ -613,7 +613,7 @@ QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
     // ANTS-5169 — redact before the trim, so the byte cap bounds what is
     // sent and the trim never cuts a secret in half.
     const auto clean = RemoteControl::redactForClaude(
-        target->recentOutput(lines), rcRedactSecrets());
+        target->recentLogicalOutput(lines), rcRedactSecrets());
     const auto trim =
         RemoteControl::trimScrollbackForGetText(clean.text, maxBytes);
 
@@ -718,15 +718,9 @@ QJsonDocument RemoteControl::cmdLastSelection(const QJsonObject &req) {
     // byte, so the trim below still has `cap` bytes to cut from.
     const int cap = std::min(maxBytes, RemoteControl::kGetTextMaxBytesCeiling);
     int selLinesSkipped = 0;
-    QString raw = target->selectedText(cap, &selLinesSkipped);
-    const bool redact = rcRedactSecrets();
-    // A cut head can start inside a private-key block, whose BEGIN line was
-    // never built and which redactForClaude therefore cannot match.
-    const int cutKeys = (redact && selLinesSkipped > 0)
-                            ? SecretRedact::scrubCutPemHead(raw) : 0;
+    const QString raw = target->selectedText(cap, &selLinesSkipped, /*joinWrapped=*/true);
     // ANTS-5169 — length and bytes describe the text actually sent.
-    auto clean = RemoteControl::redactForClaude(raw, redact);
-    clean.redacted += cutKeys;
+    const auto clean = RemoteControl::redactForClaude(raw, rcRedactSecrets());
     const bool hasSelection = !clean.text.isEmpty();
     const auto trim = RemoteControl::trimScrollbackForGetText(clean.text, maxBytes);
     QString text = trim.text;

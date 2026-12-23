@@ -33,7 +33,8 @@ Errors:
 - `get-text: no tab at index <i>`
 - `get-text: no active terminal`
 
-Reuses the existing `TerminalWidget::recentOutput(int lines)` —
+Reuses the existing `TerminalWidget::recentLogicalOutput(int lines)`, which
+joins a wrapped line so a secret in it is redacted whole (ANTS-8051) —
 already used by the AI dialog for context capture, so the format
 stays consistent across both consumers.
 
@@ -43,7 +44,7 @@ stays consistent across both consumers.
   `cmdGetText`.
 - **INV-2** `cmdGetText` uses `isDouble()` for the optional `tab`
   field (consistent with send-text / set-title / select-window).
-- **INV-3** `cmdGetText` calls `TerminalWidget::recentOutput(...)`.
+- **INV-3** `cmdGetText` calls `TerminalWidget::recentLogicalOutput(...)`.
   No new text-extraction logic — the AI dialog and rc_protocol use
   the same accessor so format drift between them is impossible.
 - **INV-4** `cmdGetText` caps `lines` at 10 000 to bound the

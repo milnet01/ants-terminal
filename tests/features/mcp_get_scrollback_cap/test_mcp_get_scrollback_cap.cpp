@@ -84,9 +84,9 @@ TEST(McpGetScrollbackCap, Inv2PlainReplyMarksACap) {
 TEST(McpGetScrollbackCap, Inv3EveryReadIsByteTrimmed) {
     const std::string p = squash(provider());
     ASSERT_FALSE(p.empty()) << "setup: the get_scrollback provider was not found";
-    EXPECT_EQ(count(p, "recentOutput("), 1u)
+    EXPECT_EQ(count(p, "recentLogicalOutput("), 1u)
         << "INV-3: the provider reads the tab other than through its one read";
-    EXPECT_NE(p.find("read.text=t->recentOutput(read.req.lines)"), std::string::npos)
+    EXPECT_NE(p.find("read.text=t->recentLogicalOutput(read.req.lines)"), std::string::npos)
         << "INV-3: the provider's read does not reach scrollbackreply::build";
     EXPECT_EQ(count(p, "scrollbackreply::build(read)"), 1u)
         << "INV-3: the inline reply path skips scrollbackreply::build";

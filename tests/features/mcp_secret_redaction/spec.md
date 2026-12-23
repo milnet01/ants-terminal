@@ -26,6 +26,10 @@ marks it as a secrets file.
   switch. `get_last_command` does so before building either of its modes. `get_text` and `get_scrollback` redact **before**
   `trimScrollbackForGetText`, so the byte cap still bounds what is sent
   and a secret is never cut in half by the trim.
+- **INV-3a** (ANTS-8051) — All five read the terminal with each soft-wrapped
+  row joined to the next, so a secret wider than the space left on its row is
+  redacted whole. A capped selection that starts inside a word drops that word.
+  Copying a selection still gives one line per row.
 - **INV-4** — A reply that hid anything says so: `get_text`,
   `last_selection`, `recent_errors` and `get_scrollback`'s `since_cursor`
   envelope carry `redacted: <n>` when n > 0, as does `get_last_command`. `get_scrollback`'s plain-text

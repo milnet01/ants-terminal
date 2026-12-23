@@ -55,8 +55,8 @@ static int runMain() {
             fail("INV-2b: cmdGetText must use isDouble() for tab + lines "
                  "(consistent with send-text / set-title / select-window)");
         }
-        if (body.find("recentOutput(") == std::string::npos) {
-            fail("INV-3: cmdGetText must reuse TerminalWidget::recentOutput — "
+        if (body.find("recentLogicalOutput(") == std::string::npos) {
+            fail("INV-3: cmdGetText must reuse TerminalWidget::recentLogicalOutput — "
                  "the AI dialog already uses it; both consumers should share the "
                  "same accessor so format drift between them is impossible");
         }

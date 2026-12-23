@@ -328,8 +328,12 @@ public:
     static inline ClaudeText redactForClaude(const QString &text, bool enabled) {
         QStringList injection = InjectionHint::scan(text);
         if (!enabled) return {text, 0, std::move(injection)};
-        SecretRedact::Result r = SecretRedact::scrub(text);
-        return {std::move(r.text), r.redactedCount, std::move(injection)};
+        // Terminal text is a window that can start inside a private key, whose
+        // BEGIN line scrub() needs (ANTS-8064).
+        QString whole = text;
+        const int cutKeys = SecretRedact::scrubCutPemHead(whole);
+        SecretRedact::Result r = SecretRedact::scrub(whole);
+        return {std::move(r.text), r.redactedCount + cutKeys, std::move(injection)};
     }
     // ANTS-5184 — the reply field a terminal-reading verb carries when
     // redactForClaude found instruction-like text; nothing when it found none.

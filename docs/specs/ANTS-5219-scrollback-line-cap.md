@@ -53,7 +53,7 @@ static ScrollbackRequest capScrollbackRequest(int requested, int available,
 - `capScrollbackRequest(lines, available, 0)`, where `available` is the
   terminal's scrollback size plus its screen rows. A requested count <= 0
   therefore still reads no lines and returns an empty reply, as it does today.
-- The text from `recentOutput(request.lines)` goes through
+- The text from `recentLogicalOutput(request.lines)` (ANTS-8051) goes through
   `RemoteControl::trimScrollbackForGetText(raw, kGetTextDefaultBytesCap)`.
 - When `request.linesCapped > 0`, the reply starts with the line
   `<capped at L of R requested lines>`, where L is `request.lines` and R the
@@ -93,10 +93,10 @@ static ScrollbackRequest capScrollbackRequest(int requested, int available,
   source scrape of the `get_scrollback` provider: the marker literal is
   present and guarded by `linesCapped`.
 - **INV-3** — both replies pass through `trimScrollbackForGetText` with
-  `kGetTextDefaultBytesCap`. Broken by a path that calls `recentOutput`
+  `kGetTextDefaultBytesCap`. Broken by a path that calls `recentLogicalOutput`
   and returns its text unguarded. *Test:*
   `tests/features/mcp_get_scrollback_cap`, source scrape: no
-  `recentOutput(` result in the provider is returned without the trim.
+  `recentLogicalOutput(` result in the provider is returned without the trim.
 - **INV-4** — the `since_cursor` envelope always carries `truncated`, and
   carries `lines_dropped` and `bytes_dropped` whenever it is true; its
   `content` never starts with the cap line. Broken by a field set only on one

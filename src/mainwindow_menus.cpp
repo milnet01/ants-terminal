@@ -464,7 +464,7 @@ void MainWindow::setupToolsMenu() {
         // limited" surface from a prior open doesn't carry over.
         m_aiDialog->resetTransient();
         if (auto *t = focusedTerminal()) {
-            m_aiDialog->setTerminalContext(t->recentOutput(m_config.aiContextLines()));
+            m_aiDialog->setTerminalContext(t->recentLogicalOutput(m_config.aiContextLines()));
         }
         m_aiDialog->setConfig(m_config.aiEndpoint(), m_config.aiApiKey(),
                               m_config.aiModel(), m_config.aiContextLines());
