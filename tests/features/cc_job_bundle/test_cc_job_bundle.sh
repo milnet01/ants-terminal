@@ -59,7 +59,7 @@ jobs="$prefix/jobs"
 mkdir "$fake" "$jobs"
 cat >"$fake/systemctl" <<'EOF'
 #!/bin/bash
-exit 1
+exit 3
 EOF
 cat >"$fake/systemd-run" <<EOF
 #!/bin/bash
@@ -402,6 +402,46 @@ echo 0 >"$ww/a.exit"
 env CC_JOB_DIR="$ww" PATH="$fake:$PATH" "$bin" clean a >/dev/null
 [ "$(cat "$stopped")" = "cc-job-watch-a-123.service" ] ||
     { fail "INV-16: clean a stopped: $(tr '\n' ' ' <"$stopped")"; }
+
+# INV-19 — systemctl exiting 1 means it could not ask, not that the job ended.
+# The stand-in fails its first calls, then reports the job running once, then
+# ended; the job's exit code is written with that last answer.
+na="$prefix/noanswer"
+mkdir "$na"
+echo busy >"$na/long.log"
+echo "owner=me" >"$na/long.info"
+cat >"$fake/systemctl" <<'EOF'
+#!/bin/bash
+echo "Failed to connect to user scope bus" >&2
+exit 1
+EOF
+nj() { env CC_JOB_DIR="$na" CLAUDE_CODE_SESSION_ID=me PATH="$fake:$PATH" "$bin" "$@" 2>&1; }
+case "$(nj status long)" in
+    *unknown*) ;;
+    *) fail "INV-19: status with no answer said '$(nj status long)'" ;;
+esac
+mkdir "$na/owners"
+for cmd in "clean long --force" "clean --mine --force" "prune --older-than 1" "start long -- true"; do
+    echo long >"$na/owners/me.list"
+    touch -d "2020-01-01" "$na/long.log"
+    # shellcheck disable=SC2086 # split on purpose: each case is an argument list
+    nj $cmd >/dev/null
+    [ "$(cat "$na/long.log" 2>/dev/null)" = busy ] && [ -e "$na/long.info" ] ||
+        { fail "INV-19: '$cmd' removed a job that may be running"; echo busy >"$na/long.log"; echo "owner=me" >"$na/long.info"; }
+done
+cat >"$fake/systemctl" <<EOF
+#!/bin/bash
+echo x >>"$prefix/asked"
+case "\$(wc -l <"$prefix/asked")" in
+    1) exit 1 ;;
+    2) exit 0 ;;
+esac
+echo 7 >"$na/long.exit"
+exit 3
+EOF
+rc=0
+out="$(nj wait long)" || rc=$?
+[ "$rc" -eq 7 ] || { fail "INV-19: wait after one missed answer exited $rc, want 7: $out"; }
 
 [ "$failures" -eq 0 ] || { echo "$failures check(s) failed"; exit 1; }
 echo "PASS: $bin installs, names its needs, logs under XDG_STATE_HOME, refuses watch without Konsole, forwards exported variables, lists status cheaply, records and cleans by owner, summarises a finished job, prunes old jobs, keeps an unread log on a reused name, closes only its own job's watch window, refuses to wait on another project's job, takes tail -n"
