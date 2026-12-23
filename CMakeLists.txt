@@ -1959,6 +1959,14 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
 
+    # ANTS-3848 — the seam scanner run before a translation-unit split; see
+    # tests/features/rc_namespace_scan/spec.md.
+    add_test(NAME rc_namespace_scan
+             COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/rc_namespace_scan/test_rc_namespace_scan.py")
+    set_tests_properties(rc_namespace_scan PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
+
     # ANTS-3428 — a below-latest dependency pin needs a Downgrade Ledger row.
     add_test(NAME dependency_pins
              COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/dependency_pins/test_dependency_pins.py")
