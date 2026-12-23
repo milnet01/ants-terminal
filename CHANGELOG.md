@@ -99,6 +99,75 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A terminal reset keeps the reply limit, the forgery alarm pause, block numbers and the scrollback count** (ANTS-5817)
+  Also ANTS-5818, ANTS-5819.
+
+- **Pictures: a half-sent one is dropped when a full-screen program closes, and only inline=1 shows one** (ANTS-5821)
+  Also ANTS-5823.
+
+- **HTML export keeps bold, italic, underline and combining accents** (ANTS-5822)
+
+- **Quick Select recovers from a wrong letter, and Quick Connect accepts a bare IPv6 address** (ANTS-5825)
+  Also ANTS-6037.
+
+- **Background Tasks shows what a helper agent wrote** (ANTS-5908)
+
+- **Screen readers hear a switch change, and closing a permission prompt keeps newer status messages** (ANTS-5841)
+  Also ANTS-5836.
+
+- **An unreadable trust file is never overwritten, and turning the start-up hook off or failing to write it leaves your settings alone** (ANTS-5846)
+  Also ANTS-6006, ANTS-6007.
+
+- **A /model you type counts as your own choice, and the switcher's own does not** (ANTS-6012)
+
+- **The AppImage updater says why it refused an address, and a relaunch keeps your own paths** (ANTS-5843)
+  Also ANTS-5844.
+
+- **Audit checks no longer skip a file or a line for a word such as "test" or "TODO" in it** (ANTS-5848)
+  A path counts as test code only where a word of it starts with "test", and
+  baseline views leave out findings past the cap.
+  Also ANTS-5852.
+
+- **verify_changes fails a test gate that ran no tests, and says when a gate was left out by the filter** (ANTS-5981)
+  A project with no tests is reported as such and does not fail.
+  Also ANTS-5982.
+
+- **Review tools: no repeated near misses, no include removed from under a spaced #ifdef, and large changelogs are searched in any spelling** (ANTS-5972)
+  Also ANTS-5974, ANTS-5975, ANTS-5978, ANTS-5979.
+
+- **Roadmap tools refuse an id, a link or a field when the store cannot be read, instead of guessing** (ANTS-5868)
+  Also ANTS-5862, ANTS-5865, ANTS-5867.
+
+- **roadmap_query finds words anywhere in a long item of a section, accepts kind aliases, and names an unreadable format** (ANTS-5925)
+  Also ANTS-5914, ANTS-5927, ANTS-5929.
+
+- **A trial run of roadmap_log append shows the same warnings as the real one** (ANTS-5917)
+
+- **Roadmap files: prefixes that start with a digit link, hashtag lines and lowercase trailers are read, and "in progress" is a status** (ANTS-5873)
+  Also ANTS-5874, ANTS-5875, ANTS-5876, ANTS-5880.
+
+- **Changelog tools: dated releases stand on their own, a release date must be YYYY-MM-DD, and a heading in an entry is refused** (ANTS-6029)
+  Also ANTS-5948, ANTS-6030, ANTS-6031.
+
+- **Code reading: multi-line raw strings and declarations with a comment after them are read correctly** (ANTS-5991)
+  Also ANTS-5990, ANTS-5995.
+
+- **A request whose reply is lost is reported as reply_lost, not as "no terminal"** (ANTS-5912)
+
+- **The symbol locator marks a count that is only a minimum, the lane list is complete, and spec gaps leave out a sibling's numbers** (ANTS-5962)
+  Also ANTS-5969, ANTS-6042.
+
+- **In a Flatpak, git runs without the host's GIT_DIR** (ANTS-6043)
+
+- **The help text of five Claude Code tools matches what they do** (ANTS-5903)
+  Also ANTS-5893, ANTS-5894, ANTS-5904, ANTS-5940.
+
+- **The Claude Code hooks: grep -v on the roadmap is caught, other projects' hooks are left alone, and a changed registration is applied** (ANTS-6096)
+  Also ANTS-6093, ANTS-6094, ANTS-6098.
+
+- **The Debian and Arch build recipes name every build dependency** (ANTS-6105)
+  Also ANTS-6106.
+
 - **Quitting waits up to five seconds for work still running in the background.** (ANTS-8035)
   This covers the About window's version check, an audit, a saved screenshot and
   the like, which now get time to finish before the program shuts down.
@@ -239,6 +308,12 @@ for security-relevant changes.
   one list, so a new setting cannot be left out of either.
 
 ### Security
+
+- **Re-run Command and Copy Command use the command exactly as it was typed** (ANTS-6107)
+  Ants records the command when Enter is pressed, so nothing a program prints
+  or erases can change what is run again. A command over several lines asks
+  first. The zsh script sends the command itself; open a new shell to pick it
+  up.
 
 - **Opening a folder no longer lets that folder's git settings run programs through the terminal, its Claude Code hooks or its MCP server** (ANTS-8008)
 
