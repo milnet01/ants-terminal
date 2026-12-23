@@ -77,6 +77,10 @@ absence.
   This is the invariant that keeps every existing report meaning what it meant.
   *Test:* `Inv6DefaultSlopIsZeroAndPromotesNothing`.
 
+- **INV-7** — a promoted group claims every line inside its span, so a lane's
+  second citation there is not also listed as a near miss.
+  *Test:* `Inv7PromotedSpanIsNotRepeatedAsANearMiss`.
+
 ## Deliberately not covered
 
 The MCP envelope's field names. The engine is where the rule lives; the verb

@@ -301,8 +301,12 @@ QList<CorroboratedFinding> corroboratedFindings(
             out.append(cf);
             // Claimed, so the advisory pass below does not repeat a group
             // that is now a finding.
-            for (const QString &ln : g.lines)
-                claimed.insert({g.file, ln.toInt()});
+            // Every line in the span, not only the first each lane cited.
+            for (auto it = coverage.constBegin(); it != coverage.constEnd(); ++it) {
+                if (it.key().first == g.file && it.key().second >= g.lineFrom
+                    && it.key().second <= g.lineTo)
+                    claimed.insert(it.key());
+            }
         }
     }
 

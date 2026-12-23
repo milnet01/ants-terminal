@@ -208,3 +208,26 @@ TEST(IndieReviewNearMiss, Inv6DefaultSlopIsZeroAndPromotesNothing) {
     EXPECT_EQ(sDefault.nearMisses.size(), 1)
         << "the group is still reported, as an advisory near miss";
 }
+
+// INV-7 — ANTS-5972: a promoted group claims every line in its span, so a
+// lane's second citation inside it is not reported again as a near miss.
+TEST(IndieReviewNearMiss, Inv7PromotedSpanIsNotRepeatedAsANearMiss) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = makeProject(tmp);
+
+    QHash<QString, QString> reports;
+    reports.insert(QStringLiteral("lane_a"),
+        QStringLiteral("Defect at src/window.py:738 and src/window.py:739."));
+    reports.insert(QStringLiteral("lane_b"),
+        QStringLiteral("Same, at src/window.py:740 and src/window.py:741."));
+
+    IndieReviewEngine::CorroborateStats stats;
+    const auto found = IndieReviewEngine::corroboratedFindings(
+        root, reports, 2, &stats, /*lineSlop=*/3);
+
+    ASSERT_EQ(found.size(), 1);
+    EXPECT_EQ(found.first().line, 738);
+    EXPECT_EQ(found.first().lineTo, 741);
+    EXPECT_TRUE(stats.nearMisses.isEmpty());
+}
