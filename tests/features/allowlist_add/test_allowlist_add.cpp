@@ -207,6 +207,12 @@ const SubCase kSubsume[] = {
      "Bash(git log | git show)",                                                true},
     {"compound-all-make-semi", "Bash(make *)",
      "Bash(make build ; make test)",                                            true},
+    // ANTS-6162 — a pipe with no spaces splits too. Claude Code 2.1.357, run
+    // 2026-12-23 with `Bash(P *)` allowed, ran `P|P x` and refused `P|Q x`.
+    {"compound-bare-pipe",     "Bash(git *)",
+     "Bash(git|git show)",                                                      true},
+    {"compound-bare-pipe-diverge", "Bash(git *)",
+     "Bash(git|tail x)",                                                        false},
 
     // (a) THE HEADLINE BUG: simple broad does NOT subsume compound narrow
     // when any segment diverges. The exact 0.6.22 reproduction case:

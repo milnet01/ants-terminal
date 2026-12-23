@@ -214,31 +214,30 @@ int distinctSignatures(const QList<Record> &recs) {
     return sigs.size();
 }
 
+// ANTS-1960 — a record blocked only by idle_end_of_session. Holding back at
+// session end is correct behaviour, so it is no missed switch: counting it
+// inflates the total and makes it the dominant blocker.
+bool idleEndOnly(const Record &r) {
+    return r.blockedBy.size() == 1
+           && r.blockedBy.at(0) == QStringLiteral("idle_end_of_session");
+}
+
+// Takes the idleEndOnly() records out of `recs`; returns how many there were.
+int dropIdleEndOnly(QList<Record> &recs) {
+    return int(recs.removeIf(idleEndOnly));
+}
+
 }  // namespace
 
 StatsSlim statsSlim(const QList<Record> &recs,
                     const QString       &projectScope,
                     qint64               nowMs,
                     int                  minEpoch) {
-    const QList<Record> windowed = filterWindow(recs, projectScope, nowMs, minEpoch);
-    // ANTS-1960 — split into "idle_end_only" (sole blocker = idle_end_of_session)
-    // and "actionable" records. Blocking at session-end is correct behaviour;
-    // counting it as a near-miss inflates the total and poisons dominant_blocker
-    // with a token that represents good switcher behaviour, not a gap.
-    QList<Record> actionable;
-    int idleEndOnly = 0;
-    for (const Record &r : windowed) {
-        if (r.blockedBy.size() == 1 &&
-                r.blockedBy.at(0) == QStringLiteral("idle_end_of_session")) {
-            ++idleEndOnly;
-        } else {
-            actionable.append(r);
-        }
-    }
+    QList<Record> actionable = filterWindow(recs, projectScope, nowMs, minEpoch);
     StatsSlim out;
+    out.idleEndSuppressed24h   = dropIdleEndOnly(actionable);
     out.total24h               = actionable.size();
     out.dominantBlocker        = dominantBlocker(tallyBlockedBy(actionable));
-    out.idleEndSuppressed24h   = idleEndOnly;
     return out;
 }
 
@@ -246,8 +245,11 @@ QJsonObject statsFull(const QList<Record> &recs,
                       const QString       &projectScope,
                       qint64               nowMs,
                       int                  minEpoch) {
-    const QList<Record> all      = filterProject(recs, projectScope, minEpoch);
-    const QList<Record> windowed = filterWindow(recs, projectScope, nowMs, minEpoch);
+    QList<Record> all      = filterProject(recs, projectScope, minEpoch);
+    QList<Record> windowed = filterWindow(recs, projectScope, nowMs, minEpoch);
+    // ANTS-6013 — left out as statsSlim leaves them out, so the two agree.
+    const int idleEndAll    = dropIdleEndOnly(all);
+    const int idleEndWindow = dropIdleEndOnly(windowed);
 
     const QHash<QString, int> tallyWindow = tallyBlockedBy(windowed);
     const QHash<QString, int> tallyAll    = tallyBlockedBy(all);
@@ -258,11 +260,13 @@ QJsonObject statsFull(const QList<Record> &recs,
     window24h[QStringLiteral("by_blocked_by")]        = tallyToJson(tallyWindow);
     window24h[QStringLiteral("dominant_blocker")]     = domWindow;
     window24h[QStringLiteral("distinct_signatures")]  = distinctSignatures(windowed);
+    window24h[QStringLiteral("idle_end_suppressed")]  = idleEndWindow;
 
     QJsonObject allTime;
     allTime[QStringLiteral("total")]                  = all.size();
     allTime[QStringLiteral("by_blocked_by")]          = tallyToJson(tallyAll);
     allTime[QStringLiteral("distinct_signatures")]    = distinctSignatures(all);
+    allTime[QStringLiteral("idle_end_suppressed")]    = idleEndAll;
 
     QJsonObject env;
     // ANTS-1954 — count records excluded by the epoch filter (pre-epoch records

@@ -17,8 +17,8 @@ orphaning the connection that would later clear the first tab's dot. The
 first tab's "needs attention" dot then stayed lit until a restart even
 after its prompt was resolved (ANTS-1850).
 
-ANTS-1835 also suppresses a background tab's bottom-bar message + Allow/
-Deny buttons on the focused tab (routing the prompt to the owning tab's
+ANTS-1835 also suppresses a background tab's bottom-bar message and
+buttons on the focused tab (routing the prompt to the owning tab's
 glyph only). The missing half: switching **to** the tab that owns a
 still-pending prompt did not re-paint its buttons — only the dot and the
 in-terminal prompt remained (ANTS-1851).
@@ -80,6 +80,11 @@ The tracker's rule-retention contract is exercised behaviourally.
 - **INV-8 (ANTS-5836 — a retraction clears only its own message)** — the
   scroll scan's retraction clears the status slot only while it still shows
   that prompt's message.
+- **INV-9 (ANTS-5906 — one Dismiss button)** — the bar shows `Dismiss` and
+  `Add to allowlist`, and no button named for an answer, because nothing on
+  the bar answers Claude Code. `Dismiss` hides the bar, clears its message
+  and ends the tab's awaiting-input state. Test:
+  `ClaudePromptLifecycle.Ants5906DismissOnlyHidesTheNotice`.
 
 ## Acceptance
 

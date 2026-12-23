@@ -27,7 +27,8 @@ but adds one state (`awaitingInput`) that the global label folds into
 
 `awaitingInput` (a flag over the transcript state) is what the user most needs to act on — so it
 overrides whatever transcript-derived state says. Once the user
-resolves the prompt (Allow / Deny / Add to allowlist), the glyph
+resolves the prompt (answers it in the terminal, or clicks Dismiss or Add
+to allowlist), the glyph
 reverts to whatever the transcript parser currently reports.
 
 ## Architectural invariants
@@ -65,7 +66,7 @@ reverts to whatever the transcript parser currently reports.
 - Glyph rendering on `ColoredTabBar`.
 - `awaitingInput` override on `PermissionRequest` hook (the active
   tab at the time of the prompt wins the flag; resolved when the
-  user clicks Allow/Deny/Add-to-allowlist).
+  user clicks Dismiss or Add to allowlist, or answers in the terminal).
 - Config toggle.
 
 ### Out of scope
@@ -76,7 +77,7 @@ reverts to whatever the transcript parser currently reports.
   group UI in the status bar stays (it already clears on tab-switch
   per the whole-status-bar contract). The tab glyph only flags that
   the prompt exists; to act on it the user clicks the tab, then the
-  Allow/Deny buttons appear in the usual place.
+  prompt's buttons appear in the usual place.
 - Animation of state transitions. `awaitingInput` MAY pulse; other
   states render static. No cross-state transition animations.
 

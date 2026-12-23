@@ -189,9 +189,8 @@ TEST(McpProviderRegistry, Inv8SchemaMatchesRegistry) {
 TEST(McpProviderRegistry, Inv9GetTextIsDoubleGate) {
     expect_reset();
     // ANTS-1244 INV-9 must survive the consolidation: the get_text
-    // lambda body in mainwindow.cpp gates BOTH tab and lines on
-    // isDouble() so tab=0 and lines=0 are valid values distinct from
-    // omission.
+    // provider passes on only the arguments that were sent, so tab=0 and
+    // lines=0 are valid values distinct from omission.
     const std::string mw = ants_test::slurpMainWindow();
     const size_t pos = mw.find("registerToolProvider(\"get_text\"");
     expect(pos != std::string::npos, "INV-9a",
@@ -200,9 +199,9 @@ TEST(McpProviderRegistry, Inv9GetTextIsDoubleGate) {
         // ANTS-3681 / ANTS-7070 — the get_text provider's body, brace-matched.
         const std::string body =
             ants_test::providerMethodBody("get_text", "mcpGetText");
-        expect(body.find("isDouble()") != std::string::npos, "INV-9b",
-               "get_text provider body does not use isDouble() to gate "
-               "tab/lines extraction (spec INV-3 / ANTS-1244 INV-9)");
+        expect(body.find("args.contains(") != std::string::npos, "INV-9b",
+               "get_text provider body does not check that an argument was "
+               "sent before passing it on (spec INV-3 / ANTS-1244 INV-9)");
         expect(body.find("\"tab\"") != std::string::npos &&
                    body.find("\"lines\"") != std::string::npos,
                "INV-9c",

@@ -57,6 +57,7 @@ struct Outcome { bool ok; QString message; };
 Five rows:
 
 1. **Status-bar hooks.** `installStatusHooks()` / `statusHooksStatus()`: the moved `installClaudeHooks` work.
+   - This row's script and row 3's go in the folder `config.json` is in, so both follow `XDG_CONFIG_HOME` (ANTS-6022). An entry whose whole command is either script in another `ants-terminal/hooks` folder keeps working: the row reads `Installed` and names that folder, and the start-up refresh updates that copy of the forwarder. A command with anything more is the user's own. Install points the entry at the current folder and leaves the old file, which running Claude Code sessions still call. *Test:* the `ClaudeSetup.Ants6022*` tests.
 2. **Connect Ants MCP to Claude Code.** `registerMcp()` / `mcpStatus()`.
    - The command registered is `$APPIMAGE --mcpd` when the environment names an AppImage: the AppImage bundles `usr/bin/ants-mcpd`, and its `AppRun` routes `--mcpd` to it. Otherwise it is the `ants-mcpd` beside the running binary, else on `PATH`, found with `mcpd::locateBinary(QString(), appDir)`, which skips the registered-command step. None found: the row's state is `Unavailable` with the reason, and its button is disabled.
    - It runs `claude mcp add --scope user ants -- <command...>` through `QProcess` with an argv list, never a shell. `--scope user` is required: the default scope is per project, and Ants reads the user scope's `mcpServers.ants.command` in `~/.claude.json`.

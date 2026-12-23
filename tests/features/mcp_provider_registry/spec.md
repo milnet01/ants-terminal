@@ -54,12 +54,11 @@ single `registerToolProvider` + `m_toolProviders` registry.
    12 `->registerToolProvider("` call sites (matches the spec's
    §10 step 4 verifier).
 
-9. **INV-3 / get_text isDouble() gate preserved.** The get_text
+9. **INV-3 / get_text tells an absent argument from 0.** The get_text
    provider, `MainWindow::mcpGetText` (which the
-   `registerToolProvider("get_text", …)` lambda calls), still uses
-   `isDouble()` to gate `args.value("tab")`
-   AND `args.value("lines")` extraction (ANTS-1244 INV-9 — `tab=0`
-   distinct from "tab omitted").
+   `registerToolProvider("get_text", …)` lambda calls), passes on
+   `tab` and `lines` only when `args.contains()` them
+   (ANTS-1244 INV-9 — `tab=0` distinct from "tab omitted").
 
 10. **INV-4 carve-out preserved.** `claudeintegration.cpp` still
     answers `get_session_info` inline, in `sessionInfoReply`, reading

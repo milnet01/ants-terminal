@@ -126,9 +126,8 @@ TEST(McpDependencyInventory, Ants5515RuntimeVersionsNameTheirFile) {
     Project p;
     p.add(".nvmrc", "\n20.11.0\n");
     p.add(".tool-versions", "ruby 3.3.0 # note\n");
-    p.add("go.mod", "module x\n\ngo 1.23.1\n");
-    p.add("pyproject.toml", "[project]\nrequires-python = \">=3.11\"\n");
-    p.add("Cargo.toml", "[package]\nrust-version = \"1.80\"\n");
+    p.add("rust-toolchain", "1.85\n");
+    p.add("pyproject.toml", "[project]\nrequires-python = \">=3.11,<4\"\n");
     p.add("CMakeLists.txt", "cmake_minimum_required(VERSION 3.21)\nfind_package(Qt6 6.2 REQUIRED)\n");
     p.add(".github/workflows/a.yml", "        with:\n          java-version: '21'\n");
     const QJsonObject env = p.run();
@@ -138,9 +137,8 @@ TEST(McpDependencyInventory, Ants5515RuntimeVersionsNameTheirFile) {
                                 std::to_string(r.value("line").toInt());
     EXPECT_EQ(found["node"], "20.11.0 .nvmrc:2") << dump(env);
     EXPECT_EQ(found["ruby"], "3.3.0 .tool-versions:1");
-    EXPECT_EQ(found["go"], "1.23.1 go.mod:3");
-    EXPECT_EQ(found["python"], ">=3.11 pyproject.toml:2");
-    EXPECT_EQ(found["rust"], "1.80 Cargo.toml:2");
+    EXPECT_EQ(found["python"], ">=3.11,<4 pyproject.toml:2");
+    EXPECT_EQ(found["rust"], "1.85 rust-toolchain:1");
     EXPECT_FALSE(found.contains("cmake")) << "a minimum is a floor row (ANTS-7807)";
     EXPECT_EQ(found["qt"], "6.2 CMakeLists.txt:2");
     EXPECT_EQ(found["java"], "21 .github/workflows/a.yml:2");
@@ -248,6 +246,28 @@ TEST(McpDependencyInventory, Ants7807CMakeMinimumIsAFloor) {
     EXPECT_EQ(str(floors[0], "file"), "CMakeLists.txt");
     EXPECT_EQ(floors[0].value("line").toInt(), 2);
     EXPECT_TRUE(ofKind(env, "runtime").isEmpty()) << dump(env);
+}
+
+// ANTS-7963 — so are go.mod's go line, rust-version and a requires-python that
+// sets only a minimum.
+TEST(McpDependencyInventory, Ants7963LanguageMinimumsAreFloors) {
+    Project p;
+    p.add("go.mod", "module x\n\ngo 1.23.1\n");
+    p.add("pyproject.toml", "[project]\nrequires-python = \">=3.11\"\n");
+    p.add("Cargo.toml", "[package]\nrust-version = \"1.80\"\n");
+    const QJsonObject env = p.run();
+    QMap<std::string, std::string> found;
+    for (const auto &r : ofKind(env, "floor"))
+        found[str(r, "name")] = str(r, "version") + " " + str(r, "file") + ":" +
+                                std::to_string(r.value("line").toInt());
+    EXPECT_EQ(found["go"], "1.23.1 go.mod:3") << dump(env);
+    EXPECT_EQ(found["python"], ">=3.11 pyproject.toml:2");
+    EXPECT_EQ(found["rust"], "1.80 Cargo.toml:2");
+    EXPECT_TRUE(ofKind(env, "runtime").isEmpty()) << dump(env);
+
+    Project exact;
+    exact.add("pyproject.toml", "[project]\nrequires-python = \"==3.11.*\"\n");
+    EXPECT_EQ(ofKind(exact.run(), "runtime").size(), 1) << dump(exact.run());
 }
 
 // ANTS-7305 (MCP-16) — a vendored folder's MANIFEST.json says what each copy

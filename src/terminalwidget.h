@@ -115,7 +115,8 @@ public:
     // row-per-line.
     QString recentLogicalOutput(int lines = 50) const;
 
-    // Write a command string to the PTY (for SSH manager, plugins)
+    // Type `cmd` and press Enter: the text, then CR. Callers add no line
+    // ending of their own.
     void writeCommand(const QString &cmd);
 
     // Opacity (0.0-1.0), driven by `opacity` config key: per-pixel alpha

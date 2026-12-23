@@ -440,7 +440,7 @@ Qt6::Core link, no controller-source link, just compile-time
   - Accessible names: `"Claude Code session status"`, `"Review Claude code changes"`
   - Button labels (status-bar permanent widgets): `"Review Changes"`, `"Background Tasks"`
   - Bg-tasks dynamic labels: `"Background Tasks (%1)"`, `"%1 running · %2 total in this session"`
-  - Permission-group button labels: `"Allow"`, `"Deny"`, `"Add to allowlist"`
+  - Permission-group button labels: `"Dismiss"`, `"Add to allowlist"` (`"Dismiss"` replaced `"Allow"` and `"Deny"`: ANTS-5906)
   - Permission-group object name: `"claudeAllowBtn"` (asserted twice — the dedup `findChildren` path AND the new btnWidget construction)
   - Tab-indicator tooltip texts: `"Claude: awaiting input"`, `"Claude: thinking…"`, `"Claude: compacting…"`, `"Claude: tool use"`, `"Claude: %1"` (the `Claude: %1` template is also used by the status-label fallback for unrecognised tool names — same string, both call sites covered by one assertion)
   - Note: `"Exit %1"` lives in the `TerminalWidget::commandFailed` handler in `mainwindow_tabs.cpp` (the caller passes the formatted text into `setError`), not in `claudestatuswidgets.cpp` — INV-3 does not assert it.

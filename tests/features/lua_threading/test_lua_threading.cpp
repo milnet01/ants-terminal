@@ -191,28 +191,6 @@ void runSourceChecks() {
            QStringLiteral("wireEngine must use Qt::BlockingQueuedConnection "
                           "for the settingsGetRequested edge"));
 
-    // S5b (ANTS-1997 / ANTS-2117) — teardown severs the blocking settings.get
-    // edge BEFORE posting Unload. The Unload handler ("save state") may call
-    // ants.settings.get, whose blocking-queued emit would park the worker
-    // while the GUI thread is in thread->wait() (not spinning its loop) — a
-    // 2 s stall that spuriously zombifies a healthy plugin. With the edge
-    // severed first, a late settings.get finds no slot and returns nil.
-    {
-        const int tdIdx =
-            pmc.indexOf(QStringLiteral("PluginManager::teardownEngine"));
-        const int discIdx = pmc.indexOf(
-            QStringLiteral("disconnect(engine, &LuaEngine::settingsGetRequested"),
-            tdIdx);
-        const int unloadIdx =
-            pmc.indexOf(QStringLiteral("PluginEvent::Unload"), tdIdx);
-        expect(tdIdx >= 0 && discIdx > tdIdx && unloadIdx > discIdx,
-               "S5b/sever-settings-edge-before-unload",
-               QStringLiteral("teardownEngine must disconnect "
-                              "settingsGetRequested before posting Unload "
-                              "(td=%1 disc=%2 unload=%3)")
-                   .arg(tdIdx).arg(discIdx).arg(unloadIdx));
-    }
-
     // S6 — no lua_close on the GUI thread: the synchronous GUI-path
     // engine->shutdown() calls (unloadAll + load-failure) are gone.
     expect(!pmc.contains(QStringLiteral("engine->shutdown()")),
@@ -280,6 +258,7 @@ struct TeardownResult {
     int detached = 0;
     int settingsSets = 0;
     int settingsGets = 0;
+    QString lastSet;   // the value of the last settings.set
 };
 
 // Loads `names`, fires `fires` CommandFinished events, then parks the GUI
@@ -300,11 +279,12 @@ TeardownResult timeTeardown(const QString &dir, const QStringList &names,
             if (m.contains(QStringLiteral("detached"))) ++r.detached;
         });
         QObject::connect(&pm, &PluginManager::settingsSetRequested,
-                         [&r](const QString &, const QString &, const QString &,
-                              QString &) { ++r.settingsSets; });
+                         [&r](const QString &, const QString &, const QString &value,
+                              QString &) { ++r.settingsSets; r.lastSet = value; });
         QObject::connect(&pm, &PluginManager::settingsGetRequested,
-                         [&r](const QString &, const QString &, QString &) {
+                         [&r](const QString &, const QString &, QString &out) {
             ++r.settingsGets;
+            out = QStringLiteral("stored");
         });
         pm.setPluginDir(dir + QStringLiteral("/plugins"));
         pm.scanAndLoad(names);
@@ -348,6 +328,24 @@ TEST(LuaThreading, Ants5107UnloadSettingsSetIsSaved) {
     const TeardownResult r =
         timeTeardown(dir, {QStringLiteral("saver")}, 0, 0);
     EXPECT_EQ(r.settingsSets, 1) << "Unload's settings.set never arrived";
+    EXPECT_EQ(r.detached, 0) << "a healthy plugin was detached as a zombie";
+    EXPECT_LT(r.ms, 1000) << "teardown took " << r.ms << " ms";
+}
+
+// An Unload handler that saves state often reads it first, so settings.get
+// must answer there as settings.set does. It returned nil.
+TEST(LuaThreading, Ants6024UnloadSettingsGetIsAnswered) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("reader"),
+              "ants.on('unload', function()\n"
+              "  ants.settings.set('copy', ants.settings.get('k') or 'nil')\n"
+              "end)\n",
+              true);
+    const TeardownResult r =
+        timeTeardown(dir, {QStringLiteral("reader")}, 0, 0);
+    EXPECT_EQ(r.settingsGets, 1) << "Unload's settings.get never arrived";
+    EXPECT_EQ(r.lastSet, QStringLiteral("stored"))
+        << "Unload's settings.get returned " << r.lastSet.toStdString();
     EXPECT_EQ(r.detached, 0) << "a healthy plugin was detached as a zombie";
     EXPECT_LT(r.ms, 1000) << "teardown took " << r.ms << " ms";
 }

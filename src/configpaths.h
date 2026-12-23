@@ -1,12 +1,8 @@
 #pragma once
 
-// ConfigPaths — the ~/.claude/... and ~/.config/ants-terminal/hooks/...
-// locations this project reads and writes, each named once.
-//
-// Not config.json: Config::configPath() finds that through
-// QStandardPaths, so it follows XDG_CONFIG_HOME. antsConfigHome() below
-// is always ~/.config/ants-terminal, so with XDG_CONFIG_HOME set the
-// hooks folder and config.json are in different places (ANTS-6291).
+// ConfigPaths — the ~/.claude/... and <config>/ants-terminal/hooks/...
+// locations this project reads and writes, each named once. <config> is
+// $XDG_CONFIG_HOME, or ~/.config when that is unset.
 //
 // Paths are returned as absolute QStrings. Callers are responsible for
 // ensuring the directory exists (QDir::mkpath) before writing.
@@ -48,24 +44,27 @@ inline QString claudeProjectMemory(const QString &projectEncoded) {
          + QStringLiteral("/memory/MEMORY.md");
 }
 
-// ~/.config/ants-terminal — this project's own config root.
+// <config>/ants-terminal — this project's own config root, the folder
+// Config::configPath() puts config.json in (ANTS-6022). Cleaned, because the
+// hook paths below are compared with the ones in ~/.claude/settings.json.
 inline QString antsConfigHome() {
-    return QDir::homePath() + QStringLiteral("/.config/ants-terminal");
+    return QDir::cleanPath(QStandardPaths::writableLocation(
+               QStandardPaths::ConfigLocation) + QStringLiteral("/ants-terminal"));
 }
 
-// ~/.config/ants-terminal/hooks — directory where we write helper shell
+// <config>/ants-terminal/hooks — directory where we write helper shell
 // scripts (e.g. claude-forward.sh for Claude Code hook forwarding).
 inline QString antsHooksDir() {
     return antsConfigHome() + QStringLiteral("/hooks");
 }
 
-// ~/.config/ants-terminal/hooks/claude-forward.sh — forwarder script
+// <config>/ants-terminal/hooks/claude-forward.sh — forwarder script
 // invoked by Claude Code hook entries in claudeSettingsJson().
 inline QString antsClaudeForwardScript() {
     return antsHooksDir() + QStringLiteral("/claude-forward.sh");
 }
 
-// ~/.config/ants-terminal/hooks/claude-git-context.sh — UserPromptSubmit
+// <config>/ants-terminal/hooks/claude-git-context.sh — UserPromptSubmit
 // hook script that prints a <git-context> block so Claude Code doesn't
 // need to run `git status` via the Bash tool. See
 // tests/features/claude_git_context_hook/spec.md.

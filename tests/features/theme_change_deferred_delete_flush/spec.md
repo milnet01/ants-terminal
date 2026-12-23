@@ -7,7 +7,7 @@ CRITICAL, reliably reproducible (two byte-identical core dumps,
 `QAction::triggered` (theme menu) → `MainWindow::applyTheme` →
 `qApp->setStyleSheet(...)` → Qt's app-wide widget walk → null `d_ptr`
 deref on a **freed** widget. The freed widget was the Claude status-bar
-permission-prompt group (`btnWidget` + Allow/Deny/Add buttons,
+permission-prompt group (`btnWidget` + its buttons,
 claudestatuswidgets.cpp): every teardown path tears the group down via
 `btnWidget->deleteLater()`, and each button carries a per-widget
 stylesheet that registers in Qt's pointer-keyed `QStyleSheetStyle`

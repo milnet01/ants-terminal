@@ -46,7 +46,7 @@ public:
         bool awaitingInput = false;
         // Normalized permission-prompt rule text for the pending prompt,
         // retained alongside awaitingInput so a tab switch can re-paint the
-        // bottom-bar Allow/Deny buttons for a backgrounded tab (ANTS-1851).
+        // bottom-bar buttons for a backgrounded tab (ANTS-1851).
         // Set when awaitingInput goes true, cleared when it goes false.
         QString awaitingRule;
         // /audit skill in flight, derived from the most recent user

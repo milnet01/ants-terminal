@@ -10,9 +10,12 @@ Matches Kitty's rc_protocol semantics
 
 Request shape:
 
-    {"cmd": "send-text", "tab": <int optional>, "text": "<string>"}
+    {"cmd": "send-text", "tab": <int optional>, "text": "<string>",
+     "caller_cwd": "<path optional>"}
 
-- `tab` — 0-based tab index. Omitted → target the active tab.
+- `tab` — 0-based tab index. Omitted → the tab whose folder is
+  `caller_cwd` when one is given, as `get-text` does (ANTS-6273), else the
+  active tab.
 - `text` — required UTF-8 string. Included bytes are written verbatim,
   including control characters and escape sequences. Callers are
   responsible for line terminators — `send-text` does **not** append
@@ -32,6 +35,8 @@ Errors (each `{"ok": false, "error": "<msg>"}`, client exit code 2):
 - `send-text: missing or non-string "text" field` — text field absent
   or not a JSON string
 - `send-text: no tab at index <i>` — explicit `tab` out of range
+- `send-text: no open tab in caller_cwd` — `tab` omitted and no open tab
+  has that folder; nothing is typed into another tab
 - `send-text: no active terminal` — fallback target missing (should
   not fire in practice — `MainWindow` always keeps ≥ 1 tab)
 
@@ -52,8 +57,9 @@ enables shell piping without inline-arg quoting pain.
 - **INV-2** `RemoteControl::cmdSendText` reads the `text` field
   via `QJsonValue::isString()` — matches Kitty's "text is required
   and must be a string" contract.
-- **INV-3** `cmdSendText` uses `isDouble()` (not `toInt() == 0`) to
-  distinguish "tab omitted" from "tab 0". A `toInt()`-based check
+- **INV-3** `cmdSendText` uses `isUndefined()` (not `toInt() == 0`) to
+  distinguish "tab omitted" from "tab 0", and refuses a `tab` that is not
+  a whole number. A `toInt()`-based check
   would silently target tab 0 when the caller intended the active
   tab, and `--remote-tab 0` would lose its meaning.
 - **INV-4** `cmdSendText` calls `sendToPty` on the target terminal.

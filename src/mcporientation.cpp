@@ -108,7 +108,7 @@ constexpr const char *kOrientationScriptBody =
     "fi\n";
 
 // Resolve `<config>/ants-terminal/hooks/mcp-orientation.sh`, the folder
-// config.json and the other hooks use. ANTS-5730 — it was
+// config.json and the other hooks use (ConfigPaths::antsHooksDir()). ANTS-5730 — it was
 // AppConfigLocation, which Qt builds from the application name: a second
 // folder, "Ants Terminal". GenericConfigLocation still follows
 // XDG_CONFIG_HOME, which the split-tree guard in installAt relies on.

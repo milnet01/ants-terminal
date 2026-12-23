@@ -311,12 +311,14 @@ be blocked for multiple reasons and each should be visible.
       "override_cooldown_active": 3
     },
     "dominant_blocker": "composer_not_empty",
-    "distinct_signatures": 5
+    "distinct_signatures": 5,
+    "idle_end_suppressed": 7
   },
   "all_time": {
     "total": 187,
     "by_blocked_by": { /* … */ },
-    "distinct_signatures": 12
+    "distinct_signatures": 12,
+    "idle_end_suppressed": 30
   },
   "headline": "42 near-misses in last 24 h, dominated by composer_not_empty (74%)"
 }
@@ -600,8 +602,9 @@ Update `src/remotecontrol.cpp` `cmdModelSwitchStats` (L7553):
   counts gate-hits.)*
 - **INV-11** — `statsFull`'s `window_24h.total` equals the count of
   records whose `ts` is within 24 h of `nowMs` and (when
-  `projectScope` is non-empty) whose `project` matches. `all_time`
-  has no window filter. `distinct_signatures` counts distinct
+  `projectScope` is non-empty) whose `project` matches, less those
+  blocked only by `idle_end_of_session`, which `idle_end_suppressed`
+  counts in each window (ANTS-6013). `all_time` has no window filter. `distinct_signatures` counts distinct
   *post-sort* `blocked_by` arrays. *Test:*
   `tests/features/model_near_miss_ledger/test_stats_full_windows.cpp`.
 - **INV-12** — The default `model_switch_stats` envelope

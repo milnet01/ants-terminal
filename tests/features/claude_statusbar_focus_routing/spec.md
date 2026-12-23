@@ -13,7 +13,7 @@ The hook server is a single UDS shared by every Claude across every tab.
 `PermissionRequest` is deliberately left ungated at the integration layer
 (`claude_status_bar_per_tab` I3) — the slot must route it per-tab. Before
 ANTS-1835 the slot routed only the tab-bar glyph; it painted the bottom-bar
-message + Allow/Deny buttons on the focused tab unconditionally, so a
+message + buttons on the focused tab unconditionally, so a
 background tab's prompt leaked onto whichever tab you were looking at.
 
 The model-recommender chip sends `/model <tier>` to the focused terminal on

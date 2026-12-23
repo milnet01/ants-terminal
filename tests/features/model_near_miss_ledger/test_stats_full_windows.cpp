@@ -92,3 +92,35 @@ TEST(ModelNearMissLedger, Ants6644PreEpochCountIsProjectScoped) {
     const QJsonObject envGlobal = NM::statsFull(recs, QString(), now, 1);
     EXPECT_EQ(envGlobal.value("excluded_pre_epoch_count").toInt(), 3);
 }
+
+// ANTS-6013 — statsFull leaves out what statsSlim leaves out, so both report
+// the same 24 h total and dominant blocker for the same records.
+TEST(ModelNearMissLedger, Ants6013FullAndSlimAgreeOnIdleEndRecords) {
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 hour = 60 * 60 * 1000;
+    const QStringList idle{QStringLiteral("idle_end_of_session")};
+
+    QList<NM::Record> recs;
+    recs << makeRecord(now - 1 * hour, idle) << makeRecord(now - 2 * hour, idle);
+    recs << makeRecord(now - 3 * hour, {QStringLiteral("composer_not_empty")});
+    // Another gate held it too, so it stays a near-miss.
+    recs << makeRecord(now - 4 * hour, {QStringLiteral("idle_end_of_session"),
+                                        QStringLiteral("composer_not_empty")});
+    recs << makeRecord(now - 30 * hour, idle);  // all_time only
+
+    const QJsonObject env = NM::statsFull(recs, QStringLiteral("/p"), now);
+    const QJsonObject day = env.value("window_24h").toObject();
+    const QJsonObject ever = env.value("all_time").toObject();
+    EXPECT_EQ(day.value("total").toInt(), 2);
+    EXPECT_EQ(day.value("idle_end_suppressed").toInt(), 2);
+    EXPECT_EQ(day.value("distinct_signatures").toInt(), 2);
+    EXPECT_EQ(day.value("by_blocked_by").toObject()
+                  .value("idle_end_of_session").toInt(), 1);
+    EXPECT_EQ(ever.value("total").toInt(), 2);
+    EXPECT_EQ(ever.value("idle_end_suppressed").toInt(), 3);
+
+    const NM::StatsSlim slim = NM::statsSlim(recs, QStringLiteral("/p"), now);
+    EXPECT_EQ(day.value("total").toInt(), slim.total24h);
+    EXPECT_EQ(day.value("idle_end_suppressed").toInt(), slim.idleEndSuppressed24h);
+    EXPECT_EQ(day.value("dominant_blocker").toString(), slim.dominantBlocker);
+}

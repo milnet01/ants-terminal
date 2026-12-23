@@ -88,7 +88,9 @@ Follow-up: *"Can this hook be available to all projects?"*
 
 ### Invariant 1 — Helper script exists at a well-known path
 
-Location: `~/.config/ants-terminal/hooks/claude-git-context.sh`.
+Location: `<config>/ants-terminal/hooks/claude-git-context.sh`, where
+`<config>` is `$XDG_CONFIG_HOME`, else `~/.config`: the folder `config.json`
+is in (ANTS-6022).
 Mode 0755. Idempotent — running the installer twice leaves one
 script, same content.
 
@@ -164,7 +166,7 @@ New method `SettingsDialog::installClaudeGitContextHook()` (or a
 flag on the existing `installClaudeHooks()`; see Invariant 9 for
 the UI decision). The method:
 
-- Creates `~/.config/ants-terminal/hooks/` if missing.
+- Creates the Invariant 1 folder if missing.
 - Writes `claude-git-context.sh` (Invariant 1 path), 0755.
 - Reads `~/.claude/settings.json` via the same
   `QFile` + `QJsonDocument::fromJson` + parse-error-rotate-aside
@@ -174,7 +176,9 @@ the UI decision). The method:
 - Locates `hooks.UserPromptSubmit` (creating an empty array if
   missing).
 - Appends exactly one entry referencing the script, **only if** our
-  script path isn't already referenced somewhere inside that array.
+  script path isn't already referenced somewhere inside that array. An
+  entry running the script from another `ants-terminal/hooks` folder is
+  pointed at the Invariant 1 path instead (ANTS-6022).
   Existing user hooks (pre-commit linters, custom context injectors,
   etc.) are preserved verbatim.
 - Writes the merged settings back via `QSaveFile::commit()` for

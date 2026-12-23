@@ -1411,7 +1411,8 @@ void MainWindow::setupPlugins() {
     };
     connect(m_pluginManager, &PluginManager::pluginsReloaded, this, registerPluginKeybindings);
     connect(m_pluginManager, &PluginManager::sendToTerminal, this, [this](const QString &text) {
-        if (auto *t = focusedTerminal()) t->writeCommand(text);
+        // Verbatim, as PLUGINS.md promises: no Enter of ours (ANTS-6300).
+        if (auto *t = focusedTerminal()) t->sendToPty(text.toUtf8());
     });
     // ANTS-4273 — PluginManager re-emits the engine's showNotification, and
     // nothing consumed it, so ants.notify() accepted its arguments and did
@@ -2575,7 +2576,7 @@ void MainWindow::refreshStatusBarForActiveTab() {
     }
 
     // ANTS-1851 — if the tab we just switched TO owns a still-pending
-    // permission prompt, re-paint its bottom-bar Allow/Deny buttons (the
+    // permission prompt, re-paint its bottom-bar buttons (the
     // Category-C teardown above removed the previous tab's). Runs last so
     // it paints over the cleared message slot, not under it.
     if (m_claudeStatusBarController)

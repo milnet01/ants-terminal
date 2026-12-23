@@ -257,7 +257,7 @@ TEST(ClaudeStatusBarPerTab, QuestionIsNotAPermission) {
 
     ci.processHookEventForTest(permissionRequest(kSiblingSession, "AskUserQuestion"));
     QCoreApplication::processEvents();
-    EXPECT_EQ(permSpy.count(), 0) << "a question shows the Allow/Deny/allowlist bar";
+    EXPECT_EQ(permSpy.count(), 0) << "a question shows the permission bar";
 
     // ANTS-7062 — the name matches without case, as the state resolver does.
     ci.processHookEventForTest(permissionRequest(kSiblingSession, "askuserquestion"));

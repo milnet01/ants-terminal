@@ -46,15 +46,19 @@ void refusesBadNumbers(const char *verb, Handler fn,
     ASSERT_TRUE(readsWholeInts(body))
         << verb << " must check its numbers with wholeIntArg";
     for (const char *arg : args) {
-        for (const double bad : {1.5, 1e10}) {
+        for (const QJsonValue &bad : {QJsonValue(1.5), QJsonValue(1e10),
+                                      QJsonValue(QStringLiteral("2")), QJsonValue(true)}) {
+            const std::string shown =
+                QJsonDocument(QJsonObject{{QStringLiteral("value"), bad}})
+                    .toJson(QJsonDocument::Compact).toStdString();
             QJsonObject req;
             req[QString::fromLatin1(arg)] = bad;
             const QJsonObject r = (rc.*fn)(req).object();
             EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool(true))
-                << verb << " " << arg << "=" << bad;
+                << verb << " " << arg << " " << shown;
             EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
                       QStringLiteral("bad_args"))
-                << verb << " " << arg << "=" << bad << ": "
+                << verb << " " << arg << " " << shown << ": "
                 << QJsonDocument(r).toJson().toStdString();
         }
     }
@@ -78,6 +82,16 @@ TEST(RcWholeIntArgs, Inv1RecentErrorsRefusesBadArgs) {
 TEST(RcWholeIntArgs, Inv1LastSelectionRefusesBadArgs) {
     refusesBadNumbers("cmdLastSelection", &RemoteControl::cmdLastSelection,
                       {"tab", "max_bytes"});
+}
+
+// INV-3 — the MCP bridge hands get_text's numbers on as they came, so the
+// check above sees them. toInt() there turned 1.5 into tab 0.
+TEST(RcWholeIntArgs, Inv3McpGetTextPassesTheNumbersAsSent) {
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpMainWindow()), "MainWindow::mcpGetText");
+    ASSERT_FALSE(body.empty()) << "mcpGetText body not found";
+    EXPECT_EQ(body.find("toInt("), std::string::npos)
+        << "mcpGetText must not convert the numbers itself";
 }
 
 // INV-2 — select-window and set-title are private, so their bodies are

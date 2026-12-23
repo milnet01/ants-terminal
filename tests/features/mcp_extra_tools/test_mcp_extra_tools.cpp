@@ -182,23 +182,23 @@ static int runMain() {
             "setupClaudeMcpProviders lambdas do not reference m_remoteControl");
     }
 
-    // INV-7 — the get_text registration uses isDouble() to distinguish
-    // "argument absent" from "argument present and 0", mirroring the
-    // IPC verb (remotecontrol.cpp:347) and satisfying spec INV-9.
+    // INV-7 — the get_text registration passes on only what was sent, so
+    // "argument absent" stays distinct from "argument present and 0"
+    // (spec INV-9).
     // Post-ANTS-1253 the gate lives in mainwindow.cpp's get_text
     // lambda body, not in claudeintegration.cpp's dispatcher.
     size_t gtPos = mwCpp.find("registerToolProvider(\"get_text\"");
     if (gtPos == std::string::npos) {
         ++failures;
         std::fprintf(stderr,
-            "[INV-7] FAIL: get_text registration not findable for isDouble() check\n");
+            "[INV-7] FAIL: get_text registration not findable\n");
     } else {
         // ANTS-3681 / ANTS-7070 — the get_text provider's body, brace-matched.
         const std::string block =
             ants_test::providerMethodBody("get_text", "mcpGetText");
-        inv(7, contains(block, "isDouble()"),
-            "get_text provider does not use isDouble() to gate "
-            "tab/lines extraction (spec INV-9)");
+        inv(7, contains(block, "args.contains("),
+            "get_text provider does not check that an argument was sent "
+            "before passing it on (spec INV-9)");
     }
 
     if (failures > 0) {
