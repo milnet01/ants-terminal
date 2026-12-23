@@ -208,6 +208,15 @@ public:
     // process's start time (a file left behind under a reused PID).
     static std::optional<bool> sessionWaiting(pid_t claudePid, const QString &sessionsDir);
 
+    // ANTS-4457 — whether Claude Code's own records place `sessionId` in
+    // another tab of this Ants: a process recording that id in `sessionsDir`
+    // descends from Ants but from none of `tabShells`, the shells of the
+    // current tab's panes. False when it is this tab's, or when nothing says
+    // whose it is (no record yet, or a Claude under a tmux server).
+    static bool sessionInAnotherTab(const QString &sessionId,
+                                    const QList<pid_t> &tabShells,
+                                    const QString &sessionsDir);
+
     // `pid`'s start, field 22 of /proc/<pid>/stat (clock ticks since boot);
     // nothing when the process is gone or the line does not parse.
     static std::optional<qulonglong> processStartTicks(pid_t pid);
@@ -318,6 +327,12 @@ public:
     // time; unset claims nothing.
     void setSessionOwnerProbe(std::function<bool(const QString &)> probe) {
         m_sessionOwnerProbe = std::move(probe);
+    }
+    // ANTS-4457 — the shells of the current tab's panes, which
+    // sessionInAnotherTab() compares with. Read each time; unset, no session
+    // is taken for another tab's.
+    void setTabShellsProbe(std::function<QList<pid_t>()> probe) {
+        m_tabShellsProbe = std::move(probe);
     }
 
     // ANTS-1901 — master MCP gate mirror. MainWindow seeds this from
@@ -930,6 +945,7 @@ private:
     // ANTS-5144 — see setWindowVisibleProbe / setSessionOwnerProbe.
     std::function<bool()> m_windowVisibleProbe;
     std::function<bool(const QString &)> m_sessionOwnerProbe;
+    std::function<QList<pid_t>()> m_tabShellsProbe;   // ANTS-4457
     // ANTS-1901 — master MCP gate mirror (default true). See setMcpEnabled().
     bool m_mcpEnabled = true;
     // ANTS-4932 — see setForwarder() / setServerName().

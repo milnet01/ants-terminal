@@ -37,7 +37,7 @@ For every hook event arriving on the singleton's UDS:
   yet resolved its transcript), the gate MUST default to "accept"
   rather than dropping every event. Without this carve-out the very
   first `SessionStart` would be dropped before `m_activeSessionId`
-  could be set.
+  could be set. I14 is the one exception.
 - **I5 — Cold-start PermissionRequest is dropped (ANTS-2190).** During
   cold-start (the poll has found the focused tab's Claude, `m_claudePid`
   non-zero, but `m_transcriptPath` is still empty) `isFocusedTabSession()`
@@ -97,6 +97,12 @@ For every hook event arriving on the singleton's UDS:
   Claude logging on, the lines for a received hook and for one dropped at
   cold start show the session id's first eight characters. Test:
   `ClaudeStatusBarPerTab.Ants4457HookLogTruncatesTheSessionId`.
+- **I14 — Another tab's session start is dropped (ANTS-4457, user
+  2026-12-23).** With `m_transcriptPath` empty, a `SessionStart` is dropped
+  when `~/.claude/sessions/<pid>.json` names its session for a process that
+  descends from Ants but from none of the current tab's panes. An owner that no record
+  names, or one outside Ants (a Claude under a tmux server), is accepted, as
+  I4 says. Test: `ClaudeStatusBarPerTab.Ants4457OtherTabsSessionStartIsDropped`.
 
 ## Out of scope
 

@@ -111,10 +111,19 @@ public:
     // handler can read it on every percentage tick.
     void applyTheme(const QString &themeName);
 
-    // ANTS-5753 — fix every variable-text pill's width to its longest text,
-    // keeping its slot when hidden. applyTheme calls it, since the theme's
-    // stylesheets set the padding the measure counts.
+    // ANTS-5753 — fix every variable-text pill's width to its longest text.
+    // applyTheme calls it, since the theme's stylesheets set the padding the
+    // measure counts. It ends with holdSlots().
     void pinSlots();
+
+    // ANTS-6848 — whether the steady Claude pills keep their slots when
+    // hidden: only in a tab where Claude runs. Elsewhere the space goes to
+    // the message at the left of the bar. apply() calls it.
+    void holdSlots(bool claudeHere);
+
+    // Redraws the Claude state and its slots when the focus has moved to
+    // another pane's shell, which no tab switch announces. On the 2 s tick.
+    void followFocusedPane();
 
     // External refresh entry-points called from MainWindow's
     // tab/timer plumbing (status timer pulse, onTabChanged,
@@ -468,6 +477,8 @@ private:
     QPushButton           *m_thinkingBtn = nullptr;   // ANTS-6749
     QString                m_modelStatePath;
     qint64                 m_modelStateMtimeMs = -1;
+    bool                   m_claudeHere = false;   // ANTS-6848 — see holdSlots()
+    pid_t                  m_appliedShell = 0;     // the shell apply() last showed
     // ANTS-1926 — tracks last-rendered pending tier so the mtime short-circuit
     // can be bypassed when pending state changes independently of the transcript.
     QString                m_modelStateLastPendingTier;

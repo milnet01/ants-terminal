@@ -1637,6 +1637,10 @@ void MainWindow::setupStatusWidgets() {
     connect(m_statusTimer, &QTimer::timeout,
             m_claudeStatusBarController,
             &ClaudeStatusBarController::refreshModelChip);
+    // ANTS-6848 — a click into another pane of a split tab, same tick.
+    connect(m_statusTimer, &QTimer::timeout,
+            m_claudeStatusBarController,
+            &ClaudeStatusBarController::followFocusedPane);
     // ANTS-1888 — passive per-tab model + thinking-level chip, same tick.
     // mtime short-circuit inside the method makes the per-tick cost zero
     // when the focused tab's transcript hasn't changed.
@@ -1706,6 +1710,16 @@ void MainWindow::setupClaudeServices() {
     // prefer a visible window, and a hook event goes to the window whose tabs
     // track its session.
     m_claudeIntegration->setWindowVisibleProbe([this] { return isVisible(); });
+    m_claudeIntegration->setTabShellsProbe([this] {
+        QList<pid_t> shells;
+        if (const QWidget *tab = m_tabWidget->currentWidget()) {
+            if (const auto *t = qobject_cast<const TerminalWidget *>(tab))
+                shells << t->shellPid();
+            for (const TerminalWidget *t : tab->findChildren<TerminalWidget *>())
+                shells << t->shellPid();
+        }
+        return shells;
+    });
     m_claudeIntegration->setSessionOwnerProbe([this](const QString &sessionId) {
         return m_claudeTabTracker &&
                m_claudeTabTracker->shellForSessionId(sessionId) > 0;

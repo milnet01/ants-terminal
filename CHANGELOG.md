@@ -42,6 +42,20 @@ for security-relevant changes.
 
 ### Changed
 
+- **Switched-off buttons and the status bar's badges are easier to read in every built-in theme** (ANTS-7885)
+  Switched-off text stands at least 3:1 from its background and the branch,
+  Public, Private and Broadcast badges at least 4.5:1. Each keeps its theme's
+  hue.
+
+- **Status messages use the full width in tabs where Claude is not running** (ANTS-6848)
+  The Claude buttons keep their places only in a tab or pane where Claude
+  runs. The bar follows a click into another pane of a split tab within two
+  seconds.
+
+- **A tab ignores the start of a Claude session that belongs to another tab** (ANTS-4457)
+  Claude Code's own session records decide it. A session whose owner is
+  unknown, such as one inside tmux, is still accepted.
+
 - **Buttons, menus, lists, tabs and the status bar stay readable in every built-in theme** (ANTS-7885)
   Text on a hovered, pressed, selected or highlighted part, the names of
   unselected tabs, and the status bar all stand at least 4.5:1 from their

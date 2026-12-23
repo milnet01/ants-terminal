@@ -6,6 +6,7 @@
 
 #include "configmove.h"   // ANTS-7887 — movedKey
 #include "build_info.h"  // ANTS-1952 — git SHA + build time for serverInfo
+#include "configpaths.h"
 #include "debuglog.h"
 #include "mcpdeprecation.h"         // ANTS-5485
 #include "mcpprojection.h"
@@ -340,6 +341,16 @@ void ClaudeIntegration::processHookEvent(const QJsonObject &event) {
 
     if (hookName == "SessionStart") {
         if (!isFocused) return;
+        // ANTS-4457 — with no transcript yet, isFocused holds for any id.
+        if (coldStart && sessionInAnotherTab(
+                             incomingSessionId,
+                             m_tabShellsProbe ? m_tabShellsProbe() : QList<pid_t>{},
+                             ConfigPaths::claudeSessionsDir())) {
+            ANTS_LOG(DebugLog::Claude,
+                     "hook-drop (another tab's session): session=%.8s",
+                     incomingSessionId.toUtf8().constData());
+            return;
+        }
         m_activeSessionId = event.value("session_id").toString();
         m_state = ClaudeState::Idle;
         emit sessionStarted(m_activeSessionId);

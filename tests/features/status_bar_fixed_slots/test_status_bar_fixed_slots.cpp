@@ -1,21 +1,28 @@
 // ANTS-5753 — fixed status-bar slots. See spec.md.
 
+#include "claudeintegration.h"
 #include "claudestatuswidgets.h"
+#include "claudetabtracker.h"
+#include "terminalwidget.h"
 #include "themedstylesheet.h"
 #include "themes.h"
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QFile>
 #include <QFont>
 #include <QLabel>
 #include <QMainWindow>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QStringList>
+#include <QTemporaryDir>
+#include <QThread>
 
 #include <string>
 
@@ -92,9 +99,8 @@ TEST(StatusBarFixedSlots, Inv3EveryPillIsPinned) {
                   std::string::npos)
             << m << " must be pinned in pinSlots()";
     }
-    EXPECT_NE(body.find("statusbarslot::setRetain(m_contextBar"),
-              std::string::npos)
-        << "the context meter's slot must survive hide()";
+    EXPECT_NE(body.find("holdSlots(m_claudeHere);"), std::string::npos)
+        << "a re-measure must leave each slot as the tab needs it";
 
     const std::string theme = between(
         src, "void ClaudeStatusBarController::applyTheme(", "\n}\n");
@@ -171,12 +177,109 @@ TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
         << "the Undo pill must give its slot back when hidden";
     EXPECT_EQ(body.find("statusbarslot::pin(m_modelStateBtn"), std::string::npos)
         << "the model pill fits its text";
-    EXPECT_NE(body.find("statusbarslot::setRetain(m_modelStateBtn, true)"),
-              std::string::npos);
     // ANTS-6749 — so does the thinking pill beside it.
     EXPECT_EQ(body.find("statusbarslot::pin(m_thinkingBtn"), std::string::npos);
-    EXPECT_NE(body.find("statusbarslot::setRetain(m_thinkingBtn, true)"),
-              std::string::npos);
+}
+
+// INV-9 (ANTS-6848) — the steady pills hold a slot only where Claude runs.
+TEST(StatusBarFixedSlots, Ants6848SlotsAreHeldOnlyWhereClaudeRuns) {
+    QTemporaryDir config;
+    ASSERT_TRUE(config.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_CONFIG_HOME", config.path().toUtf8());
+    QStatusBar bar;
+    ClaudeStatusBarController controller(&bar, nullptr);
+    controller.applyTheme(QStringLiteral("Dark"));
+    const auto held = [&bar] {
+        int n = 0;
+        for (const QWidget *w :
+             bar.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            n += w->sizePolicy().retainSizeWhenHidden();
+        return n;
+    };
+    EXPECT_EQ(held(), 0) << "a new tab has no Claude, so nothing holds space";
+
+    controller.holdSlots(true);
+    // Status, model, thinking, context, tokens saved and Review Changes; the
+    // model suggestion follows its own setting.
+    const int withClaude = held();
+    EXPECT_GE(withClaude, 6);
+    controller.applyTheme(QStringLiteral("Nord"));
+    EXPECT_EQ(held(), withClaude) << "a theme change keeps the slots";
+
+    // No terminal is focused here, so the tab holds no Claude.
+    controller.resetForTabSwitch();
+    EXPECT_EQ(held(), 0);
+}
+
+// INV-9 — driven by the focused pane: one with a Claude holds the slots, a
+// plain one beside it gives them back, and the pills' own refreshes agree.
+TEST(StatusBarFixedSlots, Ants6848SlotsFollowTheFocusedPane) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("HOME", home.path().toUtf8());
+    guard.setEnv("XDG_CONFIG_HOME", home.filePath(QStringLiteral("config")).toUtf8());
+    TerminalWidget plain, claude;
+    for (TerminalWidget *t : {&plain, &claude}) {
+        ASSERT_TRUE(t->startShell(home.path(), QStringLiteral("/bin/sh")));
+        for (int i = 0; i < 1000 && t->shellPid() <= 0; ++i) {
+            QCoreApplication::processEvents();
+            QThread::msleep(5);
+        }
+        ASSERT_GT(t->shellPid(), 0);
+    }
+    const QString transcript = home.filePath(QStringLiteral("s.jsonl"));
+    {
+        QFile f(transcript);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(R"({"type":"assistant","timestamp":"2026-10-30T18:00:00.000Z","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Done."}]}})" "\n");
+    }
+    ClaudeIntegration integration;
+    ClaudeTabTracker tracker;
+    QStatusBar bar;
+    ClaudeStatusBarController controller(&bar, nullptr);
+    controller.attach(&integration, &tracker, nullptr, nullptr);
+    const TerminalWidget *pane = &plain;
+    controller.setFocusedTerminalProvider([&] { return const_cast<TerminalWidget *>(pane); });
+    controller.applyTheme(QStringLiteral("Dark"));
+    tracker.forceRefreshForTest(claude.shellPid(), transcript);
+    const auto held = [&] {
+        // As the 2 s tick does.
+        controller.followFocusedPane();
+        controller.refreshTokensSavedChip();
+        controller.refreshModelChip();
+        int n = 0;
+        for (const QWidget *w :
+             bar.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            n += w->sizePolicy().retainSizeWhenHidden();
+        return n;
+    };
+    EXPECT_EQ(held(), 0);
+    pane = &claude;
+    EXPECT_GE(held(), 6);
+    pane = &plain;
+    EXPECT_EQ(held(), 0);
+}
+
+// ANTS-7885 — the switched-off Review Changes button draws its text in the
+// theme's disabled colour: its own style sheet overrides the application's.
+TEST(StatusBarFixedSlots, Ants7885SwitchedOffReviewButtonIsReadable) {
+    QStatusBar bar;
+    ClaudeStatusBarController controller(&bar, nullptr);
+    for (const Theme &theme : Themes::all()) {
+        if (theme.isUserTheme) continue;
+        controller.applyTheme(theme.name);
+        const QString want = themedstylesheet::disabledText(theme).name();
+        const QPushButton *review = controller.reviewButton();
+        EXPECT_TRUE(review->styleSheet().contains(QStringLiteral("color: ") + want))
+            << theme.name.toStdString();
+        EXPECT_EQ(review->palette().color(QPalette::Disabled, QPalette::ButtonText).name(),
+                  want) << theme.name.toStdString();
+        for (const QColor &fill : {theme.bgSecondary, theme.bgPrimary})
+            EXPECT_GE(Themes::contrastRatio(QColor(want), fill), 3.0)
+                << theme.name.toStdString();
+    }
 }
 
 // INV-7 — a status-bar button gets the full height its text needs, under the

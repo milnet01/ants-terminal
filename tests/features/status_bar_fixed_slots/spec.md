@@ -18,8 +18,8 @@ Each pill keeps a fixed slot wide enough for its longest text.
 - **INV-3** — `ClaudeStatusBarController::pinSlots()` pins every
   variable-text Claude pill (`m_statusLabel`, `m_tokensSavedChip`,
   `m_mailChip`, `m_reviewBtn`, `m_bgTasksBtn`, `m_tasksBtn`, `m_modelBtn`,
-  `m_undoSwitchBtn`, `m_errorLabel`) and keeps `m_contextBar`'s slot when
-  hidden; `applyTheme` calls it. Breaks when: a
+  `m_undoSwitchBtn`, `m_errorLabel`); `applyTheme` calls it. It ends by
+  setting which slots are kept (INV-9). Breaks when: a
   pill is dropped from the list, or a theme change no longer re-measures.
 - **INV-4** — a Claude state text wider than its slot (a raw tool name) is
   elided to the slot, with the full text in the tooltip. Breaks when:
@@ -34,8 +34,7 @@ Each pill keeps a fixed slot wide enough for its longest text.
   context, tokens saved, Review Changes. The first five are pinned with `retainWhenHidden=false`, so a
   hidden one holds no gap; the group is right-aligned, so their showing and
   hiding moves none of the pills after them. The current-model and
-  thinking-level pills are not pinned: each fits its text, and keeps its
-  slot when hidden. Breaks when: a pill is added out of order, an
+  thinking-level pills are not pinned: each fits its text. Breaks when: a pill is added out of order, an
   occasional pill keeps its slot, or either of those two is pinned.
 
 - **INV-7** (user report 2026-11-15) — under the app stylesheet at a 10 pt
@@ -51,6 +50,15 @@ Each pill keeps a fixed slot wide enough for its longest text.
   identical sheet sends the widget a style change, or one of those three
   sets its sheet directly.
 
-Tests: `test_status_bar_fixed_slots.cpp` — INV-1, INV-2 and INV-7
+- **INV-9** (ANTS-6848, user 2026-12-23) — the steady pills (Claude status,
+  model suggestion, current model, thinking level, context, tokens saved,
+  Review Changes) keep a hidden slot only while the focused tab runs Claude.
+  In any other tab the space goes to the message at the left of the bar.
+  `holdSlots()` sets this. `apply()` calls it when the answer changes, and
+  `followFocusedPane()` runs `apply()` within 2 s of a move to another pane.
+  Breaks when: a tab with no Claude holds a slot, or a tab with one gives up
+  a steady slot that its setting leaves on.
+
+Tests: `test_status_bar_fixed_slots.cpp` — INV-1, INV-2, INV-7 and INV-9
 behaviourally on real widgets; INV-3 to INV-6 by source scrape; INV-8 on a
 real label, and its three call sites by source scrape.

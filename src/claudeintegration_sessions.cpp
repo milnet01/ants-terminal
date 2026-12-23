@@ -460,22 +460,60 @@ QString ClaudeIntegration::liveSessionTranscript(const QString &boundPath,
     return QFile::exists(live) ? live : QString();
 }
 
-std::optional<bool> ClaudeIntegration::sessionWaiting(pid_t claudePid,
-                                                     const QString &sessionsDir) {
-    if (claudePid <= 0) return std::nullopt;
+// What Claude Code `claudePid` records about itself in
+// <sessionsDir>/<pid>.json. Empty with no file, or with a "procStart" that is
+// not this process's start time (a file left behind under a reused PID). A
+// file without procStart cannot be checked, so it is taken on its PID.
+static QJsonObject sessionRecord(pid_t claudePid, const QString &sessionsDir) {
+    if (claudePid <= 0) return {};
     QFile f(QStringLiteral("%1/%2.json").arg(sessionsDir).arg(claudePid));
-    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+    if (!f.open(QIODevice::ReadOnly)) return {};
     const QJsonObject session = QJsonDocument::fromJson(f.readAll()).object();
-    // A file without procStart cannot be checked, so it is taken on its PID:
-    // the PID is a live Claude process under this shell, and the status only
-    // adds to the hooks and the screen scan.
     const QJsonValue procStart = session.value(QLatin1String("procStart"));
     if (!procStart.isUndefined()) {
-        const std::optional<qulonglong> started = processStartTicks(claudePid);
+        const std::optional<qulonglong> started =
+            ClaudeIntegration::processStartTicks(claudePid);
         const QString written = procStart.isString()
             ? procStart.toString() : QString::number(procStart.toInteger());
-        if (!started || written != QString::number(*started)) return std::nullopt;
+        if (!started || written != QString::number(*started)) return {};
     }
+    return session;
+}
+
+bool ClaudeIntegration::sessionInAnotherTab(const QString &sessionId,
+                                            const QList<pid_t> &tabShells,
+                                            const QString &sessionsDir) {
+    if (sessionId.isEmpty() || tabShells.isEmpty()) return false;
+    bool another = false;
+    const QStringList files =
+        QDir(sessionsDir).entryList({QStringLiteral("*.json")}, QDir::Files);
+    for (const QString &file : files) {
+        const pid_t claude = QFileInfo(file).completeBaseName().toInt();
+        if (sessionRecord(claude, sessionsDir)
+                .value(QLatin1String("sessionId")).toString() != sessionId)
+            continue;
+        // Up through the parents: a shell of this tab, or Ants itself through
+        // another tab's shell. Neither (a tmux server's child, say) says
+        // nothing about the tab.
+        constexpr int kMaxParents = 64;
+        pid_t pid = claude;
+        for (int i = 0; i < kMaxParents && pid > 1; ++i) {
+            if (tabShells.contains(pid)) return false;
+            if (pid == ::getpid()) {
+                another = true;
+                break;
+            }
+            QFile stat(QStringLiteral("/proc/%1/stat").arg(pid));
+            if (!stat.open(QIODevice::ReadOnly)) break;
+            pid = pid_t(procstat::ppid(QString::fromUtf8(stat.readAll())));
+        }
+    }
+    return another;
+}
+
+std::optional<bool> ClaudeIntegration::sessionWaiting(pid_t claudePid,
+                                                     const QString &sessionsDir) {
+    const QJsonObject session = sessionRecord(claudePid, sessionsDir);
     const QString status = session.value(QLatin1String("status")).toString();
     if (status == QLatin1String("waiting")) return true;
     if (status == QLatin1String("busy") || status == QLatin1String("idle")) return false;

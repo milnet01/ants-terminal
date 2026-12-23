@@ -39,6 +39,7 @@
 #include "coloredtabbar.h"
 #include "debuglog.h"
 #include "terminalwidget.h"
+#include "themedstylesheet.h"
 #include "themes.h"
 #include "roadmapsource.h"         // ANTS-5620 — storeFor(), the mail chip's store
 #include "roadmapstore.h"          // ANTS-5620 — projectIdContaining / mailSummaryFor
@@ -990,7 +991,7 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
         // clearly read as non-actionable without shouting. Three layered
         // cues: italic text (typographic "this is passive"), dashed border
         // (borrowed from common desktop-toolkit conventions for disabled
-        // chip buttons), and textSecondary on bgSecondary (muted palette).
+        // chip buttons), and disabledText on bgSecondary (muted palette).
         // Only the :disabled selector is set on the widget, so the global
         // QPushButton enabled/hover/pressed rules still apply for the
         // enabled state — no duplication, no drift.
@@ -1009,17 +1010,19 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
             "  background-color: %2;"
             "  border: 1px dashed %3;"
             "  font-style: italic;"
-            "}").arg(th.textSecondary.name(),
+            "}").arg(themedstylesheet::disabledText(th).name(),
                      th.bgSecondary.name(),
                      th.border.name()));
 
         QPalette pal = m_reviewBtn->palette();
         pal.setColor(QPalette::Active,   QPalette::ButtonText, th.textPrimary);
         pal.setColor(QPalette::Inactive, QPalette::ButtonText, th.textPrimary);
-        pal.setColor(QPalette::Disabled, QPalette::ButtonText, th.textSecondary);
+        pal.setColor(QPalette::Disabled, QPalette::ButtonText,
+                     themedstylesheet::disabledText(th));
         pal.setColor(QPalette::Active,   QPalette::WindowText, th.textPrimary);
         pal.setColor(QPalette::Inactive, QPalette::WindowText, th.textPrimary);
-        pal.setColor(QPalette::Disabled, QPalette::WindowText, th.textSecondary);
+        pal.setColor(QPalette::Disabled, QPalette::WindowText,
+                     themedstylesheet::disabledText(th));
         m_reviewBtn->setPalette(pal);
     }
     if (m_errorLabel)
@@ -1046,18 +1049,13 @@ void ClaudeStatusBarController::pinSlots() {
                           "waiting (88 bg)"})
         states << QStringLiteral("Claude: %1").arg(QLatin1String(s));
 
-    const Config &cfg = cachedConfig();
-    const bool autoOn = cfg.claudeAutoModelSwitchEnabled();
-
     QStringList undo;
     for (const QString &t : tiers) undo << tr("Undo: back to %1").arg(t);
 
     statusbarslot::pin(m_statusLabel, states);
-    statusbarslot::setRetain(m_contextBar, true);
     statusbarslot::pin(m_tokensSavedChip,
                        {QStringLiteral("↓ 888.8M saved"),
-                        QStringLiteral("↓ 888.8B saved")},
-                       cfg.claudeTokensSavedChipEnabled());
+                        QStringLiteral("↓ 888.8B saved")});
     // ANTS-5762 — the occasional pills sit left of the steady ones and give
     // their slot back when hidden, so no gap is held for them.
     statusbarslot::pin(m_mailChip, {tr("✉ %1 unread").arg(888)},
@@ -1068,20 +1066,32 @@ void ClaudeStatusBarController::pinSlots() {
     statusbarslot::pin(m_tasksBtn, {QStringLiteral("☰ 88/88")},
                        /*retainWhenHidden=*/false);
     statusbarslot::pin(m_modelBtn,
-                       {tr("→ Haiku"), tr("→ Opus"), tr("→ Sonnet")},
-                       cfg.claudeModelSuggestionChipEnabled() && !autoOn);
+                       {tr("→ Haiku"), tr("→ Opus"), tr("→ Sonnet")});
     // ANTS-5762 — the model pill fits its text (user, 2026-10-19); only the
     // pills left of it shift when the model or thinking level changes.
     m_modelStateBtn->setMinimumWidth(0);
     m_modelStateBtn->setMaximumWidth(QWIDGETSIZE_MAX);
-    statusbarslot::setRetain(m_modelStateBtn, true);
     // ANTS-6749 — the thinking pill fits its text too.
     m_thinkingBtn->setMinimumWidth(0);
     m_thinkingBtn->setMaximumWidth(QWIDGETSIZE_MAX);
-    statusbarslot::setRetain(m_thinkingBtn, true);
     statusbarslot::pin(m_undoSwitchBtn, undo, /*retainWhenHidden=*/false);
     statusbarslot::pin(m_errorLabel, {QStringLiteral("Exit 888")},
                        /*retainWhenHidden=*/false);
+    holdSlots(m_claudeHere);   // pin() above kept every steady slot
+}
+
+void ClaudeStatusBarController::holdSlots(bool claudeHere) {
+    m_claudeHere = claudeHere;
+    const Config &cfg = cachedConfig();
+    for (QWidget *w : std::initializer_list<QWidget *>{
+             m_statusLabel, m_contextBar, m_reviewBtn, m_modelStateBtn, m_thinkingBtn})
+        statusbarslot::setRetain(w, claudeHere);
+    // A pill switched off in Settings holds no slot in any tab.
+    statusbarslot::setRetain(m_tokensSavedChip,
+                             claudeHere && cfg.claudeTokensSavedChipEnabled());
+    statusbarslot::setRetain(m_modelBtn,
+                             claudeHere && cfg.claudeModelSuggestionChipEnabled()
+                                 && !cfg.claudeAutoModelSwitchEnabled());
 }
 
 QString ClaudeStatusBarController::focusedSessionPath(TerminalWidget *focused) const {
@@ -1394,16 +1404,24 @@ ClaudeTaskListTracker *ClaudeStatusBarController::tasksTracker() const {
     return m_tasks;
 }
 
+void ClaudeStatusBarController::followFocusedPane() {
+    const TerminalWidget *t = m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
+    if (t && t->shellPid() != m_appliedShell) apply();
+}
+
 void ClaudeStatusBarController::apply() {
     if (!m_statusLabel) return;
 
     // ANTS-1873 — read the focused tab's state via the shared resolver,
     // same source the tab dot consumes. The two surfaces cannot diverge
     // because they walk the same precedence ladder over the same data.
-    const claudestate::Resolved r = claudestate::forFocused(
-        m_tracker,
-        m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr);
+    const TerminalWidget *focused =
+        m_focusedTerminalProvider ? m_focusedTerminalProvider() : nullptr;
+    m_appliedShell = focused ? focused->shellPid() : 0;
+    const claudestate::Resolved r = claudestate::forFocused(m_tracker, focused);
     const claudestate::Display d = claudestate::display(r);
+    const bool claudeHere = d != claudestate::Display::Hidden;
+    if (claudeHere != m_claudeHere) holdSlots(claudeHere);
 
     if (d == claudestate::Display::Hidden) {
         m_statusLabel->hide();
@@ -1550,7 +1568,8 @@ void ClaudeStatusBarController::refreshTokensSavedChip()
 {
     const Config &cfg = cachedConfig();
     // ANTS-5753 — a pill switched off in Settings gives its slot back.
-    statusbarslot::setRetain(m_tokensSavedChip, cfg.claudeTokensSavedChipEnabled());
+    statusbarslot::setRetain(m_tokensSavedChip,
+                             m_claudeHere && cfg.claudeTokensSavedChipEnabled());
     if (!cfg.claudeTokensSavedChipEnabled()) { m_tokensSavedChip->hide(); return; }
 
     // Focused project root — same static canonicalisation the attribution uses
@@ -1663,7 +1682,7 @@ void ClaudeStatusBarController::refreshModelChip()
     const Config &cfg = cachedConfig();  // ANTS-2116 — mtime-guarded reuse
     // ANTS-5753 — the slot is kept only while the chip can appear.
     statusbarslot::setRetain(
-        m_modelBtn, cfg.claudeModelSuggestionChipEnabled()
+        m_modelBtn, m_claudeHere && cfg.claudeModelSuggestionChipEnabled()
                     && !cfg.claudeAutoModelSwitchEnabled());
     if (cfg.claudeAutoModelSwitchEnabled()) {
         m_modelBtn->hide();

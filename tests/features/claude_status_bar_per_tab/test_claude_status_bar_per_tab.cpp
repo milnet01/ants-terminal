@@ -501,6 +501,59 @@ TEST(ClaudeStatusBarPerTab, PrePollTolerance) {
     ASSERT_EQ(runPrePollTolerance(), 0);
 }
 
+// I14 (ANTS-4457) — before the focused tab's transcript is known, a session
+// start is dropped when Claude Code's records place it in another tab. Two
+// children of this process stand in for two tabs' shells.
+TEST(ClaudeStatusBarPerTab, Ants4457OtherTabsSessionStartIsDropped) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("HOME", home.path().toUtf8());
+    const QString sessions = home.filePath(QStringLiteral(".claude/sessions"));
+    ASSERT_TRUE(QDir().mkpath(sessions));
+
+    QProcess ownShell, otherShell;
+    for (QProcess *p : {&ownShell, &otherShell}) {
+        p->start(QStringLiteral("sleep"), {QStringLiteral("30")});
+        ASSERT_TRUE(p->waitForStarted(3000));
+    }
+    const auto record = [&](qint64 pid, const char *session) {
+        QFile f(QStringLiteral("%1/%2.json").arg(sessions).arg(pid));
+        return f.open(QIODevice::WriteOnly)
+            && f.write(QJsonDocument(QJsonObject{{"pid", pid}, {"sessionId", session}})
+                           .toJson()) > 0;
+    };
+    const auto startsHere = [&](const char *session) {
+        ClaudeIntegration ci;
+        // Two panes: the first is a plain shell, as in a split tab whose
+        // Claude runs in the second.
+        ci.setTabShellsProbe([&] {
+            return QList<pid_t>{::getppid(), pid_t(ownShell.processId())};
+        });
+        QSignalSpy started(&ci, &ClaudeIntegration::sessionStarted);
+        ci.processHookEventForTest(sessionStart(session));
+        return started.count() == 1;
+    };
+
+    EXPECT_TRUE(startsHere(kSiblingSession)) << "no record says whose it is";
+    ASSERT_TRUE(record(otherShell.processId(), kSiblingSession));
+    EXPECT_FALSE(startsHere(kSiblingSession)) << "the record places it in another tab";
+    ASSERT_TRUE(record(ownShell.processId(), kFocusedSession));
+    EXPECT_TRUE(startsHere(kFocusedSession)) << "the record places it in this tab";
+    // PID 1 is not under this process, as a tmux server's child is not.
+    ASSERT_TRUE(QFile::remove(QStringLiteral("%1/%2.json").arg(sessions).arg(otherShell.processId())));
+    ASSERT_TRUE(record(1, kSiblingSession));
+    EXPECT_TRUE(startsHere(kSiblingSession)) << "an owner outside Ants is unknown";
+    // One id in both tabs (a resumed session) is this tab's too.
+    ASSERT_TRUE(record(otherShell.processId(), kFocusedSession));
+    EXPECT_TRUE(startsHere(kFocusedSession));
+
+    for (QProcess *p : {&ownShell, &otherShell}) {
+        p->kill();
+        p->waitForFinished(3000);
+    }
+}
+
 TEST(ClaudeStatusBarPerTab, ColdStartPermissionRequestDropped) {
     ASSERT_EQ(runColdStartPermissionRequestDropped(), 0);
 }
