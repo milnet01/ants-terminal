@@ -259,6 +259,12 @@ the wire-up that, if reverted, breaks the user-visible behavior.
   repeats MUST keep its one task, not start a second.
   Behavioral: `Ants6986ReplacedHelperCountsOnce`.
 
+- **INV-21** (a background skill counts, ANTS-6293): a `Skill` result with
+  status `forked`, `background` true and an `agentId` MUST start an agent
+  task named after the skill, ended by its notice like any other. A skill
+  that ran in the foreground starts none.
+  Behavioral: `Ants6293BackgroundSkillCountsAsAgent`.
+
 ## How to verify pre-fix code fails
 
 ```bash
