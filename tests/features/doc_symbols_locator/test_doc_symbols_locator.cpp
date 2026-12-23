@@ -358,13 +358,22 @@ TEST(DocSymbolsLocator, Ants5962CappedCountIsMarkedAFloor) {
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         f.write("int manyDefs() {\n    return 0;\n}\n");
     }
+    // Two definitions and sixty declarations: the cap cuts only the latter,
+    // so the count of definitions is exact.
+    for (int i = 0; i < 62; ++i) {
+        QFile f(root + QStringLiteral("/src/g%1.cpp").arg(i));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(i < 2 ? "int twoDefs() {\n    return 0;\n}\n" : "int twoDefs();\n");
+    }
     DocSymbols::Options opts;
     opts.rootCanonical = root;
     const DocSymbols::ScanResult r = DocSymbols::scan(
-        QStringLiteral("Call `manyDefs()`.\n"), QStringLiteral("docs/x.md"), opts);
+        QStringLiteral("Call `manyDefs()` and `twoDefs()`.\n"), QStringLiteral("docs/x.md"), opts);
     const QJsonObject o = RemoteControl::docSymbolsBuildLocatorResponse(
         DocSymbols::locate(r.symbols), false, {});
     EXPECT_EQ(o.value(QStringLiteral("ambiguous_at_least")).toArray(),
               QJsonArray{QStringLiteral("manyDefs()")})
         << QJsonDocument(o).toJson().constData();
+    EXPECT_EQ(o.value(QStringLiteral("ambiguous")).toObject()
+                  .value(QStringLiteral("twoDefs()")).toInt(), 2);
 }
