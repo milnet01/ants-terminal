@@ -16,6 +16,7 @@
 #include "../../_support/peak_memory.h"
 #include "../../_support/srcgrep.h"
 #include <QFile>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -819,6 +820,27 @@ TEST(McpReadRegion, Ants7135LongJwtPastTheLookAheadStillBlanks) {
         EXPECT_EQ(got[0], head + "[REDACTED:jwt]") << "case " << i;
         EXPECT_EQ(env.value("redacted").toInt(), 1) << "case " << i;
     }
+}
+
+// ANTS-7149 — a cut line that is one long run of jwt headers which never
+// complete. Rescanning the run from each header made this take over 30 s;
+// skipping past the run takes milliseconds, so 5 s holds on a loaded machine.
+// The token after the run is still found.
+TEST(McpReadRegion, Ants7149LineOfOpenJwtHeadersScansFast) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString run = QStringLiteral("-eyJ").repeated(64 * 1024);
+    const QString jwt = QStringLiteral("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0.sig0123456789");
+    const QString p = writeFile(dir, "r.txt", {run + " " + jwt + " " + QString(9000, QChar('.'))});
+    ReadRegion::Options o = lineOpts(1, 1);
+    o.maxBytes = int(run.size()) + 200;
+    o.redactSecrets = true;
+    QElapsedTimer timer;
+    timer.start();
+    const QStringList got = linesOf(ReadRegion::extract(p, o));
+    EXPECT_LT(timer.elapsed(), 5000);
+    ASSERT_EQ(got.size(), 1);
+    EXPECT_TRUE(got[0].startsWith(run + " [REDACTED:jwt] ."));
 }
 
 // ANTS-7137 — a cut line packed with alternating key-block markers. Inside a

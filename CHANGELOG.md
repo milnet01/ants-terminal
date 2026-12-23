@@ -134,6 +134,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Hiding login tokens stays fast on a line packed with unfinished ones** (ANTS-7149)
+  A 256 KB line made of token beginnings that never finish is now checked in
+  milliseconds, where it took over 25 seconds. What gets hidden is unchanged.
+  This covers `read_region` with secret hiding on, and everything else that
+  removes secrets from text.
+
 - **cc-job never takes a busy machine's missing answer as "the job has ended"** (ANTS-8036)
   wait asks again, status says unknown, and start, clean and prune leave the
   job's log alone.

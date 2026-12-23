@@ -182,9 +182,11 @@ inline const std::vector<Rule> &rules()
 
         // JWT: three base64url segments separated by dots. First two
         // segments start with `eyJ` (base64 of `{"`). Third segment is
-        // the signature.
+        // the signature. Every `eyJ` in one run of these characters shares
+        // the run's end, so when one fails there the rest would too:
+        // (*SKIP) moves past the run instead of rescanning it from each.
         { QRegularExpression(QStringLiteral(
-              "\\beyJ[A-Za-z0-9_\\-]{10,}\\.eyJ[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{10,}\\b")),
+              "\\beyJ[A-Za-z0-9_\\-]{10,}+(*SKIP)\\.eyJ[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{10,}\\b")),
           QStringLiteral("jwt"), 0 },
 
         // Bearer header — redact the whole `Bearer <token>` so the

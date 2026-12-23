@@ -713,11 +713,12 @@ int blankOpenUrlPassword(QString &text) {
 
 // ANTS-7135 — on a cut line, text that ends inside scrub()'s jwt shape, a
 // header with its payload or signature unfinished, is blanked from the
-// header on. Returns the number blanked (0 or 1).
+// header on. Returns the number blanked (0 or 1). (*SKIP) as in scrub()'s
+// jwt rule: a failed header moves the scan past its whole run.
 int blankOpenJwt(QString &text) {
     if (!text.contains(QStringLiteral("eyJ"))) return 0;
     static const QRegularExpression kOpen(QStringLiteral(
-        "\\beyJ[A-Za-z0-9_\\-]{10,}(?:\\.(?:eyJ[A-Za-z0-9_\\-]*(?:\\.[A-Za-z0-9_\\-]*)?)?)?$"));
+        "\\beyJ[A-Za-z0-9_\\-]{10,}+(*SKIP)(?:\\.(?:eyJ[A-Za-z0-9_\\-]*(?:\\.[A-Za-z0-9_\\-]*)?)?)?$"));
     const QRegularExpressionMatch m = kOpen.match(text);
     if (!m.hasMatch()) return 0;
     text.replace(m.capturedStart(), m.capturedLength(), QStringLiteral("[REDACTED:jwt]"));
