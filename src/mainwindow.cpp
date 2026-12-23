@@ -2990,6 +2990,8 @@ void MainWindow::reapplyConfig() {
     if (m_claudeIntegration)
         m_claudeIntegration->setContextWindowTokens(
             m_config.claudeContextWindowTokens());
+    if (m_claudeStatusBarController)
+        m_claudeStatusBarController->applySurfacingSettings();
 
     applyFontSizeToAll(m_config.fontSize());
     // ANTS-6654 — applyConfigToTerminal sets the font family and then the
