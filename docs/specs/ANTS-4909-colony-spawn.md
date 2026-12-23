@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-4909 — Open a worker's tab from the orchestrator
 
-**Status:** spec draft (2026-12-23); cold-eyes loop 1 folded.
+**Status:** accepted (2026-12-23); cold-eyes loops 1 and 2 folded.
 **Kind:** implement.
 **Source:** ROADMAP ANTS-4909 (user-request-2026-09-06, ADR-0005 D3).
 **Pairs with:** ANTS-4908 (the queue a worker claims from).
@@ -53,9 +53,10 @@ claude 'Colony task ANTS-1234: <prompt>'
 ```
 
 The reply is `{ok, id, cwd, index}`. `cwd` is canonical, as the queue stores
-`owner`, and `index` is the new tab's. The verb does not claim the task: the
-worker does, from its worktree. A worker that never starts therefore leaves the
-task `queued`.
+`owner`. `index` is the tab's place in the window that answered, and it changes
+as tabs move or close, so `cwd` is what names the worker later. The verb does not
+claim the task: the worker does, from its worktree. A worker that never starts
+therefore leaves the task `queued`.
 
 ### 4.2 What reaches the shell
 
@@ -69,9 +70,10 @@ it, not as the caller typed it.
 
 That quoting holds only in the shells `ClaudeSessionRequests::refusalCode()`
 (`src/claudesessionrequest.cpp`) lists. The list moves to `src/shellutils.h`, so
-both read one. Any other tab shell is refused `unsupported_shell`. `fish` reads `\\` and `\'` as escapes inside single quotes,
-so there a backslash can end the word and run the rest as commands. Under `fish`
-a prompt holding a backslash is refused `bad_args`.
+both read one. Any other tab shell is refused `unsupported_shell`. `fish` reads
+`\\` and `\'` as escapes inside single quotes, so there a backslash can end the
+word and run the rest as commands. Under `fish` a prompt holding a backslash is
+refused `bad_args`.
 
 A `prompt` is refused `bad_args` when it is empty, holds a control character, or
 makes the typed line longer than `kLineMaxBytes` (4000) in UTF-8. A control
@@ -86,8 +88,8 @@ Longer instructions go in a file the prompt names.
 `cwd` is made canonical, then accepted when it is the root of a linked worktree
 whose `GitRepo::linkedMainCheckout()` is the caller's own main checkout.
 Everything else is `not_a_worktree`: a plain folder, another project's worktree,
-the main checkout, a folder inside the worktree. A `cwd` with a control character or a
-backslash is `bad_cwd`, as on `launch`.
+the main checkout, a folder inside the worktree. A `cwd` with a control character
+or a backslash is `bad_cwd`, as on `launch`.
 
 The caller's main checkout is the one holding
 `ProjectSettings::repoRootOf(caller_cwd)`, so an outer folder that declares a
@@ -109,7 +111,7 @@ folder is read instead. A new shell starts in the terminal's own folder and
 moves to its own a moment later, so a tab this verb opened counts by `cwd` until
 its line is typed. No list of workers is kept, so the count survives a restart of
 the terminal. A worktree tab the user opened counts too: it uses the same
-machine.
+machine. Two terminals running at once each count their own tabs.
 
 When `cwd` already holds such a shell, the verb refuses `worktree_busy`. Two
 workers in one worktree would be one owner to the queue. This is decided before
@@ -192,10 +194,10 @@ the tab. Resolving a caller to its project and role is the code
   is refused, not cleaned. *Test:* `tests/features/colony_spawn`, with a line
   break, a DEL, and a short prompt of quotes whose line passes the cap.
   *Breaks when:* a line break splits the command in two.
-- **INV-4** — No more than `colony_max_workers` worktree tabs of one project are
-  open through this verb, never two in one worktree, and 0 opens none. *Test:*
-  `tests/features/colony_spawn`, with the tab folders passed in; another
-  project's tabs do not count, and a busy worktree at the cap answers
+- **INV-4** — In one running terminal, no more than `colony_max_workers` worktree
+  tabs of one project are open through this verb, never two in one worktree, and
+  0 opens none. *Test:* `tests/features/colony_spawn`, with the tab folders passed
+  in; another project's tabs do not count, and a busy worktree at the cap answers
   `worktree_busy`. `tests/features/colony_spawn_tab`: the folders gathered
   include a second window's and a restored tab's, and a second spawn straight
   after the first is refused. *Breaks when:* the count is of claimed tasks, which
