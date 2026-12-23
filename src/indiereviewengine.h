@@ -212,6 +212,7 @@ struct UnassignedSources {
     int                count = 0;   // files the suffix filter skipped
     QMap<QString, int> bySuffix;    // lowercased suffix -> count ("" if none)
     QStringList        sample;      // the first of them, for the reply
+    int                source = 0;  // those a lane would count (ANTS-7012)
 };
 
 // ANTS-6182 — code outside the walked source roots, such as scripts/ or

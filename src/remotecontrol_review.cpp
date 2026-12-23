@@ -73,6 +73,7 @@ static void appendPartitionCoverage(
     }
     if (unassigned.count <= 0) return;
     env["unassigned_count"]  = unassigned.count;
+    env["unassigned_source"] = unassigned.source;   // ANTS-7012
     env["unassigned_reason"] = derived ? QStringLiteral("suffix_filter")
                                        : QStringLiteral("incomplete_partition");
     QJsonObject bySuffix;
@@ -108,7 +109,10 @@ static void appendPartitionCoverage(
         "<projectPath>/.indie-review/partition.json to name them, or "
         "give them to the review-code skill as an extra lane.")
             .arg(unassigned.count)
-            .arg(cause);
+            .arg(cause)
+        + (unassigned.source > 0
+               ? QString()
+               : QStringLiteral(" None of them is source this server can outline."));
 }
 
 // ANTS-3709, ANTS-6639 — the lanes indie_review_partition reports and

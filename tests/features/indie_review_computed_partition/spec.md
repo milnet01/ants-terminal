@@ -105,6 +105,8 @@ of the surface.
   it is capped, so two runs over one tree name the same files. A file a lane
   names, by path or through a directory, is covered whatever its suffix
   (ANTS-5640); `file_count` and `uncounted_files` are unchanged by that.
+  `unassigned_source` counts the uncovered files a lane would count as source,
+  so a remainder of icons and notes shows 0 there (ANTS-7012).
   *Test:* `Inv9NamedNonSourceFileIsAssigned`,
   `Inv9DeclaredPartitionCoverageIsMeasured`,
   `Inv9SampleIsDeterministicAndCapped`.

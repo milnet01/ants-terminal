@@ -720,6 +720,7 @@ UnassignedSources unassignedForLanes(const QString &projectPath,
             if (covered.contains(canon)) return true;
             ++out.count;
             ++out.bySuffix[fi.suffix().toLower()];
+            if (isLaneSource(fi)) ++out.source;
             if (sample) uncovered << rel;
             return true;
         }, kMaxWalkEntries);

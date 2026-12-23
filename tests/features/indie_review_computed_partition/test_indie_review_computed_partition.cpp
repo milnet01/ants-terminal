@@ -536,6 +536,18 @@ TEST(IndieReviewComputedPartition, Inv9DeclaredPartitionCoverageIsMeasured) {
     // and calling it out of scope is the silence ANTS-4771 was filed about.
     EXPECT_EQ(gap.bySuffix.value(QStringLiteral("sh")), 1);
     EXPECT_EQ(gap.count, 2) << "count is the sum across suffixes";
+    // ANTS-7012 — files that are no source are told apart from ones that are.
+    IndieReviewEngine::Lane ui;
+    ui.name        = QStringLiteral("ui");
+    ui.sourcePaths = QStringList{QStringLiteral("src/ui")};
+    EXPECT_EQ(gap.source, IndieReviewEngine::unassignedForLanes(root, {engine, ui}).source + 1)
+        << "window.cpp is source; putting it in a lane takes one off";
+    QFile notes(root + QStringLiteral("/src/tools/notes.md"));
+    ASSERT_TRUE(notes.open(QIODevice::WriteOnly));
+    notes.close();
+    const auto wider = IndieReviewEngine::unassignedForLanes(root, {engine});
+    EXPECT_EQ(wider.count, 3);
+    EXPECT_EQ(wider.source, gap.source);
 
     EXPECT_TRUE(sample.contains(QStringLiteral("src/tools/run.sh")));
     EXPECT_TRUE(sample.contains(QStringLiteral("src/ui/window.cpp")));
@@ -650,6 +662,7 @@ TEST(IndieReviewComputedPartition, Inv8HandlerReportsUnassignedForTheCarriedPart
         ants_test::slurpFunctionBody(rc, "static void appendPartitionCoverage(");
     ASSERT_FALSE(body.empty());
     EXPECT_NE(body.find("env[\"unassigned_count\"]"), std::string::npos);
+    EXPECT_NE(body.find("env[\"unassigned_source\"] = unassigned.source"), std::string::npos);
     EXPECT_NE(body.find("env[\"unassigned_by_suffix\"]"), std::string::npos)
         << "a bare count cannot tell shell from documentation";
 
