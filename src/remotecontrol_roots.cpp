@@ -170,3 +170,15 @@ QString expandGlobalConfigSentinel(const QString &callerCwd) {
 }
 
 }  // namespace ants
+
+// Here, not beside the terminal verbs that use it: this file links without a
+// window, so its test does too.
+std::optional<int> RemoteControl::callerTabIndex(const ants::RootProvider *roots,
+                                                 const QJsonObject &req) {
+    if (!req.contains(QStringLiteral("caller_cwd"))) return std::nullopt;
+    const QString callerCwd = req.value(QStringLiteral("caller_cwd")).toString();
+    if (callerCwd.isEmpty()) return -1;   // a script's unset folder variable
+    const ants::ResolvedRoot rr = ants::resolveCallerCwdRoot(roots, callerCwd);
+    return rr.source == ants::ResolvedRoot::Source::ExplicitMatch
+        ? rr.tabIndex.value_or(-1) : -1;
+}
