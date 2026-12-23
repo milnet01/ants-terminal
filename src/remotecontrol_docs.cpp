@@ -748,6 +748,9 @@ QJsonObject RemoteControl::docSymbolsBuildLocatorResponse(
     o[QStringLiteral("mode")]         = QStringLiteral("locator");
     o[QStringLiteral("locators")]     = locators;
     o[QStringLiteral("ambiguous")]    = ambiguous;
+    if (!l.ambiguousAtLeast.isEmpty())
+        o[QStringLiteral("ambiguous_at_least")] =
+            QJsonArray::fromStringList(l.ambiguousAtLeast);
     o[QStringLiteral("unresolved")]   = QJsonArray::fromStringList(l.unresolved);
     o[QStringLiteral("not_checked")]  = QJsonArray::fromStringList(l.notChecked);
     o[QStringLiteral("declared_only")] = QJsonArray::fromStringList(l.declaredOnly);

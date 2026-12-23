@@ -65,6 +65,7 @@ struct Symbol {
     QVector<SymbolQuery::DefMatch> definitions;  // only when Resolved
     std::optional<SymbolQuery::CallMatch> usedAt; // only when Referenced
     QString    docFile;      // ANTS-7833 — the document, as scan() was given it
+    bool       definitionsCut = false;  // the resolver's cap dropped some
 };
 
 // ANTS-4359 — the shape a span was written in: `()` is "call", `::` is
@@ -125,6 +126,7 @@ struct Resolutions {
     QHash<QString, Resolution>                      state;
     QHash<QString, QVector<SymbolQuery::DefMatch>>  defs;
     QHash<QString, SymbolQuery::CallMatch>          uses;
+    QSet<QString>                                   cut;  // `defs` is not all
     int needlesLookedUp = 0;
 };
 
@@ -175,6 +177,7 @@ struct ScanResult {
 struct Locators {
     QMap<QString, QString> located;    // symbol → "file:line"
     QMap<QString, int>     ambiguous;  // symbol → candidate count (≥ 2)
+    QStringList            ambiguousAtLeast;  // of those, counts that are a floor
     QStringList            unresolved;
     QStringList            notChecked; // never looked up — not "absent"
     // Declared, but only as a function-local name or a forward declaration:

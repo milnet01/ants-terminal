@@ -61,6 +61,11 @@ The reduction is `DocSymbols::locate()` (engine, pure); the JSON is
   on its leaf, which is right for a list of candidates and wrong for a
   single answer. An unqualified name is unaffected.
 
+- **INV-10 a capped count is marked (ANTS-5962)** — where the resolver's cap
+  dropped definitions of an `ambiguous` symbol, its count is a floor and the
+  reply names it in `ambiguous_at_least`. *Test:*
+  `Ants5962CappedCountIsMarkedAFloor`.
+
 ## Reload
 
 Compiled change: reaches a running terminal only after a relaunch.
