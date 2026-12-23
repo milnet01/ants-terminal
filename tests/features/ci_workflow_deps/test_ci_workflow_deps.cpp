@@ -25,6 +25,9 @@
 #ifndef SRC_DEBIAN_CONTROL_PATH
 #error "SRC_DEBIAN_CONTROL_PATH compile definition required"
 #endif
+#ifndef CMAKELISTS_PATH
+#error "CMAKELISTS_PATH compile definition required"
+#endif
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
 #endif
@@ -125,6 +128,33 @@ TEST(CiWorkflowDeps, RecipesDeclareGtestGitAndSqliteDriver) {
     const std::string make = arch.substr(open, arch.find("\n)", open) - open);
     for (const char *dep : {"'gtest>=1.13'", "'git'"})
         EXPECT_TRUE(has(make, dep)) << "PKGBUILD makedepends lacks " << dep;
+}
+
+// INV-3 — every Qt component the top-level find_package requires is a
+// BuildRequires of the RPM spec. debian/control is left out: its
+// qt6-base-dev holds every module, so it names none of them.
+TEST(CiWorkflowDeps, RequiredQtComponentsAreBuildRequired) {
+    const std::string cmake = codeLines(ants_test::slurpFile(CMAKELISTS_PATH));
+    const std::string spec = codeLines(ants_test::slurpFile(SRC_ANTS_TERMINAL_SPEC_PATH));
+    ASSERT_FALSE(spec.empty());
+    const std::string head = "\nfind_package(Qt6 6.2 REQUIRED COMPONENTS ";
+    const size_t at = cmake.find(head);
+    ASSERT_NE(at, std::string::npos) << "CMakeLists.txt: no top-level Qt6 find_package";
+    const size_t from = at + head.size();
+    const size_t close = cmake.find(')', from);
+    ASSERT_NE(close, std::string::npos);
+
+    std::istringstream components(cmake.substr(from, close - from));
+    std::string name;
+    int seen = 0;
+    while (components >> name) {
+        ++seen;
+        EXPECT_TRUE(has(spec, "cmake(Qt6" + name + ")"))
+            << "the RPM spec has no BuildRequires: cmake(Qt6" << name << "), which "
+               "CMakeLists.txt requires; openSUSE, Fedora and Mageia split Qt, "
+               "so their configure fails";
+    }
+    EXPECT_GE(seen, 8) << "the component list was not read whole";
 }
 
 // The REQUIRED set is only honest if `rg` really is invoked with no skip
