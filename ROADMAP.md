@@ -90971,7 +90971,7 @@ project. Reported causes are claims until checked in source.
   Kind: fix.
   Source: perch feedback 2026-09-25.
 
-- 💭 [ANTS-5389] **roadmap_log append says when its duplicate check found nothing, instead of omitting possible_duplicates.**
+- 📋 [ANTS-5389] **roadmap_log append says when its duplicate check found nothing, instead of omitting possible_duplicates.**
   Corrected 2026-09-26: the check DOES run on the store path. A dry run
   whose headline copies ANTS-5327 returned it at score 100, on append and
   append_batch. The field is omitted when no candidate clears the
@@ -90988,6 +90988,9 @@ project. Reported causes are claims until checked in source.
   this reverses that decision, so weigh it against the lean-envelope
   rule first. The tool description could instead say that absence means
   none found.
+  Moved to planned 2026-12-23 (considered-items review), narrowed to the option
+  this item named: the tool text says that an absent possible_duplicates means
+  none were found. The reply keeps its shape, so the lean-reply decision stands.
 
 - ✅ [ANTS-5400] **session_orient reports pending feedback but not unread cross-session mail.**
   A handoff note asked for session_orient fields ["feedback_pending","mail_pending"];
@@ -95771,7 +95774,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-12-16 (considered review).
   Lanes: mcp, roadmap.
 
-- 💭 [ANTS-7963] **dependency_inventory reports rust-version, requires-python and go.mod's go line as floors too.**
+- 📋 [ANTS-7963] **dependency_inventory reports rust-version, requires-python and go.mod's go line as floors too.**
   Found 2026-12-17 shipping ANTS-7807, which made cmake_minimum_required a
   `floor` row. rust-version (an MSRV), requires-python (">=3.11") and go.mod's
   `go` directive are also the oldest version a build accepts, yet stay
@@ -95780,6 +95783,10 @@ measured Ants adding about 5,250 tokens to every request.
   range such as ">=3.11" is a floor.
   **Layman:** Minimum language versions would be listed as minimums, not as the version the project runs on.
   Lanes: mcp.
+  Moved to planned 2026-12-23 (considered-items review): ANTS-7807 shipped the
+  `floor` row, so nothing blocks this. Call made: a requirement that only sets
+  a minimum (">=3.11", rust-version, go.mod's go line) is a floor; one with an
+  upper bound or an exact pin stays a runtime row.
   Kind: fix.
   Source: self-found-2026-12-17 (ANTS-7807).
 
