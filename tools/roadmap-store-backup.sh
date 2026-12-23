@@ -42,6 +42,7 @@ fail() {
 
 [[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || fail "KEEP must be a positive integer, got '$KEEP'"
 command -v sqlite3 >/dev/null || fail "sqlite3 is not installed"
+command -v flock >/dev/null || fail "flock is not installed"
 [ -f "$STORE" ] || fail "no store at $STORE"
 # Audit TL-9 — the path goes inside a quoted sqlite3 dot-command below.
 case "$DEST" in *"'"*) fail "DEST must not contain a single quote: $DEST" ;; esac

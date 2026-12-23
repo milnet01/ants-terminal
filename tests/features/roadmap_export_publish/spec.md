@@ -41,6 +41,10 @@ or `sqlite3` is missing. That skip path is why those tools are not in
   KEEP apart from the roadmap copies. With no such file it succeeds and copies
   nothing. A failed know-how copy exits non-zero, sets `error=` and notifies,
   while the roadmap copy stays and `success=` still advances.
+- **INV-16** *(ANTS-6067)* — on a host with no `flock`, the snapshot fails and
+  says `flock` is not installed.
+- **INV-17** *(ANTS-6070)* — the record's temp file is per process, so runs
+  into different folders do not share it.
 - **INV-15** *(ANTS-5426, user decision 2026-11-13; the parent assigns no
   clause)* — a snapshot is sized by its row count in `item` (roadmap) or
   `know_how` (know-how). A new copy with under half the rows of the largest
