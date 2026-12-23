@@ -806,6 +806,8 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
     const QString image2 = tmp.path() + QStringLiteral("/nosecret/") + versionedAsset(version);
     QDir().mkpath(QFileInfo(image2).absolutePath());
     writeAll(image2, bytes);
+    writeAll(image2 + QStringLiteral(".manifest"), bytes);
+    writeAll(image2 + QStringLiteral(".manifest.sig"), bytes);
     QProcessEnvironment bare = QProcessEnvironment::systemEnvironment();
     bare.remove(QStringLiteral("ANTS_UPDATE_SIGNING_KEY"));
     const ProcResult refused = runProcess(QStringLiteral("bash"),
@@ -815,7 +817,8 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
            "INV-8 no secret -> the message names ANTS_UPDATE_SIGNING_KEY", show(refused.err + refused.out));
     expect(!QFileInfo::exists(image2 + QStringLiteral(".manifest")) &&
                !QFileInfo::exists(image2 + QStringLiteral(".manifest.sig")),
-           "INV-8 no secret -> no manifest or signature written", QStringLiteral("files exist"));
+           "INV-8 no secret -> no manifest or signature left, an earlier run's included",
+           QStringLiteral("files exist"));
 #endif
     ASSERT_EQ(0, expect_finish());
 }
