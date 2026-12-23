@@ -218,7 +218,8 @@ TEST(TestAuditDialog, INV4_PromptCapped) {
     // brief to see it capped and marked.
     TestAuditEngine::BriefResult over;
     over.chunkId = QStringLiteral("over");
-    over.prePassFindings.append(QString(300 * 1024, QLatin1Char('p')));
+    over.prePassFindings.append(QJsonObject{
+        {QStringLiteral("file"), QString(300 * 1024, QLatin1Char('p'))}});
     const QString capped = Dlg::assembleCappedPrompt(
         tmp.path(), {QStringLiteral("flakiness")}, over);
     EXPECT_LE(capped.toUtf8().size(), TestAuditDialog::kPromptCapBytes);

@@ -12,7 +12,10 @@
 
 #include "roadmapdialog.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
@@ -356,7 +359,13 @@ static int runMain() {
                 QFileDevice::FileModificationTime))
             fail("INV-5", "could not move the roadmap's mtime");
         touched.close();
-        dlg.refreshLastTouchDatesIfStale();
+        // The first refresh runs in the background, and a new one waits for it.
+        QElapsedTimer waited;
+        waited.start();
+        while (dlg.lastTouchDatesMtime() == mtime1 && waited.elapsed() < 15000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            dlg.refreshLastTouchDatesIfStale();
+        }
         if (dlg.lastTouchDatesMtime() == mtime1)
             fail("INV-5", "a changed file was not parsed again");
     }

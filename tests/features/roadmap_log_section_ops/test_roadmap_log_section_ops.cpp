@@ -231,7 +231,8 @@ TEST(RoadmapLogSectionOps, DeleteEmptySectionReturnsWhatItHeld) {
     const QByteArray removed = QJsonDocument(
         resp.value(QStringLiteral("removed_elements")).toArray())
         .toJson(QJsonDocument::Compact);
-    EXPECT_TRUE(removed.contains("| left | right |")) << removed.toStdString();
+    for (const char *cell : {"left", "right", "one", "two"})
+        EXPECT_TRUE(removed.contains(cell)) << cell << " in " << removed.toStdString();
     const std::string md = readAll(roadmapPath(fx.root)).toStdString();
     EXPECT_FALSE(has(md, "## Empty"));
     EXPECT_TRUE(has(md, "## Parent")) << "a neighbour went with it";

@@ -528,7 +528,7 @@ TEST(RoadmapSourceWitness, Ants5382BodyDriftSamplesBothSides) {
         if (lines.at(i).startsWith(QStringLiteral("- "))) { bullet = i; break; }
     ASSERT_GE(bullet, 0) << "the fixture renders no bullet below its first section";
     const QString rendered = lines.at(bullet);
-    lines[bullet] = rendered + QStringLiteral(" HAND EDIT");
+    lines[bullet] = rendered + QStringLiteral("!");   // punctuation keeps the twin
     ASSERT_TRUE(writeFile(path, lines.join(QLatin1Char('\n')).toUtf8()));
 
     const QJsonObject out = checkSync(root);

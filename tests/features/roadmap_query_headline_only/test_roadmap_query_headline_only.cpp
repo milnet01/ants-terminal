@@ -50,7 +50,7 @@ QJsonObject liveQuery(const QJsonObject &extra) {
     if (!f.open(QIODevice::WriteOnly)) return {};
     f.write("# Roadmap\n\n## Work\n\n"
             "- \xF0\x9F\x93\x8B\n"
-            "- \xF0\x9F\x93\x8B Trust-model gaps in IPC sockets.\n"
+            "- \xF0\x9F\x93\x8B **Trust-model gaps in IPC sockets.**\n"
             "- \xF0\x9F\x93\x8B [ANTS-9201] **First item.**\n  Kind: fix.\n"
             "- \xF0\x9F\x93\x8B [ANTS-9202] **Twin item.**\n  Kind: fix.\n"
             "- \xF0\x9F\x93\x8B [ANTS-9202] **Twin item again.**\n  Kind: fix.\n");

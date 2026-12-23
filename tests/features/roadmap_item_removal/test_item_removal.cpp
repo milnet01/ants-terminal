@@ -193,11 +193,11 @@ TEST(RoadmapItemRemoval, appendRefusesExactDuplicateOnTheStorePath) {
     batch["section"]    = QStringLiteral("work");
     req.remove(QStringLiteral("dry_run"));
     batch["bullets"]    = QJsonArray{req};
-    const QJsonObject skippedOut = rc.cmdRoadmapLogAppendBatchForTest(batch).object();
-    const QJsonArray skipped = skippedOut.value(QStringLiteral("skipped")).toArray();
-    ASSERT_EQ(skipped.size(), 1) << QJsonDocument(skippedOut).toJson().toStdString();
-    EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString().toStdString(),
-              std::string("duplicate_item"));
+    const QJsonObject batchOut = rc.cmdRoadmapLogAppendBatchForTest(batch).object();
+    EXPECT_EQ(batchOut.value(QStringLiteral("code")).toString().toStdString(),
+              std::string("duplicate_item")) << QJsonDocument(batchOut).toJson().toStdString();
+    EXPECT_EQ(batchOut.value(QStringLiteral("duplicate_of")).toString().toStdString(),
+              std::string("DEMO-0001"));
 
     EXPECT_EQ(itemCount(), 1) << "a refused append added an item";
     EXPECT_EQ(readText(roadmap), reworded) << "a refused append wrote the file";

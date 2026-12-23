@@ -817,10 +817,11 @@ TEST(roadmap_log_annotate, Ants7004AttributeRunsAreBounded) {
     rcdetail::rcScrubLeakedToolXml(text, names, nullptr, nullptr);
     EXPECT_TRUE(names.isEmpty()) << "no opener has a `>` within the cap";
 
-    // The name itself is capped too: one past the cap is not read as a tag.
+    // A long name is capped too: past the name's cap plus the attributes', it
+    // is not read as a tag.
     // Asserted on the result, not on a clock.
     QString longName = QStringLiteral("<parameter name=")
-                     + QString(300, QLatin1Char('a'))
+                     + QString(600, QLatin1Char('a'))
                      + QStringLiteral(">v</parameter>");
     QStringList longNames;
     rcdetail::rcScrubLeakedToolXml(longName, longNames, nullptr, nullptr);

@@ -101,8 +101,9 @@ TEST(roadmap_parser_pass_emoji_status, Inv2AllEmojisSkipped) {
     // 📋 is skipped too. With a `Todo` keyword the result would be 📋 either
     // way, so the keyword here is one the fallback cannot produce.
     const auto planned = RoadmapDialog::parseBullets(QString::fromUtf8(
-        "#### Pass 9.1 A\n- **Status**: \xF0\x9F\x93\x8B Done\n"));
-    ASSERT_EQ(planned.size(), 1);
+        "#### Pass 9.1 A\n- **Status**: \xF0\x9F\x93\x8B Done\n\n"
+        "#### Pass 9.2 B\n- **Status**: todo\n"));   // two: the sniffer needs both
+    ASSERT_EQ(planned.size(), 2);
     EXPECT_EQ(planned[0].status, kShipped) << "INV-2: `📋 Done` must read ✅";
 }
 

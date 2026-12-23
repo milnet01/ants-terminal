@@ -54,8 +54,9 @@ QString makeProject(QTemporaryDir &tmp, const QByteArray &verifyJson) {
     cfg.close();
 
     // Auto-detect fallback needs SOMETHING to detect. CMakeLists.txt
-    // is the simplest trigger — engine emits a "cmake --build build"
-    // Build gate when it sees one.
+    // beside a build/ folder is the simplest trigger — the engine emits a
+    // "cmake --build build" Build gate when it sees both.
+    QDir().mkpath(root + QStringLiteral("/build"));
     QFile cmake(root + QStringLiteral("/CMakeLists.txt"));
     if (!cmake.open(QIODevice::WriteOnly | QIODevice::Truncate)) return root;
     if (cmake.write("project(stub)\n") < 0) return root;

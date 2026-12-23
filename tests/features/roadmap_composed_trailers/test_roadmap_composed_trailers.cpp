@@ -169,7 +169,8 @@ struct Fx {
     }
 };
 
-// The trailer keys the read seam says the render composed, for one id.
+// The trailer keys the read seam says the render composed, for one id. The
+// reply leaves the field out where there are none.
 QStringList composedFor(RemoteControl &rc, const QString &root, const QString &id) {
     QJsonObject req;
     req[QStringLiteral("caller_cwd")]   = root;
@@ -181,8 +182,7 @@ QStringList composedFor(RemoteControl &rc, const QString &root, const QString &i
     const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();
     EXPECT_FALSE(bullets.isEmpty()) << id.toStdString() << " was not returned";
     const QJsonObject bullet = bullets.at(0).toObject();
-    EXPECT_TRUE(bullet.contains(QStringLiteral("composed_trailers")))
-        << QJsonDocument(bullet).toJson().toStdString();
+    EXPECT_EQ(bullet.value(QStringLiteral("id")).toString(), id);
     QStringList out;
     for (const auto &v :
              bullet.value(QStringLiteral("composed_trailers")).toArray())

@@ -454,6 +454,7 @@ TEST(roadmap_id_format_declared, Inv7DeclaredPrefixBeatsTheStoreRow) {
     req[QStringLiteral("section")]    = QStringLiteral("work");
     req[QStringLiteral("status")]     = QStringLiteral("planned");
     req[QStringLiteral("headline")]   = QStringLiteral("A new item.");
+    req[QStringLiteral("layman")]     = QStringLiteral("A thing.");
     req[QStringLiteral("kind")]       = QStringLiteral("implement");
     req[QStringLiteral("source")]     = QStringLiteral("test");
     req[QStringLiteral("dry_run")]    = true;

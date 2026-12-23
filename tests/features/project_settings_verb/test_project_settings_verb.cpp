@@ -1004,8 +1004,7 @@ TEST(ProjectSettingsVerb, Ants5665SourceOutsideTheDefaultWalkIsProposed) {
 TEST(ProjectSettingsVerb, Ants5521InitWithNothingToWriteStillSplitsTheKeys) {
     QTemporaryDir dir;
     const QString root = canon(dir);
-    writeFile(root + "/src/a.c", cFile("a"));
-    writeFile(root + "/tests/t.c", cFile("t"));
+    writeFile(root + "/src/a.c", cFile("a"));   // no tests/: init would declare it
 
     RemoteControl rc(nullptr);
     const QJsonObject init = rc.cmdProjectSettings(

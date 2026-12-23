@@ -158,7 +158,7 @@ TEST(roadmap_query_section_descendants, Inv5BackendParity) {
     for (const auto &v : bullets) {
         const QJsonObject o = v.toObject();
         fromVerb.insert(o.value(QStringLiteral("id")).toString());
-        expect(o.value(QStringLiteral("headline")).toString()
+        expect(o.value(QStringLiteral("headline_oneline")).toString()
                    .contains(QStringLiteral("child item")),
                "INV-5: the reply came from the store, not the file");
     }

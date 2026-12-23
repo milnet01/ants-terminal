@@ -38,7 +38,8 @@ const QByteArray kDupInBeta =
     "- \xF0\x9F\x93\x8B [ANTS-9502] **Two.**\n"
     "- \xF0\x9F\x93\x8B [ANTS-9502] **Two again.**\n";
 
-// The `slug` section of `md`, written under `dir` and read cold.
+// The `slug` section of `md`, written under `dir`. The whole file is read
+// first: only that fills the duplicate list a section reply draws on.
 QJsonObject sectionReply(const QTemporaryDir &dir, const QByteArray &md,
                          const char *slug) {
     QFile f(dir.filePath(QStringLiteral("ROADMAP.md")));
@@ -46,6 +47,7 @@ QJsonObject sectionReply(const QTemporaryDir &dir, const QByteArray &md,
     f.write(md);
     f.close();
     RemoteControl rc(nullptr);
+    rc.cmdRoadmapQuery({{QStringLiteral("caller_cwd"), dir.path()}});
     return rc.cmdRoadmapQuery({{QStringLiteral("caller_cwd"), dir.path()},
                                {QStringLiteral("section"),
                                 QString::fromLatin1(slug)}}).object();

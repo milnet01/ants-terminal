@@ -409,6 +409,9 @@ std::unique_ptr<Source> makeSource() {
                                QStringLiteral(R"({"header":["Lane","Note"],"rows":[["vt","x | y"]]})"),
                                &err), "table"))
         return nullptr;
+    // Family 2: an id_prefix record, which the projection drops.
+    if (!check(s.raiseIdHighWater(f->projectId, QStringLiteral("F"), 5, &err), "raiseIdHighWater"))
+        return nullptr;
     return f;
 }
 

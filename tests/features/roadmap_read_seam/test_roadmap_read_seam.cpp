@@ -648,7 +648,7 @@ TEST(RoadmapReadSeam, Inv2BackendsAgree) {
     }
     // The id-less item has no stored body, so the render composed its Kind:.
     EXPECT_TRUE(std::any_of(fromStore->cbegin(), fromStore->cend(), [](const BulletRecord &r) {
-        return r.headline.startsWith(QStringLiteral("Idless"))
+        return r.id == QLatin1String("Idless")
                && r.composedTrailers.contains(QStringLiteral("kind"));
     })) << "the store path does not say which trailers it composed";
 

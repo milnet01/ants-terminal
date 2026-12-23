@@ -4,9 +4,16 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
-#include "remotecontrol_internal.h"
+
+#include <QString>
 
 #include <string>
+
+// Declared here, not included: remotecontrol_internal.h stays inside the
+// remotecontrol sources (RcTuSplit INV-5).
+namespace rcdetail {
+bool isValidSpecId(const QString &id);
+}
 
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"

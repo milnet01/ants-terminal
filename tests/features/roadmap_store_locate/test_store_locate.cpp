@@ -276,7 +276,7 @@ TEST(roadmap_store_locate, queryableIsWritable) {
     const QJsonObject field =
         rc.cmdRoadmapLogAmendFieldForTest(amendFieldReq(root, id)).object();
     EXPECT_TRUE(field.value(QStringLiteral("ok")).toBool()) << "amend_field: " << dump(field);
-    EXPECT_TRUE(proseOf(pid, id).contains(QStringLiteral("A replaced summary.")));
+    EXPECT_TRUE(proseOf(pid, id).contains(QStringLiteral("A replaced summary")));   // stored without its stop
 
     EXPECT_EQ(statusOf(pid, id), QStringLiteral("shipped"));
 }

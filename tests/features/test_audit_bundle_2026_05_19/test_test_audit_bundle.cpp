@@ -494,8 +494,9 @@ TEST(TestAuditBundle201926519, Ants1617SynthRecognisesFindingsJsonBlock) {
             "\"file\":\"tests/b.cpp\",\"line\":7}\n"
             "]\n"
             "```\n\n"
-            // No "dimension" of its own: the section it sits in supplies it.
-            "## assertions\n"
+            // No "dimension" of its own: the section above it supplies it.
+            "## assertions\n\n"
+            "## Findings (JSON)\n"
             "```json\n"
             "[{\"severity\":\"MEDIUM\",\"file\":\"tests/c.cpp\",\"line\":9}]\n"
             "```\n");

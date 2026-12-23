@@ -240,6 +240,8 @@ TEST(AuditChecksConcurrent, FileByFileToolsReportEachGroup) {
     for (int i = 0; i < 7; ++i)
         for (const char *ext : {"cpp", "py", "sh", "lua"})
             put(root.filePath(QStringLiteral("a file%1.%2").arg(i).arg(QLatin1String(ext))), "x\n");
+    // clazy is offered only for a Qt project.
+    put(root.filePath(QStringLiteral("CMakeLists.txt")), "find_package(Qt6 COMPONENTS Core)\n");
     QByteArray db = "[";
     for (int i = 0; i < 7; ++i)
         db += (i ? "," : "") + QByteArray("{\"file\": \"a file") + QByteArray::number(i) + ".cpp\"}\n";

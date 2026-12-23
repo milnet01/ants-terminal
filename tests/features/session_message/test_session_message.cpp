@@ -490,11 +490,14 @@ int inboxRows(RoadmapStore &s, qint64 projectId) {
                                       "to_project_id = %1").arg(projectId));
 }
 
-// Fills `to` to the cap from `from`, so the next copy there is refused.
+// Tops `to` up to the cap from `from`, so the next copy there is refused.
 void fillInbox(RoadmapStore &s, qint64 from, const QString &to) {
     QString code, err;
     qint64 id = 0;
-    for (int i = 0; i < RoadmapStore::kMailInboxCap; ++i)
+    const int held = rowCount(s, QStringLiteral(
+        "SELECT count(*) FROM message m JOIN project p "
+        "ON p.project_id = m.to_project_id WHERE p.export_slug = '%1'").arg(to));
+    for (int i = held; i < RoadmapStore::kMailInboxCap; ++i)
         ASSERT_TRUE(s.sendMessage(from, to, QStringLiteral("fill %1").arg(i),
                                   QString(), QString::fromLatin1(kT1), &id,
                                   &code, &err)) << err.toStdString();

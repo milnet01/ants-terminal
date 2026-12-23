@@ -62,7 +62,8 @@ TEST(ProjectQuery, RegistrationWiring) {
     ASSERT_NE(listed, std::string::npos);
     const auto guard = ci.rfind("#if", listed);
     ASSERT_NE(guard, std::string::npos);
-    EXPECT_EQ(ci.compare(guard, 25, "#ifdef ANTS_LUA_PLUGINS\n"), 0)
+    const std::string lua = "#ifdef ANTS_LUA_PLUGINS\n";
+    EXPECT_EQ(ci.compare(guard, lua.size(), lua), 0)
         << ci.substr(guard, 40);
     // INV-9 — added to the offload-eligible set.
     EXPECT_TRUE(has(mp, "QStringLiteral(\"project_query\")"));

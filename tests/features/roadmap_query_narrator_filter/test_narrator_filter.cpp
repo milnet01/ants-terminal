@@ -32,7 +32,7 @@ QJsonObject liveQuery(const QJsonObject &extra) {
     if (!f.open(QIODevice::WriteOnly)) return {};
     f.write("# Roadmap\n\n## Work\n\n"
             "- \xF0\x9F\x93\x8B\n"
-            "- \xF0\x9F\x93\x8B Trust-model gaps in IPC sockets.\n"
+            "- \xF0\x9F\x93\x8B **Trust-model gaps in IPC sockets.**\n"
             "- \xF0\x9F\x93\x8B [ANTS-9201] **A real item.**\n"
             "  Kind: fix.\n");
     f.close();
@@ -48,7 +48,7 @@ int unnumbered(const QJsonObject &resp, bool narrator) {
     for (const auto &v : resp.value(QStringLiteral("bullets")).toArray()) {
         const QJsonObject o = v.toObject();
         if (o.value(QStringLiteral("id")).toString().isEmpty()
-            && o.value(QStringLiteral("headline")).toString().isEmpty() != narrator)
+            && o.value(QStringLiteral("headline_oneline")).toString().isEmpty() != narrator)
             ++n;
     }
     return n;
