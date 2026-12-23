@@ -90,8 +90,8 @@ TEST(EnvelopeCloseTagScrub, Inv5DocCitationsMirrorsTheScrub) {
     const std::string dc = ants_test::slurpFile(SRC_DOCCITATIONS_CPP_PATH);
 
     // The two regex literals as they appear in doccitations.cpp.
-    const std::string closePat = R"RX(</\s*ants_mcp_data\b[^>]*>)RX";
-    const std::string openPat  = R"RX(<\s*ants_mcp_data\b[^>]*>)RX";
+    const std::string closePat = R"RX(</\s*ants_mcp_data\b(?:[^>\n]*>)?)RX";
+    const std::string openPat  = R"RX(<\s*ants_mcp_data\b(?:[^>\n]*>)?)RX";
 
     EXPECT_NE(dc.find(closePat), std::string::npos)
         << "doccitations.cpp does not carry the widened close pattern";
@@ -101,4 +101,16 @@ TEST(EnvelopeCloseTagScrub, Inv5DocCitationsMirrorsTheScrub) {
         << "doccitations.cpp does not carry the open pattern";
     EXPECT_NE(ci.find(openPat), std::string::npos)
         << "claudeintegration.cpp does not carry the open pattern";
+}
+
+TEST(EnvelopeCloseTagScrub, Inv6AnUnclosedTagKeepsTheLinesAfterIt) {
+    for (const QString &head : {kOpenHead, kCloseHead}) {
+        const QString after = QStringLiteral("\nline two\nline three -> x\n");
+        const QString wrapped =
+            ClaudeIntegration::wrapMcpData("t", QStringLiteral("see ") + head + after);
+        EXPECT_TRUE(wrapped.contains(after)) << wrapped.toStdString();
+        EXPECT_FALSE(wrapped.contains(head + QLatin1Char('\n')))
+            << "the name alone is still neutralised";
+        EXPECT_EQ(closeTagCount(wrapped), 1);
+    }
 }

@@ -69,6 +69,10 @@ recursively rewritten.
 regex literals in `src/doccitations.cpp` appear in
 `src/claudeintegration.cpp`.
 
+**INV-6 — an unclosed tag keeps the lines after it (ANTS-8060).** With no
+`>` on its line, only the tag's name is replaced, and every later line
+reaches the reader.
+
 ## Scope
 
 ### In scope

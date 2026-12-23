@@ -46,11 +46,14 @@ QString ClaudeIntegration::wrapMcpData(const QString &toolName,
     // model. The `\b` is what makes the widening safe: the replacement
     // sentinel continues `ants_mcp_data_`, and `data` followed by `_` is
     // no word boundary, so the scrub cannot consume its own output.
+    // The rest of the tag is taken only on the name's own line: `[^>]*` ran on
+    // to the next `>` in the file and deleted every line before it (ANTS-8060).
+    // Without a `>` there the name alone goes, which no reader can take for a tag.
     // src/doccitations.cpp carries a copy of both patterns to disclose
     // what will be rewritten; it was widened in the same change and
     // tests/features/envelope_close_tag_scrub checks they still match.
     static const QRegularExpression closeTagVariantRe(
-        QStringLiteral(R"(</\s*ants_mcp_data\b[^>]*>)"),
+        QStringLiteral(R"(</\s*ants_mcp_data\b(?:[^>\n]*>)?)"),
         QRegularExpression::CaseInsensitiveOption);
     sanitised.replace(closeTagVariantRe,
                       QStringLiteral("<ants_mcp_data_escaped/>"));
@@ -64,7 +67,7 @@ QString ClaudeIntegration::wrapMcpData(const QString &toolName,
     // `data` is followed by `_`, itself a word char, so no word boundary
     // exists there and the sentinel is never re-matched.)
     static const QRegularExpression openTagVariantRe(
-        QStringLiteral(R"(<\s*ants_mcp_data\b[^>]*>)"),
+        QStringLiteral(R"(<\s*ants_mcp_data\b(?:[^>\n]*>)?)"),
         QRegularExpression::CaseInsensitiveOption);
     sanitised.replace(openTagVariantRe,
                       QStringLiteral("<ants_mcp_data_escaped/>"));
