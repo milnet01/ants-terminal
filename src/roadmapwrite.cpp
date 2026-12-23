@@ -124,7 +124,11 @@ QString contentKey(QStringView line) {
     QString out, tok;
     const auto flush = [&] {
         if (tok.isEmpty()) return;
-        if (!kStatusWords.contains(tok)) {
+        // `in-progress` is one status word in two tokens.
+        if (tok == QLatin1String("progress") &&
+            (out == QLatin1String("in") || out.endsWith(QLatin1String(" in")))) {
+            out.chop(out.size() == 2 ? 2 : 3);
+        } else if (!kStatusWords.contains(tok)) {
             if (!out.isEmpty()) out += u' ';
             out += tok;
         }

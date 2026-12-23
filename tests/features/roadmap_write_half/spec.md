@@ -157,6 +157,10 @@ line by line the same way. A run or line of fewer than three words is never
 excused, so a short phrase matching by chance stays lost. *Test:*
 `Ants5327CountsAReflowAsRestyledNotLost`.
 
+ANTS-5880 — `contentKey()` drops `in progress` as it drops the other status
+words, so a line differing only by it is a restyle. *Test:*
+`Ants5880InProgressIsAStatusWord`.
+
 ANTS-5286 — a line with no letter or digit, such as a `***` rule, is layout
 and never counts as lost text. `contentKey()` also drops a leading task-list
 checkbox (`- [x] `), whose `x` otherwise kept every completed github-task-list
