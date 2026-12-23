@@ -1,0 +1,4 @@
+# Scanner matches that are not secrets, one exact fingerprint each.
+# Never a whole path or rule: ~/.claude/standards/security.md § 2.
+# A made-up key (counting characters) in the audit dialog's stand-in test.
+03c9e25642a7c01fa2a7b4a004b0b79814faa499:tests/features/audit_dialog_review_fixes/test_audit_dialog_review_fixes.cpp:stripe-access-token:395
