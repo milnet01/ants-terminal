@@ -3360,7 +3360,8 @@ QString withReadableInks(const QString &html, const QColor &background) {
         out += ink;
         copied = m.capturedEnd(1);
     }
-    return out + QStringView(html).mid(copied);
+    out += QStringView(html).mid(copied);
+    return out;
 }
 
 QString confidenceColor(int confidence) {

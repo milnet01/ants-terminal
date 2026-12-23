@@ -99,6 +99,16 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A style code that ends in an empty value resets the style after it, as xterm does** (ANTS-7091)
+  A colour code with its number missing still names no colour.
+
+- **The Claude Code hooks run when your home folder has a space or a quote in its name** (ANTS-7113)
+  Installing again puts older entries right and names any you had edited.
+
+- **verify_changes counts only files inside the project as missing from the build** (ANTS-6992)
+
+- **A roadmap write goes ahead when only the capital letters of an id were changed by hand** (ANTS-4461)
+
 - **A terminal reset keeps the reply limit, the forgery alarm pause, block numbers and the scrollback count** (ANTS-5817)
   Also ANTS-5818, ANTS-5819.
 
