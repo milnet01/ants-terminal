@@ -1,6 +1,6 @@
 // Feature-conformance test for spec.md —
 //
-// I1: sessionmanager.h VERSION == 3.
+// I1: sessionmanager.h VERSION == 4.
 // I2: serialize(grid, cwd, pinned) + restore round-trips pinned.
 // I3: V2 stream (no pinnedTitle) loads, leaves out-param empty.
 // I4: mainwindow.cpp saveAllSessions loop passes m_tabTitlePins.value(w)
@@ -42,10 +42,10 @@ QString slurp(const QString &path) {
 // I1: VERSION constant bumped.
 void checkI1() {
     const QString hdr = slurp(QStringLiteral(SRC_SESSIONMANAGER_H_PATH));
-    expect(hdr.contains(QStringLiteral("VERSION = 3")),
-           "I1/schema-version-3",
+    expect(hdr.contains(QStringLiteral(" VERSION = 4")),
+           "I1/schema-version-4",
            QStringLiteral("sessionmanager.h no longer declares "
-                          "`VERSION = 3` — schema bump lost?"));
+                          "`VERSION = 4` — schema bump lost?"));
 }
 
 // I2: round-trip pinnedTitle (non-empty, empty, long) via serialize/restore.
@@ -142,7 +142,7 @@ void checkI4I5() {
     // One regex, so the async save's pin cannot stand in for this call's.
     const std::string code = ants_test::stripComments(ants_test::slurpMainWindow());
     expect(std::regex_search(code, std::regex(
-               R"(SessionManager::saveSession\([^;]*,\s*pinnedTitle\))")),
+               R"(SessionManager::saveSession\([^;]*,\s*pinnedTitle\s*,\s*key\.screenUsed\))")),
            "I4/saveSession-threads-pinnedTitle",
            QStringLiteral("mainwindow.cpp saveAllSessions loop no longer "
                           "passes a pinnedTitle to SessionManager::"

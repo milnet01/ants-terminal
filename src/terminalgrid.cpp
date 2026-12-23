@@ -150,15 +150,20 @@ bool isPlainBlank(const Cell &c, CellColor defaultBg) {
 }
 }  // namespace
 
-TermLine TerminalGrid::trimmedForScrollback(TermLine &&line) {
-    if (line.softWrapped) return std::move(line);
-    const CellColor defaultBg(m_defaultBg);
+int TerminalGrid::usedCells(const TermLine &line) const {
     const int size = static_cast<int>(line.cells.size());
+    if (line.softWrapped) return size;
+    const CellColor defaultBg(m_defaultBg);
     int keep = size;
     while (keep > 0 && isPlainBlank(line.cells[keep - 1], defaultBg)) --keep;
     for (const auto &kv : line.combining)
         keep = std::max(keep, std::min(size, kv.first + 1));
-    if (keep >= size) return std::move(line);
+    return keep;
+}
+
+TermLine TerminalGrid::trimmedForScrollback(TermLine &&line) {
+    const int keep = usedCells(line);
+    if (keep >= static_cast<int>(line.cells.size())) return std::move(line);
 
     TermLine out;
     out.cells.assign(line.cells.begin(), line.cells.begin() + keep);
@@ -2843,8 +2848,22 @@ void TerminalGrid::dropHyperlinkSpans(int row, int startCol, int endCol) {
     m_screenLines[row].hyperlinks.dropOverlapping(startCol, endCol);
 }
 
-void TerminalGrid::clearScreenContent() {
+void TerminalGrid::moveScreenToScrollback() {
     ++m_contentRevision;  // ANTS-5030
+    // By glyph alone: rows saved under another theme carry its background.
+    const auto isBlank = [](const TermLine &line) {
+        return line.combining.empty()
+            && std::all_of(line.cells.cbegin(), line.cells.cend(), [](const Cell &c) {
+                   return c.codepoint == ' ' || c.codepoint == 0;
+               });
+    };
+    int used = m_rows;
+    while (used > 0 && isBlank(m_screenLines[used - 1])) --used;
+    for (int r = 0; r < used; ++r) pushScrollbackLine(TermLine(m_screenLines[r]));
+    // Whatever is printed next starts a line of its own. A last line left
+    // marked as wrapped would be joined to it by recentLogicalOutput, and
+    // re-wrapped on a width change as a line that is still running on.
+    if (!m_scrollback.empty()) m_scrollback.back().softWrapped = false;
     for (int r = 0; r < m_rows; ++r)
         clearRow(r);
     m_cursorRow = 0;

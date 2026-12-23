@@ -36,11 +36,14 @@ public:
     // ANTS-5031 — the output stays within `maxRawBytes` uncompressed and
     // `maxFileBytes` on disk; the oldest scrollback lines are left out
     // first.
+    // `keepScreen` false saves a blank screen and all of the scrollback. The
+    // screen saved is always the main one, never a full-screen program's.
     static QByteArray serialize(const TerminalGrid *grid,
                                 const QString &cwd = {},
                                 const QString &pinnedTitle = {},
                                 qint64 maxRawBytes = MAX_RESTORE_RAW_BYTES,
-                                qint64 maxFileBytes = MAX_RESTORE_FILE_BYTES);
+                                qint64 maxFileBytes = MAX_RESTORE_FILE_BYTES,
+                                bool keepScreen = true);
 
     // Restore grid state from serialized data. Out-params:
     //   `cwd`: saved working directory (V2+; empty for V1 files).
@@ -70,7 +73,8 @@ public:
     static QString sessionPath(const QString &tabId);
     static void saveSession(const QString &tabId, const TerminalGrid *grid,
                             const QString &cwd = {},
-                            const QString &pinnedTitle = {});
+                            const QString &pinnedTitle = {},
+                            bool keepScreen = true);
     // ANTS-5131 — saveSession with the compress, hash and write on a worker
     // thread; only the grid walk stays on the caller's thread. One save runs
     // at a time, in call order. A blob that compresses past `maxFileBytes`
@@ -79,7 +83,8 @@ public:
     static void saveSessionAsync(const QString &tabId, const TerminalGrid *grid,
                                  const QString &cwd = {},
                                  const QString &pinnedTitle = {},
-                                 qint64 maxFileBytes = MAX_RESTORE_FILE_BYTES);
+                                 qint64 maxFileBytes = MAX_RESTORE_FILE_BYTES,
+                                 bool keepScreen = true);
     // True once for a tab whose async save wrote nothing: it overshot its cap,
     // or its write failed (ANTS-7323).
     static bool takeOvershoot(const QString &tabId);
@@ -125,12 +130,13 @@ private:
     static QByteArray serializeStream(const TerminalGrid *grid,
                                       const QString &cwd,
                                       const QString &pinnedTitle,
-                                      int firstLine);
+                                      int firstLine, bool keepScreen);
     // ANTS-5131 — the first scrollback line kept so the stream fits
     // `maxRawBytes`.
     static int firstLineWithin(const TerminalGrid *grid, const QString &cwd,
-                               const QString &pinnedTitle, qint64 maxRawBytes);
-    // ANTS-5131 — wraps a compressed payload in the V4 envelope.
+                               const QString &pinnedTitle, qint64 maxRawBytes,
+                               bool keepScreen);
+    // ANTS-5131 — wraps a compressed payload in the SHEC envelope.
     static QByteArray seal(const QByteArray &compressed);
 
     // ANTS-5225 — restore()'s and peek()'s shared decoder, up to the line
@@ -145,12 +151,14 @@ private:
     static constexpr uint32_t MAGIC = 0x414E5453; // "ANTS"
     // V2 added `cwd` after the window title.
     // V3 adds `pinnedTitle` (manual right-click Rename-Tab label) after cwd.
-    static constexpr uint32_t VERSION = 3;
+    // V4 writes a screen row as a scrollback line is written: only its used
+    // cells, with its soft-wrap flag. A build that knows only V3 refuses V4.
+    static constexpr uint32_t VERSION = 4;
 
     // Outer envelope wrapping the qCompress payload. The legacy on-disk
-    // format was raw qCompress() output; V4+ files prefix that payload
+    // format was raw qCompress() output; enveloped files prefix that payload
     // with [SHEC magic][envelope version][SHA-256(payload)][payload len].
-    // The inner stream `VERSION` is unchanged (still 3). The envelope
+    // The inner stream has its own `VERSION`. The envelope
     // magic disambiguates from legacy files: qCompress's first 4 bytes
     // are a big-endian uncompressed-length, which for any real session
     // never reaches 0x53484543. Read path peeks ENVELOPE_MAGIC and

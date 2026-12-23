@@ -86,6 +86,11 @@ public:
     // Send raw data to the PTY (for actions like clear-line)
     void sendToPty(const QByteArray &data);
 
+    // Whether this tab holds more than its shell's prompt or banner, so its
+    // screen is worth saving: input (typed, pasted or sent by a command) went
+    // to the shell, or output has scrolled off the screen since it started.
+    bool screenUsed() const;
+
     // Terminal recording
     void startRecording(const QString &path);
     void stopRecording();
@@ -812,8 +817,11 @@ private:
     // Cross-thread PTY-write entry point — Qt::QueuedConnection invoke
     // so the PTY master FD is only touched on the worker thread. All
     // keystroke / response-callback / paste call sites route through
-    // here.
-    void ptyWrite(const QByteArray &data);
+    // here. isInput false marks a report the terminal sends by itself (a
+    // query reply, focus, the mouse), which screenUsed() does not count.
+    void ptyWrite(const QByteArray &data, bool isInput = true);
+    bool m_inputSent = false;
+    uint64_t m_pushedAtShellStart = 0;  // the grid's scrollbackPushed() then
     // ANTS-5077 — the one ending for a key sent to the shell: clears a stale
     // selection, writes, and copies the key to the other panes in
     // broadcast mode. keyPressEvent sends keys through here only; an IME

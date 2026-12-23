@@ -2,7 +2,7 @@
 
 ## Contract
 
-`SessionManager::serialize` MUST wrap the qCompress payload in a V4
+`SessionManager::serialize` MUST wrap the qCompress payload in a SHEC
 envelope: `[ENVELOPE_MAGIC][ENVELOPE_VERSION][SHA-256(payload)
 (32 bytes)][payload length (uint32)][payload bytes]`. The hash covers
 the compressed bytes, not the uncompressed `QDataStream` raw — hashing
@@ -16,7 +16,7 @@ and refuse to restore on any of:
 - envelope length-field disagrees with the file's trailing-bytes count,
 - hash mismatch.
 
-Pre-V4 files (raw qCompress output, no envelope) MUST still load —
+Files from before the envelope (raw qCompress output, no envelope) MUST still load —
 the magic peek is unambiguous because qCompress's leading 4 bytes are
 a big-endian uncompressed-length, and any real session is well below
 the envelope magic value.
@@ -35,7 +35,7 @@ flip cells into a state the parser never reaches in normal operation.
 
 A SHA-256 checksum over the compressed payload is the cheapest
 defense: one hash per save, one hash per load, no schema break for
-the inner `QDataStream` format (still V3). The envelope is a thin
+the inner `QDataStream` format, which has its own version. The envelope is a thin
 wrapper.
 
 ## Invariants
@@ -77,9 +77,9 @@ compatibility.
 - Backward-compat fall-through for legacy V1-V3 files.
 
 ### Out of scope
-- Migrating legacy files to V4 on first read. Legacy files keep loading
+- Migrating legacy files to the envelope on first read. Legacy files keep loading
   without an upgrade-on-load — a subsequent `saveSession` writes them
-  out as V4 organically.
+  out in the envelope.
 - HMAC instead of SHA-256. The threat model is integrity, not
   authentication; an attacker with write access to the sessions dir
   also has read access, so a keyed MAC adds no extra defense.
@@ -92,6 +92,8 @@ compatibility.
   via session-dir write access fed arbitrary cells into next restore.
 - **V2:** added `cwd` after window title. No integrity change.
 - **V3:** added `pinnedTitle` after `cwd`. No integrity change.
-- **0.7.30 (this fix):** V4 envelope wraps the compressed payload with
+- **0.7.30 (this fix):** the envelope wraps the compressed payload with
   a SHA-256 checksum. Inner stream format unchanged (still V3); only
   the file framing gains the integrity layer.
+- **V4 (ANTS-5729):** a screen row carries its soft-wrap flag and only its
+  used cells. The envelope is unchanged, still version 1.

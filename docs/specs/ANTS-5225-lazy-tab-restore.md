@@ -49,7 +49,7 @@ Both made by the user on 2026-11-26, choosing the recommended option.
 - **A sleeping tab starts no shell.** The rejected option loaded every tab
   in the background after the window showed; it keeps every tab's history
   in memory, as today.
-- **No file-format change.** Startup reads the three fields from the
+- **No file-format change for the titles.** Startup reads the three fields from the
   existing session file (§2's 35 ms). The rejected option wrote titles into
   `tab_order.txt` as well, for near-zero startup cost, at the price of an
   on-disk format change.
@@ -72,7 +72,8 @@ static bool peekSession(const QString &tabId, SessionPeek *out);
 `restore()` and `peek` share one decoder for everything before the
 line records: the size cap, the envelope and its SHA-256 check, the
 uncompressed-length guards, `qUncompress`, magic, version and dimensions.
-The peek then walks each line record with the same per-record caps
+From stream V4 a screen row also carries its soft-wrap flag and only its used
+cells (`tests/features/tab_rename_persist/spec.md` Invariant 1). The peek then walks each line record with the same per-record caps
 `restore()` applies (`kMaxRestoreScrollbackLines`, `kMaxRestoreLineCells`,
 `kMaxRestoreCombiningCells`, `kMaxRestoreCombiningMarks`,
 `kMaxRestoreRows`), skipping cell bytes with `QDataStream::skipRawData`,
@@ -119,7 +120,9 @@ call is a no-op. It then runs today's per-tab order:
    decoded history is put on the grid with `commit`. A refusal moves the
    file aside (`session_restore_refusal`) and the tab carries on empty.
    The cwd and pin are the peeked ones (INV-1 makes them equal).
-2. `clearScreenContent()`.
+2. `moveScreenToScrollback()`: the saved screen joins the history, and the
+   new shell starts on a blank screen below it (ANTS-5729). Which screen was
+   saved is § 4.4's.
 3. `forceRecalcSize()`.
 4. `startShell(startDir, m_config.shellCommand())`, where `startDir` is
    the saved cwd when that directory exists. On failure, stop here.
@@ -161,6 +164,13 @@ resolves tabs through it.
 - **`saveAllSessions`** (forced or not) keeps a sleeping tab's id at its
   place in `tabOrder` and writes no blob for it. `sessionTabIds` lists
   sleeping tabs as it lists any other.
+- **The screen in a blob** (ANTS-5729) is the main screen, also while a
+  full-screen program shows the alternate one. A tab whose
+  `TerminalWidget::screenUsed()` is false saves its scrollback and no screen.
+  It is true once input was sent, or output scrolled off the screen since the
+  shell started. Input is anything typed, pasted or sent by a command since the widget was
+  made; a query reply, a focus report and a mouse report are not. Each opened
+  or restored tab starts at false.
 - **`updateTabTitles`** skips sleeping tabs.
 - **`performTabClose`** on a sleeping tab removes its session file and
   releases nothing (it has no shell), as today. The undo-close record
@@ -174,7 +184,7 @@ resolves tabs through it.
 
 - **INV-1** — For any file `loadSession` accepts, `peekSession` returns
   the title, cwd and pinned title that `loadSession` returns for it,
-  version 1, 2 and 3 streams included.
+  version 1, 2, 3 and 4 streams included.
   *Test:* `tests/features/lazy_tab_restore` saves grids with a title, a cwd
   and a pin, and V2 and V1 streams built by hand, then compares the two
   readers.
@@ -245,8 +255,51 @@ resolves tabs through it.
   *Breaks when:* `onTabChanged` calls `wakeRestoredTab` again, which
   freezes the window for the whole decode.
 
+- **INV-9** (ANTS-5729) — A woken tab keeps its saved screen: every row down
+  to the last with text is the newest scrollback, in order, and the shell
+  starts on a blank screen with the cursor at the top, on a line of its own.
+  *Test:* `LazyTabRestore.Inv9SavedScreenStaysAboveTheNewShell`: a saved grid
+  is restored and `moveScreenToScrollback` run on it; then a scrape that
+  `wakeRestoredTab` calls it between `commit(` and `forceRecalcSize(`.
+  *Breaks when:* the screen is cleared instead, or its last line is left
+  soft-wrapped: `recentLogicalOutput` then joins the new prompt to it, and a
+  width change re-wraps it as a line still running on.
+
+- **INV-10** (ANTS-5729) — A tab saved while the alternate screen is active
+  saves its main screen; the full-screen program's frame is never kept.
+  *Test:* `LazyTabRestore.Inv10AltScreenSavesTheMainScreen`.
+  *Breaks when:* `serializeStream` reads the live rows.
+
+- **INV-11** (ANTS-5729) — A soft-wrapped row of the saved screen comes back
+  soft-wrapped, so a width change rejoins its line.
+  *Test:* `LazyTabRestore.Inv11WrappedScreenRowStaysOneLine`.
+  *Breaks when:* the flag is not written, or `commit` does not copy it.
+
+- **INV-12** (ANTS-5729) — A tab that got no input, and whose output never
+  scrolled off the screen, since it was opened or woken adds no screen to its
+  history; its scrollback is still saved.
+  *Test:* `LazyTabRestore.Inv12UnusedTabDoesNotSaveItsScreen` (a grid case,
+  a scrape that both saves pass `screenUsed()`, and
+  `SessionSaveWorker.BothSavesHonourKeepScreen`) and
+  `TabInputSent.Inv12OnlyInputCountsAsUse` (widget cases, and a scrape for
+  the paste path).
+  *Breaks when:* a terminal report counts as input, or a save ignores it.
+
+- **INV-13** (ANTS-5729) — A saved row's blank tail takes the theme it is
+  restored under. A tail whose background is not the saving theme's default
+  is kept. A V1, V2 or V3 file does not say which theme it had, so its rows
+  lose their blank tail whatever the colour.
+  *Test:* `LazyTabRestore.Inv13BlankTailTakesTheNewTheme`.
+  *Breaks when:* rows are saved at full width.
+
 ## 6. Failure modes
 
+- **An older build opens a V4 file.** It refuses the version, as it refuses
+  any newer one: the file is copied aside, and the tab opens empty with a
+  fresh shell. Nothing is misread.
+- **A V1 to V3 file saved while a full-screen program was open.** It holds that
+  program's frame, not the shell's text, and does not say so. The frame joins
+  the history once, on the first wake after the upgrade.
 - **The file changes or vanishes between peek and wake.** The wake's
   `loadSession` refuses or finds nothing; the tab opens empty with a
   fresh shell, and a refused file is kept aside. That is today's outcome
@@ -273,7 +326,8 @@ resolves tabs through it.
 - `tests/features/lazy_tab_restore/` (new, label `features`): INV-1, INV-2
   and INV-6 as behavioural gtest cases on `SessionManager`; INV-3, INV-4,
   INV-5 and INV-7 as scrapes over the `MainWindow` and `RemoteControl`
-  sources; INV-8 as both. Its `spec.md` cites this document's invariants rather than
+  sources; INV-8, INV-9 and INV-12 as both; INV-10, INV-11 and INV-13 as
+  behavioural cases. Its `spec.md` cites this document's invariants rather than
   restating them. Each case is seen to fail against the pre-change code,
   or against a mutant where the pre-change code has no such surface.
 - `tests/perf/bench_session_save.cpp` gains a `peek` phase reporting
@@ -322,6 +376,9 @@ resolves tabs through it.
 | INV-6 | `tests/features/lazy_tab_restore` (cleanup case) |
 | INV-7 | `tests/features/lazy_tab_restore` (scrape) |
 | INV-8 | `tests/features/lazy_tab_restore` (scrape and decode comparison) |
+| INV-9 | `tests/features/lazy_tab_restore` (grid case and scrape) |
+| INV-10, INV-11, INV-13 | `tests/features/lazy_tab_restore` (grid cases) |
+| INV-12 | `tests/features/lazy_tab_restore` (grid and widget cases, and scrapes) |
 | Startup cost per tab | Partial: `bench_session_save` reports `session.peek_ms`; it runs under the `perf` preset, outside the push gate |
 
 ## 11. Cross-doc impact

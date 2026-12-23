@@ -152,7 +152,8 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     // Under the threaded parse path (0.7.0), PTY writes from this callback cross
     // the GUI → worker thread boundary via ptyWrite().
     m_grid->setResponseCallback([this](const std::string &response) {
-        ptyWrite(QByteArray(response.data(), static_cast<int>(response.size())));
+        ptyWrite(QByteArray(response.data(), static_cast<int>(response.size())),
+                 /*isInput=*/false);
     });
 
     // Clipboard callback (OSC 52). ANTS-1739 — a dedicated channel,
@@ -719,9 +720,10 @@ pid_t TerminalWidget::ptyChildPid() const {
     return m_vtStream ? m_vtStream->childPid() : -1;
 }
 
-void TerminalWidget::ptyWrite(const QByteArray &data) {
+void TerminalWidget::ptyWrite(const QByteArray &data, bool isInput) {
     // Queued invoke so the PTY master FD is only touched on the worker
     // thread.
+    if (isInput && hasPty()) m_inputSent = true;
     if (m_ptyCaptureForTest) m_ptyCaptureForTest(data);
     if (!m_vtStream) return;
     QMetaObject::invokeMethod(m_vtStream, "write", Qt::QueuedConnection,
@@ -776,8 +778,13 @@ void TerminalWidget::noteModelCommandKey(const QKeyEvent &event) {
         m_lastModelCommandMs = QDateTime::currentMSecsSinceEpoch();
 }
 
+bool TerminalWidget::screenUsed() const {
+    return m_inputSent || m_grid->scrollbackPushed() > m_pushedAtShellStart;
+}
+
 bool TerminalWidget::startShell(const QString &workDir, const QString &shell) {
     recalcGridSize();
+    m_pushedAtShellStart = m_grid->scrollbackPushed();
     int rows = m_grid->rows();
     int cols = m_grid->cols();
 
@@ -2344,7 +2351,7 @@ void TerminalWidget::focusInEvent(QFocusEvent *) {
     m_cursorBlinkOn = true;
     m_cursorTimer.start();
     if (m_grid->focusReporting() && hasPty())
-        ptyWrite(QByteArray("\x1B[I"));
+        ptyWrite(QByteArray("\x1B[I"), /*isInput=*/false);
     update();
 }
 
@@ -2353,7 +2360,7 @@ void TerminalWidget::focusOutEvent(QFocusEvent *) {
     m_cursorBlinkOn = false;
     m_cursorTimer.stop();
     if (m_grid->focusReporting() && hasPty())
-        ptyWrite(QByteArray("\x1B[O"));
+        ptyWrite(QByteArray("\x1B[O"), /*isInput=*/false);
     update();
 }
 
@@ -3332,6 +3339,7 @@ void TerminalWidget::performPaste(const QByteArray &data) {
     // ANTS-5075 — one call hands the whole paste to the worker, which feeds the
     // PTY in slices as its write queue drains, so no tail and no end marker is
     // dropped.
+    m_inputSent = true;
     if (m_ptyCaptureForTest) m_ptyCaptureForTest(payload);
     if (m_vtStream)
         QMetaObject::invokeMethod(m_vtStream, "writePaste", Qt::QueuedConnection,
@@ -4070,7 +4078,8 @@ void TerminalWidget::emitMouseReport(int button, int col, int row,
     if (!hasPty()) return;
     if (row < 1 || row > m_grid->rows()) return;
     ptyWrite(encodeMouseReport(button, col, row, mods, press, release,
-                               m_grid->mouseSgrMode()));
+                               m_grid->mouseSgrMode()),
+             /*isInput=*/false);
 }
 
 QByteArray TerminalWidget::encodeMouseReport(int button, int col, int row, int mods,

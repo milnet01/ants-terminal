@@ -215,6 +215,21 @@ TEST(SessionRestoreRefusal, InvCDefaultCapsAreRestoresLimits) {
     EXPECT_NE(decl.find("= MAX_RESTORE_FILE_BYTES"), std::string::npos) << decl;
 }
 
+// INV-C — the stream's size is counted exactly: at its own size it keeps every
+// line, and one byte below it drops one.
+TEST(SessionRestoreRefusal, InvCStreamSizeIsCountedExactly) {
+    TerminalGrid source(24, 80);
+    feed(source, numberedLines(200));
+    constexpr qint64 kEnvelopeHeader = 4 + 4 + 32 + 4;
+    const auto rawSize = [&source](qint64 cap) {
+        return qint64{qUncompress(SessionManager::serialize(&source, {}, {}, cap)
+                                      .mid(kEnvelopeHeader)).size()};
+    };
+    const qint64 whole = rawSize(SessionManager::MAX_RESTORE_RAW_BYTES);
+    EXPECT_EQ(rawSize(whole), whole);
+    EXPECT_LT(rawSize(whole - 1), whole);
+}
+
 // INV-C — serialize writes only what restore accepts, keeping the newest
 // scrollback lines.
 TEST(SessionRestoreRefusal, InvCSaveKeepsNewestLinesWithinCaps) {
