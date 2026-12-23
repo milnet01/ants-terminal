@@ -441,11 +441,11 @@ namespace {
 // keyed alike and the file is read once. Empty falls back to the store's own
 // id_prefix row — a fresh clone whose file shows no ids still must not reissue.
 //
-// Every failure is a 0 rather than a refusal, deliberately. This is a FLOOR: a
-// floor that cannot be read leaves the corpus scan's answer standing, which is
-// the pre-ANTS-5087 behaviour and never worse than it. Refusing here would
-// break allocation on a project that has never been migrated.
-qint64 storeAllocationFloor(const QString &projectPath, const QString &prefix) {
+// No store, or a project never migrated, is a floor of 0: the corpus scan's
+// answer stands. nullopt is a migrated project whose floor could not be read,
+// which would reissue held ids.
+std::optional<qint64> storeAllocationFloor(const QString &projectPath,
+                                           const QString &prefix) {
     const QString canon = QFileInfo(projectPath).canonicalFilePath();
     if (canon.isEmpty())
         return 0;
@@ -465,11 +465,18 @@ qint64 storeAllocationFloor(const QString &projectPath, const QString &prefix) {
     QString pfx = prefix;
     if (pfx.isEmpty()) {
         const auto stored = store->idPrefixFor(row->projectId, &err);
-        if (!stored || stored->isEmpty())
+        if (!stored || stored->isEmpty()) {
+            if (!err.isEmpty())
+                return std::nullopt;
             return 0;
+        }
         pfx = *stored;
     }
-    return store->allocationFloor(row->projectId, pfx, &err);
+    err.clear();
+    const qint64 floor = store->allocationFloor(row->projectId, pfx, &err);
+    if (!err.isEmpty())
+        return std::nullopt;
+    return floor;
 }
 
 }  // namespace
@@ -692,10 +699,13 @@ namespace {
 // a failure: no store on this machine, a project that was never migrated,
 // or one with no id_prefix row yet. A project whose ids the store does not
 // know is exactly the project whose files ARE the corpus.
-qint64 allocationFloor(const QString &projectPath) {
+std::optional<qint64> allocationFloor(const QString &projectPath) {
     QString corpusPrefix;
     const qint64 corpus = corpusHighWater(projectPath, QString(), &corpusPrefix);
-    return qMax(corpus, storeAllocationFloor(projectPath, corpusPrefix));
+    const auto stored = storeAllocationFloor(projectPath, corpusPrefix);
+    if (!stored)
+        return std::nullopt;
+    return qMax(corpus, *stored);
 }
 
 // ANTS-6648 — the store's floor is 64-bit. One the int ids cannot hold is
@@ -711,7 +721,7 @@ CounterInspection inspectCounter(const QString &projectPath, int n) {
     const bool readable = ins.state == CounterState::Ok
         || ins.state == CounterState::EmptyOrAbsent;
     if (n > 0 && readable
-        && idsPastIntMax(qMax<qint64>(ins.value, allocationFloor(projectPath)), n))
+        && idsPastIntMax(qMax<qint64>(ins.value, allocationFloor(projectPath).value_or(0)), n))
         ins.state = CounterState::IdsExhausted;
     return ins;
 }
@@ -759,8 +769,9 @@ QList<int> allocateIds(const QString &projectPath, int n, LockWait wait,
         }
     }
 
-    const qint64 lowest = qMax<qint64>(current, allocationFloor(projectPath));
-    if (idsPastIntMax(lowest, n)) {
+    const auto floor = allocationFloor(projectPath);
+    const qint64 lowest = qMax<qint64>(current, floor.value_or(0));
+    if (!floor || idsPastIntMax(lowest, n)) {
         cleanup();
         return {};
     }
@@ -799,8 +810,9 @@ QList<int> peekIds(const QString &projectPath, int n) {
     // refusal so the caller's counter_failed path fires identically.
     if (insp.state != CounterState::Ok &&
         insp.state != CounterState::EmptyOrAbsent) return {};
-    const qint64 lowest = qMax<qint64>(insp.value, allocationFloor(projectPath));
-    if (idsPastIntMax(lowest, n)) return {};   // as allocateIds
+    const auto floor = allocationFloor(projectPath);
+    const qint64 lowest = qMax<qint64>(insp.value, floor.value_or(0));
+    if (!floor || idsPastIntMax(lowest, n)) return {};   // as allocateIds
     const int base = static_cast<int>(lowest);
     QList<int> ids;
     ids.reserve(n);

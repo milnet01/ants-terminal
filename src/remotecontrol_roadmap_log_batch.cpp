@@ -2624,8 +2624,10 @@ QJsonDocument rlAppendBatchToStore(AppendBatchPlan &p) {
         // section's end position are re-read here, where no other writer
         // can move them. Moved ids re-resolve the {{id:N}} citations.
         if (!p.useStablePrefix) {
-            const qint64 highWater =
-                rlStoreIdHighWater(store, projectId, p.counterPfx);
+            const auto floor = rlStoreIdHighWater(store, projectId, p.counterPfx, err);
+            if (!floor)
+                return false;
+            const qint64 highWater = *floor;
             const qint64 firstId = p.nextId - p.accepted.size();
             if (firstId <= highWater) {
                 if (p.hintUsed) {
@@ -3061,10 +3063,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // ANTS-3809 § 2.3 — on the store path the high-water is the store's own
     // (ANTS-4631: its two id columns, no text scan). There is no counter file
     // to lag or to self-heal, so counterReconciled cannot fire.
-    const qint64 effCounter = writeTarget
-        ? rlStoreIdHighWater(*writeTarget->store, writeTarget->projectId,
-                             counterPfx)
-        : std::max(counter, occupiedHighWater);
+    qint64 effCounter = std::max(counter, occupiedHighWater);
+    if (writeTarget) {
+        QString floorErr;
+        const auto floor = rlStoreIdHighWater(*writeTarget->store, writeTarget->projectId,
+                                              counterPfx, &floorErr);
+        if (!floor)
+            return rlErr(QStringLiteral("store_failed"), floorErr);
+        effCounter = *floor;
+    }
     const bool counterReconciled =
         !useStablePrefix && !writeTarget && effCounter > counter;
 

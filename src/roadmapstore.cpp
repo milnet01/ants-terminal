@@ -3682,10 +3682,13 @@ RoadmapStore::ItemWrite itemFromRow(const QSqlQuery &q) {
 qint64 RoadmapStore::allocationFloor(qint64 projectId, const QString &prefix,
                                      QString *error) const {
     qint64 floor = 0;
-    if (const auto hw = idHighWater(projectId, prefix, error))
+    QString hwError, mxError;
+    if (const auto hw = idHighWater(projectId, prefix, &hwError))
         floor = std::max(floor, *hw);
-    if (const auto mx = maxAllocatedId(projectId, prefix, error))
+    if (const auto mx = maxAllocatedId(projectId, prefix, &mxError))
         floor = std::max(floor, *mx);
+    if (error && !(hwError + mxError).isEmpty())
+        *error = hwError.isEmpty() ? mxError : hwError;
     return floor;
 }
 

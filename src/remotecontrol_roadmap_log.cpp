@@ -354,8 +354,10 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
         // no reference to the rendered file. The corpus floor that
         // used to live inside rlStoreIdHighWater() read a documented
         // sample id as an allocation and burned ~5,370 ids.
-        const qint64 highWater =
-            rlStoreIdHighWater(store, projectId, prefix);
+        const auto floor = rlStoreIdHighWater(store, projectId, prefix, &seamErr);
+        if (!floor)
+            return rlErr(QStringLiteral("store_failed"), seamErr);
+        const qint64 highWater = *floor;
         allocated = highWater + 1;
         if (req.contains(QStringLiteral("id_hint"))) {
             // The rule is the markdown path's, unchanged; only the
@@ -496,8 +498,10 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
             w.position = endPos + 1;
         }
         if (!useStablePrefix) {
-            const qint64 highWater =
-                rlStoreIdHighWater(store, projectId, prefix);
+            const auto floor = rlStoreIdHighWater(store, projectId, prefix, err);
+            if (!floor)
+                return false;
+            const qint64 highWater = *floor;
             if (restoring) {
                 const auto held = rlCounterIdFiled(store, projectId, prefix, allocated, err);
                 if (!held)
