@@ -10,7 +10,7 @@ migration.
 
 | Case | Invariant | Asserts |
 |---|---|---|
-| `queryableIsWritable` | INV-1 | With `DEMO-0007` out of the file, `flip`, `flip_batch`, `set_body` and `amend_field` each succeed, and the item ends `shipped`. |
+| `queryableIsWritable` | INV-1 | With `DEMO-0007` out of the file, `flip`, `annotate`, `flip_batch`, `set_body` and `amend_field` each succeed, and the item ends `shipped`. |
 | `fileOnlyRefusesWithCause` | INV-2 | A bullet added to the file by hand and absent from the store refuses `bullet_not_found` with a message naming the store and `roadmap_migrate`; the file is unchanged. |
 | `locatorPrecedenceHolds` | INV-3 | A `flip_batch` locator carrying `DEMO-0007`'s id and `DEMO-0003`'s headline flips `DEMO-0007` only. |
 | `markdownUnchanged` | INV-4 | On a project the store does not serve, `flip`, `flip_batch`, `amend_body` and `amend_field` reply exactly as the golden files under `golden/` record, with the sandbox path replaced by `<ROOT>`. |

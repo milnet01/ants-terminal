@@ -259,6 +259,14 @@ TEST(roadmap_store_locate, queryableIsWritable) {
     EXPECT_EQ(statusOf(pid, id), QStringLiteral("in-progress"));
 
     ASSERT_TRUE(dropFromFile(root, {id}));
+    QJsonObject noteReq = base(root, "annotate");
+    noteReq[QStringLiteral("id")]   = id;
+    noteReq[QStringLiteral("note")] = QStringLiteral("Noted while out of the file.");
+    const QJsonObject note = rc.cmdRoadmapLogFlipForTest(noteReq).object();
+    EXPECT_TRUE(note.value(QStringLiteral("ok")).toBool()) << "annotate: " << dump(note);
+    EXPECT_TRUE(proseOf(pid, id).contains(QStringLiteral("Noted while out of the file.")));
+
+    ASSERT_TRUE(dropFromFile(root, {id}));
     QJsonObject loc;
     loc[QStringLiteral("id")] = id;
     QJsonObject batchReq = flipBatchReq(root, loc);
