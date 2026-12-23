@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8034 -->
+<!-- ants-roadmap-id-high-water: ANTS=8035 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -147457,6 +147457,14 @@ reports are asked for separately, each time.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: src/remotecontrol_roadmap_query_verb.cpp.
+
+- 🚧 [ANTS-8035] **Quitting while a background worker runs can crash the program.**
+  Self-deleting QThread::create workers were started and forgotten, so one could still run while the program tore itself down. A kept core shows the About window's version check corrupting the heap that way. The same shape sat in the audit window, the Claude projects window, the review windows, screenshot paste, the update window and audit_run.
+  startWaitedForAtQuit (src/workerthread.h) starts such a worker, and quitting waits up to 5 s for all of them together.
+  Very likely also what ANTS-7903 saw: on 2026-12-09 the roadmap window's blame parse had this shape, until 1b26926c4.
+  **Layman:** Closing the app while it is still doing something in the background could crash it at the very end. It now waits up to five seconds for that work.
+  Kind: fix.
+  Source: in-session-2026-12-23, core dump of test_dialogs 2026-12-18.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
