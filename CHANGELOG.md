@@ -99,6 +99,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Quitting waits up to five seconds for work still running in the background.** (ANTS-8035)
+  This covers the About window's version check, an audit, a saved screenshot and
+  the like, which now get time to finish before the program shuts down.
+
 - **The test audit finds passwords, API keys and real web addresses in Python and C++ tests** (ANTS-8033)
 
 - **File outlines and symbol reads include C and C++ unions** (ANTS-8032)
