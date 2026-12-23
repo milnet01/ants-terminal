@@ -305,6 +305,7 @@ Taken over from claude-config's `bash-veto-roadmap-target` test on
 | V1–V6 | A grep or cat of this project's own `ROADMAP.md` blocks, by bare, `./` and absolute path, piped, and after a newline. |
 | V7–V10 | A grep of other projects' roadmaps (`*/ROADMAP.md`, a case glob, `../Other/`, an absolute glob) does not block. |
 | V11 | `grep -v ROADMAP.md` (ANTS-2169's exclusion) does not block. |
+| V11c–V11f | Inverting on another pattern reads the file, so `grep -v TODO ROADMAP.md` blocks, as does the piped form (ANTS-6096). |
 | V12–V17 | Naming the file without reading it (`stat`, `ls -l`, `git add`) and a path-scoped `git diff` do not block. |
 | V18 | `git diff --stat -- a.sh` runs, with a tip (ANTS-7229). |
 | V19 | `git diff --stat` written as text (an echo) does not stop a grep of `ROADMAP.md` in the same command from blocking (ANTS-6635). |

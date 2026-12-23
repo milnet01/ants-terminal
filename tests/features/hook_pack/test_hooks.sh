@@ -345,6 +345,12 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V10 pass 'grep -l foo /mnt/Games/Scripts/Linux/*/ROADMAP.md'
     # V11: ANTS-2169's exclusion still stands.
     rt_check V11 pass 'git ls-files | grep -v ROADMAP.md'
+    rt_check V11a pass 'git ls-files | grep -v -e ROADMAP.md'
+    # ANTS-6096: inverting on another pattern still reads the file.
+    rt_check V11c block 'grep -v TODO ROADMAP.md'
+    rt_check V11d block 'grep -rv TODO ./ROADMAP.md'
+    rt_check V11e block 'grep -v -e TODO ROADMAP.md'
+    rt_check V11f block 'cat ROADMAP.md | grep -v TODO'
     # V11b: `-v` inside a word is not the flag; a fixture path holding one
     # (mktemp's ants-tests-v…) once let V3 through.
     rt_check V11b block 'grep foo my-vault/notes.md ROADMAP.md'
