@@ -9,14 +9,18 @@
 //
 // Exit 0 = all invariants hold.
 
+#include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
 #include "claudeintegration.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
+#include <QCoreApplication>
 #include <QFile>
+#include <QPushButton>
 #include <QSignalSpy>
+#include <QStatusBar>
 #include <QTemporaryDir>
 
 #include <string>
@@ -246,4 +250,36 @@ TEST(ClaudePromptLifecycle, RuleRetention) {
         << "clearing awaitingInput must clear the retained rule";
     EXPECT_EQ(s3.state, ClaudeState::ToolUse);
     EXPECT_EQ(spy.count(), 2);
+}
+
+// INV-9 — the bar offers Dismiss and Add to allowlist. Allow and Deny looked
+// like answers to Claude Code but only hid the bar.
+TEST(ClaudePromptLifecycle, Ants5906DismissOnlyHidesTheNotice) {
+    constexpr pid_t kShell = 4242;   // never probed: the entry is not polled
+    QStatusBar bar;
+    ClaudeIntegration ci;
+    ClaudeTabTracker tracker;
+    ClaudeStatusBarController ctrl(&bar, nullptr);
+    ctrl.attach(&ci, &tracker, nullptr, nullptr);
+    QSignalSpy cleared(&ctrl, &ClaudeStatusBarController::statusMessageCleared);
+
+    tracker.markShellAwaitingInput(kShell, true, QStringLiteral("Bash(ls *)"));
+    ctrl.maybeShowPromptForActiveTab(kShell);
+
+    auto *group = bar.findChild<QWidget *>(QStringLiteral("claudeAllowBtn"));
+    ASSERT_NE(group, nullptr) << "the permission bar was not shown";
+    QStringList labels;
+    QPushButton *dismiss = nullptr;
+    for (auto *b : group->findChildren<QPushButton *>()) {
+        labels << b->text();
+        if (b->text() == QLatin1String("Dismiss")) dismiss = b;
+    }
+    EXPECT_EQ(labels.join(QLatin1Char('|')).toStdString(), "Dismiss|Add to allowlist");
+    ASSERT_NE(dismiss, nullptr);
+
+    dismiss->click();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    EXPECT_EQ(bar.findChild<QWidget *>(QStringLiteral("claudeAllowBtn")), nullptr);
+    EXPECT_EQ(cleared.count(), 1);
+    EXPECT_FALSE(tracker.shellState(kShell).awaitingInput);
 }

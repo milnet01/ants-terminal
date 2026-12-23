@@ -20,6 +20,7 @@
 #include "configpaths.h"
 #include "mcpdversion.h"
 #include "mcporientation.h"
+#include "shellutils.h"
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
@@ -1065,4 +1066,136 @@ TEST(ClaudeSetup, Ants6620SourceLineExpandsNothing) {
     EXPECT_TRUE(sh.readAllStandardOutput().contains("fixture-sourced"))
         << "the script at a path with shell characters was not sourced: "
         << line.toStdString();
+}
+
+// ANTS-6022 — the hook scripts live in config.json's folder, so they follow
+// XDG_CONFIG_HOME. Entries written for another folder keep working until the
+// user installs again, which moves them without running anything twice.
+TEST(ClaudeSetup, Ants6022HooksFollowTheConfigFolder) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString settings = sb.home + QStringLiteral("/.claude/settings.json");
+    const QString foreign = QStringLiteral("/x/foreign.sh");
+    ASSERT_TRUE(writeFile(
+        settings,
+        "{\"hooks\":{\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\","
+        "\"command\":\"/x/foreign.sh\"}]}]}}"));
+    ASSERT_TRUE(installStatusHooks().ok);
+    ASSERT_TRUE(installGitContextHook().ok);
+    const QString oldForward = ConfigPaths::antsClaudeForwardScript();
+    const QString oldGit = ConfigPaths::antsClaudeGitContextScript();
+    ASSERT_EQ(oldForward, sb.home + QStringLiteral(
+        "/.config/ants-terminal/hooks/claude-forward.sh"));
+
+    const QString moved = sb.path(QStringLiteral("cfg"));
+    sb.env.setEnv("XDG_CONFIG_HOME", moved.toUtf8());
+    const QString newForward = ConfigPaths::antsClaudeForwardScript();
+    const QString newGit = ConfigPaths::antsClaudeGitContextScript();
+    EXPECT_EQ(newForward, moved + QStringLiteral("/ants-terminal/hooks/claude-forward.sh"));
+
+    // Nothing reinstalled: the old entries work, and say where they run.
+    const Status before = statusHooksStatus();
+    EXPECT_EQ(before.state, State::Installed) << before.detail.toStdString();
+    EXPECT_TRUE(before.detail.contains(QFileInfo(oldForward).absolutePath()))
+        << before.detail.toStdString();
+    EXPECT_EQ(gitContextStatus().state, State::Installed);
+    ASSERT_TRUE(writeFile(oldForward, "stale"));
+    EXPECT_TRUE(refreshStatusHookScript().ok);
+    EXPECT_EQ(readFile(oldForward), statusHookScript().toUtf8())
+        << "the copy the entries still run must be kept current";
+    EXPECT_FALSE(QFile::exists(newForward)) << "a refresh never installs";
+
+    ASSERT_TRUE(installStatusHooks().ok);
+    ASSERT_TRUE(installGitContextHook().ok);
+    const QJsonObject hooks = readJson(settings).value("hooks").toObject();
+    for (const QString &event : hooks.keys()) {
+        const QJsonArray entries = hooks.value(event).toArray();
+        const bool prompt = event == QLatin1String("UserPromptSubmit");
+        EXPECT_EQ(entriesWithCommand(entries, prompt ? newGit : newForward), 1)
+            << event.toStdString();
+        EXPECT_EQ(entriesWithCommand(entries, prompt ? oldGit : oldForward), 0)
+            << event.toStdString();
+        if (prompt) EXPECT_EQ(entriesWithCommand(entries, foreign), 1);
+    }
+    EXPECT_TRUE(QFile::exists(oldForward)) << "a running session still calls it";
+    const Status after = statusHooksStatus();
+    EXPECT_EQ(after.state, State::Installed);
+    EXPECT_FALSE(after.detail.contains(QStringLiteral("install again")))
+        << after.detail.toStdString();
+
+    // An entry in each folder collapses to one.
+    QJsonObject root = readJson(settings);
+    QJsonObject both = root.value("hooks").toObject();
+    QJsonArray stop = both.value("Stop").toArray();
+    stop.append(QJsonObject{{"hooks", QJsonArray{QJsonObject{
+        {"type", "command"}, {"command", oldForward}}}}});
+    both["Stop"] = stop;
+    root["hooks"] = both;
+    ASSERT_TRUE(writeFile(settings, QJsonDocument(root).toJson()));
+    ASSERT_TRUE(installStatusHooks().ok);
+    const QJsonArray fixed =
+        readJson(settings).value("hooks").toObject().value("Stop").toArray();
+    EXPECT_EQ(entriesWithCommand(fixed, newForward), 1);
+    EXPECT_EQ(entriesWithCommand(fixed, oldForward), 0);
+}
+
+// A config folder whose name needs quoting: the entry must reach the script
+// whole, and be recognised again.
+TEST(ClaudeSetup, Ants6022HookPathIsQuotedWhenItNeedsIt) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString settings = sb.home + QStringLiteral("/.claude/settings.json");
+    sb.env.setEnv("XDG_CONFIG_HOME", sb.path(QStringLiteral("it's a cfg")).toUtf8());
+    ASSERT_TRUE(installStatusHooks().ok);
+    ASSERT_TRUE(installGitContextHook().ok);
+    const QString forward = ConfigPaths::antsClaudeForwardScript();
+    const QJsonArray stop =
+        readJson(settings).value("hooks").toObject().value("Stop").toArray();
+    ASSERT_EQ(entriesWithCommand(stop, shellQuote(forward)), 1);
+
+    QProcess shell;
+    shell.start(QStringLiteral("/bin/sh"),
+                {QStringLiteral("-c"), shellQuote(forward) + QStringLiteral(" </dev/null")});
+    ASSERT_TRUE(shell.waitForFinished(10000));
+    EXPECT_EQ(shell.exitCode(), 0) << "the command must run the script";
+
+    EXPECT_EQ(statusHooksStatus().state, State::Installed);
+    EXPECT_EQ(gitContextStatus().state, State::Installed);
+    const QByteArray before = readFile(settings);
+    ASSERT_TRUE(installStatusHooks().ok);
+    ASSERT_TRUE(installGitContextHook().ok);
+    EXPECT_EQ(readFile(settings), before) << "installing again changes nothing";
+}
+
+// Only an entry that is our script and nothing else is ours to move.
+TEST(ClaudeSetup, Ants6022AWrappedEntryIsTheUsersOwn) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString settings = sb.home + QStringLiteral("/.claude/settings.json");
+    const QString wrapped = QStringLiteral("/usr/bin/timeout 5 ")
+                            + ConfigPaths::antsClaudeForwardScript();
+    const QJsonObject group{{"hooks", QJsonArray{QJsonObject{
+        {"type", "command"}, {"command", wrapped}}}}};
+    ASSERT_TRUE(writeFile(settings, QJsonDocument(QJsonObject{{"hooks",
+        QJsonObject{{"Stop", QJsonArray{group}}}}}).toJson()));
+    ASSERT_TRUE(installStatusHooks().ok);
+    const QJsonArray stop =
+        readJson(settings).value("hooks").toObject().value("Stop").toArray();
+    EXPECT_EQ(entriesWithCommand(stop, wrapped), 1);
+    EXPECT_EQ(entriesWithCommand(stop, ConfigPaths::antsClaudeForwardScript()), 1);
+}
+
+// Entries can run a copy in a folder that is neither the current one nor
+// ~/.config; the start-up refresh keeps that copy current too.
+TEST(ClaudeSetup, Ants6022RefreshReachesTheFolderTheEntriesName) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    sb.env.setEnv("XDG_CONFIG_HOME", sb.path(QStringLiteral("one")).toUtf8());
+    ASSERT_TRUE(installStatusHooks().ok);
+    const QString wired = ConfigPaths::antsClaudeForwardScript();
+    sb.env.setEnv("XDG_CONFIG_HOME", sb.path(QStringLiteral("two")).toUtf8());
+    ASSERT_TRUE(writeFile(wired, "stale"));
+    EXPECT_TRUE(refreshStatusHookScript().ok);
+    EXPECT_EQ(readFile(wired), statusHookScript().toUtf8());
+    EXPECT_FALSE(QFile::exists(ConfigPaths::antsClaudeForwardScript()));
 }

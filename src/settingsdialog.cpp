@@ -284,7 +284,7 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     layout->addRow("Notification Timeout:", m_notificationTimeout);
 
     // Claude Code hook installer (0.6.33, user-requested 2026-04-18).
-    // Writes ~/.config/ants-terminal/hooks/claude-forward.sh and merges
+    // Writes <config>/ants-terminal/hooks/claude-forward.sh and merges
     // hook entries into ~/.claude/settings.json so that tool-use /
     // permission / session events reach the ants-terminal status bar in
     // real time instead of via the ~50ms transcript-file debounce path.

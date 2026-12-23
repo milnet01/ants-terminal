@@ -395,14 +395,13 @@ QString MainWindow::mcpGetEnvironment(const QJsonObject &args) {
 // ANTS-7070 — get_text's provider. Registered in setupClaudeMcpProviders.
 QString MainWindow::mcpGetText(const QJsonObject &args) {
     if (!m_remoteControl) return QString::fromUtf8(kRcUnavailable);
-    // ANTS-1244 INV-9 — tab=0 is a valid index distinct from
-    // "tab omitted"; gate via isDouble(). Same shape for lines
-    // (matches RemoteControl::cmdGetText).
+    // ANTS-1244 INV-9 — tab=0 is a valid index distinct from "tab
+    // omitted", so only what was sent is passed on. Passed as sent:
+    // cmdGetText refuses a number that is not whole.
     QJsonObject req;
-    if (args.value("tab").isDouble())   req["tab"]   = args.value("tab").toInt();
-    if (args.value("lines").isDouble()) req["lines"] = args.value("lines").toInt();
-    if (args.value("max_bytes").isDouble())
-        req["max_bytes"] = args.value("max_bytes").toInt();
+    for (const char *key : {"tab", "lines", "max_bytes"})
+        if (args.contains(QLatin1String(key)))
+            req[QLatin1String(key)] = args.value(QLatin1String(key));
     // ANTS-1392 — forward caller_cwd so cmdGetText's
     // tab-resolution falls through to terminalForCaller when
     // `tab` is omitted.

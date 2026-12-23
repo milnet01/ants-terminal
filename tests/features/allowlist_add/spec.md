@@ -62,7 +62,8 @@ redundant rule (false negative, benign).
   command starts with `cmd ` or is exactly `cmd`.
 - A simple `Bash(cmd *)` rule subsumes a **compound** narrow rule
   (segments separated by `&&`, `||`, `;`, `|`) **only if every segment**
-  independently starts with `cmd ` (or equals `cmd`). Matches Claude
+  independently starts with `cmd ` (or equals `cmd`). A separator needs
+  no space around it: `cmd|cmd x` is covered. Matches Claude
   Code's per-segment evaluation. Flat-prefix-based subsumption is
   prohibited — `Bash(make *)` does NOT subsume
   `Bash(make x | tail y && ctest z | tail w)` because the `tail` and

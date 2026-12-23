@@ -51,9 +51,9 @@ static int runMain() {
             fail("INV-2b: cmdSendText must validate the `text` field via isString() — "
                  "matches Kitty's \"text is required and must be a string\" contract");
         }
-        // INV-3: tab distinguished via isDouble (not `toInt() == 0`).
-        if (body.find("isDouble()") == std::string::npos) {
-            fail("INV-3: cmdSendText must use isDouble() to distinguish \"tab omitted\" "
+        // INV-3: an absent tab is told from tab 0 (not `toInt() == 0`).
+        if (body.find("tabVal.isUndefined()") == std::string::npos) {
+            fail("INV-3: cmdSendText must use isUndefined() to distinguish \"tab omitted\" "
                  "from \"tab 0\" — toInt()-based check silently targets tab 0");
         }
         // INV-4: calls sendToPty on the target.

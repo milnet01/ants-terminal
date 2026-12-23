@@ -33,11 +33,12 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "ANTS-5515. Contract: tests/features/mcp_dependency_inventory/"
                         "spec.md. Lines are read by pattern, not by a YAML parser. Runtime "
                         "sources: .nvmrc, .node-version, .python-version, .ruby-version, "
-                        ".tool-versions, rust-toolchain(.toml), go.mod, requires-python, "
-                        "rust-version, engines.node, a workflow's *-version: and, in "
-                        "CMakeLists.txt, a Qt find_package; cmake_minimum_required is a "
-                        "floor (ANTS-7807); a "
-                        "YAML Flatpak manifest's runtime-version (ANTS-7305). "
+                        ".tool-versions, rust-toolchain(.toml), engines.node, a "
+                        "workflow's *-version:, a Qt find_package in CMakeLists.txt and a "
+                        "YAML Flatpak manifest's runtime-version (ANTS-7305). Floors: "
+                        "cmake_minimum_required, go.mod's go line, rust-version and "
+                        "requires-python; the last is a runtime when it has an upper "
+                        "bound or an exact version (ANTS-7807, ANTS-7963). "
                         "A version file counts at the project root only.");
                     QJsonObject schema;
                     schema["type"] = "object";
@@ -1578,14 +1579,11 @@ void appendToolSchemasReports(QJsonArray &tools) {
                             "can sum to MORE than window_24h.total because a "
                             "single near-miss may be blocked by several gates "
                             "simultaneously (ANTS-1947: total counts events, "
-                            "by_blocked_by counts gate-hits). ANTS-1972 — the "
-                            "firings-mode slim `near_misses.total_24h` EXCLUDES "
-                            "idle-end-suppressed near-misses while near_misses-"
-                            "mode `window_24h.total` INCLUDES them; at the same "
-                            "instant firings.total_24h + "
-                            "firings.idle_end_suppressed_24h == "
-                            "near_misses-mode window_24h.total (not a bug — the "
-                            "slim block reports actionable gaps only).");
+                            "by_blocked_by counts gate-hits). Both modes leave out "
+                            "near-misses blocked only by idle_end_of_session and "
+                            "count them apart: `idle_end_suppressed` in each "
+                            "near_misses window, `idle_end_suppressed_24h` in "
+                            "the slim block.");
                         props["mode"] = modeProp;
                     }
                     schema["properties"] = props;

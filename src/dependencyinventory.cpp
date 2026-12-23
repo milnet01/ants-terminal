@@ -60,7 +60,7 @@ QString withoutComment(const QString &s, QString *comment = nullptr) {
 }
 
 // `kind` is "runtime", or "floor" for the oldest version a build accepts, which
-// nothing runs on (ANTS-7807). Either way the name has a source, so
+// nothing runs on (ANTS-7807, ANTS-7963). Either way the name has a source, so
 // addUnsourcedRuntimes leaves it alone.
 void addRuntime(Inventory *inv, const QString &name, const QString &version,
                 const QString &file, int line, const char *kind = "runtime") {
@@ -199,8 +199,8 @@ void matchFirstLine(const QStringList &lines, const QString &rel, const char *pa
 }
 
 void scanByRegex(const QString &root, const QString &rel, const char *pattern,
-                 const QString &name, Inventory *inv) {
-    matchFirstLine(readLines(root, rel, inv), rel, pattern, name, inv);
+                 const QString &name, Inventory *inv, const char *kind = "runtime") {
+    matchFirstLine(readLines(root, rel, inv), rel, pattern, name, inv, kind);
 }
 
 void scanFirstLine(const QString &root, const QString &rel, const QString &name, Inventory *inv) {
@@ -234,6 +234,18 @@ void scanPackageJson(const QString &root, const QString &rel, Inventory *inv) {
     addRuntime(inv, QStringLiteral("node"), node, rel, at);
 }
 
+// requires-python is a floor when it sets only a minimum (">=3.11"). With an
+// upper bound or an exact version it also says what to run.
+void scanPyproject(const QString &root, const QString &rel, Inventory *inv) {
+    const QStringList lines = readLines(root, rel, inv);
+    const QString python = QStringLiteral("python");
+    const qsizetype before = inv->rows.size();
+    matchFirstLine(lines, rel, R"re(^\s*requires-python\s*=\s*"(>=?\s*[0-9.]+)\s*")re",
+                   python, inv, "floor");
+    if (inv->rows.size() == before)
+        matchFirstLine(lines, rel, R"re(^\s*requires-python\s*=\s*"([^"]+)")re", python, inv);
+}
+
 void scanFetchContent(const QStringList &lines, const QString &rel, Inventory *inv);
 
 void scanRuntimeFile(const QString &root, const QString &rel, const QString &base, Inventory *inv) {
@@ -250,11 +262,12 @@ void scanRuntimeFile(const QString &root, const QString &rel, const QString &bas
     else if (base == QLatin1String("rust-toolchain.toml"))
         scanByRegex(root, rel, R"re(^\s*channel\s*=\s*"([^"]+)")re", QStringLiteral("rust"), inv);
     else if (base == QLatin1String("go.mod"))
-        scanByRegex(root, rel, R"(^go\s+(\S+))", QStringLiteral("go"), inv);
+        scanByRegex(root, rel, R"(^go\s+(\S+))", QStringLiteral("go"), inv, "floor");
     else if (base == QLatin1String("pyproject.toml"))
-        scanByRegex(root, rel, R"re(^\s*requires-python\s*=\s*"([^"]+)")re", QStringLiteral("python"), inv);
+        scanPyproject(root, rel, inv);
     else if (base == QLatin1String("Cargo.toml"))
-        scanByRegex(root, rel, R"re(^\s*rust-version\s*=\s*"([^"]+)")re", QStringLiteral("rust"), inv);
+        scanByRegex(root, rel, R"re(^\s*rust-version\s*=\s*"([^"]+)")re", QStringLiteral("rust"),
+                    inv, "floor");
     else if (base == QLatin1String("package.json"))
         scanPackageJson(root, rel, inv);
     else if (base == QLatin1String("CMakeLists.txt")) {

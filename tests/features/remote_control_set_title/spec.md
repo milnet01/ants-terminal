@@ -10,9 +10,11 @@ the auto-title path takes over again.
 
 Request shape:
 
-    {"cmd":"set-title","tab":<int optional>,"title":"<string>"}
+    {"cmd":"set-title","tab":<int optional>,"title":"<string>",
+     "caller_cwd":"<path optional>"}
 
-- `tab` — optional 0-based index. Omitted → active tab. Validated
+- `tab` — optional 0-based index. Omitted → the tab whose folder is
+  `caller_cwd` when one is given (ANTS-6273), else the active tab. Validated
   via `QJsonValue::isDouble()` so `--remote-tab 0` stays meaningful
   (consistent with `send-text`).
 - `title` — required JSON string. Empty string clears the pin.
@@ -25,6 +27,8 @@ Response shape on success:
 
 - `set-title: missing or non-string "title" field`
 - `set-title: no tab at index <i>`
+- `set-title: no open tab in caller_cwd` — `tab` omitted and no open tab
+  has that folder
 
 The pin persists for the lifetime of the tab — closing the tab
 clears the pin entry alongside `m_tabSessionIds` so the
@@ -48,7 +52,8 @@ When the pin is cleared (empty `title`):
   via `isString()`.
 - **INV-3** `cmdSetTitle` uses `isDouble()` to disambiguate "tab
   omitted" from "tab 0" (consistent with `send-text`); the
-  no-tab fallback resolves via `currentTabIndexForRemote()`.
+  fallback with neither `tab` nor `caller_cwd` resolves via
+  `currentTabIndexForRemote()`.
 - **INV-4** `MainWindow::setTabTitleForRemote(int, const QString&)`
   is declared public, returns `bool`, non-const.
 - **INV-5** The titleChanged-signal lambda in `connectTerminal`

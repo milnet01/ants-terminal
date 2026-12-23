@@ -638,7 +638,7 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
     connect(m_integration, &ClaudeIntegration::permissionRequested,
             this, [this](const QString &tool, const QString &input) {
         // ANTS-1835 — route the prompt to its owning tab BEFORE painting the
-        // bottom-bar message + Allow/Deny buttons. The hook server is a
+        // bottom-bar message + buttons. The hook server is a
         // single UDS shared across every Claude in every tab, and the
         // PermissionRequest hook is deliberately ungated at the integration
         // layer (claude_status_bar_per_tab I3) — the slot must do the
@@ -741,18 +741,19 @@ void ClaudeStatusBarController::showPermissionPrompt(pid_t awaitingPid,
         btnLayout->setSpacing(4);
 
         const Theme &th = Themes::byName(m_currentThemeName);
-        auto *allowBtn = new QPushButton("Allow", btnWidget);
-        allowBtn->setStyleSheet(QStringLiteral("QPushButton { background: %1; color: %2; border-radius: 3px; padding: 1px 8px; font-size: 10px; }")
-            .arg(th.ansi[2].name(), th.bgPrimary.name()));
-        auto *denyBtn = new QPushButton("Deny", btnWidget);
-        denyBtn->setStyleSheet(QStringLiteral("QPushButton { background: %1; color: %2; border-radius: 3px; padding: 1px 8px; font-size: 10px; }")
-            .arg(th.ansi[1].name(), th.bgPrimary.name()));
+        const QString buttonStyle = QStringLiteral(
+            "QPushButton { background: %1; color: %2; border-radius: 3px; "
+            "padding: 1px 8px; font-size: 10px; }")
+            .arg(th.bgSecondary.name(), th.textPrimary.name());
+        // ANTS-5906 — one Dismiss, not Allow and Deny: nothing here answers
+        // Claude Code, whose own prompt stays in the terminal.
+        auto *dismissBtn = new QPushButton("Dismiss", btnWidget);
+        dismissBtn->setToolTip("Hide this notice. Answer Claude in the terminal.");
+        dismissBtn->setStyleSheet(buttonStyle);
         auto *addBtn = new QPushButton("Add to allowlist", btnWidget);
-        addBtn->setStyleSheet(QStringLiteral("QPushButton { background: %1; color: %2; border-radius: 3px; padding: 1px 8px; font-size: 10px; }")
-            .arg(th.bgSecondary.name(), th.textPrimary.name()));
+        addBtn->setStyleSheet(buttonStyle);
 
-        btnLayout->addWidget(allowBtn);
-        btnLayout->addWidget(denyBtn);
+        btnLayout->addWidget(dismissBtn);
         btnLayout->addWidget(addBtn);
         // ANTS-5753 — at the left end, so the pills do not shift.
         m_statusBar->insertPermanentWidget(0, btnWidget);
@@ -762,15 +763,7 @@ void ClaudeStatusBarController::showPermissionPrompt(pid_t awaitingPid,
         // is now driven by the tracker's shellStateChanged signal.
         apply();
 
-        // Allow and Deny only dismiss this bar and clear the awaiting flag:
-        // neither sends anything to Claude Code, which still shows its own
-        // prompt. Whether they should answer it is ANTS-5906.
-        connect(allowBtn, &QPushButton::clicked, btnWidget, [this, btnWidget, clearPromptActive]() {
-            btnWidget->deleteLater();
-            emit statusMessageCleared();
-            clearPromptActive();
-        });
-        connect(denyBtn, &QPushButton::clicked, btnWidget, [this, btnWidget, clearPromptActive]() {
+        connect(dismissBtn, &QPushButton::clicked, btnWidget, [this, btnWidget, clearPromptActive]() {
             btnWidget->deleteLater();
             emit statusMessageCleared();
             clearPromptActive();
@@ -857,8 +850,8 @@ void ClaudeStatusBarController::maybeShowPromptForActiveTab(pid_t focusedPid) {
     // The newly-focused tab has a still-pending permission prompt whose
     // bottom-bar buttons were torn down on the previous tab switch
     // (refreshStatusBarForActiveTab Category C). Re-paint them so the user
-    // can Allow/Deny from the bar without hunting in the terminal. The
-    // prompt now belongs to the focused tab, so belongsToFocused is true.
+    // sees it and can add its rule from the bar. The prompt now belongs to the
+    // focused tab, so belongsToFocused is true.
     // ANTS-1851.
     showPermissionPrompt(focusedPid, /*belongsToFocused=*/true, st.awaitingRule);
 }
@@ -866,7 +859,7 @@ void ClaudeStatusBarController::maybeShowPromptForActiveTab(pid_t focusedPid) {
 void ClaudeStatusBarController::clearPromptAnchorsForTabSwitch(pid_t newlyFocusedPid) {
     if (!m_statusBar) return;
     // The hook-server path uses a QWidget container named "claudeAllowBtn"
-    // holding Allow/Deny/Add children; the scroll-scan path creates a bare
+    // holding Dismiss/Add children; the scroll-scan path creates a bare
     // QPushButton with the same objectName. Finding by QWidget covers both.
     for (auto *w : m_statusBar->findChildren<QWidget *>(QStringLiteral("claudeAllowBtn"))) {
         const QVariant pidVar = w->property("claudeAwaitingPid");

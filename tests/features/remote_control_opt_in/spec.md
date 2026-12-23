@@ -87,6 +87,14 @@ such as `1.5` or `1e10` refuses rather than sending keystrokes to tab 0,
 which is what `QJsonValue::toInt()` returns for it. *Test:*
 `RemoteControlOptIn.Ants6637TabMustBeAWholeNumber`.
 
+### Invariant 6 — the write verbs default to the caller's tab (ANTS-6273)
+
+With no `tab`, `send-text` and `set-title` use the tab
+`RemoteControl::callerTabIndex` names: the one whose folder is `caller_cwd`.
+A `caller_cwd` that is empty or that no open tab has refuses `no_window`, so
+keystrokes never reach another project's tab. Without a `caller_cwd` they use the focused tab, as
+`--remote` does. *Test:* `RemoteControlOptIn.Ants6273WriteVerbsUseTheCallersTab`.
+
 ## Regression history
 
 - **Introduced:** by design; the initial remote-control implementation

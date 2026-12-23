@@ -6251,7 +6251,8 @@ void TerminalWidget::markClaudeQuestionPending() {
 void TerminalWidget::writeCommand(const QString &cmd) {
     if (hasPty() && !cmd.isEmpty()) {
         ptyWrite(cmd.toUtf8());
-        ptyWrite(QByteArray("\n", 1));
+        // CR, the byte Enter sends: a raw-mode program reads LF as Ctrl+J.
+        ptyWrite(QByteArray("\r", 1));
     }
 }
 

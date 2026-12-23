@@ -98,11 +98,12 @@ QJsonDocument newTabReply(int idx, bool started, bool rawBypass, int stripped) {
     return QJsonDocument(out);
 }
 
-// ANTS-6989 — true when one of `vs` is a JSON number that is not a whole
-// int. toInt() reads 1.5 or 1e10 as 0, which the handler then acts on.
+// ANTS-6989 — true when one of `vs` was given and is not a whole int.
+// toInt() reads 1.5, 1e10 or "2" as 0, which the handler then acts on or
+// takes for an absent argument.
 bool anyNotWholeInt(std::initializer_list<QJsonValue> vs) {
     for (const QJsonValue &v : vs)
-        if (v.isDouble() && !RemoteControl::wholeIntArg(v)) return true;
+        if (!v.isUndefined() && !v.isNull() && !RemoteControl::wholeIntArg(v)) return true;
     return false;
 }
 
@@ -461,10 +462,20 @@ QJsonDocument RemoteControl::cmdLs() {
     return QJsonDocument(out);
 }
 
+std::optional<int> RemoteControl::callerTabIndex(const ants::RootProvider *roots,
+                                                 const QJsonObject &req) {
+    if (!req.contains(QStringLiteral("caller_cwd"))) return std::nullopt;
+    const QString callerCwd = req.value(QStringLiteral("caller_cwd")).toString();
+    if (callerCwd.isEmpty()) return -1;   // a script's unset folder variable
+    const ants::ResolvedRoot rr = ants::resolveCallerCwdRoot(roots, callerCwd);
+    return rr.source == ants::ResolvedRoot::Source::ExplicitMatch
+        ? rr.tabIndex.value_or(-1) : -1;
+}
+
 QJsonDocument RemoteControl::cmdSendText(const QJsonObject &req) {
     // Request shape: {"cmd":"send-text","tab":<int>,"text":"<string>",
     //                 "raw":<bool optional>}
-    //   - `tab` optional (default: the active tab)
+    //   - `tab` optional (default: caller_cwd's tab, else the active tab)
     //   - `text` required; UTF-8 written to the tab's PTY. By default
     //     dangerous C0 control bytes (0x00-0x08, 0x0B-0x1F, 0x7F) are
     //     stripped to prevent local-UID processes from injecting ESC
@@ -483,13 +494,12 @@ QJsonDocument RemoteControl::cmdSendText(const QJsonObject &req) {
     }
     const QString text = textVal.toString();
     // `tab` arrives as a JSON number. toInt() returns 0 for a missing
-    // or non-number value, which would silently target tab 0 — use
-    // the `isDouble()` check to distinguish "not specified" from
-    // "specified as 0" so `--remote-tab 0` stays meaningful.
+    // or non-number value, which would silently target tab 0, so an
+    // absent one is told from 0 and any other value must be whole.
     const QJsonValue tabVal = req.value("tab");
     TerminalWidget *target = nullptr;
-    if (tabVal.isDouble()) {
-        // ANTS-6637 — 1.5 or 1e10 refuses; toInt() would read it as tab 0.
+    if (!tabVal.isUndefined() && !tabVal.isNull()) {
+        // ANTS-6637 — 1.5, 1e10 or "2" refuses; toInt() would read it as tab 0.
         const std::optional<int> tab = wholeIntArg(tabVal);
         if (!tab) {
             return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
@@ -500,6 +510,12 @@ QJsonDocument RemoteControl::cmdSendText(const QJsonObject &req) {
         if (!target) {
             return QJsonDocument(mcp::refusal(QStringLiteral("no_window"), QStringLiteral(
                 "send-text: no tab at index %1").arg(idx)));
+        }
+    } else if (const std::optional<int> own = callerTabIndex(m_roots, req)) {
+        target = m_main->wakeTerminalAtTab(*own);
+        if (!target) {
+            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"), QStringLiteral(
+                "send-text: no open tab in caller_cwd")));
         }
     } else {
         target = m_main->currentTerminal();
@@ -761,9 +777,9 @@ QJsonDocument RemoteControl::cmdLastSelection(const QJsonObject &req) {
 
 QJsonDocument RemoteControl::cmdSetTitle(const QJsonObject &req) {
     // Request shape: {"cmd":"set-title","tab":<int optional>,"title":"<string>"}
-    //   - `tab` optional; default = active tab. `isDouble()` guard to
-    //     keep `--remote-tab 0` distinct from "tab omitted" — same
-    //     pattern as send-text.
+    //   - `tab` optional; default = caller_cwd's tab, else the active
+    //     tab. `isDouble()` guard to keep `--remote-tab 0` distinct
+    //     from "tab omitted" — same pattern as send-text.
     //   - `title` required (must be a string). Empty string clears the
     //     pin and lets the auto-title path resume — useful for
     //     scripts that want to "reset to default" without restarting
@@ -784,9 +800,15 @@ QJsonDocument RemoteControl::cmdSetTitle(const QJsonObject &req) {
     }
     if (tabVal.isDouble()) {
         idx = tabVal.toInt();
+    } else if (const std::optional<int> own = callerTabIndex(m_roots, req)) {
+        idx = *own;
+        if (idx < 0) {
+            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"), QStringLiteral(
+                "set-title: no open tab in caller_cwd")));
+        }
     } else {
-        // No explicit tab → resolve the active one. We need an index
-        // (not just a TerminalWidget*) because `setTabTitleForRemote`
+        // Neither a tab nor a caller_cwd → resolve the active one. We need
+        // an index (not just a TerminalWidget*) because `setTabTitleForRemote`
         // operates by index. Look up via currentIndex() rather than
         // walking all tabs.
         idx = m_main->currentTabIndexForRemote();

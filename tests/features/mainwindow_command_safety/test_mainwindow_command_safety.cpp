@@ -1,11 +1,13 @@
 // Main-window commands and exports fail safely — see spec.md. ANTS-5079.
-// Source-scrape of the MainWindow sources.
+// Source-scrape of the MainWindow sources; INV-6 also drives a shell-less
+// TerminalWidget.
 
 #include <QFile>
 #include <QString>
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "terminalwidget.h"
 
 
 namespace {
@@ -95,6 +97,31 @@ TEST(MainwindowCommandSafety, WriteCommandGetsNoSecondEnter) {
     ASSERT_FALSE(review.isEmpty()) << "reviewRequested handler not found";
     EXPECT_TRUE(review.contains(QStringLiteral("t->writeCommand(claudeLaunch(")))
         << "the review command is sent with a second Enter into Claude";
+}
+
+// INV-6 — the byte is the Enter key's: a raw-mode program reads LF as Ctrl+J.
+TEST(MainwindowCommandSafety, Ants6300WriteCommandEndsWithCr) {
+    TerminalWidget w;
+    QByteArray sent;
+    w.setPtyCaptureForTest([&sent](const QByteArray &d) { sent += d; });
+    w.writeCommand(QStringLiteral("ls -l"));
+    EXPECT_EQ(sent.toStdString(), "ls -l\r");
+}
+
+// INV-8 — ants.send("\x03") is Ctrl+C alone, never Ctrl+C and Enter.
+TEST(MainwindowCommandSafety, Ants6300PluginSendIsVerbatim) {
+    TerminalWidget w;
+    QByteArray sent;
+    w.setPtyCaptureForTest([&sent](const QByteArray &d) { sent += d; });
+    w.sendToPty(QByteArray("\x03"));
+    EXPECT_EQ(sent.toStdString(), "\x03");
+
+    const std::string mw = ants_test::slurpMainWindow();
+    const size_t at = mw.find("&PluginManager::sendToTerminal, this");
+    ASSERT_NE(at, std::string::npos);
+    const std::string handler = mw.substr(at, mw.find("});", at) - at);
+    EXPECT_NE(handler.find("sendToPty(text.toUtf8())"), std::string::npos) << handler;
+    EXPECT_EQ(handler.find("writeCommand"), std::string::npos) << handler;
 }
 
 // INV-7

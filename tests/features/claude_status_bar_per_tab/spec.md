@@ -57,7 +57,7 @@ For every hook event arriving on the singleton's UDS:
   hooks are still dropped.
 - **I7 — A question is not a permission (ANTS-6898).** Claude Code sends
   `PermissionRequest` for `AskUserQuestion`, in any letter case. That event MUST NOT emit
-  `permissionRequested`, so no Allow / Deny / Add to allowlist bar
+  `permissionRequested`, so no Dismiss / Add to allowlist bar
   appears; the question path (ANTS-1858) shows the tab as awaiting
   input. Test: `ClaudeStatusBarPerTab.QuestionIsNotAPermission`.
 - **I8 — A read is not an edit (ANTS-6914).** `fileTouched` carries

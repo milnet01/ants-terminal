@@ -221,6 +221,14 @@ public:
         return static_cast<int>(d);
     }
 
+    // ANTS-6273 — the tab a write verb (send-text, set-title) uses when the
+    // request names no `tab`: caller_cwd's, as the read verbs use. nullopt
+    // without a caller_cwd, so the verb takes its focused default; -1 when it
+    // is empty or no open tab has it, which the verb refuses rather than write
+    // to another project's tab.
+    static std::optional<int> callerTabIndex(const ants::RootProvider *roots,
+                                             const QJsonObject &req);
+
     // ANTS-1348 — server-side byte cap on `get-text` responses.
     //
     // Default cap matches the MCP bridge's 1 MiB receive budget so the

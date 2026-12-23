@@ -85,6 +85,7 @@ struct Sandbox {
         env.setEnv("XDG_RUNTIME_DIR", a.toLocal8Bit());
         env.setEnv("TMPDIR", b.toLocal8Bit());
         env.setEnv("HOME", home.toLocal8Bit());
+        env.setEnv("XDG_CONFIG_HOME", (home + QStringLiteral("/.config")).toLocal8Bit());
         env.unsetEnv("ANTS_MCP_SOCKET");
         env.unsetEnv("ANTS_CLAUDE_HOOK_SOCKET");
     }
@@ -438,7 +439,7 @@ TEST(ClaudeSocketRuntimeDir, Inv6RefreshOnlyWhatExists) {
     Sandbox sb;
     ASSERT_TRUE(sb.ok());
     const QString file = ConfigPaths::antsClaudeForwardScript();
-    ASSERT_TRUE(file.startsWith(sb.home)) << "precondition: HOME drives the path: " << file.toStdString();
+    ASSERT_TRUE(file.startsWith(sb.home)) << "precondition: the sandbox drives the path: " << file.toStdString();
     const QString expected = ants::claude_setup::statusHookScript();
 
     // Absent: nothing is created.

@@ -100,7 +100,7 @@ static int runMain() {
         }
         if (ntBody.find("writeCommand(") != std::string::npos) {
             fail("INV-5c (neg): newTabForRemote must NOT use writeCommand — "
-                 "writeCommand auto-appends \\n, which would silently turn "
+                 "writeCommand adds Enter, which would silently turn "
                  "every new-tab --remote-command into a launch and break "
                  "the byte-faithful contract");
         }

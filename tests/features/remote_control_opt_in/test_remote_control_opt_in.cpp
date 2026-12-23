@@ -21,9 +21,12 @@
 #include "../../_support/xdg_guard.h"
 #include "config.h"
 #include "remotecontrol.h"
+#include "rootprovider.h"
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QFileInfo>
+#include <QJsonObject>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
@@ -280,4 +283,59 @@ TEST(RemoteControlOptIn, Ants6637TabMustBeAWholeNumber) {
     ASSERT_FALSE(body.empty()) << "cmdSendText body not found";
     EXPECT_NE(body.find("wholeIntArg(tabVal)"), std::string::npos)
         << "send-text must read `tab` through wholeIntArg";
+}
+
+namespace {
+
+// Three open tabs; `tabs` holds each one's folder.
+class TabsProvider final : public ants::RootProvider {
+public:
+    explicit TabsProvider(QStringList tabs) : m_tabs(std::move(tabs)) {}
+    QString fallbackRoot() const override { return m_tabs.value(0); }
+    QString fallbackRoadmapPath() const override { return {}; }
+    std::optional<int> fallbackTab() const override { return 0; }
+    ants::ResolvedRoot::Source fallbackSource() const override {
+        return ants::ResolvedRoot::Source::EmptyFallback;
+    }
+    std::optional<int> tabForCwd(const QString &canonical) const override {
+        const qsizetype i = m_tabs.indexOf(canonical);
+        return i < 0 ? std::nullopt : std::optional<int>(int(i));
+    }
+
+private:
+    QStringList m_tabs;
+};
+
+}  // namespace
+
+// Invariant 6 (ANTS-6273) — with no `tab`, the write verbs use the caller's
+// own tab. The verbs need a live MainWindow, so the lookup is called and the
+// handlers are checked to use it.
+TEST(RemoteControlOptIn, Ants6273WriteVerbsUseTheCallersTab) {
+    QTemporaryDir one, two, none;
+    ASSERT_TRUE(one.isValid() && two.isValid() && none.isValid());
+    const auto canon = [](const QTemporaryDir &d) {
+        return QFileInfo(d.path()).canonicalFilePath();
+    };
+    const TabsProvider roots({canon(one), canon(two)});
+    const auto tabFor = [&roots](const QString &cwd) {
+        return RemoteControl::callerTabIndex(
+            &roots, QJsonObject{{QStringLiteral("caller_cwd"), cwd}});
+    };
+    EXPECT_EQ(tabFor(two.path()), std::optional<int>(1));
+    EXPECT_EQ(tabFor(none.path()), std::optional<int>(-1))
+        << "a folder with no open tab must refuse, not fall back";
+    EXPECT_EQ(tabFor(none.path() + QStringLiteral("/gone")), std::optional<int>(-1));
+    EXPECT_EQ(RemoteControl::callerTabIndex(&roots, QJsonObject()), std::nullopt)
+        << "no caller_cwd keeps the focused-tab default";
+    EXPECT_EQ(tabFor(QString()), std::optional<int>(-1))
+        << "an empty caller_cwd must not type into the focused tab";
+
+    const std::string rc = ants_test::stripComments(ants_test::slurpRemoteControl());
+    for (const char *fn : {"RemoteControl::cmdSendText(", "RemoteControl::cmdSetTitle("}) {
+        const std::string body = ants_test::slurpFunctionBody(rc, fn);
+        ASSERT_FALSE(body.empty()) << fn;
+        EXPECT_NE(body.find("callerTabIndex(m_roots, req)"), std::string::npos) << fn;
+        EXPECT_NE(body.find("no open tab in caller_cwd"), std::string::npos) << fn;
+    }
 }

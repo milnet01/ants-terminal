@@ -330,7 +330,7 @@ signals:
 
 public:
     // ANTS-1851 — re-paint a still-pending permission prompt's bottom-bar
-    // message + Allow/Deny buttons when the user switches TO the tab that
+    // message + buttons when the user switches TO the tab that
     // owns it. Called from MainWindow::refreshStatusBarForActiveTab AFTER
     // its Category-C anchor teardown. No-op unless the focused shell's
     // tracker entry has awaitingInput && a retained rule.
@@ -401,7 +401,7 @@ private:
     void maybeFireDeferredChipSwitch(pid_t shellPid);
 
     // ANTS-1835/1850/1851 — build (or rebuild) the permission-prompt UI for
-    // an owning shell: per-shell dedup, lifecycle anchor, Allow/Deny/Add
+    // an owning shell: per-shell dedup, lifecycle anchor, Dismiss/Add
     // buttons (only when belongsToFocused), and retraction wiring scoped to
     // the owning terminal. Shared by the permissionRequested slot and the
     // tab-switch rebuild path so both stay byte-identical.

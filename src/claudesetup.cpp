@@ -153,6 +153,98 @@ bool eventRuns(const QJsonArray &entries, const QString &command) {
     return false;
 }
 
+// The file `command` runs when it is one absolute path and nothing else, bare
+// or as shellQuote() writes it. Empty for any other command line: one with
+// arguments or a wrapper in front of the script is the user's own.
+QString commandPath(const QString &command) {
+    static const QRegularExpression kBarePath(
+        QStringLiteral("\\A/[^\\s;&|<>()$`\"'\\\\]+\\z"));
+    if (kBarePath.match(command).hasMatch()) return command;
+    if (command.size() < 3 || !command.startsWith(QLatin1String("'/"))) return {};
+    QString path = command.mid(1, command.size() - 2);
+    path.replace(QLatin1String("'\\''"), QLatin1String("'"));
+    return singleQuote(path) == command ? path : QString();
+}
+
+// Is `command` a script of ours named `fileName`, in any config folder?
+bool runsOurScript(const QString &command, const QString &fileName) {
+    return commandPath(command).endsWith(QStringLiteral("/ants-terminal/hooks/")
+                                         + fileName);
+}
+
+// ANTS-6022 — does `command` run our script `scriptPath` other than as the
+// installer now writes it? The hooks folder follows XDG_CONFIG_HOME, so an
+// older entry can name the same file under another ants-terminal/hooks, or
+// name this path without the quotes it needs.
+bool runsMovedCopy(const QString &command, const QString &scriptPath) {
+    return command != shellQuote(scriptPath)
+           && (command == scriptPath
+               || runsOurScript(command, QFileInfo(scriptPath).fileName()));
+}
+
+// The command an event's entries run our script with: the installer's, or one
+// running a copy in another folder, which keeps working where it is. The
+// installer's when neither.
+QString wiredCommand(const QJsonArray &entries, const QString &scriptPath) {
+    const QString installed = shellQuote(scriptPath);
+    if (eventRuns(entries, installed)) return installed;
+    for (const auto &v : entries)
+        for (const auto elems = v.toObject().value(QStringLiteral("hooks")).toArray();
+             const auto &h : elems) {
+            const QString command = h.toObject().value(QStringLiteral("command")).toString();
+            if (runsOurScript(command, QFileInfo(scriptPath).fileName()))
+                return command;
+        }
+    return installed;
+}
+
+// Rewrites every such entry (runsMovedCopy) to run `scriptPath`, or drops it
+// when `scriptPath` already runs, so the event runs it once.
+// True when something changed. The old file stays: a Claude Code session
+// started earlier still runs it.
+bool repointMovedCopies(QJsonArray &entries, const QString &scriptPath) {
+    const QString installed = shellQuote(scriptPath);
+    bool runs = eventRuns(entries, installed);
+    bool changed = false;
+    QJsonArray kept;
+    for (const auto &v : std::as_const(entries)) {
+        QJsonObject group = v.toObject();
+        QJsonArray hooks;
+        bool groupChanged = false;
+        for (const auto elems = group.value(QStringLiteral("hooks")).toArray();
+             const auto &h : elems) {
+            QJsonObject hook = h.toObject();
+            if (!runsMovedCopy(hook.value(QStringLiteral("command")).toString(),
+                               scriptPath)) {
+                hooks.append(h);
+                continue;
+            }
+            groupChanged = true;
+            if (runs) continue;
+            hook[QStringLiteral("command")] = installed;
+            hooks.append(hook);
+            runs = true;
+        }
+        if (!groupChanged) {
+            kept.append(v);
+            continue;
+        }
+        changed = true;
+        if (hooks.isEmpty()) continue;
+        group[QStringLiteral("hooks")] = hooks;
+        kept.append(group);
+    }
+    if (changed) entries = kept;
+    return changed;
+}
+
+// Added to an Installed row whose entries run `ran`, not `scriptPath`.
+QString movedCopyNote(const QString &ran, const QString &scriptPath) {
+    if (ran == scriptPath) return {};
+    return QStringLiteral(" The script runs from %1; install again to move it to %2.")
+        .arg(QFileInfo(ran).absolutePath(), QFileInfo(scriptPath).absolutePath());
+}
+
 // ANTS-7989 — Claude Code refuses a tool call whose PreToolUse hook outlives
 // its timeout. The forwarder caps its own send at 1 s, but bash and Python
 // start-up on a loaded machine passed a 2 s limit, so it gets 10.
@@ -165,7 +257,7 @@ constexpr int kGitContextTimeoutSec = 2;   // the git-context spec's value
 QJsonObject hookEntry(const QString &scriptPath, bool withMatcher, int timeoutSec) {
     QJsonObject wrapper;
     if (withMatcher) wrapper[QStringLiteral("matcher")] = QString();
-    wrapper[QStringLiteral("hooks")] = QJsonArray{commandHook(scriptPath, timeoutSec)};
+    wrapper[QStringLiteral("hooks")] = QJsonArray{commandHook(shellQuote(scriptPath), timeoutSec)};
     return wrapper;
 }
 
@@ -342,27 +434,31 @@ bool claudeCodeDetected() {
 
 // --- status-bar hooks -----------------------------------------------------
 //
-// Installs ~/.config/ants-terminal/hooks/claude-forward.sh, which forwards the
+// Installs <config>/ants-terminal/hooks/claude-forward.sh, which forwards the
 // hook event JSON on stdin to the terminal's socket (statusHookScript), and
 // merges one entry per claudeHookEvents() event into ~/.claude/settings.json.
 // Hooks the user already has are preserved.
 
 Status statusHooksStatus() {
-    const QString scriptPath = ConfigPaths::antsClaudeForwardScript();
-    const bool scriptPresent = QFile::exists(scriptPath);
+    const QString installPath = ConfigPaths::antsClaudeForwardScript();
     const QJsonObject hooks = readHooks();
+    // ANTS-6022 — judged where the entries run it, which may be an older folder.
+    const QString command = wiredCommand(
+        hooks.value(claudeHookEvents().first()).toArray(), installPath);
+    const QString scriptPath = commandPath(command);
+    const bool scriptPresent = QFile::exists(scriptPath);
     bool hooksWired = true;   // ANTS-2205 — EVERY event the installer writes
     bool timeoutsShort = false;   // ANTS-7989
     // ANTS-6620 — runs our script, not merely has the key: the user's own
     // hooks sit on these events too.
     for (const QString &event : claudeHookEvents()) {
         const QJsonArray entries = hooks.value(event).toArray();
-        if (!eventRuns(entries, scriptPath)) {
+        if (!eventRuns(entries, command)) {
             hooksWired = false;
             break;
         }
         timeoutsShort = timeoutsShort
-            || anyTimeoutTooShort(entries, scriptPath, kForwarderTimeoutSec);
+            || anyTimeoutTooShort(entries, command, kForwarderTimeoutSec);
     }
     if (scriptPresent && hooksWired && timeoutsShort)
         return {State::Partial,
@@ -371,7 +467,8 @@ Status statusHooksStatus() {
                                "call. Install again to update them.")};
     if (scriptPresent && hooksWired)
         return {State::Installed,
-                QStringLiteral("✓ Hooks installed. Status updates in real time.")};
+                QStringLiteral("✓ Hooks installed. Status updates in real time.")
+                    + movedCopyNote(scriptPath, installPath)};
     if (scriptPresent)
         return {State::Partial,
                 QStringLiteral("Helper script present but ~/.claude/settings.json "
@@ -414,13 +511,27 @@ QString statusHookScript() {
 
 Outcome refreshStatusHookScript() {
     const QString scriptPath = ConfigPaths::antsClaudeForwardScript();
-    if (!QFileInfo::exists(scriptPath))
-        return {true, QStringLiteral("Hooks not installed; nothing to refresh.")};
     const QByteArray wanted = statusHookScript().toUtf8();
-    QFile current(scriptPath);
-    if (current.open(QIODevice::ReadOnly) && current.readAll() == wanted)
-        return {true, QStringLiteral("Hook forwarder is up to date.")};
-    return writeScript(scriptPath, QString::fromUtf8(wanted));
+    Outcome result{true, QStringLiteral("Hooks not installed; nothing to refresh.")};
+    // ANTS-6022 — and each copy in another folder that an entry still runs.
+    QStringList paths{scriptPath};
+    const QJsonObject hooks = readHooks();
+    for (const QString &event : claudeHookEvents()) {
+        const QString wired =
+            commandPath(wiredCommand(hooks.value(event).toArray(), scriptPath));
+        if (!paths.contains(wired)) paths.append(wired);
+    }
+    for (const QString &path : std::as_const(paths)) {
+        if (!QFileInfo::exists(path)) continue;
+        QFile current(path);
+        const bool upToDate =
+            current.open(QIODevice::ReadOnly) && current.readAll() == wanted;
+        const Outcome one = upToDate
+            ? Outcome{true, QStringLiteral("Hook forwarder is up to date.")}
+            : writeScript(path, QString::fromUtf8(wanted));
+        if (result.ok) result = one;   // a failure is what the caller hears
+    }
+    return result;
 }
 
 Outcome installStatusHooks() {
@@ -440,8 +551,11 @@ Outcome installStatusHooks() {
         // user-added hooks on the same event intact. ANTS-7989 — an entry an
         // older install wrote gets the longer timeout.
         QJsonArray existing = hooks.value(event).toArray();
-        if (eventRuns(existing, scriptPath)) {
-            if (!raiseTimeouts(existing, scriptPath, kForwarderTimeoutSec)) continue;
+        const bool repointed = repointMovedCopies(existing, scriptPath);
+        if (eventRuns(existing, shellQuote(scriptPath))) {
+            if (!raiseTimeouts(existing, shellQuote(scriptPath), kForwarderTimeoutSec)
+                && !repointed)
+                continue;
         } else {
             existing.append(hookEntry(scriptPath, false, kForwarderTimeoutSec));
         }
@@ -473,10 +587,13 @@ Outcome installStatusHooks() {
 static QString gitContextHookScript();
 
 Status gitContextStatus() {
-    const QString scriptPath = ConfigPaths::antsClaudeGitContextScript();
+    const QString installPath = ConfigPaths::antsClaudeGitContextScript();
+    const QJsonArray entries =
+        readHooks().value(QStringLiteral("UserPromptSubmit")).toArray();
+    const QString command = wiredCommand(entries, installPath);   // ANTS-6022
+    const QString scriptPath = commandPath(command);
     const bool scriptPresent = QFile::exists(scriptPath);
-    const bool hookWired = eventRuns(
-        readHooks().value(QStringLiteral("UserPromptSubmit")).toArray(), scriptPath);
+    const bool hookWired = eventRuns(entries, command);
     // ANTS-5109 — present is not current: compare the content, so an older
     // script (pre-ANTS-4999) prompts a reinstall instead of reading as done.
     bool scriptCurrent = false;
@@ -492,7 +609,8 @@ Status gitContextStatus() {
     if (scriptPresent && hookWired)
         return {State::Installed,
                 QStringLiteral("✓ Installed globally. Every Claude Code prompt "
-                               "carries a <git-context> block.")};
+                               "carries a <git-context> block.")
+                    + movedCopyNote(scriptPath, installPath)};
     if (scriptPresent)
         return {State::Partial,
                 QStringLiteral("Helper script present but the UserPromptSubmit "
@@ -517,8 +635,11 @@ Outcome installGitContextHook() {
     QJsonArray existing = hooks.value(QStringLiteral("UserPromptSubmit")).toArray();
     // Only append where our script is not already referenced, keeping the
     // user's own UserPromptSubmit hooks intact alongside ours.
-    if (!eventRuns(existing, scriptPath)) {
-        existing.append(hookEntry(scriptPath, true, kGitContextTimeoutSec));
+    const bool repointed = repointMovedCopies(existing, scriptPath);
+    const bool runs = eventRuns(existing, shellQuote(scriptPath));
+    if (repointed || !runs) {
+        if (!runs)
+            existing.append(hookEntry(scriptPath, true, kGitContextTimeoutSec));
         hooks[QStringLiteral("UserPromptSubmit")] = existing;
         root[QStringLiteral("hooks")] = hooks;
         Outcome written = writeClaudeSettings(settingsPath, root);

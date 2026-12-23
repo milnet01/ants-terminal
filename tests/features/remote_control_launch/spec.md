@@ -51,7 +51,7 @@ multi-line input or send control sequences.
 - **INV-4** `cmdLaunch` delegates to `MainWindow::newTabForRemote`
   (no parallel implementation).
 - **INV-5 (cross-cutting)** `MainWindow::newTabForRemote` uses
-  `sendToPty` (raw bytes) rather than `writeCommand` (auto-newline)
+  `sendToPty` (raw bytes) rather than `writeCommand` (adds Enter)
   for the deferred command write — keeps `new-tab`'s "caller owns
   newline" contract honest. Was `writeCommand` until 2026-04-21
   when `launch` shipped and exposed the contract drift.

@@ -47,6 +47,9 @@ controller's near-miss emit path.
   `nowMs` and project match; `all_time` has no window filter;
   `distinct_signatures` counts post-sort distinct blocked_by arrays;
   `excluded_pre_epoch_count` counts only in-scope records (ANTS-6644).
+  A record blocked only by `idle_end_of_session` is left out of every count
+  in both windows, as in `statsSlim`, and counted in that window's
+  `idle_end_suppressed` (ANTS-6013).
 - **INV-13** — `fromJson` of legacy JSON missing optional fields
   returns Record with struct-default fallbacks; idempotent
   re-serialisation holds for writer-produced records.

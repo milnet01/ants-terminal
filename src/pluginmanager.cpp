@@ -144,17 +144,11 @@ void PluginManager::teardownEngine(LuaEngine *engine, QThread *thread) {
         return;
     }
     if (engine) {
-        // ANTS-2117 — sever the BlockingQueuedConnection settings.get edge
-        // BEFORE posting Unload, so an Unload handler's settings.get finds no
-        // connected slot, returns at once, and Lua sees nil (spec S5b). It
-        // was added because finishTeardown's wait once ran no events, so the
-        // blocked worker and this thread deadlocked until the timeout
-        // zombified a healthy plugin. Since ANTS-5107, waitServicingCalls
-        // delivers blocked settings calls during the wait, which is why
-        // settings.set stays connected. Whether this disconnect can go too
-        // (Unload's settings.get would then work) is ANTS-6024.
-        QObject::disconnect(engine, &LuaEngine::settingsGetRequested,
-                            this, nullptr);
+        // The settings.get and settings.set edges stay connected: an Unload
+        // handler reads and saves its state through them, and
+        // waitServicingCalls answers those blocking calls during the wait
+        // (spec S5b, ANTS-6024).
+
         // ANTS-5107 — skip the worker's queued backlog and end its running
         // handler, so Unload is not held past the deadline.
         engine->beginTeardown();
