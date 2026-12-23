@@ -15,10 +15,17 @@ and an uppercase-only probe once left it out of a survey's figures.
 """
 import json
 import os
+import re
 
-# The store the Python tools read by default. Unlike the C++ and
-# tools/roadmap-store-backup.sh, it ignores XDG_DATA_HOME (ANTS-6069).
-DEFAULT_STORE = os.path.expanduser("~/.local/share/ants-terminal/roadmap.sqlite")
+# The store the Python tools read by default.
+DEFAULT_STORE = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+    "ants-terminal", "roadmap.sqlite")
+
+# The names roadmap_migrate reads in docs/roadmap/: archiveNameRx and
+# phaseArchiveNameRx in src/roadmapmigrate.cpp.
+ARCHIVE_NAME = re.compile(
+    r"(?:(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)|P[0-9]+(?:\.[0-9]+)?)\.md")
 
 # kRoadmapCandidates' folders, in its order.
 ROADMAP_DIRS = ("", "docs", "docs/private", "docs/internal", "docs/fork", ".github")
@@ -35,6 +42,17 @@ def root_roadmap(root):
         if entry.lower() == "roadmap.md" and os.path.isfile(path):
             return path
     return None
+
+
+def archive_files(root):
+    """The rotated roadmap archives under root/docs/roadmap, as sorted strs."""
+    folder = os.path.join(root, "docs", "roadmap")
+    try:
+        entries = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    return [os.path.join(folder, e) for e in entries
+            if ARCHIVE_NAME.fullmatch(e) and os.path.isfile(os.path.join(folder, e))]
 
 
 def layout_roadmap(directory):

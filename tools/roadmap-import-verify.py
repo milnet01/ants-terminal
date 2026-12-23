@@ -23,8 +23,8 @@ failure, not a silent pass.
 """
 import argparse, collections, pathlib, re, sqlite3, sys
 
-from roadmap_kinds import CANONICAL_KINDS
-from roadmap_paths import DEFAULT_STORE, root_roadmap
+from roadmap_kinds import CANONICAL_KINDS, KIND_VALUE
+from roadmap_paths import DEFAULT_STORE, archive_files, root_roadmap
 
 ALIASES = {"improve": "enhancement", "docs": "doc", "bugfix": "fix",
            "testing": "test", "spike": "research", "feat": "feature",
@@ -34,12 +34,9 @@ ALIASES = {"improve": "enhancement", "docs": "doc", "bugfix": "fix",
            "performance": "perf", "process + tooling": "chore",
            "audit": "audit-fix"}
 
-# Narrower than roadmap-corpus-survey.py's ID_DASHED: a digit-initial prefix
-# is not matched (ANTS-6065).
-BULLET = re.compile(r"^- (?:📋|🚧|✅|💭) \[([A-Za-z][A-Za-z0-9_-]*-\d+)\]")
-# Not roadmap_kinds.KIND_VALUE: no backtick guard, and the value runs to the
-# end of the line rather than stopping at a period, as rxKind() does (ANTS-6064).
-KIND = re.compile(r"Kind:\s*\**\s*([^\n*]+)")
+# roadmap-corpus-survey.py's ID_DASHED grammar: a prefix holding a letter.
+BULLET = re.compile(r"^- (?:📋|🚧|✅|💭) "
+                    r"\[((?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9_-]*-\d+)\]")
 
 
 def _flush_kind(cur, block, out):
@@ -48,8 +45,8 @@ def _flush_kind(cur, block, out):
         return
     vals = []
     for line in block:
-        for raw in KIND.findall(line):
-            v = raw.strip().lower().rstrip(".,;")
+        for raw in KIND_VALUE.findall(line):
+            v = raw.strip().lower()
             if v in CANONICAL_KINDS:
                 vals.append(v)
             elif v in ALIASES:
@@ -62,7 +59,7 @@ def declared_kinds(root):
     """id -> canonical kind, over ROADMAP.md and any rotated archives."""
     live = root_roadmap(root)
     srcs = [pathlib.Path(live)] if live else []
-    srcs += sorted((root / "docs/roadmap").glob("*.md"))
+    srcs += [pathlib.Path(p) for p in archive_files(root)]
     out, seen_any = {}, False
     for src in srcs:
         if not src.exists():

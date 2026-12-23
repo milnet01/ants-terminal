@@ -1875,6 +1875,15 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
 
+    # ANTS-6063 and on — the roadmap Python tools follow the app's rules; see
+    # tests/features/roadmap_python_tools/spec.md.
+    add_test(NAME roadmap_python_tools
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/roadmap_python_tools/test_roadmap_python_tools.sh")
+    set_tests_properties(roadmap_python_tools PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77)
+
     # ANTS-6656 — tools/check-roadmap.sh's --allow ids match literally; see
     # tests/features/check_roadmap_allow/spec.md.
     add_test(NAME check_roadmap_allow
