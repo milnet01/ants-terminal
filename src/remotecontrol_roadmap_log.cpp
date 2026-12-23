@@ -1221,6 +1221,24 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         }
     }
 
+    // The advisories a preview and a real write both report.
+    const auto addAdvisories = [&](QJsonObject &o) {
+        // ANTS-1551 — name the sibling parameters the scrub stripped.
+        rlAddScrubWarning(o, scrubbedNames, scrubbedUnnamed, scrubbedFragments,
+                          /*batch=*/false);
+        if (const QJsonObject ev = rlEvidenceAdvisoryForReq(req); !ev.isEmpty())
+            rlAddWarning(o, ev);                                  // ANTS-4527
+        if (const QJsonObject rk = rlReviewKindAdvisory(kind, source); !rk.isEmpty())
+            rlAddWarning(o, rk);                                  // ANTS-4989
+        if (!guessedPrefix.isEmpty())                             // ANTS-5353
+            rlAddWarning(o, rlGuessedPrefixAdvisory(guessedPrefix));
+        // ANTS-2080 — confirm-after compact echo of the appended bullet.
+        if (rcReturnHeadlineOnly(req)) {
+            o["post_bullets"] =
+                QJsonArray{ rcCompactBullet(idStr, status, headline) };
+        }
+    };
+
     if (dryRun) {
         QJsonObject out;
         out["ok"]          = true;
@@ -1239,6 +1257,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         if (!possibleDuplicates.isEmpty()) {
             out["possible_duplicates"] = possibleDuplicates;
         }
+        addAdvisories(out);
         return QJsonDocument(out);
     }
 
@@ -1278,20 +1297,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     if (!possibleDuplicates.isEmpty()) {
         out["possible_duplicates"] = possibleDuplicates;
     }
-    // ANTS-1551 — name the sibling parameters the scrub stripped.
-    rlAddScrubWarning(out, scrubbedNames, scrubbedUnnamed, scrubbedFragments,
-                      /*batch=*/false);
-    if (const QJsonObject ev = rlEvidenceAdvisoryForReq(req); !ev.isEmpty())
-        rlAddWarning(out, ev);                                  // ANTS-4527
-    if (const QJsonObject rk = rlReviewKindAdvisory(kind, source); !rk.isEmpty())
-        rlAddWarning(out, rk);                                  // ANTS-4989
-    if (!guessedPrefix.isEmpty())                               // ANTS-5353
-        rlAddWarning(out, rlGuessedPrefixAdvisory(guessedPrefix));
-    // ANTS-2080 — confirm-after compact echo of the appended bullet.
-    if (rcReturnHeadlineOnly(req)) {
-        out["post_bullets"] =
-            QJsonArray{ rcCompactBullet(idStr, status, headline) };
-    }
+    addAdvisories(out);
     return QJsonDocument(out);
 }
 

@@ -364,3 +364,20 @@ TEST(roadmap_log_prefix, Ants4377NoteOnAppendRefusesInsteadOfDropping) {
     good["body"] = QStringLiteral("Body prose.");
     EXPECT_TRUE(rc.cmdRoadmapLogAppendForTest(good).object()["ok"].toBool());
 }
+
+// INV-9 — a preview carries the advisories and post_bullets the write does.
+TEST(roadmap_log_prefix, Ants5917DryRunCarriesAdvisories) {
+    QTemporaryDir base;
+    const QString dir = makeProject(base, freshRoadmap(), 0);
+    ASSERT_FALSE(dir.isEmpty());
+    RemoteControl rc(nullptr);
+    QJsonObject req = appendReq(dir, QStringLiteral("A previewed item."));
+    req["dry_run"] = true;
+    req["return"]  = QStringLiteral("headline_only");
+    const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
+    ASSERT_TRUE(out["ok"].toBool()) << QJsonDocument(out).toJson().toStdString();
+    // No id_prefix and no ids in the file, so the prefix is the folder's guess.
+    EXPECT_TRUE(out.contains(QStringLiteral("warnings")))
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(out["post_bullets"].toArray().size(), 1);
+}
