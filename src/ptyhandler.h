@@ -97,6 +97,9 @@ signals:
 private slots:
     void onReadReady();
     void onWriteReady();
+    // ANTS-8070 — the shell has exited. A program it left in the background
+    // can hold the terminal open, and then the read EOF never comes.
+    void onShellExited();
 
 private:
     // ANTS-6658 — the EOF reap. A child not yet reapable is polled again
@@ -105,6 +108,11 @@ private:
     // Parent side of start(): the master goes non-blocking, then the
     // read and write notifiers. False (and the child is hung up) on failure.
     bool watchMaster();
+    // Finishes once the shell's last output has been read: nothing is waiting,
+    // or kShellTailBytes came after the exit, more than the kernel can have
+    // held, so what follows is another program's.
+    void finishAfterTail();
+    static constexpr qint64 kShellTailBytes = 1024 * 1024;
     static constexpr int kEofReapRetries = 50;
     static constexpr int kEofReapRetryMs = 10;  // 50 × 10 ms = 500 ms at most
 
@@ -133,6 +141,12 @@ private:
     // re-enable happens after it.
     bool m_readEof = false;
     QSocketNotifier *m_writeNotifier = nullptr;
+    // A pidfd on the shell, readable once it has exited. -1 where the kernel
+    // has none (before Linux 5.3); the read EOF alone ends the tab there.
+    int m_shellExitFd = -1;
+    QSocketNotifier *m_shellExitNotifier = nullptr;
+    // Bytes read since the shell exited; -1 while it runs.
+    qint64 m_bytesAfterExit = -1;
     // Bytes accepted by ::write() but not yet flushed to the kernel's
     // PTY buffer (master side returned EAGAIN). Drained by onWriteReady
     // when the kernel signals writability. See

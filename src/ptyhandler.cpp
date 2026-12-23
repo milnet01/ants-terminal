@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <poll.h>
 #include <pty.h>
 #include <sys/ioctl.h>
 #include <sys/resource.h>
@@ -371,6 +372,8 @@ Pty::~Pty() {
     // them after this body (qt.md: never delete a parented child, ANTS-5075).
     if (m_readNotifier) m_readNotifier->setEnabled(false);
     if (m_writeNotifier) m_writeNotifier->setEnabled(false);
+    if (m_shellExitNotifier) m_shellExitNotifier->setEnabled(false);
+    if (m_shellExitFd >= 0) ::close(m_shellExitFd);
 
     if (m_childPid > 0) {
         ::kill(m_childPid, SIGHUP);
@@ -504,6 +507,15 @@ bool Pty::watchMaster() {
     m_writeNotifier = new QSocketNotifier(m_masterFd, QSocketNotifier::Write, this);
     m_writeNotifier->setEnabled(false);
     connect(m_writeNotifier, &QSocketNotifier::activated, this, &Pty::onWriteReady);
+
+#ifdef SYS_pidfd_open
+    // The kernel sets close-on-exec on a pidfd itself.
+    m_shellExitFd = static_cast<int>(::syscall(SYS_pidfd_open, childPid(), 0));
+    if (m_shellExitFd >= 0) {
+        m_shellExitNotifier = new QSocketNotifier(m_shellExitFd, QSocketNotifier::Read, this);
+        connect(m_shellExitNotifier, &QSocketNotifier::activated, this, &Pty::onShellExited);
+    }
+#endif
 
     return true;
 }
@@ -708,6 +720,7 @@ void Pty::onReadReady() {
         ssize_t n = ::read(m_masterFd, buf, sizeof(buf));
         if (n > 0) {
             budget -= static_cast<int>(n);
+            if (m_bytesAfterExit >= 0) m_bytesAfterExit += n;
             ANTS_LOG(DebugLog::Pty, "read %zd bytes", n);
             emit dataReceived(QByteArray(buf, static_cast<int>(n)));
             // ANTS-5026 — a dataReceived handler may have paused reads
@@ -730,6 +743,28 @@ void Pty::onReadReady() {
             break;
         }
     }
+}
+
+void Pty::onShellExited() {
+    m_shellExitNotifier->setEnabled(false);  // it stays readable from now on
+    m_bytesAfterExit = 0;
+    finishAfterTail();
+}
+
+void Pty::finishAfterTail() {
+    // With nothing else on the terminal the read loop reaches EOF, and ends
+    // the tab itself.
+    if (m_masterFd < 0 || m_readEof) return;
+    struct pollfd master = {m_masterFd, POLLIN, 0};
+    const bool unread = ::poll(&master, 1, 0) > 0 && (master.revents & POLLIN);
+    if (unread && m_bytesAfterExit < kShellTailBytes) {
+        // Back-pressure can hold the read loop off for as long as it needs.
+        QTimer::singleShot(kEofReapRetryMs, this, &Pty::finishAfterTail);
+        return;
+    }
+    m_readEof = true;
+    m_readNotifier->setEnabled(false);
+    reapAndFinish(kEofReapRetries);
 }
 
 void Pty::reapAndFinish(int retriesLeft) {

@@ -32,6 +32,12 @@ than that has been delivered after it. The case floods with `exec yes`, makes ea
 `dataReceived` cost about 1 ms per 16 KiB so the child refills, and pauses
 reads past 4 MiB so a loop with no budget still ends.
 
+**INV-6 — a shell that exits ends the tab, whatever still holds the
+terminal.** With a background program keeping the terminal open, `finished`
+fires once with the shell's own exit code, after the shell's last output has
+been delivered. A background program that prints without end does not hold it
+back.
+
 ## Rationale
 
 `Pty::onReadReady` reads in a loop until `EAGAIN`. `VtStream` asks the `Pty`
@@ -93,6 +99,9 @@ a real event loop pumped in between, can show any of the three.
 - **ANTS-6658** (2026-11-28): the EOF reap tried `waitpid(WNOHANG)` once,
   so a child not yet reapable lost its exit code and stayed a zombie until
   the tab closed. Fix: poll again briefly (INV-4).
+- **ANTS-8070** (2026-12-24): only the read EOF ended a tab, and a background
+  program holding the terminal keeps that from coming. The shell is now
+  watched through a pidfd as well (INV-6).
 - **ANTS-7328** (2026-12-14): ANTS-5026 left out a read budget because
   `VtStream`'s in-flight cap pauses the loop. That cap still lets one wake
   parse up to eight batches, 16 to 32 KiB each, before a queued keystroke
