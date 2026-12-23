@@ -43,7 +43,7 @@ bool waitFor(const std::function<bool()> &done, int budgetMs = 5000) {
 }
 
 QTimer *singleShotOf(const QObject &owner, int intervalMs) {
-    for (QTimer *t : owner.findChildren<QTimer *>(Qt::FindDirectChildrenOnly))
+    for (QTimer *t : owner.findChildren<QTimer *>(QString(), Qt::FindDirectChildrenOnly))
         if (t->isSingleShot() && t->interval() == intervalMs) return t;
     return nullptr;
 }
