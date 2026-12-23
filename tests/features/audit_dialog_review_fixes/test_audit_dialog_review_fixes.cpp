@@ -383,7 +383,7 @@ TEST(AuditDialogReviewFixes, SecretAndUrlScansDropStandInsOnly) {
     NoiseFilters f;
     for (const char *line : {
              "./src/a.cpp:1:password = \"dummy-password-0123456\"",
-             "./src/a.cpp:1:api_key: 'sk_test_0123456789abcdef'",
+             "./src/a.cpp:1:api_key: 'sk_test_0123456789abcdef'",  // gitleaks:allow (made up)
              "./cfg.yaml:1:auth_token: mock-0123456789abcdef"})
         EXPECT_FALSE(f.kept("secrets_scan", QLatin1String(line))) << line;
     EXPECT_TRUE(f.kept("secrets_scan", QStringLiteral(
