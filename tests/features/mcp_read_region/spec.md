@@ -28,6 +28,7 @@ invariants source-scrape the registration sites. Full design contract:
 | B19 | `Ants7443CmakeFunctionEndsAtEndfunction` (INV-2) | A CMake function's body ends at its `endfunction()`, as `FileOutline::bodyEndFor` tells `function_sizes` too: a `${ARGN}` in the body (balanced braces) does not end it early, and the next outline symbol does not stretch it. |
 | B20 | `Ants7147QuotedMarkerOnACutLineIsProse` (INV-10) | With `redactSecrets` on and `max_bytes` 200, B16 holds on a cut line too: a quoted marker that straddles the kept head or sits in a drained piece neither opens nor closes a block, and a marker with a backtick only before it still opens one. |
 | B18 | `Ants7124RedactedCutLineSaysTruncated` (INV-8, INV-10) | With `redactSecrets` on and `max_bytes` 200, a line cut at read time whose redaction shrinks it under the cap is emitted with `truncated` set: the text past the cut was never read. |
+| B21 | `Ants5991RawStringSpanningLinesIsLiteral` (INV-2) | Braces inside a C++ raw string that spans lines are literal: the symbol's body ends at its own closing brace, not in a later function. |
 
 INV-4 (path validation), INV-5 (caller_cwd Required), INV-6 (ETag), INV-7
 (fields projection) are covered by the W1 source-scrape

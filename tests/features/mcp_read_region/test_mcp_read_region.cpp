@@ -237,6 +237,28 @@ TEST(McpReadRegion, Ants7443CmakeFunctionEndsAtEndfunction) {
     EXPECT_EQ(env.value("end_line").toInt(), 4);
 }
 
+// ANTS-5991 — braces in a raw string spanning lines do not end or extend a body.
+TEST(McpReadRegion, Ants5991RawStringSpanningLinesIsLiteral) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    const QStringList src = {
+        "void h() {",              // 1
+        "    auto s = R\"x(",       // 2
+        "{",                       // 3
+        ")\"",                     // 4
+        ")x\";",                   // 5
+        "}",                       // 6
+        "",                        // 7
+        "void after() {",          // 8
+        "}",                       // 9
+    };
+    const QString p = writeFile(dir, "raw.cpp", src);
+    ReadRegion::Options o; o.symbol = "h";
+    const QJsonObject env = ReadRegion::extract(p, o);
+    ASSERT_TRUE(env.value("ok").toBool()) << env.value("error").toString().toStdString();
+    EXPECT_EQ(env.value("start_line").toInt(), 1);
+    EXPECT_EQ(env.value("end_line").toInt(), 6);
+}
+
 // ANTS-3399 / ANTS-3404 — a bare method name resolves an unambiguous
 // qualified outline entry via the suffix fallback (`area` → `Box::area`),
 // so a caller that knows only the method name need not spell the class.
