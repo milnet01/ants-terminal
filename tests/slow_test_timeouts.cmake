@@ -15,14 +15,6 @@
 # test whose honest runtime approaches it belongs here, and only with the
 # measurement that earned the number.
 
-# Dispatches real audit lanes over the source tree, so the runtime is dominated
-# by page-cache state, not by compute: ~2 s warm, 9.5 s cold, and past 10 s
-# under `ctest -j4` contention (measured 2026-07-27, ANTS-3658). At the 10 s
-# default of the time it went red on a busy machine and green alone — a signal a pre-push gate must
-# not carry. 60 s still catches a genuine hang.
-set_tests_properties(mcp_audit_run.Ants3605InProcessLanesDispatchedHeadless
-                     PROPERTIES TIMEOUT 60)
-
 # ANTS-3793 § 6 / INV-3 — the read seam's p95 benchmark. A timing assertion on
 # a loaded host is a flake generator, so it must not run in the default suite
 # alongside the ceiling assertions it shares an invariant with; § 6 spends a

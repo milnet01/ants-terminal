@@ -69,4 +69,23 @@ TEST(VtEscapeRecovery, Inv2WellFormedEscStillDispatches) {
     EXPECT_FALSE(sawChar(a, 'M')) << "the final byte must not also Print";
 }
 
+// INV-3 — SGR's empty parameter after a ';' is 0, as xterm reads it, so
+// `CSI 1;m` is bold then reset. A ':' left open, and other CSI finals, get
+// no extra parameter.
+TEST(VtEscapeRecovery, Inv3SgrTrailingEmptyParameterIsZero) {
+    const auto params = [](const std::string &tail) {
+        const auto a = collectActions(std::string(1, ESC) + "[" + tail);
+        for (const auto &act : a)
+            if (act.type == VtAction::CsiDispatch) return act.params;
+        ADD_FAILURE() << "no CSI dispatched for " << tail;
+        return decltype(VtAction::params){};
+    };
+    using Params = decltype(VtAction::params);
+    EXPECT_EQ(params("1;m"), (Params{1, 0}));
+    EXPECT_EQ(params("1m"), (Params{1}));
+    EXPECT_EQ(params("m"), (Params{}));
+    EXPECT_EQ(params("4:m"), (Params{4}));
+    EXPECT_EQ(params("2;J"), (Params{2}));
+}
+
 }  // namespace

@@ -1013,7 +1013,6 @@ private:
     // Synchronized output buffering
     bool m_syncOutputActive = false;
     QTimer m_syncTimer;  // safety timeout for stuck sync mode
-    QByteArray m_syncBuffer;
 
     // Last mouse cell for SGR reporting
     CellPos m_lastMouseCell;

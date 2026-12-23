@@ -753,6 +753,32 @@ TEST(VerifyChangesBuildCache, Ants6639SourceInUntrackedDirIsOrphaned) {
         << QJsonDocument(env).toJson().toStdString();
 }
 
+// ANTS-6992 — a project in a subfolder of a repository is not told about a
+// source added outside it; one added inside it is still reported.
+TEST(VerifyChangesBuildCache, Ants6992SourceOutsideRootIsNotOrphaned) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(initGitProject(tmp.path()));
+    const QDir repo(tmp.path());
+    ASSERT_TRUE(repo.mkpath(QStringLiteral("sub")));
+    const QString sub = repo.filePath(QStringLiteral("sub"));
+    writeVerifyJson(sub, kTrueBuild);
+    for (const char *rel : {"sibling/outside.cpp", "sub/inside.cpp"}) {
+        const QString path = repo.filePath(QString::fromLatin1(rel));
+        ASSERT_TRUE(QDir().mkpath(QFileInfo(path).absolutePath()));
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int f() { return 1; }\n");
+    }
+
+    RemoteControl rc(nullptr);
+    const QJsonObject env = runVerify(rc, sub);
+    const QJsonArray orphans =
+        env.value(QStringLiteral("orphaned_sources")).toArray();
+    EXPECT_EQ(orphans, QJsonArray{QStringLiteral("sub/inside.cpp")})
+        << QJsonDocument(env).toJson().toStdString();
+}
+
 // ---------------------------------------------------------------------------
 // Source-grep — cap constant.
 // ---------------------------------------------------------------------------

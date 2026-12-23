@@ -42,6 +42,9 @@ Behavioural feature test for the session-scoped cache wrapping
 - **Regression (added sources)** — a `.cpp` inside a new untracked folder,
   which git lists as one `?? dir/` entry, reaches `orphaned_sources`
   (ANTS-6639; Ants6639SourceInUntrackedDirIsOrphaned).
+- **Regression (outside the root)** — where the project root is a subfolder
+  of its repository, a source added outside the root is not in
+  `orphaned_sources` (ANTS-6992; Ants6992SourceOutsideRootIsNotOrphaned).
 - **INV-11 (reentrancy)** — flag set across a call; a synthetic
   second call mid-flight returns `verify_in_flight`.
 

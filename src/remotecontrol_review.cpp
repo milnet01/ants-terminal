@@ -2,20 +2,15 @@
 #include "remotecontrol.h"
 #include "mcprefusal.h"
 #include "remotecontrol_internal.h"
-#include "guithread.h"
-#include "claudeintegration.h"
 #include "config.h"
 #include "indiereviewdispatcher.h"
 #include "llmclient.h"
 #include "pathvalidation.h"
-#include "falseposledger.h"
 #include "remotecontrolgate.h"
-#include "tokenusageengine.h"
 #include "subsystemmap.h"
 #include "verifyengine.h"
 #include "verifytrust.h"
 #include "gitwrap.h"
-#include "debuglog.h"
 #include <QTimeZone>
 #include "fileoutline.h"   // ANTS-4814 — enclosing-symbol grouping
 #include <QDeadlineTimer>
@@ -25,7 +20,6 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QCryptographicHash>
-#include "resolvedroot.h"
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
 
 using namespace rcdetail;  // ANTS-3833
@@ -1084,6 +1078,13 @@ VerifyGitSnapshot collectGitSnapshot(const QString &root) {
         const QString path = QString::fromUtf8(t.mid(3));
         if (isSource(path)) s.addedSources.append(path);
     }
+    // Added sources are matched against root's CMake files, so a file the
+    // repository holds outside root is not this project's to report.
+    const QDir rootDir(QFileInfo(root).canonicalFilePath());
+    s.addedSources.removeIf([&](const QString &path) {
+        return rootDir.relativeFilePath(QDir(topLevel).filePath(path))
+            .startsWith(QLatin1String("../"));
+    });
     s.statusSha = QString::fromUtf8(statusHash.result().toHex().left(16));
 
     s.valid = true;
