@@ -214,3 +214,23 @@ TEST(KittyUnicodePlaceholders, PlaceholderTakesOneColumnAndKeepsMarks) {
     EXPECT_EQ(comb.at(0), kRow2Col3);
     EXPECT_FALSE(comb.count(1));
 }
+
+// INV-11
+TEST(KittyUnicodePlaceholders, APaletteColourKeepsItsIndex) {
+    Fixture f;
+    for (int n = 0; n < 256; ++n) {
+        const std::string index = std::to_string(n);
+        feed(f.parser, "\x1b[H\x1b[38;5;" + index + ";58;5;" + index + "mX");
+        const CellAttrs named = f.grid.cellAt(0, 0).attrs;
+        ASSERT_EQ(named.fg.paletteIndex(), n);
+        ASSERT_EQ(named.underlineColor.paletteIndex(), n);
+        const QColor drawn = named.fg;
+        EXPECT_EQ(drawn.alpha(), 255) << n;
+        feed(f.parser, "\x1b[H\x1b[38;2;" + std::to_string(drawn.red()) + ';' +
+                           std::to_string(drawn.green()) + ';' +
+                           std::to_string(drawn.blue()) + "mX");
+        const CellColor rgb = f.grid.cellAt(0, 0).attrs.fg;
+        EXPECT_EQ(rgb.paletteIndex(), -1) << n;
+        EXPECT_TRUE(rgb == named.fg) << n << " is drawn in a different colour";
+    }
+}

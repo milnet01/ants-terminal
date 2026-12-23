@@ -47,9 +47,14 @@ path (`t=f`) rather than its bytes.
   cells.
 - **INV-10.** Printed to the grid, each placeholder takes one column and keeps
   its marks.
+- **INV-11** (ANTS-7204). A colour given as palette index N (`38;5;N`,
+  `58;5;N`) stands for id N, not for the RGB value it is drawn in. The same
+  RGB value given as `38;2` still stands for its 24-bit id.
 
 ## Tests
 
 `test_kitty_unicode_placeholders.cpp`: INV-1 to INV-4, INV-8 and INV-9 call
 `kittyph` directly; INV-5 to INV-7 and INV-10 drive `TerminalGrid` through
-`VtParser`.
+`VtParser`, and so does INV-11's check of every index.
+`test_kitty_placeholder_paint.cpp` draws INV-11's cells in a
+`TerminalWidget` and looks for the image's colour.
