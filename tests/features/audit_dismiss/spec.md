@@ -64,6 +64,12 @@ writes the **fingerprint** ledger the audit *engine* filters on.
   disk, and a later dismissal takes hold again. `rule` is optional beside a
   `fingerprint`; the reply carries the stored rule. With no dismissal in force
   the outcome is `not_recorded`, with a `hint` and nothing written.
-- **INV-13 / revoke's refusals.** An unknown `op` refuses `bad_mode`, and
-  `replace_reason` on a revoke `bad_op_combo`. `op` applies to the call, so
-  one inside an entry is refused as that entry's `bad_args`.
+  Where `<root>/.audit_suppress` is not empty, a reply that revoked something
+  carries a `hint`: the Audit dialog hides its own suppressions by that file
+  too, and the verb does not edit it.
+- **INV-13 / revoke's refusals.** An unknown `op`, or one that is not a string,
+  refuses `bad_mode`, and `replace_reason` on a revoke `bad_op_combo`. `op`
+  applies to the call, so one inside an entry is refused as that entry's
+  `bad_args`.
+- **INV-14 / an unreadable ledger is not an empty one.** A revoke that cannot
+  open an existing ledger refuses `read_failed`, not `not_recorded`.

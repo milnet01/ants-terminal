@@ -1971,11 +1971,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "EITHER `fingerprint` OR `file`+`message`, or `entries[]` for "
                         "many. Re-dismissing changes nothing unless `replace_reason` "
                         "is set. op:\"revoke\" lifts a dismissal that proved wrong, so "
-                        "the finding is reported again. Returns {ok, path, fingerprint, computed, rule, "
-                        "reason, timestamp, outcome}; with entries {ok, path, "
+                        "the finding is reported again; beside a `fingerprint` it needs "
+                        "no `rule`. Returns {ok, path, fingerprint, computed, rule, "
+                        "reason, timestamp, outcome, hint?}; with entries {ok, path, "
                         "applied[], applied_count, skipped[], skipped_count, "
-                        "changed}. Refusals: bad_args, bad_mode, bad_op_combo, "
-                        "no_project, write_failed. "
+                        "changed, hint?}. Refusals: bad_args, bad_mode, bad_op_combo, "
+                        "no_project, read_failed, write_failed. "
                         "caller_cwd required. Not audit_falsepos_log, which writes the "
                         "reviewers' prose ledger. Many files, one rule: "
                         ".audit_allowlist.json.");
@@ -2010,6 +2011,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "every entry was refused), `bad_mode` (unknown op), "
                         "`bad_op_combo` (replace_reason on a revoke), "
                         "`no_project` (caller_cwd unresolved), "
+                        "`read_failed` (a revoke cannot read the ledger), "
                         "`write_failed` (I/O error). caller_cwd required. "
                         "NOT the same as audit_falsepos_log, which writes the "
                         "prose ledger the review skills read. "
@@ -2020,9 +2022,13 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "`rule` is optional beside a `fingerprint`, and "
                         "`reason` says why the finding is real. `outcome` is "
                         "`revoked`, or `not_recorded` when no dismissal is in "
-                        "force, which writes nothing and is not an error. It "
-                        "leaves .audit_suppress alone, which the Audit dialog "
-                        "also writes when a finding is suppressed there. "
+                        "force, which writes nothing and is not an error. A "
+                        "finding suppressed in the Audit dialog is also "
+                        "recorded in <project>/.audit_suppress, which this "
+                        "verb does not edit: after a revoke audit_run reports "
+                        "it, but the dialog hides it until its entry is "
+                        "removed from that file. The reply's `hint` says so "
+                        "when the file is not empty. "
                         "`entries[]` revokes many. "
                         // ANTS-4966 — the class-wide form already exists, so
                         // point at it rather than add a second matcher.
@@ -2049,8 +2055,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     QJsonObject props;
                     QJsonObject ruleProp; ruleProp["type"] = "string";
                         ruleProp["description"] = QStringLiteral(
-                            "Required here or on each entry. The audit check "
-                            "id the finding came from. For the line-based tools (cppcheck, clazy, "
+                            "Required here or on each entry, but optional "
+                            "beside a `fingerprint` on op:\"revoke\". The audit "
+                            "check id the finding came from. For the line-based tools (cppcheck, clazy, "
                             "clang-tidy, mypy, shellcheck) this is the tool "
                             "name; JSON tools use their own check id.");
                     QJsonObject fileProp; fileProp["type"] = "string";
@@ -2069,8 +2076,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "already have it. Prefer file+message.");
                     QJsonObject reasonProp; reasonProp["type"] = "string";
                         reasonProp["description"] = QStringLiteral(
-                            "Optional human note — why it isn't a real bug. "
-                            "Recorded for the next reader; no secrets.");
+                            "Optional human note: why it isn't a real bug or, "
+                            "on a revoke, why it is. Kept for the next reader; "
+                            "no secrets.");
                     QJsonObject replaceProp; replaceProp["type"] = "boolean";
                         replaceProp["description"] = QStringLiteral(
                             "Replace the reason already stored for this "

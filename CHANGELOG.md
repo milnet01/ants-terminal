@@ -16,7 +16,9 @@ for security-relevant changes.
 
 - **`audit_dismiss op:"revoke"` lifts a dismissal that proved wrong, so the finding is reported again** (ANTS-5410)
   It works by fingerprint or by rule, file and message, one or many at a time.
-  The ledger keeps both rows.
+  The ledger keeps both rows. A finding suppressed in the Audit dialog stays
+  hidden in the dialog until its `.audit_suppress` entry is removed, and the
+  reply says so.
 
 - **`indie_review_partition` counts code outside the source roots for a declared partition too** (ANTS-5409)
   `outside_roots` lists it by top-level directory. A file that a lane names is

@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -573,6 +574,65 @@ TEST(AuditDismiss, Inv12RevokeByFingerprintAndInABatch) {
     EXPECT_EQ(dataRowCount(tmp.path()), 2);
 }
 
+// INV-12 — a finding suppressed in the Audit dialog has a second record the
+// verb does not touch, so a revoke says the dialog still hides it.
+TEST(AuditDismiss, Inv12RevokeWarnsOfTheDialogsOwnRecord) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const QString suppress = tmp.path() + QStringLiteral("/.audit_suppress");
+    const auto writeSuppress = [&suppress](const QByteArray &body) {
+        QFile f(suppress);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(body);
+    };
+    const auto reviveAndRevoke = [&](bool batch) {
+        EXPECT_TRUE(rc.cmdAuditDismiss(dismissReq(tmp.path())).object()
+                        .value(QStringLiteral("ok")).toBool());
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        req[QStringLiteral("op")]         = QStringLiteral("revoke");
+        const QString fp =
+            ants::auditfp::computeFingerprint(kFile, kRule, kMessage);
+        if (batch)
+            req[QStringLiteral("entries")] =
+                QJsonArray{QJsonObject{{QStringLiteral("fingerprint"), fp}}};
+        else
+            req[QStringLiteral("fingerprint")] = fp;
+        return rc.cmdAuditDismiss(req).object()
+            .value(QStringLiteral("hint")).toString().toStdString();
+    };
+
+    EXPECT_EQ(reviveAndRevoke(false), "") << "no .audit_suppress";
+    writeSuppress("");
+    EXPECT_EQ(reviveAndRevoke(false), "") << "an empty one hides nothing";
+    const QByteArray body = "{\"key\":\"0123456789abcdef01234567\"}\n";
+    writeSuppress(body);
+    EXPECT_NE(reviveAndRevoke(false).find(".audit_suppress"), std::string::npos);
+    EXPECT_NE(reviveAndRevoke(true).find(".audit_suppress"), std::string::npos);
+    QFile f(suppress);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll(), body) << "INV-12: the verb leaves the file alone";
+}
+
+// INV-14 — a ledger that cannot be read is not an empty one.
+TEST(AuditDismiss, Inv14RevokeRefusesAnUnreadableLedger) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    QJsonObject req = dismissReq(tmp.path());
+    req[QStringLiteral("op")] = QStringLiteral("revoke");
+    EXPECT_EQ(rc.cmdAuditDismiss(req).object()
+                  .value(QStringLiteral("outcome")).toString().toStdString(),
+              "not_recorded") << "control: no ledger at all";
+
+    // A directory in its place fails to open for any user, root included.
+    ASSERT_TRUE(QDir().mkpath(ledgerPath(tmp.path())));
+    EXPECT_EQ(rc.cmdAuditDismiss(req).object()
+                  .value(QStringLiteral("code")).toString().toStdString(),
+              "read_failed");
+}
+
 // INV-13 — an unknown op, and replace_reason on a revoke, refuse unwritten.
 TEST(AuditDismiss, Inv13RevokeRefusals) {
     QTemporaryDir tmp;
@@ -586,6 +646,11 @@ TEST(AuditDismiss, Inv13RevokeRefusals) {
     QJsonObject typo = dismissReq(tmp.path());
     typo[QStringLiteral("op")] = QStringLiteral("no_such_op");
     EXPECT_EQ(code(typo), QStringLiteral("bad_mode"));
+    for (const QJsonValue &op : {QJsonValue(5), QJsonValue(true), QJsonValue()}) {
+        typo[QStringLiteral("op")] = op;
+        EXPECT_EQ(code(typo).toStdString(), "bad_mode")
+            << "INV-13: an op that is not a string is not the default";
+    }
 
     QJsonObject replace = dismissReq(tmp.path());
     replace[QStringLiteral("op")]             = QStringLiteral("revoke");

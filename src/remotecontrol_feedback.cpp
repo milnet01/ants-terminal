@@ -2237,6 +2237,16 @@ QJsonObject adResultFields(const AdParsed &parsed,
     return o;
 }
 
+// The Audit dialog hides a finding by .audit_suppress as well as by the ledger.
+// This verb does not edit that file, so a reply that revoked something says
+// what it did not lift. Empty when the file is absent or empty.
+QString adDialogStillHidesHint(const QString &root) {
+    if (QFileInfo(root + QStringLiteral("/.audit_suppress")).size() <= 0) return {};
+    return QStringLiteral("a finding suppressed in the Audit dialog stays hidden "
+                          "there until its entry is removed from .audit_suppress; "
+                          "audit_run does not read that file");
+}
+
 QJsonObject adWriteFailed(const QString &path) {
     return mcp::refusal(QStringLiteral("write_failed"),
         QStringLiteral("audit_dismiss: could not append to %1").arg(path));
@@ -2300,6 +2310,7 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
 
     QJsonArray applied;
     bool changed = false;
+    bool revoked = false;
     for (qsizetype i = 0; i < results->size(); ++i) {
         QJsonObject row = adResultFields(parsed.at(i), results->at(i));
         row["index"] = indexes.at(i);
@@ -2308,6 +2319,7 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
         changed = changed
             || (outcome != ants::auditfp::RecordOutcome::AlreadyRecorded
                 && outcome != ants::auditfp::RecordOutcome::NotRecorded);
+        revoked = revoked || outcome == ants::auditfp::RecordOutcome::Revoked;
     }
 
     QJsonObject out;
@@ -2319,6 +2331,9 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
     out["skipped"]       = skipped;
     out["skipped_count"] = skipped.size();
     out["changed"]       = changed;
+    if (const QString hint = revoked ? adDialogStillHidesHint(root) : QString();
+        !hint.isEmpty())
+        out["hint"] = hint;
     return out;
 }
 
@@ -2341,8 +2356,10 @@ QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
 
     // ANTS-5410 — op "revoke" lifts a dismissal that proved wrong.
-    const QString op =
-        req.value(QStringLiteral("op")).toString(QStringLiteral("dismiss"));
+    // A present `op` that is not a string reads as "", which is no op.
+    const QString op = req.contains(QStringLiteral("op"))
+        ? req.value(QStringLiteral("op")).toString()
+        : QStringLiteral("dismiss");
     const bool revoke = op == QLatin1String("revoke");
     if (!revoke && op != QLatin1String("dismiss")) {
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_mode"),
@@ -2352,6 +2369,12 @@ QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_op_combo"),
             QStringLiteral("audit_dismiss: `replace_reason` belongs to op "
                            "\"dismiss\"")));
+    }
+    // loadEntries reads an unreadable ledger as an empty one, which would answer
+    // not_recorded while the dismissal still stands.
+    if (revoke && QFileInfo::exists(path) && !QFile(path).open(QIODevice::ReadOnly)) {
+        return QJsonDocument(mcp::refusal(QStringLiteral("read_failed"),
+            QStringLiteral("audit_dismiss: could not read %1").arg(path)));
     }
 
     if (req.contains(QStringLiteral("entries")))
@@ -2370,6 +2393,10 @@ QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
     out["ok"]   = true;
     if (dryRun) out["dry_run"] = true;
     out["path"] = path;
+    if (results->first().outcome == ants::auditfp::RecordOutcome::Revoked) {
+        if (const QString hint = adDialogStillHidesHint(root); !hint.isEmpty())
+            out["hint"] = hint;
+    }
     return QJsonDocument(out);
 }
 

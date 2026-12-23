@@ -2616,7 +2616,7 @@ const QHash<QString, QString> kDeferredArgSummary = {
     {QStringLiteral("feedback_query/max_bytes"), QStringLiteral("Cap on the delta bytes (default 512 KiB, max 4 MiB); keeps the head and sets truncated:true.")},
     {QStringLiteral("feedback_query/path"), QStringLiteral("The feedback file, absolute or caller_cwd-relative. Prefer omitting it: <caller_cwd-leaf>_Ants_MCP_Feedback.md is derived.")},
     {QStringLiteral("audit_dismiss/message"), QStringLiteral("The finding's message; a leading path:line[:col]: prefix is stripped before hashing. Required unless fingerprint is given.")},
-    {QStringLiteral("audit_dismiss/rule"), QStringLiteral("The check id the finding came from (the tool name for cppcheck, clazy, clang-tidy, mypy, shellcheck). Here or on each entry.")},
+    {QStringLiteral("audit_dismiss/rule"), QStringLiteral("The check id; for cppcheck, clazy, clang-tidy, mypy and shellcheck, the tool name. Here or per entry. Optional with a fingerprint on revoke.")},
     {QStringLiteral("git_state/hunks"), QStringLiteral("diff: per-file @@ hunk headers instead of --numstat line counts, for splitting a commit.")},
     {QStringLiteral("last_audit_summary/rule_ids"), QStringLiteral("Keep only top_findings[] with these rule ids (up to 50 findings are scanned, so rare rules appear); counts stay global.")},
     {QStringLiteral("last_audit_summary/since_commit"), QStringLiteral("Your HEAD SHA: the cached summary returns only if made at that commit in the last 5 min; else fresh:false and why.")},
@@ -2662,7 +2662,7 @@ const QHash<QString, QString> kDeferredArgSummary = {
     {QStringLiteral("know_how/dry_run"), QStringLiteral("Preview the result without writing (default false).")},
     {QStringLiteral("mutation_probe/mutations.expect_occurrences"), QStringLiteral("How many occurrences of old you mean to mutate; a mismatch refuses the mutation. Absent mutates them all. Set it for one site.")},
     {QStringLiteral("audit_dismiss/entries.message"), QStringLiteral("The finding's message; a leading path:line[:col]: prefix is stripped before hashing. Required unless fingerprint is given.")},
-    {QStringLiteral("audit_dismiss/entries.rule"), QStringLiteral("The check id the finding came from (the tool name for cppcheck, clazy, clang-tidy, mypy, shellcheck). Here or on each entry.")},
+    {QStringLiteral("audit_dismiss/entries.rule"), QStringLiteral("The check id; for cppcheck, clazy, clang-tidy, mypy and shellcheck, the tool name. Here or per entry. Optional with a fingerprint on revoke.")},
     {QStringLiteral("cold_eyes_brief/prior_loop_fixes.summary"), QStringLiteral("One sentence on what loop 1 changed. An entry whose title and summary are both empty is dropped.")},
 };
 // ANTS-5725 — an always-loaded verb's arguments used in
