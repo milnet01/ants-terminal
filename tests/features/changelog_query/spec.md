@@ -10,6 +10,8 @@ and source-scrapes the handler wiring.
 
 - **INV-2** — recognises `## [<version>]` headings (em-dash / hyphen / no
   separator; bare `## [Unreleased]` → `unreleased=true` + version normalised),
+  the dated `## <yyyy-MM-dd>` heading (version and date are that day; its
+  entries and citations are not `[Unreleased]`'s),
   `### <Category>` sub-headings (any other non-canonical `###` resets category;
   a dated topic heading is INV-10's), `- `
   bullets + ≥2-space/tab continuation; a fenced block suppresses structure, but

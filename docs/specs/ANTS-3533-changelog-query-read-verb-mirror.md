@@ -453,7 +453,9 @@ changes.
   (ANTS-3350) apply unchanged. *(test surface: source-scrape — the handler calls
   `findChangelogUnder`.)*
 - **INV-2** — The parser recognises `## [<version>]` headings (em-dash, hyphen,
-  or no separator; bare `## [Unreleased]` → `unreleased=true`), `### <Category>`
+  or no separator; bare `## [Unreleased]` → `unreleased=true`) and the dated
+  `## <yyyy-MM-dd>` heading `changelog_log op:"release" dated:true` writes
+  (version and date are both that day), `### <Category>`
   sub-headings (any other non-canonical `###` resets the current category to none;
   a suffixed category heading sets its category, § 3; a dated topic heading is
   INV-10's), and

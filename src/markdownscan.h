@@ -70,10 +70,14 @@ bool fenceCloses(const QString &line, QChar openChar, int openRun,
 
 // The changelog's "inside a code fence" rule, shared by its reader and writer:
 // marks each line in [from, to) of `lines` that sits inside a top-level fence,
-// fence markers included. A column-0 `## [` ends a fence left open (and is
+// fence markers included. A section heading ends a fence left open (and is
 // itself unmarked), so one unterminated fence masks only its own section.
 // State starts closed at `from`. Indexed like `lines`.
 QVector<bool> changelogFenceLines(const QStringList &lines, int from, int to);
+
+// True for a changelog section heading: a column-0 `## [`, or the
+// `## <yyyy-MM-dd>` a project with no versions closes a day under.
+bool isChangelogSectionHeading(const QString &line);
 
 // A value flattened onto one line: each CRLF and each LF becomes one space.
 // A lone CR and surrounding space are left alone.
