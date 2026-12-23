@@ -2974,3 +2974,57 @@ TEST(RoadmapMigrateVerb, Ants7429EachRequestFieldReadOnce) {
         EXPECT_EQ(handler.count(read), 1) << field;
     }
 }
+
+// ANTS-8072 — a file in a dialect the store does not serve, migrated over a
+// served project, deletes nothing the store holds.
+TEST(RoadmapMigrateVerb, Ants8072UnservedFileOverAServedProjectKeepsItsItems) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
+                    .value(QStringLiteral("ok")).toBool());
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"),
+                          "# Demo\n\n## Work\n\n- [ ] Something else.\n- [x] Done.\n"));
+
+    const QJsonObject env = RoadmapMigrateVerb::run(storePath, request(root));
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << env.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_TRUE(env.value(QStringLiteral("absent_kept")).toBool());
+}
+
+// ANTS-8072 — deregistering frees no root, so the refusal does not say so.
+TEST(RoadmapMigrateVerb, Ants8072RerootNamesARemedyForADeregisteredHolder) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    const QString moved = migrateThenMove(dir, storePath);
+    ASSERT_FALSE(moved.isEmpty());
+    const QString other = makeProjectRoot(dir, QStringLiteral("other"), demoRoadmap());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(
+        storePath, request(other, QStringLiteral("other"), QStringLiteral("Other")))
+                    .value(QStringLiteral("ok")).toBool());
+    RoadmapMigrateVerb::DeregisterRequest d;
+    d.projectRoot = other;
+    d.confirm     = true;
+    ASSERT_TRUE(RoadmapMigrateVerb::deregister(storePath, d)
+                    .value(QStringLiteral("ok")).toBool());
+
+    const QString error = RoadmapMigrateVerb::reroot(storePath, rerootReq(other))
+                              .value(QStringLiteral("error")).toString();
+    EXPECT_FALSE(error.contains(QStringLiteral("deregister that one first"))) << error.toStdString();
+    EXPECT_TRUE(error.contains(QStringLiteral("another folder"))) << error.toStdString();
+}
+
+// ANTS-8072 — op:"init" writes nothing for a root the store already holds, nor
+// through a symlink. Source grep, as the handler is not driven here.
+TEST(RoadmapMigrateVerb, Ants8072InitRefusesAHeldRootAndASymlink) {
+    const QString text = srcText("remotecontrol_roadmap_migrate.cpp");
+    const qsizetype at = text.indexOf(QStringLiteral("if (op == QLatin1String(\"init\"))"));
+    const qsizetype write = text.indexOf(QStringLiteral("QSaveFile w(target);"), at);
+    ASSERT_GE(at, 0);
+    ASSERT_GT(write, at);
+    const QString guard = text.mid(at, write - at);
+    EXPECT_TRUE(guard.contains(QStringLiteral("readProjectByRoot(root")));
+    EXPECT_TRUE(guard.contains(QStringLiteral("QFileInfo(target).isSymLink()")));
+}

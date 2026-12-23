@@ -557,3 +557,31 @@ TEST(RoadmapMigrateBackup, Ants6451DestinationIsTheLiveStoreRefused) {
     ASSERT_TRUE(q.exec(QStringLiteral("SELECT v FROM snapshot_probe")) && q.next());
     EXPECT_EQ(q.value(0).toString().toStdString(), std::string("kept"));
 }
+
+// ANTS-8072 — one snapshot at a time to a destination: a second one started
+// while the first fills the temp file is refused and leaves that file alone.
+TEST(RoadmapMigrateBackup, Ants8072ASecondSnapshotWaitsItsTurn) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    RoadmapStore store(dir.path() + QStringLiteral("/roadmap.sqlite"));
+    ASSERT_TRUE(store.open());
+    writeProbe(store, QStringLiteral("x"), true);
+    const QString dest = dir.path() + QStringLiteral("/pre-migrate.sqlite");
+
+    bool innerOk = true;
+    QString innerErr;
+    RoadmapStore::setBeforeVacuumHookForTest([&](const QString &) {
+        RoadmapStore::setBeforeVacuumHookForTest({});
+        RoadmapStore second(dir.path() + QStringLiteral("/roadmap.sqlite"));
+        ASSERT_TRUE(second.open());
+        innerOk = second.snapshotTo(dest, &innerErr);
+    });
+    QString err;
+    const bool ok = store.snapshotTo(dest, &err);
+    RoadmapStore::setBeforeVacuumHookForTest({});
+
+    EXPECT_TRUE(ok) << err.toStdString();
+    EXPECT_FALSE(innerOk);
+    EXPECT_TRUE(innerErr.contains(QStringLiteral("another snapshot"))) << innerErr.toStdString();
+    EXPECT_EQ(readProbe(dest, QStringLiteral("probe_inv9")).toStdString(), std::string("x"));
+}

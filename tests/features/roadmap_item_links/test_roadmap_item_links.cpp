@@ -28,6 +28,8 @@
 #include <QStringLiteral>
 #include <QTemporaryDir>
 
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <memory>
 #include <string>
 
@@ -810,4 +812,51 @@ TEST(RoadmapItemLinks, Ants5873DigitLedPrefixLinks) {
     EXPECT_EQ(lines.byType.value(QStringLiteral("blocked-by")),
               (QStringList{QStringLiteral("3D_E-0042"), QStringLiteral("PASS-41-5-B")}));
     EXPECT_TRUE(lines.body.isEmpty());
+}
+
+// ANTS-8072 — the digest covers the link rows the render reads, and a target
+// stored both ways is listed once.
+TEST(RoadmapItemLinks, Ants8072LinksAreInTheDigestAndListedOnce) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    RemoteControl rc(nullptr);
+    QJsonObject r = link(rc, fx.root, "link", "DEMO-0002", "blocked-by", {"DEMO-0004"});
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+    r = link(rc, fx.root, "link", "DEMO-0002", "blocked-by", {"VEST-0001"});
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+
+    auto store = openStore(RoadmapStore::Access::Bulk);
+    ASSERT_TRUE(store);
+    const auto demo = store->readProjectByRoot(fx.root);
+    const auto vest = store->readProjectByRoot(fx.vestRoot);
+    ASSERT_TRUE(demo && vest);
+    const auto before = store->contentDigest(demo->projectId);
+    QString err;
+    RoadmapStore::DeregisterCounts counts;
+    ASSERT_TRUE(store->deregisterProject(vest->projectId,
+                                         QStringLiteral("2026-09-29T12:00:00Z"), &counts, &err))
+        << err.toStdString();
+    const auto after = store->contentDigest(demo->projectId);
+    ASSERT_TRUE(before && after);
+    EXPECT_NE(*before, *after);
+
+    {
+        QSqlDatabase raw = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                     QStringLiteral("ants8072"));
+        raw.setDatabaseName(RoadmapStore::defaultPath());
+        ASSERT_TRUE(raw.open());
+        QSqlQuery q(raw);
+        ASSERT_TRUE(q.exec(QStringLiteral(
+            "UPDATE item SET extras = "
+            "'{\"unresolved_links\":{\"blocked-by\":[\"DEMO-0004\"]}}' "
+            "WHERE id = 'DEMO-0002'")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("ants8072"));
+    const auto items = store->readItems(demo->projectId, &err);
+    ASSERT_TRUE(items) << err.toStdString();
+    int seen = 0;
+    for (const RoadmapStore::ItemWrite &w : *items)
+        if (w.id == QLatin1String("DEMO-0002"))
+            seen = w.authoredLinks.value(QStringLiteral("blocked-by"))
+                       .count(QStringLiteral("DEMO-0004"));
+    EXPECT_EQ(seen, 1);
 }

@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLockFile>
 #include <QRegularExpression>
 #include <QThread>
 #include <QSqlError>
@@ -141,6 +142,16 @@ bool exec(QSqlDatabase &db, const QString &sql, QString *error) {
 }
 
 QString lastErr(const QSqlQuery &q) { return q.lastError().text(); }
+
+// next() answers false for a failed step as for the last row, so every row loop
+// asks which it was: a short list must not read as the whole one.
+bool rowsEnded(const QSqlQuery &q, QString *error) {
+    if (!q.lastError().isValid())
+        return true;
+    if (error)
+        *error = lastErr(q);
+    return false;
+}
 
 // ANTS-5304 — false, with the refusal in *error, for an id the store may not
 // hold (RoadmapParse::isAsciiId).
@@ -514,6 +525,13 @@ bool RoadmapStore::snapshotTo(const QString &destPath, QString *error) {
         return f.read(kSqliteMagic.size()) == kSqliteMagic;
     };
     const QString tmp = destPath + QStringLiteral(".partial");
+    // Two migrations share the default destination and so `tmp`: without one
+    // turn at a time, one removes and renames the file the other is filling.
+    // A live holder is never taken for stale, however long its vacuum runs.
+    QLockFile turn(tmp + QStringLiteral(".lock"));
+    turn.setStaleLockTime(0);
+    if (!turn.tryLock(5000) && turn.error() == QLockFile::LockFailedError)
+        return fail(QStringLiteral("another snapshot is being written to %1").arg(destPath));
     // ANTS-6451 — the live store is a SQLite database too, so the check below
     // would let a snapshot replace it while it is open. Its -wal and -shm fail
     // that check already: neither starts with the SQLite header.
@@ -1699,11 +1717,16 @@ bool attachAuthoredLinks(QSqlDatabase &db, const QString &where, qint64 key,
             : q.value(2).toString();
         w->authoredLinks[q.value(1).toString()].append(id);
     }
+    if (!rowsEnded(q, error))
+        return false;
     for (RoadmapStore::ItemWrite *w : std::as_const(byPk)) {
         const QJsonObject un = w->extras.value(QStringLiteral("unresolved_links")).toObject();
         for (auto t = un.constBegin(); t != un.constEnd(); ++t)
-            for (const auto elems = t.value().toArray(); const auto &v : elems)
-                w->authoredLinks[t.key()].append(v.toString());
+            for (const auto elems = t.value().toArray(); const auto &v : elems) {
+                // A target stored as a row since is already listed.
+                if (!w->authoredLinks[t.key()].contains(v.toString(), Qt::CaseInsensitive))
+                    w->authoredLinks[t.key()].append(v.toString());
+            }
     }
     return true;
 }
@@ -1788,6 +1811,8 @@ RoadmapStore::linksFor(qint64 itemPk, QString *error) const {
         }
         rows.append(r);
     }
+    if (!rowsEnded(f, error))
+        return std::nullopt;
 
     QSqlQuery b(db);
     b.prepare(QStringLiteral(
@@ -1816,6 +1841,8 @@ RoadmapStore::linksFor(qint64 itemPk, QString *error) const {
         r.status  = b.value(3).toString();
         rows.append(r);
     }
+    if (!rowsEnded(b, error))
+        return std::nullopt;
     return rows;
 }
 
@@ -1917,6 +1944,8 @@ bool RoadmapStore::syncConvertedLinks(qint64 itemPk, const QString &body,
         }
         stale.append(relId);
     }
+    if (!rowsEnded(rows, error))
+        return false;
     if (!lookupError.isEmpty()) {
         if (error)
             *error = lookupError;
@@ -1954,6 +1983,8 @@ RoadmapStore::edgesOfType(const QString &type, QString *error) const {
     QVector<QPair<qint64, qint64>> edges;
     while (q.next())
         edges.append({q.value(0).toLongLong(), q.value(1).toLongLong()});
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return edges;
 }
 
@@ -2002,6 +2033,9 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
         "SELECT * FROM section WHERE project_id = ? ORDER BY section_id",
         "SELECT * FROM item WHERE project_id = ? ORDER BY item_pk",
         "SELECT e.* FROM element e JOIN section s USING (section_id) WHERE s.project_id = ? ORDER BY e.element_id",
+        // The render writes its link lines from these rows.
+        "SELECT r.*, d.id FROM relationship r JOIN item s ON s.item_pk = r.src_pk "
+        "LEFT JOIN item d ON d.item_pk = r.dst_pk WHERE s.project_id = ? ORDER BY r.rel_id",
     };
     QCryptographicHash h(QCryptographicHash::Sha256);
     for (const char *sql : kQueries) {
@@ -2032,6 +2066,8 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
                 h.addData(b);
             }
         }
+        if (!rowsEnded(q, error))
+            return std::nullopt;
     }
     return h.result();
 }
@@ -3093,6 +3129,8 @@ bool RoadmapStore::inboxFor(qint64 projectId, bool includeAcked, int limit,
     }
     while (q.next())
         out->append(messageFromRow(q));
+    if (!rowsEnded(q, error))
+        return false;
     return true;
 }
 
@@ -3148,6 +3186,8 @@ bool RoadmapStore::outboxFor(qint64 projectId, qint64 toProjectId, int limit,
         m.ackedAt   = q.value(4).isNull() ? QString() : q.value(4).toString();
         out->append(m);
     }
+    if (!rowsEnded(q, error))
+        return false;
     return true;
 }
 
@@ -3233,6 +3273,8 @@ bool RoadmapStore::mailSummaryFor(qint64 projectId, int *unackedOut,
     }
     while (s.next())
         senders->append(s.value(0).toString());
+    if (!rowsEnded(s, error))
+        return false;
     return true;
 }
 
@@ -3290,6 +3332,8 @@ bool RoadmapStore::shiftElements(qint64 sectionId, int fromPosition, int by,
     QVector<qint64> ids;
     while (sel.next())
         ids << sel.value(0).toLongLong();
+    if (!rowsEnded(sel, error))
+        return false;
 
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
@@ -3770,6 +3814,8 @@ RoadmapStore::idHighWaterMark(qint64 projectId, QString *error) const {
         const QString key = q.value(0).toString();
         prefixes.insert(key.endsWith(QLatin1String("#S")) ? key.chopped(2) : key);
     }
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     // ...and an item's id: the text before a final `-` and digits, or `-S` and
     // digits. A prefix with stored ids and no row still gets a pair.
     static const QRegularExpression kIdTail(QStringLiteral("^(.+)-S?[0-9]+$"));
@@ -3783,6 +3829,8 @@ RoadmapStore::idHighWaterMark(qint64 projectId, QString *error) const {
         if (m.hasMatch())
             prefixes.insert(m.captured(1));
     }
+    if (!rowsEnded(ids, error))
+        return std::nullopt;
 
     QMap<QString, qint64> pairs;
     QString err;
@@ -3863,6 +3911,8 @@ RoadmapStore::readItemsWhere(qint64 projectId, const QString &andClause,
     QHash<qint64, ItemWrite> out;
     while (q.next())
         out.insert(q.value(22).toLongLong(), itemFromRow(q));
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     QHash<qint64, ItemWrite *> byPk;   // ANTS-4079 § 2.5
     for (auto it = out.begin(); it != out.end(); ++it)
         byPk.insert(it.key(), &it.value());
@@ -3960,6 +4010,8 @@ RoadmapStore::reportCounts(std::optional<qint64> projectId, QString *error) cons
         out.byStatus.insert(q.value(0).toString(), n);
         out.items += n;                 // totals.items is the sum of by_status
     }
+    if (!rowsEnded(q, error))
+        return std::nullopt;
 
     // Pass 2 — kind tally. ANTS-5406: a kind the import DEFAULTED is not one
     // anybody chose (a `#### Pass` roadmap has no Kind slot, so every item of
@@ -3981,6 +4033,8 @@ RoadmapStore::reportCounts(std::optional<qint64> projectId, QString *error) cons
         else
             out.byKind[q.value(0).toString()] += n;
     }
+    if (!rowsEnded(q, error))
+        return std::nullopt;
 
     // Pass 3 — coverage. INV-1: every bucketed figure ships beside the count of
     // rows that could NOT be bucketed, so a caller can never read a figure
@@ -4050,6 +4104,8 @@ RoadmapStore::idsShippedInWindow(std::optional<qint64> projectId, const QDate &f
     bindProjectScope(q, projectId);
     if (!q.exec()) { if (error) *error = lastErr(q); return std::nullopt; }
     while (q.next()) out.append(q.value(0).toString());
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
@@ -4163,6 +4219,8 @@ RoadmapStore::itemsForDateBackfill(qint64 projectId, QString *error) const {
         t.shippedIsNull = q.value(4).toBool();
         out.push_back(t);
     }
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
@@ -4199,6 +4257,8 @@ RoadmapStore::listItems(qint64 projectId, QString *error) const {
         r.id = q.value(5).toString();
         out.push_back(r);
     }
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
@@ -4218,6 +4278,8 @@ std::optional<QStringList> RoadmapStore::listItemBodies(qint64 projectId,
     QStringList out;
     while (q.next())
         out.append(q.value(0).toString());
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
@@ -4303,6 +4365,8 @@ RoadmapStore::listSections(qint64 projectId, QString *error) const {
     QVector<SectionRow> out;
     while (q.next())
         out.push_back(sectionFromRow(q));
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
@@ -4361,6 +4425,8 @@ RoadmapStore::listElements(qint64 sectionId, QString *error) const {
     QVector<ElementRow> out;
     while (q.next())
         out.push_back(elementFromRow(q, 0));
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
@@ -4386,6 +4452,8 @@ RoadmapStore::listProjectElements(qint64 projectId, QString *error) const {
     QHash<qint64, QVector<ElementRow>> out;
     while (q.next())
         out[q.value(0).toLongLong()].push_back(elementFromRow(q, 1));
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
@@ -4497,6 +4565,8 @@ QVector<RoadmapStore::ProjectRow> RoadmapStore::listProjects(QString *error,
     }
     while (q.next())
         out.push_back(projectRowFrom(q));
+    if (!rowsEnded(q, error))
+        return {};
     return out;
 }
 
@@ -4670,6 +4740,8 @@ RoadmapStore::placementHistory(qint64 projectId, QString *error) const {
     QVector<PlacementEvent> out;
     while (q.next())
         out.push_back({q.value(0).toLongLong(), q.value(1).toString()});
+    if (!rowsEnded(q, error))
+        return std::nullopt;
     return out;
 }
 
