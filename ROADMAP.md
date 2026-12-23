@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8059 -->
+<!-- ants-roadmap-id-high-water: ANTS=8064 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -127340,6 +127340,15 @@ reader before it was filed.
   Priority: 2.
   Lanes: mcp, security.
 
+- 📋 [ANTS-8064] **Terminal text that starts inside a private key is sent without its key redacted.**
+  Only last_selection handled a cut key head. The other readers and the AI dialog are
+  windows on the same text; redactForClaude should do it for all of them.
+  **Layman:** The end of a private key shown on screen could reach Claude.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp, security.
+
 ### Batch 4 — recording, alerts and broadcast (2026-12-24)
 
 - 📋 [ANTS-8054] **A new recording starts with a silence as long as the tab has been open.**
@@ -127397,6 +127406,43 @@ reader before it was filed.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: app, update.
+
+### Batch 6 — what Claude reads, and the helper scripts (2026-12-24)
+
+- 📋 [ANTS-8060] **An unclosed frame tag in a file hides the lines after it from Claude.**
+  wrapMcpData in src/claudeintegration_callpolicy.cpp takes everything up to the next
+  `>`, which may be many lines later. src/doccitations.cpp mirrors the pattern.
+  **Layman:** Part of a file could silently go missing when Claude reads it.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp.
+
+- 📋 [ANTS-8061] **The bash prompt hook replaces the user's `$!` at every prompt.**
+  A process substitution in packaging/shell-integration/ants-osc133.bash becomes the
+  shell's last background job.
+  **Layman:** In bash, `kill $!` could act on the wrong program.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: shell.
+
+- 📋 [ANTS-8062] **The version-drift warning after a CMakeLists.txt edit never reaches Claude.**
+  packaging/hook-on-cmakelists-edit.sh sends only systemMessage, which the user sees.
+  **Layman:** Claude was meant to be told when version numbers disagree, and was not.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: packaging.
+
+- 📋 [ANTS-8063] **Reading a running job with `cc-job tail` lets `clean` delete the rest unread.**
+  tail and summary in packaging/cc-job/cc-job mark the log as read while the job may
+  still write to it.
+  **Layman:** The end of a long job's log could be deleted before anyone saw it.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: packaging.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
