@@ -461,6 +461,24 @@ TEST(CommentClaims, Inv12JsonWithCommentsNamedInPaths) {
                   .value(QStringLiteral("unread_files")).toInt(), 0);
 }
 
+TEST(CommentClaims, Inv14PackagingFilesAreRead) {
+    std::unique_ptr<QTemporaryDir> dir(fixture());
+    writeFile(dir->filePath("pkg/PKGBUILD"), "# ANTS-680 here\npkgname=x\n");
+    writeFile(dir->filePath("pkg/debian/rules"), "#!/usr/bin/make -f\n# ANTS-681 here\n%:\n");
+    writeFile(dir->filePath("pkg/app.spec"), "# ANTS-682 here\nName: app\n");
+    writeFile(dir->filePath("pkg/info.cpp.in"), "// ANTS-683 here\nint x = @X@;\n");
+    writeFile(dir->filePath("pkg/odd.in"), "// ANTS-684 here\n");
+    const QJsonObject r = call(*dir, {{QStringLiteral("paths"),
+        QJsonArray{"pkg/PKGBUILD", "pkg/debian/rules", "pkg/app.spec", "pkg/info.cpp.in", "pkg/odd.in"}}});
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << QJsonDocument(r).toJson().constData();
+    QStringList t = quotes(rows(r, "findings", QStringLiteral("unknown_ticket")));
+    t.sort();
+    EXPECT_EQ(t, (QStringList{"ANTS-680", "ANTS-681", "ANTS-682", "ANTS-683"}))
+        << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject()
+                  .value(QStringLiteral("unread_files")).toInt(), 1) << "odd.in makes no known file";
+}
+
 TEST(CommentClaims, Inv8Refusals) {
     std::unique_ptr<QTemporaryDir> dir(fixture());
     const auto code = [&](const QJsonObject &args) {

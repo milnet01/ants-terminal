@@ -60,15 +60,20 @@ enum class Family { None, CLike, Hash, Lua, Asm };
 // lists; the sets here hold only what FileOutline does not read. Hash is asked
 // first: FileOutline's brace family includes Ruby, whose comments are `#`.
 Family familyBySuffix(const QString &fileName) {
-    if (fileName == QLatin1String("CMakeLists.txt") || fileName == QLatin1String("Makefile"))
-        return Family::Hash;
+    // ANTS-6430 — a template reads as the file it makes.
+    if (fileName.endsWith(QLatin1String(".in"))) return familyBySuffix(fileName.chopped(3));
+    static const QSet<QString> kHashNames = {
+        QStringLiteral("CMakeLists.txt"), QStringLiteral("Makefile"), QStringLiteral("PKGBUILD"),
+        QStringLiteral("Dockerfile"), QStringLiteral("Containerfile")};
+    if (kHashNames.contains(fileName)) return Family::Hash;
     static const QSet<QString> kOtherC = {
         QStringLiteral("qml"), QStringLiteral("m"), QStringLiteral("mm"), QStringLiteral("zig"),
         QStringLiteral("jsonc"), QStringLiteral("json5")};   // ANTS-6909 — JSON with comments
     static const QSet<QString> kOtherHash = {
         QStringLiteral("py"), QStringLiteral("toml"), QStringLiteral("rb"),
         QStringLiteral("pl"), QStringLiteral("r"), QStringLiteral("nix"),
-        QStringLiteral("fish"), QStringLiteral("zsh"), QStringLiteral("ksh")};
+        QStringLiteral("fish"), QStringLiteral("zsh"), QStringLiteral("ksh"),
+        QStringLiteral("spec"), QStringLiteral("mk")};   // ANTS-6430 — RPM spec
     const QString s = QFileInfo(fileName).suffix().toLower();
     if (kOtherHash.contains(s) || FileOutline::isShExt(s) || FileOutline::isCmakeExt(s)
         || FileOutline::isYamlExt(s))
@@ -87,7 +92,7 @@ Family familyFor(const QString &fileName, const QString &text) {
     const Family byName = familyBySuffix(fileName);
     if (byName != Family::None) return byName;
     static const QRegularExpression hashScript(QStringLiteral(
-        R"(^(?:#compdef\b|#!.*\b(?:(?:ba|z|k|da|a|fi)?sh|python[0-9.]*|ruby|perl)\b))"));
+        R"(^(?:#compdef\b|#!.*\b(?:(?:ba|z|k|da|a|fi)?sh|python[0-9.]*|ruby|perl|make)\b))"));
     return hashScript.match(text).hasMatch() ? Family::Hash : Family::None;
 }
 
