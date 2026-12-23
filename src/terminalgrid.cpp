@@ -2659,6 +2659,8 @@ void TerminalGrid::exitAltScreen() {
     m_savedMainScreen.clear();
     m_savedMainInlineImages.clear();
     m_savedMainPromptRegions.clear();
+    // The alternate screen's half-sent image must not join a main-screen one.
+    resetKittyChunk();
     m_kittyKeyFlags = std::exchange(m_mainKittyKeyFlags, 0);
     m_kittyKeyStack = std::exchange(m_mainKittyKeyStack, {});
     // Restored m_inlineImages above; recompute so the
