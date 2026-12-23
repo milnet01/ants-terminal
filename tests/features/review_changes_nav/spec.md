@@ -89,6 +89,11 @@ Source-grep harness over `diffviewer::show` — no display required.
   vertical scroll bar to 0 (`setValue(0)` or `scrollToAnchor` to the
   document top).
 
+- **INV-10** (ANTS-3355, behavioural) — in a shown dialog, clicking a file
+  link scrolls to that file's hunk, and the Top button shows once scrolled
+  and returns to the top. *Test:*
+  `ReviewChangesDiffCap.Ants3355LinkClickScrollsAndTopReturns`.
+
 ## How to verify pre-fix code fails
 
 ```bash

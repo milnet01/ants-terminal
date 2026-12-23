@@ -50,6 +50,7 @@
 #include <QTextStream>
 #include <QThread>
 #include <QThreadPool>
+#include <QUrl>
 #include <QWidget>
 
 #include <cstdio>
@@ -703,6 +704,59 @@ TEST(ReviewChangesDiffCap, Ants6925NoLinkWithoutATarget) {
     EXPECT_TRUE(dead.isEmpty())
         << dead.size() << " of " << links.size()
         << " file links have no anchor to land on";
+}
+
+// ---------------------------------------------------------------------
+// review_changes_nav INV-10 — a file link scrolls to that file's hunk, and
+// the Top button, shown once scrolled, returns to the top.
+// ---------------------------------------------------------------------
+TEST(ReviewChangesDiffCap, Ants3355LinkClickScrollsAndTopReturns) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("a.txt"),
+                                  QStringLiteral("v1\n")));
+    ASSERT_TRUE(writeTextFile(tmp.filePath(QStringLiteral("z.txt")), QStringLiteral("v1\n")));
+    ASSERT_TRUE(runGit(tmp.path(), {QStringLiteral("add"), QStringLiteral("z.txt")}));
+    ASSERT_TRUE(runGit(tmp.path(), {QStringLiteral("commit"), QStringLiteral("-q"),
+                                    QStringLiteral("-m"), QStringLiteral("z")}));
+    // a.txt's hunk fills several screens above and z.txt's below it.
+    ASSERT_TRUE(writeTextFile(tmp.filePath(QStringLiteral("a.txt")),
+                              QStringLiteral("a line\n").repeated(300)));
+    ASSERT_TRUE(writeTextFile(tmp.filePath(QStringLiteral("z.txt")),
+                              QStringLiteral("z line\n").repeated(300)));
+
+    QWidget host;
+    QDialog *dialog = diffviewer::show(&host, tmp.path(), QStringLiteral("Dark"));
+    ASSERT_NE(dialog, nullptr);
+    auto *viewer = dialog->findChild<QTextBrowser *>();
+    ASSERT_NE(viewer, nullptr);
+    ASSERT_TRUE(waitForRealRender(viewer, 60000));
+    auto *top = viewer->findChild<QPushButton *>(QStringLiteral("reviewBackToTopBtn"));
+    ASSERT_NE(top, nullptr);
+    QScrollBar *bar = viewer->verticalScrollBar();
+    ASSERT_TRUE(pumpUntil([bar] { return bar->maximum() > 0; }, 10000));
+    EXPECT_TRUE(top->isHidden()) << "Top shows before any scrolling";
+
+    const auto jump = [viewer, bar](const QByteArray &path) {
+        bar->setValue(0);
+        emit viewer->anchorClicked(QUrl(QStringLiteral("#f-")
+                                        + QString::fromLatin1(path.toHex())));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        return bar->value();
+    };
+    const int atA = jump("a.txt");
+    const int atZ = jump("z.txt");
+    EXPECT_GT(atA, 0) << "a.txt's link did not scroll";
+    EXPECT_GT(atZ, atA) << "z.txt's link did not land below a.txt's hunk";
+    EXPECT_FALSE(top->isHidden());
+
+    top->click();
+    EXPECT_EQ(bar->value(), 0);
+    EXPECT_TRUE(top->isHidden());
+
+    dialog->close();
+    QCoreApplication::processEvents();
 }
 
 // ---------------------------------------------------------------------
