@@ -2435,7 +2435,7 @@ const QSet<QString> kSharedArgs = {
 // tool_info pointer are added below, as on every verb.
 const QHash<QString, QString> kEagerDescription = {
     {QStringLiteral("workspace_search"), QStringLiteral("Search a project for a literal string, or a regex with regex:true; use instead of Bash grep -r. ONE pattern, not AND-ed words. caller_cwd picks the tree (any directory). Returns matches[{file, line, text}]. Holding a symbol name? find_caller or trace is cheaper.")},
-    {QStringLiteral("find_definition"), QStringLiteral("Find where a symbol is defined (C++, Python, Lua, Shell, GLSL, CMake, NASM, YAML) instead of grep + Read. Returns definitions[{file, line, signature, kind}]; kind is definition, declaration or local (locals only when nothing else names it, or include_locals).")},
+    {QStringLiteral("find_definition"), QStringLiteral("Find where a symbol is defined (C++, Python, Lua, Shell, GLSL, CMake, NASM, YAML, brace-family: generic) instead of grep + Read. Returns definitions[{file, line, signature, kind}]; kind is definition, declaration or local (locals only when nothing else names it, or include_locals).")},
     {QStringLiteral("file_outline"), QStringLiteral("Outline a file (header comment + symbols {line, kind, name, signature}) instead of a full Read; paths:[...] outlines several. caller_cwd required, or \"~global\". Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
     {QStringLiteral("read_region"), QStringLiteral("Return an exact slice of a file instead of a Read: a line range, a symbol's body, or a markdown section; exactly one. Several: read_regions. caller_cwd required, or \"~global\" for ~/.claude/. Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
 };
@@ -2542,7 +2542,7 @@ const QHash<QString, QString> kLeanSummary = {
     {QStringLiteral("invariant_check/paths"), QStringLiteral("Alias for files; sending both refuses bad_op_combo.")},
     // Its own wording, kept: the shared caller_cwd summary is
     // shorter and would drop the mismatch refusal.
-    {QStringLiteral("audit_run/caller_cwd"), QStringLiteral("Your $PWD. Mutating verbs refuse on mismatch with the focused tab's cwd (ANTS-1372).")},
+    {QStringLiteral("audit_run/caller_cwd"), QStringLiteral("Your $PWD; the project to audit.")},
     {QStringLiteral("audit_run/async"), QStringLiteral("Return a job handle at once and poll audit_poll {job_id}; for scope:\"full\" or slow tools (default false).")},
     {QStringLiteral("audit_run/cap_per_tool_seconds"), QStringLiteral("Per-tool wall-clock cap, 5-300 s (default 30); above ~60 s use async:true. Out of range refuses bad_args.")},
     {QStringLiteral("audit_run/checks"), QStringLiteral("Check ids for clang-tidy (e.g. [\"bugprone-integer-division\"]); other tools refuse bad_args.")},

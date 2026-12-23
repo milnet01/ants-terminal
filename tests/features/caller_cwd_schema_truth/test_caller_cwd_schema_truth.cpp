@@ -123,3 +123,17 @@ TEST(CallerCwdSchemaTruth, Main) {
     }
     ASSERT_EQ(0, failures);
 }
+
+// INV-6 (ANTS-5903) — audit_run never compares caller_cwd with the focused
+// tab, so its schema promises no such refusal.
+TEST(CallerCwdSchemaTruth, Ants5903AuditRunPromisesNoMismatchRefusal) {
+    const std::string src = ants_test::slurpClaudeIntegration();
+    const std::string block = ants_test::regionBetween(
+        src, "t[\"name\"] = \"audit_run\";", "props[\"tools\"]");
+    ASSERT_FALSE(block.empty()) << "audit_run schema not found";
+    EXPECT_EQ(joinAdjacentLiterals(block).find("refuse on mismatch"), std::string::npos);
+    const size_t at = src.find("\"audit_run/caller_cwd\"");
+    ASSERT_NE(at, std::string::npos);
+    const std::string line = src.substr(at, src.find('\n', at) - at);
+    EXPECT_EQ(line.find("refuse on mismatch"), std::string::npos) << line;
+}

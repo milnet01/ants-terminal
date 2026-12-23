@@ -110,3 +110,7 @@ the only server lever is the per-tool `_meta` hint (and the client-side
 `alwaysLoad` per-server key in `.mcp.json`, which a heavy user can set
 themselves). The deferral mechanism itself is a Claude Code architectural
 choice.
+
+- **ANTS-5904** — on the wire, `find_definition` and `find_caller` name the
+  `generic` brace-family lane in their descriptions.
+  *Test:* `Ants5904SymbolVerbsNameTheGenericLane`.
