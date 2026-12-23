@@ -73,11 +73,13 @@ std::optional<ChangelogQuery::ReleaseFacts> clReleaseFacts(
     }
     for (const RoadmapStore::DateTarget &t : *all) facts.statusById.insert(t.id, t.status);
     facts.shippedSince = *shipped;
+    facts.since = *since;
     for (const QString &id : std::as_const(facts.shippedSince)) {
         const auto pk = store->findItem(row->projectId, id, &err);
         const auto item = pk ? store->readItem(*pk, &err) : std::nullopt;
-        if (item && ChangelogQuery::recordsNoEntryDecision(item->body))
-            facts.decided << id;
+        if (!item) continue;
+        facts.headlineById.insert(id, item->headline);
+        if (ChangelogQuery::recordsNoEntryDecision(item->body)) facts.decided << id;
     }
 
     // Not a repository, or no tags: no tag check, which is no error.
@@ -1197,9 +1199,10 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
                 if (!sinceArg.isEmpty()) facts->citedSince = since;
                 // Format findings first, then these: emission order is the order
                 // a reader works through them.
+                QStringList described;
                 const QList<DocFinding::Finding> rf = ChangelogQuery::releaseLint(
                     md, m_changelogCachePrefix, relPath,
-                    hasVersionFilter ? versionFilter : QString(), *facts);
+                    hasVersionFilter ? versionFilter : QString(), *facts, &described);
                 for (DocFinding::Finding finding : rf) {
                     finding.emissionIndex = int(fs.size());
                     fs.append(finding);
@@ -1209,6 +1212,11 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
                 rel[QStringLiteral("shipped_in_window")] = int(facts->shippedSince.size());
                 rel[QStringLiteral("decided")]    = int(facts->decided.size());
                 rel[QStringLiteral("latest_tag")] = facts->latestTag;
+                // ANTS-8018 — uncited, but an entry's words match: said, so a
+                // wrong match is not a silent pass.
+                if (!described.isEmpty())
+                    rel[QStringLiteral("described_without_id")] =
+                        QJsonArray::fromStringList(described);
                 out[QStringLiteral("release")] = rel;
             } else {
                 // Said, never a silent clean pass: a check that did not run
@@ -1224,6 +1232,8 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
             fs.removeIf([&kinds](const DocFinding::Finding &finding) {
                 return !kinds.contains(finding.kind);
             });
+        if (req.value(QStringLiteral("ids_only")).toBool(false))   // ANTS-8012
+            fs = ChangelogQuery::foldReleaseIds(fs, m_changelogCachePrefix);
         out[QStringLiteral("findings")] = DocFinding::toJson(fs);
         if (hasVersionFilter) out[QStringLiteral("version")] = versionFilter;
         return QJsonDocument(out);

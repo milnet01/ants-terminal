@@ -113,6 +113,13 @@ category.
   `Release note (…): no CHANGELOG entry` decision counts when line breaks
   and indentation split it. The phrase without the `Release note (` form
   does not count.
+- **`ChangelogQueryLint.Ants8018DescribedItemsAreNotUncited`** — an uncited
+  shipped item whose headline an entry with no id holds, by the claim check's
+  rule, is no finding and is named in `described`. An entry citing another id,
+  one older than the window, or a headline under three words does not count.
+- **`ChangelogQueryLint.Ants8012FoldKeepsKindsApart`** — `ids_only` folds each
+  of `cited_not_shipped` and `shipped_not_cited` into one finding listing its
+  ids; other kinds keep their rows.
 - **`ChangelogQueryHandler.Ants5507ReleaseSinceMustBeADate`** — a malformed
   `since` refuses `bad_args`.
 

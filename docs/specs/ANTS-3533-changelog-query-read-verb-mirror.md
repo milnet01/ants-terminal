@@ -159,7 +159,11 @@ backticks or a link) names an open epic, not a claim it shipped, so
 cut-release step 0f does (ANTS-6831). The checked section is `version`, or
 `[Unreleased]` when it is absent. `since` defaults to the newest dated release
 section's date. The reply adds `release: {since, shipped_in_window, decided,
-latest_tag}`. A project the store does not hold, or a failed store query, adds
+latest_tag}`. A shipped id no bullet cites is left out where an entry citing no
+id, in `[Unreleased]` or the window, holds two thirds of its headline's words;
+`release.described_without_id` names each one left out (ANTS-8018).
+`ids_only:true` folds each id kind into one finding whose message lists the ids
+(ANTS-8012). A project the store does not hold, or a failed store query, adds
 `release_skipped` with the reason instead; that is not a refusal. A `since`
 that is not `YYYY-MM-DD` refuses `bad_args`.
 

@@ -516,9 +516,71 @@ bool recordsNoEntryDecision(const QString &body) {
            flat.contains(QLatin1String("no CHANGELOG entry"));
 }
 
+namespace {
+
+// A word without the ending that differs between a claim and the entry it is
+// about ("remembers", "remembered"). Never shorter than three letters.
+QString claimStem(QString word) {
+    for (const char *ending : {"ing", "ed", "es", "s"}) {
+        const QLatin1String end(ending);
+        if (word.endsWith(end) && word.size() - end.size() >= 3) {
+            word.chop(end.size());
+            break;
+        }
+    }
+    if (word.size() > 3 && word.endsWith(QLatin1Char('e'))) word.chop(1);
+    return word;
+}
+
+QStringList claimWords(const QString &text) {
+    static const QRegularExpression separators(
+        QStringLiteral("[^\\p{L}\\p{N}_]+"),
+        QRegularExpression::UseUnicodePropertiesOption);
+    return text.toLower().split(separators, Qt::SkipEmptyParts);
+}
+
+QSet<QString> claimStems(const QString &text) {
+    QSet<QString> stems;
+    for (const QString &word : claimWords(text)) stems.insert(claimStem(word));
+    return stems;
+}
+
+// A claim's words in order, small words and repeats left out, and their stems.
+struct ClaimWords { QStringList words, stems; };
+
+ClaimWords readClaim(const QString &claim) {
+    static const QSet<QString> smallWords = {
+        QStringLiteral("a"),    QStringLiteral("an"),   QStringLiteral("and"),
+        QStringLiteral("are"),  QStringLiteral("as"),   QStringLiteral("at"),
+        QStringLiteral("be"),   QStringLiteral("by"),   QStringLiteral("can"),
+        QStringLiteral("for"),  QStringLiteral("from"), QStringLiteral("has"),
+        QStringLiteral("have"), QStringLiteral("in"),   QStringLiteral("is"),
+        QStringLiteral("it"),   QStringLiteral("its"),  QStringLiteral("now"),
+        QStringLiteral("of"),   QStringLiteral("on"),   QStringLiteral("or"),
+        QStringLiteral("that"), QStringLiteral("the"),  QStringLiteral("this"),
+        QStringLiteral("to"),   QStringLiteral("when"), QStringLiteral("with"),
+        QStringLiteral("you"),  QStringLiteral("your")};
+    ClaimWords out;
+    for (const QString &word : claimWords(claim)) {
+        const QString stem = claimStem(word);
+        if (smallWords.contains(word) || out.stems.contains(stem)) continue;
+        out.words << word;
+        out.stems << stem;
+    }
+    return out;
+}
+
+// Two thirds of the claim's words is near enough.
+bool nearEnough(qsizetype matched, qsizetype asked) {
+    return asked > 0 && matched * 3 >= asked * 2;
+}
+
+}  // namespace
+
 QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &idPrefix,
                                        const QString &relPath, const QString &version,
-                                       const ReleaseFacts &facts) {
+                                       const ReleaseFacts &facts,
+                                       QStringList *described) {
     QStringList lines = markdown.split(QLatin1Char('\n'));
     for (QString &l : lines)
         if (l.endsWith(QLatin1Char('\r'))) l.chop(1);
@@ -591,12 +653,36 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
     }
 
     const QSet<QString> decided(facts.decided.cbegin(), facts.decided.cend());
-    for (const QString &id : facts.shippedSince)
-        if (!cited.contains(id) && !decided.contains(id))
-            add(0, QStringLiteral("shipped_not_cited"),
-                QStringLiteral("%1 shipped in the window but no CHANGELOG bullet cites it, "
-                               "and its roadmap body records no \"no CHANGELOG entry\" "
-                               "decision").arg(id));
+    // ANTS-8018 — the words of each entry this window could have added that
+    // cites no id at all: one citing another id describes that one.
+    QList<QSet<QString>> entryStems;
+    if (!facts.headlineById.isEmpty()) {
+        const QList<Entry> entries = parse(markdown, idPrefix).entries;
+        for (const Entry &e : entries)
+            if (e.ids.isEmpty() && (e.unreleased || (facts.since.isValid() &&
+                                 QDate::fromString(e.date.left(10), Qt::ISODate) >= facts.since)))
+                entryStems << claimStems(e.text + QLatin1Char('\n') + e.body);
+    }
+    const auto isDescribed = [&](const QString &id) {
+        const QStringList stems = readClaim(facts.headlineById.value(id)).stems;
+        if (stems.size() < 3) return false;
+        return std::any_of(entryStems.cbegin(), entryStems.cend(), [&stems](const QSet<QString> &held) {
+            return nearEnough(std::count_if(stems.cbegin(), stems.cend(),
+                                            [&held](const QString &s) { return held.contains(s); }),
+                              stems.size());
+        });
+    };
+    for (const QString &id : facts.shippedSince) {
+        if (cited.contains(id) || decided.contains(id)) continue;
+        if (isDescribed(id)) {
+            if (described) *described << id;
+            continue;
+        }
+        add(0, QStringLiteral("shipped_not_cited"),
+            QStringLiteral("%1 shipped in the window but no CHANGELOG bullet cites it, "
+                           "and its roadmap body records no \"no CHANGELOG entry\" "
+                           "decision").arg(id));
+    }
 
     if (!facts.latestTag.isEmpty() && !versions.contains(facts.latestTag))
         add(unreleasedLine, QStringLiteral("tag_without_section"),
@@ -605,58 +691,36 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
     return out;
 }
 
-namespace {
-
-// A word without the ending that differs between a claim and the entry it is
-// about ("remembers", "remembered"). Never shorter than three letters.
-QString claimStem(QString word) {
-    for (const char *ending : {"ing", "ed", "es", "s"}) {
-        const QLatin1String end(ending);
-        if (word.endsWith(end) && word.size() - end.size() >= 3) {
-            word.chop(end.size());
-            break;
-        }
+QList<DocFinding::Finding> foldReleaseIds(const QList<DocFinding::Finding> &findings,
+                                          const QString &idPrefix) {
+    QList<DocFinding::Finding> out;
+    QHash<QString, qsizetype> foldAt;   // kind -> its one finding in `out`
+    QHash<QString, QStringList> ids;
+    for (const DocFinding::Finding &f : findings) {
+        const bool folds = f.kind == QLatin1String("cited_not_shipped") ||
+                           f.kind == QLatin1String("shipped_not_cited");
+        if (!folds) { out << f; continue; }
+        // Each message opens with the id it is about.
+        const QString id = extractIds(f.message, idPrefix).value(0);
+        if (!ids[f.kind].contains(id)) ids[f.kind] << id;
+        if (foldAt.contains(f.kind)) continue;
+        foldAt.insert(f.kind, out.size());
+        out << f;
     }
-    if (word.size() > 3 && word.endsWith(QLatin1Char('e'))) word.chop(1);
-    return word;
+    for (auto it = foldAt.cbegin(); it != foldAt.cend(); ++it) {
+        const QStringList &list = ids[it.key()];
+        out[it.value()].line = 0;
+        out[it.value()].message =
+            QStringLiteral("%1: %2").arg(list.size()).arg(list.join(QStringLiteral(", ")));
+    }
+    return out;
 }
-
-QStringList claimWords(const QString &text) {
-    static const QRegularExpression separators(
-        QStringLiteral("[^\\p{L}\\p{N}_]+"),
-        QRegularExpression::UseUnicodePropertiesOption);
-    return text.toLower().split(separators, Qt::SkipEmptyParts);
-}
-
-QSet<QString> claimStems(const QString &text) {
-    QSet<QString> stems;
-    for (const QString &word : claimWords(text)) stems.insert(claimStem(word));
-    return stems;
-}
-
-}  // namespace
 
 ClaimResult checkClaim(const ParseResult &parsed, const QString &version,
                        const QString &claim) {
-    static const QSet<QString> smallWords = {
-        QStringLiteral("a"),    QStringLiteral("an"),   QStringLiteral("and"),
-        QStringLiteral("are"),  QStringLiteral("as"),   QStringLiteral("at"),
-        QStringLiteral("be"),   QStringLiteral("by"),   QStringLiteral("can"),
-        QStringLiteral("for"),  QStringLiteral("from"), QStringLiteral("has"),
-        QStringLiteral("have"), QStringLiteral("in"),   QStringLiteral("is"),
-        QStringLiteral("it"),   QStringLiteral("its"),  QStringLiteral("now"),
-        QStringLiteral("of"),   QStringLiteral("on"),   QStringLiteral("or"),
-        QStringLiteral("that"), QStringLiteral("the"),  QStringLiteral("this"),
-        QStringLiteral("to"),   QStringLiteral("when"), QStringLiteral("with"),
-        QStringLiteral("you"),  QStringLiteral("your")};
     ClaimResult out;
-    QStringList stems;
-    for (const QString &word : claimWords(claim)) {
-        const QString stem = claimStem(word);
-        if (smallWords.contains(word) || stems.contains(stem)) continue;
-        out.words << word;
-        stems << stem;
-    }
+    const auto [words, stems] = readClaim(claim);
+    out.words = words;
 
     // The file runs newest first, so a release holds its own section and
     // every one below it.
@@ -677,7 +741,7 @@ ClaimResult checkClaim(const ParseResult &parsed, const QString &version,
         for (int i = 0; i < stems.size(); ++i)
             (held.contains(stems.at(i)) ? match.matched : match.missing)
                 << out.words.at(i);
-        if (match.matched.size() * 3 < out.words.size() * 2) continue;
+        if (!nearEnough(match.matched.size(), out.words.size())) continue;
         match.entry = entry;
         for (const QString &line : entry.body.split(QLatin1Char('\n'))) {
             const QSet<QString> onLine = claimStems(line);

@@ -1197,6 +1197,11 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     cqKinds["description"] = QStringLiteral(
                         "lint only: keep findings of these kinds (unknown refuses); counts still cover all.");
                     cqProps["kinds"] = cqKinds;
+                    cqProps["ids_only"] = QJsonObject{   // ANTS-8012
+                        {"type", "boolean"},
+                        {"description", QStringLiteral(
+                             "release:true: one finding per id kind, its message listing "
+                             "the ids, instead of one per id.")}};
                     cqProps["offset"]       = cqOffset;
                     cqProps["limit"]        = cqLimit;
                     cqProps["etag_match"]   = makeEtagMatchProp();  // ANTS-1499

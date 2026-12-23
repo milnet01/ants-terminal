@@ -1384,3 +1384,49 @@ TEST(ChangelogQueryHandler, Ants5738ClaimModeTakesATag) {
     EXPECT_EQ(claim(QStringLiteral("images scroll"), QStringLiteral("v9.0.0"))
                   .value(QStringLiteral("code")).toString(), QStringLiteral("bad_version"));
 }
+
+// ANTS-8018 — an uncited shipped item is left out where an entry with no id
+// describes it, and named in `described`. An entry citing another id, one from
+// before the window, or a two-word headline does not count.
+TEST(ChangelogQueryLint, Ants8018DescribedItemsAreNotUncited) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n"
+        "- **A closed tab comes back with its last screen.**\n"
+        "- **Pictures scroll with the text.** (ANTS-1)\n\n"
+        "## [1.0.0] - 2026-01-01\n\n### Fixed\n\n"
+        "- **Search finds wrapped words again.**\n");
+    ChangelogQuery::ReleaseFacts f;
+    f.since = QDate(2026, 2, 1);
+    f.statusById = {{QStringLiteral("ANTS-1"), QStringLiteral("shipped")}};
+    for (const auto &[id, headline] : {
+             std::pair("ANTS-2", "Closed tabs come back with their last screen"),
+             std::pair("ANTS-3", "Pictures scroll with text"),
+             std::pair("ANTS-4", "Search finds wrapped words"),
+             std::pair("ANTS-5", "Closed tab")}) {
+        f.shippedSince << QLatin1String(id);
+        f.headlineById.insert(QLatin1String(id), QLatin1String(headline));
+    }
+    QStringList described;
+    const auto fs = ChangelogQuery::releaseLint(md, kPrefix, QStringLiteral("CHANGELOG.md"),
+                                                QString(), f, &described);
+    EXPECT_EQ(described, QStringList{QStringLiteral("ANTS-2")});
+    ASSERT_EQ(fs.size(), 3) << lintShape(fs).join(QLatin1Char(' ')).toStdString();
+
+    // ANTS-8012 — the same three as one finding naming the ids.
+    const auto folded = ChangelogQuery::foldReleaseIds(fs, kPrefix);
+    ASSERT_EQ(folded.size(), 1);
+    EXPECT_EQ(folded.at(0).kind, QStringLiteral("shipped_not_cited"));
+    EXPECT_EQ(folded.at(0).message, QStringLiteral("3: ANTS-3, ANTS-4, ANTS-5"));
+}
+
+// ANTS-8012 — each id kind folds apart, and another kind keeps its row.
+TEST(ChangelogQueryLint, Ants8012FoldKeepsKindsApart) {
+    const auto fs = ChangelogQuery::releaseLint(
+        QString::fromUtf8(kReleaseFixture), kPrefix, QStringLiteral("CHANGELOG.md"),
+        QString(), releaseFacts());
+    const auto folded = ChangelogQuery::foldReleaseIds(fs, kPrefix);
+    ASSERT_EQ(folded.size(), 3) << lintShape(folded).join(QLatin1Char(' ')).toStdString();
+    EXPECT_EQ(folded.at(0).message, QStringLiteral("2: ANTS-2, ANTS-9"));
+    EXPECT_EQ(folded.at(1).message, QStringLiteral("1: ANTS-5"));
+    EXPECT_EQ(folded.at(2).kind, QStringLiteral("tag_without_section"));
+}
