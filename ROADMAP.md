@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8039 -->
+<!-- ants-roadmap-id-high-water: ANTS=8040 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -139248,6 +139248,17 @@ worked after these.
   **Layman:** Two parts of the audit feature each know how to tell semgrep and bandit which folders to skip.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7176 pass).
+
+- 📋 [ANTS-8040] **send-text, set-title and get_text act on another tab when the tab number is text or a fraction.**
+  send-text and set-title took a tab sent as text ("2") for no tab at all
+  and used the default one. The MCP get_text bridge turned tab 1.5 into 0
+  before cmdGetText could refuse it. Every terminal verb should refuse a
+  given tab, lines or size that is not a whole number.
+  **Layman:** A command that names a tab wrongly now says so, instead of quietly using a different tab.
+  Kind: fix.
+  Source: in-session-2026-12-23 (found while building ANTS-6273).
+  Priority: 3 — Text can land in, or be read from, the wrong tab.
+  Lanes: mcp-content-verbs.
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
