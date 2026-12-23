@@ -127,3 +127,8 @@ each tagged `ANTS-5074/…`:
   unlocked code — this is the same posture `tests/features/file_content_cache`
   spec.md documents for its own concurrent-cache guard (`INV-4`), and for
   the same reason.
+
+## ANTS-6042 — a separator that ends the line
+
+A bullet whose `—` (or `--`) ends its line is a lane, with the continuation
+lines as its summary. *Test:* `McpSubsystem.Ants6042SeparatorAtEndOfLine`.

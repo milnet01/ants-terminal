@@ -636,3 +636,14 @@ TEST(McpSubsystem, Ants5074ConcurrentAccessDoesNotCorruptOrCrash) {
     EXPECT_EQ(0, expect_failures()) << expect_failures()
         << " ANTS-5074 concurrency-guard invariant(s) failed";
 }
+
+// ANTS-6042 — a bullet whose dash ends the line starts its summary below.
+TEST(McpSubsystem, Ants6042SeparatorAtEndOfLine) {
+    const QVector<SubsystemMap::Lane> lanes = SubsystemMap::parse(QString::fromUtf8(
+        "## Module map (src/)\n\n"
+        "- `llmdispatcher` (Qt6::Core, `ants_core_lib`) \xE2\x80\x94\n"
+        "  bounded-concurrency pool.\n"));
+    ASSERT_EQ(lanes.size(), 1);
+    EXPECT_EQ(lanes.at(0).name, QStringLiteral("llmdispatcher"));
+    EXPECT_EQ(lanes.at(0).summary, QStringLiteral("bounded-concurrency pool."));
+}
