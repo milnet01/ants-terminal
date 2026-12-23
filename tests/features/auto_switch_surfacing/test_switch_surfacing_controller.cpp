@@ -102,9 +102,9 @@ struct Rig {
 
 // A terminal running /bin/sh in `dir`, with every PTY write recorded.
 struct Shell {
-    TerminalWidget term;
     QByteArray written;
     QString dir;
+    TerminalWidget term;  // last: destroyed before the buffer it writes into
 
     bool start(const QString &where) {
         dir = QDir(where).canonicalPath();
