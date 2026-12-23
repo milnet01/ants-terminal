@@ -4,6 +4,7 @@
 #include "pathvalidation.h"
 
 #include "codewalk.h"
+#include "digitseparator.h"
 #include "mcprefusal.h"
 #include "fileoutline.h"
 #include "readregion.h"
@@ -12,7 +13,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
-#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -28,6 +28,38 @@ int indentOf(const QString &line) {
         else break;
     }
     return n;
+}
+
+// `code` without its `//` and `/* */` comments. Quoted text is kept, so a
+// comment opener inside it is not one.
+QString withoutComments(const QString &code) {
+    QString out;
+    QChar quote;
+    for (qsizetype i = 0; i < code.size(); ++i) {
+        const QChar c = code.at(i);
+        const QChar next = i + 1 < code.size() ? code.at(i + 1) : QChar();
+        if (!quote.isNull()) {
+            if (c == QLatin1Char('\\')) {
+                out += c;
+                ++i;
+                out += next;
+                continue;
+            }
+            if (c == quote) quote = QChar();
+        } else if (c == QLatin1Char('/') && next == QLatin1Char('/')) {
+            break;
+        } else if (c == QLatin1Char('/') && next == QLatin1Char('*')) {
+            const qsizetype end = code.indexOf(QLatin1String("*/"), i + 2);
+            if (end < 0) break;
+            i = end + 1;
+            continue;
+        } else if (c == QLatin1Char('"')
+                   || (c == QLatin1Char('\'') && !DigitSeparator::at(code, i))) {
+            quote = c;
+        }
+        out += c;
+    }
+    return out;
 }
 
 bool isBlankOrComment(const QString &line) {
@@ -98,10 +130,9 @@ QList<Function> measure(const QString &absPath, const QStringList &lines,
     for (qsizetype i = 0; i < symbols.size(); ++i) {
         const QJsonObject s = symbols.at(i).toObject();
         if (s.value(QStringLiteral("kind")).toString() != QLatin1String("func")) continue;
-        // A declaration has no body. The signature is the raw line, so a
-        // trailing `//` comment comes off before the `;` test.
-        static const QRegularExpression trailingComment(QStringLiteral(R"(\s*//[^"]*$)"));
-        if (s.value(QStringLiteral("signature")).toString().remove(trailingComment)
+        // A declaration has no body. The signature is the raw line, so its
+        // comments come off before the `;` test.
+        if (withoutComments(s.value(QStringLiteral("signature")).toString())
                 .trimmed().endsWith(QLatin1Char(';')))
             continue;
         Function f;

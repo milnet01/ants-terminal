@@ -300,6 +300,21 @@ TEST(FunctionSizes, Inv2DeclarationWithTrailingCommentIsNotARow) {
                   .value(QStringLiteral("unmeasured")).toInt(), 0);
 }
 
+// ANTS-5990 — a block comment, or a comment holding a quote, comes off too.
+TEST(FunctionSizes, Inv2DeclarationWithBlockOrQuotedCommentIsNotARow) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("src/a.cpp"),
+              "int blocked(void); /* note */\n"
+              "int quoted(void); // see \"x\"\n"
+              "int defined(int x) {\n"
+              "    return x;\n"
+              "}\n");
+    const QJsonObject r = call(dir);
+    EXPECT_TRUE(rowFor(r, QStringLiteral("blocked")).isEmpty()) << QJsonDocument(r).toJson().constData();
+    EXPECT_TRUE(rowFor(r, QStringLiteral("quoted")).isEmpty()) << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(rowFor(r, QStringLiteral("defined")).value(QStringLiteral("body_end")).toInt(), 4);
+}
+
 TEST(FunctionSizes, Inv6EmptyAnswerSaysWhatItScanned) {
     QTemporaryDir dir;
     writeFile(dir.filePath("src/notes.cpp"), "// no functions here\n");

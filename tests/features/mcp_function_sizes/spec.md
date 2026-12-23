@@ -10,7 +10,7 @@ shares with the other readability verbs is `src/codewalk.{h,cpp}`.
 | # | Invariant | Test |
 |---|---|---|
 | 1 | Rows are ordered by `lines`, longest first, then by file and `body_start`. `lines` is `body_end - body_start + 1`. `top` caps the rows (default 20). | `FunctionSizes.Inv1RankedLongestFirst` |
-| 2 | A brace-family body ends at the brace that balances its first `{`, skipping braces in comments and strings. A declaration ending in `;`, a trailing `//` comment aside, is not a row. | `FunctionSizes.Inv2BraceBodyEndsAtItsBrace`, `FunctionSizes.Inv2DeclarationWithTrailingCommentIsNotARow` |
+| 2 | A brace-family body ends at the brace that balances its first `{`, skipping braces in comments and strings. A declaration ending in `;`, its comments aside, is not a row. | `FunctionSizes.Inv2BraceBodyEndsAtItsBrace`, `FunctionSizes.Inv2DeclarationWithTrailingCommentIsNotARow`, `FunctionSizes.Inv2DeclarationWithBlockOrQuotedCommentIsNotARow` |
 | 2a | A function whose first `{` comes at or after the next symbol's line has no brace body (`fun f() = x`), and a Ruby function closes with `end`: each is counted in `scanned.unmeasured` and named in `unmeasured` (`file`, `symbol`, `line`, `why`, capped at `top`), never given another function's size. `not_covered` names the languages a directory walk leaves out. | `FunctionSizes.Inv2aNoBraceBodyIsUnmeasured` |
 | 2b | A shell body skips braces after a `#` that starts a word, inside `'…'` or `"…"` (which may span lines), after a backslash, and in a heredoc body up to its delimiter line. `//` and `/*` mean nothing in shell. | `FunctionSizes.Inv2bShellBodyEndsAtItsBrace` |
 | 3 | A Python body ends at its last non-blank line indented deeper than its `def`. | `FunctionSizes.Inv3PythonBodyEndsByIndentation` |
