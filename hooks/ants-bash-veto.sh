@@ -100,8 +100,9 @@ fi
 #
 # Both are judged per command, in the segment loop below, as the git check
 # is: only a command that starts with grep and names the file reads it, or a
-# `cat ROADMAP.md` followed by a grep. So `git log --grep x -- ROADMAP.md`,
-# a commit message naming both, and another program's `-v` do not count.
+# `cat ROADMAP.md` piped on to a grep. So `git log --grep x -- ROADMAP.md`,
+# a commit message naming both, and another program's `-v` do not count. A cat
+# into a file that a later command greps is not seen.
 roadmap_read=0
 roadmap_cat=0
 
@@ -125,6 +126,8 @@ roadmap_cat=0
 # that is a plain word counts, so `$((1<<2))` opens no heredoc.
 git_diff_stat=0
 git_status_log=0
+# A space inside quotes is written as \001, so a quoted phrase stays one word.
+# Where a pipeline ends, a segment holding only \002 is written.
 # ANTS-7380 — every check below needs "git" or "ROADMAP.md" in a segment,
 # so a command naming neither skips the scan.
 _scan=""
@@ -151,17 +154,28 @@ function heredoc(s,   strip, w) {
         printf "\n"
         next
     }
+    piped = 0
     for (i = 1; i <= length($0); i++) {
         c = substr($0, i, 1)
-        if (esc) esc = 0
+        nx = substr($0, i + 1, 1)
+        pv = substr($0, i - 1, 1)
+        if (c != " " && c != "\t") piped = 0
+        if (esc) { esc = 0; if (c == " " || c == "\t") c = "\001" }
         else if (c == "\\" && q != sq) esc = 1
-        else if (q != "") { if (c == q) q = "" }
+        else if (q != "") { if (c == q) q = ""; else if (c == " " || c == "\t") c = "\001" }
         else if (c == "\"" || c == sq) q = c
-        else if (substr($0, i, 3) ~ /^<<[^<]/ && substr($0, i - 1, 1) != "<") heredoc(substr($0, i + 2))
-        else if (index("|;&()", c)) c = "\n"
+        else if (substr($0, i, 3) ~ /^<<[^<]/ && pv != "<") heredoc(substr($0, i + 2))
+        else if (c == "|" && nx == "|") { c = "\n\002\n"; i++ }
+        else if (c == "|") { c = "\n"; piped = 1; if (nx == "&") i++ }
+        else if (c == "&" && (pv == ">" || pv == "<" || nx == ">")) { }
+        else if (c == ";" || c == "&") c = "\n\002\n"
+        else if (c == "(" || c == ")") c = "\n"
         printf "%s", c
     }
-    if (esc || q != "") printf " "; else printf "\n"
+    if (q != "") printf "\001"
+    else if (esc) printf " "
+    else if (piped) printf "\n"
+    else printf "\n\002\n"
     esc = 0
 }') ;;
 esac
@@ -169,13 +183,22 @@ while IFS= read -r _seg; do
     _seg=${_seg#"${_seg%%[![:space:]]*}"}
     read -r -a _words <<<"$_seg" || :
     case "${_words[0]:-}" in
-        grep|cat)
+        $'\002') roadmap_cat=0 ;;
+        cat)
+            for _w in "${_words[@]:1}"; do
+                _w=${_w#[\"\']}; _w=${_w%[\"\']}
+                case "$_w" in
+                    ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") roadmap_cat=1 ;;
+                esac
+            done ;;
+        grep)
             # _own: ROADMAP.md is a file operand. _pat_own: it is the pattern.
             # _pat: a pattern has been seen. _skip: the next word is an
             # option's argument.
             _own=0; _pat_own=0; _pat=0; _inv=0; _skip=""
             for _w in "${_words[@]:1}"; do
                 _w=${_w#[\"\']}; _w=${_w%[\"\']}
+                _w=${_w//$'\001'/ }
                 _named=0
                 case "$_w" in
                     ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") _named=1 ;;
@@ -202,17 +225,15 @@ while IFS= read -r _seg; do
                             _flags=${_flags#?}
                         done ;;
                     *)
-                        if [ "$_pat" -eq 0 ] && [ "${_words[0]}" = grep ]; then
+                        if [ "$_pat" -eq 0 ]; then
                             _pat=1; _pat_own=$_named
                         elif [ "$_named" -eq 1 ]; then
                             _own=1
                         fi ;;
                 esac
             done
-            if [ "${_words[0]}" = cat ]; then
-                [ "$_own" -eq 1 ] && roadmap_cat=1
-            elif [ "$_own" -eq 1 ] || [ "$roadmap_cat" -eq 1 ] ||
-                 { [ "$_pat_own" -eq 1 ] && [ "$_inv" -eq 0 ]; }; then
+            if [ "$_own" -eq 1 ] || [ "$roadmap_cat" -eq 1 ] ||
+               { [ "$_pat_own" -eq 1 ] && [ "$_inv" -eq 0 ]; }; then
                 roadmap_read=1
             fi ;;
     esac
