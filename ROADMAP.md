@@ -103399,8 +103399,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7151] **Decide how far the release trusts the AppImage that the linuxdeploy job builds before publish signs it.**
+- ✅ [ANTS-7151] **Decide how far the release trusts the AppImage that the linuxdeploy job builds before publish signs it.**
   From ANTS-7048. The key no longer shares a job with linuxdeploy, but a tampered tool could still change the binary that publish then signs. linuxdeploy downloads are sha256-pinned; options: a reproducible-build check, or accept the pin as the trust boundary.
+  2026-12-23, user decision: the sha256 pin on the linuxdeploy downloads
+  is the trust boundary. No reproducible-build check.
   **Layman:** Decide whether signed updates need more proof that the build tools were not tampered with.
   Kind: investigate.
   Source: session-357 helper follow-ups 2026-11-30.
@@ -127354,12 +127356,14 @@ volume classes, and the tooling/documentation gaps the run exposed.
   Kind: investigate.
   Source: check-code-sweep-2026-09-01.
 
-- 📋 [ANTS-4783] **354 unchecked-optional-access hits, all of them in tests.**
+- 🚫 [ANTS-4783] **354 unchecked-optional-access hits, all of them in tests.**
   clang-tidy bugprone-unchecked-optional-access, 354 unique hits, ZERO in src/ — every one is under tests/. Dereferencing a std::optional without checking has_value() is undefined behaviour when empty.
 
   In a test this usually means a crash rather than a readable assertion failure, which is a diagnosability problem: see the recorded lesson that a red-run grep hides crashes. Belongs to review-tests rather than to this sweep; filed so the count is on record.
 
   NOT a claim that 354 tests are wrong — most optionals are populated by construction one line earlier.
+  2026-12-23, user decision: not worth doing. Every hit is in a test,
+  where the value is built just before it is read.
   **Layman:** Test code reads optional values without first checking they exist; if one is empty the test crashes instead of failing cleanly.
   Kind: test.
   Source: check-code-sweep-2026-09-01.
@@ -128624,6 +128628,7 @@ roughly-priority order.
   Decided (2026-10-15, user): submit after the next release. Draft each
   entry for the user's approval first; nothing is sent without it.
   Applies to ANTS-1313 to 1317.
+  2026-12-23, user decision: waits until 0.8.0 is out.
   Kind: marketing.
   Source: indie-review-2026-05-13.
 
@@ -128642,6 +128647,7 @@ roughly-priority order.
   tokens with Ants vs without is worth a thousand README lines.
   Decided (2026-10-15, user): after the next release, drafts approved
   first. See ANTS-1313.
+  2026-12-23, user decision: waits until 0.8.0 is out.
   Kind: marketing.
   Source: indie-review-2026-05-13.
 
@@ -128664,6 +128670,7 @@ roughly-priority order.
   + Discord, where their engineers actually look.
   Decided (2026-10-15, user): after the next release, drafts approved
   first. See ANTS-1313.
+  2026-12-23, user decision: waits until 0.8.0 is out.
   Kind: marketing.
   Source: indie-review-2026-05-13.
 
@@ -128685,6 +128692,7 @@ roughly-priority order.
   first. See ANTS-1313.
   2026-10-19 (user): Flathub dropped (its policy refuses AI-related
   apps). AUR and Homebrew remain in scope.
+  2026-12-23, user decision: waits until 0.8.0 is out.
   Kind: package.
   Source: indie-review-2026-05-13.
 
@@ -128705,6 +128713,7 @@ roughly-priority order.
   install, clean README), do a one-shot HN launch.
   Decided (2026-10-15, user): after the next release, drafts approved
   first. See ANTS-1313.
+  2026-12-23, user decision: waits until 0.8.0 is out.
   Kind: marketing.
   Source: indie-review-2026-05-13.
 
@@ -138426,6 +138435,8 @@ worked after these.
   verbs should follow caller_cwd. A shared lookup helper must keep its
   MainWindow reads inside each verb body: mcp_verb_offthread_guard INV-6
   flags a free function that reads MainWindow (seen 2026-10-24).
+  2026-12-23, user decision: send-text and set-title default to the
+  caller_cwd tab when one is given, as the read verbs do.
   **Layman:** Some terminal commands pick a different default tab than others when you don't name one.
   Kind: ux.
   Source: review-readability-2026-10-22 L25.
@@ -138595,6 +138606,9 @@ worked after these.
   hand. Hazard: a moved folder leaves ~/.claude/settings.json pointing
   at the old scripts. Decide the one rule, amend those specs, then move
   both to it. configpaths.h's header now states the split.
+  2026-12-23, user decision: the hook scripts follow the same folder as
+  config.json, so XDG_CONFIG_HOME moves both. An existing settings.json
+  must keep working after a move.
   **Layman:** With a custom config folder set, the terminal's settings and its Claude hook scripts end up in two different places.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -138681,6 +138695,8 @@ worked after these.
   TUI) reads LF as Ctrl+J, so switching the byte changes what callers
   such as the menu commands and the session manager deliver. Find the
   reason, then either state it at writeCommand or switch to CR.
+  2026-12-23, user decision: writeCommand submits with CR, as Enter
+  does.
   **Layman:** Commands the app types for you end with a different key code than the Enter key; find out whether that matters and make it one rule.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140288,13 +140304,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5872] **src/roadmapstore.cpp:2056 2626 2680 2639: fileItem(), unfileItem(), deleteItem() and shiftElements() change an item's filing but do not record it in m_writtenItems.**
+- 🚫 [ANTS-5872] **src/roadmapstore.cpp:2056 2626 2680 2639: fileItem(), unfileItem(), deleteItem() and shiftElements() change an item's filing but do not record it in m_writtenItems.**
   Lead L10-C9 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:2056 2626 2680 2639
   `fileItem()`, `unfileItem()`, `deleteItem()` and `shiftElements()` change an item's filing but do not record it in `m_writtenItems`. The header (h:156–161) says recording lives inside every writer. Whether moves should count is for the owner to say. Searched: `m_writtenItems.insert` within the file only.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23, user decision: not worth doing. A pure move stays outside
+  the Layman gate; the gate covers items a write changed.
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140879,6 +140897,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23, user decision: replace Allow and Deny with one Dismiss
+  button. Buttons that answer Claude would be a separate feature.
   **Layman:** A possible bug in the Claude status bar and task list, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -142769,6 +142789,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2026-10-29: the comments now state the difference (ANTS-6142 L33-F3).
   Open question: should statsFull drop idle_end_of_session-only records
   as statsSlim does?
+  2026-12-23, user decision: statsFull drops idle_end_of_session-only
+  records, as statsSlim does.
   **Layman:** A possible bug in the automatic Claude model switching, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -142945,6 +142967,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23, user decision: the hook scripts follow the same folder as
+  config.json, so XDG_CONFIG_HOME moves both. Done with ANTS-6291.
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -142973,6 +142997,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23, user decision: settings.get works during Unload, as
+  settings.set does; amend lua_threading spec S5b.
   **Layman:** A possible bug in the plugin system, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -143980,7 +144006,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-token-bench.
 
-- 📋 [ANTS-6083] **tools/token-bench/project/tally/csvio.py:30-33: a duplicate participant in a weighted row silently overwrites its weight.**
+- 🚫 [ANTS-6083] **tools/token-bench/project/tally/csvio.py:30-33: a duplicate participant in a weighted row silently overwrites its weight.**
   Lead 34 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/token-bench/project/tally/csvio.py:30-33
@@ -143990,12 +144016,14 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1480 `tools/token-
   bench/project/tally/csvio.py:30`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23, user decision: not worth doing. The file belongs to the
+  frozen token-bench practice project, whose data has no duplicate.
   **Layman:** A possible bug in the token benchmark tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-token-bench.
 
-- 📋 [ANTS-6084] **tools/token-bench/project/tally/report.py:12: default=4 applies only with no people; short names misalign the header.**
+- 🚫 [ANTS-6084] **tools/token-bench/project/tally/report.py:12: default=4 applies only with no people; short names misalign the header.**
   Lead 35 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/token-bench/project/tally/report.py:12
@@ -144005,6 +144033,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1481 `tools/token-
   bench/project/tally/report.py:12`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23, user decision: not worth doing. The file belongs to the
+  frozen token-bench practice project.
   **Layman:** A possible bug in the token benchmark tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
@@ -144494,6 +144524,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Unsplit, `P|P x` fails that test; split, both pieces pass. Not run yet:
   check whether Claude Code itself treats `P|P x` as allowed by `Bash(P *)`,
   then decide whether the splitter should match generalizeRule()'s opRe.
+  2026-12-23, user decision: settle it by one short run of Claude Code
+  itself, then match what it does.
   **Layman:** The allow-list dialog may tell you a rule is already covered when it is not, for commands joined by a bare pipe.
   Kind: investigate.
   Source: review-readability-2026-10-22.

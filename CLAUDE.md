@@ -17,13 +17,13 @@ start without waiting for me to confirm.
    feedback files (§ Cross-session MCP feedback).
 3. **Roadmap-store requests.** Build the open roadmap items that came from
    other sessions' requests about the roadmap store.
-4. **Fixes.** Fix every outstanding finding, backlogged ones included:
-   anything from a review (test, debt, codebase or document), and any open
-   roadmap item with a state of in-progress, planned or considered and of kind
-   `fix`, `audit-fix`, `review-fix`, `doc-fix`, `refactor`, `optimize`,
-   `perf` or `security`. A `considered` item joins only once I pick it;
-   until then it stays an idea. Security items are critical. Critical items
-   first, then oldest to newest.
+4. **Fixes.** Fix every outstanding finding, backlogged ones included.
+   Review findings come first, whatever their kind (`roadmap_query
+   from_review:true`). Then any open roadmap item (in-progress or planned) of
+   kind `fix`, `doc-fix`, `refactor`, `optimize`, `perf` or `security`; an
+   older item may still say `audit-fix` or `review-fix`, and counts too. A
+   `considered` item joins only once I pick it; until then it stays an idea.
+   Security items are critical. Critical items first, then oldest to newest.
 5. **Colony.** Build Colony (multi-session Claude Code).
 6. **Other session requests.** Build every other request from other
    sessions, backlogged ones included.
