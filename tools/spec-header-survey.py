@@ -45,14 +45,21 @@ WRAPPED_PROSE_BULLET = "ANTS-1436-roadmap-query-pagination-auto-truncate.md"
 TRACKED = ("Status", "Kind")
 
 
+def fence_closes(line, opener):
+    """MarkdownScan::fenceCloses: the opener's character, at least its run
+    length, and nothing after it."""
+    m = FENCE.match(line)
+    return bool(m) and m.group(1).startswith(opener) and not line[m.end():].strip()
+
+
 def fence_mask(lines):
     """True where a line sits inside a fenced block."""
     mask, opener = [], None
     for line in lines:
         m = FENCE.match(line)
         if opener is None and m:
-            opener, inside = m.group(1)[0], True
-        elif opener is not None and m and m.group(1)[0] == opener:
+            opener, inside = m.group(1), True
+        elif opener is not None and fence_closes(line, opener):
             opener, inside = None, True
         else:
             inside = opener is not None
@@ -164,10 +171,10 @@ def considered(lines):
             continue                               # over-long line (INV-3)
         m = FENCE.match(line)
         if opener is None and m:
-            opener = m.group(1)[0]
+            opener = m.group(1)
             continue
         if opener is not None:
-            if m and m.group(1)[0] == opener:
+            if fence_closes(line, opener):
                 opener = None
             continue                               # fenced block (ANTS-3604)
         out.append(line)
@@ -212,7 +219,7 @@ def survey_docs_index(root):
         limit = header_block_end(lines)
         if limit == len(lines):
             no_h2 += 1
-        block_bytes = sum(len(line) + 1 for line in lines[:limit])
+        block_bytes = sum(len(line.encode("utf-8")) + 1 for line in lines[:limit])
         if limit > worst_block[0]:
             worst_block = (limit, block_bytes, str(path.relative_to(root)))
 

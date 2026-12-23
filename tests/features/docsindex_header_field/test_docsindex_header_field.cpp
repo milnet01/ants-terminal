@@ -346,3 +346,28 @@ TEST(DocsIndexHeaderField, SurveyToolTakesValuesBeforeTheDirectory) {
     EXPECT_TRUE(out.contains(QStringLiteral("-- joined values")))
         << "--values ignored; stdout:\n" << out.toStdString();
 }
+
+// INV-11 — the tool simulates scanDoc's fence rule, where a fence closes only
+// on a run at least as long as its opener's, and counts a block in bytes.
+TEST(DocsIndexHeaderField, SurveyToolFollowsTheFenceRuleAndCountsBytes) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    writeFile(dir.path() + QStringLiteral("/docs/a.md"),
+              QStringLiteral("# é\n````\n```\n````\n**Status:** real\n## x\n"));
+
+    const auto survey = [](const QStringList &args) {
+        QProcess p;
+        p.start(QStringLiteral("python3"),
+                QStringList{QStringLiteral(ANTS_SOURCE_DIR "/tools/spec-header-survey.py")} + args);
+        if (!p.waitForStarted(5000) || !p.waitForFinished(30000)) return QString();
+        return QString::fromUtf8(p.readAllStandardOutput());
+    };
+    const QString index = survey({QStringLiteral("--scope=docs-index"), dir.path()});
+    if (index.isEmpty()) GTEST_SKIP() << "python3 unavailable";
+    EXPECT_TRUE(index.contains(QStringLiteral("unchanged_value=1"))) << index.toStdString();
+    EXPECT_TRUE(index.contains(QStringLiteral("5 lines, 36 bytes"))) << index.toStdString();
+
+    const QString specs = survey({dir.path() + QStringLiteral("/docs")});
+    EXPECT_TRUE(specs.contains(QStringLiteral("first field inside a fence: 0")))
+        << specs.toStdString();
+}

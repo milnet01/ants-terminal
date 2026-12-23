@@ -20,6 +20,7 @@
 | INV-8 | A document with no `^## ` anywhere still yields its status (EOF flush) | `HeaderBlockIsFlushedAtEof` |
 | INV-9 | `tools/spec-header-survey.py --scope=docs-index` reproduces the five classes | `SurveyToolReproducesTheClasses` |
 | INV-10 | `tools/spec-header-survey.py --values <dir>` surveys `<dir>`: the flag may come before the directory (ANTS-6657) | `SurveyToolTakesValuesBeforeTheDirectory` |
+| INV-11 | The survey tool closes a fence only on a run at least as long as its opener's, and counts a header block in UTF-8 bytes (ANTS-6075, ANTS-6076) | `SurveyToolFollowsTheFenceRuleAndCountsBytes` |
 
 ## Fixtures
 
