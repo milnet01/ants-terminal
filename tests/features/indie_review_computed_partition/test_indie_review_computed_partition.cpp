@@ -813,7 +813,7 @@ TEST(IndieReviewComputedPartition, Ants7864RootFilesOutsideRootsAreCounted) {
 
 // ANTS-5409 — a declared partition is asked the same question. Code a lane
 // names is covered, by file or through a directory. Code under a nested source
-// root is not outside, and a directory git ignores is no gap.
+// root is not outside, and what git ignores, a directory or one file, is no gap.
 TEST(IndieReviewComputedPartition, Ants5409DeclaredPartitionNamesCodeOutsideRoots) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -831,7 +831,8 @@ TEST(IndieReviewComputedPartition, Ants5409DeclaredPartitionNamesCodeOutsideRoot
     writeFile(root, QStringLiteral("scripts/deep/run.sh"), "#!/bin/sh\n");
     writeFile(root, QStringLiteral("launch.sh"), "#!/bin/sh\n");
     writeFile(root, QStringLiteral("scraped/page.py"), "x = 1\n");
-    writeFile(root, QStringLiteral(".gitignore"), "scraped/\n");
+    writeFile(root, QStringLiteral("tools/local.py"), "x = 1\n");
+    writeFile(root, QStringLiteral(".gitignore"), "scraped/\ntools/local.py\n");
 
     IndieReviewEngine::Lane lane;
     lane.name = QStringLiteral("declared");

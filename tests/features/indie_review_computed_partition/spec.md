@@ -118,8 +118,10 @@ derived, counts code outside the source roots that no lane names in
 `outside_roots`, by top-level directory (ANTS-5409). A derived reply names the
 first files the suffix filter dropped in `unassigned_sample`. `too_coarse`,
 `too_coarse_lanes`, `oversized` and `oversized_lanes` are in every reply.
-`outside_roots` counts code files at the project root under `.`, git-ignored
-ones excepted. *Test:* `Ants6182ChunksKeepToTheLineBudget`,
+`outside_roots` counts code files at the project root under `.`. It leaves out
+what git ignores, a folder or a single file, and looks in no noise folder
+(`isNoiseDir`) but `.githooks`, `.husky` and `.circleci`; the verb's
+description says so. *Test:* `Ants6182ChunksKeepToTheLineBudget`,
 `Ants6182ReplyNamesWhatNoLaneCovers`,
 `Ants5409DeclaredPartitionNamesCodeOutsideRoots`, `Ants7864RootFilesOutsideRootsAreCounted`,
 `Ants7865OversizedFieldsAreAlwaysPresent`.

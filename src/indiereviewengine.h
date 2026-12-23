@@ -217,8 +217,10 @@ struct UnassignedSources {
 // ANTS-6182 — code outside the walked source roots, such as scripts/ or
 // .githooks/, by top-level directory: directory -> files. ANTS-7864 — the key
 // "." counts the project root's own files. ANTS-5409 — a file a lane of
-// `lanes` names, itself or through a directory, is left out. Empty when "."
-// is a walked root or a lane's path.
+// `lanes` names, itself or through a directory, is left out, and so is a
+// file git ignores. Noise folders (isNoiseDir) are not looked in, .githooks,
+// .husky and .circleci excepted. Empty when "." is a walked root or a lane's
+// path.
 QMap<QString, int> codeOutsideRoots(const QString &projectPath,
                                     const QList<Lane> &lanes = {});
 

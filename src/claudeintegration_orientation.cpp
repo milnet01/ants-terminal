@@ -1590,7 +1590,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "kind:\"tests\" labels test lanes. suggested_merges[] names "
                         "near-duplicate lanes. Files in no lane are reported as "
                         "unassigned_count / unassigned_reason, or as outside_roots when "
-                        "outside the source roots; no such field means full coverage.");
+                        "outside the source roots. Neither field looks in git-ignored "
+                        "folders, most hidden folders, or folders named like build output "
+                        "or vendored code (build*, dist, out, env, vendor, external).");
                     t["detail"] = QStringLiteral(
                         "Return the subsystem (lane) partition for "
                         "indie-review. Reads the module map from "
@@ -1658,12 +1660,20 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "review driven by this partition will not look at "
                         "those files, and `file_count` counts only what a "
                         "lane covers. The fields are ABSENT when nothing is "
-                        "uncovered, so their absence is a clean bill of "
-                        "health rather than a question nobody asked. "
+                        "uncovered, so their absence is an answer about "
+                        "the files they count, not a question nobody asked. "
                         "Code outside the source roots that no lane names "
                         "is counted in `outside_roots`, by top-level "
                         "directory, with `.` for the project root's own "
                         "files; unassigned_count does not include it. "
+                        "No coverage field looks in a hidden folder other "
+                        "than a top-level .github and, when \".\" is not a "
+                        "source root, .githooks, .husky and .circleci; in a "
+                        "folder named build*, *-deps, *-prefix, node_modules, "
+                        "dist, target, vendor, out, third_party, third-party, "
+                        "deps, external, extern, venv, env or __pycache__; or "
+                        "in a folder git ignores. Check those by hand if they "
+                        "hold code of yours. "
                         "ANTS-4846 — when .indie-review/partition.json exists "
                         "but is rejected, `map_rejected:[{path, reason}]` says "
                         "why, and `path` names the source the lanes came from.");

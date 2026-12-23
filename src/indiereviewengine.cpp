@@ -554,12 +554,14 @@ QMap<QString, int> codeOutsideRoots(const QString &projectPath,
     // A hidden directory is usually a cache; these three hold hand-written code.
     static const QSet<QString> kHiddenCode = {QStringLiteral(".githooks"), QStringLiteral(".husky"),
                                               QStringLiteral(".circleci")};
-    const QStringList dirs = top.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
-    const QStringList rootFiles = top.entryList(QDir::Files, QDir::Name);
-    // ignoredDirPrefixes answers for what is below `dirs`, not for `dirs`.
-    const QSet<QString> ignored =
-        ignoredDirPrefixes(projectPath, dirs)
-        + ProjectSettings::gitIgnoredPaths(projectPath, dirs + rootFiles);
+    // Noise and ignored folders are dropped before any walk: a build tree can
+    // hold more files than the project.
+    QStringList dirs = top.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+    dirs.removeIf([&](const QString &dir) {
+        return accounted.contains(dir)
+            || (isPartitionNoiseDir(dir) && !kHiddenCode.contains(dir));
+    });
+    const QSet<QString> ignoredDirs = ProjectSettings::gitIgnoredPaths(projectPath, dirs);
     constexpr int kMaxEntries = 20000;
     const auto isCode = [](const QFileInfo &fi) {
         const QString suffix = fi.suffix().toLower();
@@ -570,26 +572,27 @@ QMap<QString, int> codeOutsideRoots(const QString &projectPath,
         QFile f(fi.filePath());
         return f.open(QIODevice::ReadOnly) && f.read(2) == "#!";
     };
-    for (const QString &dir : dirs) {
-        if (accounted.contains(dir) || (isPartitionNoiseDir(dir) && !kHiddenCode.contains(dir))
-            || ignored.contains(dir))
-            continue;
-        int files = 0;
+    QStringList code;   // project-relative
+    for (const QString &dir : std::as_const(dirs)) {
+        if (ignoredDirs.contains(dir)) continue;
         PrunedWalk::walkFiles(top.filePath(dir), isPartitionNoiseDir, [&](const QString &abs) {
             const QString rel = abs.mid(projectPath.size() + 1);
-            if (isUnderAny(rel, ignored) || isUnderAny(rel, accounted)) return true;
-            if (isCode(QFileInfo(abs))) ++files;
+            if (!isUnderAny(rel, accounted) && isCode(QFileInfo(abs))) code << rel;
             return true;
         }, kMaxEntries);
-        if (files > 0) out.insert(dir, files);
     }
     // ANTS-7864 — the root's own files are in no walked directory either.
-    int atRoot = 0;
-    for (const QString &name : rootFiles)
-        if (!ignored.contains(name) && !accounted.contains(name)
-            && isCode(QFileInfo(top.filePath(name))))
-            ++atRoot;
-    if (atRoot > 0) out.insert(QStringLiteral("."), atRoot);
+    for (const QString &name : top.entryList(QDir::Files, QDir::Name))
+        if (!accounted.contains(name) && isCode(QFileInfo(top.filePath(name))))
+            code << name;
+    // Git is asked about the files themselves, in one batch, so a file ignored
+    // by name counts no more than one in an ignored folder.
+    const QSet<QString> ignoredFiles = ProjectSettings::gitIgnoredPaths(projectPath, code);
+    for (const QString &rel : std::as_const(code)) {
+        if (ignoredFiles.contains(rel)) continue;
+        ++out[rel.contains(QLatin1Char('/')) ? rel.section(QLatin1Char('/'), 0, 0)
+                                             : QStringLiteral(".")];
+    }
     return out;
 }
 
