@@ -336,6 +336,12 @@ for security-relevant changes.
 
 ### Security
 
+- **Re-run types a command without asking only when the tab's own shell supplied its text** (ANTS-8037)
+  Bash now sends the exact command with its prompt markers, as zsh does, and
+  each tab has its own id in them. For a recorded session printed again, a
+  remote shell, or a command read off the screen, Re-run shows the command
+  first. Reopen shells to pick it up.
+
 - **Re-run Command and Copy Command use the command exactly as it was typed** (ANTS-6107)
   Ants records the command when Enter is pressed, so nothing a program prints
   or erases can change what is run again. A command over several lines asks

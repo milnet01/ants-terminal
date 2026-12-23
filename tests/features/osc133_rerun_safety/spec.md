@@ -22,7 +22,8 @@ command, only when the markers are unsigned.
   (`startLine`) has been evicted is removed from `promptRegions()`.
 - **INV-3 — an unsigned re-run confirms.** `TerminalWidget::rerunCommandAt`
   writes the command straight to the PTY only when
-  `osc133HmacEnforced()` is true and the command is one line; the text of a
+  `osc133HmacEnforced()` is true, the region is `fromTabShell` (INV-12) and
+  the command is one line; the text of a
   command typed over several lines also holds the shell's continuation
   prompts (ANTS-6107). Otherwise it shows the command in a
   confirmation dialog and writes it only when the user accepts.
@@ -79,3 +80,24 @@ dialog.
   other than a line break leaves the record empty. Its writer is
   `tests/features/osc133_prompt_rebuild/spec.md` INV-3. Test:
   `Inv11CommandSentWithC`.
+
+## Added 2026-12-23 (ANTS-8037)
+
+A signature says that a shell with the key made the marker, not when or in
+which tab, and nothing about the text on the screen. A recorded session
+printed again carries valid markers around whatever its editor put between
+them. A file can also leave text to the right of the next prompt, where it
+reads as the end of the typed command.
+
+- **INV-12 — re-run asks unless this tab's shell sent the text.** Each tab
+  makes an id and gives it to its shell as `ANTS_OSC133_TAB`; the shell
+  integration puts it before the prompt id, so the signature covers it. A
+  region is `fromTabShell` only when A carries this tab's id with a prompt id
+  no A has used before, and the first C carries the same prompt id and a
+  `cmd=`. The rest are still drawn as blocks, so a shell with an older hook,
+  on a remote machine, or attached from another tab keeps its marks; re-run
+  asks first. A terminal reset keeps the id and the used prompts. Tests:
+  `Inv12OnlyThisTabsShellIsTrusted`, `Inv12TheShellGetsTheTabsId`. The
+  hooks' half is `tests/features/osc133_sign_helper/spec.md` INV-7 and
+  `tests/features/osc133_prompt_rebuild/spec.md` INV-3, and Flatpak's
+  `tests/features/flatpak_host_shell/spec.md` INV-8.

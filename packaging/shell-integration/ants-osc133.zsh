@@ -32,8 +32,8 @@
 # Twin: ants-osc133.bash signs the same markers the same way, and the HMAC
 # verifier is in terminalgrid.cpp. Change the signed message, a marker or the
 # key rule in all three. One difference: this hook sends B after Enter, the
-# bash one at the end of the prompt. So this one also sends the command's
-# text with C, which the terminal cannot find on the screen (ANTS-6107).
+# bash one at the end of the prompt. Both send the command's text with C
+# (ANTS-6107, ANTS-8037).
 #
 # zsh has both preexec and precmd, so we get the cleanest separation of
 # A (precmd, before PS1), B (preexec, after Enter), C (preexec, just
@@ -67,6 +67,10 @@ elif command -v python3 >/dev/null 2>&1; then
 else
     return 0
 fi
+
+# ANTS-8037 — the tab's id stays in this shell. A program it runs could
+# otherwise record a shell signing with it, and the recording would pass here.
+[[ -n ${ANTS_OSC133_TAB+x} ]] && typeset -g +x ANTS_OSC133_TAB
 
 typeset -g __ants_osc133_py='import hmac, hashlib, os, sys
 key = sys.stdin.buffer.read().strip()
@@ -149,6 +153,9 @@ __ants_osc133_newid() {
     else
         __ants_osc133_promptid="${RANDOM}${RANDOM}${RANDOM}${RANDOM}"
     fi
+    # ANTS-8037 — this tab's id first, so that the terminal can tell this
+    # shell's prompts from a recorded session's.
+    [ -z "${ANTS_OSC133_TAB:-}" ] || __ants_osc133_promptid="${ANTS_OSC133_TAB}.${__ants_osc133_promptid}"
 }
 
 # One signer run signs D under the old id and A, B and C under the new

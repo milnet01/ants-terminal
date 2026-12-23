@@ -794,6 +794,10 @@ bool TerminalWidget::startShell(const QString &workDir, const QString &shell) {
     m_parseThread = new QThread(this);
     m_parseThread->setObjectName("ants-vt-parse");
     m_vtStream = new VtStream();  // no parent — moved to worker thread
+    // ANTS-8037 — tells this tab's prompts from a recorded session's.
+    const QByteArray tabId = QUuid::createUuid().toByteArray(QUuid::Id128);
+    m_grid->setOsc133TabId(tabId);
+    m_vtStream->setOsc133TabId(tabId);
     m_vtStream->moveToThread(m_parseThread);
     // deleteLater on finished ensures VtStream is destroyed on the
     // worker thread (its Pty + QSocketNotifier must be torn down on
@@ -7026,7 +7030,11 @@ void TerminalWidget::rerunCommandAt(int index) {
     // shows the exact command first and writes it only when accepted.
     // ANTS-6107 — so does one over several lines, whose text may also hold
     // the shell's own continuation prompts, such as "> ".
-    const bool isSigned = m_grid->osc133HmacEnforced();
+    // ANTS-8037 — so does one whose text this tab's shell did not send: a
+    // recorded session printed here again carries valid markers, and a command
+    // read off the screen may include text that was there before the prompt.
+    const bool isEnforced = m_grid->osc133HmacEnforced();
+    const bool isSigned = isEnforced && m_grid->promptRegions()[index].fromTabShell;
     if (isSigned && !cmd.contains('\n')) {
         ptyWrite(bytes);
         ptyWrite(QByteArray("\r"));
@@ -7039,6 +7047,9 @@ void TerminalWidget::rerunCommandAt(int index) {
             + (isSigned
                    ? QStringLiteral("It covers several lines, and may include "
                                     "prompt marks your shell added.")
+               : isEnforced
+                   ? QStringLiteral("Ants cannot confirm this is exactly what you typed "
+                                    "in this tab, so check it first.")
                    : QStringLiteral("Ants cannot confirm it came from your shell, "
                                     "because prompt signing is not set up.")),
         cmd, QStringLiteral("&Run"),

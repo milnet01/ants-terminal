@@ -11,6 +11,7 @@
 #include <deque>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -352,6 +353,11 @@ struct PromptRegion {
     // nothing the command prints or erases can change it. Empty when the
     // markers do not show what was typed; re-run sends this to the shell.
     QString commandText{};
+    // ANTS-8037 — the signed prompt id A carried, and whether commandText is
+    // the text this tab's own shell sent with C: A carried this tab's id and a
+    // prompt id not used before, and the first C the same id and a cmd=.
+    std::string promptId{};
+    bool fromTabShell = false;
 };
 
 // Represents the terminal screen buffer and handles all actions from the parser.
@@ -655,6 +661,8 @@ public:
     using PromptMarkerCallback = std::function<void(char marker, int exitCode)>;
     void setPromptMarkerCallback(PromptMarkerCallback cb) { m_promptMarkerCallback = std::move(cb); }
     int osc133ForgeryCount() const { return m_osc133ForgeryCount; }
+    // ANTS-8037 — set before the tab's shell starts; survives a reset.
+    void setOsc133TabId(const QByteArray &id) { m_osc133TabId = id.toStdString(); }
     bool osc133HmacEnforced() const { return !m_osc133Key.isEmpty(); }
     // Test-only entry point: override the key read at construction (the key
     // file, else the env var). Production code never calls this.
@@ -1232,6 +1240,14 @@ private:
     quint64 m_nextPromptRegionId = 1;  // ANTS-5078 — next PromptRegion::id; never reused
 
     // OSC 133 HMAC verifier state (0.7.0 shell-integration HMAC item).
+    // ANTS-8037 — the id this tab's shell puts before the dot in every prompt
+    // id (ANTS_OSC133_TAB), and the prompt ids A has already used. A signed
+    // marker with another tab's id, none, or a used one is still drawn; its
+    // region is just not fromTabShell.
+    std::string m_osc133TabId;
+    std::unordered_set<std::string> m_osc133UsedIds;
+    bool opensTabPrompt(const std::string &promptId);
+
     // m_osc133Key is read once at construction (osc133KeyFromSetup). When
     // empty, verification is disabled and OSC 133 markers are processed as
     // before (backward-compatible behaviour for users without the shell

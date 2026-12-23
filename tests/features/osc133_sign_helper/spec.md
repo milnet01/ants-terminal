@@ -33,6 +33,10 @@ process's argv.
   precmd signs D (the old prompt id) and A, B and C (the new one) in one
   signer run; the B and C it emits later use those signatures, and all four
   verify (ANTS-7325).
+- **INV-7** — With `ANTS_OSC133_TAB` set, every prompt id is
+  `<its value>.<random id>`; unset or empty, the random id alone. The hook
+  un-exports it, so no program the shell runs can record a shell signing with
+  it (ANTS-8037).
 
-INV-1 to INV-4 and INV-6 are checked by `test_osc133_sign.sh`; zsh is checked
+INV-1 to INV-4, INV-6 and INV-7 are checked by `test_osc133_sign.sh`; zsh is checked
 where it is installed. INV-5 is a packaging line, read in review.

@@ -36,8 +36,8 @@
 #
 # Twin: ants-osc133.zsh signs the same markers the same way. Change the
 # signed message, a marker or the key rule in both, and in the verifier.
-# One difference: this hook sends B at the end of the prompt, the zsh one
-# after Enter, with the command's text in its C marker (ANTS-6107).
+# Both put the command's text in C (ANTS-6107, ANTS-8037). One difference:
+# this hook sends B at the end of the prompt, the zsh one after Enter.
 
 # ANTS-6441 — the key: the key file's first line, else $ANTS_OSC133_KEY. The
 # terminal applies the same rule (src/osc133keyfile.h); change them together.
@@ -67,6 +67,10 @@ elif command -v python3 >/dev/null 2>&1; then
 else
     return 0
 fi
+
+# ANTS-8037 — the tab's id stays in this shell. A program it runs could
+# otherwise record a shell signing with it, and the recording would pass here.
+export -n ANTS_OSC133_TAB
 
 # Per-prompt id. Bumped at each PS1 firing so a captured HMAC for prompt N
 # can't be replayed against prompt N+1 (different message → different HMAC).
@@ -111,13 +115,38 @@ __ants_osc133_hmac() {
 }
 
 # Write OSC 133 ; <marker> [ ; <extra> ] ; aid=<id> ; ahmac=<hex>  ST(=BEL)
+# For C, <extra> is ";cmd=<text>" or empty, and goes last.
 __ants_osc133_print() {  # <marker> <extra> <id> <hmac>
     [ -z "$4" ] && return 0
-    if [ "$1" = "D" ] && [ -n "$2" ]; then
+    if [ "$1" = "C" ]; then
+        printf '\033]133;C;aid=%s;ahmac=%s%s\007' "$3" "$4" "$2"
+    elif [ "$1" = "D" ] && [ -n "$2" ]; then
         printf '\033]133;%s;%s;aid=%s;ahmac=%s\007' "$1" "$2" "$3" "$4"
     else
         printf '\033]133;%s;aid=%s;ahmac=%s\007' "$1" "$3" "$4"
     fi
+}
+
+# The newest history entry with its number, without the time.
+__ants_osc133_newest() { HISTTIMEFORMAT='' builtin history 1; }
+
+# C's cmd= parameter: the typed command from the history, percent-encoded
+# (ANTS-8037). Nothing when Enter added no entry of its own (a repeat, a
+# leading space, history off), or when the text is too long or holds a control
+# character other than a line break; "Re-run" then asks first.
+__ants_osc133_cmd() {
+    local LC_ALL=C   # so that the length counts bytes
+    local entry cmd
+    shopt -q cmdhist || return 0   # each line is then an entry of its own
+    entry="$(__ants_osc133_newest)"
+    [ "$entry" = "${__ants_osc133_before:-}" ] && return 0
+    [[ "$entry" =~ ^\ *[0-9]+[*\ ]\ (.*)$ ]] || return 0
+    cmd="${BASH_REMATCH[1]}"
+    cmd="${cmd//\%/%25}"
+    cmd="${cmd//;/%3B}"
+    cmd="${cmd//$'\n'/%0A}"
+    [[ -z "$cmd" || ${#cmd} -gt 4096 || "$cmd" == *[$'\001'-$'\037'$'\177']* ]] && return 0
+    printf ';cmd=%s' "$cmd"
 }
 
 # Emit a marker. B and C use the signatures precmd made for this prompt id,
@@ -145,6 +174,9 @@ __ants_osc133_newid() {
     else
         __ants_osc133_promptid="${RANDOM}${RANDOM}${RANDOM}${RANDOM}"
     fi
+    # ANTS-8037 — this tab's id first, so that the terminal can tell this
+    # shell's prompts from a recorded session's.
+    [ -z "${ANTS_OSC133_TAB:-}" ] || __ants_osc133_promptid="${ANTS_OSC133_TAB}.${__ants_osc133_promptid}"
 }
 
 # precmd: fires before PS1 renders. Capture last-command's exit code, emit
@@ -188,9 +220,12 @@ esac
 # Inject B (end-of-prompt) before the cursor and C (start-of-output) right
 # after Enter is read. PS1 holds B; PS0 (bash 4.4+) holds C.
 __ants_osc133_b='\[$(__ants_osc133_emit B)\]'
-__ants_osc133_c='$(__ants_osc133_emit C)'
+__ants_osc133_c='$(__ants_osc133_emit C "$(__ants_osc133_cmd)")'
 # Bash restores the user's $? after PROMPT_COMMAND, so this need not keep it.
 __ants_osc133_keep_b() {
+    # Read here because an earlier PROMPT_COMMAND entry can load other shells'
+    # history.
+    __ants_osc133_before="$(__ants_osc133_newest)"
     case "${PS1:-}" in
         *__ants_osc133_emit*) ;;
         *) PS1="${PS1:-}${__ants_osc133_b}" ;;

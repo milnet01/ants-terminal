@@ -71,6 +71,10 @@ empty `--env=ANTS_MCP_SOCKET=`. The buffer is filled pre-fork
 (ANTS-1046 no-heap-after-fork discipline). (ANTS-1900, follow-up to
 ANTS-1897 § 4.)
 
+**INV-8 — `ANTS_OSC133_TAB` crosses the sandbox via `--env=` (ANTS-8037).**
+Without it the host shell's prompts carry no tab id, and every re-run asks
+first (`tests/features/osc133_rerun_safety/spec.md` INV-12).
+
 ## Why these invariants matter
 
 - **INV-1/INV-2:** getting the detection or the --host flag wrong

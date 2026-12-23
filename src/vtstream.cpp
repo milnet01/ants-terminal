@@ -29,6 +29,7 @@ bool VtStream::start(const QString &shell, const QString &workDir, int rows, int
     // on another thread triggers a Qt warning on first activation.
     m_pty = new Pty(this);
     m_pty->setKeysShareableSink(&m_keysShareable);
+    m_pty->setOsc133TabId(m_osc133TabId);
     m_parser = std::make_unique<VtParser>(
         [this](VtAction &&a) { onParsedAction(std::move(a)); });
     connect(m_pty, &Pty::dataReceived, this, &VtStream::onPtyData);

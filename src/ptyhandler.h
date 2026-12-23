@@ -23,6 +23,9 @@ public:
     explicit Pty(QObject *parent = nullptr);
     ~Pty() override;
 
+    // ANTS-8037 — the tab's id for its shell's OSC 133 markers, exported as
+    // ANTS_OSC133_TAB. Set before start(); empty sets nothing.
+    void setOsc133TabId(const QByteArray &id) { m_osc133TabId = id; }
     bool start(const QString &shell = QString(), const QString &workDir = QString(),
                int rows = 24, int cols = 80);
     // The shell start() runs for `shell`: it, else $SHELL, else the passwd
@@ -124,6 +127,7 @@ private:
     // missed transition and can never invent one.
     pid_t m_lastForegroundPgid = -1;
     std::atomic<bool> *m_keysShareableSink = nullptr;
+    QByteArray m_osc133TabId;
     QSocketNotifier *m_readNotifier = nullptr;
     // ANTS-5026 — set when onReadReady handles EOF. No read, reap or
     // re-enable happens after it.

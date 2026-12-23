@@ -115,7 +115,8 @@ std::vector<const char *> buildChildEnvp(const char *termProgramVersion,
 // until exec replaces it. Built in place and never copied: childEnvp points
 // into termProgramVerArg and extraEnv.
 struct ChildLaunch {
-    ChildLaunch(const QString &shellPath, const QString &workDir);
+    ChildLaunch(const QString &shellPath, const QString &workDir,
+                const QByteArray &osc133TabId);
     ChildLaunch(const ChildLaunch &) = delete;
     ChildLaunch &operator=(const ChildLaunch &) = delete;
 
@@ -134,6 +135,9 @@ struct ChildLaunch {
     bool inFlatpak = false;
     char flatpakDirArg[PATH_MAX + 16] = {};
     char flatpakMcpSocketArg[PATH_MAX + 32] = {};
+    // ANTS-8037 — "--env=ANTS_OSC133_TAB=<id>" for flatpak-spawn, or empty.
+    // The native launch passes the same variable in extraEnv.
+    QByteArray flatpakTabIdArg;
     // One buffer for both launches: flatpak-spawn takes it whole, the
     // native envp from kEnvFlagLen on.
     char termProgramVerArg[128] = {};
@@ -147,7 +151,8 @@ struct ChildLaunch {
     char argv0[256] = {};
 };
 
-ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir) {
+ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir,
+                         const QByteArray &osc133TabId) {
     // HostExec::inFlatpak() tests the same two signals; keep the two in step.
     // It is spelled out here because flatpak_host_shell INV-1 pins this form.
     inFlatpak =
@@ -193,6 +198,11 @@ ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir) {
         extraEnv.append("ANTS_TERMINAL_BIN=" +
                         (appImage.startsWith('/') ? appImage
                              : QFile::encodeName(QCoreApplication::applicationFilePath())));
+    }
+    if (!osc133TabId.isEmpty()) {
+        const QByteArray tabIdVar = "ANTS_OSC133_TAB=" + osc133TabId;
+        extraEnv.append(tabIdVar);
+        flatpakTabIdArg = "--env=" + tabIdVar;
     }
     childEnvp = buildChildEnvp(termProgramVerArg + kEnvFlagLen, extraEnv);
 
@@ -254,10 +264,10 @@ void ChildLaunch::exec() const {
         // Stack-allocated argv pointer table: string literals or the
         // pre-built buffers, no heap touch. The slots besides
         // kTermOverrides, one each: "flatpak-spawn", "--host", the version
-        // arg, the directory arg, the MCP-socket arg, "--", the shell and
-        // the closing nullptr. A new argument must raise this count, or the
+        // arg, the directory arg, the MCP-socket arg, the tab-id arg, "--",
+        // the shell and the closing nullptr. A new argument must raise this count, or the
         // table overflows.
-        constexpr size_t kFixedSlots = 8;
+        constexpr size_t kFixedSlots = 9;
         const char *argv[std::size(kTermOverrides) + kFixedSlots];
         size_t i = 0;
         argv[i++] = "flatpak-spawn";
@@ -266,6 +276,7 @@ void ChildLaunch::exec() const {
         argv[i++] = termProgramVerArg;
         if (flatpakDirArg[0] != '\0') argv[i++] = flatpakDirArg;
         if (flatpakMcpSocketArg[0] != '\0') argv[i++] = flatpakMcpSocketArg;
+        if (!flatpakTabIdArg.isEmpty()) argv[i++] = flatpakTabIdArg.constData();
         argv[i++] = "--";
         argv[i++] = shellCStr;
         argv[i++] = nullptr;
@@ -429,7 +440,7 @@ QString Pty::resolveShell(const QString &shell) {
 bool Pty::start(const QString &shell, const QString &workDir, int rows, int cols) {
     const QString shellPath = Pty::resolveShell(shell);
     struct winsize ws = makeWinsize(rows, cols);
-    const ChildLaunch launch(shellPath, workDir);
+    const ChildLaunch launch(shellPath, workDir, m_osc133TabId);
     if (!launch.shellCanRun()) {
         ANTS_LOG_ALWAYS("Pty: the shell %s is not an executable file",
                         launch.shellBytes.constData());

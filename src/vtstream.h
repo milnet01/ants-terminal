@@ -223,6 +223,9 @@ public:
     // first read. Pty stores it on the worker on every read; GUI reads it.
     bool keysShareable() const { return m_keysShareable.load(std::memory_order_relaxed); }
 
+    // ANTS-8037 — call before start(), which hands it to the Pty.
+    void setOsc133TabId(const QByteArray &id) { m_osc133TabId = id; }
+
     // ANTS-6658 — feeds the SGR reset (ESC[0m) to `parser`, recording it in
     // `pending` as fed bytes, only when the parser is at ground: the exited
     // program's last bytes may still be arriving, and a reset fed into the
@@ -293,6 +296,7 @@ private:
 
     Pty *m_pty = nullptr;                    // heap-allocated, owned, worker-thread
     std::atomic<bool> m_keysShareable{false};
+    QByteArray m_osc133TabId;
     std::unique_ptr<VtParser> m_parser;
 
     // Actions and raw bytes for the next batch; print runs stay coalesced.

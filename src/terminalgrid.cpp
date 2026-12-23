@@ -223,8 +223,8 @@ TerminalGrid::TerminalGrid(int rows, int cols, QByteArray osc133Key)
 // The promptId binds sequential markers to the same shell-side prompt
 // instance — a malicious process can't replay a captured `D|123|0` HMAC
 // as `B|123` (different message) or as `D|456|0` (different message).
-// Replaying within the same promptId is bounded: PROMPT_COMMAND fires
-// once per actual prompt and increments the id.
+// A whole recorded prompt printed again still verifies and draws a block;
+// PromptRegion::fromTabShell is what tells it from this tab's own.
 bool TerminalGrid::verifyOsc133Hmac(char marker,
                                      const std::string &promptId,
                                      const std::string &extra,
@@ -267,6 +267,13 @@ bool TerminalGrid::verifyOsc133Hmac(char marker,
         diff |= static_cast<unsigned char>(a ^ b);
     }
     return diff == 0;
+}
+
+// True for a prompt id this tab's shell made, the first time A carries it.
+bool TerminalGrid::opensTabPrompt(const std::string &promptId) {
+    if (m_osc133Key.isEmpty() || m_osc133TabId.empty()) return false;
+    if (!promptId.starts_with(m_osc133TabId + '.')) return false;
+    return m_osc133UsedIds.insert(promptId).second;
 }
 
 void TerminalGrid::initTabStops() {
@@ -1140,6 +1147,9 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             const RateWindow queryRespQuota = m_queryRespQuota;
             const qint64 forgeryNotifyMs = m_osc133LastForgeryNotifyMs;
             const quint64 nextRegionId = m_nextPromptRegionId;
+            // ANTS-8037 — the shell keeps its tab id across a reset.
+            std::string osc133TabId = std::move(m_osc133TabId);
+            auto osc133UsedIds      = std::move(m_osc133UsedIds);
             const uint64_t scrollbackPushed = m_scrollbackPushed;
             // ANTS-4456 — configuration pushed onto the grid from outside is
             // part of the INITIAL state RIS returns to, not something it
@@ -1182,6 +1192,8 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             m_queryRespQuota          = queryRespQuota;
             m_osc133LastForgeryNotifyMs = forgeryNotifyMs;
             m_nextPromptRegionId      = nextRegionId;
+            m_osc133TabId             = std::move(osc133TabId);
+            m_osc133UsedIds           = std::move(osc133UsedIds);
             m_scrollbackPushed        = scrollbackPushed;
             // Through the setters, not by assigning the members back: they
             // also re-point cells still carrying the constructor's default
@@ -1570,7 +1582,9 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         m_pointerShape.reset();
         m_promptRegions.push_back({.startLine = globalLine,
                                    .endLine = globalLine,
-                                   .id = m_nextPromptRegionId++});
+                                   .id = m_nextPromptRegionId++,
+                                   .promptId = promptId,
+                                   .fromTabShell = opensTabPrompt(promptId)});
         break;
     case 'B': // Command start (end of prompt)
         m_shellIntegState = 'B';
@@ -1590,9 +1604,13 @@ void TerminalGrid::oscShellIntegration(const std::string &rest) {
         if (!m_promptRegions.empty()) {
             PromptRegion &pr = m_promptRegions.back();
             // The first C ends the typing; a second one stands below output.
-            if (!pr.hasOutput)
+            if (!pr.hasOutput) {
                 pr.commandText = commandParam.empty() ? typedCommand(pr, globalLine)
                                                       : decodeCommandParam(commandParam);
+                // ANTS-8037 — text read off the screen may have been there
+                // before the prompt; only the shell can say what was typed.
+                if (commandParam.empty() || promptId != pr.promptId) pr.fromTabShell = false;
+            }
             m_commandStartKnown = false;
             pr.hasOutput = true;
             pr.outputStartLine = globalLine;

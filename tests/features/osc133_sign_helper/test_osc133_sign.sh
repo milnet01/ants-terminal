@@ -142,11 +142,30 @@ check_prompt() {  # <shell> <script> <PATH> <calls file> <label>
     fi
 }
 
+# INV-7 — a prompt id starts with the tab's id, when the tab gave one.
+check_tab_id() {  # <shell> <script>
+    local with without exported
+    with="$(ANTS_OSC133_TAB=tab1 prompt_in "$1" "$2" "$tmp/stubbin:$tmp/tools")"
+    without="$(ANTS_OSC133_TAB='' prompt_in "$1" "$2" "$tmp/stubbin:$tmp/tools")"
+    exported="$(ANTS_OSC133_TAB=tab1 TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY="$key" \
+        XDG_CONFIG_HOME="$tmp/no-config" "$1" -c \
+        'source "$1"; __ants_osc133_newid; case "$__ants_osc133_promptid" in tab1.*) ;; *) echo no id;; esac
+         env | grep ANTS_OSC133_' _ "$2" 2>&1)"
+    if [ -z "$exported" ] && [ "$(grep -o 'aid=tab1\.[^;.]*;' <<<"$with" | wc -l)" = 4 ] &&
+       [ "$(grep -o 'aid=[^;.]*;' <<<"$without" | wc -l)" = 4 ]; then
+        ok "INV-7 $1 puts the tab's id in every prompt id, and exports nothing"
+    else
+        bad "INV-7 $1 printed: $(printf '%s | %s | %s' "$with" "$without" "$exported" | tr -d '\033\007')"
+    fi
+}
+
 check_shell bash "$dir/ants-osc133.bash"
+check_tab_id bash "$dir/ants-osc133.bash"
 check_prompt bash "$dir/ants-osc133.bash" "$tmp/countbin:$tmp/stubbin:$tmp/tools" "$tmp/helper-calls" "bash helper"
 check_prompt bash "$dir/ants-osc133.bash" "$tmp/stubbin:$tmp/tools" "$tmp/python-calls" "bash python3"
 if command -v zsh >/dev/null 2>&1; then
     check_shell zsh "$dir/ants-osc133.zsh"
+    check_tab_id zsh "$dir/ants-osc133.zsh"
     check_prompt zsh "$dir/ants-osc133.zsh" "$tmp/countbin:$tmp/stubbin:$tmp/tools" "$tmp/helper-calls" "zsh helper"
     check_prompt zsh "$dir/ants-osc133.zsh" "$tmp/stubbin:$tmp/tools" "$tmp/python-calls" "zsh python3"
 else

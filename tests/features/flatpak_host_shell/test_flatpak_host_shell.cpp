@@ -238,6 +238,12 @@ static int runMain() {
              "non-empty value so an MCP-disabled install omits the arg");
     }
 
+    // INV-8 (ANTS-8037) — the tab's prompt id crosses the sandbox too.
+    if (!has("flatpakTabIdArg = \"--env=\" + tabIdVar") ||
+        !has("argv[i++] = flatpakTabIdArg.constData()")) {
+        fail("INV-8: Flatpak branch must forward --env=ANTS_OSC133_TAB=<id>");
+    }
+
     if (failures) {
         std::fprintf(stderr,
             "flatpak_host_shell: %d assertion(s) failed\n", failures);

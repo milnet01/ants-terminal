@@ -101,10 +101,13 @@ likely the key file is missing or empty. Check with
   below): `SendEnv TERM_PROGRAM` in your ssh config and
   `AcceptEnv TERM_PROGRAM` in the server's `sshd_config`.
 
-- **Replay scope**: the HMAC binds to a per-prompt UUID (regenerated on
-  every PROMPT_COMMAND firing), so a captured HMAC for prompt N can't be
-  replayed against prompt N+1. Within the same prompt, A/B/C/D each have
-  distinct HMACs because the marker letter is part of the message.
+- **Recorded sessions**: a saved recording of a terminal, printed again,
+  carries valid markers, and they draw command blocks. "Re-run" types a
+  command without asking only when this tab's shell sent its text in C: the
+  markers carry the tab's own id (`$ANTS_OSC133_TAB`, which Ants gives each
+  tab's shell) and a prompt id not seen before. Otherwise it shows the
+  command and asks. So it always asks for a shell on a remote machine or one
+  started from another shell, which have no tab id.
 
 - **Signing helper**: the hook signs through `ants-osc133-sign`, installed
   beside `ants-terminal`. It reads the key from a pipe, so the key never
@@ -129,6 +132,9 @@ Canonical message form (HMAC input, before hex-encoding):
 | C      | `C\|<promptId>`    |
 | D      | `D\|<promptId>\|<exitCode>` |
 
+`<promptId>` is `<tab id>.<random id>`, or the random id alone where
+`$ANTS_OSC133_TAB` is not set.
+
 Wire form (what the shell emits):
 
 ```
@@ -141,10 +147,12 @@ are appended as key=value params. Order of key=value params is not
 significant; unknown keys are ignored for forward compatibility.
 
 C may also carry `cmd=<text>`: the typed command, percent-encoded, at most
-4096 bytes. "Re-run Command" and "Copy Command" use it. The zsh script sends
-it. Without it, and with B sent at the end of the prompt, as the bash script
-does, the terminal reads the command off the screen when C arrives. The
-message C signs does not include it.
+4096 bytes. "Re-run Command" and "Copy Command" use it. Both scripts send
+it. The bash script reads it from the history, so it sends none for a repeat
+of the last command or one the history leaves out, such as one that starts
+with a space where `HISTCONTROL` ignores those. Then the terminal reads the
+command off the screen when C arrives, and "Re-run" asks. The message C signs
+does not include it.
 
 Hex case is not significant — the verifier accepts both `abcd...` and
 `ABCD...` so shells using `printf %X` work alongside openssl's `-hex`.

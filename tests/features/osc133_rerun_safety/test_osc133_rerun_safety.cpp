@@ -11,7 +11,15 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QMessageAuthenticationCode>
+#include <QRegularExpression>
 #include <QString>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -88,6 +96,9 @@ TEST(Osc133RerunSafety, Inv3UnsignedRerunConfirms) {
     ASSERT_FALSE(body.empty()) << "rerunCommandAt not found";
     EXPECT_NE(body.find("osc133HmacEnforced()"), std::string::npos)
         << "re-run must check whether the markers are signed";
+    EXPECT_NE(body.find("isEnforced && m_grid->promptRegions()[index].fromTabShell"),
+              std::string::npos)
+        << "re-run must check that this tab's shell signed them (INV-12)";
     EXPECT_NE(body.find("showSendConfirmation("), std::string::npos)
         << "an unsigned re-run must go through the confirmation dialog";
 
@@ -339,4 +350,111 @@ TEST(Osc133RerunSafety, Inv11CommandSentWithC) {
                + "\x07out\r\n\x1b]133;D;0\x07");
         EXPECT_EQ(lastCommand(f), t.text);
     }
+}
+
+namespace {
+
+const QByteArray kKey = "rerun-test-key";
+
+// A marker signed as the shell integration signs it, for prompt `id`.
+// `command` is the text the shell sends with C.
+QByteArray signedMark(char marker, const QByteArray &id, const QByteArray &command = {}) {
+    const QByteArray exitCode = marker == 'D' ? "0" : "";
+    QByteArray message = marker + ("|" + id);
+    if (!exitCode.isEmpty()) message += "|" + exitCode;
+    const QByteArray mac =
+        QMessageAuthenticationCode::hash(message, kKey, QCryptographicHash::Sha256).toHex();
+    return QByteArray("\x1b]133;") + marker + (exitCode.isEmpty() ? "" : ";" + exitCode)
+           + ";aid=" + id + ";ahmac=" + mac
+           + (command.isEmpty() ? "" : ";cmd=" + command) + "\x07";
+}
+
+QByteArray signedBlock(const QByteArray &id, const QByteArray &command) {
+    return signedMark('A', id) + "$ " + signedMark('B', id) + command + "\r\n"
+           + signedMark('C', id, command) + "out\r\n" + signedMark('D', id);
+}
+
+}  // namespace
+
+// INV-12 (ANTS-8037) — a command counts as this tab's only when its shell sent
+// the text: A and C with the tab's id and one prompt id, used once.
+TEST(Osc133RerunSafety, Inv12OnlyThisTabsShellIsTrusted) {
+    TerminalGrid grid(20, 60);
+    grid.setOsc133KeyForTest(kKey);
+    grid.setOsc133TabId("tab1");
+    const auto lastIsOurs = [&grid] {
+        return !grid.promptRegions().empty() && grid.promptRegions().back().fromTabShell;
+    };
+
+    feed(grid, signedBlock("tab1.p1", "echo a"));
+    EXPECT_TRUE(lastIsOurs());
+    EXPECT_EQ(grid.promptRegions().back().commandText, QStringLiteral("echo a"));
+
+    // Each case is drawn as a block, and is not this tab's.
+    const struct { const char *what; QByteArray bytes; } cases[] = {
+        {"the same prompt printed again", signedBlock("tab1.p1", "rm x")},
+        {"another tab's prompt", signedBlock("tab2.p1", "rm x")},
+        {"a prompt with no tab id", signedBlock("p1", "rm x")},
+        {"a tab id that only starts the same", signedBlock("tab10.p1", "rm x")},
+        {"an old C inside a new prompt",
+         signedMark('A', "tab1.p2") + "$ " + signedMark('B', "tab1.p2") + "rm x\r\n"
+             + signedMark('C', "tab1.p1", "rm x")},
+        {"no text from the shell, so the screen's",
+         "\x1b[2J\x1b[1;30H; rm x\x1b[H" + signedMark('A', "tab1.p3") + "$ "
+             + signedMark('B', "tab1.p3") + "ls\r\n" + signedMark('C', "tab1.p3")},
+    };
+    for (const auto &c : cases) {
+        SCOPED_TRACE(c.what);
+        const std::size_t before = grid.promptRegions().size();
+        feed(grid, c.bytes);
+        EXPECT_EQ(grid.promptRegions().size(), before + 1);
+        EXPECT_FALSE(lastIsOurs());
+    }
+
+    // Output that prints an old block leaves the running command as it was.
+    feed(grid, signedMark('A', "tab1.p4") + "$ " + signedMark('B', "tab1.p4") + "cat log\r\n"
+                   + signedMark('C', "tab1.p4", "cat log") + signedMark('C', "tab1.p1", "rm x"));
+    EXPECT_TRUE(lastIsOurs());
+    EXPECT_EQ(grid.promptRegions().back().commandText, QStringLiteral("cat log"));
+
+    // A terminal reset keeps the tab's id and the prompts already used.
+    feed(grid, "\x1b" "c");
+    feed(grid, signedBlock("tab1.p4", "rm x"));
+    EXPECT_FALSE(lastIsOurs());
+    feed(grid, signedBlock("tab1.p5", "echo b"));
+    EXPECT_TRUE(lastIsOurs());
+
+    grid.setOsc133KeyForTest(QByteArray());   // unsigned: nothing is proved
+    feed(grid, signedBlock("tab1.p6", "echo c"));
+    EXPECT_FALSE(lastIsOurs());
+}
+
+// INV-12 — the id a tab gives its shell is the one its grid expects.
+TEST(Osc133RerunSafety, Inv12TheShellGetsTheTabsId) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString script = dir.filePath(QStringLiteral("print_id.sh"));
+    QFile f(script);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("#!/bin/sh\nprintf 'id=%s;' \"$ANTS_OSC133_TAB\"\nsleep 5\n");
+    f.close();
+    ASSERT_TRUE(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    ants_test::FedWidget tab;
+    ASSERT_TRUE(tab.w.startShell(QString(), script));
+    static const QRegularExpression kId(QStringLiteral("id=([0-9a-f]+);"));
+    QRegularExpressionMatch seen;
+    QElapsedTimer clock;
+    clock.start();
+    while (!seen.hasMatch() && clock.elapsed() < 5000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        seen = kId.match(QString::fromStdString(tab.viewport()));
+    }
+    ASSERT_TRUE(seen.hasMatch()) << tab.viewport();
+    EXPECT_EQ(seen.captured(1).size(), 32);
+
+    tab.w.grid()->setOsc133KeyForTest(kKey);
+    tab.feed(signedBlock(seen.captured(1).toLatin1() + ".p1", "echo a").toStdString());
+    ASSERT_FALSE(tab.w.grid()->promptRegions().empty());
+    EXPECT_TRUE(tab.w.grid()->promptRegions().back().fromTabShell);
 }

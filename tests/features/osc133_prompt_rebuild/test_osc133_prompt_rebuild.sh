@@ -36,6 +36,26 @@ else
     echo "ok   bash INV-1 ($b B markers, rc=1 shown)"
 fi
 
+# The end of each C marker in $1, after the signature, joined with |.
+c_params() {
+    grep -oaE $'\e]133;C;[^\a]*\a' <<<"$1" \
+        | sed -E 's/.*ahmac=[0-9a-f]{64}//; s/\a$//' | tr '\n' '|'
+}
+long="true $(printf 'x%.0s' {1..5000})"
+
+# INV-3 — bash: C carries the command from the history, and nothing for a
+# repeat or a leading space, which add no entry.
+printf 'HISTCONTROL=ignoreboth\nsource %q\n' "$dir/ants-osc133.bash" >"$tmp/bashrc"
+out="$(printf '%s\n' 'true "50%;x" Üœ日' 'true "50%;x" Üœ日' ' true hidden' 'if true' 'then true; fi' \
+    "$long" 'shopt -u cmdhist' 'true x' 'exit' | HOME="$tmp" timeout 20 bash --rcfile "$tmp/bashrc" -i 2>&1)"
+got="$(c_params "$out")"
+want=';cmd=true "50%25%3Bx" Üœ日|||;cmd=if true%3B then true%3B fi||;cmd=shopt -u cmdhist|||'
+if [ "$got" = "$want" ]; then
+    echo "ok   bash INV-3 (C carries the command)"
+else
+    echo "FAIL bash INV-3: got $got"; fail=1
+fi
+
 # INV-2 — an earlier precmd hook runs a command that succeeds.
 if command -v zsh >/dev/null 2>&1; then
     mkdir -p "$tmp/z"
@@ -54,11 +74,9 @@ EOF
 
     # INV-3 — C carries the typed command, encoded; nothing when it cannot.
     printf '%s\n' "source \"$dir/ants-osc133.zsh\"" 'RPROMPT=right' >"$tmp/z/.zshrc"
-    long="true $(printf 'x%.0s' {1..5000})"
     out="$(printf '%s\n' 'true "50%;x" Üœ日' 'if true' 'then true; fi' \
         $'true \x01' "$long" 'exit' | HOME="$tmp" ZDOTDIR="$tmp/z" zsh -i 2>&1)"
-    got="$(grep -oaE $'\e]133;C;[^\a]*\a' <<<"$out" \
-        | sed -E 's/.*ahmac=[0-9a-f]{64}//; s/\a$//' | tr '\n' '|')"
+    got="$(c_params "$out")"
     want=';cmd=true "50%25%3Bx" Üœ日|;cmd=if true%0Athen true%3B fi|||;cmd=exit|'
     if [ "$got" = "$want" ]; then
         echo "ok   zsh INV-3 (C carries the command)"

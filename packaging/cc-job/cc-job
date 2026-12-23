@@ -112,7 +112,7 @@ write_vars() {
         umask 077
         for var in $(compgen -e); do
             case $var in
-                CLAUDE*|AI_AGENT|ANTS_CLAUDE_HOOK_SOCKET|ANTS_MCP_SOCKET|ANTS_OSC133_KEY) ;;
+                CLAUDE*|AI_AGENT|ANTS_CLAUDE_HOOK_SOCKET|ANTS_MCP_SOCKET|ANTS_OSC133_KEY|ANTS_OSC133_TAB) ;;
                 BASHOPTS|SHELLOPTS|SHLVL|PWD|OLDPWD|_) ;;
                 INVOCATION_ID|JOURNAL_STREAM|MANAGERPID|MANAGERPIDFDID|SYSTEMD_EXEC_PID) ;;
                 MEMORY_PRESSURE_*|NOTIFY_SOCKET|LISTEN_*) ;;

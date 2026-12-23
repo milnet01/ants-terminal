@@ -18,11 +18,14 @@ sourced (ANTS-7310).
 - **INV-2** — in an interactive zsh where a precmd hook registered before
   the Ants one runs a command that succeeds, D after `false` carries exit
   code 1.
-- **INV-3** (ANTS-6107) — in zsh, C carries the typed command as
+- **INV-3** (ANTS-6107, ANTS-8037) — C carries the typed command as
   `cmd=<text>` with `%`, `;` and line breaks percent-encoded, also where a
   right prompt stands beside it on the screen. A command over 4096 encoded
-  bytes, or with another control character in it, is left out. The terminal
-  side is `tests/features/osc133_rerun_safety/spec.md` INV-11.
+  bytes, or with another control character in it, is left out. Bash takes the
+  text from its newest history entry, so it is also left out where Enter
+  added none of its own (a repeat, a leading space, history off) and where
+  `cmdhist` is off, when each line is an entry. The terminal side is
+  `tests/features/osc133_rerun_safety/spec.md` INV-11 and INV-12.
 
 ## How it is tested
 
