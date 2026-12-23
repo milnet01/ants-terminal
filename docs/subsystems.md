@@ -386,6 +386,10 @@ Listed only where behavior isn't obvious from the name.
   no semantic change (`op:"render"`).
 - `remotecontrol_session_message` — thin handler for the cross-session
   mailbox verb; the store does the work.
+- `remotecontrol_colony` — the `colony` verb: resolves the caller to a project
+  and to worker or orchestrator. `colonyqueue` holds the rules (ANTS-4908).
+  `colonyspawn` holds those of `colony_spawn`, which opens a worker's tab
+  and is handled in `remotecontrol_terminal` (ANTS-4909).
 - `remotecontrol_roadmap_lock` — the roadmap lock: shared holds for
   `roadmap_log`, exclusive for `roadmap_migrate`, and the per-root writer
   turn, across threads and processes (ANTS-5086, ANTS-5420).

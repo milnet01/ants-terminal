@@ -739,6 +739,22 @@ public:
     // must capture BEFORE the element rebuild deletes it.
     std::optional<ItemWrite> readItem(qint64 itemPk, QString *error = nullptr) const;
 
+    // ANTS-4908 — Colony's task record, one JSON object under this key of
+    // `extras`. These two members alone see it: every other reader, the export
+    // and contentDigest() leave it out, and every other writer keeps it.
+    static constexpr const char *kColonyKey = "colony";
+    struct ColonyRow {
+        qint64 itemPk = 0;
+        QString id, status, headline;
+        QJsonObject record;
+    };
+    // Every item of the project carrying a record; at most one row given `id`.
+    std::optional<QVector<ColonyRow>> colonyRows(qint64 projectId, const QString &id = {},
+                                                 QString *error = nullptr) const;
+    // Replaces the record; an empty one removes the key. Touches no other
+    // column, writes no history and renders nothing.
+    bool setColonyRecord(qint64 itemPk, const QJsonObject &record, QString *error = nullptr);
+
     // ANTS-3816 — every item of one project in ONE query, keyed by item_pk.
     // ANTS-3793 § 4 named this as the remedy if its p95 budget reds and said to
     // build it only then; it red, and this is the measurement that earned it:

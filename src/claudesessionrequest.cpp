@@ -206,15 +206,10 @@ QString ClaudeSessionRequests::refusalCode(const QJsonObject &req, const QString
     if (message.toUtf8().size() > kMaxMessageBytes)
         return QStringLiteral("message_too_large");
     // The typed line relies on "$(...)", which these shells share.
-    static const QStringList kShells{
-        QStringLiteral("bash"), QStringLiteral("zsh"),  QStringLiteral("sh"),
-        QStringLiteral("dash"), QStringLiteral("ksh"),  QStringLiteral("mksh"),
-        QStringLiteral("fish")};
-    const QString name = QFileInfo(shell).fileName();
-    if (!kShells.contains(name)) return QStringLiteral("unsupported_shell");
+    if (!quotesLikePosix(shell)) return QStringLiteral("unsupported_shell");
     // fish reads \\ and \' as escapes even inside single quotes, so a
     // backslash in the message file's folder would change the typed path.
-    if (name == QLatin1String("fish") && socketPath().contains(QLatin1Char('\\')))
+    if (QFileInfo(shell).fileName() == QLatin1String("fish") && socketPath().contains(QLatin1Char('\\')))
         return QStringLiteral("unsupported_shell");
     return {};
 }

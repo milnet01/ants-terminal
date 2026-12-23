@@ -229,6 +229,10 @@
         "src/roadmapparse.h",
         "src/roadmaprender.cpp",
         "src/roadmaprender.h",
+        "src/colonyqueue.cpp",
+        "src/colonyqueue.h",
+        "src/colonyspawn.cpp",
+        "src/colonyspawn.h",
         "src/roadmapsource.cpp",
         "src/roadmapsource.h",
         "src/roadmapwrite.cpp",
@@ -374,6 +378,7 @@
       "summary": "Feedback, changelog, docs, cross-session message, run-trace, session-cost and readability verbs.",
       "sourcePaths": [
         "src/remotecontrol_changelog.cpp",
+        "src/remotecontrol_colony.cpp",
         "src/remotecontrol_know_how.cpp",
         "src/remotecontrol_docs.cpp",
         "src/githooksreport.cpp",

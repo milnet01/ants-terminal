@@ -189,39 +189,11 @@ QString rcGitDirOf(const QString &dotGit) { return GitRepo::gitDirOf(dotGit); } 
 // `git rev-parse --git-common-dir` answers the same question and costs a
 // process on a path several read verbs take.
 //
-// rcLinkedMainCheckout is empty unless every step holds: a `.git` FILE, a
-// parsable gitdir, and a `/worktrees/<name>` tail whose `gitdir` file names
-// this `.git` back. rcMainCheckoutOf also needs the main checkout to hold a
-// roadmap, and returns `dir` otherwise. So a non-worktree, and a worktree
-// whose main checkout is gone, behave exactly as before.
-QString rcLinkedMainCheckout(const QString &dir) {
-    const QString dotGit = dir + QStringLiteral("/.git");
-    if (!QFileInfo(dotGit).isFile())
-        return {};                        // ordinary checkout, or no repo
-    const QString gitDir = rcGitDirOf(dotGit);
-    if (gitDir.isEmpty())
-        return {};
-    const QFileInfo wt(gitDir);
-    // <main>/.git/worktrees/<name> — the parent's own parent is <main>/.git.
-    if (wt.dir().dirName() != QStringLiteral("worktrees"))
-        return {};
-    // ANTS-6643 — git writes the worktree's own `.git` path back into
-    // <gitDir>/gitdir. Without that match, a `.git` file unpacked from an
-    // archive could claim any project and key this folder's writes to it.
-    QFile back(gitDir + QStringLiteral("/gitdir"));
-    if (!back.open(QIODevice::ReadOnly | QIODevice::Text))
-        return {};
-    const QString backRef = QFileInfo(QDir(gitDir).absoluteFilePath(
-        QString::fromUtf8(back.readLine()).trimmed())).canonicalFilePath();
-    if (backRef.isEmpty() || backRef != QFileInfo(dotGit).canonicalFilePath())
-        return {};
-    QDir common = wt.dir();               // .../.git/worktrees
-    if (!common.cdUp())                   // .../.git
-        return {};
-    const QString mainRoot =
-        QFileInfo(common.absolutePath()).dir().absolutePath();
-    return QFileInfo(mainRoot).canonicalFilePath();
-}
+// GitRepo::linkedMainCheckout holds the test. rcMainCheckoutOf also needs the
+// main checkout to hold a roadmap, and returns `dir` otherwise. So a
+// non-worktree, and a worktree whose main checkout is gone, behave exactly as
+// before.
+QString rcLinkedMainCheckout(const QString &dir) { return GitRepo::linkedMainCheckout(dir); }
 
 static QString rcMainCheckoutOf(const QString &dir) {
     QString canonical = rcLinkedMainCheckout(dir);   // not const: returned by move
@@ -241,6 +213,14 @@ QString rcWorktreeMainCheckout(const QString &path) {
     const QString root = owner.isEmpty() ? path : owner;
     const QString main = rcMainCheckoutOf(root);
     return main == root ? QString() : main;
+}
+
+QString rcWorktreeWriteMessage(const QString &mainCheckout) {
+    return QStringLiteral(
+        "roadmap_log: caller_cwd is a git worktree. This project's roadmap "
+        "lives in the roadmap store, keyed to the main checkout at %1, and "
+        "writing here would render it into the worktree's own ROADMAP.md. "
+        "Pass caller_cwd as %1 instead; nothing was written.").arg(mainCheckout);
 }
 
 // ANTS-4884 — the project root a path belongs to. The store keys a project on

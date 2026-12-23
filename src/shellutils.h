@@ -1,8 +1,29 @@
 #pragma once
 
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QString>
+#include <QStringList>
 #include <QStringLiteral>
+
+#include <algorithm>
+
+// Whether `shell`, a program's path or name, reads a single-quoted word and
+// "$(...)" as a POSIX shell does. Text for any other shell is not typed.
+// fish differs in one way: inside the quotes it reads \\ and \' as escapes.
+inline bool quotesLikePosix(const QString &shell) {
+    static const QStringList kShells{
+        QStringLiteral("bash"), QStringLiteral("zsh"),  QStringLiteral("sh"),
+        QStringLiteral("dash"), QStringLiteral("ksh"),  QStringLiteral("mksh"),
+        QStringLiteral("fish")};
+    return kShells.contains(QFileInfo(shell).fileName());
+}
+
+// Any control character: C0 with the line breaks and tab, DEL, or C1.
+inline bool hasControlChar(const QString &s) {
+    return std::any_of(s.cbegin(), s.cend(),
+                       [](QChar c) { return c.category() == QChar::Other_Control; });
+}
 
 // `s` in single quotes, always: a shell expands nothing in it, spaces and all.
 inline QString singleQuote(const QString &s) {

@@ -1100,6 +1100,31 @@ The contract is `docs/specs/ANTS-4622-cross-session-mailbox.md`.
   object in `sent`, `refused` or `would_refuse` carries it. `to` echoes what
   was sent, and `op:"outbox"`'s `to` filter takes the current slug only.
 
+### `colony` (ANTS-4908)
+
+The contract is `docs/specs/ANTS-4908-colony-work-queue.md`.
+
+- **The caller's folder decides its role.** A linked git worktree is a worker
+  and its root is the claim's owner; any other folder is the orchestrator.
+- **`claim` is safe to repeat.** The holder gets the same task back with
+  `resumed:true`. `empty:true` means no work is left, never a failed write.
+- **A claim does not touch the roadmap.** The item's status, history,
+  `ROADMAP.md` and the export stay as they were.
+- **A stale claim is shown, not handed on.** The orchestrator checks the worker
+  is gone, then calls `release`.
+
+### `colony_spawn` (ANTS-4909)
+
+The contract is `docs/specs/ANTS-4909-colony-spawn.md`.
+
+- **It starts a worker and claims nothing.** The task stays `queued` until the
+  worker claims it. A worker that never starts leaves it there.
+- **`cwd` names the worker later, not `index`.** A tab's index changes as tabs
+  move or close.
+- **Any shell in a worktree counts towards `colony_max_workers`**, a tab the user
+  opened there included. Removing the worktree or closing the tab frees it.
+- **It needs a running terminal.** `ants-mcpd` forwards it.
+
 ### `know_how` (ANTS-6310)
 
 The contract is `docs/specs/ANTS-6310-know-how-store.md`.

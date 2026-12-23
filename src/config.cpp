@@ -1497,6 +1497,10 @@ void Config::setShellCommand(const QString &cmd) {
     save();
 }
 
+int Config::colonyMaxWorkers() const {
+    return std::clamp(m_data.value("colony_max_workers").toInt(2), 0, 16);
+}
+
 QString Config::tabTitleFormat() const {
     QString fmt = m_data.value("tab_title_format").toString("title");
     if (knownTabTitleFormats().contains(fmt)) return fmt;

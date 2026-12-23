@@ -215,6 +215,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
     const RlRoadmapFile located = rlLocateRoadmap(callerRaw);
     if (!located.ok())
         return rlErr(located.code, located.error);
+    // ANTS-4907 — the load below reads the main checkout's file, not this one.
+    if (const QString main = rcWorktreeMainCheckout(located.callerCanonical); !main.isEmpty())
+        return rlErr(QStringLiteral("worktree_write"), rcWorktreeWriteMessage(main));
     const QString &roadmapPath = located.roadmapPath;
     const QString root = rcProjectRootFor(located.callerCanonical);
     const QString &markdown = located.markdown;

@@ -659,6 +659,8 @@ QString rcWorktreeMainCheckout(const QString &path);
 // ANTS-7005 — the canonical main checkout when `dir`'s `.git` is a linked
 // worktree's file that git's own back-reference confirms; empty otherwise.
 QString rcLinkedMainCheckout(const QString &dir);
+// ANTS-4907 — the `worktree_write` refusal's text, naming the checkout to use.
+QString rcWorktreeWriteMessage(const QString &mainCheckout);
 QString findChangelogUnder(const QString &canonicalRoot);
 // ANTS-5315 step 4 — the mark cmdRoadmapLog() puts on a plan_id re-dispatch,
 // so an op can tell an apply from a direct call. The wrapper strips it from
@@ -910,6 +912,19 @@ QString sanitiseEcho(const QString &raw, int cap = 64);
 QJsonObject rlSectionSlugRefusal(const QVector<RoadmapIndex::Section> &index,
                                  const QString &what, const QString &given);
 QJsonArray ceLaneArrayToJson(const QList<ColdEyesEngine::Lane> &lanes);
+// ANTS-4908 — who calls a Colony verb. A caller in a linked git worktree is a
+// worker; any other caller is the orchestrator.
+struct ColonyCaller {
+    QString cwd;        // canonical caller_cwd
+    QString root;       // the checkout holding it; empty outside a repository
+    QString mainRoot;   // a worker's main checkout; empty for the orchestrator
+    bool isWorker() const { return !mainRoot.isEmpty(); }
+};
+ColonyCaller colonyCaller(const QString &cwd);
+// The store's project for `caller`: a worker's task belongs to its main
+// checkout's. nullopt with `*refusal` filled when there is none.
+std::optional<qint64> colonyProject(const RoadmapStore &store, const ColonyCaller &caller,
+                                    const QString &verb, QJsonObject *refusal);
 // ANTS-6360/6365 — bad_op_combo when two or more names for one argument
 // arrive together; empty otherwise. Canonical name first in `names`.
 QJsonObject aliasClash(const QJsonObject &req, const QString &verb,

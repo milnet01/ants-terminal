@@ -70,6 +70,17 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     const QString &root = cwd;
     const QString leaf = QDir(root).dirName();
 
+    // ANTS-4907 — a worktree is a throwaway folder of a project the store keys
+    // to its main checkout, so it is never registered as one of its own.
+    // `deregister` stays, to remove a row an older build made here.
+    if (const QString main = rcdetail::rcLinkedMainCheckout(root);
+        !main.isEmpty() && op != QLatin1String("deregister"))
+        return QJsonDocument(mcp::refusal(QStringLiteral("worktree_write"),
+            QStringLiteral("roadmap_migrate: \"%1\" is a git worktree. The roadmap "
+                           "store keys a project to its main checkout, at %2. Pass "
+                           "caller_cwd as %2 instead; nothing was written.")
+                .arg(root, main)));
+
     // 0b — ANTS-4600. The store is MACHINE-GLOBAL, so a root registered from
     // here outlives the session that asked, and every machine-wide surface
     // (`roadmap_query mode:"report" scope:"all"`) counts it forever. A session

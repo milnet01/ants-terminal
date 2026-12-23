@@ -50,6 +50,7 @@ class QFrame;
 class KWinPositionTracker;
 class GlobalShortcutsPortal;
 class RemoteControl;
+namespace ColonySpawn { struct Facts; }
 #ifdef ANTS_LUA_PLUGINS
 class PluginManager;
 #endif
@@ -275,8 +276,15 @@ public:
     //               uses for shell wiring). Callers are responsible
     //               for line terminators in `command`; the shell
     //               won't execute until a newline lands.
+    //   `background` — true leaves the current tab and the keyboard
+    //               focus as they are (ANTS-4909).
     int newTabForRemote(const QString &cwd, const QString &command,
-                         bool *shellStarted = nullptr);
+                         bool *shellStarted = nullptr, bool background = false);
+
+    // ANTS-4909 — what the `colony_spawn` verb decides on, but for the
+    // caller's main checkout: the folder of every shell in every window of
+    // this terminal, the shell a new tab runs, and the configured cap.
+    ColonySpawn::Facts colonySpawnFactsForRemote() const;
 
 private:
 
@@ -295,7 +303,12 @@ private:
     // The one way to open a tab with a running shell: adds it, makes it
     // current, starts the shell in `cwd` (empty inherits the focused
     // terminal's), tracks it, fires tab_created and saves the tab order.
-    TerminalWidget *openShellTab(const QString &cwd, bool *shellStarted = nullptr);
+    // `background` skips making it current and giving it the focus.
+    TerminalWidget *openShellTab(const QString &cwd, bool *shellStarted = nullptr,
+                                 bool background = false);
+    // The folder a pane's shell is in, or is about to be in when the pane is
+    // still opening or is a sleeping restored tab.
+    QString shellFolderOf(TerminalWidget *pane) const;
     // ANTS-5079 — register a terminal's shell with the per-tab Claude
     // tracker and the background-task tracker, and release it again.
     void trackTerminalShell(TerminalWidget *terminal);
@@ -773,6 +786,12 @@ private:
         QFuture<SessionManager::Decoded> decode;
     };
     QHash<TerminalWidget *, SleepingTab> m_sleepingTabs;
+
+    // ANTS-4909 — a background tab newTabForRemote just opened, and its folder,
+    // until its command is typed: the shell starts in the terminal's own folder and only
+    // then moves. A key may outlive its widget by that moment; look it up only
+    // for a pane that exists.
+    QHash<const TerminalWidget *, QString> m_untypedTabs;
 
     // ANTS-5645 — each tab's whole title, as setTabLabel last wrote it.
     // A tab with no entry shows its tab text. Freed at tab close.

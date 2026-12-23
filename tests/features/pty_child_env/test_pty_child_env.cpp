@@ -118,6 +118,20 @@ TEST(PtyChildEnv, Main) {
     ASSERT_EQ(0, runMain());
 }
 
+// INV-5 — start() says so when the shell cannot be run.
+TEST(PtyChildEnv, AShellThatCannotRunDoesNotStart) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    QFile plain(dir.filePath(QStringLiteral("bash")));
+    ASSERT_TRUE(plain.open(QIODevice::WriteOnly));
+    plain.close();
+    for (const QString &shell : {dir.filePath(QStringLiteral("missing/bash")), plain.fileName(),
+                                 dir.path(), QStringLiteral("ants-no-such-shell")}) {
+        Pty pty;
+        EXPECT_FALSE(pty.start(shell)) << shell.toStdString();
+    }
+}
+
 // INV-4 (ANTS-7256) — a shell configured by name alone is looked up on PATH,
 // as a shell resolves a command; execle takes the name as a path and fails.
 TEST(PtyChildEnv, BareShellNameIsFoundOnPath) {

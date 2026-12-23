@@ -166,6 +166,29 @@ std::optional<qint64> sectionProjectId(const QSqlDatabase &db, qint64 sectionId)
     return q.value(0).toLongLong();
 }
 
+// ANTS-4908 § 2.2 — the `extras` text without the Colony record, for every
+// reader but colonyRows(). Text that carries no record comes back unchanged.
+QString extrasWithoutColony(const QString &text) {
+    if (!text.contains(QLatin1String(RoadmapStore::kColonyKey)))
+        return text;
+    QJsonObject o = QJsonDocument::fromJson(text.toUtf8()).object();
+    o.remove(QLatin1String(RoadmapStore::kColonyKey));
+    return RoadmapStore::canonicalJson(o);
+}
+
+std::optional<QJsonObject> storedExtras(QSqlDatabase &db, qint64 itemPk, QString *error) {
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT extras FROM item WHERE item_pk = ?"));
+    q.addBindValue(itemPk);
+    if (!q.exec() || !q.next()) {
+        if (error)
+            *error = q.lastError().isValid() ? lastErr(q)
+                                             : QStringLiteral("no item %1").arg(itemPk);
+        return std::nullopt;
+    }
+    return QJsonDocument::fromJson(q.value(0).toString().toUtf8()).object();
+}
+
 // ANTS-5499 — a read-then-write method takes the write lock BEFORE its read.
 // Read first and the connection holds a snapshot; a write another connection
 // commits meanwhile makes that snapshot stale, and SQLite refuses the upgrade
@@ -1303,11 +1326,26 @@ bool RoadmapStore::writeItemColumn(qint64 itemPk, const QString &field,
     if (!prov)
         return false;
 
+    // ANTS-4908 — the caller's copy of `extras` never holds the Colony record,
+    // so the stored one is carried over.
+    std::optional<QString> stored = value;
+    if (value && field == QLatin1String("extras")) {
+        const auto current = storedExtras(m_db, itemPk, error);
+        if (!current)
+            return false;
+        QJsonObject next = QJsonDocument::fromJson(value->toUtf8()).object();
+        const QLatin1String key(kColonyKey);
+        next.remove(key);
+        if (current->contains(key))
+            next.insert(key, current->value(key));
+        stored = canonicalJson(next);
+    }
+
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("UPDATE item SET %1 = %2, provenance = ? WHERE item_pk = ?")
-                  .arg(field, value ? QStringLiteral("?") : QStringLiteral("NULL")));
-    if (value)
-        q.addBindValue(*value);
+                  .arg(field, stored ? QStringLiteral("?") : QStringLiteral("NULL")));
+    if (stored)
+        q.addBindValue(*stored);
     q.addBindValue(*prov);
     q.addBindValue(itemPk);
     if (!q.exec()) {
@@ -1369,6 +1407,72 @@ bool RoadmapStore::setItemField(qint64 itemPk, const QString &field,
     }
 
     return writeItemColumn(itemPk, field, stored, provenance, error);
+}
+
+// ANTS-4908 § 2.2
+std::optional<QVector<RoadmapStore::ColonyRow>>
+RoadmapStore::colonyRows(qint64 projectId, const QString &id, QString *error) const {
+    QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
+    q.setForwardOnly(true);
+    // LIKE only narrows the rows to parse; the key test below decides.
+    QString sql = QStringLiteral(
+        "SELECT item_pk, id, status, headline, extras FROM item "
+        "WHERE project_id = ? AND extras LIKE ?");
+    if (!id.isEmpty())
+        sql += QStringLiteral(" AND id_fold = lower(?)");
+    q.prepare(sql);
+    q.addBindValue(projectId);
+    q.addBindValue(QStringLiteral("%\"%1\"%").arg(QLatin1String(kColonyKey)));
+    if (!id.isEmpty())
+        q.addBindValue(id);
+    if (!q.exec()) {
+        if (error)
+            *error = lastErr(q);
+        return std::nullopt;
+    }
+    QVector<ColonyRow> rows;
+    while (q.next()) {
+        const QJsonObject record = QJsonDocument::fromJson(q.value(4).toString().toUtf8())
+                                       .object().value(QLatin1String(kColonyKey)).toObject();
+        if (!record.isEmpty())
+            rows.append({q.value(0).toLongLong(), q.value(1).toString(),
+                         q.value(2).toString(), q.value(3).toString(), record});
+    }
+    if (q.lastError().isValid()) {   // a failed step is not the end of the rows
+        if (error)
+            *error = lastErr(q);
+        return std::nullopt;
+    }
+    return rows;
+}
+
+bool RoadmapStore::setColonyRecord(qint64 itemPk, const QJsonObject &record, QString *error) {
+    ImmediateTx tx(m_db, m_inTransaction);
+    if (!tx.begin(error))
+        return false;
+    auto extras = storedExtras(m_db, itemPk, error);
+    if (!extras)
+        return false;
+    if (record.isEmpty())
+        extras->remove(QLatin1String(kColonyKey));
+    else
+        extras->insert(QLatin1String(kColonyKey), record);
+    const QString text = canonicalJson(*extras);
+    if (text.isEmpty()) {   // a lone surrogate has no canonical form
+        if (error)
+            *error = QStringLiteral("the record holds text that is not valid Unicode");
+        return false;
+    }
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("UPDATE item SET extras = ? WHERE item_pk = ?"));
+    q.addBindValue(text);
+    q.addBindValue(itemPk);
+    if (!q.exec()) {
+        if (error)
+            *error = lastErr(q);
+        return false;
+    }
+    return tx.commit(error);
 }
 
 bool RoadmapStore::relateItems(const QString &type, qint64 srcPk, qint64 dstPk,
@@ -1884,6 +1988,8 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
         }
         h.addData(QByteArrayLiteral("T"));
         const int n = q.record().count();
+        // ANTS-4908 — a claim is not roadmap content; -1 on every other table.
+        const int extrasColumn = q.record().indexOf(QStringLiteral("extras"));
         while (q.next()) {
             h.addData(QByteArrayLiteral("R"));
             for (int i = 0; i < n; ++i) {
@@ -1892,7 +1998,8 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
                     h.addData(QByteArrayLiteral("N"));
                     continue;
                 }
-                const QByteArray b = v.toString().toUtf8();
+                const QByteArray b =
+                    (i == extrasColumn ? extrasWithoutColony(v.toString()) : v.toString()).toUtf8();
                 h.addData(QByteArray::number(b.size()) + ':');
                 h.addData(b);
             }
@@ -3564,7 +3671,7 @@ RoadmapStore::ItemWrite itemFromRow(const QSqlQuery &q) {
     w.shipped = q.value(15).toString();
     w.lanes = strList(q.value(16).toString());
     w.evidence = strList(q.value(17).toString());
-    w.extras = object(q.value(18).toString());
+    w.extras = object(extrasWithoutColony(q.value(18).toString()));   // ANTS-4908
     w.provenance = object(q.value(19).toString());
     w.sectionId = q.value(20).toLongLong();   // 0 when unfiled
     w.position = q.value(21).toInt();

@@ -16,6 +16,10 @@ Flatpak, a configured shell with no `/`, such as `zsh`, is looked up on
 `PATH` before the exec, which takes its argument as a path. The test starts
 `true` by name and expects exit 0, not 127.
 
+**INV-5 — a shell that cannot be run does not start (ANTS-8030).** Outside
+Flatpak, `Pty::start()` returns false when the shell is missing, is a folder or
+is not executable. The test tries each, and a bare name `PATH` does not hold.
+
 ## Rationale
 
 `Pty::start` built the child's environment in a fixed-size table and stopped

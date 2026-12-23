@@ -321,6 +321,7 @@ const QVector<QString> &terminalScopedVerbNames() {
     // § 2.3 — every handler that reads tab or terminal state. The terminal
     // registers all but get_session_info, which its pipeline answers inline.
     static const QVector<QString> names{
+        QStringLiteral("colony_spawn"),
         QStringLiteral("get_cwd"),
         QStringLiteral("get_environment"),
         QStringLiteral("get_last_command"),
@@ -737,6 +738,10 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
     sink.registerToolProvider("session_message",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdSessionMessage));
+    // ANTS-4908 — colony: which worker session holds which queued item.
+    sink.registerToolProvider("colony",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdColony));
     // ANTS-6310 — know_how: how-to facts any project writes and finds. Required
     // on every op: a read needs only a cwd that resolves, a write its project.
     sink.registerToolProvider("know_how",

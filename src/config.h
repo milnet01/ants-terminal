@@ -529,6 +529,11 @@ public:
     QString shellCommand() const;
     void setShellCommand(const QString &cmd);
 
+    // ANTS-4909 — how many worktrees of one project may hold a shell when the
+    // `colony_spawn` verb opens another. 0 turns the verb off. Set by hand in
+    // config.json; clamped to 0..16.
+    int colonyMaxWorkers() const;
+
     // Tab title format: "title", "cwd", "process", "cwd-process"
     QString tabTitleFormat() const;
     void setTabTitleFormat(const QString &fmt);
