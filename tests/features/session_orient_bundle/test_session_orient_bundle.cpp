@@ -398,6 +398,11 @@ TEST(SessionOrientBundle, Ants3353SuggestionCoversTheAuxLayout) {
         EXPECT_NE(body.find(std::string("\"") + key + "\""), std::string::npos)
             << "suggestion drops a key detect() computed: " << key;
 
+    // ANTS-5940 — the block can open on a path key alone, so next_step must
+    // not speak of source_roots.
+    EXPECT_NE(body.find("to record these settings"), std::string::npos);
+    EXPECT_EQ(body.find("index these source_roots"), std::string::npos);
+
     // The resolution is injected, not recomputed here — ProjectLayoutEngine
     // reads ProjectSettings, so the reverse call would leave the two modules
     // with no order between them.

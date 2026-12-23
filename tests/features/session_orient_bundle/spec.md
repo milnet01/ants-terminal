@@ -28,3 +28,9 @@ with a notice, and a prose roadmap it cannot read gives `ok:false`.
 Before the fix the literal `"session_orient"` is absent from
 `claudeintegration.cpp` and `cmdSessionOrient` is undeclared. After
 the fix, every test turns GREEN.
+
+## ANTS-5940 — the suggestion's next step
+
+`project_settings_suggestion.next_step` speaks of recording the suggested
+settings, not of `source_roots`, since a path key alone can open the block.
+*Test:* `SessionOrientBundle.Ants3353SuggestionCoversTheAuxLayout`.
