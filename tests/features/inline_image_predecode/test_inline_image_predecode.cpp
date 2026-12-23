@@ -264,3 +264,18 @@ TEST(InlineImagePredecode, Inv10PredecodedImagesShareOneMemoryLimit) {
     }
     EXPECT_EQ(PredecodeShare::held(), before) << "a dropped batch gives its share back";
 }
+
+// INV-9
+TEST(InlineImagePredecode, OverBudgetSixelIsNotRenderedAgain) {
+    const std::string sixel = "\x1bP0;1;0q#1;2;0;0;0!10~-!10~\x1b\\";
+    const auto actions = parse(sixel);
+    ASSERT_FALSE(actions.empty());
+    std::string payload;
+    for (const VtAction &a : actions)
+        if (a.type == VtAction::DcsEnd) payload = a.payload;
+    PredecodedImage gaveUp = keyedTo(payload, QImage());
+    ASSERT_TRUE(applyWithLast(sixel, &gaveUp)->inlineImages().size() == 1)
+        << "setup: with nothing pre-rendered the grid draws it";
+    gaveUp.overWorkBudget = true;
+    EXPECT_TRUE(applyWithLast(sixel, &gaveUp)->inlineImages().empty());
+}

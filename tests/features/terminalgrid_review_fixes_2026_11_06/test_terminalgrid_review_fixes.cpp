@@ -753,3 +753,47 @@ TEST(TerminalGridReviewFixes, Inv32LongPromptIdIsNotKept) {
     ASSERT_EQ(t.grid.promptRegions().size(), 1u);
     EXPECT_LE(t.grid.promptRegions()[0].promptId.size(), 256u);
 }
+
+// INV-33
+TEST(TerminalGridReviewFixes, Inv33KittyCommandsAnswerForWhatTheyDid) {
+    Term t;
+    const auto reply = [&t](const std::string &keys, const std::string &data = "") {
+        t.replies.clear();
+        t.feed(apc(keys, data));
+        return t.replies.empty() ? std::string() : t.replies.back();
+    };
+    EXPECT_NE(reply("a=p,i=99").find(";ENOENT"), std::string::npos);
+    EXPECT_NE(reply("i=1,f=100", pngBase64(4, 4)).find(";OK"), std::string::npos);
+    EXPECT_TRUE(t.grid.inlineImages().empty()) << "with no a=, an image is stored, not shown";
+    for (const char *action : {"f", "a", "c"})
+        EXPECT_NE(reply(std::string("i=1,f=100,a=") + action, pngBase64(9, 9)).find(";EINVAL"),
+                  std::string::npos) << action;
+    ASSERT_NE(t.grid.kittyImage(1), nullptr);
+    EXPECT_EQ(t.grid.kittyImage(1)->size(), QSize(4, 4)) << "a frame replaced the picture";
+    EXPECT_NE(reply("i=2,a=t,f=24,s=1,v=1,o=z", "AAAA").find(";EINVAL"), std::string::npos);
+
+    // A picture placed again under its placement id moves; d=i,p= takes one.
+    reply("a=p,i=1,p=1");
+    reply("a=p,i=1,p=2");
+    reply("a=p,i=1,p=2");
+    EXPECT_EQ(t.grid.inlineImages().size(), 2u);
+    reply("a=d,d=I,i=1,p=2");
+    ASSERT_EQ(t.grid.inlineImages().size(), 1u);
+    EXPECT_EQ(t.grid.inlineImages()[0].kittyPlacement, 1u);
+    EXPECT_NE(t.grid.kittyImage(1), nullptr) << "a placement still shows it";
+    reply("a=d,d=I,i=1,p=1");
+    EXPECT_EQ(t.grid.kittyImage(1), nullptr);
+
+    // A file that is no picture answers as a missing one does.
+    QTemporaryDir dir;
+    const QString path = dir.filePath("notes.txt");
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("some text");
+    f.close();
+    const std::string there = path.toUtf8().toBase64().toStdString();
+    const std::string gone = dir.filePath("gone").toUtf8().toBase64().toStdString();
+    for (const char *keys : {"a=q,i=3,t=f,f=24,s=1,v=1", "a=q,i=3,t=f,f=100"})
+        EXPECT_EQ(reply(keys, there), reply(keys, gone)) << keys;
+    EXPECT_NE(reply("a=q,i=3,t=f,f=100", gone).find(";EBADF"), std::string::npos);
+}

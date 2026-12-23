@@ -358,6 +358,7 @@ struct InlineImage {
     bool pixelSized = false; // true for Sixel/Kitty (dimensions are pixels, not cells)
     Origin origin = Origin::ITerm2;
     uint32_t kittyId = 0;  // a Kitty placement's image id (`i=`), 0 if none
+    uint32_t kittyPlacement = 0;  // its placement id (`p=`), 0 if none
     int kittyZ = 0;               // its z-index (`z=`)
 };
 
@@ -1383,6 +1384,7 @@ private:
     void dropImages(const std::function<bool(const QRect &cells)> &gone);
     // Drop the staged Kitty chunk transfer (buffer, id, first-chunk keys).
     void resetKittyChunk();
+    bool kittyImagePlaced(uint32_t id) const;
     uint32_t freeKittyImageId();
     // DEC private modes 47 / 1047 / 1049, set and reset. `mode` is the one
     // that entered; only 1049 saves and restores the cursor, SGR, origin

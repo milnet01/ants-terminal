@@ -41,7 +41,8 @@ namespace {
 // PredecodeShare is left for an image of `size` (ANTS-8042).
 template <typename Decode>
 std::shared_ptr<const PredecodedImage> predecoded(std::string_view b64, QSize size,
-                                                  Decode decode) {
+                                                  Decode decode,
+                                                  const bool *overWorkBudget = nullptr) {
     const auto shareOf = [](qint64 bytes) {
         return static_cast<std::size_t>(std::max<qint64>(bytes, 0));
     };
@@ -50,6 +51,7 @@ std::shared_ptr<const PredecodedImage> predecoded(std::string_view b64, QSize si
     if (!out->share.take(size.isEmpty() ? 0 : shareOf(4LL * capped.width() * capped.height())))
         return nullptr;
     out->image = decode();
+    out->overWorkBudget = overWorkBudget && *overWorkBudget;
     // A 16-bit PNG holds more than four bytes a pixel.
     if (!out->share.take(shareOf(out->image.sizeInBytes()))) return nullptr;
     out->sourceSize = b64.size();
@@ -205,10 +207,16 @@ KittyKeys parseKittyKeys(std::string_view keys) {
     return out;
 }
 
+bool continuesKittyUpload(const KittyKeys &keys, const KittyKeys &firstChunk) {
+    return std::all_of(keys.begin(), keys.end(), [&firstChunk](const auto &kv) {
+        if (kv.first == 'm' || kv.first == 'q') return true;
+        const auto it = firstChunk.find(kv.first);
+        return it != firstChunk.end() && it->second == kv.second;
+    });
+}
+
 void mergeContinuationKeys(KittyKeys &keys, const KittyKeys &firstChunk) {
-    const bool continuation = std::all_of(keys.begin(), keys.end(),
-        [](const auto &kv) { return kv.first == 'm' || kv.first == 'q'; });
-    if (!continuation) return;
+    if (!continuesKittyUpload(keys, firstChunk)) return;
     for (const auto &[key, value] : firstChunk) keys.emplace(key, value);
 }
 
@@ -446,7 +454,7 @@ std::shared_ptr<const PredecodedImage> Predecoder::onAction(const VtAction &acti
         bool overWorkBudget = false;
         return predecoded(action.payload, size, [&] {
             return renderSixel(action.payload, start, size, &overWorkBudget);
-        });
+        }, &overWorkBudget);
     }
     return nullptr;
 }
@@ -459,12 +467,20 @@ std::shared_ptr<const PredecodedImage> Predecoder::onApc(const std::string &payl
                                         ? all.substr(1, semicolon - 1) : all.substr(1));
     const std::string_view data =
         semicolon != std::string::npos ? all.substr(semicolon + 1) : std::string_view();
+    const bool continues = continuesKittyUpload(keys, m_kittyFirstKeys);
     mergeContinuationKeys(keys, m_kittyFirstKeys);
 
     const auto value = [&keys](char k) {
         const auto it = keys.find(k);
         return it == keys.end() ? std::string() : it->second;
     };
+    // As in TerminalGrid::handleApc.
+    const std::string action = value('a');
+    const bool transmits = action.empty() || action == "T" || action == "t";
+    if (!continues) {
+        if (transmits || value('m') == "1") resetKitty();
+        else return nullptr;
+    }
     if (value('m') == "1") {
         if (m_kittyFirstKeys.empty()) {
             m_kittyFirstKeys = keys;
@@ -483,13 +499,13 @@ std::shared_ptr<const PredecodedImage> Predecoder::onApc(const std::string &payl
     resetKitty();
     // Only a transmission carries an image: a PNG (f=100), or raw pixels
     // (f=24, f=32, ANTS-7329). Every other action is cheap.
-    const std::string action = value('a');
     const std::string format = value('f');
     if (format != "100" && format != "24" && format != "32") return nullptr;
-    if (!action.empty() && action != "T" && action != "t") return nullptr;
+    if (!transmits || !value('o').empty()) return nullptr;
     if (full.empty() || full.size() > kMaxKittyB64Bytes) return nullptr;
     // ANTS-7203 — t=f and t=t name a file; the grid deletes a t=t one.
     const std::string medium = value('t');
+    if (medium == "f" && format != "100") return nullptr;  // the grid refuses it
     const QByteArray bytes = medium == "f" || medium == "t"
         ? readKittyFile(full, keys) : decodeBase64Strict(full);
     if (format == "100")

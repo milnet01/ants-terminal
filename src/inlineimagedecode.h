@@ -57,6 +57,7 @@ struct PredecodedImage {
     std::size_t sourceSize = 0;
     std::size_t sourceHash = 0;
     PredecodeShare share;
+    bool overWorkBudget = false;  // a Sixel renderSixel gave up on
 
     // True when this image was decoded from exactly `b64`.
     bool matches(std::string_view b64) const;
@@ -140,9 +141,12 @@ QByteArray readKittyFile(std::string_view b64Path, const KittyKeys &keys);
 // temporary directory and its path holds "tty-graphics-protocol".
 void removeKittyTempFile(std::string_view b64Path);
 
-// ANTS-5676 — a continuation chunk (keys only m and q) takes the keys its
-// transmission's first chunk carried; a key it repeats wins. Any other frame
-// is a command of its own and is left alone.
+// ANTS-8068 — true when a frame goes on with the transmission whose first chunk
+// had `firstChunk` as keys: m and q aside, it repeats them or leaves them out.
+bool continuesKittyUpload(const KittyKeys &keys, const KittyKeys &firstChunk);
+
+// ANTS-5676 — a continuation chunk takes the keys its transmission's first
+// chunk carried. Any other frame is a command of its own and is left alone.
 void mergeContinuationKeys(KittyKeys &keys, const KittyKeys &firstChunk);
 
 // The parse worker's half. Feed it every action in parse order; it returns

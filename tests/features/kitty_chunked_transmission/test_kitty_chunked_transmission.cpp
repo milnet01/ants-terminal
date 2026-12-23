@@ -129,3 +129,22 @@ TEST(KittyChunkedTransmission, UnfinishedAltScreenUploadIsDroppedOnExit) {
     EXPECT_EQ(f.grid.inlineImages().back().image.pixel(0, 0), qRgb(1, 2, 3));
     EXPECT_EQ(f.grid.inlineImages().back().image.pixel(1, 0), qRgb(4, 5, 6));
 }
+
+// INV-7
+TEST(KittyChunkedTransmission, UnfinishedUploadDoesNotReachTheNextOne) {
+    const std::string first = pngBase64(4, 4), second = pngBase64(6, 2);
+    Fixture f;
+    feed(f.parser, apc("a=T,f=100,i=1,m=1", first.substr(0, 16)));
+    feed(f.parser, apc("a=T,f=100,i=2", second));
+    ASSERT_EQ(f.grid.inlineImages().size(), 1u);
+    EXPECT_EQ(f.grid.inlineImages().back().image.size(), QSize(6, 2));
+
+    // A query in the middle leaves the upload to finish, with any key of its
+    // first frame repeated on the way.
+    Fixture g;
+    feed(g.parser, apc("a=T,f=100,i=7,m=1", first.substr(0, 16)));
+    feed(g.parser, apc("i=31,s=1,v=1,a=q,t=d,f=24", "AAAA"));
+    feed(g.parser, apc("i=7,m=0", first.substr(16)));
+    ASSERT_EQ(g.grid.inlineImages().size(), 1u);
+    EXPECT_EQ(g.grid.inlineImages().back().image.size(), QSize(4, 4));
+}

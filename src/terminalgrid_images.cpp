@@ -178,9 +178,9 @@ void TerminalGrid::handleSixel(const std::string &payload) {
 
     // ANTS-7329 — the parse worker usually rendered it already; the size
     // check guards an image it rendered from other dimensions.
-    bool overWorkBudget = false;
-    QImage image = m_predecoded && m_predecoded->matches(payload) &&
-                           m_predecoded->image.size() == sixelDims
+    const bool ahead = m_predecoded && m_predecoded->matches(payload);
+    bool overWorkBudget = ahead && m_predecoded->overWorkBudget;
+    QImage image = ahead && (overWorkBudget || m_predecoded->image.size() == sixelDims)
         ? m_predecoded->image
         : inlineimage::renderSixel(payload, dataStart, sixelDims, &overWorkBudget);
     if (overWorkBudget) {
@@ -279,12 +279,7 @@ void TerminalGrid::deleteKittyPlacements(char kind, bool freeData,
     }
     if (freeData) {
         for (const uint32_t id : touched) {
-            if (id == 0 || m_kittyVirtual.count(id) ||
-                std::any_of(m_inlineImages.begin(), m_inlineImages.end(),
-                            [id](const InlineImage &im) {
-                                return im.origin == InlineImage::Origin::Kitty && im.kittyId == id;
-                            }))
-                continue;
+            if (id == 0 || kittyImagePlaced(id)) continue;
             m_kittyImages.erase(id);
             std::erase(m_kittyImageOrder, id);
         }
@@ -324,15 +319,19 @@ void TerminalGrid::addKittyVirtualPlacement(uint32_t imageId, inlineimage::Kitty
     ++m_kittyGeneration;
 }
 
+// True while a placement, on screen or virtual, shows image `id`.
+bool TerminalGrid::kittyImagePlaced(uint32_t id) const {
+    return m_kittyVirtual.count(id) ||
+           std::any_of(m_inlineImages.begin(), m_inlineImages.end(), [id](const InlineImage &im) {
+               return im.origin == InlineImage::Origin::Kitty && im.kittyId == id;
+           });
+}
+
 // ANTS-7035 — an id no stored image or placement holds, for an image the
 // client named only by number.
 uint32_t TerminalGrid::freeKittyImageId() {
     const auto inUse = [this](uint32_t id) {
-        return id == 0 || m_kittyImages.count(id) || m_kittyVirtual.count(id) ||
-               std::any_of(m_inlineImages.begin(), m_inlineImages.end(),
-                           [id](const InlineImage &im) {
-                               return im.origin == InlineImage::Origin::Kitty && im.kittyId == id;
-                           });
+        return id == 0 || m_kittyImages.count(id) || kittyImagePlaced(id);
     };
     do ++m_kittyLastAutoId; while (inUse(m_kittyLastAutoId));
     return m_kittyLastAutoId;
@@ -354,15 +353,16 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         ? payload.substr(semicolon + 1) : "";
 
     // Parse parameters. ANTS-5676 — a chunked transmission carries its
-    // control keys on the first chunk only; later chunks carry m= (and q=).
-    // A continuation chunk takes the first chunk's keys; a frame with any
-    // other key is a command of its own (a query sent mid-transmission, say)
-    // and keeps only its own keys.
+    // control keys on the first chunk; later chunks may leave them out.
+    // A continuation chunk takes the first chunk's keys; any other frame is a
+    // command of its own (a query sent mid-transmission, say) and keeps only
+    // its own keys.
     inlineimage::KittyKeys params = inlineimage::parseKittyKeys(params_str);
+    const bool continues = inlineimage::continuesKittyUpload(params, m_kittyChunkParams);
     inlineimage::mergeContinuationKeys(params, m_kittyChunkParams);
 
     // Extract common parameters
-    char action = 'T'; // Default: transmit + display
+    char action = 't';  // the protocol's default: store, do not display
     if (params.count('a')) action = params['a'][0];
 
     int format = 32; // Default: RGBA
@@ -393,6 +393,11 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         sendQueryResponse("\x1B_G" + keys + ";" + status + "\x1B\\");
     };
 
+    const bool transmits = action == 't' || action == 'T';
+    // ANTS-8068 — a new upload ends one that never finished; its data must not
+    // run into this one's.
+    if (!continues && (transmits || more == 1)) resetKittyChunk();
+
     // Handle chunked transmission
     if (more == 1) {
         if (m_kittyChunkBuffer.empty()) m_kittyChunkId = imageId;
@@ -416,19 +421,31 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         return; // Wait for more chunks
     }
 
-    // Final chunk (or single transmission). Same cap applies here — a
-    // well-formed multi-chunk upload where the final frame pushes the
-    // buffer over the cap must also be rejected.
-    if (m_kittyChunkBuffer.size() + data_str.size() > MAX_KITTY_CHUNK_BYTES) {
+    std::string fullData;
+    if (continues || transmits) {
+        // Final chunk (or single transmission). Same cap applies here — a
+        // well-formed multi-chunk upload where the final frame pushes the
+        // buffer over the cap must also be rejected.
+        if (m_kittyChunkBuffer.size() + data_str.size() > MAX_KITTY_CHUNK_BYTES) {
+            resetKittyChunk();
+            return;
+        }
+        // Moved, not copied: the staging buffer (up to MAX_KITTY_CHUNK_BYTES)
+        // is reset below anyway.
+        fullData = std::move(m_kittyChunkBuffer);
+        fullData += data_str;
+        if (imageId == 0 && m_kittyChunkId != 0) imageId = m_kittyChunkId;
         resetKittyChunk();
+    } else {
+        fullData = data_str;  // an upload under way goes on after this command
+    }
+
+    // Animation (a=f, a, c) is not supported; a frame stored as an image would
+    // replace the picture it belongs to.
+    if (!transmits && action != 'q' && action != 'p' && action != 'd') {
+        reply("EINVAL:unsupported action");
         return;
     }
-    // Moved, not copied: the staging buffer (up to MAX_KITTY_CHUNK_BYTES) is
-    // reset on the next line anyway.
-    std::string fullData = std::move(m_kittyChunkBuffer);
-    fullData += data_str;
-    if (imageId == 0 && m_kittyChunkId != 0) imageId = m_kittyChunkId;
-    resetKittyChunk();
 
     // ANTS-7035 — a transmission naming only a number gets a fresh id; any
     // other command naming one acts on the newest image given it.
@@ -437,7 +454,7 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             reply("EINVAL:i and I given together");
             return;
         }
-        if (action == 't' || action == 'T') {
+        if (transmits) {
             imageId = freeKittyImageId();
         } else if (action != 'q') {
             const auto it = m_kittyNumbers.find(imageNumber);
@@ -468,27 +485,31 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             // (`\e_Ga=d,d=a;\e\\`) erase Sixel + iTerm2 images
             // cross-protocol — visual-context redaction.
             const bool all = kind == 'a';
-            std::erase_if(m_inlineImages, [all, imageId](const InlineImage &i) {
+            // p= narrows d=i to one placement.
+            const uint32_t placementId =
+                !all && params.count('p') ? safeStoul(params['p']) : 0;
+            std::erase_if(m_inlineImages, [&](const InlineImage &i) {
                 return i.origin == InlineImage::Origin::Kitty &&
-                       (all || i.kittyId == imageId);
+                       (all || (i.kittyId == imageId &&
+                                (placementId == 0 || i.kittyPlacement == placementId)));
             });
-            // ANTS-7203 — d=i also removes the image's virtual placements
-            // (p= narrows it to one); d=a leaves them, as the spec says.
+            // ANTS-7203 — d=i also removes the image's virtual placements;
+            // d=a leaves them, as the spec says.
             if (kind == 'i') {
-                const uint32_t placementId = params.count('p') ? safeStoul(params['p']) : 0;
                 if (placementId == 0) {
                     m_kittyVirtual.erase(imageId);
                 } else if (auto it = m_kittyVirtual.find(imageId); it != m_kittyVirtual.end()) {
                     std::erase_if(it->second, [placementId](const KittyVirtualPlacement &v) {
                         return v.placementId == placementId;
                     });
+                    if (it->second.empty()) m_kittyVirtual.erase(it);
                 }
             }
             if (freeData && all) {
                 m_kittyImages.clear();
                 m_kittyImageOrder.clear();
                 m_kittyVirtual.clear();
-            } else if (freeData) {
+            } else if (freeData && (placementId == 0 || !kittyImagePlaced(imageId))) {
                 m_kittyImages.erase(imageId);
                 std::erase(m_kittyImageOrder, imageId);
                 m_kittyVirtual.erase(imageId);
@@ -511,6 +532,18 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         reply("EINVAL:unsupported transmission medium");
         return;
     }
+    if (action != 'p' && params.count('o')) {
+        reply("EINVAL:unsupported compression");
+        return;
+    }
+    if (action == 'p' && !m_kittyImages.count(imageId)) {
+        reply("ENOENT:No such image");
+        return;
+    }
+    // ANTS-8068 — every file that gives no picture gets one answer, whether it
+    // is missing, unreadable or something else, and raw pixels come only from
+    // t=t: any file at all passes for raw pixels, so t=f would say which exist.
+    const char *const noImage = fromFile ? "EBADF:Failed to read image file" : "ENODATA";
 
     // Decode image data (cap at 10MB decoded to prevent DoS)
     QImage image;
@@ -535,16 +568,10 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         // A failed decode leaves `decoded` empty, so the image stays null and
         // falls through to the ENODATA protocol response below — the right
         // Kitty-protocol signal, which an early return would skip.
-        const QByteArray decoded = predecodedHit ? QByteArray()
+        const QByteArray decoded = predecodedHit || (medium == 'f' && raw) ? QByteArray()
             : fromFile ? inlineimage::readKittyFile(fullData, params)
                        : inlineimage::decodeBase64Strict(fullData);
         if (medium == 't') inlineimage::removeKittyTempFile(fullData);
-        // One reply for every unreadable file, so a reply does not say which
-        // paths exist.
-        if (fromFile && !predecodedHit && decoded.isEmpty()) {
-            reply("EBADF:Failed to read image file");
-            return;
-        }
 
         if (format == 100) {
             // PNG format. decodeBytes peeks the declared size before a full
@@ -575,7 +602,7 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     }
 
     if (image.isNull() && action != 'p') {
-        reply("ENODATA");  // failed to decode
+        reply(noImage);
         return;
     }
     // A query is a transmission that keeps nothing.
@@ -629,9 +656,7 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     // Display if action is T (transmit+display) or p (display stored)
     if (action == 'T' || action == 'p') {
         QImage displayImg = image;
-        if (action == 'p' && imageId > 0 && m_kittyImages.count(imageId)) {
-            displayImg = m_kittyImages[imageId];
-        }
+        if (action == 'p') displayImg = m_kittyImages[imageId];
         if (!displayImg.isNull()) {
             InlineImage img;
             img.image = displayImg;
@@ -642,6 +667,13 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             img.pixelSized = true;
             img.origin = InlineImage::Origin::Kitty;
             img.kittyId = imageId;
+            if (params.count('p')) img.kittyPlacement = safeStoul(params['p']);
+            // A placement sent again under its id replaces the old one.
+            if (imageId > 0 && img.kittyPlacement > 0)
+                std::erase_if(m_inlineImages, [&img](const InlineImage &o) {
+                    return o.origin == InlineImage::Origin::Kitty && o.kittyId == img.kittyId &&
+                           o.kittyPlacement == img.kittyPlacement;
+                });
             if (params.count('z')) img.kittyZ = safeStoi(params['z']);   // ANTS-7034
 
             // Use cols/rows if specified (cell units override pixel

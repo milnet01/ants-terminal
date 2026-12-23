@@ -93,6 +93,12 @@ follows the invariant.
   for a dark background or `997;2` for a light one.
 - **INV-31** (ANTS-8067). `CSI 3 J` clears the scrollback and keeps the screen.
 - **INV-32** (ANTS-8067). A prompt id over 256 bytes is not kept.
+- **INV-33** (ANTS-8068). A Kitty command answers for what it did: `a=p` with no
+  such image gets `ENOENT`; animation (`a=f`, `a`, `c`) and compression (`o=`)
+  get `EINVAL` and change nothing. No `a=` means store only. A placement sent
+  again under its id replaces the old one, and `d=i` with `p=` takes one.
+  `t=f` reads PNG only, and a file that gives no picture answers as a missing
+  one.
 
 ## Test
 

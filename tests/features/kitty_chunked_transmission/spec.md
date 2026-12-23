@@ -26,10 +26,13 @@ the action to transmit-and-display, so a chunked PNG was never shown.
   single-frame raw image sent after a completed chunked PNG is read with
   its own keys, not the PNG's.
 - **INV-5.** Only a continuation frame takes the first frame's keys. A
-  frame carrying any key besides `m` and `q` is a command of its own: a
-  query (`a=q`) sent mid-transmission, without `m=`, is answered.
+  frame whose other keys, `m` and `q` aside, are not the first frame's is a
+  command of its own: a query (`a=q`) sent mid-transmission, without `m=`, is
+  answered.
 - **INV-6.** Leaving the alternate screen drops an unfinished transmission:
   the next image holds only its own bytes.
+- **INV-7** (ANTS-8068). A new upload drops one left unfinished. Any other
+  command sent in the middle leaves the upload to go on.
 
 ## Tests
 
