@@ -113,6 +113,12 @@ public:
     // error; past kMaxSendBytesPerSecond sends are dropped and counted.
     static constexpr int kMaxSendBytes = 64 * 1024;
     static constexpr int kMaxSendBytesPerSecond = 256 * 1024;
+    // ANTS-8057 — a log line, or a notification's title or message, is cut to
+    // this many bytes before it is queued for the GUI thread.
+    static constexpr int kMaxMessageBytes = 8 * 1024;
+    // ants.clipboard.write, limited as ants.send is.
+    static constexpr int kMaxClipboardBytes = 1024 * 1024;
+    static constexpr int kMaxClipboardBytesPerSecond = 4 * 1024 * 1024;
     // ANTS-7375 — events PluginManager::fireEvent has posted that the worker
     // has not run yet. Past kMaxQueuedEvents an event is dropped and counted,
     // so a slow handler cannot grow the queue without bound.
@@ -127,10 +133,12 @@ public:
     }
     struct DroppedMessages {
         int logs = 0; int notifications = 0; int sends = 0; int events = 0;
+        int clipboardWrites = 0;
     };
     DroppedMessages takeDroppedMessages() {
         return {m_droppedLogs.exchange(0), m_droppedNotifications.exchange(0),
-                m_droppedSends.exchange(0), m_droppedEvents.exchange(0)};
+                m_droppedSends.exchange(0), m_droppedEvents.exchange(0),
+                m_droppedClipboardWrites.exchange(0)};
     }
 
     // ANTS-5107 — status text and palette entries wait here until the GUI
@@ -323,9 +331,8 @@ private:
 
     // ANTS-5107 — counts one message against `sentInWindow` and its cap;
     // false (and one more in `dropped`) once the cap is reached this second.
-    // The window reset clears m_logsInWindow, m_notificationsInWindow and
-    // m_sendBytesInWindow by name: a new counter passed here must be added to
-    // that reset.
+    // The window reset clears each m_…InWindow counter by name: a new one
+    // passed here must be added to that reset.
     // ANTS-6507 — `cost` is what the message counts for: 1, or its bytes.
     bool admitMessage(int &sentInWindow, int cap, std::atomic<int> &dropped, int cost = 1);
     // ANTS-5107 — applies `update` to uiUpdates() under its mutex, emitting
@@ -386,12 +393,14 @@ private:
     int m_logsInWindow = 0;
     int m_notificationsInWindow = 0;
     int m_sendBytesInWindow = 0;      // ANTS-6507
+    int m_clipboardBytesInWindow = 0;
     std::atomic<int> m_droppedLogs{0};
     // ANTS-6506 — title + "\n" + action of each palette entry this plugin
     // registered. Read and written only on the plugin's own thread.
     QSet<QString> m_paletteKeys;
     std::atomic<int> m_droppedNotifications{0};
     std::atomic<int> m_droppedSends{0};
+    std::atomic<int> m_droppedClipboardWrites{0};
     std::atomic<int> m_queuedEvents{0};    // ANTS-7375
     std::atomic<int> m_droppedEvents{0};   // ANTS-7375
     std::shared_ptr<UiUpdates> m_ui = std::make_shared<UiUpdates>();

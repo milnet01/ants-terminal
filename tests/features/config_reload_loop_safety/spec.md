@@ -73,7 +73,7 @@ inotify-loop class of bug if a future `onConfigFileChanged` ever
 re-applies them with the existing value. The 0.7.51 follow-up
 (post-debt-sweep) generalises idempotence to **every public setter
 that calls `save()`**: `setFontSize`, `setOpacity`, `setSessionLogging`,
-`setEditorCommand`, `setEnabledPlugins`, `setHighlightRules`,
+`setEditorCommand`, `setPluginEnabled`, `setHighlightRules`,
 `setTabGroups`, `setKeybinding`, `setPluginSetting`,
 `setWindowGeometry`, `setRawData`, and the ~40 others.
 

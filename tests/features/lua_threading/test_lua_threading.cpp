@@ -1044,3 +1044,86 @@ TEST(LuaThreading, Ants7375EventQueueIsBounded) {
     EXPECT_TRUE(reports.first().contains(QStringLiteral("dropped 100 events")))
         << qPrintable(reports.first());
 }
+
+// ANTS-8057 — ants.log, warn, notify and clipboard.write bound the size of
+// what they queue, not only how often.
+TEST(LuaThreading, Ants8057MessagesAreCutAndClipboardWritesCapped) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("loud"),
+              "ants.on('load', function()\n"
+              "  local big = string.rep('\\195\\169', 512 * 1024)\n"
+              "  ants.log(big)\n"
+              "  warn(big)\n"
+              "  ants.notify(big, big)\n"
+              "  local ok, err = pcall(ants.clipboard.write, big .. 'x')\n"
+              "  ants.log('clip ' .. tostring(ok) .. ' ' .. tostring(err))\n"
+              "  for i = 1, 40 do ants.clipboard.write(big:sub(1, 512 * 1024)) end\n"
+              "end)\n");
+    writeTemp(dir + QStringLiteral("/plugins/loud"), QStringLiteral("manifest.json"),
+              R"({"permissions":["clipboard.write"]})");
+    QStringList messages;
+    qint64 clipboardBytes = 0;
+    {
+        PluginManager pm;
+        pm.setGrantStore(
+            [](const QString &) { return QStringList{QStringLiteral("clipboard.write")}; },
+            [](const QString &, const QStringList &) {});
+        QObject::connect(&pm, &PluginManager::logMessage,
+                         [&messages](const QString &m) { messages << m; });
+        QObject::connect(&pm, &PluginManager::showNotification,
+                         [&messages](const QString &t, const QString &m) { messages << t << m; });
+        QObject::connect(&pm, &PluginManager::clipboardWriteRequested,
+                         [&clipboardBytes](const QString &t) { clipboardBytes += t.toUtf8().size(); });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("loud")});
+        pump(700);
+        runHealthTick(pm);
+    }
+    QDir(dir).removeRecursively();
+    int cut = 0;
+    for (const QString &m : std::as_const(messages)) {
+        EXPECT_LE(m.toUtf8().size(), LuaEngine::kMaxMessageBytes + 100);
+        EXPECT_FALSE(m.contains(QChar(0xFFFD))) << "cut inside a character";
+        if (m.endsWith(QChar(0x2026))) ++cut;
+    }
+    EXPECT_EQ(cut, 4) << "one log, one warn, a title and a message";
+    const auto said = [&messages](const char *a, const char *b) {
+        return std::any_of(messages.cbegin(), messages.cend(), [&](const QString &m) {
+            return m.contains(QLatin1String(a)) && m.contains(QLatin1String(b));
+        });
+    };
+    EXPECT_TRUE(said("clip false", "ants.clipboard.write")) << "a write over 1 MiB was accepted";
+    EXPECT_TRUE(said("clipboard", "dropped")) << "the dropped writes were not reported";
+    EXPECT_GT(clipboardBytes, 0);
+    EXPECT_LE(clipboardBytes, 2 * qint64{LuaEngine::kMaxClipboardBytesPerSecond});
+}
+
+// ANTS-8058 — a plugin turned off in Settings stays listed and does not load,
+// and Apply reloads only when a switch moved.
+TEST(LuaThreading, Ants8058APluginTurnedOffDoesNotLoad) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("one"), "");
+    addPlugin(dir, QStringLiteral("two"), "");
+    PluginManager pm;
+    int reloads = 0;
+    QObject::connect(&pm, &PluginManager::pluginsReloaded, [&reloads] { ++reloads; });
+    pm.setPluginDir(dir + QStringLiteral("/plugins"));
+    const auto running = [&pm] {
+        QStringList names;
+        for (const PluginInfo &info : pm.plugins())
+            if (info.enabled) names << info.name;
+        names.sort();
+        return names.join(QLatin1Char(','));
+    };
+    pm.scanAndLoad({});
+    EXPECT_EQ(running(), QStringLiteral("one,two"));
+    pm.applyLists({}, {QStringLiteral("two")});
+    EXPECT_EQ(running(), QStringLiteral("one"));
+    EXPECT_EQ(pm.plugins().size(), 2) << "it is still there to turn back on";
+    EXPECT_EQ(reloads, 2);
+    pm.applyLists({}, {QStringLiteral("two")});
+    EXPECT_EQ(reloads, 2) << "nothing changed";
+    pm.scanAndLoad({QStringLiteral("two")}, {QStringLiteral("two")});
+    EXPECT_EQ(running(), QString()) << "off wins over the hand-written list";
+    QDir(dir).removeRecursively();
+}

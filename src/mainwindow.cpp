@@ -1469,7 +1469,7 @@ void MainWindow::setupPlugins() {
     // Last, so every connect above is in place should a permission prompt's
     // exec() deliver a plugin's signals inside the load (ANTS-6846). Its
     // pluginsReloaded registers the keybindings.
-    m_pluginManager->scanAndLoad(m_config.enabledPlugins());
+    m_pluginManager->scanAndLoad(m_config.enabledPlugins(), m_config.disabledPlugins());
 #endif
 }
 
@@ -3042,10 +3042,13 @@ void MainWindow::reapplyConfig() {
         onSystemColorSchemeChanged();
 
 #ifdef ANTS_LUA_PLUGINS
-    // Let plugins react to settings changes. The payload is empty: a
+    // Load and unload the plugins just turned on or off, then let plugins
+    // react to settings changes. The payload is empty: a
     // plugin reads what it needs through ants.settings.get.
-    if (m_pluginManager)
+    if (m_pluginManager) {
+        m_pluginManager->applyLists(m_config.enabledPlugins(), m_config.disabledPlugins());
         m_pluginManager->fireEvent(PluginEvent::WindowConfigReloaded, QString());
+    }
 #endif
 
     // ANTS-1901 — the master MCP toggle, live. Off is honoured at once:

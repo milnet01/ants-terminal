@@ -980,6 +980,8 @@ void MainWindow::setupSettingsMenu() {
         if (m_pluginManager) {
             for (const auto &info : m_pluginManager->plugins()) {
                 SettingsDialog::PluginDisplay d;
+                d.folder = QFileInfo(info.path).fileName();
+                d.enabled = info.enabled;
                 d.name = info.name;
                 d.version = info.version;
                 d.description = info.description;
@@ -999,7 +1001,7 @@ void MainWindow::setupSettingsMenu() {
     settingsMenu->addSeparator();
     QAction *reloadPluginsAction = settingsMenu->addAction("Reload &Plugins");
     connect(reloadPluginsAction, &QAction::triggered, this, [this]() {
-        m_pluginManager->reloadAll(m_config.enabledPlugins());
+        m_pluginManager->reloadAll(m_config.enabledPlugins(), m_config.disabledPlugins());
         showStatusMessage(
             QString("Loaded %1 plugins").arg(m_pluginManager->pluginCount()), 3000);
     });

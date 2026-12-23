@@ -71,7 +71,7 @@ PluginManager::PluginManager(QObject *parent) : QObject(parent) {
     m_devReloadTimer->setSingleShot(true);
     m_devReloadTimer->setInterval(150);
     connect(m_devReloadTimer, &QTimer::timeout, this,
-            [this]() { reloadAll(m_watchedEnabled); });
+            [this]() { reloadAll(m_watchedEnabled, m_watchedDisabled); });
     connect(m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
         // ANTS-1788 — never reload outside dev mode. Inert today (no
         // paths are watched in the non-dev path) but a future watch
@@ -332,6 +332,10 @@ void PluginManager::reportDroppedMessages() {
             emit logMessage(QString("Plugin %1 sent text too fast: dropped %2 ants.send calls")
                                 .arg(engine->pluginName())
                                 .arg(d.sends));
+        if (d.clipboardWrites != 0)
+            emit logMessage(QString("Plugin %1 wrote to the clipboard too fast: dropped %2 writes")
+                                .arg(engine->pluginName())
+                                .arg(d.clipboardWrites));
         // ANTS-7375
         if (d.events != 0)
             emit logMessage(QString("Plugin %1 fell behind: dropped %2 events")
@@ -429,11 +433,12 @@ static void readManifestInto(PluginInfo &info, const QString &manifestPath) {
              qUtf8Printable(err.errorString()), err.offset);
 }
 
-void PluginManager::scanAndLoad(const QStringList &enabledList) {
+void PluginManager::scanAndLoad(const QStringList &enabledList, const QStringList &disabledList) {
     emit pluginsAboutToLoad();   // ANTS-6846 — before any plugin can run
     unloadAll();
     m_plugins.clear();
     m_watchedEnabled = enabledList;  // remembered for hot-reload
+    m_watchedDisabled = disabledList;
 
     if (m_pluginDir.isEmpty()) return;
 
@@ -517,7 +522,8 @@ void PluginManager::scanAndLoad(const QStringList &enabledList) {
         const QString manifestPath = canonicalPlugin + "/manifest.json";
         readManifestInto(info, manifestPath);
 
-        info.enabled = enabledList.isEmpty() || enabledList.contains(pluginDirName);
+        info.enabled = !disabledList.contains(pluginDirName) &&
+                       (enabledList.isEmpty() || enabledList.contains(pluginDirName));
         m_plugins.append(info);
 
         if (info.enabled) {
@@ -541,8 +547,13 @@ void PluginManager::scanAndLoad(const QStringList &enabledList) {
     emit pluginsReloaded();
 }
 
-void PluginManager::reloadAll(const QStringList &enabledList) {
-    scanAndLoad(enabledList);
+void PluginManager::reloadAll(const QStringList &enabledList, const QStringList &disabledList) {
+    scanAndLoad(enabledList, disabledList);
+}
+
+void PluginManager::applyLists(const QStringList &enabledList, const QStringList &disabledList) {
+    if (enabledList != m_watchedEnabled || disabledList != m_watchedDisabled)
+        reloadAll(enabledList, disabledList);
 }
 
 bool PluginManager::stillWedged(const PluginInfo &info) {

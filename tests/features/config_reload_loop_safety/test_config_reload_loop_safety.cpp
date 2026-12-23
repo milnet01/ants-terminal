@@ -190,11 +190,8 @@ void testInv1b_setterShapesIdempotent() {
                          c.setEditorCommand(QStringLiteral("/usr/bin/nvim"));
                      });
 
-    expectIdempotent("INV-1b: setEnabledPlugins idempotent (QStringList)",
-                     [](Config &c) {
-                         c.setEnabledPlugins({QStringLiteral("foo"),
-                                              QStringLiteral("bar")});
-                     });
+    expectIdempotent("INV-1b: setPluginEnabled idempotent (QStringList)",
+                     [](Config &c) { c.setPluginEnabled(QStringLiteral("foo"), false); });
 
     {
         QJsonArray rules;

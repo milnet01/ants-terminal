@@ -685,6 +685,20 @@ void LuaEngine::setCwd(const QString &cwd) {
 
 // --- Lua C API callbacks ---
 
+namespace {
+
+// At most LuaEngine::kMaxMessageBytes of `text`, never ending inside a
+// character, with … where it was cut.
+QString cutMessage(const char *text, size_t len) {
+    if (len <= static_cast<size_t>(LuaEngine::kMaxMessageBytes))
+        return QString::fromUtf8(text, static_cast<qsizetype>(len));
+    qsizetype keep = LuaEngine::kMaxMessageBytes;
+    while (keep > 0 && (static_cast<unsigned char>(text[keep]) & 0xC0) == 0x80) --keep;
+    return QString::fromUtf8(text, keep) + QChar(0x2026);
+}
+
+}  // namespace
+
 int LuaEngine::lua_ants_send(lua_State *L) {
     LuaEngine *engine = getEngine(L);
     size_t len = 0;
@@ -710,9 +724,8 @@ int LuaEngine::lua_ants_notify(lua_State *L) {
     if (engine && engine->admitMessage(engine->m_notificationsInWindow,
                                        kMaxNotificationsPerSecond,
                                        engine->m_droppedNotifications)) {
-        emit engine->showNotification(
-            QString::fromUtf8(title, static_cast<qsizetype>(titleLen)),
-            QString::fromUtf8(message, static_cast<qsizetype>(messageLen)));
+        emit engine->showNotification(cutMessage(title, titleLen),
+                                      cutMessage(message, messageLen));
     }
     return 0;
 }
@@ -725,6 +738,7 @@ bool LuaEngine::admitMessage(int &sentInWindow, int cap, std::atomic<int> &dropp
         m_logsInWindow = 0;
         m_notificationsInWindow = 0;
         m_sendBytesInWindow = 0;
+        m_clipboardBytesInWindow = 0;
     }
     if (cost <= cap - sentInWindow) {
         sentInWindow += cost;
@@ -838,7 +852,7 @@ int LuaEngine::lua_ants_log(lua_State *L) {
     const char *msg = luaL_checklstring(L, 1, &len);
     if (engine && engine->admitMessage(engine->m_logsInWindow, kMaxLogsPerSecond,
                                        engine->m_droppedLogs)) {
-        emit engine->logMessage(QString::fromUtf8(msg, static_cast<qsizetype>(len)));
+        emit engine->logMessage(cutMessage(msg, len));
     }
     return 0;
 }
@@ -872,7 +886,7 @@ int LuaEngine::lua_ants_warn(lua_State *L) {
     luaL_pushresult(&b);
     size_t len = 0;
     const char *s = lua_tolstring(L, -1, &len);
-    emit engine->logMessage(QString::fromUtf8(s, static_cast<int>(len)));
+    emit engine->logMessage(cutMessage(s, len));
     return 0;
 }
 
@@ -880,7 +894,12 @@ int LuaEngine::lua_ants_clipboard_write(lua_State *L) {
     LuaEngine *engine = getEngine(L);
     size_t len = 0;
     const char *text = luaL_checklstring(L, 1, &len);
-    if (engine && engine->hasPermission(PluginPermission::kClipboardWrite)) {
+    if (!engine || !engine->hasPermission(PluginPermission::kClipboardWrite)) return 0;
+    if (len > static_cast<size_t>(kMaxClipboardBytes))
+        return luaL_error(L, "ants.clipboard.write: text is %d bytes; the limit is %d",
+                          static_cast<int>(qMin<size_t>(len, INT_MAX)), kMaxClipboardBytes);
+    if (engine->admitMessage(engine->m_clipboardBytesInWindow, kMaxClipboardBytesPerSecond,
+                             engine->m_droppedClipboardWrites, static_cast<int>(len))) {
         emit engine->clipboardWriteRequested(
             QString::fromUtf8(text, static_cast<qsizetype>(len)));
     }

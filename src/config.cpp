@@ -1328,12 +1328,24 @@ QStringList Config::enabledPlugins() const {
     return readStringList(m_data.value("enabled_plugins").toArray());
 }
 
-void Config::setEnabledPlugins(const QStringList &plugins) {
-    QJsonArray arr;
-    for (const QString &p : plugins)
-        arr.append(p);
-    if (!storeIfChanged("enabled_plugins", arr)) return;
-    save();
+QStringList Config::disabledPlugins() const {
+    return readStringList(m_data.value("disabled_plugins").toArray());
+}
+
+void Config::setPluginEnabled(const QString &folder, bool enabled) {
+    QStringList off = disabledPlugins();
+    off.removeAll(folder);
+    if (!enabled) off.append(folder);
+    off.sort();
+    bool changed = off != disabledPlugins() &&
+                   storeIfChanged("disabled_plugins", QJsonArray::fromStringList(off));
+    // A list written by hand names the only plugins that load.
+    QStringList on = enabledPlugins();
+    if (enabled && !on.isEmpty() && !on.contains(folder)) {
+        on.append(folder);
+        changed = storeIfChanged("enabled_plugins", QJsonArray::fromStringList(on)) || changed;
+    }
+    if (changed) save();
 }
 
 // --- Manifest v2 per-plugin grants + settings ---

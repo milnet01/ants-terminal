@@ -44,12 +44,15 @@ public:
     const QString &pluginDir() const { return m_pluginDir; }
 
     // Scan for plugins and load enabled ones. An EMPTY enabledList enables
-    // every plugin found; it does not disable them all.
-    void scanAndLoad(const QStringList &enabledList);
+    // every plugin found; it does not disable them all. One in disabledList is
+    // listed by plugins() and not loaded.
+    void scanAndLoad(const QStringList &enabledList, const QStringList &disabledList = {});
+    // reloadAll, when the lists differ from the last load's (ANTS-8058).
+    void applyLists(const QStringList &enabledList, const QStringList &disabledList);
     // Test-only: the teardown deadline and the health check's grace.
     void setTeardownMsForTest(int ms) { m_teardownMs = ms; }
     void setHealthGraceMsForTest(qint64 ms) { m_healthGraceMs = ms; }
-    void reloadAll(const QStringList &enabledList);
+    void reloadAll(const QStringList &enabledList, const QStringList &disabledList = {});
 
     // Plugin list
     const QList<PluginInfo> &plugins() const { return m_plugins; }
@@ -176,7 +179,9 @@ private:
     QMap<QString, QThread *> m_threads;    // worker per plugin (parallel key)
     QFileSystemWatcher *m_watcher = nullptr;
     QTimer *m_devReloadTimer = nullptr;  // dev-mode reload debounce
-    QStringList m_watchedEnabled;  // cached enabled list for hot-reload
+    // The last load's lists, for hot-reload and applyLists.
+    QStringList m_watchedEnabled;
+    QStringList m_watchedDisabled;
 
     // ANTS-1750 — health bookkeeping. m_execStart: per-engine handler
     // execution-start ms on the monotonic clock (set on eventStarted,

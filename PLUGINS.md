@@ -211,7 +211,8 @@ ants.notify("Build finished", "Exit 0 · 1m 14s")
 ```
 
 At most 5 notifications per second reach the terminal from one plugin.
-The rest are dropped, and the terminal logs how many.
+The rest are dropped, and the terminal logs how many. A title or message
+over 8 KiB is cut.
 
 ### `ants.get_output(n)`
 
@@ -268,7 +269,7 @@ user-facing messages. Note: `print()` inside a plugin is also
 redirected here.
 At most 100 messages per second from one plugin reach the log,
 counting `print()` and `warn()`. The rest are dropped, and the terminal
-logs how many.
+logs how many. A message over 8 KiB is cut.
 
 ```lua
 ants.log("plugin foo: loaded config from " .. cfg_path)
@@ -314,7 +315,8 @@ end
 
 Requires manifest permission `"clipboard.write"`. Writes to the system
 clipboard. No return value. Only available if the user granted the
-permission at load time.
+permission at load time. Text over 1 MiB raises an error. Past 4 MiB in one
+second, further calls are dropped, and the plugin log says how many.
 
 ```lua
 if ants.clipboard then

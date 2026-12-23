@@ -30,6 +30,8 @@ public:
     // MainWindow translates its PluginInfo list into this form before
     // handing it to the dialog.
     struct PluginDisplay {
+        QString folder;       // its folder's name, the key of the on/off switch
+        bool enabled = true;
         QString name;
         QString version;
         QString description;
@@ -203,4 +205,5 @@ private:
     QLabel *m_pluginsEmptyLabel = nullptr;
     QList<PluginDisplay> m_plugins;
     QMap<QString, QMap<QString, QCheckBox *>> m_pluginPermissionChecks;
+    QMap<QString, QCheckBox *> m_pluginEnabledChecks;   // by PluginDisplay::folder
 };

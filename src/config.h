@@ -474,7 +474,10 @@ public:
     QString pluginDir() const;
     void setPluginDir(const QString &dir);
     QStringList enabledPlugins() const;
-    void setEnabledPlugins(const QStringList &plugins);
+    // Folder names turned off in Settings; they never load, whatever
+    // enabledPlugins says. An empty enabledPlugins means every plugin.
+    QStringList disabledPlugins() const;
+    void setPluginEnabled(const QString &folder, bool enabled);
 
     // Manifest v2: per-plugin permission grants, persisted across runs.
     QStringList pluginGrants(const QString &pluginName) const;

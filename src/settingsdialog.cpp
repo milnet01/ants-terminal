@@ -1061,14 +1061,15 @@ void SettingsDialog::setupProfilesTab(QWidget *tab) {
 // as a checkbox whose initial state reflects what's currently granted
 // (config.plugin_grants[name]). Unchecking + Apply revokes that capability at
 // next plugin reload — same semantics as the first-load permission prompt in
-// MainWindow. The tab is always present; when no plugins are loaded (either
+// MainWindow. The Enabled box above them turns the plugin off or on, on Apply. The tab is always present; when no plugins are loaded (either
 // Lua is not compiled in or the user has no plugins installed), we show an
 // explanatory label and hide the scroll list.
 void SettingsDialog::setupPluginsTab(QWidget *tab) {
     auto *layout = new QVBoxLayout(tab);
 
     auto *header = new QLabel(
-        "Plugin capability audit. Each plugin lists the permissions it "
+        "Uncheck <i>Enabled</i> to turn a plugin off; that takes effect on Apply. "
+        "Below it are the permissions the plugin "
         "declared in its <code>manifest.json</code>. Uncheck any capability "
         "to revoke it; revocations take effect at the next plugin reload.",
         tab);
@@ -1107,6 +1108,7 @@ void SettingsDialog::populatePluginsTab() {
     // Clear existing group boxes + checkbox map. Takes ownership via
     // deleteLater so destroyed widgets don't stale-reference the map.
     m_pluginPermissionChecks.clear();
+    m_pluginEnabledChecks.clear();
     auto *layout = qobject_cast<QVBoxLayout *>(m_pluginsContainer->layout());
     if (!layout) return;
     while (QLayoutItem *item = layout->takeAt(0)) {
@@ -1128,6 +1130,11 @@ void SettingsDialog::populatePluginsTab() {
                      info.author.isEmpty() ? QString() : QString(" — ") + info.author),
             m_pluginsContainer);
         auto *groupLayout = new QVBoxLayout(group);
+
+        auto *enabled = new QCheckBox("Enabled", group);
+        enabled->setChecked(info.enabled);
+        groupLayout->addWidget(enabled);
+        m_pluginEnabledChecks[info.folder] = enabled;
 
         if (!info.description.isEmpty()) {
             auto *desc = new QLabel(info.description, group);
@@ -1560,6 +1567,14 @@ void SettingsDialog::applySettings() {
             if (cit.value() && cit.value()->isChecked()) granted << cit.key();
         }
         m_config->setPluginGrants(pit.key(), granted);
+    }
+    // Only the switches that moved: writing the rest would pin every plugin
+    // that loads today into a list the user never made.
+    for (PluginDisplay &info : m_plugins) {
+        const QCheckBox *box = m_pluginEnabledChecks.value(info.folder);
+        if (!box || box->isChecked() == info.enabled) continue;
+        info.enabled = box->isChecked();
+        m_config->setPluginEnabled(info.folder, info.enabled);
     }
 
     emit settingsChanged();

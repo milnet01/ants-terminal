@@ -17,6 +17,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -271,4 +272,45 @@ TEST(SettingsRestoreDefaults, GeneralTabRestoresEverySetting) {
         if (!untouched.contains(it.key())) differ << it.key();
     }
     EXPECT_TRUE(differ.isEmpty()) << "not restored: " << differ.join(", ").toStdString();
+}
+
+// ANTS-8058 — Settings → Plugins turns a plugin off and on.
+TEST(SettingsRestoreDefaults, Ants8058ThePluginsTabHasAnOnOffSwitch) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+    Config cfg;
+    SettingsDialog dlg(&cfg);
+    SettingsDialog::PluginDisplay one, two;
+    one.folder = one.name = QStringLiteral("one");
+    two.folder = QStringLiteral("two");
+    two.name = QStringLiteral("Second");   // the manifest may name it otherwise
+    dlg.setPlugins({one, two});
+    const auto boxes = [&dlg] {
+        QList<QCheckBox *> out;
+        for (QCheckBox *box : dlg.findChildren<QCheckBox *>())
+            if (box->text() == QLatin1String("Enabled") && box->parentWidget()->inherits("QGroupBox"))
+                out << box;
+        return out;
+    };
+    ASSERT_EQ(boxes().size(), 2);
+    auto *apply = dlg.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply);
+    apply->click();
+    EXPECT_FALSE(cfg.rawData().contains(QStringLiteral("disabled_plugins"))) << "no switch moved";
+
+    boxes().at(1)->setChecked(false);
+    apply->click();
+    EXPECT_EQ(cfg.disabledPlugins(), QStringList{QStringLiteral("two")});
+    EXPECT_TRUE(cfg.enabledPlugins().isEmpty()) << "a plugin added later still loads";
+    boxes().at(1)->setChecked(true);
+    apply->click();
+    EXPECT_TRUE(cfg.disabledPlugins().isEmpty());
+
+    // With a hand-written list, turning one on adds it.
+    QJsonObject raw = cfg.rawData();
+    raw[QStringLiteral("enabled_plugins")] = QJsonArray{QStringLiteral("one")};
+    cfg.setRawData(raw);
+    cfg.setPluginEnabled(QStringLiteral("two"), true);
+    EXPECT_EQ(cfg.enabledPlugins(), (QStringList{QStringLiteral("one"), QStringLiteral("two")}));
 }

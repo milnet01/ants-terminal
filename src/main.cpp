@@ -147,7 +147,7 @@ int scaffoldPlugin(const QString &name) {
     std::printf("Created plugin scaffold:\n  %s\n\n"
                 "Next steps:\n"
                 "  1. Edit %s/init.lua\n"
-                "  2. Enable the plugin in Settings → Plugins (or set `enabled_plugins`)\n"
+                "  2. Load it with Settings → Reload Plugins, or restart the terminal\n"
                 "  3. Set ANTS_PLUGIN_DEV=1 during development for verbose logging\n",
                 qUtf8Printable(dir), qUtf8Printable(dir));
     return 0;

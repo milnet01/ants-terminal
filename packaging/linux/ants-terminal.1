@@ -63,11 +63,13 @@ containing
 .IR manifest.json ,
 and a starter
 .IR README.md .
-The plugin is created disabled; enable it under
-Settings \(-> Plugins or by adding the name to
+The plugin loads the next time the terminal starts, or on
+Settings \(-> Reload Plugins. Turn a plugin off or on under
+Settings \(-> Plugins. When
 .I enabled_plugins
 in
-.IR config.json .
+.I config.json
+is not empty, only the plugins it names load.
 See
 .B PLUGINS.md
 in the source tree for the full
