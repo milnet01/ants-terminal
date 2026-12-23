@@ -46,6 +46,11 @@ reports `started = false`, which `git_state` refuses as `git_missing`.
 `focused_test`'s runner does the same, so it refuses `ctest_missing` or
 `runner_missing` (ANTS-7139).
 
+**INV-7 — A git variable the caller removed is unset on the host**
+(ANTS-6043). The host's environment is not the sandbox's, so inside a sandbox,
+with a non-empty `env`, `git` and its guard script run under `env -u` for each
+of `GitSafety::repositoryEnvVars()` that `env` lacks.
+
 ## Reload
 
 ants-mcpd is a separate binary: a rebuild plus `/mcp` reaches a running

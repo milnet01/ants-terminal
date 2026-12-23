@@ -18,6 +18,21 @@
 
 namespace GitSafety {
 
+// git's repository-local variables (`git rev-parse --local-env-vars`): each
+// makes git read something other than the working directory's repository.
+inline const QStringList &repositoryEnvVars() {
+    static const QStringList vars{
+        QStringLiteral("GIT_ALTERNATE_OBJECT_DIRECTORIES"), QStringLiteral("GIT_CONFIG"),
+        QStringLiteral("GIT_CONFIG_PARAMETERS"), QStringLiteral("GIT_CONFIG_COUNT"),
+        QStringLiteral("GIT_OBJECT_DIRECTORY"), QStringLiteral("GIT_DIR"),
+        QStringLiteral("GIT_WORK_TREE"), QStringLiteral("GIT_IMPLICIT_WORK_TREE"),
+        QStringLiteral("GIT_GRAFT_FILE"), QStringLiteral("GIT_INDEX_FILE"),
+        QStringLiteral("GIT_NO_REPLACE_OBJECTS"), QStringLiteral("GIT_REPLACE_REF_BASE"),
+        QStringLiteral("GIT_PREFIX"), QStringLiteral("GIT_SHALLOW_FILE"),
+        QStringLiteral("GIT_COMMON_DIR")};
+    return vars;
+}
+
 // The index of the subcommand in `args`, after git's own options; -1 when
 // there is none.
 inline qsizetype subcommandIndex(const QStringList &args) {
