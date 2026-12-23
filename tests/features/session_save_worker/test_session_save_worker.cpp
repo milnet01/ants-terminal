@@ -260,8 +260,7 @@ TEST(SessionSaveWorker, Inv9ForcedSaveSkipsUnchangedTabsAfterTheQueue) {
 }
 
 // ANTS-7323 — serializeStream writes a line's cells as one raw block. The
-// bytes must equal the field-by-field QDataStream layout every saved file
-// already uses, so old files restore and older builds read new ones.
+// bytes must equal the field-by-field QDataStream layout of stream V4.
 namespace {
 void refCell(QDataStream &out, const Cell &c) {
     uint8_t flags = 0;
@@ -302,7 +301,7 @@ TEST(SessionSaveWorker, Inv8StreamBytesKeepTheFieldLayout) {
     QByteArray ref;
     QDataStream out(&ref, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    out << uint32_t(0x414E5453) << uint32_t(3);  // MAGIC, VERSION
+    out << uint32_t(0x414E5453) << uint32_t(4);  // MAGIC, VERSION
     out << int32_t(grid.rows()) << int32_t(grid.cols())
         << int32_t(grid.cursorRow()) << int32_t(grid.cursorCol());
     out << int32_t(grid.scrollbackSize());
@@ -314,8 +313,9 @@ TEST(SessionSaveWorker, Inv8StreamBytesKeepTheFieldLayout) {
     }
     out << int32_t(grid.rows());
     for (int r = 0; r < grid.rows(); ++r) {
-        out << int32_t(grid.cols());
-        for (int c = 0; c < grid.cols(); ++c) refCell(out, grid.cellAt(r, c));
+        const int used = grid.usedCells(grid.screenLine(r));
+        out << int32_t(used) << grid.screenLineWrapped(r);
+        for (int c = 0; c < used; ++c) refCell(out, grid.cellAt(r, c));
         refCombining(out, grid.screenCombining(r));
     }
     out << grid.windowTitle() << QStringLiteral("/cwd") << QStringLiteral("pin");

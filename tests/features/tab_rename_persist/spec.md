@@ -35,11 +35,13 @@ evaporated across restart.
 
 ## Contract
 
-### Invariant 1 — `VERSION = 3` in sessionmanager.h
+### Invariant 1 — `VERSION = 4` in sessionmanager.h
 
-The schema version constant must be bumped to 3 so older Ants
-binaries refuse-to-load V3 files (via the `version > VERSION`
-guard in `restore`). Cross-version load-into-older-binary is not
+The schema version constant is bumped with each change of the stream, so
+older Ants binaries refuse-to-load newer files (via the
+`version > VERSION` guard in `readHeader`) and open the tab empty. V2
+added `cwd`, V3 `pinnedTitle`. V4 (ANTS-5729) writes a screen row with its
+soft-wrap flag and only its used cells. V1, V2 and V3 files still load. Cross-version load-into-older-binary is not
 supported; the format is explicitly a personal-preference cache,
 not inter-version interchange.
 
@@ -62,7 +64,7 @@ fail the restore.
 
 `src/mainwindow.cpp` saveAllSessions loop must pass the pin
 lookup (`m_tabTitlePins.value(w)`) as the 4th arg of
-`SessionManager::saveSession(...)`. A refactor that drops the arg
+`SessionManager::saveSession(...)`, before `key.inputSent`. A refactor that drops the arg
 silently re-introduces the bug.
 
 ### Invariant 5 — MainWindow restore applies the pin to `m_tabTitlePins`
@@ -89,7 +91,7 @@ The test is split in two:
    VERSION=2, minimal grid fields, title, cwd, nothing else),
    asserts `restore` returns true and leaves `pinnedTitle`
    out-param empty.
-3. **Source-grep:** verifies sessionmanager.h has `VERSION = 3`,
+3. **Source-grep:** verifies sessionmanager.h has `VERSION = 4`,
    mainwindow.cpp's saveAllSessions loop passes pins, and
    restoreSessions assigns the pin to `m_tabTitlePins`.
 

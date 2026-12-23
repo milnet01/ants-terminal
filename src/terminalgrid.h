@@ -439,6 +439,16 @@ public:
     const std::vector<Cell> &scrollbackLine(int index) const { return m_scrollback[index].cells; }
     const std::vector<Cell> &screenRowCells(int row) const { return m_screenLines[row].cells; }
     bool scrollbackLineWrapped(int index) const { return m_scrollback[index].softWrapped; }
+    // The main screen's rows and cursor, also while a full-screen program
+    // shows the alternate one.
+    const TermLine &mainScreenLine(int row) const {
+        return m_altScreenActive ? m_savedMainScreen[row] : m_screenLines[row];
+    }
+    int mainCursorRow() const { return m_altScreenActive ? m_savedMainCursorRow : m_cursorRow; }
+    int mainCursorCol() const { return m_altScreenActive ? m_savedMainCursorCol : m_cursorCol; }
+    // How many of a row's cells hold anything: all but its plain-blank tail,
+    // or every cell of a soft-wrapped row.
+    int usedCells(const TermLine &line) const;
     bool screenLineWrapped(int row) const { return m_screenLines[std::clamp(row, 0, m_rows - 1)].softWrapped; }
     // Monotonic counter of lines ever pushed into scrollback — unlike scrollbackSize()
     // it keeps incrementing after the buffer hits m_maxScrollback (where a push pops a

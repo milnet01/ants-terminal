@@ -70,6 +70,10 @@ void MainWindow::saveAllSessions(bool force) {
         key.title = g->windowTitle();
         key.cwd = t->shellCwd();
         key.pinnedTitle = pinnedTitle;
+        // ANTS-5729 — a tab nobody has used since it opened or woke holds only
+        // its shell's prompt or banner. Saving that screen would add another
+        // copy to its history on every relaunch.
+        key.inputSent = t->inputSent();
 
         // ANTS-5131 — a tab whose last async save compressed past its cap
         // wrote nothing; redo it here, where the grid can be re-read.
@@ -81,14 +85,16 @@ void MainWindow::saveAllSessions(bool force) {
         // ANTS-5131 — the compress, hash and write go to a worker; the
         // forced save at close stays synchronous.
         if (force || overshot) {
-            SessionManager::saveSession(tabId, g, key.cwd, pinnedTitle);
+            SessionManager::saveSession(tabId, g, key.cwd, pinnedTitle, key.inputSent);
         } else if (SessionManager::saveInFlight()) {
             // ANTS-7323 — saveSessionAsync would block here until the worker
             // finished the earlier tab. Leave this tab unkeyed for the retry.
             deferred = true;
             continue;
         } else {
-            SessionManager::saveSessionAsync(tabId, g, key.cwd, pinnedTitle);
+            SessionManager::saveSessionAsync(tabId, g, key.cwd, pinnedTitle,
+                                             SessionManager::MAX_RESTORE_FILE_BYTES,
+                                             key.inputSent);
         }
         m_sessionSaveKeys.insert(tabId, key);
     }

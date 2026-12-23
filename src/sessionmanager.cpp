@@ -119,7 +119,7 @@ static void writeCombining(QDataStream &out, const CombiningMap::Map &combining)
 QByteArray SessionManager::serializeStream(const TerminalGrid *grid,
                                            const QString &cwd,
                                            const QString &pinnedTitle,
-                                           int firstLine) {
+                                           int firstLine, bool keepScreen) {
     QByteArray raw;
     QDataStream out(&raw, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
@@ -128,8 +128,8 @@ QByteArray SessionManager::serializeStream(const TerminalGrid *grid,
     out << MAGIC << VERSION;
     out << static_cast<int32_t>(grid->rows());
     out << static_cast<int32_t>(grid->cols());
-    out << static_cast<int32_t>(grid->cursorRow());
-    out << static_cast<int32_t>(grid->cursorCol());
+    out << static_cast<int32_t>(keepScreen ? grid->mainCursorRow() : 0);
+    out << static_cast<int32_t>(keepScreen ? grid->mainCursorCol() : 0);
 
     QByteArray scratch;  // one line's cells, reused (ANTS-7323)
 
@@ -148,13 +148,16 @@ QByteArray SessionManager::serializeStream(const TerminalGrid *grid,
     }
 
     // Screen lines
-    int screenRows = grid->rows();
+    // A row's blank tail is left out, so it takes the theme it is restored
+    // under; a tail with a background of its own is kept.
+    const int screenRows = keepScreen ? grid->rows() : 0;
     out << static_cast<int32_t>(screenRows);
     for (int row = 0; row < screenRows; ++row) {
-        int colCount = grid->cols();
-        out << static_cast<int32_t>(colCount);
-        writeCells(out, scratch, colCount, [grid, row](int col) -> const Cell & { return grid->cellAt(row, col); });
-        writeCombining(out, grid->screenCombining(row));
+        const TermLine &line = grid->mainScreenLine(row);
+        const int used = grid->usedCells(line);
+        out << static_cast<int32_t>(used) << line.softWrapped;
+        writeCells(out, scratch, used, [&line](int col) -> const Cell & { return line.cells[col]; });
+        writeCombining(out, line.combining.view());
     }
 
     // Window title
@@ -172,7 +175,7 @@ QByteArray SessionManager::serializeStream(const TerminalGrid *grid,
 int SessionManager::firstLineWithin(const TerminalGrid *grid,
                                     const QString &cwd,
                                     const QString &pinnedTitle,
-                                    qint64 maxRawBytes) {
+                                    qint64 maxRawBytes, bool keepScreen) {
     // ANTS-5031 — never write what restore() refuses. A line's stream size
     // is exact (int32 cell count, bool wrapped, kCellBytes per cell, int32
     // combining count, 8 + 4n per combining entry), so the newest scrollback
@@ -188,9 +191,11 @@ int SessionManager::firstLineWithin(const TerminalGrid *grid,
     };
     auto stringBytes = [](const QString &s) { return 4 + 2 * qint64(s.size()); };
     qint64 fixedBytes = 6 * 4 + 4 + 4;  // header, scrollback count, row count
-    for (int row = 0; row < grid->rows(); ++row)
-        fixedBytes += 4 + kCellBytes * grid->cols()
-                      + combiningBytes(grid->screenCombining(row));
+    for (int row = 0; keepScreen && row < grid->rows(); ++row) {
+        const TermLine &line = grid->mainScreenLine(row);
+        fixedBytes += 4 + 1 + kCellBytes * grid->usedCells(line)
+                      + combiningBytes(line.combining.view());
+    }
     fixedBytes += stringBytes(grid->windowTitle()) + stringBytes(cwd)
                   + stringBytes(pinnedTitle);
 
@@ -208,12 +213,12 @@ QByteArray SessionManager::serialize(const TerminalGrid *grid,
                                      const QString &cwd,
                                      const QString &pinnedTitle,
                                      qint64 maxRawBytes,
-                                     qint64 maxFileBytes) {
+                                     qint64 maxFileBytes, bool keepScreen) {
     const int sbSize = grid->scrollbackSize();
-    int first = firstLineWithin(grid, cwd, pinnedTitle, maxRawBytes);
+    int first = firstLineWithin(grid, cwd, pinnedTitle, maxRawBytes, keepScreen);
 
     // Compress
-    QByteArray compressed = qCompress(serializeStream(grid, cwd, pinnedTitle, first), 6);
+    QByteArray compressed = qCompress(serializeStream(grid, cwd, pinnedTitle, first, keepScreen), 6);
     // Compression can still leave the file over its cap. Keep fewer lines in
     // proportion to the overshoot and rebuild; each pass keeps strictly
     // fewer, and after eight passes none are kept.
@@ -226,13 +231,13 @@ QByteArray SessionManager::serialize(const TerminalGrid *grid,
             ? qint64(double(kept) * double(maxFileBytes) / double(fileBytes) * 0.9)
             : 0;
         first = sbSize - static_cast<int>(std::min(keep, kept - 1));
-        compressed = qCompress(serializeStream(grid, cwd, pinnedTitle, first), 6);
+        compressed = qCompress(serializeStream(grid, cwd, pinnedTitle, first, keepScreen), 6);
     }
     return seal(compressed);
 }
 
 QByteArray SessionManager::seal(const QByteArray &compressed) {
-    // V4 envelope: SHEC magic + envelope version + SHA-256(compressed)
+    // SHEC envelope: SHEC magic + envelope version + SHA-256(compressed)
     // + payload length + compressed payload. ANTS-1778 — this is an
     // UNKEYED hash, so it provides CORRUPTION DETECTION ONLY (bit-rot,
     // truncated writes, version skew): an attacker with write access to
@@ -278,11 +283,11 @@ bool SessionManager::unpack(const QByteArray &input, QByteArray *raw) {
     // Reject excessively large input (100MB limit)
     if (input.size() > MAX_RESTORE_FILE_BYTES) return false;
 
-    // Detect V4 envelope: peek the first uint32. qCompress's first 4
+    // Detect SHEC envelope: peek the first uint32. qCompress's first 4
     // bytes are the big-endian uncompressed length, which for any real
     // session is well below ENVELOPE_MAGIC (0x53484543 ≈ 1.4 GB), so
     // any byte sequence that starts with our magic is unambiguously a
-    // V4 envelope. Legacy V1-V3 files fall through with `compressed`
+    // SHEC envelope. Legacy V1-V3 files fall through with `compressed`
     // pointing at the raw qCompress output.
     QByteArray compressed;
     if (input.size() >= ENVELOPE_HEADER_SIZE) {
@@ -391,6 +396,20 @@ bool SessionManager::readTrailer(QDataStream &in, uint32_t version, SessionPeek 
     return in.status() == QDataStream::Ok;
 }
 
+// A screen row saved before V4 is full width, its blank tail coloured by the
+// theme of that day. Which theme is not recorded, so a tail goes whatever its
+// background is.
+static void dropBlankTail(TermLine &line) {
+    const auto isBlank = [](const Cell &c) {
+        return (c.codepoint == ' ' || c.codepoint == 0) && !c.isWideChar && !c.isWideCont
+            && !c.attrs.underline && !c.attrs.inverse && !c.attrs.strikethrough;
+    };
+    size_t keep = line.cells.size();
+    while (keep > 0 && isBlank(line.cells[keep - 1])) --keep;
+    for (const auto &kv : line.combining) keep = std::max(keep, size_t(kv.first) + 1);
+    line.cells.resize(keep);
+}
+
 struct SessionManager::DecodedSession {
     int rows = 0, cols = 0, curRow = 0, curCol = 0;
     std::vector<TermLine> scrollback;
@@ -477,10 +496,10 @@ SessionManager::Decoded SessionManager::decode(const QByteArray &input) {
         return true;
     };
 
-    // One line: cell count, the wrapped flag (scrollback lines only), the
-    // cells, then the combining table — serializeStream()'s order. Every
-    // line in the stream is read here; cells past keepCols are read and
-    // dropped, for a line saved wider than this grid.
+    // One line: cell count, the wrapped flag (scrollback lines, and screen
+    // rows from V4 on), the cells, then the combining table —
+    // serializeStream()'s order. Every line in the stream is read here; cells
+    // past keepCols are read and dropped, for a line saved wider than this grid.
     auto readLine = [&](TermLine &line, bool hasWrapped, int keepCols) -> bool {
         int32_t cellCount;
         in >> cellCount;
@@ -527,7 +546,8 @@ SessionManager::Decoded SessionManager::decode(const QByteArray &input) {
     // Rows past this grid's height are read and dropped, for a grid saved taller.
     for (int row = 0; row < screenRows; ++row) {
         TermLine line;
-        if (!readLine(line, /*hasWrapped=*/false, cols)) return {};
+        if (!readLine(line, /*hasWrapped=*/h.version >= 4, cols)) return {};
+        if (h.version < 4) dropBlankTail(line);
         if (row < rows) out->screen.push_back(std::move(line));
     }
 
@@ -549,6 +569,7 @@ void SessionManager::commit(TerminalGrid *grid, Decoded session,
         TermLine &dst = grid->editScreenLine(row);
         for (int col = 0; col < static_cast<int>(s.screen[row].cells.size()); ++col)
             dst.cells[col] = s.screen[row].cells[col];
+        dst.softWrapped = s.screen[row].softWrapped;
         dst.combining = std::move(s.screen[row].combining);
     }
     grid->setCursorPosition(std::clamp(s.curRow, 0, s.rows - 1),
@@ -603,7 +624,7 @@ bool SessionManager::peek(const QByteArray &data, SessionPeek *out) {
     in >> screenRows;
     if (in.status() != QDataStream::Ok || screenRows < 0 || screenRows > kMaxRestoreRows) return false;
     for (int row = 0; row < screenRows; ++row)
-        if (!skipLine(/*hasWrapped=*/false)) return false;
+        if (!skipLine(/*hasWrapped=*/h.version >= 4)) return false;
 
     return readTrailer(in, h.version, out);
 }
@@ -645,10 +666,12 @@ std::atomic<int> s_savesInFlight{0};   // queued or running (ANTS-7323)
 
 void SessionManager::saveSession(const QString &tabId, const TerminalGrid *grid,
                                  const QString &cwd,
-                                 const QString &pinnedTitle) {
+                                 const QString &pinnedTitle,
+                                 bool keepScreen) {
     // ANTS-5131 — an async save of this tab may still be writing.
     waitForPendingSaves();
-    QByteArray data = serialize(grid, cwd, pinnedTitle);
+    QByteArray data = serialize(grid, cwd, pinnedTitle, MAX_RESTORE_RAW_BYTES,
+                                MAX_RESTORE_FILE_BYTES, keepScreen);
     QString path = sessionPath(tabId);
     if (path.isEmpty()) return;
     // ANTS-5106 — the temp name carries the pid. Two running copies shared
@@ -661,15 +684,16 @@ void SessionManager::saveSession(const QString &tabId, const TerminalGrid *grid,
 void SessionManager::saveSessionAsync(const QString &tabId, const TerminalGrid *grid,
                                       const QString &cwd,
                                       const QString &pinnedTitle,
-                                      qint64 maxFileBytes) {
+                                      qint64 maxFileBytes, bool keepScreen) {
     const QString path = sessionPath(tabId);
     if (path.isEmpty()) return;
     const QString tmpPath =
         path + QStringLiteral(".%1.tmp").arg(QCoreApplication::applicationPid());
     // The grid walk reads the live grid, so it stays on this thread.
-    const int first = firstLineWithin(grid, cwd, pinnedTitle, MAX_RESTORE_RAW_BYTES);
+    const int first = firstLineWithin(grid, cwd, pinnedTitle, MAX_RESTORE_RAW_BYTES,
+                                      keepScreen);
     const bool keptScrollback = first < grid->scrollbackSize();
-    QByteArray raw = serializeStream(grid, cwd, pinnedTitle, first);
+    QByteArray raw = serializeStream(grid, cwd, pinnedTitle, first, keepScreen);
     // At most one stream waits for the worker, so memory stays at two
     // streams however many tabs changed.
     waitForPendingSaves();

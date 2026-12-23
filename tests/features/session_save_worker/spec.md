@@ -35,8 +35,9 @@ overshot, go through `SessionManager::saveSession`.
 
 **INV-8 — the stream keeps the field-by-field layout.** The uncompressed
 stream inside a `SessionManager::serialize` blob equals the same grid
-written one field at a time with `QDataStream` (Qt 6.0 format). So older
-files restore, and older builds read new ones. Restoring that blob and
+written one field at a time with `QDataStream` (Qt 6.0 format), in stream
+V4: each line is its cell count, its soft-wrap flag, its cells and its
+combining marks, and a screen row holds only its used cells. Restoring that blob and
 serializing again gives the same blob.
 
 **INV-9 — the forced save skips an unchanged tab.** Source-scrape of
