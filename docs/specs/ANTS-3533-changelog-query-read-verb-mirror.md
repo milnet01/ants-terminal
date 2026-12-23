@@ -163,6 +163,21 @@ latest_tag}`. A project the store does not hold, or a failed store query, adds
 `release_skipped` with the reason instead; that is not a refusal. A `since`
 that is not `YYYY-MM-DD` refuses `bad_args`.
 
+`claim` mode (ANTS-5738): did what `query` says ship by release `version`?
+`ChangelogQuery::checkClaim` compares words without case or common endings,
+leaving small words out. It reads the entries of that section and of every
+section below it, since a release holds what the older ones shipped. An entry
+matches when it holds at least two thirds of the claim's words. The reply is
+`{ok, path, mode, version, words[], found, matches[], count, total, offset}`.
+Each match is `{version, date, category, ids, text, lines[], missing_words[]?}`,
+best first, ten unless `limit` says otherwise; `lines` are the body lines
+holding a claim word. No match is `found:false`, not a refusal. Without
+`version` it checks the newest released section; `[Unreleased]` counts only
+when named. A claim with no word left refuses `bad_args`. The caller judges the
+quote: a match says the words are there, not that the claim is true.
+
+In every mode a `version` written as a git tag (`v0.7.117`) names its section.
+
 **`id` / `ids` result envelope.** An id lookup (§ 2.4) returns the matched
 entries in the current mode's shape (`entries` by default, or the headline
 projection under `mode:headline_only`) PLUS the `roadmap_query`-style id echo
@@ -195,7 +210,7 @@ Codes drawn from `docs/standards/mcp-error-codes.md`:
 - `bad_category` — `category` not in `canonicalCategories()` (echo `accepted[]`).
 - `bad_mode` — `mode` not in the enum (echo `accepted[]`).
 - `bad_mode_combo` — `id`/`ids` combined with `mode:version_index` (a version
-  skeleton has no entry list to look ids up into) or `mode:lint`, mirroring `roadmap_query`'s
+  skeleton has no entry list to look ids up into), `mode:lint` or `mode:claim`, mirroring `roadmap_query`'s
   `id` + `section_index` refusal. See § 2.4.
 - `bad_case` — the **singular** `id` differs only by case from a real citation
   (echo `canonical_id`), mirroring `roadmap_query`. Within an `ids` **batch** a

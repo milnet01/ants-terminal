@@ -605,4 +605,93 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
     return out;
 }
 
+namespace {
+
+// A word without the ending that differs between a claim and the entry it is
+// about ("remembers", "remembered"). Never shorter than three letters.
+QString claimStem(QString word) {
+    for (const char *ending : {"ing", "ed", "es", "s"}) {
+        const QLatin1String end(ending);
+        if (word.endsWith(end) && word.size() - end.size() >= 3) {
+            word.chop(end.size());
+            break;
+        }
+    }
+    if (word.size() > 3 && word.endsWith(QLatin1Char('e'))) word.chop(1);
+    return word;
+}
+
+QStringList claimWords(const QString &text) {
+    static const QRegularExpression separators(
+        QStringLiteral("[^\\p{L}\\p{N}_]+"),
+        QRegularExpression::UseUnicodePropertiesOption);
+    return text.toLower().split(separators, Qt::SkipEmptyParts);
+}
+
+QSet<QString> claimStems(const QString &text) {
+    QSet<QString> stems;
+    for (const QString &word : claimWords(text)) stems.insert(claimStem(word));
+    return stems;
+}
+
+}  // namespace
+
+ClaimResult checkClaim(const ParseResult &parsed, const QString &version,
+                       const QString &claim) {
+    static const QSet<QString> smallWords = {
+        QStringLiteral("a"),    QStringLiteral("an"),   QStringLiteral("and"),
+        QStringLiteral("are"),  QStringLiteral("as"),   QStringLiteral("at"),
+        QStringLiteral("be"),   QStringLiteral("by"),   QStringLiteral("can"),
+        QStringLiteral("for"),  QStringLiteral("from"), QStringLiteral("has"),
+        QStringLiteral("have"), QStringLiteral("in"),   QStringLiteral("is"),
+        QStringLiteral("it"),   QStringLiteral("its"),  QStringLiteral("now"),
+        QStringLiteral("of"),   QStringLiteral("on"),   QStringLiteral("or"),
+        QStringLiteral("that"), QStringLiteral("the"),  QStringLiteral("this"),
+        QStringLiteral("to"),   QStringLiteral("when"), QStringLiteral("with"),
+        QStringLiteral("you"),  QStringLiteral("your")};
+    ClaimResult out;
+    QStringList stems;
+    for (const QString &word : claimWords(claim)) {
+        const QString stem = claimStem(word);
+        if (smallWords.contains(word) || stems.contains(stem)) continue;
+        out.words << word;
+        stems << stem;
+    }
+
+    // The file runs newest first, so a release holds its own section and
+    // every one below it.
+    QSet<QString> shipped;
+    for (const VersionInfo &vi : parsed.versions) {
+        if (out.version.isEmpty() && (version.isEmpty() ? !vi.unreleased
+                                                        : vi.version == version))
+            out.version = vi.version;
+        if (!out.version.isEmpty()) shipped.insert(vi.version);
+    }
+    if (out.words.isEmpty()) return out;
+
+    for (const Entry &entry : parsed.entries) {
+        if (!shipped.contains(entry.version)) continue;
+        const QSet<QString> held =
+            claimStems(entry.text + QLatin1Char('\n') + entry.body);
+        ClaimMatch match;
+        for (int i = 0; i < stems.size(); ++i)
+            (held.contains(stems.at(i)) ? match.matched : match.missing)
+                << out.words.at(i);
+        if (match.matched.size() * 3 < out.words.size() * 2) continue;
+        match.entry = entry;
+        for (const QString &line : entry.body.split(QLatin1Char('\n'))) {
+            const QSet<QString> onLine = claimStems(line);
+            if (std::any_of(stems.cbegin(), stems.cend(),
+                            [&onLine](const QString &s) { return onLine.contains(s); }))
+                match.lines << line;
+        }
+        out.matches << match;
+    }
+    std::stable_sort(out.matches.begin(), out.matches.end(),
+                     [](const ClaimMatch &a, const ClaimMatch &b) {
+                         return a.matched.size() > b.matched.size();
+                     });
+    return out;
+}
+
 }  // namespace ChangelogQuery

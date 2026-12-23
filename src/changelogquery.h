@@ -55,6 +55,25 @@ struct ParseResult {
 // tokens from each entry's text+body (§ 3). An empty prefix yields no ids.
 ParseResult parse(const QString &markdown, const QString &idPrefix);
 
+// ANTS-5738 — whether a claim shipped by a release: the entries of `version`'s
+// section and of the older ones below it that hold at least two thirds of the
+// claim's words, best match first. Words compare case-insensitively without
+// their common endings, and small words are left out. An empty `version` is
+// the newest released section; "Unreleased" counts only when it is named.
+struct ClaimMatch {
+    Entry       entry;
+    QStringList matched;   // the claim's words the entry holds, in claim order
+    QStringList missing;   // and those it lacks
+    QStringList lines;     // the body lines holding a matched word, as written
+};
+struct ClaimResult {
+    QString           version;  // the section the claim was checked at; "" when none
+    QStringList       words;    // the claim's words, in order
+    QList<ClaimMatch> matches;
+};
+ClaimResult checkClaim(const ParseResult &parsed, const QString &version,
+                       const QString &claim);
+
 // ANTS-5315 — every `<P>-NNNN` id each `## [x]` section cites, wherever in
 // the section it sits: under any `###` heading, in prose or in fenced code.
 // parse() keeps only entries under a category, so it misses these. Keyed by

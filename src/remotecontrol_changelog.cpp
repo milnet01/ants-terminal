@@ -950,7 +950,8 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
     static const QStringList kModes = { QStringLiteral("entries"),
                                         QStringLiteral("version_index"),
                                         QStringLiteral("headline_only"),
-                                        QStringLiteral("lint") };
+                                        QStringLiteral("lint"),
+                                        QStringLiteral("claim") };
     if (!kModes.contains(mode)) {
         QJsonObject env;
         env[QStringLiteral("ok")]       = false;
@@ -1021,7 +1022,8 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
 
     // (5) bad_mode_combo — id/ids + version_index, or + lint.
     if (idMode && (mode == QLatin1String("version_index") ||
-                   mode == QLatin1String("lint")))
+                   mode == QLatin1String("lint") ||
+                   mode == QLatin1String("claim")))
         return clErr(QStringLiteral("bad_mode_combo"),
                      QStringLiteral("changelog_query: id/ids cannot combine with "
                                     "mode:%1").arg(mode));
@@ -1091,6 +1093,12 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
         for (const ChangelogQuery::VersionInfo &vi : pr.versions) {
             tokens << vi.version;
             if (vi.version == versionFilter) exists = true;
+        }
+        // ANTS-5738 — a git tag names its section: "v0.7.117" is 0.7.117.
+        if (!exists && versionFilter.startsWith(QLatin1Char('v')) &&
+            tokens.contains(versionFilter.mid(1))) {
+            versionFilter.remove(0, 1);
+            exists = true;
         }
         if (!exists) {
             QJsonObject env;
@@ -1298,6 +1306,47 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
             out[QStringLiteral("next_offset")] = page.nextOffset;
         }
         if (hasVersionFilter) out[QStringLiteral("version")] = versionFilter;
+        return QJsonDocument(out);
+    }
+
+    // ANTS-5738 — did a claim ship by a release? The caller judges the match
+    // from the lines quoted; `found` says only that one was near enough.
+    if (mode == QLatin1String("claim")) {
+        const QString claim = req.value(QStringLiteral("query")).toString().left(400);
+        const ChangelogQuery::ClaimResult r =
+            ChangelogQuery::checkClaim(pr, versionFilter, claim);
+        if (r.words.isEmpty())
+            return clErr(QStringLiteral("bad_args"),
+                         QStringLiteral("changelog_query: mode:claim needs `query`, "
+                                        "the claim in words"));
+        QJsonArray matches;
+        for (const ChangelogQuery::ClaimMatch &m : r.matches) {
+            if (!category.isEmpty() && m.entry.category != category) continue;
+            QJsonObject o;
+            o[QStringLiteral("version")]  = m.entry.version;
+            o[QStringLiteral("date")]     = m.entry.date;
+            o[QStringLiteral("category")] = m.entry.category;
+            o[QStringLiteral("ids")]      = QJsonArray::fromStringList(m.entry.ids);
+            o[QStringLiteral("text")]     = m.entry.text;
+            o[QStringLiteral("lines")]    = QJsonArray::fromStringList(m.lines);
+            if (!m.missing.isEmpty())
+                o[QStringLiteral("missing_words")] =
+                    QJsonArray::fromStringList(m.missing);
+            matches << o;
+        }
+        const PaginationEngine::PageResult page = PaginationEngine::pageBullets(
+            matches, offset, passedLimit ? limitArg : 10);
+        out[QStringLiteral("version")] = r.version;
+        out[QStringLiteral("words")]   = QJsonArray::fromStringList(r.words);
+        out[QStringLiteral("found")]   = page.total > 0;
+        out[QStringLiteral("matches")] = page.slice;
+        out[QStringLiteral("count")]   = page.slice.size();
+        out[QStringLiteral("total")]   = page.total;
+        out[QStringLiteral("offset")]  = page.offset;
+        if (page.truncated) {
+            out[QStringLiteral("truncated")]   = true;
+            out[QStringLiteral("next_offset")] = page.nextOffset;
+        }
         return QJsonDocument(out);
     }
 

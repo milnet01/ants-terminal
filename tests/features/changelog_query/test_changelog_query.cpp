@@ -1307,3 +1307,80 @@ TEST(ChangelogQueryParse, Ants6029DatedHeadingStartsASection) {
     EXPECT_EQ(cited.value(QStringLiteral("2026-12-01")),
               QStringList{QStringLiteral("ANTS-4001")});
 }
+
+// ANTS-5738 — did a claim ship by a release? The words may be in any order and
+// form; the answer covers that release and the older ones, never a newer one.
+const char *const kClaimFixture =
+    "# Changelog\n\n"
+    "## [Unreleased]\n\n### Added\n\n"
+    "- **Tabs can be pinned to the left edge.** (ANTS-9)\n\n"
+    "## [1.2.0] — 2026-12-01\n\n### Added\n\n"
+    "- **A closed tab comes back with its last screen.** (ANTS-8)\n"
+    "  Reopen it from the Tabs menu.\n"
+    "  Up to ten are kept.\n\n"
+    "## [1.1.0] — 2026-11-01\n\n### Fixed\n\n"
+    "- **Images scroll with the text.** (ANTS-7)\n";
+
+TEST(ChangelogQueryClaim, Ants5738MatchesByWordsAndQuotesTheLines) {
+    const ParseResult r = ChangelogQuery::parse(QString::fromUtf8(kClaimFixture), kPrefix);
+    const ChangelogQuery::ClaimResult c = ChangelogQuery::checkClaim(
+        r, QStringLiteral("1.2.0"),
+        QStringLiteral("Reopening the closed tabs from a menu"));
+    EXPECT_EQ(c.words, (QStringList{QStringLiteral("reopening"), QStringLiteral("closed"),
+                                    QStringLiteral("tabs"), QStringLiteral("menu")}));
+    ASSERT_EQ(c.matches.size(), 1);
+    EXPECT_EQ(c.matches.at(0).entry.ids, QStringList{QStringLiteral("ANTS-8")});
+    EXPECT_TRUE(c.matches.at(0).missing.isEmpty());
+    EXPECT_EQ(c.matches.at(0).lines,
+              QStringList{QStringLiteral("Reopen it from the Tabs menu.")});
+    // Three words of five is not near enough.
+    EXPECT_TRUE(ChangelogQuery::checkClaim(r, QStringLiteral("1.2.0"),
+                    QStringLiteral("closed tabs menu split panes")).matches.isEmpty());
+}
+
+TEST(ChangelogQueryClaim, Ants5738AReleaseHoldsItsOwnAndOlderSectionsOnly) {
+    const ParseResult r = ChangelogQuery::parse(QString::fromUtf8(kClaimFixture), kPrefix);
+    const auto count = [&r](const char *version, const char *claim) {
+        return ChangelogQuery::checkClaim(r, QLatin1String(version),
+                                          QLatin1String(claim)).matches.size();
+    };
+    EXPECT_EQ(count("1.1.0", "images scroll"), 1);
+    EXPECT_EQ(count("1.2.0", "images scroll"), 1) << "shipped before, still there";
+    EXPECT_EQ(count("1.1.0", "closed tab last screen"), 0) << "shipped later";
+    EXPECT_EQ(count("", "tabs pinned"), 0) << "no version is the newest release";
+    EXPECT_EQ(count("Unreleased", "tabs pinned"), 1);
+}
+
+TEST(ChangelogQueryHandler, Ants5738ClaimModeTakesATag) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.path() + QStringLiteral("/CHANGELOG.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(kClaimFixture);
+    f.close();
+    RemoteControl rc(nullptr);
+    const auto claim = [&](const QString &query, const QString &version) {
+        return rc.cmdChangelogQuery(QJsonObject{
+            {QStringLiteral("caller_cwd"), tmp.path()},
+            {QStringLiteral("mode"), QStringLiteral("claim")},
+            {QStringLiteral("version"), version},
+            {QStringLiteral("query"), query}}).object();
+    };
+    const QJsonObject yes = claim(QStringLiteral("images scroll quickly"),
+                                  QStringLiteral("v1.2.0"));
+    EXPECT_TRUE(yes.value(QStringLiteral("found")).toBool());
+    EXPECT_EQ(yes.value(QStringLiteral("version")).toString(), QStringLiteral("1.2.0"));
+    const QJsonObject match = yes.value(QStringLiteral("matches")).toArray().at(0).toObject();
+    EXPECT_EQ(match.value(QStringLiteral("version")).toString(), QStringLiteral("1.1.0"));
+    EXPECT_EQ(match.value(QStringLiteral("missing_words")).toArray(),
+              QJsonArray{QStringLiteral("quickly")});
+
+    const QJsonObject no = claim(QStringLiteral("split panes"), QStringLiteral("1.2.0"));
+    EXPECT_TRUE(no.value(QStringLiteral("ok")).toBool()) << "no match is an answer";
+    EXPECT_FALSE(no.value(QStringLiteral("found")).toBool());
+
+    const QJsonObject empty = claim(QStringLiteral("the"), QStringLiteral("1.2.0"));
+    EXPECT_EQ(empty.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    EXPECT_EQ(claim(QStringLiteral("images scroll"), QStringLiteral("v9.0.0"))
+                  .value(QStringLiteral("code")).toString(), QStringLiteral("bad_version"));
+}

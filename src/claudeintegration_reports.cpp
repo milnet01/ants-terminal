@@ -1008,7 +1008,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "unreleased, category, text, ids[], body?} instead of the whole "
                         "file. Filters: version, category, query, id / ids[]. mode: "
                         "entries (default) | version_index | headline_only | lint "
-                        "(read-only format check, findings[]). Opt-in: "
+                        "(read-only format check, findings[]) | claim (did query "
+                        "ship by version? quotes the lines). Opt-in: "
                         "include_body, offset/limit (1..500). caller_cwd Required. "
                         "Refusals: no_changelog, format_mismatch, bad_version, "
                         "bad_category, bad_mode, bad_mode_combo, bad_case, bad_args.");
@@ -1029,7 +1030,14 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "inside a category block; pass version:\"Unreleased\" "
                         "from a push gate, and run it from a shell as "
                         "`ants-mcpd --call changelog_query '{\"mode\":\"lint\"}' "
-                        "--exit-code`, which exits 3 on a finding). Opt-in: include_body, "
+                        "--exit-code`, which exits 3 on a finding) | claim "
+                        "(ANTS-5738: did the thing `query` says ship by release "
+                        "`version`, a tag like v0.7.117 included? Words match in any "
+                        "order and form; matches[] quotes the entry and its lines, "
+                        "best first, from that section and every older one, with "
+                        "missing_words[] for the words it lacks. No match = "
+                        "found:false. No version = the newest release; Unreleased "
+                        "counts only when named). Opt-in: include_body, "
                         "compact, fields, etag_match, offset/limit (1..500). "
                         "caller_cwd Required. Refusals: no_changelog, "
                         "format_mismatch, bad_version, bad_category, bad_mode, "
@@ -1103,6 +1111,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     cqModeEnum.append("version_index");
                     cqModeEnum.append("headline_only");
                     cqModeEnum.append("lint");
+                    cqModeEnum.append("claim");
                     cqMode["enum"] = cqModeEnum;
                     cqMode["description"] = QStringLiteral(
                         "Response mode. \"entries\" (default) returns filtered "
@@ -1113,7 +1122,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "category, text_oneline, ids} (~10x smaller); \"lint\" "
                         "checks the file's format and returns findings[] "
                         "(always present, empty when clean) without writing. "
-                        "It honours `version` and refuses id / ids.");
+                        "It honours `version` and refuses id / ids. \"claim\" "
+                        "answers whether what `query` says shipped by `version`.");
 
                     QJsonObject cqIncludeBody;
                     cqIncludeBody["type"] = "boolean";

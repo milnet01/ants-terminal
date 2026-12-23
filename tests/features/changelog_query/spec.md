@@ -116,6 +116,19 @@ category.
 - **`ChangelogQueryHandler.Ants5507ReleaseSinceMustBeADate`** — a malformed
   `since` refuses `bad_args`.
 
+## The claim check (ANTS-5738, `mode:"claim"`)
+
+- **`ChangelogQueryClaim.Ants5738MatchesByWordsAndQuotesTheLines`** — an
+  entry matches when it holds two thirds of the claim's words, in any order
+  and form; the match quotes the body lines holding one. Three of five is not
+  enough.
+- **`ChangelogQueryClaim.Ants5738AReleaseHoldsItsOwnAndOlderSectionsOnly`** —
+  an entry of an older section counts, a newer one does not, and
+  `[Unreleased]` counts only when it is named.
+- **`ChangelogQueryHandler.Ants5738ClaimModeTakesATag`** — `v1.2.0` names
+  section 1.2.0; no match is `ok:true, found:false`; a claim of small words
+  only refuses `bad_args` and an unknown version `bad_version`.
+
 ## Wiring (source-scrape, INV-1/6/9)
 
 - `changelog_query` registered via `rcDelegate(rc, &RemoteControl::cmdChangelogQuery)`.
