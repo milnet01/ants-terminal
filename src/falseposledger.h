@@ -17,6 +17,8 @@
 #include <QList>
 #include <QString>
 
+#include <functional>
+
 class QIODevice;
 
 namespace ants {
@@ -117,6 +119,28 @@ bool buildRecord(const LedgerEntry &e, QByteArray *record, QString *message);
 AppendResult appendRecords(const QString &projectPath,
                            const QList<QByteArray> &records,
                            bool dryRun = false);
+
+// ANTS-7927 — the one rewrite: the record of `reviewKind` whose claim is
+// `claim` (as stored, or before the 280-unit trim) is replaced by what
+// `change` returns in *record, or removed when that stays empty. Every other
+// byte is kept, malformed lines included. No such record refuses
+// `not_found`, several refuse `record_ambiguous`, and a `change` returning false
+// refuses `bad_args` with its message.
+//
+// The new file replaces the old one in one rename, after a check that nobody
+// appended meanwhile; if somebody did, it starts again from the longer file.
+using Change = std::function<bool(LedgerEntry held, QByteArray *record, QString *why)>;
+struct RewriteResult {
+    bool        ok = false;
+    QString     code;
+    QString     message;
+    LedgerEntry before;
+    int         line = 0;          // 1-based, before the change
+    int         recordsLeft = 0;
+};
+RewriteResult rewriteRecord(const QString &projectPath, const QString &reviewKind,
+                            const QString &claim, const Change &change,
+                            bool dryRun = false);
 
 }  // namespace falsepos
 }  // namespace ants

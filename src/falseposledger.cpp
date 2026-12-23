@@ -12,6 +12,7 @@
 #include <QJsonValue>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QSaveFile>
 #include <QSet>
 #include <QStringList>
 #include <QtGlobal>
@@ -519,6 +520,82 @@ AppendResult appendEntry(const QString &projectPath, const LedgerEntry &in,
     r = appendRecords(projectPath, {record}, dryRun);
     if (r.ok) r.timestamp = in.timestamp;
     return r;
+}
+
+RewriteResult rewriteRecord(const QString &projectPath, const QString &reviewKind,
+                            const QString &claim, const Change &change, bool dryRun) {
+    RewriteResult r;
+    const auto refuse = [&r](const char *code, const QString &message) {
+        r.ok = false;
+        r.code = QLatin1String(code);
+        r.message = message;
+        return r;
+    };
+    const QString path = projectPath + QStringLiteral("/.ants_review_falsepos.jsonl");
+    const QString wanted = surrogateAwareTruncate(claim, kClaimCap);
+    constexpr int kTries = 5;
+    for (int attempt = 0; attempt < kTries; ++attempt) {
+        r = RewriteResult();
+        struct stat st {};
+        if (::lstat(path.toUtf8().constData(), &st) != 0)
+            return refuse("not_found", QStringLiteral("this project has no ledger"));
+        if (!S_ISREG(st.st_mode))
+            return refuse("write_failed", QStringLiteral("ledger path is not a regular file"));
+        QFile in(path);
+        if (!in.open(QIODevice::ReadOnly))
+            return refuse("read_failed", QStringLiteral("cannot read %1").arg(path));
+        const QByteArray bytes = in.readAll();
+        in.close();
+
+        QByteArray out;
+        int hits = 0;
+        int lineNo = 0;
+        for (qsizetype at = 0; at < bytes.size();) {
+            const qsizetype nl = bytes.indexOf('\n', at);
+            const qsizetype next = nl < 0 ? bytes.size() : nl + 1;
+            const QByteArray line = bytes.mid(at, next - at);
+            at = next;
+            ++lineNo;
+            bool parsed = false;
+            const LedgerEntry e = parseLine(line.trimmed(), &parsed);
+            r.recordsLeft += parsed ? 1 : 0;
+            if (!parsed || e.claim != wanted
+                || (!e.reviewKind.isEmpty() && e.reviewKind != reviewKind)) {
+                out += line;
+                continue;
+            }
+            ++hits;
+            QByteArray record;
+            QString why;
+            if (!change(e, &record, &why)) return refuse("bad_args", why);
+            r.before = e;
+            r.line = lineNo;
+            r.recordsLeft -= record.isEmpty() ? 1 : 0;
+            out += record;
+        }
+        if (hits == 0)
+            return refuse("not_found", QStringLiteral("no %1 record has this claim; pass it as the "
+                                                      "ledger holds it").arg(reviewKind));
+        if (hits > 1)
+            return refuse("record_ambiguous", QStringLiteral("%1 %2 records have this claim; edit the file "
+                                                      "to tell them apart").arg(hits).arg(reviewKind));
+        r.ok = true;
+        if (dryRun) return r;
+
+        QSaveFile save(path);
+        if (!save.open(QIODevice::WriteOnly) || save.write(out) != out.size())
+            return refuse("write_failed", QStringLiteral("cannot write %1").arg(path));
+        struct stat now {};
+        if (::lstat(path.toUtf8().constData(), &now) != 0 || now.st_ino != st.st_ino
+            || now.st_size != bytes.size()) {
+            save.cancelWriting();
+            continue;   // somebody appended since the read
+        }
+        if (!save.commit())
+            return refuse("write_failed", QStringLiteral("cannot replace %1").arg(path));
+        return r;
+    }
+    return refuse("write_failed", QStringLiteral("the ledger kept changing; try again"));
 }
 
 }  // namespace falsepos

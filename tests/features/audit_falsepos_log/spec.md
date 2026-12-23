@@ -45,4 +45,10 @@ Round-trips verified through `ants::falsepos::loadEntries`.
   logged six `audit_run` findings here, re-ran the sweep and watched all six
   return; both verbs were behaving as designed and nothing on the wire said
   which was which, while `/audit` step 10.5 names this one as the route.
+- **INV-14** (ANTS-7927) — `op:"remove"` takes out the one record with that
+  `claim` and `review_kind`, and `op:"replace"` restates it, keeping each field
+  not sent and dating it today. Every other byte stays, malformed lines
+  included, and `before` returns the old record. No such record refuses
+  `not_found`, several `record_ambiguous`, an unknown op `bad_mode`, and an
+  argument of another op `bad_op_combo`; each leaves the file untouched.
 - **no_project** — an absent / non-directory `caller_cwd` → `no_project`.

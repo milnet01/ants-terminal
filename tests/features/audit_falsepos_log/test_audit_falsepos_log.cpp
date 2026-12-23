@@ -378,3 +378,76 @@ TEST(AuditFalseposLog, NonRegularPathRefused) {
             << "symlink target must not be written through";
     }
 }
+
+// ANTS-7927 — remove and replace act on the one record with that claim and
+// kind, and leave every other byte, a malformed line included, as it was.
+TEST(AuditFalseposLog, Ants7927RemoveAndReplaceTouchOneRecord) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    RemoteControl rc(nullptr);
+    const auto log = [&](const char *claim, const char *kind) {
+        QJsonObject r = baseReq(dir);
+        r["claim"] = claim;
+        r["review_kind"] = kind;
+        r["topic"] = "guards";
+        ASSERT_TRUE(rc.cmdAuditFalseposLog(r).object().value("ok").toBool());
+    };
+    log("keep me", "audit");
+    { QFile f(ledgerPath(dir)); ASSERT_TRUE(f.open(QIODevice::Append)); f.write("{torn\n"); }
+    log("stale claim", "audit");
+    log("stale claim", "cold-eyes");
+    const QList<QByteArray> lines = readAll(ledgerPath(dir)).split('\n');
+
+    const auto call = [&](const char *op, QJsonObject extra) {
+        extra["caller_cwd"] = dir.path();
+        extra["op"] = op;
+        if (!extra.contains("review_kind")) extra["review_kind"] = "audit";
+        return rc.cmdAuditFalseposLog(extra).object();
+    };
+    const QByteArray before = readAll(ledgerPath(dir));
+    const QJsonObject preview = call("remove", {{"claim", "stale claim"}, {"dry_run", true}});
+    EXPECT_TRUE(preview.value("ok").toBool()) << preview.value("error").toString().toStdString();
+    EXPECT_EQ(before, readAll(ledgerPath(dir))) << "a dry run writes nothing";
+
+    const QJsonObject replaced = call("replace", {{"claim", "stale claim"}, {"new_claim", "newer claim"},
+                                                  {"rationale", "the guard moved"}, {"timestamp", "2026-01-02"}});
+    ASSERT_TRUE(replaced.value("ok").toBool()) << replaced.value("error").toString().toStdString();
+    EXPECT_EQ(3, replaced.value("line").toInt());
+    EXPECT_EQ("I_Error is _Noreturn (C11); cppcheck doesn't model it.",
+              replaced.value("before").toObject().value("rationale").toString());
+    auto entries = ants::falsepos::loadEntries(dir.path());
+    ASSERT_EQ(3, entries.size());
+    EXPECT_EQ("newer claim", entries.at(1).claim);
+    EXPECT_EQ("the guard moved", entries.at(1).rationale);
+    EXPECT_EQ("guards", entries.at(1).topic) << "a field not sent is kept";
+    EXPECT_EQ("2026-01-02", entries.at(1).timestamp);
+
+    const QJsonObject removed = call("remove", {{"claim", "newer claim"}});
+    ASSERT_TRUE(removed.value("ok").toBool()) << removed.value("error").toString().toStdString();
+    EXPECT_EQ(2, removed.value("records").toInt());
+    QList<QByteArray> want = lines;
+    want.removeAt(2);
+    EXPECT_EQ(want.join('\n'), readAll(ledgerPath(dir)));
+}
+
+// ANTS-7927 — nothing is written on a claim that is not there, one logged
+// twice, an unknown op, or an argument of another op.
+TEST(AuditFalseposLog, Ants7927RewriteRefusals) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    RemoteControl rc(nullptr);
+    const auto code = [&](const char *op, const char *claim, const char *extra = nullptr) {
+        QJsonObject r{{"caller_cwd", dir.path()}, {"review_kind", "audit"}, {"op", op}, {"claim", claim}};
+        if (extra) r[QLatin1String(extra)] = "x";
+        return rc.cmdAuditFalseposLog(r).object().value("code").toString().toStdString();
+    };
+    EXPECT_EQ("not_found", code("remove", "anything")) << "no ledger";
+    EXPECT_FALSE(QFile::exists(ledgerPath(dir)));
+    for (int i = 0; i < 2; ++i) ASSERT_TRUE(rc.cmdAuditFalseposLog(baseReq(dir)).object().value("ok").toBool());
+    const QByteArray before = readAll(ledgerPath(dir));
+    const QByteArray claim = baseReq(dir).value("claim").toString().toUtf8();
+    EXPECT_EQ("record_ambiguous", code("remove", claim.constData()));
+    EXPECT_EQ("not_found", code("replace", "no such claim"));
+    EXPECT_EQ("bad_args", code("remove", ""));
+    EXPECT_EQ("bad_mode", code("purge", claim.constData()));
+    EXPECT_EQ("bad_op_combo", code("remove", claim.constData(), "rationale"));
+    EXPECT_EQ(before, readAll(ledgerPath(dir)));
+}

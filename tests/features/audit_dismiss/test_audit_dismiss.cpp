@@ -4,6 +4,7 @@
 // fingerprint-keyed learned-FP ledger. Drives RemoteControl directly with a
 // null MainWindow (the seam mcp_roadmap_log_atomicity established).
 
+#include "auditcache.h"
 #include "auditfpledger.h"
 #include "auditrunner.h"
 #include "remotecontrol.h"
@@ -685,4 +686,39 @@ TEST(AuditDismiss, Ants7435CallerRootIsOneHelper) {
         EXPECT_EQ(body.find("callerRaw"), std::string::npos) << verb;
         EXPECT_EQ(body.find("canonicalFilePath"), std::string::npos) << verb;
     }
+}
+
+// INV-15 (ANTS-7923) — without `message`, the finding comes from the last
+// audit_run: by rule, tool or bracketed id, and by line where several differ.
+TEST(AuditDismiss, Inv15FindsTheMessageInTheLastRun) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const auto finding = [](int line, const char *message) {
+        const QString text = QString::fromLatin1(message);
+        return QJsonObject{{"file", kFile}, {"line", line}, {"rule", kRule}, {"tool", kRule},
+                           {"message", text},
+                           {"fp", ants::auditfp::computeFingerprint(kFile, kRule, text)}};
+    };
+    const char *leak = "src/foo.cpp:90:1: error: Memory leak: p [memleak]";
+    QJsonObject prior;
+    AuditCache::recordRun(tmp.path(), {{"iso_timestamp", "2026-01-01T00:00:00Z"}, {"commit", "abc1234"}}, &prior,
+                          QJsonArray{finding(42, kMessage), finding(90, leak)});
+
+    const auto dismiss = [&](const char *rule, int line) {
+        QJsonObject r{{"caller_cwd", tmp.path()}, {"rule", rule}, {"dry_run", true},
+                      {"file", tmp.path() + QLatin1Char('/') + QLatin1String(kFile)}};
+        if (line) r["line"] = line;
+        return rc.cmdAuditDismiss(r).object();
+    };
+    const QString leakFp = ants::auditfp::computeFingerprint(kFile, kRule, leak);
+    for (const QJsonObject &hit : {dismiss("memleak", 0), dismiss("cppcheck", 90)}) {
+        EXPECT_EQ(hit.value("fingerprint").toString(), leakFp) << hit.value("error").toString().toStdString();
+        EXPECT_EQ(hit.value("message").toString(), QString::fromLatin1(leak));
+        EXPECT_EQ(hit.value("rule").toString(), QString::fromLatin1(kRule)) << "the rule the engine filters on";
+    }
+    const QString several = dismiss("cppcheck", 0).value("error").toString();
+    EXPECT_TRUE(several.contains("line 42") && several.contains("line 90")) << several.toStdString();
+    EXPECT_EQ(dismiss("memleak", 42).value("code").toString(), "bad_args");
+    EXPECT_EQ(dismiss("nullPointer", 0).value("code").toString(), "bad_args");
 }

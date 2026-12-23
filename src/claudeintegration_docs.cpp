@@ -1848,8 +1848,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "It does NOT suppress audit_run findings: a static-analysis "
                         "finding goes to audit_dismiss. Returns {ok, path, "
                         "bytes_appended, created, timestamp, review_kind, consumed_by, "
-                        "hint}. Refusals: bad_args, no_project, write_failed. "
-                        "caller_cwd required.");
+                        "hint}. op:\"remove\" or \"replace\" fixes the record with that "
+                        "`claim` once its code has gone. Refusals: bad_args, bad_mode, "
+                        "no_project, not_found, write_failed. caller_cwd required.");
                     t["detail"] = QStringLiteral(
                         "Append one confirmed false-positive record to "
                         "<project>/.ants_review_falsepos.jsonl — the prose "
@@ -1882,7 +1883,16 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "by its `input_index` and the rest still apply; the "
                         "reply lists `applied[]` {input_index, review_kind, "
                         "timestamp} and `bytes_appended` is their total. "
-                        "Refusals: `bad_args` "
+                        "ANTS-7927 — op:\"remove\" takes out the record whose "
+                        "`claim` and review_kind you give; op:\"replace\" restates "
+                        "it: new_claim, rationale, lane, topic and logged_by "
+                        "replace what they name, the rest is kept, and the date is "
+                        "today's. Both rewrite the file in one rename and keep every "
+                        "other line as it was. They return {ok, path, op, claim, "
+                        "line, records, before}; `before` holds the old record. "
+                        "Refusals: `not_found` (no such claim), `record_ambiguous` "
+                        "(several), `bad_mode` (unknown op), `bad_op_combo` (an "
+                        "argument of another op), `read_failed`, `bad_args` "
                         "(empty claim/rationale, non-canonical review_kind, "
                         "bad timestamp, or over-size record), `no_project` "
                         "(caller_cwd unresolved), `write_failed` (I/O error "
@@ -1950,6 +1960,16 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "Many records in one call. Each takes claim + rationale; "
                             "the rest fall back to the call's.");
                     props["entries"]     = fpEntriesProp;
+                    props["op"] = QJsonObject{   // ANTS-7927
+                        {"type", "string"},
+                        {"enum", QJsonArray{"append", "remove", "replace"}},
+                        {"description", QStringLiteral(
+                             "Default append. remove and replace act on the record whose "
+                             "claim is `claim`, as stored.")}};
+                    props["new_claim"] = QJsonObject{
+                        {"type", "string"},
+                        {"description", QStringLiteral(
+                             "op replace: the claim to store instead; default keeps it.")}};
                     props["dry_run"]     = makeDryRunProp();     // ANTS-2227
                     props["caller_cwd"]  = makeCallerCwdReadProp();
                     schema["properties"] = props;
@@ -1967,7 +1987,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "Record learned false-positive verdicts in "
                         "<project>/.audit_cache/learned-fp.jsonl, which audit_run and "
                         "the Audit dialog filter on, so a finding stays suppressed. "
-                        "Pass `rule` plus EITHER `fingerprint` OR `file`+`message`, or "
+                        "Pass `rule` plus EITHER `fingerprint` OR `file`+`message` "
+                        "(or `file`+`line` of a finding in the last audit_run), or "
                         "`entries[]` for many. Re-dismissing changes nothing unless "
                         "`replace_reason` is set. op:\"revoke\" lifts a wrong "
                         "dismissal, so the finding is reported again. Returns {ok, "
@@ -1987,7 +2008,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "line-independent). Pass `rule` plus EITHER "
                         "`fingerprint` OR `file`+`message` (preferred — the "
                         "server hashes them the same way the engine will look "
-                        "them up). Re-dismissing an already-recorded "
+                        "them up). Without `message` (ANTS-7923) the finding is taken "
+                        "from the last audit_run by rule and file, and `line` where "
+                        "several differ; `rule` may then be the tool, or the id the "
+                        "message ends with in brackets. The reply's `message` shows "
+                        "which finding that was. None, or several, refuses bad_args "
+                        "and lists them. Re-dismissing an already-recorded "
                         "fingerprint writes nothing and is not an error: "
                         "`outcome` says `already_recorded` and `reason` is the "
                         "stored one. `replace_reason:true` with a new `reason` "
@@ -2066,7 +2092,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "The finding's message. A leading "
                             "<path>:<line>[:<col>]: prefix is stripped before "
                             "hashing, so the verdict survives line shifts. "
-                            "Required unless `fingerprint` is given.");
+                            "Omit to take it from the last audit_run.");
                     QJsonObject fpProp; fpProp["type"] = "string";
                         fpProp["description"] = QStringLiteral(
                             "Optional 16-lowercase-hex fingerprint, when you "
@@ -2087,6 +2113,10 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     entryProps["file"]        = fileProp;
                     entryProps["message"]     = msgProp;
                     entryProps["fingerprint"] = fpProp;
+                    entryProps["line"] = QJsonObject{   // ANTS-7923
+                        {"type", "integer"}, {"minimum", 1},
+                        {"description", QStringLiteral(
+                             "Without `message`: the line the last audit_run gave the finding.")}};
                     QJsonObject entryItem;
                     entryItem["type"]       = "object";
                     entryItem["properties"] = entryProps;

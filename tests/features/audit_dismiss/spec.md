@@ -73,3 +73,9 @@ writes the **fingerprint** ledger the audit *engine* filters on.
   `bad_args`.
 - **INV-14 / an unreadable ledger is not an empty one.** A revoke that cannot
   open an existing ledger refuses `read_failed`, not `not_recorded`.
+- **INV-15 / a finding of the last run needs no message (ANTS-7923).** With
+  `file` and no `message`, the finding is the one the last `audit_run` recorded
+  for that file whose rule, tool or bracketed id is `rule`, on `line` when it is
+  given. Its fingerprint and rule are recorded, and the reply carries its
+  `message`. None, or several different ones, refuses `bad_args`; several are
+  listed with their lines.

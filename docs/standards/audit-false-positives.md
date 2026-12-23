@@ -63,10 +63,12 @@ are skipped rather than fatal.
 **Mode:** 0644 (readable by other UIDs is fine — it's review
 metadata, not a secret).
 
-**Append-only contract:** CC sessions append; MCP reads. Neither
-rewrites the file. The user may hand-edit to remove a record (e.g.
-if a previously-dismissed finding becomes real again after a code
-change). Hand-edits MUST preserve the JSONL shape.
+**Append-only contract:** CC sessions append; MCP reads. One thing
+rewrites the file: `audit_falsepos_log op:"remove"` or `op:"replace"`
+(ANTS-7927), for a record whose code has gone or whose finding became
+real again. It keeps every other line, starts again if a session
+appended meanwhile, and swaps the file in by one rename. Use it rather
+than a hand edit; a hand edit by the user MUST preserve the JSONL shape.
 
 **Atomic append.** CC sessions MUST use append-mode I/O for new
 records — `open(O_APPEND)` followed by `write()` of the complete
@@ -303,8 +305,8 @@ The ledger is append-only by contract. Rotation responsibilities:
   exceeds 200 entries OR the oldest entry is older than 365 days,
   CC surfaces "your false-positive ledger has N entries / oldest
   is from <date> — want to review?".
-- **The user prunes** by hand-editing the file (delete obsolete
-  lines, keep the rest). A pre-commit script could re-sort by
+- **Pruning a record** is `audit_falsepos_log op:"remove"`, or the
+  user hand-editing the file (delete obsolete lines, keep the rest). A pre-commit script could re-sort by
   timestamp; the standard does not require this.
 - **MCP does NOT auto-prune.** The 50-entry cap and 64-KiB cap
   apply to the *brief*; the *file* is unbounded.
@@ -381,8 +383,8 @@ entries whose `rationale` references deleted paths.
   `audit_falsepos_log` (ANTS-2129, shipped) uses `bad_args`
   (validation / over-size record), `no_project` (unresolved
   caller_cwd), and `write_failed` (I/O error or non-regular
-  ledger path) per the taxonomy. It is append-only, so `read_failed`
-  does not apply.
+  ledger path) per the taxonomy. An append reads nothing, so
+  `read_failed` belongs to `op:"remove"` and `op:"replace"` only.
 
 ## What this standard is NOT
 

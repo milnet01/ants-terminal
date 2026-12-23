@@ -28,6 +28,7 @@
 #include <QSet>
 #include "auditfpledger.h"
 #include "auditcachedir.h"
+#include "auditcache.h"
 
 using namespace rcdetail;  // ANTS-3833
 
@@ -2068,6 +2069,55 @@ QJsonDocument afLogBatch(const QJsonObject &req, const QString &root, bool dryRu
     return QJsonDocument(out);
 }
 
+// ANTS-7927 — op "remove" and "replace": the record whose claim is `claim`.
+QJsonDocument afRewrite(const QJsonObject &req, const QString &root, bool replace, bool dryRun) {
+    const auto refuse = [](const QString &code, const QString &message) {
+        return QJsonDocument(mcp::refusal(code, QStringLiteral("audit_falsepos_log: ") + message));
+    };
+    const QString claim = req.value(QStringLiteral("claim")).toString();
+    if (claim.isEmpty())
+        return refuse(QStringLiteral("bad_args"),
+                      QStringLiteral("`claim` names the record, as the ledger holds it"));
+    const QString kind = req.value(QStringLiteral("review_kind")).toString();
+    const ants::falsepos::Change change = [&](ants::falsepos::LedgerEntry held, QByteArray *record,
+                                              QString *why) {
+        if (!replace) return true;   // an empty record removes the line
+        const auto take = [&req](const char *key, QString *field) {
+            const QJsonValue v = req.value(QLatin1String(key));
+            if (v.isString()) *field = v.toString();
+        };
+        take("new_claim", &held.claim);
+        take("rationale", &held.rationale);
+        take("lane", &held.lane);
+        take("topic", &held.topic);
+        take("logged_by", &held.loggedBy);
+        held.reviewKind = kind;
+        held.timestamp = req.value(QStringLiteral("timestamp")).toString(
+            QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")));
+        return ants::falsepos::buildRecord(held, record, why);
+    };
+    const ants::falsepos::RewriteResult r =
+        ants::falsepos::rewriteRecord(root, kind, claim, change, dryRun);
+    if (!r.ok) return refuse(r.code, r.message);
+
+    QJsonObject out;
+    out["ok"]      = true;
+    if (dryRun) out["dry_run"] = true;
+    out["path"]    = root + QStringLiteral("/.ants_review_falsepos.jsonl");
+    out["op"]      = replace ? QStringLiteral("replace") : QStringLiteral("remove");
+    out["claim"]   = r.before.claim;
+    out["line"]    = r.line;
+    out["records"] = r.recordsLeft;
+    // The record as it was, so a wrong removal can be appended again.
+    out["before"]  = QJsonObject{{QStringLiteral("review_kind"), r.before.reviewKind},
+                                 {QStringLiteral("lane"), r.before.lane},
+                                 {QStringLiteral("rationale"), r.before.rationale},
+                                 {QStringLiteral("topic"), r.before.topic},
+                                 {QStringLiteral("timestamp"), r.before.timestamp},
+                                 {QStringLiteral("logged_by"), r.before.loggedBy}};
+    return QJsonDocument(out);
+}
+
 }  // namespace
 
 // ANTS-2129 — audit_falsepos_log: append a confirmed false positive to
@@ -2089,6 +2139,23 @@ QJsonDocument RemoteControl::cmdAuditFalseposLog(const QJsonObject &req) {
     // ANTS-2227 — dry_run: validate + build the record + decide create/append,
     // return the would-be result without the O_APPEND write.
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+    // ANTS-7927 — take back, or restate, a record whose code has gone.
+    const QString op = req.contains(QStringLiteral("op"))
+        ? req.value(QStringLiteral("op")).toString()
+        : QStringLiteral("append");
+    if (op == QLatin1String("remove") || op == QLatin1String("replace")) {
+        for (const char *key : op == QLatin1String("remove")
+                 ? QList<const char *>{"entries", "rationale", "new_claim"}
+                 : QList<const char *>{"entries"})
+            if (req.contains(QLatin1String(key)))
+                return afErr(QStringLiteral("bad_op_combo"),
+                    QStringLiteral("audit_falsepos_log: `%1` does not belong to op \"%2\"")
+                        .arg(QLatin1String(key), op));
+        return afRewrite(req, root, op == QLatin1String("replace"), dryRun);
+    }
+    if (op != QLatin1String("append"))
+        return afErr(QStringLiteral("bad_mode"),
+            QStringLiteral("audit_falsepos_log: op must be \"append\", \"remove\" or \"replace\""));
     if (req.contains(QStringLiteral("entries")))
         return afLogBatch(req, root, dryRun);
     const ants::falsepos::LedgerEntry e = afEntry(req, req);
@@ -2128,6 +2195,64 @@ namespace {
 struct AdParsed {
     ants::auditfp::RecordRequest request;
     bool computed = false;
+    QString message;   // the finding looked up in the last run, for the reply
+};
+
+// ANTS-7923 — the last audit_run's findings, read once, on the first look.
+class AdLastRun {
+public:
+    explicit AdLastRun(const QString &root) : m_root(root) {}
+
+    // The one finding `rule` names in `file` (at `line`, when not 0), as the
+    // run recorded it. `rule` is the finding's own rule, its tool, or the id a
+    // line-based tool writes in brackets after its message. Empty with *error
+    // set when none or several match.
+    QJsonObject find(const QString &rule, const QString &file, int line, QString *error) {
+        if (!m_loaded) {
+            const QJsonObject run = AuditCache::loadManifest(m_root).lastRun;
+            m_findings = AuditCache::loadFindingsSidecar(
+                m_root, run.value(QStringLiteral("findings_file")).toString());
+            m_loaded = true;
+        }
+        const QDir root(m_root);
+        const auto relative = [&root](const QString &path) {
+            return QDir::cleanPath(QDir::isAbsolutePath(path) ? root.relativeFilePath(path) : path);
+        };
+        QMap<QString, QJsonObject> byFingerprint;   // one finding may repeat on many lines
+        for (const QJsonValue v : std::as_const(m_findings)) {
+            const QJsonObject f = v.toObject();
+            const QString message = f.value(QStringLiteral("message")).toString();
+            if (f.value(QStringLiteral("rule")).toString() != rule
+                && f.value(QStringLiteral("tool")).toString() != rule
+                && !message.contains(QLatin1Char('[') + rule + QLatin1Char(']')))
+                continue;
+            if (relative(f.value(QStringLiteral("file")).toString()) != relative(file)) continue;
+            if (line > 0 && f.value(QStringLiteral("line")).toInt() != line) continue;
+            byFingerprint.insert(f.value(QStringLiteral("fp")).toString(), f);
+        }
+        byFingerprint.remove(QString());
+        if (byFingerprint.size() == 1) return byFingerprint.first();
+        const QString where = line > 0 ? QStringLiteral("%1:%2").arg(file).arg(line) : file;
+        if (byFingerprint.isEmpty()) {
+            *error = QStringLiteral("audit_dismiss: the last audit_run recorded no \"%1\" finding "
+                                    "in %2; pass `message` as the tool wrote it")
+                         .arg(rule, where);
+            return {};
+        }
+        QStringList rows;
+        for (const QJsonObject &f : std::as_const(byFingerprint))
+            rows << QStringLiteral("line %1: %2").arg(f.value(QStringLiteral("line")).toInt())
+                        .arg(f.value(QStringLiteral("message")).toString().left(160));
+        *error = QStringLiteral("audit_dismiss: the last audit_run recorded %1 different \"%2\" "
+                                "findings in %3; pass `line` or `message` for one of: %4")
+                     .arg(byFingerprint.size()).arg(rule, where, rows.mid(0, 5).join(QStringLiteral(" | ")));
+        return {};
+    }
+
+private:
+    QString m_root;
+    bool m_loaded = false;
+    QJsonArray m_findings;
 };
 
 // One finding's arguments. `item` is the call itself on the single form and
@@ -2136,12 +2261,12 @@ struct AdParsed {
 // an empty string on success. `revoke` is the call's op: it needs no rule
 // beside a fingerprint, since the ledger holds the rule.
 QString adParse(const QJsonObject &item, const QJsonObject &req, bool revoke,
-                AdParsed *out) {
+                AdLastRun &lastRun, AdParsed *out) {
     const auto shared = [&](const QString &key) {
         return item.contains(key) ? item.value(key) : req.value(key);
     };
 
-    const QString rule = shared(QStringLiteral("rule")).toString().trimmed();
+    QString rule = shared(QStringLiteral("rule")).toString().trimmed();
     QString fingerprint =
         item.value(QStringLiteral("fingerprint")).toString().trimmed();
     if (rule.isEmpty() && (!revoke || fingerprint.isEmpty())) {
@@ -2163,12 +2288,23 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, bool revoke,
         const QString file = item.value(QStringLiteral("file")).toString();
         const QString message =
             item.value(QStringLiteral("message")).toString();
-        if (file.isEmpty() || message.isEmpty()) {
+        if (file.isEmpty()) {
             return QStringLiteral("audit_dismiss: pass either `fingerprint`, "
-                                  "or both `file` and `message` so the server "
-                                  "can compute it");
+                                  "or `file` with `message` so the server "
+                                  "can compute it, or `file` alone for a finding "
+                                  "of the last audit_run");
         }
-        fingerprint = ants::auditfp::computeFingerprint(file, rule, message);
+        if (message.isEmpty()) {
+            QString error;
+            const QJsonObject found =
+                lastRun.find(rule, file, item.value(QStringLiteral("line")).toInt(), &error);
+            if (found.isEmpty()) return error;
+            fingerprint  = found.value(QStringLiteral("fp")).toString();
+            rule         = found.value(QStringLiteral("rule")).toString();
+            out->message = found.value(QStringLiteral("message")).toString();
+        } else {
+            fingerprint = ants::auditfp::computeFingerprint(file, rule, message);
+        }
         out->computed = true;
     }
 
@@ -2203,6 +2339,7 @@ QJsonObject adResultFields(const AdParsed &parsed,
     // rather than taking the caller's — lets a caller confirm the hash it
     // will need if it wants to reference the entry later.
     o["computed"]    = parsed.computed;
+    if (!parsed.message.isEmpty()) o["message"] = parsed.message;   // ANTS-7923
     if (result.outcome == RecordOutcome::NotRecorded) {
         o["outcome"] = QStringLiteral("not_recorded");
         o["hint"] = QStringLiteral("no dismissal in force has this fingerprint, "
@@ -2259,7 +2396,7 @@ QJsonObject adWriteFailed(const QString &path) {
 // assign_id_batch rows keep ok:false.
 QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
                           const QString &path, bool revoke, bool dryRun) {
-    for (const char *key : {"fingerprint", "file", "message"}) {
+    for (const char *key : {"fingerprint", "file", "message", "line"}) {
         if (req.contains(QLatin1String(key))) {
             return mcp::refusal(QStringLiteral("bad_args"),
                 QStringLiteral("audit_dismiss: `%1` names one finding, so it "
@@ -2275,6 +2412,7 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
     if (entries.size() > kMaxBatchEntries)
         return batchTooLarge(QStringLiteral("audit_dismiss: `entries`"), entries.size());
 
+    AdLastRun lastRun(root);
     QList<AdParsed> parsed;
     QList<int> indexes;
     QJsonArray skipped;
@@ -2284,7 +2422,7 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
         const QString error = item.contains(QStringLiteral("op"))
             ? QStringLiteral("audit_dismiss: `op` goes beside `entries`, not "
                              "inside one; it applies to the whole call")
-            : adParse(item, req, revoke, &p);
+            : adParse(item, req, revoke, lastRun, &p);
         if (!error.isEmpty()) {
             QJsonObject row = mcp::refusal(QStringLiteral("bad_args"), error);
             row.remove(QStringLiteral("ok"));
@@ -2381,7 +2519,8 @@ QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
         return QJsonDocument(adRecordBatch(req, root, path, revoke, dryRun));
 
     AdParsed parsed;
-    const QString error = adParse(req, req, revoke, &parsed);
+    AdLastRun lastRun(root);
+    const QString error = adParse(req, req, revoke, lastRun, &parsed);
     if (!error.isEmpty())
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), error));
 
