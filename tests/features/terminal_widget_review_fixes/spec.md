@@ -2,7 +2,7 @@
 
 ANTS-6654. Small fixes to `TerminalWidget` (and one in `MainWindow`), each
 too small for a feature folder of its own. INV-1 to INV-3 and INV-10
-to INV-19 build a real widget; the rest read the source, because the code they lock
+to INV-23 build a real widget; the rest read the source, because the code they lock
 needs a live PTY, a launched process or a modal dialog.
 
 ## Invariants
@@ -62,6 +62,14 @@ needs a live PTY, a launched process or a modal dialog.
 - **INV-19 — Kitty images on screen are scaled once.** Nine images shown
   through placeholder cells are scaled for the first paint, and a second
   paint of the same screen scales none of them again.
+- **INV-20 — scaled Kitty images hold at most 64 MiB.** A copy that would pass
+  the limit pushes out the ones drawn longest ago; one over it alone is drawn
+  from the source image.
+- **INV-21 — a running command raises no "Command Failed".**
+  `finishedCommandFailure` is 0 between OSC 133 C and D.
+- **INV-22 — a recording starts at zero.** Its times count from
+  `startRecording`, not from the opening of the tab.
+- **INV-23 — an image partly scrolled off the top shows its rest.**
 
 ## Regression history
 
@@ -83,3 +91,5 @@ needs a live PTY, a launched process or a modal dialog.
   never checked `folded`.
 - **ANTS-7381:** INV-19. The scaled-copy cache kept eight copies and
   evicted the oldest, so nine images on screen were rescaled every frame.
+- **ANTS-8046, ANTS-8055, ANTS-8054, ANTS-8043:** INV-20 to INV-23, from the
+  2026-12-23 full review.

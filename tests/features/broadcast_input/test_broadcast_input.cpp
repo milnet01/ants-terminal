@@ -95,8 +95,9 @@ TEST(BroadcastInput, KeysCarryTheirEventToTheBroadcast) {
          pos = press.find("sendKeyData(", pos + 1)) {
         ++calls;
         const std::string call = press.substr(pos, press.find(';', pos) - pos);
-        EXPECT_TRUE(contains(call, ", event)"))
-            << "a key is sent without its event: " << call;
+        // ANTS-8056 — an accepted suggestion is text, not the Right key.
+        const char *last = contains(call, "m_currentSuggestion") ? ", nullptr)" : ", event)";
+        EXPECT_TRUE(contains(call, last)) << "a key goes to the broadcast wrongly: " << call;
     }
     EXPECT_GT(calls, 0u);
 

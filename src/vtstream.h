@@ -45,7 +45,6 @@
 #include <QObject>
 #include <QByteArray>
 #include <QString>
-#include <QElapsedTimer>
 #include <QMetaType>
 
 #include <atomic>
@@ -82,10 +81,6 @@ struct VtBatch {
     // from parsed actions, so a sequence split across reads counts
     // (ANTS-5075).
     bool clearSelectionHint = false;
-    // Milliseconds elapsed since the worker started — sampled at flush
-    // time. GUI uses this as the event timestamp for asciicast recording
-    // (more accurate than sampling on GUI where paint latency skews it).
-    qint64 wallClockMs = 0;
     // ANTS-1061 — inline images the worker decoded, keyed by their action's
     // index in `actions`, ascending. The GUI hands each to processAction so
     // the image is not decoded on the GUI thread.
@@ -309,7 +304,6 @@ private:
     inlineimage::Predecoder m_predecoder;
     std::vector<std::pair<std::size_t, std::shared_ptr<const PredecodedImage>>> m_pendingImages;
 
-    QElapsedTimer m_wallClock;               // started in start()
     bool m_flushScheduled = false;
     int m_inFlightBatches = 0;
     bool m_readPaused = false;               // true if we turned off QSocketNotifier

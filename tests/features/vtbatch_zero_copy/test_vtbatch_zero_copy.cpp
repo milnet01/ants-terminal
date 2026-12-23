@@ -82,7 +82,7 @@ TEST(VtbatchZeroCopy, Main) {
     if (!contains(twSource, "batch->rawBytes"))
         fail("I4", "receiver does not dereference batch->rawBytes");
     // Old dot-access pattern must be gone (was `batch.actions`,
-    // `batch.rawBytes`, `batch.clearSelectionHint`, `batch.wallClockMs`).
+    // `batch.rawBytes`, `batch.clearSelectionHint`).
     if (contains(twSource, "batch.actions"))
         fail("I4", "stale `batch.actions` dot access remains");
     if (contains(twSource, "batch.rawBytes"))

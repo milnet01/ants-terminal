@@ -6,9 +6,14 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QBuffer>
+#include <QByteArray>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QFile>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPushButton>
@@ -17,6 +22,8 @@
 #include <QMouseEvent>
 #include <QPointF>
 #include <QString>
+#include <QTemporaryDir>
+#include <QThread>
 
 #include <memory>
 #include <regex>
@@ -454,4 +461,81 @@ TEST(TerminalWidgetReviewFixes, Ants7381NineKittyImagesScaleOnce) {
     w.render(&canvas);
     EXPECT_EQ(w.kittyScaleCountForTest(), first)
         << "a repaint of the same nine images scaled them again";
+}
+
+// INV-20
+TEST(TerminalWidgetReviewFixes, ScaledKittyImagesStayUnderTheirLimit) {
+    TerminalWidget w;
+    w.resize(640, 400);
+    std::string out;
+    for (int id = 1; id <= 9; ++id)
+        out += "\x1b_Ga=T,f=24,s=2,v=2,U=1,q=2,c=250,r=250,i=" + std::to_string(id)
+             + ";AAAAAAAAAAAAAAAA\x1b\\\x1b[38;2;0;0;" + std::to_string(id) + "m"
+             + "\xf4\x8e\xbb\xae\xcc\x85\xcc\x85\x1b[0m\r\n";
+    feedBatch(w, out);
+    QImage canvas(w.size(), QImage::Format_ARGB32_Premultiplied);
+    w.render(&canvas);
+    ASSERT_EQ(w.kittyScaleCountForTest(), 9) << "setup: each image is scaled once";
+    EXPECT_GT(w.kittyScaledBytesForTest(), 0);
+    EXPECT_LE(w.kittyScaledBytesForTest(), qint64{64} << 20);
+}
+
+// INV-21
+TEST(TerminalWidgetReviewFixes, ARunningCommandIsNotAFailedOne) {
+    TerminalWidget w;
+    w.grid()->setOsc133KeyForTest(QByteArray());
+    const std::string start = "\x1B]133;A\x07$ \x1B]133;B\x07x\r\n\x1B]133;C\x07";
+    feedBatch(w, start + "\x1B]133;D;3\x07");
+    EXPECT_EQ(w.finishedCommandFailure(), 3);
+    feedBatch(w, start + "working\r\n");
+    EXPECT_EQ(w.finishedCommandFailure(), 0) << "3 belongs to the command before this one";
+    feedBatch(w, "\x1B]133;D;0\x07");
+    EXPECT_EQ(w.finishedCommandFailure(), 0);
+}
+
+// INV-22
+TEST(TerminalWidgetReviewFixes, ARecordingStartsAtZero) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    TerminalWidget w;
+    w.startRecording(dir.filePath(QStringLiteral("a.cast")));
+    ASSERT_TRUE(w.isRecording());
+    QThread::msleep(40);
+    feedBatch(w, "hello");
+    w.stopRecording();
+    QFile cast(dir.filePath(QStringLiteral("a.cast")));
+    ASSERT_TRUE(cast.open(QIODevice::ReadOnly));
+    cast.readLine();
+    const double at = QJsonDocument::fromJson(cast.readLine()).array().at(0).toDouble(-1);
+    EXPECT_GE(at, 0.04) << "seconds since the recording started";
+    EXPECT_LT(at, 30);
+}
+
+// INV-23
+TEST(TerminalWidgetReviewFixes, AnImagePartlyScrolledOffStillShows) {
+    TerminalWidget w;
+    w.resize(640, 400);
+    const QColor colour(10, 200, 30);
+    QImage image(48, 48, QImage::Format_RGB888);
+    image.fill(colour);
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    const auto pixels = [&] {
+        QImage canvas(w.size(), QImage::Format_RGB32);
+        w.render(&canvas);
+        int count = 0;
+        for (int y = 0; y < canvas.height(); ++y)
+            for (int x = 0; x < canvas.width(); ++x)
+                if (canvas.pixelColor(x, y) == colour) ++count;
+        return count;
+    };
+    feedBatch(w, "\x1b[1;1H\x1b_Ga=T,f=100,i=1,c=6,r=4,C=1,q=2;" + png.toBase64().toStdString()
+                     + "\x1b\\");
+    const int whole = pixels();
+    ASSERT_GT(whole, 0);
+    feedBatch(w, "\x1b[" + std::to_string(w.grid()->rows()) + ";1H\n\n");
+    const int half = pixels();
+    EXPECT_NEAR(half, whole / 2, whole / 10);
 }

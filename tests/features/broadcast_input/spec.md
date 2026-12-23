@@ -23,7 +23,7 @@ receives the key event and writes `t->encodeKey(event)` to each target, never
 the source's bytes. An IME commit has no key event; its `data` is plain UTF-8
 text and goes to each target as it is (`event ? t->encodeKey(event) : data`).
 In `TerminalWidget`, every `sendKeyData` call in `keyPressEvent` passes the
-event, and `sendKeyData` hands it to `m_broadcastCallback(this, event, data)`. `encodeKey` routes through
+event, but for an accepted suggestion, which is text too (ANTS-8056), and `sendKeyData` hands it to `m_broadcastCallback(this, event, data)`. `encodeKey` routes through
 `encodeEarlyKey`, which applies `bracketedPaste()` and `encodeKittyKey`, and
 `encodeLegacyKey`, which applies `applicationCursorKeys()`.
 

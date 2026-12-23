@@ -53,7 +53,6 @@ bool VtStream::start(const QString &shell, const QString &workDir, int rows, int
     });
     connect(m_pty, &Pty::writeDrained, this, &VtStream::feedPaste);
 
-    m_wallClock.start();
 
     return m_pty->start(shell, workDir, rows, cols);
 }
@@ -256,7 +255,6 @@ VtBatchPtr VtStream::takeBatch() {
     // stay valid across the queued hop (VtBatch).
     m_pending.takeInto(*b);
     b->clearSelectionHint = m_pendingClearSelection;
-    b->wallClockMs = m_wallClock.elapsed();
     b->images = std::move(m_pendingImages);
 
     m_pendingImages.clear();  // ensure moved-from vector is empty

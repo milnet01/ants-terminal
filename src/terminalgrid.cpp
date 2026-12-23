@@ -546,7 +546,7 @@ void TerminalGrid::handlePrintRun(const char *data, int len) {
     while (p < end) {
         const auto *ascii = p;
         while (ascii < end && *ascii < 0x80) ++ascii;
-        if (ascii > p) {
+        if (ascii > p && !lineDrawing()) {
             handleAsciiPrintRun(reinterpret_cast<const char *>(p),
                                 static_cast<int>(ascii - p));
             p = ascii;
@@ -612,7 +612,18 @@ void TerminalGrid::handleAsciiPrintRun(const char *data, int len) {
     }
 }
 
+namespace {
+// What the DEC Special Graphics set prints for 0x5F to 0x7E, in rows of eight.
+constexpr uint32_t kLineDrawing[] = {
+    0x00A0, 0x25C6, 0x2592, 0x2409, 0x240C, 0x240D, 0x240A, 0x00B0,
+    0x00B1, 0x2424, 0x240B, 0x2518, 0x2510, 0x250C, 0x2514, 0x253C,
+    0x23BA, 0x23BB, 0x2500, 0x23BC, 0x23BD, 0x251C, 0x2524, 0x2534,
+    0x252C, 0x2502, 0x2264, 0x2265, 0x03C0, 0x2260, 0x00A3, 0x00B7};
+static_assert(std::size(kLineDrawing) == 0x7E - 0x5F + 1);
+}  // namespace
+
 void TerminalGrid::handlePrint(uint32_t cp) {
+    if (cp >= 0x5F && cp <= 0x7E && lineDrawing()) cp = kLineDrawing[cp - 0x5F];
     // Combining character (zero-width) — attach to previous cell.
     // Printable ASCII is always width 1; skip the locale-aware wcwidth()
     // call for it.
@@ -698,7 +709,8 @@ void TerminalGrid::handlePrint(uint32_t cp) {
 }
 
 void TerminalGrid::handleExecute(char ch) {
-    m_wrapNext = false;
+    // ANTS-8047 — BEL, SO and SI move nothing, so a pending wrap stays.
+    if (ch >= '\b' && ch <= '\r') m_wrapNext = false;
     switch (ch) {
     case '\n':
     case '\x0B':
@@ -717,14 +729,26 @@ void TerminalGrid::handleExecute(char ch) {
     case '\a':
         if (m_bellCallback) m_bellCallback();
         break;
-    case '\x0E':
-    case '\x0F':
-    default: break;  // SO/SI and anything unhandled: ignored, as xterm does
+    case '\x0E': m_charsets |= kG1InUse; break;                          // SO
+    case '\x0F': m_charsets &= static_cast<uint8_t>(~kG1InUse); break;   // SI
+    default: break;  // unhandled: ignored, as xterm does
     }
 }
 
+namespace {
+// ANTS-8047 — true for a CSI that neither moves the cursor nor erases or edits
+// text, so the wrap a character in the last column left pending still happens,
+// as in xterm: colour, modes, reports, tab stops, the saved cursor, REP (which
+// prints), and the marked forms of `u` (the Kitty keyboard). Modes that switch
+// the screen or DECAWM end it where they are handled.
+bool keepsPendingWrap(const VtAction &a) {
+    if (a.finalChar == 'u') return !a.intermediate.empty();
+    return std::string_view("mhlnctqpgbs").find(a.finalChar) != std::string_view::npos;
+}
+}  // namespace
+
 void TerminalGrid::handleCsi(const VtAction &a) {
-    m_wrapNext = false;
+    if (!keepsPendingWrap(a)) m_wrapNext = false;
     // ANTS-1827 — a CSI whose params overflowed the 32-param cap is
     // pathological (no legitimate sequence approaches it); applying the
     // partial chain would set a state the stream never specified. Refuse
@@ -903,7 +927,9 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             m_savedAttrs = defaultPen();
             m_savedOriginMode = false;
             m_savedAutoWrap = true;
+            m_savedWrapNext = false;
             m_wrapNext = false;
+            m_charsets = m_savedCharsets = 0;
         }
         break;
     case 'r':
@@ -916,7 +942,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
                 switch (v) {
                 case 1: m_applicationCursorKeys = true; break;
                 case 6: m_originMode = true; break;
-                case 7: m_autoWrap = true; break;
+                case 7: m_autoWrap = true; m_wrapNext = false; break;
                 case 25: m_cursorVisible = true; break;
                 case 1049:
                 case 47:
@@ -942,7 +968,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
                 switch (v) {
                 case 1: m_applicationCursorKeys = false; break;
                 case 6: m_originMode = false; break;
-                case 7: m_autoWrap = false; break;
+                case 7: m_autoWrap = false; m_wrapNext = false; break;
                 case 25: m_cursorVisible = false; break;
                 case 1049:
                 case 47:
@@ -1098,12 +1124,19 @@ void TerminalGrid::handleCsi(const VtAction &a) {
 }
 
 void TerminalGrid::handleEsc(const VtAction &a) {
-    m_wrapNext = false;
+    // ANTS-8047 — only the escapes that move the cursor end a pending wrap: not
+    // a charset (`ESC ( B`), a keypad mode or the `ESC \` that ends a string.
+    if (a.intermediate == "(" || a.intermediate == ")") {
+        const uint8_t set = a.intermediate == "(" ? kG0Lines : kG1Lines;
+        m_charsets = static_cast<uint8_t>(a.finalChar == '0' ? m_charsets | set
+                                                             : m_charsets & ~set);
+        return;
+    }
     if (a.intermediate.empty()) {
         switch (a.finalChar) {
-        case 'M': reverseIndex(); break;
-        case 'D': newLine(); break;
-        case 'E': carriageReturn(); newLine(); break;
+        case 'M': m_wrapNext = false; reverseIndex(); break;
+        case 'D': m_wrapNext = false; newLine(); break;
+        case 'E': m_wrapNext = false; carriageReturn(); newLine(); break;
         case '7': saveCursor(); break;
         case '8': restoreCursor(); break;
         case 'H': // HTS — Horizontal Tab Set
@@ -2097,6 +2130,14 @@ void TerminalGrid::eraseInDisplay(int mode) {
         break;
     default: break;  // unhandled: ignored, as xterm does
     }
+    // ANTS-8043 — erasing the text under an image erases the image.
+    dropImages([&](const QRect &c) {
+        if (c.bottom() < 0) return false;   // in the scrollback
+        if (mode == 0)
+            return c.top() > m_cursorRow || (c.top() == m_cursorRow && c.left() >= m_cursorCol);
+        if (mode == 1) return c.bottom() < m_cursorRow;
+        return mode == 2 || mode == 3;
+    });
 
     // Record the mode-2 time so a follow-up mode-3 in the same byte-burst
     // can be classified as Ink-repaint instead of user-clear.
@@ -2112,7 +2153,9 @@ void TerminalGrid::eraseInDisplay(int mode) {
     // whose overflow lines would otherwise duplicate into scrollback).
     // Standalone mode 3 (user-initiated clear) still gets no window —
     // the user explicitly asked for scrollback to be wiped and anything
-    // that follows is normal shell output they want to keep.
+    // that follows is normal shell output they want to keep. It also closes
+    // the window its own 2J opened: `clear` sends H, 2J, 3J (ANTS-8048).
+    if (mode == 3 && !isInkOverflowRepaint) m_csiClearRedrawActive = false;
     const bool armWindow =
         (fullClearLikeMode2 && mode != 3 && !m_altScreenActive) ||
         isInkOverflowRepaint;
@@ -2133,6 +2176,7 @@ void TerminalGrid::clearScrollback() {
     // re-attach to unrelated post-clear rows.
     m_scrollbackHyperlinks.clear();
     m_scrollbackHlBase = 0;
+    dropImages([](const QRect &cells) { return cells.bottom() < 0; });
 }
 
 void TerminalGrid::eraseInLine(int mode) {
@@ -2164,6 +2208,7 @@ void TerminalGrid::insertLines(int count) {
         tl.cells = takeBlankedCellsRow();
         m_screenLines[m_cursorRow + i] = std::move(tl);
     }
+    scrollImages(m_cursorRow, bottom, count);
 }
 
 void TerminalGrid::deleteLines(int count) {
@@ -2187,6 +2232,7 @@ void TerminalGrid::deleteLines(int count) {
         tl.cells = takeBlankedCellsRow();
         m_screenLines[bottom - count + 1 + i] = std::move(tl);
     }
+    scrollImages(m_cursorRow, bottom, -count);
 }
 
 void TerminalGrid::deleteChars(int count) {
@@ -2346,6 +2392,7 @@ void TerminalGrid::scrollUp(int count) {
         tl.cells = takeBlankedCellsRow();
         m_screenLines[dstRow] = std::move(tl);
     }
+    scrollImages(m_scrollTop, m_scrollBottom, -count, keepInScrollback);
 }
 
 void TerminalGrid::scrollDown(int count) {
@@ -2378,6 +2425,7 @@ void TerminalGrid::scrollDown(int count) {
         tl.cells = takeBlankedCellsRow();
         m_screenLines[dstRow] = std::move(tl);
     }
+    scrollImages(m_scrollTop, m_scrollBottom, count);
 }
 
 void TerminalGrid::setCursorPos(int row, int col) {
@@ -2557,6 +2605,8 @@ void TerminalGrid::saveCursor() {
     m_savedAttrs = m_currentAttrs;
     m_savedOriginMode = m_originMode;
     m_savedAutoWrap = m_autoWrap;
+    m_savedWrapNext = m_wrapNext;
+    m_savedCharsets = m_charsets;
 }
 
 void TerminalGrid::restoreCursor() {
@@ -2565,6 +2615,8 @@ void TerminalGrid::restoreCursor() {
     m_currentAttrs = m_savedAttrs;
     m_originMode = m_savedOriginMode;
     m_autoWrap = m_savedAutoWrap;
+    m_wrapNext = m_savedWrapNext && m_cursorCol == m_cols - 1;
+    m_charsets = m_savedCharsets;
 }
 
 void TerminalGrid::newLine() {
@@ -2666,6 +2718,7 @@ void TerminalGrid::writeInlineError(const QString &text) {
 void TerminalGrid::enterAltScreen(int mode) {
     if (m_altScreenActive) return;
     m_altScreenActive = true;
+    m_wrapNext = false;
     // ANTS-1130 — track the mode that entered so
     // exit can do the right DECSC handling. Only
     // 1049 saves+restores cursor/SGR/origin/wrap;
@@ -2723,6 +2776,7 @@ void TerminalGrid::enterAltScreen(int mode) {
 void TerminalGrid::exitAltScreen() {
     if (!m_altScreenActive) return;
     m_altScreenActive = false;
+    m_wrapNext = false;
     // ANTS-1130 — entry mode determines exit
     // semantics, NOT the exit code that arrived.
     // Programs sometimes enter with 1049 and exit
@@ -2774,6 +2828,46 @@ void TerminalGrid::placeInlineImage(InlineImage &&img) {
     // A Kitty `a=T` image shares its pixel buffer with the cache copy, so a
     // running add would charge it twice (ANTS-6529).
     recomputeImageBudget();
+}
+
+QRect TerminalGrid::imageCells(const InlineImage &img) const {
+    const auto span = [&img](int size, int cellPx) {
+        if (!img.pixelSized) return std::max(size, 1);
+        return cellPx > 0 ? std::max((size + cellPx - 1) / cellPx, 1) : 1;
+    };
+    return QRect(img.col, img.row, span(img.cellWidth, m_cellPixelWidth),
+                 span(img.cellHeight, m_cellPixelHeight));
+}
+
+void TerminalGrid::dropImages(const std::function<bool(const QRect &)> &gone) {
+    if (std::erase_if(m_inlineImages, [&](const InlineImage &img) {
+            return gone(imageCells(img));
+        }) > 0)
+        recomputeImageBudget();
+}
+
+void TerminalGrid::scrollImages(int top, int bottom, int by, bool intoScrollback) {
+    if (m_inlineImages.empty()) return;
+    const int scrollback = intoScrollback ? static_cast<int>(m_scrollback.size()) : 0;
+    bool dropped = false;
+    for (auto it = m_inlineImages.begin(); it != m_inlineImages.end();) {
+        const QRect cells = imageCells(*it);
+        // One that is partly off the top moves on with the rest of its text;
+        // one wholly in the scrollback moves only when the scrollback grows.
+        const bool offTop = cells.top() < 0 && top == 0 &&
+                            (intoScrollback || cells.bottom() >= 0);
+        if (cells.top() > bottom || (cells.top() < top && !offTop)) {
+            ++it;
+            continue;
+        }
+        it->row += by;
+        const bool gone = by > 0    ? it->row > bottom
+                          : top > 0 ? it->row < top
+                                    : cells.bottom() + by < -scrollback;
+        dropped = dropped || gone;
+        it = gone ? m_inlineImages.erase(it) : it + 1;
+    }
+    if (dropped) recomputeImageBudget();
 }
 
 // Drop a half-staged Kitty `m=1` chunked transfer and the keys its first
@@ -3161,7 +3255,8 @@ void TerminalGrid::resize(int rows, int cols) {
     applyPromptRegionShift();
     ResizeMap map;
     map.remapRegions = cols != m_cols &&
-        (!m_promptRegions.empty() || !m_savedMainPromptRegions.empty());
+        (!m_promptRegions.empty() || !m_savedMainPromptRegions.empty() ||
+         !m_inlineImages.empty() || !m_savedMainInlineImages.empty());
     map.oldScrollback = static_cast<int>(m_scrollback.size());
     map.reflowedScrollback = map.oldScrollback;
 
@@ -3173,7 +3268,7 @@ void TerminalGrid::resize(int rows, int cols) {
     // scrollback was trimmed, so trim again: the cap is a hard bound.
     trimScrollbackToCap();
 
-    if (map.remapRegions) renumberPromptRegions(rows, map);
+    if (map.remapRegions) renumberLines(rows, map);
 
     m_rows = rows;
     m_cols = cols;
@@ -3454,6 +3549,7 @@ void TerminalGrid::resizeLiveScreen(int rows, int cols, ResizeMap &map) {
         for (int r = 0; r < shift; ++r)
             pushToScrollback(std::move(m_screenLines[r]));
         m_cursorRow -= shift;
+        for (InlineImage &img : m_inlineImages) img.row -= shift;
 
         m_screenLines = copyScreen(m_screenLines, shift,
                                    std::min(rows, m_rows - shift),
@@ -3487,6 +3583,7 @@ void TerminalGrid::resizeSavedMainScreen(int rows, int cols, int oldCols, Resize
             for (int r = 0; r < altShift; ++r)
                 pushToScrollback(std::move(m_savedMainScreen[r]));
             m_savedMainCursorRow -= altShift;
+            for (InlineImage &img : m_savedMainInlineImages) img.row -= altShift;
 
             m_savedMainScreen = copyScreen(m_savedMainScreen, altShift,
                                      std::min(rows, altRows - altShift),
@@ -3499,10 +3596,13 @@ void TerminalGrid::resizeSavedMainScreen(int rows, int cols, int oldCols, Resize
 
 // ANTS-7033 — renumber the regions in the re-wrapped layout as if no line
 // had been evicted: the trims above counted their evictions in
-// m_promptRegionShift, which the next read settles (ANTS-5029).
-void TerminalGrid::renumberPromptRegions(int rows, const ResizeMap &map) {
+// m_promptRegionShift, which the next read settles (ANTS-5029). An image's
+// row counts from the top of the screen, which an eviction does not move
+// (ANTS-8043).
+void TerminalGrid::renumberLines(int rows, const ResizeMap &map) {
     const int screenTop = map.reflowedScrollback + map.pushedAfter;
     auto renumber = [&](std::vector<PromptRegion> &regions,
+                        std::vector<InlineImage> &images,
                         const std::vector<ResizeRowDest> *screen) {
         auto line = [&](int g) {
             if (g < 0) return g;
@@ -3520,14 +3620,16 @@ void TerminalGrid::renumberPromptRegions(int rows, const ResizeMap &map) {
             if (endSet) pr.endLine = line(pr.endLine);
             pr.outputStartLine = line(pr.outputStartLine);
         }
+        for (InlineImage &img : images)
+            img.row = line(map.oldScrollback + img.row) - screenTop;
     };
-    // While the alternate screen runs, m_savedMainPromptRegions holds the main
-    // screen's regions, and the alternate screen is copied, not re-wrapped.
+    // While the alternate screen runs, the saved members hold the main screen's
+    // regions and images, and the alternate screen is copied, not re-wrapped.
     if (m_altScreenActive) {
-        renumber(m_promptRegions, nullptr);
-        renumber(m_savedMainPromptRegions, &map.savedDest);
+        renumber(m_promptRegions, m_inlineImages, nullptr);
+        renumber(m_savedMainPromptRegions, m_savedMainInlineImages, &map.savedDest);
     } else {
-        renumber(m_promptRegions, &map.liveDest);
+        renumber(m_promptRegions, m_inlineImages, &map.liveDest);
     }
 }
 

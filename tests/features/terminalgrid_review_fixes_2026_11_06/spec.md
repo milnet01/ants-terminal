@@ -62,6 +62,24 @@ follows the invariant.
   reported, so INV-18's sizing still works after it.
 - **INV-21** (ANTS-7257). An erase (ECH, EL) that takes one half of a wide
   character clears the other half, at either edge.
+- **INV-22** (ANTS-8047). A wrap left pending by a character in the last
+  column ends only when the cursor moves or text is erased or edited. Colour,
+  a charset, a mode, a report, BEL and the end of a string (`ESC \`) keep it,
+  and saving and restoring the cursor carries it. Switching the screen or
+  DECAWM ends it.
+- **INV-23** (ANTS-8043). An inline image moves with the text it was placed on:
+  through a scroll, a line insert or delete, the scrollback and a resize. It
+  goes when that text is erased, leaves a scroll region or the alternate
+  screen, or drops out of the scrollback.
+- **INV-24** (ANTS-8044). After an image the cursor is past it, and the screen
+  scrolls when it has to. Sixel: same column, on the row of its last line of
+  pixels, or one lower when the data ends with `-`. Kitty: the cell after its
+  last row, or unmoved with `C=1`. iTerm2: the start of the line below.
+- **INV-25** (ANTS-8045). A Kitty query (`a=q`) gets the reply its transmission
+  would, and stores nothing. A medium other than `d`, `f` or `t` gets `EINVAL`.
+- **INV-26** (ANTS-8049). `ESC ( 0` and `ESC ) 0` select DEC line drawing for
+  G0 and G1, SO and SI choose between them, and `_` to `~` then print as
+  xterm's box characters. DECSC and DECRC carry it; DECSTR and RIS end it.
 
 ## Test
 

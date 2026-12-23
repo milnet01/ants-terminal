@@ -89,9 +89,9 @@ void TerminalGrid::handleOscImage(const std::string &payload) {
     iimg.origin = InlineImage::Origin::ITerm2;
     placeInlineImage(std::move(iimg));
 
-    // Advance cursor past image
-    m_cursorRow += cellH;
-    if (m_cursorRow >= m_rows) m_cursorRow = m_rows - 1;
+    // The cursor goes to the start of the line below, scrolling as text does.
+    m_wrapNext = false;
+    for (int i = 0; i < cellH; ++i) newLine();
     m_cursorCol = 0;
 }
 
@@ -198,6 +198,15 @@ void TerminalGrid::handleSixel(const std::string &payload) {
     img.pixelSized = true;
     img.origin = InlineImage::Origin::Sixel;
     placeInlineImage(std::move(img));
+
+    // ANTS-8044 — the cursor keeps its column and goes to the row holding the
+    // image's last line of pixels, or the next one down when the data ends
+    // with a graphics new line, as in xterm. Until the widget has said how
+    // tall a cell is, it stays.
+    if (m_cellPixelHeight <= 0) return;
+    m_wrapNext = false;
+    const int lastLine = payload.back() == '-' ? imgHeight : imgHeight - 1;
+    for (int i = lastLine / m_cellPixelHeight; i > 0; --i) newLine();
 }
 
 // --- Kitty Graphics Protocol (APC G ... ST) ---
@@ -226,16 +235,7 @@ void TerminalGrid::deleteKittyPlacements(char kind, bool freeData,
     const int x = params.count('x') ? safeStoi(params['x']) : 0;
     const int y = params.count('y') ? safeStoi(params['y']) : 0;
     const int z = params.count('z') ? safeStoi(params['z']) : 0;
-    // The cells a placement covers. A pixel-sized one rounds up to whole
-    // cells once the widget has said how big a cell is.
-    auto cells = [this](const InlineImage &im) {
-        auto span = [](int size, bool pixels, int cellPx) {
-            if (!pixels) return std::max(size, 1);
-            return cellPx > 0 ? std::max((size + cellPx - 1) / cellPx, 1) : 1;
-        };
-        return QRect(im.col, im.row, span(im.cellWidth, im.pixelSized, m_cellPixelWidth),
-                     span(im.cellHeight, im.pixelSized, m_cellPixelHeight));
-    };
+    const auto cells = [this](const InlineImage &im) { return imageCells(im); };
     std::function<bool(const InlineImage &)> picks;
     switch (kind) {
     case 'c': picks = [&](const InlineImage &im) {
@@ -502,14 +502,15 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         return;
     }
 
-    if (action == 'q') {
-        reply("OK");  // Query
-        return;
-    }
-
-    // ANTS-7203 — t=f and t=t send a file's path in place of its bytes.
+    // ANTS-7203 — t=f and t=t send a file's path in place of its bytes. A
+    // client asks which ways work with a query, so one that does not, such as
+    // shared memory (t=s), must say so (ANTS-8045).
     const char medium = params.count('t') && !params['t'].empty() ? params['t'][0] : 'd';
     const bool fromFile = medium == 'f' || medium == 't';
+    if (action != 'p' && medium != 'd' && !fromFile) {
+        reply("EINVAL:unsupported transmission medium");
+        return;
+    }
 
     // Decode image data (cap at 10MB decoded to prevent DoS)
     QImage image;
@@ -575,6 +576,11 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
 
     if (image.isNull() && action != 'p') {
         reply("ENODATA");  // failed to decode
+        return;
+    }
+    // A query is a transmission that keeps nothing.
+    if (action == 'q') {
+        reply("OK");
         return;
     }
 
@@ -667,7 +673,20 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
                 img.pixelSized = false;
             }
 
+            // ANTS-8044 — the cursor goes to the cell after the image's last
+            // row, unless C=1 asks for it to stay or the cell size is unknown.
+            const QRect cells = imageCells(img);
+            const bool sized = !img.pixelSized || (cellW > 0 && cellH > 0);
             placeInlineImage(std::move(img));
+            if (sized && !(params.count('C') && params['C'] == "1")) {
+                m_wrapNext = false;
+                for (int i = 1; i < cells.height(); ++i) newLine();
+                m_cursorCol += cells.width();
+                if (m_cursorCol >= m_cols) {
+                    newLine();
+                    m_cursorCol = 0;
+                }
+            }
         }
     }
 

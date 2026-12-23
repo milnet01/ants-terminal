@@ -1444,18 +1444,22 @@ const QImage &TerminalWidget::scaledKittyImage(uint32_t id, const QImage &source
     // ANTS-7381 — past kKept copies the one drawn longest ago goes, but not
     // one this paint drew, so more images on screen than kKept are each
     // scaled once rather than every frame. kMaxBytes bounds that growth.
+    // A copy over it alone is not made: the caller draws from the source.
     constexpr size_t kKept = 8;
     constexpr qint64 kMaxBytes = qint64{64} << 20;
-    if (m_scaledKittyImages.size() >= kKept) {
-        qint64 bytes = 0;
-        for (const ScaledKittyImage &s : m_scaledKittyImages) bytes += s.image.sizeInBytes();
+    qint64 bytes = qint64{4} * size.width() * size.height();
+    if (bytes > kMaxBytes) return source;
+    for (const ScaledKittyImage &s : m_scaledKittyImages) bytes += s.image.sizeInBytes();
+    while (!m_scaledKittyImages.empty()) {
         const auto oldest = std::min_element(
             m_scaledKittyImages.begin(), m_scaledKittyImages.end(),
             [](const ScaledKittyImage &a, const ScaledKittyImage &b) {
                 return a.lastFrame < b.lastFrame;
             });
-        if (oldest->lastFrame != m_paintFrame || bytes > kMaxBytes)
-            m_scaledKittyImages.erase(oldest);
+        const bool tooMany = m_scaledKittyImages.size() >= kKept && oldest->lastFrame != m_paintFrame;
+        if (!tooMany && bytes <= kMaxBytes) break;
+        bytes -= oldest->image.sizeInBytes();
+        m_scaledKittyImages.erase(oldest);
     }
     ++m_kittyScaleCount;
     m_scaledKittyImages.push_back(
@@ -1770,13 +1774,12 @@ void TerminalWidget::paintFoldIndicator(QPainter &p, const PromptRegion &pr,
 
 // Draw inline images
 void TerminalWidget::paintInlineImages(QPainter &p, const PaintFrame &f) const {
+    // An image scrolled part-way off the top shows the rest of itself.
+    const QRect grid(m_padding, gridTop(), width() - m_padding, f.rows * m_cellHeight);
     for (const auto &img : m_grid->inlineImages()) {
-        int px_x = m_padding + img.col * m_cellWidth;
-        int imgRow = img.row;
-        int screenGlobalLine = f.scrollbackSize + imgRow;
-        int vr = screenGlobalLine - f.viewStart;
-        if (vr < 0 || vr >= f.rows) continue;
-        int px_y = gridTop() + vr * m_cellHeight;
+        const int vr = f.scrollbackSize + img.row - f.viewStart;
+        const int px_x = m_padding + img.col * m_cellWidth;
+        const int px_y = gridTop() + vr * m_cellHeight;
         int pw, ph;
         if (img.pixelSized) {
             // Sixel/Kitty: dimensions are pixels, render at actual size
@@ -1787,7 +1790,12 @@ void TerminalWidget::paintInlineImages(QPainter &p, const PaintFrame &f) const {
             pw = img.cellWidth * m_cellWidth;
             ph = img.cellHeight * m_cellHeight;
         }
-        p.drawImage(QRect(px_x, px_y, pw, ph), img.image);
+        const QRect target(px_x, px_y, pw, ph);
+        if (vr >= f.rows || !target.intersects(grid)) continue;
+        p.save();
+        if (vr < 0) p.setClipRect(grid, Qt::IntersectClip);
+        p.drawImage(target, img.image);
+        p.restore();
     }
 }
 
@@ -2279,7 +2287,9 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
         int cursorCol = m_grid->cursorCol();
         const Cell &nextCell = cellAtGlobal(cursorLine, cursorCol);
         if (nextCell.codepoint == ' ' || nextCell.codepoint == 0) {
-            sendKeyData(m_currentSuggestion.toUtf8(), event);
+            // As text, not as this key: another pane would encode the key and
+            // get a Right arrow in place of the suggestion (ANTS-8056).
+            sendKeyData(m_currentSuggestion.toUtf8(), nullptr);
             m_currentSuggestion.clear();
             update();
             return;
@@ -2873,10 +2883,7 @@ void TerminalWidget::recordBatchOutput(const VtBatchPtr &batch) {
         }
     }
     if (m_recording && m_recordFile && m_recordFile->isOpen()) {
-        // Asciicast timestamp: sampled on the worker at flush time, which
-        // is more accurate than re-sampling here (paint latency would skew
-        // it). Elapsed seconds since worker start.
-        double elapsed = batch->wallClockMs / 1000.0;
+        const double elapsed = m_recordTimer.elapsed() / 1000.0;
         // ANTS-5078 — a stateful decoder, so a UTF-8 sequence split across
         // two batches decodes whole instead of as U+FFFD.
         const QString raw = m_recordDecoder.decode(batch->rawBytes);
@@ -2960,6 +2967,10 @@ void TerminalWidget::smoothScrollStep() {
     }
 }
 
+int TerminalWidget::finishedCommandFailure() const {
+    return m_grid && !m_grid->commandRunning() ? m_grid->lastExitCode() : 0;
+}
+
 void TerminalWidget::checkIdleNotification() {
     if (m_notifiedIdle || !m_hadRecentOutput) return;
 
@@ -2974,9 +2985,8 @@ void TerminalWidget::checkIdleNotification() {
             // tick) should not interrupt focus. Gate on the OSC 133 D
             // exit code: skip notification when the last command's exit
             // status is 0 (success) or unknown (no shell integration —
-            // we'd be guessing). The shell that emitted OSC 133 D has
-            // populated `m_grid->lastExitCode()` at this point.
-            const int exitCode = m_grid ? m_grid->lastExitCode() : 0;
+            // we'd be guessing).
+            const int exitCode = finishedCommandFailure();
             if (exitCode == 0) return;
 
             QString body = QString("Command failed (exit %1)").arg(exitCode);

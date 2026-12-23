@@ -347,7 +347,7 @@ struct InlineImage {
     enum class Origin : quint8 { Kitty, Sixel, ITerm2 };
 
     QImage image;
-    int row = 0;        // screen row where image starts
+    int row = 0;        // screen row where image starts; below 0 once it scrolls up
     int col = 0;        // column where image starts
     int cellWidth = 0;  // width in cells (or pixels if pixelSized)
     int cellHeight = 0; // height in cells (or pixels if pixelSized)
@@ -432,6 +432,8 @@ public:
     bool applicationCursorKeys() const { return m_applicationCursorKeys; }
     int lastExitCode() const { return m_lastExitCode; }
     bool lastExitCodeKnown() const { return m_lastExitCodeKnown; }  // ANTS-7083
+    // Between OSC 133 C and D: the shell said a command started and not yet ended.
+    bool commandRunning() const { return m_shellIntegState == 'C'; }
     int commandOutputStartLine() const { return m_commandOutputStart; }
 
     // DECSTBM scroll region — 0-indexed, both inclusive. Defaults to
@@ -885,7 +887,7 @@ private:
                                      int rows, int cols) const;
     void resizeLiveScreen(int rows, int cols, ResizeMap &map);
     void resizeSavedMainScreen(int rows, int cols, int oldCols, ResizeMap &map);
-    void renumberPromptRegions(int rows, const ResizeMap &map);
+    void renumberLines(int rows, const ResizeMap &map);
     void handleDcs(const std::string &payload, bool truncated = false);  // Sixel graphics and DECRQSS
     void handleSixel(const std::string &payload);  // terminalgrid_images.cpp, as are the other decoders
     void handleApc(const std::string &payload, bool truncated = false);  // Kitty graphics
@@ -1025,11 +1027,20 @@ private:
     CellAttrs m_savedAttrs;
     bool m_savedOriginMode = false;
     bool m_savedAutoWrap = true;
+    bool m_savedWrapNext = false;
+    uint8_t m_savedCharsets = 0;   // m_charsets
 
     // Modes
     bool m_originMode = false;
     bool m_autoWrap = true;
     bool m_wrapNext = false;  // delayed wrap
+    // ANTS-8049 — which character sets print ASCII as DEC line drawing
+    // (ESC ( 0, ESC ) 0), and which of the two is in use (SO, SI).
+    static constexpr uint8_t kG0Lines = 1, kG1Lines = 2, kG1InUse = 4;
+    uint8_t m_charsets = 0;
+    bool lineDrawing() const {
+        return m_charsets & (m_charsets & kG1InUse ? kG1Lines : kG0Lines);
+    }
     bool m_bracketedPaste = false;  // CSI ?2004h/l
 
     // Cursor shape (DECSCUSR)
@@ -1350,6 +1361,15 @@ private:
     // Add a decoded image at its position, evicting the oldest past
     // MAX_INLINE_IMAGES and charging the budget.
     void placeInlineImage(InlineImage &&img);
+    // The cells an image covers. A pixel-sized one rounds up to whole cells
+    // once the widget has said how big a cell is, and counts as one until then.
+    QRect imageCells(const InlineImage &img) const;
+    // Move the images on rows [top, bottom] `by` rows, as their text just
+    // moved, and drop those that left it (ANTS-8043). `intoScrollback`: the
+    // rows that went off the top are in the scrollback now.
+    void scrollImages(int top, int bottom, int by, bool intoScrollback = false);
+    // Drop the images `gone` picks and give their memory back to the budget.
+    void dropImages(const std::function<bool(const QRect &cells)> &gone);
     // Drop the staged Kitty chunk transfer (buffer, id, first-chunk keys).
     void resetKittyChunk();
     uint32_t freeKittyImageId();

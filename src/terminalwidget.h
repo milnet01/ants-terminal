@@ -691,6 +691,11 @@ public:
     // Shortens the trigger budget's window, so a test need not wait a second.
     void setTriggerWindowMsForTest(int ms) { m_triggerDispatchBudget.windowMs = ms; }
     int kittyScaleCountForTest() const { return m_kittyScaleCount; }
+    qint64 kittyScaledBytesForTest() const {
+        qint64 bytes = 0;
+        for (const ScaledKittyImage &s : m_scaledKittyImages) bytes += s.image.sizeInBytes();
+        return bytes;
+    }
     // Sees every write meant for the PTY, and makes hasPty() true without one.
     void setPtyCaptureForTest(std::function<void(const QByteArray &)> capture) {
         m_ptyCaptureForTest = std::move(capture);

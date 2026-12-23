@@ -189,6 +189,14 @@ static int runUserClearScenario() {
                      sbAfter);
         return 1;
     }
+    // ANTS-8048 — `clear && make`: what follows is kept from its first line.
+    for (int i = 0; i < kLinesPerPhase; ++i) feed("post-clear line " + std::to_string(i) + "\r\n");
+    const int kept = grid.scrollbackSize();
+    if (kept != kLinesPerPhase - kRows + 1) {
+        std::fprintf(stderr, "[user-clear] FAIL: %d of %d scrolled lines kept after `clear`\n",
+                     kept, kLinesPerPhase - kRows + 1);
+        return 1;
+    }
     std::fprintf(stderr, "[user-clear] sb=%d → 0  PASS\n", sbBefore);
     return 0;
 }

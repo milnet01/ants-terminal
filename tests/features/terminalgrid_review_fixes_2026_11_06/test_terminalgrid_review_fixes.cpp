@@ -85,11 +85,11 @@ TEST(TerminalGridReviewFixes, Inv2XtgettcapIsNotSixel) {
 // INV-3 — Kitty replies only to a command naming its image, and honours q=.
 TEST(TerminalGridReviewFixes, Inv3KittyRepliesFollowIAndQ) {
     Term t;
-    t.feed(apc("a=q"));
+    t.feed(apc("a=q,s=1,v=1,f=24", "AAAA"));
     EXPECT_TRUE(t.replies.empty()) << "a query with no i= was answered";
-    t.feed(apc("a=q,i=5,q=1"));
+    t.feed(apc("a=q,i=5,q=1,s=1,v=1,f=24", "AAAA"));
     EXPECT_TRUE(t.replies.empty()) << "q=1 did not silence the OK";
-    t.feed(apc("a=q,i=5"));
+    t.feed(apc("a=q,i=5,s=1,v=1,f=24", "AAAA"));
     ASSERT_EQ(t.replies.size(), 1u);
     EXPECT_EQ(t.replies.back(), "\x1b_Gi=5;OK\x1b\\");
     const std::string junk = QByteArray("not an image").toBase64().toStdString();
@@ -477,4 +477,168 @@ TEST(TerminalGridReviewFixes, Inv21EraseBreaksWidePairs) {
     EXPECT_EQ(after("\x1b[1;1H\x1b[3X"), "") << "ECH ending on a first half";
     EXPECT_EQ(after("\x1b[1;2H\x1b[K"), "") << "EL 0 from a continuation";
     EXPECT_EQ(after("\x1b[1;3H\x1b[1K"), "") << "EL 1 ending on a first half";
+}
+
+// INV-22
+TEST(TerminalGridReviewFixes, Inv22OnlyMovesAndErasesEndAPendingWrap) {
+    const auto secondRow = [](const std::string &between) {
+        Term t(3, 5);
+        t.feed("abcde" + between + "f");
+        std::string row;
+        for (int c = 0; c < 5; ++c) row += static_cast<char>(t.grid.cellAt(0, c).codepoint);
+        row += t.grid.screenLineWrapped(0) ? "+" : "|";
+        return row + static_cast<char>(t.grid.cellAt(1, 0).codepoint);
+    };
+    for (const char *keep : {"", "\x1b[m", "\x1b[31m", "\x1b(B", "\x1b[?25l", "\x1b[6n", "\x07",
+                             "\x1b]0;title\x1b\\", "\x1b=", "\x1b[>1u", "\x1b""7\x1b[H\x1b""8"})
+        EXPECT_EQ(secondRow(keep), "abcde+f") << "after ESC" << std::string(keep).substr(keep[0] ? 1 : 0);
+    EXPECT_EQ(secondRow("\x1b[D"), "abcfe| ") << "a cursor move";
+    EXPECT_EQ(secondRow("\x1b[K"), "abcdf| ") << "an erase";
+    EXPECT_EQ(secondRow("\x1b[?7l\x1b[?7h"), "abcdf| ") << "DECAWM";
+}
+
+namespace {
+
+// A 10x20 screen of 8x16-pixel cells, with a 2x2-cell Kitty image at the row
+// (1-based) given and the cursor left on it.
+struct ImageTerm : Term {
+    explicit ImageTerm(int row = 5) : Term(10, 20) {
+        grid.setCellPixelSize(8, 16);
+        feed("\x1b[" + std::to_string(row) + ";1H" + image());
+    }
+    static std::string image() { return apc("a=T,f=100,i=1,C=1,q=2", pngBase64(16, 32)); }
+    // The image's screen row, or 99 when it is gone.
+    int row() const {
+        return grid.inlineImages().empty() ? 99 : grid.inlineImages().front().row;
+    }
+};
+
+}  // namespace
+
+// INV-23
+TEST(TerminalGridReviewFixes, Inv23ImagesMoveWithTheirText) {
+    ImageTerm t;
+    ASSERT_EQ(t.row(), 4);
+    t.feed("\x1b[10;1H\n\n");
+    EXPECT_EQ(t.row(), 2) << "two lines scrolled";
+    t.feed("\x1b[1;1H\x1b[L");
+    EXPECT_EQ(t.row(), 3) << "a line was inserted above";
+    t.feed("\x1b[M");
+    EXPECT_EQ(t.row(), 2) << "that line was deleted";
+    t.feed("\x1b[T");
+    EXPECT_EQ(t.row(), 3) << "the screen scrolled down";
+    t.feed("\x1b[10;1H" + std::string(6, '\n'));
+    EXPECT_EQ(t.row(), -3) << "it stays with its text in the scrollback";
+    t.grid.clearScrollback();
+    EXPECT_EQ(t.row(), 99) << "its text is gone";
+
+    ImageTerm region;
+    region.feed("\x1b[3;8r\x1b[8;1H\n\n");
+    EXPECT_EQ(region.row(), 2);
+    region.feed("\x1b[8;1H\n");
+    EXPECT_EQ(region.row(), 99) << "it left the scroll region";
+
+    ImageTerm alt;
+    alt.feed("\x1b[?1049h\x1b[2;1H" + ImageTerm::image() + "\x1b[10;1H\n\n");
+    EXPECT_EQ(alt.row(), -1) << "its lower half is still on the screen";
+    alt.feed("\n");
+    EXPECT_EQ(alt.row(), 99) << "the alternate screen has no scrollback to keep it in";
+    alt.feed("\x1b[?1049l");
+    EXPECT_EQ(alt.row(), 4) << "the main screen's image did not move";
+}
+
+TEST(TerminalGridReviewFixes, Inv23ErasingTheTextErasesTheImage) {
+    const auto rowAfter = [](const std::string &bytes) {
+        ImageTerm t;
+        t.feed(bytes);
+        return t.row();
+    };
+    EXPECT_EQ(rowAfter("\x1b[2J"), 99);
+    EXPECT_EQ(rowAfter("\x1b[5;1H\x1b[J"), 99);
+    EXPECT_EQ(rowAfter("\x1b[7;1H\x1b[J"), 4) << "only what is below was erased";
+    EXPECT_EQ(rowAfter("\x1b[7;1H\x1b[1J"), 99);
+    EXPECT_EQ(rowAfter("\x1b[4;1H\x1b[1J"), 4) << "only what is above was erased";
+    EXPECT_EQ(rowAfter("\x1b[10;1H" + std::string(8, '\n') + "\x1b[2J"), -4)
+        << "it was in the scrollback";
+}
+
+TEST(TerminalGridReviewFixes, Inv23ResizingKeepsTheImageOnItsText) {
+    ImageTerm shorter;
+    shorter.feed("\x1b[10;1Hx");
+    shorter.grid.resize(6, 20);
+    EXPECT_EQ(shorter.row(), 0) << "four lines went to the scrollback";
+
+    Term narrower(10, 20);
+    narrower.grid.setCellPixelSize(8, 16);
+    narrower.feed("0123456789abcde\r\nx" + ImageTerm::image() + "\r\ny");
+    narrower.grid.resize(10, 10);
+    ASSERT_EQ(narrower.grid.inlineImages().size(), 1u);
+    EXPECT_EQ(narrower.grid.cellAt(2, 0).codepoint, uint32_t{'x'}) << "setup: the line above wraps";
+    EXPECT_EQ(narrower.grid.inlineImages().front().row, 2);
+}
+
+// INV-24
+TEST(TerminalGridReviewFixes, Inv24TheCursorMovesPastAnImage) {
+    struct Case { const char *name; std::string bytes; int row, col; };
+    const std::string sixel = "\x1bPq\"1;1;16;32#0;2;0;0;0#0!16~";
+    const std::string kitty = "a=T,f=100,i=1,q=2";
+    for (const Case &c : {
+             Case{"sixel", sixel + "\x1b\\", 3, 5},
+             Case{"sixel, new line at its end", sixel + "-\x1b\\", 4, 5},
+             Case{"kitty", apc(kitty, pngBase64(16, 32)), 3, 7},
+             Case{"kitty, C=1", apc(kitty + ",C=1", pngBase64(16, 32)), 2, 5},
+             Case{"kitty to the last column", apc(kitty, pngBase64(120, 32)), 4, 0},
+             Case{"iterm2", "\x1b]1337;File=inline=1;height=3:" + pngBase64(16, 32) + "\x07", 5, 0}}) {
+        Term t(10, 20);
+        t.grid.setCellPixelSize(8, 16);
+        t.feed("\x1b[3;6H" + c.bytes);
+        ASSERT_EQ(t.grid.inlineImages().size(), 1u) << c.name;
+        EXPECT_EQ(t.grid.cursorRow(), c.row) << c.name;
+        EXPECT_EQ(t.grid.cursorCol(), c.col) << c.name;
+        EXPECT_EQ(t.grid.inlineImages().front().row, 2) << c.name;
+
+        // On the last row the screen scrolls, and the image with it.
+        Term b(10, 20);
+        b.grid.setCellPixelSize(8, 16);
+        b.feed("\x1b[10;6H" + c.bytes);
+        EXPECT_EQ(b.grid.cursorRow(), 9) << c.name;
+        EXPECT_EQ(b.grid.inlineImages().front().row, 9 - (c.row - 2)) << c.name;
+    }
+}
+
+// INV-25
+TEST(TerminalGridReviewFixes, Inv25AKittyQueryIsAnsweredByTryingIt) {
+    Term t;
+    const auto reply = [&t](const std::string &keys, const std::string &data) {
+        t.replies.clear();
+        t.feed(apc("a=q,i=5," + keys, data));
+        return t.replies.empty() ? std::string() : t.replies.back();
+    };
+    EXPECT_EQ(reply("s=1,v=1,f=24", "AAAA"), "\x1b_Gi=5;OK\x1b\\");
+    EXPECT_EQ(t.grid.kittyImage(5), nullptr) << "a query stored its image";
+    EXPECT_NE(reply("s=1,v=1,f=24", "").find(";ENODATA"), std::string::npos);
+    const std::string path = QByteArray("/nonexistent-ants-8045.png").toBase64().toStdString();
+    EXPECT_NE(reply("f=100,t=f", path).find(";EBADF"), std::string::npos);
+    EXPECT_NE(reply("s=1,v=1,f=24,t=s", path).find(";EINVAL"), std::string::npos)
+        << "shared memory is not supported";
+}
+
+// INV-26
+TEST(TerminalGridReviewFixes, Inv26DecLineDrawingPrintsBoxes) {
+    std::setlocale(LC_CTYPE, "");
+    const auto printed = [](const std::string &bytes) {
+        Term t(4, 40);
+        t.feed(bytes);
+        QString row;
+        for (int c = 0; c < t.grid.cursorCol(); ++c)
+            row += QChar(static_cast<ushort>(t.grid.cellAt(0, c).codepoint));
+        return row.toStdString();
+    };
+    EXPECT_EQ(printed("\x1b(0lqqk\x1b(Bq"), "┌──┐q");
+    EXPECT_EQ(printed("\x1b(0A x~\x1b(B"), "A │·") << "only 0x5F to 0x7E are drawn";
+    EXPECT_EQ(printed("\x1b)0q\x0eq\x0fq"), "q─q") << "G1, picked by SO and dropped by SI";
+    EXPECT_EQ(printed("\x1b(0\x1b" "7\x1b(Bq\x1b" "8qq"), "──") << "DECRC brings it back";
+    EXPECT_EQ(printed("\x1b(0\x1b[!pq"), "q") << "a soft reset ends it";
+    EXPECT_EQ(printed("\x1b(0\x1b" "cq"), "q") << "a full reset ends it";
+    EXPECT_EQ(printed("\x1b(0\xc3\xa9q\x1b[2b"), "é───") << "text and REP";
 }
