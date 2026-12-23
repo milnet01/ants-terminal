@@ -188,10 +188,11 @@ private:
     IndicatorProvider m_indicatorProvider;
     QColor m_bg;  // opaque fill, see setBackgroundFill comment
     QColor m_hoverFill;  // hovered tab background, see setHoverFill
-    // The tab name's resting and selected text colours (theme
-    // textSecondary / textPrimary). paintEvent's wash cap reads them; the
-    // × glyph also uses them, resting and moused-over. A separate × colour
-    // needs its own members, or it changes every wash's strength.
+    // The tab name's resting and selected text colours
+    // (themedstylesheet::mutedText / theme textPrimary). paintEvent's wash
+    // cap reads them; the × glyph also uses them, resting and moused-over. A
+    // separate × colour needs its own members, or it changes every wash's
+    // strength.
     QColor m_textResting;
     QColor m_textSelected;
     // ANTS-7334 — the × icon (the two colours above) and the button style

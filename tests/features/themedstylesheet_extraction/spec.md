@@ -54,3 +54,16 @@ exercised without instantiating any QWidget).
     `margin: 2px 6px 2px 4px`, `border-radius: 3px`,
     `font-weight: 600`.
   - `buildChipStylesheet(theme, "#ff0000", 0)`: `margin: 2px 6px 2px 0`.
+- **INV-9** (ANTS-7885) In every built-in theme, button text has a contrast
+  of at least 4.5:1 with the button's fill when normal, hovered, pressed (by
+  mouse or keyboard) or checked, and when checked and hovered or pressed.
+  Covers each kind of button `buildAppStylesheet` has rules for: push
+  buttons, the Roadmap window's tool buttons and the pulsing model chip. The
+  test draws each button and reads both colours off the drawing. A disabled
+  button's figure is printed, not required. The same floor holds for text on
+  a selection or highlight: a menu-bar or menu entry, a selected or hovered
+  tab, a selected or hovered list, tree, table or command-palette row, a
+  selected combo-box row, and selected text in a line, text or number field.
+  It holds too for the names of unselected tabs and the status bar's own text,
+  both drawn in `mutedText`; `applyTheme` gives the tab bar that same colour.
+  The selected tab alone has a line under it, at least 3:1 against the tab.

@@ -12,12 +12,40 @@
 #include "../../_support/srcgrep.h"
 #include <string>
 
+#include <QAbstractItemView>
 #include <QColor>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFont>
+#include <QFontMetrics>
+#include <QImage>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QPainter>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QRegularExpression>
+#include <QSpinBox>
+#include <QStatusBar>
 #include <QString>
+#include <QStyle>
+#include <QStyleOptionButton>
+#include <QStyleOptionMenuItem>
+#include <QStyleOptionTab>
+#include <QStyleOptionToolButton>
+#include <QStyleOptionViewItem>
+#include <QTabBar>
+#include <QTableWidget>
+#include <QTextBrowser>
+#include <QTextEdit>
+#include <QToolButton>
+#include <QTreeWidget>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "themedstylesheet.h"
 #include "themes.h"
@@ -140,6 +168,11 @@ TEST(ThemedstylesheetExtraction, Main) {
             { fail("INV-4", std::string("applyTheme missing call to `") + c + "`"); }
     }
 
+    // INV-9 — the tab bar limits a tab's colour wash by the same text colour
+    // the stylesheet draws the name in.
+    if (!contains(applyTheme, "setTabTextColors(themedstylesheet::mutedText(theme),"))
+        { fail("INV-9", "applyTheme gives the tab bar another resting text colour"); }
+
     // INV-5 — refreshRepoVisibility reuses buildChipStylesheet. The
     // function definition + a buildChipStylesheet call inside it.
     {
@@ -260,16 +293,14 @@ QColor ruleTextColour(const QString &qss, const QString &selector) {
 }  // namespace
 
 // ANTS-5576 — a highlighted menu-bar entry stays readable. In every built-in
-// theme, each highlight state names its own text colour, and that colour is
-// the more readable of the theme's two candidates against the highlight.
+// theme, each highlight state names its own text colour, and that colour reads
+// at 4.5:1 or better against the highlight, in both stylesheets that style it.
 TEST(ThemedstylesheetExtraction, Ants5576MenuBarHighlightTextIsReadable) {
     for (const Theme &theme : Themes::all()) {
         const QString builders[] = {
             themedstylesheet::buildMenuBarStylesheet(theme),
             themedstylesheet::buildAppStylesheet(theme),
         };
-        const double best = std::max(contrastRatio(theme.textPrimary, theme.accent),
-                                     contrastRatio(theme.bgPrimary, theme.accent));
         for (const QString &qss : builders) {
             for (const char *state : {"hover", "selected", "pressed"}) {
                 const QString selector =
@@ -278,11 +309,337 @@ TEST(ThemedstylesheetExtraction, Ants5576MenuBarHighlightTextIsReadable) {
                 ASSERT_TRUE(text.isValid())
                     << theme.name.toStdString() << ": " << selector.toStdString()
                     << " sets no text colour";
-                EXPECT_DOUBLE_EQ(contrastRatio(text, theme.accent), best)
+                EXPECT_GE(contrastRatio(text, theme.accent), 4.5)
                     << theme.name.toStdString() << ": " << selector.toStdString()
                     << " text " << text.name().toStdString() << " on highlight "
                     << theme.accent.name().toStdString();
             }
         }
     }
+}
+
+namespace {
+
+enum class ButtonKind { Push, RoadmapTool, PulsingChip };
+
+// One button of each kind the application stylesheet has rules for, with
+// letters large enough that their strokes hold whole pixels of the text colour.
+std::unique_ptr<QAbstractButton> styledButton(ButtonKind kind, const QString &sheet) {
+    std::unique_ptr<QAbstractButton> button;
+    if (kind == ButtonKind::RoadmapTool) {
+        button = std::make_unique<QToolButton>();
+        button->setObjectName(QStringLiteral("roadmap-contrast-test"));
+    } else {
+        button = std::make_unique<QPushButton>();
+    }
+    if (kind == ButtonKind::PulsingChip) {
+        button->setObjectName(QStringLiteral("claudeModelStateBtn"));
+        button->setProperty("pulse", true);
+    }
+    QFont font = button->font();
+    font.setPixelSize(40);
+    font.setBold(true);
+    button->setFont(font);
+    button->setStyleSheet(sheet);
+    button->resize(240, 90);
+    button->ensurePolished();
+    return button;
+}
+
+// Draws the button in one state, through the style that applies the stylesheet.
+QImage drawButton(QAbstractButton &button, QStyle::State state) {
+    QImage image(button.size(), QImage::Format_RGB32);
+    image.fill(Qt::magenta);
+    QPainter painter(&image);
+    if (qobject_cast<QToolButton *>(&button)) {
+        QStyleOptionToolButton opt;
+        opt.initFrom(&button);
+        opt.state = state;
+        opt.text = QStringLiteral("MMM");
+        opt.font = button.font();
+        opt.subControls = QStyle::SC_ToolButton;
+        opt.toolButtonStyle = Qt::ToolButtonTextOnly;
+        button.style()->drawComplexControl(QStyle::CC_ToolButton, &opt, &painter, &button);
+    } else {
+        QStyleOptionButton opt;
+        opt.initFrom(&button);
+        opt.state = state;
+        opt.text = QStringLiteral("MMM");
+        button.style()->drawControl(QStyle::CE_PushButton, &opt, &painter, &button);
+    }
+    return image;
+}
+
+// The contrast between the fill and the text inside `area`, both read off the
+// drawing. The fill is the pixel halfway down the area's left edge, so the area
+// must start left of the text; the text is the pixel that stands out most, as
+// smoothed edges fall between.
+double drawnTextContrast(const QImage &image, const QRect &area) {
+    const QColor fill = image.pixelColor(area.left(), area.center().y());
+    double most = 1.0;
+    for (int y = area.top(); y <= area.bottom(); ++y)
+        for (int x = area.left(); x <= area.right(); ++x)
+            most = std::max(most, Themes::contrastRatio(image.pixelColor(x, y), fill));
+    return most;
+}
+
+}  // namespace
+
+// INV-9
+TEST(ThemedstylesheetExtraction, Ants7885ButtonTextIsReadableInEveryState) {
+    constexpr QStyle::State kOn = QStyle::State_Enabled;
+    const struct {
+        const char *name;
+        QStyle::State state;
+        bool required;
+    } states[] = {
+        {"normal", kOn, true},
+        {"hover", kOn | QStyle::State_MouseOver, true},
+        {"pressed by mouse", kOn | QStyle::State_MouseOver | QStyle::State_Sunken, true},
+        {"pressed by keyboard", kOn | QStyle::State_Sunken, true},
+        {"checked", kOn | QStyle::State_On, true},
+        {"checked, hover", kOn | QStyle::State_On | QStyle::State_MouseOver, true},
+        {"checked, pressed by mouse",
+         kOn | QStyle::State_On | QStyle::State_MouseOver | QStyle::State_Sunken, true},
+        // WCAG 1.4.3 exempts a disabled control, so a low figure is only printed.
+        {"disabled", QStyle::State_None, false},
+    };
+    const struct {
+        const char *name;
+        ButtonKind kind;
+    } kinds[] = {
+        {"push button", ButtonKind::Push},
+        {"roadmap tool button", ButtonKind::RoadmapTool},
+        {"pulsing model chip", ButtonKind::PulsingChip},
+    };
+    int measured = 0;
+    for (const Theme &theme : Themes::all()) {
+        if (theme.isUserTheme) continue;
+        const QString sheet = themedstylesheet::buildAppStylesheet(theme);
+        for (const auto &kind : kinds) {
+            const auto button = styledButton(kind.kind, sheet);
+            for (const auto &s : states) {
+                const QImage image = drawButton(*button, s.state);
+                // 6 px clears the border and its rounded corners.
+                const double ratio =
+                    drawnTextContrast(image, image.rect().adjusted(6, 6, -6, -6));
+                ++measured;
+                if (s.required) {
+                    EXPECT_GE(ratio, 4.5) << theme.name.toStdString() << ": "
+                                          << kind.name << ", " << s.name;
+                } else if (ratio < 4.5) {
+                    std::fprintf(stderr, "note: %s: %s, %s: %.2f\n",
+                                 qPrintable(theme.name), kind.name, s.name, ratio);
+                }
+            }
+        }
+    }
+    EXPECT_GT(measured, 0) << "no built-in theme was measured";
+}
+
+namespace {
+
+// The spaces leave bare fill at the left of the text.
+const QString kSampleText = QStringLiteral("  MMM  ");
+const QSize kSampleSize(300, 90);
+
+QFont sampleFont() {
+    QFont font;
+    font.setPixelSize(40);
+    font.setBold(true);
+    return font;
+}
+
+// A strip across the middle of a sample, from left of its letters to
+// `right`: only the row or the selection itself shows there.
+QRect middleStrip(int right) {
+    return QRect(QPoint(22, kSampleSize.height() / 2 - 10),
+                 QPoint(right, kSampleSize.height() / 2 + 9));
+}
+
+void applySheet(QWidget &w, const QString &sheet) {
+    w.setStyleSheet(sheet);
+    w.setFont(sampleFont());
+    w.resize(kSampleSize);
+    w.ensurePolished();
+}
+
+// Draws one item of `w` in `state` through the style that applies the
+// stylesheet. `opt` arrives with its type's own fields set.
+template <typename Option>
+QImage drawItem(QWidget &w, QStyle::ControlElement element, Option opt,
+                QStyle::State state) {
+    opt.initFrom(&w);
+    opt.state = QStyle::State_Enabled | QStyle::State_Active | state;
+    opt.rect = QRect(QPoint(0, 0), kSampleSize);
+    opt.fontMetrics = QFontMetrics(sampleFont());
+    opt.text = kSampleText;
+    QImage image(kSampleSize, QImage::Format_RGB32);
+    image.fill(Qt::magenta);
+    QPainter painter(&image);
+    painter.setFont(sampleFont());
+    w.style()->drawControl(element, &opt, &painter, &w);
+    painter.end();
+    return image;
+}
+
+template <typename Option>
+double itemContrast(QWidget &w, QStyle::ControlElement element, const Option &opt,
+                    QStyle::State state) {
+    return drawnTextContrast(drawItem(w, element, opt, state), middleStrip(250));
+}
+
+// Measures the text a field shows selected.
+double selectionContrast(QWidget &field) {
+    QImage image(kSampleSize, QImage::Format_RGB32);
+    image.fill(Qt::magenta);
+    field.render(&image);
+    // A number box shows two digits, so stop before its buttons.
+    const int right = qobject_cast<QAbstractSpinBox *>(&field)
+        ? 90
+        : 22 + QFontMetrics(sampleFont()).horizontalAdvance(QStringLiteral("  MMM"));
+    return drawnTextContrast(image, middleStrip(right));
+}
+
+}  // namespace
+
+// INV-9
+TEST(ThemedstylesheetExtraction, Ants7885HighlightedAndMutedTextIsReadable) {
+    constexpr QStyle::State kSelected = QStyle::State_Selected;
+    constexpr QStyle::State kHover = QStyle::State_MouseOver;
+    int measured = 0;
+    for (const Theme &theme : Themes::all()) {
+        if (theme.isUserTheme) continue;
+        const QString sheet = themedstylesheet::buildAppStylesheet(theme);
+        const auto check = [&](const char *what, double ratio) {
+            ++measured;
+            EXPECT_GE(ratio, 4.5) << theme.name.toStdString() << ": " << what;
+        };
+
+        QMenuBar menuBar;
+        applySheet(menuBar, sheet);
+        QStyleOptionMenuItem entry;
+        entry.menuItemType = QStyleOptionMenuItem::Normal;
+        entry.font = sampleFont();
+        check("menu bar, hover",
+              itemContrast(menuBar, QStyle::CE_MenuBarItem, entry, kHover));
+        check("menu bar, selected",
+              itemContrast(menuBar, QStyle::CE_MenuBarItem, entry, kSelected));
+        check("menu bar, pressed",
+              itemContrast(menuBar, QStyle::CE_MenuBarItem, entry,
+                           kSelected | QStyle::State_Sunken));
+        QMenu menu;
+        applySheet(menu, sheet);
+        check("menu, selected",
+              itemContrast(menu, QStyle::CE_MenuItem, entry, kSelected));
+
+        QTabBar tabs;
+        applySheet(tabs, sheet);
+        QStyleOptionTab tab;
+        tab.shape = QTabBar::RoundedNorth;
+        check("tab, selected", itemContrast(tabs, QStyle::CE_TabBarTab, tab, kSelected));
+        check("tab, hover", itemContrast(tabs, QStyle::CE_TabBarTab, tab, kHover));
+        check("tab, selected and hover",
+              itemContrast(tabs, QStyle::CE_TabBarTab, tab, kSelected | kHover));
+
+        check("tab, not selected",
+              itemContrast(tabs, QStyle::CE_TabBarTab, tab, QStyle::State_None));
+        // The line under the selected tab, which no other tab has, against the
+        // tab's fill. 3:1 is WCAG 1.4.11's figure for a mark that is not text.
+        const auto lineContrast = [&](QStyle::State state) {
+            const QImage image = drawItem(tabs, QStyle::CE_TabBarTab, tab, state);
+            return Themes::contrastRatio(
+                image.pixelColor(image.width() / 2, image.height() - 2),
+                image.pixelColor(image.width() / 2, 10));
+        };
+        EXPECT_GE(lineContrast(kSelected), 3.0)
+            << theme.name.toStdString() << ": the selected tab's line is faint";
+        EXPECT_DOUBLE_EQ(lineContrast(QStyle::State_None), 1.0)
+            << theme.name.toStdString() << ": an unselected tab has a line too";
+
+        QStatusBar status;
+        status.setSizeGripEnabled(false);
+        applySheet(status, sheet);
+        status.showMessage(kSampleText);
+        QImage statusImage(kSampleSize, QImage::Format_RGB32);
+        statusImage.fill(Qt::magenta);
+        status.render(&statusImage);
+        check("status bar", drawnTextContrast(statusImage, middleStrip(150)));
+
+        QListWidget list;
+        QTreeWidget tree;
+        QTableWidget table;
+        QListWidget palette;
+        palette.setObjectName(QStringLiteral("commandPaletteList"));
+        QComboBox combo;
+        for (QWidget *w : {static_cast<QWidget *>(&list), static_cast<QWidget *>(&tree),
+                           static_cast<QWidget *>(&table), static_cast<QWidget *>(&palette),
+                           static_cast<QWidget *>(&combo)})
+            applySheet(*w, sheet);
+        QStyleOptionViewItem row;
+        row.features = QStyleOptionViewItem::HasDisplay;
+        row.showDecorationSelected = true;
+        row.displayAlignment = Qt::AlignVCenter | Qt::AlignLeft;
+        row.font = sampleFont();
+        const struct {
+            const char *name;
+            QWidget *view;
+            bool hoverFill;  // the stylesheet gives a hovered row its own fill
+        } views[] = {
+            {"list row", &list, true},
+            {"tree row", &tree, true},
+            {"table row", &table, true},
+            {"command palette row", &palette, true},
+            {"combo box row", combo.view(), false},
+        };
+        for (const auto &v : views) {
+            SCOPED_TRACE(v.name);
+            check("selected", itemContrast(*v.view, QStyle::CE_ItemViewItem, row, kSelected));
+            check("selected and hover",
+                  itemContrast(*v.view, QStyle::CE_ItemViewItem, row, kSelected | kHover));
+            if (v.hoverFill)
+                check("hover", itemContrast(*v.view, QStyle::CE_ItemViewItem, row, kHover));
+        }
+
+        QLineEdit line;
+        QLineEdit paletteInput;
+        paletteInput.setObjectName(QStringLiteral("commandPaletteInput"));
+        for (QLineEdit *field : {&line, &paletteInput}) {
+            applySheet(*field, sheet);
+            field->setText(kSampleText);
+            field->selectAll();
+        }
+        check("line edit selection", selectionContrast(line));
+        check("command palette input selection", selectionContrast(paletteInput));
+
+        QTextEdit text;
+        applySheet(text, sheet);
+        text.setPlainText(kSampleText);
+        text.selectAll();
+        check("text edit selection", selectionContrast(text));
+        QPlainTextEdit plain;
+        applySheet(plain, sheet);
+        plain.setPlainText(kSampleText);
+        plain.selectAll();
+        check("plain text selection", selectionContrast(plain));
+        QTextBrowser browser;
+        applySheet(browser, sheet);
+        browser.setPlainText(kSampleText);
+        browser.selectAll();
+        check("text browser selection", selectionContrast(browser));
+
+        QSpinBox spin;
+        applySheet(spin, sheet);
+        spin.setPrefix(QStringLiteral("  "));
+        spin.setValue(88);
+        spin.selectAll();
+        check("number box selection", selectionContrast(spin));
+        QDoubleSpinBox decimal;
+        applySheet(decimal, sheet);
+        decimal.setPrefix(QStringLiteral("  "));
+        decimal.setValue(88);
+        decimal.selectAll();
+        check("decimal box selection", selectionContrast(decimal));
+    }
+    EXPECT_GT(measured, 0) << "no built-in theme was measured";
 }

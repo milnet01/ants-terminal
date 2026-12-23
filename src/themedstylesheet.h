@@ -29,6 +29,12 @@ namespace themedstylesheet {
 // glyph that Qt6's QSS never rendered; see the implementation comment).
 QString buildAppStylesheet(const Theme &theme);
 
+// The theme's textSecondary as live text on bgSecondary: unselected tab names
+// and the status bar. Its lightness moves where the theme's own is under 4.5:1.
+// ColoredTabBar must be given this same colour, because it limits a tab's
+// colour wash by the contrast of the name drawn over it.
+QColor mutedText(const Theme &theme);
+
 // Per-widget templates — each takes only the data its QSS needs.
 QString buildMenuBarStylesheet(const Theme &theme);
 QString buildStatusMessageStylesheet(const Theme &theme);

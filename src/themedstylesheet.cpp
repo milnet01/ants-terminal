@@ -12,14 +12,18 @@ namespace themedstylesheet {
 
 namespace {
 
-// ANTS-5576 — the text colour for a menu-bar entry drawn on the accent
-// highlight: whichever of the theme's background and text colours reads
-// better against it. The bar's own text colour is chosen against the bar's
-// background, and on the Dark theme it is pale on a light-blue highlight.
-QColor menuBarHighlightText(const Theme &theme) {
-    return Themes::contrastRatio(theme.bgPrimary, theme.accent)
-               >= Themes::contrastRatio(theme.textPrimary, theme.accent)
-           ? theme.bgPrimary : theme.textPrimary;
+// The least contrast button, selected and highlighted text may have with the
+// fill behind it: WCAG 2.1's figure for ordinary text.
+constexpr double kTextContrast = 4.5;
+
+// Text on an accent fill (a hovered button, a selected row, selected text, a
+// highlighted menu entry): whichever of the theme's two backgrounds reads
+// better there, lightened or darkened where neither reaches the floor.
+QColor textOnAccent(const Theme &theme) {
+    const bool secondary = Themes::contrastRatio(theme.bgSecondary, theme.accent)
+                           >= Themes::contrastRatio(theme.bgPrimary, theme.accent);
+    return Themes::readable(secondary ? theme.bgSecondary : theme.bgPrimary,
+                            theme.accent, kTextContrast);
 }
 
 // The menu bar's rules, shared by the application stylesheet and the
@@ -56,10 +60,14 @@ QString menuBarRules(const Theme &theme) {
           theme.textPrimary.name(),
           theme.border.name(),
           theme.accent.name(),
-          menuBarHighlightText(theme).name());
+          textOnAccent(theme).name());
 }
 
 }  // namespace
+
+QColor mutedText(const Theme &theme) {
+    return Themes::readable(theme.textSecondary, theme.bgSecondary, kTextContrast);
+}
 
 QString buildAppStylesheet(const Theme &theme) {
     // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
@@ -76,7 +84,8 @@ QString buildAppStylesheet(const Theme &theme) {
     //
     // Placeholders, filled by the .arg() call at the end in this order:
     //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border
-    //   %5 accent       %6 textSecondary
+    //   %5 accent       %6 textSecondary  %7 text on accent
+    //   %8 button text on border         %9 muted text on bgSecondary
     // menuBarRules() is joined on, not passed to .arg(): .arg() numbers the
     // placeholders it finds in order, so a gap would hand one the wrong value.
     return QStringLiteral("QMainWindow { background-color: %1; }")
@@ -98,14 +107,14 @@ QString buildAppStylesheet(const Theme &theme) {
         // deselect just repaints the same rect to the menu's
         // background color. No compositing, no flash.
         "QMenu::item { padding: 6px 24px 6px 12px; }"
-        "QMenu::item:selected { background-color: %5; color: %1; }"
+        "QMenu::item:selected { background-color: %5; color: %7; }"
         "QMenu::separator { height: 1px; background: %4; margin: 4px 8px; }"
-        "QStatusBar { background-color: %2; color: %6; border-top: 1px solid %4; }"
+        "QStatusBar { background-color: %2; color: %9; border-top: 1px solid %4; }"
         "QTabWidget::pane { border: none; }"
         "QTabBar { background-color: %2; }"
         // The 22 px left padding is ColoredTabBar::kTabLeftPadding, where the
         // Claude dot is centred; tests/features/tab_bar_named_values ties them.
-        "QTabBar::tab { background-color: %2; color: %6; padding: 6px 16px 6px 22px;"
+        "QTabBar::tab { background-color: %2; color: %9; padding: 6px 16px 6px 22px;"
         "  border: none; border-bottom: 2px solid transparent; }"
         // User feedback 2026-05-14: round the underline's bottom corners
         // so the active-tab indicator looks softer. 4 px gives a visible
@@ -136,7 +145,7 @@ QString buildAppStylesheet(const Theme &theme) {
         "QListWidget#commandPaletteList { background: %2; color: %3; border: none;"
         "  outline: none; padding: 4px 0; }"
         "QListWidget#commandPaletteList::item { padding: 6px 14px; }"
-        "QListWidget#commandPaletteList::item:selected { background-color: %5; color: %1; }"
+        "QListWidget#commandPaletteList::item:selected { background-color: %5; color: %7; }"
 
         // ---- Pop-up / dialog theming ----
         // QMessageBox, QInputDialog, QColorDialog, QFileDialog, and our own
@@ -150,7 +159,7 @@ QString buildAppStylesheet(const Theme &theme) {
         // and search boxes hold tool buttons that must keep their own size.
         "QPushButton, QToolButton[objectName^=\"roadmap-\"] { background-color: %1; color: %3;"
         "  border: 1px solid %4; padding: 6px 14px; border-radius: 4px; min-width: 60px; }"
-        "QToolButton[objectName^=\"roadmap-\"]:checked { background-color: %4; }"
+        "QToolButton[objectName^=\"roadmap-\"]:checked { background-color: %4; color: %8; }"
         "QToolButton[objectName^=\"roadmap-\"]:focus { border-color: %5; }"
         // Status and Kind carry their own arrow in the text.
         "QToolButton[objectName^=\"roadmap-\"]::menu-indicator { image: none; }"
@@ -169,9 +178,11 @@ QString buildAppStylesheet(const Theme &theme) {
         // user think the button should work. See
         // tests/features/review_changes_clickable/spec.md.
         "QPushButton:hover:enabled, QToolButton[objectName^=\"roadmap-\"]:hover:enabled {"
-        "  background-color: %5; color: %2; border-color: %5; }"
+        "  background-color: %5; color: %7; border-color: %5; }"
+        // The pointer is still over a pressed button, so without a colour here
+        // it would keep the hover text, which is close to this fill.
         "QPushButton:pressed:enabled, QToolButton[objectName^=\"roadmap-\"]:pressed:enabled {"
-        "  background-color: %4; }"
+        "  background-color: %4; color: %8; }"
         "QPushButton:default { border: 1px solid %5; }"
         "QPushButton:disabled, QToolButton[objectName^=\"roadmap-\"]:disabled {"
         "  color: %6; border-color: %4; background-color: %2; }"
@@ -194,11 +205,11 @@ QString buildAppStylesheet(const Theme &theme) {
         "  border-radius: 4px; }"
         "QLineEdit { background-color: %1; color: %3; border: 1px solid %4;"
         "  padding: 5px 8px; border-radius: 3px;"
-        "  selection-background-color: %5; selection-color: %2; }"
+        "  selection-background-color: %5; selection-color: %7; }"
         "QLineEdit:focus { border: 1px solid %5; }"
         "QLineEdit:disabled { color: %6; }"
         "QTextEdit, QPlainTextEdit, QTextBrowser { background-color: %1; color: %3;"
-        "  border: 1px solid %4; selection-background-color: %5; selection-color: %2; }"
+        "  border: 1px solid %4; selection-background-color: %5; selection-color: %7; }"
         "QCheckBox { color: %3; spacing: 6px; background: transparent; }"
         "QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid %4;"
         "  background: %1; border-radius: 3px; }"
@@ -212,10 +223,13 @@ QString buildAppStylesheet(const Theme &theme) {
         "QComboBox:hover { border-color: %5; }"
         "QComboBox::drop-down { border: none; width: 20px; }"
         "QComboBox QAbstractItemView { background-color: %2; color: %3;"
-        "  border: 1px solid %4; selection-background-color: %5; selection-color: %2;"
+        "  border: 1px solid %4; selection-background-color: %5; selection-color: %7;"
         "  outline: none; }"
         "QSpinBox, QDoubleSpinBox { background-color: %1; color: %3;"
-        "  border: 1px solid %4; padding: 4px 6px; border-radius: 3px; }"
+        "  border: 1px solid %4; padding: 4px 6px; border-radius: 3px;"
+        // The text field inside a number box takes its colours from here, not
+        // from the QLineEdit rule.
+        "  selection-background-color: %5; selection-color: %7; }"
         "QSpinBox:focus, QDoubleSpinBox:focus { border-color: %5; }"
         "QGroupBox { color: %3; border: 1px solid %4; border-radius: 4px;"
         "  margin-top: 10px; padding-top: 8px; background: transparent; }"
@@ -231,15 +245,15 @@ QString buildAppStylesheet(const Theme &theme) {
         "QScrollArea > QWidget#qt_scrollarea_viewport > QWidget"
         "  { background: transparent; }"
         "QListWidget, QTreeWidget, QTableWidget { background-color: %1; color: %3;"
-        "  border: 1px solid %4; selection-background-color: %5; selection-color: %2;"
+        "  border: 1px solid %4; selection-background-color: %5; selection-color: %7;"
         "  alternate-background-color: %2; outline: none; }"
         "QListWidget::item:hover, QTreeWidget::item:hover, QTableWidget::item:hover"
         "  { background: %2; }"
         // ANTS-7301 — after the hover rule, so a selected row under the
-        // pointer keeps the selection colours; the hover background is the
-        // selection's text colour.
+        // pointer keeps the selection colours; the hover background is close
+        // to the selection's text colour.
         "QListWidget::item:selected, QTreeWidget::item:selected,"
-        "  QTableWidget::item:selected { background: %5; color: %2; }"
+        "  QTableWidget::item:selected { background: %5; color: %7; }"
         "QHeaderView::section { background-color: %2; color: %3;"
         "  border: 1px solid %4; padding: 4px 8px; }"
         "QScrollBar:vertical { background-color: %2; width: 12px; margin: 0; border: none; }"
@@ -264,7 +278,11 @@ QString buildAppStylesheet(const Theme &theme) {
           theme.textPrimary.name(),                            // %3
           theme.border.name(),                                 // %4
           theme.accent.name(),                                 // %5
-          theme.textSecondary.name());                         // %6
+          theme.textSecondary.name(),                          // %6
+          textOnAccent(theme).name(),                          // %7
+          Themes::readable(theme.textPrimary, theme.border,
+                           kTextContrast).name(),              // %8
+          mutedText(theme).name());                            // %9
 }
 
 QString buildMenuBarStylesheet(const Theme &theme) {
