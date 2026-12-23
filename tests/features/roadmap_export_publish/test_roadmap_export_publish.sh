@@ -25,7 +25,9 @@ check() {  # check <description> <command...>
 }
 
 # Isolation: no global or system git config (so no machine-wide hooks), a
-# private state dir, and a notify-send that records instead of notifying.
+# private state dir, and a notify-send that records instead of notifying. With
+# no session bus, a real notify-send reached by mistake shows nothing.
+export DBUS_SESSION_BUS_ADDRESS=disabled:
 printf '[user]\n\tname = t\n\temail = t@t\n[init]\n\tdefaultBranch = main\n' > "$T/gitconfig"
 export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
 export XDG_STATE_HOME="$T/state"
@@ -310,10 +312,12 @@ check "INV-15 the roadmap copy still counts as a success" test "$(recval success
 # --- INV-16 (ANTS-6067) and INV-17 (ANTS-6070) ---
 mkdir -p "$T/noflock"
 ln -s /usr/bin/* "$T/noflock/" 2>/dev/null
-rm "$T/noflock/flock"
+rm "$T/noflock/flock" "$T/noflock/notify-send"
+ln -s "$T/bin/notify-send" "$T/noflock/notify-send"
 out=$(PATH="$T/noflock" XDG_DATA_HOME="$T/sdata" bash "$SNAPSHOT" "$SDEST" 2>&1)
 check "INV-16 a host with no flock fails" test $? -ne 0
 check "INV-16 the message names flock" grep -q "flock is not installed" <<<"$out"
+check "INV-16 the failure reaches the recording notify-send" grep -q "flock is not installed" "$T/notified"
 
 # A folder on the shared temp name stands in for another run holding it.
 mkdir "$SREC.tmp"
