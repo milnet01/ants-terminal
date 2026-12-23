@@ -977,11 +977,11 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     if (m_coloredTabBar) {
         m_coloredTabBar->setBackgroundFill(theme.bgSecondary);
         m_coloredTabBar->setHoverFill(theme.bgPrimary);  // ANTS-4690
-        // Tab close (×) glyph: resting textSecondary, hover textPrimary,
+        // Tab close (×) glyph: resting muted text, hover textPrimary,
         // hover background ansi-red (will-click cue). Drawn on a real
         // QToolButton per tab — Qt6 QSS can't render the data-URI SVG the
         // close-button rule used to carry (ANTS-2098).
-        m_coloredTabBar->setTabTextColors(theme.textSecondary,
+        m_coloredTabBar->setTabTextColors(themedstylesheet::mutedText(theme),
                                           theme.textPrimary,
                                           theme.ansi[1]);
         m_coloredTabBar->update();
@@ -996,7 +996,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
         m_statusBar->setBackgroundFill(theme.bgSecondary);
         QPalette sp = m_statusBar->palette();
         sp.setColor(QPalette::Window, theme.bgSecondary);
-        sp.setColor(QPalette::WindowText, theme.textSecondary);
+        sp.setColor(QPalette::WindowText, themedstylesheet::mutedText(theme));
         m_statusBar->setPalette(sp);
         m_statusBar->update();
     }

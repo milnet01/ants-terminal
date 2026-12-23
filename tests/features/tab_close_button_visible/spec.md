@@ -33,7 +33,7 @@ settable custom button is required.
   button. `setTabButton` only hides the button it displaces, so
   `installCloseButton` deletes it (INV-5).
 - The icon is a code-drawn × (two `QPainter` lines) as a `QIcon` with a
-  Normal pixmap (theme `textSecondary`) and an Active pixmap (theme
+  Normal pixmap (the resting tab name's colour) and an Active pixmap (theme
   `textPrimary`) so it re-tints on hover; rendered at the widget's
   device-pixel-ratio for crisp HiDPI strokes.
 - Hover background is the theme ansi-red (`ansi[1]`), the will-click cue,

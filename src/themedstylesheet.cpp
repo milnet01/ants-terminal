@@ -65,6 +65,10 @@ QString menuBarRules(const Theme &theme) {
 
 }  // namespace
 
+QColor mutedText(const Theme &theme) {
+    return Themes::readable(theme.textSecondary, theme.bgSecondary, kTextContrast);
+}
+
 QString buildAppStylesheet(const Theme &theme) {
     // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
     // The `opacity` config key only affects the terminal content area — this is
@@ -81,7 +85,7 @@ QString buildAppStylesheet(const Theme &theme) {
     // Placeholders, filled by the .arg() call at the end in this order:
     //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border
     //   %5 accent       %6 textSecondary  %7 text on accent
-    //   %8 button text on border
+    //   %8 button text on border         %9 muted text on bgSecondary
     // menuBarRules() is joined on, not passed to .arg(): .arg() numbers the
     // placeholders it finds in order, so a gap would hand one the wrong value.
     return QStringLiteral("QMainWindow { background-color: %1; }")
@@ -105,12 +109,12 @@ QString buildAppStylesheet(const Theme &theme) {
         "QMenu::item { padding: 6px 24px 6px 12px; }"
         "QMenu::item:selected { background-color: %5; color: %7; }"
         "QMenu::separator { height: 1px; background: %4; margin: 4px 8px; }"
-        "QStatusBar { background-color: %2; color: %6; border-top: 1px solid %4; }"
+        "QStatusBar { background-color: %2; color: %9; border-top: 1px solid %4; }"
         "QTabWidget::pane { border: none; }"
         "QTabBar { background-color: %2; }"
         // The 22 px left padding is ColoredTabBar::kTabLeftPadding, where the
         // Claude dot is centred; tests/features/tab_bar_named_values ties them.
-        "QTabBar::tab { background-color: %2; color: %6; padding: 6px 16px 6px 22px;"
+        "QTabBar::tab { background-color: %2; color: %9; padding: 6px 16px 6px 22px;"
         "  border: none; border-bottom: 2px solid transparent; }"
         // User feedback 2026-05-14: round the underline's bottom corners
         // so the active-tab indicator looks softer. 4 px gives a visible
@@ -277,7 +281,8 @@ QString buildAppStylesheet(const Theme &theme) {
           theme.textSecondary.name(),                          // %6
           textOnAccent(theme).name(),                          // %7
           Themes::readable(theme.textPrimary, theme.border,
-                           kTextContrast).name());             // %8
+                           kTextContrast).name(),              // %8
+          mutedText(theme).name());                            // %9
 }
 
 QString buildMenuBarStylesheet(const Theme &theme) {

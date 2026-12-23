@@ -28,6 +28,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSpinBox>
+#include <QStatusBar>
 #include <QString>
 #include <QStyle>
 #include <QStyleOptionButton>
@@ -166,6 +167,11 @@ TEST(ThemedstylesheetExtraction, Main) {
         if (!contains(applyTheme, c))
             { fail("INV-4", std::string("applyTheme missing call to `") + c + "`"); }
     }
+
+    // INV-9 — the tab bar limits a tab's colour wash by the same text colour
+    // the stylesheet draws the name in.
+    if (!contains(applyTheme, "setTabTextColors(themedstylesheet::mutedText(theme),"))
+        { fail("INV-9", "applyTheme gives the tab bar another resting text colour"); }
 
     // INV-5 — refreshRepoVisibility reuses buildChipStylesheet. The
     // function definition + a buildChipStylesheet call inside it.
@@ -459,10 +465,10 @@ void applySheet(QWidget &w, const QString &sheet) {
 }
 
 // Draws one item of `w` in `state` through the style that applies the
-// stylesheet, and measures it. `opt` arrives with its type's own fields set.
+// stylesheet. `opt` arrives with its type's own fields set.
 template <typename Option>
-double itemContrast(QWidget &w, QStyle::ControlElement element, Option opt,
-                    QStyle::State state) {
+QImage drawItem(QWidget &w, QStyle::ControlElement element, Option opt,
+                QStyle::State state) {
     opt.initFrom(&w);
     opt.state = QStyle::State_Enabled | QStyle::State_Active | state;
     opt.rect = QRect(QPoint(0, 0), kSampleSize);
@@ -474,7 +480,13 @@ double itemContrast(QWidget &w, QStyle::ControlElement element, Option opt,
     painter.setFont(sampleFont());
     w.style()->drawControl(element, &opt, &painter, &w);
     painter.end();
-    return drawnTextContrast(image, middleStrip(250));
+    return image;
+}
+
+template <typename Option>
+double itemContrast(QWidget &w, QStyle::ControlElement element, const Option &opt,
+                    QStyle::State state) {
+    return drawnTextContrast(drawItem(w, element, opt, state), middleStrip(250));
 }
 
 // Measures the text a field shows selected.
@@ -492,7 +504,7 @@ double selectionContrast(QWidget &field) {
 }  // namespace
 
 // INV-9
-TEST(ThemedstylesheetExtraction, Ants7885HighlightedTextIsReadable) {
+TEST(ThemedstylesheetExtraction, Ants7885HighlightedAndMutedTextIsReadable) {
     constexpr QStyle::State kSelected = QStyle::State_Selected;
     constexpr QStyle::State kHover = QStyle::State_MouseOver;
     int measured = 0;
@@ -529,6 +541,30 @@ TEST(ThemedstylesheetExtraction, Ants7885HighlightedTextIsReadable) {
         check("tab, hover", itemContrast(tabs, QStyle::CE_TabBarTab, tab, kHover));
         check("tab, selected and hover",
               itemContrast(tabs, QStyle::CE_TabBarTab, tab, kSelected | kHover));
+
+        check("tab, not selected",
+              itemContrast(tabs, QStyle::CE_TabBarTab, tab, QStyle::State_None));
+        // The line under the selected tab, which no other tab has, against the
+        // tab's fill. 3:1 is WCAG 1.4.11's figure for a mark that is not text.
+        const auto lineContrast = [&](QStyle::State state) {
+            const QImage image = drawItem(tabs, QStyle::CE_TabBarTab, tab, state);
+            return Themes::contrastRatio(
+                image.pixelColor(image.width() / 2, image.height() - 2),
+                image.pixelColor(image.width() / 2, 10));
+        };
+        EXPECT_GE(lineContrast(kSelected), 3.0)
+            << theme.name.toStdString() << ": the selected tab's line is faint";
+        EXPECT_DOUBLE_EQ(lineContrast(QStyle::State_None), 1.0)
+            << theme.name.toStdString() << ": an unselected tab has a line too";
+
+        QStatusBar status;
+        status.setSizeGripEnabled(false);
+        applySheet(status, sheet);
+        status.showMessage(kSampleText);
+        QImage statusImage(kSampleSize, QImage::Format_RGB32);
+        statusImage.fill(Qt::magenta);
+        status.render(&statusImage);
+        check("status bar", drawnTextContrast(statusImage, middleStrip(150)));
 
         QListWidget list;
         QTreeWidget tree;
