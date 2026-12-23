@@ -111,9 +111,9 @@ The values in that example are illustrative, not measured. Rules on the shape:
  "generated_by": "upstream"}
 ```
 
-  The manifest's `runtime` entry pins tree-sitter itself the same way. A grammar entry may also carry `subdir` (where one repository holds two grammars, as tree-sitter-typescript holds `typescript` and `tsx`), `extra` (shared files copied beside the grammars, such as that repository's `common/scanner.h`) and `license_file` (where the licence is not named `LICENSE`). An entry pinned past its latest tag carries `pin_reason`, saying why.
+  The manifest's `runtime` entry pins tree-sitter itself the same way. A grammar entry may also carry `subdir` (where one repository holds two grammars, as tree-sitter-typescript holds `typescript` and `tsx`), `extra` (shared files copied beside the grammars, such as that repository's `common/scanner.h`) `license_file` (where the licence is not named `LICENSE`) and `keep_layout` (below, under *Languages*), which changes where the first two land. An entry pinned past its latest tag carries `pin_reason`, saying why.
 
-  A grammar is pinned to its latest release (its latest tag where it publishes no release), or to a later commit where that commit fixes a defect the release still has. tree-sitter-ruby is pinned to `ad907a69`, which fixes heredoc serialization buffer overflows in its scanner (committed 2026-03-10; its latest release, v0.23.1, is from 2024-11).
+  A grammar is pinned to its latest release (its latest tag where it publishes no release), or to a later commit where that commit fixes a defect the release still has. tree-sitter-ruby is pinned to `ad907a69`, which fixes heredoc serialization buffer overflows in its scanner (committed 2026-03-10; its latest release, v0.23.1, is from 2024-11). The OCaml grammars are pinned to `3b2e14e0`, one commit past v0.26.0, which stops deeply nested comments overflowing the stack.
 
   Where no upstream commit fixes a defect, the entry's `patches` lists patch files under `third_party/tree-sitter-grammars/patches/`, which `tools/vendor-grammars.sh` applies after each copy and stops on when one fails. tree-sitter-python carries `python-ants-6344.patch`, so a plain string nested in an f-string's field no longer ends the f-string for indentation (ANTS-6344).
 
@@ -124,11 +124,11 @@ The values in that example are illustrative, not measured. Rules on the shape:
 | Ship | Languages (ids) |
 |---|---|
 | 1 | `c`, `cpp`, `python`, `bash`, `lua`, `glsl`, `javascript`, `typescript`, `tsx`, `rust`, `go`, `java` |
-| 3 | `c_sharp`, `kotlin`, `swift`, `php`, `ruby`, `cmake`, `scala`, `dart`, `zig`, `elixir`, `haskell`, `ocaml`, `objc`, `r`, `julia`, `nix`, `qmljs`, `sql`, `perl`, `make`, `css` |
+| 3 | `c_sharp`, `kotlin`, `swift`, `php`, `ruby`, `cmake`, `scala`, `dart`, `zig`, `elixir`, `haskell`, `ocaml`, `ocaml_interface`, `objc`, `r`, `julia`, `nix`, `qmljs`, `sql`, `perl`, `make`, `css` |
 
-  Ship 3 lands in batches. The first adds `c_sharp`, `ruby`, `qmljs`, `make` and `css` (the user's request through Groundwork, 2026-10-16). The second adds `scala`, `zig`, `julia` and `objc` (2026-10-20); `elixir` waits on query predicates (ANTS-5792). The third adds `kotlin`, `cmake`, `haskell`, `r` and `nix` (2026-10-20). `ocaml` waits with `php`: its `scanner.c` includes `../../../common/scanner.h`, the same vendoring question. `sql` and `perl` commit no `parser.c` at their latest release, only on a generated branch, and `swift` commits none; all three wait on the generate step above. `dart` publishes no release or tag. `php` follows once § 12's first open question is settled (ANTS-5751); it is the grammar for PHP mixed with HTML, from tree-sitter-php's `php` subdirectory. `qmljs` comes from `yuja/tree-sitter-qmljs`, a personal repository: no tree-sitter organisation hosts a QML grammar (`gh api repos/tree-sitter-grammars/tree-sitter-qmljs` → 404, 2026-10-16).
+  Ship 3 lands in batches. The first adds `c_sharp`, `ruby`, `qmljs`, `make` and `css` (the user's request through Groundwork, 2026-10-16). The second adds `scala`, `zig`, `julia` and `objc` (2026-10-20); `elixir` waits on query predicates (ANTS-5792). The third adds `kotlin`, `cmake`, `haskell`, `r` and `nix` (2026-10-20). The fourth adds `php`, `ocaml` and `ocaml_interface` (2026-12-23). `.mli` files have a grammar of their own, `ocaml_interface`, as upstream splits them. `sql` and `perl` commit no `parser.c` at their latest release, only on a generated branch, and `swift` commits none; all three wait on the generate step above. `dart` publishes no release or tag. `php` is the grammar for PHP mixed with HTML, from tree-sitter-php's `php` subdirectory. `qmljs` comes from `yuja/tree-sitter-qmljs`, a personal repository: no tree-sitter organisation hosts a QML grammar (`gh api repos/tree-sitter-grammars/tree-sitter-qmljs` → 404, 2026-10-16).
 
-  `tools/vendor-grammars.sh` does not yet copy the other `src/*.h` files; this batch adds that, for qmljs's `typescript-scanner.h`. tree-sitter-php's `php/src/scanner.c` includes `../../common/scanner.h`, the path tree-sitter-typescript's `extra` already fills (`third_party/tree-sitter-grammars/common/scanner.h`; read from both repositories, 2026-10-16). The two files must be vendored to different paths, and how is open (§ 12).
+  A grammar whose scanner includes its repository's `common/scanner.h` by relative path is vendored with `keep_layout:true` in its manifest entry: its files and its `extra` keep their repository paths under `<lang>/` (`php/php/src/parser.c`, `php/common/scanner.h`), so two repositories' headers never meet. `CMakeLists.txt` names each such grammar's directory in `_ants_ts_dir_<lang>`. `typescript` and `tsx` share one repository, so theirs stays beside the grammars.
 
   Ship 1 covers every language `SymbolQuery::Lang` names except its `Generic` brace family, plus the most used modern languages. A ship-3 grammar is added only after its upstream repository has been checked as maintained, MIT- or Apache-licensed, and buildable from vendored sources. One that fails stays `no_grammar` and gets a roadmap note. A language with files present but no grammar is reported, never dropped (INV-9).
 
@@ -327,7 +327,6 @@ The fixture's `.dart` file is never parsed; it exists to be reported.
 ## 12. Open questions
 
 - **LSP.** This spec defers it (§ 9.2). The user may want it in ship 2 instead.
-- **Where tree-sitter-php's `common/scanner.h` is vendored** (§ 2.3). The layout, the `MANIFEST.json` field that places it, `tools/vendor-grammars.sh` and `CMakeLists.txt` must agree, and `php` waits on the answer.
 - **The CMake grammar.** `uyha/tree-sitter-cmake` is claude-config's suggestion. Whether it is maintained and licensed for vendoring is unchecked; ship 3's admission rule (§ 2.3) decides it.
 
 ## Cold-eyes loop log

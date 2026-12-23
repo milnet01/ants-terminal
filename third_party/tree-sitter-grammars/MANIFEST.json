@@ -253,6 +253,48 @@
       "sha256": "52cbf49d3e080b45dd8147adb37d7bc2aa709fa100e040f48fb482a2b3754852",
       "license": "MIT",
       "generated_by": "upstream"
+    },
+    {
+      "lang": "php",
+      "repo": "https://github.com/tree-sitter/tree-sitter-php",
+      "tag": "v0.26.0",
+      "commit": "5c10d02ee7baab9c3dc3b269707bf8376b332b12",
+      "sha256": "6292d81850d78fbb155ee56efc3798f853aa6b3925a11c47e8a057504681cbce",
+      "license": "MIT",
+      "generated_by": "upstream",
+      "subdir": "php",
+      "extra": [
+        "common/scanner.h"
+      ],
+      "keep_layout": true
+    },
+    {
+      "lang": "ocaml",
+      "repo": "https://github.com/tree-sitter/tree-sitter-ocaml",
+      "commit": "3b2e14e0697d405c9aa0beddfa09b71f45abc504",
+      "pin_reason": "Past v0.26.0, the latest tag, for its fix to a stack overflow on deeply nested comments.",
+      "sha256": "e7a26cc4c2495d80f86426fb7afb9573a8cc6a3c5bea26c562170682c7c3235e",
+      "license": "MIT",
+      "generated_by": "upstream",
+      "subdir": "grammars/ocaml",
+      "extra": [
+        "common/scanner.h"
+      ],
+      "keep_layout": true
+    },
+    {
+      "lang": "ocaml_interface",
+      "repo": "https://github.com/tree-sitter/tree-sitter-ocaml",
+      "commit": "3b2e14e0697d405c9aa0beddfa09b71f45abc504",
+      "pin_reason": "Past v0.26.0, the latest tag, for its fix to a stack overflow on deeply nested comments.",
+      "sha256": "e7a26cc4c2495d80f86426fb7afb9573a8cc6a3c5bea26c562170682c7c3235e",
+      "license": "MIT",
+      "generated_by": "upstream",
+      "subdir": "grammars/interface",
+      "extra": [
+        "common/scanner.h"
+      ],
+      "keep_layout": true
     }
   ]
 }

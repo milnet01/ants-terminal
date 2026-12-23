@@ -35,6 +35,9 @@ const TSLanguage *tree_sitter_cmake();
 const TSLanguage *tree_sitter_haskell();
 const TSLanguage *tree_sitter_r();
 const TSLanguage *tree_sitter_nix();
+const TSLanguage *tree_sitter_php();
+const TSLanguage *tree_sitter_ocaml();
+const TSLanguage *tree_sitter_ocaml_interface();
 }
 
 namespace trace {
@@ -70,6 +73,10 @@ const std::vector<Language> &languages() {
         {"haskell", &tree_sitter_haskell},
         {"r", &tree_sitter_r},
         {"nix", &tree_sitter_nix},
+        // Ship 3, fourth batch.
+        {"php", &tree_sitter_php},
+        {"ocaml", &tree_sitter_ocaml},
+        {"ocaml_interface", &tree_sitter_ocaml_interface},
     };
     return all;
 }
@@ -120,12 +127,14 @@ const QHash<QString, QString> &extensionMap() {
         add("haskell", {"hs"});
         add("r", {"r"});
         add("nix", {"nix"});
+        // Ship 3, fourth batch.
+        add("php", {"php"});
+        add("ocaml", {"ml"});
+        add("ocaml_interface", {"mli"});
         // Ship 3: known, not yet vendored, so reported as no_grammar.
         add("swift", {"swift"});
-        add("php", {"php"});
         add("dart", {"dart"});
         add("elixir", {"ex", "exs"});
-        add("ocaml", {"ml", "mli"});
         add("sql", {"sql"});
         add("perl", {"pl", "pm"});
         return m;
@@ -158,6 +167,7 @@ QString languageForFile(const QString &fileName, const QByteArray &head) {
     if (interp == "node") return QStringLiteral("javascript");
     if (interp == "perl") return QStringLiteral("perl");
     if (interp == "ruby") return QStringLiteral("ruby");
+    if (interp == "php") return QStringLiteral("php");
     return {};
 }
 

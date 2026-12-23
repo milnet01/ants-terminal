@@ -146,6 +146,30 @@ check "both hashes are pinned" \
       "$([[ -n "$(jq -r .runtime.sha256 "$manifest")" && -n "$(jq -r '.grammars[0].sha256' "$manifest")" ]] \
          && echo 0 || echo 1)"
 
+echo "keep_layout keeps a grammar's shared header inside its own folder (ANTS-5751)"
+mkdir -p "$tmp/src/ts-abc/sub/src/tree_sitter" "$tmp/src/ts-abc/common"
+echo 'int y;' > "$tmp/src/ts-abc/sub/src/parser.c"
+echo '#include "../../common/scanner.h"' > "$tmp/src/ts-abc/sub/src/scanner.c"
+echo '/* h */' > "$tmp/src/ts-abc/sub/src/tree_sitter/parser.h"
+echo '/* its own */' > "$tmp/src/ts-abc/common/scanner.h"
+tar -czf "$tmp/kept.tar.gz" -C "$tmp/src" ts-abc
+setup
+jq '.grammars = [{"lang": "k", "repo": "https://github.com/x/k", "commit": "def", "sha256": "",
+                  "subdir": "sub", "extra": ["common/scanner.h"], "keep_layout": true}]' \
+    "$manifest" > "$tmp/m.json" && cp "$tmp/m.json" "$manifest"
+g="$tree/third_party/tree-sitter-grammars"
+mkdir -p "$g/common" && echo '/* another grammar */' > "$g/common/scanner.h"
+out=$(PATH="$tmp/bin:$PATH" TMPDIR="$tmp" STUB_TARBALL="$tmp/kept.tar.gz" \
+      bash "$tree/tools/vendor-grammars.sh" --pin k 2>&1)
+rc=$?
+check "exit 0 (got $rc)" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
+check "the grammar sits at its repository path" \
+      "$([[ -f "$g/k/sub/src/parser.c" && -f "$g/k/LICENSE" ]] && echo 0 || echo 1)"
+check "the header its scanner includes is its own" \
+      "$(grep -qs 'its own' "$g/k/sub/src/../../common/scanner.h" && echo 0 || echo 1)"
+check "the shared header beside the grammars is untouched" \
+      "$(grep -q 'another grammar' "$g/common/scanner.h" && echo 0 || echo 1)"
+
 if [[ $failures -gt 0 ]]; then
     echo "FAILED: $failures assertion(s)"
     echo "$out"

@@ -26,6 +26,10 @@ Test contract for ANTS-6631. `tools/vendor-grammars.sh` runs `fetch` inside
   each hash and copies each grammar. The stub `curl` takes half a second
   per download and records an overlap. Red before ANTS-7326, which
   downloaded each in turn.
+- **INV-6 (ANTS-5751)** — an entry with `keep_layout` is copied to its
+  repository paths under `<lang>/`, its `extra` files included, so its
+  scanner includes its own repository's header and the header another grammar
+  put beside the grammars is untouched.
 
 ## Test plan
 

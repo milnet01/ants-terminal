@@ -22,7 +22,8 @@ TEST(TraceGrammars, EveryShipOneLanguageLoads) {
         "javascript", "typescript", "tsx", "rust", "go", "java",
         "c_sharp", "ruby", "qmljs", "make", "css",
         "scala", "zig", "julia", "objc",
-        "kotlin", "cmake", "haskell", "r", "nix"};
+        "kotlin", "cmake", "haskell", "r", "nix",
+        "php", "ocaml", "ocaml_interface"};
     std::vector<std::string> ids;
     for (const trace::Language &l : trace::languages()) ids.emplace_back(l.id);
     EXPECT_EQ(expected, ids) << "the vendored set must be § 2.3's ship-1 list and ship-3 batches";
@@ -50,6 +51,11 @@ TEST(TraceGrammars, EveryShipOneLanguageLoads) {
         EXPECT_EQ(trace::languageFor(QString::fromLatin1(l.id)), lang);
     }
     EXPECT_EQ(trace::languageFor(QStringLiteral("dart")), nullptr);
+}
+
+TEST(TraceGrammars, PhpShebangIsPhp) {
+    EXPECT_EQ(trace::languageForFile(QStringLiteral("tool"), "#!/usr/bin/env php\n<?php\n"),
+              QStringLiteral("php"));
 }
 
 // § 2.4 — every built-in query file compiles against its vendored grammar,

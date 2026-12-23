@@ -17,6 +17,9 @@
 #            -> third_party/tree-sitter-grammars/<lang>/
 #   extra    each "extra" path, from the tarball root to the same relative
 #            path under third_party/tree-sitter-grammars/
+#   keep_layout  true: the grammar's files and its "extra" keep their
+#            repository paths under third_party/tree-sitter-grammars/<lang>/,
+#            so a scanner's ../../common/scanner.h is its own repository's
 #   patches  each "patches" file, applied with patch -p1 from
 #            third_party/tree-sitter-grammars/ after the copy; one that does
 #            not apply stops the script
@@ -126,8 +129,11 @@ for ((i = 0; i < count; i++)); do
         echo "vendor-grammars: $lang has no committed src/parser.c" >&2
         exit 1
     fi
-    dest="$grammars_dir/$lang"
-    rm -rf "$dest"
+    home="$grammars_dir/$lang" dest="$grammars_dir/$lang" extra_dir="$grammars_dir"
+    if [ "$(jq -r ".grammars[$i].keep_layout // false" "$manifest")" = true ]; then
+        dest="$home${sub:+/$sub}" extra_dir="$home"
+    fi
+    rm -rf "$home"
     mkdir -p "$dest/src/tree_sitter"
     cp "$gsrc/parser.c" "$dest/src/"
     [ -f "$gsrc/scanner.c" ] && cp "$gsrc/scanner.c" "$dest/src/"
@@ -135,11 +141,11 @@ for ((i = 0; i < count; i++)); do
     for h in "$gsrc"/*.h; do [ -f "$h" ] && cp "$h" "$dest/src/"; done
     cp "$gsrc"/tree_sitter/*.h "$dest/src/tree_sitter/"
     lic=$(jq -r ".grammars[$i].license_file // \"LICENSE\"" "$manifest")
-    cp "$src/$lic" "$dest/LICENSE"
+    cp "$src/$lic" "$home/LICENSE"
     while IFS= read -r extra; do
         [ -n "$extra" ] || continue
-        mkdir -p "$grammars_dir/$(dirname "$extra")"
-        cp "$src/$extra" "$grammars_dir/$extra"
+        mkdir -p "$extra_dir/$(dirname "$extra")"
+        cp "$src/$extra" "$extra_dir/$extra"
     done < <(jq -r ".grammars[$i].extra // [] | .[]" "$manifest")
     # Local fixes upstream has not released: they must survive a refresh.
     while IFS= read -r p; do

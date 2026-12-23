@@ -504,7 +504,9 @@ TEST_F(TraceServe, Inv10EmptyAnswerSaysWhatItScanned) {
         QStringLiteral("scala"),      QStringLiteral("zig"),  QStringLiteral("julia"),
         QStringLiteral("objc"),
         QStringLiteral("kotlin"),     QStringLiteral("cmake"), QStringLiteral("haskell"),
-        QStringLiteral("r"),          QStringLiteral("nix")};
+        QStringLiteral("r"),          QStringLiteral("nix"),
+        QStringLiteral("php"),        QStringLiteral("ocaml"),
+        QStringLiteral("ocaml_interface")};
     EXPECT_EQ(langs, fixtureLangs) << dump(scanned);
 }
 
@@ -800,6 +802,26 @@ TEST_F(TraceServe, Ship3ThirdBatchDefinitionsAndCallers) {
                          QLatin1String("no_grammar") &&
                      batch.contains(v.toObject().value(QStringLiteral("lang")).toString()))
             << dump(v);
+}
+
+// § 2.3, ship 3's fourth batch — the same shape with its own probe name. The
+// .mli probe holds a declaration only: an interface file has no calls.
+TEST_F(TraceServe, Ship3FourthBatchDefinitionsAndCallers) {
+    const QJsonObject r = traceSymbol(QStringLiteral("shipThreeBatchFour"));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+    QSet<QString> defFiles, declFiles, callerFiles;
+    for (const QJsonValue &v : arr(r, "definitions")) {
+        const QJsonObject o = v.toObject();
+        (o.value(QStringLiteral("is_declaration")).toBool() ? declFiles : defFiles)
+            .insert(o.value(QStringLiteral("file")).toString());
+    }
+    for (const QJsonValue &v : arr(r, "callers"))
+        callerFiles.insert(v.toObject().value(QStringLiteral("file")).toString());
+    const QSet<QString> files{QStringLiteral("probe.php"), QStringLiteral("probe.ml")};
+    EXPECT_EQ(defFiles, files) << dump(arr(r, "definitions"));
+    EXPECT_EQ(declFiles, QSet<QString>{QStringLiteral("probe.mli")})
+        << dump(arr(r, "definitions"));
+    EXPECT_EQ(callerFiles, files) << dump(arr(r, "callers"));
 }
 
 // INV-22 — in a git checkout a git-ignored file is not walked, and a symlink

@@ -1456,17 +1456,26 @@ set_target_properties(ants-terminal PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Generated C we do not maintain: no ants_warnings, -w, no unity batching
 # (each parser.c defines the same static names).
 set(_ants_ts_grammars c cpp python bash lua glsl javascript typescript tsx rust go java
-    c_sharp ruby qmljs make css scala zig julia objc kotlin cmake haskell r nix)
+    c_sharp ruby qmljs make css scala zig julia objc kotlin cmake haskell r nix
+    php ocaml ocaml_interface)
+# A grammar vendored with keep_layout (MANIFEST.json) sits at its repository
+# path, so its scanner finds its own repository's common/scanner.h.
+set(_ants_ts_dir_php php/php)
+set(_ants_ts_dir_ocaml ocaml/grammars/ocaml)
+set(_ants_ts_dir_ocaml_interface ocaml_interface/grammars/interface)
 set(_ants_ts_sources third_party/tree-sitter/lib/src/lib.c)
 foreach(_g IN LISTS _ants_ts_grammars)
-    list(APPEND _ants_ts_sources third_party/tree-sitter-grammars/${_g}/src/parser.c)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tree-sitter-grammars/${_g}/src/scanner.c")
-        list(APPEND _ants_ts_sources third_party/tree-sitter-grammars/${_g}/src/scanner.c)
-        # typescript and tsx share ../../common/scanner.h, which includes
+    set(_src third_party/tree-sitter-grammars/${_g}/src)
+    if(DEFINED _ants_ts_dir_${_g})
+        set(_src third_party/tree-sitter-grammars/${_ants_ts_dir_${_g}}/src)
+    endif()
+    list(APPEND _ants_ts_sources ${_src}/parser.c)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_src}/scanner.c")
+        list(APPEND _ants_ts_sources ${_src}/scanner.c)
+        # A shared common/scanner.h (typescript, php, ocaml) includes
         # "tree_sitter/parser.h" as though it sat in the grammar's src/.
-        set_source_files_properties(third_party/tree-sitter-grammars/${_g}/src/scanner.c
-            PROPERTIES INCLUDE_DIRECTORIES
-            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tree-sitter-grammars/${_g}/src")
+        set_source_files_properties(${_src}/scanner.c PROPERTIES INCLUDE_DIRECTORIES
+            "${CMAKE_CURRENT_SOURCE_DIR}/${_src}")
     endif()
 endforeach()
 add_library(ants_treesitter_lib STATIC ${_ants_ts_sources})
