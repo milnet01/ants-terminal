@@ -12,6 +12,7 @@
 
 #include "claudeintegration.h"
 #include "antsversion.h"
+#include "appimageenv.h"
 #include "config.h"
 #include "debuglog.h"
 #include "mcpdcall.h"
@@ -260,6 +261,7 @@ private:
 }  // namespace
 
 int main(int argc, char **argv) {
+    AppImageEnv::dropForeignImage();
     // ANTS-5340 — before anything reads stdin or the config: Help → About
     // asks this on every open.
     for (int i = 1; i < argc; ++i) {

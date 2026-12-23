@@ -12,6 +12,7 @@
 // shells in its tabs.
 
 #include <QByteArray>
+#include <QString>
 
 namespace AppImageEnv {
 
@@ -23,5 +24,11 @@ QByteArray withoutEntry(const QByteArray &pathList, const QByteArray &entry);
 // (unsetting it when nothing is left) and unsets ANTS_OPENSSL3_SHIM. Does
 // nothing when ANTS_OPENSSL3_SHIM is unset. Call first thing in main().
 void dropOpenSsl3Shim();
+
+// Unsets APPIMAGE and APPDIR unless APPDIR holds this program. Every program
+// started inside another AppImage inherits them, and APPIMAGE would then name
+// that image as the file to update, relaunch and register (ANTS-8059). Call at
+// the top of main(). `program` is this executable's path; tests pass their own.
+void dropForeignImage(const QString &program = QStringLiteral("/proc/self/exe"));
 
 }  // namespace AppImageEnv

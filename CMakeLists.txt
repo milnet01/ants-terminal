@@ -666,6 +666,7 @@ add_library(ants_mcpcore_lib STATIC
     ${ANTS_RC_MCP_SOURCES_REL}
     src/remotecontrolgate.cpp
     src/localsockethub.cpp       # ANTS-5144
+    src/appimageenv.cpp          # ANTS-5574, ANTS-8059: ants-mcpd calls it too
     src/fileoutline.cpp
     src/mutationprobe.cpp        # ANTS-4398
     src/processdrain.cpp         # ANTS-6497
@@ -913,7 +914,6 @@ add_library(ants_core_lib STATIC
     src/claudeupdatewrapper.cpp  # ANTS-7844
     src/vtstream.cpp
     src/inlineimagedecode.cpp # ANTS-1061
-    src/appimageenv.cpp       # ANTS-5574
     src/appimagedesktop.cpp   # AppImage menu entry + panel icon
     src/shellhistory.cpp      # ANTS-5685
 )
@@ -5252,6 +5252,7 @@ if(ANTS_TESTS)
         SRC_DEBTSWEEPENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/debtsweepengine.cpp")
     set_property(SOURCE tests/features/appimage_openssl3_shim/test_appimage_openssl3_shim.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
+        SRC_MCPDMAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/mcpdmain.cpp"
         SRC_MAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp")
     set_property(SOURCE tests/features/appimage_desktop_integration/test_appimage_desktop_integration.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS

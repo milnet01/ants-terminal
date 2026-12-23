@@ -327,6 +327,7 @@ int main(int argc, char *argv[]) {
     // ANTS-5574 — the loader has already read AppRun's OpenSSL 3 shim from
     // LD_LIBRARY_PATH; drop it so the shells in our tabs never inherit it.
     AppImageEnv::dropOpenSsl3Shim();
+    AppImageEnv::dropForeignImage();
 
     // Ignore SIGPIPE — writing to a closed PTY delivers SIGPIPE which would
     // terminate the process.  Qt handles write errors via return codes.

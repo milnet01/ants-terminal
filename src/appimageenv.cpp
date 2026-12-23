@@ -1,5 +1,7 @@
 #include "appimageenv.h"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QList>
 
 namespace AppImageEnv {
@@ -20,6 +22,15 @@ void dropOpenSsl3Shim() {
     else
         qputenv("LD_LIBRARY_PATH", rest);
     qunsetenv("ANTS_OPENSSL3_SHIM");
+}
+
+void dropForeignImage(const QString &program) {
+    const QString appDir = QFileInfo(QFile::decodeName(qgetenv("APPDIR"))).canonicalFilePath();
+    if (!appDir.isEmpty() && !qEnvironmentVariableIsEmpty("APPDIR") &&
+        QFileInfo(program).canonicalFilePath().startsWith(appDir + QLatin1Char('/')))
+        return;
+    qunsetenv("APPIMAGE");
+    qunsetenv("APPDIR");
 }
 
 }  // namespace AppImageEnv
