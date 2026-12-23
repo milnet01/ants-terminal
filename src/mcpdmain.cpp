@@ -23,6 +23,7 @@
 #include "mcpspill.h"
 #include "mcptoolregistry.h"
 #include "mcpundeclaredargs.h"
+#include "quitsignals.h"
 #include "remotecontrol.h"
 #include "rootprovider.h"
 #include "secureio.h"
@@ -43,7 +44,6 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -398,23 +398,9 @@ int main(int argc, char **argv) {
 
     UsageSnapshot usage(pipeline, app);
 
-    // SIGTERM / SIGINT reach aboutToQuit through a self-pipe, so a client that
-    // stops the server by signal still gets the final write.
-    static int sigPipe[2] = {-1, -1};
-    std::unique_ptr<QSocketNotifier> sigNotifier;
-    if (::pipe2(sigPipe, O_CLOEXEC | O_NONBLOCK) == 0) {
-        struct sigaction sa {};
-        sa.sa_handler = [](int) {
-            const char c = 1;
-            [[maybe_unused]] const ssize_t n = ::write(sigPipe[1], &c, 1);
-        };
-        sigemptyset(&sa.sa_mask);
-        ::sigaction(SIGTERM, &sa, nullptr);
-        ::sigaction(SIGINT, &sa, nullptr);
-        sigNotifier = std::make_unique<QSocketNotifier>(sigPipe[0], QSocketNotifier::Read);
-        QObject::connect(sigNotifier.get(), &QSocketNotifier::activated, &app,
-                         [] { QCoreApplication::quit(); });
-    }
+    // SIGTERM / SIGINT reach aboutToQuit, so a client that stops the server by
+    // signal still gets the final write.
+    ants::onQuitSignal(&app, [] { QCoreApplication::quit(); });
 
     // ANTS-5320 — stdin EOF ends reading, not the process. Every dispatched
     // line ends in exactly one reply() or finish(); off-thread and forwarded

@@ -4,6 +4,7 @@
 #include "appimageenv.h"
 #include "claudesessionrequest.h"  // ANTS-7912 — --claude-session
 #include "claudeupdatewrapper.h"
+#include "quitsignals.h"
 #include "remotecontrol.h"
 #include "terminalaccessible.h"  // ANTS-1078 — screen-reader factory
 #include "dialogshowtracer.h"
@@ -18,7 +19,6 @@
 #include <QJsonDocument>
 #include "debuglog.h"
 #include <QCommandLineParser>
-#include <QSocketNotifier>
 #include <QTimer>
 #include <QFont>
 #include <QSurfaceFormat>
@@ -34,7 +34,6 @@
 #include <QStyleFactory>
 
 #include <csignal>
-#include <fcntl.h>
 #include <unistd.h>
 #include <cstdio>
 
@@ -525,30 +524,17 @@ int main(int argc, char *argv[]) {
 
     // ANTS-5655 — a reboot or logout ends the process with SIGTERM, which
     // skips closeEvent and its save; so does Ctrl+C in the terminal that
-    // launched it (SIGINT, ANTS-7308). Either signal reaches the event loop
-    // through a self-pipe, as in ants-mcpd. The first window saves last:
+    // launched it (SIGINT, ANTS-7308). The first window saves last:
     // tab_order.txt leads with the saving window's tabs, and restore
     // reopens them in that order.
-    static int sigPipe[2] = {-1, -1};
-    if (::pipe2(sigPipe, O_CLOEXEC | O_NONBLOCK) == 0) {
-        struct sigaction sa {};
-        sa.sa_handler = [](int) {
-            const char c = 1;
-            [[maybe_unused]] const ssize_t n = ::write(sigPipe[1], &c, 1);
-        };
-        sigemptyset(&sa.sa_mask);
-        ::sigaction(SIGTERM, &sa, nullptr);
-        ::sigaction(SIGINT, &sa, nullptr);
-        auto *sigNotifier = new QSocketNotifier(sigPipe[0], QSocketNotifier::Read, &app);
-        QObject::connect(sigNotifier, &QSocketNotifier::activated, &app, [&window] {
-            for (QWidget *top : QApplication::topLevelWidgets()) {
-                auto *other = qobject_cast<MainWindow *>(top);
-                if (other && other != &window) other->saveSessionsForShutdown();
-            }
-            window.saveSessionsForShutdown();
-            QCoreApplication::quit();
-        });
-    }
+    ants::onQuitSignal(&app, [&window] {
+        for (QWidget *top : QApplication::topLevelWidgets()) {
+            auto *other = qobject_cast<MainWindow *>(top);
+            if (other && other != &window) other->saveSessionsForShutdown();
+        }
+        window.saveSessionsForShutdown();
+        QCoreApplication::quit();
+    });
 
     // Debug-only graceful auto-quit. Env-gated, no production effect.
     // Kept in tree for future LSan / shutdown-ordering investigations

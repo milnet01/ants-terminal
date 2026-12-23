@@ -672,6 +672,7 @@
         "src/diewithparent.h",
         "src/hookentry.h",
         "src/main.cpp",
+        "src/quitsignals.h",
         "src/reviewwip.cpp",
         "src/reviewwip.h",
         "src/settingsdialog.cpp",

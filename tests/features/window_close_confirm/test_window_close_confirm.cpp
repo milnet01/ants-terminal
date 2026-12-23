@@ -8,7 +8,13 @@
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
 
+#include "quitsignals.h"
+
+#include <QCoreApplication>
+#include <QObject>
+
 #include <cctype>
+#include <csignal>
 #include <regex>
 #include <string>
 #include <gtest/gtest.h>
@@ -246,6 +252,35 @@ TEST(WindowCloseConfirm, Inv6_everyCancelClearsThePendingRelaunch) {
            "ANTS-6636-INV-6: Close anyway sets m_closeConfirmed before dlg->close(), whose "
            "rejected signal would otherwise cancel the relaunch it is closing for");
     EXPECT_EQ(0, expect_failures()) << "Inv6_everyCancelClearsThePendingRelaunch failed";
+}
+
+// ANTS-8050 — signals call back once, not on every event-loop pass after them.
+TEST(WindowCloseConfirm, Inv7_aQuitSignalCallsBackOnce) {
+    struct sigaction oldTerm {}, oldInt {};
+    ::sigaction(SIGTERM, nullptr, &oldTerm);
+    ::sigaction(SIGINT, nullptr, &oldInt);
+    int calls = 0;
+    {
+        QObject context;
+        ants::onQuitSignal(&context, [&calls] { ++calls; });
+        ::raise(SIGTERM);
+        ::raise(SIGINT);
+        for (int i = 0; i < 20; ++i) QCoreApplication::processEvents();
+        EXPECT_EQ(calls, 1);
+        ::raise(SIGTERM);
+        for (int i = 0; i < 20; ++i) QCoreApplication::processEvents();
+        EXPECT_EQ(calls, 2) << "a later signal is heard";
+    }
+    ::sigaction(SIGTERM, &oldTerm, nullptr);
+    ::sigaction(SIGINT, &oldInt, nullptr);
+}
+
+TEST(WindowCloseConfirm, Inv7_aQuitSignalSkipsTheQuestion) {
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::stripComments(ants_test::slurpMainWindow()),
+        "void MainWindow::saveSessionsForShutdown(");
+    EXPECT_TRUE(contains(body, "m_closeConfirmed = true"))
+        << "a program in any pane makes closeEvent refuse the quit";
 }
 
 }  // namespace

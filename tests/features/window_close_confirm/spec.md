@@ -62,6 +62,13 @@ must define a function whose signature matches
 INV-5 to find it; a differently-named helper would need this spec and
 test renamed together with it, not a change to what they check.
 
+## Closing on a signal (ANTS-8050)
+
+- **INV-7** — `ants::onQuitSignal` (`src/quitsignals.h`) calls back once for
+  the SIGTERM or SIGINT signals waiting, and again for a later one. The
+  callback saves through `saveSessionsForShutdown`, which marks the close
+  confirmed, so a program running in a pane cannot refuse the quit.
+
 ## Why source-grep, not behavioural
 
 No test in this project constructs a `MainWindow` — its constructor

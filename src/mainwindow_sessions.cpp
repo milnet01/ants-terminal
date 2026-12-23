@@ -120,6 +120,9 @@ void MainWindow::saveAllSessions(bool force) {
 }
 
 void MainWindow::saveSessionsForShutdown() {
+    // ANTS-8050 — whoever sent the signal has decided: closeEvent must not
+    // refuse the close to ask about the programs still running.
+    m_closeConfirmed = true;
     if (m_sessionSaveTimer) m_sessionSaveTimer->stop();
     saveTabColorSequence();
     saveAllSessions(/*force=*/true);
