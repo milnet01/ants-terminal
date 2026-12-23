@@ -99,6 +99,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Turning off the Undo button for model switches also hides one already on show** (ANTS-7186)
+
 - **A restored tab shows the text that was on its screen when you quit, just above the new prompt** (ANTS-5729)
   Long lines stay whole, and the text under a full-screen program such as vim
   is kept. An older version of Ants opens a session saved by this one as an
