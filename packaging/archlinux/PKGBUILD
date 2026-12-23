@@ -46,6 +46,10 @@ makedepends=(
   # co_change_family shell out to rg with no skip path, so an absent
   # ripgrep FAILS those tests rather than skipping them (ANTS-4717).
   'ripgrep'
+  # The suite needs both; without a system GTest, CMake fetches it over the
+  # network.
+  'gtest'
+  'git'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 # SKIP is intentional for the in-tree recipe: the v$pkgver tarball does

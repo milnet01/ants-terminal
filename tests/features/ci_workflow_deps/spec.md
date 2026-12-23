@@ -49,6 +49,12 @@ it here.
 engine reports them as incomplete rather than failing — so their absence from
 a recipe that runs no audit is correct, not a defect.
 
+**INV-2** — a recipe that may build with no network declares what the build
+would otherwise fetch or fail without: `packaging/debian/control` has
+`libgtest-dev`, `git` and `libqt6sql6-sqlite` in `Build-Depends`, and
+`libqt6sql6-sqlite` in `Depends`; the PKGBUILD has `gtest` and `git` in
+`makedepends`.
+
 ## Why the match strips comments
 
 The RPM spec discusses `ripgrep` in prose as well as declaring it, so a
