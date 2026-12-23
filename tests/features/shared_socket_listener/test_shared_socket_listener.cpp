@@ -16,6 +16,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 
@@ -36,6 +37,7 @@
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 #include "claudeintegration.h"
+#include "debuglog.h"
 #include "localsockethub.h"
 #include "remotecontrol.h"
 
@@ -342,6 +344,61 @@ TEST(SharedSocketListener, Ants7344HookEventsDecodeOffTheGuiThreadInOrder) {
     EXPECT_EQ(order, (QStringList{QStringLiteral("BIG"), QStringLiteral("SMALL")}));
     EXPECT_NE(ants::LocalSocketHub::lastHookDecodeThreadForTest(), QThread::currentThread())
         << "the GUI thread decoded the event";
+}
+
+// ANTS-4457 — a hook event that is lost, and a hook server that never starts,
+// each leave a line in the debug log.
+TEST(SharedSocketListener, Ants4457HookFailuresAreLogged) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_DATA_HOME", dir.path().toUtf8());
+    const QString logPath = DebugLog::logFilePath();
+    ASSERT_TRUE(logPath.startsWith(dir.path())) << logPath.toStdString();
+    const quint32 before = DebugLog::active();
+    DebugLog::setActive(0);
+    DebugLog::clear();   // closes any log an earlier test left open
+    DebugLog::setActive(DebugLog::Claude | DebugLog::Network);
+    const auto restore = qScopeGuard([before] {
+        DebugLog::setActive(0);
+        DebugLog::clear();
+        DebugLog::setActive(before);
+    });
+    const auto logged = [&logPath](const char *text) {
+        return waitUntil([&] {
+            QFile log(logPath);
+            return log.open(QIODevice::ReadOnly) && log.readAll().contains(text);
+        }, 3000);
+    };
+
+    ClaudeIntegration unstarted;
+    EXPECT_FALSE(unstarted.startHookServer(QString()));
+    EXPECT_TRUE(logged("claude hook server not started: no private runtime directory"));
+    EXPECT_FALSE(unstarted.startHookServer(dir.path() + "/absent/hooks.sock"));
+    EXPECT_TRUE(logged("claude hook server not started: could not listen on"));
+
+    const QString path = dir.path() + QStringLiteral("/hooks.sock");
+    ClaudeIntegration ci;
+    ASSERT_TRUE(ci.startHookServer(path));
+    {
+        QLocalSocket client;
+        client.connectToServer(path);
+        ASSERT_TRUE(client.waitForConnected(2000));
+        client.write("not json");
+        client.flush();
+        ASSERT_TRUE(waitUntil([&] { return client.bytesToWrite() == 0; }, 2000));
+        client.disconnectFromServer();
+    }
+    EXPECT_TRUE(logged("hook-drop (not a JSON object): 8 bytes"));
+
+    // The server hangs up part way, so what sendHook returns says nothing.
+    sendHook(path, QStringLiteral("BIG"), 300 * 1024);
+    EXPECT_TRUE(logged("hook-drop (over cap)"));
+
+    int live = ants::kMaxLiveConnections;
+    auto *refused = new QLocalSocket;
+    EXPECT_FALSE(ants::admitLiveConnection(&ci, refused, live));
+    EXPECT_TRUE(logged("local socket: connection refused, 64 already live"));
 }
 
 // INV-6 — destroying an owner closes and deletes the connections it served.

@@ -10,6 +10,8 @@
 #include "claudeintegration.h"
 #include "claudestateresolver.h"
 #include "claudetabtracker.h"
+#include "debuglog.h"
+#include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
 #include <QCoreApplication>
@@ -265,6 +267,36 @@ TEST(ClaudeStatusBarPerTab, QuestionIsNotAPermission) {
     ci.processHookEventForTest(permissionRequest(kSiblingSession, "Bash"));
     QCoreApplication::processEvents();
     EXPECT_EQ(permSpy.count(), 1) << "a real permission prompt no longer fires";
+}
+
+// I13 (ANTS-4457) — the debug log never holds a whole session id: a dropped
+// hook is logged with the first eight characters, as a received one is.
+TEST(ClaudeStatusBarPerTab, Ants4457HookLogTruncatesTheSessionId) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_DATA_HOME", tmp.path().toUtf8());
+    const QString logPath = DebugLog::logFilePath();
+    ASSERT_TRUE(logPath.startsWith(tmp.path())) << logPath.toStdString();
+    const quint32 before = DebugLog::active();
+    DebugLog::setActive(0);
+    DebugLog::clear();   // closes any log an earlier test left open
+    DebugLog::setActive(DebugLog::Claude);
+
+    ClaudeIntegration cold;   // the focused tab's Claude found, its transcript not yet
+    cold.setClaudePidForTest(4242);
+    cold.processHookEventForTest(preToolUse(kSiblingSession, "Bash"));
+
+    QFile log(logPath);
+    const bool opened = log.open(QIODevice::ReadOnly);
+    const QString text = QString::fromUtf8(log.readAll());
+    DebugLog::setActive(0);
+    DebugLog::clear();
+    DebugLog::setActive(before);
+    ASSERT_TRUE(opened);
+    ASSERT_TRUE(text.contains("hook-drop (cold-start): session=bbbbbbbb hook=PreToolUse"))
+        << text.toStdString();
+    EXPECT_FALSE(text.contains(QLatin1String(kSiblingSession))) << text.toStdString();
 }
 
 // I12 (ANTS-7917) — a question's start and end go out for every session,

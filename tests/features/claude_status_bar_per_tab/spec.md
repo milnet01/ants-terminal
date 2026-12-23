@@ -93,6 +93,10 @@ For every hook event arriving on the singleton's UDS:
   finishing emits nothing: a background agent or a parallel call shares the
   session while the question is still up. I7 still holds. Test:
   `ClaudeStatusBarPerTab.Ants7917QuestionPendingFollowsItsSession`.
+- **I13 — The hook log holds no whole session id (ANTS-4457).** With
+  Claude logging on, the lines for a received hook and for one dropped at
+  cold start show the session id's first eight characters. Test:
+  `ClaudeStatusBarPerTab.Ants4457HookLogTruncatesTheSessionId`.
 
 ## Out of scope
 
