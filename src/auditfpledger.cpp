@@ -90,6 +90,15 @@ QList<Entry> loadEntries(const QString &projectPath) {
         if (!e.isValid()) continue;
 
         const auto seen = positions.constFind(e.fingerprint);
+        if (o.value(QStringLiteral("revoked")).toBool()) {
+            // Blanked, then swept below: removing here would shift the
+            // positions of every later entry.
+            if (seen != positions.constEnd()) {
+                out[*seen].fingerprint.clear();
+                positions.erase(seen);
+            }
+            continue;
+        }
         if (seen != positions.constEnd()) {
             out[*seen] = e;
         } else {
@@ -97,6 +106,7 @@ QList<Entry> loadEntries(const QString &projectPath) {
             out.append(e);
         }
     }
+    out.removeIf([](const Entry &e) { return e.fingerprint.isEmpty(); });
     return out;
 }
 
@@ -126,7 +136,17 @@ QByteArray planRecords(QList<Entry> stored, const QList<RecordRequest> &requests
 
         RecordResult result;
         const auto at = positions.constFind(e.fingerprint);
-        if (at != positions.constEnd()) {
+        if (request.revoke) {
+            if (at == positions.constEnd()) {
+                result.outcome = RecordOutcome::NotRecorded;
+                result.entry = e;
+                results->append(result);
+                continue;
+            }
+            e.rule = stored.at(*at).rule;
+            result.outcome = RecordOutcome::Revoked;
+            positions.erase(at);
+        } else if (at != positions.constEnd()) {
             const Entry &held = stored.at(*at);
             if (!request.replaceReason || held.reason == e.reason) {
                 result.outcome = RecordOutcome::AlreadyRecorded;
@@ -152,6 +172,7 @@ QByteArray planRecords(QList<Entry> stored, const QList<RecordRequest> &requests
         o[QStringLiteral("rule")]        = e.rule;
         o[QStringLiteral("reason")]      = e.reason;
         o[QStringLiteral("timestamp")]   = e.timestamp;
+        if (request.revoke) o[QStringLiteral("revoked")] = true;
         // ANTS-1824 — one write() for record + newline. The file is opened
         // O_APPEND, so a single write lands atomically at EOF; the pre-fix
         // two-call form let a concurrent CC session's append interleave

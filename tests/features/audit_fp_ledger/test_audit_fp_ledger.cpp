@@ -175,6 +175,43 @@ TEST(AuditFpLedger, HeadlessRunnerEmptyLedgerNoSuppression) {
     EXPECT_EQ(counts.sampleCount, 2);
 }
 
+// INV-10 — a revoked row removes its fingerprint, its neighbours keep their
+// order, and a later row records it again.
+TEST(AuditFpLedger, RevokedRowRemovesTheFingerprint) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString a = QStringLiteral("aaaaaaaaaaaaaaaa");
+    const QString b = QStringLiteral("bbbbbbbbbbbbbbbb");
+    const QString c = QStringLiteral("cccccccccccccccc");
+    for (const QString &fp : {a, b, c}) {
+        Entry e;
+        e.fingerprint = fp;
+        e.rule = QStringLiteral("ruff");
+        ASSERT_TRUE(ants::auditfp::appendEntry(tmp.path(), e));
+    }
+    QFile f(tmp.path() + QStringLiteral("/.audit_cache/learned-fp.jsonl"));
+    const auto appendRaw = [&f](const QByteArray &fp, const QByteArray &extra) {
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Append));
+        f.write("{\"fingerprint\":\"" + fp + "\"" + extra + "}\n");
+        f.close();
+    };
+    const auto held = [&tmp] {
+        QStringList out;
+        for (const Entry &e : ants::auditfp::loadEntries(tmp.path()))
+            out << e.fingerprint;
+        return out;
+    };
+    appendRaw("dddddddddddddddd", ",\"revoked\":true");
+    EXPECT_EQ(held(), (QStringList{a, b, c})) << "nothing to revoke";
+    appendRaw(a.toLatin1(), ",\"revoked\":true");
+    EXPECT_EQ(held(), (QStringList{b, c}));
+    appendRaw(c.toLatin1(), ",\"reason\":\"new\"");
+    EXPECT_EQ(ants::auditfp::loadEntries(tmp.path()).last().reason,
+              QStringLiteral("new")) << "a later entry still lands in its place";
+    appendRaw(a.toLatin1(), "");
+    EXPECT_EQ(held(), (QStringList{b, c, a}));
+}
+
 // INV-9 — the GUI and the runner read a tool line with one parser, so a false
 // positive learned in the GUI on a path with a space, or on an indented line,
 // suppresses in the runner too.

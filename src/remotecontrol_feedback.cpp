@@ -2133,14 +2133,18 @@ struct AdParsed {
 // One finding's arguments. `item` is the call itself on the single form and
 // one element of entries[] on the batch, where `rule`, `reason` and
 // `replace_reason` fall back to the call's. Returns the bad_args message, or
-// an empty string on success.
-QString adParse(const QJsonObject &item, const QJsonObject &req, AdParsed *out) {
+// an empty string on success. `revoke` is the call's op: it needs no rule
+// beside a fingerprint, since the ledger holds the rule.
+QString adParse(const QJsonObject &item, const QJsonObject &req, bool revoke,
+                AdParsed *out) {
     const auto shared = [&](const QString &key) {
         return item.contains(key) ? item.value(key) : req.value(key);
     };
 
     const QString rule = shared(QStringLiteral("rule")).toString().trimmed();
-    if (rule.isEmpty()) {
+    QString fingerprint =
+        item.value(QStringLiteral("fingerprint")).toString().trimmed();
+    if (rule.isEmpty() && (!revoke || fingerprint.isEmpty())) {
         return QStringLiteral("audit_dismiss: `rule` is required (the audit "
                               "check id the finding came from)");
     }
@@ -2149,8 +2153,6 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, AdParsed *out) 
     // from which the server computes it. Computing server-side is the
     // preferred form — it guarantees the same hash the engine will look up.
     static const QRegularExpression rxFp(QStringLiteral("^[0-9a-f]{16}$"));
-    QString fingerprint =
-        item.value(QStringLiteral("fingerprint")).toString().trimmed();
     if (!fingerprint.isEmpty()) {
         if (!rxFp.match(fingerprint).hasMatch()) {
             return QStringLiteral("audit_dismiss: `fingerprint` must be 16 "
@@ -2173,8 +2175,13 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, AdParsed *out) 
     out->request.entry.fingerprint = std::move(fingerprint);
     out->request.entry.rule        = rule;
     out->request.entry.reason      = shared(QStringLiteral("reason")).toString();
+    out->request.revoke        = revoke;
     out->request.replaceReason =
         shared(QStringLiteral("replace_reason")).toBool();
+    if (revoke && out->request.replaceReason) {
+        return QStringLiteral("audit_dismiss: `replace_reason` belongs to "
+                              "op \"dismiss\"");
+    }
     if (out->request.replaceReason
         && out->request.entry.reason.trimmed().isEmpty()) {
         return QStringLiteral("audit_dismiss: `replace_reason` needs a "
@@ -2186,7 +2193,7 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, AdParsed *out) 
 
 // What one finding's reply says, on both forms. `reason` and `timestamp` are
 // what the ledger holds, which is not what the caller sent when nothing was
-// written.
+// written; `not_recorded` has neither.
 QJsonObject adResultFields(const AdParsed &parsed,
                            const ants::auditfp::RecordResult &result) {
     using ants::auditfp::RecordOutcome;
@@ -2196,6 +2203,13 @@ QJsonObject adResultFields(const AdParsed &parsed,
     // rather than taking the caller's — lets a caller confirm the hash it
     // will need if it wants to reference the entry later.
     o["computed"]    = parsed.computed;
+    if (result.outcome == RecordOutcome::NotRecorded) {
+        o["outcome"] = QStringLiteral("not_recorded");
+        o["hint"] = QStringLiteral("no dismissal in force has this fingerprint, "
+                                   "so nothing was written; send rule, file and "
+                                   "message as they were dismissed");
+        return o;
+    }
     o["rule"]        = result.entry.rule;
     o["reason"]      = result.entry.reason;
     o["timestamp"]   = result.entry.timestamp;
@@ -2214,6 +2228,11 @@ QJsonObject adResultFields(const AdParsed &parsed,
     case RecordOutcome::ReasonReplaced:
         o["outcome"] = QStringLiteral("reason_replaced");
         break;
+    case RecordOutcome::Revoked:
+        o["outcome"] = QStringLiteral("revoked");
+        break;
+    case RecordOutcome::NotRecorded:
+        break;  // returned above
     }
     return o;
 }
@@ -2229,7 +2248,7 @@ QJsonObject adWriteFailed(const QString &path) {
 // here (and on audit_falsepos_log) a row drops the refusal's `ok`, while
 // assign_id_batch rows keep ok:false.
 QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
-                          const QString &path, bool dryRun) {
+                          const QString &path, bool revoke, bool dryRun) {
     for (const char *key : {"fingerprint", "file", "message"}) {
         if (req.contains(QLatin1String(key))) {
             return mcp::refusal(QStringLiteral("bad_args"),
@@ -2251,7 +2270,11 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
     QJsonArray skipped;
     for (int i = 0; i < entries.size(); ++i) {
         AdParsed p;
-        const QString error = adParse(entries.at(i).toObject(), req, &p);
+        const QJsonObject item = entries.at(i).toObject();
+        const QString error = item.contains(QStringLiteral("op"))
+            ? QStringLiteral("audit_dismiss: `op` goes beside `entries`, not "
+                             "inside one; it applies to the whole call")
+            : adParse(item, req, revoke, &p);
         if (!error.isEmpty()) {
             QJsonObject row = mcp::refusal(QStringLiteral("bad_args"), error);
             row.remove(QStringLiteral("ok"));
@@ -2281,8 +2304,10 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
         QJsonObject row = adResultFields(parsed.at(i), results->at(i));
         row["index"] = indexes.at(i);
         applied.append(row);
-        changed = changed || results->at(i).outcome
-                                 != ants::auditfp::RecordOutcome::AlreadyRecorded;
+        const ants::auditfp::RecordOutcome outcome = results->at(i).outcome;
+        changed = changed
+            || (outcome != ants::auditfp::RecordOutcome::AlreadyRecorded
+                && outcome != ants::auditfp::RecordOutcome::NotRecorded);
     }
 
     QJsonObject out;
@@ -2315,11 +2340,25 @@ QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
     // append (ANTS-2227's convention on the sibling write verbs).
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
 
+    // ANTS-5410 — op "revoke" lifts a dismissal that proved wrong.
+    const QString op =
+        req.value(QStringLiteral("op")).toString(QStringLiteral("dismiss"));
+    const bool revoke = op == QLatin1String("revoke");
+    if (!revoke && op != QLatin1String("dismiss")) {
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_mode"),
+            QStringLiteral("audit_dismiss: op must be \"dismiss\" or \"revoke\"")));
+    }
+    if (revoke && req.value(QStringLiteral("replace_reason")).toBool()) {
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_op_combo"),
+            QStringLiteral("audit_dismiss: `replace_reason` belongs to op "
+                           "\"dismiss\"")));
+    }
+
     if (req.contains(QStringLiteral("entries")))
-        return QJsonDocument(adRecordBatch(req, root, path, dryRun));
+        return QJsonDocument(adRecordBatch(req, root, path, revoke, dryRun));
 
     AdParsed parsed;
-    const QString error = adParse(req, req, &parsed);
+    const QString error = adParse(req, req, revoke, &parsed);
     if (!error.isEmpty())
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), error));
 

@@ -25,6 +25,7 @@ TEST(McpUnknownOpCode, Inv1EveryMultiOpVerbAnswersBadMode) {
     ASSERT_TRUE(session.started());
 
     const QStringList verbs{
+        QStringLiteral("audit_dismiss"),
         QStringLiteral("build_status"),    QStringLiteral("changelog_log"),
         QStringLiteral("ci_report"),       QStringLiteral("colony"),
         QStringLiteral("feedback_log"),

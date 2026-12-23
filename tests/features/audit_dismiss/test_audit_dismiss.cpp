@@ -490,6 +490,119 @@ TEST(AuditDismiss, Inv11DryRunCoversBatchAndReplace) {
     EXPECT_EQ(ledger.readAll(), before) << "INV-11: dry_run wrote to the ledger";
 }
 
+// INV-12 — op:"revoke" lifts the suppression audit_run applies, keeps the old
+// row on disk, and a later dismissal takes hold again.
+TEST(AuditDismiss, Inv12RevokeLiftsTheSuppression) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const auto shown = [&tmp] {
+        return AuditRunner::internal::parseWithSuppression(
+                   kRule, kRaw, 10,
+                   ants::auditfp::fingerprintSet(
+                       ants::auditfp::loadEntries(tmp.path())))
+            .afterFilterCount;
+    };
+    ASSERT_TRUE(rc.cmdAuditDismiss(dismissReq(tmp.path())).object()
+                    .value(QStringLiteral("ok")).toBool());
+    ASSERT_EQ(shown(), 0) << "control: suppressed";
+
+    QJsonObject revoke = dismissReq(tmp.path());
+    revoke[QStringLiteral("op")]     = QStringLiteral("revoke");
+    revoke[QStringLiteral("reason")] = QStringLiteral("it is a real defect");
+    revoke[QStringLiteral("dry_run")] = true;
+    EXPECT_EQ(rc.cmdAuditDismiss(revoke).object()
+                  .value(QStringLiteral("outcome")).toString(),
+              QStringLiteral("revoked"));
+    EXPECT_EQ(shown(), 0) << "INV-12: dry_run lifts nothing";
+
+    revoke.remove(QStringLiteral("dry_run"));
+    const QJsonObject resp = rc.cmdAuditDismiss(revoke).object();
+    EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(resp.value(QStringLiteral("outcome")).toString(),
+              QStringLiteral("revoked"));
+    EXPECT_EQ(resp.value(QStringLiteral("reason")).toString(),
+              QStringLiteral("it is a real defect"));
+    EXPECT_EQ(shown(), 1) << "INV-12: the finding is reported again";
+    EXPECT_EQ(dataRowCount(tmp.path()), 2) << "INV-12: the dismissal stays on disk";
+
+    EXPECT_EQ(rc.cmdAuditDismiss(dismissReq(tmp.path())).object()
+                  .value(QStringLiteral("outcome")).toString(),
+              QStringLiteral("recorded"));
+    EXPECT_EQ(shown(), 0) << "INV-12: a new dismissal holds again";
+}
+
+// INV-12 — a fingerprint alone is enough to revoke, since the ledger holds the
+// rule. Revoking what nothing dismissed writes nothing and says so.
+TEST(AuditDismiss, Inv12RevokeByFingerprintAndInABatch) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    ASSERT_TRUE(rc.cmdAuditDismiss(dismissReq(tmp.path())).object()
+                    .value(QStringLiteral("ok")).toBool());
+
+    const QJsonObject held{{QStringLiteral("fingerprint"),
+        ants::auditfp::computeFingerprint(kFile, kRule, kMessage)}};
+    const QJsonObject unknown{{QStringLiteral("fingerprint"),
+                               QStringLiteral("00112233445566aa")}};
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("op")]         = QStringLiteral("revoke");
+    req[QStringLiteral("entries")]    = QJsonArray{held, unknown, held};
+    const QJsonObject resp = rc.cmdAuditDismiss(req).object();
+    EXPECT_TRUE(resp.value(QStringLiteral("changed")).toBool());
+    const QJsonArray applied = resp.value(QStringLiteral("applied")).toArray();
+    ASSERT_EQ(applied.size(), 3) << resp.value(QStringLiteral("error"))
+                                        .toString().toStdString();
+    const auto field = [&applied](int i, const char *key) {
+        return applied.at(i).toObject().value(QLatin1String(key)).toString();
+    };
+    EXPECT_EQ(field(0, "outcome"), QStringLiteral("revoked"));
+    EXPECT_EQ(field(0, "rule"), QString::fromLatin1(kRule));
+    EXPECT_EQ(field(1, "outcome"), QStringLiteral("not_recorded"));
+    EXPECT_FALSE(field(1, "hint").isEmpty());
+    EXPECT_EQ(field(2, "outcome"), QStringLiteral("not_recorded"))
+        << "the first entry already revoked it";
+    EXPECT_TRUE(ants::auditfp::loadEntries(tmp.path()).isEmpty());
+    EXPECT_EQ(dataRowCount(tmp.path()), 2);
+
+    req[QStringLiteral("entries")] = QJsonArray{unknown};
+    const QJsonObject idle = rc.cmdAuditDismiss(req).object();
+    EXPECT_TRUE(idle.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(idle.value(QStringLiteral("changed")).toBool(true));
+    EXPECT_EQ(dataRowCount(tmp.path()), 2);
+}
+
+// INV-13 — an unknown op, and replace_reason on a revoke, refuse unwritten.
+TEST(AuditDismiss, Inv13RevokeRefusals) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const auto code = [&rc](const QJsonObject &req) {
+        return rc.cmdAuditDismiss(req).object()
+            .value(QStringLiteral("code")).toString();
+    };
+
+    QJsonObject typo = dismissReq(tmp.path());
+    typo[QStringLiteral("op")] = QStringLiteral("no_such_op");
+    EXPECT_EQ(code(typo), QStringLiteral("bad_mode"));
+
+    QJsonObject replace = dismissReq(tmp.path());
+    replace[QStringLiteral("op")]             = QStringLiteral("revoke");
+    replace[QStringLiteral("replace_reason")] = true;
+    EXPECT_EQ(code(replace), QStringLiteral("bad_op_combo"));
+
+    QJsonObject inEntry = byMessage("app.py", "unused function 'index'");
+    inEntry[QStringLiteral("op")] = QStringLiteral("revoke");
+    QJsonObject batch;
+    batch[QStringLiteral("caller_cwd")] = tmp.path();
+    batch[QStringLiteral("rule")]       = QStringLiteral("vulture");
+    batch[QStringLiteral("entries")]    = QJsonArray{inEntry};
+    EXPECT_EQ(code(batch), QStringLiteral("bad_args"))
+        << "INV-13: op belongs to the call, so an entry's own is not ignored";
+    EXPECT_FALSE(QFile::exists(ledgerPath(tmp.path())));
+}
+
 // ANTS-7435 (F351) — spec_log, audit_falsepos_log and audit_dismiss take their
 // project root from one helper, not three hand-written canonicalisations.
 TEST(AuditDismiss, Ants7435CallerRootIsOneHelper) {

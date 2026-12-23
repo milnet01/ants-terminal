@@ -1970,10 +1970,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "finding stays suppressed on later sweeps. Pass `rule` plus "
                         "EITHER `fingerprint` OR `file`+`message`, or `entries[]` for "
                         "many. Re-dismissing changes nothing unless `replace_reason` "
-                        "is set. Returns {ok, path, fingerprint, computed, rule, "
+                        "is set. op:\"revoke\" lifts a dismissal that proved wrong, so "
+                        "the finding is reported again. Returns {ok, path, fingerprint, computed, rule, "
                         "reason, timestamp, outcome}; with entries {ok, path, "
                         "applied[], applied_count, skipped[], skipped_count, "
-                        "changed}. Refusals: bad_args, no_project, write_failed. "
+                        "changed}. Refusals: bad_args, bad_mode, bad_op_combo, "
+                        "no_project, write_failed. "
                         "caller_cwd required. Not audit_falsepos_log, which writes the "
                         "reviewers' prose ledger. Many files, one rule: "
                         ".audit_allowlist.json.");
@@ -2004,11 +2006,24 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "fingerprint nor file+message, or a malformed "
                         "fingerprint, or replace_reason with no reason, or an "
                         "empty entries, or a finding's identity beside "
-                        "entries, or a batch where every entry was refused), "
+                        "entries, or `op` inside an entry, or a batch where "
+                        "every entry was refused), `bad_mode` (unknown op), "
+                        "`bad_op_combo` (replace_reason on a revoke), "
                         "`no_project` (caller_cwd unresolved), "
                         "`write_failed` (I/O error). caller_cwd required. "
                         "NOT the same as audit_falsepos_log, which writes the "
                         "prose ledger the review skills read. "
+                        // ANTS-5410
+                        "op:\"revoke\" takes the same identity and lifts the "
+                        "dismissal: it appends a row marked revoked, so the "
+                        "history stays and the finding is reported again. "
+                        "`rule` is optional beside a `fingerprint`, and "
+                        "`reason` says why the finding is real. `outcome` is "
+                        "`revoked`, or `not_recorded` when no dismissal is in "
+                        "force, which writes nothing and is not an error. It "
+                        "leaves .audit_suppress alone, which the Audit dialog "
+                        "also writes when a finding is suppressed there. "
+                        "`entries[]` revokes many. "
                         // ANTS-4966 — the class-wide form already exists, so
                         // point at it rather than add a second matcher.
                         "A false positive that is a property of the rule, "
@@ -2026,8 +2041,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     t["selection_hint"] = QStringLiteral(
                         "Use when you have verified an audit finding is a "
                         "false positive and want audit_run and the Audit "
-                        "dialog to stop reporting it. NOT for a reviewer's "
-                        "prose claim: that is audit_falsepos_log.");
+                        "dialog to stop reporting it, or with op:\"revoke\" "
+                        "when a dismissed finding proved real. NOT for a "
+                        "reviewer's prose claim: that is audit_falsepos_log.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -2074,7 +2090,14 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         entriesProp["description"] = QStringLiteral(
                             "Many findings in one write. Each takes fingerprint "
                             "or file+message; the rest fall back to the call's.");
+                    QJsonObject opProp; opProp["type"] = "string";
+                        opProp["enum"] = QJsonArray{QStringLiteral("dismiss"),
+                                                    QStringLiteral("revoke")};
+                        opProp["description"] = QStringLiteral(
+                            "\"dismiss\" (default) suppresses the finding; "
+                            "\"revoke\" lifts that. Applies to the whole call.");
                     props = std::move(entryProps);
+                    props["op"]          = opProp;
                     props["entries"]     = entriesProp;
                     props["dry_run"]     = makeDryRunProp();
                     props["caller_cwd"]  = makeCallerCwdReadProp();

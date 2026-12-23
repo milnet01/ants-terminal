@@ -976,7 +976,8 @@ public:
     // `fingerprint` or (`file`, `message`) the server hashes via
     // computeFingerprint. Distinct from cmdAuditFalseposLog: that writes the
     // PROSE ledger the review skills read; this writes the FINGERPRINT
-    // ledger both audit_run and the Audit dialog filter on.
+    // ledger both audit_run and the Audit dialog filter on. op:"revoke" lifts
+    // a dismissal with an appended tombstone row (ANTS-5410).
     QJsonDocument cmdAuditDismiss(const QJsonObject &req);
 
     // ANTS-1303: find_definition / find_caller — tree-wide regex

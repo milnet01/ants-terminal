@@ -62,6 +62,9 @@ stays hidden across edits.
   `AuditEngine::parseLocatedLine`. A false positive learned in the GUI on a
   path containing a space, or on an indented line, suppresses the same
   finding in the runner.
+- **INV-10** (ANTS-5410) A row with `"revoked":true` removes its fingerprint
+  from `loadEntries`, and so from the GUI's and the runner's filter, until a
+  later row records it again. One that matches no earlier row is ignored.
 
 ## Out of scope (v1)
 

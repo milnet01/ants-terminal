@@ -58,3 +58,12 @@ writes the **fingerprint** ledger the audit *engine* filters on.
   `already_recorded` and writes nothing.
 - **INV-11 / `dry_run` covers both new forms.** It reports the outcomes a real
   call would, and leaves the ledger's bytes alone.
+- **INV-12 / `op:"revoke"` lifts a dismissal (ANTS-5410).** It takes the same
+  identity, singly or in `entries[]`, and appends a row marked `revoked`.
+  `audit_run`'s filter then reports the finding again, the dismissal stays on
+  disk, and a later dismissal takes hold again. `rule` is optional beside a
+  `fingerprint`; the reply carries the stored rule. With no dismissal in force
+  the outcome is `not_recorded`, with a `hint` and nothing written.
+- **INV-13 / revoke's refusals.** An unknown `op` refuses `bad_mode`, and
+  `replace_reason` on a revoke `bad_op_combo`. `op` applies to the call, so
+  one inside an entry is refused as that entry's `bad_args`.

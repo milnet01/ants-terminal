@@ -45,7 +45,8 @@ ledger is prose-grain and review-kind-keyed. Both coexist.
 headless `audit_run` apply them:
 
 - `.audit_cache/learned-fp.jsonl` — one finding, keyed by a
-  line-independent fingerprint. The `audit_dismiss` verb writes it.
+  line-independent fingerprint. The `audit_dismiss` verb writes it, and its
+  `op:"revoke"` lifts a dismissal that proved wrong (ANTS-5410).
 - `.audit_allowlist.json` — a class of findings: one
   `{rule, path_glob, line_regex, reason}` entry covers every file the
   glob matches, files added later included. Use it when the false

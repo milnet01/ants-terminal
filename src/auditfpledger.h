@@ -54,7 +54,9 @@ QString computeFingerprint(const QString &file,
 // Reads <projectPath>/.audit_cache/learned-fp.jsonl. Returns an empty list on
 // a missing / non-regular file or any I/O error; malformed lines are skipped
 // individually (a torn append at EOF costs one entry, never the whole file).
-// A later row for a fingerprint supersedes the earlier one, in its place.
+// A later row for a fingerprint supersedes the earlier one, in its place. A
+// `"revoked":true` row (ANTS-5410) removes it, until a later row records it
+// again.
 QList<Entry> loadEntries(const QString &projectPath);
 
 QSet<QString> fingerprintSet(const QList<Entry> &entries);
@@ -69,13 +71,21 @@ bool appendEntry(const QString &projectPath, Entry e);
 struct RecordRequest {
     Entry entry;
     bool replaceReason = false;  // a different reason supersedes the stored one
+    // ANTS-5410 — append a tombstone for this fingerprint instead. It keeps the
+    // stored rule; `entry.reason` says why the finding is real.
+    bool revoke = false;
 };
 
-enum class RecordOutcome : std::uint8_t { Recorded, AlreadyRecorded, ReasonReplaced };
+enum class RecordOutcome : std::uint8_t {
+    Recorded, AlreadyRecorded, ReasonReplaced,
+    Revoked, NotRecorded,  // NotRecorded: nothing to revoke, so nothing written
+};
 
 struct RecordResult {
     RecordOutcome outcome = RecordOutcome::Recorded;
-    Entry entry;  // what the ledger holds for this fingerprint afterwards
+    // What the ledger's last row for this fingerprint says afterwards; the
+    // request's own entry on NotRecorded, where there is none in force.
+    Entry entry;
 };
 
 // Applies `requests` in order, under one lock, with one read and one write, so
