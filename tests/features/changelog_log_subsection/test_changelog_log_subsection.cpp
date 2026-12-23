@@ -523,4 +523,18 @@ TEST(changelog_log_subsection, Ants6031HeadingInBodyIsRefused) {
         EXPECT_EQ(r.code, QStringLiteral("bad_args"));
     }
     EXPECT_TRUE(write(QStringLiteral("#### Detail\n\n```\n# a comment\n```")).ok);
+
+    // A fenced `## ` line is accepted, and the section still ends where it
+    // did: a later entry and the release take everything with them.
+    const auto first = write(QStringLiteral("```\n## Sample\n```"));
+    ASSERT_TRUE(first.ok) << first.error.toStdString();
+    const auto second = ChangelogLog::insertUnreleasedSubsection(
+        first.markdown, QStringLiteral("2026-07-25"), QStringLiteral("Fixed"),
+        QStringLiteral("Another thing"), QString(), QStringList());
+    ASSERT_TRUE(second.ok) << second.error.toStdString();
+    const auto released = ChangelogLog::closeUnreleased(
+        second.markdown, QStringLiteral("0.2.0"), QStringLiteral("2026-07-26"));
+    ASSERT_TRUE(released.ok) << released.error.toStdString();
+    EXPECT_TRUE(contains(released.released_body.toStdString(), "An earlier bullet"))
+        << released.released_body.toStdString();
 }
