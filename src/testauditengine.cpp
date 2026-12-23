@@ -2339,6 +2339,11 @@ FoldInResult foldIn(const FoldInRequest &req) {
                 "%1 more ids would pass 2147483647, the largest id a "
                 "fold-in can write").arg(n);
             break;
+        case RoadmapFoldIn::CounterState::StoreUnreadable:
+            stateHint = QStringLiteral(
+                "the roadmap store's highest id could not be read — the "
+                "counter file is not at fault");
+            break;
         case RoadmapFoldIn::CounterState::EmptyOrAbsent:
         case RoadmapFoldIn::CounterState::Ok:
             // Ok/Empty here means inspect saw a valid counter, so the

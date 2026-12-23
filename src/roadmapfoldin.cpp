@@ -720,9 +720,13 @@ CounterInspection inspectCounter(const QString &projectPath, int n) {
     CounterInspection ins = readCounterState(projectPath);
     const bool readable = ins.state == CounterState::Ok
         || ins.state == CounterState::EmptyOrAbsent;
-    if (n > 0 && readable
-        && idsPastIntMax(qMax<qint64>(ins.value, allocationFloor(projectPath).value_or(0)), n))
-        ins.state = CounterState::IdsExhausted;
+    if (n > 0 && readable) {
+        const auto floor = allocationFloor(projectPath);
+        if (!floor)
+            ins.state = CounterState::StoreUnreadable;
+        else if (idsPastIntMax(qMax<qint64>(ins.value, *floor), n))
+            ins.state = CounterState::IdsExhausted;
+    }
     return ins;
 }
 

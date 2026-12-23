@@ -652,7 +652,11 @@ TEST(RoadmapAllocStoreFloor, Ants5868UnreadableFloorRefuses) {
             "ALTER TABLE id_prefix RENAME COLUMN high_water TO high_water_gone")));
     }
 
+    EXPECT_TRUE(RoadmapFoldIn::allocateIds(root, 1).isEmpty());
     EXPECT_TRUE(RoadmapFoldIn::peekIds(root, 1).isEmpty());
+    EXPECT_EQ(RoadmapFoldIn::inspectCounter(root, 1).state,
+              RoadmapFoldIn::CounterState::StoreUnreadable)
+        << "the callers word their failure from this state";
 
     RemoteControl rc(nullptr);
     QJsonObject req = appendReq(root);
