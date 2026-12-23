@@ -153,7 +153,9 @@ bool splitITerm2(const std::string &payload, std::string *keys, std::string *b64
     const auto colon = payload.find(':', 5);
     if (colon == std::string::npos) return false;
     *keys = payload.substr(5, colon - 5);
-    if (keys->find("inline=1") == std::string::npos) return false;
+    // A whole key: the first follows "File=", the rest a ';'.
+    const std::string list = ';' + keys->substr(keys->rfind("File=", 0) == 0 ? 5 : 0) + ';';
+    if (list.find(";inline=1;") == std::string::npos) return false;
     *b64 = payload.substr(colon + 1);
     return true;
 }

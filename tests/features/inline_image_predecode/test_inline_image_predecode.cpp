@@ -83,6 +83,15 @@ std::unique_ptr<TerminalGrid> applyWithLast(const std::string &bytes,
 }  // namespace
 
 // INV-1
+// ANTS-5823 — "inline=1" is a whole key, not part of one.
+TEST(InlineImagePredecode, ReadsInlineAsAWholeKey) {
+    std::string keys, b64;
+    EXPECT_TRUE(inlineimage::splitITerm2("1337;File=inline=1:QQ==", &keys, &b64));
+    EXPECT_TRUE(inlineimage::splitITerm2("1337;File=name=eA==;inline=1;size=1:QQ==", &keys, &b64));
+    EXPECT_FALSE(inlineimage::splitITerm2("1337;File=notinline=1:QQ==", &keys, &b64));
+    EXPECT_FALSE(inlineimage::splitITerm2("1337;File=inline=10:QQ==", &keys, &b64));
+}
+
 TEST(InlineImagePredecode, DecodesAnITerm2Image) {
     const std::string b64 = pngBase64(6, 4);
     const auto results = predecode(iterm2(b64));
