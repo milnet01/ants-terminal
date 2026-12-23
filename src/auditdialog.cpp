@@ -3532,7 +3532,7 @@ AuditDialog::SummaryCounts AuditDialog::countFindings() const {
             ++c.total;
             if (findingIsNew(f)) ++c.fresh;
         }
-        if (r.omittedCount > 0 && !m_showNewOnly) {
+        if (r.omittedCount > 0 && !m_showNewOnly && !m_sinceBaseline) {
             // overflow beyond per-check cap — count toward its severity
             c.bySev[static_cast<int>(r.severity)] += r.omittedCount;
             c.total += r.omittedCount;
@@ -3729,7 +3729,7 @@ QString AuditDialog::checkSectionHtml(const CheckResult &r) const {
         if (!isFindingVisible(f)) continue;
         rows << findingRowHtml(f);
     }
-    if (r.omittedCount > 0 && !m_showNewOnly) {
+    if (r.omittedCount > 0 && !m_showNewOnly && !m_sinceBaseline) {
         rows << QString("<span style='color:#FFA500;'>… and %1 more (capped at %2 per check)</span>")
                 .arg(r.omittedCount).arg(kMaxFindingsPerCheck);
     }

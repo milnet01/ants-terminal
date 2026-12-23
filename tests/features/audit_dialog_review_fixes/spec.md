@@ -55,6 +55,9 @@ ANTS-6621. Each invariant names its row in
   `matchInCodeOnly`, and their `grepRegex` (the pattern grep runs) still
   matches what grep matches. `secrets_scan`, whose target is a literal,
   does not set it. `-i` carries over to the expression.
+- **INV-18 — a baseline view leaves out the over-cap tail** (ANTS-5852).
+  Under New-only or Since baseline, neither the totals nor the "and N more"
+  row counts the findings past the per-check cap.
 
 ## Test surface
 

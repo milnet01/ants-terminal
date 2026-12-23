@@ -336,3 +336,13 @@ TEST(AuditDialogReviewFixes, CodeConstructChecksMatchInCodeOnly) {
                 & QRegularExpression::CaseInsensitiveOption);
 }
 
+
+// INV-18 — ANTS-5852: the over-cap tail was never filtered, so it is left out
+// of every baseline view.
+TEST(AuditDialogReviewFixes, BaselineViewsLeaveOutTheOverCapTail) {
+    const QString src = auditSource();
+    const qsizetype tails = src.count(QStringLiteral("if (r.omittedCount > 0"));
+    ASSERT_EQ(tails, 2) << "the totals and the \"and N more\" row";
+    EXPECT_EQ(src.count(QStringLiteral(
+        "if (r.omittedCount > 0 && !m_showNewOnly && !m_sinceBaseline)")), tails);
+}
