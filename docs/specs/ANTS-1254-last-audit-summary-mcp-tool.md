@@ -198,10 +198,10 @@ Body (sketch):
    - if `suppressions[]` non-empty, also bump `countSuppressed`.
    - resolve `severity` via `ruleIndex[result.ruleId]`. If the rule
      id isn't in the index (foreign / older SARIF), fall back to
-     mapping from `level`: `error → "CRITICAL"`, `warning → "MAJOR"`,
-     `note → "INFO"`. (Foreign SARIF cannot surface `BLOCKER` or
-     `MINOR` — those land only when the rule index resolves the
-     value. Documented surface, not an error.)
+     mapping from `level`: `error → "MAJOR"` (as the native parsers
+     report an error), `warning → "MAJOR"`, `note → "INFO"`. (Foreign
+     SARIF cannot surface `BLOCKER`, `CRITICAL` or `MINOR` — those
+     land only when the rule index resolves the value. Documented surface, not an error.)
    - if `level >= levelFloor` (per § 2.0 ordinal table), build a
      `Finding` for the topN candidate pool (full pool, not capped
      yet — sort needs the whole set).

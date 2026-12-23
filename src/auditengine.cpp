@@ -973,15 +973,11 @@ int levelOrdinal(const QString &level) {
 }
 
 // Foreign-SARIF fallback when the rule index doesn't carry severity
-// (per spec § 3.1 step 4). Maps level → 3 of the 5 internal labels;
-// BLOCKER/MINOR are unreachable from foreign SARIF by design.
-// The native parsers below (summariseCppcheckXml, summariseClangTidyText,
-// summariseSemgrepJson) map "error" to MAJOR, not CRITICAL. This mapping
-// is the ANTS-1254 spec's; no record gives a reason for theirs. Folding
-// them into one rule changes the severities last_audit_summary reports
-// for one side.
+// (per spec § 3.1 step 4). Maps level → 2 of the 5 internal labels;
+// "error" is MAJOR, as in the native parsers below (summariseCppcheckXml,
+// summariseClangTidyText, summariseSemgrepJson), so a tool's error reads
+// the same whichever way its report arrives.
 QString severityFromLevel(const QString &level) {
-    if (level == QStringLiteral("error")) return QStringLiteral("CRITICAL");
     if (level == QStringLiteral("note"))  return QStringLiteral("INFO");
     return QStringLiteral("MAJOR");
 }
