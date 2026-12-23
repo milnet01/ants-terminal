@@ -51,9 +51,9 @@ a recipe that runs no audit is correct, not a defect.
 
 **INV-2** — a recipe that may build with no network declares what the build
 would otherwise fetch or fail without: `packaging/debian/control` has
-`libgtest-dev`, `git` and `libqt6sql6-sqlite` in `Build-Depends`, and
-`libqt6sql6-sqlite` in `Depends`; the PKGBUILD has `gtest` and `git` in
-`makedepends`.
+`libgtest-dev (>= 1.13)`, `git` and `libqt6sql6-sqlite` in `Build-Depends`,
+and `libqt6sql6-sqlite` in `Depends`; the PKGBUILD has `gtest>=1.13` and
+`git` in `makedepends`.
 
 ## Why the match strips comments
 
