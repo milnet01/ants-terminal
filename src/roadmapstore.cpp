@@ -940,6 +940,9 @@ QStringList freshSchemaDdl() {
   new_value   TEXT,
   UNIQUE (item_pk, changed_at, seq)
 ))"),
+        // feedback_ref and citation stay empty unless an import restores rows
+        // into them: no verb writes either yet. They are kept because the
+        // schema and export format already carry them (roadmap-data-model.md).
         QStringLiteral(R"(CREATE TABLE feedback_ref (
   item_pk     INTEGER NOT NULL REFERENCES item(item_pk),
   file        TEXT NOT NULL,
