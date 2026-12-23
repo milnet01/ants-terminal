@@ -504,16 +504,19 @@ QList<DuplicateInclude> duplicateIncludes(const QStringList &lines) {
         QStringLiteral(R"(^\s*#\s*include\s+(["<][^">]*[">]))"));
     QList<DuplicateInclude> out;
     QHash<QString, int> firstLineOf;
+    // A directive may be spaced after the '#', as kIncludeRe allows.
+    static const QRegularExpression kCondRe(
+        QStringLiteral(R"(^\s*#\s*(if|endif|el))"));
     int ppDepth = 0;
     for (int i = 0; i < lines.size(); ++i) {
         const QString &raw = lines.at(i);
-        const QString t = raw.trimmed();
-        if (t.startsWith(QStringLiteral("#if"))) { ++ppDepth; continue; }
-        if (t.startsWith(QStringLiteral("#endif"))) {
+        const QString cond = kCondRe.match(raw).captured(1);
+        if (cond == QLatin1String("if")) { ++ppDepth; continue; }
+        if (cond == QLatin1String("endif")) {
             if (ppDepth > 0) --ppDepth;
             continue;
         }
-        if (t.startsWith(QStringLiteral("#el"))) continue;  // #else/#elif
+        if (!cond.isEmpty()) continue;  // #else/#elif
         if (ppDepth != 0) continue;
         const auto m = kIncludeRe.match(raw);
         if (!m.hasMatch()) continue;

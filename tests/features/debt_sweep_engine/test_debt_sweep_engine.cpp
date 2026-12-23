@@ -1347,3 +1347,15 @@ TEST(DebtSweepEngine, Ants7440SourceHasOneHelperPerRule) {
     EXPECT_NE(orphan.find("scanTrackedSources("), std::string::npos);
     EXPECT_EQ(orphan.find("ls-files"), std::string::npos);
 }
+
+// INV-14 — ANTS-5974: a conditional spelled with a space after the '#' guards
+// its include like any other.
+TEST(DebtSweepEngine, Inv14SpacedDirectivesStillGuard) {
+    const QString body =
+        "# ifdef X\n"
+        "#  include \"a.h\"\n"
+        "# endif\n"
+        "#include \"a.h\"\n";
+    EXPECT_TRUE(
+        DebtSweepEngine::detail::scanDuplicateIncludes("x", body).isEmpty());
+}

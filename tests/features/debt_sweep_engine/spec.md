@@ -55,7 +55,7 @@ detector-expansion addendum.
   auto-fixable Finding (line = second occurrence) for a file that
   `#include`s the same header twice; empty when each header appears
   once; an include duplicated across `#if`/`#endif` branches is not
-  flagged.
+  flagged, however the directives are spaced after the `#`.
 - **INV-15.** `applyMechanicalFix` deletes the redundant line for a
   `duplicate_include` Finding (`applied:true`); returns `file_changed`
   when the cited line is not a still-duplicated include.
