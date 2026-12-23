@@ -232,6 +232,24 @@ TEST(VerifyEngine, Inv5CtestParserPopulatesCounts) {
     EXPECT_TRUE(g->failingTests.isEmpty());
 }
 
+// INV-15 (ANTS-5981) — ctest selecting nothing exits 0 with no summary.
+TEST(VerifyEngine, Inv15CtestWithNoTestsDoesNotPass) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), ".ants/verify.json", R"({
+        "tests": {"command": "echo 'No tests were found!!!'", "format": "ctest"}
+    })");
+    VerifyEngine::VerifyOptions opts;
+    opts.timeoutSec = 30;
+    auto rep = VerifyEngine::runVerify(tmp.path(), opts);
+    const auto *g = findGate(rep, VerifyEngine::GateName::Tests);
+    ASSERT_NE(g, nullptr);
+    EXPECT_TRUE(g->ran);
+    EXPECT_FALSE(g->passed);
+    EXPECT_EQ(g->skippedReason, QStringLiteral("no tests were found"));
+    EXPECT_FALSE(rep.allPassed);
+}
+
 // ANTS-4996 — ctest's green summary has no "tests failed" clause, and the
 // parser required it, so a green run left the counts unset.
 TEST(VerifyEngine, Ants4996GreenCtestSummaryWithoutFailedClause) {

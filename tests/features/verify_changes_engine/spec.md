@@ -72,6 +72,10 @@ Pairs with docs/specs/ANTS-1289-verify-changes-mcp-tool.md.
   matches ANTS-1289 INV-14; the envelope leg is in
   `verify_changes_build_cache` (`NoneConfigNotCached`).
 
+- **INV-15 (no tests, no pass, ANTS-5981)** — a `format:"ctest"` gate that
+  exits 0 having printed `No tests were found` and no summary reports
+  `passed:false`, `skipped_reason:"no tests were found"`.
+
 ## Out of scope
 
 - **Inverse check** (a CMake source-list entry pointing at a
