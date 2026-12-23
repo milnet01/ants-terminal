@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract: tests/features/osc133_prompt_rebuild/spec.md (INV-1 to INV-3).
+# Contract: tests/features/osc133_prompt_rebuild/spec.md (INV-1 to INV-4).
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,6 +54,15 @@ if [ "$got" = "$want" ]; then
     echo "ok   bash INV-3 (C carries the command)"
 else
     echo "FAIL bash INV-3: got $got"; fail=1
+fi
+
+# INV-4 — the user's own background job stays $! after the next prompt.
+out="$(printf '%s\n' 'sleep 30 & mine=$!' '[ "$!" = "$mine" ] && echo same-"job"' 'kill "$mine"' 'exit' \
+    | HOME="$tmp" timeout 20 bash --rcfile "$tmp/bashrc" -i 2>&1)"
+if grep -q 'same-job' <<<"$out"; then
+    echo "ok   bash INV-4 (\$! kept)"
+else
+    echo "FAIL bash INV-4: the prompt replaced \$!"; fail=1
 fi
 
 # INV-2 — an earlier precmd hook runs a command that succeeds.

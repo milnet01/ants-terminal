@@ -189,7 +189,9 @@ __ants_osc133_precmd() {
     local new="$__ants_osc133_promptid"
     local -a msgs=("A|$new" "B|$new" "C|$new") macs=()
     [ -n "$old" ] && msgs+=("D|$old|$last_exit")
-    mapfile -t macs < <(__ants_osc133_sign "${msgs[@]}")
+    # A command substitution: a process substitution would become the user's $!
+    # (ANTS-8061).
+    mapfile -t macs <<<"$(__ants_osc133_sign "${msgs[@]}")"
     [ -n "$old" ] && __ants_osc133_print D "$last_exit" "$old" "${macs[3]:-}"
     __ants_osc133_print A "" "$new" "${macs[0]:-}"
     __ants_osc133_hmac_b="${macs[1]:-}"

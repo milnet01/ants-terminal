@@ -26,6 +26,8 @@ sourced (ANTS-7310).
   added none of its own (a repeat, a leading space, history off) and where
   `cmdhist` is off, when each line is an entry. The terminal side is
   `tests/features/osc133_rerun_safety/spec.md` INV-11 and INV-12.
+- **INV-4** (ANTS-8061) — in an interactive bash, `$!` still names the user's
+  own background job after the next prompt.
 
 ## How it is tested
 
