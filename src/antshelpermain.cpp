@@ -132,7 +132,10 @@ int main(int argc, char **argv) {
     QString repoRoot = QDir::currentPath();
     QString jsonArg;
     for (int i = 2; i < args.size(); ++i) {
-        if (args[i] == QStringLiteral("--repo-root") && i + 1 < args.size()) {
+        if (args[i] == QStringLiteral("--repo-root")) {
+            if (i + 1 >= args.size())
+                return usageFail(QStringLiteral("--repo-root needs a path"),
+                                 QStringLiteral("usage_error"));
             repoRoot = args[++i];
         } else if (jsonArg.isEmpty()) {
             jsonArg = args[i];

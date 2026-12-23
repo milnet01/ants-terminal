@@ -51,3 +51,5 @@ defaults OFF. See `docs/specs/ANTS-1116-stateless-local-subagent-cli-re.md` for 
 - **INV-10** `readRequest` keeps at most `kMaxRequestBytes` and sets
   `tooLarge` when more input remains. A body exactly at the cap is
   accepted (ANTS-5109).
+- **INV-11** `ants-helper` given `--repo-root` with no path after it answers
+  a `usage_error` naming the missing value (ANTS-6036).
