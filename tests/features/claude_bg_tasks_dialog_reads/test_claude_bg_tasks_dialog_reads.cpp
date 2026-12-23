@@ -1,9 +1,20 @@
 // Background tasks dialog reads what it checked — see spec.md. ANTS-5092.
-// Source-scrape of src/claudebgtasksdialog.cpp.
+// Source-scrape of src/claudebgtasksdialog.cpp, plus the dialog run offscreen.
 
+#include "claudebgtasks.h"
+#include "claudebgtasksdialog.h"
+
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
+#include <QTemporaryDir>
+#include <QTextEdit>
+
+#include <unistd.h>
 
 #include <gtest/gtest.h>
 
@@ -89,4 +100,53 @@ TEST(ClaudeBgTasksDialogReads, RereadsOnlyChangedOutput) {
         << "a running task's output is read without checking its time changed";
     EXPECT_TRUE(rebuild.contains(QStringLiteral("!t.finished || !tail.settled")))
         << "a task resumed after it finished keeps showing its old output";
+}
+
+// INV-5 — ANTS-5908
+TEST(ClaudeBgTasksDialogReads, AgentOutputLinkShowsItsTranscript) {
+    const QByteArray oldConfig = qgetenv("CLAUDE_CONFIG_DIR");
+    QTemporaryDir config;
+    const QString tmpRoot = QStringLiteral("/tmp/claude-%1").arg(uint(::getuid()));
+    ASSERT_TRUE(QDir().mkpath(tmpRoot));
+    QTemporaryDir tasks(tmpRoot + QStringLiteral("/ants-test-XXXXXX"));
+    ASSERT_TRUE(config.isValid() && tasks.isValid());
+    qputenv("CLAUDE_CONFIG_DIR", config.path().toUtf8());
+
+    const auto put = [](const QString &path, const QJsonObject &record) {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Append));
+        f.write(QJsonDocument(record).toJson(QJsonDocument::Compact) + '\n');
+    };
+    const auto message = [](const char *type, const QJsonObject &block) {
+        return QJsonObject{{"type", type}, {"timestamp", "2026-01-01T00:00:00.000Z"},
+                           {"message", QJsonObject{{"content", QJsonArray{block}}}}};
+    };
+    const QString sub = config.filePath(QStringLiteral("projects/p/s/subagents"));
+    ASSERT_TRUE(QDir().mkpath(sub));
+    const QString helper = sub + QStringLiteral("/agent-a1.jsonl");
+    put(helper, message("assistant",
+        QJsonObject{{"type", "text"}, {"text", "helper says hello"}}));
+    const QString link = tasks.filePath(QStringLiteral("a1.output"));
+    ASSERT_TRUE(QFile::link(helper, link));
+
+    const QString main = config.filePath(QStringLiteral("main.jsonl"));
+    put(main, message("assistant", QJsonObject{
+        {"type", "tool_use"}, {"name", "Agent"}, {"id", "toolu_1"},
+        {"input", QJsonObject{{"description", "helper"}}}}));
+    QJsonObject launched = message("user", QJsonObject{
+        {"type", "tool_result"}, {"tool_use_id", "toolu_1"}, {"content", "launched"}});
+    launched.insert("toolUseResult", QJsonObject{
+        {"status", "async_launched"}, {"agentId", "a1"}, {"outputFile", link}});
+    put(main, launched);
+
+    ClaudeBgTaskTracker tracker;
+    tracker.setTranscriptPath(main);
+    EXPECT_EQ(tracker.tasks().size(), 1);
+    ClaudeBgTasksDialog dlg(&tracker, QStringLiteral("Dark"));
+    const auto *viewer = dlg.findChild<QTextEdit *>();
+    EXPECT_TRUE(viewer && viewer->toPlainText().contains(QStringLiteral("helper says hello")))
+        << "an agent's output link is not read";
+
+    if (oldConfig.isNull()) qunsetenv("CLAUDE_CONFIG_DIR");
+    else qputenv("CLAUDE_CONFIG_DIR", oldConfig);
 }
