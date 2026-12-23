@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8040 -->
+<!-- ants-roadmap-id-high-water: ANTS=8041 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74988,6 +74988,19 @@ fixes don't address. Roadmapped here as their own design tasks.
   Lanes: roadmap, mcp.
   Kind: implement.
   Source: Hearth session request 2026-12-09 (HRTH-0203).
+
+- 📋 [ANTS-8041] **The audit window's ESLint check shows findings with no file or line.**
+  Found while building ANTS-7860 (2026-12-23). The dialog's eslint check
+  (src/auditdialog_catalogue.cpp) runs ESLint in its default stylish format,
+  which prints the path on one line and `1:5  warning  ...` rows under it.
+  AuditEngine::parseFindings reads `file:line:` lines, so the path becomes a
+  finding of its own and each row a finding with no file: no jump to source,
+  no dedup or suppression by file. Fix: run `--format json` and read it
+  through AuditEngine::flattenEslintResults, as audit_run does.
+  **Layman:** The audit window lists JavaScript problems without saying which file each is in; make each one point at its file and line.
+  Kind: fix.
+  Source: session-485-2026-12-23.
+  Lanes: audit-dialog.
 
 ### 🔬 Project Audit false-positive reduction (self-audit 2026-05-20)
 
