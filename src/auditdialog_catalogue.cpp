@@ -612,6 +612,14 @@ void AuditDialog::addSecurityChecks() {
                                       // call expression trips the ≥16-char arm.
                                       "getenv", "qEnvironmentVariable",
                                       "qgetenv", "secretFromKeychain"},
+                   // A stand-in word inside the value, never elsewhere on
+                   // the line, and only where a word starts.
+                   .dropIfMatches =
+                       "(?:api[_-]?key|password|secret[_-]?key|auth[_-]?token|credentials)"
+                       "[\"']?\\s*[:=]\\s*"
+                       "(?:\"[^\"]*(?<![a-z])(?:test|mock|example|sample|dummy)"
+                       "|'[^']*(?<![a-z])(?:test|mock|example|sample|dummy)"
+                       "|[^\\s\"'#,();]*(?<![a-z])(?:test|mock|example|sample|dummy))",
                    .maxLines = 50 },
                  {"-i",
                   "--include='*.json' --include='*.yaml' --include='*.yml'",
@@ -745,7 +753,13 @@ void AuditDialog::addSecurityChecks() {
                                       "opensource.org/licenses",
                                       "mozilla.org/MPL", "purl.org",
                                       "docbook.org", "oasis-open.org",
-                                      "schemas.android.com"},
+                                      "schemas.android.com",
+                                      // Names reserved for examples
+                                      "example.org", "example.net"},
+                   // Reserved top-level domains, as the URL's host only.
+                   .dropIfMatches =
+                       "http://[^/\\s\"'?#]*\\.(?:test|example|invalid|localhost)"
+                       "(?![a-z0-9.-])",
                    .maxLines = 30,
                    .dropIfContextContains = {"startsWith(\"http",
                                              "startsWith(QStringLiteral(\"http",

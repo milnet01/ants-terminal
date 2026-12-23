@@ -368,3 +368,42 @@ TEST(AuditDialogReviewFixes, NoiseListSparesTodoAndConflictHits) {
                       QStringLiteral("./tests/a.cpp:3: strcpy(dst, src);")));
 }
 
+
+// INV-19 — ANTS-5848: a stand-in value or a reserved host is still noise for
+// the secret and URL scans; the same word elsewhere on the line is not.
+TEST(AuditDialogReviewFixes, SecretAndUrlScansDropStandInsOnly) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    for (const char *rel : {"CMakeLists.txt", "a.cpp"}) {
+        QFile f(QDir(project.path()).filePath(QLatin1String(rel)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int main() { return 0; }\n");
+    }
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    QHash<QString, AuditCheck> byId;
+    for (const AuditCheck &c : dlg.checksForTest()) byId.insert(c.id, c);
+    const auto kept = [&](const char *id, const QString &line) {
+        return !AuditEngine::applyFilter(line, byId[QLatin1String(id)].filter,
+                                         project.path()).body.isEmpty();
+    };
+    ASSERT_TRUE(byId.contains(QStringLiteral("secrets_scan")));
+    ASSERT_TRUE(byId.contains(QStringLiteral("insecure_http")));
+    for (const char *line : {
+             "./src/a.cpp:1:password = \"dummy-password-0123456\"",
+             "./src/a.cpp:1:api_key: 'sk_test_0123456789abcdef'",
+             "./cfg.yaml:1:auth_token: mock-0123456789abcdef"})
+        EXPECT_FALSE(kept("secrets_scan", QLatin1String(line))) << line;
+    EXPECT_TRUE(kept("secrets_scan", QStringLiteral(
+        "./src/a.cpp:1:password = \"q8Zr2LmN5vXw7Ty1\"; // used by the test")));
+    EXPECT_TRUE(kept("secrets_scan", QStringLiteral(
+        "./src/a.cpp:1:password = \"thelatestq8Zr2LmN5\"")));
+    for (const char *host : {"example.org/x", "a.example.net", "db.test:80/",
+                             "x.example", "y.invalid", "app.localhost"})
+        EXPECT_FALSE(kept("insecure_http",
+                          QStringLiteral("./a.json:1:\"http://%1\"").arg(QLatin1String(host))))
+            << host;
+    EXPECT_TRUE(kept("insecure_http",
+                     QStringLiteral("./src/a.js:1:re.test(\"http://api.corp.io\")")));
+}

@@ -59,6 +59,10 @@ ANTS-6621. Each invariant names its row in
   path words (`test`, `mock`, `example`, `sample`, `placeholder`, `dummy`)
   drop a grep hit by its path, never by the line's text. `todo_scan` and
   `conflict_markers` take no noise list.
+- **INV-19 — stand-ins are dropped, mentions are not** (ANTS-5848).
+  `secrets_scan` drops a hit whose value holds `test`, `mock`, `example`,
+  `sample` or `dummy` at the start of a word. `insecure_http` drops the
+  hosts reserved for examples and tests.
 
 ## Test surface
 
