@@ -2,8 +2,8 @@
 #
 # hook-on-cmakelists-edit.sh — PostToolUse hook for the Ants Terminal
 # project. Runs check-version-drift.sh whenever Edit/Write touched a
-# CMakeLists.txt anywhere under the project, and surfaces drift via the
-# hook's systemMessage so the model sees it immediately rather than
+# CMakeLists.txt anywhere under the project, and surfaces drift so
+# the user and the model see it immediately rather than
 # discovering it at commit time.
 #
 # Wired in via .claude/settings.json:
@@ -11,8 +11,8 @@
 #
 # Stdin: PostToolUse JSON payload from Claude Code. We extract the
 # touched file path and short-circuit unless it's a CMakeLists.txt.
-# Stdout: a JSON object containing systemMessage, OR nothing (silent
-# pass).
+# Stdout: a JSON object, OR nothing (silent pass). systemMessage reaches the
+# user; additionalContext reaches the model.
 #
 # Exit code: always 0. We never want to block or fail an Edit; just
 # surface drift information.
@@ -34,6 +34,8 @@ esac
 drift=$(cd "$PROJECT_ROOT" && bash packaging/check-version-drift.sh 2>&1)
 if [ -n "$drift" ]; then
     jq -n --arg d "$drift" \
-        '{systemMessage: ("⚠ packaging-version-drift after CMakeLists.txt edit:\n" + $d)}'
+        '("⚠ packaging-version-drift after CMakeLists.txt edit:\n" + $d) as $m
+         | {systemMessage: $m,
+            hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}'
 fi
 exit 0
