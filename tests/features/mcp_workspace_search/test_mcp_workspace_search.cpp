@@ -643,6 +643,27 @@ TEST(McpWorkspaceSearch, Ants6698GlobTakesAList) {
     }
 }
 
+// ANTS-4581 — a lane reaching for a shared feedback file is refused, and the
+// refusal names the verbs that read one; any other lane keeps its own hint.
+TEST(McpWorkspaceSearch, Ants4581FeedbackFileLaneNamesTheVerbs) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const auto hint = [&tmp](const QString &glob) {
+        RemoteControl rc(nullptr);
+        const QJsonObject o = rc.cmdWorkspaceSearch(QJsonObject{
+            {QStringLiteral("caller_cwd"), tmp.path()},
+            {QStringLiteral("pattern"), QStringLiteral("x")},
+            {QStringLiteral("lane"), QStringLiteral("..")},
+            {QStringLiteral("glob"), glob}}).object();
+        EXPECT_EQ(o.value(QStringLiteral("code")).toString(), QStringLiteral("bad_path"));
+        return o.value(QStringLiteral("hint")).toString();
+    };
+    const QString feedback = hint(QStringLiteral("Snatch_Ants_MCP_Feedback.md"));
+    EXPECT_TRUE(feedback.contains(QStringLiteral("feedback_query")) &&
+                feedback.contains(QStringLiteral("read_region"))) << feedback.toStdString();
+    EXPECT_TRUE(hint(QStringLiteral("*.md")).contains(QStringLiteral("caller_cwd")));
+}
+
 // ANTS-5711 — a search that times out keeps what it found, in every mode.
 // A fake rg on PATH prints one file's begin + match events, then hangs past
 // the 1 s budget, so the hard kill lands with a result already parsed.

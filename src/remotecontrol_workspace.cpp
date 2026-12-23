@@ -696,7 +696,19 @@ std::optional<QJsonDocument> WsSearch::parseScope(const QJsonObject &req) {
             laneRaw, rootCanonical,
             QStringLiteral("workspace-search"),
             QStringLiteral("lane"));
-        if (check.bad) return QJsonDocument(check.err);
+        if (check.bad) {
+            QJsonObject refusal = check.err;
+            // ANTS-4581 — the shared feedback files sit beside the project,
+            // and two verbs read them by absolute path.
+            const QString asked = laneRaw + QLatin1Char(' ')
+                + QString::fromUtf8(QJsonDocument(QJsonArray{req.value("glob")}).toJson());
+            if (asked.contains(QLatin1String("_Ants_MCP_Feedback")))
+                refusal[QStringLiteral("hint")] = QStringLiteral(
+                    "a *_Ants_MCP_Feedback.md file sits outside the project. Pass its "
+                    "absolute path to feedback_query (what is not yet triaged) or to "
+                    "read_region (any part of it).");
+            return QJsonDocument(refusal);
+        }
         if (check.resolved.isEmpty()) {
             QJsonObject refusal = wsErr("bad_path",
                 QStringLiteral("workspace-search: \"lane\" does not exist"));
