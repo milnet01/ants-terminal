@@ -26,3 +26,6 @@ sequence aborts and the next byte is parsed fresh in `Ground` — matching
   text (no `EscDispatch`).
 - **INV-2** — a well-formed escape (`ESC` `M` = RI) still dispatches:
   the catch-all does not regress the normal final-byte path.
+- **INV-3** — an SGR's empty parameter after a `;` is 0, as xterm reads
+  it: `CSI 1;m` carries `1, 0`. `CSI m`, `CSI 4:m` and other finals
+  gain no parameter.

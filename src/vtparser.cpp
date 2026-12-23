@@ -443,9 +443,14 @@ void VtParser::processCsi(uint32_t ch) {  // NOLINT(misc-no-recursion): re-enter
             // Final byte — dispatch. An empty last parameter is not pushed,
             // so it reads as missing: TerminalGrid::handleCsi's param()
             // treats missing and 0 alike (`CSI 2;J` acts as `CSI 2;0J`).
-            // SGR walks the list itself, so there `CSI 1;m` is bold alone,
-            // not bold then reset, and `CSI 4:m` is a plain underline.
-            if (m_currentParam >= 0) pushParam(m_currentParam);
+            // SGR walks the list itself, so there the empty parameter after
+            // a `;` is pushed as 0, as xterm reads it: `CSI 1;m` is bold
+            // then reset. `CSI 4:m` stays a plain underline.
+            if (m_currentParam >= 0)
+                pushParam(m_currentParam);
+            else if (ch == 'm' && m_intermediate.empty() && !m_params.empty()
+                     && !m_nextIsSubParam)
+                pushParam(0);
             m_nextIsSubParam = false;
             dispatchCsi(ch);
         } else if (ch == ':') {
