@@ -40,6 +40,11 @@ decoded from exactly the base64 text the grid would decode.
   size is the one the grid's first pass measured; otherwise it renders the
   payload itself. The grid's size, budget and work-budget checks apply
   either way.
+- **INV-10.** All images decoded ahead of the grid hold at most
+  `PredecodeShare::kMaxBytes` (256 MB) together, in every terminal. An image
+  with no room left is not decoded: the predecoder returns nothing, and the
+  grid decodes it behind its own budget. A batch that goes gives its share
+  back (ANTS-8042).
 
 ## Tests
 

@@ -17,19 +17,46 @@
 #include <QByteArray>
 #include <QImage>
 
+#include <atomic>
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 struct VtAction;
+
+// ANTS-8042 — a share of the memory all images decoded ahead of the grid may
+// hold, in every terminal of the process. The grid's own budget runs only when
+// it applies an action, so without this one read of small Sixels could hold
+// tens of gigabytes. The share goes back when the image leaves the batch.
+class PredecodeShare {
+public:
+    static constexpr std::size_t kMaxBytes = 256ULL * 1024ULL * 1024ULL;
+
+    PredecodeShare() = default;
+    ~PredecodeShare() { s_held -= m_bytes; }
+    PredecodeShare(PredecodeShare &&other) noexcept
+        : m_bytes(std::exchange(other.m_bytes, 0)) {}
+    PredecodeShare &operator=(PredecodeShare &&) = delete;
+
+    // Hold `bytes` in place of what this holds now. False, holding nothing,
+    // when all shares together would pass kMaxBytes.
+    bool take(std::size_t bytes);
+    static std::size_t held() { return s_held; }
+
+private:
+    static inline std::atomic<std::size_t> s_held{0};
+    std::size_t m_bytes = 0;
+};
 
 // An image the parse worker decoded, keyed to the base64 text it came from.
 struct PredecodedImage {
     QImage image;               // null when the bytes did not decode
     std::size_t sourceSize = 0;
     std::size_t sourceHash = 0;
+    PredecodeShare share;
 
     // True when this image was decoded from exactly `b64`.
     bool matches(std::string_view b64) const;
@@ -67,6 +94,8 @@ QByteArray decodeBase64Strict(std::string_view b64);
 // `maxDim`, and re-check the result. Null on any failure. A null `format`
 // takes PNG, JPEG or GIF from the bytes' signature and refuses anything else.
 QImage decodeBytes(const QByteArray &bytes, const char *format, int maxDim);
+// The size `bytes` declares, read from its header; invalid when unreadable.
+QSize declaredSize(const QByteArray &bytes, const char *format);
 
 // "PNG", "JPEG" or "GIF" when `bytes` opens with that format's signature,
 // else null.
@@ -120,7 +149,8 @@ void mergeContinuationKeys(KittyKeys &keys, const KittyKeys &firstChunk);
 // the image an action carries, decoded, or null. It follows Kitty chunking
 // the way TerminalGrid does. Where the two disagree (the grid drops staged
 // chunks on a resize or a screen switch this cannot see), the image does not
-// match and the grid decodes for itself.
+// match and the grid decodes for itself. The grid also decodes for itself,
+// behind its own budget, an image that no PredecodeShare was left for.
 class Predecoder {
 public:
     std::shared_ptr<const PredecodedImage> onAction(const VtAction &action);

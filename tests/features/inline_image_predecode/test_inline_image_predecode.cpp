@@ -244,3 +244,23 @@ TEST(InlineImagePredecode, GridRendersASixelWhenThePreRenderedSizeDiffers) {
     EXPECT_EQ(grid->inlineImages().back().image.pixel(1, 5), inlineimage::kAnsi16[0])
         << "a pre-rendered image of another size must be ignored";
 }
+
+// INV-10 (ANTS-8042) — every protocol asks for its share before it decodes.
+TEST(InlineImagePredecode, Inv10PredecodedImagesShareOneMemoryLimit) {
+    const std::string png = pngBase64(1024, 1024);
+    const std::string raw = QByteArray(1024 * 1024 * 4, 'x').toBase64().toStdString();
+    const std::string images[] = {
+        "\x1bPq\"1;1;1024;1024\x1b\\", iterm2(png), apc("a=T,f=100", png),
+        apc("a=T,f=32,s=1024,v=1024", raw)};
+    const std::size_t before = PredecodeShare::held();
+    for (const std::string &image : images) {
+        PredecodeShare rest;
+        ASSERT_TRUE(rest.take(PredecodeShare::kMaxBytes - before - 1024 * 1024));
+        EXPECT_FALSE(predecode(image).back()) << image.substr(0, 20);
+        ASSERT_TRUE(rest.take(0));
+        const auto decoded = predecode(image);
+        ASSERT_TRUE(decoded.back()) << image.substr(0, 20);
+        EXPECT_GE(PredecodeShare::held(), before + 1024 * 1024 * 4);
+    }
+    EXPECT_EQ(PredecodeShare::held(), before) << "a dropped batch gives its share back";
+}

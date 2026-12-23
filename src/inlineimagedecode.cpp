@@ -23,13 +23,35 @@ bool PredecodedImage::matches(std::string_view b64) const {
            std::hash<std::string_view>{}(b64) == sourceHash;
 }
 
+bool PredecodeShare::take(std::size_t bytes) {
+    s_held -= std::exchange(m_bytes, 0);
+    if (s_held.fetch_add(bytes) + bytes > kMaxBytes) {
+        s_held -= bytes;
+        return false;
+    }
+    m_bytes = bytes;
+    return true;
+}
+
 namespace inlineimage {
 
 namespace {
 
-std::shared_ptr<const PredecodedImage> predecoded(std::string_view b64, QImage image) {
+// `decode`'s image, keyed to `b64`. Null, with nothing decoded, when no
+// PredecodeShare is left for an image of `size` (ANTS-8042).
+template <typename Decode>
+std::shared_ptr<const PredecodedImage> predecoded(std::string_view b64, QSize size,
+                                                  Decode decode) {
+    const auto shareOf = [](qint64 bytes) {
+        return static_cast<std::size_t>(std::max<qint64>(bytes, 0));
+    };
+    const QSize capped = size.boundedTo(QSize(kMaxImageDim, kMaxImageDim));
     auto out = std::make_shared<PredecodedImage>();
-    out->image      = std::move(image);
+    if (!out->share.take(size.isEmpty() ? 0 : shareOf(4LL * capped.width() * capped.height())))
+        return nullptr;
+    out->image = decode();
+    // A 16-bit PNG holds more than four bytes a pixel.
+    if (!out->share.take(shareOf(out->image.sizeInBytes()))) return nullptr;
     out->sourceSize = b64.size();
     out->sourceHash = std::hash<std::string_view>{}(b64);
     return out;
@@ -126,6 +148,15 @@ const char *sniffAllowedFormat(const QByteArray &bytes) {
     return nullptr;
 }
 
+QSize declaredSize(const QByteArray &bytes, const char *format) {
+    if (!format) format = sniffAllowedFormat(bytes);
+    if (!format) return QSize();
+    QByteArray copy = bytes;  // QBuffer needs a non-const array; shares data
+    QBuffer buf(&copy);
+    buf.open(QIODevice::ReadOnly);
+    return QImageReader(&buf, format).size();
+}
+
 QImage decodeBytes(const QByteArray &bytes, const char *format, int maxDim) {
     if (bytes.isEmpty()) return QImage();
     // Untrusted bytes never reach Qt's format guessing, which would hand them
@@ -134,12 +165,8 @@ QImage decodeBytes(const QByteArray &bytes, const char *format, int maxDim) {
     if (!format) return QImage();
     // A "compression bomb" can declare 100k x 100k in a header under 1 KB;
     // QImage::loadFromData would allocate for that before any check ran.
-    // QImageReader::size() reads the header only.
-    QByteArray copy = bytes;  // QBuffer needs a non-const array; shares data
-    QBuffer buf(&copy);
-    buf.open(QIODevice::ReadOnly);
-    QImageReader reader(&buf, format);
-    const QSize declared = reader.size();
+    // declaredSize() reads the header only.
+    const QSize declared = declaredSize(bytes, format);
     if (declared.width() > maxDim || declared.height() > maxDim) return QImage();
     QImage image;
     if (!image.loadFromData(bytes, format)) return QImage();  // image-peek-ok: size peeked above
@@ -400,7 +427,9 @@ std::shared_ptr<const PredecodedImage> Predecoder::onAction(const VtAction &acti
         std::string keys, b64;
         if (!splitITerm2(action.payload, &keys, &b64)) return nullptr;
         if (b64.size() > kMaxInlineImageB64Bytes) return nullptr;
-        return predecoded(b64, decodeBytes(decodeBase64Strict(b64), nullptr, kMaxImageDim));
+        const QByteArray bytes = decodeBase64Strict(b64);
+        return predecoded(b64, declaredSize(bytes, nullptr),
+                          [&] { return decodeBytes(bytes, nullptr, kMaxImageDim); });
     }
     if (action.type == VtAction::ApcEnd) {
         if (action.truncated) return nullptr;  // the grid refuses it outright
@@ -415,8 +444,9 @@ std::shared_ptr<const PredecodedImage> Predecoder::onAction(const VtAction &acti
             size.width() > kMaxImageDim || size.height() > kMaxImageDim)
             return nullptr;
         bool overWorkBudget = false;
-        return predecoded(action.payload,
-                          renderSixel(action.payload, start, size, &overWorkBudget));
+        return predecoded(action.payload, size, [&] {
+            return renderSixel(action.payload, start, size, &overWorkBudget);
+        });
     }
     return nullptr;
 }
@@ -462,14 +492,19 @@ std::shared_ptr<const PredecodedImage> Predecoder::onApc(const std::string &payl
     const std::string medium = value('t');
     const QByteArray bytes = medium == "f" || medium == "t"
         ? readKittyFile(full, keys) : decodeBase64Strict(full);
-    if (format == "100") return predecoded(full, decodeBytes(bytes, "PNG", kMaxImageDim));
+    if (format == "100")
+        return predecoded(full, declaredSize(bytes, "PNG"),
+                          [&] { return decodeBytes(bytes, "PNG", kMaxImageDim); });
     const auto dim = [&value](char k) {
         const std::string v = value(k);
         int n = 0;
         const auto [end, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
         return ec == std::errc() && end == v.data() + v.size() ? n : 0;
     };
-    return predecoded(full, decodeKittyRaw(bytes, format == "32" ? 32 : 24, dim('s'), dim('v')));
+    const QSize size(dim('s'), dim('v'));
+    return predecoded(full, size, [&] {
+        return decodeKittyRaw(bytes, format == "32" ? 32 : 24, size.width(), size.height());
+    });
 }
 
 void Predecoder::resetKitty() {
