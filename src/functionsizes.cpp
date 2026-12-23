@@ -54,7 +54,7 @@ QString withoutComments(const QString &code) {
             i = end + 1;
             continue;
         } else if (c == QLatin1Char('"')
-                   || (c == QLatin1Char('\'') && !DigitSeparator::at(code, i))) {
+                   || (c == QLatin1Char('\'') && CharLiteral::opensAt(code, i))) {
             quote = c;
         }
         out += c;

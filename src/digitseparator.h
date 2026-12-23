@@ -19,3 +19,21 @@ inline bool at(QStringView text, qsizetype i) {
 }
 
 }  // namespace DigitSeparator
+
+namespace CharLiteral {
+
+// True when the `'` at text[i] opens a character literal: not a digit
+// separator, and not a Rust lifetime, a `'` before a name that does not close
+// straight after it (`&'a str`). `'a'`, `'\n'`, `L'x'` and `'RIFF'` open one.
+inline bool opensAt(QStringView text, qsizetype i) {
+    if (DigitSeparator::at(text, i)) return false;
+    qsizetype j = i + 1;
+    const auto identChar = [&](qsizetype k) {
+        return text.at(k).isLetterOrNumber() || text.at(k) == u'_';
+    };
+    if (j >= text.size() || text.at(j).isDigit() || !identChar(j)) return true;
+    while (j < text.size() && identChar(j)) ++j;
+    return j < text.size() && text.at(j) == u'\'';
+}
+
+}  // namespace CharLiteral

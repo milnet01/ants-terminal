@@ -227,21 +227,6 @@ int shellBraceEndLine(NextLine &next, int startLine, int *maxDepth, int *openLin
     return 0;
 }
 
-// ANTS-6628 — whether the `'` at `i` opens a character literal: not a
-// digit separator (DigitSeparator::at), and not a Rust lifetime, a `'` before
-// a name that does not close straight after it (`&'a str`). `'a'`, `'\n'`,
-// `L'x'` and `'RIFF'` still open one.
-bool opensCharLiteral(const QString &line, int i) {
-    if (DigitSeparator::at(line, i)) return false;
-    int j = i + 1;
-    const auto identChar = [&](int k) {
-        return line.at(k).isLetterOrNumber() || line.at(k) == QLatin1Char('_');
-    };
-    if (j >= line.size() || line.at(j).isDigit() || !identChar(j)) return true;
-    while (j < line.size() && identChar(j)) ++j;
-    return j < line.size() && line.at(j) == QLatin1Char('\'');
-}
-
 // ANTS-2222 / ANTS-2224 — the C-family scan behind braceBalancedEndLine:
 // from a symbol's declaration line to its matching closing brace. Returns the
 // 1-based closing-brace line, or 0 if no balanced close is found (the caller
@@ -301,7 +286,7 @@ int cFamilyBraceEndLine(NextLine &next, int startLine, int *maxDepth, int *openL
                 i = end + close.size() - 1;
                 continue;
             }
-            if (c == QLatin1Char('\'')) { inChar = opensCharLiteral(line, i); prev = c; continue; }
+            if (c == QLatin1Char('\'')) { inChar = CharLiteral::opensAt(line, i); prev = c; continue; }
             if (c.isSpace()) continue;
             const QChar before = prev;
             prev = c;
