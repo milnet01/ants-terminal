@@ -952,7 +952,7 @@ QJsonArray prePassFile(const QString &path,
     else if (isPyPath(path))  { text = stripPythonLiteralsAndComments(raw);
                                 lang = QStringLiteral("py"); }
     else                      { text = raw; }
-    raw.clear();   // ANTS-5102 — the stripped copy is all that is matched
+    const bool stripped = !lang.isEmpty();
     // ANTS-4112 — resolve the language gate ONCE per file, not per line per
     // pattern. An ungated pattern (the common case) applies everywhere; a gated
     // one applies only to a language it names, and a file whose language is not
@@ -967,13 +967,26 @@ QJsonArray prePassFile(const QString &path,
         applies[i] = !lang.isEmpty()
                      && langs.split(QLatin1Char(',')).contains(lang);
     }
-    const QStringList lines = text.split(QLatin1Char('\n'));
+    // Matched on the raw line, and kept where the match starts in code: a
+    // pattern such as `password = "` reaches into a literal, which the strip
+    // blanks, quotes included.
+    const QStringList lines = raw.split(QLatin1Char('\n'));
+    const QStringList codeLines = stripped ? text.split(QLatin1Char('\n')) : QStringList();
+    const auto matchesCode = [&](const QRegularExpression &rx, int idx) {
+        const QString &line = lines.at(idx);
+        if (!stripped) return rx.match(line).hasMatch();
+        const QString code = codeLines.value(idx);
+        for (auto it = rx.globalMatch(line); it.hasNext();) {
+            const qsizetype at = it.next().capturedStart();
+            if (at < code.size() && !code.at(at).isSpace()) return true;
+        }
+        return false;
+    };
     for (int idx = 0; idx < lines.size() && out.size() < capRemaining; ++idx) {
         const int lineNo = idx + 1;
-        const QString &line = lines.at(idx);
         for (int i = 0; i < rxs.size() && out.size() < capRemaining; ++i) {
             if (!applies[i]) continue;   // ANTS-4112
-            if (rxs[i].match(line).hasMatch()) {
+            if (matchesCode(rxs[i], idx)) {
                 QJsonObject o;
                 o["file"]       = path;
                 o["line"]       = lineNo;

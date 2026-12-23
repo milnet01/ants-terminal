@@ -6511,6 +6511,7 @@ void TerminalWidget::setTriggerRules(const QJsonArray &rules) {
         if (!pattern) continue;
         TriggerRule rule;
         rule.pattern = std::move(*pattern);
+        rule.source = obj["pattern"].toString();
         rule.actionType = obj["action_type"].toString("notify");
         rule.actionValue = obj["action_value"].toString();
         // 0.6.9 — instant flag (iTerm2 convention): when true, checkTriggers
@@ -6582,7 +6583,7 @@ void TerminalWidget::dispatchTrigger(const TriggerRule &rule,
     if (rule.actionType == QLatin1String("run_script"))
         emit triggerRunScript(rule.actionValue, m.captured(0));
     else
-        emit triggerFired(rule.pattern.pattern(), rule.actionType, rule.actionValue);
+        emit triggerFired(rule.source, rule.actionType, rule.actionValue);
 }
 
 // 0.6.13 — grid-mutation trigger dispatch. Called from the grid's

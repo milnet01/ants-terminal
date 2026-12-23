@@ -207,7 +207,8 @@ public:
     //     onGridLineCompleted, once per completed line on the finalized line
     //     text (ANTS-2119 M1) — matches iTerm2's "Instant" flag semantics.
     struct TriggerRule {
-        QRegularExpression pattern;
+        QRegularExpression pattern;   // hardened: carries a LIMIT_MATCH prefix
+        QString source;               // the pattern as the user wrote it
         // Dispatch types (emit via checkTriggers → triggerFired signal):
         //   "notify" | "sound" | "command" | "bell" | "inject" | "run_script"
         // Grid-mutation types (run via onGridLineCompleted, mutate grid cells):

@@ -230,7 +230,7 @@ const QRegularExpression &rxCppMember() {
     return rx;
 }
 const QRegularExpression &rxCppType() {
-    static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^(class|struct|namespace)\s+(\w+))"));
+    static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^(class|struct|union|namespace)\s+(\w+))"));
     return rx;
 }
 // ANTS-2228 — opening line of the dominant C aggregate idiom

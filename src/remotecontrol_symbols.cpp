@@ -338,7 +338,7 @@ static QString scSymbolFromSignature(const QString &signature, const QString &ki
     if (kind == QLatin1String("class")) {
         // "class Widget" / "struct Foo : Base" → "Widget" / "Foo".
         static const QRegularExpression rx(
-            QStringLiteral("^(?:class|struct|namespace)\\s+([\\w:]+)"));
+            QStringLiteral("^(?:class|struct|union|namespace)\\s+([\\w:]+)"));
         const auto m = rx.match(s);
         return m.hasMatch() ? m.captured(1) : QString();
     }

@@ -2405,7 +2405,7 @@ auto RemoteControl::RoadmapQueryCall::parseShippedWindow() -> std::optional<QJso
         // adjacent windows tile without double-counting a boundary date.
         if (!shippedSince.isValid()) shippedSince = QDate(1970, 1, 1);
         if (!shippedUntil.isValid())
-            shippedUntil = QDate::currentDate().addDays(1);
+            shippedUntil = RoadmapClock::today().addDays(1);
 
         // Refused rather than ignored wherever the branch that would honour it
         // is not the branch that runs — the same stance the combos above take,

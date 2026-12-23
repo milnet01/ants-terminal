@@ -67,7 +67,7 @@ backtracking on minified / obfuscated input).
 
 - **C++** (4 regexes):
   - `^[\w:]+\s+[\w:]+::[\w~]+\s*\(` (member def, qualified)
-  - `^(class|struct|namespace)\s+\w+` (type decl)
+  - `^(class|struct|union|namespace)\s+\w+` (type decl)
   - `^(static|inline|template[^>]*>)?\s*[\w:<>&*\s]++\s++\w+\s*\([^)]*\)\s*[{;]`
     (free func; possessive quantifiers `+` to bound backtracking)
   - `^(signals|slots|public|private|protected|Q_(?:PROPERTY|INVOKABLE|DECLARE_\w+))\s*[:(]`
