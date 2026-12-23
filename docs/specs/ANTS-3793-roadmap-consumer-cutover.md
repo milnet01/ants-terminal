@@ -682,8 +682,8 @@ the ROADMAP bullet resolves: umbrella INV-3 → **INV-1**, umbrella INV-2 →
   **`Inv2Membership` carries the membership half** — this invariant's equality
   is scoped to the renderable filed subset and cannot reach § 2.1.2's rules.
 - **INV-3** — **A whole-project store read is refused above a 7,000-item
-  ceiling, and stays under p95 < 50 ms below it, on the corpus's largest
-  project.** Both numbers are derived in § 4; a budget nothing measures is a
+  ceiling, and stays under p95 < 50 ms on a 3,700-item project** (100 ms on
+  GitHub's own runner; user, 2026-12-23). Both numbers are derived in § 4; a budget nothing measures is a
   comment. Over the ceiling the read **refuses** with `ReadError::TooLarge`,
   which § 2.1's wrapper maps to `too_large` at an MCP boundary, rather than
   degrading or truncating — a partial record set is indistinguishable to every
@@ -789,8 +789,9 @@ The dialog's history view is the sole caller of `includeArchive == true`.
 
 ANTS-3761 INV-12's 4 MiB export budget is a different path and is unaffected.
 
-**Latency.** Budget: **p95 < 50 ms** for a whole-project read on the corpus's
-largest project, measured warm, asserted by INV-3. The markdown path's own
+**Latency.** Budget: **p95 < 50 ms** for a whole-project read of 3,700 items
+(100 ms on GitHub's own runner), measured warm with the records built again
+each time, asserted by INV-3. The markdown path's own
 parse is the baseline to beat, not a free comparison — it re-reads and
 re-parses 3.0 MiB every call. The budget assumes § 2.2's process-owned
 connection.

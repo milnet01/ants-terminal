@@ -987,6 +987,9 @@ TEST(RoadmapReadSeam, Inv3Latency) {
 
     QString err;
     ReadError why = ReadError::None;
+    // An unchanged store hands back the records it already built. Inside a
+    // transaction it does not, so each timed read below is a real one.
+    ASSERT_TRUE(interactive->begin(&err)) << err.toStdString();
     // Warm: the budget assumes § 2.2's process-owned connection, so the page
     // cache is warm by the time a consumer's second call arrives.
     for (int i = 0; i < 3; ++i) {
@@ -997,10 +1000,16 @@ TEST(RoadmapReadSeam, Inv3Latency) {
 
     // Runner noise on a shared host pushes one attempt over the budget now
     // and then (ANTS-6715); a read-path regression misses every attempt. So
-    // the case passes when any attempt meets the budget, which stays 50 ms.
+    // the case passes when any attempt meets the budget: 50 ms, or 100 ms on
+    // GitHub's slower shared runner (user, 2026-12-23).
     constexpr int kRuns = 20;
     constexpr int kAttempts = 3;
-    constexpr qint64 kBudgetUs = 50 * 1000;
+    // Not GITHUB_ACTIONS: tools/ci_workflow.py sets that when it replays
+    // ci.yml on this machine.
+    const bool onGitHub = qEnvironmentVariableIsSet("GITHUB_RUN_ID");
+    const qint64 kBudgetUs = (onGitHub ? 100 : 50) * 1000;
+    const int buildsBefore = RoadmapSource::recordBuildsForTest();
+    int reads = 0;
     qint64 p95 = 0;
     for (int attempt = 1; attempt <= kAttempts; ++attempt) {
         std::vector<qint64> elapsedUs;
@@ -1011,6 +1020,7 @@ TEST(RoadmapReadSeam, Inv3Latency) {
             const auto records = RoadmapSource::bulletsFromStore(
                 *interactive, projectId, /*includeArchive=*/false, &why, &err);
             elapsedUs.push_back(t.nsecsElapsed() / 1000);
+            ++reads;
             ASSERT_TRUE(records.has_value()) << err.toStdString();
             ASSERT_EQ(records->size(), kCorpusItems);
         }
@@ -1022,6 +1032,9 @@ TEST(RoadmapReadSeam, Inv3Latency) {
         if (p95 < kBudgetUs)
             break;
     }
+    EXPECT_TRUE(interactive->rollback(&err)) << err.toStdString();
+    EXPECT_EQ(RoadmapSource::recordBuildsForTest() - buildsBefore, reads)
+        << "a timed read was served from memory";
     EXPECT_LT(p95, kBudgetUs)
         << "every one of " << kAttempts << " attempts missed the budget; the last: "
         << "p95 " << (double(p95) / 1000.0) << " ms over " << kRuns
