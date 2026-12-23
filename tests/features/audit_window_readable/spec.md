@@ -17,6 +17,8 @@
 - **INV-4.** A pressed severity pill's label, and the progress bar's
   percentage over the empty and the filled bar, stand 4.5:1 or more from
   their fill.
+- **INV-5** (ANTS-5841). When a switch flips, its accessibility event names
+  `checked` as the state that changed, so a screen reader is told.
 
 ## Test
 

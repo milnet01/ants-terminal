@@ -68,7 +68,11 @@ void ToggleSwitch::paintEvent(QPaintEvent *) {
 // confirmation that their toggle landed.
 static void emitStateChanged(QObject *obj) {
     if (!QAccessible::isActive()) return;
-    QAccessibleStateChangeEvent ev(obj, QAccessible::State{});
+    // The event's state names what changed; a reader is told nothing when no
+    // bit is set.
+    QAccessible::State changed;
+    changed.checked = true;
+    QAccessibleStateChangeEvent ev(obj, changed);
     QAccessible::updateAccessibility(&ev);
 }
 
