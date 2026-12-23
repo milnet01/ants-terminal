@@ -211,6 +211,7 @@ QString assembleLogTail(const QStringList &lines, int maxLines,
 // long FAILED list read from it was cut short.
 struct CtestParser {
     bool inFailBlock = false;
+    bool noTests = false;   // ctest selected nothing, and still exits 0
 
     void feed(const QString &line, GateResult *r) {
         static const QRegularExpression kFailLine(
@@ -221,6 +222,7 @@ struct CtestParser {
             r->totalCount  = total;
             r->passedCount = total - failed;
         }
+        if (line.startsWith(QLatin1String("No tests were found"))) noTests = true;
         if (line.contains(QLatin1String("The following tests FAILED:"))) {
             inFailBlock = true;
             return;
@@ -329,10 +331,12 @@ GateResult runOneGate(const QString &projectPath,
 
     if (isCtest) {
         // INV-5: if the parser found a summary, a parsed failure count
-        // overrides ctest's exit 0. A run of zero tests prints no summary
-        // and stays passed (ANTS-5981).
+        // overrides ctest's exit 0.
         if (r.totalCount >= 0 && r.passedCount >= 0) {
             r.passed = r.passed && (r.passedCount == r.totalCount);
+        } else if (r.ran && r.passed && ctest.noTests) {
+            r.passed = false;
+            r.skippedReason = QStringLiteral("no tests were found");
         }
     }
     return r;
@@ -469,6 +473,7 @@ VerifyReport runVerify(const QString &projectPath,
     int timeoutTotal = qBound(opts.minTotalTimeoutSec, opts.timeoutSec, kTimeoutHi);
 
     // Apply `only` filter — if non-empty, keep only matching gates.
+    const QList<GateConfig> allConfigured = configured;
     if (!opts.only.isEmpty()) {
         QList<GateConfig> filtered;
         for (const auto &gc : configured) {
@@ -510,7 +515,12 @@ VerifyReport runVerify(const QString &projectPath,
         const GateConfig *gc = findConfigured(g);
         if (!gc) {
             r.ran = false;
-            r.skippedReason = QStringLiteral("no command configured");
+            const bool excluded = std::any_of(
+                allConfigured.cbegin(), allConfigured.cend(),
+                [g](const GateConfig &c) { return c.name == g; });
+            r.skippedReason = excluded
+                ? QStringLiteral("excluded by gates filter")
+                : QStringLiteral("no command configured");
             resultsByOrder.append(r);
             continue;
         }

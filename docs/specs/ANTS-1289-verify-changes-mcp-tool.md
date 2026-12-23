@@ -140,8 +140,8 @@ tool did its job.
 | Field | Type | Meaning | Present when |
 |---|---|---|---|
 | `ran` | bool | did the gate execute (process started) | always |
-| `passed` | bool | exit code 0 (or, for `tests`, all tests passed) | always |
-| `skipped_reason` | string | why the gate didn't run cleanly | `ran:false` OR ran-but-killed (timeout / SIGKILL) |
+| `passed` | bool | exit code 0 (or, for `tests`, all tests passed; a `ctest` run that found none does not pass) | always |
+| `skipped_reason` | string | why the gate didn't run cleanly | `ran:false` (unconfigured, left out by the `gates` filter, or a prior gate failed), ran-but-killed (timeout / SIGKILL), or a `ctest` gate that found no tests |
 | `exit_code` | int | the underlying process's exit | `ran:true` only |
 | `duration_sec` | number | wall-clock, 1-decimal precision | `ran:true` only |
 | `log_tail` | string | tail of stdout+stderr, see § 2.5 | `ran:true` only |
@@ -153,10 +153,9 @@ tool did its job.
 Fields omitted under their "present when" rules are simply absent from
 the JSON object (not `null`). The MCP schema declares them with
 `additionalProperties: false` but does NOT mark them as `required`,
-so omission validates cleanly. `skipped_reason` covers two cases —
-gate-not-started and gate-killed-mid-run — because both carry a
-caller-actionable explanation (config gap vs timeout vs external
-signal).
+so omission validates cleanly. Every `skipped_reason` case carries a
+caller-actionable explanation (config gap, filter, timeout or an empty
+test selection).
 
 ### 2.4 Project config — `.ants/verify.json`
 

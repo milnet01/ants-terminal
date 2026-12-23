@@ -1456,3 +1456,24 @@ TEST(ColdEyesEngine, Ants5101ContractsLaneLeavesLargeLogsOutOfCheck) {
     EXPECT_FALSE(all.contains(QStringLiteral("ROADMAP.md")))
         << "the large ROADMAP log must not reach check: " << all.toStdString();
 }
+
+// ANTS-5975 — a roadmap or changelog over the size rule is a log whatever its
+// case, folder or extension.
+TEST(ColdEyesEngine, Ants5975LargeLogInAnySpellingIsSearchedNotRead) {
+    Workspace ws;
+    ASSERT_TRUE(ws.valid());
+    QString log;
+    while (log.size() < 150 * 1024) log += QStringLiteral("- history line\n");
+    const QStringList logs{QStringLiteral("Roadmap.md"),
+                           QStringLiteral("CHANGELOG.yaml"),
+                           QStringLiteral("data/roadmap.yaml")};
+    for (const QString &rel : logs) ASSERT_TRUE(ws.writeRel(rel, log));
+
+    ColdEyesEngine::Lane lane;
+    lane.name = QStringLiteral("contracts");
+    lane.docPaths = logs;
+
+    const auto m = ColdEyesEngine::assembleBriefManifest(ws.root(), lane);
+    for (const QString &rel : logs)
+        EXPECT_TRUE(m.largeCrossReferenceDocs.contains(rel)) << rel.toStdString();
+}

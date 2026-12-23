@@ -55,6 +55,8 @@ struct OutputFilter {
     int maxLines = 100;
     QStringList dropIfContextContains{};
     int contextWindow = 5;
+    // Tested against the path of a `path:LINE:` line only, never its text.
+    QStringList dropIfPathContains{};
 };
 
 struct AuditCheck {

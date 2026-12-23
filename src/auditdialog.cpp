@@ -122,18 +122,14 @@ QString findNames(const QStringList &exts) {
 const QString kGrepIncludeSource = grepIncludes(kSourceExtensions);
 
 // Noise substrings that almost always indicate a false positive. addGrepCheck()
-// adds them to every grep check's OutputFilter.dropIfContains, whatever its
-// category (todo_scan included — ANTS-5848). Matching is case-insensitive
-// against the whole grep line, path included.
+// adds both lists to every grep check but todo_scan and conflict_markers, whose
+// hits are real in any file and on any line. Matching is case-insensitive: the
+// path words against the file path only, the others against the whole grep line.
+const QStringList kCommonNoisePathExcludes = {
+    "test", "mock", "example", "sample", "placeholder", "dummy",
+};
 const QStringList kCommonNoiseExcludes = {
-    "test", "tests", "Test.", "_test.",
-    "mock", "Mock",
-    "example", "Example",
-    "sample", "Sample",
-    "placeholder", "Placeholder",
-    "dummy", "Dummy",
-    "TODO:", "FIXME:",
-    "//  removed", "// cppcheck-suppress",
+    "TODO:", "FIXME:", "//  removed", "// cppcheck-suppress",
 };
 
 // Filesystems that don't enforce POSIX permission bits. On these, every file
@@ -474,9 +470,12 @@ void AuditDialog::addGrepCheck(const QString &id, const QString &name,
     c.codeLinesOnly = true;
     c.grepRegex = grepRegexFor(pattern, extraGrepArgs.contains(QStringLiteral("-i")));
     // Apply the common-noise filter on top of the caller's excludes.
-    for (const QString &n : kCommonNoiseExcludes) {
-        if (!c.filter.dropIfContains.contains(n))
-            c.filter.dropIfContains << n;
+    if (id != QLatin1String("todo_scan") && id != QLatin1String("conflict_markers")) {
+        for (const QString &n : kCommonNoiseExcludes) {
+            if (!c.filter.dropIfContains.contains(n))
+                c.filter.dropIfContains << n;
+        }
+        c.filter.dropIfPathContains = kCommonNoisePathExcludes;
     }
     m_checks.append(std::move(c));
 }

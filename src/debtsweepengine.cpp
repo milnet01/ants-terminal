@@ -303,7 +303,7 @@ QList<Finding> scanOrphanQUnused(const QString &rel, const QString &body) {
 
     // Per-marker pass: find Q_UNUSED(x) / (void)x;, then check
     // for any plausible declaration of `x` anywhere in this file.
-    struct Marker { int line{}; QString varname; };
+    struct Marker { int line{}; QString varname; bool voidCast{}; };
     QList<Marker> markers;
     for (int i = 0; i < lines.size(); ++i) {
         // Skip comment-only lines: doc comments that *name* the markers
@@ -322,7 +322,7 @@ QList<Finding> scanOrphanQUnused(const QString &rel, const QString &body) {
         auto vit = kVoidCastRe.globalMatch(lines.at(i));
         while (vit.hasNext()) {
             const auto m = vit.next();
-            markers.append({i + 1, m.captured(1)});
+            markers.append({i + 1, m.captured(1), true});
         }
     }
     if (markers.isEmpty()) return out;
@@ -353,8 +353,10 @@ QList<Finding> scanOrphanQUnused(const QString &rel, const QString &body) {
         fnd.file        = rel;
         fnd.line        = mk.line;
         fnd.symbol      = v;
-        fnd.message     = QStringLiteral(
-            "Q_UNUSED(%1) — no declaration of %1 in this file").arg(v);
+        fnd.message     = (mk.voidCast
+            ? QStringLiteral("(void)%1; — no declaration of %1 in this file")
+            : QStringLiteral("Q_UNUSED(%1) — no declaration of %1 in this file"))
+            .arg(v);
         fnd.suggestedFix = QStringLiteral("<delete the marker line>");
         fnd.autoFixable = true;
         out.append(fnd);
@@ -504,16 +506,19 @@ QList<DuplicateInclude> duplicateIncludes(const QStringList &lines) {
         QStringLiteral(R"(^\s*#\s*include\s+(["<][^">]*[">]))"));
     QList<DuplicateInclude> out;
     QHash<QString, int> firstLineOf;
+    // A directive may be spaced after the '#', as kIncludeRe allows.
+    static const QRegularExpression kCondRe(
+        QStringLiteral(R"(^\s*#\s*(if|endif|el))"));
     int ppDepth = 0;
     for (int i = 0; i < lines.size(); ++i) {
         const QString &raw = lines.at(i);
-        const QString t = raw.trimmed();
-        if (t.startsWith(QStringLiteral("#if"))) { ++ppDepth; continue; }
-        if (t.startsWith(QStringLiteral("#endif"))) {
+        const QString cond = kCondRe.match(raw).captured(1);
+        if (cond == QLatin1String("if")) { ++ppDepth; continue; }
+        if (cond == QLatin1String("endif")) {
             if (ppDepth > 0) --ppDepth;
             continue;
         }
-        if (t.startsWith(QStringLiteral("#el"))) continue;  // #else/#elif
+        if (!cond.isEmpty()) continue;  // #else/#elif
         if (ppDepth != 0) continue;
         const auto m = kIncludeRe.match(raw);
         if (!m.hasMatch()) continue;

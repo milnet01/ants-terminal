@@ -336,3 +336,35 @@ TEST(AuditDialogReviewFixes, CodeConstructChecksMatchInCodeOnly) {
                 & QRegularExpression::CaseInsensitiveOption);
 }
 
+// INV-18 — ANTS-5848: the path words judge a hit's path, never its text, and
+// the TODO and conflict-marker scans take no noise list at all.
+TEST(AuditDialogReviewFixes, NoiseListSparesTodoAndConflictHits) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    for (const char *rel : {"CMakeLists.txt", "a.cpp"}) {
+        QFile f(QDir(project.path()).filePath(QLatin1String(rel)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int main() { return 0; }\n");
+    }
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    QHash<QString, AuditCheck> byId;
+    for (const AuditCheck &c : dlg.checksForTest()) byId.insert(c.id, c);
+    ASSERT_TRUE(byId.contains(QStringLiteral("todo_scan")));
+    ASSERT_TRUE(byId.contains(QStringLiteral("conflict_markers")));
+    ASSERT_TRUE(byId.contains(QStringLiteral("unsafe_c_funcs")));
+    const auto kept = [&](const char *id, const QString &line) {
+        return !AuditEngine::applyFilter(line, byId[QLatin1String(id)].filter,
+                                         project.path()).body.isEmpty();
+    };
+    EXPECT_TRUE(kept("todo_scan", QStringLiteral("./src/a.cpp:1:// TODO: fix")));
+    EXPECT_TRUE(kept("todo_scan", QStringLiteral("./tests/a.cpp:1:// FIXME: x")));
+    EXPECT_TRUE(kept("conflict_markers",
+                     QStringLiteral("./tests/a.cpp:1:<<<<<<< HEAD")));
+    EXPECT_TRUE(kept("unsafe_c_funcs",
+                     QStringLiteral("./src/a.cpp:3: strcpy(sampleBuf, src);")));
+    EXPECT_FALSE(kept("unsafe_c_funcs",
+                      QStringLiteral("./tests/a.cpp:3: strcpy(dst, src);")));
+}
+

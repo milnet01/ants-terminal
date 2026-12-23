@@ -55,12 +55,16 @@ ANTS-6621. Each invariant names its row in
   `matchInCodeOnly`, and their `grepRegex` (the pattern grep runs) still
   matches what grep matches. `secrets_scan`, whose target is a literal,
   does not set it. `-i` carries over to the expression.
+- **INV-18 — the noise list spares TODO and conflict hits** (ANTS-5848). The
+  path words (`test`, `mock`, `example`, `sample`, `placeholder`, `dummy`)
+  drop a grep hit by its path, never by the line's text. `todo_scan` and
+  `conflict_markers` take no noise list.
 
 ## Test surface
 
 INV-9's hand-off half builds the text with `claudeReviewHandoffForTest`. INV-16
 calls `applyPathRules` through `keepsFindingForTest` on a scratch repository. INV-17
-reads `checksForTest` on a scratch C++ project. The rest
+and INV-18 read `checksForTest` on a scratch C++ project. The rest
 read the AuditDialog sources with comments stripped.
 
 ## Regression history

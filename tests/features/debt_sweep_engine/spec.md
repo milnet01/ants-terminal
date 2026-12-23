@@ -55,7 +55,7 @@ detector-expansion addendum.
   auto-fixable Finding (line = second occurrence) for a file that
   `#include`s the same header twice; empty when each header appears
   once; an include duplicated across `#if`/`#endif` branches is not
-  flagged.
+  flagged, however the directives are spaced after the `#`.
 - **INV-15.** `applyMechanicalFix` deletes the redundant line for a
   `duplicate_include` Finding (`applied:true`); returns `file_changed`
   when the cited line is not a still-duplicated include.
@@ -75,6 +75,9 @@ detector-expansion addendum.
 - **INV-19.** `detectStaleTodos` (git-backed) flags a TODO whose blame
   committer-time predates the threshold, not auto-fixable; returns
   empty when `staleTodoMaxAgeDays <= 0`.
+
+- **INV-21.** An `orphan_q_unused` message names the marker on the line,
+  `Q_UNUSED(x)` or `(void)x;`.
 
 ## ANTS-3346 bulk-defer triage gate
 

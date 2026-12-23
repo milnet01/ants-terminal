@@ -877,8 +877,12 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
     // these logs were the dominant /cold-eyes token sink, so they are
     // routed to a search-not-read brief section instead.
     constexpr qint64 kLargeCrossRefBytes = 100 * 1024;
+    // A roadmap or changelog is a log in any case, folder or format, as the
+    // contracts lane resolves it.
     const auto isLargeLog = [&](const QString &d) {
-        return kCrossRefs.contains(d)
+        const QString stem = QFileInfo(d).completeBaseName().toLower();
+        return (kCrossRefs.contains(d) || stem == QLatin1String("roadmap")
+                || stem == QLatin1String("changelog"))
                && QFileInfo(projectPath + QChar('/') + d).size() > kLargeCrossRefBytes;
     };
     const QSet<QString> laneDocSet(lane.docPaths.begin(), lane.docPaths.end());
