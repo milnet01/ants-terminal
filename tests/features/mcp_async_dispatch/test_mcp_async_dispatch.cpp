@@ -33,6 +33,7 @@
 #include "../../_support/xdg_guard.h"
 #include "claudeintegration.h"
 #include "guithread.h"
+#include "localsockethub.h"
 #include "remotecontrol.h"
 #include "roadmapstore.h"
 #include "rootprovider.h"
@@ -1125,4 +1126,53 @@ TEST(McpAsyncDispatch, Ants5141StoreOpenedOnAWorkerIsReleasedWhenItFinishes) {
     ASSERT_TRUE(idle->wait(5000));
     EXPECT_TRUE(rc.roadmapStoreHeldForTest())
         << "a store opened on the GUI thread must stay cached";
+}
+
+// ANTS-8074 — MCP `ping` is answered with an empty result.
+TEST(McpAsyncDispatch, Ants8074PingIsAnswered) {
+    Harness h;
+    ASSERT_TRUE(h.dir.isValid());
+    ASSERT_TRUE(h.start());
+    const QByteArray reply = callRemote(
+        h.sockPath, QJsonObject{{"jsonrpc", "2.0"}, {"id", 7}, {"method", "ping"}});
+    const QJsonObject o = QJsonDocument::fromJson(reply).object();
+    EXPECT_TRUE(o.value(QStringLiteral("result")).isObject()) << reply.constData();
+    EXPECT_TRUE(o.value(QStringLiteral("result")).toObject().isEmpty());
+    EXPECT_FALSE(o.contains(QStringLiteral("error"))) << reply.constData();
+}
+
+// ANTS-8074 — bytes sent after the request are dropped, not buffered.
+TEST(McpAsyncDispatch, Ants8074BytesAfterTheRequestAreDrained) {
+    Harness h;
+    ASSERT_TRUE(h.dir.isValid());
+    ASSERT_TRUE(h.start());
+    std::function<void(QString)> pending;
+    h.ci.registerToolProvider(
+        QStringLiteral("ants_held_probe"),
+        ClaudeIntegration::CallerCwdContract::Required,
+        ClaudeIntegration::DeferredToolHandler{
+            [&pending](const QJsonObject &, const std::function<void(QString)> &reply) {
+                pending = reply;
+            }});
+
+    QLocalSocket client;
+    client.connectToServer(h.sockPath);
+    ASSERT_TRUE(client.waitForConnected(2000));
+    client.write(toolsCall(QStringLiteral("ants_held_probe"), h.dir.path()));
+    QElapsedTimer clock;
+    clock.start();
+    while (!pending && clock.elapsed() < 5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    ASSERT_TRUE(pending) << "the request never reached the verb";
+
+    client.write(QByteArray(4 * 1024 * 1024, 'x'));
+    clock.restart();
+    while ((client.bytesToWrite() > 0 || clock.elapsed() < 500) && clock.elapsed() < 10000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+
+    const auto served =
+        ants::LocalSocketHub::instance().findChildren<QLocalSocket *>();
+    ASSERT_FALSE(served.isEmpty());
+    for (const QLocalSocket *s : served) EXPECT_LT(s->bytesAvailable(), 1024 * 1024);
+    pending(QStringLiteral("{\"ok\":true}"));
 }

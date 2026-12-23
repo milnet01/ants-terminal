@@ -173,3 +173,14 @@ TEST(McpTabSpecificContract, Inv7McpdRefusesBeforeForwarding) {
     }
     EXPECT_EQ(stub.requests().size(), acceptsTab.size());
 }
+
+// ANTS-8074 — with no tab to answer for, get_cwd refuses.
+TEST(McpTabSpecificContract, Ants8074GetCwdNeverReportsTheProcessFolder) {
+    const std::string mw = ants_test::slurpFile(std::string(ANTS_SOURCE_DIR) +
+                                                "/src/mainwindow_mcp.cpp");
+    const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
+        mw, "QString MainWindow::mcpGetCwd(const QJsonObject &args)"));
+    ASSERT_FALSE(body.empty()) << "mcpGetCwd not found";
+    EXPECT_EQ(body.find("currentPath"), std::string::npos);
+    EXPECT_NE(body.find("no_terminal"), std::string::npos);
+}

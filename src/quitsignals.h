@@ -17,6 +17,13 @@
 
 namespace ants {
 
+// Kills the process by SIGALRM after `seconds`, for a teardown that may hang: a
+// worker joined with no time limit would keep it alive for good.
+inline void armExitDeadline(unsigned seconds) {
+    std::signal(SIGALRM, SIG_DFL);
+    alarm(seconds);
+}
+
 // Calls `onSignal` on `context`'s thread, once for however many signals are
 // waiting. The pipe is read empty first: a byte left in it would call back on
 // every event-loop pass (ANTS-8050). Call it once a process.

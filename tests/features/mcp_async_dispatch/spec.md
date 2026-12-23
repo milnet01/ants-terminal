@@ -144,3 +144,8 @@ earlier test's harness teardown, so its setup step fails first.
 `test_mcp_async_dispatch.cpp`, built into the `test_claude` bundle. Label
 `features;fast`. It binds a socket per test in a `QTemporaryDir`, so runs do
 not collide and nothing is left behind.
+
+## ANTS-8074 — ping and trailing bytes
+
+A `ping` request is answered with an empty result. Bytes a client sends after
+its request line are read and dropped, so the socket buffers none of them.

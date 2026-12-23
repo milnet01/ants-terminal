@@ -30,6 +30,8 @@
 #include <QScopeGuard>
 #include <QThread>
 
+#include <exception>
+
 namespace mcp {
 
 namespace {
@@ -132,7 +134,21 @@ void startAuditWorker(
         std::function<void(const AuditRunner::RunResult &)> done) {
     auto result = std::make_shared<AuditRunner::RunResult>();
     QThread *worker = QThread::create(
-        [req, result]() { *result = AuditRunner::runAudit(req); });
+        [req, result]() {
+            // An exception leaving a thread ends the process.
+            const auto failed = [&](const QString &what) {
+                result->ok = false;
+                result->code = QStringLiteral("handler_failed");
+                result->error = QStringLiteral("audit_run: internal error (%1)").arg(what);
+            };
+            try {
+                *result = AuditRunner::runAudit(req);
+            } catch (const std::exception &e) {
+                failed(QString::fromUtf8(e.what()));
+            } catch (...) {
+                failed(QStringLiteral("unknown exception"));
+            }
+        });
     QObject::connect(worker, &QThread::finished, worker,
                      &QObject::deleteLater);
     QObject::connect(worker, &QThread::finished, ci,

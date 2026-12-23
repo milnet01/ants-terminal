@@ -15,6 +15,7 @@
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
+#include "quitsignals.h"
 #include "roadmapstore.h"
 #include "rootprovider.h"
 
@@ -804,4 +805,18 @@ TEST(StandaloneMcpServer, Ants7347LongReplyInPiecesIsRelayedWhole) {
     EXPECT_EQ(reply.size(), expected.size());
     EXPECT_TRUE(reply == expected) << "the relayed reply differs from what was sent";
     RecordProperty("relay_ms", static_cast<int>(ms));
+}
+
+// ANTS-8074 — a teardown stuck on a verb that never returns still ends.
+TEST(StandaloneMcpServer, Ants8074HungTeardownIsKilledByItsDeadline) {
+    EXPECT_EXIT(
+        {
+            ants::armExitDeadline(1);
+            for (;;) pause();
+        },
+        ::testing::KilledBySignal(SIGALRM), "");
+    const std::string main =
+        ants_test::slurpFile(std::string(ANTS_SOURCE_DIR) + "/src/mcpdmain.cpp");
+    EXPECT_NE(main.find("if (inFlight > 0) ants::armExitDeadline("), std::string::npos)
+        << "ants-mcpd does not arm the deadline with requests unanswered";
 }

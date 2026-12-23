@@ -451,5 +451,10 @@ int main(int argc, char **argv) {
         });
     });
 
-    return QCoreApplication::exec();
+    const int exitCode = QCoreApplication::exec();
+    // Teardown joins the workers, so a verb that never returns would keep this
+    // process alive past stdin's end or a signal.
+    constexpr unsigned kTeardownSeconds = 10;
+    if (inFlight > 0) ants::armExitDeadline(kTeardownSeconds);
+    return exitCode;
 }

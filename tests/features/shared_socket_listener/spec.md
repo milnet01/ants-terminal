@@ -58,3 +58,8 @@ that starts and then stalls is not printed, and the client exits 1. The tests
 lower the chunk wait to 100 ms. *Tests:*
 `SharedSocketListener.Ants5138SlowFirstByteIsStillReceived` and
 `Ants5138StalledReplyExitsNonZero`.
+
+## ANTS-8074 — one turn to listen, and large replies
+
+`LocalSocketHub::acquire` holds `<path>.lock` from its probe to its listen.
+`runClient` prints a reply over 1 MiB; its cap is 8 MiB.

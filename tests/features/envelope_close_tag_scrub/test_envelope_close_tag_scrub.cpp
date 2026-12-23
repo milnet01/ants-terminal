@@ -7,6 +7,7 @@
 
 #include "claudeintegration.h"
 
+#include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QString>
 
@@ -90,8 +91,8 @@ TEST(EnvelopeCloseTagScrub, Inv5DocCitationsMirrorsTheScrub) {
     const std::string dc = ants_test::slurpFile(SRC_DOCCITATIONS_CPP_PATH);
 
     // The two regex literals as they appear in doccitations.cpp.
-    const std::string closePat = R"RX(</\s*ants_mcp_data\b(?:[^>\n]*>)?)RX";
-    const std::string openPat  = R"RX(<\s*ants_mcp_data\b(?:[^>\n]*>)?)RX";
+    const std::string closePat = R"RX(</\s*ants_mcp_data\b(?:[^>\n]{0,256}>)?)RX";
+    const std::string openPat  = R"RX(<\s*ants_mcp_data\b(?:[^>\n]{0,256}>)?)RX";
 
     EXPECT_NE(dc.find(closePat), std::string::npos)
         << "doccitations.cpp does not carry the widened close pattern";
@@ -113,4 +114,15 @@ TEST(EnvelopeCloseTagScrub, Inv6AnUnclosedTagKeepsTheLinesAfterIt) {
             << "the name alone is still neutralised";
         EXPECT_EQ(closeTagCount(wrapped), 1);
     }
+}
+
+TEST(EnvelopeCloseTagScrub, Ants8074UnclosedTagsOnOneLineStayFast) {
+    const QString one = kOpenHead + QLatin1Char(' ');
+    QString payload;
+    while (payload.size() < 1024 * 1024) payload += one;
+    QElapsedTimer clock;
+    clock.start();
+    const QString wrapped = ClaudeIntegration::wrapMcpData("t", payload);
+    EXPECT_LT(clock.elapsed(), 10000);
+    EXPECT_FALSE(wrapped.contains(one + one));
 }

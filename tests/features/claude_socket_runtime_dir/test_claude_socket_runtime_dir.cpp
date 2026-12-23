@@ -547,3 +547,18 @@ TEST(ClaudeSocketRuntimeDir, Inv9HookSocketExported) {
         EXPECT_LT(start, put) << "the export must follow the startHookServer call";
     }
 }
+
+// INV-10 (ANTS-8074)
+TEST(ClaudeSocketRuntimeDir, Inv10McpSocketExportedOnlyWhenBound) {
+    const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpMainWindow(), "void MainWindow::setupClaudeMcpProviders()"));
+    ASSERT_FALSE(body.empty()) << "MainWindow::setupClaudeMcpProviders not found";
+    const size_t unset = body.find("qunsetenv(\"ANTS_MCP_SOCKET\")");
+    const size_t bound = body.find("startMcpServer(mcpSocket)) {");
+    const size_t put = body.find("qputenv(\"ANTS_MCP_SOCKET\"");
+    ASSERT_NE(unset, std::string::npos) << "an inherited value is not cleared";
+    ASSERT_NE(bound, std::string::npos) << "the export ignores a failed bind";
+    ASSERT_NE(put, std::string::npos);
+    EXPECT_LT(unset, bound);
+    EXPECT_LT(bound, put);
+}
