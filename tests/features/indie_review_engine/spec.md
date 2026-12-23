@@ -58,6 +58,8 @@ Locks the six pure helpers in src/indiereviewengine.{h,cpp}.
 - assembleThreatModelExtras concatenates CLAUDE.md / SECURITY.md /
   .semgrep.yml under `=== <header> ===` markers; missing files
   contribute empty bodies.
+- INV-15 (ANTS-5978): the synthesis prompt names no project and states the
+  number of lane reports.
 - INV-12 (ANTS-1288): suggestedMerges flags pairs of lanes with
   duplicate summaries — byte-identical summaries → rationale
   "identical summary text"; length-gated normalised Levenshtein

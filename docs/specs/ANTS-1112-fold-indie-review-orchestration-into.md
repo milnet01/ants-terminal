@@ -323,8 +323,8 @@ assemble the string themselves with the same convention.
 Single template:
 
 ```
-You are reviewing an Ants Terminal codebase that has just been
-audited by N independent reviewers. Each reviewer was given one
+You are reviewing a codebase that has just been audited by
+<lane count> independent reviewers. Each reviewer was given one
 subsystem in isolation. Your job: cross-cutting synthesis.
 
 === Per-lane reports ===

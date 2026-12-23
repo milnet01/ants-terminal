@@ -365,6 +365,18 @@ TEST(IndieReviewEngine, Inv7SynthesisPromptListsAllLanes) {
     EXPECT_TRUE(prompt.contains("(none provided)"));
 }
 
+// INV-15 — ANTS-5978: the prompt names no project and gives the lane count.
+TEST(IndieReviewEngine, Inv15SynthesisPromptStatesTheLaneCount) {
+    QHash<QString, QString> reports;
+    reports["alpha"] = "Report A.";
+    reports["beta"]  = "Report B.";
+    const QString prompt = IndieReviewEngine::synthesisPrompt(reports, "");
+    EXPECT_TRUE(prompt.contains("reviewing a codebase that has just been audited by\n"
+                                "2 independent reviewers."))
+        << prompt.toStdString();
+    EXPECT_FALSE(prompt.contains("Ants Terminal"));
+}
+
 // ANTS-1445 — prompt-injection fence around third-party lane content.
 TEST(IndieReviewEngine, Inv9SynthesisPromptFencesLaneContent) {
     QHash<QString, QString> reports;
