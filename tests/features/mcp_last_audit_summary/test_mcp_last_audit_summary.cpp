@@ -100,6 +100,27 @@ TEST(McpLastAuditSummary, Inv3SortOrderLevelDescConfidenceDesc) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-7064 — a SARIF result whose rule carries no severity takes it from its
+// level, and an "error" is MAJOR, as the native parsers report it.
+TEST(Ants7064, ForeignSarifErrorIsMajor) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("foreign.sarif"));
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(R"({"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[
+        {"ruleId":"e","level":"error","message":{"text":"m"},"locations":[{"physicalLocation":
+          {"artifactLocation":{"uri":"a.cpp"},"region":{"startLine":1}}}]},
+        {"ruleId":"n","level":"note","message":{"text":"m"},"locations":[{"physicalLocation":
+          {"artifactLocation":{"uri":"a.cpp"},"region":{"startLine":2}}}]}]}]})");
+    f.close();
+    const auto s = AuditEngine::summariseSarif(path, 50, "note");
+    ASSERT_TRUE(s.has_value());
+    ASSERT_EQ(s->topFindings.size(), 2);
+    EXPECT_EQ(s->topFindings[0].severity, QStringLiteral("MAJOR"));
+    EXPECT_EQ(s->topFindings[1].severity, QStringLiteral("INFO"));
+}
+
 // INV-3 — at equal level and confidence the order is file, then line.
 TEST(McpLastAuditSummary, Inv3TiesOrderByFileThenLine) {
     QTemporaryDir dir;
