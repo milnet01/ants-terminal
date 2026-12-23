@@ -5,8 +5,9 @@ The `tools/roadmap-*.py` scripts check, outside the app, what
 
 ## Invariants under test
 
-- **INV-1** — the slug oracle lowercases one letter to one letter, so a
-  heading holding U+0130 is slugged (ANTS-6063).
+- **INV-1** — the slug oracle keeps a letter whose lowercase is two code
+  points (U+0130), as `QChar::toLower()` does, so the heading is slugged
+  (ANTS-6063).
 - **INV-2** — the import check reads a `Kind:` value up to its period
   (ANTS-6064).
 - **INV-3** — it reads a bullet whose id prefix starts with a digit and holds a
