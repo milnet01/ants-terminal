@@ -2046,7 +2046,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     // The description's and detail's tool names come from
                     // AuditRunner's own lists. The tools, scope, paths and
                     // exclude_paths descriptions below name tools by hand
-                    // ("EXCEPT mypy", gitleaks/trivy, the file-scoped and
+                    // ("EXCEPT eslint and mypy", gitleaks/trivy, the file-scoped and
                     // native-exclusion lists): adding a tool to AuditRunner
                     // means editing those too.
                     const QStringList &known = AuditRunner::kKnownTools();
@@ -2105,7 +2105,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "is incomplete ({tool, status, elapsed_ms, truncated}: "
                         "truncated=true ⇒ cut off at the cap, false ⇒ crashed) "
                         "so a caller need not scan by_tool[]; and "
-                        "`parse_failures[]` lists source files a tool (cppcheck) "
+                        "`parse_failures[]` lists source files a tool (cppcheck, eslint) "
                         "could not PARSE — a C++23 TU its frontend chokes on "
                         "gets ZERO coverage and would otherwise be silently "
                         "absent from the findings. "
@@ -2149,13 +2149,15 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     schema["type"] = "object";
                     QJsonObject toolsProp;
                     toolsProp["type"] = "array";
-                    // ANTS-3622 — auto-detect drops only mypy, so a
-                    // default sweep includes clang-tidy.
+                    // ANTS-3622 — a default sweep includes clang-tidy.
                     toolsProp["description"] = QStringLiteral("Subset of {")
                         + known.join(QStringLiteral(", "))
                         + QStringLiteral("} (%1 known). Empty / omitted = auto-detect "
-                        "every runnable tool EXCEPT mypy — %2 tools, "
-                        "clang-tidy included. mypy runs deps-less here so "
+                        "every runnable tool EXCEPT eslint and mypy — %2 tools, "
+                        "clang-tidy included. eslint runs the project's own "
+                        "config as code, so only a call naming it runs it: "
+                        "node_modules/.bin/eslint first, then PATH "
+                        "(ANTS-7860). mypy runs deps-less here so "
                         "a full-sweep mypy is import-not-found noise — CI "
                         "/ pre-commit run the real deps-installed mypy "
                         "(ANTS-3418); request it explicitly to run it. "
@@ -2235,9 +2237,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     QJsonObject pathsProp;
                     pathsProp["type"] = "array";
                     // ANTS-3622 — second stale string in this schema. It
-                    // named cppcheck + clang-tidy only; eight of the ten
-                    // tools append the scoped paths (verified against the
-                    // toolArgv branches). Under-claiming here is not
+                    // named cppcheck + clang-tidy only; every tool but gitleaks
+                    // and trivy appends the scoped paths (verified against
+                    // the toolArgv branches). Under-claiming here is not
                     // harmless: a caller who believes narrowing does not
                     // reach ruff/bandit/semgrep will avoid `paths` and pay
                     // for a full sweep it did not need.
@@ -2247,7 +2249,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "\"gfx/\"]). Honoured as positional args by "
                         "every file-scoped tool: cppcheck, clazy, "
                         "clang-tidy, ruff, bandit, semgrep, shellcheck, "
-                        "mypy. gitleaks and trivy are repo-global and "
+                        "eslint, mypy. gitleaks and trivy are repo-global and "
                         "ignore them (they skip entirely under a "
                         "narrowing scope — not_file_scoped). Each "
                         "entry is sanitised through isAuditArgSafe; "
@@ -2273,7 +2275,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "boundary, and each tool with a native exclusion "
                         "flag gets them on its whole-tree run (cppcheck -i, "
                         "ruff --extend-exclude, bandit -x, semgrep "
-                        "--exclude, trivy --skip-dirs, mypy --exclude), and "
+                        "--exclude, trivy --skip-dirs, eslint --ignore-pattern, "
+                        "mypy --exclude), and "
                         "shellcheck's file list leaves them out. gitleaks, "
                         "clazy and clang-tidy have neither and CANNOT honour "
                         "it — when any of them ran, "

@@ -136,6 +136,7 @@ TEST(AuditScopeSinceLastRun, Inv3LanguageFilter) {
                                QStringLiteral("src/b.h"),
                                QStringLiteral("tool.py"),
                                QStringLiteral("run.sh"),
+                               QStringLiteral("web/app.tsx"),
                                QStringLiteral("README.md")};
 
     const auto cpp = AuditScope::filterForTool(files, QStringLiteral("cppcheck"));
@@ -149,6 +150,9 @@ TEST(AuditScopeSinceLastRun, Inv3LanguageFilter) {
 
     const auto sh = AuditScope::filterForTool(files, QStringLiteral("shellcheck"));
     EXPECT_EQ(sh, QStringList{QStringLiteral("run.sh")});
+
+    const auto js = AuditScope::filterForTool(files, QStringLiteral("eslint"));
+    EXPECT_EQ(js, QStringList{QStringLiteral("web/app.tsx")});
 
     // semgrep self-selects → receives every changed file.
     EXPECT_EQ(AuditScope::filterForTool(files, QStringLiteral("semgrep")), files);

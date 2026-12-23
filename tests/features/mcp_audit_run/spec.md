@@ -108,6 +108,20 @@ in v2 (roadmap follow-up).
   `Ants7984ShellcheckReadsTheProjectsScripts` and
   `Ants7984ShellcheckWithNoScriptsIsSkipped`, each skipped when shellcheck
   is not installed.
+- **INV-23 / the project's own ESLint (ANTS-7860).** `tools:["eslint"]` runs
+  `<root>/node_modules/.bin/eslint`, else the one on PATH, with the project's
+  config untouched and `--format json`.
+  - Each message becomes a finding with its file, line, rule and severity. A
+    file ESLint could not parse is a finding and a `parse_failures[]` entry.
+    "File ignored" messages are dropped.
+  - Lines a config or plugin prints round the report do not hide it. ESLint
+    that prints no report is `crashed`, never a clean run.
+  - With no ESLint config in the root or above it, it is skipped with reason
+    `no_eslint_config`.
+  - A default sweep never runs it: its config is the project's own code. Where
+    a config exists, `tools_skipped` says so.
+  Tests: the `Ants7860*` cases, with a stand-in `eslint` script; the output it
+  prints was captured from ESLint 8.57.1 and 9.39.5.
 - **trivy's nested findings are flattened (2026-09-26 audit).** trivy's
   `Results[]` are per-target containers; `AuditEngine::flattenTrivyResults`
   turns each vulnerability, secret and misconfiguration into one entry with

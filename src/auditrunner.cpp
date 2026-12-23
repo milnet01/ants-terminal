@@ -200,7 +200,7 @@ const QStringList &kExclusionCapableTools() {
         QStringLiteral("cppcheck"), QStringLiteral("ruff"),
         QStringLiteral("bandit"),   QStringLiteral("semgrep"),
         QStringLiteral("trivy"),    QStringLiteral("mypy"),
-        QStringLiteral("shellcheck"),
+        QStringLiteral("shellcheck"), QStringLiteral("eslint"),
     };
     return v;
 }
@@ -247,6 +247,13 @@ QStringList toolExclusionArgs(const QString &tool,
         QStringList a;
         for (const QString &d : dirs)
             a += {QStringLiteral("--skip-dirs"), QStringLiteral("**/") + d};
+        return a;
+    }
+    if (tool == QLatin1String("eslint")) {
+        QStringList a = AuditEngine::eslintExcludeArgs(kExclusions());
+        // A caller's entry is a path from the root, not a name at any depth.
+        for (const QString &x : extra)
+            a += {QStringLiteral("--ignore-pattern"), x};
         return a;
     }
     if (tool == QLatin1String("mypy")) {
@@ -303,13 +310,16 @@ const QStringList &kKnownTools() {
         QStringLiteral("gitleaks"),
         QStringLiteral("trivy"),
         QStringLiteral("shellcheck"),
+        QStringLiteral("eslint"),       // ANTS-7860
         QStringLiteral("mypy"),
     };
     return v;
 }
 
 // ANTS-3418 — tools auto-selected when the caller omits `tools`. This is
-// kKnownTools() MINUS mypy: the audit runner invokes tools deps-less (no
+// kKnownTools() minus eslint and mypy. ESLint runs the project's own config
+// and plugins as code, so it runs only when named (ANTS-7860); a default
+// sweep says so (internal::eslintSkipReason). As for mypy: the audit runner invokes tools deps-less (no
 // `uv sync` / venv), so a full-sweep mypy emits dozens of import-not-found /
 // import-untyped false positives on any project that imports third-party
 // libraries (the project's REAL deps-installed `uv run mypy`, run in CI and
@@ -320,6 +330,7 @@ const QStringList &kAutoDetectTools() {
     static const QStringList v = [] {
         QStringList t = kKnownTools();
         t.removeAll(QStringLiteral("mypy"));
+        t.removeAll(QStringLiteral("eslint"));
         return t;
     }();
     return v;
@@ -645,6 +656,12 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
         args += scoped;
         return args;
     }
+    if (tool == QLatin1String("eslint")) {
+        QStringList args = {QStringLiteral("--format"), QStringLiteral("json")};
+        if (!scoped.isEmpty()) args += scoped;
+        else { args += QStringLiteral("."); args += toolExclusionArgs(tool, excludePaths); }
+        return args;
+    }
     if (tool == QLatin1String("mypy")) {
         QStringList args = {QStringLiteral("--no-color-output")};
         if (!scoped.isEmpty()) args += scoped;
@@ -682,6 +699,16 @@ QString resolveToolAbsolute(const QString &tool) {
             ToolResolveCacheEntry{resolved, now};
     }
     return resolved;
+}
+
+// ANTS-7860 — a project's own ESLint, the version its config was written for,
+// comes before one on PATH. Every other tool comes from PATH.
+QString resolveToolFor(const QString &tool, const QString &canonProject) {
+    if (tool == QLatin1String("eslint")) {
+        const QFileInfo own(canonProject + QLatin1String("/node_modules/.bin/eslint"));
+        if (own.isFile() && own.isExecutable()) return own.filePath();
+    }
+    return resolveToolAbsolute(tool);
 }
 
 // Build the scrubbed env for a child tool — ANTS-1351-INV-10.
@@ -838,7 +865,8 @@ struct ParsedOutput {
     bool       aborted = false;
     // ANTS-3585 — files cppcheck flagged with a frontend parse-failure id
     // (syntaxError / internalError / …): the whole TU failed to parse, so it
-    // got zero real coverage. Deduped; empty for non-cppcheck / clean runs.
+    // got zero real coverage. An eslint parse error counts too (ANTS-7860).
+    // Deduped; empty for other tools and clean runs.
     QStringList parseFailureFiles;
     // ANTS-3706 — file → "<checkId>: <first diagnostic>" for each of the above.
     QHash<QString, QString> parseFailureReasons;
@@ -866,14 +894,15 @@ bool isLearnedFp(const QSet<QString> &learnedFps, const QString &file,
 bool isJsonFindingTool(const QString &tool) {
     return tool == QLatin1String("ruff")    || tool == QLatin1String("bandit")
         || tool == QLatin1String("semgrep") || tool == QLatin1String("gitleaks")
-        || tool == QLatin1String("trivy")   || tool == QLatin1String("shellcheck");
+        || tool == QLatin1String("trivy")   || tool == QLatin1String("shellcheck")
+        || tool == QLatin1String("eslint");
 }
 
 // ANTS-7414 / ANTS-5857 — where each JSON tool puts a finding's fields, read
 // from each tool's own output under toolArgv's flags (2026-12-18). A dotted
 // key reads a nested object. A field the tool's key does not hold falls back
-// to the generic names in jsonFindingField; trivy reaches the parser in that
-// generic shape (AuditEngine::flattenTrivyResults). A numeric rule gets
+// to the generic names in jsonFindingField; trivy and eslint reach the parser in
+// that generic shape (AuditEngine::flattenTrivyResults, flattenEslintResults). A numeric rule gets
 // numericRulePrefix, so shellcheck's 2164 reads as SC2164.
 struct JsonFindingKeys {
     const char *tool, *file, *message, *rule, *line, *severity, *numericRulePrefix;
@@ -939,6 +968,18 @@ QString extractJsonDocument(const QString &raw) {
     const int end = raw.lastIndexOf(close);
     if (end <= start) return {};
     return raw.mid(start, end - start + 1);
+}
+
+// ANTS-7860 — ESLint's report, which it prints as one line. A config or plugin
+// may print lines of its own round it, brackets included ("[BABEL] Note: ..."),
+// which extractJsonDocument would take in. Empty when there is no report.
+QString extractEslintDocument(const QString &raw) {
+    const QStringList lines = raw.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : lines)
+        if (line.startsWith(QLatin1Char('['))
+            && QJsonDocument::fromJson(line.toUtf8()).isArray())
+            return line;
+    return {};
 }
 
 // ANTS-3395 — a JSON tool that emitted NO parseable findings doc but logged a
@@ -1014,7 +1055,13 @@ ParsedOutput parseToolOutput(const QString &tool,
                              const QStringList &ignoredDirs = {},
                              const QString &root = {}) {
     ParsedOutput out;
-    if (raw.trimmed().isEmpty()) return out;
+    // ANTS-7860 — ESLint reports even a clean run, so no report means it
+    // stopped before checking anything, as on a config it cannot load.
+    const bool eslint = tool == QLatin1String("eslint");
+    if (raw.trimmed().isEmpty()) {
+        out.aborted = eslint;
+        return out;
+    }
     // ANTS-7154 — a finding in a folder git ignores is out of scope, as the
     // audit dialog treats it (ANTS-6894). It is dropped before anything
     // counts it, as if the tool had skipped the folder.
@@ -1062,14 +1109,15 @@ ParsedOutput parseToolOutput(const QString &tool,
         out.aborted = true;
         return out;
     }
-    // ANTS-3395 — JSON tools (semgrep/bandit/ruff/gitleaks/trivy/shellcheck)
+    // ANTS-3395 — JSON tools (isJsonFindingTool)
     // emit a single JSON document, sometimes wrapped in progress-bar / log
     // noise on the merged stream. Parse ONLY the extracted JSON span, and
     // never fall through to the line-based path below (which would turn a
     // progress bar or a FATAL log line into a phantom finding). The plain-text
     // tools fall straight through to the line-based parser.
     if (isJsonFindingTool(tool)) {
-        const QString jsonDoc = extractJsonDocument(raw);
+        const QString jsonDoc = eslint ? extractEslintDocument(raw)
+                                       : extractJsonDocument(raw);
         QJsonParseError err;
         const QJsonDocument doc = jsonDoc.isEmpty()
             ? QJsonDocument()
@@ -1077,7 +1125,8 @@ ParsedOutput parseToolOutput(const QString &tool,
         if (!jsonDoc.isEmpty() && err.error == QJsonParseError::NoError) {
             // Recognise common shapes; an unknown shape yields zero findings.
             QJsonArray arr;
-            if (doc.isArray()) arr = doc.array();
+            if (doc.isArray())
+                arr = eslint ? AuditEngine::flattenEslintResults(doc.array()) : doc.array();
             else if (doc.isObject()) {
                 const QJsonObject o = doc.object();
                 if (o.contains(QStringLiteral("results")) &&
@@ -1122,6 +1171,11 @@ ParsedOutput parseToolOutput(const QString &tool,
                     ++outOfScopeEntries;
                     continue;
                 }
+                if (e.value(QStringLiteral("fatal")).toBool()
+                    && !out.parseFailureFiles.contains(fileStr)) {
+                    out.parseFailureFiles.append(fileStr);
+                    out.parseFailureReasons.insert(fileStr, msg.left(200));
+                }
                 // rawCount keeps the tool's raw total, suppressions included.
                 if (suppressed(ruleStr, fileStr, msg)) continue;
                 QJsonObject s;
@@ -1146,7 +1200,7 @@ ParsedOutput parseToolOutput(const QString &tool,
         // through to the line-based parser (it would manufacture findings from
         // a progress bar / log line). If the stream carries a fatal-abort
         // marker, flag it so the runner records the tool as crashed.
-        if (hasToolAbortMarker(raw)) out.aborted = true;
+        if (eslint || hasToolAbortMarker(raw)) out.aborted = true;
         return out;
     }
     // Line-based fallback for plain-text tools.
@@ -2038,6 +2092,25 @@ QString flagSafeScopedPath(const QString &p) {
     return flagSafeScopedPathImpl(p);
 }
 
+QString eslintSkipReason(const QString &projectRoot, bool named) {
+    // ESLint looks in the folder it runs in, then in each one above it.
+    bool configured = false;
+    QDir dir(projectRoot);
+    do {
+        const QStringList configs = dir.entryList(
+            {QStringLiteral("eslint.config.*"), QStringLiteral(".eslintrc"),
+             QStringLiteral(".eslintrc.*")}, QDir::Files | QDir::Hidden);
+        QFile manifest(dir.filePath(QStringLiteral("package.json")));
+        configured = !configs.isEmpty()
+            || (manifest.open(QIODevice::ReadOnly)
+                && QJsonDocument::fromJson(manifest.readAll()).object()
+                       .contains(QStringLiteral("eslintConfig")));
+    } while (!configured && dir.cdUp());
+    if (named) return configured ? QString() : QStringLiteral("no_eslint_config");
+    return configured ? QStringLiteral("runs_project_code: name eslint in tools to run it")
+                      : QString();
+}
+
 // ANTS-3394 — test hook delegating to the anonymous-namespace argv builder.
 QStringList toolArgv(const QString &tool, const QString &projectRoot,
                      const QStringList &scopedPaths,
@@ -2560,6 +2633,19 @@ void listShellScripts(const RunRequest &req, const QString &canonProject,
     r.toolsSkipped.append({tool, QStringLiteral("no_shell_scripts")});
 }
 
+// ANTS-7860 — drops eslint when it has no config to run, and tells a default
+// sweep of a project with one that eslint was left out.
+void checkEslint(const RunRequest &req, const QString &canonProject,
+                 QHash<QString, QString> &toolAbsPath, RunResult &r) {
+    const QString tool = QStringLiteral("eslint");
+    const bool named = toolAbsPath.contains(tool);
+    if (!named && !req.tools.isEmpty()) return;
+    const QString reason = internal::eslintSkipReason(canonProject, named);
+    if (reason.isEmpty()) return;
+    toolAbsPath.remove(tool);
+    r.toolsSkipped.append({tool, reason});
+}
+
 // The findings a run records on disk, as against the ones its reply shows.
 struct RecordedFindings {
     QJsonArray carriedForwardForSarif;  // priorOnUntouched, tagged in SARIF
@@ -2800,10 +2886,11 @@ FindingFilters loadFindingFilters(const QString &canonProject,
 // on PATH is NOT refused: the in-process drift lanes need no external
 // binary, so a tool-less host still gets that coverage — matching the GUI
 // dialog, which always runs the lanes.
-bool resolveToolPaths(const RunRequest &req, const QStringList &wantedTools,
+bool resolveToolPaths(const RunRequest &req, const QString &canonProject,
+                      const QStringList &wantedTools,
                       QHash<QString, QString> &toolAbsPath, RunResult &r) {
     for (const QString &t : wantedTools) {
-        const QString abs = resolveToolAbsolute(t);
+        const QString abs = resolveToolFor(t, canonProject);
         if (abs.isEmpty()) {
             r.toolsSkipped.append({t,
                 QStringLiteral("not found on PATH")});
@@ -3269,11 +3356,12 @@ RunResult runAudit(const RunRequest &req) {
 
     const FindingFilters filters = loadFindingFilters(canonProject, suppressions);
     QHash<QString, QString> toolAbsPath;
-    if (!resolveToolPaths(req, wantedTools, toolAbsPath, r)) return r;
+    if (!resolveToolPaths(req, canonProject, wantedTools, toolAbsPath, r)) return r;
     ScopePlan scope;
     if (!resolveScope(req, canonProject, toolAbsPath, scope, r)) return r;
     applyExcludePaths(req, toolAbsPath, scope.perToolPaths, r);
     listShellScripts(req, canonProject, filters.gitIgnored, toolAbsPath, scope, r);
+    checkEslint(req, canonProject, toolAbsPath, r);
 
     // ── ANTS-1446 — compile_commands.json include-path validation.
     // Only relevant when clazy or clang-tidy is in the resolved tool

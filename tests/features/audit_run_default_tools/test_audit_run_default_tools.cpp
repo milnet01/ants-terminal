@@ -45,6 +45,9 @@ TEST(AuditRunDefaultTools, AutoDetectSetDropsMypy) {
     EXPECT_TRUE(contains(autod, "removeAll") && contains(autod, "\"mypy\""))
         << "auto-detect set must drop mypy";
     EXPECT_FALSE(AuditRunner::kAutoDetectTools().contains("mypy"));
+    // ANTS-7860 — ESLint's config is the project's own code.
+    EXPECT_FALSE(AuditRunner::kAutoDetectTools().contains("eslint"));
+    EXPECT_TRUE(AuditRunner::kKnownTools().contains("eslint"));
 }
 
 TEST(AuditRunDefaultTools, EmptyToolsDefaultsToAutoDetectSet) {

@@ -22,7 +22,8 @@ a rename (`R old -> new`) to the new path.
 
 **INV-3 (per-tool language filter)** — `filterForTool` keeps only files
 matching a tool's language set: cppcheck/clazy/clang-tidy → C/C++,
-ruff/bandit/mypy → `.py`, shellcheck → `.sh`/`.bash`; semgrep (and any
+ruff/bandit/mypy → `.py`, shellcheck → `.sh`/`.bash`, eslint → JavaScript
+and TypeScript; semgrep (and any
 tool with no specific set) receives every file.
 
 **INV-4 (repo-global skip)** — `isFileScopedTool` is false for `gitleaks`

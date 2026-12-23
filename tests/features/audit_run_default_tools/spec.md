@@ -26,9 +26,10 @@ the real deps-installed mypy, so a deps-less sweep mypy adds no signal.
 `kKnownTools()` still lists `mypy`, so an explicit `tools:["mypy"]` passes
 the allowlist validation (`!kKnownTools().contains(t)` → `bad_tool`) and runs.
 
-### INV-2 — auto-detect set excludes mypy
+### INV-2 — auto-detect set excludes mypy and eslint
 
-`kAutoDetectTools()` derives from `kKnownTools()` and removes `mypy`. It is
+`kAutoDetectTools()` derives from `kKnownTools()` and removes `mypy`, and
+`eslint` (ANTS-7860), whose config is the project's own code. It is
 the set used to seed `wantedTools` when the caller omits `tools`.
 
 ### INV-3 — empty tools uses the auto-detect set

@@ -63,6 +63,13 @@ const QStringList &pyExts() {
     static const QStringList e = {QStringLiteral(".py"), QStringLiteral(".pyi")};
     return e;
 }
+const QStringList &jsExts() {
+    static const QStringList e = {QStringLiteral(".js"),  QStringLiteral(".jsx"),
+                                  QStringLiteral(".mjs"), QStringLiteral(".cjs"),
+                                  QStringLiteral(".ts"),  QStringLiteral(".tsx"),
+                                  QStringLiteral(".mts"), QStringLiteral(".cts")};
+    return e;
+}
 const QStringList &shExts() {
     static const QStringList e = {QStringLiteral(".sh"), QStringLiteral(".bash")};
     return e;
@@ -98,6 +105,8 @@ QStringList filterForTool(const QStringList &files, const QString &tool) {
         exts = &pyExts();
     else if (tool == QLatin1String("shellcheck"))
         exts = &shExts();
+    else if (tool == QLatin1String("eslint"))
+        exts = &jsExts();
 
     // semgrep + any unknown file-scoped tool self-select → take every file.
     if (!exts) return files;

@@ -1209,6 +1209,105 @@ TEST(mcp_audit_run, Ants7984ShellcheckReadsTheProjectsScripts) {
     EXPECT_TRUE(sc.wholeProject) << "the coverage fields still say whole tree";
 }
 
+// ──────────────────────────────────────── ANTS-7860 ──
+// INV-23 — eslint, from the project's node_modules. A stand-in script prints
+// what ESLint 8.57.1 and 9.39.5 print.
+namespace {
+AuditRunner::RunResult runEslint(const QString &root, const QByteArray &script,
+                                 const QStringList &tools = {QStringLiteral("eslint")}) {
+    const QString bin = root + QStringLiteral("/node_modules/.bin/eslint");
+    writeProjectFile(bin, "#!/bin/sh\n" + script);
+    EXPECT_TRUE(QFile::setPermissions(bin, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                               | QFileDevice::ExeOwner));
+    AuditRunner::RunRequest req;
+    req.projectRoot = root;
+    req.tools       = tools;
+    return AuditRunner::runAudit(req);
+}
+}  // namespace
+
+TEST(mcp_audit_run, Ants7860EslintFindingsAreRead) {
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    const QString root = QFileInfo(project.path()).canonicalFilePath();
+    writeProjectFile(root + "/eslint.config.js", "module.exports=[];\n");
+    writeProjectFile(root + "/report.json",
+        R"([{"filePath":"/p/src/a.js","messages":[)"
+        R"({"ruleId":"no-unused-vars","severity":1,"message":"'unused' is never used.","line":1,"column":5},)"
+        R"({"ruleId":"eqeqeq","severity":2,"message":"Expected '===' and instead saw '=='.","line":2,"column":7}]},)"
+        R"({"filePath":"/p/src/broken.js","messages":[)"
+        R"({"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Unexpected token ;","line":1,"column":9}]},)"
+        R"({"filePath":"/p/src/ign.js","messages":[)"
+        R"({"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because of a matching ignore pattern."}]},)"
+        R"({"filePath":"/p/src/clean.js","messages":[]}])" "\n");
+    // The bracketed lines stand for what a config or plugin may print.
+    const AuditRunner::RunResult r = runEslint(root,
+        "echo '[config] loading'\ncat report.json\necho '[BABEL] Note: x' >&2\nexit 1\n");
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << " " << r.error.toStdString();
+    const AuditRunner::ToolResult es = r.byTool.value(QStringLiteral("eslint"));
+    EXPECT_EQ(es.status, QStringLiteral("ok"));
+    EXPECT_EQ(es.rawCount, 3) << "two lint findings and one file that did not parse";
+    ASSERT_EQ(es.samples.size(), 3);
+    const QJsonObject second = es.samples.at(1).toObject();
+    EXPECT_EQ(second.value("file").toString(), QStringLiteral("/p/src/a.js"));
+    EXPECT_EQ(second.value("line").toInt(), 2);
+    EXPECT_EQ(second.value("rule").toString(), QStringLiteral("eqeqeq"));
+    EXPECT_EQ(second.value("severity").toString(), QStringLiteral("error"));
+    EXPECT_EQ(es.samples.at(0).toObject().value("severity").toString(),
+              QStringLiteral("warning"));
+    EXPECT_EQ(es.parseFailureFiles, QStringList{QStringLiteral("/p/src/broken.js")});
+}
+
+TEST(mcp_audit_run, Ants7860EslintThatChecksNothingIsNotClean) {
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    const QString root = QFileInfo(project.path()).canonicalFilePath();
+    const QByteArray fails = "echo 'Oops! Something went wrong! :(' >&2\nexit 2\n";
+
+    const AuditRunner::RunResult none = runEslint(root, fails);
+    ASSERT_TRUE(none.ok) << none.code.toStdString();
+    EXPECT_FALSE(none.byTool.contains(QStringLiteral("eslint")));
+    ASSERT_EQ(none.toolsSkipped.size(), 1);
+    EXPECT_EQ(none.toolsSkipped.at(0).reason, QStringLiteral("no_eslint_config"));
+
+    writeProjectFile(root + "/package.json", R"({"eslintConfig":{"root":true}})");
+    const AuditRunner::RunResult bad = runEslint(root, fails);
+    ASSERT_TRUE(bad.ok) << bad.code.toStdString();
+    EXPECT_EQ(bad.byTool.value(QStringLiteral("eslint")).status, QStringLiteral("crashed"));
+
+    const AuditRunner::RunResult silent = runEslint(root, "exit 2\n");
+    EXPECT_EQ(silent.byTool.value(QStringLiteral("eslint")).status, QStringLiteral("crashed"));
+
+    const AuditRunner::RunResult clean = runEslint(root, "echo '[]'\n");
+    EXPECT_EQ(clean.byTool.value(QStringLiteral("eslint")).status, QStringLiteral("ok"));
+}
+
+TEST(mcp_audit_run, Ants7860EslintRunsOnlyWhenNamed) {
+    using AuditRunner::internal::eslintSkipReason;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    const QString root = QFileInfo(project.path()).canonicalFilePath();
+    EXPECT_EQ(eslintSkipReason(root, false), QString()) << "no config: nothing to say";
+
+    writeProjectFile(root + "/.eslintrc.json", "{}\n");
+    EXPECT_TRUE(eslintSkipReason(root, false).startsWith(QStringLiteral("runs_project_code")));
+    EXPECT_EQ(eslintSkipReason(root, true), QString());
+    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral("web")));
+    EXPECT_EQ(eslintSkipReason(root + "/web", true), QString())
+        << "ESLint reads a config in a folder above";
+}
+
+TEST(mcp_audit_run, Ants7860EslintArgv) {
+    using AuditRunner::internal::toolArgv;
+    const QStringList whole =
+        toolArgv(QStringLiteral("eslint"), QStringLiteral("/p"), {}, {QStringLiteral("vendor/lib")});
+    EXPECT_EQ(whole.mid(0, 3), (QStringList{"--format", "json", "."}));
+    EXPECT_TRUE(whole.contains(QStringLiteral("**/node_modules/")));
+    EXPECT_TRUE(whole.contains(QStringLiteral("vendor/lib")));
+    EXPECT_EQ(toolArgv(QStringLiteral("eslint"), QStringLiteral("/p"), {QStringLiteral("a.js")}),
+              (QStringList{"--format", "json", "a.js"}));
+}
+
 TEST(mcp_audit_run, Ants7984ShellcheckWithNoScriptsIsSkipped) {
     if (QStandardPaths::findExecutable(QStringLiteral("shellcheck")).isEmpty())
         GTEST_SKIP() << "shellcheck is not installed";

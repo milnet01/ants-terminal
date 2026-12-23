@@ -391,8 +391,10 @@ QString banditExcludeArg();
 // `distance.py`. None holds a single quote.
 const QStringList &excludedDirRegexes();
 
-// ANTS-7975 — the same folders for ESLint (`--ignore-pattern '**/<dir>/'`)
-// and ast-grep (`--globs '!**/<dir>/**'`), one flag per entry, leading space.
+// ESLint `--ignore-pattern '**/<dir>/'` per folder, matched at any depth.
+QStringList eslintExcludeArgs(const QStringList &dirs);
+
+// ANTS-7975 — the same folders for ESLint (eslintExcludeArgs) and ast-grep (`--globs '!**/<dir>/**'`), one flag per entry, leading space.
 QString eslintIgnoreExpr();
 QString astGrepGlobsExpr();
 
@@ -414,6 +416,12 @@ QString trivySkipDirsCsv();
 // A container with none of the three arrays passes through unchanged, so a
 // clean scan's empty target is still dropped as a non-finding (ANTS-3590).
 QJsonArray flattenTrivyResults(const QJsonArray &results);
+
+// ANTS-7860 — ESLint's `--format json` holds one entry per file, with its
+// `messages[]` nested. Flattens each message into the same shape, plus
+// `fatal` for a file ESLint could not parse. A "File ignored" message is
+// left out: it answers a file named on the command line, and finds nothing.
+QJsonArray flattenEslintResults(const QJsonArray &results);
 
 // cppcheck `-i`: cppcheck can't glob a -i prefix, so emit a shell
 // snippet that expands `build*` at run time and prints one `-i <dir>`

@@ -109,6 +109,7 @@ Only files matching a tool's languages are passed to it:
 | cppcheck, clazy, clang-tidy | `.c .cc .cpp .cxx .c++ .h .hh .hpp .hxx` |
 | ruff, bandit, mypy | `.py .pyi` |
 | shellcheck | `.sh .bash` |
+| eslint | `.js .jsx .mjs .cjs .ts .tsx .mts .cts` |
 | semgrep | all changed files (semgrep self-selects by rule language) |
 
 A file-scoped tool whose filtered set is **empty** is not spawned; it is

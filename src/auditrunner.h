@@ -1,7 +1,7 @@
 // ANTS-1351 — server-side audit runner. Wraps the existing
 // AuditEngine pure-function pipeline (ANTS-1119) + QProcess
 // invocation of N external tools (cppcheck, clazy, clang-tidy, ruff,
-// bandit, semgrep, gitleaks, trivy, shellcheck, mypy — kKnownTools())
+// bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy — kKnownTools())
 // behind a single MCP verb. Returns a structured envelope + SARIF file
 // path instead of shipping N raw tool outputs through parent context.
 //
@@ -38,7 +38,7 @@
 namespace AuditRunner {
 
 // Every tool audit_run can run, and the subset it runs when `tools` is empty
-// (all but mypy, ANTS-3418). The audit_run schema text is built from these.
+// (all but mypy, ANTS-3418, and eslint, ANTS-7860). The audit_run schema text is built from these.
 const QStringList &kKnownTools();
 const QStringList &kAutoDetectTools();
 
@@ -139,7 +139,8 @@ struct ToolResult {
     QJsonArray samples;           // each message ≤ 256 B
     // ANTS-3585 — source files this tool failed to PARSE (cppcheck syntaxError
     // / internalError / … on a TU its frontend can't handle, e.g. C++23). A
-    // file here got ZERO coverage; empty for non-cppcheck / clean runs.
+    // file here got ZERO coverage. An eslint parse error counts too
+    // (ANTS-7860). Empty for other tools and clean runs.
     QStringList parseFailureFiles;
     // ANTS-3706 — file → "<checkId>: <first diagnostic>", the reason that file
     // failed to parse. Same key set as parseFailureFiles. Distinguishes a
@@ -390,7 +391,7 @@ struct ParsedCounts {
     // ANTS-3585 — source files whose parse failed (cppcheck syntaxError /
     // internalError / internalAstError / preprocessorErrorDirective /
     // cppcheckError). A TU here got zero real coverage. Empty for
-    // non-cppcheck tools and for clean runs.
+    // tools other than cppcheck and eslint, and for clean runs.
     QStringList parseFailureFiles;
     // ANTS-3706 — file → "<checkId>: <first diagnostic>" for each of the above.
     QHash<QString, QString> parseFailureReasons;
@@ -478,6 +479,12 @@ int confidenceFor(const QString &tool, const QJsonObject &finding,
 QHash<QString, QJsonArray> applyConfidenceFloor(
     const QHash<QString, QJsonArray> &findingsByTool, int floor,
     QHash<QString, int> *dropped);
+
+// ANTS-7860 — why eslint does not run in `projectRoot`, as a tools_skipped
+// reason; empty when it runs, or when there is nothing to say. `named`: the
+// caller asked for eslint. A named run with no ESLint config is skipped. An
+// unnamed one is reported only where a config exists.
+QString eslintSkipReason(const QString &projectRoot, bool named);
 
 // ANTS-3394 — test hook exposing the per-tool argv builder so the default
 // exclusion-set wiring can be asserted without spawning a real tool.

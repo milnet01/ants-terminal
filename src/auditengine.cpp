@@ -252,11 +252,15 @@ const QStringList &excludedDirRegexes() {
     return kRegexes;
 }
 
-QString eslintIgnoreExpr() {
+QStringList eslintExcludeArgs(const QStringList &dirs) {
     QStringList a;
-    for (const QString &d : excludedDirGlobs())
+    for (const QString &d : dirs)
         a += {QStringLiteral("--ignore-pattern"), QStringLiteral("**/") + d + QLatin1Char('/')};
-    return shellFragment(a);
+    return a;
+}
+
+QString eslintIgnoreExpr() {
+    return shellFragment(eslintExcludeArgs(excludedDirGlobs()));
 }
 
 QString astGrepGlobsExpr() {
@@ -330,6 +334,34 @@ QJsonArray flattenTrivyResults(const QJsonArray &results) {
                     .value(QStringLiteral("StartLine")));
         }
         if (!any) out.append(r);
+    }
+    return out;
+}
+
+QJsonArray flattenEslintResults(const QJsonArray &results) {
+    QJsonArray out;
+    for (const QJsonValue &rv : results) {
+        const QJsonObject r = rv.toObject();
+        const QJsonArray messages = r.value(QStringLiteral("messages")).toArray();
+        for (const QJsonValue &mv : messages) {
+            const QJsonObject m = mv.toObject();
+            const QString text = m.value(QStringLiteral("message")).toString();
+            if (text.startsWith(QLatin1String("File ignored"))) continue;
+            QJsonObject e;
+            e[QStringLiteral("File")]        = r.value(QStringLiteral("filePath"));
+            e[QStringLiteral("Description")] = text;
+            // A parse error and an unused disable comment name no rule.
+            e[QStringLiteral("check_id")] =
+                m.value(QStringLiteral("ruleId")).toString(QStringLiteral("eslint"));
+            e[QStringLiteral("severity")] =
+                m.value(QStringLiteral("severity")).toInt() == 2 ? QStringLiteral("error")
+                                                                 : QStringLiteral("warning");
+            if (const QJsonValue line = m.value(QStringLiteral("line")); line.isDouble())
+                e[QStringLiteral("line_number")] = line;
+            if (m.value(QStringLiteral("fatal")).toBool())
+                e[QStringLiteral("fatal")] = true;
+            out.append(e);
+        }
     }
     return out;
 }
