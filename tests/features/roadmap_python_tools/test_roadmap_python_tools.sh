@@ -55,7 +55,7 @@ check "INV-4 conformance skips another file" "$(grep -q 'README\.md' <<<"$out" &
 store() { PYTHONPATH="$TOOLS" python3 -c 'import roadmap_paths as r; print(r.DEFAULT_STORE)'; }
 out=$(XDG_DATA_HOME="$tmp/data" store)
 check "INV-5 XDG_DATA_HOME moves the store" "$([[ $out == "$tmp/data/ants-terminal/roadmap.sqlite" ]]; echo $?)"
-out=$(HOME="$tmp/home" XDG_DATA_HOME= store)
+out=$(HOME="$tmp/home" XDG_DATA_HOME='' store)
 check "INV-5 unset, it is under HOME" "$([[ $out == "$tmp/home/.local/share/ants-terminal/roadmap.sqlite" ]]; echo $?)"
 
 [[ $failures == 0 ]] || { echo "FAILED: $failures assertion(s)"; exit 1; }
