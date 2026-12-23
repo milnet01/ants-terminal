@@ -14,6 +14,9 @@ Test contract for ANTS-6631. `tools/check-shipped-coverage.sh` pastes its
   A control case shows the same fixture passes once the CHANGELOG cites the
   item.
 
+- **INV-4** — a bullet's bold summary is compared with the headline of every
+  id in its closing group, not only the first.
+
 ## Test plan
 
 `test_shipped_coverage_args.sh` runs the real script in a throwaway git repo

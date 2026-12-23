@@ -89,6 +89,20 @@ sed -i 's/(ANTS-2)/(ANTS-1, ANTS-2)/' "$repo/CHANGELOG.md"
 run --since 2026-01-01
 check "exit 0 (got $rc)" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
 
+echo "a copied headline is reported for any id in the closing group"
+cat > "$repo/CHANGELOG.md" <<'EOF'
+# Changelog
+
+## [Unreleased]
+
+### Fixed
+
+- **A thing shipped.** (ANTS-2, ANTS-1)
+EOF
+run --since 2026-01-01
+check "exit 1 (got $rc)" "$([[ $rc -eq 1 ]] && echo 0 || echo 1)"
+check "it names ANTS-1" "$(grep -q 'ANTS-1 ' <<<"$out" && echo 0 || echo 1)"
+
 if [[ $failures -gt 0 ]]; then
     echo "FAILED: $failures assertion(s)"
     exit 1
