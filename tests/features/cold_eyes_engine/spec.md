@@ -71,6 +71,13 @@ ANTS-1619 / 1631 / 1634 cold-eyes partition bundle:
 | ANTS-1634 INV-5 | `Ants1634AuditInfraPrivatePath` | `docs/private/audit/` fallback |
 | ANTS-1634 INV-6 | `Ants1634AuditInfraOneLevelDeep` | subdir .md files don't count toward threshold |
 
+## Large logs
+
+ANTS-5975: a roadmap or changelog over 100 KiB is a log whatever its case,
+folder or extension. The brief lists it to be searched, not read, and it
+feeds neither the citations nor `input_hash`
+(`Ants5975LargeLogInAnySpellingIsSearchedNotRead`).
+
 ## Build wiring
 
 `tests/features/cold_eyes_engine/test_cold_eyes_engine.cpp` is added to
