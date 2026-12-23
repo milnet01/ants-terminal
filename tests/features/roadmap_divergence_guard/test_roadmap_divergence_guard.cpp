@@ -292,6 +292,29 @@ TEST(RoadmapDivergenceGuard, ConvergedStoreStillPublishes) {
                     .contains("\xE2\x9C\x85 [DEMO-0007]"));
 }
 
+// A hand edit that changes only an id's case leaves the store holding that
+// item, so nothing would be dropped.
+TEST(RoadmapDivergenceGuard, CaseVariantIdIsNotADrop) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    const QString roadmap = root + QStringLiteral("/ROADMAP.md");
+    QByteArray edited = readAll(roadmap);
+    ASSERT_TRUE(edited.contains("[DEMO-0003]"));
+    edited.replace("[DEMO-0003]", "[demo-0003]");
+    ASSERT_TRUE(writeFile(roadmap, edited));
+
+    const QJsonObject resp = runFlip(flipReq(root));
+
+    EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << resp.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_TRUE(readAll(roadmap).contains("[DEMO-0003]"));
+}
+
 // ---------------------------------------------------------------- INV-4 -----
 
 // An id-less bullet that merely MENTIONS a live id does not own it. The guard

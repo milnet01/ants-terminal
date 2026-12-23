@@ -553,7 +553,11 @@ QString gateRefusal(const QStringList &gateFailures) {
 // would be dropped.
 QStringList idsTheRenderWouldDrop(const RoadmapRender::Outcome &dry,
                                   const std::optional<QSet<QString>> &stamped) {
-    const QSet<QString> rendered(dry.renderedIds.cbegin(), dry.renderedIds.cend());
+    // Ids are compared folded, as the store compares them: a hand edit that
+    // changes only an id's case drops nothing.
+    QSet<QString> rendered;
+    for (const QString &id : dry.renderedIds)
+        rendered.insert(RoadmapParse::foldId(id));
     QStringList dropped;
     QSet<QString> seen;
     // ANTS-5016 — an unchanged file is still a published file whose ids
@@ -563,7 +567,7 @@ QStringList idsTheRenderWouldDrop(const RoadmapRender::Outcome &dry,
         if (stamped && stamped->contains(path))   // ANTS-4681
             continue;
         for (const QString &id : fileIds(path)) {
-            if (rendered.contains(id) || seen.contains(id))
+            if (rendered.contains(RoadmapParse::foldId(id)) || seen.contains(id))
                 continue;
             seen.insert(id);
             dropped.append(id);
