@@ -152,3 +152,13 @@ TEST(McpGetScrollbackCap, Inv5GetTextSharesTheLineCap) {
     EXPECT_EQ(body.find("10000"), std::string::npos)
         << "INV-5: cmdGetText keeps a literal line cap of its own";
 }
+
+// ANTS-5819 — a reset or clear drops lines the cursor still counts.
+TEST(McpGetScrollbackCap, Ants5819ClearedLinesMakeTheCursorStale) {
+    const std::string body = squash(ants_test::stripComments(ants_test::slurpFunctionBody(
+        ants_test::slurpMainWindow(), "static int sinceCursorLines(")));
+    ASSERT_FALSE(body.empty());
+    EXPECT_NE(body.find("currentPushed-since>static_cast<uint64_t>(grid.scrollbackSize())"),
+              std::string::npos)
+        << "a cursor older than the scrollback reads as current";
+}
