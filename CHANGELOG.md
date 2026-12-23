@@ -99,6 +99,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The status bar says it is waiting while a skill runs in the background, instead of "idle"** (ANTS-6293)
+
+- **An error in another tool's SARIF report counts as Major, as every other tool's errors do** (ANTS-7064)
+
+- **changelog_log no longer reports the text under a dated topic as out of place** (ANTS-7056)
+
 - **A style code that ends in an empty value resets the style after it, as xterm does** (ANTS-7091)
   A colour code with its number missing still names no colour.
 
