@@ -106,7 +106,7 @@ boxes and the primary CI jobs use current versions). A floor exists for reach
 | Floor | Where | Why | Guard |
 |---|---|---|---|
 | Qt6 ≥ **6.2** | `find_package(Qt6 6.2 …)` in `CMakeLists.txt` | First LTS shipping the full component set we need — DBus stabilised in 6.2, OpenGLWidgets reached parity (the comment block above that `find_package`); 6.0/6.1 compile but silently drop DBus / trip shader edge cases | `ci.yml` `qt62-baseline` job (compiles on Ubuntu 22.04 / Qt 6.2.x); `tools/ci-parity.sh --qt62` mirrors it in a podman container |
-| Lua **5.4** _(optional)_ | `pkg_check_modules(LUA lua5.4)` / `find_package(Lua 5.4 QUIET)` | When present the plugin ABI targets 5.4; trying 5.5 is ANTS-5625 | `find_package(Lua 5.4 QUIET)` — **not** REQUIRED; absent Lua compiles the plugin system out (no hard build floor), so this is a *conditional* floor |
+| Lua **5.4** _(optional)_ | `pkg_search_module(LUA lua5.5 lua5.4)` / `find_package(Lua 5.4 QUIET)` | The Ubuntu CI images ship no newer Lua. 5.5 is used where it is installed, and the Flatpak bundles it. No CI job builds against 5.5. A system with 5.5 alone and no `lua5.5.pc` needs CMake 4.3, whose FindLua knows 5.5 | `find_package(Lua 5.4 QUIET)` — **not** REQUIRED; absent Lua compiles the plugin system out (no hard build floor), so this is a *conditional* floor |
 | libsodium **1.0.18** _(optional)_ | `pkg_check_modules(SODIUM IMPORTED_TARGET libsodium)` | The version Ubuntu 22.04 ships (packages.ubuntu.com, jammy), the Qt 6.2 floor's image; used only for the AppImage self-updater (ANTS-5560) | `ci.yml` `qt62-baseline` compiles against it with `-DANTS_REQUIRE_SELF_UPDATE=ON`; absent libsodium compiles self-update out, so this is a *conditional* floor |
 | C++ **20** | `set(CMAKE_CXX_STANDARD 20)` | Language baseline for the codebase | compiler |
 | CMake ≥ **3.20** | `cmake_minimum_required` | Project-mandated build baseline (`set(CMAKE_OPTIMIZE_DEPENDENCIES ON)` needs ≥ 3.19; the mandate rounds up to 3.20) | `cmake_minimum_required` |
@@ -146,7 +146,8 @@ map.
 
 - **`CMakeLists.txt`** — `cmake_minimum_required`, `project(… VERSION)`,
   `set(CMAKE_CXX_STANDARD …)`, `find_package(Qt6 6.2 …)`; Lua is the
-  `pkg_check_modules(LUA lua5.4)` / `find_package(Lua 5.4 QUIET)` pair;
+  `pkg_search_module(LUA lua5.5 lua5.4)` / `find_package(Lua 5.4 QUIET)` pair,
+  and the Flatpak manifest's `lua` module `url`;
   GoogleTest is the `find_package(GTest 1.13 QUIET)` system floor plus the
   `FetchContent_Declare(googletest …)` block's `GIT_TAG`.
   `find_package(LayerShellQt CONFIG QUIET)` is an optional Wayland dep with no
@@ -162,14 +163,11 @@ map.
   lockstep and nothing to sweep. A package added to `ci.yml` reaches the parity
   container automatically (and re-keys its cached image).
 
-## 7. Current sweep candidates (as of 2026-10-05)
+## 7. Current sweep candidates (as of 2026-12-23)
 
-- **Lua 5.5** — ANTS-5625. The plugin ABI and the bundled Flatpak Lua are
-  on 5.4.
-
-These are **not** Downgrade Ledger rows — they are "behind latest, not yet
-swept", the ordinary state the sweep exists to close. A candidate only becomes
-a ledger row if a bump is *attempted* and the new version is found to break
+None recorded. Candidates are **not** Downgrade Ledger rows — they are "behind
+latest, not yet swept", the ordinary state the sweep exists to close. A
+candidate only becomes a ledger row if a bump is *attempted* and the new version is found to break
 something (§2).
 
 ---

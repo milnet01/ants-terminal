@@ -198,7 +198,7 @@ Reference §5.1 for the full workflow.
 
 The Flatpak track is the **cross-distro sandboxed route** — one
 artifact runs on every distro that ships `flatpak`. The manifest
-targets `org.kde.Platform//6.7` (the KDE SDK brings cmake, ninja, and
+targets `org.kde.Platform//6.11` (the KDE SDK brings cmake, ninja, and
 Qt6) and uses `flatpak-spawn --host` for the user's shell so PTY
 semantics line up with the host rather than the minimal sandbox
 runtime.
@@ -206,7 +206,7 @@ runtime.
 ### Local build
 
 ```bash
-flatpak install --user flathub org.kde.Platform//6.7 org.kde.Sdk//6.7 \
+flatpak install --user flathub org.kde.Platform//6.11 org.kde.Sdk//6.11 \
                                org.flatpak.Builder
 
 flatpak-builder --install --user --force-clean \
@@ -228,11 +228,6 @@ the in-tree `type: dir` by pinning
 
 ### Limitations
 
-- **Lua plugins disabled.** Initial manifest skips Lua 5.4 because
-  `org.kde.Sdk` doesn't ship it and tarball-sha256 refresh each
-  release adds a maintenance burden. The terminal itself works
-  fully; plugin support returns once a `shared-modules` Lua entry
-  lands (tracked in `flatpak/README.md`).
 - **Host shell escapes the sandbox.** `flatpak-spawn --host` runs
   bash/zsh/fish **outside** the confined runtime so the user's
   `$PATH`, `$HOME`, and tooling are reachable. The terminal emulator
@@ -250,7 +245,7 @@ the in-tree `type: dir` by pinning
   RELRO, NOW, noexecstack, PIE) are applied unconditionally in
   `CMakeLists.txt`. Distro build-hardening wrappers (`dpkg-buildflags`,
   openSUSE `%optflags`, Arch `makepkg` `CPPFLAGS`) stack cleanly on top.
-- **Qt6 + Lua 5.4** are the only non-glibc runtime dependencies. Every
+- **Qt6 + Lua (5.4 or 5.5)** are the only non-glibc runtime dependencies. Every
   other audit-dialog backend (clazy, cppcheck, semgrep) is optional and
   probed at runtime.
 

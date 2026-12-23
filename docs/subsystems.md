@@ -435,7 +435,7 @@ Listed only where behavior isn't obvious from the name.
   further down.)
 - `antshelper` (optional CLI, `-DANTS_ENABLE_HELPER_CLI=ON`) — local
   subagent for Claude Code; v1 surface is `drift-check`. ANTS-1116.
-- `luaengine` / `pluginmanager` — sandboxed Lua 5.4; plugins in
+- `luaengine` / `pluginmanager` — sandboxed Lua (5.4 or 5.5); plugins in
   `~/.config/ants-terminal/plugins/`, gated by `ANTS_LUA_PLUGINS`.
   **Per-plugin worker-thread model (ANTS-1750):** each `LuaEngine` runs
   on its own `QThread`; the `lua_State` is created and only ever touched

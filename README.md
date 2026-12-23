@@ -285,7 +285,7 @@ you want nothing kept.
 ### Build it yourself
 
 You'll need git, a C++20 compiler, Qt 6.2 or newer, CMake 3.20 or newer,
-Ninja, and (optionally) Lua 5.4:
+Ninja, and (optionally) Lua 5.4 or 5.5:
 
 ```bash
 # openSUSE:  sudo zypper install git qt6-base-devel cmake ninja gcc-c++ lua54-devel

@@ -3,10 +3,10 @@
 ## Contract
 
 The Flatpak manifest at `packaging/flatpak/za.co.antsprojectshub.AntsTerminal.yml` must
-build Lua 5.4 in-manifest so `PluginManager` has the same plugin
-surface inside the sandbox as the native packages. `org.kde.Sdk//6.10`
-does not ship `lua54-devel` and `flathub/shared-modules` has no Lua
-5.4 entry today, so an in-manifest `archive` module is the
+build Lua 5.5 in-manifest so `PluginManager` has the same plugin
+surface inside the sandbox as the native packages. `org.kde.Sdk`
+does not ship Lua and `flathub/shared-modules` has no Lua
+5.5 entry today, so an in-manifest `archive` module is the
 pragmatic path.
 
 ## Invariants
@@ -22,7 +22,7 @@ exists to prevent.
 
 **INV-2 — Archive source with pinned sha256.**
 The Lua module must use `type: archive` with both a `url` pointing at
-`https://www.lua.org/ftp/lua-5.4.X.tar.gz` and a pinned `sha256:` field.
+`https://www.lua.org/ftp/lua-5.5.X.tar.gz` and a pinned `sha256:` field.
 Flatpak refuses to build archive sources without a hash, and we refuse
 to ship manifests that could pull a different tarball on different
 builds.
@@ -41,7 +41,7 @@ exactly where CMake's `FindLua` module searches by default when
 `CMAKE_INSTALL_PREFIX=/app`.
 
 **INV-5 — Readline-free build target.**
-In Lua 5.4.6+ the top-level `make linux` target is already
+The top-level `make linux` target is already
 readline-free (`src/Makefile` aliases `linux` -> `linux-noreadline`);
 `linux-readline` is the variant that adds `-lreadline` to the lua
 interpreter link step. We don't ship the Lua REPL binary (the terminal
@@ -54,7 +54,7 @@ and fails the build with "No rule to make target".
 **INV-6 — Tarball-hash auto-refresh.**
 The Lua module must carry an `x-checker-data:` stanza compatible with
 [flatpak-external-data-checker](https://github.com/flathub/flatpak-external-data-checker)
-so Flathub CI auto-refreshes the URL + sha256 on each Lua 5.4.x
+so Flathub CI auto-refreshes the URL + sha256 on each Lua 5.5.x
 point release. Without this, every Lua bump is a manual sha256sum +
 manifest edit + PR — churn we already pay for on the tarball itself;
 don't pay for it twice.

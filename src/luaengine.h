@@ -53,6 +53,9 @@ public:
     explicit LuaEngine(QObject *parent = nullptr);
     ~LuaEngine() override;
 
+    // The Lua this build links, such as "5.5.1".
+    static QString luaVersion();
+
     // Set before initialize() to tag the VM with its plugin identity + grant
     // set. Permissions are capability strings (see PLUGINS.md). An empty
     // permission list means "default surface" (the legacy API pre-v2).

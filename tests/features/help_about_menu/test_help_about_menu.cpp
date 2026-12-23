@@ -212,6 +212,10 @@ TEST(HelpAboutMenu, Main) {    auto loadFile = [](const QString &path) -> QStrin
                           "ANTS_VERSION so the dialog stays accurate "
                           "across releases"));
 
+    // Invariant 3 — the Lua version comes from the build, not a literal.
+    expect(aboutSrc.contains(QStringLiteral("LuaEngine::luaVersion()")),
+           "I3/lua-version-from-the-build");
+
     // Invariant 4 — rich-text + clickable links via the custom QDialog
     // path (see spec.md, regression 2026-04-25). ANTS-1181: the QLabel
     // setup lives in the file-local makeAboutDialog() helper in

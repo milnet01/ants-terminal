@@ -1,13 +1,14 @@
 # Ants Terminal — Plugin Authoring Standards
 
 > **Audience**: plugin authors writing against `ants-terminal` **v0.7+** (last
-> reviewed for 0.7.92, Lua 5.4 runtime). The plugin surface hasn't grown
+> reviewed for 0.7.92). The plugin surface hasn't grown
 > since 0.6.9 — per-event "0.6.9" markers below remain accurate. For
 > internal plugin-system architecture notes aimed at Ants-Terminal
 > contributors, see the `luaengine` / `pluginmanager` module-map entries
 > in [`CLAUDE.md`](CLAUDE.md).
 
-Plugins extend the terminal through a sandboxed Lua 5.4 runtime. They can
+Plugins extend the terminal through a sandboxed Lua runtime, 5.4 or 5.5
+([which one](#lua-version)). They can
 react to terminal events (line of output, keypress, tab created, OSC 133
 prompt marker), inject text into the PTY, show notifications, update the
 status bar, and read recent scrollback — strictly through the `ants.*` API.
@@ -461,11 +462,11 @@ The plugin Lua environment has the following libraries **removed** before
 
 - `os`, `io` — no shell, no file I/O, no `getenv`
 - `loadfile`, `dofile`, `load` — no dynamic code
-- `string.dump` — no Lua bytecode emission (Lua 5.4 has no
+- `string.dump` — no Lua bytecode emission (Lua has no
   bytecode verifier; bytecode-load attacks are the
   CVE-2014-5461 class). The runtime nils this in
   `LuaEngine::sandboxEnvironment` even though `load` is already
-  gone — defence in depth. (Lua 5.4 removed `loadstring`
+  gone — defence in depth. (Lua 5.2 removed `loadstring`
   entirely; it's not present on the runtime to remove.)
 - `require`, `package` — no module imports
 - `debug` — no stack/frame introspection
@@ -577,6 +578,22 @@ end
 > **⚠ Lexicographic caveat:** same as the warning in
 > [§ `ants._version`](#ants_version--ants_plugin_name) above — string
 > comparison breaks for minor ≥ 10. Prefer a numeric split.
+
+### Lua version
+
+The Flatpak bundles Lua 5.5. Other packages use the Lua their system
+provides, 5.4 or 5.5, and `_VERSION` says which. The differences a plugin is
+likely to meet:
+
+- **`for` loops.** Never assign to the loop's control variable: 5.5
+  refuses it when the script loads. Copy it to a local first.
+- **`global`** is a reserved word in 5.5. Some builds still accept it as a
+  name.
+- **Decimals as text.** 5.5 writes more digits: `tostring(0.1 + 0.2)` is `0.3`
+  on 5.4 and `0.30000000000000004` on 5.5. Use `string.format` for a fixed
+  number of digits.
+- **`utf8.offset`** also returns the character's last byte position on 5.5.
+- **`table.create`** exists only on 5.5.
 
 ## Error Handling
 

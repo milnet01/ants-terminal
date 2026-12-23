@@ -50,9 +50,9 @@ static int runMain() {
     if (!has("type: archive")) {
         fail("INV-2: Lua module must use `type: archive`");
     }
-    if (!has("url: https://www.lua.org/ftp/lua-5.4.")) {
+    if (!has("url: https://www.lua.org/ftp/lua-5.5.")) {
         fail("INV-2: Lua module url must point at "
-             "https://www.lua.org/ftp/lua-5.4.X.tar.gz");
+             "https://www.lua.org/ftp/lua-5.5.X.tar.gz");
     }
     if (!has("sha256:")) {
         fail("INV-2: Lua module must carry a pinned sha256:");
@@ -72,17 +72,17 @@ static int runMain() {
              "land where CMake's FindLua looks");
     }
 
-    // INV-5 — readline-free Lua build target. In Lua 5.4.6+ the
-    // top-level `linux` target is itself readline-free (src/Makefile
-    // aliases `linux` -> `linux-noreadline`); `linux-readline` is the
-    // variant that links -lreadline. The top level exposes only
+    // INV-5 — readline-free Lua build target. The top-level `linux`
+    // target is itself readline-free (src/Makefile aliases `linux` ->
+    // `linux-noreadline`); `linux-readline` is the variant that links
+    // -lreadline. The top level exposes only
     // `linux` / `linux-readline` via PLATS — `make linux-noreadline`
     // at the top level is NOT a valid target and fails the build with
     // "No rule to make target". So the manifest must invoke the
     // readline-free `make linux` and must not use `make linux-readline`.
     if (!has("make linux ")) {
         fail("INV-5: Lua build must invoke the readline-free top-level "
-             "`make linux` target (5.4.6+ aliases it to linux-noreadline "
+             "`make linux` target (aliased to linux-noreadline "
              "in src/Makefile); note `make linux-noreadline` is not a "
              "valid TOP-level target and fails the build");
     }
@@ -96,10 +96,10 @@ static int runMain() {
         fail("INV-6: Lua module must carry an x-checker-data: "
              "stanza so Flathub CI auto-refreshes sha256 on bumps");
     }
-    if (!has("version-pattern: lua-(5\\.4\\.\\d+)\\.tar\\.gz")) {
+    if (!has("version-pattern: lua-(5\\.5\\.\\d+)\\.tar\\.gz")) {
         fail("INV-6: x-checker-data version-pattern must match "
-             "`lua-(5\\.4\\.\\d+)\\.tar\\.gz` so only 5.4.x "
-             "releases auto-update (not 5.5.x majors)");
+             "`lua-(5\\.5\\.\\d+)\\.tar\\.gz` so only 5.5.x "
+             "releases auto-update (not a new 5.x series)");
     }
     if (!has("url-template: https://www.lua.org/ftp/lua-$version.tar.gz")) {
         fail("INV-6: x-checker-data url-template must be "

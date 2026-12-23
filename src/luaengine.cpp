@@ -180,6 +180,10 @@ static bool eventFromString(const char *name, PluginEvent &out) {
 
 LuaEngine::LuaEngine(QObject *parent) : QObject(parent) {}
 
+QString LuaEngine::luaVersion() {
+    return QStringLiteral(LUA_RELEASE).section(QLatin1Char(' '), 1);   // "Lua 5.5.1"
+}
+
 LuaEngine::~LuaEngine() {
     shutdown();
 }
@@ -204,7 +208,12 @@ bool LuaEngine::buildVm(bool queryMode, const QString &queryRoot) {
     m_luaMemUsage = 0;
     m_timedOut = false;
     m_killed = false;
+#if LUA_VERSION_NUM >= 505
+    // 5.5 takes the string-hash seed here; before that Lua made its own.
+    m_state = lua_newstate(luaAlloc, this, luaL_makeseed(nullptr));
+#else
     m_state = lua_newstate(luaAlloc, this);
+#endif
     if (!m_state) return false;
     engineSlot(m_state) = this;
     lua_atpanic(m_state, &luaPanicHandler);

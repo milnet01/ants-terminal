@@ -1,6 +1,6 @@
 # Ants Terminal
 
-Qt6/C++20 terminal emulator. Optional Lua 5.4 plugins. `libutil` for PTY.
+Qt6/C++20 terminal emulator. Optional Lua plugins. `libutil` for PTY.
 CMake build.
 
 ## Priority order

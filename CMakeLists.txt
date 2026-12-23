@@ -195,13 +195,14 @@ else()
         "Qt upgrade will not be detected; clean-rebuild by hand after one.")
 endif()
 
-# Lua 5.4 (optional — plugin system)
+# Lua 5.5, else 5.4 (optional — plugin system). The Flatpak builds against
+# 5.5; 5.4 is the floor, all that Ubuntu's CI images ship.
 find_package(PkgConfig)
 if(PkgConfig_FOUND)
-    pkg_check_modules(LUA lua5.4)
+    pkg_search_module(LUA lua5.5 lua5.4)
 endif()
 if(NOT LUA_FOUND)
-    # Fallback: try FindLua. Fedora and Mageia ship no lua5.4.pc, so this is
+    # Fallback: try FindLua. Fedora and Mageia ship no versioned .pc, so this is
     # the branch that actually finds Lua there — not a rare edge case.
     find_package(Lua 5.4 QUIET)
     if(LUA_FOUND)
@@ -1253,7 +1254,7 @@ if(LUA_FOUND)
     set_target_properties(ants_lua_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
     message(STATUS "Lua ${LUA_VERSION} found — plugin system enabled")
 else()
-    message(STATUS "Lua 5.4 not found — plugin system disabled")
+    message(STATUS "Lua 5.4 or newer not found — plugin system disabled")
 endif()
 
 # ANTS-1553 — make ANTS_UNITY_BUILD=ON viable end-to-end: unity only on

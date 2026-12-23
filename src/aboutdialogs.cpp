@@ -7,6 +7,9 @@
 #include "dialogchrome.h"  // ANTS-1766: theme-aware frameless chrome
 #include "mcpdversion.h"   // ANTS-5340: the ants-mcpd build line
 #include "workerthread.h"
+#ifdef ANTS_LUA_PLUGINS
+#include "luaengine.h"
+#endif
 
 #include <QApplication>
 #include <QDir>
@@ -178,10 +181,7 @@ void showAboutAnts(QWidget *parent, const QList<TabShells> &tabs) {
     const QString qtVer = QString::fromLatin1(qVersion());
     QString luaLine;
 #ifdef ANTS_LUA_PLUGINS
-    // lua.h is not included here (Lua is a plugin-layer detail). Ship
-    // the engine version as a short literal kept in step with
-    // CMakeLists.txt's `lua5.4` pkg-config probe.
-    luaLine = QStringLiteral("<br/><b>Lua:</b> 5.4");
+    luaLine = QStringLiteral("<br/><b>Lua:</b> %1").arg(LuaEngine::luaVersion());
 #endif
     // ANTS-1222: build-info line — date / build type / short SHA /
     // compiler. Surfaces just enough context that bug-report triage

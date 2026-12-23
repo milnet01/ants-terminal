@@ -23,15 +23,15 @@
 # requires the --talk-name=org.freedesktop.Flatpak finish-arg below to
 # reach the host helper daemon.
 #
-# Lua plugins. The Lua 5.4 interpreter is built in-manifest as a
+# Lua plugins. The Lua 5.5 interpreter is built in-manifest as a
 # dedicated `lua` module before `ants-terminal` (see below) so
 # PluginManager has the same plugin surface inside the sandbox as the
-# native packages. org.kde.Sdk does not ship `lua54-devel`, and
-# flathub/shared-modules does not carry a Lua 5.4 entry today, so an
+# native packages. org.kde.Sdk does not ship Lua, and
+# flathub/shared-modules does not carry a Lua 5.5 entry today, so an
 # in-manifest archive module is the pragmatic path. The
 # `x-checker-data` stanza on that module lets Flathub's
 # flatpak-external-data-checker refresh the tarball sha256
-# automatically on each Lua 5.4.x point release — no manual hash
+# automatically on each Lua 5.5.x point release — no manual hash
 # churn per bump.
 
 id: za.co.antsprojectshub.AntsTerminal
@@ -70,11 +70,11 @@ finish-args:
   - --filesystem=home
 
 modules:
-  # Lua 5.4 — plugin system runtime. Built first so the ants-terminal
+  # Lua 5.5 — plugin system runtime. Built first so the ants-terminal
   # CMake configure step finds headers under /app/include and the
   # static library at /app/lib/liblua.a (CMake's FindLua module picks
-  # up both). The top-level `linux` target is already readline-free in
-  # Lua 5.4.6+ (src/Makefile aliases `linux` -> `linux-noreadline`);
+  # up both). The top-level `linux` target is already readline-free
+  # (src/Makefile aliases `linux` -> `linux-noreadline`);
   # `linux-readline` is the variant that links -lreadline. NB: the top
   # level exposes only `linux` / `linux-readline` via PLATS — `make
   # linux-noreadline` at the TOP level is not a valid target and fails
@@ -92,17 +92,17 @@ modules:
       - make install INSTALL_TOP=/app
     sources:
       - type: archive
-        url: https://www.lua.org/ftp/lua-5.4.9.tar.gz
-        sha256: 2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6
+        url: https://www.lua.org/ftp/lua-5.5.1.tar.gz
+        sha256: 1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce
         # Flathub's flatpak-external-data-checker tracks upstream Lua
         # releases at https://www.lua.org/ftp/ and refreshes the URL
-        # + sha256 fields above on 5.4.x point bumps. CI opens a PR
+        # + sha256 fields above on 5.5.x point bumps. CI opens a PR
         # against the Flathub repo; we review and merge. No manual
         # hash churn per Lua release.
         x-checker-data:
           type: html
           url: https://www.lua.org/ftp/
-          version-pattern: lua-(5\.4\.\d+)\.tar\.gz
+          version-pattern: lua-(5\.5\.\d+)\.tar\.gz
           url-template: https://www.lua.org/ftp/lua-$version.tar.gz
 
   - name: ants-terminal

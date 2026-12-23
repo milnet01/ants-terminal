@@ -48,7 +48,7 @@
       <li>Inline images via Sixel, Kitty graphics protocol, and iTerm2 OSC 1337. Image paste auto-saves to disk — optimized for LLM / coding-agent workflows.</li>
       <li>Shell integration via OSC 133 (prompt jump, exit-status marks). OSC 8 hyperlinks, OSC 52 clipboard, OSC 9/777 desktop notifications, OSC 9;4 progress reporting.</li>
       <li>Kitty keyboard protocol with progressive enhancement, synchronized output, SGR mouse reporting, focus reporting.</li>
-      <li>Embedded Lua 5.4 plugin system (sandboxed) with documented <code>ants.*</code> API. Session persistence saves scrollback across restarts.</li>
+      <li>Embedded Lua plugin system (sandboxed) with documented <code>ants.*</code> API. Session persistence saves scrollback across restarts.</li>
       <li>Built-in Project Audit panel: clazy + cppcheck + semgrep + regex rules with SARIF v2.1.0 export, AI-assisted triage, and confidence scoring.</li>
       <li>Configurable keybindings, command snippets, auto-profile rules, SSH bookmarks, and an OpenAI-compatible AI assistant dialog.</li>
     </ul>

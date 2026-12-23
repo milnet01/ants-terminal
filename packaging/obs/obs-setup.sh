@@ -102,7 +102,7 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/prj.xml" <<EOF
 <project name="$PROJ">
   <title>Ants Terminal</title>
-  <description>Qt6/C++20 terminal emulator with a VT100/xterm parser (Kitty keyboard and graphics, Sixel, OSC 8 hyperlinks, OSC 133 shell integration), an optional OpenGL glyph-atlas renderer, a Lua 5.4 plugin system with a sandboxed ants.* API, and a built-in Project Audit dialog with SARIF export.</description>
+  <description>Qt6/C++20 terminal emulator with a VT100/xterm parser (Kitty keyboard and graphics, Sixel, OSC 8 hyperlinks, OSC 133 shell integration), an optional OpenGL glyph-atlas renderer, a Lua plugin system with a sandboxed ants.* API, and a built-in Project Audit dialog with SARIF export.</description>
   <person userid="$obs_user" role="maintainer"/>
   <debuginfo>
     <enable/>

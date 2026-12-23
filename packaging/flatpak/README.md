@@ -8,7 +8,7 @@ tagged release is green through CI.
 
 ```bash
 # Required once:
-flatpak install --user flathub org.kde.Platform//6.10 org.kde.Sdk//6.10 \
+flatpak install --user flathub org.kde.Platform//6.11 org.kde.Sdk//6.11 \
                                org.flatpak.Builder
 
 # From the project root (manifest is aware of its relative `../..`):
@@ -74,13 +74,13 @@ flatpak override --user --filesystem=/path/to/projects za.co.antsprojectshub.Ant
 
 ## Lua plugins
 
-The manifest builds Lua 5.4 as an in-manifest `archive` module before
-`ants-terminal`. `org.kde.Sdk//6.10` does not carry `lua54-devel` and
-`flathub/shared-modules` has no Lua 5.4 entry today, so an in-manifest
+The manifest builds Lua 5.5 as an in-manifest `archive` module before
+`ants-terminal`. `org.kde.Sdk` does not carry Lua and
+`flathub/shared-modules` has no Lua 5.5 entry today, so an in-manifest
 module is the pragmatic path.
 
 Build invocation: `make linux MYCFLAGS="-fPIC"` followed by
-`make install INSTALL_TOP=/app`. In Lua 5.4.6+ the top-level `linux`
+`make install INSTALL_TOP=/app`. The top-level `linux`
 target is already readline-free (`src/Makefile` aliases it to
 `linux-noreadline`; `linux-readline` is the readline variant, and
 `make linux-noreadline` is not a valid top-level target), so the
@@ -92,7 +92,7 @@ config file is needed.
 Tarball-hash refresh is automated via
 [flatpak-external-data-checker](https://github.com/flathub/flatpak-external-data-checker).
 The `x-checker-data` stanza on the `lua` module tracks
-<https://www.lua.org/ftp/> for new 5.4.x releases; Flathub CI opens a
+<https://www.lua.org/ftp/> for new 5.5.x releases; Flathub CI opens a
 PR against the Flathub repo with the new URL + sha256 on each point
 bump. No manual hash churn.
 
@@ -100,7 +100,7 @@ bump. No manual hash churn.
 build loads a plugin under `~/.var/app/za.co.antsprojectshub.AntsTerminal/config/ants-terminal/plugins/`
 the same way the native-package build loads
 `~/.config/ants-terminal/plugins/`. CMake's configure log prints
-`Lua 5.4 found — plugin system enabled` instead of the
+`Lua 5.5.1 found — plugin system enabled` instead of the
 `plugin system disabled` fallback.
 
 ## Submitting to Flathub

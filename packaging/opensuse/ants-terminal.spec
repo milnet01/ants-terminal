@@ -164,7 +164,7 @@ BuildRequires:  cmake(GTest) >= 1.13
 # unversioned name is the only option — and it is unambiguous, because its only
 # other provider is compat-lua-devel at 5.1.5, which the floor excludes.
 #
-# CMakeLists.txt copes with both: pkg_check_modules(LUA lua5.4) misses on
+# CMakeLists.txt copes with both: pkg_search_module(LUA lua5.5 lua5.4) misses on
 # Fedora, and the find_package(Lua 5.4 QUIET) fallback on the next line finds it
 # by header instead. The plugin system stays enabled either way.
 %if 0%{?suse_version}
@@ -251,7 +251,7 @@ Qt6. Features include a VT100/xterm parser with Kitty keyboard and Kitty
 graphics, Sixel, OSC 8 hyperlinks, and OSC 133 shell-integration blocks;
 an OpenGL glyph-atlas renderer (optional); a Ctrl+Shift+P command
 palette; an AI-triage dialog over any OpenAI-compatible endpoint; an
-SSH bookmark manager; and a Lua 5.4 plugin system with a sandboxed
+SSH bookmark manager; and a Lua plugin system with a sandboxed
 ants.* API. The bundled Project Audit dialog runs cppcheck, clazy,
 semgrep, and grep rules through a shared pipeline with SHA-256 dedup,
 baseline/trend tracking, inline-suppression scanning (clang-tidy

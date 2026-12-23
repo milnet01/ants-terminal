@@ -24,7 +24,7 @@ about one. Review lanes come from `.indie-review/partition.json`.
 | Roadmap parser | `ants_roadmapparse_lib` | The roadmap markdown primitives the store shares: parsing, fence scanning, pass-heading formatting. Qt Core only. |
 | MCP core | `ants_mcpcore_lib` | The project-scoped MCP verbs, the verb registry, and config. No window code. |
 | Audit | `ants_audit_lib` | The audit engine, its runner and caches, and the review dispatcher. No window code. |
-| Lua plugins | `ants_lua_lib` | The sandboxed Lua 5.4 plugin engine. Optional at build time. No window code. |
+| Lua plugins | `ants_lua_lib` | The sandboxed Lua plugin engine (5.4 or 5.5). Optional at build time. No window code. |
 | Roadmap store | `ants_roadmapstore_lib` | The SQLite roadmap store, its render to `ROADMAP.md`, writes and migration. No window code. |
 | Terminal core | `ants_core_lib` | The PTY, the byte stream, sessions, desktop integration, and the dispatch of terminal-scoped MCP verbs with the `--remote` socket. |
 | VT engine | `ants_vt_lib` | The escape-sequence parser, the screen grid, and the terminal widget that paints it. |
@@ -118,7 +118,7 @@ Each has one owner. This table points to it.
 | Own VT parser | Full control of the parse path and its speed | libvterm | Borrowing another emulator's behaviour for free |
 | Linux PTY (`libutil`), KDE/Wayland integration | The one platform it ships for | none | Windows and macOS without new work |
 | SQLite through Qt Sql | The roadmap store | none recorded | Editing a migrated project's `ROADMAP.md` by hand: it is a render of the store |
-| Lua 5.4, optional | Sandboxed user plugins | none recorded | Plugins with host access the sandbox strips |
+| Lua 5.4 or 5.5, optional | Sandboxed user plugins | none recorded | Plugins with host access the sandbox strips |
 | CMake with Ninja | The build's memory caps (`JOB_POOLS`) apply only under Ninja | Make | The memory caps, under any other generator |
 
 ## Close calls

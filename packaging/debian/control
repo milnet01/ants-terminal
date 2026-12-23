@@ -52,7 +52,7 @@ Description: Qt6 terminal emulator with Lua plugins and project-audit dialog
  Kitty graphics, Sixel, OSC 8 hyperlinks, and OSC 133 shell-integration
  blocks; an OpenGL glyph-atlas renderer (optional); a Ctrl+Shift+P
  command palette; an AI-triage dialog over any OpenAI-compatible
- endpoint; an SSH bookmark manager; and a Lua 5.4 plugin system with
+ endpoint; an SSH bookmark manager; and a Lua plugin system with
  a sandboxed ants.* API.
  .
  The bundled Project Audit dialog runs cppcheck, clazy, semgrep, and
