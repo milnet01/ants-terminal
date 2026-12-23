@@ -4,6 +4,8 @@
 // the same shape roadmap_query_kind_filter uses (the null m_main is never
 // dereferenced on this path).
 
+#include "../../_support/roadmap_migrated_store.h"
+#include "../../_support/xdg_guard.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -353,4 +355,96 @@ TEST(RoadmapQuerySourceFilter, Ants7273SourcesLimitIsCappedAt500) {
     EXPECT_EQ(resp.value(QStringLiteral("distinct_count")).toInt(), 501);
     EXPECT_EQ(resp.value(QStringLiteral("sources")).toArray().size(), 500);
     EXPECT_TRUE(resp.value(QStringLiteral("truncated")).toBool());
+}
+
+// ------------------------------------------------------------- INV-12..14 --
+// ANTS-8038 — from_review asks RoadmapParse::sourceOrigin, on a project edited
+// as a file and on one the roadmap store serves.
+
+namespace {
+
+struct ReviewProject {
+    QTemporaryDir xdg, proj;
+    ants_test::XdgGuard env;
+
+    explicit ReviewProject(bool migrated) {
+        env.setEnv("XDG_DATA_HOME", xdg.path().toLocal8Bit());
+        QByteArray md("<!-- ants-roadmap-format: 1 -->\n\n# Demo\n\n## Work\n\n");
+        const struct { const char *id, *mark, *kind, *source; } kItems[] = {
+            {"DEMO-0001", "\xF0\x9F\x93\x8B", "fix",  "full-review-2026-09-14"},
+            {"DEMO-0002", "\xF0\x9F\x93\x8B", "perf", "indie-review-2026-05-13"},
+            {"DEMO-0003", "\xE2\x9C\x85",     "fix",  "review-code-2026-12-20"},
+            {"DEMO-0004", "\xF0\x9F\x93\x8B", "fix",
+             "user-request-2026-09-14 (after a full-review)"},
+            {"DEMO-0005", "\xF0\x9F\x93\x8B", "fix",  "planned"},
+        };
+        for (const auto &i : kItems)
+            md += QByteArray("- ") + i.mark + " [" + i.id + "] **Item " + i.id
+                  + ".**\n  Layman: A thing.\n  Kind: " + i.kind + ".\n  Source: "
+                  + i.source + ".\n";
+        EXPECT_TRUE(writeFile(QDir(proj.path()).filePath(QStringLiteral("ROADMAP.md")), md));
+        if (migrated)
+            EXPECT_TRUE(ants_test::migrateDefaultStore(proj.path()));
+    }
+
+    QStringList ids(QJsonObject req) const {
+        const QJsonObject r = queryWith(proj.path(), req);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(r).toJson().toStdString();
+        QStringList out = idsOf(r);
+        out.sort();
+        return out;
+    }
+};
+
+}  // namespace
+
+// INV-12 — both values filter, alone and with the other filters, in both row
+// shapes.
+TEST(RoadmapQuerySourceFilter, Inv12FromReviewFilters) {
+    for (const bool migrated : {false, true}) {
+        const ReviewProject p(migrated);
+        const QString key = QStringLiteral("from_review");
+        for (const char *mode : {"bullets", "headline_only"}) {
+            const QJsonObject yes{{key, true}, {QStringLiteral("mode"), QLatin1String(mode)}};
+            EXPECT_EQ(p.ids(yes), (QStringList{"DEMO-0001", "DEMO-0002", "DEMO-0003"}));
+            const QJsonObject no{{key, false}, {QStringLiteral("mode"), QLatin1String(mode)}};
+            EXPECT_EQ(p.ids(no), (QStringList{"DEMO-0004", "DEMO-0005"}));
+        }
+        EXPECT_EQ(p.ids({{key, true}, {QStringLiteral("status"), QStringLiteral("active")}}),
+                  (QStringList{"DEMO-0001", "DEMO-0002"}));
+        EXPECT_EQ(p.ids({{key, true}, {QStringLiteral("kind"), QStringLiteral("perf")}}),
+                  (QStringList{"DEMO-0002"}));
+        EXPECT_EQ(p.ids({{key, true}, {QStringLiteral("source"), QStringLiteral("review-code")}}),
+                  (QStringList{"DEMO-0003"}));
+
+        const QJsonObject page = queryWith(
+            p.proj.path(), {{key, true}, {QStringLiteral("limit"), 2}});
+        EXPECT_EQ(idsOf(page).size(), 2);
+        EXPECT_EQ(page.value(key), QJsonValue(true));
+        EXPECT_EQ(page.value(QStringLiteral("from_review_filtered_out")).toInt(), 2);
+    }
+}
+
+// INV-13 — a full row says from_review where it holds; a compact row never.
+TEST(RoadmapQuerySourceFilter, Inv13FromReviewOnFullRowsOnly) {
+    const ReviewProject p(/*migrated=*/true);
+    const auto rowOf = [&](const QJsonObject &req) {
+        return queryWith(p.proj.path(), req).value(QStringLiteral("bullets")).toArray()
+            .at(0).toObject();
+    };
+    const QString key = QStringLiteral("from_review");
+    EXPECT_EQ(rowOf({{QStringLiteral("id"), QStringLiteral("DEMO-0001")}}).value(key),
+              QJsonValue(true));
+    EXPECT_FALSE(rowOf({{QStringLiteral("id"), QStringLiteral("DEMO-0004")}}).contains(key));
+    EXPECT_FALSE(rowOf({{key, true}}).contains(key));
+}
+
+// INV-14 — anything but a boolean refuses.
+TEST(RoadmapQuerySourceFilter, Inv14FromReviewRefusesANonBoolean) {
+    QTemporaryDir tmp; const QString root = seed(tmp);
+    const QJsonObject r = queryWith(
+        root, {{QStringLiteral("from_review"), QStringLiteral("yes")}});
+    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
 }

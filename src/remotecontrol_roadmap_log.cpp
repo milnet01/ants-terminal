@@ -242,11 +242,12 @@ namespace {
 // before they part.
 struct RlAppendInput {
     const QJsonObject &req;
-    QString section, status, headline, kind, source;
+    QString section, status, headline, kind;
     bool    hasBefore = false;
     QString beforeId;
     int     replaceNarrationAt = -1;
     QString stableId;
+    QJsonObject sourceWarning;   // rlCorrectBulletSource()'s, or empty
     bool    useStablePrefix = false;
     QString idPrefixArg;
     bool    dryRun = false;
@@ -281,7 +282,6 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
     const QString &status = in.status;
     const QString &headline = in.headline;
     const QString &kind = in.kind;
-    const QString &source = in.source;
     const bool hasBefore = in.hasBefore;
     const QString &beforeId = in.beforeId;
     const int replaceNarrationAt = in.replaceNarrationAt;
@@ -618,10 +618,10 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
     // ANTS-4527
     if (const QJsonObject ev = rlEvidenceAdvisory(evNotPath); !ev.isEmpty())
         rlAddWarning(env, ev);
-    // ANTS-4989 — the review-provenance advisory, on the same footing.
-    if (const QJsonObject rk = rlReviewKindAdvisory(kind, source);
-        !rk.isEmpty())
+    if (const QJsonObject rk = rlReviewKindAdvisory(kind); !rk.isEmpty())
         rlAddWarning(env, rk);
+    if (!in.sourceWarning.isEmpty())
+        rlAddWarning(env, in.sourceWarning);
     if (prefixGuessed)                              // ANTS-5353
         rlAddWarning(env, rlGuessedPrefixAdvisory(prefix));
     if (rcReturnHeadlineOnly(req))
@@ -749,8 +749,13 @@ std::optional<qint64> RemoteControl::rlTakenIdFloor(
 // test can drive it without the m_main guard. op-dispatch + m_main
 // guard stay in cmdRoadmapLog; everything from field validation onward
 // lives here.
-QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
+QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &sentReq,
                                                  int replaceNarrationAt) {
+    // ANTS-8038 — an old review name in `source` is corrected first, so every
+    // step below, both backends included, sees the corrected request. The
+    // pass-headings route takes the request as sent: it stores no source.
+    QJsonObject req = sentReq;
+    const QJsonObject sourceWarning = rlCorrectBulletSource(req);
     // Every refusal here goes through rlAppendErr, so missing_field and
     // no_roadmap carry the example call.
     const auto rlErr = rlAppendErr;
@@ -831,9 +836,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         if (!refusal.isNull())
             return refusal;
         if (target)
-            return rlPassStoreAppend(req, /*batch=*/false, *target->store,
+            return rlPassStoreAppend(sentReq, /*batch=*/false, *target->store,
                                      target->projectId, cc, rp, md);
-        return cmdRoadmapLogPassAppend(req, rp, md);
+        return cmdRoadmapLogPassAppend(sentReq, rp, md);
     }
 
     if (status.isEmpty()) {
@@ -999,9 +1004,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         if (target || preview.store) {
             const RlAppendInput in{
                 .req = req, .section = section, .status = status,
-                .headline = headline, .kind = kind, .source = source,
+                .headline = headline, .kind = kind,
                 .hasBefore = hasBefore, .beforeId = beforeId,
                 .replaceNarrationAt = replaceNarrationAt, .stableId = stableId,
+                .sourceWarning = sourceWarning,
                 .useStablePrefix = useStablePrefix, .idPrefixArg = idPrefixArg,
                 .dryRun = dryRun, .callerCanonical = callerCanonical,
                 .roadmapPath = roadmapPath, .counterPath = counterPath};
@@ -1237,8 +1243,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
                           /*batch=*/false);
         if (const QJsonObject ev = rlEvidenceAdvisoryForReq(req); !ev.isEmpty())
             rlAddWarning(o, ev);                                  // ANTS-4527
-        if (const QJsonObject rk = rlReviewKindAdvisory(kind, source); !rk.isEmpty())
-            rlAddWarning(o, rk);                                  // ANTS-4989
+        if (const QJsonObject rk = rlReviewKindAdvisory(kind); !rk.isEmpty())
+            rlAddWarning(o, rk);
+        if (!sourceWarning.isEmpty())
+            rlAddWarning(o, sourceWarning);
         if (!guessedPrefix.isEmpty())                             // ANTS-5353
             rlAddWarning(o, rlGuessedPrefixAdvisory(guessedPrefix));
         // ANTS-2080 — confirm-after compact echo of the appended bullet.
@@ -3953,6 +3961,7 @@ struct RlFieldChange {
     QString     stored;     // the form setItemField wants
     QString     display;    // the form echoed back
     QStringList evNotPath;  // ANTS-4527
+    QJsonObject sourceWarning;  // rlSourceAdvisory() of a `source` value
 };
 
 // Reads `id`, `field` and `value` from `src` — the request, or one batch
@@ -3992,6 +4001,7 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
     QString stored;
     QString display;
     QStringList evNotPath;                       // ANTS-4527
+    QJsonObject sourceWarning;
     if (isList) {
         QStringList items;
         // ANTS-5094 — each element gets append's sanitising (rlFillItemBody):
@@ -4036,8 +4046,11 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         // check. A raw newline in layman published an extra ROADMAP.md line.
         if (field == QLatin1String("layman"))
             stored = RoadmapRender::laymanForStore(rcSanitizeBulletField(stored, 1000));
-        else if (field == QLatin1String("source"))
+        else if (field == QLatin1String("source")) {
             stored = rcSanitizeBulletField(stored, 200);
+            sourceWarning = rlSourceAdvisory(stored);
+            stored = RoadmapParse::correctedSource(stored);
+        }
         display = stored;
         // kind and source are TEXT NOT NULL with no default (ANTS-4576), so
         // "" is not an absent state for them — it is a constraint failure the
@@ -4087,6 +4100,7 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
     out->stored    = std::move(stored);
     out->display   = std::move(display);
     out->evNotPath = evNotPath;
+    out->sourceWarning = sourceWarning;
     return {};
 }
 
@@ -4251,6 +4265,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendField(const QJsonObject &req) {
     env[QStringLiteral("value")]    = display;
     if (const QJsonObject ev = rlEvidenceAdvisory(evNotPath); !ev.isEmpty())
         rlAddWarning(env, ev);                   // ANTS-4527
+    if (!change.sourceWarning.isEmpty())
+        rlAddWarning(env, change.sourceWarning);
     rcRoadmapWriteFields(env, outcome, dryRun);  // ANTS-4463
     if (dryRun)
         env[QStringLiteral("dry_run")] = true;
@@ -4395,6 +4411,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
 
     QJsonArray amended;
     QStringList evNotPath;
+    QVector<QPair<QString, QJsonObject>> sourceWarnings;
     for (const Accepted &a : std::as_const(accepted)) {
         QJsonObject row;
         row[QStringLiteral("id")]       = a.change.id;
@@ -4403,6 +4420,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
         row[QStringLiteral("value")]    = a.change.display;
         amended.append(row);
         evNotPath << a.change.evNotPath;
+        sourceWarnings.append({a.change.id, a.change.sourceWarning});
     }
     env[QStringLiteral("ok")]            = true;
     env[QStringLiteral("op")]            = QStringLiteral("amend_field_batch");
@@ -4412,6 +4430,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
     env[QStringLiteral("skipped_count")] = skipped.size();
     if (const QJsonObject ev = rlEvidenceAdvisory(evNotPath); !ev.isEmpty())
         rlAddWarning(env, ev);
+    rlAddWarningsById(env, sourceWarnings);
     rcRoadmapWriteFields(env, outcome, dryRun);
     if (dryRun)
         env[QStringLiteral("dry_run")] = true;

@@ -478,8 +478,8 @@ TEST(IndieReviewEngine, Inv8TemplateFoldInShape) {
         findings, ids, "2026-05-13");
     EXPECT_TRUE(out.startsWith("### 🔍 Indie-review fold-in (2026-05-13)"));
     EXPECT_TRUE(out.contains("- 📋 [ANTS-1500]"));
-    EXPECT_TRUE(out.contains("Kind: review-fix."));
-    EXPECT_TRUE(out.contains("Source: indie-review-2026-05-13."));
+    EXPECT_TRUE(out.contains("Kind: fix."));
+    EXPECT_TRUE(out.contains("Source: review-code-2026-05-13."));
     EXPECT_TRUE(out.contains("`src/foo.cpp:42`"));
 }
 
@@ -529,8 +529,8 @@ TEST(IndieReviewEngine, Inv13TemplateFoldInLoudTodoOnAbsent) {
         << "placeholder must be loud enough to fail a code review";
     EXPECT_TRUE(out.contains("cited by 2 lanes at `src/foo.cpp:42`"))
         << "placeholder must still surface the file:line + citation count";
-    EXPECT_TRUE(out.contains("Kind: review-fix."))  // default
-        << "Kind: defaults to review-fix when not supplied";
+    EXPECT_TRUE(out.contains("Kind: fix."))
+        << "Kind: defaults to fix when not supplied";
 }
 
 // INV-13 (ANTS-6982) — the placeholder's code span stays closed and on one

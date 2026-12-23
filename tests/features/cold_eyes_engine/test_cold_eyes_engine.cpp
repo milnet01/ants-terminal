@@ -459,6 +459,8 @@ TEST(ColdEyesEngine, FoldInBlockHeadingMatchesInv7) {
     EXPECT_TRUE(block.contains(QStringLiteral("[ANTS-1335]")));
     EXPECT_TRUE(block.contains(QStringLiteral(
         "docs/specs/ANTS-1281-indie-review-brief-returns-template.md:42")));
+    EXPECT_TRUE(block.contains(QStringLiteral("Kind: fix.")));
+    EXPECT_TRUE(block.contains(QStringLiteral("Source: review-contract-2026-05-14.")));
 }
 
 // ANTS-7282 (LD612) — the cited file is escaped in the fold-in headline: a *

@@ -25,8 +25,8 @@ Locks the six pure helpers in src/indiereviewengine.{h,cpp}.
 - INV-7: synthesisPrompt emits `## Lane: <name>` for every lane key.
 - INV-8: templateIndieReviewFoldInBlock first line is
   `### 🔍 Indie-review fold-in (DATE)`; first bullet starts with
-  `- 📋 [ANTS-<id>]`; bullet contains `Kind: review-fix.` when no
-  per-finding `kind` override is supplied.
+  `- 📋 [ANTS-<id>]`; bullet contains `Source: review-code-<date>.`,
+  and `Kind: fix.` when no per-finding `kind` override is supplied.
 - INV-13 (ANTS-1278): when `CorroboratedFinding` carries the
   optional `title` / `description` / `layman` / `kind` fields, the
   renderer emits the standard roadmap-card shape — bold `title` as

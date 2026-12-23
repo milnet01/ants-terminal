@@ -1273,10 +1273,11 @@ bool isRecognisedSourceForm(const QString &v) {
     };
     if (exact.contains(v))
         return true;
-    static const char *const kPrefixes[] = {
-        "user-", "audit-", "indie-review-", "debt-sweep-", "doc-review-",
-        "external-CVE-", "upstream-",
-    };
+    // A name with a slash may be a path, which is what the caller checks.
+    if (const RoadmapParse::SourceOrigin origin = RoadmapParse::sourceOrigin(v);
+        origin.fromReview && !origin.name.contains(QLatin1Char('/')))
+        return true;
+    static const char *const kPrefixes[] = {"user-", "external-CVE-", "upstream-"};
     for (const char *p : kPrefixes)
         if (v.startsWith(QLatin1String(p)))
             return true;

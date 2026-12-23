@@ -961,8 +961,8 @@ at *release* granularity, so "what shipped in version X" is already answerable;
 growing" are not. Those three are the gain, subject to § 4.2's limitation.
 
 One per-item date **does** exist and is worth harvesting: `roadmap-format.md`
-§ 3.5.3's dated `Source:` values (`user-YYYY-MM-DD`, `audit-YYYY-MM-DD`,
-`indie-review-YYYY-MM-DD`, and the rest) record when an item was raised. For a
+§ 3.5.3's dated `Source:` values (`user-YYYY-MM-DD`, `check-code-YYYY-MM-DD`,
+`review-code-YYYY-MM-DD`, and the rest) record when an item was raised. For a
 folded-in finding that is a better `created` than the git-derived value, because
 it survives the archive rotation § 4.2 warns about. Migration prefers it where
 present, and marks the result `asserted` rather than `git-derived`.

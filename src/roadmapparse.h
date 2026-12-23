@@ -138,24 +138,31 @@ inline constexpr int kIdFormatPatternMaxBytes = 512;
 // pattern is cut short, and the cut reads as a non-match.
 inline constexpr char kIdFormatMatchLimit[] = "(*LIMIT_MATCH=100000)";
 
-// ANTS-4989 — does this `Kind:` / `Source:` pairing breach roadmap-format.md
-// v1.2 § 3.5.3's rule that a fix arising from a review takes `review-fix` (or
-// `audit-fix`) rather than a plain `fix`?
-//
-// Lives HERE rather than in RemoteControl because it is a rule about roadmap
-// CONVENTIONS, like the trailer regexes beside it, and because
-// remotecontrol_internal.h is off-limits to tests by rc_tu_split INV-5 — so a
-// predicate declared there can only ever be scrape-tested. It returns the
-// DECISION, not an envelope: the caller builds the warning, so the parser
-// stays free of the MCP wire shape.
-//
-// `matchedPrefix` is empty when the pairing does not apply, which is the
-// no-finding case.
-struct ReviewKindMismatch {
-    QString matchedPrefix;   // the review-origin prefix that matched
-    QString suggestedKind;   // "review-fix" or "audit-fix"
+// ANTS-8038 — what a `Source:` value says about where an item came from, by
+// roadmap-format.md § 3.5.3. The name is the text before the first space,
+// comma, bracket, colon, plus or date, lower-cased; the tail never decides.
+struct SourceOrigin {
+    bool    fromReview = false;
+    QString name;        // the origin as written, lower-cased
+    QString canonical;   // its canonical name; empty when not from a review
+    bool    exactAlias = false;   // an old spelling a write corrects
+    // Not a known spelling, but it looks like a review: a write keeps it and
+    // warns. True for every uncorrected review name and for a name outside the
+    // vocabulary that holds the word review or audit.
+    bool    unrecognised = false;
 };
-ReviewKindMismatch reviewKindMismatch(const QString &kind, const QString &source);
+SourceOrigin sourceOrigin(const QString &source);
+
+// `source` with an exact old spelling replaced by its canonical name, its date
+// and tail kept; any other value unchanged. For writes, never for an import.
+QString correctedSource(const QString &source);
+
+// The canonical review names, for a warning that lists them.
+const QStringList &canonicalReviewSources();
+
+// `review-fix` and `audit-fix` are read on old items and no longer written:
+// a review finding takes its natural Kind (§ 3.5.3).
+bool isRetiredReviewKind(const QString &kind);
 
 // ANTS-5359 — the text fields of a roadmap_log request that hold a literal
 // backslash-n and no real newline: `note`, `body`, `new_text`,

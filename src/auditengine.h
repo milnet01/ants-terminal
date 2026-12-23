@@ -620,8 +620,8 @@ void applyCorroborationShiftAcross(QList<CheckResult> &results,
 // to one bullet:
 //   - 📋 [ID] **TITLE.**
 //     At `FILE:LINE` (rule `RULE`).
-//     Kind: audit-fix.
-//     Source: audit-DATE.
+//     Kind: fix.
+//     Source: check-code-DATE.
 //     Lanes: <derived from finding.file>.
 // TITLE is the message's first sentence, cut to 80 characters and
 // markdown-escaped. With no location the second line is `Rule `RULE`.`,

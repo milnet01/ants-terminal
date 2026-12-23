@@ -65,8 +65,8 @@ TEST(RoadmapFoldIn, Inv5TemplateShape) {
         findings, {12}, "2026-05-13", "DEMO");
     EXPECT_TRUE(demo.contains("- 📋 [DEMO-0012]")) << demo.toStdString();
     EXPECT_FALSE(demo.contains("ANTS-"));
-    EXPECT_TRUE(out.contains("Kind: audit-fix."));
-    EXPECT_TRUE(out.contains("Source: audit-2026-05-13."));
+    EXPECT_TRUE(out.contains("Kind: fix."));
+    EXPECT_TRUE(out.contains("Source: check-code-2026-05-13."));
     EXPECT_TRUE(out.contains("Lanes: foo."));
     EXPECT_TRUE(out.contains("`src/foo.cpp:42`"));
 }

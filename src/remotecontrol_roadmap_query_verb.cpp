@@ -69,6 +69,8 @@ QJsonArray rcBuildBulletCacheArray(
         // `body` as a composed trailer when include_body is set, so this
         // exposes nothing new — it makes it selectable.
         o["source"] = b.source;
+        // ANTS-8038 — gated: absent on an item that came from no review.
+        if (RoadmapParse::sourceOrigin(b.source).fromReview) o["from_review"] = true;
         QJsonArray lanes;
         for (const QString &l : b.lanes) lanes.append(l);
         o["lanes"] = lanes;
@@ -1015,6 +1017,7 @@ struct RemoteControl::RoadmapQueryCall {
     auto parseTextFilters() -> std::optional<QJsonDocument>;
     auto parseKind() -> std::optional<QJsonDocument>;
     auto parseSource() -> std::optional<QJsonDocument>;
+    auto parseFromReview() -> std::optional<QJsonDocument>;
     auto parseIdSelectors() -> std::optional<QJsonDocument>;
     auto parsePaging() -> std::optional<QJsonDocument>;
     auto parseMode() -> std::optional<QJsonDocument>;
@@ -1044,6 +1047,8 @@ struct RemoteControl::RoadmapQueryCall {
     QString kindArg;
     QStringList sourceArgs;
     int sourceFilteredOut = 0;
+    std::optional<bool> fromReviewArg;   // unset: no filter
+    int fromReviewFilteredOut = 0;
     QString idArg;
     QStringList idsArg;
     QStringList idsArgInputOrder;   // INV-9 — first-occurrence ordering.
@@ -1080,6 +1085,8 @@ struct RemoteControl::RoadmapQueryCall {
     void applyQueryFilter(QJsonArray &arr);
     void applyKindFilter(QJsonArray &arr);
     void applySourceFilter(QJsonArray &arr);
+    void applyFromReviewFilter(QJsonArray &arr);
+    void echoSourceFilters();
     void announceListCap(QJsonObject &reply);
     void shrinkToFit(QJsonObject &reply);
     void pageToFit();
@@ -1197,6 +1204,7 @@ auto RemoteControl::RoadmapQueryCall::run() -> QJsonDocument {
     if (auto r = parseTextFilters()) return *r;
     if (auto r = parseKind()) return *r;
     if (auto r = parseSource()) return *r;
+    if (auto r = parseFromReview()) return *r;
     if (auto r = parseIdSelectors()) return *r;
     if (auto r = parsePaging()) return *r;
     if (auto r = parseMode()) return *r;
@@ -1700,6 +1708,46 @@ void RemoteControl::RoadmapQueryCall::applySourceFilter(QJsonArray &arr) {
         if (hit) kept.append(v); else ++sourceFilteredOut;
     }
     arr = std::move(kept);
+}
+
+// ANTS-8038 — whether the item came from a review, by RoadmapParse's one
+// reading of `Source:`. The `source` prefix filter cannot ask it: a review has
+// many spellings, and some names only end in `-review`.
+auto RemoteControl::RoadmapQueryCall::parseFromReview() -> std::optional<QJsonDocument> {
+    const QJsonValue v = req.value(QStringLiteral("from_review"));
+    if (v.isUndefined() || v.isNull()) return std::nullopt;
+    if (!v.isBool()) {
+        out["ok"]    = false;
+        out["error"] = QStringLiteral("from_review takes true or false");
+        out["code"]  = QStringLiteral("bad_args");
+        return QJsonDocument(out);
+    }
+    fromReviewArg = v.toBool();
+    return std::nullopt;
+}
+
+void RemoteControl::RoadmapQueryCall::applyFromReviewFilter(QJsonArray &arr) {
+    if (!fromReviewArg) return;
+    QJsonArray kept;
+    for (const auto &v : std::as_const(arr)) {
+        if (v.toObject().value(QStringLiteral("from_review")).toBool() == *fromReviewArg)
+            kept.append(v);
+        else
+            ++fromReviewFilteredOut;
+    }
+    arr = std::move(kept);
+}
+
+// The two provenance filters as applied, in the reply.
+void RemoteControl::RoadmapQueryCall::echoSourceFilters() {
+    if (!sourceArgs.isEmpty()) {   // ANTS-4985
+        out["source"] = QJsonArray::fromStringList(sourceArgs);
+        out["source_filtered_out"] = sourceFilteredOut;
+    }
+    if (fromReviewArg) {
+        out["from_review"] = *fromReviewArg;
+        out["from_review_filtered_out"] = fromReviewFilteredOut;
+    }
 }
 
 auto RemoteControl::RoadmapQueryCall::parseIdSelectors() -> std::optional<QJsonDocument> {
@@ -2249,7 +2297,7 @@ auto RemoteControl::RoadmapQueryCall::checkCombos() -> std::optional<QJsonDocume
     // would read as applied. bundles + status stays ignored (ANTS-1922 INV-7).
     if (mode == QLatin1String("report") || mode == QLatin1String("bundles")) {
         const bool bundles = mode == QLatin1String("bundles");
-        for (const char *k : {"query", "q", "kind", "source", "status", "filter"}) {
+        for (const char *k : {"query", "q", "kind", "source", "from_review", "status", "filter"}) {
             const QLatin1String key(k);
             if (!req.contains(key)) continue;
             if (bundles && (key == QLatin1String("status") ||
@@ -2540,6 +2588,7 @@ auto RemoteControl::RoadmapQueryCall::ledger() -> QJsonDocument {
         QStringLiteral("section"), QStringLiteral("id"), QStringLiteral("ids"),
         QStringLiteral("version"), QStringLiteral("query"), QStringLiteral("q"),
         QStringLiteral("status"), QStringLiteral("filter"), QStringLiteral("kind"),
+        QStringLiteral("from_review"),
         QStringLiteral("bullet_fields"), QStringLiteral("body_match"),
         QStringLiteral("shipped_since"), QStringLiteral("shipped_until")};
     for (const QString &k : kNotWithLedger)
@@ -3456,6 +3505,7 @@ auto RemoteControl::RoadmapQueryCall::pruneAndFilter(QJsonArray &filtered) -> Li
     applyQueryFilter(filtered);
     applyKindFilter(filtered);   // ANTS-4836
     applySourceFilter(filtered); // ANTS-4985
+    applyFromReviewFilter(filtered);
     return n;
 }
 
@@ -3538,10 +3588,7 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
                 mcp::QueryMatcher::bulletFields(queryHeadlineOnly));
     }
     if (!kindArg.isEmpty())  out["kind"]  = kindArg;   // ANTS-4836
-    if (!sourceArgs.isEmpty()) {   // ANTS-4985
-        out["source"] = QJsonArray::fromStringList(sourceArgs);
-        out["source_filtered_out"] = sourceFilteredOut;
-    }
+    echoSourceFilters();
     if (PaginationEngine::shouldEmitPaginationFields(
             callerPassedOffset, callerPassedLimit, page.truncated)) {
         out["offset"]    = page.offset;
@@ -3602,9 +3649,9 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
                 "ids, use ids:[...] or query one id at a time.")
                     .arg(where, queryEcho, QString::number(n.idBearing));
         } else if (n.idBearing > 0 &&
-                   (!kindArg.isEmpty() || !sourceArgs.isEmpty())) {
-            // ANTS-4971 — the kind or source filter emptied it; the result
-            // is correct, not a malformed roadmap.
+                   (!kindArg.isEmpty() || !sourceArgs.isEmpty() || fromReviewArg)) {
+            // ANTS-4971 — the kind, source or from_review filter emptied it;
+            // the result is correct, not a malformed roadmap.
             out["warning"] = QStringLiteral(
                 "no id-bearing bullet%1 matched the kind/source filter (%2 "
                 "id-bearing bullet(s) considered). The result is complete: "
@@ -4303,6 +4350,7 @@ auto RemoteControl::RoadmapQueryCall::exportNarrowingArgs() const -> QStringList
     if (bodyMatchActive)         out << QStringLiteral("body_match");
     if (!kindArg.isEmpty())      out << QStringLiteral("kind");
     if (!sourceArgs.isEmpty())   out << QStringLiteral("source");
+    if (fromReviewArg)           out << QStringLiteral("from_review");
     if (wantShippedWindow)       out << QStringLiteral("shipped_since/shipped_until");
     if (callerPassedOffset)      out << QStringLiteral("offset");
     if (callerPassedLimit)       out << QStringLiteral("limit");
@@ -4443,10 +4491,7 @@ auto RemoteControl::RoadmapQueryCall::list() -> QJsonDocument {
         out["filter"] = filterEcho;
         if (!queryArg.isEmpty()) out["query"] = queryEcho;
         if (!kindArg.isEmpty())  out["kind"]  = kindArg;
-        if (!sourceArgs.isEmpty()) {
-            out["source"] = QJsonArray::fromStringList(sourceArgs);
-            out["source_filtered_out"] = sourceFilteredOut;
-        }
+        echoSourceFilters();
         return QJsonDocument(out);
     }
 

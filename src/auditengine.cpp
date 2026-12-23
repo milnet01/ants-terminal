@@ -1587,8 +1587,8 @@ QString templateRoadmapFoldInBlock(const QList<Finding> &actionable,
                                themeFromMessage(f.message))
                          + QStringLiteral(".**"),
              .body = body,
-             .kind = QStringLiteral("audit-fix"),
-             .source = QStringLiteral("audit-") + dateIso,
+             .kind = QStringLiteral("fix"),
+             .source = QStringLiteral("check-code-") + dateIso,
              .lanes = RoadmapFoldIn::laneFromPath(f.file)});
         if (i + 1 < actionable.size()) out += QChar('\n');
     }

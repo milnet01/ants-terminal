@@ -2373,6 +2373,7 @@ struct AppendBatchPlan {
         // must land before ids are assigned, or the accepted bullets' ids would
         // not be contiguous (§ 2.3). Untouched on the markdown path.
         RoadmapStore::ItemWrite w;
+        QJsonObject sourceWarning;   // rlCorrectBulletSource()'s, or empty
     };
     struct SecSlot { qint64 id = 0; int next = 0; };
 
@@ -2503,7 +2504,14 @@ void rlAppendBatchAdvisories(QJsonObject &out, const AppendBatchPlan &p) {
         rlAddWarning(out, ev);
     if (p.counterPfxGuessed && !p.useStablePrefix)             // ANTS-5353
         rlAddWarning(out, rlGuessedPrefixAdvisory(p.counterPfx));
-    // ANTS-4989 — the review-provenance advisory, rolled up the same way. One
+    // ANTS-8038 — one source warning per distinct `source`, naming the ids.
+    {
+        QVector<QPair<QString, QJsonObject>> bySource;
+        for (const Accepted &a : p.accepted)
+            bySource.append({a.idStr, a.sourceWarning});
+        rlAddWarningsById(out, bySource);
+    }
+    // ANTS-4989 — the retired-kind advisory, rolled up the same way. One
     // warning for the batch, naming the ids rather than repeating itself per
     // bullet: a batch filing a review's findings is exactly where every bullet
     // shares the pairing, and N identical advisories would bury the reply.
@@ -2515,8 +2523,7 @@ void rlAppendBatchAdvisories(QJsonObject &out, const AppendBatchPlan &p) {
         // the warning listed headlines instead of ids.
         for (const Accepted &a : p.accepted) {
             const QJsonObject rk = rlReviewKindAdvisory(
-                a.bulletReq.value(QStringLiteral("kind")).toString(),
-                a.bulletReq.value(QStringLiteral("source")).toString());
+                a.bulletReq.value(QStringLiteral("kind")).toString());
             if (rk.isEmpty()) continue;
             if (first.isEmpty()) first = rk;
             advisoryIds.append(a.idStr.isEmpty()
@@ -3127,6 +3134,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         // ANTS-5735 — and so do `kind` and `lanes`.
         for (const QString &k : {QStringLiteral("kind"), QStringLiteral("lanes")})
             if (!b.contains(k) && req.contains(k)) b[k] = req.value(k);
+        const QJsonObject sourceWarning = rlCorrectBulletSource(b);   // ANTS-8038
         auto skip = [&](const QString &code, const QString &msg) {
             QJsonObject s;
             s["bullet_index"] = i;
@@ -3307,6 +3315,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         a.emoji       = emoji;
         a.bulletReq   = b;
         a.w           = itemW;
+        a.sourceWarning = sourceWarning;
         accepted.append(a);
         ++nextId;
     }

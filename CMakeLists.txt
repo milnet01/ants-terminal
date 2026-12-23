@@ -4999,6 +4999,9 @@ if(ANTS_TESTS)
                 # real store in a QTemporaryDir; the documents are inline
                 # because every case is a few-line roadmap.
                 tests/features/roadmap_import_mapping/test_roadmap_import_mapping.cpp
+                # ANTS-8038 — which `Source:` names are a review's, their old
+                # spellings and the corrections.
+                tests/features/roadmap_source_origin/test_roadmap_source_origin.cpp
                 # ANTS-4066 — a bold marker inside backticks is a code span,
                 # not emphasis. Drives parseBullets() on hand-written markdown,
                 # which is the level the truncation happens at.

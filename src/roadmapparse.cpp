@@ -1704,41 +1704,146 @@ QStringList argumentClosingTagFields(const QJsonObject &req) {
     return out;
 }
 
-ReviewKindMismatch reviewKindMismatch(const QString &kind,
-                                      const QString &source) {
-    ReviewKindMismatch out;
-    if (kind.trimmed().toLower() != QLatin1String("fix")) return out;
+const QStringList &canonicalReviewSources() {
+    static const QStringList names{
+        QStringLiteral("review-code"),        QStringLiteral("review-readability"),
+        QStringLiteral("review-tests"),       QStringLiteral("review-contract"),
+        QStringLiteral("review-contract-set"), QStringLiteral("review-skill"),
+        QStringLiteral("review-agent-rules"), QStringLiteral("review-readme"),
+        QStringLiteral("review-ledger"),      QStringLiteral("check-code"),
+        QStringLiteral("check-dependencies"), QStringLiteral("check-doc-facts"),
+        QStringLiteral("verify-delivery"),    QStringLiteral("verify-instructions"),
+        QStringLiteral("debt-sweep"),         QStringLiteral("code-review"),
+        QStringLiteral("security-review"),
+    };
+    return names;
+}
 
-    // The prefixes roadmap-format.md § 3.5.3's vocabulary table names for a
-    // review or audit origin, INCLUDING the older spellings it keeps live —
-    // a check recognising only the current skill name misses most of the
-    // corpus. `audit-` keeps its hyphen so it cannot swallow an unrelated
-    // source that merely starts with the word.
-    static const QStringList kAuditish = {
-        QStringLiteral("audit-"), QStringLiteral("check-code"),
+namespace {
+
+// The old spellings a write corrects, each to the name that replaced it.
+const QHash<QString, QString> &reviewSourceAliases() {
+    static const QHash<QString, QString> aliases{
+        {QStringLiteral("indie-review"),        QStringLiteral("review-code")},
+        {QStringLiteral("code-quality-review"), QStringLiteral("review-code")},
+        {QStringLiteral("codebase-review"),     QStringLiteral("review-code")},
+        {QStringLiteral("review-codebase"),     QStringLiteral("review-code")},
+        {QStringLiteral("cold-eyes"),           QStringLiteral("review-contract")},
+        {QStringLiteral("audit"),               QStringLiteral("check-code")},
+        {QStringLiteral("test-audit"),          QStringLiteral("review-tests")},
+        {QStringLiteral("review-test"),         QStringLiteral("review-tests")},
+        {QStringLiteral("test-review"),         QStringLiteral("review-tests")},
+        {QStringLiteral("readability-review"),  QStringLiteral("review-readability")},
     };
-    static const QStringList kReviewish = {
-        QStringLiteral("indie-review"), QStringLiteral("code-quality-review"),
-        QStringLiteral("review-code"),  QStringLiteral("cold-eyes"),
-        QStringLiteral("review-contract"), QStringLiteral("test-audit"),
-        QStringLiteral("review-tests"), QStringLiteral("doc-review"),
+    return aliases;
+}
+
+// Names that are a review's but have no one canonical name, so a write keeps
+// them and warns.
+bool isUncorrectedReviewName(const QString &name) {
+    static const QSet<QString> exact{
+        QStringLiteral("full-review"),     QStringLiteral("review"),
+        QStringLiteral("code-audit"),      QStringLiteral("full-audit"),
+        QStringLiteral("cold-sweep"),      QStringLiteral("cold-read"),
+        QStringLiteral("cold-review"),     QStringLiteral("review-full"),
+        QStringLiteral("review-document"), QStringLiteral("doc-review"),
+        QStringLiteral("optimise-refactor"), QStringLiteral("close-findings"),
+        QStringLiteral("self-audit"),      QStringLiteral("session-audit"),
+        QStringLiteral("design-review"),   QStringLiteral("peer-review"),
     };
-    const QString src = source.trimmed().toLower();
-    for (const QString &pfx : kAuditish) {
-        if (src.startsWith(pfx)) {
-            out.matchedPrefix = pfx;
-            out.suggestedKind = QStringLiteral("audit-fix");
-            return out;
+    // `<who>-review`: vestige-review, deepseek-review.
+    return exact.contains(name) || name.endsWith(QLatin1String("-review"));
+}
+
+// The canonical name behind `name` when it is a known name with a tail
+// (review-code-perf, indie-review-8); empty when it is not. The longest known
+// name wins, so review-contract-set-x is not read as review-contract.
+QString canonicalOfTailedName(const QString &name) {
+    QString known, canonical;
+    const auto consider = [&](const QString &candidate, const QString &target) {
+        if (candidate.size() > known.size() && name.startsWith(candidate + QLatin1Char('-'))) {
+            known = candidate;
+            canonical = target;
         }
+    };
+    for (const QString &n : canonicalReviewSources())
+        consider(n, n);
+    const auto &aliases = reviewSourceAliases();
+    for (auto it = aliases.cbegin(); it != aliases.cend(); ++it)
+        consider(it.key(), it.value());
+    return canonical;
+}
+
+// The name part of a trimmed `Source:` value: everything before the first
+// delimiter or date, without the hyphen that joined the date.
+QString sourceName(const QString &trimmed) {
+    static const QRegularExpression rxEnd(
+        QStringLiteral("[\\s,:+()\\[\\]{}]|-?(?:19|20)\\d{2}(?!\\d)|-?(?:19|20)\\d{6}(?!\\d)"));
+    const auto end = rxEnd.match(trimmed);
+    QString name = end.hasMatch() ? trimmed.left(end.capturedStart()) : trimmed;
+    while (name.endsWith(QLatin1Char('-')) || name.endsWith(QLatin1Char('.')))
+        name.chop(1);
+    return name.toLower();
+}
+
+}  // namespace
+
+SourceOrigin sourceOrigin(const QString &source) {
+    SourceOrigin out;
+    out.name = sourceName(source.trimmed());
+    if (out.name.isEmpty())
+        return out;
+
+    // An outside project's own names, whatever they end in.
+    if (out.name.startsWith(QLatin1String("upstream-"))
+        || out.name.startsWith(QLatin1String("external-cve")))
+        return out;
+
+    static const QLatin1String kExternal("review-external-");
+    if (canonicalReviewSources().contains(out.name)
+        || (out.name.startsWith(kExternal) && out.name.size() > kExternal.size())) {
+        out.fromReview = true;
+        out.canonical  = out.name;
+        return out;
     }
-    for (const QString &pfx : kReviewish) {
-        if (src.startsWith(pfx)) {
-            out.matchedPrefix = pfx;
-            out.suggestedKind = QStringLiteral("review-fix");
-            return out;
-        }
+    if (const QString target = reviewSourceAliases().value(out.name); !target.isEmpty()) {
+        out.fromReview = true;
+        out.canonical  = target;
+        out.exactAlias = true;
+        return out;
     }
+    if (const QString target = canonicalOfTailedName(out.name); !target.isEmpty()) {
+        out.fromReview   = true;
+        out.canonical    = target;
+        out.unrecognised = true;
+        return out;
+    }
+    if (isUncorrectedReviewName(out.name)) {
+        out.fromReview   = true;
+        out.canonical    = out.name;
+        out.unrecognised = true;
+        return out;
+    }
+    const QStringList words = out.name.split(QLatin1Char('-'));
+    for (const char *w : {"review", "reviews", "audit", "audits"})
+        if (words.contains(QLatin1String(w)))
+            out.unrecognised = true;
     return out;
+}
+
+QString correctedSource(const QString &source) {
+    const SourceOrigin origin = sourceOrigin(source);
+    if (!origin.exactAlias)
+        return source;
+    qsizetype at = 0;
+    while (at < source.size() && source.at(at).isSpace())
+        ++at;
+    return source.left(at) + origin.canonical + source.mid(at + origin.name.size());
+}
+
+bool isRetiredReviewKind(const QString &kind) {
+    const QString k = kind.trimmed().toLower();
+    return k == QLatin1String("review-fix") || k == QLatin1String("audit-fix");
 }
 
 

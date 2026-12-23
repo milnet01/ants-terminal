@@ -4,11 +4,8 @@ Test contract for ANTS-4985.
 
 ## Problem
 
-`Kind:` was selectable; `Source:` was not. `roadmap-format.md` § 3.5.3 states
-the cause in the `code-quality-review-YYYY-MM-DD` row — *"nothing reads
-`Source:` values, so this is traceability, not a format break"* — a sentence
-written to justify accepting two spellings, whose side effect was that the
-field every item fills in was unreadable by every query surface.
+`Kind:` was selectable; `Source:` was not, so the field every item fills in
+was unreadable by every query surface.
 
 So "how many review fixes remain?" had no answer. The only clean count was by
 `kind`, and `kind` under-reports it.
@@ -31,10 +28,9 @@ answers nothing anyone asks. The column is free text — 2599 distinct values
 over 6706 items, measured the same day — so there is no `accepted` list to
 refuse against the way `kind` has one.
 
-The array is not convenience. § 3.5.3 adopted `code-quality-review-*` on
-2026-08-12 and says existing `indie-review-*` bullets keep theirs, so two
-spellings for one provenance are live by the standard's own decision. A
-scalar-only filter cannot ask "from any review" in one call.
+The array is not convenience. Stored items keep the spelling they were filed
+under (`roadmap-format.md` § 3.5.3), so one origin has several live prefixes.
+"From any review" is `from_review`'s question (INV-12).
 
 ## Invariants under test
 
@@ -74,6 +70,19 @@ caller had to guess one. `mode:"sources"` lists the vocabulary.
   `source_group` other than `stem` or `exact` refuses `bad_args`.
 - **ANTS-7273** — in sources mode a `limit` above 500 is capped at 500, as
   on the list path. *Test:* `Ants7273SourcesLimitIsCappedAt500`.
+
+## `from_review` — ANTS-8038
+
+`tests/features/roadmap_source_origin/` holds which names are reviews.
+
+- **INV-12** — `from_review:true` keeps the items whose `Source:` names a
+  review, in any spelling, and `false` keeps the rest. It composes with
+  `status`, `kind`, `source` and paging, in `bullets` and `headline_only`
+  modes, on a file-backed and a store-backed project. The reply echoes
+  `from_review` and `from_review_filtered_out`.
+- **INV-13** — a full row carries `from_review: true` where it holds and no
+  such key where it does not. A compact list row never carries it.
+- **INV-14** — a value that is not a boolean refuses `bad_args`.
 
 ## Test shape
 

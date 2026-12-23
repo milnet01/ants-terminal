@@ -608,8 +608,8 @@ QString templateIndieReviewFoldInBlock(
             idPrefix, allocatedIds.at(i),
             {.headline = headline,
              .body = body,
-             .kind = f.kind.isEmpty() ? QStringLiteral("review-fix") : f.kind,
-             .source = QStringLiteral("indie-review-") + dateIso,
+             .kind = f.kind.isEmpty() ? QStringLiteral("fix") : f.kind,
+             .source = QStringLiteral("review-code-") + dateIso,
              // The finding's path owner, not the citing review lane.
              .lanes = RoadmapFoldIn::laneFromPath(f.file)});
         if (i + 1 < actionable.size()) out += QChar('\n');

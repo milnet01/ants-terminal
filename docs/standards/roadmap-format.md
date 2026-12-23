@@ -639,7 +639,7 @@ The numbering system itself is uniform — every actionable bullet
 gets exactly one ID, regardless of what kind of work it
 represents. But different kinds of work have different
 follow-through (a documentation fix doesn't need a regression
-test; an audit-fix does), and different sources need
+test; a bug fix does), and different sources need
 traceability (a finding from a user report should remain
 attributable years later). Two metadata fields cover this without
 adding complexity to the bullet's surface form — `Kind:` required
@@ -654,8 +654,8 @@ until 2026-09-09; the reason it stopped being is below.
 | `feature` | User-visible capability addition (alias for implement; preferred in UX-facing bullets) | tests + changelog + docs |
 | `enhancement` | Incremental improvement to an existing feature | tests + changelog |
 | `fix` | Code change to repair a bug | regression test + changelog |
-| `audit-fix` | Code change in response to an audit finding **that would otherwise be `fix`** | regression test + changelog (cite finding source) |
-| `review-fix` | Code change in response to an indie-review or peer review **that would otherwise be `fix`** | regression test + changelog (cite reviewer source) |
+| `audit-fix` | **Old items only.** A fix from an audit; write the natural kind instead | regression test + changelog |
+| `review-fix` | **Old items only.** A fix from a review; write the natural kind instead | regression test + changelog |
 | `doc` | New / updated documentation, no code | changelog if user-facing |
 | `doc-fix` | Documentation correction (typo, stale ref, drift) | no test, changelog optional |
 | `refactor` | Code reshape with no behavior change | tests must still pass; usually no changelog |
@@ -672,6 +672,19 @@ until 2026-09-09; the reason it stopped being is below.
 | `marketing` | Website, README, social, demo video, launch post | no test |
 | `ux` | UX or interaction design work | design doc or mockup |
 
+**`Kind:` and `Source:` are ORTHOGONAL axes and neither substitutes for
+the other.** `Kind:` says what sort of work an item is; `Source:` says
+where it came from. A review, an audit or a user report can produce work
+of any kind, so provenance cannot be expressed by choosing a kind.
+
+**A review finding takes the kind of work it is, and names the review in
+`Source:`** (user, 2026-12-23). A bug is `fix`, a security hole `security`, a
+suspected bug nobody has confirmed `investigate`. No new item is written as
+`review-fix` or `audit-fix`; old ones stay valid and are not rewritten. The
+changelog line of a finding's fix cites its source. `roadmap_log` warns
+when a new item takes either kind: `kind_ignores_review_provenance`, with
+`suggested_kind` `fix`. The item is written as given.
+
 **Required as of v1.1** — every actionable bullet declares its
 `Kind:` explicitly, even when the surrounding section makes the
 default obvious. Section context is a hint for human readers;
@@ -687,11 +700,8 @@ item.
 |--------|---------|
 | `planned` | On the roadmap from project design. The default value, and **written explicitly as of v1.2** — it is assumed only for bullets predating that version. |
 | `user-YYYY-MM-DD` | User report on date YYYY-MM-DD |
-| `audit-YYYY-MM-DD` | `check-code` output on date YYYY-MM-DD. The skill was `/audit` until it was promoted. `check-code-YYYY-MM-DD` is also live in the corpus — query both prefixes. |
-| `code-quality-review-YYYY-MM-DD` | `review-code` output on date YYYY-MM-DD. The skill was `/code-quality-review` until it was promoted; the token keeps the old spelling because it is stored data, and renaming it would orphan every bullet already carrying it. **Adopted from the global standard 2026-08-12**; `indie-review-YYYY-MM-DD` is the older spelling still, and existing bullets keep it. **All of these are live and a reader must accept every one** — which is why `roadmap_query`'s `source` filter takes an array. The clause that used to end this row, "nothing reads `Source:` values, so this is traceability, not a format break", was true when written and is false as of ANTS-4985; it is what made the field unqueryable for as long as it stood, and what made this drift harmless until now. |
-| `cold-eyes-YYYY-MM-DD` | `review-contract` output on date YYYY-MM-DD. The skill was `/cold-eyes`; the token is unchanged for the same reason. |
-| `debt-sweep-YYYY-MM-DD` | `/debt-sweep` skill output on date YYYY-MM-DD |
-| `doc-review-YYYY-MM-DD` | Documentation review on date YYYY-MM-DD |
+| `<skill>-YYYY-MM-DD` | **Every review finding**: the skill that found it, then the date the review ran. The skills: `review-code`, `review-readability`, `review-tests`, `review-contract`, `review-contract-set`, `review-skill`, `review-agent-rules`, `review-readme`, `review-ledger`, `check-code`, `check-doc-facts`, `check-dependencies`, `verify-delivery`, `verify-instructions`, `debt-sweep`, and Claude Code's own `code-review` and `security-review`. |
+| `review-external-<who>-YYYY-MM-DD` | A review by another project, tool or person outside those skills |
 | `static-analysis` | cppcheck / clazy / semgrep / ruff / bandit ad-hoc |
 | `regression` | Item was previously ✅ but a later change broke it |
 | `external-CVE-NNNN-NNNN` | Public CVE / advisory triggering this work |
@@ -716,6 +726,25 @@ corpus. What the table fixes is the PREFIX conventions, because
 `roadmap_query`'s `source` filter matches by prefix — an origin spelled two
 ways partitions into buckets that never meet.
 
+**An umbrella review is not a source.** A "full review" runs several skills:
+its name goes in the section heading (§ 3.8), and each item names the skill
+that found it.
+
+**Old spellings are read as reviews, and stored items keep them**:
+`full-review`, `indie-review`, `code-quality-review`, `codebase-review`,
+`review-codebase`, `code-audit`, `audit`, `test-review`, `test-audit`,
+`readability-review`, `doc-review`, `cold-eyes` and their like, each with its
+date. Do not write one on a new item. `RoadmapParse::sourceOrigin` holds the
+full list, and reads the text before the first space, comma, bracket, colon,
+plus or date. `roadmap_query`'s `from_review` argument filters on its answer,
+so one call finds every spelling.
+
+**`roadmap_log` corrects an old spelling that has one current name**, on an
+append and on an edit of the field: `indie-review-2026-05-13` is stored as
+`review-code-2026-05-13`, and the reply carries `source_normalized` with
+`from` and `to`. A name that looks like a review and has no such match is
+stored as given, with `unknown_review_source`. An import corrects nothing.
+
 Most `/debt-sweep` findings get fixed inline during the sweep
 itself (the skill's "trivial" bucket goes straight into a
 `chore: post-X.Y.Z debt sweep` commit) and never reach the
@@ -723,33 +752,6 @@ roadmap. Only items the user must rule on (the "behavioural"
 bucket) or items deferred as out-of-scope land here. Use
 `🧹 Debt-sweep fold-in (YYYY-MM-DD)` as the section heading and
 `Source: debt-sweep-YYYY-MM-DD` on every bullet.
-
-**`Kind:` and `Source:` are ORTHOGONAL axes and neither substitutes for
-the other.** `Kind:` says what sort of work an item is; `Source:` says
-where it came from. A review, an audit or a user report can produce work
-of any kind, so provenance cannot be expressed by choosing a kind.
-
-Measured against the store: most review-derived items carry a kind that is
-NOT review-shaped — `perf`, `doc`, `refactor`, `marketing`, `implement`,
-`enhancement`. Reproduce by comparing `roadmap_query` with
-`source:"indie-review"` against the same query adding `kind:"review-fix"`.
-Those are correctly filed —
-the under-count is what happens when one field is asked to carry two
-questions. Do not answer a provenance question by adding a
-provenance-shaped `kind`; record the provenance in `Source:` and filter
-on it.
-
-**Where a review produces a FIX, use `review-fix` (or `audit-fix`), not
-`fix`.** Those two kinds earn their place because their follow-through
-differs — the table above requires them to cite the finding source. This
-rule reaches only items that would otherwise be `Kind: fix`; an item of
-any other kind keeps its natural kind and records the review in
-`Source:` alone. **`roadmap_log` warns when the pairing occurs** — both
-`op:"append"` and `op:"append_batch"` emit a
-`kind_ignores_review_provenance` advisory naming the matched source prefix
-and the kind it suggests (ANTS-4989). It is an ADVISORY on a successful
-write, never a refusal: the kind may be deliberate, and the provenance is
-recorded either way.
 
 **A bullet with no `Kind:` / `Source:` reads as implementation work
 for the planned roadmap (`Kind: implement`, `Source: planned`).** This is a
@@ -785,18 +787,15 @@ items, or refusing to read them, was never an option.
 When an LLM agent (Claude Code, Codex, etc.) is told *"work the
 roadmap"*, it MUST:
 
-1. Read the file top-to-bottom. **Then take review fixes first**: the
-   first 🚧, else the first 📋, whose declared `Kind:` is `review-fix`,
-   `audit-fix` or `doc-fix` — § 3.5.3's read rule, never a Kind
-   inherited from a section — in document order, in any version,
+1. Read the file top-to-bottom. **Then take review findings first, whatever
+   their kind** (user, 2026-12-23): the first 🚧, else the first 📋, whose
+   `Source:` names a review (§ 3.5.3), or whose declared `Kind:` is
+   `review-fix`, `audit-fix` or `doc-fix`, in document order, in any version,
    phase or hoisted fold-in `##` block whose heading does not read
-   `shipped`. Skip it on step 3's terms
-   (💭, blocked). Only when none is workable, go on to step 2. **This
-   outranks position** (§ 3.5.2): position orders the fixes among
-   themselves, and the other kinds among themselves. **It reads the
-   Kind alone**, so a review finding meant for this tier declares one
-   of those three on its own bullet; one filed as `fix` or `security`
-   waits in the second tier.
+   `shipped`. Skip an item on step 3's terms (💭, blocked). Only when none is
+   workable, go on to step 2. **This outranks position** (§ 3.5.2), which
+   orders the other items among themselves. It reads the bullet's own
+   fields, never the section heading.
 2. Skip past `##` release blocks until it finds the **active
    release**: the lowest version `##` that contains any workable 📋 or
    🚧 (step 3) and whose heading does not read `shipped` — § 3.7 makes
@@ -910,8 +909,8 @@ don't appear in the 📋/🚧/💭 filters.
 
 ### 3.8 Findings fold-in subsections
 
-When an external review produces new items — `/audit`,
-`/code-quality-review`, a documentation review, a user bug report,
+When an external review produces new items — `check-code`,
+`review-code`, a documentation review, a user bug report,
 static-analysis run, an upstream advisory — fold them into a
 dedicated `###` subsection inside the active release block, with
 date and source stamped on the heading. The pattern is the same
@@ -928,7 +927,7 @@ and heading wording change.
 
 - 📋 [ANTS-0518] **CRITICAL — SARIF export not atomic.** …
 
-### 🔍 Indie-review fold-in (2026-04-23)
+### 🔍 Code review fold-in (2026-04-23)
 
 - 📋 [ANTS-0521] **HIGH — TerminalGrid / TerminalWidget cohesion smell.**
   …
@@ -938,7 +937,7 @@ and heading wording change.
 - 📋 [ANTS-0530] **PLUGINS.md OSC 8 surface mismatches code.**
   Doc says `osc-8-handler`, code uses `osc8-handler`.
   Kind: doc-fix.
-  Source: doc-review-2026-04-15.
+  Source: review-contract-2026-04-15.
   Lanes: docs.
 
 ### 🐛 Static-analysis fold-in (2026-04-12)
@@ -977,8 +976,8 @@ Conventions for any findings fold-in:
   reviews, 🔒 if security-only, 📦 if packaging.
 - **Date-stamp the heading** — `(YYYY-MM-DD)`.
 - **Source-stamp the heading** — `(user, …)`, `(audit, …)`,
-  `(indie-review, …)`, `(static-analysis, …)`,
-  `(doc-review, …)`, `(cppcheck, …)`, etc.
+  `(review-code, …)`, `(static-analysis, …)`,
+  `(cppcheck, …)`, etc.
 - **Severity in the headline** — `**CRITICAL — …**`,
   `**HIGH — …**`, `**MEDIUM — …**`, `**LOW — …**`.
 - **Position by priority** — Tier-1 / CRITICAL items go above

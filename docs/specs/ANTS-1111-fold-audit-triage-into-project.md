@@ -173,8 +173,8 @@ void applyCorroborationShift(QList<Finding> &findings,
 //   ### 🔍 Audit fold-in (YYYY-MM-DD)
 //   - 📋 [ANTS-N] **<one-line theme from finding>**
 //     <body bullet from finding.message + file:line + rule>
-//     Kind: audit-fix.
-//     Source: audit-YYYY-MM-DD.
+//     Kind: fix.
+//     Source: check-code-YYYY-MM-DD.
 //     Lanes: <lane derived from finding.file path>.
 //
 // Each finding maps to one bullet. Caller pre-allocates IDs.

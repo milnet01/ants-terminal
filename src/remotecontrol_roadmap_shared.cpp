@@ -2687,25 +2687,79 @@ QJsonObject rcdetail::rlEvidenceAdvisory(const QStringList &notPathShaped) {
     return warn;
 }
 
-QJsonObject rcdetail::rlReviewKindAdvisory(const QString &kind,
-                                           const QString &source) {
-    // ANTS-4989 — the DECISION is RoadmapParse's (it is a roadmap-convention
-    // rule, and lives where tests can reach it); this builds the envelope.
-    const RoadmapParse::ReviewKindMismatch m =
-        RoadmapParse::reviewKindMismatch(kind, source);
-    if (m.matchedPrefix.isEmpty()) return {};
-
+QJsonObject rcdetail::rlReviewKindAdvisory(const QString &kind) {
+    if (!RoadmapParse::isRetiredReviewKind(kind)) return {};
     QJsonObject warn;
     warn[QStringLiteral("code")] = QStringLiteral("kind_ignores_review_provenance");
     warn[QStringLiteral("message")] = QStringLiteral(
-        "roadmap-format.md v1.2 3.5.3: a fix arising from a review takes "
-        "`review-fix` (or `audit-fix`), not a plain `fix` — those kinds carry a "
-        "different follow-through, citing the finding source. This item's "
-        "Source: names a review origin. Written, not refused: the kind may be "
-        "deliberate, and provenance is recorded either way.");
-    warn[QStringLiteral("source_prefix")]  = m.matchedPrefix;
-    warn[QStringLiteral("suggested_kind")] = m.suggestedKind;
+        "roadmap-format.md 3.5.3: Source: says an item came from a review, so "
+        "a finding takes its natural kind, `fix` for a fix. `review-fix` and "
+        "`audit-fix` stay valid on old items. Written as given.");
+    warn[QStringLiteral("suggested_kind")] = QStringLiteral("fix");
     return warn;
+}
+
+QJsonObject rcdetail::rlSourceAdvisory(const QString &source) {
+    const RoadmapParse::SourceOrigin origin = RoadmapParse::sourceOrigin(source);
+    QJsonObject warn;
+    if (origin.exactAlias) {
+        warn[QStringLiteral("code")] = QStringLiteral("source_normalized");
+        warn[QStringLiteral("message")] = QStringLiteral(
+            "`source` used an old name for a review; it was written under the "
+            "current one (roadmap-format.md 3.5.3)");
+        warn[QStringLiteral("from")] = source;
+        warn[QStringLiteral("to")]   = RoadmapParse::correctedSource(source);
+    } else if (origin.unrecognised) {
+        warn[QStringLiteral("code")] = QStringLiteral("unknown_review_source");
+        warn[QStringLiteral("message")] = QStringLiteral(
+            "`source` looks like a review but is not a name roadmap-format.md "
+            "3.5.3 lists; written as given. Use one of `known`, or "
+            "review-external-<who>, with the date after it.");
+        warn[QStringLiteral("source")]      = source;
+        warn[QStringLiteral("from_review")] = origin.fromReview;
+        warn[QStringLiteral("known")] =
+            QJsonArray::fromStringList(RoadmapParse::canonicalReviewSources());
+    }
+    return warn;
+}
+
+QJsonObject rcdetail::rlCorrectBulletSource(QJsonObject &bullet) {
+    const QString source = bullet.value(QStringLiteral("source")).toString();
+    const QJsonObject warn = rlSourceAdvisory(source);
+    const QString fixed = RoadmapParse::correctedSource(source);
+    if (fixed != source)
+        bullet[QStringLiteral("source")] = fixed;
+
+    // The body's own `Source:` line too: a body that disagrees with the
+    // argument is refused, and the caller wrote the two alike.
+    QString body = bullet.value(QStringLiteral("body")).toString();
+    const RoadmapParse::TrailerMatch m = RoadmapParse::trailerValuesIn(body).source;
+    const QString fixedInBody = RoadmapParse::correctedSource(m.value);
+    if (fixedInBody != m.value && body.mid(m.offset, m.value.size()) == m.value) {
+        body.replace(m.offset, m.value.size(), fixedInBody);
+        bullet[QStringLiteral("body")] = body;
+    }
+    return warn;
+}
+
+void rcdetail::rlAddWarningsById(QJsonObject &env,
+                                 const QVector<QPair<QString, QJsonObject>> &byId) {
+    QVector<QJsonObject> distinct;
+    QVector<QJsonArray>  ids;
+    for (const auto &[id, warn] : byId) {
+        if (warn.isEmpty()) continue;
+        qsizetype at = distinct.indexOf(warn);
+        if (at < 0) {
+            at = distinct.size();
+            distinct.append(warn);
+            ids.append(QJsonArray());
+        }
+        ids[at].append(id);
+    }
+    for (qsizetype i = 0; i < distinct.size(); ++i) {
+        distinct[i][QStringLiteral("bullets")] = ids.at(i);
+        rlAddWarning(env, distinct.at(i));
+    }
 }
 
 QStringList rcdetail::rlSanitisedListArg(const QJsonArray &elements) {

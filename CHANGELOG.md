@@ -14,6 +14,11 @@ for security-relevant changes.
 
 ### Added
 
+- **`roadmap_query from_review` lists every item that came from a review, whatever the review was called** (ANTS-8038)
+  `roadmap_log` writes an old review name under its current one and says so,
+  warns about a review name it does not know, and asks for a finding's natural
+  kind instead of `review-fix` or `audit-fix`. Stored items are left as they are.
+
 - **Kitty images can be placed with a 256-colour index** (ANTS-7204)
   A placeholder cell coloured with 38;5;N shows image N, as Kitty's own
   example does.

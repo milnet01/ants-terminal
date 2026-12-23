@@ -1,21 +1,10 @@
-// ANTS-4989 — roadmap_log warns when a review-shaped Source: is filed as a
-// plain `fix`. See spec.md.
-//
-// BEHAVIOURAL on the decision, SCRAPE on the wiring, and BOTH halves of that
-// split were forced rather than chosen. cmdRoadmapLog refuses `no_main`
-// without a MainWindow, so a first draft driving the verb got a refusal for
-// every input and its "no advisory here" cases passed vacuously. And the
-// predicate first lived in remotecontrol_internal.h, which rc_tu_split INV-5
-// forbids any test to include — so it moved to RoadmapParse, where the rule
-// belongs anyway: it is a roadmap-convention rule, not RemoteControl
-// plumbing. RoadmapParse returns the decision; RemoteControl builds the
-// envelope.
+// ANTS-8038 — roadmap_log corrects an old review name in `source`, warns about a
+// review name it does not know, and warns when a new item takes a retired kind.
+// Contract: spec.md beside this file.
 #include "remotecontrol.h"
-#include "roadmapparse.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/roadmap_migrated_store.h"
-#include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 
 #include <QFile>
@@ -27,211 +16,216 @@
 
 #include <string>
 
-using RoadmapParse::reviewKindMismatch;
-
 namespace {
 
-bool warns(const char *kind, const char *source) {
-    return !reviewKindMismatch(QString::fromUtf8(kind),
-                               QString::fromUtf8(source)).matchedPrefix.isEmpty();
+// A project with one open item, served by a store in its own XDG folder or
+// edited as a file.
+struct Project {
+    QTemporaryDir xdg, dir;
+    ants_test::XdgGuard env;
+
+    explicit Project(bool migrated) {
+        env.setEnv("XDG_DATA_HOME", xdg.path().toLocal8Bit());
+        QFile f(path());
+        EXPECT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("<!-- ants-roadmap-format: 1 -->\n\n# Demo — Roadmap\n\n");
+        f.write(QByteArray("Preamble prose. ").repeated(80));
+        f.write("\n\n## Work\n\n"
+                "- \xF0\x9F\x93\x8B [DEMO-0007] **An open item.**\n"
+                "  Layman: A thing.\n  Kind: implement.\n  Source: fixture.\n");
+        f.close();
+        QFile counter(dir.path() + QStringLiteral("/.roadmap-counter"));
+        EXPECT_TRUE(counter.open(QIODevice::WriteOnly));
+        counter.write("7\n");
+        counter.close();
+        if (migrated)
+            EXPECT_TRUE(ants_test::migrateDefaultStore(dir.path()));
+    }
+
+    QString path() const { return dir.path() + QStringLiteral("/ROADMAP.md"); }
+
+    std::string text() const {
+        QFile f(path());
+        return f.open(QIODevice::ReadOnly) ? f.readAll().toStdString() : std::string();
+    }
+
+    QJsonObject request(const char *op) const {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = dir.path();
+        req[QStringLiteral("op")]         = QLatin1String(op);
+        return req;
+    }
+
+    QJsonObject append(const char *kind, const char *source, const char *body = "",
+                       bool dryRun = false) const {
+        QJsonObject req = request("append");
+        req[QStringLiteral("section")]  = QStringLiteral("work");
+        req[QStringLiteral("status")]   = QStringLiteral("planned");
+        req[QStringLiteral("headline")] = QStringLiteral("A finding.");
+        req[QStringLiteral("layman")]   = QStringLiteral("A plain sentence.");
+        req[QStringLiteral("kind")]     = QLatin1String(kind);
+        req[QStringLiteral("source")]   = QLatin1String(source);
+        if (*body) req[QStringLiteral("body")] = QLatin1String(body);
+        if (dryRun) req[QStringLiteral("dry_run")] = true;
+        RemoteControl rc(nullptr);
+        return rc.cmdRoadmapLogAppendForTest(req).object();
+    }
+};
+
+QJsonArray warningsWith(const QJsonObject &reply, const char *code) {
+    QJsonArray hits;
+    for (const auto &w : reply.value(QStringLiteral("warnings")).toArray())
+        if (w.toObject().value(QStringLiteral("code")).toString() == QLatin1String(code))
+            hits.append(w);
+    return hits;
 }
 
-QString suggestion(const char *kind, const char *source) {
-    return reviewKindMismatch(QString::fromUtf8(kind),
-                              QString::fromUtf8(source)).suggestedKind;
+std::string dump(const QJsonObject &o) { return QJsonDocument(o).toJson().toStdString(); }
+
+bool has(const std::string &hay, const char *needle) {
+    return hay.find(needle) != std::string::npos;
 }
+
+constexpr const char *kKindCode    = "kind_ignores_review_provenance";
+constexpr const char *kFixedCode   = "source_normalized";
+constexpr const char *kUnknownCode = "unknown_review_source";
 
 }  // namespace
 
-// INV-1 — the pairing the rule is about.
-TEST(RoadmapLogReviewKindAdvisory, Inv1FiresOnAReviewShapedSourceWithPlainFix) {
-    EXPECT_TRUE(warns("fix", "indie-review-2026-05-13"));
-    EXPECT_EQ(reviewKindMismatch(QStringLiteral("fix"),
-                                 QStringLiteral("indie-review-2026-05-13")).matchedPrefix,
-              QStringLiteral("indie-review"));
-}
-
-// INV-3 — silent on correctly-filed work and on work from no review. These
-// cases are the ones that passed vacuously when the verb refused every call.
-TEST(RoadmapLogReviewKindAdvisory, Inv3SilentWhenTheKindOrSourceIsRight) {
-    EXPECT_FALSE(warns("review-fix", "indie-review-2026-05-13"))
-        << "a check that fires on correctly-filed work trains its reader to "
-           "ignore it";
-    EXPECT_FALSE(warns("audit-fix", "audit-2026-05-13"));
-    EXPECT_FALSE(warns("fix", "user-request-2026-05-13"))
-        << "a user report is not a review origin";
-    EXPECT_FALSE(warns("fix", "planned"));
-    EXPECT_FALSE(warns("perf", "indie-review-2026-05-13"))
-        << "the rule reaches only items that would otherwise be `fix` — a "
-           "review legitimately produces work of any kind, which is the whole "
-           "point of roadmap-format.md 3.5.3's orthogonality rule";
-}
-
-// INV-4 — every live spelling of one origin. The standard keeps several.
-TEST(RoadmapLogReviewKindAdvisory, Inv4EveryLiveSpellingTriggersIt) {
-    for (const char *src : {"indie-review-2026-05-13",
-                            "code-quality-review-2026-08-20",
-                            "review-code sweep 2026-08-31",
-                            "cold-eyes-2026-05-21",
-                            "check-code-sweep-2026-09-01",
-                            "test-audit-2026-05-15",
-                            "doc-review-2026-04-15"}) {
-        EXPECT_TRUE(warns("fix", src))
-            << src << " is a live review spelling; a check recognising only "
-            << "the current skill name misses most of the corpus";
-    }
-    // Case-folded: the stored value's casing is the author's.
-    EXPECT_TRUE(warns("FIX", "Indie-Review-2026-05-13"));
-}
-
-// INV-5 — the suggestion follows the origin.
-TEST(RoadmapLogReviewKindAdvisory, Inv5SuggestionMatchesTheOrigin) {
-    EXPECT_EQ(suggestion("fix", "audit-2026-05-13"), QStringLiteral("audit-fix"));
-    EXPECT_EQ(suggestion("fix", "check-code-sweep-2026-09-01"),
-              QStringLiteral("audit-fix"));
-    EXPECT_EQ(suggestion("fix", "cold-eyes-2026-05-21"),
-              QStringLiteral("review-fix"));
-    EXPECT_EQ(suggestion("fix", "indie-review-2026-05-13"),
-              QStringLiteral("review-fix"));
-}
-
-// `audit-` carries its hyphen so the prefix cannot swallow an unrelated
-// source that merely starts with the word.
-TEST(RoadmapLogReviewKindAdvisory, AuditPrefixDoesNotSwallowUnrelatedSources) {
-    EXPECT_FALSE(warns("fix", "auditor-tooling-2026-05-13"));
-}
-
-// INV-2 + INV-6 — the wiring. A predicate nothing calls warns nobody, and
-// both write paths must carry it; ANTS-4527's advisory had to be duplicated
-// across exactly these two.
-//
-// Scraped through ants_test::slurpRemoteControl(), which concatenates the RC
-// translation units, rather than by naming those files: rc_tu_split INV-11
-// requires every RC TU literal to live in the ANTS_RC_SOURCES_REL block and
-// nowhere else, so a test naming one breaks that contract. It caught an
-// earlier draft of this file doing exactly that.
-TEST(RoadmapLogReviewKindAdvisory, Inv2AndInv6WiredIntoBothWritePaths) {
-    const std::string rc = ants_test::slurpRemoteControl();
-    ASSERT_FALSE(rc.empty());
-
-    EXPECT_NE(rc.find("rlReviewKindAdvisory(kind, source)"), std::string::npos)
-        << "ANTS-4989 INV-2: op:append must call the advisory";
-    // No variable name in the needle: ANTS-5114 renamed the list this
-    // assigns, and the wiring, not the local's name, is the contract.
-    EXPECT_EQ(rc.find("b.value(QStringLiteral(\"id_hint\")).toString()"), std::string::npos)
-        << "ANTS-5095: the batch advisory reads a numeric id_hint as a string "
-           "and names headlines instead of the allocated ids";
-    EXPECT_NE(rc.find("first[QStringLiteral(\"bullets\")] = "),
-              std::string::npos)
-        << "ANTS-4989 INV-6: op:append_batch must roll the advisory up over "
-           "its bullets — a batch filing one review's findings is where the "
-           "pairing recurs, and N identical advisories would bury the reply";
-    EXPECT_EQ(rc.find("return rlErr(QStringLiteral(\"kind_ignores_review"),
-              std::string::npos)
-        << "ANTS-4989 INV-2: it is an ADVISORY — it must never become a refusal";
-}
-
-// INV-2 — the single append, on the file and on the store: the write succeeds
-// and carries one warning.
-TEST(RoadmapLogReviewKindAdvisory, Inv2SingleAppendWarnsOnBothBackends) {
+TEST(RoadmapLogReviewKindAdvisory, Inv1RetiredKindWarnsAndIsWritten) {
     for (const bool migrated : {false, true}) {
-        QTemporaryDir xdg;
-        QTemporaryDir proj;
-        ASSERT_TRUE(xdg.isValid() && proj.isValid());
-        ants_test::XdgGuard env;
-        env.setEnv("XDG_DATA_HOME", xdg.path().toLocal8Bit());
-        {
-            QFile f(proj.path() + QStringLiteral("/ROADMAP.md"));
-            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-            f.write("<!-- ants-roadmap-format: 1 -->\n\n# Demo — Roadmap\n\n");
-            f.write(QByteArray("Preamble prose. ").repeated(80));
-            f.write("\n\n## Work\n\n"
-                    "- \xF0\x9F\x93\x8B [DEMO-0007] **An open item.**\n"
-                    "  Layman: A thing.\n  Kind: implement.\n  Source: fixture.\n");
-            QFile counter(proj.path() + QStringLiteral("/.roadmap-counter"));
-            ASSERT_TRUE(counter.open(QIODevice::WriteOnly));
-            counter.write("7\n");
+        for (const char *kind : {"review-fix", "audit-fix"}) {
+            const Project p(migrated);
+            const QJsonObject out = p.append(kind, "review-code-2026-12-23");
+            ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+            EXPECT_EQ(out.contains(QStringLiteral("items_rendered")), migrated) << dump(out);
+            const QJsonArray hits = warningsWith(out, kKindCode);
+            ASSERT_EQ(hits.size(), 1) << dump(out);
+            EXPECT_EQ(hits.at(0).toObject().value(QStringLiteral("suggested_kind")).toString(),
+                      QStringLiteral("fix"));
+            EXPECT_TRUE(has(p.text(), (std::string("Kind: ") + kind + ".").c_str())) << p.text();
         }
-        if (migrated) {
-            ASSERT_TRUE(ants_test::migrateDefaultStore(proj.path()));
-        }
+    }
+}
 
-        QJsonObject req;
-        req[QStringLiteral("caller_cwd")] = proj.path();
-        req[QStringLiteral("op")]         = QStringLiteral("append");
-        req[QStringLiteral("section")]    = QStringLiteral("work");
-        req[QStringLiteral("status")]     = QStringLiteral("planned");
-        req[QStringLiteral("headline")]   = QStringLiteral("A finding.");
-        req[QStringLiteral("layman")]     = QStringLiteral("A plain sentence.");
-        req[QStringLiteral("kind")]       = QStringLiteral("fix");
-        req[QStringLiteral("source")]     = QStringLiteral("indie-review-2026-11-20");
+TEST(RoadmapLogReviewKindAdvisory, Inv2PlainFixFromAReviewIsSilent) {
+    for (const bool migrated : {false, true}) {
+        const Project p(migrated);
+        const QJsonObject out = p.append("fix", "review-code-2026-12-23");
+        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+        EXPECT_FALSE(out.contains(QStringLiteral("warnings"))) << dump(out);
+    }
+}
+
+TEST(RoadmapLogReviewKindAdvisory, Inv3OldSpellingIsCorrected) {
+    for (const bool migrated : {false, true}) {
+        for (const char *body : {"", "Prose.\nSource: indie-review-2026-11-20.\nMore prose."}) {
+            const Project p(migrated);
+            const QJsonObject out = p.append("fix", "indie-review-2026-11-20", body);
+            ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+            const QJsonArray hits = warningsWith(out, kFixedCode);
+            ASSERT_EQ(hits.size(), 1) << dump(out);
+            const QJsonObject w = hits.at(0).toObject();
+            EXPECT_EQ(w.value(QStringLiteral("from")).toString(),
+                      QStringLiteral("indie-review-2026-11-20"));
+            EXPECT_EQ(w.value(QStringLiteral("to")).toString(),
+                      QStringLiteral("review-code-2026-11-20"));
+            EXPECT_TRUE(has(p.text(), "Source: review-code-2026-11-20.")) << p.text();
+            EXPECT_FALSE(has(p.text(), "indie-review")) << p.text();
+        }
+    }
+}
+
+TEST(RoadmapLogReviewKindAdvisory, Inv4UnknownReviewNameIsKept) {
+    for (const bool migrated : {false, true}) {
+        const Project p(migrated);
+        const QJsonObject out = p.append("fix", "full-review-2026-11-20");
+        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+        EXPECT_EQ(warningsWith(out, kUnknownCode).size(), 1) << dump(out);
+        EXPECT_TRUE(warningsWith(out, kFixedCode).isEmpty()) << dump(out);
+        EXPECT_TRUE(has(p.text(), "Source: full-review-2026-11-20.")) << p.text();
+    }
+}
+
+TEST(RoadmapLogReviewKindAdvisory, Inv5DryRunWarnsToo) {
+    for (const bool migrated : {false, true}) {
+        const Project p(migrated);
+        const std::string before = p.text();
+        const QJsonObject out = p.append("audit-fix", "audit-2026-11-20", "", /*dryRun=*/true);
+        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+        EXPECT_EQ(warningsWith(out, kKindCode).size(), 1) << dump(out);
+        EXPECT_EQ(warningsWith(out, kFixedCode).size(), 1) << dump(out);
+        EXPECT_EQ(p.text(), before);
+    }
+}
+
+TEST(RoadmapLogReviewKindAdvisory, Inv6BatchWarnsOncePerFindingNamingIds) {
+    for (const bool migrated : {false, true}) {
+        const Project p(migrated);
+        QJsonArray bullets;
+        for (const char *source : {"", "", "vestige-review-2026-11-20"}) {
+            QJsonObject b;
+            b[QStringLiteral("headline")] = QStringLiteral("Finding %1.").arg(bullets.size());
+            b[QStringLiteral("layman")]   = QStringLiteral("A plain sentence.");
+            if (*source) b[QStringLiteral("source")] = QLatin1String(source);
+            bullets.append(b);
+        }
+        QJsonObject req = p.request("append_batch");
+        req[QStringLiteral("section")] = QStringLiteral("work");
+        req[QStringLiteral("status")]  = QStringLiteral("planned");
+        req[QStringLiteral("kind")]    = QStringLiteral("review-fix");
+        req[QStringLiteral("source")]  = QStringLiteral("cold-eyes-2026-11-20");
+        req[QStringLiteral("bullets")] = bullets;
 
         RemoteControl rc(nullptr);
-        const QJsonObject out = rc.cmdRoadmapLogAppendForTest(req).object();
-        const std::string dump = QJsonDocument(out).toJson().toStdString();
-        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump;
-        EXPECT_EQ(out.contains(QStringLiteral("items_rendered")), migrated) << dump;
+        const QJsonObject out = rc.cmdRoadmapLogAppendBatchForTest(req).object();
+        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+        const QJsonArray ids = out.value(QStringLiteral("ids")).toArray();
+        ASSERT_EQ(ids.size(), 3) << dump(out);
 
-        int hits = 0;
-        for (const auto &w : out.value(QStringLiteral("warnings")).toArray())
-            if (w.toObject().value(QStringLiteral("code")).toString()
-                    == QLatin1String("kind_ignores_review_provenance"))
-                ++hits;
-        EXPECT_EQ(hits, 1) << (migrated ? "store\n" : "file\n") << dump;
+        const auto bulletsOf = [&](const char *code) {
+            const QJsonArray hits = warningsWith(out, code);
+            EXPECT_EQ(hits.size(), 1) << code << "\n" << dump(out);
+            return hits.at(0).toObject().value(QStringLiteral("bullets")).toArray();
+        };
+        EXPECT_EQ(bulletsOf(kKindCode), ids);
+        EXPECT_EQ(bulletsOf(kFixedCode), (QJsonArray{ids.at(0), ids.at(1)}));
+        EXPECT_EQ(bulletsOf(kUnknownCode), (QJsonArray{ids.at(2)}));
+        EXPECT_TRUE(has(p.text(), "Source: review-contract-2026-11-20.")) << p.text();
     }
 }
 
-// INV-7 — the store path warns too, once, naming the ids it allocated. The
-// batch op's store write built its own reply and left this advisory out
-// (ANTS-6176), so every migrated project filed review fixes as `fix` unwarned.
-TEST(RoadmapLogReviewKindAdvisory, Inv7StoreBatchWarnsOnceNamingIds) {
-    QTemporaryDir xdg;
-    QTemporaryDir proj;
-    ASSERT_TRUE(xdg.isValid() && proj.isValid());
-    ants_test::XdgGuard env;
-    env.setEnv("XDG_DATA_HOME", xdg.path().toLocal8Bit());
-    {
-        QFile f(proj.path() + QStringLiteral("/ROADMAP.md"));
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        // ants-v1 with a Layman line on the open item: the store serves only
-        // that dialect, and the render refuses an open item without one.
-        f.write("<!-- ants-roadmap-format: 1 -->\n\n# Demo — Roadmap\n\n## Work\n\n"
-                "- \xF0\x9F\x93\x8B [DEMO-0007] **An open item.**\n"
-                "  Layman: A thing.\n  Kind: implement.\n  Source: fixture.\n");
-    }
-    ASSERT_TRUE(ants_test::migrateDefaultStore(proj.path()));
-
-    QJsonArray bullets;
-    for (const char *h : {"First finding.", "Second finding."}) {
-        QJsonObject b;
-        b[QStringLiteral("headline")] = QString::fromUtf8(h);
-        b[QStringLiteral("layman")]   = QStringLiteral("A plain sentence.");
-        bullets.append(b);
-    }
-    QJsonObject req;
-    req[QStringLiteral("caller_cwd")] = proj.path();
-    req[QStringLiteral("op")]         = QStringLiteral("append_batch");
-    req[QStringLiteral("section")]    = QStringLiteral("work");
-    req[QStringLiteral("status")]     = QStringLiteral("planned");
-    req[QStringLiteral("kind")]       = QStringLiteral("fix");
-    req[QStringLiteral("source")]     = QStringLiteral("indie-review-2026-11-20");
-    req[QStringLiteral("bullets")]    = bullets;
-
+TEST(RoadmapLogReviewKindAdvisory, Inv7FieldEditCorrectsAndWarns) {
+    const Project p(/*migrated=*/true);
     RemoteControl rc(nullptr);
-    const QJsonObject out = rc.cmdRoadmapLogAppendBatchForTest(req).object();
-    const std::string dump = QJsonDocument(out).toJson().toStdString();
-    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump;
-    ASSERT_TRUE(out.contains(QStringLiteral("items_rendered")))
-        << "did not take the store path, so this case proves nothing\n" << dump;
 
-    QJsonArray hits;
-    for (const auto &w : out.value(QStringLiteral("warnings")).toArray())
-        if (w.toObject().value(QStringLiteral("code")).toString()
-                == QLatin1String("kind_ignores_review_provenance"))
-            hits.append(w);
-    ASSERT_EQ(hits.size(), 1)
-        << "INV-7: one warning for the batch on the store path\n" << dump;
+    QJsonObject one = p.request("amend_field");
+    one[QStringLiteral("id")]    = QStringLiteral("DEMO-0007");
+    one[QStringLiteral("field")] = QStringLiteral("source");
+    one[QStringLiteral("value")] = QStringLiteral("audit-2026-11-20");
+    const QJsonObject single = rc.cmdRoadmapLogAmendFieldForTest(one).object();
+    ASSERT_TRUE(single.value(QStringLiteral("ok")).toBool()) << dump(single);
+    EXPECT_EQ(warningsWith(single, kFixedCode).size(), 1) << dump(single);
+    EXPECT_TRUE(has(p.text(), "Source: check-code-2026-11-20.")) << p.text();
+
+    QJsonObject amendment;
+    amendment[QStringLiteral("id")]    = QStringLiteral("DEMO-0007");
+    amendment[QStringLiteral("field")] = QStringLiteral("source");
+    amendment[QStringLiteral("value")] = QStringLiteral("test-review-2026-11-20");
+    QJsonObject many = p.request("amend_field_batch");
+    many[QStringLiteral("amendments")] = QJsonArray{amendment};
+    const QJsonObject batch = rc.cmdRoadmapLogAmendFieldForTest(many).object();
+    ASSERT_TRUE(batch.value(QStringLiteral("ok")).toBool()) << dump(batch);
+    const QJsonArray hits = warningsWith(batch, kFixedCode);
+    ASSERT_EQ(hits.size(), 1) << dump(batch);
     EXPECT_EQ(hits.at(0).toObject().value(QStringLiteral("bullets")).toArray(),
-              out.value(QStringLiteral("ids")).toArray())
-        << "INV-7: the warning names the ids the batch allocated\n" << dump;
+              (QJsonArray{QStringLiteral("DEMO-0007")}));
+    EXPECT_TRUE(has(p.text(), "Source: review-tests-2026-11-20.")) << p.text();
+
+    // A retired kind on an item that exists is a correction of the record.
+    one[QStringLiteral("field")] = QStringLiteral("kind");
+    one[QStringLiteral("value")] = QStringLiteral("review-fix");
+    const QJsonObject kind = rc.cmdRoadmapLogAmendFieldForTest(one).object();
+    ASSERT_TRUE(kind.value(QStringLiteral("ok")).toBool()) << dump(kind);
+    EXPECT_TRUE(warningsWith(kind, kKindCode).isEmpty()) << dump(kind);
 }

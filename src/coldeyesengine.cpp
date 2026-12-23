@@ -1165,8 +1165,8 @@ QString templateColdEyesFoldInBlock(
         out += RoadmapFoldIn::renderFoldInBullet(
             idPrefix, allocatedIds[i],
             {.headline = headline,
-             .kind = QStringLiteral("review-fix"),
-             .source = QStringLiteral("cold-eyes-") + dateIso});
+             .kind = QStringLiteral("fix"),
+             .source = QStringLiteral("review-contract-") + dateIso});
     }
     return out;
 }

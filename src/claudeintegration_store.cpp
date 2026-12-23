@@ -1938,16 +1938,9 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "because the column is free text (2599 distinct "
                         "values over 6706 items, measured 2026-09-09). "
                         "Accepts a STRING or an ARRAY of strings, matching if "
-                        "ANY prefix hits \u2014 the standard keeps two live "
-                        "spellings for one provenance (`code-quality-review-*` "
-                        "was adopted 2026-08-12 and existing `indie-review-*` "
-                        "bullets keep theirs), so a scalar-only filter cannot "
-                        "ask \"from any review\" in one call. This is the "
-                        "axis `kind` cannot carry: measured on this project's "
-                        "active items, 36 are review-derived by source and "
-                        "only 6 carry `review-fix`/`audit-fix` \u2014 the rest "
-                        "are `perf`, `doc`, `refactor`, `marketing`, because a "
-                        "review legitimately produces work of any kind. "
+                        "ANY prefix hits, because stored items keep the "
+                        "spelling they were filed under. For \"from any "
+                        "review\" use `from_review`. "
                         "Composes with `status`, `kind`, `section` and "
                         "`query`. Present-but-empty REFUSES `bad_args` rather "
                         "than returning the full set, which reads as "
@@ -1958,6 +1951,13 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "bullet now carries `source` as a field, beside `kind` "
                         "and `lanes`.");
                     props["source"] = sourceFilterProp;
+                    // ANTS-8038 — the provenance question `source` cannot ask.
+                    QJsonObject fromReviewProp;
+                    fromReviewProp["type"] = "boolean";
+                    fromReviewProp["description"] = QStringLiteral(
+                        "Keep only items whose Source names a review or check, any "
+                        "spelling (true), or only the rest (false).");
+                    props["from_review"] = fromReviewProp;
                     // ANTS-3391 — `query` keyword text-filter.
                     QJsonObject queryProp;
                     queryProp["type"] = "string";

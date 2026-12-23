@@ -153,7 +153,7 @@ QString synthesisPrompt(
 //    that spec § 3 for the per-bullet shape). This variant emits a
 //    `### 🔍 Indie-review fold-in (DATE)` heading per
 //    roadmap-format.md § 3.8 (subsection pattern), with per-bullet
-//    `Kind: review-fix.` / `Source: indie-review-DATE.` per § 3.5.3
+//    `Kind: fix.` / `Source: review-code-DATE.` per § 3.5.3
 //    (Kind/Source taxonomy). Caller pre-allocates IDs via
 //    RoadmapFoldIn::allocateIds.
 QString templateIndieReviewFoldInBlock(
@@ -364,8 +364,8 @@ Pure string substitution. Caller dispatches via aidialog or Claude.
 
 Same shape as `AuditEngine::templateRoadmapFoldInBlock` from
 ANTS-1111 v1, but heading is `### 🔍 Indie-review fold-in (DATE)`
-and bullet `Kind:` / `Source:` are `review-fix` and
-`indie-review-DATE` respectively. Caller pre-allocates IDs.
+and bullet `Kind:` / `Source:` are `fix` and
+`review-code-DATE` respectively. Caller pre-allocates IDs.
 
 ## 4. Invariants (locked by feature tests)
 
@@ -403,8 +403,8 @@ and bullet `Kind:` / `Source:` are `review-fix` and
   `lane` key from the input map as a `## Lane: X` header.
 - **INV-8.** `templateIndieReviewFoldInBlock` first line is
   `### 🔍 Indie-review fold-in (<dateIso>)`; first bullet starts
-  with `- 📋 [ANTS-<id>]`; bullet contains `Kind: review-fix.`
-  and `Source: indie-review-<dateIso>.`.
+  with `- 📋 [ANTS-<id>]`; bullet contains `Kind: fix.`
+  and `Source: review-code-<dateIso>.`.
 - **INV-9.** All 5 `indie_review_*` MCP tools are registered in
   the `m_toolProviders` map and appear in `tools/list` with valid
   inputSchema. Lock asserts:
