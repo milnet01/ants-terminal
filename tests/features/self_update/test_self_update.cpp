@@ -602,6 +602,22 @@ TEST(SelfUpdate, Ants5843RefusedUrlHasItsOwnMessage) {
         << "a refused address reports the session's empty error";
 }
 
+// ANTS-5844 — the mount's name inside another path is not the mount.
+TEST(SelfUpdate, Ants5844AnotherPathHoldingTheMountNameIsKept) {
+    const QString appdir = QStringLiteral("/tmp/.mount_AntsX1y2Z3");
+    const QString other = QStringLiteral("/home/u/copy") + appdir;
+    QProcessEnvironment env;
+    env.insert(QStringLiteral("APPDIR"), appdir);
+    env.insert(QStringLiteral("OTHER_DIR"), other);
+    env.insert(QStringLiteral("PATH"), other + QStringLiteral(":") + appdir + QStringLiteral("/usr/bin"));
+    env.insert(QStringLiteral("FLAGS"), QStringLiteral("--dir=") + appdir);
+    const SelfUpdate::Relaunch r =
+        SelfUpdate::relaunchCommand(4242, QStringLiteral("/home/u/a.AppImage"), env);
+    EXPECT_EQ(r.environment.value(QStringLiteral("OTHER_DIR")), other);
+    EXPECT_EQ(r.environment.value(QStringLiteral("PATH")), other);
+    EXPECT_FALSE(r.environment.contains(QStringLiteral("FLAGS")));
+}
+
 TEST(SelfUpdate, InstallKind) {
     expect_reset();
     using SelfUpdate::InstallKind;
