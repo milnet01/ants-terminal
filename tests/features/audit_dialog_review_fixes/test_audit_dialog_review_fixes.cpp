@@ -341,8 +341,10 @@ TEST(AuditDialogReviewFixes, CodeConstructChecksMatchInCodeOnly) {
 // of every baseline view.
 TEST(AuditDialogReviewFixes, BaselineViewsLeaveOutTheOverCapTail) {
     const QString src = auditSource();
-    const qsizetype tails = src.count(QStringLiteral("if (r.omittedCount > 0"));
-    ASSERT_EQ(tails, 2) << "the totals and the \"and N more\" row";
+    // The totals and the "and N more" row. The Claude hand-off lists every
+    // finding in any view, so its tail stays ungated.
+    const qsizetype tails = src.count(QStringLiteral("r.omittedCount > 0 && !m_showNewOnly"));
+    ASSERT_EQ(tails, 2);
     EXPECT_EQ(src.count(QStringLiteral(
-        "if (r.omittedCount > 0 && !m_showNewOnly && !m_sinceBaseline)")), tails);
+        "r.omittedCount > 0 && !m_showNewOnly && !m_sinceBaseline")), tails);
 }
