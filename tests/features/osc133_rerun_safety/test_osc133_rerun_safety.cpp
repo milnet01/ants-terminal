@@ -6,6 +6,7 @@
 #include "vtparser.h"
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/widgetfeed.h"
 
 #include <gtest/gtest.h>
 
@@ -92,7 +93,7 @@ TEST(Osc133RerunSafety, Inv3UnsignedRerunConfirms) {
 
     // Order: the direct write sits inside the signed branch; every other
     // write comes after the dialog call.
-    const auto check = body.find("if (m_grid->osc133HmacEnforced()) {");
+    const auto check = body.find("if (isSigned && !cmd.contains('\\n')) {");
     ASSERT_NE(check, std::string::npos) << "the signed branch moved";
     const auto branchEnd = body.find("return;", check);
     const auto dialog = body.find("showSendConfirmation(");
@@ -238,4 +239,51 @@ TEST(Osc133RerunSafety, Inv8RegionFollowsTheSavedMainScreen) {
     grid.resize(5, 10);
     feed(grid, "\x1b[?1049l");          // and restored, re-wrapped
     expectRegionNamesItsLines(grid, "after the alternate screen");
+}
+
+// INV-9 (ANTS-6107) — a block's command text is only what stands between B
+// and a C on a later line. Output never passes for a command.
+TEST(Osc133RerunSafety, Inv9OutputIsNeverTheCommand) {
+    const std::string a = "\x1b]133;A\x07";
+    const std::string b = "\x1b]133;B\x07";
+    const std::string c = "\x1b]133;C\x07";
+    const std::string d = "\x1b]133;D;0\x07";
+    {
+        ants_test::FedWidget f;
+        f.feed(a + "$ " + b + "echo hi\r\n" + c + "out-1\r\nout-2\r\n" + d + a + "$ ");
+        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "echo hi");
+    }
+    {
+        ants_test::FedWidget f;   // B and C both after Enter
+        f.feed(a + "$ cat notes\r\n" + b + c + "out-1\r\nout-2\r\n" + d + a + "$ ");
+        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "") << "output taken for the command";
+    }
+    {
+        ants_test::FedWidget f;   // no C at all, as from bash before 4.4
+        f.feed(a + "$ " + b + "cat notes\r\nout-1\r\nout-2\r\n" + d + a + "$ ");
+        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "") << "output taken for the command";
+    }
+    {
+        ants_test::FedWidget f;   // no B
+        f.feed(a + "$ cat notes\r\n" + c + "out-1\r\n" + d + a + "$ ");
+        EXPECT_EQ(f.w.commandTextAt(0).toStdString(), "") << "the prompt taken for the command";
+    }
+}
+
+// INV-10 (ANTS-6107) — a command that wraps at the right edge is one line of
+// text, its spaces kept. A line break in it would run its first half alone.
+TEST(Osc133RerunSafety, Inv10WrappedCommandIsOneLine) {
+    ants_test::FedWidget f;
+    // Every other character is a space, so one falls at the right edge
+    // whatever the width is.
+    for (const std::string &lead : {std::string("rm "), std::string("rm  ")}) {
+        std::string command = lead;
+        for (int i = 0; i < 100; ++i) command += "x ";
+        command += "end";
+        f.feed("\x1b]133;A\x07$ \x1b]133;B\x07" + command + "\r\n\x1b]133;C\x07"
+               "out\r\n\x1b]133;D;0\x07");
+        ASSERT_GT(static_cast<int>(command.size()), f.w.grid()->cols()) << "it does not wrap";
+        const int last = static_cast<int>(f.w.grid()->promptRegions().size()) - 1;
+        EXPECT_EQ(f.w.commandTextAt(last).toStdString(), command);
+    }
 }

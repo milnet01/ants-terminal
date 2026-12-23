@@ -22,7 +22,9 @@ command, only when the markers are unsigned.
   (`startLine`) has been evicted is removed from `promptRegions()`.
 - **INV-3 — an unsigned re-run confirms.** `TerminalWidget::rerunCommandAt`
   writes the command straight to the PTY only when
-  `osc133HmacEnforced()` is true. Otherwise it shows the command in a
+  `osc133HmacEnforced()` is true and the command is one line; the text of a
+  command typed over several lines also holds the shell's continuation
+  prompts (ANTS-6107). Otherwise it shows the command in a
   confirmation dialog and writes it only when the user accepts.
 - **INV-4 — a region keeps its id (ANTS-5078).** Every region gets a unique
   non-zero `id`. `TerminalGrid::promptRegionIndexById` finds a region by that
@@ -55,3 +57,14 @@ dialog.
   `endLine` and `outputStartLine` still name its prompt, command and output
   lines. Tests: `Inv8RegionFollowsAReflowedScrollback`,
   `Inv8RegionFollowsAReflowedScreen`, `Inv8RegionFollowsTheSavedMainScreen`.
+
+## Added 2026-12-23 (ANTS-6107)
+
+- **INV-9 — output is never the command.** `commandTextAt` returns text only
+  for a block with a B and a C on a later line. When both come after Enter, or
+  one is missing, it returns nothing, so re-run and Copy Command do nothing.
+  Test: `Inv9OutputIsNeverTheCommand`.
+- **INV-10 — a wrapped command is one line.** Rows the grid wrapped at the
+  right edge are joined with nothing between them and keep their spaces. A
+  line break there would run the first part of the command alone. Test:
+  `Inv10WrappedCommandIsOneLine`.

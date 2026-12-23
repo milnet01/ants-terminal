@@ -5962,6 +5962,13 @@ QString TerminalWidget::recentOutput(int lines) const {
     return result.join('\n');
 }
 
+bool TerminalWidget::lineWraps(int globalLine) const {
+    const int scrollbackSize = m_grid->scrollbackSize();
+    return globalLine < scrollbackSize
+        ? m_grid->scrollbackLineWrapped(globalLine)
+        : m_grid->screenLineWrapped(globalLine - scrollbackSize);
+}
+
 // ANTS-5061 — one line per LOGICAL line: a row the grid soft-wrapped is
 // joined to the row after it. The window is recentOutput's last `lines`
 // rows, widened backwards to the start of the line it opens in.
@@ -5969,20 +5976,16 @@ QString TerminalWidget::recentLogicalOutput(int lines) const {
     constexpr int kMaxBackRows = 1000;  // bound the widening on a huge line
     const int scrollbackSize = m_grid->scrollbackSize();
     const int totalLines = scrollbackSize + m_grid->rows();
-    const auto wrapped = [&](int i) {
-        return i < scrollbackSize ? m_grid->scrollbackLineWrapped(i)
-                                  : m_grid->screenLineWrapped(i - scrollbackSize);
-    };
 
     int start = std::max(0, totalLines - lines);
-    for (int back = 0; start > 0 && back < kMaxBackRows && wrapped(start - 1); ++back)
+    for (int back = 0; start > 0 && back < kMaxBackRows && lineWraps(start - 1); ++back)
         --start;
 
     QStringList result;
     QString current;
     for (int i = start; i < totalLines; ++i) {
         current += lineText(i);
-        if (!wrapped(i) || i == totalLines - 1) {
+        if (!lineWraps(i) || i == totalLines - 1) {
             result.append(current);
             current.clear();
         }
@@ -6980,16 +6983,16 @@ QString TerminalWidget::commandTextAt(int index) const {
     if (index < 0 || index >= static_cast<int>(regions.size())) return {};
     const PromptRegion &pr = regions[index];
 
-    // Command starts on endLine at commandStartCol. It may wrap onto subsequent
-    // lines until output starts (OSC 133 C) or until the next prompt region.
-    int cmdEndLine = pr.endLine;
-    if (pr.outputStartLine > pr.endLine) cmdEndLine = pr.outputStartLine - 1;
-    else if (index + 1 < static_cast<int>(regions.size()) &&
-             regions[index + 1].startLine > pr.endLine)
-        cmdEndLine = regions[index + 1].startLine - 1;
+    // ANTS-6107 — the command is what stands between B, where the prompt ends,
+    // and C, which Enter puts on a later line. A shell script that sends both
+    // after Enter, or leaves one out, gives no way to tell the command from
+    // its output, and rerunCommandAt would run that output.
+    if (pr.commandStartMs == 0 || !pr.hasOutput || pr.outputStartLine <= pr.endLine)
+        return {};
 
     QString cmd;
-    for (int gl = pr.endLine; gl <= cmdEndLine; ++gl) {
+    QString logicalLine;
+    for (int gl = pr.endLine; gl < pr.outputStartLine; ++gl) {
         QString line = lineText(gl);
         if (gl == pr.endLine) {
             // First line — strip the PS1 prefix up to commandStartCol, a
@@ -7003,10 +7006,14 @@ QString TerminalWidget::commandTextAt(int index) const {
             else if (from >= line.size())
                 line.clear();
         }
+        logicalLine += line;
+        // A wrapped row is full and runs on, unless output starts below it.
+        if (lineWraps(gl) && gl + 1 < pr.outputStartLine) continue;
         // Cells past the command are padded with spaces.
-        chopTrailingWhitespace(line);
+        chopTrailingWhitespace(logicalLine);
         if (!cmd.isEmpty()) cmd += '\n';
-        cmd += line;
+        cmd += logicalLine;
+        logicalLine.clear();
     }
     return cmd;
 }
@@ -7041,7 +7048,10 @@ void TerminalWidget::rerunCommandAt(int index) {
     // ANTS-5029 — only signed OSC 133 markers prove this block came from the
     // shell; program output can print unsigned ones. So an unsigned re-run
     // shows the exact command first and writes it only when accepted.
-    if (m_grid->osc133HmacEnforced()) {
+    // ANTS-6107 — so does one over several lines, whose text also holds the
+    // shell's own continuation prompts, such as "> ".
+    const bool isSigned = m_grid->osc133HmacEnforced();
+    if (isSigned && !cmd.contains('\n')) {
         ptyWrite(bytes);
         ptyWrite(QByteArray("\r"));
         return;
@@ -7049,9 +7059,12 @@ void TerminalWidget::rerunCommandAt(int index) {
     QPointer<TerminalWidget> self(this);
     showSendConfirmation(
         QStringLiteral("confirmRerunDialog"), QStringLiteral("Re-run command"),
-        QStringLiteral("<b>Run this command again?</b><br>"
-                       "Ants cannot confirm it came from your shell, because "
-                       "prompt signing is not set up."),
+        QStringLiteral("<b>Run this command again?</b><br>")
+            + (isSigned
+                   ? QStringLiteral("It covers several lines, and may include "
+                                    "prompt marks your shell added.")
+                   : QStringLiteral("Ants cannot confirm it came from your shell, "
+                                    "because prompt signing is not set up.")),
         cmd, QStringLiteral("&Run"),
         [self, bytes]() {
             if (!self) return;

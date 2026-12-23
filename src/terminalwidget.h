@@ -350,7 +350,9 @@ public:
     //   promptRegionIndexAtLine: finds the region whose range contains
     //     globalLine (prompt line or its output). Returns -1 if none.
     //   commandTextAt: extracts just the command (strips PS1 using the B
-    //     marker column). Multi-line commands are joined with newlines.
+    //     marker column). A command typed over several lines is joined with
+    //     newlines, a wrapped one is not. Empty when the markers do not show
+    //     where the command ends (ANTS-6107).
     //   outputTextAt: extracts output lines between C and next A (or D).
     //   rerunCommandAt: writes the command text + '\r' to the PTY.
     //   toggleFoldAt: flips region.folded and triggers a repaint.
@@ -626,6 +628,9 @@ private:
     // click/hover hit-test.
     const std::vector<UrlSpan> &urlSpansForLine(int globalLine) const;
     QString lineText(int globalLine) const;
+    // Whether the line runs on into the next one: wrapped at the right edge,
+    // not ended by a newline.
+    bool lineWraps(int globalLine) const;
     // Where each UTF-16 unit of lineText(globalLine) sits on the grid.
     // lineText emits a non-BMP codepoint as two units and a cell's combining
     // marks after its base, so a regex offset into that text is not a cell

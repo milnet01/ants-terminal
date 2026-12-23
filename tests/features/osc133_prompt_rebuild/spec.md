@@ -18,11 +18,17 @@ sourced (ANTS-7310).
 - **INV-2** — in an interactive zsh where a precmd hook registered before
   the Ants one runs a command that succeeds, D after `false` carries exit
   code 1.
+- **INV-3** (ANTS-6107) — in an interactive zsh each prompt ends in exactly
+  one B, printed before the command is typed. With a B after Enter the
+  terminal took a command's output for the command, and re-running it ran the
+  output. Where a theme registered after the Ants hook rebuilds `PROMPT` on
+  every prompt, this holds from the second prompt on.
 
 ## How it is tested
 
 `test_osc133_prompt_rebuild.sh` runs each shell interactively on piped
 input, with `TERM_PROGRAM=AntsTerminal`, a test key and an empty config
 dir, then counts the markers in what it printed. The zsh half is skipped,
-with a message, when zsh is not installed. The whole test is skipped when
+with a message, when zsh is not installed. INV-3 gives zsh a terminal of its
+own through `python3`, and is skipped without it. The whole test is skipped when
 neither `ants-osc133-sign` nor `python3` is on PATH.

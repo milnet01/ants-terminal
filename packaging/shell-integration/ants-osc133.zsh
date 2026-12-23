@@ -31,12 +31,12 @@
 #
 # Twin: ants-osc133.bash signs the same markers the same way, and the HMAC
 # verifier is in terminalgrid.cpp. Change the signed message, a marker or the
-# key rule in all three. One difference: this hook sends B after Enter, the
-# bash one at the end of the prompt (roadmap item ANTS-6107).
+# key rule in all three.
 #
-# zsh has both preexec and precmd, so we get the cleanest separation of
-# A (precmd, before PS1), B (preexec, after Enter), C (preexec, just
-# before the command runs), D (precmd, on the next prompt).
+# D and A are printed by precmd, before the prompt. B stands at the end of
+# PS1, so the terminal knows where the typed command starts. C is printed by
+# preexec, after Enter. B must not move there: the terminal would then read
+# the command's output as the command, and "Re-run" would run it (ANTS-6107).
 
 # ANTS-6441 — the key: the key file's first line, else $ANTS_OSC133_KEY. The
 # terminal applies the same rule (src/osc133keyfile.h); change them together.
@@ -150,16 +150,31 @@ __ants_osc133_precmd() {
     typeset -g __ants_osc133_hmac_b="${macs[2]:-}"
     typeset -g __ants_osc133_hmac_c="${macs[3]:-}"
     typeset -g __ants_osc133_signed_id="$new"
+    # This prompt's B, as PS1 text of no width.
+    typeset -g __ants_osc133_new_b="%{$(__ants_osc133_emit B)%}"
+    return $last_exit
+}
+
+# Put this prompt's B at the end of PS1, in place of the last prompt's. It is
+# kept last in precmd_functions, so a prompt theme that rebuilds PS1 on every
+# prompt has done so by then.
+__ants_osc133_place_b() {
+    local last_exit=$?
+    emulate -L zsh   # the user's options must not change what // matches
+    [ -n "${__ants_osc133_shown_b:-}" ] && PS1="${PS1//$__ants_osc133_shown_b/}"
+    PS1="${PS1}${__ants_osc133_new_b}"
+    typeset -g __ants_osc133_shown_b="$__ants_osc133_new_b"
+    precmd_functions=(${precmd_functions:#__ants_osc133_place_b} __ants_osc133_place_b)
     return $last_exit
 }
 
 __ants_osc133_preexec() {
-    __ants_osc133_emit "B"
-    __ants_osc133_emit "C"
+    __ants_osc133_emit C
 }
 
 # autoload + add-zsh-hook is the idiomatic way to chain into precmd /
 # preexec without clobbering existing user hooks.
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd  __ants_osc133_precmd
+add-zsh-hook precmd  __ants_osc133_place_b
 add-zsh-hook preexec __ants_osc133_preexec
