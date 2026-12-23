@@ -60,4 +60,7 @@ exercised without instantiating any QWidget).
   Covers each kind of button `buildAppStylesheet` has rules for: push
   buttons, the Roadmap window's tool buttons and the pulsing model chip. The
   test draws each button and reads both colours off the drawing. A disabled
-  button's figure is printed, not required.
+  button's figure is printed, not required. The same floor holds for text on
+  a selection or highlight: a menu-bar or menu entry, a selected or hovered
+  tab, a selected or hovered list, tree, table or command-palette row, a
+  selected combo-box row, and selected text in a line, text or number field.
