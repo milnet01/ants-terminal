@@ -2,11 +2,10 @@
 #include "claudebgtasks.h"
 #include "claudetasklist.h"
 #include "claudetranscriptwatch.h"
+#include "workerthread.h"
 
 #include <QDateTime>
 #include <QFileInfo>
-#include <QCoreApplication>
-#include <QPointer>
 #include <QSet>
 #include <QThread>
 
@@ -19,24 +18,6 @@ namespace {
 QSet<QString> &primesInFlight() {
     static QSet<QString> inFlight;
     return inFlight;
-}
-
-// Workers still walking. Waited for at quit, so none outlives the function
-// statics its fold uses. GUI thread only.
-QList<QPointer<QThread>> &coldWalkers() {
-    static QList<QPointer<QThread>> walkers;
-    return walkers;
-}
-
-void waitForColdWalkersAtQuit() {
-    static bool hooked = false;
-    if (hooked || !QCoreApplication::instance()) return;
-    hooked = true;
-    QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, [] {
-        for (const QPointer<QThread> &t : std::as_const(coldWalkers()))
-            if (t) t->wait();
-        coldWalkers().clear();
-    });
 }
 
 // One cold walk, folded into both kinds at once (ANTS-7317).
@@ -129,22 +110,19 @@ bool ClaudeTranscriptTracker::primeColdWalk(const QString &path) {
     QObject::connect(worker, &QThread::finished, &ClaudeTranscriptWatch::instance(),
         [path, result] {
             primesInFlight().remove(path);
-            coldWalkers().removeIf([](const QPointer<QThread> &t) { return !t || t->isFinished(); });
             // A walk that could not read the file primed nothing; announcing
             // it would only start the next walk at once.
             if (!result->cursor.primed) return;
             install(path, std::move(*result));
             emit ClaudeTranscriptWatch::instance().coldWalkLanded(path);
         }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
     if (!worker->isRunning() && !worker->isFinished()) {   // no thread to be had
         primesInFlight().remove(path);
         delete worker;
         install(path, walkCold(path));
         return true;
     }
-    waitForColdWalkersAtQuit();
-    coldWalkers().append(worker);
     return false;
 }
 

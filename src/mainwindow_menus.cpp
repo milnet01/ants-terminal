@@ -10,6 +10,7 @@
 #include "shellutils.h"
 #include "themes.h"             // ANTS-1325: include directly where Themes:: is called
 #include "terminalwidget.h"
+#include "workerthread.h"
 #include "commandpalette.h"
 #include "aidialog.h"
 #include "sshdialog.h"
@@ -504,7 +505,7 @@ void MainWindow::setupToolsMenu() {
             });
             dlg->show();
         }, Qt::QueuedConnection);
-        worker->start();
+        startWaitedForAtQuit(worker);
     });
 
     // ANTS-1721 / ANTS-1722 — native AI review dialogs (no Claude tokens).

@@ -36,6 +36,7 @@
 #include <QProcess>
 #include <QScopedValueRollback>
 #include <QThread>
+#include <QThreadPool>
 #include <algorithm>
 #include <functional>
 #include <limits>
@@ -1793,16 +1794,16 @@ QJsonDocument RemoteControl::cmdSessionOrient(const QJsonObject &req)
     // first call, so the session's first find_sources reads warm. Page
     // cache only (one reused buffer, no in-process cache) → OS-managed +
     // self-evicting, zero process-heap budget. The worker captures only a
-    // QString by value and touches no `this` state, so its lifetime is
-    // independent of the server. Fires once per project root per session;
-    // a project without src/+tests/ warms 0 files and costs nothing.
+    // QString by value and touches no `this` state. Fires once per project
+    // root per session; a project without src/+tests/ warms 0 files and
+    // costs nothing.
     if (!m_prewarmedRoots.contains(rootCanonical)) {
         m_prewarmedRoots.insert(rootCanonical);
-        QThread *warm = QThread::create([warmRoot = rootCanonical]() {
+        // On the global pool: ~QCoreApplication waits for it, and prewarm
+        // stops at the next file once the application is closing.
+        QThreadPool::globalInstance()->start([warmRoot = rootCanonical]() {
             FindSources::prewarm(warmRoot);
         });
-        connect(warm, &QThread::finished, warm, &QObject::deleteLater);
-        warm->start();
     }
 
     // --- feedback_pending (ANTS-1964, ANTS-1961 follow-on "b") ---

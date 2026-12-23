@@ -6,6 +6,7 @@
 #include "config.h"
 #include "dialogchrome.h"
 #include "roadmapfoldin.h"
+#include "workerthread.h"
 
 #include <QDate>
 #include <QEvent>
@@ -224,7 +225,7 @@ void ReviewDialogBase::runOffGuiThread(
         if (*step) (*step)();
         refreshDispatchButton();
     }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 }
 
 void ReviewDialogBase::setJobRunner(LlmDispatcher::JobRunner runner) {

@@ -2589,7 +2589,9 @@ if(ANTS_TESTS)
                 # ANTS-7410 — one tab lookup, pane teardown and peer fold.
                 tests/features/mainwindow_shared_steps/test_mainwindow_shared_steps.cpp
                 # ANTS-8007 — a worker's result never reaches a destroyed object.
-                tests/features/future_context_callback/test_future_context_callback.cpp)
+                tests/features/future_context_callback/test_future_context_callback.cpp
+                # ANTS-8035 — quitting waits for a running worker.
+                tests/features/workers_waited_at_quit/test_workers_waited_at_quit.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.

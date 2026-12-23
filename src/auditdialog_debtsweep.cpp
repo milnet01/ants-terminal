@@ -8,6 +8,7 @@
 #include "llmclient.h"
 #include "dialogchrome.h"
 #include "tooldetectionengine.h"
+#include "workerthread.h"
 #include "config.h"
 #include <QDate>
 #include <QFont>
@@ -90,7 +91,7 @@ void AuditDialog::requestDebtScan() {
         if (std::exchange(m_debtScanAgain, false))
             requestDebtScan();
     }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 }
 
 bool AuditDialog::debtFixInline(const DebtSweepEngine::Finding &f) {

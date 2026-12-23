@@ -16,6 +16,7 @@
 #include "stickycommandtext.h" // ANTS-5027 — sticky-header command text
 #include "themes.h"
 #include "utf16append.h"     // codepoint → UTF-16, one rule for every line builder
+#include "workerthread.h"
 
 #include <QImageReader>
 #include <QPainter>
@@ -3134,7 +3135,7 @@ void TerminalWidget::pasteFromClipboard(QClipboard::Mode mode) {
                                                    .arg(filename));
                         }
                     }, Qt::QueuedConnection);
-            worker->start();
+            startWaitedForAtQuit(worker);
             return;
         }
     }

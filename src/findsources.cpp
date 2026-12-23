@@ -6,6 +6,7 @@
 #include "paralleleach.h"      // ANTS-7953
 #include "projectsettings.h"   // ANTS-3489 — source_roots / test_roots override
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -412,6 +413,7 @@ int prewarm(const QString &projectRoot) {
     const qint64 contentByteCap = Options{}.contentByteCap;
     QByteArray scratch;  // reused; holds one file's prefix at a time
     for (const QString &rel : candidates) {
+        if (QCoreApplication::closingDown()) break;  // quitting waits for this
         QFile f(rootCanonical + QLatin1Char('/') + rel);
         if (f.open(QIODevice::ReadOnly)) {
             // The read pulls the file's leading pages into the OS cache;

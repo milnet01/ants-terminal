@@ -8,6 +8,7 @@
 
 #include "dialogchrome.h"
 #include "outlinedprogressbar.h"
+#include "workerthread.h"
 
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -296,7 +297,7 @@ void UpdateDialog::fetchAppImage() {
             emit updateInstalled(version);
             showRestartPage(version);
         }, Qt::QueuedConnection);
-        worker->start();
+        startWaitedForAtQuit(worker);
     });
 }
 

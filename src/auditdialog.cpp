@@ -20,6 +20,7 @@
 #include "themes.h"
 #include "toggleswitch.h"
 #include "tooldetectionengine.h"
+#include "workerthread.h"
 #include "config.h"
 #include "processdrain.h"
 #include "processgroup.h"  // ANTS-5038 — stop a check's whole process tree
@@ -1384,7 +1385,7 @@ void AuditDialog::startRoadmapFold(int count, const QString &releaseHeading,
         done(result->ok);
         emit roadmapFoldFinished(result->ok);
     }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 }
 
 QString AuditDialog::foldBusyText() {
@@ -2720,7 +2721,7 @@ void AuditDialog::requestRecentChangeSets(bool includeLines,
         m_recentScopeError = std::move(result->error);
         for (const auto &waiter : std::exchange(m_recentScopeWaiters, {})) waiter();
     }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 }
 
 void AuditDialog::runAudit() {
@@ -2991,7 +2992,7 @@ void AuditDialog::startCheck(int index) {
             }
             handleCheckOutput(index, *output);
         }, Qt::QueuedConnection);
-        worker->start();
+        startWaitedForAtQuit(worker);
         return;
     }
 

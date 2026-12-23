@@ -6,6 +6,7 @@
 #include "build_info.h"  // ANTS-1222: configure-time build metadata
 #include "dialogchrome.h"  // ANTS-1766: theme-aware frameless chrome
 #include "mcpdversion.h"   // ANTS-5340: the ants-mcpd build line
+#include "workerthread.h"
 
 #include <QApplication>
 #include <QDir>
@@ -230,7 +231,7 @@ void showAboutAnts(QWidget *parent, const QList<TabShells> &tabs) {
             label->setText(body(*lines));
         fitToText(dlg);
     }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 }
 
 void showAboutQt(QWidget *parent) {

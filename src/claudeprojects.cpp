@@ -2,6 +2,7 @@
 #include "claudeintegration.h"
 #include "config.h"
 #include "dialogchrome.h"
+#include "workerthread.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -204,7 +205,7 @@ void ClaudeProjectsDialog::refresh() {
         m_projects = std::move(*projects);
         populateProjects();
     }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 
     m_sessionTree->clear();
     m_previewPane->clear();
@@ -332,7 +333,7 @@ void ClaudeProjectsDialog::loadSummaries(int projectIndex) {
         const int row = selected.isEmpty() ? -1 : selected.first()->data(0, Qt::UserRole).toInt();
         if (rows.contains(row)) showSessionPreview(loaded[row]);
     }, Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 }
 
 int ClaudeProjectsDialog::selectedProjectIndex() const {

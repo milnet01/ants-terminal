@@ -18,6 +18,7 @@
 #include "remotecontrolgate.h"
 #include "rootprovider.h"
 #include "testauditengine.h"  // ANTS-1397 — test_audit_* trio engine
+#include "workerthread.h"
 #ifdef ANTS_LUA_PLUGINS
 #include "luaengine.h"        // ANTS-2093 — project_query
 #endif
@@ -137,7 +138,7 @@ void startAuditWorker(
     QObject::connect(worker, &QThread::finished, ci,
         [result, done = std::move(done)]() { done(*result); },
         Qt::QueuedConnection);
-    worker->start();
+    startWaitedForAtQuit(worker);
 }
 
 // ANTS-1351 — the audit_run handler: the in-flight gate, then the sweep on its
