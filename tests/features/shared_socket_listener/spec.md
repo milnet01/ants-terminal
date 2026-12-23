@@ -40,6 +40,15 @@ connections closed in, whichever window served each one. *Test:*
 both reach the owner in that order and that the decode ran off the GUI
 thread.
 
+## ANTS-4457 — a lost hook event is logged
+
+A hook server that cannot start always logs a line naming why. With Claude
+logging on, an event over the size cap and one that is not a JSON object each
+log a line with the byte count, never the event's text. With network logging
+on, a connection refused at the live-connection cap logs one too. A connection
+that sends nothing logs nothing. *Test:*
+`SharedSocketListener.Ants4457HookFailuresAreLogged`.
+
 ## ANTS-5138 — the client waits for a slow first byte
 
 `RemoteControl::runClient` waits for the first byte of a reply for up to its

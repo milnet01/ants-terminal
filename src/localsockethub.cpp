@@ -54,6 +54,8 @@ QString socketPathTooLong(const QString &path) {
 
 bool admitLiveConnection(QObject *context, QLocalSocket *socket, int &live) {
     if (live >= kMaxLiveConnections) {
+        ANTS_LOG(DebugLog::Network, "local socket: connection refused, %d already live",
+                 live);
         socket->disconnectFromServer();
         socket->deleteLater();
         return false;
@@ -111,7 +113,15 @@ void LocalSocketHub::decodeAndDeliverHookEvent(const QString &path, QByteArray r
     QMetaObject::invokeMethod(m_decodeSink, [this, path, raw = std::move(raw)]() {
         s_lastHookDecodeThread.store(QThread::currentThread());
         const QJsonDocument doc = QJsonDocument::fromJson(raw);
-        if (!doc.isObject()) return;
+        if (!doc.isObject()) {
+            // Empty means a connection that sent nothing, or one the reader
+            // dropped over its cap and logged. The bytes stay out of the log:
+            // they can hold a command or a file's text.
+            if (!raw.isEmpty())
+                ANTS_LOG(DebugLog::Claude, "hook-drop (not a JSON object): %lld bytes",
+                         static_cast<long long>(raw.size()));
+            return;
+        }
         QMetaObject::invokeMethod(this, [this, path, event = doc.object()]() {
             deliverHookEvent(path, event);
         }, Qt::QueuedConnection);

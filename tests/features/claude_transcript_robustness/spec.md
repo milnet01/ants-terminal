@@ -180,6 +180,13 @@ with `inner_call_index` after a tool result still reads `Thinking`. The
 open question is read from the hooks and Claude Code's own status instead
 (`claude_question_prompt_dot` INV-10 and INV-11).
 
+**INV-23** — A project folder name decodes to the directory on disk that
+encodes to it (ANTS-4457). Claude Code folds every character that is not a
+letter or digit to `-`, so underscores, dots, spaces, hidden directories and
+names with several hyphens all resolve. INV-5's fallback applies only when no
+such directory exists. *Test:*
+`ClaudeTranscriptRobustness.Inv23FoldedNamesDecodeToTheDirectoryOnDisk`.
+
 ## Out of scope
 
 - Rendering/presentation of `thinking` blocks in the transcript

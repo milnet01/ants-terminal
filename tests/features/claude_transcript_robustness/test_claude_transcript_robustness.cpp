@@ -866,6 +866,27 @@ TEST(ClaudeTranscriptRobustness, Main) {
     if (failures) FAIL();
 }
 
+// INV-23 (ANTS-4457) — every character Claude Code folds to a hyphen is found
+// again on disk, and so is a name with more than one of them.
+TEST(ClaudeTranscriptRobustness, Inv23FoldedNamesDecodeToTheDirectoryOnDisk) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    for (const char *relative : {"my_project", "site.example.com/src", "PC Games/one two three",
+                                 ".hidden/work", "my-very-long-name"}) {
+        const QString real = tmp.path() + '/' + QLatin1String(relative);
+        ASSERT_TRUE(QDir().mkpath(real));
+        EXPECT_EQ(ClaudeIntegration::decodeProjectPath(
+                      ClaudeIntegration::encodeProjectPath(real)).toStdString(),
+                  real.toStdString());
+    }
+    // Both `a/b` and `a-b` exist: the separator still wins.
+    ASSERT_TRUE(QDir().mkpath(tmp.path() + "/a/b"));
+    ASSERT_TRUE(QDir().mkpath(tmp.path() + "/a-b"));
+    EXPECT_EQ(ClaudeIntegration::decodeProjectPath(
+                  ClaudeIntegration::encodeProjectPath(tmp.path() + "/a-b")).toStdString(),
+              (tmp.path() + "/a/b").toStdString());
+}
+
 // INV-20 (ANTS-6626) — when the state search widens past the first window,
 // the /compact and plan-mode walks read the wider window too.
 TEST(ClaudeTranscriptRobustness, Inv20WidenedWindowFeedsCompactAndPlanMode) {

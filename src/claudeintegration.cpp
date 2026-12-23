@@ -134,13 +134,22 @@ QString ClaudeIntegration::defaultHookSocketPath() {
 
 bool ClaudeIntegration::startHookServer(const QString &socketPath) {
     if (m_hookServer) return true;
-    if (socketPath.isEmpty()) return false;
+    // Without this server a hook reaches nothing and the Claude status comes
+    // from the transcript alone, so a failure to start is always logged.
+    if (socketPath.isEmpty()) {
+        ANTS_LOG_ALWAYS("claude hook server not started: no private runtime directory");
+        return false;
+    }
 
     // ANTS-5144 § 2.2 — every window shares one server per path, so a second
     // window attaches instead of taking the path from the first. The hub
     // keeps ANTS-1132's UserAccessOption and safe-unlink guards.
     m_hookServer = ants::LocalSocketHub::instance().acquire(socketPath);
-    if (!m_hookServer) return false;
+    if (!m_hookServer) {
+        ANTS_LOG_ALWAYS("claude hook server not started: could not listen on %s",
+                        qUtf8Printable(socketPath));
+        return false;
+    }
     m_hookSocketPath = socketPath;
     ants::LocalSocketHub::instance().attach(
         socketPath, this,
@@ -206,6 +215,9 @@ void ClaudeIntegration::onHookConnection() {
             // ANTS-6397 — empty the buffer and latch: the disconnected handler
             // below parses it, so over-cap bytes left in it would be parsed.
             if (buf->size() > kMaxSocketRequestBytes) {
+                ANTS_LOG(DebugLog::Claude, "hook-drop (over cap): %lld bytes and more, cap %lld",
+                         static_cast<long long>(buf->size()),
+                         static_cast<long long>(kMaxSocketRequestBytes));
                 buf->clear();
                 *overCap = true;
                 socket->disconnectFromServer();
@@ -308,7 +320,7 @@ void ClaudeIntegration::processHookEvent(const QJsonObject &event) {
     if (coldStart && isColdStartDroppable) {
         if (DebugLog::enabled(DebugLog::Claude)) {
             ANTS_LOG(DebugLog::Claude,
-                     "hook-drop (cold-start): session=%s hook=%s",
+                     "hook-drop (cold-start): session=%.8s hook=%s",
                      incomingSessionId.toUtf8().constData(),
                      hookName.toUtf8().constData());
         }

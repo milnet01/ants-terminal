@@ -28,6 +28,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 // ANTS-5089 — one JSONL transcript record. Tool results routinely exceed
 // the old 64 KiB readLine cap, and a capped readLine hands the rest of the
@@ -807,13 +808,19 @@ QStringList ClaudeIntegration::recentSessions() const {
     QDir claudeDir(ConfigPaths::claudeProjectsDir());
     if (!claudeDir.exists()) return sessions;
 
-    for (const QString &projDir : claudeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        QDir proj(claudeDir.filePath(projDir));
-        for (const QFileInfo &fi : proj.entryInfoList({"*.jsonl"}, QDir::Files, QDir::Time)) {
-            sessions.append(fi.absoluteFilePath());
-            if (sessions.size() >= 20) return sessions;
-        }
-    }
+    // The newest of every project, then the newest of those: the transcript
+    // dialog opens on the first entry.
+    constexpr int kMaxSessions = 20;
+    QFileInfoList newest;
+    for (const QString &projDir : claudeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        newest += QDir(claudeDir.filePath(projDir))
+                      .entryInfoList({"*.jsonl"}, QDir::Files, QDir::Time)
+                      .mid(0, kMaxSessions);
+    std::sort(newest.begin(), newest.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified() > b.lastModified();
+    });
+    for (const QFileInfo &fi : newest.mid(0, kMaxSessions))
+        sessions.append(fi.absoluteFilePath());
     return sessions;
 }
 
@@ -1388,27 +1395,48 @@ void ClaudeIntegration::updateTouchedFiles(const QString &toolName,
 
 // --- Project / Session Discovery ---
 
+// The directory below `dir` whose path encodes to `rest`, or empty. Shorter
+// names go first, so `a/b` wins over `a-b` when both exist.
+static QString directoryEncodedAs(const QString &dir, const QString &rest) {
+    QStringList names =
+        QDir(dir).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot);
+    std::stable_sort(names.begin(), names.end(), [](const QString &a, const QString &b) {
+        return a.size() < b.size();
+    });
+    for (const QString &name : std::as_const(names)) {
+        const QString folded = SessionCost::folderNameFor(name);
+        const QString path = QDir(dir).filePath(name);
+        if (folded == rest) return path;
+        if (!rest.startsWith(folded + QLatin1Char('-'))) continue;
+        const QString below = directoryEncodedAs(path, rest.mid(folded.size() + 1));
+        if (!below.isEmpty()) return below;
+    }
+    return {};
+}
+
 QString ClaudeIntegration::decodeProjectPath(const QString &encoded) {
-    // Claude Code encodes absolute project paths by replacing `/` with `-`.
+    // Claude Code encodes an absolute project path by replacing every
+    // character that is not a letter or digit with `-` (encodeProjectPath).
     // The encoding is lossy: a leaf named `my-project` collides with the
     // two-segment path `my/project`. The preferred source of truth is the
     // `cwd` field inside the JSONL transcript (extractCwdFromTranscript) —
     // this function is the last-resort fallback for when no transcript is
     // available.
     //
-    // Strategy: greedy left-to-right walk that probes the filesystem.
-    // At each hyphen we check which form (`/` vs embedded `-`) points at
+    // Strategy: find the directory on disk that encodes to this name. When
+    // there is none, a greedy left-to-right walk that probes the filesystem:
+    // at each hyphen we check which form (`/` vs embedded `-`) points at
     // something that exists on disk and prefer that. When neither candidate
     // exists we default to `/` (matches the legacy behavior for paths
     // without embedded hyphens, so well-formed cases don't regress).
     //
-    // ANTS-1845: the QFileInfo::exists() probes run on paths built from a
+    // ANTS-1845: the probes run on paths built from a
     // `~/.claude/projects/<dir>` entry name. Those entries are written by
-    // Claude Code under the user's own home (same UID), the probe count is
-    // bounded by the hyphen count in the name, and this path is only
+    // Claude Code under the user's own home (same UID), only directories
+    // whose names match the entry's text are listed, and this path is only
     // reached as a last resort (session metadata + transcript cwd both
-    // failed). No write, no symlink follow — pure existence checks — so
-    // the attacker-influence surface is negligible.
+    // failed). Nothing is opened or written — directory listings and
+    // existence checks only — so the attacker-influence surface is negligible.
     // ANTS-4457 — the value returned here is published by the caller as a
     // project root, so it must not be a traversal or a relative path. The
     // ANTS-1845 assessment above covers the existence PROBING and stands;
@@ -1421,6 +1449,9 @@ QString ClaudeIntegration::decodeProjectPath(const QString &encoded) {
     if (tokens.isEmpty() || tokens.first().isEmpty()) return QStringLiteral("/");
     for (const QString &t : tokens)
         if (t == QLatin1String("..")) return {};
+
+    const QString onDisk = directoryEncodedAs(QStringLiteral("/"), encoded.mid(1));
+    if (!onDisk.isEmpty()) return onDisk;
 
     QString path = QLatin1Char('/') + tokens.first();
     for (int i = 1; i < tokens.size(); ++i) {
