@@ -43,8 +43,8 @@ last_log="$(git log -1 --format='%s' 2>/dev/null | head -c 80 | ants_quote)"
     printf '[ants:project] branch=%s ahead=%s behind=%s last=%s\n' \
         "$branch" "${ahead:-0}" "${behind:-0}" "$last_log"
     # ANTS-5734 § 2.8 — the one-call symbol lookup, named early so the cap
-    # never cuts it.
-    printf '[ants:verbs] trace: definition, callers, refs, tests in 1 call; include:[docs] for doc lines\n'
+    # never cuts it. ANTS-5739 — two verbs sessions hand-wrote scripts for.
+    printf '[ants:verbs] trace: definition, callers, refs, tests in 1 call; include:[docs] for doc lines. apply_edits: replacements across files. file_outline paths:[...]: headings of many docs\n'
     # ANTS-4516 — the installed pack silently drifting from this repo is
     # worth a line: a hook fix here has no effect on the machine until the
     # installer runs, and nothing runs it. Emitted before the softer lines
