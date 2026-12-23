@@ -78,10 +78,16 @@ bool onlyPartOf(const QString &line, const QString &id) {
     return mentions > 0 && crossRefs == mentions;
 }
 
-// Version heading `## [<ver>]<sep><date>`. Returns false if not a version line.
+// Section heading: `## [<ver>]<sep><date>`, or the dated `## <yyyy-MM-dd>`,
+// whose date is its version too. Returns false for any other line.
 bool parseVersionHeading(const QString &line, QString &version, QString &date,
                          bool &unreleased) {
-    if (!line.startsWith(QLatin1String("## ["))) return false;
+    if (!MarkdownScan::isChangelogSectionHeading(line)) return false;
+    if (!line.startsWith(QLatin1String("## ["))) {
+        version = date = line.mid(3).trimmed();
+        unreleased = false;
+        return true;
+    }
     const int close = line.indexOf(QLatin1Char(']'), 4);
     if (close < 0) return false;
     version = line.mid(4, close - 4).trimmed();
@@ -166,7 +172,7 @@ QVector<bool> sectionFenceMask(const QStringList &lines) {
     QVector<bool> mask(lines.size(), false);
     int from = 0;
     for (int i = 1; i <= lines.size(); ++i) {
-        if (i < lines.size() && !lines.at(i).startsWith(QLatin1String("## [")))
+        if (i < lines.size() && !MarkdownScan::isChangelogSectionHeading(lines.at(i)))
             continue;
         const QVector<bool> part = MarkdownScan::fenceMask(lines.mid(from, i - from));
         std::copy(part.cbegin(), part.cend(), mask.begin() + from);
@@ -400,8 +406,8 @@ QList<DocFinding::Finding> lint(const QString &markdown, const QString &relPath,
         const QString &l = lines.at(i);
         if (fence.at(i)) continue;  // fenced code is never a finding
         // Any unfenced `## ` starts a section here. parse, citationsByVersion
-        // and releaseLint start one only at `## [`, fenced or not
-        // (ANTS-6029, ANTS-6033).
+        // and releaseLint start one only at a version or date heading, fenced
+        // or not (ANTS-6033).
         if (l.startsWith(QLatin1String("## "))) {
             QString ver, date;
             bool unreleased = false;

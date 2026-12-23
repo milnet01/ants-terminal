@@ -41,6 +41,18 @@ QString Forwarder::terminalTimeoutEnvelope(const QString &detail) {
     return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
 }
 
+QString Forwarder::replyLostEnvelope(const QString &detail) {
+    QJsonObject env;
+    env[QStringLiteral("ok")]    = false;
+    env[QStringLiteral("code")]  = QStringLiteral("reply_lost");
+    env[QStringLiteral("error")] = QStringLiteral(
+        "Ants Terminal took the request and its reply was lost (%1)").arg(detail);
+    env[QStringLiteral("hint")]  = QStringLiteral(
+        "the call may have run: check its effect before retrying anything "
+        "that writes; a read can be retried unchanged");
+    return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
+}
+
 void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
                         FailFn onFail) {
     const uid_t me = ::getuid();
@@ -91,6 +103,13 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
         else    st->onFail(failEnvelope);
     };
 
+    // A failure other than the deadline: before the request is written nothing
+    // ran; after it, the call may have.
+    auto failed = [st, finish](const QString &detail) {
+        finish(false, st->sent ? replyLostEnvelope(detail)
+                               : noTerminalEnvelope(detail));
+    };
+
     // ANTS-4845 — once the request is written the terminal is running, so a
     // missed deadline is a slow call, not a missing terminal.
     connect(timer, &QTimer::timeout, sock, [st, finish, path, ms = m_timeoutMs] {
@@ -114,12 +133,12 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
         st->sent = true;
     };
     connect(sock, &QLocalSocket::connected, sock, onConnected);
-    connect(sock, &QLocalSocket::readyRead, sock, [sock, st, finish] {
+    connect(sock, &QLocalSocket::readyRead, sock, [sock, st, finish, failed] {
         // ANTS-7347 — the first '\n' ends the call, so bytes already held have none.
         const qsizetype scanned = st->buf.size();
         st->buf += sock->readAll();
         if (st->buf.size() > kMaxReplyBytes) {
-            finish(false, noTerminalEnvelope(QStringLiteral("reply exceeded %1 MiB").arg(kMaxReplyBytes / (1024 * 1024))));
+            failed(QStringLiteral("reply exceeded %1 MiB").arg(kMaxReplyBytes / (1024 * 1024)));
             return;
         }
         // ANTS-1769 — '\n' ends a reply; compact JSON carries no raw newline.
@@ -129,22 +148,19 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
             finish(true, {});
         }
     });
-    connect(sock, &QLocalSocket::disconnected, sock, [st, finish, path] {
+    connect(sock, &QLocalSocket::disconnected, sock, [st, failed, path] {
         if (st->buf.isEmpty()) {
-            finish(false, noTerminalEnvelope(
-                QStringLiteral("%1 closed without replying").arg(path)));
+            failed(QStringLiteral("%1 closed without replying").arg(path));
             return;
         }
         // A reply cut off before its terminator is not a reply.
-        finish(false, noTerminalEnvelope(
-            QStringLiteral("%1 closed mid-reply").arg(path)));
+        failed(QStringLiteral("%1 closed mid-reply").arg(path));
     });
     connect(sock, &QLocalSocket::errorOccurred, sock,
-            [sock, st, finish, path](QLocalSocket::LocalSocketError) {
+            [sock, st, failed, path](QLocalSocket::LocalSocketError) {
         // PeerClosedError after a complete reply is handled by readyRead.
         if (st->done) return;
-        finish(false, noTerminalEnvelope(
-            QStringLiteral("%1: %2").arg(path, sock->errorString())));
+        failed(QStringLiteral("%1: %2").arg(path, sock->errorString()));
     });
 
     timer->start(m_timeoutMs);

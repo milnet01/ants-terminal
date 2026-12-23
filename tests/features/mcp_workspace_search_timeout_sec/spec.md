@@ -29,3 +29,5 @@ fallback hint.
   with `default: 5`, `minimum: 1`, `maximum: 30`.
 - **INV-6** — the `workspace_search` tool description mentions
   `timeout_sec` and the new default of 5 seconds.
+- **INV-7** — (ANTS-5893) the `timeout_sec` description does not call an
+  out-of-range value clamped: it uses the default.

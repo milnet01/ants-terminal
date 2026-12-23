@@ -115,3 +115,12 @@ overrides an output ceiling the rest of rg's output would have passed.
 | Test | What it checks |
 |---|---|
 | `Ants7318FullPageStopsBeforeOutputCap` | Sixty small files over an output ceiling the first file stays under: `max_results:2` returns two rows, `next_offset:2` and `truncated_reason:"max_results"`, not `output_cap`. |
+
+## ANTS-5894 — the downshift note names a real argument
+
+`workspace_search` takes `headline_only:true`, not a `mode`, and the
+`max_bytes` description says so.
+
+| Test | What it checks |
+|---|---|
+| `Ants5894MaxBytesNamesHeadlineOnly` | Source scrape: no `mode=headline_only` in the schema source. |

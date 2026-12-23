@@ -9,6 +9,7 @@
 #include "../../_support/expect.h"
 
 #include <QDir>
+#include <QJsonDocument>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -344,4 +345,26 @@ TEST(DocSymbolsLocator, Inv9RustModulePathAndImpl) {
            "INV-9: a module the file is not stays unresolved",
            at("network::validate_serial()"));
     EXPECT_EQ(0, expect_finish());
+}
+
+// INV-10 (ANTS-5962) — a count the resolver's cap cut short is named as a floor.
+TEST(DocSymbolsLocator, Ants5962CappedCountIsMarkedAFloor) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/src")));
+    for (int i = 0; i < 60; ++i) {
+        QFile f(root + QStringLiteral("/src/f%1.cpp").arg(i));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int manyDefs() {\n    return 0;\n}\n");
+    }
+    DocSymbols::Options opts;
+    opts.rootCanonical = root;
+    const DocSymbols::ScanResult r = DocSymbols::scan(
+        QStringLiteral("Call `manyDefs()`.\n"), QStringLiteral("docs/x.md"), opts);
+    const QJsonObject o = RemoteControl::docSymbolsBuildLocatorResponse(
+        DocSymbols::locate(r.symbols), false, {});
+    EXPECT_EQ(o.value(QStringLiteral("ambiguous_at_least")).toArray(),
+              QJsonArray{QStringLiteral("manyDefs()")})
+        << QJsonDocument(o).toJson().constData();
 }

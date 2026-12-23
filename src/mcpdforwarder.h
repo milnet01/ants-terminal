@@ -4,9 +4,9 @@
 // the request line verbatim, and relays the reply line verbatim: it does not
 // parse, re-wrap, re-cap or re-sanitise, because the terminal's reply is
 // already a complete envelope. On a failure it hands back a `no_terminal`
-// envelope for the pipeline to wrap like any other refusal, or
-// `terminal_timeout` when the terminal took the request and missed the
-// deadline (ANTS-4845).
+// envelope for the pipeline to wrap like any other refusal. Once the terminal
+// has the request it hands back `terminal_timeout` when the deadline is missed
+// (ANTS-4845), or `reply_lost` when no whole reply arrives.
 
 #pragma once
 
@@ -34,6 +34,10 @@ public:
     // The `terminal_timeout` envelope: the request was sent and no reply came
     // before the deadline. The terminal may still carry the call out.
     static QString terminalTimeoutEnvelope(const QString &detail);
+
+    // The `reply_lost` envelope: the request was sent and the reply was cut
+    // off or too large. The terminal may have carried the call out.
+    static QString replyLostEnvelope(const QString &detail);
 
     // The connect-and-reply deadline. 60 s; a test shortens it.
     void setTimeoutMs(int ms) { m_timeoutMs = ms; }

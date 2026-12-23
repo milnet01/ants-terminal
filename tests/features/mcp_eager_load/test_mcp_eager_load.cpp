@@ -620,3 +620,25 @@ TEST(McpEagerLoad, Ants6626SchemasMatchWhatTheVerbAccepts) {
             << verb << " sends the six characters \\u2014 for an em dash";
     }
 }
+
+// ANTS-5904 — the symbol verbs' descriptions name the generic lane, which
+// their `lang` argument accepts.
+TEST(McpEagerLoad, Ants5904SymbolVerbsNameTheGenericLane) {
+    ClaudeIntegration ci;
+    const QJsonArray tools =
+        mcpCall(ci, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})")
+            .value(QStringLiteral("tools")).toArray();
+    int seen = 0;
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        const QString name = t.value(QStringLiteral("name")).toString();
+        if (name != QLatin1String("find_definition")
+            && name != QLatin1String("find_caller"))
+            continue;
+        ++seen;
+        EXPECT_TRUE(t.value(QStringLiteral("description")).toString()
+                        .contains(QStringLiteral("generic")))
+            << name.toStdString();
+    }
+    EXPECT_EQ(seen, 2);
+}

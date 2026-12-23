@@ -1776,8 +1776,8 @@ QJsonDocument RemoteControl::cmdSessionOrient(const QJsonObject &req)
                 sg[QStringLiteral("write_via")]            =
                     QStringLiteral("project_settings op:\"init\"");
                 sg[QStringLiteral("next_step")]            =
-                    QStringLiteral("run project_settings op:\"init\" to "
-                                   "index these source_roots");
+                    QStringLiteral("run project_settings op:\"init\" "
+                                   "to record these settings");
                 sg[QStringLiteral("default_source_count")] = sug.defaultSourceCount;
                 sg[QStringLiteral("total_source_count")]   = sug.totalSourceCount;
                 result[QStringLiteral("project_settings_suggestion")] = sg;

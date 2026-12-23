@@ -1287,3 +1287,23 @@ TEST(ChangelogQueryParse, Ants6588ReaderMatchesTheWriter) {
     EXPECT_TRUE(lintShape(fs).filter(QStringLiteral("unknown_category")).isEmpty())
         << lintShape(fs).join(QLatin1Char(' ')).toStdString();
 }
+
+// ANTS-6029 — a day closed with op:release dated:true is its own section.
+TEST(ChangelogQueryParse, Ants6029DatedHeadingStartsASection) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n"
+        "## [Unreleased]\n\n"
+        "## 2026-12-01\n\n"
+        "### Added\n\n"
+        "- **Closed that day.** (ANTS-4001)\n");
+    const ParseResult r = ChangelogQuery::parse(md, kPrefix);
+    const Entry *e = findEntry(r, "Closed that day");
+    ASSERT_NE(e, nullptr);
+    EXPECT_FALSE(e->unreleased);
+    EXPECT_EQ(e->version, QStringLiteral("2026-12-01"));
+    EXPECT_EQ(e->date, QStringLiteral("2026-12-01"));
+    const auto cited = ChangelogQuery::citationsByVersion(md, kPrefix);
+    EXPECT_TRUE(cited.value(QStringLiteral("Unreleased")).isEmpty());
+    EXPECT_EQ(cited.value(QStringLiteral("2026-12-01")),
+              QStringList{QStringLiteral("ANTS-4001")});
+}

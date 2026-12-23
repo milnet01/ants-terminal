@@ -3,6 +3,7 @@
 #include "markdownscan.h"
 
 #include <algorithm>
+#include <QDate>
 #include <QHash>
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
@@ -99,11 +100,17 @@ QVector<bool> changelogFenceLines(const QStringList &lines, int from, int to) {
             fenced[i] = true;
             continue;
         }
-        if (inFence && line.startsWith(QStringLiteral("## [")))
+        if (inFence && isChangelogSectionHeading(line))
             inFence = false;
         fenced[i] = inFence;
     }
     return fenced;
+}
+
+bool isChangelogSectionHeading(const QString &line) {
+    if (line.startsWith(QLatin1String("## ["))) return true;
+    return line.startsWith(QLatin1String("## "))
+        && QDate::fromString(line.mid(3).trimmed(), QStringLiteral("yyyy-MM-dd")).isValid();
 }
 
 QString flattenNewlines(const QString &value) {

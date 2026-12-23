@@ -83,3 +83,9 @@ against passing vacuously if the extraction finds nothing.
   as "shared `caller_cwd` schema promises a focused-tab fallback
   ANTS-1415 removed (six verbs)". Verified against source; the count is
   seven, not six. Fixed. Locked by this spec.
+
+## ANTS-5903 — audit_run's own caller_cwd
+
+**INV-6** — neither `audit_run`'s `caller_cwd` description nor its wire
+summary says a mismatch with the focused tab's cwd refuses.
+*Test:* `CallerCwdSchemaTruth.Ants5903AuditRunPromisesNoMismatchRefusal`.

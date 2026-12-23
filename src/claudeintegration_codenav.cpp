@@ -476,8 +476,8 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     timeoutSecProp["maximum"] = 30;
                     timeoutSecProp["description"] = QStringLiteral(
                         "Wall-clock budget for the rg invocation in "
-                        "seconds. Clamped to [1, 30] (out-of-range "
-                        "falls back to default). Raise when a "
+                        "seconds. Accepted range [1, 30]; a value outside "
+                        "it uses the default 5. Raise when a "
                         "mid-size project (> 2 k files) hard-kills "
                         "the default; fall back to `Bash rg` for "
                         "queries that need longer than 30 s.");
@@ -494,7 +494,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                         "envelope carries truncated:true + "
                         "results_dropped:<n> (+ bytes_cap_clamped:true if "
                         "the requested cap exceeded the ceiling). "
-                        "ANTS-3543 — unless you passed mode=headline_only, "
+                        "ANTS-3543 — unless you passed headline_only:true, "
                         "the server first downshifts the whole match set "
                         "to lean {file,line,headline} rows and re-caps, "
                         "emitting `downshifted:true` + `headline_only:true` "

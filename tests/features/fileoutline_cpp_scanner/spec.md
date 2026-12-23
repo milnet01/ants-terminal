@@ -117,3 +117,10 @@ outlined. *Test:* `FileOutlineCppScanner.Ants6628LongLineStillClosesItsBraces`.
 INV-3 holds with a trailing `//` comment on the return-type line or on the
 name line. *Test:*
 `FileOutlineCppScanner.Ants6628OldStyleDefinitionWithTrailingComments`.
+
+## ANTS-5995 — raw strings that span lines
+
+A C++ raw string (`R"delim(`, with or without an `L`, `u8`, `u` or `U` prefix)
+may close on a later line. Its braces move no depth, and a line that starts
+inside it declares no symbol. *Test:*
+`FileOutlineCppScanner.Ants5995MultiLineRawStringBracesAreLiteral`.

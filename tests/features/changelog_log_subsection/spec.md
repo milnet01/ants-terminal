@@ -46,6 +46,10 @@ Mirrors the `changelog_log_normalize` harness.
   heading is accepted. A `###` heading with an invalid date is not a dated
   topic.
 
+- **INV-12** (ANTS-6031) — a `body` line outside a fence that starts `#`,
+  `##` or `###` refuses `bad_args` and writes nothing. `####` and deeper,
+  and fenced lines, are kept.
+
 ## Pre-fix check
 
 Against pre-implementation source `ChangelogLog::insertUnreleasedSubsection`

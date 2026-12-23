@@ -1562,7 +1562,7 @@ struct ClBatchEntryResult {
 static ClBatchEntryResult resolveClBatchEntry(
         const QJsonObject &e,
         const QVector<RoadmapParse::BulletRecord> &roadmapBullets,
-        bool roadmapPresent) {
+        ClRoadmapRead roadmapStatus) {
     ClBatchEntryResult r;
     const QString summary0 = e.value(QStringLiteral("summary")).toString();
     const QString id0      = e.value(QStringLiteral("id")).toString();
@@ -1595,7 +1595,14 @@ static ClBatchEntryResult resolveClBatchEntry(
             category = ChangelogLog::kindToCategory(kind);
         }
     } else if (!id0.isEmpty()) {
-        if (!roadmapPresent) {
+        if (roadmapStatus == ClRoadmapRead::ReadFailed) {
+            r.code  = QStringLiteral("roadmap_read_failed");
+            r.error = QStringLiteral(
+                "entry cites id \"%1\" (add_from_roadmap) but ROADMAP.md "
+                "could not be read").arg(id0);
+            return r;
+        }
+        if (roadmapStatus != ClRoadmapRead::Ok) {
             r.code  = QStringLiteral("no_roadmap");
             r.error = QStringLiteral(
                 "entry cites id \"%1\" (add_from_roadmap) but no ROADMAP.md "
@@ -1711,7 +1718,7 @@ QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
 
     // Parse ROADMAP once, only if any entry is id-only (add_from_roadmap).
     QVector<RoadmapParse::BulletRecord> roadmapBullets;
-    bool roadmapPresent = false;
+    ClRoadmapRead roadmapStatus = ClRoadmapRead::NoRoadmap;
     bool roadmapNeeded = false;
     for (const QJsonValue &v : entries) {
         const QJsonObject e = v.toObject();
@@ -1732,10 +1739,9 @@ QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
                     err);
             });
         if (rm.status == ClRoadmapRead::Refused) return rm.refusal;
-        if (rm.status == ClRoadmapRead::Ok) {
+        roadmapStatus = rm.status;
+        if (rm.status == ClRoadmapRead::Ok)
             roadmapBullets = std::move(rm.bullets);
-            roadmapPresent = true;
-        }
     }
 
     QString markdown;
@@ -1767,7 +1773,7 @@ QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
     for (int i = entries.size() - 1; i >= 0; --i) {
         const QJsonObject e = entries.at(i).toObject();
         const ClBatchEntryResult er =
-            resolveClBatchEntry(e, roadmapBullets, roadmapPresent);
+            resolveClBatchEntry(e, roadmapBullets, roadmapStatus);
         if (!er.ok) {
             QJsonObject s;
             s["index"] = i;

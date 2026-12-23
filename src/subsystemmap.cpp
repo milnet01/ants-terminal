@@ -54,9 +54,10 @@ const QRegularExpression &nameTokenRe() {
     return re;
 }
 
-// Matches " — " (U+2014, with surrounding spaces) or " -- " ASCII.
+// Matches " — " (U+2014) or " -- " ASCII, or either ending the line, where
+// the summary starts on the next one.
 const QRegularExpression &separatorRe() {
-    static const QRegularExpression re(QStringLiteral(R"( (?:—|--) )"));
+    static const QRegularExpression re(QStringLiteral(R"( (?:—|--)(?:\s|$))"));
     return re;
 }
 
@@ -129,7 +130,7 @@ QVector<Lane> parse(const QString &sourceBody) {
             while (it.hasNext()) {
                 names.push_back(it.next().captured(1));
             }
-            if (names.isEmpty() || suffix.trimmed().isEmpty()) continue;
+            if (names.isEmpty()) continue;
             pendingNames   = names;
             pendingSummary = suffix;
             haveCurrent    = true;

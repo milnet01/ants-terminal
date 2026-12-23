@@ -47,7 +47,17 @@ inline Launch wrap(const QString &program, const QStringList &args,
         if (!base.contains(key) || base.value(key) != value)
             out << QStringLiteral("--env=%1=%2").arg(key, value);
     }
-    out << QStringLiteral("--") << program << args;
+    out << QStringLiteral("--");
+    // A variable the caller took out of the environment may still be set on
+    // the host, so it is unset there, for git and its guard script.
+    if (!env.isEmpty() && (program == QLatin1String("git")
+                           || program == QLatin1String("/bin/sh"))) {
+        QStringList unset;
+        for (const QString &key : GitSafety::repositoryEnvVars())
+            if (!env.contains(key)) unset << QStringLiteral("-u") << key;
+        if (!unset.isEmpty()) out << QStringLiteral("env") << unset;
+    }
+    out << program << args;
     return {QStringLiteral("flatpak-spawn"), out};
 }
 

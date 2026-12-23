@@ -809,6 +809,13 @@ ReleaseResult closeUnreleased(const QString &markdown,
     const QString effDate = date.trimmed().isEmpty()
         ? QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"))
         : date.trimmed();
+    if (!QDate::fromString(effDate, QStringLiteral("yyyy-MM-dd")).isValid()) {
+        r.code  = QStringLiteral("bad_args");
+        r.error = QStringLiteral(
+            "changelog_log: `date` goes into the release heading, so it must "
+            "be YYYY-MM-DD: \"%1\"").arg(effDate);
+        return r;
+    }
     r.heading = QStringLiteral("## [%1]%2%3")
                     .arg(ver, releaseHeadingDash(lines), effDate);
     r.date    = effDate;   // ANTS-4833 — resolved, so the caller sees the default
@@ -1029,6 +1036,22 @@ SubsectionResult insertUnreleasedSubsection(const QString &markdown,
         }
     }
 
+    // The body is written flush-left, so a heading line in it would end the
+    // section or open a topic of its own.
+    const QStringList bodyLines = body.split(QLatin1Char('\n'));
+    static const QRegularExpression sectionHeading(QStringLiteral(R"(^#{1,3}(\s|$))"));
+    const QVector<bool> fencedBody = fencedLines(bodyLines, 0, int(bodyLines.size()));
+    for (int i = 0; i < bodyLines.size(); ++i) {
+        if (fencedBody.at(i) || !sectionHeading.match(bodyLines.at(i)).hasMatch())
+            continue;
+        r.code = QStringLiteral("bad_args");
+        r.error = QStringLiteral(
+            "changelog_log: `body` line %1 is a heading that would break the "
+            "changelog's structure; use `####` or deeper, or fence it")
+            .arg(i + 1);
+        return r;
+    }
+
     // Insert at the TOP of the section (newest-first): right after the
     // `## [Unreleased]` heading and its single blank spacer (if present).
     int insertAt = unrel + 1;
@@ -1041,8 +1064,7 @@ SubsectionResult insertUnreleasedSubsection(const QString &markdown,
                      .arg(oneLine(date), category, oneLine(headline)));
     block.append(QString());                       // blank after the heading
     if (!body.trimmed().isEmpty()) {
-        const QStringList bodyLines = body.split(QLatin1Char('\n'));
-        for (const QString &ln : bodyLines) block.append(ln);
+        block += bodyLines;
         block.append(QString());                   // blank after the prose
     }
     for (const QString &bb : bulletBlocks) {

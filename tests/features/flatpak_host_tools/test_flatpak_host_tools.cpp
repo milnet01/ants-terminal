@@ -177,3 +177,18 @@ TEST(FlatpakHostTools, TerminalWindowsUseTheHelper) {
             << rel << ": a setProgram(\"git\"|\"gh\") process starts without HostExec";
     }
 }
+
+// INV-7 (ANTS-6043) — a repository variable the caller removed is unset on
+// the host; one it kept is not.
+TEST(FlatpakHostTools, Ants6043RemovedGitVariablesAreUnsetOnTheHost) {
+    const auto l = HostExec::wrap(QStringLiteral("git"), {QStringLiteral("status")},
+                                  QString(), envOf({{"GIT_WORK_TREE", "/w"}}),
+                                  true, envOf({}));
+    const QStringList cmd = l.args.mid(l.args.indexOf(QStringLiteral("--")) + 1);
+    ASSERT_FALSE(cmd.isEmpty());
+    EXPECT_EQ(cmd.first(), QStringLiteral("env"));
+    EXPECT_TRUE(cmd.join(' ').contains(QStringLiteral("-u GIT_DIR")));
+    EXPECT_FALSE(cmd.join(' ').contains(QStringLiteral("-u GIT_WORK_TREE")));
+    EXPECT_EQ(cmd.mid(cmd.size() - 2),
+              (QStringList{QStringLiteral("git"), QStringLiteral("status")}));
+}

@@ -12,6 +12,7 @@
 #include "utf8cut.h"
 #include "markdownscan.h"
 #include "pathvalidation.h"
+#include "rawstring.h"
 #include "secretredact.h"
 
 #include <QByteArray>
@@ -259,9 +260,16 @@ int cFamilyBraceEndLine(NextLine &next, int startLine, int *maxDepth, int *openL
     int parenDepth = 0, skipDepth = 0;
     QChar prev;  // last code character outside comments and whitespace
     QString line;
+    QString rawClose;  // the closer of a raw string still open
     for (int lineNo = qMax(1, startLine); next(line); ++lineNo) {
         bool inString = false, inChar = false;
-        for (int i = 0; i < line.size(); ++i) {
+        int first = 0;
+        if (!rawClose.isEmpty()) {
+            const int end = line.indexOf(rawClose);
+            first = end < 0 ? line.size() : end + rawClose.size();
+            if (end >= 0) rawClose.clear();
+        }
+        for (int i = first; i < line.size(); ++i) {
             const QChar c = line.at(i);
             const QChar n = (i + 1 < line.size()) ? line.at(i + 1) : QChar();
             if (inBlockComment) {
@@ -280,7 +288,19 @@ int cFamilyBraceEndLine(NextLine &next, int startLine, int *maxDepth, int *openL
             }
             if (c == QLatin1Char('/') && n == QLatin1Char('/')) break;  // line comment
             if (c == QLatin1Char('/') && n == QLatin1Char('*')) { inBlockComment = true; ++i; continue; }
-            if (c == QLatin1Char('"'))  { inString = true; prev = c; continue; }
+            if (c == QLatin1Char('"')) {
+                prev = c;
+                QString close;
+                qsizetype open = 0;
+                if (!RawString::opensAt(line, i, &close, &open)) {
+                    inString = true;
+                    continue;
+                }
+                const int end = line.indexOf(close, open + 1);
+                if (end < 0) { rawClose = close; break; }  // runs on
+                i = end + close.size() - 1;
+                continue;
+            }
             if (c == QLatin1Char('\'')) { inChar = opensCharLiteral(line, i); prev = c; continue; }
             if (c.isSpace()) continue;
             const QChar before = prev;

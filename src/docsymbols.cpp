@@ -223,6 +223,7 @@ Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
             if (r.ok && !r.definitions.isEmpty()) {
                 state[needle] = Resolution::Resolved;
                 defs[needle]  = r.definitions;
+                if (r.truncated) out.cut.insert(needle);
             } else if (r.ok && r.firstUse) {
                 state[needle] = Resolution::Referenced;
                 uses[needle]  = *r.firstUse;
@@ -286,6 +287,7 @@ Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
             for (SymbolQuery::DefMatch &m : d) m.file.prepend(prefix);
             state[needle] = Resolution::Resolved;
             defs[needle]  = d;
+            if (r.truncated) out.cut.insert(needle);
             depCandidates.removeAt(i);
         }
     }
@@ -380,7 +382,10 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
         sym.docCol     = c.col;
         sym.resolution = r;
         sym.docFile    = relPath;
-        if (sym.resolution == Resolution::Resolved) sym.definitions = defs.value(c.needle);
+        if (sym.resolution == Resolution::Resolved) {
+            sym.definitions = defs.value(c.needle);
+            sym.definitionsCut = found.cut.contains(c.needle);
+        }
         if (sym.resolution == Resolution::Referenced) sym.usedAt = uses.value(c.needle);
         res.symbols.push_back(sym);
 
@@ -632,7 +637,10 @@ Locators locate(const QVector<Symbol> &symbols, const SourceLines &sourceLines) 
         }
         const QStringList &pick = defs.isEmpty() ? decls : defs;
         if (pick.size() == 1)      out.located.insert(name, pick.first());
-        else if (pick.size() > 1) out.ambiguous.insert(name, int(pick.size()));
+        else if (pick.size() > 1) {
+            out.ambiguous.insert(name, int(pick.size()));
+            if (s.definitionsCut) out.ambiguousAtLeast << name;
+        }
         else if (declaredElsewhere) out.declaredOnly << name;
         else                       out.unresolved << name;  // resolved with no match
     }
