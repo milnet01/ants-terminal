@@ -40,10 +40,11 @@ struct Cell {
 };
 
 // Resolves a placeholder cell from its colours and combining marks (null for
-// none). `left` is the cell just left of it, invalid when that is not a
-// placeholder. A cell missing a mark takes it from `left` as the protocol
-// says, when `left` has the same colours. A cell with no foreground colour
-// names no image and is invalid.
+// none). `fg` and `underline` are the ids the colours stand for: a 256-colour
+// palette index, else the 24-bit colour. `left` is the cell just left of it,
+// invalid when that is not a placeholder. A cell missing a mark takes it from
+// `left` as the protocol says, when `left` has the same colours. A cell with no
+// foreground colour names no image and is invalid.
 Cell resolve(const Cell &left, bool hasFg, QRgb fg, bool hasUnderline,
              QRgb underline, const std::vector<uint32_t> *marks);
 

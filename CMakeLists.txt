@@ -2835,6 +2835,8 @@ if(ANTS_TESTS)
                 tests/features/terminal_widget_review_fixes/test_terminal_widget_review_fixes.cpp
                 # ANTS-8013 — coloured text uses the theme's own 16 colours.
                 tests/features/terminal_theme_colours/test_terminal_theme_colours.cpp
+                # ANTS-7204 — a placeholder cell in a palette colour draws its image.
+                tests/features/kitty_unicode_placeholders/test_kitty_placeholder_paint.cpp
                 # ANTS-2119 M2 — OSC 8 phishing classifier (static; needs the full
                 # TerminalWidget link set, same as terminal_a11y above).
                 tests/features/osc8_homograph_guard/test_osc8_homograph_guard.cpp

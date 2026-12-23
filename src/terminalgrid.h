@@ -57,6 +57,9 @@ enum class UnderlineStyle : uint8_t {
 // ANTS-8013 — one of the 16 ANSI colours also remembers which one it is, so a
 // theme change can recolour it. A drawn colour is always opaque, so the alpha
 // byte holds that: index + 1 for an ANSI colour, 255 for any other.
+//
+// ANTS-7204 — palette colours 16-255 share one tag of their own. No two of
+// them look alike, so the colour itself gives the index.
 class CellColor {
 public:
     CellColor() = default;
@@ -64,6 +67,22 @@ public:
         CellColor out;
         out.m_rgba = (static_cast<QRgb>(index + 1) << 24) | (c.rgba() & 0x00ffffffu);
         return out;
+    }
+    // `c` is one of palette colours 16-255.
+    static CellColor palette(const QColor &c) {
+        CellColor out;
+        out.m_rgba = (kPaletteTag << 24) | (c.rgba() & 0x00ffffffu);
+        return out;
+    }
+    // Which of the 256 palette colours the program named, or -1 when it gave
+    // the colour as red, green and blue.
+    int paletteIndex() const {
+        if ((m_rgba >> 24) != kPaletteTag) return ansiIndex();
+        // The grey ramp is 8, 18, ... 238; every cube level ends in 0 or 5.
+        const int r = qRed(m_rgba);
+        if (r % 10 == 8) return 232 + (r - 8) / 10;
+        const auto level = [](int v) { return v ? (v - 55) / 40 : 0; };
+        return 16 + 36 * level(r) + 6 * level(qGreen(m_rgba)) + level(qBlue(m_rgba));
     }
     // Which of the 16 ANSI colours this is, or -1.
     int ansiIndex() const {
@@ -83,7 +102,7 @@ public:
     // per cell (ANTS-7323).
     QRgb rgba() const {
         if (!isValid()) return QColor().rgba();
-        return ansiIndex() >= 0 ? m_rgba | 0xff000000u : m_rgba;
+        return hasTag(m_rgba) ? m_rgba | 0xff000000u : m_rgba;
     }
     friend bool operator==(CellColor a, CellColor b) {
         return a.m_rgba == b.m_rgba
@@ -98,11 +117,13 @@ public:
 private:
     // "Unset" is one fully transparent value. A real colour equal to it is
     // stored as transparent black instead; both draw as nothing. One whose
-    // alpha is an ANSI tag (only a damaged saved session has one) is opaque.
+    // alpha is a tag (only a damaged saved session has one) is opaque.
     static constexpr QRgb kUnset = 0x00010203u;
+    static constexpr QRgb kPaletteTag = 17;
+    static constexpr bool hasTag(QRgb v) { return (v >> 24) >= 1 && (v >> 24) <= kPaletteTag; }
     static constexpr QRgb encode(QRgb v) {
         if (v == kUnset) return 0u;
-        return (v >> 24) >= 1 && (v >> 24) <= 16 ? v | 0xff000000u : v;
+        return hasTag(v) ? v | 0xff000000u : v;
     }
     QRgb m_rgba = kUnset;
 };
@@ -902,7 +923,7 @@ private:
     // SGR color parsing helpers
     // Colour `index` (0-255) of the 256-colour palette, under this theme.
     CellColor paletteColour(int index) const {
-        return index < 16 ? m_ansi[index] : CellColor(s_palette256[index]);
+        return index < 16 ? m_ansi[index] : CellColor::palette(s_palette256[index]);
     }
     CellColor parse256Color(const std::vector<int> &params, size_t &i);
     // colonSep added so we can

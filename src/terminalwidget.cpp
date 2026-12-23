@@ -1318,9 +1318,14 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
         if (c.codepoint == kittyph::kPlaceholder) {
             if (currentValid && current.cpLen > 0) m_paintRuns.push_back(current);
             currentValid = false;
+            // ANTS-7204 — a palette colour stands for its index.
+            const auto idOf = [](CellColor colour) {
+                const int index = colour.paletteIndex();
+                return index >= 0 ? static_cast<QRgb>(index) : colour.rgba();
+            };
             leftPlaceholder = kittyph::resolve(
-                leftPlaceholder, c.attrs.fg.isValid(), c.attrs.fg.rgba(),
-                c.attrs.underlineColor.isValid(), c.attrs.underlineColor.rgba(),
+                leftPlaceholder, c.attrs.fg.isValid(), idOf(c.attrs.fg),
+                c.attrs.underlineColor.isValid(), idOf(c.attrs.underlineColor),
                 lineCells.combining(col));
             const kittyph::Cell &ph = leftPlaceholder;
             if (!ph.valid) continue;

@@ -184,3 +184,30 @@ TEST(ClaudeBgTasksDialogReads, LongNewestRecordStillShowsText) {
     EXPECT_TRUE(beyond.contains(QStringLiteral("older output truncated")))
         << "a cut with no text left no note";
 }
+
+// INV-8 — ANTS-6314
+TEST(ClaudeBgTasksDialogReads, MonitorPromisesNoOutput) {
+    QTemporaryDir project;
+    const QString main = project.filePath(QStringLiteral("s.jsonl"));
+    put(main, message("assistant", QJsonObject{
+        {"type", "tool_use"}, {"name", "Monitor"}, {"id", "toolu_1"},
+        {"input", QJsonObject{{"description", "watch the log"}}}}));
+    QJsonObject started = message("user", QJsonObject{
+        {"type", "tool_result"}, {"tool_use_id", "toolu_1"}, {"content", "started"}});
+    started.insert("toolUseResult", QJsonObject{{"taskId", "m1"}});
+    put(main, started);
+    ClaudeBgTaskTracker tracker;
+    tracker.setTranscriptPath(main);
+    ASSERT_EQ(tracker.tasks().size(), 1);
+    ClaudeBgTasksDialog dlg(&tracker, QStringLiteral("Dark"));
+    const auto *viewer = dlg.findChild<QTextEdit *>();
+    ASSERT_NE(viewer, nullptr);
+    const QString shown = viewer->toPlainText();
+    EXPECT_FALSE(shown.contains(QStringLiteral("no output yet"))) << shown.toStdString();
+    EXPECT_TRUE(shown.contains(QStringLiteral("a monitor keeps no output here")))
+        << shown.toStdString();
+
+    // An agent that has written no text yet still can.
+    EXPECT_TRUE(shownFor(QStringLiteral("s"), {toolReply(1)})
+                    .contains(QStringLiteral("no output yet")));
+}

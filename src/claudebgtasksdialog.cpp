@@ -354,8 +354,12 @@ void ClaudeBgTasksDialog::rebuild() {
                 tail.settled = t.finished;
             }
             if (tail.html.isEmpty()) {
-                html += QStringLiteral("<span style='color: %1;'>(no output yet)</span>\n")
-                            .arg(th.textSecondary.name());
+                // A monitor has no output file (ClaudeBackgroundTask::outputPath).
+                const bool monitor = t.kind == ClaudeBackgroundTask::Kind::Monitor;
+                html += QStringLiteral("<span style='color: %1;'>%2</span>\n")
+                            .arg(th.textSecondary.name(),
+                                 monitor ? QStringLiteral("(a monitor keeps no output here)")
+                                         : QStringLiteral("(no output yet)"));
             } else {
                 html += tail.html;
                 if (!html.endsWith('\n')) html += '\n';
