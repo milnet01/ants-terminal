@@ -146,13 +146,14 @@ void ClaudeBgTaskTracker::sweepLiveness() {
 // Pure parser. Walks the transcript line by line, accumulating a map of
 // id → ClaudeBackgroundTask. Recognized events (ANTS-5773 spec § 2.1):
 //
-//   1. `assistant` tool_use named Bash / Agent / Task / Monitor: remembered
-//      by tool_use_id until its tool_result arrives. With
+//   1. `assistant` tool_use named Bash / Agent / Task / Monitor / Skill:
+//      remembered by tool_use_id until its tool_result arrives. With
 //      input.run_in_background it also starts a partial entry at once.
 //   2. `user` tool_result for that call:
 //      • toolUseResult.backgroundTaskId → a shell (also a foreground
 //        command moved to the background on timeout, which has no flag);
 //      • status "async_launched" + agentId → an agent;
+//      • status "forked" + background + agentId → an agent running a skill;
 //      • toolUseResult.taskId on a Monitor call → a monitor.
 //      A flagged launch for the same tool_use_id takes the id rather than
 //      a second task being started.
@@ -329,7 +330,8 @@ void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
             const bool mayStart = toolName == QLatin1String("Bash")
                 || toolName == QLatin1String("Agent")
                 || toolName == QLatin1String("Task")
-                || toolName == QLatin1String("Monitor");
+                || toolName == QLatin1String("Monitor")
+                || toolName == QLatin1String("Skill");
             const bool flagged = input.value(QStringLiteral("run_in_background")).toBool();
             if (!mayStart && !flagged) continue;
 
@@ -344,6 +346,8 @@ void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
                 // Task tool: description fallback to subagent_type.
                 call.description = input.value(QStringLiteral("subagent_type")).toString();
             }
+            if (toolName == QLatin1String("Skill"))
+                call.description = input.value(QStringLiteral("skill")).toString();
             call.startedAt = QDateTime::fromString(ts, Qt::ISODateWithMs);
             if (!toolUseId.isEmpty()) acc.calls.insert(toolUseId, call);
 
@@ -385,7 +389,10 @@ void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
                 const QString p = outputPathFromResult(
                     ClaudeContent::toText(c.value(QStringLiteral("content"))));
                 if (!p.isEmpty()) t.outputPath = p;
-            } else if (trStatus == QLatin1String("async_launched")
+            } else if ((trStatus == QLatin1String("async_launched")
+                        // ANTS-6293 — a skill that runs as a background agent.
+                        || (trStatus == QLatin1String("forked")
+                            && tur.value(QStringLiteral("background")).toBool()))
                        && !tur.value(QStringLiteral("agentId")).toString().isEmpty()) {
                 ClaudeBackgroundTask &t = startTask(acc, tuId, call, ts,
                     ClaudeBackgroundTask::Kind::Agent,

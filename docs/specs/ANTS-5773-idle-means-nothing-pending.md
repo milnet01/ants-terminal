@@ -32,9 +32,10 @@ The silence rule had a reason (`claude_bg_tasks_button` spec, INV-12): tasks who
 
 | Record | Effect |
 |---|---|
-| assistant `tool_use` named `Bash`, `Agent`, `Task` or `Monitor` | Remember it by `tool_use_id`: name, description, command or prompt (truncated as today), and the record's timestamp, which becomes the task's `startedAt`. Forgotten when its `tool_result` arrives. |
+| assistant `tool_use` named `Bash`, `Agent`, `Task`, `Monitor` or `Skill` | Remember it by `tool_use_id`: name, description (a skill's name for `Skill`), command or prompt (truncated as today), and the record's timestamp, which becomes the task's `startedAt`. Forgotten when its `tool_result` arrives. |
 | user `tool_result`, `toolUseResult.backgroundTaskId` set | A flagged launch's task for this `tool_use_id` takes the id, as today. With no such task, start a `shell` task with that id. |
 | user `tool_result`, `toolUseResult.status == "async_launched"` and `agentId` set | Start an `agent` task, id = `agentId`, output path = `toolUseResult.outputFile`. |
+| user `tool_result`, `toolUseResult.status == "forked"`, `background` true and `agentId` set (a skill running in the background, ANTS-6293) | Start an `agent` task, id = `agentId`. |
 | user `tool_result` for a remembered `Monitor` call, `toolUseResult.taskId` set | Start a `monitor` task, id = `taskId`. |
 | user `tool_result` with `toolUseResult.success` true and `resumedAgentId` set (`SendMessage` reviving a helper, ANTS-6832) | That `agent` task runs again, with `startedAt` = this record's timestamp. An id with no task starts an `agent` task. |
 | `<task-notification>` block whose `<task-id>` names a task and which carries a non-empty `<status>` | End that task. Read from a `user` record's text and from the `content` of a `queue-operation` record whose `operation` is `enqueue`; the first one seen ends it. A `remove` record repeats a notice an `enqueue` already gave, and is not read (ANTS-6832). A block without `<status>` (a monitor's per-event notice) ends nothing, except a monitor's expiry notice, whose `<event>` begins `[Monitor expired after` (ANTS-6404); nor does one whose summary reads `is waiting on its own background work` (a helper pausing, ANTS-6322). |
@@ -118,7 +119,7 @@ A running helper also ends when `agent-<id>.meta.json` holds `finished: true` an
 - **INV-2** — A `tool_result` with `backgroundTaskId` starts a `shell` task even when its `tool_use` carried no `run_in_background`.
   *Test:* `tests/features/claude_bg_tasks_button/test_claude_bg_tasks_button.cpp`, a transcript holding a timed-out foreground Bash.
   *Breaks when:* a start still requires the flag. The fixture's only start record is the unflagged one, so the old rule alone yields zero tasks.
-- **INV-3** — `async_launched` with `agentId` starts an `agent` task, and a `Monitor` result with `taskId` starts a `monitor` task. Each counts in its own field.
+- **INV-3** — `async_launched` with `agentId`, or a `Skill` result with status `forked`, `background` true and `agentId`, starts an `agent` task, and a `Monitor` result with `taskId` starts a `monitor` task. Each counts in its own field.
   *Test:* same file, one fixture per kind.
   *Breaks when:* either kind is not recognised, or is counted under `shell`.
 - **INV-4** — A `<task-notification>` with a non-empty `<status>` ends the task it names, from a `user` record or an `enqueue` `queue-operation` record (amended by ANTS-6832). One without `<status>` ends nothing, except a monitor's expiry notice: its `<event>` begins `[Monitor expired after` and it ends the monitor (amended by ANTS-6404; Claude Code sends that notice with no `<status>`).

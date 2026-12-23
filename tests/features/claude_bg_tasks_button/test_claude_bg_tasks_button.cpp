@@ -1057,6 +1057,40 @@ TEST(ClaudeBgTasksButton, Ants5773AgentAndMonitorKinds) {
         << "a flagged launch starts at its tool_use, not its result";
 }
 
+// ANTS-6293 — a skill that runs as a background agent is counted until its end
+// notice; one that ran in the foreground is not.
+TEST(ClaudeBgTasksButton, Ants6293BackgroundSkillCountsAsAgent) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString tp = dir.filePath(QStringLiteral("s.jsonl"));
+    const auto launch = [](const char *id, const char *agent, bool background) {
+        return userToolResult("2026-10-29T06:05:01.000Z", id,
+                              QJsonObject{{"success", true}, {"commandName", "code-review"},
+                                          {"status", "forked"}, {"background", background},
+                                          {"agentId", agent}, {"result", "Started."}},
+                              "Started.");
+    };
+    const auto use = [](const char *id) {
+        return assistantToolUse("2026-10-29T06:05:00.000Z", "Skill", id,
+                                QJsonObject{{"skill", "code-review"}, {"args", "1"}});
+    };
+    QList<QJsonObject> lines{use("toolu_bg"), launch("toolu_bg", "askillbg", true),
+                             use("toolu_fg"), launch("toolu_fg", "askillfg", false)};
+    writeLines(tp, lines);
+    const auto running = ClaudeBgTaskTracker::parseTranscript(tp);
+    ASSERT_EQ(running.size(), 1) << "only the background skill is a task";
+    EXPECT_EQ(running[0].id, QStringLiteral("askillbg"));
+    EXPECT_EQ(running[0].kind, ClaudeBackgroundTask::Kind::Agent);
+    EXPECT_EQ(running[0].description, QStringLiteral("code-review"));
+    EXPECT_FALSE(running[0].finished);
+
+    lines.append(queueNotification("2026-10-29T06:09:00.000Z", "askillbg", "completed"));
+    writeLines(tp, lines);
+    const auto ended = ClaudeBgTaskTracker::parseTranscript(tp);
+    ASSERT_EQ(ended.size(), 1);
+    EXPECT_TRUE(ended[0].finished);
+}
+
 // ANTS-6230 — a completion naming its shell by shellId ends the task even
 // when it is read before the launch result, as a notice does (ANTS-6307).
 TEST(ClaudeBgTasksButton, Ants6230ShellIdCompletionBeforeLaunchResultEndsTask) {
