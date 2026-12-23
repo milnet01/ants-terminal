@@ -1,4 +1,4 @@
-// ANTS-3833 TU 10/30 — feedback_*, spec_log and audit_* verbs, and the
+// ANTS-3833 TU 10/31 — feedback_*, spec_log and audit_* verbs, and the
 // feedback-file path helpers they share (resolveFeedbackPath, fbNotFound,
 // feedbackCallerLeaf).
 #include "remotecontrol.h"

@@ -1,4 +1,4 @@
-// ANTS-4908 — the `colony` verb: who holds which queued roadmap item.
+// ANTS-4908 TU 31/31 — the `colony` verb: who holds which queued roadmap item.
 // Contract: docs/specs/ANTS-4908-colony-work-queue.md § 2.3.
 //
 // Thin by design: the rules are ColonyQueue's (src/colonyqueue.h). This file

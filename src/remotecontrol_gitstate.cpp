@@ -1,4 +1,4 @@
-// ANTS-3833 TU 12/30 — the git_state verb: cmdGitState's op dispatch, its
+// ANTS-3833 TU 12/31 — the git_state verb: cmdGitState's op dispatch, its
 // status, log, diff and rename_sweep ops, and their helpers (gitErr,
 // gitFailure, isValidRange). op:"hooks" is GitHooksReport's. Cut from
 // remotecontrol_feedback.cpp and remotecontrol_state.cpp (ANTS-7431).

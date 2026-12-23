@@ -177,6 +177,10 @@ const DefaultCompaction kDefaultCompaction[] = {
     // ANTS-7819 — doc_citations, doc_integrity's sibling, for the same parity
     // and with the same answer: false, as its zeroed counts are answers.
     { "doc_citations",          false },
+    // ANTS-4908 / ANTS-4909 — a caller acts on a false field, such as a
+    // claim's `stale`.
+    { "colony",                 false },
+    { "colony_spawn",           false },
 };
 
 const DefaultCompaction *defaultCompactionFor(const QString &toolName) {

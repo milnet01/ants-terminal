@@ -152,7 +152,9 @@ TEST(RoadmapLogReviewKindAdvisory, Inv2SingleAppendWarnsOnBothBackends) {
             ASSERT_TRUE(counter.open(QIODevice::WriteOnly));
             counter.write("7\n");
         }
-        if (migrated) ASSERT_TRUE(ants_test::migrateDefaultStore(proj.path()));
+        if (migrated) {
+            ASSERT_TRUE(ants_test::migrateDefaultStore(proj.path()));
+        }
 
         QJsonObject req;
         req[QStringLiteral("caller_cwd")] = proj.path();

@@ -1,4 +1,4 @@
-// ANTS-3833 TU 6/30 — roadmap_log write ops on items, single and batched.
+// ANTS-3833 TU 6/31 — roadmap_log write ops on items, single and batched.
 // append_batch, flip_batch and the section and element ops live in
 // remotecontrol_roadmap_log_batch.cpp.
 #include "roadmapparse.h"

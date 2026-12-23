@@ -1,4 +1,4 @@
-// ANTS-3833 TU 5/30 — Changelog verbs.
+// ANTS-3833 TU 5/31 — Changelog verbs.
 #include "remotecontrol.h"
 #include "remotecontrol_internal.h"
 #include "utf8cut.h"   // ANTS-6269

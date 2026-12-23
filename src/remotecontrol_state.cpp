@@ -1,4 +1,4 @@
-// ANTS-3833 TU 14/30 — Session and project-state verbs: subsystem,
+// ANTS-3833 TU 14/31 — Session and project-state verbs: subsystem,
 // last_audit_summary, current_state, model_switch_stats, session_orient,
 // spec_query, invariant_check, task_priors, project_conventions and
 // focused_test.

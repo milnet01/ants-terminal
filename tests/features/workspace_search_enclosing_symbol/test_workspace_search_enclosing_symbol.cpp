@@ -212,10 +212,11 @@ TEST(WorkspaceSearchEnclosing, Ants4901UnavailableIsReported) {
         << "exactly one of the two rows is inside an outlined symbol";
     for (const QJsonValue &v : matches) {
         const QJsonObject m = v.toObject();
-        if (m.value(QStringLiteral("file")).toString().endsWith(QStringLiteral("engine.cpp")))
+        if (m.value(QStringLiteral("file")).toString().endsWith(QStringLiteral("engine.cpp"))) {
             EXPECT_EQ(m.value(QStringLiteral("enclosing")).toString(),
                       QStringLiteral("spawnWave"))
                 << QJsonDocument(env).toJson().toStdString();
+        }
     }
 
     const QJsonArray unavailable =

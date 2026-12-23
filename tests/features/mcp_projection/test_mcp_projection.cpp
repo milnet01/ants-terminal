@@ -270,7 +270,9 @@ constexpr const char *kCompactArgTools[] = {
     "spec_lint",
     "feedback_query",
     "doc_integrity",
-    "doc_citations"};
+    "doc_citations",
+    "colony",
+    "colony_spawn"};
 
 // ANTS-4524 — the verbs on the list above that are NOT compacted by default.
 // The table's whole purpose is that this set can differ from that one, so a
@@ -284,7 +286,8 @@ constexpr const char *kCompactArgTools[] = {
 // caller passing compact to the family's citation reader was refused by a
 // client that checks the schema.
 constexpr const char *kNoDefaultCompactTools[] = {"spec_lint", "feedback_query",
-                                                  "doc_integrity", "doc_citations"};
+                                                  "doc_integrity", "doc_citations",
+                                                  "colony", "colony_spawn"};
 
 // INV-8 — `fields=` is UNIVERSAL: no allowlist, no predicate, and the verbs
 // that were once outside the list are the proof. Behavioural half — the pure

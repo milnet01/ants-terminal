@@ -13,11 +13,13 @@
 #include <QApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QWidget>
 
 #include <cstdio>
@@ -49,6 +51,19 @@ bool isCommentLine(const std::string &line) {
     if (line[i] == '/' && line[i + 1] == '/') return true;
     if (line[i] == '*') return true;
     return false;
+}
+
+// Runs the event loop until `done()` or 10 s pass. Timed, not counted:
+// processEvents returns at once when nothing is pending, so a counted loop
+// can end before a child process has even started.
+template <typename Done>
+void pumpUntil(Done done) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!done() && timer.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        QThread::msleep(5);
+    }
 }
 
 QStringList tempEntriesByGlob(const QString &glob) {
@@ -268,19 +283,13 @@ TEST(KwinPositionTracker, Main) {
         KWinPositionTracker tracker(&dummy);
         tracker.setPosition(7, 7);
         // Pump events so the QProcess errorOccurred / finished lambdas
-        // fire and remove the temp file. ANTS-1434: poll-until-clean
-        // (early break the instant the count returns to baseline)
-        // rather than a fixed 500 ms spin — the async cleanup can lag
-        // past 500 ms when the CPU is saturated by the full-parallel
-        // suite, which is what produced the flake. ~5 s ceiling.
-        QStringList after = tempEntriesByGlob(
-            QStringLiteral("kwin_pos_ants_*"));
-        for (int i = 0; i < 500 && after.size() > before.size(); ++i) {
-            QCoreApplication::processEvents(
-                QEventLoop::AllEvents, 10);
-            after = tempEntriesByGlob(
-                QStringLiteral("kwin_pos_ants_*"));
-        }
+        // fire and remove the temp file, stopping the instant the count
+        // returns to baseline (ANTS-1434).
+        QStringList after;
+        pumpUntil([&] {
+            after = tempEntriesByGlob(QStringLiteral("kwin_pos_ants_*"));
+            return after.size() <= before.size();
+        });
         // Restore PATH for any post-test work.
         setenv("PATH", savedPath.constData(), 1);
         if (after.size() > before.size())
@@ -313,13 +322,10 @@ TEST(KwinPositionTracker, Main) {
         QWidget dummy;
         KWinPositionTracker tracker(&dummy);
         tracker.setPosition(7, 7);
-        const auto pending = [&] {
-            return !QFileInfo::exists(marker) ||
-                   !tempEntriesByGlob(QStringLiteral("kwin_pos_ants_*")).isEmpty();
-        };
-        for (int i = 0; i < 500 && pending(); ++i)
-            QCoreApplication::processEvents(QEventLoop::AllEvents |
-                                            QEventLoop::WaitForMoreEvents, 10);
+        pumpUntil([&] {
+            return QFileInfo::exists(marker) &&
+                   tempEntriesByGlob(QStringLiteral("kwin_pos_ants_*")).isEmpty();
+        });
         setenv("PATH", savedPath.constData(), 1);
         EXPECT_TRUE(QFileInfo::exists(marker))
             << "[INV-5c] setPosition() wrote no script file for dbus-send";
