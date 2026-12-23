@@ -139,8 +139,8 @@ void MainWindow::showScrollScanPermissionButton(TerminalWidget *terminal,
     auto existing = statusBar()->findChildren<QWidget *>(QStringLiteral("claudeAllowBtn"));
     for (auto *btn : existing) btn->deleteLater();
 
-    showStatusMessage(
-        QString("Claude Code permission: %1 — ").arg(rule), 0);
+    const QString message = QString("Claude Code permission: %1 — ").arg(rule);
+    showStatusMessage(message, 0);
     auto *addBtn = new QPushButton("Add to allowlist", statusBar());
     addBtn->setObjectName("claudeAllowBtn");
     // Fixed horizontal sizePolicy — the button must never be
@@ -152,9 +152,11 @@ void MainWindow::showScrollScanPermissionButton(TerminalWidget *terminal,
     statusBar()->insertPermanentWidget(0, addBtn);
 
     // Every way the prompt ends takes the button down the same way.
-    auto retract = [this, addBtn, scrollScanAwaitingPid]() {
+    auto retract = [this, addBtn, scrollScanAwaitingPid, message]() {
         addBtn->deleteLater();
-        clearStatusMessage();
+        // A later message has taken the slot over and is not ours to clear.
+        if (m_statusMessage && m_statusMessage->fullText() == message)
+            clearStatusMessage();
         if (m_claudeStatusBarController)
             m_claudeStatusBarController->setPromptActive(false);
         if (m_claudeTabTracker && scrollScanAwaitingPid > 0)

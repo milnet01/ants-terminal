@@ -137,6 +137,18 @@ TEST(ClaudePromptLifecycle, ScrollScanLightsABackgroundTab) {
         << "INV-7: the end of a permission prompt puts out a question's light";
 }
 
+// INV-8 (ANTS-5836) — retracting the scroll scan's prompt leaves a later
+// status message alone.
+TEST(ClaudePromptLifecycle, RetractClearsOnlyItsOwnMessage) {
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string retract = between(mw, "auto retract = [this, addBtn", "};");
+    ASSERT_FALSE(retract.empty()) << "INV-8: retract not found";
+    const auto own = retract.find("m_statusMessage->fullText() == message");
+    const auto clear = retract.find("clearStatusMessage();");
+    ASSERT_NE(clear, std::string::npos);
+    EXPECT_LT(own, clear) << "INV-8: retract clears whatever message is showing";
+}
+
 // INV-6 (ANTS-1852) — a still-pending BACKGROUND tab's anchor is kept
 // alive (hidden) across a switch-away so its retraction wiring can clear
 // the dot if the prompt resolves off-tab. Source-scrape (same rationale as
