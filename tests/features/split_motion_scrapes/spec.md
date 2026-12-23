@@ -19,5 +19,11 @@ although the commit cut nothing the test reads (ANTS-6423, ANTS-6424).
   processes a run starts does not grow with the number of test files
   (ANTS-7388).
 
+- **INV-6 — an edit to either revision's arm counts.** When the commit flips
+  a `?:` inside the window and edits what the newly taken arm reads, the call
+  is reported as edited (ANTS-6078).
+- **INV-7 — inserting inside the call counts.** A commit that only adds lines
+  inside a multi-line window call has edited it (ANTS-6079).
+
 Test: `test_split_motion_scrapes.py` builds a throwaway git repository per
 case, commits a parent and a child, and runs the tool on the pair.
