@@ -26,4 +26,9 @@ grep -qx $'kept.ms\t7\tms\tlower_is_better' "$base"; check "INV-2 the kept row i
 grep -qE $'^fake\\.ms\t2\tms\tlower_is_better\t20[0-9-]+T[0-9:]+Z\t[0-9a-z]+$' "$base"
 check "INV-2 the measured row carries its own date and commit" $?
 
+for flag in --build-dir --baseline --threshold --repeat -R; do
+    bash "$root/tools/perf-report.sh" "$flag" >/dev/null 2>&1
+    [[ $? == 2 ]]; check "INV-3 $flag without a value is a setup problem" $?
+done
+
 [[ $fails == 0 ]] || { cat "$base"; exit 1; }

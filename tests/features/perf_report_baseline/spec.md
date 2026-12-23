@@ -12,5 +12,7 @@ date of its own.
 header's date and commit stay, the kept rows are unchanged, and each row the
 run measured carries its own date and commit in two more columns.
 
+**INV-3 — an option missing its value is a setup problem.** It exits 2.
+
 *Test:* `test_perf_report_baseline.sh`, ctest `perf_report_baseline`: a fake
 benchmark in a scratch build tree, and a scratch baseline.

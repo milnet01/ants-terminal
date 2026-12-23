@@ -47,6 +47,10 @@ FILTER=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --build-dir|--baseline|--threshold|--repeat|-R|--filter)
+            [[ $# -ge 2 ]] || { echo "perf-report: $1 needs a value" >&2; exit 2; } ;;
+    esac
+    case "$1" in
         --save-baseline) SAVE=1; shift ;;
         --json)          JSON=1; shift ;;
         --build-dir)     BUILD_DIR="$2"; shift 2 ;;
