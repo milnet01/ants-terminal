@@ -44,9 +44,18 @@ struct Read {
     bool walk = false; // ANTS-6782 — a glob or os.walk listing, which pins no text
 };
 
+// ANTS-6777 — a read whose file the scanner could not tell: a literal naming
+// several files, or a directory token joined to a variable.
+struct UnresolvedRead {
+    int line = 0;
+    QString via;
+    QSet<QString> paths;   // the files it may read, or the one directory
+};
+
 struct FileResult {
     QList<Anchor> anchors;
     QList<Read> reads;
+    QList<UnresolvedRead> unresolvedReads;
     QList<QSet<QString>> unresolved;   // the paths of each anchor that is a variable
     bool cutShort = false;   // ANTS-6628 — an unclosed raw string ended the read early
 };

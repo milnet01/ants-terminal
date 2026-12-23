@@ -350,7 +350,11 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "includes/indexOf, expect(S).toContain/toMatch or a regex's test on the "
                         "text (ANTS-8010). notices warns when no test file was read, or most "
                         "files under test_roots were not. Checker scripts under scripts/ "
-                        "and tools/ are read too. A cut answer carries truncated and warning.");
+                        "and tools/, and *.sh at the root, are read too. A cut answer carries "
+                        "truncated, warning and next_offset. A reader row's scrapes counts its "
+                        "anchors, so 0 means read that test by hand; walk:true marks one that "
+                        "lists files. scanned.unresolved_reads counts reads whose file could "
+                        "not be told, with one example.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -359,12 +363,17 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         QJsonObject p;
                         p["type"] = "string";
                         p["description"] = QStringLiteral(
-                            "A source file or directory, project-relative or absolute.");
+                            "A source file or directory, project-relative or absolute. Omit "
+                            "path and paths for the whole project.");
                         props["path"] = p;
                     }
                     props["paths"] = makeWalkPathsProp(QStringLiteral(
                         "Several files or directories; rows for any of them. Give path, "
                         "paths, or both."));
+                    props["offset"] = QJsonObject{   // ANTS-6428
+                        {"type", "integer"}, {"minimum", 0},
+                        {"description", QStringLiteral(
+                             "Start both lists this many rows in; next_offset gives the next page.")}};
                     {
                         QJsonObject p;
                         p["type"] = "integer";

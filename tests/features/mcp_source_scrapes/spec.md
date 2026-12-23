@@ -15,7 +15,8 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
   from, through `set`, `list(APPEND)`, `list(TRANSFORM … OUTPUT_VARIABLE)`,
   `list(JOIN)` and `file(TO_CMAKE_PATH)` or `file(TO_NATIVE_PATH)`.
 - **A checker script** (ANTS-7837). The Python and shell files under
-  `scripts/` and `tools/` are read as the test files are.
+  `scripts/` and `tools/`, and the `*.sh` files at the root (ANTS-7859), are
+  read as the test files are.
 - **A directory definition.** A definition naming a directory makes a
   source-shaped string literal, in a test file that names the token, read
   the file it names under that directory, where that file exists. A
@@ -25,7 +26,9 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
   call. Functions in headers under the test roots are helpers in every test
   file; the others only in their own file.
 - **A variable.** A variable assigned from a statement that reads a path
-  reads it too, until the end of the enclosing test or function.
+  reads it too, until the end of the enclosing test or function. So do a
+  range-`for` name over a list that reads one, and a variable a call fills
+  through `&name` beside an argument that reads one (ANTS-7013).
 - **A Python test** (ANTS-6180). `getsource(x)` or `Path(x.__file__).read_text`
   reads the module `x` was imported from, under `source_roots` or the root. A
   join from `Path(__file__)`, or from a variable holding a repository path,
@@ -36,7 +39,10 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
 - **A shell test** (ANTS-6180). `$VAR/<path>` reads the existing file it names,
   where `VAR` holds the script's own directory, the git top level, the script's
   `$1` at the top level, or a known variable joined to a path. Any other
-  variable, such as a `mktemp` directory, reads nothing.
+  variable, such as a `mktemp` directory, reads nothing. After a top-level
+  `cd` to such a directory, a bare file name on a `grep`, `sed` or `awk`
+  command, or in `Path("…").read…` or `open("…")` of Python the script
+  carries, reads that file (ANTS-7859).
 - **A JavaScript or TypeScript test** (ANTS-8010). `readFileSync` or `readFile`
   reads the existing file its first argument names. That argument is a string
   from the root, where the test runner starts, or `new URL(string,
@@ -56,8 +62,8 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
 | 4 | A binding ends with its test: a variable of the same name in the next test reads only what it was assigned there. A variable assigned from a bound variable is bound to the same paths. | `SourceScrapes.Inv4BindingsAreScopedAndFollowed` |
 | 5 | A literal argument of `find`, `rfind`, `contains`, `indexOf`, `lastIndexOf` `count` or `replace` on a reading receiver, or of a call whose first argument is a bound variable, is an anchor of kind `literal`. A literal given to `std::regex` or `QRegularExpression` and used on a bound variable is of kind `regex`. | `SourceScrapes.Inv5LiteralAndRegexAnchors` |
 | 6 | Comments and string contents never read a path. A variable holding only a literal is that literal, reported at the literal's line. Any other variable anchor is counted in `scanned.unresolved_anchors`, not reported. | `SourceScrapes.Inv6CommentsStringsAndVariables` |
-| 7 | Only rows reading a requested path are returned, ordered by path, file and line. `readers` lists each test file and test that reads a requested path directly, so a test with no captured anchor is still named. `limit` caps each list (default 500); `scanned` holds the totals, and `scanned.rows_truncated` is true when the cap cut either list (`scanned.truncated` is the file walk's own cap). Then the reply also carries `truncated: true` and a `warning` naming the returned and total counts (ANTS-8004). | `SourceScrapes.Inv7FilteredAndOrdered` |
-| 8 | Neither `path` nor `paths`, a non-string entry, or `limit` outside 1 to 5000 refuses `bad_args`. A path outside the root or missing refuses `bad_path`. | `SourceScrapes.Inv8Refusals` |
+| 7 | Only rows reading a requested path are returned, ordered by path, file and line. `readers` lists each test file and test that reads a requested path directly, so a test with no captured anchor is still named. `limit` caps each list (default 500); `scanned` holds the totals, and `scanned.rows_truncated` is true when the cap cut either list (`scanned.truncated` is the file walk's own cap). Then the reply also carries `truncated: true` and a `warning` naming the returned and total counts (ANTS-8004). `offset` starts both lists that many rows in, and `next_offset` is given while either has more (ANTS-6428). | `SourceScrapes.Inv7FilteredAndOrdered`, `SourceScrapes.Ants7850NoPathSweepsAndOffsetPages` |
+| 8 | Neither `path` nor `paths` reads the whole project (ANTS-7850). A non-string entry, a negative `offset`, or `limit` outside 1 to 5000 refuses `bad_args`. A path outside the root or missing refuses `bad_path`. | `SourceScrapes.Inv8Refusals` |
 | 9 | The verb is registered in `registerProjectScopedVerbs` with `CallerCwdContract::Required`, matches `callerCwdContractFor`, and its schema is a closed object. | `SourceScrapes.Inv9Wiring` |
 | 10 | In a Python test, `getsource` or a `__file__` read of an imported name gives a reader row: `test` is the enclosing `test*` function, `via` the call. A name that is no module, or an attribute of one, reads the nearest module above it. | `SourceScrapes.Inv10PythonGetsourceReadsItsModule` |
 | 11 | A Python join from `Path(__file__)` or a variable holding a repository path gives a reader row. A join from any other name, a comment and a triple-quoted string give none. | `SourceScrapes.Inv11PythonJoinsFromTheTestFile` |
@@ -73,6 +79,10 @@ agreed with claude-config (CFG-0830, 2026-10-19). The seam is
 | 21 | (ANTS-8010) `scanned.unread_test_files` counts the files the code walk admits under the test roots (as `codebase_index` admits them) that no scanner reads, CMake files left out. Where it exceeds a non-zero `test_files`, `notices` names each suffix with its count. | `SourceScrapes.Ants8010NoticeWhenMostTestFilesAreUnread` |
 | 22 | (ANTS-7834) A Python `replace` literal on a read file's text is an anchor, the read made through a name holding the file, the literal on the same line or opening the next. | `SourceScrapes.Ants7834ReplacedTextIsAnAnchor` |
 | 23 | (ANTS-7837) A checker under `scripts/` is read, a literal beside a directory name reads its file, and a C++ directory scan over a definition copied by `file(TO_CMAKE_PATH)` reads the files its filter matches and anchors on their text. | `SourceScrapes.Ants7837CheckerScriptsAndDirectoryScans` |
+| 24 | (ANTS-7013, ANTS-6938) An argument filled through `&name` and a range-`for` name read as § How a test reaches a file says. A `../` literal naming a file, in a test using `__FILE__`, reads that file from the test's own folder. The literals after the first argument holding a read are anchors, that argument being a bare name where it is not the first. | `SourceScrapes.Ants7013CppReadsThroughHelpersLoopsAndFile` |
+| 25 | (ANTS-6777) `scanned.unresolved_reads` counts the C++ reads that may be of a requested path and could not be placed: a literal naming several files, or, in a test, a directory definition joined to a variable. `unresolved_read_example` names the first. | `SourceScrapes.Ants6777AmbiguousLiteralIsCounted`, `SourceScrapes.Ants7013CppReadsThroughHelpersLoopsAndFile` |
+| 26 | (ANTS-7818, ANTS-7872) A reader row carries `walk: true` where the read lists files, and `scrapes`, the anchors its test has in that path. In Python, `b = f(a, …)` and `"x" in f(a, …)` read `a`'s text where `a` holds one. | `SourceScrapes.Ants7872ReadersSayWalkAndAnchorsAndPythonHelpersCarryText` |
+| 27 | (ANTS-7859) A root `*.sh` file is read, bare names included as "A shell test" says. | `SourceScrapes.Ants7859RootGateScriptIsRead` |
 
 ## Not covered
 

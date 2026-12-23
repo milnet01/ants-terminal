@@ -27,6 +27,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 
 namespace SourceScrapes {
@@ -444,6 +445,10 @@ private:
                 const Literal &lit = m_lits.at(litIdx);
                 if (!shape.match(lit.text).hasMatch()) return;
                 const QStringList hits = m_byName(lit.text);
+                if (record && hits.size() > 1
+                    && std::none_of(hits.cbegin(), hits.cend(), [&out](const QString &h) { return out.contains(h); }))
+                    m_out.unresolvedReads.append({lit.line, QLatin1Char('"') + lit.text + QLatin1Char('"'),
+                                                  QSet<QString>(hits.cbegin(), hits.cend())});
                 if (hits.size() != 1 || out.contains(hits.first())) return;
                 out.insert(hits.first());
                 if (record)
@@ -580,12 +585,16 @@ private:
                 continue;
             }
             if (args.size() < 2) continue;
+            // The call searches the first argument holding a read; past the
+            // first place that argument must be the bare name (ANTS-7013:
+            // `get_body("r_mesh.c", mesh, "tile_size", &b)`).
             const auto first = leadIdent.match(args.first());
-            if (!first.hasMatch()) continue;
-            const QSet<QString> paths = boundPaths(first.captured(1));
+            QSet<QString> paths = first.hasMatch() ? boundPaths(first.captured(1)) : QSet<QString>();
+            qsizetype searched = 0;
+            while (paths.isEmpty() && ++searched < args.size()) paths = boundPaths(args.at(searched).trimmed());
             if (paths.isEmpty()) continue;
             const bool regexCall = name.startsWith(QLatin1String("regex_"));
-            for (int i = 1; i < args.size(); ++i) anchorArg(args.at(i), regexCall, paths);
+            for (qsizetype i = searched + 1; i < args.size(); ++i) anchorArg(args.at(i), regexCall, paths);
         }
     }
 
@@ -610,9 +619,62 @@ private:
         return -1;
     }
 
+    // ANTS-7013 — a call given a read file's text and `&b` fills `b` from it.
+    void bindOutArguments(const QString &code) {
+        static const QRegularExpression call(QStringLiteral("([A-Za-z_]\\w*)\\s*\\("));
+        static const QRegularExpression outArg(QStringLiteral("^\\s*&\\s*([A-Za-z_]\\w*)\\s*$"));
+        for (auto it = call.globalMatch(code); it.hasNext();) {
+            int end = 0;
+            const QStringList args = callArgs(code, it.next().capturedEnd() - 1, &end);
+            QSet<QString> from;
+            QStringList filled;
+            for (const QString &arg : args) {
+                if (const auto o = outArg.match(arg); o.hasMatch()) filled << o.captured(1);
+                else from += reads(arg, 0, false);
+            }
+            if (from.isEmpty()) continue;
+            for (const QString &name : std::as_const(filled)) bindings()[name] = from;
+        }
+    }
+
+    // ANTS-6777 — a directory token joined to a variable, in a test, on a
+    // statement that read nothing. A lambda's parameter is left out: its calls
+    // name the file.
+    void noteUnresolved(const QString &code, int line) {
+        static const QRegularExpression lambda(
+            QStringLiteral("\\]\\s*\\(([^()]*)\\)"));
+        static const QRegularExpression lastIdent(QStringLiteral("(\\w+)\\s*$"));
+        for (auto it = lambda.globalMatch(code); it.hasNext();)
+            for (const QString &p : it.next().captured(1).split(QLatin1Char(',')))
+                if (const auto m = lastIdent.match(p); m.hasMatch()) m_lambdaParams.insert(m.captured(1));
+        static const QRegularExpression joined(
+            QStringLiteral("\\b([A-Za-z_]\\w*)\\b[\\s)]*(?:[+/]?\\s*") + litRe(QStringLiteral("\\d+"))
+            + QStringLiteral("[\\s)]*)?[+/]\\s*([A-Za-z_]\\w*)\\b(?!\\s*\\()"));
+        for (auto it = joined.globalMatch(code); it.hasNext();) {
+            const auto m = it.next();
+            if (!m_r.dirTokens.contains(m.captured(1)) || m_lambdaParams.contains(m.captured(2))) continue;
+            m_out.unresolvedReads.append({line, m.captured(1) + QLatin1String(" + ") + m.captured(2),
+                                          {m_r.dirTokens.value(m.captured(1))}});
+            return;
+        }
+    }
+
     void statement(const QString &code, int line) {
         const QSet<QString> r = reads(code, line, true);
+        bindOutArguments(code);
         anchors(code, r);
+        if (r.isEmpty() && !m_item.test.isEmpty()) noteUnresolved(code, line);
+        // `for (const char *f : {A, B})` — the loop name reads what the list does.
+        static const QRegularExpression rangeFor(
+            QStringLiteral("^\\s*for\\s*\\([^;:]*(?:::[^;:]*)*?\\b(\\w+)\\s*(?<!:):(?!:)"));
+        if (const auto f = rangeFor.match(code); f.hasMatch()) {
+            int end = 0;
+            callArgs(code, int(code.indexOf(QLatin1Char('('))), &end);
+            const qsizetype from = f.capturedEnd(0);
+            const QSet<QString> list = reads(code.mid(from, end - from), line, false);
+            if (list.isEmpty()) bindings().remove(f.captured(1));
+            else bindings()[f.captured(1)] = list;
+        }
 
         static const QRegularExpression regexDecl(QStringLiteral(
             "\\b(?:std::w?regex|QRegularExpression)\\s+(\\w+)\\s*[({=]"));
@@ -660,6 +722,7 @@ private:
     ByName m_byName;
     ListFiles m_listFiles;
     QSet<QString> m_definedFns;   // functions this file defines (ANTS-6374)
+    QSet<QString> m_lambdaParams;
     QList<bool> m_braces;   // true for a namespace brace
     int m_itemDepth = 0;
     Item m_item;
@@ -799,6 +862,19 @@ const QRegularExpression &pythonReadCall() {
     return re;
 }
 
+// ANTS-7872 — the text a call written at the start of `expr` is given: that of
+// each argument that is a name holding a file's text. A helper that cuts a
+// function out of a source returns part of that text.
+QSet<QString> pythonCallText(const QString &expr, const std::function<QSet<QString>(const QString &)> &textOf) {
+    static const QRegularExpression call(QStringLiteral("^\\s*[A-Za-z_][\\w.]*\\("));
+    const auto m = call.match(expr);
+    if (!m.hasMatch()) return {};
+    int end = 0;
+    QSet<QString> out;
+    for (const QString &arg : callArgs(expr, int(m.capturedEnd(0)) - 1, &end)) out += textOf(arg.trimmed());
+    return out;
+}
+
 // ANTS-6782 — anchors on one Python line: `"x" in S`, `"x" not in S`,
 // `S.count/find/rfind/index/rindex("x")`, `S.replace("x", …)` and
 // `re.search/match/fullmatch/findall/finditer(r"x", S)`, where S is a name
@@ -821,7 +897,7 @@ void pythonAnchors(const QString &line, const QString &next, int lineNo, const Q
     const auto subject = [&](qsizetype pos) -> QSet<QString> {
         const QString rest = line.mid(pos);
         if (const auto n = name.match(rest); n.hasMatch()) return textOf(n.captured(1));
-        return pythonReadCall().match(rest).hasMatch() ? lineText : QSet<QString>();
+        return pythonReadCall().match(rest).hasMatch() ? lineText : pythonCallText(rest, textOf);
     };
     const auto add = [&](const QString &quoted, bool regex, const QSet<QString> &paths) {
         if (!paths.isEmpty()) out->anchors.append({test, lineNo, quoted.mid(1, quoted.size() - 2), regex, paths});
@@ -1084,10 +1160,13 @@ private:
         else if (const auto j = m_re.osJoin.match(value); j.hasMatch()) held = evaluateOs(j);
         else if (const auto h = m_re.osHereOnly.match(value); h.hasMatch()) held = osBase(h.captured(0));
         (topLevel ? m_globals : m_locals).insert(a.captured(1), held);
-        // A read binds the name to its file's text; `b = a` copies a's.
+        // A read binds the name to its file's text; `b = a` copies a's, and
+        // so does `b = part_of(a, …)` (ANTS-7872).
         const QSet<QString> holds = !lineText.isEmpty() && pythonReadCall().match(value).hasMatch()
                                         ? lineText
-                                        : textOf(value.trimmed());
+                                        : textOf(value.trimmed()) + pythonCallText(value, [this](const QString &n) {
+                                              return textOf(n);
+                                          });
         (topLevel ? m_textGlobals : m_textLocals).insert(a.captured(1), holds);
         const QString tuple = value.trimmed();
         if (topLevel && tuple.size() > 2 && tuple.contains(QLatin1Char(','))
@@ -1212,7 +1291,19 @@ void scanShell(const QString &rel, const QString &text,
     static const QRegularExpression grep(QStringLiteral(
         "(?<![\\w-])grep\\s+((?:-[A-Za-z-]+\\s+)*)(?:--\\s+)?(?:'([^']*)'|\"((?:[^\"\\\\$]|\\\\.)*)\")"));
     static const QRegularExpression fixedFlag(QStringLiteral("(?:^|\\s)(?:-[A-Za-z]*F|--fixed-strings)\\b"));
+    // ANTS-7859 — after a top-level `cd` to a known folder, a bare name on a
+    // grep, sed or awk command, or in `Path("…").read` or `open("…")` of
+    // Python written in the script, is a file under it.
+    static const QRegularExpression chdir(QStringLiteral("^cd\\s+(.+?)\\s*(?:(?:\\|\\||&&|;).*)?$"));
+    static const QRegularExpression quoted(QStringLiteral("'[^']*'|\"(?:[^\"\\\\]|\\\\.)*\""));
+    static const QRegularExpression textTool(
+        QStringLiteral("(?<![\\w./-])(?:grep|sed|awk)\\s([^|;&<>()]*)"));
+    static const QRegularExpression word(
+        QStringLiteral("(?<!\\S)[\\w.+-]+(?:/[\\w.+-]+)*(?!\\S)"));
+    static const QRegularExpression pythonOpen(QStringLiteral(
+        "(?:\\bPath\\(\\s*[\"']([\\w./+-]+)[\"']\\s*\\)\\.read_|(?<![\\w.])open\\(\\s*[\"']([\\w./+-]+)[\"'])"));
     const QString scriptDir = under(rel, QStringLiteral("..")).value_or(QString());
+    std::optional<QString> cwd;
     QHash<QString, QString> known;
     const QStringList lines = text.split(QLatin1Char('\n'));
     for (int i = 0; i < lines.size(); ++i) {
@@ -1227,6 +1318,24 @@ void scanShell(const QString &rel, const QString &text,
             out->reads.append({QString(), i + 1, m.captured(0), {*p}});
             lineReads.insert(*p);
         }
+        if (cwd) {
+            QStringList names;
+            const QString bare = QString(code).replace(quoted, QStringLiteral("''"));
+            for (auto it = textTool.globalMatch(bare); it.hasNext();)
+                for (auto w = word.globalMatch(it.next().captured(1)); w.hasNext();) names << w.next().captured(0);
+            for (auto it = pythonOpen.globalMatch(code); it.hasNext();) {
+                const auto m = it.next();
+                names << (took(m, 1) ? m.captured(1) : m.captured(2));
+            }
+            for (const QString &name : std::as_const(names)) {
+                const std::optional<QString> p = under(*cwd, name);
+                if (!p || lineReads.contains(*p) || !existing(*p)) continue;
+                out->reads.append({QString(), i + 1, name, {*p}});
+                lineReads.insert(*p);
+            }
+        }
+        if (const auto c = chdir.match(code); c.hasMatch())
+            cwd = shellValue(c.captured(1), true, scriptDir, known);
         // ANTS-6782 — a quoted grep pattern on a line reading a file is an
         // anchor: a literal under -F, a regex otherwise. A pattern holding `$`
         // is a variable and is not read.
@@ -1582,6 +1691,8 @@ QStringList fileRelativeDirs(const QString &rel, const QString &text, const QDir
         QString d = QDir::cleanPath(here + QLatin1Char('/') + it.next().captured(1));
         if (d.startsWith(QLatin1String(".."))) continue;
         if (d == QLatin1String(".")) d.clear();
+        // ANTS-6938 — a literal naming the file itself resolves from here.
+        if (QFileInfo(root.filePath(d)).isFile()) d = here;
         if (QFileInfo(root.filePath(d)).isDir() && !out.contains(d)) out.append(d);
     }
     return out;
@@ -1613,9 +1724,11 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QString verb = QStringLiteral("source_scrapes");
     QJsonArray asked = args.value(QStringLiteral("paths")).toArray();
     if (args.contains(QStringLiteral("path"))) asked.prepend(args.value(QStringLiteral("path")));
-    if (asked.isEmpty())
-        return mcp::refusal(QStringLiteral("bad_args"),
-                       QStringLiteral("source_scrapes: give \"path\" or \"paths\""));
+    if (asked.isEmpty()) asked.append(QStringLiteral("."));   // ANTS-7850
+    int offset = 0;   // ANTS-6428
+    const QJsonObject badOffset = mcp::boundedInt(args, QStringLiteral("source_scrapes"), QStringLiteral("offset"),
+                                                  0, 0, std::numeric_limits<int>::max(), &offset);
+    if (!badOffset.isEmpty()) return badOffset;
     int limit = 0;
     const QJsonObject badLimit = mcp::boundedInt(args, QStringLiteral("source_scrapes"), QStringLiteral("limit"),
                                                  kDefaultLimit, 1, kMaxLimit, &limit);
@@ -1709,6 +1822,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         for (const QString &abs : scripts.files)
             if ((isPython(abs) || isShell(abs)) && !seen.contains(abs)) files.append(abs);
     }
+    // ANTS-7859 — so do the gate scripts at the root (`ci.sh`).
+    for (const auto entries = root.entryInfoList({QStringLiteral("*.sh")}, QDir::Files, QDir::Name);
+         const QFileInfo &fi : entries)
+        if (fi.size() <= CodeWalk::kMaxFileBytes && !files.contains(fi.filePath())) files.append(fi.filePath());
     QStringList moduleRoots = settings.sourceRoots.value_or(QStringList{QStringLiteral("src")});
     moduleRoots.append(QString());
 
@@ -1745,6 +1862,21 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
 
     QJsonArray scrapes, readersShown;   // ANTS-7463 (F461) — capped at `limit`
     int total = 0, unresolved = 0;
+    int unresolvedReads = 0;             // ANTS-6777
+    QString unresolvedExample;
+    QHash<QString, int> pins;            // scrape rows of one path in one test
+    const auto pinKey = [](const QString &path, const QString &file, const QString &test) {
+        return path + QLatin1Char('\n') + file + QLatin1Char('\n') + test;
+    };
+    // Could `dirOrFile` hold, or be, a requested path?
+    const auto mayRead = [&wanted](const QString &dirOrFile) {
+        const auto holds = [](const QString &dir, const QString &p) {
+            return dir.isEmpty() || dir == QLatin1String(".") || p == dir || p.startsWith(dir + QLatin1Char('/'));
+        };
+        return std::any_of(wanted.cbegin(), wanted.cend(), [&](const QString &w) {
+            return holds(w, dirOrFile) || holds(dirOrFile, w);
+        });
+    };
     struct Row {
         QString path, file;
         int line;
@@ -1785,6 +1917,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                 o[QStringLiteral("anchor")] = a.anchor;
                 o[QStringLiteral("kind")] = a.regex ? QStringLiteral("regex") : QStringLiteral("literal");
                 rows.append({p, rel, a.line, o});
+                ++pins[pinKey(p, rel, a.test)];
             }
         for (const Read &r : fr.reads)
             for (const QString &p : matching(skipWalks && r.walk ? QSet<QString>() : r.paths)) {
@@ -1798,10 +1931,17 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                 o[QStringLiteral("file")] = rel;
                 o[QStringLiteral("line")] = r.line;
                 o[QStringLiteral("via")] = r.via;
+                if (r.walk) o[QStringLiteral("walk")] = true;   // ANTS-7818
+                o[QStringLiteral("scrapes")] = pins.value(pinKey(p, rel, r.test));   // ANTS-7872
                 readersAll.append({p, rel, r.line, o});
             }
         for (const QSet<QString> &u : fr.unresolved)
             if (!matching(u).isEmpty()) ++unresolved;
+        for (const UnresolvedRead &u : fr.unresolvedReads) {
+            if (std::none_of(u.paths.cbegin(), u.paths.cend(), mayRead)) continue;
+            if (++unresolvedReads == 1)
+                unresolvedExample = QStringLiteral("%1:%2 %3").arg(rel).arg(u.line).arg(u.via);
+        }
     }
     const auto order = [](const Row &a, const Row &b) {
         if (a.path != b.path) return a.path < b.path;
@@ -1811,8 +1951,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     std::sort(rows.begin(), rows.end(), order);
     std::sort(readersAll.begin(), readersAll.end(), order);
     total = int(rows.size());
-    for (int i = 0; i < rows.size() && i < limit; ++i) scrapes.append(rows.at(i).obj);
-    for (int i = 0; i < readersAll.size() && i < limit; ++i) readersShown.append(readersAll.at(i).obj);
+    for (const Row &row : rows.mid(offset, limit)) scrapes.append(row.obj);
+    for (const Row &row : readersAll.mid(offset, limit)) readersShown.append(row.obj);
+    const qsizetype pageEnd = qsizetype(offset) + limit;
+    const bool more = rows.size() > pageEnd || readersAll.size() > pageEnd;
 
     QJsonObject scanned;
     scanned[QStringLiteral("test_files")] = testFiles;
@@ -1823,29 +1965,33 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     scanned[QStringLiteral("scrapes_total")] = total;
     scanned[QStringLiteral("readers_total")] = int(readersAll.size());
     scanned[QStringLiteral("unresolved_anchors")] = unresolved;
+    scanned[QStringLiteral("unresolved_reads")] = unresolvedReads;
+    if (unresolvedReads) scanned[QStringLiteral("unresolved_read_example")] = unresolvedExample;
     scanned[QStringLiteral("truncated")] = walk.truncated;
     scanned[QStringLiteral("skipped_too_large")] = walk.skippedTooLarge;  // ANTS-6501
     // ANTS-6628 — a test file read only up to an unclosed raw string, and a
     // glob or walk listing cut at 2,000 files.
     scanned[QStringLiteral("files_cut_short")] = filesCutShort;
     scanned[QStringLiteral("listings_capped")] = listingsCapped;
-    // True when `limit` cut either list; `truncated` is the file walk's cap.
-    scanned[QStringLiteral("rows_truncated")] = total > limit || readersAll.size() > limit;
+    // True when rows remain past this page; `truncated` is the file walk's cap.
+    scanned[QStringLiteral("rows_truncated")] = more;
     QJsonObject env;
     env[QStringLiteral("ok")] = true;
     env[QStringLiteral("paths")] = QJsonArray::fromStringList(wanted);
     env[QStringLiteral("scrapes")] = scrapes;
     env[QStringLiteral("readers")] = readersShown;
     env[QStringLiteral("limit")] = limit;
+    env[QStringLiteral("offset")] = offset;
     env[QStringLiteral("scanned")] = scanned;
     // ANTS-8004 — said at the top, where a fields projection and a spilled
     // reply both keep it.
-    if (total > limit || readersAll.size() > limit) {
+    if (more) {
         env[QStringLiteral("truncated")] = true;
+        env[QStringLiteral("next_offset")] = double(pageEnd);
         env[QStringLiteral("warning")] = QStringLiteral(
             "limit %1 cut the answer: %2 of %3 scrapes and %4 of %5 readers are returned. "
-            "Pass a higher limit (at most 5000) or fewer paths.")
-            .arg(limit).arg(scrapes.size()).arg(total).arg(readersShown.size()).arg(readersAll.size());
+            "Pass offset:%6 for the next page, a higher limit (at most 5000) or fewer paths.")
+            .arg(limit).arg(scrapes.size()).arg(total).arg(readersShown.size()).arg(readersAll.size()).arg(pageEnd);
     }
     env[QStringLiteral("not_covered")] = QJsonArray{
         QStringLiteral("a path built at run time, such as a directory token joined to a variable"),

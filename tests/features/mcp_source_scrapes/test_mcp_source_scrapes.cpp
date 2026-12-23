@@ -255,7 +255,7 @@ TEST(SourceScrapes, Inv8Refusals) {
     const auto code = [&](const QJsonObject &args) {
         return call(*dir, args).value(QStringLiteral("code")).toString();
     };
-    EXPECT_EQ(code({}), QStringLiteral("bad_args"));
+    EXPECT_EQ(code({{QStringLiteral("offset"), -1}}), QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("paths"), QJsonArray{1}}}), QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("path"), QStringLiteral("src/a.cpp")}, {QStringLiteral("limit"), 0}}),
               QStringLiteral("bad_args"));
@@ -1023,4 +1023,156 @@ TEST(SourceScrapes, Ants7837CheckerScriptsAndDirectoryScans) {
     const QJsonObject scanned = card.value(QStringLiteral("scanned")).toObject();
     EXPECT_EQ(scanned.value(QStringLiteral("test_files")).toInt(), 1);
     EXPECT_EQ(scanned.value(QStringLiteral("script_files")).toInt(), 1);
+}
+
+// ANTS-7850, ANTS-6428 — no path sweeps the project, and `offset` pages both
+// lists, so every row is reachable under any limit.
+TEST(SourceScrapes, Ants7850NoPathSweepsAndOffsetPages) {
+    std::unique_ptr<QTemporaryDir> dir(fixture());
+    const QJsonObject all = call(*dir, {});
+    ASSERT_TRUE(all.value(QStringLiteral("ok")).toBool()) << QJsonDocument(all).toJson().constData();
+    EXPECT_EQ(all, call(*dir, {{QStringLiteral("path"), QStringLiteral(".")}}));
+    EXPECT_FALSE(all.contains(QStringLiteral("next_offset")));
+
+    for (const char *list : {"scrapes", "readers"}) {
+        const QJsonArray want = all.value(QLatin1String(list)).toArray();
+        ASSERT_GT(want.size(), 2) << list;
+        QJsonArray got;
+        QJsonValue at = 0;
+        for (int calls = 0; !at.isUndefined() && calls < 50; ++calls) {
+            const QJsonObject page = call(*dir, {{QStringLiteral("limit"), 2}, {QStringLiteral("offset"), at}});
+            for (const QJsonValue v : page.value(QLatin1String(list)).toArray()) got.append(v);
+            EXPECT_EQ(page.value(QStringLiteral("truncated")).toBool(), page.contains(QStringLiteral("next_offset")));
+            at = page.value(QStringLiteral("next_offset"));
+        }
+        EXPECT_EQ(got, want) << list;
+    }
+}
+
+// ANTS-6777, ANTS-6938, ANTS-7013 — reads through a call's out argument, a
+// range-for's list and a path beside __FILE__; and one that cannot be told.
+TEST(SourceScrapes, Ants7013CppReadsThroughHelpersLoopsAndFile) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("CMakeLists.txt"),
+              "target_compile_definitions(t PRIVATE ROOT_DIR=\"${CMAKE_SOURCE_DIR}\")\n");
+    for (const char *f : {"src/mesh.c", "src/data.c", "src/trust.cpp", "src/x/dup.c", "src/y/dup.c"})
+        writeFile(dir.filePath(QLatin1String(f)), "int x;\n");
+    writeFile(dir.filePath("tests/t.cpp"),
+              "TEST(G, Out) {\n"                                                          // 1
+              "    const std::string mesh = slurp(ROOT_DIR \"/src/mesh.c\");\n"          // 2
+              "    std::string b;\n"                                                       // 3
+              "    if (get_body(\"mesh.c\", mesh, \"tile_size\", &b))\n"               // 4
+              "        EXPECT_NE(call_pos(b, \"AtlasRowsFit\"), npos);\n"                // 5
+              "}\n"                                                                        // 6
+              "TEST(G, Loop) {\n"                                                          // 7
+              "    for (const char *rel : {\"src/mesh.c\", \"src/data.c\"}) {\n"       // 8
+              "        const std::string s = slurp(std::string(ROOT_DIR) + \"/\" + rel);\n" // 9
+              "        EXPECT_NE(s.find(\"shared\"), npos);\n"                           // 10
+              "    }\n"                                                                    // 11
+              "}\n"                                                                        // 12
+              "TEST(G, Unknown) {\n"                                                       // 13
+              "    const std::string s = slurp(std::string(ROOT_DIR) + \"/\" + name);\n" // 14
+              "}\n");                                                                      // 15
+    writeFile(dir.filePath("tests/here/h.cpp"),
+              "TEST(H, File) {\n"
+              "    const QString p = QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()\n"
+              "        + \"/../../src/trust.cpp\";\n"
+              "    const QString s = slurp(p);\n"
+              "    EXPECT_TRUE(s.contains(\"::saveToDisk(\"));\n"
+              "}\n");
+    const auto anchorsOf = [&dir](const char *path) {
+        QStringList out;
+        for (const QJsonValue v : forPath(dir, path).value(QStringLiteral("scrapes")).toArray())
+            out << QStringLiteral("%1 %2").arg(v[QStringLiteral("test")].toString(),
+                                               v[QStringLiteral("anchor")].toString());
+        return out.join(QLatin1String(", ")).toStdString();
+    };
+    EXPECT_EQ(anchorsOf("src/mesh.c"), "G.Out tile_size, G.Out AtlasRowsFit, G.Loop shared");
+    EXPECT_EQ(anchorsOf("src/data.c"), "G.Loop shared");
+    EXPECT_EQ(anchorsOf("src/trust.cpp"), "H.File ::saveToDisk(");
+
+    const QJsonObject scanned = forPath(dir, "src/data.c").value(QStringLiteral("scanned")).toObject();
+    EXPECT_EQ(scanned.value(QStringLiteral("unresolved_reads")).toInt(), 1)
+        << QJsonDocument(scanned).toJson().constData();
+    EXPECT_EQ(scanned.value(QStringLiteral("unresolved_read_example")).toString(),
+              QStringLiteral("tests/t.cpp:14 ROOT_DIR + name"));
+}
+
+// ANTS-6777 — a literal naming two files counts for either of them, and for no
+// other path.
+TEST(SourceScrapes, Ants6777AmbiguousLiteralIsCounted) {
+    QTemporaryDir dir;
+    for (const char *f : {"src/x/dup.c", "src/y/dup.c", "src/one.c"})
+        writeFile(dir.filePath(QLatin1String(f)), "int x;\n");
+    writeFile(dir.filePath("tests/t.cpp"),
+              "TEST(D, Dup) { const std::string s = slurp(TREE \"/dup.c\"); }\n");
+    const auto count = [&dir](const char *path) {
+        return forPath(dir, path).value(QStringLiteral("scanned")).toObject()
+            .value(QStringLiteral("unresolved_reads")).toInt(-1);
+    };
+    EXPECT_EQ(count("src/x/dup.c"), 1);
+    EXPECT_EQ(count("src/one.c"), 0);
+}
+
+// ANTS-7818, ANTS-7872 — a reader that lists files says so, each reader counts
+// the anchors its test has in that file, and Python text passed through a
+// helper is still the file's text.
+TEST(SourceScrapes, Ants7872ReadersSayWalkAndAnchorsAndPythonHelpersCarryText) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("src/app.py"), "x = 1\n");
+    writeFile(dir.filePath("tests/test_app.py"),
+              "from pathlib import Path\n"
+              "ROOT = Path(__file__).resolve().parent.parent\n"
+              "def test_body():\n"
+              "    src = (ROOT / \"src\" / \"app.py\").read_text()\n"
+              "    body = part_of(src, \"load\")\n"
+              "    assert \"held\" in body\n"
+              "    assert \"inline\" in part_of(src, \"save\")\n"
+              "    size = len(other)\n"
+              "    assert \"no\" in size\n"
+              "def test_walk():\n"
+              "    for p in (ROOT / \"src\").rglob(\"*.py\"):\n"
+              "        assert p\n");
+    const QJsonObject r = forPath(dir, "src/app.py");
+    QStringList anchors;
+    for (const QJsonValue v : r.value(QStringLiteral("scrapes")).toArray())
+        anchors << v[QStringLiteral("anchor")].toString();
+    EXPECT_EQ(anchors, (QStringList{QStringLiteral("held"), QStringLiteral("inline")}))
+        << QJsonDocument(r).toJson().constData();
+    const QList<QJsonObject> readers = readersFrom(r, QStringLiteral("tests/test_app.py"));
+    ASSERT_EQ(readers.size(), 2);
+    EXPECT_FALSE(readers.at(0).contains(QStringLiteral("walk")));
+    EXPECT_EQ(readers.at(0).value(QStringLiteral("scrapes")).toInt(), 2);
+    EXPECT_TRUE(readers.at(1).value(QStringLiteral("walk")).toBool());
+    EXPECT_EQ(readers.at(1).value(QStringLiteral("scrapes")).toInt(-1), 0);
+}
+
+// ANTS-7859 — a gate script at the root, which goes to its own folder and then
+// names files bare, on a grep, sed or awk command or in Python it carries.
+TEST(SourceScrapes, Ants7859RootGateScriptIsRead) {
+    QTemporaryDir dir;
+    for (const char *f : {"app", "notes.md", "other"}) writeFile(dir.filePath(QLatin1String(f)), "x\n");
+    writeFile(dir.filePath("ci.sh"),
+              "grep -q early other\n"                                    // 1
+              "cd \"$(dirname \"$0\")\" || exit 1\n"                 // 2
+              "v=$(sed -n 's/^version = other//p' app)\n"                // 3
+              "grep -qF 'pinned text' app\n"                             // 4
+              "python3 - <<'PY'\n"                                       // 5
+              "source = pathlib.Path(\"notes.md\").read_text()\n"      // 6
+              "PY\n"                                                     // 7
+              "echo other\n");                                           // 8
+    const auto lines = [&dir](const char *path) {
+        QStringList out;
+        for (const QJsonObject &o : readersFrom(forPath(dir, path), QStringLiteral("ci.sh")))
+            out << QString::number(o.value(QStringLiteral("line")).toInt());
+        return out.join(QLatin1Char(' ')).toStdString();
+    };
+    EXPECT_EQ(lines("notes.md"), "6");
+    EXPECT_EQ(lines("other"), "") << "read before the cd, a name in quotes, and one only echoed";
+    const QJsonObject app = forPath(dir, "app");
+    EXPECT_FALSE(readersFrom(app, QStringLiteral("ci.sh")).isEmpty());
+    ASSERT_EQ(app.value(QStringLiteral("scrapes")).toArray().size(), 1)
+        << QJsonDocument(app).toJson().constData();
+    EXPECT_EQ(app.value(QStringLiteral("scrapes")).toArray().first()[QStringLiteral("anchor")].toString(),
+              QStringLiteral("pinned text"));
 }
