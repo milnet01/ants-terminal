@@ -137,7 +137,7 @@ struct QuickSelectHarness {
 
     // Quick-select, press the only label ("a"), and answer any warning with
     // `answer`. The warning runs a nested event loop; the timer fires inside it.
-    void pickOnlyLabel(QMessageBox::StandardButton answer) {
+    void pickOnlyLabel(QMessageBox::StandardButton answer, const char *stray = nullptr) {
         QTimer answerer;
         answerer.setInterval(10);
         QObject::connect(&answerer, &QTimer::timeout, [&] {
@@ -153,6 +153,10 @@ struct QuickSelectHarness {
         });
         answerer.start();
         w.enterUrlQuickSelect();
+        if (stray) {
+            QKeyEvent miss(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier, QString::fromLatin1(stray));
+            QCoreApplication::sendEvent(&w, &miss);
+        }
         QKeyEvent key(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, QStringLiteral("a"));
         QCoreApplication::sendEvent(&w, &key);
         answerer.stop();
@@ -198,6 +202,14 @@ TEST(Osc8HomographGuard, Inv9QuickSelectCopiesAPlainTextSha) {
     h.pickOnlyLabel(QMessageBox::Cancel);
     EXPECT_EQ(QApplication::clipboard()->text().toStdString(), "1a2b3c4d5e6f");
     EXPECT_TRUE(h.recorder.opened.empty()) << "quick-select opened a plain-text match";
+}
+
+// INV-10 (ANTS-5825) — a letter that matches no label does not stop the next.
+TEST(Osc8HomographGuard, Inv10QuickSelectRecoversFromAStrayLetter) {
+    QuickSelectHarness h("mailto:someone@example.com", "email me");
+    h.pickOnlyLabel(QMessageBox::Open, "z");
+    ASSERT_EQ(h.recorder.opened.size(), 1u)
+        << "after one unmatched letter no label matched";
 }
 
 // AUTOMOC: Osc8UrlRecorder is a QObject declared in this file.
