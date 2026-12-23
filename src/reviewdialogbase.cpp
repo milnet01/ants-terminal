@@ -468,6 +468,10 @@ QList<int> ReviewDialogBase::allocateFoldInIds(const QString &cwd, int n,
             *reason = tr("No ids left: the next would pass 2147483647, the "
                          "largest id a fold-in can write.");
             break;
+        case RoadmapFoldIn::CounterState::StoreUnreadable:
+            *reason = tr("The roadmap store could not be read — could not "
+                         "allocate IDs.");
+            break;
         case RoadmapFoldIn::CounterState::Corrupt:
             *reason = tr("ROADMAP counter is corrupt (\"%1…\") — fix "
                          ".roadmap-counter before folding in.")

@@ -1686,9 +1686,11 @@ private:
     // `bullets` (ANTS-2179), the committed corpus beside `counterPath`
     // (ANTS-3450) and the store's allocation floor for `projectRoot`
     // (ANTS-4493, ANTS-5639). op:"append" and op:"append_batch" both take it.
-    qint64 rlTakenIdFloor(const QVector<RoadmapParse::BulletRecord> &bullets,
-                          const QString &prefix, const QString &counterPath,
-                          const QString &projectRoot) const;
+    // nullopt, with `error` set, when a registered project's floor cannot be
+    // read (ANTS-5868).
+    std::optional<qint64> rlTakenIdFloor(const QVector<RoadmapParse::BulletRecord> &bullets,
+                                         const QString &prefix, const QString &counterPath,
+                                         const QString &projectRoot, QString *error) const;
 
     // ANTS-7077 — cmdRoadmapLogFlip's three paths, one per way the roadmap is
     // served. RlFlipCall carries the checked arguments; defined beside them.

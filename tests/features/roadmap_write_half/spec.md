@@ -158,8 +158,9 @@ excused, so a short phrase matching by chance stays lost. *Test:*
 `Ants5327CountsAReflowAsRestyledNotLost`.
 
 ANTS-5880 — `contentKey()` drops `in progress` as it drops the other status
-words, so a line differing only by it is a restyle. *Test:*
-`Ants5880InProgressIsAStatusWord`.
+words, so a line differing only by it is a restyle. The reflow test also
+matches with the pair kept, for a line broken between the two words. *Tests:*
+`Ants5880InProgressIsAStatusWord`, `Ants5880InProgressAcrossALineBreak`.
 
 ANTS-5286 — a line with no letter or digit, such as a `***` rule, is layout
 and never counts as lost text. `contentKey()` also drops a leading task-list

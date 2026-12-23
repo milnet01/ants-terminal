@@ -711,9 +711,9 @@ QJsonDocument rlMatchErr(const QString &code, const QString &message, int matche
 
 }  // namespace rcdetail
 
-qint64 RemoteControl::rlTakenIdFloor(const QVector<RoadmapParse::BulletRecord> &bullets,
-                                     const QString &prefix, const QString &counterPath,
-                                     const QString &projectRoot) const {
+std::optional<qint64> RemoteControl::rlTakenIdFloor(
+        const QVector<RoadmapParse::BulletRecord> &bullets, const QString &prefix,
+        const QString &counterPath, const QString &projectRoot, QString *error) const {
     qint64 highest = std::max(rlMaxExistingIdForPrefix(bullets, prefix),
         RoadmapFoldIn::corpusHighWater(QFileInfo(counterPath).absolutePath(), prefix));
     // ANTS-4493 — the STORE's high-water too. A project MIGRATED but not
@@ -735,6 +735,11 @@ qint64 RemoteControl::rlTakenIdFloor(const QVector<RoadmapParse::BulletRecord> &
             // misses a stored id that no append raised it to.
             QString hwErr;
             highest = std::max(highest, store->allocationFloor(row->projectId, prefix, &hwErr));
+            if (!hwErr.isEmpty()) {
+                if (error)
+                    *error = hwErr;
+                return std::nullopt;
+            }
         }
     }
     return highest;
@@ -1131,8 +1136,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         // (shipped → CHANGELOG, closed minors → docs/roadmap/*.md); with the
         // counter now an untracked cache, this committed-corpus floor is what
         // keeps a recovered/absent counter from reissuing a shipped id.
-        const qint64 occupiedHighWater =
-            rlTakenIdFloor(preflightBullets, pfx, counterPath, projectRootDir);
+        QString floorErr;
+        const auto taken = rlTakenIdFloor(preflightBullets, pfx, counterPath,
+                                          projectRootDir, &floorErr);
+        if (!taken)
+            return rlErr(QStringLiteral("store_failed"), floorErr);
+        const qint64 occupiedHighWater = *taken;
         if (req.contains(QStringLiteral("id_hint"))) {
             // An explicit hint already cleared the counter (above); also
             // refuse when it collides with a live id the lagging counter

@@ -1863,9 +1863,13 @@ bool RoadmapStore::syncConvertedLinks(qint64 itemPk, const QString &body,
 
     // Does `other`'s own body declare this item?
     const auto declaresMe = [&](qint64 other) -> bool {
-        const auto o = readItem(other);
-        if (!o)
+        QString why;
+        const auto o = readItem(other, &why);
+        if (!o) {
+            if (!why.isEmpty())
+                lookupError = why;
             return false;
+        }
         for (const QString &dep : RoadmapParse::convertedLinksIn(o->body).dependencies) {
             const auto t = resolve(o->projectId, dep);
             if (t && t->itemPk && *t->itemPk == itemPk)

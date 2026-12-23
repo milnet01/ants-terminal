@@ -459,8 +459,11 @@ std::optional<qint64> storeAllocationFloor(const QString &projectPath,
     // readProjectByRoot takes an ALREADY-canonical path and matches nothing on
     // an empty one, which is why the canonicalisation above is checked.
     const auto row = store->readProjectByRoot(canon, &err);
-    if (!row)
+    if (!row) {
+        if (!err.isEmpty())
+            return std::nullopt;
         return 0;   // never migrated
+    }
 
     QString pfx = prefix;
     if (pfx.isEmpty()) {
@@ -720,9 +723,13 @@ CounterInspection inspectCounter(const QString &projectPath, int n) {
     CounterInspection ins = readCounterState(projectPath);
     const bool readable = ins.state == CounterState::Ok
         || ins.state == CounterState::EmptyOrAbsent;
-    if (n > 0 && readable
-        && idsPastIntMax(qMax<qint64>(ins.value, allocationFloor(projectPath).value_or(0)), n))
-        ins.state = CounterState::IdsExhausted;
+    if (n > 0 && readable) {
+        const auto floor = allocationFloor(projectPath);
+        if (!floor)
+            ins.state = CounterState::StoreUnreadable;
+        else if (idsPastIntMax(qMax<qint64>(ins.value, *floor), n))
+            ins.state = CounterState::IdsExhausted;
+    }
     return ins;
 }
 

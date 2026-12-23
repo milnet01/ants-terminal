@@ -203,6 +203,7 @@ enum class CounterState {
     PermissionDenied,  // cannot open for read
     PathRefused,       // counterStaysInProject() guard failed
     IdsExhausted,      // ANTS-7026: `n` more ids would pass INT_MAX
+    StoreUnreadable,   // ANTS-5868: the roadmap store's id floor cannot be read
 };
 
 struct CounterInspection {

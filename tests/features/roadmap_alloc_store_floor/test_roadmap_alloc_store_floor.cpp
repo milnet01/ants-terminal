@@ -652,13 +652,75 @@ TEST(RoadmapAllocStoreFloor, Ants5868UnreadableFloorRefuses) {
             "ALTER TABLE id_prefix RENAME COLUMN high_water TO high_water_gone")));
     }
 
+    EXPECT_TRUE(RoadmapFoldIn::allocateIds(root, 1).isEmpty());
     EXPECT_TRUE(RoadmapFoldIn::peekIds(root, 1).isEmpty());
+    EXPECT_EQ(RoadmapFoldIn::inspectCounter(root, 1).state,
+              RoadmapFoldIn::CounterState::StoreUnreadable)
+        << "the callers word their failure from this state";
 
     RemoteControl rc(nullptr);
     QJsonObject req = appendReq(root);
     req[QStringLiteral("dry_run")] = true;
-    const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(req).object();
-    EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
+    QJsonObject resp = rc.cmdRoadmapLogAppendForTest(req).object();
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("store_failed"))
         << QJsonDocument(resp).toJson().toStdString();
+
+    req = appendBatchReq(root);
+    req[QStringLiteral("dry_run")] = true;
+    resp = rc.cmdRoadmapLogAppendBatchForTest(req).object();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("store_failed"))
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
+// ANTS-5868 — the markdown path asks the store for a floor too, and refuses
+// when a registered project's cannot be read.
+TEST(RoadmapAllocStoreFloor, Ants5868MarkdownPathRefusesAnUnreadableFloor) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProject(guard, tmp);
+    ASSERT_FALSE(root.isEmpty());
+    qint64 allocated = 0;
+    ASSERT_TRUE(migrate(root, &allocated));
+    {
+        auto store = openStore(RoadmapStore::Access::Bulk);
+        ASSERT_TRUE(store);
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        ASSERT_TRUE(q.exec(QStringLiteral(
+            "ALTER TABLE id_prefix RENAME COLUMN high_water TO high_water_gone")));
+    }
+
+    RemoteControl rc(nullptr);
+    QJsonObject req = appendReq(root);
+    req[QStringLiteral("dry_run")] = true;
+    QJsonObject resp = rc.cmdRoadmapLogAppendForTest(req).object();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("store_failed"))
+        << QJsonDocument(resp).toJson().toStdString();
+
+    req = appendBatchReq(root);
+    req[QStringLiteral("dry_run")] = true;
+    resp = rc.cmdRoadmapLogAppendBatchForTest(req).object();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("store_failed"))
+        << QJsonDocument(resp).toJson().toStdString();
+}
+
+// ANTS-5868 — a project row that cannot be read is not "never migrated".
+TEST(RoadmapAllocStoreFloor, Ants5868UnreadableProjectRowRefusesTheFoldIn) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProject(guard, tmp);
+    ASSERT_FALSE(root.isEmpty());
+    qint64 allocated = 0;
+    ASSERT_TRUE(migrate(root, &allocated));
+    {
+        auto store = openStore(RoadmapStore::Access::Bulk);
+        ASSERT_TRUE(store);
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        ASSERT_TRUE(q.exec(QStringLiteral(
+            "ALTER TABLE project RENAME COLUMN export_slug TO export_slug_gone")));
+    }
+
+    EXPECT_TRUE(RoadmapFoldIn::peekIds(root, 1).isEmpty());
+    EXPECT_TRUE(RoadmapFoldIn::allocateIds(root, 1).isEmpty());
 }
