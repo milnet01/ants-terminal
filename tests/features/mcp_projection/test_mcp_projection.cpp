@@ -428,7 +428,8 @@ TEST(McpProjection, Ants5585DispatchConsultsTheCallExemption) {
 // applyEtagPattern and before wrapMcpData, and skipped on the etag
 // short-circuit. Source-scrape (the dispatch path is GUI-coupled).
 TEST(McpProjection, Inv9DispatchOrdering) {
-        const QByteArray s = QByteArray::fromStdString(ants_test::slurpClaudeIntegration());
+    const QByteArray s = QByteArray::fromStdString(ants_test::slurpFunctionBody(
+        ants_test::slurpClaudeIntegration(), "ClaudeIntegration::transformReply("));
 
     const int etag = s.indexOf("applyEtagPattern(");
     const int proj = s.indexOf("mcp::projectFields(");
@@ -942,8 +943,11 @@ TEST(McpCompact, Ants2091NonObjectPassthrough) {
 // the allowlist + the compact arg, and each in-scope tool declares the prop.
 TEST(McpCompact, Ants2091DispatchAndSchemaWiring) {
         const QByteArray s = QByteArray::fromStdString(ants_test::slurpClaudeIntegration());
-    const int proj = s.indexOf("mcp::projectFields(");
-    const int comp = s.indexOf("mcp::compactEnvelope(");
+    const QByteArray reply = QByteArray::fromStdString(ants_test::slurpFunctionBody(
+        s.toStdString(), "ClaudeIntegration::transformReply("));
+    const int proj = reply.indexOf("mcp::projectFields(");
+    const int comp = reply.indexOf("mcp::compactEnvelope(");
+    EXPECT_GT(proj, 0) << "projectFields call site not found";
     EXPECT_GT(comp, 0) << "compactEnvelope dispatch call site not found";
     EXPECT_LT(proj, comp) << "compaction must run after fields= projection";
     EXPECT_TRUE(s.contains("mcp::wantsCompact(toolName, argsObj)"))

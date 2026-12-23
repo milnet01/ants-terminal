@@ -898,6 +898,17 @@ void ClaudeStatusBarController::emitSwitchSurfacing(
     }
 }
 
+void ClaudeStatusBarController::applySurfacingSettings()
+{
+    if (cachedConfig().claudeAutoModelUndoEnabled() || !m_undoSwitchBtn) return;
+    m_undoSwitchBtn->hide();
+    m_undoSwitchPendingFromTier.clear();
+    m_undoSwitchPendingProject.clear();
+    m_undoSwitchPendingShellPid     = 0;
+    m_undoSwitchPendingFromTierEnum = ModelRecommender::Tier::Sonnet;
+    if (m_undoSwitchHideTimer) m_undoSwitchHideTimer->stop();
+}
+
 // ANTS-1893 — Undo click handler. Refuses on cwd or shellPid
 // mismatch (per-tab guard); a dead shellPid gets a distinct
 // "session ended" toast so the user knows the lossy click was due

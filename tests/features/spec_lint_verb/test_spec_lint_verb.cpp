@@ -120,9 +120,11 @@ TEST(SpecLintVerb, Inv7RefusalMinimums) {
 
     const QString ci = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(ci.isEmpty());
-    const int cc = ci.indexOf(QStringLiteral("toolName == QStringLiteral(\"spec_lint\")"));
+    const QString contracts = QString::fromStdString(ants_test::slurpFunctionBody(
+        ci.toStdString(), "ClaudeIntegration::callerCwdContractFor("));
+    const int cc = contracts.indexOf(QStringLiteral("toolName == QStringLiteral(\"spec_lint\")"));
     ASSERT_GE(cc, 0);
-    EXPECT_TRUE(ci.mid(cc, 100).contains(QStringLiteral("C::Required")));
+    EXPECT_TRUE(contracts.mid(cc, 100).contains(QStringLiteral("C::Required")));
     EXPECT_TRUE(ci.contains(QStringLiteral("specLint[\"name\"] = \"spec_lint\"")));
 
     // (2) a supplied path is validated BEFORE any enumeration → bad_path.

@@ -3209,11 +3209,10 @@ if(ANTS_TESTS)
                 tests/features/model_near_miss_ledger/test_emit_floor_throttle.cpp
                 # ANTS-1946 INV-14 — target_equals_current suppression.
                 tests/features/model_near_miss_ledger/test_no_emit_target_equals_current.cpp
-                # ANTS-1893 — switch-event surfacing: config-defaults tests.
-                # Full INV coverage (15 tests) deferred pending a
-                # TerminalWidget test seam; see
-                # tests/features/auto_switch_surfacing/spec.md.
+                # ANTS-1893 — switch-event surfacing: config defaults, and the
+                # surfacing on a live controller.
                 tests/features/auto_switch_surfacing/test_config_surfacing_defaults.cpp
+                tests/features/auto_switch_surfacing/test_switch_surfacing_controller.cpp
                 # ANTS-1890 INV-7 — behavioural cache wiring (live controller).
                 tests/features/model_auto_switch_outcome_fillin/test_override_cache_controller.cpp
                 tests/features/mcp_extra_tools/test_mcp_extra_tools.cpp

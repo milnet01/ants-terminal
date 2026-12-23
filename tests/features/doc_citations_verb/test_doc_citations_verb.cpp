@@ -208,8 +208,10 @@ TEST(DocCitationsVerb, Inv19RegisteredAtSevenSites) {
     expect(ci.contains(QStringLiteral("{QStringLiteral(\"doc_citations\"),")),
            "INV-19 site 5: a token-cost entry");
     // 6a — callerCwdContractFor.
-    const int cc = ci.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_citations\")"));
-    expect(cc >= 0 && ci.mid(cc, 120).contains(QStringLiteral("C::Required")),
+    const QString contracts = QString::fromStdString(ants_test::slurpFunctionBody(
+        ci.toStdString(), "ClaudeIntegration::callerCwdContractFor("));
+    const int cc = contracts.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_citations\")"));
+    expect(cc >= 0 && contracts.mid(cc, 120).contains(QStringLiteral("C::Required")),
            "INV-19 site 6a: callerCwdContractFor → Required");
     // 6b — isEtagSupportedTool.
     expect(ci.contains(QStringLiteral("|| toolName == QStringLiteral(\"doc_citations\")")),
@@ -406,8 +408,10 @@ TEST(DocCitationsVerb, Inv48CallerCwdRequired) {
     ASSERT_FALSE(ci.isEmpty());
     ASSERT_FALSE(mw.isEmpty());
 
-    const int cc = ci.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_citations\")"));
-    expect(cc >= 0 && ci.mid(cc, 120).contains(QStringLiteral("C::Required")),
+    const QString contracts = QString::fromStdString(ants_test::slurpFunctionBody(
+        ci.toStdString(), "ClaudeIntegration::callerCwdContractFor("));
+    const int cc = contracts.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_citations\")"));
+    expect(cc >= 0 && contracts.mid(cc, 120).contains(QStringLiteral("C::Required")),
            "INV-48: the contract table says Required");
     const int reg = mw.indexOf(QStringLiteral("registerToolProvider(\"doc_citations\""));
     expect(reg >= 0 && mw.mid(reg, 200).contains(QStringLiteral("CallerCwdContract::Required")),

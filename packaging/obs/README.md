@@ -84,6 +84,28 @@ written. How the project was created is recorded on roadmap item ANTS-5305.
 status word says what state a repository is in, not which revision that state
 is about, so right after a submit every repository still reads "succeeded".
 
+## How the targets differ
+
+Look here first when a build fails on one distro only. Each row comes from the
+spec, `obs-setup.sh` or a release note named in it.
+
+| | openSUSE Tumbleweed and Leap 16.0 | Fedora 44 | Mageia 10 |
+|---|---|---|---|
+| Build driver | make | Ninja | make |
+| SQLite driver package | `qt6-sql-sqlite`, named in the spec | inside `qt6-qtbase` | already in the build root |
+| Test font | `liberation-fonts` | none named | `fonts-ttf-liberation` |
+| Debuginfo flag | on | on | off |
+| Skipped test | `ReviewChangesDiffCap.Ants6515DiffProbeMemoryIsBounded` | none | none |
+
+- **SQLite:** Mageia's build lowercases accented letters; most others do not
+  (ANTS-5304).
+- **Locale:** `%check` sets `LC_ALL=C.UTF-8` on every target, because a build
+  root usually has none (ANTS-3792).
+- **ctest summary:** newer releases print `100% tests passed out of N`, without
+  the failed count (ANTS-4996). `obs-status.sh` matches both forms.
+- **Qt and CMake versions:** the spec asks only for Qt 6.2 and CMake 3.20 or
+  newer. The version each target has is in its build log, not in this repo.
+
 ## Adding a distribution
 
 Add a `<repository>` block in `obs-setup.sh` and re-run it. Finding out whether a

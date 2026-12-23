@@ -597,6 +597,11 @@ public:
                              const QString &projectRoot,
                              qint64 nowMs);
 
+    // ANTS-1893 INV-15 — hide a showing Undo button and drop its pending
+    // switch once claude.auto_model_undo_enabled is off. MainWindow calls it
+    // when settings are re-applied.
+    void applySurfacingSettings();
+
     // ANTS-1894 — emit a near-miss record on signature change (INV-5 / INV-6).
     // Called from noteAutoSwitchHeld, when decide() holds the switch, with the
     // gate snapshot, decision (must have non-empty blockedBy), project root,

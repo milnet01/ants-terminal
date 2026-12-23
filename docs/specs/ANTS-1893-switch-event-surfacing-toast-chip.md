@@ -606,7 +606,7 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   capitalised tier names (`tierTitle(Tier)`) and `<reason>` is the
   precedence-ordered short label from `shortenReason` (§ 2.5).
   Timeout = `kSwitchToastTimeoutMs` (6 s). Emitted via the existing
-  `statusMessageRequested(text, ms)` signal. *Test:* none yet (§ 7).
+  `statusMessageRequested(text, ms)` signal. *Test:* `SwitchSurfacing.Inv3ToastBody`.
 - **INV-4** — When `claude.auto_model_toast_enabled` is FALSE the
   **firing-side toast** (the "Ants switched: …" body emitted by
   `emitSwitchSurfacing` per § 2.2) is NOT emitted; the other two
@@ -616,20 +616,20 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   …", "the original session has ended") are NOT gated by this
   toggle — they fire whenever the corresponding action runs,
   because muting them would silently swallow user-action
-  feedback. *Test:* none yet (§ 7).
+  feedback. *Test:* `SwitchSurfacing.Inv4ToastToggleLeavesPulseAndUndo`.
 - **INV-5** — Chip-pulse sets the dynamic property
   `m_modelStateBtn->property("pulse")` to `true` for exactly
   `kModelChipPulseMs` (600 ms), then clears to `false`. A second
   pulse arriving inside the window restarts the timer (extends to
   600 ms from the second emit) but does NOT re-emit the property
   (it's already `true`). When `claude.auto_model_chip_pulse_enabled`
-  is FALSE, the property is never set. *Test:* none yet (§ 7).
+  is FALSE, the property is never set. *Test:* `SwitchSurfacing.Inv5PulseRestartsAndClears`, `SwitchSurfacing.Inv5PulseToggleOff`.
 - **INV-6** — `shortenReason` returns the FIRST matching token in
   precedence order: `commit_intent` → `mechanical` →
   `plan_keyword` → `many_writes` → `long_prompts` →
   `tool_diversity` → fallback `recommender`. An empty input
   returns the fallback; an unknown token returns the fallback.
-  *Test:* none yet (§ 7).
+  *Test:* `SwitchSurfacing.Inv6ReasonPrecedence`.
 - **INV-7** — `onUndoSwitchClicked` injects `/model <fromTier>\n`
   into the focused PTY iff BOTH `focused->shellCwd() ==
   m_undoSwitchPendingProject` AND `focused->shellPid() ==
@@ -638,13 +638,13 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   repo share `shellCwd()` but have distinct `shellPid()`). On
   either mismatch, the click surfaces the "Undo unavailable —
   switch was on a different session" toast and is otherwise a
-  no-op. *Test:* none yet (§ 7).
+  no-op. *Test:* `SwitchSurfacing.Inv7Inv8UndoInTheSameShell`, `SwitchSurfacing.Inv7UndoRefusesAnotherSession`.
 - **INV-8** — A successful Undo writes
   `m_lastOverrideMsByProject[project] = nowMs` AND clears the
   pending fields + hides the button + stops the hide timer. The
   next `refreshAutoModelSwitch` tick sees `msSinceLastOverride <
   kOverrideCooldownMs` and decide() returns `act=false` with
-  `blockedBy` containing `override_cooldown_active`. *Test:* none yet (§ 7).
+  `blockedBy` containing `override_cooldown_active`. *Test:* `SwitchSurfacing.Inv7Inv8UndoInTheSameShell`.
 - **INV-9** — `m_undoSwitchHideTimer` is single-shot, owned by the
   controller, and hides the Undo button after `kUndoVisibleMs`
   (10 s). A second switch firing inside the window restarts the
@@ -655,12 +655,12 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   fires within 10 s. Acceptable for v1 — undo refers to the
   most-recent action, not a stack. A future ID can add a
   short undo stack if user request emerges.
-  *Test:* none yet (§ 7).
+  *Test:* `SwitchSurfacing.Inv9UndoWindow`.
 - **INV-10** — When `claude.auto_model_undo_enabled` is FALSE the
   Undo button stays hidden + the pending fields stay empty; a
   click on the (hidden) button is impossible but defensive code
   in `onUndoSwitchClicked` short-circuits on empty pending fields
-  anyway. *Test:* none yet (§ 7).
+  anyway. *Test:* `SwitchSurfacing.Inv10UndoToggleOff`.
 - **INV-11** — The three config keys default TRUE on first read
   of a config file that lacks them. A user upgrading from
   pre-1893 sees all three surfaces ON by default; flipping any
@@ -676,7 +676,7 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   (`StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder`).
 - **INV-13** — On controller construction `m_undoSwitchBtn` is
   hidden and the pending fields are empty. No firing-on-startup.
-  *Test:* none yet (§ 7).
+  *Test:* `SwitchSurfacing.Inv13NothingPendingAtStart`.
 - **INV-14** — The three Settings sub-toggles
   (`auto_model_toast_enabled` / `auto_model_chip_pulse_enabled`
   / `auto_model_undo_enabled`) follow the master
@@ -687,7 +687,7 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   event. Their persisted values default TRUE (per INV-11);
   defaulting them FALSE would require a second opt-in dance
   after the user enables the master, which is more friction
-  than the no-op-while-master-off path. *Test:* none yet (§ 7).
+  than the no-op-while-master-off path. *Test:* `SwitchSurfacing.Inv14SubTogglesFollowTheMaster`.
 - **INV-15** — Flipping `claude.auto_model_undo_enabled` from
   true → false while an Undo button is in its 10 s visible
   window hides the button immediately, clears the pending
@@ -697,7 +697,7 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   stale-visible Undo button. The success path of
   `onUndoSwitchClicked` mirrors the same cleanup — both pending
   fields AND `m_undoSwitchPendingShellPid`/`…FromTierEnum` are
-  reset — so the two cleanup sites are byte-identical. *Test:* none yet (§ 7).
+  reset — so the two cleanup sites are byte-identical. *Test:* `SwitchSurfacing.Inv15ToggleOffHidesShowingButton`, `SwitchSurfacing.Inv15ReapplyConfigCallsTheController`.
 
 ## 4. RAM / build cost
 
@@ -819,9 +819,13 @@ Built: `tests/features/auto_switch_surfacing/test_config_surfacing_defaults.cpp`
 INV-11. INV-12 is checked by `StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder`
 in `tests/features/status_bar_fixed_slots/`.
 
-INV-1 to INV-10 and INV-13 to INV-15 have no test. Driving them needs a
-`TerminalWidget` test seam (`shellPid()`, `sendToPty()`, `shellCwd()`);
-`tests/features/auto_switch_surfacing/spec.md` tracks the gap.
+INV-3 to INV-10 and INV-13 to INV-15 are driven on a live controller by
+`tests/features/auto_switch_surfacing/test_switch_surfacing_controller.cpp`
+(suite `SwitchSurfacing`), on the same bundle.
+
+INV-1 and INV-2 have no test. Both are about `refreshAutoModelSwitch` and
+the recommender chip, which send nothing while the actuator is parked, so a
+behavioural test could not fail.
 
 ## 8. Cross-doc impact
 

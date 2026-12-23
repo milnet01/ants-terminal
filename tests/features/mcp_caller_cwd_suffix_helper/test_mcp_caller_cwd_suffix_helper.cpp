@@ -38,7 +38,7 @@ std::string descriptorBlock(const std::string &src,
 TEST(McpCallerCwdSuffixHelper, HelperDeclaredNearReadProp) {
     const std::string cc = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(cc.empty());
-    const auto readPropPos = cc.find("makeCallerCwdReadProp");
+    const auto readPropPos = cc.find("QJsonObject makeCallerCwdReadProp() {");
     ASSERT_NE(readPropPos, std::string::npos)
         << "ANTS-1409 INV-1 precondition: makeCallerCwdReadProp "
            "helper missing — ANTS-1391 may have regressed";
