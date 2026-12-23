@@ -199,6 +199,9 @@ endif()
 # 5.5; 5.4 is the floor, all that Ubuntu's CI images ship.
 find_package(PkgConfig)
 if(PkgConfig_FOUND)
+    # pkg-config's answer is cached, so without this a build folder made before
+    # 5.5 was installed would stay on 5.4.
+    unset(__pkg_config_checked_LUA CACHE)
     pkg_search_module(LUA lua5.5 lua5.4)
 endif()
 if(NOT LUA_FOUND)
