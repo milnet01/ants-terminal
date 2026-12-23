@@ -1740,6 +1740,7 @@ if(ANTS_TESTS)
             DISCOVERY_MODE PRE_TEST
             DISCOVERY_TIMEOUT 300
             PROPERTIES LABELS "features;fast" TIMEOUT 60)
+        set_property(GLOBAL APPEND PROPERTY ANTS_TEST_BUNDLES ${name})
     endfunction()
 
     # GUI bundle helper. The Qt6::Widgets link surface comes through
@@ -2028,6 +2029,14 @@ if(ANTS_TESTS)
     set_tests_properties(perf_report_baseline PROPERTIES
         LABELS "features;fast"
         TIMEOUT 60)
+
+    # ANTS-6286 — a bundle's cut-short test list stops ctest.
+    add_test(NAME bundle_listing_check
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/bundle_listing_check/test_bundle_listing_check.sh"
+                     "${CMAKE_COMMAND}")
+    set_tests_properties(bundle_listing_check PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 30)
 
     # ANTS-5721 — a commit adding a src/ source file carries a Reload: line.
     add_test(NAME commit_msg_reload
@@ -5244,4 +5253,16 @@ if(ANTS_TESTS)
     # in order, and every bundle's discovery file is already on the list.
     set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/slow_test_timeouts.cmake")
+
+    # ANTS-6286 — a bundle whose saved test list is cut short stops ctest. A
+    # TEST_INCLUDE_FILES entry takes no arguments, so a generated file sets
+    # them. It too must follow every bundle's discovery file.
+    get_property(_ants_test_bundles GLOBAL PROPERTY ANTS_TEST_BUNDLES)
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bundle_listing_check.cmake"
+        CONTENT "set(ANTS_TEST_BUNDLES \"@_ants_test_bundles@\")
+set(ANTS_TEST_BUNDLE_DIR \"@CMAKE_CURRENT_BINARY_DIR@\")
+include(\"@CMAKE_CURRENT_SOURCE_DIR@/tests/bundle_listing_check.cmake\")
+" @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/bundle_listing_check.cmake")
 endif()
