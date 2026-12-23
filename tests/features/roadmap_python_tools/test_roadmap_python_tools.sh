@@ -22,7 +22,7 @@ mkdir -p "$tmp/slugs/one"
 printf '## İstanbul\n' > "$tmp/slugs/one/ROADMAP.md"
 out=$(python3 "$TOOLS/roadmap-slug-oracle.py" "$tmp/slugs" 2>&1); rc=$?
 check "INV-1 the oracle runs (got $rc)" "$([[ $rc == 0 ]]; echo $?)"
-check "INV-1 the slug is one letter per letter" "$(grep -q '"istanbul"' <<<"$out"; echo $?)"
+check "INV-1 U+0130 is kept as it is" "$(grep -q '"İstanbul"' <<<"$out"; echo $?)"
 
 # INV-2, INV-3, INV-4 (ANTS-6064, ANTS-6065, ANTS-6068)
 p="$tmp/proj"

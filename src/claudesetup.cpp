@@ -742,6 +742,55 @@ QStringList missingHookScripts(const QJsonObject &hooks) {
     return missing;
 }
 
+QString packCommand(const QString &hooksDir, const PackHook &h) {
+    return hooksDir + QLatin1Char('/') + QLatin1String(h.script);
+}
+
+QStringList packCommands(const QString &hooksDir) {
+    QStringList out;
+    for (const PackHook &h : kPackHooks) out << packCommand(hooksDir, h);
+    return out;
+}
+
+QJsonObject packGroup(const QString &hooksDir, const PackHook &h) {
+    QJsonObject group{{QStringLiteral("hooks"),
+                       QJsonArray{commandHook(packCommand(hooksDir, h), h.timeout)}}};
+    if (h.matcher) group[QStringLiteral("matcher")] = QLatin1String(h.matcher);
+    return group;
+}
+
+// One line per registration of a pack script: its event, the group's matcher
+// (null when absent) and the whole hook. Sorted.
+QStringList packRegistrations(const QJsonObject &hooks, const QString &hooksDir) {
+    const QStringList commands = packCommands(hooksDir);
+    QStringList out;
+    for (auto ev = hooks.begin(); ev != hooks.end(); ++ev)
+        for (const auto groups = ev.value().toArray(); const auto &g : groups) {
+            const QJsonObject group = g.toObject();
+            for (const auto entries = group.value(QStringLiteral("hooks")).toArray();
+                 const auto &h : entries) {
+                if (!commands.contains(h.toObject().value(QStringLiteral("command")).toString()))
+                    continue;
+                const QJsonArray line{ev.key(), group.value(QStringLiteral("matcher")), h};
+                out << QString::fromUtf8(QJsonDocument(line).toJson(QJsonDocument::Compact));
+            }
+        }
+    out.sort();
+    return out;
+}
+
+// The registrations an install writes.
+QStringList wantedRegistrations(const QString &hooksDir) {
+    QJsonObject hooks;
+    for (const PackHook &h : kPackHooks) {
+        const QString event = QLatin1String(h.event);
+        QJsonArray groups = hooks.value(event).toArray();
+        groups.append(packGroup(hooksDir, h));
+        hooks[event] = groups;
+    }
+    return packRegistrations(hooks, hooksDir);
+}
+
 bool sameBytes(const QString &a, const QString &b) {
     const QFileInfo fb(b);
     return fb.isFile() && readBytes(a) == readBytes(b);
@@ -782,16 +831,16 @@ Status hookPackStatus(const QStringList &packDirs) {
         if (sameBytes(pack + QLatin1Char('/') + f, dst + QLatin1Char('/') + f)) ++current;
     bool wired = true;
     for (const PackHook &h : kPackHooks)
-        if (!eventRuns(hooks.value(QLatin1String(h.event)).toArray(),
-                       dst + QLatin1Char('/') + QLatin1String(h.script)))
+        if (!eventRuns(hooks.value(QLatin1String(h.event)).toArray(), packCommand(dst, h)))
             wired = false;
+    const bool asWritten = packRegistrations(hooks, dst) == wantedRegistrations(dst);
     bool retiredLeft = false;   // an older install's script, or its entry
     for (const QString &path : retiredCommands(dst)) {
         retiredLeft = retiredLeft || QFileInfo(path).exists() || QFileInfo(path).isSymLink();
         for (auto ev = hooks.begin(); ev != hooks.end(); ++ev)
             retiredLeft = retiredLeft || eventRuns(ev.value().toArray(), path);
     }
-    if (current == files.size() && wired && !retiredLeft)
+    if (current == files.size() && asWritten && !retiredLeft)
         return {State::Installed,
                 QStringLiteral("✓ Installed. Claude Code sessions get the Ants "
                                "orientation, inbox notices and tool routing.")};
@@ -835,16 +884,29 @@ Outcome installHookPack(const QStringList &packDirs) {
     QJsonObject hooks = root.value(QStringLiteral("hooks")).toObject();
     bool changed = !root.value(QLatin1String(kPackSentinel)).toBool();
     changed = dropCommands(hooks, retiredCommands(dst)) || changed;
+    // A changed registration: take the pack's entries out, so its groups are
+    // appended afresh. Current ones stay where they are.
+    const QStringList have = packRegistrations(hooks, dst);
+    const QStringList wanted = wantedRegistrations(dst);
+    QStringList replaced;
+    for (const QString &line : have)
+        if (!wanted.contains(line)) replaced << line;
+    if (have != wanted) changed = dropCommands(hooks, packCommands(dst)) || changed;
     for (const PackHook &h : kPackHooks) {
         const QString event = QLatin1String(h.event);
-        const QString command = dst + QLatin1Char('/') + QLatin1String(h.script);
         QJsonArray groups = hooks.value(event).toArray();
-        if (eventRuns(groups, command)) continue;
-        QJsonObject group{{QStringLiteral("hooks"), QJsonArray{commandHook(command, h.timeout)}}};
-        if (h.matcher) group[QStringLiteral("matcher")] = QLatin1String(h.matcher);
-        groups.append(group);
+        if (eventRuns(groups, packCommand(dst, h))) continue;
+        groups.append(packGroup(dst, h));
         hooks[event] = groups;
         changed = true;
+    }
+    // A replaced registration may be the user's own edit: keep the old file.
+    const QString backup = settingsPath + QStringLiteral(".ants-backup");
+    if (!replaced.isEmpty()) {
+        QFile::remove(backup);
+        if (!QFile::copy(settingsPath, backup))
+            return fail(QStringLiteral("Could not back up %1, so it was left alone")
+                            .arg(settingsPath));
     }
     // ANTS-5569 — nothing to add, nothing written.
     if (changed) {
@@ -854,9 +916,14 @@ Outcome installHookPack(const QStringList &packDirs) {
         if (!written.ok) return written;
     }
     for (const QString &path : retiredCommands(dst)) QFile::remove(path);
-    return {true, QStringLiteral("Installed the Ants hook pack.\n\nScripts: %1\n"
-                                 "Settings: %2\n\nEffective for new Claude Code "
-                                 "sessions.").arg(dst, settingsPath)};
+    QString message = QStringLiteral("Installed the Ants hook pack.\n\nScripts: %1\n"
+                                     "Settings: %2\n\nEffective for new Claude Code "
+                                     "sessions.").arg(dst, settingsPath);
+    if (!replaced.isEmpty())
+        message += QStringLiteral("\n\nReplaced these changed registrations (the old "
+                                  "file is %1):\n%2")
+                       .arg(backup, replaced.join(QLatin1Char('\n')));
+    return {true, message};
 }
 
 // --- MCP registration -----------------------------------------------------

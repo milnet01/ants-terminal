@@ -113,7 +113,7 @@ TEST(CiWorkflowDeps, RequiredToolsAreDeclared) {
 TEST(CiWorkflowDeps, RecipesDeclareGtestGitAndSqliteDriver) {
     const std::string deb = codeLines(ants_test::slurpFile(SRC_DEBIAN_CONTROL_PATH));
     const std::string build = debianField(deb, "Build-Depends");
-    for (const char *dep : {" libgtest-dev,", " git,", " libqt6sql6-sqlite"})
+    for (const char *dep : {" libgtest-dev (>= 1.13),", " git,", " libqt6sql6-sqlite"})
         EXPECT_TRUE(has(build, dep)) << "debian Build-Depends lacks" << dep;
     EXPECT_TRUE(has(debianField(deb, "Depends"), " libqt6sql6-sqlite"))
         << "debian Depends lacks libqt6sql6-sqlite; a no-recommends install has "
@@ -123,7 +123,7 @@ TEST(CiWorkflowDeps, RecipesDeclareGtestGitAndSqliteDriver) {
     const size_t open = arch.find("makedepends=(");
     ASSERT_NE(open, std::string::npos);
     const std::string make = arch.substr(open, arch.find("\n)", open) - open);
-    for (const char *dep : {"'gtest'", "'git'"})
+    for (const char *dep : {"'gtest>=1.13'", "'git'"})
         EXPECT_TRUE(has(make, dep)) << "PKGBUILD makedepends lacks " << dep;
 }
 

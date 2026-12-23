@@ -850,6 +850,26 @@ TEST(SelfUpdate, PipelineSignatureRoundTrip) {
                !QFileInfo::exists(image2 + QStringLiteral(".manifest.sig")),
            "INV-8 no secret -> no manifest or signature left, an earlier run's included",
            QStringLiteral("files exist"));
+
+    // A manifest the script cannot write: a sha256sum stub points the path at
+    // /dev/full, so the write fails after every earlier check has passed.
+    const QString image3 = tmp.path() + QStringLiteral("/full/") + versionedAsset(version);
+    const QString stubDir = tmp.path() + QStringLiteral("/stub");
+    QDir().mkpath(QFileInfo(image3).absolutePath());
+    QDir().mkpath(stubDir);
+    writeAll(image3, bytes);
+    const QString stub = stubDir + QStringLiteral("/sha256sum");
+    writeAll(stub, QByteArrayLiteral("#!/bin/sh\nln -s /dev/full \"$2.manifest\"\necho \"0  $2\"\n"));
+    QFile::setPermissions(stub, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    QProcessEnvironment full = env;
+    full.insert(QStringLiteral("PATH"), stubDir + QLatin1Char(':') + env.value(QStringLiteral("PATH")));
+    const ProcResult unwritten = runProcess(QStringLiteral("bash"),
+                                   {QString::fromUtf8(SIGN_SCRIPT_PATH), image3, version, kp.pubPath}, &full);
+    expect(unwritten.exitCode != 0, "INV-8 manifest unwritable -> non-zero exit",
+           QStringLiteral("exit %1").arg(unwritten.exitCode));
+    expect(!QFileInfo(image3 + QStringLiteral(".manifest")).isSymLink() &&
+               !QFileInfo::exists(image3 + QStringLiteral(".manifest.sig")),
+           "INV-8 manifest unwritable -> nothing left", show(unwritten.err));
 #endif
     ASSERT_EQ(0, expect_finish());
 }

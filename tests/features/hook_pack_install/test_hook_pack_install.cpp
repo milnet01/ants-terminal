@@ -213,6 +213,70 @@ TEST(HookPackInstall, RetiredHookIsRemoved) {
         << "\nscript: " << qPrintable(compact(readJson(other).value("hooks").toObject()));
 }
 
+// ANTS-6094 — a registration whose matcher or timeout differs is not
+// "Installed", and an install writes it again, naming it and keeping the old
+// file. A user's own hook stays.
+TEST(HookPackInstall, Ants6094ChangedRegistrationIsRewritten) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    ASSERT_TRUE(installHookPack({kPackDir}).ok);
+    const QJsonObject wanted = readJson(settingsPath(sb)).value("hooks").toObject();
+
+    const auto edit = [&](const char *event, const QString &key, const QJsonValue &value,
+                          bool onHook) {
+        QJsonObject root = readJson(settingsPath(sb));
+        QJsonObject hooks = root.value("hooks").toObject();
+        QJsonArray groups = hooks.value(QLatin1String(event)).toArray();
+        QJsonObject group = groups.at(0).toObject();
+        if (onHook) {
+            QJsonArray entries = group.value("hooks").toArray();
+            QJsonObject hook = entries.at(0).toObject();
+            hook[key] = value;
+            entries[0] = hook;
+            group["hooks"] = entries;
+        } else {
+            group[key] = value;
+        }
+        groups[0] = group;
+        hooks[QLatin1String(event)] = groups;
+        root["hooks"] = hooks;
+        ASSERT_TRUE(writeFile(settingsPath(sb), QJsonDocument(root).toJson()));
+    };
+    for (const bool timeout : {true, false}) {
+        if (timeout)
+            edit("UserPromptSubmit", QStringLiteral("timeout"), 99, true);
+        else
+            edit("PreToolUse", QStringLiteral("matcher"), QStringLiteral("Edit"), false);
+        const QByteArray edited = readFile(settingsPath(sb));
+        EXPECT_EQ(hookPackStatus({kPackDir}).state, State::Partial) << timeout;
+
+        const Outcome o = installHookPack({kPackDir});
+        ASSERT_TRUE(o.ok) << qPrintable(o.message);
+        EXPECT_TRUE(o.message.contains(timeout ? QStringLiteral("\"timeout\":99")
+                                               : QStringLiteral("\"Edit\"")))
+            << qPrintable(o.message);
+        EXPECT_EQ(readFile(settingsPath(sb) + QStringLiteral(".ants-backup")), edited);
+        EXPECT_EQ(readJson(settingsPath(sb)).value("hooks").toObject(), wanted);
+        EXPECT_EQ(hookPackStatus({kPackDir}).state, State::Installed) << timeout;
+    }
+
+    // A user's own hook beside the pack's changes nothing.
+    const QString user = sb.path(QStringLiteral("mine/pre.sh"));
+    ASSERT_TRUE(writeFile(user, "#!/bin/sh\nexit 0\n"));
+    QJsonObject root = readJson(settingsPath(sb));
+    QJsonObject hooks = root.value("hooks").toObject();
+    QJsonArray pre = hooks.value("PreToolUse").toArray();
+    pre.append(QJsonObject{{"matcher", "Edit"}, {"hooks", QJsonArray{QJsonObject{
+        {"type", "command"}, {"command", user}}}}});
+    hooks["PreToolUse"] = pre;
+    root["hooks"] = hooks;
+    ASSERT_TRUE(writeFile(settingsPath(sb), QJsonDocument(root).toJson()));
+    const QByteArray before = readFile(settingsPath(sb));
+    EXPECT_EQ(hookPackStatus({kPackDir}).state, State::Installed);
+    ASSERT_TRUE(installHookPack({kPackDir}).ok);
+    EXPECT_EQ(readFile(settingsPath(sb)), before);
+}
+
 // INV-16 — the pack ships in every package, and both surfaces offer it.
 TEST(HookPackInstall, Inv16PackShipsAndBothSurfacesOfferIt) {
     const auto read = [](const char *p) { return readFile(QString::fromUtf8(p)); };

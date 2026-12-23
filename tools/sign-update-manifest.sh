@@ -35,7 +35,12 @@ asset=$(basename -- "$appimage")
     || die "asset $asset is not Ants_Terminal-${version}-x86_64.AppImage"
 
 work=$(mktemp -d)
-cleanup() { rm -rf -- "$work"; }
+cleanup() {
+    local status=$?
+    rm -rf -- "$work"
+    # set -e can leave here without fail().
+    [[ $status -eq 0 ]] || rm -f -- "$manifest" "$sig"
+}
 trap cleanup EXIT
 fail() { rm -f -- "$manifest" "$sig"; die "$@"; }
 

@@ -24,7 +24,7 @@ Build-Depends: debhelper-compat (= 13),
                ripgrep,
 # The suite needs GTest and git, and the build must not fetch either over the
 # network. The SQLite driver is Qt's plugin for the roadmap store.
-               libgtest-dev,
+               libgtest-dev (>= 1.13),
                git,
                libqt6sql6-sqlite
 Standards-Version: 4.6.2

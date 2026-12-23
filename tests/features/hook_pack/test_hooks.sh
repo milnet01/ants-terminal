@@ -351,6 +351,16 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V11d block 'grep -rv TODO ./ROADMAP.md'
     rt_check V11e block 'grep -v -e TODO ROADMAP.md'
     rt_check V11f block 'cat ROADMAP.md | grep -v TODO'
+    # A quoted phrase is one word, grep's options are not cat's, and a cat
+    # feeds only its own pipeline.
+    rt_check V30 pass "git status --short | grep -v ' M ROADMAP.md'"
+    rt_check V31 pass 'git ls-files | grep -v "regenerate ROADMAP.md"'
+    rt_check V32 pass 'cat ROADMAP.md > /tmp/r; git ls-files | grep -v build/ .'
+    rt_check V33 block 'cat -A ROADMAP.md | grep foo'
+    rt_check V34 block 'cat -e ROADMAP.md | grep foo'
+    rt_check V35 block 'grep "git commit -m" ROADMAP.md'
+    rt_check V36 block 'cat ROADMAP.md 2>&1 | grep foo'
+    rt_check V37 block "$(printf 'cat ROADMAP.md |\ngrep foo')"
     # V11b: `-v` inside a word is not the flag; a fixture path holding one
     # (mktemp's ants-tests-v…) once let V3 through.
     rt_check V11b block 'grep foo my-vault/notes.md ROADMAP.md'
@@ -1490,7 +1500,15 @@ JSON
     want="$(jq -S . "$reg")"
     jq 'del(.hooks.UserPromptSubmit) | .hooks.PreToolUse[0].matcher = "Edit"' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
     bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1
-    if [ "$(jq -S . "$reg")" = "$want" ]; then
+    reg_changed="$(jq -S . "$reg")"
+    jq '.hooks.UserPromptSubmit[0].hooks[0].timeout = 99' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
+    said="$(bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" 2>&1)"
+    if printf '%s' "$said" | grep -q 'replaced: UserPromptSubmit.*"timeout":99'; then
+        pass "ANTS-6094 a re-run names the registration it replaced"
+    else
+        fail "ANTS-6094 an edited timeout was reset without a word: $said"
+    fi
+    if [ "$reg_changed" = "$want" ]; then
         pass "ANTS-6094 a re-run applies a missing and a changed registration"
     else
         fail "ANTS-6094 re-run left the registrations as they were: $(jq -c .hooks "$reg")"

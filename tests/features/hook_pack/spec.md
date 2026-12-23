@@ -73,7 +73,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
 
 16. **ANTS-6094 (registrations).** A re-run over an install whose pack
     registrations differ from `hook_entries` (one missing, a matcher changed)
-    writes them again. A user's own hook does not force a re-install.
+    writes them again, naming each one it replaced. A user's own hook does
+    not force a re-install.
 17. **ANTS-6098 (backup first).** When the backup copy fails, uninstall exits
     non-zero and leaves settings.json as it was.
 
@@ -312,6 +313,7 @@ Taken over from claude-config's `bash-veto-roadmap-target` test on
 | V7–V10 | A grep of other projects' roadmaps (`*/ROADMAP.md`, a case glob, `../Other/`, an absolute glob) does not block. |
 | V11 | `grep -v ROADMAP.md` (ANTS-2169's exclusion) does not block. |
 | V11c–V11f | Inverting on another pattern reads the file, so `grep -v TODO ROADMAP.md` blocks, as does the piped form (ANTS-6096). |
+| V30–V37 | A quoted phrase is one word, so a pattern naming the file inside one does not block; `cat`'s flags are not read as grep's; a `cat` feeds only the greps of its own pipeline, across `2>&1` and a line ending in a pipe (ANTS-6096). |
 | V12–V17 | Naming the file without reading it (`stat`, `ls -l`, `git add`) and a path-scoped `git diff` do not block. |
 | V18 | `git diff --stat -- a.sh` runs, with a tip (ANTS-7229). |
 | V19 | `git diff --stat` written as text (an echo) does not stop a grep of `ROADMAP.md` in the same command from blocking (ANTS-6635). |
