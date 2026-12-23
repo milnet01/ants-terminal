@@ -166,8 +166,9 @@ resolves tabs through it.
   sleeping tabs as it lists any other.
 - **The screen in a blob** (ANTS-5729) is the main screen, also while a
   full-screen program shows the alternate one. A tab whose
-  `TerminalWidget::inputSent()` is false saves its scrollback and no screen.
-  Input is anything typed, pasted or sent by a command since the widget was
+  `TerminalWidget::screenUsed()` is false saves its scrollback and no screen.
+  It is true once input was sent, or output scrolled off the screen since the
+  shell started. Input is anything typed, pasted or sent by a command since the widget was
   made; a query reply, a focus report and a mouse report are not. Each opened
   or restored tab starts at false.
 - **`updateTabTitles`** skips sleeping tabs.
@@ -274,10 +275,12 @@ resolves tabs through it.
   *Test:* `LazyTabRestore.Inv11WrappedScreenRowStaysOneLine`.
   *Breaks when:* the flag is not written, or `commit` does not copy it.
 
-- **INV-12** (ANTS-5729) — A tab that got no input since it was opened or
-  woken adds no screen to its history; its scrollback is still saved.
+- **INV-12** (ANTS-5729) — A tab that got no input, and whose output never
+  scrolled off the screen, since it was opened or woken adds no screen to its
+  history; its scrollback is still saved.
   *Test:* `LazyTabRestore.Inv12UnusedTabDoesNotSaveItsScreen` (a grid case,
-  and a scrape that both saves pass `inputSent()`) and
+  a scrape that both saves pass `screenUsed()`, and
+  `SessionSaveWorker.BothSavesHonourKeepScreen`) and
   `TabInputSent.Inv12OnlyInputCountsAsUse` (widget cases, and a scrape for
   the paste path).
   *Breaks when:* a terminal report counts as input, or a save ignores it.
@@ -294,6 +297,9 @@ resolves tabs through it.
 - **An older build opens a V4 file.** It refuses the version, as it refuses
   any newer one: the file is copied aside, and the tab opens empty with a
   fresh shell. Nothing is misread.
+- **A V1 to V3 file saved while a full-screen program was open.** It holds that
+  program's frame, not the shell's text, and does not say so. The frame joins
+  the history once, on the first wake after the upgrade.
 - **The file changes or vanishes between peek and wake.** The wake's
   `loadSession` refuses or finds nothing; the tab opens empty with a
   fresh shell, and a refused file is kept aside. That is today's outcome

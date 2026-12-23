@@ -755,7 +755,7 @@ private:
         QString title;
         QString cwd;
         QString pinnedTitle;
-        bool inputSent = false;
+        bool screenUsed = false;
         bool operator==(const SessionSaveKey &o) const {
             return revision == o.revision
                    && scrollbackPushed == o.scrollbackPushed
@@ -763,7 +763,7 @@ private:
                    && cursorRow == o.cursorRow && cursorCol == o.cursorCol
                    && title == o.title && cwd == o.cwd
                    && pinnedTitle == o.pinnedTitle
-                   && inputSent == o.inputSent;
+                   && screenUsed == o.screenUsed;
         }
     };
     QHash<QString, SessionSaveKey> m_sessionSaveKeys;

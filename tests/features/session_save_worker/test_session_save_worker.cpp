@@ -117,6 +117,30 @@ TEST(SessionSaveWorker, Inv1AsyncSaveRoundTrips) {
     EXPECT_EQ(pinned, QStringLiteral("pinned"));
 }
 
+// ANTS-5225 INV-12 — both saves honour keepScreen: false saves every
+// scrollback line and a blank screen.
+TEST(SessionSaveWorker, BothSavesHonourKeepScreen) {
+    Session s("ants-5729-keep-screen");
+    TerminalGrid grid(10, 80);
+    feed(grid, numberedLines("kept", 50));
+    ASSERT_NE(grid.cellAt(0, 0).codepoint, uint32_t{' '});
+    for (const bool async : {false, true}) {
+        for (const bool keep : {false, true}) {
+            if (async)
+                SessionManager::saveSessionAsync(s.id, &grid, {}, {},
+                                                 SessionManager::MAX_RESTORE_FILE_BYTES, keep);
+            else
+                SessionManager::saveSession(s.id, &grid, {}, {}, keep);
+            SessionManager::waitForPendingSaves();
+            TerminalGrid back(10, 80);
+            ASSERT_TRUE(SessionManager::loadSession(s.id, &back));
+            EXPECT_EQ(back.scrollbackSize(), grid.scrollbackSize()) << async << keep;
+            EXPECT_EQ(back.cellAt(0, 0).codepoint == grid.cellAt(0, 0).codepoint, keep)
+                << "async " << async << ", keepScreen " << keep;
+        }
+    }
+}
+
 // INV-2
 TEST(SessionSaveWorker, Inv2LaterSyncSaveWins) {
     Session s("ants-5131-order");

@@ -393,16 +393,16 @@ TEST(LazyTabRestore, Inv12UnusedTabDoesNotSaveItsScreen) {
     EXPECT_EQ(grid.scrollbackSize(), history) << "an unused tab's screen joined its history";
 
     const std::string save = body(mainWindow(), "void MainWindow::saveAllSessions(");
-    const size_t key = save.find("key.inputSent = t->inputSent()");
+    const size_t key = save.find("key.screenUsed = t->screenUsed()");
     const size_t skip = save.find("*seen == key");
     ASSERT_NE(key, std::string::npos);
     ASSERT_NE(skip, std::string::npos);
     EXPECT_LT(save.find("m_sleepingTabs.contains(t)"), key)
         << "a tab still asleep must be passed over before its file is decided";
     EXPECT_LT(key, skip);
-    EXPECT_NE(save.find("pinnedTitle, key.inputSent)"), std::string::npos)
+    EXPECT_NE(save.find("pinnedTitle, key.screenUsed)"), std::string::npos)
         << "the forced save ignores whether the tab was used";
-    EXPECT_NE(save.find("key.inputSent)", save.find("saveSessionAsync(")), std::string::npos)
+    EXPECT_NE(save.find("key.screenUsed)", save.find("saveSessionAsync(")), std::string::npos)
         << "the timer save ignores whether the tab was used";
 }
 

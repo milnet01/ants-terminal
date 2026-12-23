@@ -33,7 +33,7 @@ TEST(TabInputSent, Inv12OnlyInputCountsAsUse) {
         parser.feed(modes, static_cast<int>(std::strlen(modes)));
         act(w);
         EXPECT_FALSE(sent.isEmpty()) << "nothing reached the shell, so the case proves nothing";
-        return w.inputSent();
+        return w.screenUsed();
     };
     EXPECT_FALSE(grown("\x1b[c", [](TerminalWidget &) {})) << "a query reply";
     EXPECT_FALSE(grown("\x1b[?1004h", [](TerminalWidget &w) {
@@ -51,6 +51,17 @@ TEST(TabInputSent, Inv12OnlyInputCountsAsUse) {
         QCoreApplication::sendEvent(&w, &key);
     })) << "a typed key";
     EXPECT_TRUE(grown("", [](TerminalWidget &w) { w.sendToPty("ls\n"); })) << "a sent command";
+    // Output that has scrolled away counts too: a log follower nobody types in.
+    const auto afterLines = [](int lines) {
+        TerminalWidget w;
+        w.resize(640, 240);
+        VtParser parser([&w](const VtAction &a) { w.grid()->processAction(a); });
+        const QByteArray text = QByteArray("log line\r\n").repeated(lines);
+        parser.feed(text.constData(), static_cast<int>(text.size()));
+        return w.screenUsed();
+    };
+    EXPECT_FALSE(afterLines(1)) << "a banner";
+    EXPECT_TRUE(afterLines(300)) << "more output than the screen holds";
     // A paste goes to the shell by a path of its own.
     const std::string paste = ants_test::slurpFunctionBody(
         ants_test::stripComments(ants_test::slurpFile(

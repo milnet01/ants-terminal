@@ -778,8 +778,13 @@ void TerminalWidget::noteModelCommandKey(const QKeyEvent &event) {
         m_lastModelCommandMs = QDateTime::currentMSecsSinceEpoch();
 }
 
+bool TerminalWidget::screenUsed() const {
+    return m_inputSent || m_grid->scrollbackPushed() > m_pushedAtShellStart;
+}
+
 bool TerminalWidget::startShell(const QString &workDir, const QString &shell) {
     recalcGridSize();
+    m_pushedAtShellStart = m_grid->scrollbackPushed();
     int rows = m_grid->rows();
     int cols = m_grid->cols();
 

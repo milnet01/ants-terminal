@@ -142,7 +142,7 @@ void checkI4I5() {
     // One regex, so the async save's pin cannot stand in for this call's.
     const std::string code = ants_test::stripComments(ants_test::slurpMainWindow());
     expect(std::regex_search(code, std::regex(
-               R"(SessionManager::saveSession\([^;]*,\s*pinnedTitle\s*,\s*key\.inputSent\))")),
+               R"(SessionManager::saveSession\([^;]*,\s*pinnedTitle\s*,\s*key\.screenUsed\))")),
            "I4/saveSession-threads-pinnedTitle",
            QStringLiteral("mainwindow.cpp saveAllSessions loop no longer "
                           "passes a pinnedTitle to SessionManager::"

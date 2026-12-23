@@ -64,7 +64,7 @@ fail the restore.
 
 `src/mainwindow.cpp` saveAllSessions loop must pass the pin
 lookup (`m_tabTitlePins.value(w)`) as the 4th arg of
-`SessionManager::saveSession(...)`, before `key.inputSent`. A refactor that drops the arg
+`SessionManager::saveSession(...)`, before `key.screenUsed`. A refactor that drops the arg
 silently re-introduces the bug.
 
 ### Invariant 5 — MainWindow restore applies the pin to `m_tabTitlePins`
