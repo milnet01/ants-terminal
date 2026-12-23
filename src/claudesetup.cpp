@@ -811,6 +811,30 @@ QStringList packRegistrations(const QJsonObject &hooks, const QString &hooksDir)
     return out;
 }
 
+// The hooks with each unquoted pack command quoted, so an older install's
+// entries compare with the ones an install writes now.
+QJsonObject withQuotedCommands(QJsonObject hooks, const QString &hooksDir) {
+    for (const QString &event : hooks.keys()) {
+        QJsonArray groups = hooks.value(event).toArray();
+        for (auto &&g : groups) {
+            QJsonObject group = g.toObject();
+            QJsonArray entries = group.value(QStringLiteral("hooks")).toArray();
+            for (auto &&h : entries) {
+                QJsonObject hook = h.toObject();
+                const QString command = hook.value(QStringLiteral("command")).toString();
+                for (const PackHook &p : kPackHooks)
+                    if (command == packPath(hooksDir, p))
+                        hook[QStringLiteral("command")] = packCommand(hooksDir, p);
+                h = hook;
+            }
+            group[QStringLiteral("hooks")] = entries;
+            g = group;
+        }
+        hooks[event] = groups;
+    }
+    return hooks;
+}
+
 // The registrations an install writes.
 QStringList wantedRegistrations(const QString &hooksDir) {
     QJsonObject hooks;
@@ -916,15 +940,14 @@ Outcome installHookPack(const QStringList &packDirs) {
     QJsonObject hooks = root.value(QStringLiteral("hooks")).toObject();
     bool changed = !root.value(QLatin1String(kPackSentinel)).toBool();
     changed = dropCommands(hooks, retiredCommands(dst)) || changed;
+    const QStringList wanted = wantedRegistrations(dst);
+    QStringList replaced;
+    for (const QString &line : packRegistrations(withQuotedCommands(hooks, dst), dst))
+        if (!wanted.contains(line)) replaced << line;
     changed = dropCommands(hooks, unquotedCommands(dst)) || changed;
     // A changed registration: take the pack's entries out, so its groups are
     // appended afresh. Current ones stay where they are.
-    const QStringList have = packRegistrations(hooks, dst);
-    const QStringList wanted = wantedRegistrations(dst);
-    QStringList replaced;
-    for (const QString &line : have)
-        if (!wanted.contains(line)) replaced << line;
-    if (have != wanted) changed = dropCommands(hooks, packCommands(dst)) || changed;
+    if (packRegistrations(hooks, dst) != wanted) changed = dropCommands(hooks, packCommands(dst)) || changed;
     for (const PackHook &h : kPackHooks) {
         const QString event = QLatin1String(h.event);
         QJsonArray groups = hooks.value(event).toArray();

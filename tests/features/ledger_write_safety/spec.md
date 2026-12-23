@@ -61,7 +61,7 @@ Two cross-cutting persistence bugs flagged by indie-review #7 (2026-06-04):
   `ModelSwitchLedger::appendRecord`, `ModelSwitchLedger::writeRecords` and
   `ModelNearMissLedger::appendRecord` each wait for it at most
   `ConfigWriteLock::kGuiTimeoutMs` and still write their records. The wait is
-  `ConfigWriteLock::lastWaitMs()`, not wall time. Test: `Ants5105HeldLockDelaysWritesOnlyBriefly`.
+  counted by `ConfigWriteLock::waitedMs()`, not wall time. Test: `Ants5105HeldLockDelaysWritesOnlyBriefly`.
 - **INV-7** (ANTS-6785) — a ledger that exists but cannot be read makes
   `ModelSwitchLedger::appendRecord`, `ModelSwitchLedger::writeRecords` and
   `ModelNearMissLedger::appendRecord` return false and write nothing, so

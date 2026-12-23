@@ -28,4 +28,5 @@ sequence aborts and the next byte is parsed fresh in `Ground` — matching
   the catch-all does not regress the normal final-byte path.
 - **INV-3** — an SGR's empty parameter after a `;` is 0, as xterm reads
   it: `CSI 1;m` carries `1, 0`. `CSI m`, `CSI 4:m` and other finals
-  gain no parameter.
+  gain no parameter. Nor does a list ending inside a `38`, `48` or `58`
+  colour (`38;5;m` names no colour), or one already at the parameter cap.

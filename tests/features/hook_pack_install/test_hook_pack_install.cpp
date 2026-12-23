@@ -111,11 +111,15 @@ TEST(HookPackInstall, Ants7113SpaceInHomeIsQuoted) {
     const QString raw = hooksDir(sb) + QStringLiteral("/ants-bash-veto.sh");
     const QByteArray start =
         QStringLiteral("{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":"
-                       "[{\"type\":\"command\",\"command\":\"%1\"}]}]}}")
+                       "[{\"type\":\"command\",\"command\":\"%1\",\"timeout\":99}]}]}}")
             .arg(raw).toUtf8();
     ASSERT_TRUE(writeFile(settingsPath(sb), start));
 
-    ASSERT_TRUE(installHookPack({kPackDir}).ok);
+    // The timeout is an edit: it is named and the old file kept.
+    const Outcome o = installHookPack({kPackDir});
+    ASSERT_TRUE(o.ok) << qPrintable(o.message);
+    EXPECT_TRUE(o.message.contains(QStringLiteral("\"timeout\":99"))) << qPrintable(o.message);
+    EXPECT_EQ(readFile(settingsPath(sb) + QStringLiteral(".ants-backup")), start);
     const QJsonObject hooks = readJson(settingsPath(sb)).value("hooks").toObject();
     int commands = 0;
     for (const auto &event : hooks)

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # tests/bundle_listing_check.cmake refuses a cut-short test list (spec.md,
-# ANTS-6286). Usage: test_bundle_listing_check.sh <cmake>
+# ANTS-6286). Usage: test_bundle_listing_check.sh <cmake> <generated check>
 set -uo pipefail
 
-cmake="${1:?usage: $0 <cmake>}"
+cmake="${1:?usage: $0 <cmake> <generated check>}"
+wired="${2:?usage: $0 <cmake> <generated check>}"
 check="$(cd "$(dirname "$0")/../.." && pwd)/bundle_listing_check.cmake"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -34,6 +35,15 @@ run 'set(test_x_TESTS [==[A.a]==] [==[A.b]==])' \
 # INV-3
 rm "$tmp/test_x"
 run '' || fail "INV-3: a bundle that is not built was refused: $out"
+
+# INV-4. Under ctest at least one bundle is built.
+setting() { sed -n "s/^set($1 \"\(.*\)\")\$/\\1/p" "$wired"; }
+dir="$(setting ANTS_TEST_BUNDLE_DIR)"
+found=0
+for bundle in $(setting ANTS_TEST_BUNDLES | tr ';' ' '); do
+    [ -e "$dir/$bundle" ] && found=1
+done
+(( found )) || fail "INV-4: $wired names no bundle that exists in its folder"
 
 (( fails == 0 )) && echo "bundle_listing_check: all invariants hold"
 exit $(( fails > 0 ))

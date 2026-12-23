@@ -179,7 +179,8 @@ Test surfaces:
 
 - **INV-26** In `release.yml` exactly one job holds
   `secrets.ANTS_UPDATE_SIGNING_KEY`, and that job names neither
-  `linuxdeploy`, `curl` nor `apt-get` outside comments (ANTS-7048).
+  `linuxdeploy`, `curl` nor `apt-get` outside comments, and uses no local
+  action, whose steps this check would not see (ANTS-7048).
 
 ## Rationale
 

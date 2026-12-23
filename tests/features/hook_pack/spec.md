@@ -70,7 +70,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
     another folder survives (ANTS-6974).
 15. **INV-15 (hooks dir escaped).** A `--hooks-dir` holding `"`, `\`, `'`
     or a space installs, and each command read by a shell is that one path
-    (ANTS-6974, ANTS-7113). An install replaces the pack's unquoted entry, and
+    (ANTS-6974, ANTS-7113). An install replaces the pack's unquoted entry,
+    naming it where the user had edited it, and
     an uninstall removes the quoted ones. Every hook script is executable.
     `claudesetup.cpp`'s install writes the same commands
     (`HookPackInstall.Ants7113SpaceInHomeIsQuoted`).

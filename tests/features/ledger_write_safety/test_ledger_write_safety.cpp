@@ -219,23 +219,19 @@ TEST(LedgerWriteSafety, Ants5105HeldLockDelaysWritesOnlyBriefly) {
     n.recommendedTier = QStringLiteral("haiku");
     n.blockedBy       = {QStringLiteral("composer_not_empty")};
 
-    // A free lock sets the count to 0, so a write that takes none reads 0.
-    const auto resetWait = [&]() {
-        const ConfigWriteLock unheld(tmp.path() + QStringLiteral("/unheld"));
-        return ConfigWriteLock::lastWaitMs() == 0;
-    };
-    const auto waitedBriefly = [](const char *what) {
-        const int ms = ConfigWriteLock::lastWaitMs();
+    // Every wait since the last call, so a write that takes the lock twice
+    // counts both.
+    int before = ConfigWriteLock::waitedMs();
+    const auto waitedBriefly = [&before](const char *what) {
+        const int ms = ConfigWriteLock::waitedMs() - before;
+        before += ms;
         EXPECT_GT(ms, 0) << what << " did not wait for the held lock";
         EXPECT_LE(ms, ConfigWriteLock::kGuiTimeoutMs) << what << " waited too long";
     };
-    ASSERT_TRUE(resetWait());
     ASSERT_TRUE(ModelSwitchLedger::appendRecord(sw, r));
     waitedBriefly("firing-ledger append");
-    ASSERT_TRUE(resetWait());
     ASSERT_TRUE(ModelSwitchLedger::writeRecords(sw, {r, r}));
     waitedBriefly("firing-ledger rewrite");
-    ASSERT_TRUE(resetWait());
     ASSERT_TRUE(ModelNearMissLedger::appendRecord(nm, n));
     waitedBriefly("near-miss append");
 

@@ -89,7 +89,8 @@ TEST(ReleasePipeline, Inv26SigningJobDownloadsNothing) {
     for (std::size_t i = 1; i < blocks.size(); ++i) {
         if (!has(blocks[i], "secrets.ANTS_UPDATE_SIGNING_KEY")) continue;
         ++holders;
-        for (const char *tool : {"linuxdeploy", "curl", "apt-get"})
+        // "uses: ./" is a local action: its steps are not in this file.
+        for (const char *tool : {"linuxdeploy", "curl", "apt-get", "uses: ./"})
             EXPECT_FALSE(has(blocks[i], tool))
                 << "INV-26: the job holding the signing key runs " << tool << ":\n"
                 << blocks[i];

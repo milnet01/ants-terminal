@@ -99,7 +99,6 @@ public:
 
     explicit ConfigWriteLock(const QString &targetPath,
                              int timeoutMs = kDefaultTimeoutMs) {
-        t_lastWaitMs = 0;
         const QString lockPath = targetPath + QStringLiteral(".lock");
         m_fd = ::open(lockPath.toLocal8Bit().constData(),
                       O_RDWR | O_CREAT | O_CLOEXEC, 0600);
@@ -119,7 +118,7 @@ public:
             // (50 ms of a GUI-thread caller's 250 ms budget).
             if (i + 1 < attempts) {
                 nanosleep(&ts, nullptr);
-                t_lastWaitMs += 50;
+                t_waitedMs += 50;
             }
         }
         ::close(m_fd);
@@ -139,12 +138,12 @@ public:
     bool acquired() const { return m_held; }
     bool busy() const { return m_busy; }
 
-    // How long this thread's latest lock chose to sleep between attempts.
-    // Tests read it: the clock would count the machine's load too.
-    static int lastWaitMs() { return t_lastWaitMs; }
+    // How long this thread's locks have chosen to sleep between attempts, in
+    // total. Tests read it: the clock would count the machine's load too.
+    static int waitedMs() { return t_waitedMs; }
 
 private:
-    static inline thread_local int t_lastWaitMs = 0;
+    static inline thread_local int t_waitedMs = 0;
     int  m_fd = -1;
     bool m_held = false;
     bool m_busy = false;

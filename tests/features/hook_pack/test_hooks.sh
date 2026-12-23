@@ -1499,8 +1499,13 @@ JSON
     sp_dir="$tmp/it's a dir"
     sp_set="$tmp/space-settings.json"
     jq -n --arg c "$sp_dir/ants-bash-veto.sh" \
-        '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:$c}]}]}}' > "$sp_set"
-    bash "$INSTALLER" --target "$sp_set" --hooks-dir "$sp_dir" >/dev/null 2>&1
+        '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:$c,timeout:99}]}]}}' > "$sp_set"
+    said="$(bash "$INSTALLER" --target "$sp_set" --hooks-dir "$sp_dir" 2>&1)"
+    if printf '%s' "$said" | grep -q 'replaced: PreToolUse.*"timeout":99'; then
+        pass "INV-15 an edited unquoted entry is named when it is replaced"
+    else
+        fail "INV-15 an edited unquoted entry was reset without a word: $said"
+    fi
     sp_bad=""
     sp_count=0
     while IFS= read -r cmd; do

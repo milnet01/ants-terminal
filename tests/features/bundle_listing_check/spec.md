@@ -12,6 +12,8 @@ whole list. Such a run passed with about half of one bundle's tests
 - **INV-2** — a list that sets it passes.
 - **INV-3** — a bundle that is not built passes: ctest already reports it as
   `<bundle>_NOT_BUILT`.
+- **INV-4** — the file CMake generates for ctest names at least one built bundle
+  in its folder, so the check has something to read.
 
 Test: `test_bundle_listing_check.sh`, which drives the check through
 `cmake -P`.

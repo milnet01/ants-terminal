@@ -86,6 +86,20 @@ TEST(VtEscapeRecovery, Inv3SgrTrailingEmptyParameterIsZero) {
     EXPECT_EQ(params("m"), (Params{}));
     EXPECT_EQ(params("4:m"), (Params{4}));
     EXPECT_EQ(params("2;J"), (Params{2}));
+
+    // A colour's missing operand stays missing; a complete colour does not
+    // swallow the reset after it.
+    EXPECT_EQ(params("38;5;m"), (Params{38, 5}));
+    EXPECT_EQ(params("1;48;2;10;20;m"), (Params{1, 48, 2, 10, 20}));
+    EXPECT_EQ(params("58;m"), (Params{58}));
+    EXPECT_EQ(params("38;5;7;m"), (Params{38, 5, 7, 0}));
+    EXPECT_EQ(params("38:2::1:2:38;m"), (Params{38, 2, 0, 1, 2, 38, 0}));
+
+    // At the 32-parameter cap the list is kept as it is.
+    std::string full = "1";
+    for (int i = 1; i < 32; ++i) full += ";1";
+    for (const auto &act : collectActions(std::string(1, ESC) + "[" + full + ";m"))
+        EXPECT_FALSE(act.type == VtAction::CsiDispatch && act.paramsTruncated);
 }
 
 }  // namespace

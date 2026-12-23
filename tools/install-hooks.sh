@@ -278,8 +278,11 @@ new_content="$(splice_install)"
 if [ -f "$target" ]; then
     verb="replaced"
     [ "$dry_run" -eq 1 ] && verb="would replace"
-    jq -r --argjson pack "$(hook_entries)" --argjson cmds "$pack_commands" --arg verb "$verb" "$regs_def"'
-        (regs - ($pack | regs))[]
+    # An unquoted command from an older install is compared as if quoted.
+    jq -r --argjson pack "$(hook_entries)" --argjson cmds "$pack_commands" \
+        --argjson unquoted "$unquoted_commands" --arg verb "$verb" "$word_def$regs_def"'
+        (.hooks[]?[]?.hooks[]? | select(.command as $c | $unquoted | index($c)) | .command) |= word
+        | (regs - ($pack | regs))[]
         | "\($verb): \(.[0]) [\(.[1] // "no matcher")] \(.[2] | tojson)"' "$target"
 fi
 

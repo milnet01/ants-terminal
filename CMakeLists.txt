@@ -2049,7 +2049,7 @@ if(ANTS_TESTS)
     # ANTS-6286 — a bundle's cut-short test list stops ctest.
     add_test(NAME bundle_listing_check
              COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/bundle_listing_check/test_bundle_listing_check.sh"
-                     "${CMAKE_COMMAND}")
+                     "${CMAKE_COMMAND}" "${CMAKE_CURRENT_BINARY_DIR}/bundle_listing_check.cmake")
     set_tests_properties(bundle_listing_check PROPERTIES
         LABELS "features;fast"
         TIMEOUT 30)

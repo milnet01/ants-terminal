@@ -23,6 +23,23 @@ constexpr size_t kMaxParams = 32;
 // parser hold.
 constexpr size_t kMaxStringBytes = size_t{10} * 1024 * 1024;
 
+// True when an SGR list ends before a 38/48/58 colour has all its operands.
+// An empty next parameter is then a missing operand: read as 0 it would paint
+// `38;5;m` in palette colour 0, black on most dark themes.
+bool endsInsideColour(const std::vector<int> &params, const std::vector<bool> &colonSep) {
+    for (size_t i = 0; i < params.size();) {
+        size_t span = 1;
+        if (params[i] == 38 || params[i] == 48 || params[i] == 58) {
+            if (i + 1 == params.size()) return true;
+            span = params[i + 1] == 5 ? 3 : params[i + 1] == 2 ? 5 : 2;
+        }
+        i += span;
+        if (i > params.size()) return true;
+        while (i < params.size() && colonSep[i]) ++i;
+    }
+    return false;
+}
+
 // Scan for the first byte in [data, data+len) that the state machine would
 // need to treat as special when consumed in Ground state with no pending
 // UTF-8 continuation: any C0 control (<0x20), DEL (0x7F), or high-bit byte
@@ -445,11 +462,13 @@ void VtParser::processCsi(uint32_t ch) {  // NOLINT(misc-no-recursion): re-enter
             // treats missing and 0 alike (`CSI 2;J` acts as `CSI 2;0J`).
             // SGR walks the list itself, so there the empty parameter after
             // a `;` is pushed as 0, as xterm reads it: `CSI 1;m` is bold
-            // then reset. `CSI 4:m` stays a plain underline.
+            // then reset. `CSI 4:m` stays a plain underline. A full list
+            // gains nothing: a 33rd parameter would void the sequence.
             if (m_currentParam >= 0)
                 pushParam(m_currentParam);
             else if (ch == 'm' && m_intermediate.empty() && !m_params.empty()
-                     && !m_nextIsSubParam)
+                     && !m_nextIsSubParam && m_params.size() < kMaxParams
+                     && !endsInsideColour(m_params, m_colonSep))
                 pushParam(0);
             m_nextIsSubParam = false;
             dispatchCsi(ch);
