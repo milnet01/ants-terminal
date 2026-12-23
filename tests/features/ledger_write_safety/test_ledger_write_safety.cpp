@@ -9,10 +9,10 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
 
+#include "configbackup.h"
 #include "modelswitchledger.h"
 #include "modelnearmissledger.h"
 
@@ -195,6 +195,8 @@ TEST(LedgerWriteSafety, Inv4Inv5Wiring) {
 
 // INV-6 (ANTS-5105) — the ledgers write on the GUI thread, so a lock another
 // process holds delays a write only briefly, and the record is still written.
+// The delay is the lock's own count of its sleeps, not the clock: a loaded
+// machine stretches the clock, never the count.
 TEST(LedgerWriteSafety, Ants5105HeldLockDelaysWritesOnlyBriefly) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -217,18 +219,26 @@ TEST(LedgerWriteSafety, Ants5105HeldLockDelaysWritesOnlyBriefly) {
     n.recommendedTier = QStringLiteral("haiku");
     n.blockedBy       = {QStringLiteral("composer_not_empty")};
 
-    QElapsedTimer t;
-    t.start();
+    // A free lock sets the count to 0, so a write that takes none reads 0.
+    const auto resetWait = [&]() {
+        const ConfigWriteLock unheld(tmp.path() + QStringLiteral("/unheld"));
+        return ConfigWriteLock::lastWaitMs() == 0;
+    };
+    const auto waitedBriefly = [](const char *what) {
+        const int ms = ConfigWriteLock::lastWaitMs();
+        EXPECT_GT(ms, 0) << what << " did not wait for the held lock";
+        EXPECT_LE(ms, ConfigWriteLock::kGuiTimeoutMs) << what << " waited too long";
+    };
+    ASSERT_TRUE(resetWait());
     ASSERT_TRUE(ModelSwitchLedger::appendRecord(sw, r));
-    const qint64 appendMs = t.restart();
+    waitedBriefly("firing-ledger append");
+    ASSERT_TRUE(resetWait());
     ASSERT_TRUE(ModelSwitchLedger::writeRecords(sw, {r, r}));
-    const qint64 rewriteMs = t.restart();
+    waitedBriefly("firing-ledger rewrite");
+    ASSERT_TRUE(resetWait());
     ASSERT_TRUE(ModelNearMissLedger::appendRecord(nm, n));
-    const qint64 nearMissMs = t.elapsed();
+    waitedBriefly("near-miss append");
 
-    EXPECT_LT(appendMs, 1000) << "firing-ledger append waited " << appendMs << " ms";
-    EXPECT_LT(rewriteMs, 1000) << "firing-ledger rewrite waited " << rewriteMs << " ms";
-    EXPECT_LT(nearMissMs, 1000) << "near-miss append waited " << nearMissMs << " ms";
     EXPECT_EQ(ModelSwitchLedger::readRecords(sw).size(), 2);
     EXPECT_EQ(ModelNearMissLedger::readRecords(nm).size(), 1);
 }

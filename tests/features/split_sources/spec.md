@@ -36,6 +36,8 @@ red. Each case below defends one way that happens.
 
 - **INV-11 — `InternalHeaderStaysInternal`.** Only files in a class's list
   include `src/<stem>_internal.h`. The scan covers `src/` and `tests/`.
+  Only this case runs it on the real tree: from a cold disk it takes longer
+  than the 60 s limit the other cases keep.
   *Breaks when* another subsystem depends on a helper that was never API.
 
 ## Proof that each check can fail

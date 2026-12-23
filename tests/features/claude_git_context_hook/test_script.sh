@@ -28,7 +28,9 @@ set -eu
 # the git environment itself. With GIT_DIR exported, `git init` / `git commit`
 # below land on the caller's real repository instead of this test's fixture.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
-
+# The hook script reads this instead of $PWD, and Claude Code sets it for the
+# programs it starts, so a run from there would test the caller's project.
+unset CLAUDE_PROJECT_DIR
 
 : "${SRC_CLAUDESETUP_CPP_PATH:?SRC_CLAUDESETUP_CPP_PATH env var must be set by CMake}"
 if ! command -v python3 >/dev/null 2>&1; then

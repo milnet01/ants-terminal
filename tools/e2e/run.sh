@@ -141,14 +141,18 @@ e2e_write_config() {
 #   E2E_TEXT_WAIT_S pass, and print the last text read. ANTS-5012: one read
 #   after a fixed sleep failed under ASan in CI, where the instance can take
 #   longer than the sleep.
+#   ANTS-7193 — running out of time says on stderr what the terminal did show:
+#   an empty reply is a dead socket, a prompt with no output a lost command.
 wait_text() {
     local tag="$1" needle="$2" req='{"cmd":"get-text"}' t=""
     [[ -n "${3:-}" ]] && req="{\"cmd\":\"get-text\",\"lines\":$3}"
     for _ in $(seq 1 $((E2E_TEXT_WAIT_S * 4))); do
         t=$(call_e2e "$req" "$tag")
-        has "$t" "$needle" && break
+        has "$t" "$needle" && { printf '%s' "$t"; return; }
         sleep 0.25
     done
+    echo "wait_text[$tag]: no '$needle' in ${E2E_TEXT_WAIT_S}s; grid $(e2e_cols "$tag") cols;" \
+         "reply ends: $(tr -s ' ' <<<"$t" | tail -c 400)" >&2
     printf '%s' "$t"
 }
 

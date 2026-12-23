@@ -12,9 +12,12 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 
+#include <fcntl.h>
 #include <string>
 #include <sys/stat.h>
+#include <unistd.h>
 
 ANTS_TEST_SCOPE();
 
@@ -27,10 +30,22 @@ struct Run {
     bool hint = false;
 };
 
+// Only a child that never exits meets this; a normal run ends on `finished`.
+constexpr qint64 kHangGuardMs = 30000;
+
+// The script runs in its own directory, beside a fifo named `gate`. A line is
+// written there once a batch has delivered `ESC [ 2`, so a script that reads the
+// gate goes on only after its first half was read.
 Run runScript(const QByteArray &body) {
     Run r;
     QTemporaryDir dir;
     if (!dir.isValid()) return r;
+    const QByteArray gate = QFile::encodeName(dir.path() + "/gate");
+    if (::mkfifo(gate.constData(), 0600) != 0) return r;
+    // Read-write, so neither this open nor the script's waits for the other end.
+    const int gateFd = ::open(gate.constData(), O_RDWR | O_CLOEXEC);
+    if (gateFd < 0) return r;
+    auto closeGate = qScopeGuard([&]() { ::close(gateFd); });
     const QString script = dir.path() + "/child.sh";
     {
         QFile f(script);
@@ -44,6 +59,8 @@ Run runScript(const QByteArray &body) {
                      [&](const VtBatchPtr &batch) {
                          ++r.batches;
                          if (batch->clearSelectionHint) r.hint = true;
+                         if (batch->rawBytes.contains("\033[2"))
+                             [[maybe_unused]] const ssize_t n = ::write(gateFd, "\n", 1);
                          stream.drainAck();
                      });
     QObject::connect(&stream, &VtStream::finished,
@@ -53,7 +70,7 @@ Run runScript(const QByteArray &body) {
 
     QElapsedTimer clock;
     clock.start();
-    while (!r.finished && clock.elapsed() < 4000)
+    while (!r.finished && clock.elapsed() < kHangGuardMs)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     return r;
 }
@@ -61,10 +78,10 @@ Run runScript(const QByteArray &body) {
 int runMain() {
     expect_reset();
 
-    // INV-1 — the pause makes the two halves arrive as separate reads.
+    // INV-1 — the gate makes the two halves arrive as separate reads.
     const Run split = runScript("#!/bin/sh\n"
                                 "printf '\\033[2'\n"
-                                "sleep 0.4\n"
+                                "read -r _ < gate\n"
                                 "printf 'J'\n"
                                 "sleep 0.05\n"
                                 "exit 0\n");

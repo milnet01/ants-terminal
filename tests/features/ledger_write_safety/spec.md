@@ -59,8 +59,9 @@ Two cross-cutting persistence bugs flagged by indie-review #7 (2026-06-04):
 - **INV-5** — wiring: every cited RMW site holds a `ConfigWriteLock`.
 - **INV-6** (ANTS-5105) — with `<path>.lock` held by another holder,
   `ModelSwitchLedger::appendRecord`, `ModelSwitchLedger::writeRecords` and
-  `ModelNearMissLedger::appendRecord` each return within 1 s and still
-  write their records. Test: `Ants5105HeldLockDelaysWritesOnlyBriefly`.
+  `ModelNearMissLedger::appendRecord` each wait for it at most
+  `ConfigWriteLock::kGuiTimeoutMs` and still write their records. The wait is
+  `ConfigWriteLock::lastWaitMs()`, not wall time. Test: `Ants5105HeldLockDelaysWritesOnlyBriefly`.
 - **INV-7** (ANTS-6785) — a ledger that exists but cannot be read makes
   `ModelSwitchLedger::appendRecord`, `ModelSwitchLedger::writeRecords` and
   `ModelNearMissLedger::appendRecord` return false and write nothing, so

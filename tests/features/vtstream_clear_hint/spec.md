@@ -3,7 +3,7 @@
 ## Invariants
 
 **INV-1 — a clear split across two reads still sets the hint.** A child that
-writes `ESC [ 2`, pauses, then writes `J` produces a `VtBatch` whose
+writes `ESC [ 2`, waits until that was read, then writes `J` produces a `VtBatch` whose
 `clearSelectionHint` is true.
 
 **INV-2 — output with no clear sets no hint.** A child that writes plain text
@@ -26,7 +26,9 @@ sequence is seen whole.
 
 `test_vtstream_clear_hint.cpp` starts a `VtStream` on a script shell in the
 test thread, acknowledges each batch, and records `clearSelectionHint`.
-Behavioural: the split depends on real reads from a real child.
+Behavioural: the split is two real reads from a real child. The child writes
+the second half only after the test has received the first, so a loaded
+machine cannot merge them.
 
 ## Regression history
 

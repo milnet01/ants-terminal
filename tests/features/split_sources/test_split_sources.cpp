@@ -138,8 +138,12 @@ struct Violations {
     QStringList inv11;
 };
 
+// The INV-11 scan reads every file under src/ and tests/, which takes minutes
+// on a cold spinning disk, so a case that does not judge it passes Skip.
+enum class IncludeScan { Run, Skip };
+
 Violations checkTree(const QString &root, const QMap<QString, QString> &compiled,
-                     const QStringList &capped) {
+                     const QStringList &capped, IncludeScan scan = IncludeScan::Run) {
     Violations v;
     const QString cmake = cmakeWithoutComments(root);
 
@@ -213,6 +217,7 @@ Violations checkTree(const QString &root, const QMap<QString, QString> &compiled
         }
 
         // ---- INV-11 ----
+        if (scan == IncludeScan::Skip) continue;
         QSet<QString> permitted;
         for (const QString &p : listed)
             permitted.insert(QFileInfo(root + QLatin1Char('/') + p).canonicalFilePath());
@@ -245,13 +250,15 @@ bool writeFile(const QString &path, const QByteArray &body) {
 // INV-2 — the list, the glob, the library and the compiled definition agree.
 TEST(SplitSources, ListMatchesTheGlob) {
     ASSERT_TRUE(QFileInfo::exists(kRoot + QStringLiteral("/CMakeLists.txt")));
-    const Violations v = checkTree(kRoot, compiledLists(), kCappedClasses);
+    const Violations v =
+        checkTree(kRoot, compiledLists(), kCappedClasses, IncludeScan::Skip);
     EXPECT_TRUE(v.inv2.isEmpty()) << v.inv2.join(QLatin1Char('\n')).toStdString();
 }
 
 // INV-9 — no file of a capped class exceeds the cap.
 TEST(SplitSources, NoListedFileExceedsTheCap) {
-    const Violations v = checkTree(kRoot, compiledLists(), kCappedClasses);
+    const Violations v =
+        checkTree(kRoot, compiledLists(), kCappedClasses, IncludeScan::Skip);
     EXPECT_TRUE(v.inv9.isEmpty()) << v.inv9.join(QLatin1Char('\n')).toStdString();
 }
 
