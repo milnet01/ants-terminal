@@ -22,7 +22,7 @@ Test surfaces:
   shim, with a PATH that holds no real `osc` and git limited to the file
   protocol. Covers INV-22 and INV-23.
 - `test_release_pipeline.cpp` (features bundle): source-scrape of
-  `release.yml` and `release.sh`. Covers INV-17, INV-24 and INV-25.
+  `release.yml` and `release.sh`. Covers INV-17, INV-24, INV-25 and INV-26.
   `release_behaviour_test.sh`
   also runs `release.yml`'s tag step for INV-17's tag check.
 
@@ -176,6 +176,10 @@ Test surfaces:
 - **INV-25** `release.sh`'s build gate runs `tools/ci-parity.sh --distro`
   (ANTS-7965): the suite built with the package flags, before OBS builds it.
   `--skip-build` skips it with the rest of the gate.
+
+- **INV-26** In `release.yml` exactly one job holds
+  `secrets.ANTS_UPDATE_SIGNING_KEY`, and that job names neither
+  `linuxdeploy`, `curl` nor `apt-get` outside comments (ANTS-7048).
 
 ## Rationale
 
