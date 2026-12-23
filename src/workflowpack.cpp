@@ -119,22 +119,33 @@ void WorkflowPackSwitch::install() {
                                          .arg(lastLine(err, out)));
             // A project's own install leaves the pack off everywhere else.
             const auto listed = pluginIn(out, plugin, QStringLiteral("user"));
-            const auto done = [this] {
+            const auto done = [this](const QString &note) {
                 m_config->setClaudeWorkflowPackEnabled(true);
                 finish(true, QStringLiteral("On: new Claude Code sessions have the "
-                                            "workflow pack's skills."));
+                                            "workflow pack's skills.") + note);
             };
-            if (listed.found && listed.enabled) return done();
-            const QStringList args = listed.found
-                ? QStringList{"plugin", "enable", plugin, "--scope", "user"}
-                : QStringList{"plugin", "install", plugin, "--scope", "user"};
-            run(this, args, [this, done](int c, const QByteArray &o, const QByteArray &e) {
-                if (c != 0)
-                    return finish(false, QStringLiteral("Off: could not install the "
-                                                        "workflow pack (%1).")
-                                             .arg(lastLine(e, o)));
-                done();
-            });
+            const auto switchOn = [this, plugin, listed, done](const QString &note) {
+                if (listed.found && listed.enabled) return done(note);
+                const QStringList args = listed.found
+                    ? QStringList{"plugin", "enable", plugin, "--scope", "user"}
+                    : QStringList{"plugin", "install", plugin, "--scope", "user"};
+                run(this, args, [this, done, note](int c, const QByteArray &o,
+                                                   const QByteArray &e) {
+                    if (c != 0)
+                        return finish(false, QStringLiteral("Off: could not install the "
+                                                            "workflow pack (%1).")
+                                                 .arg(lastLine(e, o)));
+                    done(note);
+                });
+            };
+            if (!listed.found) return switchOn(QString());
+            // An installed plugin stays at its version until it is updated.
+            run(this, {"plugin", "update", plugin, "--scope", "user"},
+                [switchOn](int c, const QByteArray &o, const QByteArray &e) {
+                    switchOn(c == 0 ? QString()
+                                    : QStringLiteral(" It could not be updated (%1).")
+                                          .arg(lastLine(e, o)));
+                });
         });
 }
 

@@ -44,3 +44,6 @@ demand.
   whose folder is gone is passed over. A failing uninstall leaves the switch
   on and runs nothing after it.
   *Test:* `Inv6OffUninstallsAtEachListedScope`.
+
+ANTS-8073: on also updates a plugin Claude Code already lists. *Test:*
+`Ants8073OnUpdatesAListedPlugin`.

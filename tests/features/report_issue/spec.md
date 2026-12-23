@@ -21,3 +21,6 @@ app, as easily as possible, with a plain warning before any log is shared.
 *Test:* `test_report_issue.cpp` builds links and decodes them, reads the two
 form files, builds the dialog with and without a log file, and reads
 `setupHelpMenu`'s source for INV-1.
+
+ANTS-8073: the dialog says that opening the page sends the title and the system
+details to GitHub.

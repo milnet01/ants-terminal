@@ -84,8 +84,9 @@ QDialog *createDialog(QWidget *parent, const QString &logPath) {
 
     auto *intro = new QLabel(QObject::tr(
         "This opens a new issue on GitHub in your browser, with your system "
-        "details filled in. You send it from your own GitHub account; "
-        "nothing is sent until you press Create there."), dlg);
+        "details filled in. Opening the page sends the title and those details "
+        "to GitHub. Nothing is posted until you press Create there, from your "
+        "own GitHub account."), dlg);
     intro->setWordWrap(true);
     layout->addWidget(intro);
 

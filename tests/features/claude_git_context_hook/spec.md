@@ -145,6 +145,9 @@ Untracked: <N> file(s)
   - A line with both a staged AND unstaged change counts in **both**
     buckets — the user wants to know "this file has staged changes
     AND further unstaged edits", the dual-count signals that.
+- A conflicted path (XY in `DD AU UD UA DU AA UU`) counts only in a
+  `Conflicted: <N> file(s)` line, printed after `Untracked` when N is not
+  zero (ANTS-8073).
 - Pluralisation: the word is `file(s)` on every line regardless of
   count. Pragmatic — avoids a `file` / `files` branch for one
   character of elegance.

@@ -6,7 +6,8 @@
 //
 // On: copy the pack to userCopyDir(), which outlives this Ants (an AppImage's
 // own folder goes when it exits), add that copy as Claude Code's
-// "ants-workflow" marketplace, and install the plugin for the user. Off:
+// "ants-workflow" marketplace, and install the plugin for the user, updating it
+// first when Claude Code already lists it. Off:
 // uninstall the plugin at every scope Claude Code lists it. The marketplace
 // is Ants' own when Claude Code lists its installLocation as userCopyDir():
 // only then is it re-copied on and removed off, with its plugin cache and the
