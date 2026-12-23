@@ -66,6 +66,8 @@ ANTS-6621. Each invariant names its row in
 - **INV-20 — a path word starts a word** (ANTS-5848). A path word matches at
   the path's start, after a non-letter, or at a lower-to-upper change, so
   `src/latest.cpp` is scanned and `FooTest.cpp` is not.
+- **INV-21 — an annotation hides nothing** (ANTS-5848). A grep hit on a line
+  carrying `TODO:` or `FIXME:` is kept.
 
 ## Test surface
 

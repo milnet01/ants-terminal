@@ -438,3 +438,28 @@ TEST(AuditDialogReviewFixes, PathWordsMatchOnlyWhereAWordStarts) {
                              "src/test_foo.cpp", "src/FooTest.cpp"})
         EXPECT_FALSE(hit(path)) << path;
 }
+
+// INV-21 — ANTS-5848: an annotation on a line does not hide the hit on it.
+TEST(AuditDialogReviewFixes, TodoAnnotationKeepsTheHit) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    for (const char *rel : {"CMakeLists.txt", "a.cpp"}) {
+        QFile f(QDir(project.path()).filePath(QLatin1String(rel)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int main() { return 0; }\n");
+    }
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    QHash<QString, AuditCheck> byId;
+    for (const AuditCheck &c : dlg.checksForTest()) byId.insert(c.id, c);
+    const auto kept = [&](const char *id, const QString &line) {
+        return !AuditEngine::applyFilter(line, byId[QLatin1String(id)].filter,
+                                         project.path()).body.isEmpty();
+    };
+    ASSERT_TRUE(byId.contains(QStringLiteral("unsafe_c_funcs")));
+    for (const char *tag : {"TODO:", "FIXME:"})
+        EXPECT_TRUE(kept("unsafe_c_funcs",
+            QStringLiteral("./src/a.cpp:3: strcpy(dst, src); // %1 bounds check")
+                .arg(QLatin1String(tag)))) << tag;
+}
