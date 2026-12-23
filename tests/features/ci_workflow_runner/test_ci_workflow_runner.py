@@ -303,5 +303,29 @@ with tempfile.TemporaryDirectory() as tmp:
           and calls[2].startswith("ctest --test-dir build-distro"),
           f"INV-10 it configures with the package flags, builds, then tests (got {calls})")
 
+# INV-11 — --qt62-clean cleans, then runs whatever else was asked for. The
+# stub podman lists nothing, so no real image or volume is touched.
+with tempfile.TemporaryDirectory() as tmp:
+    stub = os.path.join(tmp, "podman")
+    with open(stub, "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(stub, 0o755)
+    wf = os.path.join(tmp, "ci.yml")
+    with open(wf, "w") as f:
+        f.write("jobs:\n" + "".join(
+            f"  {j}:\n    steps:\n      - run: echo MARK-{j}\n" for j in HOST_JOBS))
+    env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"],
+               XDG_CACHE_HOME=tmp, CI_WORKFLOW_FILE=wf)
+    for flag, job in (("--asan", "build-asan"), ("--lints", "cppcheck")):
+        p = subprocess.run(["bash", PARITY, "--qt62-clean", flag], env=env,
+                           capture_output=True, text=True)
+        check(p.returncode == 0 and f"MARK-{job}" in p.stdout,
+              f"INV-11 --qt62-clean {flag} still runs {job} (got {p.returncode}: "
+              f"{(p.stdout + p.stderr)[-300:]})")
+    p = subprocess.run(["bash", PARITY, "--qt62-clean"], env=env,
+                       capture_output=True, text=True)
+    check(p.returncode == 0 and "ci.yml job:" not in p.stdout,
+          f"INV-11 --qt62-clean alone only cleans (got {p.returncode})")
+
 print(f"\n{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

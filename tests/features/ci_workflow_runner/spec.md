@@ -79,6 +79,9 @@ read from the action file.
 `%{optflags}` and LTO flags, link threads capped at 4, builds it under the build lock and runs the
 suite there. No ci.yml job does this, so `--full` leaves it out.
 
+**INV-11 — `--qt62-clean` does not swallow the other flags.** With another job
+flag it cleans, then runs that job. Alone, it only cleans.
+
 ## Not covered
 
 The podman legs (`tools/qt62-guard.sh`) run their own two-line compile inside
