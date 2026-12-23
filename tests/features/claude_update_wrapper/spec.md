@@ -61,6 +61,16 @@ folder names it and its pid is running.
 `sqlite3` command, the real claude gets the arguments unchanged, and
 Claude Code names the session itself.
 
+**INV-12 — one update serves every tab for 10 minutes (ANTS-7876).** A
+launch within 10 minutes of a finished update, in any tab, starts at once
+with no update. A failed or cut-short update does not count.
+
+**INV-13 — tabs opened together update once (ANTS-7876).** While one tab
+updates, another waits for it, for at most `ANTS_CLAUDE_UPDATE_TIMEOUT`
+seconds, and then starts without an update of its own. The lock and the
+record of the last update are `.update.lock` and `.updated` beside the
+wrapper. Without the `flock` command every tab updates for itself.
+
 ## Test surface
 
 `test_claude_update_wrapper.cpp` installs the wrapper into a temporary
@@ -72,7 +82,8 @@ case puts the fake's folder last and runs `command claude`, which skips the
 function. The non-terminal case of INV-2 runs the wrapper through
 QProcess. The INV-9 and INV-10 cases write a store with the `sqlite3`
 command, and session records into a temporary `CLAUDE_CONFIG_DIR`. Without
-`sqlite3` they print that they did not run. Every other case runs with an
+`sqlite3` they print that they did not run. INV-13's cases hold the lock
+from the test, and do the same without `flock`. Every other case runs with an
 empty `XDG_DATA_HOME`, which is INV-11's no-store case.
 
 ## Not covered

@@ -112,22 +112,56 @@ session_name() {
     printf '%s\n' "$name"
 }
 
-session=false
-is_session "$@" && session=true
+# ANTS-7876 — succeeds when an update finished in the last 10 minutes, in any tab.
+updated_lately() {
+    [ -n "$(find "$self_dir/.updated" -mmin -10 2>/dev/null)" ]
+}
 
-if $session && update_on; then
-    echo "Ants: updating Claude Code before the session starts (Settings → General turns this off)."
-    # Ctrl-C ends the update and still starts the session. A handler, not
-    # an ignore: an ignored signal would stay ignored in claude after exec.
-    trap ':' INT
-    secs=${ANTS_CLAUDE_UPDATE_TIMEOUT:-30}
+# Updates Claude Code, giving up after $secs.
+run_update() {
     if command -v timeout >/dev/null 2>&1; then
         # --foreground keeps the update in the terminal's foreground, so
         # Ctrl-C reaches it.
         timeout --foreground "$secs" "$real" update
     else
         "$real" update
-    fi || echo "Ants: the update did not finish; starting the installed Claude Code." >&2
+    fi
+}
+
+# ANTS-7876 — tabs opened together update once: the first holds the lock, and
+# the others wait for it and use its result, so none waits for two updates.
+# Fails when the update did. Without the flock command, or where the folder
+# cannot hold the lock, each tab updates.
+update_once() {
+    if ! command -v flock >/dev/null 2>&1 || [ ! -w "$self_dir" ]; then
+        run_update
+        return
+    fi
+    (
+        if ! flock -n 9; then
+            echo "Ants: another tab is updating Claude Code; waiting for it."
+            flock -w "$secs" 9
+            updated_lately
+            exit
+        fi
+        # It may have finished between this launch's first look and the lock.
+        updated_lately && exit
+        # 9>&-: a process the update leaves behind must not keep the lock.
+        run_update 9>&- && touch "$self_dir/.updated"
+    ) 9>>"$self_dir/.update.lock"
+}
+
+session=false
+is_session "$@" && session=true
+
+if $session && update_on && ! updated_lately; then
+    echo "Ants: updating Claude Code before the session starts (Settings → General turns this off)."
+    # Ctrl-C ends the update and still starts the session. A handler, not
+    # an ignore: an ignored signal would stay ignored in claude after exec.
+    trap ':' INT
+    secs=${ANTS_CLAUDE_UPDATE_TIMEOUT:-30}
+    update_once ||
+        echo "Ants: the update did not finish; starting the installed Claude Code." >&2
     trap - INT
 fi
 # Named last: a session's record appears only once claude starts, so the

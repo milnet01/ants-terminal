@@ -22,9 +22,14 @@
 #include <QTemporaryDir>
 
 #include <cstdio>
+#include <ctime>
+#include <functional>
 #include <string>
 #include <tuple>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <utime.h>
 
 ANTS_TEST_SCOPE();
@@ -76,10 +81,14 @@ struct Sandbox {
 };
 
 // Runs the driver on a Pty with these case settings; returns the fake's log.
+// `tick` runs while it waits. The last case's update is forgotten first
+// unless `keepUpdated` (ANTS-7876).
 QByteArray runCase(Sandbox &s, const QByteArray &args, const QByteArray &mode = "bashrc",
                    const QByteArray &prefix = {}, const QByteArray &update = {},
-                   const QString &cwd = {}) {
+                   const QString &cwd = {}, bool keepUpdated = false,
+                   const std::function<void(qint64)> &tick = {}) {
     QFile::remove(s.log);
+    if (!keepUpdated) QFile::remove(s.wrapDir + "/.updated");
     ants_test::XdgGuard env;
     env.setEnv("CASE_ARGS", args);
     env.setEnv("CASE_CWD", cwd.toLocal8Bit());
@@ -93,8 +102,10 @@ QByteArray runCase(Sandbox &s, const QByteArray &args, const QByteArray &mode = 
         if (!pty.start(s.driver)) return "pty-start-failed";
         QElapsedTimer clock;
         clock.start();
-        while (!finished && clock.elapsed() < 8000)
+        while (!finished && clock.elapsed() < 8000) {
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            if (tick) tick(clock.elapsed());
+        }
     }
     return readLog(s.log);
 }
@@ -164,6 +175,56 @@ void checkSessionNames(Sandbox &s) {
     QByteArray log = runCase(s, "", "bashrc", {}, {}, proj);
     check(log.endsWith("update\nrun:-n demo-2|X=\n"), "ANTS-7877-INV-10",
           "with demo held by a live session the next one must be demo-2", log);
+}
+
+// ANTS-7876 — INV-12 and INV-13. The test holds the lock as another tab's
+// update would.
+void checkOneUpdate(Sandbox &s) {
+    const QByteArray updated = QFile::encodeName(s.wrapDir + "/.updated");
+    QByteArray log = runCase(s, "");
+    check(log.endsWith("update\nrun:|X=\n") && QFileInfo::exists(s.wrapDir + "/.updated"),
+          "ANTS-7876-INV-12", "a launch must update and record it", log);
+    log = runCase(s, "", "bashrc", {}, {}, {}, true);
+    check(!log.contains("update\n") && log.endsWith("run:|X=\n"), "ANTS-7876-INV-12",
+          "a second launch within 10 minutes must not update", log);
+    struct utimbuf old{::time(nullptr) - 11 * 60, ::time(nullptr) - 11 * 60};
+    ::utime(updated.constData(), &old);
+    log = runCase(s, "", "bashrc", {}, {}, {}, true);
+    check(log.endsWith("update\nrun:|X=\n"), "ANTS-7876-INV-12",
+          "a launch 11 minutes later must update", log);
+    log = runCase(s, "", "bashrc", {}, "fail");
+    check(!QFileInfo::exists(s.wrapDir + "/.updated"), "ANTS-7876-INV-12",
+          "a failed update must not count as one", log);
+
+    if (QStandardPaths::findExecutable("flock").isEmpty()) {
+        std::fprintf(stderr, "flock is not on PATH: ANTS-7876 lock cases not run\n");
+        return;
+    }
+    const int lock = ::open(QFile::encodeName(s.wrapDir + "/.update.lock").constData(),
+                            O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (lock < 0 || ::flock(lock, LOCK_EX | LOCK_NB) != 0) {
+        expect(false, "ANTS-7876-setup", "could not hold the update lock");
+        if (lock >= 0) ::close(lock);
+        return;
+    }
+    // The other tab never finishes: this one waits 1 s
+    // (ANTS_CLAUDE_UPDATE_TIMEOUT), then starts with no update of its own.
+    QElapsedTimer waited;
+    waited.start();
+    log = runCase(s, "");
+    check(!log.contains("update\n") && log.endsWith("run:|X=\n") && waited.elapsed() >= 900,
+          "ANTS-7876-INV-13", "a launch must wait for another tab's update", log);
+    // It finishes while this one waits.
+    bool released = false;
+    log = runCase(s, "", "bashrc", "ANTS_CLAUDE_UPDATE_TIMEOUT=6", {}, {}, false,
+                  [&](qint64 ms) {
+        if (released || ms < 500) return;
+        QFile stamp(s.wrapDir + "/.updated");
+        released = stamp.open(QIODevice::WriteOnly) && ::flock(lock, LOCK_UN) == 0;
+    });
+    check(released && !log.contains("update\n") && log.endsWith("run:|X=\n"),
+          "ANTS-7876-INV-13", "a launch must use the update it waited for", log);
+    ::close(lock);
 }
 
 int runMain() {
@@ -273,6 +334,7 @@ int runMain() {
           "\"claude.update_before_session\": false must skip the update", log);
     QFile::remove(s.cfgDir + "/ants-terminal/config.json");
 
+    checkOneUpdate(s);
     checkSessionNames(s);
 
     // INV-2 — no terminal, no update.
