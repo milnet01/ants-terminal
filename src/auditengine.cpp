@@ -670,6 +670,15 @@ FilterResult applyFilter(const QString &raw,
         }
         if (drop) continue;
 
+        if (!f.dropIfPathContains.isEmpty()) {
+            static const QRegularExpression pathRe(QStringLiteral(R"(^(.*?):\d+:)"));
+            const QString path = pathRe.match(line).captured(1);
+            for (const QString &needle : f.dropIfPathContains) {
+                if (path.contains(needle, Qt::CaseInsensitive)) { drop = true; break; }
+            }
+            if (drop) continue;
+        }
+
         if (hasDropRe && dropRe.match(line).hasMatch()) continue;
 
         if (!f.keepOnlyIfContains.isEmpty()) {
