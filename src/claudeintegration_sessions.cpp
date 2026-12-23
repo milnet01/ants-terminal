@@ -807,13 +807,19 @@ QStringList ClaudeIntegration::recentSessions() const {
     QDir claudeDir(ConfigPaths::claudeProjectsDir());
     if (!claudeDir.exists()) return sessions;
 
-    for (const QString &projDir : claudeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        QDir proj(claudeDir.filePath(projDir));
-        for (const QFileInfo &fi : proj.entryInfoList({"*.jsonl"}, QDir::Files, QDir::Time)) {
-            sessions.append(fi.absoluteFilePath());
-            if (sessions.size() >= 20) return sessions;
-        }
-    }
+    // The newest of every project, then the newest of those: the transcript
+    // dialog opens on the first entry.
+    constexpr int kMaxSessions = 20;
+    QFileInfoList newest;
+    for (const QString &projDir : claudeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        newest += QDir(claudeDir.filePath(projDir))
+                      .entryInfoList({"*.jsonl"}, QDir::Files, QDir::Time)
+                      .mid(0, kMaxSessions);
+    std::sort(newest.begin(), newest.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified() > b.lastModified();
+    });
+    for (const QFileInfo &fi : newest.mid(0, kMaxSessions))
+        sessions.append(fi.absoluteFilePath());
     return sessions;
 }
 

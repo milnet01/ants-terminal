@@ -283,6 +283,7 @@ public:
     // record is always kept.
     QJsonArray loadTranscriptTail(const QString &path, int maxEntries,
                                   qint64 maxBytes, int *totalRecords) const;
+    // The 20 most recently written transcripts of all projects, newest first.
     QStringList recentSessions() const;
     // ANTS-1168: project-scoped variant. When projectCwd is non-empty,
     // restrict the result to the encoded project directory matching

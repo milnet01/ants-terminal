@@ -725,6 +725,33 @@ TEST(ClaudeSessionFreshness, LongLastRecordStillHasATimestamp) {
     EXPECT_EQ(ClaudeIntegration::lastEventTimestampMs(p2), want);
 }
 
+// INV-27 (ANTS-4457) — the unscoped list is the newest of every project, not
+// the projects that come first by folder name.
+TEST(ClaudeSessionFreshness, RecentSessionsSpansProjectsNewestFirst) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard envGuard;
+    envGuard.setEnv("HOME", home.path().toLocal8Bit());
+    envGuard.unsetEnv("CLAUDE_CONFIG_DIR");
+    const QString projects = home.path() + "/.claude/projects";
+    const QString first = projects + "/-aaa";
+    const QString last  = projects + "/-zzz";
+    ASSERT_TRUE(QDir().mkpath(first));
+    ASSERT_TRUE(QDir().mkpath(last));
+    constexpr qint64 kOld = 1760248800;
+    for (int i = 0; i < 25; ++i)
+        ASSERT_TRUE(writeWithMtime(QString("%1/s%2.jsonl").arg(first).arg(i), "{}\n", kOld + i));
+    ASSERT_TRUE(writeWithMtime(last + "/newest.jsonl", "{}\n", kOld + 1000));
+    ASSERT_TRUE(writeWithMtime(last + "/oldest.jsonl", "{}\n", kOld - 1000));
+
+    const ClaudeIntegration ci;
+    const QStringList got = ci.recentSessions();
+    ASSERT_EQ(got.size(), 20);
+    EXPECT_EQ(got.at(0), last + "/newest.jsonl") << "INV-27: got " << got.at(0).toStdString();
+    EXPECT_EQ(got.at(1), first + "/s24.jsonl") << "INV-27: got " << got.at(1).toStdString();
+    EXPECT_FALSE(got.contains(last + "/oldest.jsonl"));
+}
+
 // INV-26 (ANTS-7343) — the poll's retry waits for the folder to change.
 TEST(ClaudeSessionFreshness, LookupGateWaitsForAFolderChange) {
     QTemporaryDir home;

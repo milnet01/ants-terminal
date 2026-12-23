@@ -246,3 +246,13 @@ when it can find something new.
   transcript that `~/.claude/sessions/<pid>.json` names, as a resumed
   session makes. *Test:*
   `ClaudeSessionFreshness.LookupGateWaitsForAFolderChange`.
+
+## 11. ANTS-4457 — the session list skips the newest session
+
+`recentSessions()` took projects in folder-name order and stopped at 20
+transcripts, so one busy project early in the alphabet filled the list. The
+transcript dialog opens on the first entry as the most recent one.
+
+- **INV-27** — `recentSessions()` returns the 20 most recently written
+  transcripts across every project, newest first. *Test:*
+  `ClaudeSessionFreshness.RecentSessionsSpansProjectsNewestFirst`.
