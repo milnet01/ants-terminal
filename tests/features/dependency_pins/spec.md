@@ -23,7 +23,8 @@ in common are a finding saying they could not be compared, never a pass.
 **INV-3 — a ledger row stands in for INV-2, and its retest is checked.** A
 § 3 row whose *Dependency* cell names the pin (`owner/repo`, or the repo name)
 suppresses INV-2's finding. If upstream's latest is newer than the row's
-*Latest tested*, the row is reported as due for a retest. A row with an empty
+*Latest tested*, the row is reported as due for a retest; a *Latest tested*
+that cannot be compared with it is a finding too. A row with an empty
 *Latest tested* or *Re-test trigger* is a finding (§ 3: malformed).
 
 **INV-4 — an action's SHA is the commit its comment names.** The pinned SHA

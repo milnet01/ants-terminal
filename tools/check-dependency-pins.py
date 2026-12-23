@@ -188,6 +188,9 @@ def main():
         elif row is None:
             findings.append(f"{repo}: {ver} at {where} is behind latest {latest}, and "
                             "dependencies.md § 3 has no ledger row for it")
+        elif row["latest_tested"] and newer(latest, row["latest_tested"]) is None:
+            findings.append(f"{repo}: held at {ver}; could not compare latest {latest} with "
+                            f"the ledger's Latest tested {row['latest_tested']}")
         elif row["latest_tested"] and newer(latest, row["latest_tested"]):
             findings.append(f"{repo}: held at {ver}; {latest} is newer than the ledger's "
                             f"Latest tested {row['latest_tested']} — retest due")
