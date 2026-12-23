@@ -1097,8 +1097,7 @@ private:
     // QUERY_RESP_MAX_PER_SEC). Rolling 1 s window. Every DA/CPR/DSR/DECRQSS/
     // colour/Kitty reply funnels through sendQueryResponse(), which drops
     // silently once the per-second budget is spent so a streamed query can't
-    // force unbounded PTY writes. Not in m_quotas, so RIS resets it
-    // (ANTS-5817 asks whether it should).
+    // force unbounded PTY writes. RIS keeps it, as it does m_quotas.
     RateWindow m_queryRespQuota;
     static constexpr int QUERY_RESP_MAX_PER_SEC = 256;
     void sendQueryResponse(const std::string &data);
