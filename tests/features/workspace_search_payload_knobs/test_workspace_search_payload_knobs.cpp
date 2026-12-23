@@ -1041,3 +1041,10 @@ TEST(workspace_search_payload_knobs, Ants7318FullPageStopsBeforeOutputCap) {
               QStringLiteral("max_results"))
         << "the scan ran past a full page into the output ceiling: " << env;
 }
+
+// ANTS-5894 — the max_bytes note names the argument the verb takes.
+TEST(workspace_search_payload_knobs, Ants5894MaxBytesNamesHeadlineOnly) {
+    const std::string src = ants_test::slurpClaudeIntegration();
+    EXPECT_EQ(src.find("mode=headline_only"), std::string::npos);
+    EXPECT_NE(src.find("unless you passed headline_only:true"), std::string::npos);
+}

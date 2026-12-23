@@ -182,3 +182,10 @@ TEST(mcp_workspace_search_timeout_sec, Inv6DescriptionMentionsTimeoutSec) {
            "ANTS-1565 spec ID");
     EXPECT_EQ(0, expect_failures());
 }
+
+// INV-7 (ANTS-5893) — out of range means the default, not the nearest bound.
+TEST(mcp_workspace_search_timeout_sec, Inv7DescriptionDoesNotSayClamped) {
+    const std::string src = ants_test::slurpClaudeIntegration();
+    EXPECT_EQ(src.find("Clamped to [1, 30]"), std::string::npos);
+    EXPECT_NE(src.find("Accepted range [1, 30]"), std::string::npos);
+}
