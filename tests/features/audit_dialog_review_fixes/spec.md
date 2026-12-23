@@ -63,6 +63,9 @@ ANTS-6621. Each invariant names its row in
   `secrets_scan` drops a hit whose value holds `test`, `mock`, `example`,
   `sample` or `dummy` at the start of a word. `insecure_http` drops the
   hosts reserved for examples and tests.
+- **INV-20 — a path word starts a word** (ANTS-5848). A path word matches at
+  the path's start, after a non-letter, or at a lower-to-upper change, so
+  `src/latest.cpp` is scanned and `FooTest.cpp` is not.
 
 ## Test surface
 

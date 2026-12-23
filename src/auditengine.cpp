@@ -33,6 +33,22 @@
 
 namespace AuditEngine {
 
+namespace {
+// True where `needle` starts a word of `path`: at its start, after a
+// non-letter, or at a lower-to-upper change. So "test" matches tests/ and
+// FooTest.cpp, and not latest.cpp.
+bool startsAWordIn(const QString &path, const QString &needle) {
+    for (qsizetype at = path.indexOf(needle, 0, Qt::CaseInsensitive); at >= 0;
+         at = path.indexOf(needle, at + 1, Qt::CaseInsensitive)) {
+        if (at == 0 || !path.at(at - 1).isLetter()
+            || (path.at(at - 1).isLower() && path.at(at).isUpper()))
+            return true;
+    }
+    return false;
+}
+}  // namespace
+
+
 // ANTS-1665 — the catastrophic-regex detector + LIMIT_MATCH hardener moved to
 // ants_core_lib (src/regexharden.cpp) so widget-side consumers can reach them
 // without linking the audit lib. These remain the AuditEngine:: API (callers
@@ -674,7 +690,7 @@ FilterResult applyFilter(const QString &raw,
             static const QRegularExpression pathRe(QStringLiteral(R"(^(.*?):\d+:)"));
             const QString path = pathRe.match(line).captured(1);
             for (const QString &needle : f.dropIfPathContains) {
-                if (path.contains(needle, Qt::CaseInsensitive)) { drop = true; break; }
+                if (startsAWordIn(path, needle)) { drop = true; break; }
             }
             if (drop) continue;
         }

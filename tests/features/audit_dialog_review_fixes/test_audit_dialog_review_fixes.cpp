@@ -407,3 +407,34 @@ TEST(AuditDialogReviewFixes, SecretAndUrlScansDropStandInsOnly) {
     EXPECT_TRUE(kept("insecure_http",
                      QStringLiteral("./src/a.js:1:re.test(\"http://api.corp.io\")")));
 }
+
+// INV-20 — ANTS-5848: a path word counts only where a word of the path starts.
+TEST(AuditDialogReviewFixes, PathWordsMatchOnlyWhereAWordStarts) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    for (const char *rel : {"CMakeLists.txt", "a.cpp"}) {
+        QFile f(QDir(project.path()).filePath(QLatin1String(rel)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int main() { return 0; }\n");
+    }
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    QHash<QString, AuditCheck> byId;
+    for (const AuditCheck &c : dlg.checksForTest()) byId.insert(c.id, c);
+    const auto kept = [&](const char *id, const QString &line) {
+        return !AuditEngine::applyFilter(line, byId[QLatin1String(id)].filter,
+                                         project.path()).body.isEmpty();
+    };
+    ASSERT_TRUE(byId.contains(QStringLiteral("unsafe_c_funcs")));
+    const auto hit = [&](const char *path) {
+        return kept("unsafe_c_funcs",
+                    QStringLiteral("./%1:3: strcpy(d, s);").arg(QLatin1String(path)));
+    };
+    for (const char *path : {"src/resampler.cpp", "src/attestation.cpp",
+                             "src/latest.cpp"})
+        EXPECT_TRUE(hit(path)) << path;
+    for (const char *path : {"tests/a.cpp", "testing/a.cpp", "samples/a.cpp",
+                             "src/test_foo.cpp", "src/FooTest.cpp"})
+        EXPECT_FALSE(hit(path)) << path;
+}
