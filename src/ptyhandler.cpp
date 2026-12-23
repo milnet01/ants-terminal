@@ -514,9 +514,10 @@ void Pty::write(const QByteArray &data) {
         // ANTS-1164: scrub well-known secret shapes (ghp_…, AKIA…,
         // Bearer …, sk-ant-…, PEM, etc.) from the debug-log slice so
         // a forgotten ANTS_DEBUG=pty doesn't silently capture pasted
-        // tokens in ~/.local/share/ants-terminal/debug.log.
+        // tokens in ~/.local/share/ants-terminal/debug.log. Cut after the
+        // scrub: 60 bytes of a longer key match no rule.
         const QString preview =
-            SecretRedact::scrub(QString::fromUtf8(data.left(60))).text;
+            SecretRedact::scrub(QString::fromUtf8(data.left(1024))).text.left(60);
         ANTS_LOG(DebugLog::Pty, "write %lld bytes: %s",
                  (long long)data.size(),
                  preview.toUtf8().toPercentEncoding().constData());

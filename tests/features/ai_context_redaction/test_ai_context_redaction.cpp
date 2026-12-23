@@ -237,6 +237,37 @@ TEST(AiContextRedaction, Main) {
           QStringLiteral("sneakyvalue123"),
           QStringLiteral("generic_secret"),
           QStringLiteral("SECRET_KEY_BASE:") },
+        { "Password_with_punctuation_quoted",
+          QStringLiteral("{\"password\": \"P@ss,w(0)rd!23\"}"),
+          QStringLiteral("P@ss,w(0)rd!23"),
+          QStringLiteral("generic_secret"),
+          QStringLiteral("{\"password\": \"") },
+        { "Password_with_punctuation_env",
+          QStringLiteral("DB_PASSWORD=P@ss#word!1 next"),
+          QStringLiteral("P@ss#word!1"),
+          QStringLiteral("generic_secret"),
+          QStringLiteral(" next") },
+        { "Google_key_ending_in_a_dash",
+          QStringLiteral("key AIza") + QString(34, QLatin1Char('b')) + QStringLiteral("-\n"),
+          QStringLiteral("AIza") + QString(34, QLatin1Char('b')) + QStringLiteral("-"),
+          QStringLiteral("google_api_key"),
+          QStringLiteral("key ") },
+        { "Private_key_cut_before_its_end",
+          QStringLiteral("$ head -4 id_rsa\n"
+                         "-----BEGIN RSA PRIVATE KEY-----\n"
+                         "Proc-Type: 4,ENCRYPTED\n\n"
+                         "MIIEpAIBAAKCAQEAxyzABCdef123/4567890\n"
+                         "KEYMATERIALFOLLOWSFORALINE+/12345678\n"
+                         "$ ls"),
+          QStringLiteral("KEYMATERIALFOLLOWSFORALINE+/12345678"),
+          QStringLiteral("private_key"),
+          QStringLiteral("$ ls") },
+        // One broken character used to switch every rule off.
+        { "Token_after_a_lone_surrogate",
+          QString(QChar(0xD800)) + QStringLiteral(" api_key: sneakyvalue123"),
+          QStringLiteral("sneakyvalue123"),
+          QStringLiteral("generic_secret"),
+          QStringLiteral("api_key:") },
         // ANTS-6638 — the quote closing a JSON key used to stop the match.
         { "Generic_secret_json",
           QStringLiteral("{\"password\": \"hunter22xyzlong\"}"),
@@ -301,6 +332,9 @@ TEST(AiContextRedaction, Main) {
         { "uuid",                    QStringLiteral("550e8400-e29b-41d4-a716-446655440000") },
         { "commit_sha_40hex",        QStringLiteral("a1b2c3d4e5f6789012345678901234567890abcd") },
         { "prose_about_tokens",      QStringLiteral("please set your api token in the config") },
+        { "password_is_a_variable",  QStringLiteral("PASSWORD=$DB_PASSWORD_FILE password: \"${DB_PASSWORD}\"") },
+        { "password_is_a_template",  QStringLiteral("password: \"{{vault.db.password}}\" token=<your-token>") },
+        { "key_marker_alone",        QStringLiteral("grep -- '-----BEGIN RSA PRIVATE KEY-----' src\n") },
         { "prose_basic_auth",        QStringLiteral("use Basic authentication for the proxy") },
         { "url_with_port",           QStringLiteral("http://localhost:8080/path?q=1") },
     };
@@ -373,10 +407,12 @@ TEST(AiContextRedaction, Main) {
             // body slides past (ANTS-5105).
             const std::string body = ants_test::slurpFunctionBody(
                 src, "void AiDialog::sendRequest(const QString &userMessage)");
-            const std::string needleCtx  = "SecretRedact::scrub(m_terminalContext)";
+            const std::string needleCtx  = "SecretRedact::scrub(context)";
             const std::string needleUser = "SecretRedact::scrub(userMessage)";
-            if (body.find(needleCtx) == std::string::npos) {
-                fail("INV-7b: sendRequest must call SecretRedact::scrub(m_terminalContext) — "
+            if (body.find(needleCtx) == std::string::npos ||
+                body.find("QString context = m_terminalContext;") == std::string::npos ||
+                body.find("scrubCutPemHead(context)") == std::string::npos) {
+                fail("INV-7b: sendRequest must scrub a copy of m_terminalContext, cut key first — "
                      "without it the scrollback is shipped verbatim (OWASP LLM06)");
             }
             if (body.find(needleUser) == std::string::npos) {

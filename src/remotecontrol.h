@@ -334,7 +334,7 @@ public:
         QStringList injection;
     };
     static inline ClaudeText redactForClaude(const QString &text, bool enabled) {
-        QStringList injection = InjectionHint::scan(text);
+        QStringList injection = InjectionHint::scan(SecretRedact::validUtf16(text));
         if (!enabled) return {text, 0, std::move(injection)};
         // Terminal text is a window that can start inside a private key, whose
         // BEGIN line scrub() needs (ANTS-8064).

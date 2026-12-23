@@ -99,10 +99,14 @@ inline const std::vector<Rule> &rules()
     static const std::vector<Rule> kRules = {
         // PEM private-key block — multi-line. DotMatchesEverythingOption
         // lets `.` cross newlines; the non-greedy `.*?` is anchored by
-        // the END marker so we don't swallow neighbouring blocks.
+        // the END marker so we don't swallow neighbouring blocks. With no
+        // END (`head -20 id_rsa`), the header lines and base64 lines after
+        // BEGIN, their line breaks real or written \n.
         { QRegularExpression(
-              keyMarkerPattern(QStringLiteral("BEGIN")) + QStringLiteral(".*?")
-                  + keyMarkerPattern(QStringLiteral("END")),
+              keyMarkerPattern(QStringLiteral("BEGIN")) + QStringLiteral("(?:.*?")
+                  + keyMarkerPattern(QStringLiteral("END"))
+                  + QStringLiteral("|(?:\\s|\\\\[nr]|[A-Za-z0-9-]+: [^\\n]*\\n)*+"
+                                   "(?:[A-Za-z0-9+/=]{16,}+(?:\\s|\\\\[nr])*+)++)"),
               QRegularExpression::DotMatchesEverythingOption),
           QStringLiteral("private_key"), 0 },
 
@@ -167,7 +171,7 @@ inline const std::vector<Rule> &rules()
         // Google API keys — `AIza` prefix + 35 chars (39 total).
         // Documented shape per Google Cloud's API-key format.
         // ANTS-1184.
-        { QRegularExpression(QStringLiteral("\\bAIza[A-Za-z0-9_\\-]{35}\\b")),
+        { QRegularExpression(QStringLiteral("\\bAIza[A-Za-z0-9_\\-]{35}(?![A-Za-z0-9_\\-])")),
           QStringLiteral("google_api_key"), 0 },
         // Google OAuth 2.0 access token — `ya29.` prefix + opaque
         // base64url-ish payload. Length varies; 20+ is a safe lower
@@ -206,14 +210,21 @@ inline const std::vector<Rule> &rules()
 
         // Generic secret assignment. Redacts only the value (capture
         // group 1) so `API_KEY=xxx` becomes `API_KEY=[REDACTED:...]`,
-        // preserving the variable name. The value character class
-        // (`A-Za-z0-9+/=_\-.`) deliberately excludes whitespace,
-        // quotes, and shell metacharacters so we don't slurp the rest
-        // of a command line. ANTS-6638 — a quote may close the keyword,
+        // preserving the variable name. A quoted value runs to its closing
+        // quote, and one straight after `=` to a space, a quote or a
+        // character that ends a shell word, so punctuation in a password
+        // stays inside it; a value that is a variable or a placeholder
+        // (`$X`, `{{x}}`, `<x>`) is not one. Elsewhere the class
+        // (`A-Za-z0-9+/=_\-.`) keeps prose and code out.
+        // ANTS-6638 — a quote may close the keyword,
         // so the JSON form `"password": "…"` matches too.
         // ANTS-8052 — AWS_SECRET_ACCESS_KEY, SECRET_KEY, SECRET_KEY_BASE.
+        // (?| numbers every alternative's value group 1.
         { QRegularExpression(QStringLiteral(
-              "(?i)(?:api[_-]?key|token|password|passwd|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)['\"]?\\s*[:=]\\s*['\"]?([A-Za-z0-9+/=_\\-\\.]{8,})['\"]?")),
+              "(?i)(?:api[_-]?key|token|password|passwd|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)['\"]?"
+              "(?|\\s*[:=]\\s*(?:\"(?!\\$[{(a-z_]|\\{\\{|<)([^\"\\s]{8,})\"|'(?!\\$[{(a-z_]|\\{\\{|<)([^'\\s]{8,})')"
+              "|=(?!\\$[{(a-z_]|\\{\\{)([^\\s'\"`;&|<>()\\\\,]{8,})"
+              "|\\s*[:=]\\s*['\"]?([a-z0-9+/=_\\-\\.]{8,}))")),
           QStringLiteral("generic_secret"), 1 },
     };
     return kRules;
@@ -221,8 +232,17 @@ inline const std::vector<Rule> &rules()
 
 } // namespace detail
 
-inline Result scrub(const QString &input)
+// `text` with each half of a broken surrogate pair replaced by U+FFFD: Qt
+// matches no pattern at all in a string that is not valid UTF-16, so one such
+// character would let every secret through.
+inline QString validUtf16(const QString &text)
 {
+    return text.isValidUtf16() ? text : QString::fromUtf8(text.toUtf8());
+}
+
+inline Result scrub(const QString &raw)
+{
+    const QString input = validUtf16(raw);
     Result out{input, 0};
     if (input.isEmpty()) return out;
 
@@ -291,6 +311,7 @@ inline Result scrub(const QString &input)
 // was cut. Returns the number of blocks replaced (0 or 1).
 inline int scrubCutPemHead(QString &text)
 {
+    text = validUtf16(text);
     const QRegularExpressionMatch end = keyEndMarker().match(text);
     if (!end.hasMatch()) return 0;
     // A QString, not a QStringView: match(QStringView) is deprecated from Qt

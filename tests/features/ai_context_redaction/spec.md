@@ -126,8 +126,11 @@ contract break):
 | Bearer header | `(?i)bearer\s+\S{20,}` — replace `bearer <token>` with `[REDACTED:bearer]` | `bearer` |
 | Basic header (ANTS-6638) | `[Bb]asic\s+[A-Za-z0-9+/]{16,}={0,2}` — replace `Basic <b64>` with `[REDACTED:basic_auth]` | `basic_auth` |
 | URL password (ANTS-6638) | `scheme://user:password@` — replace the password only | `url_credentials` |
-| Generic secret assignment | `(?i)(api[_-]?key\|token\|password\|passwd\|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)['"]?\s*[:=]\s*['"]?\S{8,}['"]?` — replace value only; the optional quote after the keyword covers JSON's `"password": "…"` (ANTS-6638), and the tail after `secret` covers `AWS_SECRET_ACCESS_KEY` (ANTS-8052) | `generic_secret` |
-| PEM private key block | `-----BEGIN [^\-\n]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [^\-\n]*PRIVATE KEY(?: BLOCK)?-----` (multi-line) | `private_key` |
+| Generic secret assignment | `(?i)(api[_-]?key\|token\|password\|passwd\|secret(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?)?)['"]?\s*[:=]\s*['"]?` then a value of 8 or more characters — replace value only. Quoted, the value runs to its closing quote; straight after `=`, to a space, a quote or a character that ends a shell word; elsewhere it is letters, digits and `+/=_-.`. A variable or a template (`$X`, `{{x}}`) is no value; the optional quote after the keyword covers JSON's `"password": "…"` (ANTS-6638), and the tail after `secret` covers `AWS_SECRET_ACCESS_KEY` (ANTS-8052) | `generic_secret` |
+| PEM private key block | `-----BEGIN [^\-\n]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [^\-\n]*PRIVATE KEY(?: BLOCK)?-----` (multi-line); with no END marker, the header and base64 lines after BEGIN | `private_key` |
+
+A half of a broken surrogate pair is replaced by U+FFFD before any rule runs:
+Qt matches nothing in text that is not valid UTF-16.
 
 Precedence: higher-specificity patterns match first
 (`sk-ant-…` before `sk-…`, `github_pat_…` before the classic `ghp_`
