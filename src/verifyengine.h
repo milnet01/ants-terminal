@@ -49,6 +49,7 @@ struct GateConfig {
     GateName name = GateName::Build;
     QString  command;
     QString  format;
+    bool     autoDetected = false;  // the engine's own guess, not the user's
 };
 
 // Result of executing one gate. Fields whose "Present when" rule

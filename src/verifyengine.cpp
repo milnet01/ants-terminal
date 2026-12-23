@@ -112,6 +112,7 @@ QList<GateConfig> autoDetect(const QString &projectPath) {
         GateConfig t; t.name = GateName::Tests;
         t.command = QStringLiteral("ctest --test-dir build --output-on-failure");
         t.format  = QStringLiteral("ctest");
+        t.autoDetected = true;
         gates.append(t);
         return gates;
     }
@@ -124,6 +125,7 @@ QList<GateConfig> autoDetect(const QString &projectPath) {
         GateConfig t; t.name = GateName::Tests;
         t.command = QStringLiteral("ctest --preset=default --output-on-failure");
         t.format  = QStringLiteral("ctest");
+        t.autoDetected = true;
         gates.append(t);
         return gates;
     }
@@ -335,6 +337,9 @@ GateResult runOneGate(const QString &projectPath,
         if (r.totalCount >= 0 && r.passedCount >= 0) {
             r.passed = r.passed && (r.passedCount == r.totalCount);
         } else if (r.ran && r.passed && ctest.noTests) {
+            // A guessed gate on a project with no tests did not run; one
+            // the user configured was meant to run some.
+            r.ran = !gc.autoDetected;
             r.passed = false;
             r.skippedReason = QStringLiteral("no tests were found");
         }

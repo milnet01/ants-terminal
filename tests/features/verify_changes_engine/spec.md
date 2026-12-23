@@ -73,13 +73,18 @@ Pairs with docs/specs/ANTS-1289-verify-changes-mcp-tool.md.
   `verify_changes_build_cache` (`NoneConfigNotCached`).
 
 - **INV-15 (no tests, no pass, ANTS-5981)** — a `format:"ctest"` gate that
-  exits 0 having printed `No tests were found` and no summary reports
-  `passed:false`, `skipped_reason:"no tests were found"`.
+  the user configured, exiting 0 having printed `No tests were found` and no
+  summary, reports `passed:false`,
+  `skipped_reason:"no tests were found"`.
 
 - **INV-16 (a filtered gate says so, ANTS-5982)** — a configured gate the
   `gates` filter leaves out reports
   `skipped_reason:"excluded by gates filter"`; an unconfigured one keeps
   `"no command configured"`.
+
+- **INV-17 (a guessed gate with no tests, ANTS-5981)** — the same output
+  from an auto-detected gate reports `ran:false` with that
+  `skipped_reason`, so it neither fails the run nor counts as a pass.
 
 ## Out of scope
 
