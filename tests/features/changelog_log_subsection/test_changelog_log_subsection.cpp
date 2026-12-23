@@ -507,3 +507,20 @@ TEST(changelog_log_subsection, Ants4489AnInvalidDateIsNotADatedTopic) {
            "and the guard must still fire";
     EXPECT_EQ(r.code, QStringLiteral("flat_section"));
 }
+
+// INV-12 (ANTS-6031) — the body is written flush-left, so a heading in it
+// is refused unless it is fenced or deeper than the changelog's own.
+TEST(changelog_log_subsection, Ants6031HeadingInBodyIsRefused) {
+    const auto write = [](const QString &body) {
+        return ChangelogLog::insertUnreleasedSubsection(
+            QString::fromUtf8(kFlat), QStringLiteral("2026-07-24"),
+            QStringLiteral("Fixed"), QStringLiteral("New thing"), body,
+            QStringList());
+    };
+    for (const QString &body : {QStringLiteral("## Note"), QStringLiteral("a\n### Added")}) {
+        const auto r = write(body);
+        EXPECT_FALSE(r.ok) << body.toStdString();
+        EXPECT_EQ(r.code, QStringLiteral("bad_args"));
+    }
+    EXPECT_TRUE(write(QStringLiteral("#### Detail\n\n```\n# a comment\n```")).ok);
+}
