@@ -459,8 +459,11 @@ std::optional<qint64> storeAllocationFloor(const QString &projectPath,
     // readProjectByRoot takes an ALREADY-canonical path and matches nothing on
     // an empty one, which is why the canonicalisation above is checked.
     const auto row = store->readProjectByRoot(canon, &err);
-    if (!row)
+    if (!row) {
+        if (!err.isEmpty())
+            return std::nullopt;
         return 0;   // never migrated
+    }
 
     QString pfx = prefix;
     if (pfx.isEmpty()) {

@@ -3058,8 +3058,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // ANTS-7400 — op:"append"'s floor, by the one function both take. Markdown
     // path only: with a writeTarget the store's own high-water is what
     // effCounter takes below, and the file terms are never reported.
-    const qint64 occupiedHighWater = writeTarget ? 0
-        : rlTakenIdFloor(preflightBullets, counterPfx, counterPath, projectRootDir);
+    qint64 occupiedHighWater = 0;
+    if (!writeTarget) {
+        QString floorErr;
+        const auto taken = rlTakenIdFloor(preflightBullets, counterPfx, counterPath,
+                                          projectRootDir, &floorErr);
+        if (!taken)
+            return rlErr(QStringLiteral("store_failed"), floorErr);
+        occupiedHighWater = *taken;
+    }
     // ANTS-3809 § 2.3 — on the store path the high-water is the store's own
     // (ANTS-4631: its two id columns, no text scan). There is no counter file
     // to lag or to self-heal, so counterReconciled cannot fire.

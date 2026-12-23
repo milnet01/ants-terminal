@@ -90,6 +90,7 @@ file is in.
   `int` — the next id is then negative.
 
 - **INV-9** (ANTS-5868) — a migrated project whose store floor cannot be read
-  refuses: the store append and `append_batch` answer `store_failed`, and
-  `allocateIds` and `peekIds` return no ids. *Test:*
-  `Ants5868UnreadableFloorRefuses`.
+  refuses: `append` and `append_batch` answer `store_failed` on the store
+  and the markdown path, `allocateIds` and `peekIds` return no ids, and
+  `inspectCounter` reports `StoreUnreadable`. A project row that cannot be
+  read refuses the fold-in too. *Tests:* the `Ants5868*` cases.
