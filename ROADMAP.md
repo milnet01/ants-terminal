@@ -290,7 +290,7 @@ SSH key registered there.
   on the release that first appears on Flathub, and belongs in that
   announcement rather than here.
 
-- 📋 [ANTS-3790] **The .deb and Flatpak may not ship Qt's SQLite driver plugin.**
+- ✅ [ANTS-3790] **The .deb and Flatpak may not ship Qt's SQLite driver plugin.**
   Qt loads the SQLite driver as a runtime PLUGIN, so nothing links it
   and no automatic shared-library dependency is generated. If it is
   absent, QSqlDatabase::addDatabase() returns an invalid database at RUN
@@ -316,11 +316,14 @@ SSH key registered there.
 
   Cheapest verification for all three: install the built artefact and
   open the roadmap store, rather than reading manifests.
+  2026-12-23: debian/control already lists libqt6sql6-sqlite (confirmed
+  in a debian:stable image), the KDE 6.10 and 6.11 runtimes carry the
+  driver, and the AppImage job checks for it. Mageia is unverified.
   **Layman:** The roadmap store needs a small database driver that is loaded at run time; on some packaging formats we may not be installing it, so the store could fail on a user's machine even though the build was fine.
   Kind: package.
   Source: in-session-2026-08-02 (found fixing the ANTS-3765 Qt6Sql packaging break).
 
-- 📋 [ANTS-3791] **Assert CMake's required Qt6 components against the spec's BuildRequires.**
+- ✅ [ANTS-3791] **Assert CMake's required Qt6 components against the spec's BuildRequires.**
   Same defect, twice, four days apart:
   - 2026-07-29 Qt6Test — caught by the first OBS build.
   - 2026-08-02 Qt6Sql (ANTS-3765/3756) — caught by the ANTS-3733
@@ -515,7 +518,7 @@ SSH key registered there.
   Source: in-session-2026-09-30.
   Lanes: tests, packaging.
 
-- 📋 [ANTS-5582] **Write down how the four OBS targets differ, so "why only this distro?" is a lookup.**
+- ✅ [ANTS-5582] **Write down how the four OBS targets differ, so "why only this distro?" is a lookup.**
   ANTS-5305's "cheap half", not written when its staging gate shipped.
   Per target (Tumbleweed, Leap 16.0, Fedora 44, Mageia 10): the SQLite
   build (Mageia's enables ICU, the cause of ANTS-5304), the Qt version,
@@ -68141,7 +68144,7 @@ the next run.
 
 ---
 
-- 📋 [ANTS-7974] **The Project Audit dialog detects TypeScript and offers only the checks that fit the project.**
+- ✅ [ANTS-7974] **The Project Audit dialog detects TypeScript and offers only the checks that fit the project.**
   On Hearth (TypeScript + TSX) the dialog showed "Detected: Git,
   JavaScript" and offered CMake and Ants-only checks, switched on.
   - detectProject() (src/auditdialog.cpp) never reads tsconfig.json,
@@ -68175,7 +68178,7 @@ the next run.
   Lanes: auditdialog.
   Evidence: /home/ants/Pictures/Screenshots/Screenshot_20261218_084731.png
 
-- 📋 [ANTS-7975] **The eslint, ast-grep and osv-scanner audit checks skip the same vendored folders as every other check.**
+- ✅ [ANTS-7975] **The eslint, ast-grep and osv-scanner audit checks skip the same vendored folders as every other check.**
   excludedDirNames() (src/auditengine.cpp) reaches find, grep, trivy,
   cppcheck, semgrep, bandit, trufflehog and checkov, but the eslint,
   ast-grep and osv-scanner command lines (src/auditdialog_catalogue.cpp)
@@ -68245,7 +68248,7 @@ the next run.
   Source: peer-hearth-2026-12-18 (owner idea).
   Lanes: projectsettings, auditdialog.
 
-- 📋 [ANTS-7978] **cppcheck finishes on large C/C++ projects, keeps the work done before a timeout, and the Ask Claude hand-off names any check that did not finish.**
+- ✅ [ANTS-7978] **cppcheck finishes on large C/C++ projects, keeps the work done before a timeout, and the Ask Claude hand-off names any check that did not finish.**
   Hearth measured on DOOM Ants (342 C/C++ files), HRTH-0289:
   - cppcheck checks every #if combination per file; --max-configs=1 took
     r_vulkan.cpp from 140 s to 11 s and kept 95 of 96 findings. Our
@@ -69802,7 +69805,7 @@ remainder, captured so they don't drop on the floor.
   Source: user-report-2026-10-19.
   Lanes: claude-integration.
 
-- 📋 [ANTS-6293] **Status bar shows "Claude: idle" while a skill runs as a background agent.**
+- ✅ [ANTS-6293] **Status bar shows "Claude: idle" while a skill runs as a background agent.**
   User report 2026-10-29, screenshot of the DOOM Ants tab (terminal
   0.7.114, built 2026-10-29 06:04). The transcript shows
   `Skill(code-review)` with "Running in the background", then
@@ -71009,7 +71012,7 @@ minor tag (next: pre-0.8.0).
   Source: self-found-2026-11-06 (ANTS-4919 kind A move).
   Lanes: tools.
 
-- 📋 [ANTS-6744] **ClaudeTabStatusIndicator INV-10 failed once in the push gate with the fake claude running but not detected.**
+- ✅ [ANTS-6744] **ClaudeTabStatusIndicator INV-10 failed once in the push gate with the fake claude running but not detected.**
   Seen 2026-11-11 in the pre-push gate (CI image, ubuntu 24.04), on 6b7aaaf7,
   a YAML-only change, so not caused by the commit:
   "[INV-10] FAIL before any transcript: state=0 want Idle"
@@ -71022,6 +71025,8 @@ minor tag (next: pre-0.8.0).
   children) when QProcess forks from another thread, or the orphan-scan
   countdown skipping the /proc fallback on the first probe. Reproduce
   under load before fixing.
+  2026-12-23: checked, already fixed. 03cfd898e (ANTS-6986): the test
+  now waits for the fake claude itself.
   **Layman:** A test of the Claude status dot failed once for no reason we can see yet, which blocked a push; it passes when run alone.
   Kind: test.
   Source: push-gate-2026-11-11.
@@ -74484,12 +74489,14 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: code-audit-2026-09-26 (UT_Ants session report).
   Lanes: audit-engine.
 
-- 📋 [ANTS-5412] **feedback_log, spec_log and session_message scrub leaked tool-call markup from free-text bodies.**
+- ✅ [ANTS-5412] **feedback_log, spec_log and session_message scrub leaked tool-call markup from free-text bodies.**
   rcScrubLeakedToolXml runs on roadmap_log and changelog_log bodies but
   not on feedback_log append_finding / append_tracking, spec_log, or
   session_message (remotecontrol_session_message.cpp:117-151), so leaked
   <parameter>/<invoke> text lands verbatim in those files and messages.
   Apply the same scrub and echo the scrubbed names as the other writers do.
+  2026-12-23: append_finding, spec_log and session_message use the
+  roadmap writers' scrubber and report what was removed.
   **Layman:** Stray tool-call text that leaks into a note should be cleaned out everywhere, not only in the roadmap and changelog.
   Kind: enhancement.
   Source: code-audit-2026-09-26 (review-code finding #27).
@@ -75673,7 +75680,7 @@ indie-review finding.
   Kind: refactor.
   Source: indie-review-2026-06-11 (claudetasklist L1/L2) — deferred from ANTS-2119 surgical sweep 2026-07-14.
 
-- 📋 [ANTS-3581] **Sweep feature tests for brittle whole-file position-scrapes (find() on a common idiom).**
+- ✅ [ANTS-3581] **Sweep feature tests for brittle whole-file position-scrapes (find() on a common idiom).**
   workspace_search_payload_knobs INV-4/9/13 did cpp.find(".toString().simplified()") over the WHOLE file to locate cmdWorkspaceSearch's dedup site; ANTS-3576 added that idiom in rcProjectChangelogHeadlineOnly earlier in the file and flipped the branchPos<dedupPos assertions (fixed by scoping to slurpFunctionBody). Other tests likely share the whole-file-position-anchor anti-pattern. Sweep tests/features for `cpp.find(` position comparisons on non-unique idioms and scope each to the enclosing function body (slurpFunctionBody). Distinct from ANTS-2178 (source-COUNT drift) — this is position-drift.
   **Layman:** Some tests check that one bit of code appears before another by searching the whole 20k-line file for a common phrase; adding that phrase anywhere else silently breaks them. Find and fix the rest so a future edit can't trip them.
   Kind: test.
@@ -76634,7 +76641,7 @@ ops; the residual read-path is intentional per ANTS-1372 INV-7
   User 2026-10-09: the smudges are gone. Closed as no longer
   reproducible; no code change made under this item.
 
-- 📋 [ANTS-3355] **Add runtime coverage for diffviewer::show and the `// audit: drop` inline-suppress alias (currently grep-only).**
+- ✅ [ANTS-3355] **Add runtime coverage for diffviewer::show and the `// audit: drop` inline-suppress alias (currently grep-only).**
   Surfaced while verifying ANTS-1381 (which found these two source-grep tests are the SOLE guard for their behaviour): (1) diffviewer::show (src/diffviewer.cpp, the extracted Review Changes dialog) has no runtime test — only production (mainwindow.cpp:6966) calls it; diffviewer_extraction + review_changes_* are all source-grep. Add a test that constructs the dialog with a synthetic diff and asserts rendered rows / nav behaviour. (2) The `// audit: drop` inline-suppress alias (AuditDialog::commentSuppresses / inlineSuppressed, auditdialog.cpp ~2026/2092) is functionally untested — tests/audit_self_test.sh's SUPPRESS_RE doesn't even contain the token. Add a runtime test that feeds a finding annotated with `// audit: drop` through the suppression path and asserts it is dropped. Once these land, diffviewer_extraction and audit_drop_alias can be retired (the original ANTS-1381 goal).
   **Layman:** Two behaviours are only checked by tests that read the source code as text, not by tests that actually run the code: the Review-Changes diff popup, and one shorthand comment that silences an audit warning. Add real run-the-code tests so the text-matching guards can eventually retire.
   Kind: test.
@@ -76703,7 +76710,7 @@ ops; the residual read-path is intentional per ANTS-1372 INV-7
   Source: in-session-2026-11-05 (ANTS-1386 sweep).
   Lanes: tests.
 
-- 📋 [ANTS-6377] **A test that calls expect() without asserting the failure count is caught before it lands.**
+- ✅ [ANTS-6377] **A test that calls expect() without asserting the failure count is caught before it lands.**
   ANTS-6376 fixed six tests whose expect() rows were advisory. Nothing
   stops a seventh. A meta-test (or a local-ci check) could list feature
   test files that include _support/expect.h and call expect( but name
@@ -76813,7 +76820,7 @@ Framework: ctest · Files scanned: 416 · Dimensions: isolation, duplication, as
   Resolved (2026-06-11): removed dead std::regex nextHeader (mcp_current_state), dead FakeTracker class (task_list_dialog_context_menu), dead kCheck (mcp_feedback_log), 24 unused QCoreApplication includes; renamed test_mode_arm.cpp -> test_mcp_model_switch_stats_near_misses.cpp (+ CMakeLists); moved conflict_markers/bad.cpp @expect markers inline and de-confused memory_patterns prose. audit_self_test green.
   Kind: implement.
 
-- 📋 [ANTS-5401] **The wide-char overwrite test skips on a failed width check and reports a pass.**
+- ✅ [ANTS-5401] **The wide-char overwrite test skips on a failed width check and reports a pass.**
   tests/features/wide_char_overwrite_mate/test_wide_char_overwrite.cpp:
   wideCharPremiseHolds() runs U+4E2D through VtParser/TerminalGrid and, on a
   false result, prints "SKIP: wcwidth…" and does a plain `return;`. The code
@@ -77986,7 +77993,7 @@ template / mutate this state atomically" → movable. If it's
   Source: in-session-2026-07-16.
   Shelved 2026-07-19 with the delta trio (see ANTS-3578 §10). Auto-304 on repetition is defeated by volatile envelope fields (generated_at_ms etc. → no byte-identical repeat → never fires) and its motivating small-repeat case isn't spilled (spill is >=16KB only); the existing idempotent-read cache already dedups identical reads within its window.
 
-- 📋 [ANTS-3574] **Convert brittle exact source-count test assertions to `>=` floors or a generated manifest (recurring source-scrape drift).**
+- ✅ [ANTS-3574] **Convert brittle exact source-count test assertions to `>=` floors or a generated manifest (recurring source-scrape drift).**
   Split from ANTS-2178's "consider" clause. The 9 tests it named are green again (verified 2769/2769), but the root cause of the recurring red — exact-equality source-count assertions (`EXPECT_EQ(count, N)` over a call-site scrape) — remains a debt class every feature addition re-triggers (source-scrape-window drift). Candidates with genuine floor semantics ("at least N call-sites present, one per handler"): RcLaunchCwdAnchor validatePath count, Ants1372SourceGrep checkCallerCwd floor, roadmap_query_pagination pageBullets count. Convert those exact `==` to `>=` floors (keeps the "every handler is wired" guarantee, drops the additive-drift churn). LEAVE true-equality locks that must catch a REMOVAL as-is (e.g. McpProjection one-fields-prop-per-tool) — a floor there would miss a dropped prop; for those prefer a generated manifest or an explicit "bump me when you add a tool" comment. Per-test judgment, not a blanket sed. Bounded, test-only, no runtime change.
   **Layman:** Some tests fail every time we add a feature just because they count lines in the code and the number changed — make them tolerant so they only break on real problems.
   Kind: test.
@@ -82216,7 +82223,7 @@ in each bullet, not just the reporter's symptom.
   Kind: enhancement.
   Source: Rolodex via claude-config msg 1482, 2026-11-05.
 
-- 📋 [ANTS-6422] **Find why CI's 'Run perf tests (serial)' step turns red after green on main.**
+- ✅ [ANTS-6422] **Find why CI's 'Run perf tests (serial)' step turns red after green on main.**
   ci_report (days 29, run 2026-11-05) said: job 'Build and test (Release)',
   step 'Run perf tests (serial)', failed on a commit after passing on the
   one before, 7 times across 165 commits on main. No commit both failed
@@ -82345,7 +82352,7 @@ in each bullet, not just the reporter's symptom.
   Source: ants-projects-hub-website message 2907, 2026-12-05.
   Lanes: ci.
 
-- 📋 [ANTS-7965] **The local gate builds with the distro package flags (-O2, -flto, _FORTIFY_SOURCE=3), so a failure only those flags show is caught before a release.**
+- ✅ [ANTS-7965] **The local gate builds with the distro package flags (-O2, -flto, _FORTIFY_SOURCE=3), so a failure only those flags show is caught before a release.**
   0.7.117's OBS staging build failed on all four distros while every local
   and GitHub run was green: IndieReviewNearMiss.Inv4 (GCC 16 -flto passed
   proximityGroups minLanes 1 for 2; worked around with [[gnu::noipa]],
@@ -83079,7 +83086,7 @@ whole files.
   Release note (2026-09-04): no CHANGELOG entry, deliberately — the fix
   shipped under ANTS-3678, which the CHANGELOG already cites.
 
-- 📋 [ANTS-4457] **Triage: Claude-integration findings from the cold sweep.**
+- ✅ [ANTS-4457] **Triage: Claude-integration findings from the cold sweep.**
   Reviewer claims carried forward as-is. NOT re-verified — check each against
   source first. Filed separately as VERIFIED: ANTS-4446 (ETag 304),
   ANTS-4451 (`PostToolUse` keys).
@@ -83559,7 +83566,7 @@ whole files.
   locatable from the claim text: the module-map verb, seventeen
   includes, the two text-altering write paths.
 
-- 📋 [ANTS-4461] **Triage: roadmap store/export and plugin-manager findings from the cold sweep.**
+- ✅ [ANTS-4461] **Triage: roadmap store/export and plugin-manager findings from the cold sweep.**
   Reviewer claims carried forward as-is. NOT re-verified — check each against
   source first. Relevant given the store is now the live backend for every
   project (2026-08-18 migration).
@@ -83600,7 +83607,7 @@ whole files.
   Source: cold-sweep-2026-08-18 lanes roadmap-write + roadmap-read + plugin lane (UNVERIFIED — triage before work).
   Lanes: roadmapstore, roadmapexport, pluginmanager.
 
-- 📋 [ANTS-5020] **No test checks where the ANTS-5010 warning lands in the audit dialog's triage text.**
+- ✅ [ANTS-5020] **No test checks where the ANTS-5010 warning lands in the audit dialog's triage text.**
   tests/features/plaintext_prompt_warning INV-2 source-greps the three
   AuditDialog triage functions for the plaintextPromptWarning call, as the
   spec's § 7 records as Partial. A mutation that moved the
@@ -84155,7 +84162,7 @@ are closed inline in the feedback files rather than filed here.
   Source: user-request-2026-08-19.
   Lanes: roadmap-store, audit.
 
-- 📋 [ANTS-4515] **Two store tables have never been written to, so a third should not be added before they are explained.**
+- ✅ [ANTS-4515] **Two store tables have never been written to, so a third should not be added before they are explained.**
   Measured 2026-08-19 across the whole machine-global store: project 15,
   item 4824, section 640, element 5180, history 1807, id_prefix 10 --
   and `citation` 0, `relationship` 0, `feedback_ref` 0.
@@ -92405,7 +92412,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config request 2026-10-16 (user decision).
   Lanes: claude-integration.
 
-- 📋 [ANTS-5729] **Find out why a restored tab showed no earlier output after a quit and relaunch, though the session file saves the grid and scrollback.**
+- ✅ [ANTS-5729] **Find out why a restored tab showed no earlier output after a quit and relaunch, though the session file saves the grid and scrollback.**
   Seen 2026-10-16 recording trailer clips (build 0.7.114 from main, empty
   config, private X display): in a tab, ran a command that printed five
   lines, quit with Ctrl+Shift+Q, relaunched. All six tabs, titles and
@@ -99787,12 +99794,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-338-2026-11-25 (found closing the 2026-11-06 comment bundles).
   Lanes: roadmap-parse-render.
 
-- 📋 [ANTS-6929] **The contract_doc_drift INV-10 test passes for the standards lane on the specs lane's line.**
+- ✅ [ANTS-6929] **The contract_doc_drift INV-10 test passes for the standards lane on the specs lane's line.**
   tests/features/contract_doc_drift RegistrationUncapped looks for
   "maxLines = 0" within 800 chars after each id. The specs lane's
   line sits inside the standards lane's window, so deleting the
   standards lane's setting keeps the test green. Bound the window at
   the next addInProcessCheck call.
+  2026-12-23: checked, already fixed. contract_doc_drift stops its
+  search at the next addInProcessCheck(.
   **Layman:** A test would not notice if one audit lane lost its no-limit setting.
   Kind: test.
   Source: session-338-2026-11-25 (found closing the 2026-11-06 comment bundles).
@@ -100542,7 +100551,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Lanes: claude-integration.
   Splits-from: ANTS-6590.
 
-- 📋 [ANTS-6959] **Check whether the model-switch ledger ever sees a user's `/model` override.**
+- ✅ [ANTS-6959] **Check whether the model-switch ledger ever sees a user's `/model` override.**
   parseUserModelCommand (src/modelswitchledger.cpp, used by computeOutcome
   for userOverrideWithin5) matches only plain `/model X` text in a user
   turn. Claude Code records /model as <command-name> markup or a
@@ -100552,6 +100561,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   counted. Check against a real transcript. If confirmed, fold the two
   parsers (ANTS-6607 row 1107, left undone because a fold changes what
   the ledger detects).
+  2026-12-23: checked, already fixed. parseUserModelCommand uses
+  modelCommandFromTags and local_command records are read; both forms
+  are tested.
   **Layman:** The model-switch history may never notice when you change the model yourself; this checks that.
   Kind: investigate.
   Source: ANTS-6607 helper 2026-11-27.
@@ -100690,11 +100702,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6970] **Screen-reader text before a word start returns the word just before it.**
+- ✅ [ANTS-6970] **Screen-reader text before a word start returns the word just before it.**
   terminalaccessible.cpp textBeforeOffset skips the unit just before an
   offset that sits on a boundary and returns the one before that;
   textAtOffset handles the case with isAtBoundary. Row 524 of the
   2026-11-06 review: define Before/After from one unit lookup.
+  2026-12-23: Already fixed by 6a8fe1571 (ANTS-6654): textBeforeOffset
+  uses isAtBoundary; terminal_a11y INV-11 tests it.
   **Layman:** A screen reader asking for the previous word can get the one before it.
   Kind: accessibility.
   Source: ANTS-6613–6617 helpers 2026-11-27.
@@ -102337,7 +102351,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6639 helper, 2026-11-28.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-6992] **verify_changes matches orphaned sources by basename when the git top level and the project root differ.**
+- ✅ [ANTS-6992] **verify_changes matches orphaned sources by basename when the git top level and the project root differ.**
   addedSources paths are relative to the git top level, but
   findUnreferencedSources reads CMake files from the project root
   (src/remotecontrol_review.cpp). Check whether a project whose clone sits
@@ -102839,7 +102853,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7056] **Decide whether a dated ### topic heading counts as a category heading in changelog_log's prose check.**
+- ✅ [ANTS-7056] **Decide whether a dated ### topic heading counts as a category heading in changelog_log's prose check.**
   From ANTS-6663: collectInterleavedProse sets sawCategory for any column-0 ### line.
   **Layman:** Check whether the changelog tool treats dated topic headings the way it should.
   Kind: investigate.
@@ -102851,10 +102865,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7064] **Decide one severity for a tool's "error" level: native parsers report MAJOR, foreign SARIF CRITICAL.**
+- ✅ [ANTS-7064] **Decide one severity for a tool's "error" level: native parsers report MAJOR, foreign SARIF CRITICAL.**
   From ANTS-6661 row 625. No record gives the native mapping's reason; either change alters what last_audit_summary reports. The user's call.
   2026-11-29: the user chose MAJOR everywhere; foreign SARIF "error"
   maps to MAJOR like the native parsers.
+  2026-12-23: done. The user confirmed that "error" stays Critical in
+  audit_run's confidence score.
   **Layman:** Choose one severity for a tool's errors so audit summaries agree.
   Kind: investigate.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -102925,7 +102941,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7091] **Compare how the VT parser handles CSI 1;m's empty trailing SGR parameter with xterm.**
+- ✅ [ANTS-7091] **Compare how the VT parser handles CSI 1;m's empty trailing SGR parameter with xterm.**
   From ANTS-6694, which commented the dropped trailing empty parameter. xterm reads an empty parameter as 0 (reset).
   **Layman:** Check that one colour code is read the same way other terminals read it.
   Kind: investigate.
@@ -102955,7 +102971,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7100] **Pass-heading writer tests pin the status-line and note dates through RoadmapClock::setTodayForTest.**
+- ✅ [ANTS-7100] **Pass-heading writer tests pin the status-line and note dates through RoadmapClock::setTodayForTest.**
   ANTS-6928 was already fixed by b4c50255, but no test pins those dates, so a change back to the system date would pass the suite. Fits in tests/features/mcp_roadmap_log_pass_writer/.
   **Layman:** A test makes sure roadmap pass headings keep using the test clock for their dates.
   Kind: test.
@@ -103024,7 +103040,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7111] **The roadmap_viewer_archive spec names the store's archive-name rule, and its tests stop copying that rule.**
+- ✅ [ANTS-7111] **The roadmap_viewer_archive spec names the store's archive-name rule, and its tests stop copying that rule.**
   Found by the ANTS-6964 and 6966 helpers. The INV-4a/4b text and the per-patch note in tests/features/roadmap_viewer_archive/spec.md still quote the old loose patterns. INV-4a's BAD-NAME tag also matches BAD-NAME-2, so a README.md leak is blamed on latest.md. The rotate_minor test keeps its own copy of archiveNameRx(); it could call RoadmapMigrate::parseArchiveName().
   **Layman:** Tests for the roadmap archive list check the real naming rule instead of their own copy of it.
   Kind: test.
@@ -103036,7 +103052,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7113] **test_hooks.sh checks every hook is executable, and the installer's command survives a hooks folder with a space.**
+- ✅ [ANTS-7113] **test_hooks.sh checks every hook is executable, and the installer's command survives a hooks folder with a space.**
   Found by the ANTS-6974 helper. The pre-flight says every script must exist and be executable but tests -f only. A hooks folder whose name holds a space installs, but the command may not run if a shell splits it; unchecked.
   **Layman:** The hook installer test checks two more things that could stop a hook from running.
   Kind: test.
@@ -103193,8 +103209,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7132] **Check whether the pass-roadmap batch path's rlBodyHoldsNote can see a dated note twice.**
+- 🚫 [ANTS-7132] **Check whether the pass-roadmap batch path's rlBodyHoldsNote can see a dated note twice.**
   Found by the ANTS-6999 helper. remotecontrol_roadmap_log_batch.cpp calls rlBodyHoldsNote on the raw note, not a pass-formatted one. Pass batch ops refuse on store-served pass projects (INV-4), so it may be unreachable.
+  2026-12-23: checked, not worth doing. Unreachable: a pass-roadmap
+  batch never gets to that store path.
   **Layman:** Check that adding notes in bulk cannot write the same note twice.
   Kind: investigate.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -103335,13 +103353,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7149] **Measure whether the jwt rules' scan grows with the square of a long base64url run full of -eyJ pieces.**
+- ✅ [ANTS-7149] **Measure whether the jwt rules' scan grows with the square of a long base64url run full of -eyJ pieces.**
   Found by the ANTS-7135 helper, not measured. Both SecretRedact's jwt rule and read_region's blankOpenJwt start a fresh attempt at every eyJ after a '-' or '.'.
   **Layman:** Check that hiding login tokens cannot be made very slow by a strange line.
   Kind: investigate.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7150] **A test fails if the release job holding ANTS_UPDATE_SIGNING_KEY runs linuxdeploy, curl or apt-get.**
+- ✅ [ANTS-7150] **A test fails if the release job holding ANTS_UPDATE_SIGNING_KEY runs linuxdeploy, curl or apt-get.**
   From ANTS-7048. The split into appimage and publish jobs is checked today only by a one-off script; a scrape test of .github/workflows/release.yml would lock it.
   **Layman:** A check keeps the update-signing key away from downloaded build tools for good.
   Kind: test.
@@ -103583,7 +103601,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6820 fix).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-7193] **The e2e case "terminal: CR overwrite" timed out once in the push gate's CI-image run.**
+- ✅ [ANTS-7193] **The e2e case "terminal: CR overwrite" timed out once in the push gate's CI-image run.**
   Push gate for d25fafab (2026-12-01), ci.yml build-test job in the
   ubuntu 24.04 image: e2e_cases failed on one assertion, "terminal: CR
   overwrite (expected YYXX)". wait_text (tools/e2e/run.sh) polled
@@ -103634,7 +103652,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: user request 2026-12-02 (cc-intelligent-ui support).
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7204] **A Kitty placeholder cell coloured with a 256-colour index (38;5;N) names image N.**
+- ✅ [ANTS-7204] **A Kitty placeholder cell coloured with a 256-colour index (38;5;N) names image N.**
   Cells store a resolved RGB colour (CellColor), so a 38;5;N foreground
   reaches kittyph::resolve as the palette entry's RGB, not N. The spec
   allows 8-bit ids in 256-colour mode. Claude Code's ids are 24-bit, so
@@ -103647,6 +103665,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   6e46ef65).
   Considered review 2026-12-16 (user asked): moved to planned — the
   2026-12-03 review confirmed it still holds; the fix shape is named.
+  2026-12-23: 38;5;N names image N and 58;5;N placement N; palette
+  colours carry their own tag, Cell does not grow.
   **Layman:** Some programs may name a picture by a palette colour; Ants reads only full colours, so such a picture would not show.
   Kind: enhancement.
   Source: ANTS-7203 build 2026-12-02.
@@ -103757,7 +103777,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7231 doc check).
   Lanes: review-engines.
 
-- 📋 [ANTS-7240] **Let tests capture what TerminalWidget writes to its PTY.**
+- ✅ [ANTS-7240] **Let tests capture what TerminalWidget writes to its PTY.**
   Every write path stops at hasPty() when no PTY is attached, so a test cannot see the bytes a mouse report, a paste or a menu action sends. A capture hook would let mouse_report_double_click check the report a double-click sends (ANTS-7041) and catch a regression like ANTS-7039. It touches every hasPty() gate, so it is an idea until picked.
   Considered review 2026-12-16 (user asked): moved to planned — the
   capture hook has a clear shape and two named tests want it.
@@ -104485,7 +104505,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7068] **Lock a nested C++ qualifier (ns::Alpha::fire()) in doc_symbols' INV-9 test.**
+- ✅ [ANTS-7068] **Lock a nested C++ qualifier (ns::Alpha::fire()) in doc_symbols' INV-9 test.**
   From ANTS-6671 row 979: only the Rust case covers a::b::x.
   **Layman:** Add a test for doc symbols written with more than one namespace.
   Kind: test.
@@ -104788,7 +104808,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-7070 mutant check 2026-12-05.
 
-- 📋 [ANTS-7855] **A test flips an ants-v1 item that is in the roadmap store but not yet in the rendered ROADMAP.md.**
+- ✅ [ANTS-7855] **A test flips an ants-v1 item that is in the roadmap store but not yet in the rendered ROADMAP.md.**
   Found by a mutant during ANTS-7077: removing cmdRoadmapLogFlip's
   early store path (rlFlipAntsV1Store, ANTS-4485) left all 819 flip,
   annotate, changelog and feedback tests green. The markdown path also
@@ -111584,14 +111604,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
 
-- 📋 [ANTS-8001] **workflow_no_shell_interpolation also scans .github/actions/.**
+- ✅ [ANTS-8001] **workflow_no_shell_interpolation also scans .github/actions/.**
   The guard reads .github/workflows/ only; a ${{ }} expression in a run: step of a local composite action (new in ANTS-7997) is not checked.
   How to prove: a fixture action with ${{ inputs.x }} in run: fails the guard.
   **Layman:** A safety check on the CI files does not look at the new shared CI step file yet.
   Kind: test.
   Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
 
-- 📋 [ANTS-8002] **AuditDialog::readRecentChangeSets runGit reads through ProcessDrain::run.**
+- ✅ [ANTS-8002] **AuditDialog::readRecentChangeSets runGit reads through ProcessDrain::run.**
   It waits with waitForFinished and checks a 64 MiB cap after the fact; ProcessDrain (Head keep, 64 MiB) would cap while reading.
   Its truncation report changes, so decide what the dialog shows first.
   How to prove: a scrape that runGit calls ProcessDrain::run; the audit dialog tests stay green.
@@ -113856,7 +113876,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-8022] **Finish the four code follow-ups the comment fixes left.**
+- ✅ [ANTS-8022] **Finish the four code follow-ups the comment fixes left.**
   - src/mainwindow.cpp onTriggerFired sends its own D-Bus Notify; use
     showDesktopNotification, or say why not.
   - src/mcpprojection.cpp: rename the compaction table struct for what it
@@ -113871,7 +113891,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Test quality (2026-12-03 review)
 
-- 📋 [ANTS-7540] **Add positive controls and setup checks to perf benches tests: perf.**
+- ✅ [ANTS-7540] **Add positive controls and setup checks to perf benches tests: perf.**
   Review type: Test.
   Area: perf-benches; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -113895,7 +113915,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7541] **Make shell python tests test harnesses fail or skip loudly when a check never ran: hook_pack, claude_git_context_hook, audit_self_test.sh and 2 more.**
+- ✅ [ANTS-7541] **Make shell python tests test harnesses fail or skip loudly when a check never ran: hook_pack, claude_git_context_hook, audit_self_test.sh and 2 more.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests theme 8 (The
   harness reports PASS for checks that never ran).
@@ -113931,7 +113951,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7542] **Remove host-machine dependence from shell python tests tests: roadmap_export_publish, hook_pack, prepush_asan_gate and 2 more.**
+- ✅ [ANTS-7542] **Remove host-machine dependence from shell python tests tests: roadmap_export_publish, hook_pack, prepush_asan_gate and 2 more.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests theme 10 (Tests
   depend on the host machine).
@@ -113968,7 +113988,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7543] **Check placement and order, not just presence, in test_audit scrape tests: audit_blame_bulk_async, audit_debt_scan_async, audit_per_tool_timeout and 3 more.**
+- ✅ [ANTS-7543] **Check placement and order, not just presence, in test_audit scrape tests: audit_blame_bulk_async, audit_debt_scan_async, audit_per_tool_timeout and 3 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -114031,7 +114051,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7544] **Ban every spelling, not one, in test_audit negative scrape checks: audit_sarif_suppressions, audit_cache_dir_private, audit_path_traversal and 3 more.**
+- ✅ [ANTS-7544] **Ban every spelling, not one, in test_audit negative scrape checks: audit_sarif_suppressions, audit_cache_dir_private, audit_path_traversal and 3 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -114091,7 +114111,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7545] **Give test_audit tests fixtures that can actually fail: audit_fp_ledger, audit_rule_quality, cold_eyes_engine and 3 more.**
+- ✅ [ANTS-7545] **Give test_audit tests fixtures that can actually fail: audit_fp_ledger, audit_rule_quality, cold_eyes_engine and 3 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -114154,7 +114174,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7546] **Replace wall-clock waits and timing checks in test_audit tests: audit_inprocess_lanes_async, verify_changes_engine, audit_low_confidence_autofix and 1 more.**
+- ✅ [ANTS-7546] **Replace wall-clock waits and timing checks in test_audit tests: audit_inprocess_lanes_async, verify_changes_engine, audit_low_confidence_autofix and 1 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 11 (Wall-clock timing
   makes tests flaky or falsely green).
@@ -114211,7 +114231,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7547] **Check placement and order, not just presence, in test_chrome scrape tests: wayland_quake_mode, about_text_current, github_status_bar and 3 more.**
+- ✅ [ANTS-7547] **Check placement and order, not just presence, in test_chrome scrape tests: wayland_quake_mode, about_text_current, github_status_bar and 3 more.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -114276,7 +114296,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7548] **Ban every spelling, not one, in test_chrome negative scrape checks: github_status_bar, keybinding_defaults, mainwindow_state_sync and 3 more.**
+- ✅ [ANTS-7548] **Ban every spelling, not one, in test_chrome negative scrape checks: github_status_bar, keybinding_defaults, mainwindow_state_sync and 3 more.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -114328,7 +114348,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7549] **Drive the production code path, not a stand-in, in test_chrome tests: review_changes_click, shift_enter_bracketed_paste, status_bar_elision and 1 more.**
+- ✅ [ANTS-7549] **Drive the production code path, not a stand-in, in test_chrome tests: review_changes_click, shift_enter_bracketed_paste, status_bar_elision and 1 more.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 5 (Tests a stand-in,
   not the production path).
@@ -114379,7 +114399,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7550] **Make test_chrome test harnesses fail or skip loudly when a check never ran: ui_state_persistence, hook_pack_install, terminal_a11y.**
+- ✅ [ANTS-7550] **Make test_chrome test harnesses fail or skip loudly when a check never ran: ui_state_persistence, hook_pack_install, terminal_a11y.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 8 (The harness
   reports PASS for checks that never ran).
@@ -114421,7 +114441,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7551] **Tighten weak assertions in test_chrome tests: trigger_event_rate_limit, scrollarea_theme_background, status_bar_elision and 1 more.**
+- ✅ [ANTS-7551] **Tighten weak assertions in test_chrome tests: trigger_event_rate_limit, scrollarea_theme_background, status_bar_elision and 1 more.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -114459,7 +114479,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7552] **Make test_chrome tests able to fail when the code breaks: ui_state_persistence, dialog_pseudo_modal.**
+- ✅ [ANTS-7552] **Make test_chrome tests able to fail when the code breaks: ui_state_persistence, dialog_pseudo_modal.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests themes 2, 16 (validity
   family).
@@ -114486,7 +114506,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7553] **Give test_claude tests fixtures that can actually fail: claude_permission_prompt_structure, claude_transcript_robustness, model_near_miss_ledger and 3 more.**
+- ✅ [ANTS-7553] **Give test_claude tests fixtures that can actually fail: claude_permission_prompt_structure, claude_transcript_robustness, model_near_miss_ledger and 3 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -114541,7 +114561,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7554] **Give test_claude tests fixtures that can actually fail: roadmap_query_id_body_cap, allowlist_perms_postcommit, claude_permission_prompt_structure and 3 more.**
+- ✅ [ANTS-7554] **Give test_claude tests fixtures that can actually fail: roadmap_query_id_body_cap, allowlist_perms_postcommit, claude_permission_prompt_structure and 3 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -114596,7 +114616,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7555] **Tighten weak assertions in test_claude tests: ssh_extra_args_sanitize, ai_context_redaction, feedback_log_assign_id and 2 more.**
+- ✅ [ANTS-7555] **Tighten weak assertions in test_claude tests: ssh_extra_args_sanitize, ai_context_redaction, feedback_log_assign_id and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -114654,7 +114674,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7556] **Add positive controls and setup checks to test_claude tests: roadmap_synth_id, ai_insert_command_sanitize, doc_citations_verb and 2 more.**
+- ✅ [ANTS-7556] **Add positive controls and setup checks to test_claude tests: roadmap_synth_id, ai_insert_command_sanitize, doc_citations_verb and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -114706,7 +114726,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7557] **Bound test_claude scrape checks to the function they name and strip comments first: claude_pid_replacement, mcp_codebase_index, mcp_docs_index and 2 more.**
+- ✅ [ANTS-7557] **Bound test_claude scrape checks to the function they name and strip comments first: claude_pid_replacement, mcp_codebase_index, mcp_docs_index and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -114764,7 +114784,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7558] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_task_priors, mcp_workspace_search_timeout_sec, project_settings_verb and 2 more.**
+- ✅ [ANTS-7558] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_task_priors, mcp_workspace_search_timeout_sec, project_settings_verb and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -114816,7 +114836,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7559] **Bound test_claude scrape checks to the function they name and strip comments first: workspace_search_payload_knobs, ai_insert_command_sanitize, audit_run_since_last_run and 3 more.**
+- ✅ [ANTS-7559] **Bound test_claude scrape checks to the function they name and strip comments first: workspace_search_payload_knobs, ai_insert_command_sanitize, audit_run_since_last_run and 3 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -114875,7 +114895,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7560] **Drive the production code path, not a stand-in, in test_claude tests: project_settings_verb, allowlist_add, audit_run_partial_envelope and 3 more.**
+- ✅ [ANTS-7560] **Drive the production code path, not a stand-in, in test_claude tests: project_settings_verb, allowlist_add, audit_run_partial_envelope and 3 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 5 (Tests a stand-in,
   not the production path).
@@ -114936,7 +114956,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7561] **Replace wall-clock waits and timing checks in test_claude tests: mcp_ci_report, claude_tab_status_indicator, mcp_async_dispatch and 2 more.**
+- ✅ [ANTS-7561] **Replace wall-clock waits and timing checks in test_claude tests: mcp_ci_report, claude_tab_status_indicator, mcp_async_dispatch and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 11 (Wall-clock
   timing makes tests flaky or falsely green).
@@ -115001,7 +115021,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7562] **Check placement and order, not just presence, in test_claude scrape tests: qt62_guard_interrupt, audit_run_scoped_check, changelog_query and 3 more.**
+- ✅ [ANTS-7562] **Check placement and order, not just presence, in test_claude scrape tests: qt62_guard_interrupt, audit_run_scoped_check, changelog_query and 3 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -115066,7 +115086,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7563] **Ban every spelling, not one, in test_claude negative scrape checks: mcp_last_audit_summary, flatpak_host_tools, switch_confirm_config_reuse and 3 more.**
+- ✅ [ANTS-7563] **Ban every spelling, not one, in test_claude negative scrape checks: mcp_last_audit_summary, flatpak_host_tools, switch_confirm_config_reuse and 3 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -115122,7 +115142,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7564] **Make test_claude test harnesses fail or skip loudly when a check never ran: mcp_last_audit_summary, mcp_audit_run, mcp_codebase_index and 3 more.**
+- ✅ [ANTS-7564] **Make test_claude test harnesses fail or skip loudly when a check never ran: mcp_last_audit_summary, mcp_audit_run, mcp_codebase_index and 3 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 8 (The harness
   reports PASS for checks that never ran).
@@ -115172,7 +115192,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7565] **Remove or refile dead, stale and duplicate test_claude tests: workspace_search_payload_knobs, feedback_query_v2_delta, mcp_output_sanitisation and 2 more.**
+- ✅ [ANTS-7565] **Remove or refile dead, stale and duplicate test_claude tests: workspace_search_payload_knobs, feedback_query_v2_delta, mcp_output_sanitisation and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests).
@@ -115223,7 +115243,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7566] **Give test_core tests fixtures that can actually fail: brief_dispatch_fence, flathub_manifest_transform, config_tab_title_format and 2 more.**
+- ✅ [ANTS-7566] **Give test_core tests fixtures that can actually fail: brief_dispatch_fence, flathub_manifest_transform, config_tab_title_format and 2 more.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -115290,7 +115310,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7567] **Bound test_core scrape checks to the function they name and strip comments first: remote_control_opt_in, build_warning_dialogchrome_null_deref, config_reload_loop_safety and 2 more.**
+- ✅ [ANTS-7567] **Bound test_core scrape checks to the function they name and strip comments first: remote_control_opt_in, build_warning_dialogchrome_null_deref, config_reload_loop_safety and 2 more.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 1 (Scrape satisfied by
   unrelated text (whole-file or whole-module search, or a comment)).
@@ -115356,7 +115376,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7568] **Replace wall-clock waits and timing checks in test_core tests: roadmap_render, markdownscan, roadmap_report and 1 more.**
+- ✅ [ANTS-7568] **Replace wall-clock waits and timing checks in test_core tests: roadmap_render, markdownscan, roadmap_report and 1 more.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 11 (Wall-clock timing
   makes tests flaky or falsely green).
@@ -115399,7 +115419,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7569] **Make test_core tests able to fail when the code breaks: git_env_guard, roadmap_migrate_read.**
+- ✅ [ANTS-7569] **Make test_core tests able to fail when the code breaks: git_env_guard, roadmap_migrate_read.**
   Review type: Test.
   Area: test_core; problem type: review-tests themes 5, 16 (validity
   family).
@@ -115428,7 +115448,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7570] **Bound test_dialogs scrape checks to the function they name and strip comments first: roadmap_scroll_persistence, diffviewer_extraction, remote_control_roadmap_query and 2 more.**
+- ✅ [ANTS-7570] **Bound test_dialogs scrape checks to the function they name and strip comments first: roadmap_scroll_persistence, diffviewer_extraction, remote_control_roadmap_query and 2 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -115488,7 +115508,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7571] **Give test_dialogs tests fixtures that can actually fail: review_dialog_base, test_audit_dialog, mcp_adapter_github_tasklist and 2 more.**
+- ✅ [ANTS-7571] **Give test_dialogs tests fixtures that can actually fail: review_dialog_base, test_audit_dialog, mcp_adapter_github_tasklist and 2 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -115550,7 +115570,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7572] **Remove host-machine dependence from test_dialogs tests: dialog_chrome_affordances, audit_claude_handoff, roadmap_density.**
+- ✅ [ANTS-7572] **Remove host-machine dependence from test_dialogs tests: dialog_chrome_affordances, audit_claude_handoff, roadmap_density.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 10 (Tests depend on
   the host machine).
@@ -115590,7 +115610,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7573] **Give test_vt tests fixtures that can actually fail: combining_on_resize, ris_preserves_callbacks, scrollback_hyperlinks_reflow_lockstep and 2 more (part 1 of 2).**
+- ✅ [ANTS-7573] **Give test_vt tests fixtures that can actually fail: combining_on_resize, ris_preserves_callbacks, scrollback_hyperlinks_reflow_lockstep and 2 more (part 1 of 2).**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -115648,7 +115668,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7574] **Give test_vt tests fixtures that can actually fail: combining_on_resize, ris_preserves_callbacks, scrollback_hyperlinks_reflow_lockstep and 2 more (part 2 of 2).**
+- ✅ [ANTS-7574] **Give test_vt tests fixtures that can actually fail: combining_on_resize, ris_preserves_callbacks, scrollback_hyperlinks_reflow_lockstep and 2 more (part 2 of 2).**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -115671,7 +115691,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7575] **Tighten weak assertions in test_vt tests: vtparser_print_run_coalesce, osc8_apc_memory_caps, wide_char_resize and 1 more.**
+- ✅ [ANTS-7575] **Tighten weak assertions in test_vt tests: vtparser_print_run_coalesce, osc8_apc_memory_caps, wide_char_resize and 1 more.**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 6 (Assertion too weak to
   tell right from wrong).
@@ -115726,7 +115746,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7576] **Drive the production code path, not a stand-in, in test_vt tests: scrollback_frozen_view, vtparser_print_run_coalesce, scrollback_redraw and 1 more.**
+- ✅ [ANTS-7576] **Drive the production code path, not a stand-in, in test_vt tests: scrollback_frozen_view, vtparser_print_run_coalesce, scrollback_redraw and 1 more.**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 5 (Tests a stand-in, not
   the production path).
@@ -115771,7 +115791,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7577] **Check a result exists before reading it in perf benches tests: perf.**
+- ✅ [ANTS-7577] **Check a result exists before reading it in perf benches tests: perf.**
   Review type: Test.
   Area: perf-benches; problem type: review-tests theme 16 (Undefined
   behaviour when the result is missing).
@@ -115793,7 +115813,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7578] **Make perf benches tests able to fail when the code breaks: perf.**
+- ✅ [ANTS-7578] **Make perf benches tests able to fail when the code breaks: perf.**
   Review type: Test.
   Area: perf-benches; problem type: review-tests themes 5, 2 (validity
   family).
@@ -115811,7 +115831,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7579] **Make perf benches tests report every check that did not run or failed: perf.**
+- ✅ [ANTS-7579] **Make perf benches tests report every check that did not run or failed: perf.**
   Review type: Test.
   Area: perf-benches; problem type: review-tests themes 8 (flow family).
   Findings:
@@ -115824,7 +115844,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7580] **Add table-driven tests for untested shell python tests spec clauses: claude_git_context_hook, cc_job_bundle, ci_workflow_runner and 6 more.**
+- ✅ [ANTS-7580] **Add table-driven tests for untested shell python tests spec clauses: claude_git_context_hook, cc_job_bundle, ci_workflow_runner and 6 more.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests theme 12 (Spec
   clauses with no test).
@@ -115880,7 +115900,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7581] **Tighten weak assertions in shell python tests tests: prepush_asan_gate, release_pipeline, cc_job_bundle and 1 more.**
+- ✅ [ANTS-7581] **Tighten weak assertions in shell python tests tests: prepush_asan_gate, release_pipeline, cc_job_bundle and 1 more.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests theme 6 (Assertion
   too weak to tell right from wrong).
@@ -115920,7 +115940,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7582] **Replace wall-clock waits and timing checks in shell python tests tests: hook_pack, prepush_asan_gate, release_pipeline.**
+- ✅ [ANTS-7582] **Replace wall-clock waits and timing checks in shell python tests tests: hook_pack, prepush_asan_gate, release_pipeline.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests theme 11
   (Wall-clock timing makes tests flaky or falsely green).
@@ -115943,7 +115963,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7583] **Make shell python tests scrape checks bind to the code they guard: ci_guard_parity, prepush_asan_gate, dependency_pins.**
+- ✅ [ANTS-7583] **Make shell python tests scrape checks bind to the code they guard: ci_guard_parity, prepush_asan_gate, dependency_pins.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests themes 7, 3, 1
   (scrape family).
@@ -115969,7 +115989,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7584] **Make shell python tests tests able to fail when the code breaks: audit_self_test.sh.**
+- ✅ [ANTS-7584] **Make shell python tests tests able to fail when the code breaks: audit_self_test.sh.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests themes 5 (validity
   family).
@@ -115986,7 +116006,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7585] **Add table-driven tests for untested test_audit spec clauses: audit_falsepos_ledger, audit_per_tool_timeout, audit_rule_quality and 16 more (part 1 of 3).**
+- ✅ [ANTS-7585] **Add table-driven tests for untested test_audit spec clauses: audit_falsepos_ledger, audit_per_tool_timeout, audit_rule_quality and 16 more (part 1 of 3).**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -116053,7 +116073,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7586] **Add table-driven tests for untested test_audit spec clauses: audit_falsepos_ledger, audit_per_tool_timeout, audit_rule_quality and 16 more (part 2 of 3).**
+- ✅ [ANTS-7586] **Add table-driven tests for untested test_audit spec clauses: audit_falsepos_ledger, audit_per_tool_timeout, audit_rule_quality and 16 more (part 2 of 3).**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -116121,7 +116141,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7587] **Add table-driven tests for untested test_audit spec clauses: audit_falsepos_ledger, audit_per_tool_timeout, audit_rule_quality and 16 more (part 3 of 3).**
+- ✅ [ANTS-7587] **Add table-driven tests for untested test_audit spec clauses: audit_falsepos_ledger, audit_per_tool_timeout, audit_rule_quality and 16 more (part 3 of 3).**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -116164,7 +116184,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7588] **Tighten weak assertions in test_audit tests: audit_engine_stream_line_split, test_audit_glob_walk_synth_mode, tool_detection_engine and 5 more (part 1 of 2).**
+- ✅ [ANTS-7588] **Tighten weak assertions in test_audit tests: audit_engine_stream_line_split, test_audit_glob_walk_synth_mode, tool_detection_engine and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 6 (Assertion too weak
   to tell right from wrong).
@@ -116228,7 +116248,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7589] **Tighten weak assertions in test_audit tests: audit_engine_stream_line_split, test_audit_glob_walk_synth_mode, tool_detection_engine and 5 more (part 2 of 2).**
+- ✅ [ANTS-7589] **Tighten weak assertions in test_audit tests: audit_engine_stream_line_split, test_audit_glob_walk_synth_mode, tool_detection_engine and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 6 (Assertion too weak
   to tell right from wrong).
@@ -116254,7 +116274,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7590] **Bound test_audit scrape checks to the function they name and strip comments first: audit_dialog_lows, audit_exclusion_set, audit_regex_dos_watchdog and 5 more (part 1 of 2).**
+- ✅ [ANTS-7590] **Bound test_audit scrape checks to the function they name and strip comments first: audit_dialog_lows, audit_exclusion_set, audit_regex_dos_watchdog and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -116321,7 +116341,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7591] **Bound test_audit scrape checks to the function they name and strip comments first: audit_dialog_lows, audit_exclusion_set, audit_regex_dos_watchdog and 5 more (part 2 of 2).**
+- ✅ [ANTS-7591] **Bound test_audit scrape checks to the function they name and strip comments first: audit_dialog_lows, audit_exclusion_set, audit_regex_dos_watchdog and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -116339,7 +116359,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7592] **Give test_audit tests fixtures that can actually fail: audit_low_confidence_autofix, debt_sweep_engine, mcp_project_layout_scan and 3 more.**
+- ✅ [ANTS-7592] **Give test_audit tests fixtures that can actually fail: audit_low_confidence_autofix, debt_sweep_engine, mcp_project_layout_scan and 3 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -116402,7 +116422,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7593] **Remove host-machine dependence from test_audit tests: audit_blame_bulk_async, audit_run_allowlist, debt_sweep_engine and 1 more.**
+- ✅ [ANTS-7593] **Remove host-machine dependence from test_audit tests: audit_blame_bulk_async, audit_run_allowlist, debt_sweep_engine and 1 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 10 (Tests depend on
   the host machine).
@@ -116445,7 +116465,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7594] **Make test_audit tests able to fail when the code breaks: audit_exclusion_set, audit_falsepos_ledger, audit_run_output_cap and 1 more.**
+- ✅ [ANTS-7594] **Make test_audit tests able to fail when the code breaks: audit_exclusion_set, audit_falsepos_ledger, audit_run_output_cap and 1 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests themes 5, 4 (validity
   family).
@@ -116487,7 +116507,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7595] **Remove or refile dead, stale and duplicate test_audit tests: audit_falsepos_ledger, audit_dialog_render_hardening, token_usage_engine.**
+- ✅ [ANTS-7595] **Remove or refile dead, stale and duplicate test_audit tests: audit_falsepos_ledger, audit_dialog_render_hardening, token_usage_engine.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.1].
@@ -116522,7 +116542,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7596] **Cut real waits and duplicated setup from test_audit tests: audit_tool_process_group_kill, verify_changes_engine.**
+- ✅ [ANTS-7596] **Cut real waits and duplicated setup from test_audit tests: audit_tool_process_group_kill, verify_changes_engine.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup) [extra 1.5].
@@ -116548,7 +116568,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7597] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 1 of 4).**
+- ✅ [ANTS-7597] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 1 of 4).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -116617,7 +116637,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7598] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 2 of 4).**
+- ✅ [ANTS-7598] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 2 of 4).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -116688,7 +116708,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7599] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 3 of 4).**
+- ✅ [ANTS-7599] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 3 of 4).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -116752,7 +116772,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7600] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 4 of 4).**
+- ✅ [ANTS-7600] **Add table-driven tests for untested test_chrome spec clauses: a11y_chrome_names, review_changes_branches, shift_enter_bracketed_paste and 35 more (part 4 of 4).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -116808,7 +116828,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7601] **Check placement and order, not just presence, in test_chrome scrape tests: review_changes_clickable, scroll_snapshot_intent, session_log_cap and 7 more (part 1 of 2).**
+- ✅ [ANTS-7601] **Check placement and order, not just presence, in test_chrome scrape tests: review_changes_clickable, scroll_snapshot_intent, session_log_cap and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -116872,7 +116892,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7602] **Check placement and order, not just presence, in test_chrome scrape tests: review_changes_clickable, scroll_snapshot_intent, session_log_cap and 7 more (part 2 of 2).**
+- ✅ [ANTS-7602] **Check placement and order, not just presence, in test_chrome scrape tests: review_changes_clickable, scroll_snapshot_intent, session_log_cap and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -116907,7 +116927,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7603] **Bound test_chrome scrape checks to the function they name and strip comments first: dialog_close_focus_return, dialog_pseudo_modal, github_status_bar and 7 more (part 1 of 2).**
+- ✅ [ANTS-7603] **Bound test_chrome scrape checks to the function they name and strip comments first: dialog_close_focus_return, dialog_pseudo_modal, github_status_bar and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -116974,7 +116994,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7604] **Bound test_chrome scrape checks to the function they name and strip comments first: dialog_close_focus_return, dialog_pseudo_modal, github_status_bar and 7 more (part 2 of 2).**
+- ✅ [ANTS-7604] **Bound test_chrome scrape checks to the function they name and strip comments first: dialog_close_focus_return, dialog_pseudo_modal, github_status_bar and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -117005,7 +117025,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7605] **Bound test_chrome scrape checks to the function they name and strip comments first: shell_command_wiring, sync_output_snapshot, tab_rename_persist and 6 more (part 1 of 2).**
+- ✅ [ANTS-7605] **Bound test_chrome scrape checks to the function they name and strip comments first: shell_command_wiring, sync_output_snapshot, tab_rename_persist and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -117073,7 +117093,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7606] **Bound test_chrome scrape checks to the function they name and strip comments first: shell_command_wiring, sync_output_snapshot, tab_rename_persist and 6 more (part 2 of 2).**
+- ✅ [ANTS-7606] **Bound test_chrome scrape checks to the function they name and strip comments first: shell_command_wiring, sync_output_snapshot, tab_rename_persist and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -117110,7 +117130,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7607] **Report every invariant instead of stopping at the first failure in test_chrome tests: kwin_position_tracker, dialog_close_focus_return, paste_dialog_custom and 3 more.**
+- ✅ [ANTS-7607] **Report every invariant instead of stopping at the first failure in test_chrome tests: kwin_position_tracker, dialog_close_focus_return, paste_dialog_custom and 3 more.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -117161,7 +117181,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7608] **Add positive controls and setup checks to test_chrome tests: kwin_position_tracker, plugin_io_events, review_changes_clickable and 1 more.**
+- ✅ [ANTS-7608] **Add positive controls and setup checks to test_chrome tests: kwin_position_tracker, plugin_io_events, review_changes_clickable and 1 more.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -117197,7 +117217,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7609] **Cut real waits and duplicated setup from test_chrome tests: pty_paste_chunked, trigger_event_rate_limit, vtstream_clear_hint.**
+- ✅ [ANTS-7609] **Cut real waits and duplicated setup from test_chrome tests: pty_paste_chunked, trigger_event_rate_limit, vtstream_clear_hint.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup).
@@ -117232,7 +117252,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7610] **Restore process-wide state after each test_chrome test: self_update, terminal_a11y, terminal_widget_review_fixes.**
+- ✅ [ANTS-7610] **Restore process-wide state after each test_chrome test: self_update, terminal_a11y, terminal_widget_review_fixes.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 13 (Process-wide
   state leaks between tests in one bundle).
@@ -117269,7 +117289,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7611] **Make test_chrome tests report every check that did not run or failed: roadmap_status_bar_refresh.**
+- ✅ [ANTS-7611] **Make test_chrome tests report every check that did not run or failed: roadmap_status_bar_refresh.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests themes 9 (flow family).
   Findings:
@@ -117286,7 +117306,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7612] **Make test_chrome tests independent of the host, the clock and each other: tab_color.**
+- ✅ [ANTS-7612] **Make test_chrome tests independent of the host, the clock and each other: tab_color.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests themes 10 (env family).
   Findings:
@@ -117304,7 +117324,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7613] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 1 of 6).**
+- ✅ [ANTS-7613] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 1 of 6).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -117369,7 +117389,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7614] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 2 of 6).**
+- ✅ [ANTS-7614] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 2 of 6).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -117436,7 +117456,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7615] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 3 of 6).**
+- ✅ [ANTS-7615] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 3 of 6).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -117504,7 +117524,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7616] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 4 of 6).**
+- ✅ [ANTS-7616] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 4 of 6).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -117565,7 +117585,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7617] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 5 of 6).**
+- ✅ [ANTS-7617] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 5 of 6).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -117637,7 +117657,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7618] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 6 of 6).**
+- ✅ [ANTS-7618] **Report every invariant instead of stopping at the first failure in test_claude tests: claude_state_dot_palette, mcp_build_status, mcp_test_results and 38 more (part 6 of 6).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -117652,7 +117672,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7619] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 1 of 5).**
+- ✅ [ANTS-7619] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 1 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -117716,7 +117736,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7620] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 2 of 5).**
+- ✅ [ANTS-7620] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 2 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -117781,7 +117801,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7621] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 3 of 5).**
+- ✅ [ANTS-7621] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 3 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -117844,7 +117864,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7622] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 4 of 5).**
+- ✅ [ANTS-7622] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 4 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -117914,7 +117934,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7623] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 5 of 5).**
+- ✅ [ANTS-7623] **Add table-driven tests for untested test_claude spec clauses: audit_run_compile_commands_validation, dispatch_result_accounting, doc_integrity_verb and 32 more (part 5 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -117950,7 +117970,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7624] **Remove or refile dead, stale and duplicate test_claude tests: feedback_query_v2_delta, mcp_tool_detail_field, workspace_search_payload_knobs and 12 more (part 1 of 2).**
+- ✅ [ANTS-7624] **Remove or refile dead, stale and duplicate test_claude tests: feedback_query_v2_delta, mcp_tool_detail_field, workspace_search_payload_knobs and 12 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.1].
@@ -118015,7 +118035,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7625] **Remove or refile dead, stale and duplicate test_claude tests: feedback_query_v2_delta, mcp_tool_detail_field, workspace_search_payload_knobs and 12 more (part 2 of 2).**
+- ✅ [ANTS-7625] **Remove or refile dead, stale and duplicate test_claude tests: feedback_query_v2_delta, mcp_tool_detail_field, workspace_search_payload_knobs and 12 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.1].
@@ -118074,7 +118094,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7626] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_section_index, roadmap_query_section_shape, roadmap_section_cache_lru and 5 more (part 1 of 2).**
+- ✅ [ANTS-7626] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_section_index, roadmap_query_section_shape, roadmap_section_cache_lru and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -118143,7 +118163,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7627] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_section_index, roadmap_query_section_shape, roadmap_section_cache_lru and 5 more (part 2 of 2).**
+- ✅ [ANTS-7627] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_section_index, roadmap_query_section_shape, roadmap_section_cache_lru and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -118167,7 +118187,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7628] **Give test_claude tests fixtures that can actually fail: claude_task_list, feedback_query_foreign_resolve, feedback_query_shared_root and 6 more (part 1 of 2).**
+- ✅ [ANTS-7628] **Give test_claude tests fixtures that can actually fail: claude_task_list, feedback_query_foreign_resolve, feedback_query_shared_root and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -118235,7 +118255,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7629] **Give test_claude tests fixtures that can actually fail: claude_task_list, feedback_query_foreign_resolve, feedback_query_shared_root and 6 more (part 2 of 2).**
+- ✅ [ANTS-7629] **Give test_claude tests fixtures that can actually fail: claude_task_list, feedback_query_foreign_resolve, feedback_query_shared_root and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -118271,7 +118291,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7630] **Give test_claude tests fixtures that can actually fail: roadmap_append_batch_id_tokens, roadmap_body_indent, roadmap_id_format_declared and 7 more (part 1 of 2).**
+- ✅ [ANTS-7630] **Give test_claude tests fixtures that can actually fail: roadmap_append_batch_id_tokens, roadmap_body_indent, roadmap_id_format_declared and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -118333,7 +118353,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7631] **Give test_claude tests fixtures that can actually fail: roadmap_append_batch_id_tokens, roadmap_body_indent, roadmap_id_format_declared and 7 more (part 2 of 2).**
+- ✅ [ANTS-7631] **Give test_claude tests fixtures that can actually fail: roadmap_append_batch_id_tokens, roadmap_body_indent, roadmap_id_format_declared and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -118373,7 +118393,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7632] **Tighten weak assertions in test_claude tests: mcp_last_audit_summary, mcp_roadmap_bundles, mcpd_call and 6 more (part 1 of 2).**
+- ✅ [ANTS-7632] **Tighten weak assertions in test_claude tests: mcp_last_audit_summary, mcp_roadmap_bundles, mcpd_call and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -118437,7 +118457,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7633] **Tighten weak assertions in test_claude tests: mcp_last_audit_summary, mcp_roadmap_bundles, mcpd_call and 6 more (part 2 of 2).**
+- ✅ [ANTS-7633] **Tighten weak assertions in test_claude tests: mcp_last_audit_summary, mcp_roadmap_bundles, mcpd_call and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -118464,7 +118484,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7634] **Tighten weak assertions in test_claude tests: roadmap_write_history, status_bar_mail_chip, audit_falsepos_log and 7 more (part 1 of 2).**
+- ✅ [ANTS-7634] **Tighten weak assertions in test_claude tests: roadmap_write_history, status_bar_mail_chip, audit_falsepos_log and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -118533,7 +118553,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7635] **Tighten weak assertions in test_claude tests: roadmap_write_history, status_bar_mail_chip, audit_falsepos_log and 7 more (part 2 of 2).**
+- ✅ [ANTS-7635] **Tighten weak assertions in test_claude tests: roadmap_write_history, status_bar_mail_chip, audit_falsepos_log and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -118552,7 +118572,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7636] **Add positive controls and setup checks to test_claude tests: mcp_dispatch_forward_completeness, mcp_feedback_log, mcp_find_sources and 7 more (part 1 of 2).**
+- ✅ [ANTS-7636] **Add positive controls and setup checks to test_claude tests: mcp_dispatch_forward_completeness, mcp_feedback_log, mcp_find_sources and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -118618,7 +118638,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7637] **Add positive controls and setup checks to test_claude tests: mcp_dispatch_forward_completeness, mcp_feedback_log, mcp_find_sources and 7 more (part 2 of 2).**
+- ✅ [ANTS-7637] **Add positive controls and setup checks to test_claude tests: mcp_dispatch_forward_completeness, mcp_feedback_log, mcp_find_sources and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -118651,7 +118671,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7638] **Add positive controls and setup checks to test_claude tests: roadmap_source_witness, roadmap_store_locate, roadmap_subdir_dispatch and 5 more (part 1 of 2).**
+- ✅ [ANTS-7638] **Add positive controls and setup checks to test_claude tests: roadmap_source_witness, roadmap_store_locate, roadmap_subdir_dispatch and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -118722,7 +118742,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7639] **Add positive controls and setup checks to test_claude tests: roadmap_source_witness, roadmap_store_locate, roadmap_subdir_dispatch and 5 more (part 2 of 2).**
+- ✅ [ANTS-7639] **Add positive controls and setup checks to test_claude tests: roadmap_source_witness, roadmap_store_locate, roadmap_subdir_dispatch and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -118740,7 +118760,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7640] **Add positive controls and setup checks to test_claude tests: verify_changes_build_cache, workflow_no_shell_interpolation, workspace_search_timeout_fallback and 7 more (part 1 of 2).**
+- ✅ [ANTS-7640] **Add positive controls and setup checks to test_claude tests: verify_changes_build_cache, workflow_no_shell_interpolation, workspace_search_timeout_fallback and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -118800,7 +118820,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7641] **Add positive controls and setup checks to test_claude tests: verify_changes_build_cache, workflow_no_shell_interpolation, workspace_search_timeout_fallback and 7 more (part 2 of 2).**
+- ✅ [ANTS-7641] **Add positive controls and setup checks to test_claude tests: verify_changes_build_cache, workflow_no_shell_interpolation, workspace_search_timeout_fallback and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -118839,7 +118859,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7642] **Bound test_claude scrape checks to the function they name and strip comments first: claude_question_prompt_dot, claude_state_dot_palette, claude_state_resolver and 6 more (part 1 of 2).**
+- ✅ [ANTS-7642] **Bound test_claude scrape checks to the function they name and strip comments first: claude_question_prompt_dot, claude_state_dot_palette, claude_state_resolver and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -118900,7 +118920,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7643] **Bound test_claude scrape checks to the function they name and strip comments first: claude_question_prompt_dot, claude_state_dot_palette, claude_state_resolver and 6 more (part 2 of 2).**
+- ✅ [ANTS-7643] **Bound test_claude scrape checks to the function they name and strip comments first: claude_question_prompt_dot, claude_state_dot_palette, claude_state_resolver and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -118935,7 +118955,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7644] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_audit_run, mcp_caller_cwd_contracts_coverage, mcp_cold_eyes and 5 more (part 1 of 2).**
+- ✅ [ANTS-7644] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_audit_run, mcp_caller_cwd_contracts_coverage, mcp_cold_eyes and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119002,7 +119022,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7645] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_audit_run, mcp_caller_cwd_contracts_coverage, mcp_cold_eyes and 5 more (part 2 of 2).**
+- ✅ [ANTS-7645] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_audit_run, mcp_caller_cwd_contracts_coverage, mcp_cold_eyes and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119034,7 +119054,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7646] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_git_state, mcp_last_audit_summary, mcp_last_selection and 6 more (part 1 of 2).**
+- ✅ [ANTS-7646] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_git_state, mcp_last_audit_summary, mcp_last_selection and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119094,7 +119114,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7647] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_git_state, mcp_last_audit_summary, mcp_last_selection and 6 more (part 2 of 2).**
+- ✅ [ANTS-7647] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_git_state, mcp_last_audit_summary, mcp_last_selection and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119136,7 +119156,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7648] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_section_slice, mcp_roadmap_status_filter, mcp_task_priors and 4 more (part 1 of 2).**
+- ✅ [ANTS-7648] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_section_slice, mcp_roadmap_status_filter, mcp_task_priors and 4 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119196,7 +119216,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7649] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_section_slice, mcp_roadmap_status_filter, mcp_task_priors and 4 more (part 2 of 2).**
+- ✅ [ANTS-7649] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_section_slice, mcp_roadmap_status_filter, mcp_task_priors and 4 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119248,7 +119268,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7650] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_workspace_search_timeout_sec, model_switch_deferred_chip, project_query and 6 more (part 1 of 2).**
+- ✅ [ANTS-7650] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_workspace_search_timeout_sec, model_switch_deferred_chip, project_query and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119311,7 +119331,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7651] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_workspace_search_timeout_sec, model_switch_deferred_chip, project_query and 6 more (part 2 of 2).**
+- ✅ [ANTS-7651] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_workspace_search_timeout_sec, model_switch_deferred_chip, project_query and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119360,7 +119380,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7652] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_filter_section_headers, roadmap_query_headline_only, roadmap_query_narrator_filter (part 1 of 2).**
+- ✅ [ANTS-7652] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_filter_section_headers, roadmap_query_headline_only, roadmap_query_narrator_filter (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119426,7 +119446,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7653] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_filter_section_headers, roadmap_query_headline_only, roadmap_query_narrator_filter (part 2 of 2).**
+- ✅ [ANTS-7653] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_query_filter_section_headers, roadmap_query_headline_only, roadmap_query_narrator_filter (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119459,7 +119479,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7654] **Bound test_claude scrape checks to the function they name and strip comments first: workspace_search_payload_knobs, wrapped_quote_match, ai_chat_history_cap and 5 more (part 1 of 2).**
+- ✅ [ANTS-7654] **Bound test_claude scrape checks to the function they name and strip comments first: workspace_search_payload_knobs, wrapped_quote_match, ai_chat_history_cap and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119520,7 +119540,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7655] **Bound test_claude scrape checks to the function they name and strip comments first: workspace_search_payload_knobs, wrapped_quote_match, ai_chat_history_cap and 5 more (part 2 of 2).**
+- ✅ [ANTS-7655] **Bound test_claude scrape checks to the function they name and strip comments first: workspace_search_payload_knobs, wrapped_quote_match, ai_chat_history_cap and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -119556,7 +119576,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7656] **Drive the production code path, not a stand-in, in test_claude tests: mcp_trace_ring_buffer, model_auto_switch_outcome_fillin, roadmap_parser_subpass_id and 7 more (part 1 of 2).**
+- ✅ [ANTS-7656] **Drive the production code path, not a stand-in, in test_claude tests: mcp_trace_ring_buffer, model_auto_switch_outcome_fillin, roadmap_parser_subpass_id and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 5 (Tests a stand-in,
   not the production path).
@@ -119625,7 +119645,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7657] **Drive the production code path, not a stand-in, in test_claude tests: mcp_trace_ring_buffer, model_auto_switch_outcome_fillin, roadmap_parser_subpass_id and 7 more (part 2 of 2).**
+- ✅ [ANTS-7657] **Drive the production code path, not a stand-in, in test_claude tests: mcp_trace_ring_buffer, model_auto_switch_outcome_fillin, roadmap_parser_subpass_id and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 5 (Tests a stand-in,
   not the production path).
@@ -119662,7 +119682,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7658] **Replace wall-clock waits and timing checks in test_claude tests: mcp_undeclared_args_survey, roadmap_id_format_declared, roadmap_log_annotate and 7 more (part 1 of 2).**
+- ✅ [ANTS-7658] **Replace wall-clock waits and timing checks in test_claude tests: mcp_undeclared_args_survey, roadmap_id_format_declared, roadmap_log_annotate and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 11 (Wall-clock
   timing makes tests flaky or falsely green).
@@ -119724,7 +119744,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7659] **Replace wall-clock waits and timing checks in test_claude tests: mcp_undeclared_args_survey, roadmap_id_format_declared, roadmap_log_annotate and 7 more (part 2 of 2).**
+- ✅ [ANTS-7659] **Replace wall-clock waits and timing checks in test_claude tests: mcp_undeclared_args_survey, roadmap_id_format_declared, roadmap_log_annotate and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 11 (Wall-clock
   timing makes tests flaky or falsely green).
@@ -119780,7 +119800,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7660] **Check placement and order, not just presence, in test_claude scrape tests: mcp_global_config_sentinel, mcp_last_audit_summary_since_commit, mcp_subsystem and 6 more (part 1 of 2).**
+- ✅ [ANTS-7660] **Check placement and order, not just presence, in test_claude scrape tests: mcp_global_config_sentinel, mcp_last_audit_summary_since_commit, mcp_subsystem and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -119846,7 +119866,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7661] **Check placement and order, not just presence, in test_claude scrape tests: mcp_global_config_sentinel, mcp_last_audit_summary_since_commit, mcp_subsystem and 6 more (part 2 of 2).**
+- ✅ [ANTS-7661] **Check placement and order, not just presence, in test_claude scrape tests: mcp_global_config_sentinel, mcp_last_audit_summary_since_commit, mcp_subsystem and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -119884,7 +119904,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7662] **Check placement and order, not just presence, in test_claude scrape tests: roadmap_query_prose_no_id_warning, roadmap_write_half, session_memory_read_caller_cwd and 6 more (part 1 of 2).**
+- ✅ [ANTS-7662] **Check placement and order, not just presence, in test_claude scrape tests: roadmap_query_prose_no_id_warning, roadmap_write_half, session_memory_read_caller_cwd and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -119952,7 +119972,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7663] **Check placement and order, not just presence, in test_claude scrape tests: roadmap_query_prose_no_id_warning, roadmap_write_half, session_memory_read_caller_cwd and 6 more (part 2 of 2).**
+- ✅ [ANTS-7663] **Check placement and order, not just presence, in test_claude scrape tests: roadmap_query_prose_no_id_warning, roadmap_write_half, session_memory_read_caller_cwd and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -119976,7 +119996,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7664] **Remove host-machine dependence from test_claude tests: claude_status_bar, feedback_query_foreign_resolve, mcp_feedback_log and 7 more (part 1 of 2).**
+- ✅ [ANTS-7664] **Remove host-machine dependence from test_claude tests: claude_status_bar, feedback_query_foreign_resolve, mcp_feedback_log and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 10 (Tests depend on
   the host machine).
@@ -120038,7 +120058,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7665] **Remove host-machine dependence from test_claude tests: claude_status_bar, feedback_query_foreign_resolve, mcp_feedback_log and 7 more (part 2 of 2).**
+- ✅ [ANTS-7665] **Remove host-machine dependence from test_claude tests: claude_status_bar, feedback_query_foreign_resolve, mcp_feedback_log and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 10 (Tests depend on
   the host machine).
@@ -120068,7 +120088,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7666] **Restore process-wide state after each test_claude test: changelog_query, feedback_query_shared_root, mcp_workspace_search and 6 more (part 1 of 2).**
+- ✅ [ANTS-7666] **Restore process-wide state after each test_claude test: changelog_query, feedback_query_shared_root, mcp_workspace_search and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 13 (Process-wide
   state leaks between tests in one bundle).
@@ -120129,7 +120149,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7667] **Restore process-wide state after each test_claude test: changelog_query, feedback_query_shared_root, mcp_workspace_search and 6 more (part 2 of 2).**
+- ✅ [ANTS-7667] **Restore process-wide state after each test_claude test: changelog_query, feedback_query_shared_root, mcp_workspace_search and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 13 (Process-wide
   state leaks between tests in one bundle).
@@ -120167,7 +120187,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7668] **Cut real waits and duplicated setup from test_claude tests: mcp_read_region, mcp_workspace_search, claude_context_meter and 5 more (part 1 of 2).**
+- ✅ [ANTS-7668] **Cut real waits and duplicated setup from test_claude tests: mcp_read_region, mcp_workspace_search, claude_context_meter and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup).
@@ -120227,7 +120247,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7669] **Cut real waits and duplicated setup from test_claude tests: mcp_read_region, mcp_workspace_search, claude_context_meter and 5 more (part 2 of 2).**
+- ✅ [ANTS-7669] **Cut real waits and duplicated setup from test_claude tests: mcp_read_region, mcp_workspace_search, claude_context_meter and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup).
@@ -120260,7 +120280,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7670] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 1 of 5).**
+- ✅ [ANTS-7670] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 1 of 5).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -120327,7 +120347,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7671] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 2 of 5).**
+- ✅ [ANTS-7671] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 2 of 5).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -120395,7 +120415,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7672] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 3 of 5).**
+- ✅ [ANTS-7672] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 3 of 5).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -120463,7 +120483,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7673] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 4 of 5).**
+- ✅ [ANTS-7673] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 4 of 5).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -120526,7 +120546,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7674] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 5 of 5).**
+- ✅ [ANTS-7674] **Add table-driven tests for untested test_core spec clauses: mcp_orientation_install, model_recommender, roadmap_migrate_verb and 30 more (part 5 of 5).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -120557,7 +120577,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7675] **Report every invariant instead of stopping at the first failure in test_core tests: roadmap_migrate_verb, verify_trust_gate, debuglog_perms and 8 more (part 1 of 2).**
+- ✅ [ANTS-7675] **Report every invariant instead of stopping at the first failure in test_core tests: roadmap_migrate_verb, verify_trust_gate, debuglog_perms and 8 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 9 (A fatal early exit
   hides independent invariants) [extra 1.6].
@@ -120622,7 +120642,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7676] **Report every invariant instead of stopping at the first failure in test_core tests: roadmap_migrate_verb, verify_trust_gate, debuglog_perms and 8 more (part 2 of 2).**
+- ✅ [ANTS-7676] **Report every invariant instead of stopping at the first failure in test_core tests: roadmap_migrate_verb, verify_trust_gate, debuglog_perms and 8 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 9 (A fatal early exit
   hides independent invariants) [extra 1.6].
@@ -120675,7 +120695,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7677] **Give test_core tests fixtures that can actually fail: roadmap_migrate_load, roadmap_migrate_read, roadmap_read_seam and 8 more (part 1 of 2).**
+- ✅ [ANTS-7677] **Give test_core tests fixtures that can actually fail: roadmap_migrate_load, roadmap_migrate_read, roadmap_read_seam and 8 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -120746,7 +120766,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7678] **Give test_core tests fixtures that can actually fail: roadmap_migrate_load, roadmap_migrate_read, roadmap_read_seam and 8 more (part 2 of 2).**
+- ✅ [ANTS-7678] **Give test_core tests fixtures that can actually fail: roadmap_migrate_load, roadmap_migrate_read, roadmap_read_seam and 8 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -120783,7 +120803,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7679] **Bound test_core scrape checks to the function they name and strip comments first: roadmap_migrate_verb, roadmap_query_keyword_filter, mcp_master_toggle and 7 more (part 1 of 2).**
+- ✅ [ANTS-7679] **Bound test_core scrape checks to the function they name and strip comments first: roadmap_migrate_verb, roadmap_query_keyword_filter, mcp_master_toggle and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 1 (Scrape satisfied by
   unrelated text (whole-file or whole-module search, or a comment)).
@@ -120847,7 +120867,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7680] **Bound test_core scrape checks to the function they name and strip comments first: roadmap_migrate_verb, roadmap_query_keyword_filter, mcp_master_toggle and 7 more (part 2 of 2).**
+- ✅ [ANTS-7680] **Bound test_core scrape checks to the function they name and strip comments first: roadmap_migrate_verb, roadmap_query_keyword_filter, mcp_master_toggle and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 1 (Scrape satisfied by
   unrelated text (whole-file or whole-module search, or a comment)).
@@ -120888,7 +120908,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7681] **Ban every spelling, not one, in test_core negative scrape checks: content_verb_bounds, rc_tu_split, roadmap_id_fold and 8 more (part 1 of 2).**
+- ✅ [ANTS-7681] **Ban every spelling, not one, in test_core negative scrape checks: content_verb_bounds, rc_tu_split, roadmap_id_fold and 8 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -120949,7 +120969,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7682] **Ban every spelling, not one, in test_core negative scrape checks: content_verb_bounds, rc_tu_split, roadmap_id_fold and 8 more (part 2 of 2).**
+- ✅ [ANTS-7682] **Ban every spelling, not one, in test_core negative scrape checks: content_verb_bounds, rc_tu_split, roadmap_id_fold and 8 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -121003,7 +121023,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7683] **Check placement and order, not just presence, in test_core scrape tests: build_warning_diffviewer_null_deref, mcp_master_toggle, model_switch_confirm and 7 more (part 1 of 2).**
+- ✅ [ANTS-7683] **Check placement and order, not just presence, in test_core scrape tests: build_warning_diffviewer_null_deref, mcp_master_toggle, model_switch_confirm and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -121070,7 +121090,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7684] **Check placement and order, not just presence, in test_core scrape tests: build_warning_diffviewer_null_deref, mcp_master_toggle, model_switch_confirm and 7 more (part 2 of 2).**
+- ✅ [ANTS-7684] **Check placement and order, not just presence, in test_core scrape tests: build_warning_diffviewer_null_deref, mcp_master_toggle, model_switch_confirm and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -121106,7 +121126,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7685] **Bound test_core scrape checks to the function they name and strip comments first: local_subagent_framework, mcp_ignored_args, mcp_model_switch_stats and 5 more (part 1 of 2).**
+- ✅ [ANTS-7685] **Bound test_core scrape checks to the function they name and strip comments first: local_subagent_framework, mcp_ignored_args, mcp_model_switch_stats and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 1 (Scrape satisfied by
   unrelated text (whole-file or whole-module search, or a comment)).
@@ -121175,7 +121195,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7686] **Bound test_core scrape checks to the function they name and strip comments first: local_subagent_framework, mcp_ignored_args, mcp_model_switch_stats and 5 more (part 2 of 2).**
+- ✅ [ANTS-7686] **Bound test_core scrape checks to the function they name and strip comments first: local_subagent_framework, mcp_ignored_args, mcp_model_switch_stats and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 1 (Scrape satisfied by
   unrelated text (whole-file or whole-module search, or a comment)).
@@ -121209,7 +121229,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7687] **Add positive controls and setup checks to test_core tests: file_content_cache, roadmap_migrate_load, roadmap_store_schema and 5 more (part 1 of 2).**
+- ✅ [ANTS-7687] **Add positive controls and setup checks to test_core tests: file_content_cache, roadmap_migrate_load, roadmap_store_schema and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 4 (Passes when nothing
   happened (no positive control, setup unchecked)).
@@ -121277,7 +121297,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7688] **Add positive controls and setup checks to test_core tests: file_content_cache, roadmap_migrate_load, roadmap_store_schema and 5 more (part 2 of 2).**
+- ✅ [ANTS-7688] **Add positive controls and setup checks to test_core tests: file_content_cache, roadmap_migrate_load, roadmap_store_schema and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 4 (Passes when nothing
   happened (no positive control, setup unchecked)).
@@ -121310,7 +121330,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7689] **Tighten weak assertions in test_core tests: doc_integrity, doc_lint, flathub_manifest_transform and 6 more (part 1 of 2).**
+- ✅ [ANTS-7689] **Tighten weak assertions in test_core tests: doc_integrity, doc_lint, flathub_manifest_transform and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 6 (Assertion too weak
   to tell right from wrong).
@@ -121368,7 +121388,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7690] **Tighten weak assertions in test_core tests: doc_integrity, doc_lint, flathub_manifest_transform and 6 more (part 2 of 2).**
+- ✅ [ANTS-7690] **Tighten weak assertions in test_core tests: doc_integrity, doc_lint, flathub_manifest_transform and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 6 (Assertion too weak
   to tell right from wrong).
@@ -121409,7 +121429,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7691] **Tighten weak assertions in test_core tests: roadmap_migrate_read, roadmap_migrate_verb, roadmap_read_seam and 5 more (part 1 of 2).**
+- ✅ [ANTS-7691] **Tighten weak assertions in test_core tests: roadmap_migrate_read, roadmap_migrate_verb, roadmap_read_seam and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 6 (Assertion too weak
   to tell right from wrong).
@@ -121479,7 +121499,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7692] **Tighten weak assertions in test_core tests: roadmap_migrate_read, roadmap_migrate_verb, roadmap_read_seam and 5 more (part 2 of 2).**
+- ✅ [ANTS-7692] **Tighten weak assertions in test_core tests: roadmap_migrate_read, roadmap_migrate_verb, roadmap_read_seam and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 6 (Assertion too weak
   to tell right from wrong).
@@ -121505,7 +121525,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7693] **Remove host-machine dependence from test_core tests: mcp_orientation_install, mcp_quotation_check, model_recommender and 1 more.**
+- ✅ [ANTS-7693] **Remove host-machine dependence from test_core tests: mcp_orientation_install, mcp_quotation_check, model_recommender and 1 more.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 10 (Tests depend on
   the host machine).
@@ -121552,7 +121572,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7694] **Remove or refile dead, stale and duplicate test_core tests: threaded_ptywrite_gating, roadmap_round_trip.**
+- ✅ [ANTS-7694] **Remove or refile dead, stale and duplicate test_core tests: threaded_ptywrite_gating, roadmap_round_trip.**
   Review type: Test.
   Area: test_core; problem type: review-tests themes 15 (dead family).
   Findings:
@@ -121583,7 +121603,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7695] **Make test_core test harnesses fail or skip loudly when a check never ran: roadmap_migrate_read, mcp_orientation_install, verify_trust_gate.**
+- ✅ [ANTS-7695] **Make test_core test harnesses fail or skip loudly when a check never ran: roadmap_migrate_read, mcp_orientation_install, verify_trust_gate.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 8 (The harness reports
   PASS for checks that never ran).
@@ -121617,7 +121637,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7696] **Add table-driven tests for untested test_dialogs spec clauses: roadmap_dialog_cards, settings_restore_defaults, The and 15 more (part 1 of 2).**
+- ✅ [ANTS-7696] **Add table-driven tests for untested test_dialogs spec clauses: roadmap_dialog_cards, settings_restore_defaults, The and 15 more (part 1 of 2).**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -121683,7 +121703,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7697] **Add table-driven tests for untested test_dialogs spec clauses: roadmap_dialog_cards, settings_restore_defaults, The and 15 more (part 2 of 2).**
+- ✅ [ANTS-7697] **Add table-driven tests for untested test_dialogs spec clauses: roadmap_dialog_cards, settings_restore_defaults, The and 15 more (part 2 of 2).**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -121741,7 +121761,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7698] **Bound test_dialogs scrape checks to the function they name and strip comments first: roadmap_viewer_archive, settings_dependency_gating, audit_dialog_review_fixes and 5 more (part 1 of 2).**
+- ✅ [ANTS-7698] **Bound test_dialogs scrape checks to the function they name and strip comments first: roadmap_viewer_archive, settings_dependency_gating, audit_dialog_review_fixes and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -121812,7 +121832,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7699] **Bound test_dialogs scrape checks to the function they name and strip comments first: roadmap_viewer_archive, settings_dependency_gating, audit_dialog_review_fixes and 5 more (part 2 of 2).**
+- ✅ [ANTS-7699] **Bound test_dialogs scrape checks to the function they name and strip comments first: roadmap_viewer_archive, settings_dependency_gating, audit_dialog_review_fixes and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -121829,7 +121849,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7700] **Tighten weak assertions in test_dialogs tests: dialog_chrome_affordances, gfm_adapter_bold_id_multitoken, mcp_adapter_github_tasklist and 5 more.**
+- ✅ [ANTS-7700] **Tighten weak assertions in test_dialogs tests: dialog_chrome_affordances, gfm_adapter_bold_id_multitoken, mcp_adapter_github_tasklist and 5 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -121890,7 +121910,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7701] **Check placement and order, not just presence, in test_dialogs scrape tests: roadmap_last_touch_blame_worker, settings_dialog_config_reload, settings_parse_failure_mirror and 3 more.**
+- ✅ [ANTS-7701] **Check placement and order, not just presence, in test_dialogs scrape tests: roadmap_last_touch_blame_worker, settings_dialog_config_reload, settings_parse_failure_mirror and 3 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -121946,7 +121966,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7702] **Drive the production code path, not a stand-in, in test_dialogs tests: indie_review_dialog, roadmap_query_section_descendants, task_list_dialog_context_menu and 2 more.**
+- ✅ [ANTS-7702] **Drive the production code path, not a stand-in, in test_dialogs tests: indie_review_dialog, roadmap_query_section_descendants, task_list_dialog_context_menu and 2 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 5 (Tests a
   stand-in, not the production path).
@@ -121995,7 +122015,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7703] **Ban every spelling, not one, in test_dialogs negative scrape checks: audit_dialog_review_fixes, roadmap_viewer_archive, roadmap_dialog_kinds_cap.**
+- ✅ [ANTS-7703] **Ban every spelling, not one, in test_dialogs negative scrape checks: audit_dialog_review_fixes, roadmap_viewer_archive, roadmap_dialog_kinds_cap.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -122036,7 +122056,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7704] **Give test_dialogs tests fixtures that can actually fail: roadmap_toc_toggle, task_list_dialog_context_menu, test_audit_dialog and 1 more.**
+- ✅ [ANTS-7704] **Give test_dialogs tests fixtures that can actually fail: roadmap_toc_toggle, task_list_dialog_context_menu, test_audit_dialog and 1 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -122077,7 +122097,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7705] **Replace wall-clock waits and timing checks in test_dialogs tests: roadmap_filter_bar, tree_watcher, indie_review_dialog and 1 more.**
+- ✅ [ANTS-7705] **Replace wall-clock waits and timing checks in test_dialogs tests: roadmap_filter_bar, tree_watcher, indie_review_dialog and 1 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 11 (Wall-clock
   timing makes tests flaky or falsely green).
@@ -122128,7 +122148,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7706] **Make test_lua tests able to fail when the code breaks: lua_threading, lua_pcall_nesting_timeout.**
+- ✅ [ANTS-7706] **Make test_lua tests able to fail when the code breaks: lua_threading, lua_pcall_nesting_timeout.**
   Review type: Test.
   Area: test_lua; problem type: review-tests themes 4, 2 (validity
   family).
@@ -122158,7 +122178,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7707] **Make test_lua scrape checks bind to the code they guard: lua_oom_event_dispatch, lua_threading.**
+- ✅ [ANTS-7707] **Make test_lua scrape checks bind to the code they guard: lua_oom_event_dispatch, lua_threading.**
   Review type: Test.
   Area: test_lua; problem type: review-tests themes 3, 1 (scrape family).
   Findings:
@@ -122185,7 +122205,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7708] **Make test_lua tests independent of the host, the clock and each other: lua_threading.**
+- ✅ [ANTS-7708] **Make test_lua tests independent of the host, the clock and each other: lua_threading.**
   Review type: Test.
   Area: test_lua; problem type: review-tests themes 11 (env family).
   Findings:
@@ -122210,7 +122230,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7709] **Make test_lua tests report every check that did not run or failed: lua_pcall_nesting_timeout.**
+- ✅ [ANTS-7709] **Make test_lua tests report every check that did not run or failed: lua_pcall_nesting_timeout.**
   Review type: Test.
   Area: test_lua; problem type: review-tests themes 8 (flow family).
   Findings:
@@ -122228,7 +122248,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7710] **Add table-driven tests for untested test_vt spec clauses: bce_scroll_erase, scrollback_hyperlinks_reflow_lockstep, sgr_attribute_reset and 15 more (part 1 of 3).**
+- ✅ [ANTS-7710] **Add table-driven tests for untested test_vt spec clauses: bce_scroll_erase, scrollback_hyperlinks_reflow_lockstep, sgr_attribute_reset and 15 more (part 1 of 3).**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 12 (Spec clauses with no
   test).
@@ -122294,7 +122314,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7711] **Add table-driven tests for untested test_vt spec clauses: bce_scroll_erase, scrollback_hyperlinks_reflow_lockstep, sgr_attribute_reset and 15 more (part 2 of 3).**
+- ✅ [ANTS-7711] **Add table-driven tests for untested test_vt spec clauses: bce_scroll_erase, scrollback_hyperlinks_reflow_lockstep, sgr_attribute_reset and 15 more (part 2 of 3).**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 12 (Spec clauses with no
   test).
@@ -122362,7 +122382,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7712] **Add table-driven tests for untested test_vt spec clauses: bce_scroll_erase, scrollback_hyperlinks_reflow_lockstep, sgr_attribute_reset and 15 more (part 3 of 3).**
+- ✅ [ANTS-7712] **Add table-driven tests for untested test_vt spec clauses: bce_scroll_erase, scrollback_hyperlinks_reflow_lockstep, sgr_attribute_reset and 15 more (part 3 of 3).**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 12 (Spec clauses with no
   test).
@@ -122425,7 +122445,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7713] **Give test_vt tests fixtures that can actually fail: osc133_hmac_verification, osc8_apc_memory_caps, ris_preserves_callbacks and 5 more (part 1 of 2).**
+- ✅ [ANTS-7713] **Give test_vt tests fixtures that can actually fail: osc133_hmac_verification, osc8_apc_memory_caps, ris_preserves_callbacks and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -122484,7 +122504,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7714] **Give test_vt tests fixtures that can actually fail: osc133_hmac_verification, osc8_apc_memory_caps, ris_preserves_callbacks and 5 more (part 2 of 2).**
+- ✅ [ANTS-7714] **Give test_vt tests fixtures that can actually fail: osc133_hmac_verification, osc8_apc_memory_caps, ris_preserves_callbacks and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -122522,7 +122542,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7715] **Make test_vt tests independent of the host, the clock and each other: combining_at_wide_right_edge, combining_on_resize, scrollback_redraw and 1 more.**
+- ✅ [ANTS-7715] **Make test_vt tests independent of the host, the clock and each other: combining_at_wide_right_edge, combining_on_resize, scrollback_redraw and 1 more.**
   Review type: Test.
   Area: test_vt; problem type: review-tests themes 10, 11, 13 (env
   family).
@@ -122582,7 +122602,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7716] **Add positive controls and setup checks to test_vt tests: osc_color_query, osc_title_cap, osc133_hmac_verification and 1 more.**
+- ✅ [ANTS-7716] **Add positive controls and setup checks to test_vt tests: osc_color_query, osc_title_cap, osc133_hmac_verification and 1 more.**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 4 (Passes when nothing
   happened (no positive control, setup unchecked)).
@@ -122617,7 +122637,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7717] **Check placement and order, not just presence, in test_vt scrape tests: terminalwidget_hotpath_perf, lazy_tab_restore, osc133_rerun_safety.**
+- ✅ [ANTS-7717] **Check placement and order, not just presence, in test_vt scrape tests: terminalwidget_hotpath_perf, lazy_tab_restore, osc133_rerun_safety.**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -122651,7 +122671,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7718] **Bound test_vt scrape checks to the function they name and strip comments first: terminalgrid_image_budget_hardening, themedstylesheet_extraction, terminalwidget_hotpath_perf.**
+- ✅ [ANTS-7718] **Bound test_vt scrape checks to the function they name and strip comments first: terminalgrid_image_budget_hardening, themedstylesheet_extraction, terminalwidget_hotpath_perf.**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 1 (Scrape satisfied by
   unrelated text (whole-file or whole-module search, or a comment)).
@@ -122687,7 +122707,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7719] **Remove or refile dead, stale and duplicate test_vt tests: combining_on_resize, themedstylesheet_extraction.**
+- ✅ [ANTS-7719] **Remove or refile dead, stale and duplicate test_vt tests: combining_on_resize, themedstylesheet_extraction.**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.6].
@@ -122713,7 +122733,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7720] **Make test_vt scrape checks bind to the code they guard: terminalwidget_hotpath_perf, osc133_hmac_verification.**
+- ✅ [ANTS-7720] **Make test_vt scrape checks bind to the code they guard: terminalwidget_hotpath_perf, osc133_hmac_verification.**
   Review type: Test.
   Area: test_vt; problem type: review-tests themes 7 (scrape family).
   Findings:
@@ -122739,7 +122759,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7721] **Make perf benches tests independent of the host, the clock and each other: perf.**
+- ✅ [ANTS-7721] **Make perf benches tests independent of the host, the clock and each other: perf.**
   Review type: Test.
   Area: perf-benches; problem type: review-tests themes 11 (env family).
   Findings:
@@ -122752,7 +122772,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7722] **Make shell python tests tests independent of the host, the clock and each other: ci_workflow_runner, dependency_pins.**
+- ✅ [ANTS-7722] **Make shell python tests tests independent of the host, the clock and each other: ci_workflow_runner, dependency_pins.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests themes 13 (env
   family).
@@ -122773,7 +122793,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7723] **Report every invariant instead of stopping at the first failure in shell python tests tests: cc_job_bundle.**
+- ✅ [ANTS-7723] **Report every invariant instead of stopping at the first failure in shell python tests tests: cc_job_bundle.**
   Review type: Test.
   Area: shell-python-tests; problem type: review-tests theme 9 (A fatal
   early exit hides independent invariants) [extra 1.6].
@@ -122789,7 +122809,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7724] **Report every invariant instead of stopping at the first failure in test_audit tests: audit_engine_extraction, audit_fp_ledger, audit_tool_process_group_kill and 2 more.**
+- ✅ [ANTS-7724] **Report every invariant instead of stopping at the first failure in test_audit tests: audit_engine_extraction, audit_fp_ledger, audit_tool_process_group_kill and 2 more.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 9 (A fatal early exit
   hides independent invariants) [extra 1.6].
@@ -122834,7 +122854,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7725] **Ban every spelling, not one, in test_audit negative scrape checks: audit_scope_and_triage, tool_detection_engine.**
+- ✅ [ANTS-7725] **Ban every spelling, not one, in test_audit negative scrape checks: audit_scope_and_triage, tool_detection_engine.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -122863,7 +122883,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7726] **Replace wall-clock waits and timing checks in test_audit tests: token_usage_engine, verify_changes_engine.**
+- ✅ [ANTS-7726] **Replace wall-clock waits and timing checks in test_audit tests: token_usage_engine, verify_changes_engine.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 11 (Wall-clock timing
   makes tests flaky or falsely green).
@@ -122890,7 +122910,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7727] **Check placement and order, not just presence, in test_audit scrape tests: audit_tool_crash_distinct.**
+- ✅ [ANTS-7727] **Check placement and order, not just presence, in test_audit scrape tests: audit_tool_crash_distinct.**
   Review type: Test.
   Area: test_audit; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -122910,7 +122930,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7728] **Cut real waits and duplicated setup from test_audit tests: verify_changes_engine.**
+- ✅ [ANTS-7728] **Cut real waits and duplicated setup from test_audit tests: verify_changes_engine.**
   Review type: Test.
   Area: test_audit; problem type: review-tests themes 14 (slow family).
   Findings:
@@ -122926,7 +122946,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7729] **Make test_audit tests independent of the host, the clock and each other: tool_detection_engine.**
+- ✅ [ANTS-7729] **Make test_audit tests independent of the host, the clock and each other: tool_detection_engine.**
   Review type: Test.
   Area: test_audit; problem type: review-tests themes 13 (env family).
   Findings:
@@ -122943,7 +122963,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7730] **Add table-driven tests for untested test_chrome spec clauses: tabbar_statusbar_opaque, terminal_a11y, terminal_widget_review_fixes and 5 more (part 1 of 2).**
+- ✅ [ANTS-7730] **Add table-driven tests for untested test_chrome spec clauses: tabbar_statusbar_opaque, terminal_a11y, terminal_widget_review_fixes and 5 more (part 1 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123007,7 +123027,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7731] **Add table-driven tests for untested test_chrome spec clauses: tabbar_statusbar_opaque, terminal_a11y, terminal_widget_review_fixes and 5 more (part 2 of 2).**
+- ✅ [ANTS-7731] **Add table-driven tests for untested test_chrome spec clauses: tabbar_statusbar_opaque, terminal_a11y, terminal_widget_review_fixes and 5 more (part 2 of 2).**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123023,7 +123043,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7732] **Remove or refile dead, stale and duplicate test_chrome tests: command_mark_gutter, osc133_last_command.**
+- ✅ [ANTS-7732] **Remove or refile dead, stale and duplicate test_chrome tests: command_mark_gutter, osc133_last_command.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests themes 15 (dead family).
   Findings:
@@ -123068,7 +123088,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7733] **Check placement and order, not just presence, in test_chrome scrape tests: ui_state_persistence, wide_char_bg_run_width, window_cell_size.**
+- ✅ [ANTS-7733] **Check placement and order, not just presence, in test_chrome scrape tests: ui_state_persistence, wide_char_bg_run_width, window_cell_size.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -123101,7 +123121,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7734] **Bound test_chrome scrape checks to the function they name and strip comments first: shift_enter_bracketed_paste, tab_tooltip_single_writer, ui_state_persistence.**
+- ✅ [ANTS-7734] **Bound test_chrome scrape checks to the function they name and strip comments first: shift_enter_bracketed_paste, tab_tooltip_single_writer, ui_state_persistence.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -123136,7 +123156,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7735] **Cut real waits and duplicated setup from test_chrome tests: self_update.**
+- ✅ [ANTS-7735] **Cut real waits and duplicated setup from test_chrome tests: self_update.**
   Review type: Test.
   Area: test_chrome; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup) [extra 1.5].
@@ -123152,7 +123172,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7736] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 1 of 5).**
+- ✅ [ANTS-7736] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 1 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123215,7 +123235,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7737] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 2 of 5).**
+- ✅ [ANTS-7737] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 2 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123281,7 +123301,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7738] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 3 of 5).**
+- ✅ [ANTS-7738] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 3 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123345,7 +123365,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7739] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 4 of 5).**
+- ✅ [ANTS-7739] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 4 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123413,7 +123433,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7740] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 5 of 5).**
+- ✅ [ANTS-7740] **Add table-driven tests for untested test_claude spec clauses: audit_run_since_last_run, audit_usage_not_findings, changelog_log_add_batch and 32 more (part 5 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123437,7 +123457,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7741] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 1 of 5).**
+- ✅ [ANTS-7741] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 1 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123507,7 +123527,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7742] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 2 of 5).**
+- ✅ [ANTS-7742] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 2 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123572,7 +123592,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7743] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 3 of 5).**
+- ✅ [ANTS-7743] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 3 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123638,7 +123658,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7744] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 4 of 5).**
+- ✅ [ANTS-7744] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 4 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123697,7 +123717,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7745] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 5 of 5).**
+- ✅ [ANTS-7745] **Add table-driven tests for untested test_claude spec clauses: mcp_audit_run, mcp_build_identity, mcp_caller_cwd_contracts and 33 more (part 5 of 5).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123722,7 +123742,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7746] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 1 of 4).**
+- ✅ [ANTS-7746] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 1 of 4).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123789,7 +123809,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7747] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 2 of 4).**
+- ✅ [ANTS-7747] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 2 of 4).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123859,7 +123879,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7748] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 3 of 4).**
+- ✅ [ANTS-7748] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 3 of 4).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123928,7 +123948,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7749] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 4 of 4).**
+- ✅ [ANTS-7749] **Add table-driven tests for untested test_claude spec clauses: roadmap_convert, roadmap_id_format_declared, roadmap_id_format_guard and 35 more (part 4 of 4).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -123993,7 +124013,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7750] **Add table-driven tests for untested test_claude spec clauses: Spec, spec_conformance, spec_lint_verb and 12 more (part 1 of 2).**
+- ✅ [ANTS-7750] **Add table-driven tests for untested test_claude spec clauses: Spec, spec_conformance, spec_lint_verb and 12 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -124061,7 +124081,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7751] **Add table-driven tests for untested test_claude spec clauses: Spec, spec_conformance, spec_lint_verb and 12 more (part 2 of 2).**
+- ✅ [ANTS-7751] **Add table-driven tests for untested test_claude spec clauses: Spec, spec_conformance, spec_lint_verb and 12 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 12 (Spec clauses
   with no test).
@@ -124117,7 +124137,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7752] **Cut real waits and duplicated setup from test_claude tests: audit_run_since_last_run, local_socket_connection_cap, mcpd_call and 10 more (part 1 of 2).**
+- ✅ [ANTS-7752] **Cut real waits and duplicated setup from test_claude tests: audit_run_since_last_run, local_socket_connection_cap, mcpd_call and 10 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup) [extra 1.5].
@@ -124184,7 +124204,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7753] **Cut real waits and duplicated setup from test_claude tests: audit_run_since_last_run, local_socket_connection_cap, mcpd_call and 10 more (part 2 of 2).**
+- ✅ [ANTS-7753] **Cut real waits and duplicated setup from test_claude tests: audit_run_since_last_run, local_socket_connection_cap, mcpd_call and 10 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup) [extra 1.5].
@@ -124220,7 +124240,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7754] **Tighten weak assertions in test_claude tests: project_settings_verb, roadmap_body_element_roundtrip, roadmap_log_amend_field and 8 more (part 1 of 2).**
+- ✅ [ANTS-7754] **Tighten weak assertions in test_claude tests: project_settings_verb, roadmap_body_element_roundtrip, roadmap_log_amend_field and 8 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -124289,7 +124309,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7755] **Tighten weak assertions in test_claude tests: project_settings_verb, roadmap_body_element_roundtrip, roadmap_log_amend_field and 8 more (part 2 of 2).**
+- ✅ [ANTS-7755] **Tighten weak assertions in test_claude tests: project_settings_verb, roadmap_body_element_roundtrip, roadmap_log_amend_field and 8 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 6 (Assertion too
   weak to tell right from wrong).
@@ -124310,7 +124330,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7756] **Add positive controls and setup checks to test_claude tests: read_region_aggregate_body, roadmap_backfill_dates, roadmap_composed_trailers and 7 more.**
+- ✅ [ANTS-7756] **Add positive controls and setup checks to test_claude tests: read_region_aggregate_body, roadmap_backfill_dates, roadmap_composed_trailers and 7 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -124377,7 +124397,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7757] **Bound test_claude scrape checks to the function they name and strip comments first: doc_lint_verb, feedback_query_v2_delta, index_read_paging_guards and 7 more (part 1 of 2).**
+- ✅ [ANTS-7757] **Bound test_claude scrape checks to the function they name and strip comments first: doc_lint_verb, feedback_query_v2_delta, index_read_paging_guards and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -124437,7 +124457,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7758] **Bound test_claude scrape checks to the function they name and strip comments first: doc_lint_verb, feedback_query_v2_delta, index_read_paging_guards and 7 more (part 2 of 2).**
+- ✅ [ANTS-7758] **Bound test_claude scrape checks to the function they name and strip comments first: doc_lint_verb, feedback_query_v2_delta, index_read_paging_guards and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -124475,7 +124495,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7759] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_unrecognised_format, mcp_subsystem, mcp_symbol_query and 7 more (part 1 of 2).**
+- ✅ [ANTS-7759] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_unrecognised_format, mcp_subsystem, mcp_symbol_query and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -124536,7 +124556,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7760] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_unrecognised_format, mcp_subsystem, mcp_symbol_query and 7 more (part 2 of 2).**
+- ✅ [ANTS-7760] **Bound test_claude scrape checks to the function they name and strip comments first: mcp_roadmap_unrecognised_format, mcp_subsystem, mcp_symbol_query and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -124563,7 +124583,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7761] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_log_greenfield_counter, roadmap_log_review_kind_advisory, roadmap_log_stable_prefix_hint (part 1 of 2).**
+- ✅ [ANTS-7761] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_log_greenfield_counter, roadmap_log_review_kind_advisory, roadmap_log_stable_prefix_hint (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -124632,7 +124652,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7762] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_log_greenfield_counter, roadmap_log_review_kind_advisory, roadmap_log_stable_prefix_hint (part 2 of 2).**
+- ✅ [ANTS-7762] **Bound test_claude scrape checks to the function they name and strip comments first: roadmap_log_greenfield_counter, roadmap_log_review_kind_advisory, roadmap_log_stable_prefix_hint (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -124653,7 +124673,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7763] **Check placement and order, not just presence, in test_claude scrape tests: know_how, mcp_extra_tools, mcp_session_memory and 6 more (part 1 of 2).**
+- ✅ [ANTS-7763] **Check placement and order, not just presence, in test_claude scrape tests: know_how, mcp_extra_tools, mcp_session_memory and 6 more (part 1 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -124716,7 +124736,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7764] **Check placement and order, not just presence, in test_claude scrape tests: know_how, mcp_extra_tools, mcp_session_memory and 6 more (part 2 of 2).**
+- ✅ [ANTS-7764] **Check placement and order, not just presence, in test_claude scrape tests: know_how, mcp_extra_tools, mcp_session_memory and 6 more (part 2 of 2).**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -124740,7 +124760,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7765] **Ban every spelling, not one, in test_claude negative scrape checks: llm_client, mcp_last_audit_summary, owner_only_result_used and 4 more.**
+- ✅ [ANTS-7765] **Ban every spelling, not one, in test_claude negative scrape checks: llm_client, mcp_last_audit_summary, owner_only_result_used and 4 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 7 (Negative scrape
   bans one spelling).
@@ -124797,7 +124817,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7766] **Give test_claude tests fixtures that can actually fail: claude_transcript_incremental_parse, indie_review_dispatch, mcp_feedback_query and 2 more.**
+- ✅ [ANTS-7766] **Give test_claude tests fixtures that can actually fail: claude_transcript_incremental_parse, indie_review_dispatch, mcp_feedback_query and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 2 (Fixture cannot
   trigger the failure).
@@ -124854,7 +124874,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7767] **Bound test_claude scrape checks to the function they name and strip comments first: spec_query_phases_layout, switch_confirm_config_reuse, tokens_saved_chip.**
+- ✅ [ANTS-7767] **Bound test_claude scrape checks to the function they name and strip comments first: spec_query_phases_layout, switch_confirm_config_reuse, tokens_saved_chip.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 1 (Scrape satisfied
   by unrelated text (whole-file or whole-module search, or a comment)).
@@ -124894,7 +124914,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7768] **Remove host-machine dependence from test_claude tests: llm_client, mcp_ci_report, project_settings and 2 more.**
+- ✅ [ANTS-7768] **Remove host-machine dependence from test_claude tests: llm_client, mcp_ci_report, project_settings and 2 more.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 10 (Tests depend on
   the host machine).
@@ -124943,7 +124963,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7769] **Replace wall-clock waits and timing checks in test_claude tests: roadmap_fold_in_store, roadmap_write_half, shared_socket_listener.**
+- ✅ [ANTS-7769] **Replace wall-clock waits and timing checks in test_claude tests: roadmap_fold_in_store, roadmap_write_half, shared_socket_listener.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 11 (Wall-clock
   timing makes tests flaky or falsely green).
@@ -124973,7 +124993,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7770] **Check placement and order, not just presence, in test_claude scrape tests: transcript_resolution_retry, workspace_search_timeout_fallback, workspace_verb_guards.**
+- ✅ [ANTS-7770] **Check placement and order, not just presence, in test_claude scrape tests: transcript_resolution_retry, workspace_search_timeout_fallback, workspace_verb_guards.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -125002,7 +125022,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7771] **Make test_claude test harnesses fail or skip loudly when a check never ran: roadmap_query_id_inferred, roadmap_store_locate, spec_query_phases_layout.**
+- ✅ [ANTS-7771] **Make test_claude test harnesses fail or skip loudly when a check never ran: roadmap_query_id_inferred, roadmap_store_locate, spec_query_phases_layout.**
   Review type: Test.
   Area: test_claude; problem type: review-tests theme 8 (The harness
   reports PASS for checks that never ran).
@@ -125028,7 +125048,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7772] **Make test_claude tests able to fail when the code breaks: roadmap_dropped_status, roadmap_pass_store_write.**
+- ✅ [ANTS-7772] **Make test_claude tests able to fail when the code breaks: roadmap_dropped_status, roadmap_pass_store_write.**
   Review type: Test.
   Area: test_claude; problem type: review-tests themes 16 (validity
   family).
@@ -125054,7 +125074,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7773] **Add table-driven tests for untested test_core spec clauses: session_cell_loop_stream_status, session_cost, session_message and 4 more (part 1 of 2).**
+- ✅ [ANTS-7773] **Add table-driven tests for untested test_core spec clauses: session_cell_loop_stream_status, session_cost, session_message and 4 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -125116,7 +125136,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7774] **Add table-driven tests for untested test_core spec clauses: session_cell_loop_stream_status, session_cost, session_message and 4 more (part 2 of 2).**
+- ✅ [ANTS-7774] **Add table-driven tests for untested test_core spec clauses: session_cell_loop_stream_status, session_cost, session_message and 4 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 12 (Spec clauses with
   no test).
@@ -125153,7 +125173,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7775] **Remove or refile dead, stale and duplicate test_core tests: config_reload_loop_safety, doc_integrity, mcp_projection and 7 more (part 1 of 2).**
+- ✅ [ANTS-7775] **Remove or refile dead, stale and duplicate test_core tests: config_reload_loop_safety, doc_integrity, mcp_projection and 7 more (part 1 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.1].
@@ -125224,7 +125244,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7776] **Remove or refile dead, stale and duplicate test_core tests: config_reload_loop_safety, doc_integrity, mcp_projection and 7 more (part 2 of 2).**
+- ✅ [ANTS-7776] **Remove or refile dead, stale and duplicate test_core tests: config_reload_loop_safety, doc_integrity, mcp_projection and 7 more (part 2 of 2).**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.1].
@@ -125253,7 +125273,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7777] **Add positive controls and setup checks to test_core tests: mcp_result_offload, roadmap_migrate_backup, roadmap_migrate_fence_span and 4 more.**
+- ✅ [ANTS-7777] **Add positive controls and setup checks to test_core tests: mcp_result_offload, roadmap_migrate_backup, roadmap_migrate_fence_span and 4 more.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 4 (Passes when nothing
   happened (no positive control, setup unchecked)).
@@ -125316,7 +125336,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7778] **Tighten weak assertions in test_core tests: mcp_comment_claims, mcp_orientation_install, model_near_miss_ledger and 3 more.**
+- ✅ [ANTS-7778] **Tighten weak assertions in test_core tests: mcp_comment_claims, mcp_orientation_install, model_near_miss_ledger and 3 more.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 6 (Assertion too weak
   to tell right from wrong).
@@ -125375,7 +125395,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7779] **Check placement and order, not just presence, in test_core scrape tests: qt_version_guard, remote_control_ls, roadmap_read_seam and 3 more.**
+- ✅ [ANTS-7779] **Check placement and order, not just presence, in test_core scrape tests: qt_version_guard, remote_control_ls, roadmap_read_seam and 3 more.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 3 (Scrape checks
   presence, not placement).
@@ -125430,7 +125450,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7780] **Cut real waits and duplicated setup from test_core tests: config_parse_failure_guard, mcp_quotation_check, roadmap_export_concurrency.**
+- ✅ [ANTS-7780] **Cut real waits and duplicated setup from test_core tests: config_parse_failure_guard, mcp_quotation_check, roadmap_export_concurrency.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup).
@@ -125460,7 +125480,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7781] **Make test_core tests independent of the host, the clock and each other: concurrent_writer_lock.**
+- ✅ [ANTS-7781] **Make test_core tests independent of the host, the clock and each other: concurrent_writer_lock.**
   Review type: Test.
   Area: test_core; problem type: review-tests themes 13 (env family).
   Findings:
@@ -125477,7 +125497,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7782] **Cut real waits and duplicated setup from test_core tests: mcp_orientation_install.**
+- ✅ [ANTS-7782] **Cut real waits and duplicated setup from test_core tests: mcp_orientation_install.**
   Review type: Test.
   Area: test_core; problem type: review-tests theme 14 (Slow: real waits
   on production timers, and duplicated setup) [extra 1.5].
@@ -125493,7 +125513,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7783] **Report every invariant instead of stopping at the first failure in test_dialogs tests: audit_claude_handoff, audit_dialog_review_fixes, diffviewer_extraction and 3 more.**
+- ✅ [ANTS-7783] **Report every invariant instead of stopping at the first failure in test_dialogs tests: audit_claude_handoff, audit_dialog_review_fixes, diffviewer_extraction and 3 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 9 (A fatal early
   exit hides independent invariants) [extra 1.6].
@@ -125542,7 +125562,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7784] **Remove or refile dead, stale and duplicate test_dialogs tests: debt_sweep_dialog, review_changes_diff_cap, roadmap_kind_facets and 1 more.**
+- ✅ [ANTS-7784] **Remove or refile dead, stale and duplicate test_dialogs tests: debt_sweep_dialog, review_changes_diff_cap, roadmap_kind_facets and 1 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.1].
@@ -125582,7 +125602,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7785] **Cut real waits and duplicated setup from test_dialogs tests: audit_claude_handoff, review_changes_diff_cap, roadmap_last_touch_async and 1 more.**
+- ✅ [ANTS-7785] **Cut real waits and duplicated setup from test_dialogs tests: audit_claude_handoff, review_changes_diff_cap, roadmap_last_touch_async and 1 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 14 (Slow: real
   waits on production timers, and duplicated setup) [extra 1.5].
@@ -125623,7 +125643,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7786] **Add positive controls and setup checks to test_dialogs tests: mcp_adapter_github_tasklist, roadmap_search_keybinds, roadmap_viewer_archive and 1 more.**
+- ✅ [ANTS-7786] **Add positive controls and setup checks to test_dialogs tests: mcp_adapter_github_tasklist, roadmap_search_keybinds, roadmap_viewer_archive and 1 more.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests theme 4 (Passes when
   nothing happened (no positive control, setup unchecked)).
@@ -125658,7 +125678,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7787] **Make test_dialogs tests able to fail when the code breaks: remote_control_roadmap_query.**
+- ✅ [ANTS-7787] **Make test_dialogs tests able to fail when the code breaks: remote_control_roadmap_query.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests themes 16 (validity
   family).
@@ -125677,7 +125697,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7788] **Make test_dialogs tests report every check that did not run or failed: roadmap_inprogress_age.**
+- ✅ [ANTS-7788] **Make test_dialogs tests report every check that did not run or failed: roadmap_inprogress_age.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests themes 8 (flow family).
   Findings:
@@ -125691,7 +125711,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7789] **Cut real waits and duplicated setup from test_dialogs tests: roadmap_filter_bar.**
+- ✅ [ANTS-7789] **Cut real waits and duplicated setup from test_dialogs tests: roadmap_filter_bar.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests themes 14 (slow family).
   Findings:
@@ -125706,7 +125726,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7790] **Remove or refile dead, stale and duplicate test_dialogs tests: roadmap_last_touch_blame_worker.**
+- ✅ [ANTS-7790] **Remove or refile dead, stale and duplicate test_dialogs tests: roadmap_last_touch_blame_worker.**
   Review type: Test.
   Area: test_dialogs; problem type: review-tests themes 15 (dead family).
   Findings:
@@ -125723,7 +125743,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7791] **Cut real waits and duplicated setup from test_lua tests: lua_threading.**
+- ✅ [ANTS-7791] **Cut real waits and duplicated setup from test_lua tests: lua_threading.**
   Review type: Test.
   Area: test_lua; problem type: review-tests themes 14 (slow family).
   Findings:
@@ -125747,7 +125767,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7792] **Add table-driven tests for untested test_lua spec clauses: plugin_manifest_safety, plugin_settings_limits.**
+- ✅ [ANTS-7792] **Add table-driven tests for untested test_lua spec clauses: plugin_manifest_safety, plugin_settings_limits.**
   Review type: Test.
   Area: test_lua; problem type: review-tests themes 12 (spec family).
   Findings:
@@ -125771,7 +125791,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7793] **Report every invariant instead of stopping at the first failure in test_trace tests: trace.**
+- ✅ [ANTS-7793] **Report every invariant instead of stopping at the first failure in test_trace tests: trace.**
   Review type: Test.
   Area: test_trace; problem type: review-tests theme 9 (A fatal early exit
   hides independent invariants) [extra 1.6].
@@ -125787,7 +125807,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7794] **Remove or refile dead, stale and duplicate test_vt tests: decrqss.**
+- ✅ [ANTS-7794] **Remove or refile dead, stale and duplicate test_vt tests: decrqss.**
   Review type: Test.
   Area: test_vt; problem type: review-tests theme 15 (Dead, stale,
   duplicate or misfiled tests) [extra 1.1].
@@ -125804,7 +125824,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7795] **Make test_vt tests report every check that did not run or failed: terminalgrid_review_fixes_2026_11_06.**
+- ✅ [ANTS-7795] **Make test_vt tests report every check that did not run or failed: terminalgrid_review_fixes_2026_11_06.**
   Review type: Test.
   Area: test_vt; problem type: review-tests themes 8 (flow family).
   Findings:
@@ -125821,7 +125841,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7796] **Make test harness tests report every check that did not run or failed: slow_test_timeouts.cmake.**
+- ✅ [ANTS-7796] **Make test harness tests report every check that did not run or failed: slow_test_timeouts.cmake.**
   Review type: Test.
   Area: test-harness; problem type: review-tests themes 8 (flow family).
   Findings:
@@ -125837,7 +125857,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7797] **Make test harness tests independent of the host, the clock and each other: _support.**
+- ✅ [ANTS-7797] **Make test harness tests independent of the host, the clock and each other: _support.**
   Review type: Test.
   Area: test-harness; problem type: review-tests themes 10 (env family).
   Findings:
@@ -125851,7 +125871,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7798] **Settle five unsettled test findings by running the check each one names, then fix those that hold.**
+- ✅ [ANTS-7798] **Settle five unsettled test findings by running the check each one names, then fix those that hold.**
   Review type: Test.
   Settle first: each finding names the run that settles it (from
   review-tests verify/verdicts.tsv).
@@ -125908,7 +125928,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7805] **claude_git_context_script passes in every run, the full parallel suite included.**
+- ✅ [ANTS-7805] **claude_git_context_script passes in every run, the full parallel suite included.**
   Measured 2026-12-03: the full ctest run (7205 tests, via focused_test
   on a busy machine) failed claude_git_context_script on its ref-name and
   once-per-session invariants ("a changed count must send the block
@@ -125920,7 +125940,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-03 (ANTS-1898 full-suite run).
   Lanes: shell-python-tests.
 
-- 📋 [ANTS-7806] **perf-report --save-baseline -R stamps the header date and commit only on the rows it measured.**
+- ✅ [ANTS-7806] **perf-report --save-baseline -R stamps the header date and commit only on the rows it measured.**
   Seen 2026-12-03 (ANTS-7052): a filtered save rewrote baseline.tsv's
   "# date" and "# commit" header to 2026-12-03 / 74463be2 while 62 of its
   66 rows were kept from the 2026-10-20 save at 6cc19704. A reader takes
@@ -125940,7 +125960,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: in-session-2026-12-15.
   Lanes: roadmap, tests.
 
-- 📋 [ANTS-7969] **ClaudeSessionRequest tests pass one at a time but fail when run together in one process.**
+- ✅ [ANTS-7969] **ClaudeSessionRequest tests pass one at a time but fail when run together in one process.**
   build/test_claude --gtest_filter='ClaudeSessionRequest.*' fails Inv4 (line
   290) and Inv5 (line 331); each passes alone and under ctest, which runs one
   test per process. Likely cause, not yet checked: state shared between tests in
@@ -125950,7 +125970,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: in-session 2026-12-18 (ANTS-5570 baseline).
 
-- 📋 [ANTS-7972] **AboutDialogFits.BodyIsNeverClipped passes on every run, also under the full parallel suite.**
+- ✅ [ANTS-7972] **AboutDialogFits.BodyIsNeverClipped passes on every run, also under the full parallel suite.**
   In the 2026-12-18 full run (ctest --preset=default, -j4) it ended "Subprocess
   aborted" after 0.48 s; the run before and five solo runs right after passed.
   The log holds no message, since the preset does not print output on failure.
@@ -125959,7 +125979,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-5570 gate, 2026-12-18.
 
-- 📋 [ANTS-7973] **ClaudeStatusBarPerTab.Ants6321TabPollCountsHelperShell passes under the full parallel suite in CI's Ubuntu 24.04 image.**
+- ✅ [ANTS-7973] **ClaudeStatusBarPerTab.Ants6321TabPollCountsHelperShell passes under the full parallel suite in CI's Ubuntu 24.04 image.**
   The 2026-12-18 pre-push gate (build-test job, ubuntu 24.04) failed it at
   test_claude_status_bar_per_tab.cpp line 551: the first pollAllShells read the
   tab as NotRunning instead of Idle, 9 ms after starting the fake claude
@@ -125972,7 +125992,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: push gate, 2026-12-18.
 
-- 📋 [ANTS-7987] **Keep McpUnknownOpCode.Inv1 from reading another test process's feedback file under /tmp.**
+- ✅ [ANTS-7987] **Keep McpUnknownOpCode.Inv1 from reading another test process's feedback file under /tmp.**
   Seen 2026-12-19 in ctest --preset=default (-j4): Inv1EveryMultiOpVerbAnswersBadMode failed because feedback_log answered bad_args, not bad_mode. Its caller_cwd was /tmp/test_claude-RXAnhV, and the refusal named /tmp/test_claude-LRmUMr/Fx_Ants_MCP_Feedback.md, a file another test process had made, as the corpus. It passed when re-run alone. Two test processes share /tmp, so feedback-path derivation in one sees the other's temp folder. ANTS-7666 F0343 is a leak inside one process; this is between processes.
   How to prove: give the test a caller_cwd under a private parent folder (or a sandboxed claude.mcp_feedback_root) and show it stays bad_mode while a sibling test's Fx_Ants_MCP_Feedback.md exists under /tmp.
   **Layman:** One test can fail when another test running at the same moment leaves a file where it looks. It needs its own folder.
@@ -126529,7 +126549,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: in-session-2026-12-09.
 
-- 📋 [ANTS-7903] **RoadmapDialogRebuildCost.RecentCommitsDoNotBlock aborted once under the full suite.**
+- ✅ [ANTS-7903] **RoadmapDialogRebuildCost.RecentCommitsDoNotBlock aborted once under the full suite.**
   Found while running the full suite for ANTS-7902 (2026-12-09): "Subprocess aborted" in test_dialogs at -j4 under quiet-machine; it passed 3 of 3 alone. The crash text was lost because the run kept only its last 25 lines.
   First step: rerun the test_dialogs bundle under load with full output and read the abort message. Suspect the in-flight `git log` process the test waits on (spinUntil).
   How to prove: a loop of the test under load that aborted before and passes after.
@@ -126540,6 +126560,7 @@ Worked together from the fix sections above; pushed as one batch.
   QProcesses, so teardown is not the lead. The full-suite recipe now
   writes the whole ctest log to scratch, so a recurrence keeps the abort
   text; reopen work from that text.
+  2026-12-23: the cause was very likely 1b26926c4; see ANTS-8035.
   **Layman:** One roadmap-window test crashed once while every test ran at the same time, then passed when run alone. Find why and make it steady.
   Kind: fix.
   Source: in-session-2026-12-09.
@@ -130050,8 +130071,11 @@ write-code skill already run on every edit.
   Kind: feature.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
 
-- 📋 [ANTS-7885] **Every button state in every built-in theme keeps text at 4.5:1 contrast, hover included.**
+- ✅ [ANTS-7885] **Every button state in every built-in theme keeps text at 4.5:1 contrast, hover included.**
   Test every theme's normal, hover, pressed and checked button colours from themedstylesheet against WCAG 4.5:1, and fix the ones that fail. ANTS-7878's import report reuses the check for user themes. Hearth found an orange button that turned grey with black text on hover (HRTH-0171/0178). Hot reload: stylesheet colours apply on the next theme switch; no relaunch for a theme change.
+  2026-12-23: Text on buttons, selections, tabs and the status bar, and
+  the coloured badges, reaches 4.5:1 in every built-in theme; disabled
+  controls reach 3:1 (user approved).
   **Layman:** Button text stays easy to read when you hover over or press a button, in every theme.
   Kind: accessibility.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
@@ -130130,7 +130154,7 @@ merit whether or not the rest is built.
   Source: user-request-2026-09-06, ADR-0005 D6.
   Lanes: mcp, roadmap-store, build.
 
-- 📋 [ANTS-4907] **Phase 0b: keep a roadmap write off worker branches -- the orchestrator owns every shared record.**
+- ✅ [ANTS-4907] **Phase 0b: keep a roadmap write off worker branches -- the orchestrator owns every shared record.**
   ADR-0005's load-bearing decision, and the one that dissolves the
   write-collision problem instead of solving it. A roadmap_log write
   re-renders the WHOLE store into whichever branch is checked out
@@ -130149,7 +130173,7 @@ merit whether or not the rest is built.
   Source: user-request-2026-09-06, ADR-0005 D2.
   Lanes: mcp, roadmap-store.
 
-- 📋 [ANTS-4908] **Phase 1: a work queue with leases, in the store, with no schema bump.**
+- ✅ [ANTS-4908] **Phase 1: a work queue with leases, in the store, with no schema bump.**
   A task is a roadmap item plus a claim: owner, expiry, heartbeat, taken by
   an atomic conditional UPDATE. An expired lease returns the task to the
   queue, which is the whole answer to a worker that dies, hangs, or is
@@ -130162,12 +130186,13 @@ merit whether or not the rest is built.
 
   Verbs: queue, claim, heartbeat, release, list. Reads must stay cheap --
   the orchestrator polls.
+  2026-12-23: the spec review was capped and the spec accepted.
   **Layman:** A shared to-do list the sessions can safely take work from, one item at a time.
   Kind: implement.
   Source: user-request-2026-09-06, ADR-0005 D4.
   Lanes: mcp, roadmap-store.
 
-- 📋 [ANTS-4909] **Phase 2: spawn a worker -- expose launch as a guarded MCP verb.**
+- ✅ [ANTS-4909] **Phase 2: spawn a worker -- expose launch as a guarded MCP verb.**
   The mechanism already exists: `launch` and `new-tab` over the
   remote-control socket open a tab with a cwd and run a command, with
   control-char filtering and cwd validation. They are simply not MCP verbs.
@@ -130181,6 +130206,9 @@ merit whether or not the rest is built.
 
   Guard it: accept a cwd only where its git common directory resolves to the calling project's main checkout -- ANTS-4887's own test, already implemented as `rcMainCheckoutOf()` in src/remotecontrol.cpp. Not `allow_outside_root:true`, which is a blanket bypass. Same-UID trust (ADR-0004) means this is about confusion rather
   than attack, which is exactly what a guard is for.
+  2026-12-23: spec accepted after two review loops: 13 found, 13 fixed.
+  The code review then narrowed the prompt to plain ASCII. Record:
+  docs/reviews/ANTS-4909-colony-spawn-loop-log.md.
   **Layman:** Let the coordinating session open a new terminal tab already running a Claude session on its own copy of the code.
   Kind: implement.
   Source: user-request-2026-09-06, ADR-0005 D3.
@@ -131071,22 +131099,26 @@ that extend an earlier perf-pass bundle name it.
   Source: memory-perf-pass-2026-09-14.
   Lanes: mcp.
 
-- 📋 [ANTS-5209] **Remove the unused m_syncBuffer member from TerminalWidget.**
+- ✅ [ANTS-5209] **Remove the unused m_syncBuffer member from TerminalWidget.**
   src/terminalwidget.h declares QByteArray m_syncBuffer, and nothing else in src/ names it.
   **Layman:** A leftover buffer field in the terminal widget is never used.
   Kind: chore.
   Source: memory-perf-pass-2026-09-14.
   Lanes: terminal-core.
 
-- 📋 [ANTS-5210] **Check whether each tab needs its own copy of the shell history list.**
+- 🚫 [ANTS-5210] **Check whether each tab needs its own copy of the shell history list.**
   TerminalWidget holds QStringList m_historyEntries per widget. Unverified: whether every tab loads the same file. Direction: if so, share one list across tabs.
+  2026-12-23: checked, not worth doing. The history file here is 27 KB,
+  so roughly 100 KB per tab (estimate).
   **Layman:** Every tab may be loading its own copy of your command history.
   Kind: investigate.
   Source: memory-perf-pass-2026-09-14.
   Lanes: terminal-core.
 
-- 📋 [ANTS-5211] **Check whether captureScreenSnapshot reallocates every row on each capture.**
+- 🚫 [ANTS-5211] **Check whether captureScreenSnapshot reallocates every row on each capture.**
   Reported by the pass and not verified in source. No open item covers it; captureScreenSnapshot appears only in shipped race-fix items. Direction: read the function, and reuse row storage between captures if it does reallocate.
+  2026-12-23: checked, not worth doing. Nothing leaks; reusing rows
+  would hold the memory in every tab. The cost was not measured.
   **Layman:** Taking a snapshot of the screen may rebuild every row from scratch each time.
   Kind: investigate.
   Source: memory-perf-pass-2026-09-14.
@@ -133957,7 +133989,7 @@ here.)
   Source: in-session-2026-08-21 (noticed while landing ANTS-3771's cross-doc impact).
   Lanes: docs.
 
-- 📋 [ANTS-4627] **Music_Production's store holds four items its roadmap file does not, and a locator for one returns bullet_not_found.**
+- ✅ [ANTS-4627] **Music_Production's store holds four items its roadmap file does not, and a locator for one returns bullet_not_found.**
   Found while measuring the render gate for ANTS-4434; unrelated to that fix,
   so filed rather than folded in.
 
@@ -134032,6 +134064,8 @@ here.)
   ANTS-4491 case, not this one. Every other project's file carries its own
   ids.
   Verified live (2026-08-24), post-relaunch. `op:render` on Music_Production published all its stored ids into the file with zero content loss — every bullet and every body survived, confirmed by set-comparing headlines both directions. The locator then resolved: `op:annotate` for the previously-unfindable id no longer returns bullet_not_found. It refuses `render_gate_unmet` instead, naming that one item as its own offender, which is ANTS-4628 behaving as designed; a note declaring the Layman trailer on its first line is accepted in the same call. So the workaround is proven end to end. What remains open here is the ordering defect itself: the ants-v1 flip path locates in the markdown before dispatching to the store, so any migrated project whose file was never rendered is unreachable by id until someone renders it. The render is the remedy, not the fix.
+  2026-12-23: checked, already fixed. roadmap_store_locate INV-1 covers
+  every op, annotate included (ebc886e15).
   **Layman:** A project's stored roadmap items and its roadmap file have drifted apart, and asking for one of the stored items says it does not exist.
   Kind: investigate.
   Source: in-session-2026-08-23.
@@ -138413,7 +138447,7 @@ worked after these.
   Source: review-readability-2026-10-22 L26.
   Lanes: doc-engines.
 
-- 📋 [ANTS-6277] **LedgerWriteSafety.Ants5105HeldLockDelaysWritesOnlyBriefly failed once under the full suite.**
+- ✅ [ANTS-6277] **LedgerWriteSafety.Ants5105HeldLockDelaysWritesOnlyBriefly failed once under the full suite.**
   Seen 2026-10-24 in `ctest --preset=default` (-j4) during the L26
   readability run, which touched no ledger code. Passed 3/3 alone
   (--repeat until-fail:3). The log kept only the summary, so which of
@@ -138499,12 +138533,14 @@ worked after these.
   Source: self-found 2026-10-24 (ANTS-6137 lane).
   Lanes: mcp.
 
-- 📋 [ANTS-6281] **Ants MCP: roadmap_query with regex:true takes a leading "regex:" in query literally and silently matches nothing for that alternative.**
+- ✅ [ANTS-6281] **Ants MCP: roadmap_query with regex:true takes a leading "regex:" in query literally and silently matches nothing for that alternative.**
   Seen 2026-10-24: query "regex:mcp|readability" with regex:true
   returned only the readability sections; "mcp" alone returned 61.
   The reply carried no hint. workspace_search already hints when a
   regex holds literal spaces; the same kind of hint fits here, when a
   query starts with "regex:".
+  2026-12-23: roadmap_query replies with a query_hint when a regex
+  starts with a literal 'regex:'.
   **Layman:** A search typed the wrong way quietly found less than it should; the tool should warn.
   Kind: enhancement.
   Source: self-found 2026-10-24 (ANTS-6137 lane).
@@ -138611,7 +138647,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6301] **Use one success/failure colour pair for the exit stripe and the command-mark gutter (L03-F23).**
+- ✅ [ANTS-6301] **Use one success/failure colour pair for the exit stripe and the command-mark gutter (L03-F23).**
   The exit stripe paints 0x9ECE6A / 0xF7768E; the gutter paints
   0x9FE064 / 0xE06464. The greens nearly match; the reds differ
   (pink versus red). Not changed in the readability pass: which pair
@@ -138622,6 +138658,8 @@ worked after these.
   0xE06464, in both places. The true red keeps clear of the Background
   pink 0xF07AB4 on the Claude status dot. Not waiting on the user any
   more.
+  2026-12-23: Done by ANTS-6971 (50bbbb993): one named pair in both
+  places, the stripe's pair, by the user's later decision of 2026-11-27.
   **Layman:** The green and red that mark a command's result are two slightly different shades in two places; pick one pair.
   Kind: ux.
   Source: review-readability-2026-10-22.
@@ -138939,7 +138977,7 @@ worked after these.
   Source: ants-terminal-session-2026-11-20 (found in ANTS-6184).
   Lanes: tools.
 
-- 📋 [ANTS-6848] **The status bar's message slot shows only "…" on a fresh headless --e2e launch, with room to spare.**
+- ✅ [ANTS-6848] **The status bar's message slot shows only "…" on a fresh headless --e2e launch, with room to spare.**
   Seen in the ANTS-6184 launch check: QT_QPA_PLATFORM=offscreen, --e2e,
   own XDG dirs, one plugin calling ants.set_status("PLUGIN_STATUS_6184")
   in init.lua. The grab-image a few seconds after launch shows the branch
@@ -139166,43 +139204,58 @@ confirmed one. Investigate them after the readability fixes land
 
 refuted are not filed (L17-C3, L21-C6, L36-C6).
 
-- 📋 [ANTS-5815] **src/vtstream.cpp:37-44: On a write overflow, m_pasteBacklog.clear() drops both the rest of the paste and any keystrokes write() queued behind it (vtstream.cpp:98-100).**
+- 🚫 [ANTS-5815] **src/vtstream.cpp:37-44: On a write overflow, m_pasteBacklog.clear() drops both the rest of the paste and any keystrokes write() queued behind it (vtstream.cpp:98-100).**
   Lead L01-C1 from the readability review of 2026-10-22, lane vt-parser-pty.
   Location: src/vtstream.cpp:37-44
   On a write overflow, `m_pasteBacklog.clear()` drops both the rest of the paste and any keystrokes `write()` queued behind it (`vtstream.cpp:98-100`). The user loses typing with only a log warning. — Searched: none beyond these files (the `writeLost` emit site, `ptyhandler.cpp` around line 547).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/vtstream.cpp:start (writeLost
+  handler) / feedPaste). While a paste is pending, keystrokes stay in
+  the backlog and Pty gets only 64 KiB slices when `writeQueueEmpty()`,
+  under the 4 MiB cap, so writeLost cannot be a queue overflow then; it
+  can only be a fatal write on a dead master, where the queued keys
+  could not be delivered either.
   **Layman:** A possible bug in the code that reads what programs send to the terminal, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: vt-parser-pty.
 
-- 📋 [ANTS-5816] **src/vtstream.cpp:214-222: onPtyFinished sends a batch without ++m_inFlightBatches.**
+- 🚫 [ANTS-5816] **src/vtstream.cpp:214-222: onPtyFinished sends a batch without ++m_inFlightBatches.**
   Lead L01-C2 from the readability review of 2026-10-22, lane vt-parser-pty.
   Location: src/vtstream.cpp:214-222
   `onPtyFinished` sends a batch without `++m_inFlightBatches`. The GUI still calls `drainAck` for it (`terminalwidget.cpp`, end of the batch handler). The counter is guarded at 0, so this looks harmless after EOF, but the count no longer matches the batches. — Searched: `drainAck` in src.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/vtstream.cpp:onPtyFinished).
+  Intended and harmless: vtstream.h says `onPtyFinished may send one
+  batch past the cap`; drainAck is guarded at 0 and no input follows PTY
+  exit, so the counter has no further effect.
   **Layman:** A possible bug in the code that reads what programs send to the terminal, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: vt-parser-pty.
 
-- 📋 [ANTS-5817] **src/terminalgrid.cpp:1089-1133: the reset (ESC c) keeps the notify, OSC 52 and user-var quotas, but not m_queryRespCount/m_queryRespWindowStartMs, or m_osc133LastForgeryNotifyMs.**
+- ✅ [ANTS-5817] **src/terminalgrid.cpp:1089-1133: the reset (ESC c) keeps the notify, OSC 52 and user-var quotas, but not m_queryRespCount/m_queryRespWindowStartMs, or m_osc133LastForgeryNotifyMs.**
   Lead L02-C1 from the readability review of 2026-10-22, lane terminal-grid.
   Location: src/terminalgrid.cpp:1089-1133
   the reset (`ESC c`) keeps the notify, OSC 52 and user-var quotas, but not `m_queryRespCount`/`m_queryRespWindowStartMs`, or `m_osc133LastForgeryNotifyMs`. A stream that resets before each query refills the reply cap, by the same reasoning ANTS-5033 gives. It can also re-trigger the forgery alert past its cooldown. Searched: the RIS block only.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Only `m_quotas` is saved across
+  `*this = TerminalGrid(...)`; m_queryRespQuota and
+  m_osc133LastForgeryNotifyMs reset, so `ESC c` + `ESC[6n` repeated gets
+  unlimited replies and ESC c + forged OSC 133 re-fires the alert inside
+  the cooldown.
   **Layman:** A possible bug in the code that holds the text on screen and in scrollback, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-5818] **src/terminalgrid.cpp:1115 src/terminalgrid.h:803: the reset rebuilds the grid, so m_nextPromptRegionId goes back to 1.**
+- ✅ [ANTS-5818] **src/terminalgrid.cpp:1115 src/terminalgrid.h:803: the reset rebuilds the grid, so m_nextPromptRegionId goes back to 1.**
   Lead L02-C2 from the readability review of 2026-10-22, lane terminal-grid.
   Location: src/terminalgrid.cpp:1115 src/terminalgrid.h:803
   the reset rebuilds the grid, so `m_nextPromptRegionId` goes back to 1. The header says ids are "never reused". A `ScrollbackExporter` Cast request holding a pre-reset id could open a different block. Searched: `nextPromptRegionId`, which is only used at 1498.
@@ -139222,12 +139275,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `m_nextPromptRegionId` to 1. The widget's block-menu actions capture
   `blockId` and look it up after `menu.exec()` or a file dialog. A `reset`
   arriving in that window can make a s.
+  2026-12-23: confirmed and fixed. RIS rebuilds the grid so `quint64
+  m_nextPromptRegionId = 1; // ... never reused` is false; a block-menu
+  action or Cast export holding a pre-reset blockId can hit a different
+  block after `reset`.
   **Layman:** A possible bug in the code that holds the text on screen and in scrollback, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-5819] **src/terminalgrid.cpp:1115: the reset also sets m_scrollbackPushed back to 0.**
+- ✅ [ANTS-5819] **src/terminalgrid.cpp:1115: the reset also sets m_scrollbackPushed back to 0.**
   Lead L02-C3 from the readability review of 2026-10-22, lane terminal-grid.
   Location: src/terminalgrid.cpp:1115
   the reset also sets `m_scrollbackPushed` back to 0. It is documented as monotonic, and is diffed by `mainwindow_mcp.cpp:179` and `ScrollbackExporter::evictedLines`. Searched: `scrollbackPushed()`.
@@ -139238,36 +139295,48 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `terminalgrid.cpp:1045`. Details:
   docs/reviews/close-findings-2026-11-06.md. (Matched in review as:
   ANTS-5818/ANTS-5819, partial.)
+  2026-12-23: confirmed and fixed. RIS zeroes m_scrollbackPushed
+  (header: monotonic); get_scrollback since_cursor=100, reset, then 150
+  pushed lines returns cursor_stale:false with only 50+rows lines.
   **Layman:** A possible bug in the code that holds the text on screen and in scrollback, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-5820] **src/terminalgrid.cpp:2264: scrollUp pushes to m_scrollback but adds a link entry only when hlInRange.**
+- ✅ [ANTS-5820] **src/terminalgrid.cpp:2264: scrollUp pushes to m_scrollback but adds a link entry only when hlInRange.**
   Lead L02-C4 from the readability review of 2026-10-22, lane terminal-grid.
   Location: src/terminalgrid.cpp:2264
   `scrollUp` pushes to `m_scrollback` but adds a link entry only when `hlInRange`. If that is ever false, the two lists fall out of step for good, and the independent trim loops at 2274-2280 cannot realign them. Searched: none beyond this file. `hlInRange` looks normally true.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/terminalgrid.cpp:pushToScrollback). Links are no longer a
+  parallel list: `m_scrollbackHyperlinks.insert_or_assign(key,
+  std::move(spans))` is keyed by line index, and no hlInRange exists.
   **Layman:** A possible bug in the code that holds the text on screen and in scrollback, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-5821] **src/terminalgrid.cpp:865-905 inlineimagedecode.h:73-74: alt-screen *exit* does not drop staged Kitty chunks; entry does (799-802).**
+- ✅ [ANTS-5821] **src/terminalgrid.cpp:865-905 inlineimagedecode.h:73-74: alt-screen *exit* does not drop staged Kitty chunks; entry does (799-802).**
   Lead L02-C5 from the readability review of 2026-10-22, lane terminal-grid.
   Location: src/terminalgrid.cpp:865-905 inlineimagedecode.h:73-74
   alt-screen *exit* does not drop staged Kitty chunks; entry does (799-802). The predecoder comment says the grid drops them "on … a screen switch". Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. exitAltScreen never calls
+  resetKittyChunk(), and the grid prepends m_kittyChunkBuffer to the
+  next final frame (`fullData = std::move(m_kittyChunkBuffer)`), so an
+  alt-screen app quitting mid-upload corrupts the next main-screen
+  image.
   **Layman:** A possible bug in the code that holds the text on screen and in scrollback, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-5822] **src/scrollbackexporter.cpp:229: the HTML export opens a new <span> only when a colour changes.**
+- ✅ [ANTS-5822] **src/scrollbackexporter.cpp:229: the HTML export opens a new <span> only when a colour changes.**
   Lead L02-C6 from the readability review of 2026-10-22, lane terminal-grid.
   Location: src/scrollbackexporter.cpp:229
   the HTML export opens a new `<span>` only when a colour changes. A bold, italic, underline or strikethrough change with the same colours carries the previous span's classes. The HTML path also drops combining characters, which the Text and Cast paths keep. Searched: `fg != lastFg`; this is the only copy.
@@ -139276,12 +139345,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1297
   `src/scrollbackexporter.cpp:224`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. Span reopens only on `fg != lastFg ||
+  bg != lastBg || c == 0`, so bold/italic/underline/strike changes keep
+  the old classes, and the `combining` argument is unused in the Html
+  branch, dropping combining marks.
   **Layman:** A possible bug in the code that holds the text on screen and in scrollback, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-5823] **src/inlineimagedecode.cpp:61: keys->find("inline=1") is a substring match.**
+- ✅ [ANTS-5823] **src/inlineimagedecode.cpp:61: keys->find("inline=1") is a substring match.**
   Lead L02-C7 from the readability review of 2026-10-22, lane terminal-grid.
   Location: src/inlineimagedecode.cpp:61
   `keys->find("inline=1")` is a substring match. It also accepts, for example, `notinline=1`. Searched: none.
@@ -139290,12 +139363,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1298
   `src/inlineimagedecode.cpp:61`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. `if (keys->find("inline=1") ==
+  std::string::npos) return false;` accepts `File=notinline=1:` or
+  `inline=10`, contrary to the header "False when it is not an inline
+  (inline=1) image".
   **Layman:** A possible bug in the code that holds the text on screen and in scrollback, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-5824] **terminalwidget.cpp:5004-5010: toggleFoldAtCursor folds the first (oldest) finished region whose start is at or above the cursor, not the region containing it.**
+- ✅ [ANTS-5824] **terminalwidget.cpp:5004-5010: toggleFoldAtCursor folds the first (oldest) finished region whose start is at or above the cursor, not the region containing it.**
   Lead L03-C1 from the readability review of 2026-10-22, lane terminal-widget.
   Location: terminalwidget.cpp:5004-5010
   `toggleFoldAtCursor` folds the first (oldest) finished region whose start is at or above the cursor, not the region containing it. — Searched: none (read).
@@ -139304,24 +139381,33 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 43
   `terminalwidget.cpp:5059-5060`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (src/terminalwidget.cpp:toggleFoldAtCursor). Now walks newest first:
+  "for (size_t i = regions.size(); i-- > 0;) { if (globalLine >=
+  regions[i].startLine && canFold(regions, i))". Close-findings row 43
+  is this same lead.
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5825] **terminalwidget.cpp:1915-1935: quick-select keeps adding typed letters, but every label is one letter.**
+- ✅ [ANTS-5825] **terminalwidget.cpp:1915-1935: quick-select keeps adding typed letters, but every label is one letter.**
   Lead L03-C2 from the readability review of 2026-10-22, lane terminal-widget.
   Location: terminalwidget.cpp:1915-1935
   quick-select keeps adding typed letters, but every label is one letter. One wrong key means nothing can match until Esc. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. enterUrlQuickSelect gives one-letter
+  labels ("labels.mid(labelIdx, 1)") but keyPressEvent does
+  "m_quickSelectInput += ch" and compares equality; after one unmatched
+  letter no later letter can match until Esc.
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5826] **terminalwidget.cpp:1922-1930: opening a quick-select label:.**
+- ✅ [ANTS-5826] **terminalwidget.cpp:1922-1930: opening a quick-select label:.**
   Lead L03-C3 from the readability review of 2026-10-22, lane terminal-widget.
   Location: terminalwidget.cpp:1922-1930
   opening a quick-select label:
@@ -139332,36 +139418,49 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `terminalwidget.cpp:1910-1916`, a High use-after-free: `ql` is a
   reference into `m_quickSelectLabels`, which `exitUrlQuickSelect`
   clears. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (src/terminalwidget.cpp:keyPressEvent quick-select). The only
+  checkable claim (close-findings row 30, use-after-free) is fixed:
+  "const QuickSelectLabel ql = match; exitUrlQuickSelect();".
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5827] **Calls QDesktopServices::openUrl directly, skipping openHyperlink's OSC 8 phishing check.**
+- ✅ [ANTS-5827] **Calls QDesktopServices::openUrl directly, skipping openHyperlink's OSC 8 phishing check.**
   Lead L03-C4 from the readability review of 2026-10-22, lane terminal-widget.
   Location:
   calls `QDesktopServices::openUrl` directly, skipping `openHyperlink`'s OSC 8 phishing check
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/terminalwidget.cpp:keyPressEvent quick-select). Quick-select
+  links now go through "openUrlSpan(UrlSpan{ql.startCol, ql.endCol,
+  ql.matchText, ql.isFilePath, ql.isOsc8}, ql.globalLine)", which calls
+  openHyperlink.
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5828] **Sends ftp:// and file:// links (which urlRe at :4329 matches) to the "copy SHA/IP/email" branch.**
+- ✅ [ANTS-5828] **Sends ftp:// and file:// links (which urlRe at :4329 matches) to the "copy SHA/IP/email" branch.**
   Lead L03-C5 from the readability review of 2026-10-22, lane terminal-widget.
   Location:
   sends `ftp://` and `file://` links (which `urlRe` at `:4329` matches) to the "copy SHA/IP/email" branch — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/terminalwidget.cpp:enterUrlQuickSelect). Every detected span sets
+  "ql.isLink = true" and "if (ql.isLink)" opens it; only SHA/IP/email
+  matches are copied.
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5829] **terminalwidget.cpp:6289: "select command output" includes the command line, unlike outputTextAt.**
+- ✅ [ANTS-5829] **terminalwidget.cpp:6289: "select command output" includes the command line, unlike outputTextAt.**
   Lead L03-C6 from the readability review of 2026-10-22, lane terminal-widget.
   Location: terminalwidget.cpp:6289
   "select command output" includes the command line, unlike `outputTextAt`. — Searched: `PromptRegion` (`terminalgrid.h:108`); `endLine` has no comment there.
@@ -139373,36 +139472,49 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   output (OSC 133 C line, else the line after the prompt) and the click
   finds its block via promptRegionIndexAtLine. Still owed: a regression
   test, then the flip.
+  2026-12-23: checked, already fixed
+  (src/terminalwidget.cpp:selectCommandOutput). Selects "const auto
+  [outFirst, outEnd] = m_grid->promptRegionOutputLines(index);", the
+  same range outputTextAt uses.
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5830] **terminalwidget.cpp:6451-6453: rerunLastCommand returns success even when the confirm dialog is then cancelled.**
+- 🚫 [ANTS-5830] **terminalwidget.cpp:6451-6453: rerunLastCommand returns success even when the confirm dialog is then cancelled.**
   Lead L03-C7 from the readability review of 2026-10-22, lane terminal-widget.
   Location: terminalwidget.cpp:6451-6453
   `rerunLastCommand` returns success even when the confirm dialog is then cancelled. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/terminalwidget.cpp:rerunLastCommand). Documented: "returns the
+  index even when the re-run confirmation is then cancelled". Its one
+  caller (mainwindow_menus.cpp) only uses "if (idx < 0)" to show "no
+  completed command", so cancel gives no wrong message.
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5831] **terminalaccessible.cpp:18-19: screen-reader "line" requests get wrap-opportunity fragments, not rows.**
+- ✅ [ANTS-5831] **terminalaccessible.cpp:18-19: screen-reader "line" requests get wrap-opportunity fragments, not rows.**
   Lead L03-C8 from the readability review of 2026-10-22, lane terminal-widget.
   Location: terminalaccessible.cpp:18-19
   screen-reader "line" requests get wrap-opportunity fragments, not rows. — Searched: none. This is from my knowledge of the Qt API, not from docs on disk.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/terminalaccessible.cpp:textAtOffset). Line/paragraph requests
+  return the row: "if (isRowBoundary(boundaryType)) { const auto [start,
+  end] = rowAt(s, offset);" (ANTS-6654).
   **Layman:** A possible bug in the code that draws the terminal and handles typing and the mouse, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-5832] **src/mainwindow_tabs.cpp:1213-1266: newTabForRemote never calls saveTabOrderOnly(), so a remote-opened or welcome-install tab is missing from tab_order.txt until the 30 s save.**
+- ✅ [ANTS-5832] **src/mainwindow_tabs.cpp:1213-1266: newTabForRemote never calls saveTabOrderOnly(), so a remote-opened or welcome-install tab is missing from tab_order.txt until the 30 s save.**
   Lead L04-C1 from the readability review of 2026-10-22, lane mainwindow.
   Location: src/mainwindow_tabs.cpp:1213-1266
   `newTabForRemote` never calls `saveTabOrderOnly()`, so a remote-opened or welcome-install tab is missing from tab_order.txt until the 30 s save. Searched: read both bodies.
@@ -139411,90 +139523,123 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1312
   `src/mainwindow_tabs.cpp:1227`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (src/mainwindow_tabs.cpp:newTabForRemote / openShellTab).
+  newTabForRemote now opens through `openShellTab(cwd, &started,
+  background)`, which ends with `saveTabOrderOnly();`.
   **Layman:** A possible bug in the main window, its tabs and menus, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mainwindow.
 
-- 📋 [ANTS-5833] **src/mainwindow.cpp:3032-3105: An external config edit does not apply claude.mcp_enabled live, does not set up quake mode, and does not fire the plugin WindowConfigReloaded event.**
+- ✅ [ANTS-5833] **src/mainwindow.cpp:3032-3105: An external config edit does not apply claude.mcp_enabled live, does not set up quake mode, and does not fire the plugin WindowConfigReloaded event.**
   Lead L04-C2 from the readability review of 2026-10-22, lane mainwindow.
   Location: src/mainwindow.cpp:3032-3105
   An external config edit does not apply `claude.mcp_enabled` live, does not set up quake mode, and does not fire the plugin `WindowConfigReloaded` event. The Settings path does all three. Searched: read both paths.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/mainwindow.cpp:reapplyConfig).
+  Both paths call reapplyConfig(), which does `setupQuakeMode();
+  wireQuakeHotkey();`, fires WindowConfigReloaded and calls
+  `setMcpEnabled(m_config.claudeMcpEnabled())`.
   **Layman:** A possible bug in the main window, its tabs and menus, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mainwindow.
 
-- 📋 [ANTS-5834] **src/mainwindow_menus.cpp:955-1007: Settings-Apply does not repaint the tab bar or clear tab tooltips when claudeTabStatusIndicator is turned off; the external path does.**
+- ✅ [ANTS-5834] **src/mainwindow_menus.cpp:955-1007: Settings-Apply does not repaint the tab bar or clear tab tooltips when claudeTabStatusIndicator is turned off; the external path does.**
   Lead L04-C3 from the readability review of 2026-10-22, lane mainwindow.
   Location: src/mainwindow_menus.cpp:955-1007
   Settings-Apply does not repaint the tab bar or clear tab tooltips when `claudeTabStatusIndicator` is turned off; the external path does. Unverified whether SettingsDialog does it itself. Searched: none in settingsdialog.cpp for this.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/mainwindow.cpp:reapplyConfig).
+  The shared path, run on Settings Apply too, has `if (m_coloredTabBar)
+  m_coloredTabBar->update();` and clears every tab tooltip when
+  claudeTabStatusIndicator is off.
   **Layman:** A possible bug in the main window, its tabs and menus, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mainwindow.
 
-- 📋 [ANTS-5835] **src/mainwindow.cpp:2574-2586: The branch chip misses git worktrees, where .git is a file, and never checks /.**
+- ✅ [ANTS-5835] **src/mainwindow.cpp:2574-2586: The branch chip misses git worktrees, where .git is a file, and never checks /.**
   Lead L04-C4 from the readability review of 2026-10-22, lane mainwindow.
   Location: src/mainwindow.cpp:2574-2586
   The branch chip misses git worktrees, where `.git` is a file, and never checks `/`. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/gitrepo.h:branchOf/rootOf).
+  The chip uses `GitRepo::branchOf`, whose gitDirOf reads a worktree
+  `.git` FILE\x27s `gitdir:` line, and rootOf loops `if (exists(".git"))
+  return; if (!d.cdUp()) return {};`, which includes /.
   **Layman:** A possible bug in the main window, its tabs and menus, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mainwindow.
 
-- 📋 [ANTS-5836] **src/mainwindow_tabs.cpp:359-409: The permission-button retractions call clearStatusMessage(), which clears whatever message is current, possibly an unrelated one.**
+- ✅ [ANTS-5836] **src/mainwindow_tabs.cpp:359-409: The permission-button retractions call clearStatusMessage(), which clears whatever message is current, possibly an unrelated one.**
   Lead L04-C5 from the readability review of 2026-10-22, lane mainwindow.
   Location: src/mainwindow_tabs.cpp:359-409
   The permission-button retractions call `clearStatusMessage()`, which clears whatever message is current, possibly an unrelated one. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `retract` calls clearStatusMessage()
+  unconditionally, so a message shown after the sticky "Claude Code
+  permission:" one (e.g. a plugin status or error) is wiped when
+  toolFinished or the prompt clearing fires.
   **Layman:** A possible bug in the main window, its tabs and menus, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mainwindow.
 
-- 📋 [ANTS-5837] **src/mainwindow.cpp:1600: runKWinScript still uses a fixed per-tag script name, so the RC-52 race between two instances is live there.**
+- ✅ [ANTS-5837] **src/mainwindow.cpp:1600: runKWinScript still uses a fixed per-tag script name, so the RC-52 race between two instances is live there.**
   Lead L05-C1 from the readability review of 2026-10-22, lane chrome-widgets.
   Location: src/mainwindow.cpp:1600
   `runKWinScript` still uses a fixed per-tag script name, so the RC-52 race between two instances is live there. Searched: read `mainwindow.cpp` 1525-1660.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/kwinpositiontracker.cpp:runKWinScript). The name is per process
+  and call: "const QString scriptNameArg = QStringLiteral(\"string:\") +
+  kwinScriptName(tag);" (tag_pid_serial).
   **Layman:** A possible bug in the tab bar, side panels and other window parts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: chrome-widgets.
 
-- 📋 [ANTS-5838] **src/mainwindow.cpp:1625: the first stage's finished handler ignores the exit status, so "start" runs even when loading the script failed.**
+- ✅ [ANTS-5838] **src/mainwindow.cpp:1625: the first stage's finished handler ignores the exit status, so "start" runs even when loading the script failed.**
   Lead L05-C2 from the readability review of 2026-10-22, lane chrome-widgets.
   Location: src/mainwindow.cpp:1625
   the first stage's `finished` handler ignores the exit status, so "start" runs even when loading the script failed. When the second stage fails to start, the loaded script is never unloaded. Searched: same read.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/kwinpositiontracker.cpp:runKWinScript). First stage returns on
+  "if (status != QProcess::NormalExit || exitCode != 0)"; a second stage
+  that fails to start runs unload() ("if (error !=
+  QProcess::FailedToStart) return;").
   **Layman:** A possible bug in the tab bar, side panels and other window parts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: chrome-widgets.
 
-- 📋 [ANTS-5839] **src/tablistpanel.cpp:343: Glyph::Background gets an empty label, so tooltips and screen-reader text omit the state.**
+- ✅ [ANTS-5839] **src/tablistpanel.cpp:343: Glyph::Background gets an empty label, so tooltips and screen-reader text omit the state.**
   Lead L05-C3 from the readability review of 2026-10-22, lane chrome-widgets.
   Location: src/tablistpanel.cpp:343
   `Glyph::Background` gets an empty label, so tooltips and screen-reader text omit the state. Searched: `Glyph::Background`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/tablistpanel.cpp:TabListPanel::stateLabel). "case G::Background:
+  return QStringLiteral(\"Claude idle, background work running\");"
+  feeds both tooltip and accessible text.
   **Layman:** A possible bug in the tab bar, side panels and other window parts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -139519,31 +139664,39 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: chrome-widgets.
 
-- 📋 [ANTS-5841] **src/toggleswitch.cpp:71: QAccessibleStateChangeEvent is built with an empty State{}, so no changed-state bit (such as checked) is set, and assistive tools may ignore the event.**
+- ✅ [ANTS-5841] **src/toggleswitch.cpp:71: QAccessibleStateChangeEvent is built with an empty State{}, so no changed-state bit (such as checked) is set, and assistive tools may ignore the event.**
   Lead L05-C5 from the readability review of 2026-10-22, lane chrome-widgets.
   Location: src/toggleswitch.cpp:71
   `QAccessibleStateChangeEvent` is built with an empty `State{}`, so no changed-state bit (such as checked) is set, and assistive tools may ignore the event. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "QAccessibleStateChangeEvent ev(obj,
+  QAccessible::State{});" sets no changed bit; Qt's AT-SPI bridge emits
+  state-changed only per set bit (checked), so a screen reader is told
+  nothing when the toggle flips.
   **Layman:** A possible bug in the tab bar, side panels and other window parts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: chrome-widgets.
 
-- 📋 [ANTS-5842] **src/globalshortcutsportal.cpp:83: after a timeout, a late onCreateSessionResponse is disconnected; a late error reply is guarded by m_sessionPending.**
+- 🚫 [ANTS-5842] **src/globalshortcutsportal.cpp:83: after a timeout, a late onCreateSessionResponse is disconnected; a late error reply is guarded by m_sessionPending.**
   Lead L05-C6 from the readability review of 2026-10-22, lane chrome-widgets.
   Location: src/globalshortcutsportal.cpp:83
   after a timeout, a late `onCreateSessionResponse` is disconnected; a late error reply is guarded by `m_sessionPending`. I saw no defect; noted only because the order is subtle. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/globalshortcutsportal.cpp:GlobalShortcutsPortal). The lead itself
+  claims no defect, and the guard is there: "if (r.isError() &&
+  m_sessionPending)".
   **Layman:** A possible bug in the tab bar, side panels and other window parts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: chrome-widgets.
 
-- 📋 [ANTS-5843] **src/updatedialog.cpp:225: When isAllowedUrl(url) fails, the message uses m_session->error(), which is still empty, so the user sees "The download could not start: " with no reason.**
+- ✅ [ANTS-5843] **src/updatedialog.cpp:225: When isAllowedUrl(url) fails, the message uses m_session->error(), which is still empty, so the user sees "The download could not start: " with no reason.**
   Lead L06-C1 from the readability review of 2026-10-22, lane dialog-chrome-theme.
   Location: src/updatedialog.cpp:225
   When `isAllowedUrl(url)` fails, the message uses `m_session->error()`, which is still empty, so the user sees "The download could not start: " with no reason. — Searched: none.
@@ -139557,12 +139710,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `isAllowedUrl(url)` is false, the short-circuit skips `begin()`, so
   `m_session->error()` is empty and the user sees "The download could not
   start: " with no reason. — Searched: non.
+  2026-12-23: confirmed and fixed. "if (!SelfUpdate::isAllowedUrl(url)
+  || !m_session->begin()) fail(...arg(m_session->error()))": a
+  disallowed URL skips begin(), so the message ends with an empty
+  reason.
   **Layman:** A possible bug in the dialog windows and the colour themes, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: dialog-chrome-theme.
 
-- 📋 [ANTS-5844] **src/selfupdate.cpp:87-96: namesDir checks the boundary after the match but not before it.**
+- ✅ [ANTS-5844] **src/selfupdate.cpp:87-96: namesDir checks the boundary after the match but not before it.**
   Lead L06-C2 from the readability review of 2026-10-22, lane dialog-chrome-theme.
   Location: src/selfupdate.cpp:87-96
   `namesDir` checks the boundary after the match but not before it. A value holding `/x/tmp/.mount_A` matches APPDIR `/tmp/.mount_A`, so `relaunchCommand` could remove an unrelated variable. — Searched: none.
@@ -139576,12 +139733,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   checks only the character after the match. So `/home/u/tmp/.mount_X`
   matches an APPDIR of `/tmp/.mount_X` and is stripped from the relaunch
   environment. Its comment says "names d.
+  2026-12-23: confirmed and fixed. Checks only the character after the
+  match, so "/x/tmp/.mount_A" counts as naming APPDIR "/tmp/.mount_A"
+  and relaunchCommand drops it (needs the random mount name inside
+  another path, so very unlikely).
   **Layman:** A possible bug in the dialog windows and the colour themes, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: dialog-chrome-theme.
 
-- 📋 [ANTS-5845] **src/selfupdate.cpp:100-118: compareSemver compares a part like "0-rc1" as text, so "1.0.0-rc1" counts as newer than "1.0.0".**
+- 🚫 [ANTS-5845] **src/selfupdate.cpp:100-118: compareSemver compares a part like "0-rc1" as text, so "1.0.0-rc1" counts as newer than "1.0.0".**
   Lead L06-C3 from the readability review of 2026-10-22, lane dialog-chrome-theme.
   Location: src/selfupdate.cpp:100-118
   `compareSemver` compares a part like "0-rc1" as text, so "1.0.0-rc1" counts as newer than "1.0.0". The header's comment does not mention pre-release tags. — Searched: none.
@@ -139596,36 +139757,48 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `compareSemver` falls back to comparing text. The header
   (`selfupdate.h:26`) says only "X.Y.Z; a missing part is 0". Under the
   fallback, `0.8.0-rc1` sorts above `0.8.0`, so a stranger.
+  2026-12-23: checked, not a defect (src/selfupdate.cpp:compareSemver).
+  Suffixed versions are ruled out: release.yml refuses any tag not
+  matching ^v[0-9]+\.[0-9]+\.[0-9]+$ ("every release is a full public
+  release, tagged vX.Y.Z and nothing else"), and the header contract is
+  X.Y.Z.
   **Layman:** A possible bug in the dialog windows and the colour themes, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: dialog-chrome-theme.
 
-- 📋 [ANTS-5846] **src/verifytrust.cpp:196-199: A trust file that exists but cannot be read loads as empty, and the next saveToDisk replaces it by rename, losing its entries.**
+- ✅ [ANTS-5846] **src/verifytrust.cpp:196-199: A trust file that exists but cannot be read loads as empty, and the next saveToDisk replaces it by rename, losing its entries.**
   Lead L06-C4 from the readability review of 2026-10-22, lane dialog-chrome-theme.
   Location: src/verifytrust.cpp:196-199
   A trust file that exists but cannot be read loads as empty, and the next `saveToDisk` replaces it by rename, losing its entries. The comment says "Absent or unreadable — start with an empty trust set". — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. On open failure "return true" with an
+  empty set and m_loadedStamp already set, so the next addTrusted* does
+  not reload and saveToDisk renames over the unreadable file (e.g. mode
+  000 or root-owned), losing its entries.
   **Layman:** A possible bug in the dialog windows and the colour themes, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: dialog-chrome-theme.
 
-- 📋 [ANTS-5847] **src/auditdialog.cpp:2807: The Auto-fix button never appears after a completed run, only after Cancel.**
+- ✅ [ANTS-5847] **src/auditdialog.cpp:2807: The Auto-fix button never appears after a completed run, only after Cancel.**
   Lead L07-C1 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog.cpp:2807
   The Auto-fix button never appears after a completed run, only after Cancel. — Searched: `m_autofixBtn`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/auditdialog.cpp:finishRun).
+  finishRun, reached by completed runs (runNextCheck) as well as
+  cancelAudit, does "if (m_autofixBtn) m_autofixBtn->setVisible(true);".
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5848] **src/auditdialog.cpp:394: todo_scan and the other grep checks pick up the noise list.**
+- ✅ [ANTS-5848] **src/auditdialog.cpp:394: todo_scan and the other grep checks pick up the noise list.**
   Lead L07-C2 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog.cpp:394
   `todo_scan` and the other grep checks pick up the noise list. Every `TODO:` and `FIXME:` line, and any hit whose path contains "test", "example" or "sample", is dropped. That includes `conflict_markers` (Blocker) hits under `tests/`. — Searched: `dropIfContains` in auditengine.cpp.
@@ -139647,24 +139820,33 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   matches case-insensitively as the comment at `:106-107` says,
   `todo_scan` drops every `TODO:` and `FIXME:` line. — Searched: none
   (`AuditEngine::applyFilter` not read)..
+  2026-12-23: confirmed and fixed. Still adds
+  "test","example","sample","TODO:","FIXME:" to every addGrepCheck,
+  matched case-insensitively against path and line, so todo_scan drops
+  every `TODO:` and conflict_markers (and other hits) under tests/
+  vanish. The comment records it as this open item.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5849] **src/auditdialog.cpp:3073: todo_scan is in kSourceScannedChecks, so a TODO written in a comment may be dropped as "not code".**
+- ✅ [ANTS-5849] **src/auditdialog.cpp:3073: todo_scan is in kSourceScannedChecks, so a TODO written in a comment may be dropped as "not code".**
   Lead L07-C3 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog.cpp:3073
   `todo_scan` is in `kSourceScannedChecks`, so a TODO written in a comment may be dropped as "not code". — Searched: none. I did not read `AuditHygiene::lineHasCode`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/auditdialog_catalogue.cpp:addGeneralChecks).
+  "m_checks.last().codeLinesOnly = false;" for todo_scan (ANTS-6982);
+  kSourceScannedChecks is gone.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5850] **src/auditdialog.cpp:93: Self-exclusion names only auditdialog.cpp and auditdialog.h.**
+- ✅ [ANTS-5850] **src/auditdialog.cpp:93: Self-exclusion names only auditdialog.cpp and auditdialog.h.**
   Lead L07-C4 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog.cpp:93
   Self-exclusion names only `auditdialog.cpp` and `auditdialog.h`. The patterns now live in `auditdialog_catalogue.cpp`, and `cmd_injection_dyn` and `unsafe_deser` skip the file excludes entirely. — Searched: none beyond reading the catalogue.
@@ -139676,24 +139858,33 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   auditdialog_catalogue.cpp, leaving out _triage, _export, _debtsweep and
   _internal.h; the Sec in the name reads as security (still holds at
   6e46ef65).
+  2026-12-23: checked, already fixed
+  (src/auditdialog.cpp:kGrepFileExclSec). Now includes
+  "--exclude=auditdialog_catalogue.cpp"; cmd_injection_dyn and
+  unsafe_deser only --include py/js/php, so they never read the dialog
+  sources.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5851] **src/auditdialog.cpp:3322: The "actionable %" denominator adds m_suppressedKeys.size() (every key in the file, including keys for findings not in this run) to this run's finding count.**
+- ✅ [ANTS-5851] **src/auditdialog.cpp:3322: The "actionable %" denominator adds m_suppressedKeys.size() (every key in the file, including keys for findings not in this run) to this run's finding count.**
   Lead L07-C5 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog.cpp:3322
   The "actionable %" denominator adds `m_suppressedKeys.size()` (every key in the file, including keys for findings not in this run) to this run's finding count.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/auditdialog.cpp:noiseFloorLineHtml). "const int denominator =
+  c.total + c.suppressed;", and countFindings counts suppressed only
+  among this run's findings.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5852] **src/auditdialog.cpp:3257 3639: The omitted-count tail is gated on !m_showNewOnly but not on m_sinceBaseline.**
+- ✅ [ANTS-5852] **src/auditdialog.cpp:3257 3639: The omitted-count tail is gated on !m_showNewOnly but not on m_sinceBaseline.**
   Lead L07-C6 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog.cpp:3257 3639
   The omitted-count tail is gated on `!m_showNewOnly` but not on `m_sinceBaseline`.
@@ -139704,6 +139895,9 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   overflow (omittedCount) is held back only under New-only, not
   Since-baseline, so counts and the "... and N more" row (:3424) include
   findings Since-baseline would hide (still holds at 6e46ef65).
+  2026-12-23: confirmed and fixed. "if (r.omittedCount > 0 &&
+  !m_showNewOnly)" at both sites: under Since baseline, the unfiltered
+  over-cap tail is still added to totals and the "and N more" row.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -139812,19 +140006,23 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: audit-engine.
 
-- 📋 [ANTS-5858] **src/auditrunner.cpp:555: shellcheck is given the directory scripts. shellcheck does not walk directories, so the comment "lets it discover *.sh" is likely false.**
+- ✅ [ANTS-5858] **src/auditrunner.cpp:555: shellcheck is given the directory scripts. shellcheck does not walk directories, so the comment "lets it discover *.sh" is likely false.**
   Lead L08-C3 from the readability review of 2026-10-22, lane audit-engine.
   Location: src/auditrunner.cpp:555
   shellcheck is given the directory `scripts`. shellcheck does not walk directories, so the comment "lets it discover *.sh" is likely false. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/auditrunner.cpp:shellScriptsImpl). `ANTS-7984 — shellcheck reads
+  only files` — each folder target becomes the shell scripts under it,
+  and toolArgv appends that file list; no directory reaches shellcheck.
   **Layman:** A possible bug in the code-audit checker, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-engine.
 
-- 📋 [ANTS-5859] **src/auditrunner.cpp:2710,2720: writeSarif is passed req.projectRoot (the raw path) for its rootCanonical parameter, not canonProject.**
+- 🚫 [ANTS-5859] **src/auditrunner.cpp:2710,2720: writeSarif is passed req.projectRoot (the raw path) for its rootCanonical parameter, not canonProject.**
   Lead L08-C4 from the readability review of 2026-10-22, lane audit-engine.
   Location: src/auditrunner.cpp:2710,2720
   `writeSarif` is passed `req.projectRoot` (the raw path) for its `rootCanonical` parameter, not `canonProject`. — Searched: none.
@@ -139833,54 +140031,74 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 322
   `auditrunner.cpp:2717,2727`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, not a defect (src/auditrunner.cpp:writeSarif
+  call). The parameter only feeds buildVcsProvenanceBlock (git run in
+  that dir, and a file:// fallback URI when there is no remote); the raw
+  absolute caller path names the same directory, so no result is wrong.
   **Layman:** A possible bug in the code-audit checker, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-engine.
 
-- 📋 [ANTS-5860] **src/auditcache.cpp:209: A run with zero findings writes no sidecar, so the next since-last-run reports no_prior_findings after a clean run.**
+- 🚫 [ANTS-5860] **src/auditcache.cpp:209: A run with zero findings writes no sidecar, so the next since-last-run reports no_prior_findings after a clean run.**
   Lead L08-C5 from the readability review of 2026-10-22, lane audit-engine.
   Location: src/auditcache.cpp:209
   A run with zero findings writes no sidecar, so the next `since-last-run` reports `no_prior_findings` after a clean run. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/auditrunner.cpp:recordRun
+  call). Documented behaviour at the call: "A run with no findings
+  writes no sidecar, and the next since-last-run then reports
+  no_prior_findings" (ANTS-1870: "Default empty -> no sidecar").
   **Layman:** A possible bug in the code-audit checker, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-engine.
 
-- 📋 [ANTS-5861] **src/auditengine.cpp:1003: htmlCandidate.chop(6) assumes the path ends in .sarif.**
+- ✅ [ANTS-5861] **src/auditengine.cpp:1003: htmlCandidate.chop(6) assumes the path ends in .sarif.**
   Lead L08-C6 from the readability review of 2026-10-22, lane audit-engine.
   Location: src/auditengine.cpp:1003
   `htmlCandidate.chop(6)` assumes the path ends in `.sarif`. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/auditengine.cpp:htmlReportFor). `if
+  (htmlCandidate.endsWith(QStringLiteral(".sarif"),
+  Qt::CaseInsensitive)) htmlCandidate.chop(6);` (ANTS-6622).
   **Layman:** A possible bug in the code-audit checker, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-engine.
 
-- 📋 [ANTS-5862] **src/roadmapmigrateload.cpp:1319-1328: The first resolveLinkTarget call ignores SQL errors silently.**
+- ✅ [ANTS-5862] **src/roadmapmigrateload.cpp:1319-1328: The first resolveLinkTarget call ignores SQL errors silently.**
   Lead L09-C1 from the readability review of 2026-10-22, lane roadmap-store-a.
   Location: src/roadmapmigrateload.cpp:1319-1328
   The first `resolveLinkTarget` call ignores SQL errors silently. Because the error parameter is `nullptr`, a failed query reads as "does not resolve" and the id goes into `unresolved_links`. The sibling call collects and drops its error the same way, so the two behave alike, but neither surfaces a failure. — Searched: `resolveLinkTarget(` in `roadmapstore.h`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "const auto dst =
+  store.resolveLinkTarget(self.value_or(0), id);" passes no error, so a
+  failed query records the id in unresolved_links (the later link-write
+  call now does fail on err).
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-a.
 
-- 📋 [ANTS-5863] **src/roadmapmigrateload.cpp:83-87 src/roadmapmigrate.cpp:467-471: Two hand-kept copies of the archive-name regex, with a comment saying they must match.**
+- ✅ [ANTS-5863] **src/roadmapmigrateload.cpp:83-87 src/roadmapmigrate.cpp:467-471: Two hand-kept copies of the archive-name regex, with a comment saying they must match.**
   Lead L09-C2 from the readability review of 2026-10-22, lane roadmap-store-a.
   Location: src/roadmapmigrateload.cpp:83-87 src/roadmapmigrate.cpp:467-471
   Two hand-kept copies of the archive-name regex, with a comment saying they must match. They match today. I am not filing it as Q1 because no fix that patched both is shown. — Searched: none beyond reading both.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/roadmapmigrateload.cpp:isPlaceableSourcePath). One name reader
+  now:
+  "RoadmapMigrate::parseArchiveName(rel.mid(dir.size())).has_value();".
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -139907,43 +140125,57 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5865] **src/roadmapstore.cpp:1133 2922: In setItemField()/clearItemField(), !cur.exec() || !cur.next() reports an SQL failure as "no such item".**
+- ✅ [ANTS-5865] **src/roadmapstore.cpp:1133 2922: In setItemField()/clearItemField(), !cur.exec() || !cur.next() reports an SQL failure as "no such item".**
   Lead L10-C2 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:1133 2922
   In `setItemField()`/`clearItemField()`, `!cur.exec() || !cur.next()` reports an SQL failure as "no such item". Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `if (!cur.exec() || !cur.next()) {
+  ... "no such item %1"` still reports a failed provenance read to
+  setItemField/clearItemField callers as a missing item (the comment
+  above says so, but sibling storedExtras tells the two apart).
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5866] **src/roadmapstore.cpp:1143: Provenance that fails to parse becomes {}.**
+- 🚫 [ANTS-5866] **src/roadmapstore.cpp:1143: Provenance that fails to parse becomes {}.**
   Lead L10-C3 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:1143
   Provenance that fails to parse becomes `{}`. The merge then silently drops every other field's provenance (same at 2869 and 2927). Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/roadmapstore.cpp:provenanceWith). The only writers of
+  item.provenance are putItem (`canonicalJson(w.provenance)`),
+  writeItemColumn and markIdParsed (both provenanceWith, canonicalJson
+  of an object), so unparsable stored text cannot arise through the
+  code.
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5867] **src/roadmapstore.cpp:1511: The ignored error in syncConvertedLinks() swallows SQL failures from resolveLinkTarget(), not only ambiguity; the comment says ambiguity only.**
+- ✅ [ANTS-5867] **src/roadmapstore.cpp:1511: The ignored error in syncConvertedLinks() swallows SQL failures from resolveLinkTarget(), not only ambiguity; the comment says ambiguity only.**
   Lead L10-C4 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:1511
   The `ignored` error in `syncConvertedLinks()` swallows SQL failures from `resolveLinkTarget()`, not only ambiguity; the comment says ambiguity only. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `QString ignored; // an ambiguous id
+  is unconverted, not a failure` also swallows resolveLinkTarget
+  lastErr(q) on SQL failure, so the dep is listed unconverted and its
+  existing relates-to row is dropped with success.
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5868] **src/roadmapstore.cpp:3028: allocationFloor() keeps going after an SQL error and can return a floor of 0, which risks reissuing ids.**
+- ✅ [ANTS-5868] **src/roadmapstore.cpp:3028: allocationFloor() keeps going after an SQL error and can return a floor of 0, which risks reissuing ids.**
   Lead L10-C5 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:3028
   `allocationFloor()` keeps going after an SQL error and can return a floor of 0, which risks reissuing ids. `idHighWaterMark()` checks `err` afterwards; I did not check other callers. Searched: none.
@@ -139954,36 +140186,49 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   remotecontrol_roadmap_query.cpp:2324-2325 passes `&ignored` to
   allocationFloor. Fix both ends together (2026-11-09 paired review,
   L09-09).
+  2026-12-23: confirmed and fixed. allocationFloor returns 0/partial
+  when a read fails, and rlStoreIdHighWater does
+  `store.allocationFloor(projectId, prefix, &ignored)`, so the store
+  append paths allocate from a floor that may be too low
+  (storeAllocationFloor in roadmapfoldin also ignores err).
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5869] **src/roadmapstore.cpp:1711: appendHistory()'s refusal message calls historyBytes() again.**
+- 🚫 [ANTS-5869] **src/roadmapstore.cpp:1711: appendHistory()'s refusal message calls historyBytes() again.**
   Lead L10-C6 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:1711
   `appendHistory()`'s refusal message calls `historyBytes()` again. Outside a transaction this re-sums the table and bumps `historyMeasureCount()`, which is a test observable. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/roadmapstore.cpp:appendHistory). The second historyBytes() call
+  is only on the refusal path and only picks the message; it re-sums
+  outside a transaction but no user-visible result is wrong.
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5870] **src/roadmapstore.cpp:2771: setLegend(), setSectionSource()/Slug()/Intro() and updateSection() succeed on a missing row.**
+- ✅ [ANTS-5870] **src/roadmapstore.cpp:2771: setLegend(), setSectionSource()/Slug()/Intro() and updateSection() succeed on a missing row.**
   Lead L10-C7 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:2771
   `setLegend()`, `setSectionSource()`/`Slug()`/`Intro()` and `updateSection()` succeed on a missing row. The comment at 2791–2795 calls exactly this "a writer that always claims to have written". Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/roadmapstore.cpp:setLegend/setSectionSource/setSectionSlug/setSectionIntro/updateSection).
+  Each now ends `return execOneRow(q, QStringLiteral("no section
+  %1")...` (or "no project %1"), which fails on 0 rows.
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5871] **src/roadmapstore.cpp:93-98: ImmediateTx's rule ("a read-then-write method takes the write lock BEFORE its read") is followed only by the mail methods.**
+- ✅ [ANTS-5871] **src/roadmapstore.cpp:93-98: ImmediateTx's rule ("a read-then-write method takes the write lock BEFORE its read") is followed only by the mail methods.**
   Lead L10-C8 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:93-98
   `ImmediateTx`'s rule ("a read-then-write method takes the write lock BEFORE its read") is followed only by the mail methods. `setItemField()`, `clearItemField()`, `markIdParsed()`, `setElementPayload()`, `deleteElement()`, `fileItem()` and `deleteSection()` read and then write without it when no transaction is open. Searched: none.
@@ -139993,6 +140238,12 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2026-11-10 (ANTS-6721): re-found by the 2026-11-09 paired review (run
   1): setItemField's provenance read-then-write
   (roadmapstore.cpp:1227-1232) still has no ImmediateTx.
+  2026-12-23: checked, already fixed
+  (src/roadmapstore.cpp:writeItemColumn). `ImmediateTx tx(m_db,
+  m_inTransaction);` now covers set/clearItemField; the other named
+  methods are only called inside roadmapwrite/migration transactions
+  (`store.begin` = BEGIN IMMEDIATE) and end their cursors before
+  writing.
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140010,31 +140261,40 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-b.
 
-- 📋 [ANTS-5873] **src/roadmapparse.cpp:2070: linkIdsIn requires a letter-led prefix, so Blocked-by: 3D_E-0042. is read as prose and the link is lost, although idTokenPattern() accepts that id.**
+- ✅ [ANTS-5873] **src/roadmapparse.cpp:2070: linkIdsIn requires a letter-led prefix, so Blocked-by: 3D_E-0042. is read as prose and the link is lost, although idTokenPattern() accepts that id.**
   Lead L11-C1 from the readability review of 2026-10-22, lane roadmap-parse-render-a.
   Location: src/roadmapparse.cpp:2070
   `linkIdsIn` requires a letter-led prefix, so `Blocked-by: 3D_E-0042.` is read as prose and the link is lost, although `idTokenPattern()` accepts that id. — Searched: `-S?` over `src/`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. rxId is
+  "^[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+$" while idTokenPattern
+  admits digit-led prefixes, so "Blocked-by: 3D_E-0042." yields no link
+  on import (roadmapmigrate/foldin use extractLinkLines); the comment
+  only records it.
   **Layman:** A possible bug in the code that reads and writes the ROADMAP.md file, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-parse-render-a.
 
-- 📋 [ANTS-5874] **src/roadmapledger.cpp:31: \b<prefix>-\d+\b does not match synthesis ids (DEMO-S0001), so a commit naming one is reported as naming no id.**
+- ✅ [ANTS-5874] **src/roadmapledger.cpp:31: \b<prefix>-\d+\b does not match synthesis ids (DEMO-S0001), so a commit naming one is reported as naming no id.**
   Lead L11-C2 from the readability review of 2026-10-22, lane roadmap-parse-render-a.
   Location: src/roadmapledger.cpp:31
   `\b<prefix>-\d+\b` does not match synthesis ids (`DEMO-S0001`), so a commit naming one is reported as naming no id. — Searched: none beyond the file.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Pattern is "\b<prefix>-(\d+)\b", so a
+  commit naming DEMO-S0001 appears in commits_without_id and its item in
+  shipped_without_commit (roadmap_query mode:ledger). The comment "no
+  synthesised (`-S`) id" gives no reason.
   **Layman:** A possible bug in the code that reads and writes the ROADMAP.md file, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-parse-render-a.
 
-- 📋 [ANTS-5875] **src/roadmapparse.cpp:862 :913: the block stop startsWith("#") && !startsWith("#####") also ends a pass block at a non-heading line starting # (for example #hashtag), unlike headingLevel(), ….**
+- ✅ [ANTS-5875] **src/roadmapparse.cpp:862 :913: the block stop startsWith("#") && !startsWith("#####") also ends a pass block at a non-heading line starting # (for example #hashtag), unlike headingLevel(), ….**
   Lead L11-C3 from the readability review of 2026-10-22, lane roadmap-parse-render-a.
   Location: src/roadmapparse.cpp:862 :913
   the block stop `startsWith("#") && !startsWith("#####")` also ends a pass block at a non-heading line starting `#` (for example `#hashtag`), unlike `headingLevel()`, which needs `# `. — Searched: same test in `passheadingwrite.cpp:61`.
@@ -140043,36 +140303,48 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 328
   `roadmapparse.cpp:1642-1643`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. "return line.startsWith(QChar('#'))
+  && !line.startsWith(\"#####\")" ends a pass block at a "#hashtag"
+  line, though roadmapparse.h says "A heading of level 1-4 closes a pass
+  block"; a Status line below it is not read or rewritten.
   **Layman:** A possible bug in the code that reads and writes the ROADMAP.md file, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-parse-render-a.
 
-- 📋 [ANTS-5876] **src/roadmapparse.cpp:651: lineBeginsTrailerDecl is case-sensitive while rxLayman/rxEvidence are case-insensitive.**
+- ✅ [ANTS-5876] **src/roadmapparse.cpp:651: lineBeginsTrailerDecl is case-sensitive while rxLayman/rxEvidence are case-insensitive.**
   Lead L11-C4 from the readability review of 2026-10-22, lane roadmap-parse-render-a.
   Location: src/roadmapparse.cpp:651
   `lineBeginsTrailerDecl` is case-sensitive while `rxLayman`/`rxEvidence` are case-insensitive. A wrapped value can absorb a following hand-typed `layman:` line that the parser still reads as a declaration. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. A trailer key was matched
+  case-sensitively in one place and case-insensitively in the others;
+  both now agree.
   **Layman:** A possible bug in the code that reads and writes the ROADMAP.md file, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-parse-render-a.
 
-- 📋 [ANTS-5877] **src/passheadingwrite.cpp:208: rewriteStatusWord scans to the end of the file, not to the end of the pass block.**
+- ✅ [ANTS-5877] **src/passheadingwrite.cpp:208: rewriteStatusWord scans to the end of the file, not to the end of the pass block.**
   Lead L12-C1 from the readability review of 2026-10-22, lane roadmap-parse-render-b.
   Location: src/passheadingwrite.cpp:208
   `rewriteStatusWord` scans to the end of the file, not to the end of the pass block. If the located pass's Status line has no word and no glyph, `flipPassStatus` rewrites the next pass's Status line instead. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/passheadingwrite.cpp:flipPassStatus / rewriteStatusWord).
+  rewriteStatusWord stops at `end` and flipPassStatus passes the block
+  end: `rewriteStatusWord(lines, statusLine, keyword, emoji,
+  blockEnd);`.
   **Layman:** A possible bug in the code that reads and writes the ROADMAP.md file, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-parse-render-b.
 
-- 📋 [ANTS-5878] **src/roadmapfoldin.cpp:672: the dry-run id preview leaves out the store floor, so on a migrated project it can show a lower first id than the real allocation hands out (see the HIGH Q1 finding).**
+- ✅ [ANTS-5878] **src/roadmapfoldin.cpp:672: the dry-run id preview leaves out the store floor, so on a migrated project it can show a lower first id than the real allocation hands out (see the HIGH Q1 finding).**
   Lead L12-C2 from the readability review of 2026-10-22, lane roadmap-parse-render-b.
   Location: src/roadmapfoldin.cpp:672
   the dry-run id preview leaves out the store floor, so on a migrated project it can show a lower first id than the real allocation hands out (see the HIGH Q1 finding). — Searched: `storeAllocationFloor`.
@@ -140083,6 +140355,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   allocationFloor() as allocateIds, so the preview includes the store
   floor. Still owed: a regression test on a migrated project, then the
   flip.
+  2026-12-23: checked, already fixed (src/roadmapfoldin.cpp:peekIds).
+  peekIds uses `qMax<qint64>(insp.value, allocationFloor(projectPath))`,
+  the same floor (store included) as allocateIds;
+  tests/features/roadmap_alloc_store_floor INV-8 covers peekIds.
   **Layman:** A possible bug in the code that reads and writes the ROADMAP.md file, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140106,55 +140382,71 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: roadmap-parse-render-b.
 
-- 📋 [ANTS-5880] **src/roadmapwrite.cpp:85: contentKey's status-word list has todo, done and others, but not in/progress or shipped.**
+- ✅ [ANTS-5880] **src/roadmapwrite.cpp:85: contentKey's status-word list has todo, done and others, but not in/progress or shipped.**
   Lead L12-C4 from the readability review of 2026-10-22, lane roadmap-parse-render-b.
   Location: src/roadmapwrite.cpp:85
   `contentKey`'s status-word list has `todo`, `done` and others, but not `in`/`progress` or `shipped`. A line differing only by an `in-progress` keyword may be counted as text rather than restyle. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Leaving out `shipped` is deliberate
+  (ANTS-6907 comment), but `in-progress` tokenises to "in","progress",
+  which are not in kStatusWords: a file line differing from the render
+  only by that keyword (e.g. `- **Status**: in-progress` vs `done`) gets
+  no key twin and is counted as lost text, not restyle.
   **Layman:** A possible bug in the code that reads and writes the ROADMAP.md file, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-parse-render-b.
 
-- 📋 [ANTS-5881] **src/roadmapdialog.cpp:2623-2639: scanRenderedCards collects rm- names from character-fragment anchorNames().**
+- ✅ [ANTS-5881] **src/roadmapdialog.cpp:2623-2639: scanRenderedCards collects rm- names from character-fragment anchorNames().**
   Lead L13-C1 from the readability review of 2026-10-22, lane roadmap-dialog.
   Location: src/roadmapdialog.cpp:2623-2639
   `scanRenderedCards` collects `rm-` names from character-fragment `anchorNames()`. Cards are now `<tr id="rm-…">` (ANTS-3392 and ANTS-5604), and Qt may not attach a `<tr>`'s id to a character fragment. If it doesn't, scroll-anchor capture and restore find no cards and silently do nothing. — Searched: tests for `scanRenderedCards|anchorNames|captureScrollAnchor`. The only hit is a source-grep for `captureScrollAnchor()`; I found no behaviour test.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/roadmapdialog.cpp:card emitter
+  / scanRenderedCards). "Qt's HTML importer drops an id on a <tr>, so
+  scanRenderedCards() finds the card by this <a name> instead." — the
+  emitter writes <a name="rm-%1">.
   **Layman:** A possible bug in the roadmap window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-5882] **src/roadmapdialog.cpp:1551-1556: the h1 is emitted on every preset, despite "emit only on Full".**
+- ✅ [ANTS-5882] **src/roadmapdialog.cpp:1551-1556: the h1 is emitted on every preset, despite "emit only on Full".**
   Lead L13-C2 from the readability review of 2026-10-22, lane roadmap-dialog.
   Location: src/roadmapdialog.cpp:1551-1556
   the h1 is emitted on every preset, despite "emit only on Full". — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/roadmapdialog.cpp:renderHtml
+  h1). The comment now matches the code: "File title (large heading), on
+  every tab, followed by the per-status totals" (ANTS-6960); no "only on
+  Full" text remains.
   **Layman:** A possible bug in the roadmap window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-5883] **src/roadmapdialog.cpp:3027-3034: on any errorOccurred, including a timeout or read error while the process is running, the blame process is deleteLater()'d and nulled, which kills a live ….**
+- ✅ [ANTS-5883] **src/roadmapdialog.cpp:3027-3034: on any errorOccurred, including a timeout or read error while the process is running, the blame process is deleteLater()'d and nulled, which kills a live ….**
   Lead L13-C3 from the readability review of 2026-10-22, lane roadmap-dialog.
   Location: src/roadmapdialog.cpp:3027-3034
   on any `errorOccurred`, including a timeout or read error while the process is running, the blame process is `deleteLater()`'d and nulled, which kills a live process and marks the run answered. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/roadmapdialog.cpp:last-touch
+  errorOccurred). "if (e != QProcess::FailedToStart) return;"
+  (ANTS-6217).
   **Layman:** A possible bug in the roadmap window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-5884] **src/roadmapdialog.cpp:3337: compares markdown.size() (characters) against a byte cap, and checks only *before* adding each archive.**
+- ✅ [ANTS-5884] **src/roadmapdialog.cpp:3337: compares markdown.size() (characters) against a byte cap, and checks only *before* adding each archive.**
   Lead L13-C4 from the readability review of 2026-10-22, lane roadmap-dialog.
   Location: src/roadmapdialog.cpp:3337
   compares `markdown.size()` (characters) against a byte cap, and checks only *before* adding each archive. Each archive read can add up to 8 MiB, so the buffer can pass 64 MiB before the check fires. — Searched: none.
@@ -140167,12 +140459,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   markdown.size() (characters) is compared to a byte cap and checked only
   before each archive, so it can overshoot by up to one archive (still
   holds at 6e46ef65).
+  2026-12-23: checked, already fixed
+  (src/roadmapdialog.cpp:loadMarkdown). "if (markdown.size() +
+  archive.size() + truncated.size() > kAssembledCap)" checks before
+  appending; the leftover chars-vs-bytes unit only loosens a memory
+  bound for non-ASCII text.
   **Layman:** A possible bug in the roadmap window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-5885] **src/roadmapdialog.cpp:1484, 1544, 3293: the user-visible strings "⚠ Duplicate roadmap IDs", "Could not read this roadmap." and the live-file error are not passed through tr().**
+- 🚫 [ANTS-5885] **src/roadmapdialog.cpp:1484, 1544, 3293: the user-visible strings "⚠ Duplicate roadmap IDs", "Could not read this roadmap." and the live-file error are not passed through tr().**
   Lead L13-C5 from the readability review of 2026-10-22, lane roadmap-dialog.
   Location: src/roadmapdialog.cpp:1484, 1544, 3293
   the user-visible strings "⚠ Duplicate roadmap IDs", "Could not read this roadmap." and the live-file error are not passed through `tr()`. `[tool?: untranslated user-visible string]` — Searched: none.
@@ -140181,18 +140478,27 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1353
   `src/roadmapdialog.cpp:1500`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, not a defect (src/roadmapdialog.cpp). The strings
+  are still unwrapped, but no QTranslator or lupdate exists in src/CMake
+  so no user sees a different result; ROADMAP folds tr() lows into
+  ANTS-1080 ("the tr() low folds into ANTS-1080 (i18n scaffolding)").
   **Layman:** A possible bug in the roadmap window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-5886] **src/claudeintegration.cpp:17762-17784: an async audit_run poll leaves out the ANTS-4371 no-files evidence (tools_with_no_files, paths_given_total).**
+- ✅ [ANTS-5886] **src/claudeintegration.cpp:17762-17784: an async audit_run poll leaves out the ANTS-4371 no-files evidence (tools_with_no_files, paths_given_total).**
   Lead L14-C1 from the readability review of 2026-10-22, lane claude-integration-a.
   Location: src/claudeintegration.cpp:17762-17784
   an async `audit_run` poll leaves out the ANTS-4371 no-files evidence (`tools_with_no_files`, `paths_given_total`). An async zero-finding audit therefore looks the same as an audit that scanned nothing, which is the case ANTS-4371 calls the most consequential result. — Searched: none beyond the two builders.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeintegration_callpolicy.cpp:audit_run poll). "for (auto f =
+  j.done.constBegin(); f != j.done.constEnd(); ++f) env.insert(f.key(),
+  f.value());" where done is AuditRunner::doneEnvelope, which sets
+  paths_given_total and tools_with_no_files.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140217,7 +140523,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-a.
 
-- 📋 [ANTS-5888] **src/mcptoolregistry.cpp:1015,1061: indie_review_dispatch calls rc() without checking that the getter is set; rcDelegate checks with rc ? rc() : nullptr.**
+- 🚫 [ANTS-5888] **src/mcptoolregistry.cpp:1015,1061: indie_review_dispatch calls rc() without checking that the getter is set; rcDelegate checks with rc ? rc() : nullptr.**
   Lead L14-C3 from the readability review of 2026-10-22, lane claude-integration-a.
   Location: src/mcptoolregistry.cpp:1015,1061
   `indie_review_dispatch` calls `rc()` without checking that the getter is set; `rcDelegate` checks with `rc ? rc() : nullptr`. It then calls the getter again from the worker thread. — Searched: none.
@@ -140231,96 +140537,130 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   (!rc()) return` calls the getter without checking it is set.
   `rcDelegate` guards it (`rc ? rc() : nullptr`), and `RegistryHost`'s
   comment allows null fields in tests. An empty getter.
+  2026-12-23: checked, not a defect
+  (src/mcptoolregistry.cpp:indie_review_dispatch). Both hosts always
+  install the getter (mcpdmain "[&rc] { return &rc; }", mainwindow_mcp
+  passes rcGetter), and "if (!rc()) return" checks the pointer; the
+  later worker call reads the same value while the caller is joined.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-a.
 
-- 📋 [ANTS-5889] **src/claudeintegration.cpp:941: snap.contextPercent is computed against kDefaultContextWindowTokens, ignoring the user's window setting, and nothing in src reads it. [tool?: unused field].**
+- ✅ [ANTS-5889] **src/claudeintegration.cpp:941: snap.contextPercent is computed against kDefaultContextWindowTokens, ignoring the user's window setting, and nothing in src reads it. [tool?: unused field].**
   Lead L14-C4 from the readability review of 2026-10-22, lane claude-integration-a.
   Location: src/claudeintegration.cpp:941
   `snap.contextPercent` is computed against `kDefaultContextWindowTokens`, ignoring the user's window setting, and nothing in `src` reads it. [tool?: unused field] — Searched: `\.contextPercent\b` in `src` only, not tests.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeintegration.cpp:snapshot). No snap.contextPercent exists
+  any more in src or tests; only the live m_contextPercent measured
+  against m_contextWindowTokens.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-a.
 
-- 📋 [ANTS-5890] **src/claudeintegration.cpp:3790: / :3879 — roadmap_query's mode description loses the "report" explanation; sources and ledger are never described.**
+- ✅ [ANTS-5890] **src/claudeintegration.cpp:3790: / :3879 — roadmap_query's mode description loses the "report" explanation; sources and ledger are never described.**
   Lead L15-C1 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:3790
   / `:3879` — `roadmap_query`'s `mode` description loses the `"report"` explanation; `sources` and `ledger` are never described. Searched: read both assignments and the `props["mode"]` at line 3935.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (claudeintegration_store.cpp:modeProp description). A second
+  assignment appends the report gloss to the base text: '+
+  QStringLiteral(" ANTS-4501 — \"report\" returns ONE aggregate', and
+  the same literal goes on to describe "sources" and "ledger".
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5891] **src/claudeintegration.cpp:9566-9567: The line "Any continuation lines the previous value " appears twice, so spec_log's status description repeats a phrase.**
+- ✅ [ANTS-5891] **src/claudeintegration.cpp:9566-9567: The line "Any continuation lines the previous value " appears twice, so spec_log's status description repeats a phrase.**
   Lead L15-C2 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:9566-9567
   The line `"Any continuation lines the previous value "` appears twice, so `spec_log`'s `status` description repeats a phrase. Searched: the anchors file (no pin).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (claudeintegration_orientation.cpp:statusProp). The phrase now occurs
+  once: "Any continuation lines the previous value " "wrapped onto are
+  replaced too — pass " (line 426-427).
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5892] **src/claudeintegration.cpp:4850 :5044: The workspace_search detail says max_match_bytes defaults to off; the code default is 512.**
+- ✅ [ANTS-5892] **src/claudeintegration.cpp:4850 :5044: The workspace_search detail says max_match_bytes defaults to off; the code default is 512.**
   Lead L15-C3 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:4850 :5044
   The `workspace_search` detail says `max_match_bytes` defaults to off; the code default is 512. Searched: none beyond these lines.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (claudeintegration_codenav.cpp:workspace_search detail). Now reads
+  "`headline` to N UTF-8 bytes, default 512, range [50, 10000], 0 turns
+  it off".
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5893] **src/claudeintegration.cpp:5008: timeout_sec says "Clamped to [1, 30] (out-of-range falls back to default)", which contradicts itself.**
+- ✅ [ANTS-5893] **src/claudeintegration.cpp:5008: timeout_sec says "Clamped to [1, 30] (out-of-range falls back to default)", which contradicts itself.**
   Lead L15-C4 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:5008
   `timeout_sec` says "Clamped to [1, 30] (out-of-range falls back to default)", which contradicts itself. Searched: none (handler not read).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Text still says "Clamped to [1, 30]
+  (out-of-range falls back to default)"; parseBudgetAndFilters only
+  assigns budgetMs when in range, so timeout_sec:60 runs at 5 s, not
+  clamped to 30.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5894] **src/claudeintegration.cpp:5027: The max_bytes description says "unless you passed mode=headline_only", but workspace_search has no mode argument (it's headline_only:true).**
+- ✅ [ANTS-5894] **src/claudeintegration.cpp:5027: The max_bytes description says "unless you passed mode=headline_only", but workspace_search has no mode argument (it's headline_only:true).**
   Lead L15-C5 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:5027
   The `max_bytes` description says "unless you passed mode=headline_only", but `workspace_search` has no `mode` argument (it's `headline_only:true`). Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Still "unless you passed
+  mode=headline_only"; workspace_search takes no mode argument, only
+  headline_only:true.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5895] **src/claudeintegration.cpp:6262-6281 :6328-6338: The read_spill detail and the row_count text are garbled by mid-literal inserts.**
+- ✅ [ANTS-5895] **src/claudeintegration.cpp:6262-6281 :6328-6338: The read_spill detail and the row_count text are garbled by mid-literal inserts.**
   Lead L15-C6 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:6262-6281 :6328-6338
   The `read_spill` detail and the `row_count` text are garbled by mid-literal inserts.
   Premise check: PARTLY — `sed -n 6262,6338p claudeintegration.cpp`: read_spill text at 6262-6281 reads fine; the row-paging text at 6328-6338 has an ANTS-4375 clause inserted mid-sentence after "Row mode returns"
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (claudeintegration_codenav.cpp:read_spill rcP). The sentence is now
+  whole, the clause following it: "Row mode returns {mode:\"rows\", key,
+  rows, row_offset, total_rows, truncated}. ANTS-4375: `total_rows` is
+  ...". The read_spill detail text reads correctly.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5896] **src/claudeintegration.cpp:8812: untracked[] was promised removed in 0.7.93 and is still sent in 0.7.114.**
+- 🚫 [ANTS-5896] **src/claudeintegration.cpp:8812: untracked[] was promised removed in 0.7.93 and is still sent in 0.7.114.**
   Lead L15-C7 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:8812
   `untracked[]` was promised removed in 0.7.93 and is still sent in 0.7.114. Searched: `remotecontrol_feedback.cpp:2477`, `CMakeLists.txt`.
@@ -140330,114 +140670,164 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   full-review-2026-12-03: A-19a-L2 — src/remotecontrol_feedback.cpp:1723 —
   git_state sends every untracked path twice, in files[] and again in
   untracked[] (still holds at 6e46ef65).
+  2026-12-23: checked, not a defect
+  (remotecontrol_gitstate.cpp:parsePorcelain). Kept on purpose:
+  "untracked[] is still populated in parallel as a derived field, marked
+  DEPRECATED in the tool description; no removal date" (and
+  mcp_git_state/spec.md lists it). Only the old ANTS-1522 CHANGELOG
+  entry still says "removed in 0.7.93".
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5897] **src/claudeintegration.cpp:17103-17114: (outside my slice) — The refusal message itself says "Without either, this per-tab tool falls back to whichever tab Ants has focused", inside the very ….**
+- 🚫 [ANTS-5897] **src/claudeintegration.cpp:17103-17114: (outside my slice) — The refusal message itself says "Without either, this per-tab tool falls back to whichever tab Ants has focused", inside the very ….**
   Lead L15-C8 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:17103-17114
   (outside my slice) — The refusal message itself says "Without either, this per-tab tool falls back to whichever tab Ants has focused", inside the very branch that refuses instead of falling back. Searched: read lines 17085–17130.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (claudeintegration.cpp:tab_or_cwd_required refusal). The wording is
+  specified verbatim in
+  docs/specs/ANTS-1415-callercwdcontract-tabspecific.md § 3.2 ("Without
+  either, this per-tab tool falls back to whichever tab Ants has
+  focused"), as the reason for refusing.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5898] **src/claudeintegration.cpp:3135: The roadmap_query detail still has its old opener, "Query the active tab's ROADMAP.md", mid-text, while the tool requires caller_cwd.**
+- ✅ [ANTS-5898] **src/claudeintegration.cpp:3135: The roadmap_query detail still has its old opener, "Query the active tab's ROADMAP.md", mid-text, while the tool requires caller_cwd.**
   Lead L15-C9 from the readability review of 2026-10-22, lane claude-integration-b.
   Location: src/claudeintegration.cpp:3135
   The `roadmap_query` detail still has its old opener, "Query the active tab's ROADMAP.md", mid-text, while the tool requires `caller_cwd`. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (claudeintegration_store.cpp:roadmapTool description/detail). Openers
+  now read "Query ROADMAP.md as structured bullets" and "Query
+  caller_cwd's project ROADMAP.md"; no "active tab's ROADMAP.md" text
+  remains in claudeintegration*.cpp.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-b.
 
-- 📋 [ANTS-5899] **src/claudeintegration.cpp:11081: The verify_changes description lists a setting called lines, but the real setting, which the handler reads, is max_log_lines (11192).**
+- ✅ [ANTS-5899] **src/claudeintegration.cpp:11081: The verify_changes description lists a setting called lines, but the real setting, which the handler reads, is max_log_lines (11192).**
   Lead L16-C1 from the readability review of 2026-10-22, lane claude-integration-c.
   Location: src/claudeintegration.cpp:11081
   The `verify_changes` description lists a setting called `lines`, but the real setting, which the handler reads, is `max_log_lines` (11192). Strict clients refuse unknown settings, so a caller who follows the description gets refused. — Searched: `max_log_lines` (`remotecontrol_review.cpp:1016`, `1184`).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeintegration_orientation.cpp:verify_changes). The
+  description now reads `gates (subset of build|tests|lint),
+  max_log_lines, ` and the schema key is max_log_lines.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-c.
 
-- 📋 [ANTS-5900] **src/claudeintegration.cpp:15931: session_memory's caller_cwd text says every op refuses when it doesn't match the focused tab's folder.**
+- ✅ [ANTS-5900] **src/claudeintegration.cpp:15931: session_memory's caller_cwd text says every op refuses when it doesn't match the focused tab's folder.**
   Lead L16-C2 from the readability review of 2026-10-22, lane claude-integration-c.
   Location: src/claudeintegration.cpp:15931
   `session_memory`'s `caller_cwd` text says every op refuses when it doesn't match the focused tab's folder. The tool's own description (15892–15897) says get and list read across tabs directly. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeintegration_reports.cpp:session_memory caller_cwd). The
+  text now reads `Your $PWD, required on every op. get and list read
+  from it directly; set and delete refuse on mismatch`, matching the
+  description and the gate.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-c.
 
-- 📋 [ANTS-5901] **src/claudeintegration.cpp:10996: The indie_review_dispatch description says it "Replaces the per-Agent fan-out in the /indie-review skill".**
+- ✅ [ANTS-5901] **src/claudeintegration.cpp:10996: The indie_review_dispatch description says it "Replaces the per-Agent fan-out in the /indie-review skill".**
   Lead L16-C3 from the readability review of 2026-10-22, lane claude-integration-c.
   Location: src/claudeintegration.cpp:10996
   The `indie_review_dispatch` description says it "Replaces the per-Agent fan-out in the /indie-review skill". The sentence appended at 16354–16362 says "/indie-review keeps its own fan-out". — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeintegration_orientation.cpp:indie_review_dispatch). The
+  description now starts `Server-side code review on the project\x27s
+  configured AI endpoint` with no "Replaces the per-Agent fan-out", and
+  the appended sentence is `Weaker reviewer: a local model, NOT Claude
+  subagents`.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-c.
 
-- 📋 [ANTS-5902] **src/claudeintegration.cpp:11210 11221: The audit_run description and detail leave clang-tidy out, though auto-detect runs it.**
+- ✅ [ANTS-5902] **src/claudeintegration.cpp:11210 11221: The audit_run description and detail leave clang-tidy out, though auto-detect runs it.**
   Lead L16-C4 from the readability review of 2026-10-22, lane claude-integration-c.
   Location: src/claudeintegration.cpp:11210 11221
   The `audit_run` description and detail leave clang-tidy out, though auto-detect runs it. — Searched: `kAutoDetectTools`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeintegration_orientation.cpp:audit_run). Description and
+  detail are built from AuditRunner::kKnownTools() (clang-tidy included)
+  and the tools text says `auto-detect every runnable tool EXCEPT mypy
+  ... clang-tidy included`.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-c.
 
-- 📋 [ANTS-5903] **src/claudeintegration.cpp:11169 11469: against 2676 — The hand-written settings text says the focused-tab check refuses a mismatch; the shared helper says there is no focused-tab fallback.**
+- ✅ [ANTS-5903] **src/claudeintegration.cpp:11169 11469: against 2676 — The hand-written settings text says the focused-tab check refuses a mismatch; the shared helper says there is no focused-tab fallback.**
   Lead L16-C5 from the readability review of 2026-10-22, lane claude-integration-c.
   Location: src/claudeintegration.cpp:11169 11469
   against `2676` — The hand-written settings text says the focused-tab check refuses a mismatch; the shared helper says there is no focused-tab fallback. One of them is stale, and I cannot tell which. — Searched: `makeCallerCwdReadProp`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Both say `Mutating verbs refuse on
+  mismatch with the focused tab\x27s cwd`, but audit_run only runs
+  resolveInflightCallerCwd (directory exists); RcGate::checkCallerCwd is
+  called only for session_memory, workflow_state and verify_changes. The
+  shared "no focused-tab fallback" line is true and not in conflict.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-c.
 
-- 📋 [ANTS-5904] **src/claudeintegration.cpp:10388 10495: The find_definition and find_caller descriptions leave out the generic and GLSL languages, which the language setting accepts.**
+- ✅ [ANTS-5904] **src/claudeintegration.cpp:10388 10495: The find_definition and find_caller descriptions leave out the generic and GLSL languages, which the language setting accepts.**
   Lead L16-C6 from the readability review of 2026-10-22, lane claude-integration-c.
   Location: src/claudeintegration.cpp:10388 10495
   The `find_definition` and `find_caller` descriptions leave out the generic and GLSL languages, which the language setting accepts. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. GLSL is now listed, but both
+  descriptions name only `C++, Python, Lua, Shell, GLSL, CMake, NASM,
+  YAML` while lang accepts "generic" (Lang::Generic: Rust, Go, JS/TS and
+  other brace languages).
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-c.
 
-- 📋 [ANTS-5905] **src/claudeintegration.cpp:15767–15768: The tool_info selection_hint reads "tools/list snapshot snapshot" (repeated word).**
+- ✅ [ANTS-5905] **src/claudeintegration.cpp:15767–15768: The tool_info selection_hint reads "tools/list snapshot snapshot" (repeated word).**
   Lead L16-C7 from the readability review of 2026-10-22, lane claude-integration-c.
   Location: src/claudeintegration.cpp:15767–15768
   The `tool_info` selection_hint reads "tools/list snapshot snapshot" (repeated word). — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeintegration_reports.cpp:tool_info selection_hint). The text
+  now reads `re-paying for the full tools/list snapshot, or catalog:true
+  for the whole toolkit` with no repeated word.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140455,19 +140845,24 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-5907] **src/claudestatuswidgets.cpp:2589-2592: A cached multiplier computed while the session was mechanical stays at 1.5 after the session stops being mechanical (the real rule gives 2.0).**
+- ✅ [ANTS-5907] **src/claudestatuswidgets.cpp:2589-2592: A cached multiplier computed while the session was mechanical stays at 1.5 after the session stops being mechanical (the real rule gives 2.0).**
   Lead L17-C2 from the readability review of 2026-10-22, lane claude-session-widgets.
   Location: src/claudestatuswidgets.cpp:2589-2592
   A cached multiplier computed while the session was mechanical stays at 1.5 after the session stops being mechanical (the real rule gives 2.0). — Searched: modelautoswitch.cpp:227-246.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudestatuswidgets_modelswitch.cpp:conservatismMultiplierFor).
+  Only the ledger inputs are cached; "return
+  ModelAutoSwitch::conservatismDwellMultiplier(in.measured, in.regret,
+  in.floor, isMechanical);" runs every tick.
   **Layman:** A possible bug in the Claude status bar and task list, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-5908] **src/claudebgtasksdialog.cpp:67-77: with claudebgtasks.cpp:428 — An agent's outputPath comes from toolUseResult.outputFile.**
+- ✅ [ANTS-5908] **src/claudebgtasksdialog.cpp:67-77: with claudebgtasks.cpp:428 — An agent's outputPath comes from toolUseResult.outputFile.**
   Lead L17-C4 from the readability review of 2026-10-22, lane claude-session-widgets.
   Location: src/claudebgtasksdialog.cpp:67-77
   with `claudebgtasks.cpp:428` — An agent's `outputPath` comes from `toolUseResult.outputFile`. If that is not under `/tmp/claude-$UID/`, `tailPathSafe` refuses it and the dialog always shows "(no output yet)" for agents. Monitors have no outputPath at all. — Searched: none beyond these two files.
@@ -140476,36 +140871,49 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1374
   `src/claudebgtasksdialog.cpp:71-73`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. Requires canonical path under
+  /tmp/claude-$UID/, but agent tasks/<id>.output files are symlinks into
+  ~/.claude/projects/*/subagents/*.jsonl (180 such links on this
+  machine), so agents always show "(no output yet)". Monitors are given
+  no outputPath.
   **Layman:** A possible bug in the Claude status bar and task list, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-5909] **src/claudestatuswidgets.cpp:2243, 2447, 2456, 2690: A fresh Config() (full file parse) on each call, which the ANTS-2116/4457 comments say was removed from this timer path.**
+- ✅ [ANTS-5909] **src/claudestatuswidgets.cpp:2243, 2447, 2456, 2690: A fresh Config() (full file parse) on each call, which the ANTS-2116/4457 comments say was removed from this timer path.**
   Lead L17-C5 from the readability review of 2026-10-22, lane claude-session-widgets.
   Location: src/claudestatuswidgets.cpp:2243, 2447, 2456, 2690
   A fresh `Config()` (full file parse) on each call, which the ANTS-2116/4457 comments say was removed from this timer path. — Searched: anchor TSV (switch_confirm_config_reuse pins `cachedConfig(`).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudestatuswidgets_modelswitch.cpp). The timer paths use
+  "cachedConfig().claudeAutoModelConfirmUserSwitch()" (ANTS-4457); the
+  only Config() left is inside cachedConfig itself.
   **Layman:** A possible bug in the Claude status bar and task list, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-5910] **src/claudeprojects.cpp:276-279: m_projects[projIdx] with no bounds check, unlike the sibling slots.**
+- ✅ [ANTS-5910] **src/claudeprojects.cpp:276-279: m_projects[projIdx] with no bounds check, unlike the sibling slots.**
   Lead L17-C6 from the readability review of 2026-10-22, lane claude-session-widgets.
   Location: src/claudeprojects.cpp:276-279
   `m_projects[projIdx]` with no bounds check, unlike the sibling slots. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/claudeprojects.cpp:selectedProjectIndex). "return (i >= 0 && i <
+  m_projects.size()) ? i : -1;" and onProjectSelected returns on projIdx
+  < 0.
   **Layman:** A possible bug in the Claude status bar and task list, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-5911] **src/remotecontrol.cpp:2403-2407: On the markdown path, flipping an ants-v1 bullet whose current status is 🚫 matches no old emoji, so applyAntsV1Flip returns without changing anything.**
+- ✅ [ANTS-5911] **src/remotecontrol.cpp:2403-2407: On the markdown path, flipping an ants-v1 bullet whose current status is 🚫 matches no old emoji, so applyAntsV1Flip returns without changing anything.**
   Lead L18-C1 from the readability review of 2026-10-22, lane mcp-transport.
   Location: src/remotecontrol.cpp:2403-2407
   On the markdown path, flipping an ants-v1 bullet whose current status is 🚫 matches no old emoji, so `applyAntsV1Flip` returns without changing anything. The caller then carries on with `fromStatus` = 🚫. — Searched: callers (`remotecontrol_roadmap_log.cpp:2118`, `_batch.cpp:1022`). I read 2060-2120 and saw no from-dropped refusal there; I didn't read further.
@@ -140516,12 +140924,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   emoji through rcStatusEmojiAt(), which knows 🚫, so a dropped ants-v1
   bullet now flips on the markdown path. Still owed: a regression test,
   then the flip.
+  2026-12-23: checked, already fixed
+  (src/remotecontrol.cpp:applyAntsV1Flip). `const QString oldEmoji =
+  rcStatusEmojiAt(line, 2);` walks kStatuses, which includes the dropped
+  glyph, so a dropped ants-v1 bullet flips. (A regression test was noted
+  as still owed.)
   **Layman:** A possible bug in the connection Claude Code sessions use to talk to the terminal, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-transport.
 
-- 📋 [ANTS-5912] **src/mcpdforwarder.cpp:107, 124: "reply exceeded 10 MiB" and "closed mid-reply" both come back as no_terminal ("no Ants Terminal is running", hint "start Ants Terminal"), even after st->sent.**
+- ✅ [ANTS-5912] **src/mcpdforwarder.cpp:107, 124: "reply exceeded 10 MiB" and "closed mid-reply" both come back as no_terminal ("no Ants Terminal is running", hint "start Ants Terminal"), even after st->sent.**
   Lead L18-C2 from the readability review of 2026-10-22, lane mcp-transport.
   Location: src/mcpdforwarder.cpp:107, 124
   "reply exceeded 10 MiB" and "closed mid-reply" both come back as `no_terminal` ("no Ants Terminal is running", hint "start Ants Terminal"), even after `st->sent`. That goes against the ANTS-4845 reasoning at 81-82, and a caller may retry a write that already happened. — Searched: none.
@@ -140536,108 +140949,150 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `:106-108` — Once `st->sent` is true, a disconnect or an oversized reply
   still returns `no_terminal` with the hint "start Ants Terminal". By
   ANTS-4845's own reasoning (line 81), the .
+  2026-12-23: confirmed and fixed. After st->sent, the oversize branch
+  does `finish(false, noTerminalEnvelope("reply exceeded %1 MiB"))` and
+  `disconnected` does noTerminalEnvelope("closed mid-reply"/"closed
+  without replying"): a write that may have happened is reported as "no
+  Ants Terminal is running".
   **Layman:** A possible bug in the connection Claude Code sessions use to talk to the terminal, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-transport.
 
-- 📋 [ANTS-5913] **src/remotecontrol.cpp:259-288: findChangelogUnder ignores the ANTS-5667 repo_root redirect, so a folder that declares repo_root resolves its changelog somewhere different from its roadmap.**
+- ✅ [ANTS-5913] **src/remotecontrol.cpp:259-288: findChangelogUnder ignores the ANTS-5667 repo_root redirect, so a folder that declares repo_root resolves its changelog somewhere different from its roadmap.**
   Lead L18-C3 from the readability review of 2026-10-22, lane mcp-transport.
   Location: src/remotecontrol.cpp:259-288
   `findChangelogUnder` ignores the ANTS-5667 `repo_root` redirect, so a folder that declares `repo_root` resolves its changelog somewhere different from its roadmap. — Searched: `repoRootOf` usage in this file (one site, line 163).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol.cpp:findChangelogUnder). `return
+  findUpToRepo(canonicalRoot, probeDir);`, which probes
+  `ProjectSettings::repoRootOf(dir)` exactly as the roadmap finder does.
   **Layman:** A possible bug in the connection Claude Code sessions use to talk to the terminal, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-transport.
 
-- 📋 [ANTS-5914] **src/remotecontrol.cpp:534-549: rcStripBodyFields removes body, body_truncated and composed_trailers, but leaves body_bytes (ANTS-4904).**
+- ✅ [ANTS-5914] **src/remotecontrol.cpp:534-549: rcStripBodyFields removes body, body_truncated and composed_trailers, but leaves body_bytes (ANTS-4904).**
   Lead L18-C4 from the readability review of 2026-10-22, lane mcp-transport.
   Location: src/remotecontrol.cpp:534-549
   `rcStripBodyFields` removes `body`, `body_truncated` and `composed_trailers`, but leaves `body_bytes` (ANTS-4904). By ANTS-4813's own reasoning, that field describes a body the reply no longer carries. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. The section path builds with
+  kRoadmapQueryBodyCap (query_verb `rcBuildBulletCacheArray(... :
+  kRoadmapQueryBodyCap)`), so rcSetBodyFields records body_bytes for
+  long bodies; rcStripBodyFields removes
+  body/body_truncated/composed_trailers only, leaving body_bytes on a
+  reply without bodies.
   **Layman:** A possible bug in the connection Claude Code sessions use to talk to the terminal, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-transport.
 
-- 📋 [ANTS-5915] **src/remotecontrol.cpp:1094: C1 controls pass through rcSanitizeBulletField into ROADMAP.md, unlike filterControlChars and cwdHasBadByte in remotecontrol.h.**
+- ✅ [ANTS-5915] **src/remotecontrol.cpp:1094: C1 controls pass through rcSanitizeBulletField into ROADMAP.md, unlike filterControlChars and cwdHasBadByte in remotecontrol.h.**
   Lead L18-C5 from the readability review of 2026-10-22, lane mcp-transport.
   Location: src/remotecontrol.cpp:1094
   C1 controls pass through `rcSanitizeBulletField` into ROADMAP.md, unlike `filterControlChars` and `cwdHasBadByte` in remotecontrol.h. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol.cpp:rcSanitizeBulletField). `if (u < 0x20 || (u >=
+  0x7f && u <= 0x9f)) continue;` drops C1 (ANTS-6233).
   **Layman:** A possible bug in the connection Claude Code sessions use to talk to the terminal, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-transport.
 
-- 📋 [ANTS-5916] **src/remotecontrol_roadmap_log.cpp:1456: Pass-note dates and the re-dated Status line use the real clock, not RoadmapClock, so a test that overrides "today" won't move them.**
+- ✅ [ANTS-5916] **src/remotecontrol_roadmap_log.cpp:1456: Pass-note dates and the re-dated Status line use the real clock, not RoadmapClock, so a test that overrides "today" won't move them.**
   Lead L19-C1 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-a.
   Location: src/remotecontrol_roadmap_log.cpp:1456
   Pass-note dates and the re-dated Status line use the real clock, not `RoadmapClock`, so a test that overrides "today" won't move them. Searched — `QDate::currentDate` in `src/`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log.cpp:rcdetail::rlStampToday). "return
+  RoadmapClock::today().toString(QStringLiteral(\"yyyy-MM-dd\"));"; no
+  QDate::currentDate call is left in the roadmap log files.
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-a.
 
-- 📋 [ANTS-5917] **src/remotecontrol_roadmap_log.cpp:1160-1179: The markdown append dry run omits the guessed-prefix, scrub, evidence and kind advisories, and post_bullets, which the real write returns (lines ….**
+- ✅ [ANTS-5917] **src/remotecontrol_roadmap_log.cpp:1160-1179: The markdown append dry run omits the guessed-prefix, scrub, evidence and kind advisories, and post_bullets, which the real write returns (lines ….**
   Lead L19-C2 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-a.
   Location: src/remotecontrol_roadmap_log.cpp:1160-1179
   The markdown append dry run omits the guessed-prefix, scrub, evidence and kind advisories, and `post_bullets`, which the real write returns (lines 1251–1260). The comment at line 1132 says the dry run exists so a caller can "verify prefix". The store path does attach these on a dry run. Searched — none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. The "if (dryRun)" block returns out
+  with only id/file/line/bullet/bytes/counter/duplicates;
+  rlAddScrubWarning, evidence, review-kind, guessed-prefix advisories
+  and post_bullets are added only after the real write. A dry run with a
+  folder-guessed prefix or scrubbed fields reports neither.
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-a.
 
-- 📋 [ANTS-5918] **src/remotecontrol_roadmap_log.cpp:2130-2155 :2655-2682: Flip's file-path dry runs omit note_scrubbed_params and post_bullets; the store path (lines 1657, 1680) emits both on a dry run.**
+- ✅ [ANTS-5918] **src/remotecontrol_roadmap_log.cpp:2130-2155 :2655-2682: Flip's file-path dry runs omit note_scrubbed_params and post_bullets; the store path (lines 1657, 1680) emits both on a dry run.**
   Lead L19-C3 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-a.
   Location: src/remotecontrol_roadmap_log.cpp:2130-2155 :2655-2682
   Flip's file-path dry runs omit `note_scrubbed_params` and `post_bullets`; the store path (lines 1657, 1680) emits both on a dry run. Searched — none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log.cpp:rlFlipReply). All flip file paths
+  build through rlFlipReply with ".scrubbed = noteScrubbedNames" and
+  ".echoCompact", which emits rcPutScrubbed(out, "note_scrubbed_params",
+  ...) and out["post_bullets"] on dry runs too.
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-a.
 
-- 📋 [ANTS-5919] **src/remotecontrol_roadmap_log.cpp:3254-3264: amend_body's mixed-file ants-v1 fallback sets matchedId but not matchedHeadline.**
+- 🚫 [ANTS-5919] **src/remotecontrol_roadmap_log.cpp:3254-3264: amend_body's mixed-file ants-v1 fallback sets matchedId but not matchedHeadline.**
   Lead L19-C4 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-a.
   Location: src/remotecontrol_roadmap_log.cpp:3254-3264
   amend_body's mixed-file ants-v1 fallback sets `matchedId` but not `matchedHeadline`. The pure ants-v1 branch (line 3312) sets both, and the comment at line 3109 says the store locate keys on the headline. Searched — none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/remotecontrol_roadmap_log.cpp:rlLocateInFile). The mixed fallback
+  still sets only matchedId, but the store uses the headline only when
+  the file locate feeds a store-backed project, which needs a
+  GFM-detected render ("a migrated project's ROADMAP.md is the render's
+  own ants-v1 output"); file-backed amend never reads matchedHeadline.
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-a.
 
-- 📋 [ANTS-5920] **src/remotecontrol_roadmap_log.cpp:2024 :3169: matched is reported as 2 for any ambiguous store-path match.**
+- 🚫 [ANTS-5920] **src/remotecontrol_roadmap_log.cpp:2024 :3169: matched is reported as 2 for any ambiguous store-path match.**
   Lead L19-C5 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-a.
   Location: src/remotecontrol_roadmap_log.cpp:2024 :3169
   `matched` is reported as 2 for any ambiguous store-path match. Searched — none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/remotecontrol_roadmap_log.cpp:rlStoreLocateMiss). Intended and
+  documented: "`matched` 2 means \"more than one\", since the store
+  locate reports no count".
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-a.
 
-- 📋 [ANTS-5921] **src/remotecontrol_roadmap_log.cpp:2580-2583: The default anchor prefix from a digit-leading folder name ("3D_E") would fail flip's own prefix_hint rule, and it is never checked.**
+- ✅ [ANTS-5921] **src/remotecontrol_roadmap_log.cpp:2580-2583: The default anchor prefix from a digit-leading folder name ("3D_E") would fail flip's own prefix_hint rule, and it is never checked.**
   Lead L19-C6 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-a.
   Location: src/remotecontrol_roadmap_log.cpp:2580-2583
   The default anchor prefix from a digit-leading folder name ("3D_E") would fail flip's own `prefix_hint` rule, and it is never checked. Searched — none.
@@ -140648,18 +141103,26 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `remotecontrol.cpp:710-714`. Details:
   docs/reviews/close-findings-2026-11-06.md. (Matched in review as:
   ANTS-5921/ANTS-5936.)
+  2026-12-23: checked, already fixed
+  (src/roadmapparse.cpp:leafIdPrefix/isIdPrefix). "return
+  isIdPrefix(pfx) ? pfx : QStringLiteral(\"ROOT\");" and the shape
+  allows digit-led with a letter ("3D_E ✓"), as does rlValidateIdPrefix.
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-a.
 
-- 📋 [ANTS-5922] **src/remotecontrol_roadmap_log.cpp:1102-1105 :490-493: The > 9999 branch is redundant: QString::arg with width 4 only pads, it never cuts.**
+- ✅ [ANTS-5922] **src/remotecontrol_roadmap_log.cpp:1102-1105 :490-493: The > 9999 branch is redundant: QString::arg with width 4 only pads, it never cuts.**
   Lead L19-C7 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-a.
   Location: src/remotecontrol_roadmap_log.cpp:1102-1105 :490-493
   The `> 9999` branch is redundant: `QString::arg` with width 4 only pads, it never cuts. It is harmless, and both copies agree. Searched — none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log.cpp:id formatting). No "> 9999" branch
+  remains; ids are built by RoadmapStore::formatCounterId ("The width is
+  a minimum: id 12345 prints in full.").
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140694,19 +141157,24 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-b.
 
-- 📋 [ANTS-5925] **remotecontrol_roadmap_query_verb.cpp:3124: On the section path query matches a body capped at 2000 characters; on the full-file path it matches the whole cached body.**
+- ✅ [ANTS-5925] **remotecontrol_roadmap_query_verb.cpp:3124: On the section path query matches a body capped at 2000 characters; on the full-file path it matches the whole cached body.**
   Lead L20-C3 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-b.
   Location: remotecontrol_roadmap_query_verb.cpp:3124
   On the section path `query` matches a body capped at 2000 characters; on the full-file path it matches the whole cached body. So the same keyword can hit in list mode and miss with `section=`. Searched: `kRoadmapQueryBodyCacheCap` in `remotecontrol.cpp:416`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Section bodies are built with
+  "bodyMatchActive ? kRoadmapQueryBodyCacheCap : kRoadmapQueryBodyCap"
+  (2000) and query filters those, while the whole-file cache keeps
+  bodies whole; a query word in the elided middle of a long body hits in
+  list mode and misses with section=.
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-b.
 
-- 📋 [ANTS-5926] **remotecontrol_roadmap_query_verb.cpp:1889: The shipped_until default uses QDate::currentDate().**
+- ✅ [ANTS-5926] **remotecontrol_roadmap_query_verb.cpp:1889: The shipped_until default uses QDate::currentDate().**
   Lead L20-C4 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-b.
   Location: remotecontrol_roadmap_query_verb.cpp:1889
   The `shipped_until` default uses `QDate::currentDate()`. The report path uses `RoadmapClock::today()`, and its comment (:2091-2094) says the clock seam is needed so period boundaries don't make tests flake. Searched: none.
@@ -140727,120 +141195,163 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   src/remotecontrol_roadmap_query_verb.cpp:2170 — -
   `src/remotecontrol_roadmap_query_verb.cpp:2170` — the `shipped_since`
   default window bypasses the `RoadmapClock` seam. — Searched: none..
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_query_verb.cpp:parseShippedWindow).
+  "shippedUntil = RoadmapClock::today().addDays(1);".
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-b.
 
-- 📋 [ANTS-5927] **remotecontrol_roadmap_query_verb.cpp:2739: With include_narrator_bullets:true on a roadmap with no IDs, the warning says "parsed but carries no section headings" when the truth is "not ….**
+- ✅ [ANTS-5927] **remotecontrol_roadmap_query_verb.cpp:2739: With include_narrator_bullets:true on a roadmap with no IDs, the warning says "parsed but carries no section headings" when the truth is "not ….**
   Lead L20-C5 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-b.
   Location: remotecontrol_roadmap_query_verb.cpp:2739
   With `include_narrator_bullets:true` on a roadmap with no IDs, the warning says "parsed but carries no section headings" when the truth is "not recognised". Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. With include_narrator_bullets:true,
+  id-less bullets count as "kept", so a roadmap with no IDs and no
+  headings answers "this roadmap parsed but carries no section
+  headings"; the block comment above says "The discriminator is whether
+  any id-bearing bullet parsed".
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-b.
 
-- 📋 [ANTS-5928] **remotecontrol_roadmap_query.cpp:695: A dry-run pass-headings flip omits to_status; the real write (:731) includes it.**
+- ✅ [ANTS-5928] **remotecontrol_roadmap_query.cpp:695: A dry-run pass-headings flip omits to_status; the real write (:731) includes it.**
   Lead L20-C6 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-b.
   Location: remotecontrol_roadmap_query.cpp:695
   A dry-run pass-headings flip omits `to_status`; the real write (:731) includes it. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_shared.cpp:cmdRoadmapLogPassFlip). Dry run
+  and write now share one reply built with ".toStatus = toKeyword" and
+  "if (dryRun) return QJsonDocument(out);".
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-b.
 
-- 📋 [ANTS-5929] **remotecontrol_roadmap_query_verb.cpp:1162: The read-side kind filter refuses aliases that amend_field accepts through isRecognisedKind/mappedKind, so the read and write vocabularies differ.**
+- ✅ [ANTS-5929] **remotecontrol_roadmap_query_verb.cpp:1162: The read-side kind filter refuses aliases that amend_field accepts through isRecognisedKind/mappedKind, so the read and write vocabularies differ.**
   Lead L20-C7 from the readability review of 2026-10-22, lane mcp-roadmap-query-log-b.
   Location: remotecontrol_roadmap_query_verb.cpp:1162
   The read-side `kind` filter refuses aliases that `amend_field` accepts through `isRecognisedKind`/`mappedKind`, so the read and write vocabularies differ. Searched: `remotecontrol_roadmap_log.cpp:3975-3995`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Filter accepts only canonicalKinds()
+  and compares literally, while amend_field accepts aliases
+  (isRecognisedKind) and stores them verbatim ("kind stays verbatim");
+  after amend kind="bugfix", kind:"fix" misses the item and
+  kind:"bugfix" is refused bad_kind.
   **Layman:** A possible bug in the roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-query-log-b.
 
-- 📋 [ANTS-5930] **log_batch.cpp:1312: create_section refuses unrecognised_format on a store-served project whose rendered file has no bullets.**
+- ✅ [ANTS-5930] **log_batch.cpp:1312: create_section refuses unrecognised_format on a store-served project whose rendered file has no bullets.**
   Lead L21-C1 from the readability review of 2026-10-22, lane mcp-roadmap-batch.
   Location: log_batch.cpp:1312
   create_section refuses `unrecognised_format` on a store-served project whose rendered file has no bullets. ANTS-5371 exempted only append_batch. Searched: "cannot safely splice", "ANTS-5371".
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log_batch.cpp:create_section). "if (auto
+  refusal = rlUnrecognisedFormat(roadmapPath, markdown, !target &&
+  preflightBullets.isEmpty()))" (ANTS-6640): file-only gate now.
   **Layman:** A possible bug in the bulk roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-5931] **backfill.cpp:385 publish.cpp:110 release.cpp:302 repair.cpp:154: the storeErr from roadmapStoreOrNull is dropped.**
+- ✅ [ANTS-5931] **backfill.cpp:385 publish.cpp:110 release.cpp:302 repair.cpp:154: the storeErr from roadmapStoreOrNull is dropped.**
   Lead L21-C2 from the readability review of 2026-10-22, lane mcp-roadmap-batch.
   Location: backfill.cpp:385 publish.cpp:110 release.cpp:302 repair.cpp:154
   the `storeErr` from `roadmapStoreOrNull` is dropped. If the store fails to open, `rlNotStoreServedRefusal` gets `nullptr` and answers `project_not_registered` with "Run roadmap_migrate first", which is the "failed lookup is not an absent row" case ANTS-5095 fixed elsewhere. Searched: read `rlNotStoreServedRefusal` (`publish.cpp:51–88`).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_publish.cpp:rlStoreOnlyOpRefusal). All
+  store-only ops now go through it: "if (!store && !openErr.isEmpty()) {
+  // ANTS-5095 — a store that will not open is not an absent row."
+  answering store_failed.
   **Layman:** A possible bug in the bulk roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-5932] **log_batch.cpp:3029–3171: append_batch's store path never emits the ANTS-4989 review-provenance advisory that the file path emits (:3317).**
+- ✅ [ANTS-5932] **log_batch.cpp:3029–3171: append_batch's store path never emits the ANTS-4989 review-provenance advisory that the file path emits (:3317).**
   Lead L21-C3 from the readability review of 2026-10-22, lane mcp-roadmap-batch.
   Location: log_batch.cpp:3029–3171
   append_batch's store path never emits the ANTS-4989 review-provenance advisory that the file path emits (`:3317`). Searched: none beyond this file.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log_batch.cpp:rlAppendBatchAdvisories). The
+  store path calls "rlAppendBatchAdvisories(env, p);", which emits the
+  ANTS-4989 rlReviewKindAdvisory rollup.
   **Layman:** A possible bug in the bulk roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-5933] **log_batch.cpp:3303: the file path's evidence advisory loops over every request bullet, skipped ones included.**
+- ✅ [ANTS-5933] **log_batch.cpp:3303: the file path's evidence advisory loops over every request bullet, skipped ones included.**
   Lead L21-C4 from the readability review of 2026-10-22, lane mcp-roadmap-batch.
   Location: log_batch.cpp:3303
   the file path's evidence advisory loops over every request bullet, skipped ones included. The store path counts only bullets it processed. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log_batch.cpp:appendBatchToFile). Now "the
+  accepted bullets only: a skipped one was never filed" — "for (const
+  Accepted &a : std::as_const(p.accepted)) { const QJsonObject ev =
+  rlEvidenceAdvisoryForReq(a.bulletReq);".
   **Layman:** A possible bug in the bulk roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-5934] **log_batch.cpp:1720 :2221: create_section's and bundle_row's file-path success envelopes have no op key, while their dry-run and store envelopes do.**
+- ✅ [ANTS-5934] **log_batch.cpp:1720 :2221: create_section's and bundle_row's file-path success envelopes have no op key, while their dry-run and store envelopes do.**
   Lead L21-C5 from the readability review of 2026-10-22, lane mcp-roadmap-batch.
   Location: log_batch.cpp:1720 :2221
   create_section's and bundle_row's file-path success envelopes have no `op` key, while their dry-run and store envelopes do. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log_batch.cpp:create_section/bundle_row).
+  File-path replies now set out["op"] = "create_section" (ANTS-6640) and
+  out["op"] = "bundle_row" (ANTS-6640).
   **Layman:** A possible bug in the bulk roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-5935] **repair.cpp:371–395 rlAttachHistoryNote: runs only under strip_runs or clear_placeholder_source.**
+- ✅ [ANTS-5935] **repair.cpp:371–395 rlAttachHistoryNote: runs only under strip_runs or clear_placeholder_source.**
   Lead L21-C7 from the readability review of 2026-10-22, lane mcp-roadmap-batch.
   Location: repair.cpp:371–395 rlAttachHistoryNote
   runs only under `strip_runs` or `clear_placeholder_source`. Plain layman/source/lanes repairs record history (`:323`) but get no note. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_repair.cpp). "// ANTS-6640 — on every real
+  run: the column repairs record history too. if (!dryRun)
+  rlAttachHistoryNote(env, store, hist);".
   **Layman:** A possible bug in the bulk roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-5936] **log_batch.cpp:943: the default anchor prefix, fileName().left(4).toUpper(), is never checked against the ^[A-Z][A-Z0-9_-]{0,15}$ rule that prefix_hint must pass (:946).**
+- ✅ [ANTS-5936] **log_batch.cpp:943: the default anchor prefix, fileName().left(4).toUpper(), is never checked against the ^[A-Z][A-Z0-9_-]{0,15}$ rule that prefix_hint must pass (:946).**
   Lead L21-C8 from the readability review of 2026-10-22, lane mcp-roadmap-batch.
   Location: log_batch.cpp:943
   the default anchor prefix, `fileName().left(4).toUpper()`, is never checked against the `^[A-Z][A-Z0-9_-]{0,15}$` rule that `prefix_hint` must pass (`:946`). Searched: none.
@@ -140853,12 +141364,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `remotecontrol.cpp:710-714`. Details:
   docs/reviews/close-findings-2026-11-06.md. (Matched in review as:
   ANTS-5921/ANTS-5936.)
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roadmap_log_batch.cpp (GFM anchor injection)). The
+  default is now "prefix = RoadmapParse::leafIdPrefix(...)", which ends
+  "return isIdPrefix(pfx) ? pfx : QStringLiteral(\"ROOT\")".
   **Layman:** A possible bug in the bulk roadmap tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-5937] **remotecontrol_workspace.cpp:690/702/873: With both files_only and matches_only set, the parse loop never fills the distinct-strings set, yet the matches_only reply wins.**
+- ✅ [ANTS-5937] **remotecontrol_workspace.cpp:690/702/873: With both files_only and matches_only set, the parse loop never fills the distinct-strings set, yet the matches_only reply wins.**
   Lead L22-C1 from the readability review of 2026-10-22, lane mcp-state-workspace.
   Location: remotecontrol_workspace.cpp:690/702/873
   With both `files_only` and `matches_only` set, the parse loop never fills the distinct-strings set, yet the `matches_only` reply wins. Result: an empty answer with `distinct_count: 0` and `truncated: false`, which looks complete. — Searched: `matches_only` across `src/` for a guard against sending both. None found.
@@ -140867,36 +141382,50 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1398
   `src/remotecontrol_workspace.cpp:996`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_workspace.cpp:WsSearch parse (matchesOnly)).
+  `matchesOnly = !countOnly && !filesOnly &&
+  req.value("matches_only")...`: files_only wins, so the capture and the
+  reply use the same single mode.
   **Layman:** A possible bug in the project and search tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-5938] **remotecontrol_state.cpp:2620/3078: With a specs_dir that is configured but missing, invariant_check and task_priors scan nothing, while spec_query falls back to docs/specs.**
+- ✅ [ANTS-5938] **remotecontrol_state.cpp:2620/3078: With a specs_dir that is configured but missing, invariant_check and task_priors scan nothing, while spec_query falls back to docs/specs.**
   Lead L22-C2 from the readability review of 2026-10-22, lane mcp-state-workspace.
   Location: remotecontrol_state.cpp:2620/3078
   With a `specs_dir` that is configured but missing, invariant_check and task_priors scan nothing, while spec_query falls back to `docs/specs`. — Searched: the `specsDir` regex above.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/projectsettings.cpp:specsDirOf). invariant_check/task_priors
+  (SpecScanScope) and spec_query all use `ProjectSettings::specsDirOf`,
+  which returns conventionalPath("specs_dir") when the configured value
+  is not a directory.
   **Layman:** A possible bug in the project and search tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-5939] **remotecontrol_state.cpp:2948: Task ids other than ANTS- are never extracted, so the id-in-filename and id-in-card boosts never fire on other projects.**
+- ✅ [ANTS-5939] **remotecontrol_state.cpp:2948: Task ids other than ANTS- are never extracted, so the id-in-filename and id-in-card boosts never fire on other projects.**
   Lead L22-C3 from the readability review of 2026-10-22, lane mcp-state-workspace.
   Location: remotecontrol_state.cpp:2948
   Task ids other than `ANTS-` are never extracted, so the id-in-filename and id-in-card boosts never fire on other projects. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_state.cpp:tpExtract). `idRe("\\b" +
+  RoadmapParse::idPrefixPattern("{0,15}") + "-[0-9]{3,}\\b")`: any
+  project prefix is extracted.
   **Layman:** A possible bug in the project and search tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-5940] **remotecontrol_state.cpp:1948: next_step says "to index these source_roots" even when only roadmap, changelog or specs keys were suggested (the trigger was widened by ANTS-3353).**
+- ✅ [ANTS-5940] **remotecontrol_state.cpp:1948: next_step says "to index these source_roots" even when only roadmap, changelog or specs keys were suggested (the trigger was widened by ANTS-3353).**
   Lead L22-C4 from the readability review of 2026-10-22, lane mcp-state-workspace.
   Location: remotecontrol_state.cpp:1948
   `next_step` says "to index these source_roots" even when only roadmap, changelog or specs keys were suggested (the trigger was widened by ANTS-3353). — Searched: none.
@@ -140905,36 +141434,49 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1405
   `src/remotecontrol_state.cpp:1935`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. The block opens on any suggested key
+  (`anySuggestion`, including roadmap/changelog/specs_dir only) but
+  next_step is still `run project_settings op:"init" to index these
+  source_roots`, which names a key not suggested.
   **Layman:** A possible bug in the project and search tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-5941] **remotecontrol_state.cpp:806–809: The exact-cap cache key re-parses after any call with a different cap.**
+- ✅ [ANTS-5941] **remotecontrol_state.cpp:806–809: The exact-cap cache key re-parses after any call with a different cap.**
   Lead L22-C5 from the readability review of 2026-10-22, lane mcp-state-workspace.
   Location: remotecontrol_state.cpp:806–809
   The exact-cap cache key re-parses after any call with a different cap. Cost only. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_state.cpp:last_audit_summary cache). `const int
+  parserTopN = 50;` is now constant, so calls with different caps share
+  the cache slot and never re-parse for that reason.
   **Layman:** A possible bug in the project and search tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-5942] **remotecontrol_workspace.cpp:3553–3567: The configured-root redirect skips the normalised-name sibling match and never sets derivedReasonOut.**
+- ✅ [ANTS-5942] **remotecontrol_workspace.cpp:3553–3567: The configured-root redirect skips the normalised-name sibling match and never sets derivedReasonOut.**
   Lead L22-C6 from the readability review of 2026-10-22, lane mcp-state-workspace.
   Location: remotecontrol_workspace.cpp:3553–3567
   The configured-root redirect skips the normalised-name sibling match and never sets `derivedReasonOut`. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_feedback.cpp:deriveFeedbackPath). The
+  configured-root branch now does `out.resolved =
+  pickFeedbackNameIn(declared, leaf, out.exists)` (which matches
+  normalised siblings) and sets `out.derivedReason`.
   **Layman:** A possible bug in the project and search tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-5943] **src/remotecontrol_review.cpp:755 indie_review_dispatch: resolves lanes with derivePartition only.**
+- ✅ [ANTS-5943] **src/remotecontrol_review.cpp:755 indie_review_dispatch: resolves lanes with derivePartition only.**
   Lead L23-C1 from the readability review of 2026-10-22, lane mcp-review-verbs.
   Location: src/remotecontrol_review.cpp:755 indie_review_dispatch
   resolves lanes with `derivePartition` only. `indie_review_partition` (line 49) falls back to `deriveComputedPartition`. A project with no module map is offered lanes by the partition verb, but dispatch then refuses them as `no_lanes` or `unknown lane`. Searched: `IndieReviewEngine::derivePartition\(` and `deriveComputedPartition\(` in `src`.
@@ -140943,12 +141485,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 358
   `src/remotecontrol_review.cpp:779`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (remotecontrol_review.cpp:cmdIndieReviewDispatch). "const auto
+  allLanes = resolveReviewPartition(root).lanes;", the same resolver the
+  partition verb uses.
   **Layman:** A possible bug in the review tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-5944] **src/remotecontrol_review.cpp:145 path: names .indie-review/partition.json whenever that file exists and was not rejected.**
+- 🚫 [ANTS-5944] **src/remotecontrol_review.cpp:145 path: names .indie-review/partition.json whenever that file exists and was not rejected.**
   Lead L23-C2 from the readability review of 2026-10-22, lane mcp-review-verbs.
   Location: src/remotecontrol_review.cpp:145 path
   names `.indie-review/partition.json` whenever that file exists and was not rejected. If the override parsed but gave one lane or none, the computed fallback (line 49) replaces those lanes, while `path` still names the override. That is the mismatch ANTS-4846 was meant to stop. Searched: none beyond this file.
@@ -140961,48 +141507,67 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   full-review-2026-12-03: LD669 — src/remotecontrol_review.cpp:233-245 —
   when derived is true, path names the override or module-map file though
   the lanes came from the directory walk (still holds at 6e46ef65).
+  2026-12-23: checked, not a defect
+  (remotecontrol_review.cpp:cmdIndieReviewPartition). Intended per the
+  comment: "Project-relative partition source: the override, else the
+  module map file. With `derived` set, no lane came from it"; the reply
+  also says partition_source:"computed". The next comment line
+  (ANTS-4846) reads as contradicting it.
   **Layman:** A possible bug in the review tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-5945] **src/remotecontrol_review.cpp:151 src.startsWith(root): has no separator check, so a root of /a/proj would strip the start of /a/proj2/....**
+- 🚫 [ANTS-5945] **src/remotecontrol_review.cpp:151 src.startsWith(root): has no separator check, so a root of /a/proj would strip the start of /a/proj2/....**
   Lead L23-C3 from the readability review of 2026-10-22, lane mcp-review-verbs.
   Location: src/remotecontrol_review.cpp:151 src.startsWith(root)
   has no separator check, so a root of `/a/proj` would strip the start of `/a/proj2/...`. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (remotecontrol_review.cpp:cmdIndieReviewPartition). src is
+  SubsystemMap::resolveSource(root + "/CLAUDE.md"), which builds the
+  path from root's own directory, so a sibling such as /a/proj2 can
+  never be the input.
   **Layman:** A possible bug in the review tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-5946] **src/remotecontrol_review.cpp:1199: a force_refresh run never updates the cache, so the stale entry keeps being served to later calls that don't force.**
+- 🚫 [ANTS-5946] **src/remotecontrol_review.cpp:1199: a force_refresh run never updates the cache, so the stale entry keeps being served to later calls that don't force.**
   Lead L23-C4 from the readability review of 2026-10-22, lane mcp-review-verbs.
   Location: src/remotecontrol_review.cpp:1199
   a `force_refresh` run never updates the cache, so the stale entry keeps being served to later calls that don't force. This may be intended by the spec; not checked. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (remotecontrol_review.cpp:cmdVerifyChanges). force skips only the
+  lookup ("if (cacheable && !force)"); insert is "if (shouldInsert)
+  insertVerifyCache(key, env, nowMs);" with no force term ("still
+  inserts (INV-8)").
   **Layman:** A possible bug in the review tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-5947] **remotecontrol_feedback.cpp:2651: git_state op:log cuts the commit body mid-character, which can show a garbled last character (U+FFFD) before the "…".**
+- ✅ [ANTS-5947] **remotecontrol_feedback.cpp:2651: git_state op:log cuts the commit body mid-character, which can show a garbled last character (U+FFFD) before the "…".**
   Lead L24-C1 from the readability review of 2026-10-22, lane mcp-content-verbs-a.
   Location: remotecontrol_feedback.cpp:2651
   `git_state op:log` cuts the commit body mid-character, which can show a garbled last character (U+FFFD) before the "…". Searched: `0xC0\) *== *0x80` across `src`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (remotecontrol_gitstate.cpp:git log
+  body). "QString::fromUtf8(Utf8Cut::prefix(b, kGitLogBodyCapBytes -
+  3))", which backs off to a character boundary.
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-a.
 
-- 📋 [ANTS-5948] **remotecontrol_changelog.cpp:1617: / :1455 — in add_batch, a ROADMAP.md that exists but cannot be opened is reported per entry as "no ROADMAP.md is present".**
+- ✅ [ANTS-5948] **remotecontrol_changelog.cpp:1617: / :1455 — in add_batch, a ROADMAP.md that exists but cannot be opened is reported per entry as "no ROADMAP.md is present".**
   Lead L24-C2 from the readability review of 2026-10-22, lane mcp-content-verbs-a.
   Location: remotecontrol_changelog.cpp:1617
   / `:1455` — in `add_batch`, a ROADMAP.md that exists but cannot be opened is reported per entry as "no ROADMAP.md is present". The single op refuses `roadmap_read_failed` instead. Searched: none beyond reading both paths.
@@ -141015,42 +141580,59 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   ROADMAP leaves `roadmapPresent` false. Every id-only entry is then
   skipped as "no ROADMAP.md is present", although the file exists. The
   single op ref.
+  2026-12-23: confirmed and fixed. roadmapPresent stays false on
+  ClRoadmapRead::ReadFailed, so an unreadable ROADMAP.md yields
+  per-entry no_roadmap "no ROADMAP.md is present"; the single op says
+  roadmap_read_failed.
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-a.
 
-- 📋 [ANTS-5949] **remotecontrol_changelog.cpp:1431: an add_batch entry cannot use the ANTS-4360 "override the summary, inherit the category" form.**
+- 🚫 [ANTS-5949] **remotecontrol_changelog.cpp:1431: an add_batch entry cannot use the ANTS-4360 "override the summary, inherit the category" form.**
   Lead L24-C3 from the readability review of 2026-10-22, lane mcp-content-verbs-a.
   Location: remotecontrol_changelog.cpp:1431
   an `add_batch` entry cannot use the ANTS-4360 "override the summary, inherit the category" form. `summary` + `id` is treated as `add` and refused without `category`/`kind`. This may be intended; the comment at 1404–1407 only names the auto-detect contract. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (remotecontrol_changelog.cpp:resolveClBatchEntry). Documented: entries
+  are "{summary + category|kind (+ id?, body?)} for an add, OR {id}
+  alone", and the code notes "No override: an entry carrying `summary`
+  is an `add`".
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-a.
 
-- 📋 [ANTS-5950] **remotecontrol_changelog.cpp:1017: the release write reply has no file_bytes, unlike every other changelog write.**
+- ✅ [ANTS-5950] **remotecontrol_changelog.cpp:1017: the release write reply has no file_bytes, unlike every other changelog write.**
   Lead L24-C4 from the readability review of 2026-10-22, lane mcp-content-verbs-a.
   Location: remotecontrol_changelog.cpp:1017
   the `release` write reply has no `file_bytes`, unlike every other changelog write. Searched: `find_definition rcSetWriteBytes`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (remotecontrol_changelog.cpp:clRelease). Ends "return
+  clPreviewOrWrite(out, clPath, res.markdown, dryRun);", which calls
+  rcSetWriteBytes (sets file_bytes).
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-a.
 
-- 📋 [ANTS-5951] **remotecontrol_changelog.cpp:975: the release truncation can drop one whole character before the cut.**
+- ✅ [ANTS-5951] **remotecontrol_changelog.cpp:975: the release truncation can drop one whole character before the cut.**
   Lead L24-C5 from the readability review of 2026-10-22, lane mcp-content-verbs-a.
   Location: remotecontrol_changelog.cpp:975
   the `release` truncation can drop one whole character before the cut. This is harmless, because the reply announces the truncation. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (utf8cut.h:Utf8Cut::prefix).
+  clRelease uses "Utf8Cut::prefix(fullBody, cap)", which backs off only
+  while the byte at the cap is a continuation byte, so no whole
+  character is lost.
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141072,7 +141654,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-b.
 
-- 📋 [ANTS-5953] **src/remotecontrol_run_trace.cpp:107: session_id resolves only under ~/.claude/projects (constLast()), even when CLAUDE_CONFIG_DIR is set and its folder is allowed.**
+- ✅ [ANTS-5953] **src/remotecontrol_run_trace.cpp:107: session_id resolves only under ~/.claude/projects (constLast()), even when CLAUDE_CONFIG_DIR is set and its folder is allowed.**
   Lead L25-C2 from the readability review of 2026-10-22, lane mcp-content-verbs-b.
   Location: src/remotecontrol_run_trace.cpp:107
   `session_id` resolves only under `~/.claude/projects` (`constLast()`), even when `CLAUDE_CONFIG_DIR` is set and its folder is allowed. Searched: `projectsDirs`.
@@ -141083,12 +141665,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `remotecontrol_run_trace.cpp:97`. Details:
   docs/reviews/close-findings-2026-11-06.md. (Matched in review as:
   ANTS-5953/ANTS-6271.)
+  2026-12-23: checked, already fixed
+  (src/runtraceverb.cpp:transcriptForSession). `QString folder =
+  SessionCost::folderFor(projectsDirs, cwd);` searches
+  CLAUDE_CONFIG_DIR/projects first; constLast() is used only when no dir
+  holds a folder for the cwd.
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-b.
 
-- 📋 [ANTS-5954] **src/runtraceverb.cpp:243-268: sumUsage counts isSidechain lines and every id-less line, while session_cost skips both, so run cost may include subagent usage or count it twice.**
+- ✅ [ANTS-5954] **src/runtraceverb.cpp:243-268: sumUsage counts isSidechain lines and every id-less line, while session_cost skips both, so run cost may include subagent usage or count it twice.**
   Lead L25-C3 from the readability review of 2026-10-22, lane mcp-content-verbs-b.
   Location: src/runtraceverb.cpp:243-268
   `sumUsage` counts `isSidechain` lines and every id-less line, while `session_cost` skips both, so run cost may include subagent usage or count it twice. Searched: none beyond the two files.
@@ -141099,18 +141686,26 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `runtraceverb.cpp:246-263`. Details:
   docs/reviews/close-findings-2026-11-06.md. (Matched in review as:
   ANTS-5954/ANTS-6272.)
+  2026-12-23: checked, already fixed (src/runtraceverb.cpp:sumUsage).
+  Now uses `SessionCost::messageUsage(e, sidechainIsOwn, seen, &us)`
+  (ANTS-6272), which skips sidechain and id-less lines as session_cost
+  does.
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-b.
 
-- 📋 [ANTS-5955] **src/remotecontrol_session_message.cpp:72: an empty rr.cwd from a non-Unresolvable source passes the check and reaches repoRootOf("").**
+- ✅ [ANTS-5955] **src/remotecontrol_session_message.cpp:72: an empty rr.cwd from a non-Unresolvable source passes the check and reaches repoRootOf("").**
   Lead L25-C4 from the readability review of 2026-10-22, lane mcp-content-verbs-b.
   Location: src/remotecontrol_session_message.cpp:72
   an empty `rr.cwd` from a non-Unresolvable source passes the check and reaches `repoRootOf("")`. Searched: the `ResolvedRoot` docs in resolvedroot.h (`cwd` can be empty on EmptyFallback).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_roots.cpp:requiredCallerCwd). cmdSessionMessage
+  uses requiredCallerCwd, which passes only `rr.source != Unresolvable
+  && !rr.cwd.isEmpty()` and refuses otherwise.
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141131,19 +141726,22 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-b.
 
-- 📋 [ANTS-5957] **src/remotecontrol_terminal.cpp:1190-1193: a PNG save failure is refused as bad_args, though nothing about the caller's arguments was wrong.**
+- ✅ [ANTS-5957] **src/remotecontrol_terminal.cpp:1190-1193: a PNG save failure is refused as bad_args, though nothing about the caller's arguments was wrong.**
   Lead L25-C6 from the readability review of 2026-10-22, lane mcp-content-verbs-b.
   Location: src/remotecontrol_terminal.cpp:1190-1193
   a PNG save failure is refused as `bad_args`, though nothing about the caller's arguments was wrong. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/remotecontrol_terminal.cpp:cmdGrabImage). A failed save now
+  refuses `QStringLiteral("write_failed")`.
   **Layman:** A possible bug in the document and file tools Claude Code sessions use, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs-b.
 
-- 📋 [ANTS-5958] **src/docfacts.cpp:293: + src/docintegrity.cpp:830 — The same over-counted lead-in produces two findings in one doc_lint run (doc_facts/count_mismatch and doc_integrity/list_count).**
+- ✅ [ANTS-5958] **src/docfacts.cpp:293: + src/docintegrity.cpp:830 — The same over-counted lead-in produces two findings in one doc_lint run (doc_facts/count_mismatch and doc_integrity/list_count).**
   Lead L26-C1 from the readability review of 2026-10-22, lane doc-engines.
   Location: src/docfacts.cpp:293
   + `src/docintegrity.cpp:830` — The same over-counted lead-in produces two findings in one `doc_lint` run (`doc_facts/count_mismatch` and `doc_integrity/list_count`). An under-counted one produces only `count_mismatch`, a case docintegrity's calibration found to be mostly false positives. — Searched: `"count_mismatch"|"list_count"` in src.
@@ -141163,72 +141761,99 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `src/docfacts.cpp:294`. Details:
   docs/reviews/close-findings-2026-11-06.md. (Matched in review as:
   ANTS-5958 and ANTS-6135.)
+  2026-12-23: checked, already fixed (src/docfacts.cpp / docfacts.h).
+  doc_facts\x27 own rule was removed: `A lead-in\x27s count against the
+  list beneath it is doc_integrity\x27s list_count; this engine\x27s own
+  copy ... was removed (ANTS-6598)`, and no count_mismatch remains
+  there.
   **Layman:** A possible bug in the document checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: doc-engines.
 
-- 📋 [ANTS-5959] **src/doclint.cpp:162: headingsOf sees indented headings that extractHeadings skips.**
+- ✅ [ANTS-5959] **src/doclint.cpp:162: headingsOf sees indented headings that extractHeadings skips.**
   Lead L26-C2 from the readability review of 2026-10-22, lane doc-engines.
   Location: src/doclint.cpp:162
   `headingsOf` sees indented headings that `extractHeadings` skips. Its single `seen` map can then give a later repeated heading a different `-N` slug from docintegrity's. `bySlug` could then pick the wrong anchor entry and insert the new TOC row in the wrong place, which the comment at `:200` says cannot happen. — Searched: none beyond reading both.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/doclint.cpp:patchTocRegion).
+  doclint now reads `DocIntegrity::headings(lines, fence)` (`using
+  TocHeading = DocIntegrity::Heading;`, ANTS-6598), so the slugs cannot
+  differ.
   **Layman:** A possible bug in the document checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: doc-engines.
 
-- 📋 [ANTS-5960] **src/doclint.cpp:330: A heading with closing hashes (## Foo ##) never matches docintegrity's message text, so its TOC gap always refuses as stale.**
+- ✅ [ANTS-5960] **src/doclint.cpp:330: A heading with closing hashes (## Foo ##) never matches docintegrity's message text, so its TOC gap always refuses as stale.**
   Lead L26-C3 from the readability review of 2026-10-22, lane doc-engines.
   Location: src/doclint.cpp:330
   A heading with closing hashes (`## Foo ##`) never matches docintegrity's message text, so its TOC gap always refuses as `stale`. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/doclint.cpp:patchTocRegion /
+  src/markdownscan.cpp:atxHeading). Headings come from DocIntegrity,
+  whose atxHeading strips a closing run (`text =
+  text.left(end).trimmed();`), so the message text matches h.text.
   **Layman:** A possible bug in the document checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: doc-engines.
 
-- 📋 [ANTS-5961] **src/docfacts.cpp:287: ++r.countClaimsChecked runs before the check that a list follows, so lead-ins over prose or tables count as "checked" though nothing was compared.**
+- ✅ [ANTS-5961] **src/docfacts.cpp:287: ++r.countClaimsChecked runs before the check that a list follows, so lead-ins over prose or tables count as "checked" though nothing was compared.**
   Lead L26-C4 from the readability review of 2026-10-22, lane doc-engines.
   Location: src/docfacts.cpp:287
   `++r.countClaimsChecked` runs before the check that a list follows, so lead-ins over prose or tables count as "checked" though nothing was compared. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/docfacts.cpp). The count-claim
+  check and its countClaimsChecked counter are gone from the tree
+  (ANTS-6598, stated in docfacts.h).
   **Layman:** A possible bug in the document checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: doc-engines.
 
-- 📋 [ANTS-5962] **src/docsymbols.cpp:185: so.maxResults = 50 caps definitions per needle, so Locators::ambiguous's "candidate count" can be understated with no flag.**
+- ✅ [ANTS-5962] **src/docsymbols.cpp:185: so.maxResults = 50 caps definitions per needle, so Locators::ambiguous's "candidate count" can be understated with no flag.**
   Lead L26-C5 from the readability review of 2026-10-22, lane doc-engines.
   Location: src/docsymbols.cpp:185
   `so.maxResults = 50` caps definitions per needle, so `Locators::ambiguous`'s "candidate count" can be understated with no flag. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `so.maxResults = 50;` caps
+  definitions per needle and only `r.definitions` is kept (r.truncated
+  is dropped), so `out.ambiguous.insert(name, int(pick.size()))` reports
+  at most 50 for a name with more definitions, with nothing marking it a
+  floor.
   **Layman:** A possible bug in the document checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: doc-engines.
 
-- 📋 [ANTS-5963] **src/speclog.cpp:510: appendLoop refuses on any spec with no loop-log heading that holds any |-prefixed line anywhere.**
+- 🚫 [ANTS-5963] **src/speclog.cpp:510: appendLoop refuses on any spec with no loop-log heading that holds any |-prefixed line anywhere.**
   Lead L27-C1 from the readability review of 2026-10-22, lane spec-engines.
   Location: src/speclog.cpp:510
   `appendLoop` refuses on any spec with no loop-log heading that holds any `|`-prefixed line anywhere. That check is not fence-aware and does not look for a `Loop` header, so most specs with any table cannot get a new log created. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/speclog.cpp:createLoopLog). Now
+  fence-aware ("if (fence.at(i) || ...startsWith('|')) continue");
+  refusing on any other table is deliberate (ANTS-4886), and the test
+  says "a spec with no loop log and no table anywhere is the one place
+  creating the heading is right". The refusal text still assumes that
+  table is the log.
   **Layman:** A possible bug in the spec checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: spec-engines.
 
-- 📋 [ANTS-5964] **src/speclog.cpp:396: slRowCells splits on escaped \|, so a row this function wrote with an escaped pipe (427) miscounts as a "continues the table" row.**
+- ✅ [ANTS-5964] **src/speclog.cpp:396: slRowCells splits on escaped \|, so a row this function wrote with an escaped pipe (427) miscounts as a "continues the table" row.**
   Lead L27-C2 from the readability review of 2026-10-22, lane spec-engines.
   Location: src/speclog.cpp:396
   `slRowCells` splits on escaped `\|`, so a row this function wrote with an escaped pipe (427) miscounts as a "continues the table" row. — Searched: cell-splitter copies.
@@ -141241,6 +141866,11 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   tests differ too (specconformance, speclint, speclog). Fix as one
   escape-aware splitter and separator test in MarkdownScan. That changes
   cell counts on rows holding `\|`, so check each caller's tests.
+  2026-12-23: checked, already fixed (src/speclog.cpp:slRowLoopNumber /
+  src/markdownscan.cpp:tableCells). speclog uses
+  MarkdownScan::tableCells, which keeps an escaped pipe inside its cell
+  ("cur += QLatin1String(\"\\|\"); ++i;"); the old splitter slRowCells
+  is gone.
   **Layman:** A possible bug in the spec checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141264,7 +141894,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: spec-engines.
 
-- 📋 [ANTS-5966] **src/speclog.cpp:560,569: appendInv refuses ("more than one Invariants section") on a doc holding ## Why these invariants matter plus ## Invariants. specparse.cpp:169–172 handles exactly that case.**
+- ✅ [ANTS-5966] **src/speclog.cpp:560,569: appendInv refuses ("more than one Invariants section") on a doc holding ## Why these invariants matter plus ## Invariants. specparse.cpp:169–172 handles exactly that case.**
   Lead L27-C4 from the readability review of 2026-10-22, lane spec-engines.
   Location: src/speclog.cpp:560,569
   `appendInv` refuses ("more than one Invariants section") on a doc holding `## Why these invariants matter` plus `## Invariants`. specparse.cpp:169–172 handles exactly that case. — Searched: specparse.cpp `invariantsSection`.
@@ -141276,12 +141906,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   SpecParse::invariantsSection. Fix with ANTS-5967 by taking both from
   invariantsSection. A comment in appendInv now names the two
   definitions.
+  2026-12-23: checked, already fixed (src/speclog.cpp:appendInv).
+  Duplicate count now comes from the section chooser: "if
+  (invSec.headingCount > 1)", and invariantsSection counts only headings
+  of the same (strict or loose) form (ANTS-7114).
   **Layman:** A possible bug in the spec checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: spec-engines.
 
-- 📋 [ANTS-5967] **src/speclog.cpp:569: a ### Invariants section is parsed by SpecParse, but appendInv refuses it as "no Invariants section found".**
+- ✅ [ANTS-5967] **src/speclog.cpp:569: a ### Invariants section is parsed by SpecParse, but appendInv refuses it as "no Invariants section found".**
   Lead L27-C5 from the readability review of 2026-10-22, lane spec-engines.
   Location: src/speclog.cpp:569
   a `### Invariants` section is parsed by SpecParse, but `appendInv` refuses it as "no Invariants section found". — Searched: as above.
@@ -141290,66 +141924,91 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   2026-10-24: same root cause as ANTS-5966 and L27-F4; fix the three
   together.
+  2026-12-23: checked, already fixed (src/speclog.cpp:appendInv).
+  appendInv takes "SpecParse::invariantsSection(content)", whose heading
+  regex is "^(#{2,3})\s+...invariants", so ### Invariants is accepted.
   **Layman:** A possible bug in the spec checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: spec-engines.
 
-- 📋 [ANTS-5968] **src/specparse.cpp:241: a next anchor written - INV- (two spaces, or a tab) is matched by bulletStartRe (-\s+) but not by the literal "\n- INV-" search.**
+- ✅ [ANTS-5968] **src/specparse.cpp:241: a next anchor written - INV- (two spaces, or a tab) is matched by bulletStartRe (-\s+) but not by the literal "\n- INV-" search.**
   Lead L27-C6 from the readability review of 2026-10-22, lane spec-engines.
   Location: src/specparse.cpp:241
   a next anchor written `- INV-` (two spaces, or a tab) is matched by `bulletStartRe` (`-\s+`) but not by the literal `"\n- INV-"` search. The previous body then runs to the next heading or the section end. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/specparse.cpp:parseSpecBody).
+  Body end comes from the next anchor match itself: "const int to = (i +
+  1 < starts.size()) ? markerAt[i + 1] - 1 : section.size();".
   **Layman:** A possible bug in the spec checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: spec-engines.
 
-- 📋 [ANTS-5969] **src/speclint.cpp:892: a long gap made of sibling-owned numbers is reported as a range finding rather than suppressed.**
+- ✅ [ANTS-5969] **src/speclint.cpp:892: a long gap made of sibling-owned numbers is reported as a range finding rather than suppressed.**
   Lead L27-C7 from the readability review of 2026-10-22, lane spec-engines.
   Location: src/speclint.cpp:892
   a long gap made of sibling-owned numbers is reported as a range finding rather than suppressed. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Runs over kLongRun=50 skip the
+  sibling set: "numbers a sibling spec owns are not suppressed here as
+  reportGap suppresses them", so a corpus-numbered spec with INV-1 and
+  INV-100 (2-99 owned by siblings) gets a false invariant_id_gap. The
+  comment documents it (added by the readability pass, which queued
+  behaviour changes).
   **Layman:** A possible bug in the spec checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: spec-engines.
 
-- 📋 [ANTS-5970] **src/speclog.cpp:547: the create-section path leaves rowOrder empty, outside the three values speclog.h:38–42 documents.**
+- ✅ [ANTS-5970] **src/speclog.cpp:547: the create-section path leaves rowOrder empty, outside the three values speclog.h:38–42 documents.**
   Lead L27-C8 from the readability review of 2026-10-22, lane spec-engines.
   Location: src/speclog.cpp:547
   the create-section path leaves `rowOrder` empty, outside the three values speclog.h:38–42 documents. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/speclog.h:EditResult::rowOrder). The header now documents it: "It
+  is empty when the call creates a new log, which has no rows to infer
+  from."
   **Layman:** A possible bug in the spec checkers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: spec-engines.
 
-- 📋 [ANTS-5971] **src/indiereviewdispatcher.cpp:397-402: on write_failed, the error text is the model's reply, not f.errorString(), so the real write error is lost.**
+- ✅ [ANTS-5971] **src/indiereviewdispatcher.cpp:397-402: on write_failed, the error text is the model's reply, not f.errorString(), so the real write error is lost.**
   Lead L28-C1 from the readability review of 2026-10-22, lane review-engines.
   Location: src/indiereviewdispatcher.cpp:397-402
   on `write_failed`, the error text is the model's reply, not `f.errorString()`, so the real write error is lost. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/indiereviewdispatcher.cpp:writeLaneReport). Line 211 now reads
+  `lr.error = QStringLiteral("write/commit failed:
+  %1").arg(f.errorString());` and the open-failure branch (205) also
+  uses f.errorString().
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5972] **src/indiereviewengine.cpp:1239-1240: when a nearby group is promoted to a finding, only the first cited line per lane is marked as used.**
+- ✅ [ANTS-5972] **src/indiereviewengine.cpp:1239-1240: when a nearby group is promoted to a finding, only the first cited line per lane is marked as used.**
   Lead L28-C2 from the readability review of 2026-10-22, lane review-engines.
   Location: src/indiereviewengine.cpp:1239-1240
   when a nearby group is promoted to a finding, only the first cited line per lane is marked as used. Other lines in the span stay unmarked and can show up again in `nearMisses`, which the comment at 1237 says cannot happen. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. proximityGroups keeps only the first
+  line per lane (`g.lines << ...; break;`) and only those are claimed,
+  so with lineSlop 3, lane A citing 10,11 and lane B citing 12,13
+  promotes 10-13 and then reports 11-13 again as a near miss.
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141374,7 +142033,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5974] **src/debtsweepengine.cpp:1497-1500: the duplicate-include fix ignores #if nesting, so it can delete an unconditional include whose only other copy is conditional.**
+- ✅ [ANTS-5974] **src/debtsweepengine.cpp:1497-1500: the duplicate-include fix ignores #if nesting, so it can delete an unconditional include whose only other copy is conditional.**
   Lead L28-C4 from the readability review of 2026-10-22, lane review-engines.
   Location: src/debtsweepengine.cpp:1497-1500
   the duplicate-include fix ignores `#if` nesting, so it can delete an unconditional include whose only other copy is conditional. Searched: none.
@@ -141389,12 +142048,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   duplicate-include re-check ignores #if nesting and can delete a
   top-level include whose only earlier twin is in one #if branch (still
   holds at 6e46ef65).
+  2026-12-23: confirmed and fixed. Plain #if blocks are now skipped, but
+  nesting is detected only by `t.startsWith("#if")` while the include
+  regex allows `#\s*include`; with `# ifdef X / # include <a> / # endif
+  / #include <a>` the unconditional last line is flagged and deleted by
+  the fix.
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5975] **src/coldeyesengine.cpp:966-970, 987: kCrossRefs matches only the exact names ROADMAP.md/CHANGELOG.md.**
+- ✅ [ANTS-5975] **src/coldeyesengine.cpp:966-970, 987: kCrossRefs matches only the exact names ROADMAP.md/CHANGELOG.md.**
   Lead L28-C5 from the readability review of 2026-10-22, lane review-engines.
   Location: src/coldeyesengine.cpp:966-970, 987
   `kCrossRefs` matches only the exact names `ROADMAP.md`/`CHANGELOG.md`. The contracts lane finds `Roadmap.md`, `CHANGELOG.yaml` and `data/roadmap.yaml` case-insensitively, so a large non-`.md` log escapes the size rule and is passed to `DocIntegrity::check`, and the de-dup against lane docs misses it. Searched: none.
@@ -141406,36 +142070,51 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   large-log exclusion is matched against the exact names
   `ROADMAP.md`/`CHANGELOG.md`. But the contracts lane resolves names
   regardless of case and extension (`Roadmap.md`, `CHANGELOG.ya.
+  2026-12-23: confirmed and fixed. `return kCrossRefs.contains(d) &&
+  ...size() > kLargeCrossRefBytes` is exact-name, while the contracts
+  lane resolves Roadmap.md, CHANGELOG.yaml, data/roadmap.yaml
+  case-insensitively, so a >100 KiB one of those is read in full and
+  handed to DocIntegrity::check.
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5976] **src/indiereviewengine.cpp:527-561: lanes produced by the single-directory split never get kind set (the normal path sets it at 507), so test lanes lose their "tests" label.**
+- ✅ [ANTS-5976] **src/indiereviewengine.cpp:527-561: lanes produced by the single-directory split never get kind set (the normal path sets it at 507), so test lanes lose their "tests" label.**
   Lead L28-C6 from the readability review of 2026-10-22, lane review-engines.
   Location: src/indiereviewengine.cpp:527-561
   lanes produced by the single-directory split never get `kind` set (the normal path sets it at 507), so test lanes lose their "tests" label. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/indiereviewengine.cpp:deriveComputedPartition). The split loop
+  now sets `l.kind = laneKindForDir(projectPath, it.key()); //
+  ANTS-4806` (line 531).
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5977] **src/indiereviewengine.cpp:657 :447: the two 4000-file caps count different sets, so the coverage report can stop before the partition walk does.**
+- 🚫 [ANTS-5977] **src/indiereviewengine.cpp:657 :447: the two 4000-file caps count different sets, so the coverage report can stop before the partition walk does.**
   Lead L28-C7 from the readability review of 2026-10-22, lane review-engines.
   Location: src/indiereviewengine.cpp:657 :447
   the two 4000-file caps count different sets, so the coverage report can stop before the partition walk does. Searched: none.
   Premise check: PARTLY — `grep kMaxFilesTotal indiereviewengine.cpp`: both caps are 4000 (447 and 657); whether they count different sets not fully traced
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/indiereviewengine.cpp:unassignedForLanes). The difference is
+  documented and deliberate: `Counts every non-generated file the walk
+  reaches, whatever its suffix, so on a tree heavy with non-source files
+  it stops sooner than deriveComputedPartition, which counts only
+  indexable files.`
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5978] **src/indiereviewengine.cpp:1348: synthesisPrompt hard-codes "an Ants Terminal codebase", but the engine partitions any project.**
+- ✅ [ANTS-5978] **src/indiereviewengine.cpp:1348: synthesisPrompt hard-codes "an Ants Terminal codebase", but the engine partitions any project.**
   Lead L28-C8 from the readability review of 2026-10-22, lane review-engines.
   Location: src/indiereviewengine.cpp:1348
   `synthesisPrompt` hard-codes "an Ants Terminal codebase", but the engine partitions any project. Searched: none.
@@ -141447,12 +142126,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   full-review-2026-12-03: LD694 — src/indiereviewengine.cpp:1391 — the
   synthesis prompt says "an Ants Terminal codebase" and "N independent
   reviewers" with a literal N for every project (still holds at 6e46ef65).
+  2026-12-23: confirmed and fixed. The prompt still says `You are
+  reviewing an Ants Terminal codebase ... audited by N independent
+  reviewers` for any project, with a literal N (lines 454-455).
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5979] **src/debtsweepengine.cpp:437: the finding message says Q_UNUSED(x) even when the marker was (void)x;.**
+- ✅ [ANTS-5979] **src/debtsweepengine.cpp:437: the finding message says Q_UNUSED(x) even when the marker was (void)x;.**
   Lead L28-C9 from the readability review of 2026-10-22, lane review-engines.
   Location: src/debtsweepengine.cpp:437
   the finding message says `Q_UNUSED(x)` even when the marker was `(void)x;`. Searched: none.
@@ -141461,12 +142143,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1433
   `src/debtsweepengine.cpp:434`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. Markers from kVoidCastRe and
+  kQUnusedRe share one message `"Q_UNUSED(%1) — no declaration of %1 in
+  this file"`, so a `(void)x;` marker is reported as Q_UNUSED.
   **Layman:** A possible bug in the review helpers, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-5980] **src/testauditengine.cpp:1947: in full mode, an offset beyond md.size() gives end < offset, so chunksReturned = end - offset goes negative (and limit:-1 hits the same path).**
+- 🚫 [ANTS-5980] **src/testauditengine.cpp:1947: in full mode, an offset beyond md.size() gives end < offset, so chunksReturned = end - offset goes negative (and limit:-1 hits the same path).**
   Lead L29-C1 from the readability review of 2026-10-22, lane test-audit-verify.
   Location: src/testauditengine.cpp:1947
   in full mode, an `offset` beyond `md.size()` gives `end < offset`, so `chunksReturned = end - offset` goes negative (and `limit:-1` hits the same path). Searched: none.
@@ -141478,30 +142163,44 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `src/testauditengine.cpp:1973-1985` — In full mode, an `offset` past the
   number of reports gives `end < offset`, so `chunksReturned = end -
   offset` is negative. Searched: none..
+  2026-12-23: checked, not a defect
+  (src/testauditengine.cpp:renderFullPage). The arithmetic is unchanged
+  ("r.chunksReturned = end - offset;") but synthesize's only caller is
+  TestAuditDialog, which sets "sreq.mode = QStringLiteral(\"summary\");"
+  and no offset, so full mode with an offset cannot be reached (no MCP
+  verb calls it now).
   **Layman:** A possible bug in the test-audit and verification tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-5981] **src/verifyengine.cpp:354-362: a ctest run that executes zero tests and exits 0 stays passed:true.**
+- ✅ [ANTS-5981] **src/verifyengine.cpp:354-362: a ctest run that executes zero tests and exits 0 stays passed:true.**
   Lead L29-C2 from the readability review of 2026-10-22, lane test-audit-verify.
   Location: src/verifyengine.cpp:354-362
   a ctest run that executes zero tests and exits 0 stays `passed:true`. See the Q4 finding above. Searched: read `parseCtest` and `TestResCache::parseCtestSummary` (testrescache.cpp:55–61, 108–114).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Code says it: "A run of zero tests
+  prints no summary and stays passed (ANTS-5981)". A ctest gate whose
+  -R/-L filter or unbuilt tree matches nothing prints "No tests were
+  found" and exits 0, so verify_changes reports passed:true with nothing
+  tested.
   **Layman:** A possible bug in the test-audit and verification tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-5982] **src/verifyengine.cpp:513-516: a gate excluded by opts.only is reported as skippedReason:"no command configured", the same as a truly unconfigured gate, because configured was already filtered.**
+- ✅ [ANTS-5982] **src/verifyengine.cpp:513-516: a gate excluded by opts.only is reported as skippedReason:"no command configured", the same as a truly unconfigured gate, because configured was already filtered.**
   Lead L29-C3 from the readability review of 2026-10-22, lane test-audit-verify.
   Location: src/verifyengine.cpp:513-516
   a gate excluded by `opts.only` is reported as `skippedReason:"no command configured"`, the same as a truly unconfigured gate, because `configured` was already filtered. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "configured = filtered;" then
+  "r.skippedReason = QStringLiteral(\"no command configured\");", so
+  gates:["build"] reports a configured tests gate as not configured.
   **Layman:** A possible bug in the test-audit and verification tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141529,37 +142228,48 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-5984] **src/testauditengine.cpp:2191-2198: the "Ok/Empty" hint says both locks gave up after *"the 5 s budget"*, but interactive callers wait about 1 s (ANTS-5102).**
+- ✅ [ANTS-5984] **src/testauditengine.cpp:2191-2198: the "Ok/Empty" hint says both locks gave up after *"the 5 s budget"*, but interactive callers wait about 1 s (ANTS-5102).**
   Lead L29-C5 from the readability review of 2026-10-22, lane test-audit-verify.
   Location: src/testauditengine.cpp:2191-2198
   the "Ok/Empty" hint says both locks gave up after *"the 5 s budget"*, but `interactive` callers wait about 1 s (ANTS-5102). That case also says *"inspect saw a valid counter"*, which `EmptyOrAbsent` is not. Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/testauditengine.cpp:fold-in
+  id_counter_failed). The hint no longer names 5 s ("both gave up after
+  the lock wait") and Empty is auto-initialised by allocateIds ("NOTE:
+  allocateIds now auto-inits this case").
   **Layman:** A possible bug in the test-audit and verification tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-5985] **src/testauditengine.cpp:942-946: applies[i] assumes rxs[i] matches g_kPrePatterns()[i] by position.**
+- ✅ [ANTS-5985] **src/testauditengine.cpp:942-946: applies[i] assumes rxs[i] matches g_kPrePatterns()[i] by position.**
   Lead L29-C6 from the readability review of 2026-10-22, lane test-audit-verify.
   Location: src/testauditengine.cpp:942-946
   `applies[i]` assumes `rxs[i]` matches `g_kPrePatterns()[i]` by position. That holds only because the one caller builds `rxs` from that table, and no comment says so. Searched: `prePassFile` is called only at line 1269.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/testauditengine.cpp:prePassFile). The contract is now stated:
+  "`rxs` must be g_kPrePatterns() compiled one-for-one, in order".
   **Layman:** A possible bug in the test-audit and verification tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-5986] **src/findsources.cpp:121: relPath.contains("ui_") / "moc_" / "qrc_" look for the text anywhere in the path.**
+- ✅ [ANTS-5986] **src/findsources.cpp:121: relPath.contains("ui_") / "moc_" / "qrc_" look for the text anywhere in the path.**
   Lead L30-C1 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/findsources.cpp:121
   `relPath.contains("ui_")` / `"moc_"` / `"qrc_"` look for the text anywhere in the path. So `src/gui_main.cpp` would be dropped as a generated file. — Searched: none (pure logic).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/findsources.cpp:maybeAddSource). Now tests the file name only:
+  "CodeWalk::isGeneratedSource(base)", which uses
+  fileName.startsWith(p), so src/gui_main.cpp is kept.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141580,43 +142290,55 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5988] **src/findsources.cpp:46: The CamelCase-to-snake conversion yields mcpserver for MCPServer, so the snake_case variant never matches mcp_server.**
+- 🚫 [ANTS-5988] **src/findsources.cpp:46: The CamelCase-to-snake conversion yields mcpserver for MCPServer, so the snake_case variant never matches mcp_server.**
   Lead L30-C3 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/findsources.cpp:46
   The CamelCase-to-snake conversion yields `mcpserver` for `MCPServer`, so the snake_case variant never matches `mcp_server`. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/findsources.cpp:toSnakeCase).
+  Intended: the comment says "Conservative — only injects an underscore
+  at a [a-z][A-Z] boundary, so an all-caps run stays joined (`MCPServer`
+  → `mcpserver`)".
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5989] **src/findsources.cpp:403: prewarm reads every candidate file, but findSources scans at most maxFiles (20000).**
+- 🚫 [ANTS-5989] **src/findsources.cpp:403: prewarm reads every candidate file, but findSources scans at most maxFiles (20000).**
   Lead L30-C4 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/findsources.cpp:403
   prewarm reads every candidate file, but `findSources` scans at most `maxFiles` (20000). Past that, files are warmed that will never be read. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/findsources.cpp:prewarm). Only
+  extra background reads past 20000 files, no wrong result;
+  findsources.h documents it: "Returns the number of candidate files
+  touched (findSources() scans at most maxFiles of them)".
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5990] **src/functionsizes.cpp:72: Declarations are skipped by "signature ends with ;".**
+- ✅ [ANTS-5990] **src/functionsizes.cpp:72: Declarations are skipped by "signature ends with ;".**
   Lead L30-C5 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/functionsizes.cpp:72
   Declarations are skipped by "signature ends with `;`". But the signature carries any trailing comment (fileoutline.cpp:907–911), so `int f(void); // note` is measured as a function. This is the ANTS-3735 trap. — Searched: read fileoutline.cpp:907–911.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. The cited `// note` case is stripped
+  now, but only by "\s*//[^\"]*$": `int f(void); /* note */` or `// see
+  "x"` (file_outline probe lists both as func) is measured as a function
+  and can take a following initializer brace as its body.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5991] **src/readregion.cpp:182: braceBalancedEndLine has no raw-string handling.**
+- ✅ [ANTS-5991] **src/readregion.cpp:182: braceBalancedEndLine has no raw-string handling.**
   Lead L30-C6 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/readregion.cpp:182
   `braceBalancedEndLine` has no raw-string handling. A raw-string `{` mis-ends bodies for function_sizes and read_region. — Searched: `find_definition`, body read.
@@ -141626,6 +142348,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2026-10-26: also readability L30-F3 (ANTS-6139): share one
   literal-aware brace scanner between this and FileOutline's
   netBraceDelta; function_sizes measures with this one.
+  2026-12-23: confirmed and fixed. No raw-string state ("inString"
+  resets every line); probe: read_region symbol h over `auto s = R"(` /
+  `{` / `)";` returned lines 1-7, swallowing the next function (ends at
+  line 5).
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141652,13 +142378,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5993] **src/fileoutline.cpp:797: The Markdown header_doc stops on a leading blank line and collects at most one prose line.**
+- 🚫 [ANTS-5993] **src/fileoutline.cpp:797: The Markdown header_doc stops on a leading blank line and collects at most one prose line.**
   Lead L30-C8 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/fileoutline.cpp:797
   The Markdown header_doc stops on a leading blank line and collects at most one prose line. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/fileoutline.cpp:HeaderDocCollector::feed). Intended: the comment
+  says "Anything else ends the block, a blank first line included, so a
+  prose lead is one line long".
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141681,19 +142411,23 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5995] **src/fileoutline.cpp:338: A raw string that spans lines is not carried to the next line, so braces on its continuation lines move the depth.**
+- ✅ [ANTS-5995] **src/fileoutline.cpp:338: A raw string that spans lines is not carried to the next line, so braces on its continuation lines move the depth.**
   Lead L30-C10 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/fileoutline.cpp:338
   A raw string that spans lines is not carried to the next line, so braces on its continuation lines move the depth. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "if (end < 0) break; // unterminated
+  on this line" (documented heuristic), so continuation braces move
+  depth; probe: file_outline on a raw string holding one `{` listed only
+  h and dropped the following function after().
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5996] **src/codebaseindex.cpp:91: roleFor classes .hxx as "impl" although .hxx is indexed as C++.**
+- ✅ [ANTS-5996] **src/codebaseindex.cpp:91: roleFor classes .hxx as "impl" although .hxx is indexed as C++.**
   Lead L30-C11 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/codebaseindex.cpp:91
   `roleFor` classes `.hxx` as "impl" although `.hxx` is indexed as C++. — Searched: none.
@@ -141703,12 +142437,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2026-10-26: also readability L30-F4 (ANTS-6139): roleFor,
   FindSources::classifyRole and CodeWalk::isTestPath disagree
   (tests/foo.h is header vs test); fix with one classifier in codewalk.
+  2026-12-23: checked, already fixed (src/codebaseindex.cpp /
+  findsources.cpp:classifyRole). codebaseindex now calls "fe.role =
+  FindSources::classifyRole(rel, testRoots)", which lists hxx as header
+  and uses CodeWalk::isTestPath.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5997] **src/codewalk.cpp:122: A declared source_root that does not exist refuses with "\"paths\" entry … does not exist", even when the caller passed no paths.**
+- 🚫 [ANTS-5997] **src/codewalk.cpp:122: A declared source_root that does not exist refuses with "\"paths\" entry … does not exist", even when the caller passed no paths.**
   Lead L30-C12 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/codewalk.cpp:122
   A declared `source_root` that does not exist refuses with "\"paths\" entry … does not exist", even when the caller passed no paths. The sibling walkers fall back to `src` instead. — Searched: `sourceRoots` in src/*.cpp.
@@ -141719,42 +142457,54 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   find_sources now share ProjectSettings::resolveRoots;
   CodeWalk::collect should call it too, and the four walk-exclusion sets
   should become one.
+  2026-12-23: checked, not a defect (src/codewalk.cpp:collect). The
+  re-check of the source showed the behaviour is right.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5998] **src/functionsizes.cpp:140: in.readLine() with no limit holds a whole multi-megabyte line.**
+- ✅ [ANTS-5998] **src/functionsizes.cpp:140: in.readLine() with no limit holds a whole multi-megabyte line.**
   Lead L30-C13 from the readability review of 2026-10-22, lane code-index-search-a.
   Location: src/functionsizes.cpp:140
   `in.readLine()` with no limit holds a whole multi-megabyte line. `BoundedReadLine` exists for exactly this (ANTS-5103). [tool?: unbounded read] — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/functionsizes.cpp:run). "const
+  QByteArray line = in.readLine(CodeWalk::kMaxFileBytes + 1);" inside a
+  loop capped at bytesRead <= kMaxFileBytes.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-a.
 
-- 📋 [ANTS-5999] **src/wrapmatch.cpp:59-66: with :49 — a quotation containing a lone / can never match text that holds it verbatim.**
+- ✅ [ANTS-5999] **src/wrapmatch.cpp:59-66: with :49 — a quotation containing a lone / can never match text that holds it verbatim.**
   Lead L31-C1 from the readability review of 2026-10-22, lane code-index-search-b.
   Location: src/wrapmatch.cpp:59-66
   with `:49` — a quotation containing a lone ` / ` can never match text that holds it verbatim. The needle side drops `/`; the file side only skips `//`. — Searched: none (read both definitions).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/wrapmatch.cpp:isMarkerOnly).
+  isMarkerOnly is now built from kMarker `(?:>+|/{2,}|#+|\*)`, so a lone
+  "/" is no longer a marker and stays a literal token in the needle.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-b.
 
-- 📋 [ANTS-6000] **src/wrapmatch.cpp:49: bold markers are skipped as continuation markers, against the comment's stated intent.**
+- ✅ [ANTS-6000] **src/wrapmatch.cpp:49: bold markers are skipped as continuation markers, against the comment's stated intent.**
   Lead L31-C2 from the readability review of 2026-10-22, lane code-index-search-b.
   Location: src/wrapmatch.cpp:49
   `` bold markers are skipped as continuation markers, against the comment's stated intent. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/wrapmatch.cpp:kMarker). The
+  comment now states what the code does: "The group repeats, so `**` is
+  skipped as two markers"; the contrary comment is gone
+  (wrapped_quote_match spec INV-12 still says "A lone `*` only").
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141791,25 +142541,32 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-b.
 
-- 📋 [ANTS-6003] **src/sourcescrapes.cpp:119,122: an unterminated raw string breaks out of lex, silently dropping the rest of the file.**
+- ✅ [ANTS-6003] **src/sourcescrapes.cpp:119,122: an unterminated raw string breaks out of lex, silently dropping the rest of the file.**
   Lead L31-C5 from the readability review of 2026-10-22, lane code-index-search-b.
   Location: src/sourcescrapes.cpp:119,122
   an unterminated raw string `break`s out of `lex`, silently dropping the rest of the file. That breaks the file header's promise that what it cannot follow is "counted or named in not_covered, never guessed". — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/sourcescrapes.cpp:lex). lex
+  now returns false, `m_out.cutShort = !lex(...)` and the reply counts
+  it (`++filesCutShort`, scanned.files_cut_short, spec INV-17,
+  ANTS-6628).
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-b.
 
-- 📋 [ANTS-6004] **src/commentclaims.cpp:405: ~ 3-line (with a space) is reported twice, as approx and as nLine.**
+- ✅ [ANTS-6004] **src/commentclaims.cpp:405: ~ 3-line (with a space) is reported twice, as approx and as nLine.**
   Lead L31-C6 from the readability review of 2026-10-22, lane code-index-search-b.
   Location: src/commentclaims.cpp:405
   `~ 3-line` (with a space) is reported twice, as `approx` and as `nLine`. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/commentclaims.cpp:census).
+  `taken.insert(int(m.capturedStart(1)));` records the digit for an
+  approx hit, and the nLine pass skips that position.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141834,7 +142591,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-b.
 
-- 📋 [ANTS-6006] **src/mcporientation.cpp:283-339: uninstalling against a settings.json that has no hooks key inserts "hooks":{"SessionStart":[]}.**
+- ✅ [ANTS-6006] **src/mcporientation.cpp:283-339: uninstalling against a settings.json that has no hooks key inserts "hooks":{"SessionStart":[]}.**
   Lead L32-C1 from the readability review of 2026-10-22, lane mcp-infra.
   Location: src/mcporientation.cpp:283-339
   uninstalling against a `settings.json` that has no `hooks` key inserts `"hooks":{"SessionStart":[]}`. `root != original`, so the file is rewritten, yet the function returns `Kept`. — Searched: none.
@@ -141848,24 +142605,32 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Uninstalling against a settings.json that has no `hooks` key, or no
   `SessionStart` key, inserts an empty `hooks.SessionStart: []`. The file
   then no longer equals the original, so it i.
+  2026-12-23: confirmed and fixed. "hooks.insert(\"SessionStart\",
+  sessionStart); root.insert(\"hooks\", hooks);" runs on remove too:
+  uninstall on a settings.json with no hooks rewrites the user's file to
+  add "hooks":{"SessionStart":[]} and returns Kept.
   **Layman:** A possible bug in the shared plumbing behind the Claude Code tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-6007] **src/mcporientation.cpp:466-483: on a fresh install where the script write fails, the settings hook is still written and points at a missing script.**
+- ✅ [ANTS-6007] **src/mcporientation.cpp:466-483: on a fresh install where the script write fails, the settings hook is still written and points at a missing script.**
   Lead L32-C2 from the readability review of 2026-10-22, lane mcp-infra.
   Location: src/mcporientation.cpp:466-483
   on a fresh install where the script write fails, the settings hook is still written and points at a missing script. That is the dangling-hook case ANTS-3562 guards against for another reason. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Fresh install: "if
+  (!writeScriptFile(r.scriptPath, body, &w)) r.warning = std::move(w);"
+  then "Always attempt the settings merge", so settings.json gets a
+  SessionStart hook for a script that does not exist, with ok=true.
   **Layman:** A possible bug in the shared plumbing behind the Claude Code tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-6008] **src/tokenusageengine.cpp:425: tc.nCalls = int(v) narrows an untrusted qint64 after the v < 0 check, so an n_calls above INT_MAX wraps to a negative number.**
+- ✅ [ANTS-6008] **src/tokenusageengine.cpp:425: tc.nCalls = int(v) narrows an untrusted qint64 after the v < 0 check, so an n_calls above INT_MAX wraps to a negative number.**
   Lead L32-C3 from the readability review of 2026-10-22, lane mcp-infra.
   Location: src/tokenusageengine.cpp:425
   `tc.nCalls = int(v)` narrows an untrusted `qint64` after the `v < 0` check, so an `n_calls` above INT_MAX wraps to a negative number. — Searched: none.
@@ -141874,30 +142639,43 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 189
   `src/tokenusageengine.cpp:427`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (src/tokenusageengine.cpp:snapshotFromJson). "if (n < 0 || n >
+  std::numeric_limits<int>::max()) { // ANTS-6288" rejects before
+  "tc.nCalls = int(n)".
   **Layman:** A possible bug in the shared plumbing behind the Claude Code tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-6009] **src/tokenusageengine.cpp:543-565: foldPeerUsage never sets the global "since" date.**
+- ✅ [ANTS-6009] **src/tokenusageengine.cpp:543-565: foldPeerUsage never sets the global "since" date.**
   Lead L32-C4 from the readability review of 2026-10-22, lane mcp-infra.
   Location: src/tokenusageengine.cpp:543-565
   `foldPeerUsage` never sets the global "since" date. The MainWindow session fold does (`mainwindow.cpp:2280-2282`). I did not check whether `foldPeerUsage`'s caller sets it. — Searched: `foldMonthlyBucket\(` in `src`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/mainwindow.cpp:foldClaimedPeersIntoConfig). The only caller of
+  foldPeerUsage does "if (m_config.claudeTokensSavedSince().isEmpty())
+  m_config.setClaudeTokensSavedSince(...)".
   **Layman:** A possible bug in the shared plumbing behind the Claude Code tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: mcp-infra.
 
-- 📋 [ANTS-6010] **src/mcporientation.cpp:342-371 173: the parent directory is created with QDir::mkpath at default permissions, and permissions are tightened only after commit().**
+- 🚫 [ANTS-6010] **src/mcporientation.cpp:342-371 173: the parent directory is created with QDir::mkpath at default permissions, and permissions are tightened only after commit().**
   Lead L32-C5 from the readability review of 2026-10-22, lane mcp-infra.
   Location: src/mcporientation.cpp:342-371 173
   the parent directory is created with `QDir::mkpath` at default permissions, and permissions are tightened only after `commit()`. `jsonlfile.cpp:25,39` uses a private directory and tightens the temp file before the rename. Whether QSaveFile leaves a readable window depends on Qt behaviour I did not verify. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/mcporientation.cpp:writeSettingsIfUnchanged/writeScriptFile). No
+  secret is exposed: an existing settings.json keeps its own mode until
+  tightened, and a newly created one holds only Ants' own hook entry;
+  the script is the public template.
   **Layman:** A possible bug in the shared plumbing behind the Claude Code tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141922,7 +142700,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: model-switching.
 
-- 📋 [ANTS-6012] **src/modelswitchledger.cpp:235-241: parseUserModelCommand looks for "/model X" in user-message text.**
+- ✅ [ANTS-6012] **src/modelswitchledger.cpp:235-241: parseUserModelCommand looks for "/model X" in user-message text.**
   Lead L33-C2 from the readability review of 2026-10-22, lane model-switching.
   Location: src/modelswitchledger.cpp:235-241
   `parseUserModelCommand` looks for "/model X" in user-message text. `modelrecommender.cpp:57-62` says Claude Code records `/model` as `type:"system"` local_command events, and the producer drops every type except assistant and user (`claudestatuswidgets.cpp:2876`). If no user line carries the text, the user-override detection never fires. Uncertain: I did not verify the transcript format. Searched: `local_command|parseUserModelCommand`.
@@ -141931,6 +142709,12 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 254
   `modelswitchledger.cpp:239-244`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. Matches "^\\s*/model ", but Claude
+  Code records the command as
+  <command-name>/model</command-name>…<command-args> (user or
+  system/local_command record; modelrecommender.cpp and
+  claudeintegration_sessions.cpp comments) and readTranscriptTurns drops
+  system, so user-override never fires.
   **Layman:** A possible bug in the automatic Claude model switching, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141951,7 +142735,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: model-switching.
 
-- 📋 [ANTS-6014] **src/aidialog.cpp:114 :120: the user-facing text says "byte(s)", but the counts are UTF-16 characters (aidialog.h:55-57).**
+- ✅ [ANTS-6014] **src/aidialog.cpp:114 :120: the user-facing text says "byte(s)", but the counts are UTF-16 characters (aidialog.h:55-57).**
   Lead L33-C4 from the readability review of 2026-10-22, lane model-switching.
   Location: src/aidialog.cpp:114 :120
   the user-facing text says "byte(s)", but the counts are UTF-16 characters (`aidialog.h:55-57`). Searched: none.
@@ -141960,6 +142744,9 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1451
   `src/aidialog.cpp:114-121`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. Still says "%1 additional byte(s)"
+  and "%1 byte(s) were filtered" while the counts are QString UTF-16
+  units (aidialog.h: "QString chars (UTF-16 units), NOT bytes").
   **Layman:** A possible bug in the automatic Claude model switching, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -141995,7 +142782,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: model-switching.
 
-- 📋 [ANTS-6016] **src/modelnearmissledger.cpp:141 src/modelswitchledger.cpp:618: the near-miss 24 h filter drops records whose timestamp will not parse; the firing-ledger window filter keeps them.**
+- 🚫 [ANTS-6016] **src/modelnearmissledger.cpp:141 src/modelswitchledger.cpp:618: the near-miss 24 h filter drops records whose timestamp will not parse; the firing-ledger window filter keeps them.**
   Lead L33-C6 from the readability review of 2026-10-22, lane model-switching.
   Location: src/modelnearmissledger.cpp:141 src/modelswitchledger.cpp:618
   the near-miss 24 h filter drops records whose timestamp will not parse; the firing-ledger window filter keeps them. Searched: none.
@@ -142009,36 +142796,51 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   window filter keeps a record whose timestamp failed to parse, while the
   near-miss `filterWindow` drops it (`modelnearmissledger.cpp:136`). —
   Searched: the earlier review record (`d.
+  2026-12-23: checked, not a defect
+  (src/modelnearmissledger.cpp:filterWindow /
+  modelswitchledger.cpp:statsForScope). The two filters do differ, but
+  an unparseable ts cannot come from the writers: both stamp
+  "ModelSwitchLedger::nowIso8601()"; only a hand-edited ledger reaches
+  it.
   **Layman:** A possible bug in the automatic Claude model switching, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: model-switching.
 
-- 📋 [ANTS-6017] **src/config.cpp:425: /:451 — kind filters on perf, optimize, security and feature are dropped when saved and when loaded.**
+- ✅ [ANTS-6017] **src/config.cpp:425: /:451 — kind filters on perf, optimize, security and feature are dropped when saved and when loaded.**
   Lead L34-C1 from the readability review of 2026-10-22, lane config-session-project.
   Location: src/config.cpp:425
   /`:451` — kind filters on `perf`, `optimize`, `security` and `feature` are dropped when saved and when loaded. Searched: `roadmapdialog.cpp:135-160`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/config.cpp:Config::roadmapKindFilters/setRoadmapKindFilters).
+  Both use the shared set: "const QSet<QString> &kKnown =
+  RoadmapParse::canonicalKinds();" and "if (kKnown.contains(k))
+  filtered.append(k);".
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6018] **src/sessionmanager.h:14: /:111 — two constants guard one limit.**
+- ✅ [ANTS-6018] **src/sessionmanager.h:14: /:111 — two constants guard one limit.**
   Lead L34-C2 from the readability review of 2026-10-22, lane config-session-project.
   Location: src/sessionmanager.h:14
   /`:111` — two constants guard one limit. Only one is enforced by restore. Searched: their uses repo-wide.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/sessionmanager.h:SessionManager::MAX_RESTORE_RAW_BYTES). One
+  limit now: "static constexpr qint64 MAX_RESTORE_RAW_BYTES =
+  MAX_UNCOMPRESSED;" and restore checks MAX_UNCOMPRESSED.
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6019] **src/sessionmemoryengine.cpp:128: saveStore ignores whether setting permissions failed.**
+- ✅ [ANTS-6019] **src/sessionmemoryengine.cpp:128: saveStore ignores whether setting permissions failed.**
   Lead L34-C3 from the readability review of 2026-10-22, lane config-session-project.
   Location: src/sessionmemoryengine.cpp:128
   `saveStore` ignores whether setting permissions failed. That is against the `secureio.h` ANTS-5151 policy, which says files holding Claude's answers are not written when it fails. Also, `QSaveFile`'s temp file is created at the default umask before the chmod, so there is a window where it may be readable. Searched: read secureio.h.
@@ -142053,24 +142855,33 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `QSaveFile` under the process umask, then chmod'd with the result
   ignored. There is a window where it may be readable by others, and a
   failure leaves.
+  2026-12-23: checked, already fixed
+  (src/sessionmemoryengine.cpp:saveStore). saveStore goes through
+  "writeFileAtomicOwnerOnly(path, tmpPath, body, \"session_memory\",
+  TempPerms::Refuse, &why)": temp is created 0600 by open(2) and a
+  failed chmod aborts the write.
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6020] **src/sessionmemoryengine.cpp:170: mutateLocked treats a broken notebook file as empty and writes over it.**
+- 🚫 [ANTS-6020] **src/sessionmemoryengine.cpp:170: mutateLocked treats a broken notebook file as empty and writes over it.**
   Lead L34-C4 from the readability review of 2026-10-22, lane config-session-project.
   Location: src/sessionmemoryengine.cpp:170
   `mutateLocked` treats a broken notebook file as empty and writes over it. That is the silent data loss `configbackup.h:20-25` exists to prevent. Searched: none beyond these files.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/sessionmemoryengine.cpp:mutateLocked/loadStore). Intended:
+  ANTS-1283 INV-11 says "A corrupt or unparseable store file is treated
+  as empty on load ... The next `set` overwrites with valid content."
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6021] **src/projectlayoutengine.cpp:220-223 :289-297: a roadmap or changelog declared in .ants/project.json (and the settings file itself) is never added to the probed list.**
+- ✅ [ANTS-6021] **src/projectlayoutengine.cpp:220-223 :289-297: a roadmap or changelog declared in .ants/project.json (and the settings file itself) is never added to the probed list.**
   Lead L34-C5 from the readability review of 2026-10-22, lane config-session-project.
   Location: src/projectlayoutengine.cpp:220-223 :289-297
   a roadmap or changelog declared in `.ants/project.json` (and the settings file itself) is never added to the probed list. So `isStale` never re-checks them, and edits don't refresh the cached layout until it expires after its 7-day lifetime. Searched: read `isStale`.
@@ -142079,6 +142890,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 203
   `projectlayoutengine.cpp:203-208`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (src/projectlayoutengine.cpp:scanRoadmap/scanChangelog/scan). Declared
+  paths are probed: "probed.append(*rm);", "probed.append(*cl);", and
+  "env.probedPaths.append(QStringLiteral(\".ants/project.json\"));".
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -142096,13 +142911,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6023] **src/config.cpp:752: setClaudeMcpFeedbackRoot skips the length and null-character check.**
+- ✅ [ANTS-6023] **src/config.cpp:752: setClaudeMcpFeedbackRoot skips the length and null-character check.**
   Lead L34-C7 from the readability review of 2026-10-22, lane config-session-project.
   Location: src/config.cpp:752
   `setClaudeMcpFeedbackRoot` skips the length and null-character check. Searched: `setClaudeMcpFeedbackRoot(` in src.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/config.cpp:Config::setClaudeMcpFeedbackRoot). "if
+  (!acceptablePathValue(dir)) return;", which rejects over 4096 chars
+  and QChar(0).
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -142120,19 +142939,23 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: plugins-lua.
 
-- 📋 [ANTS-6025] **src/luaengine.cpp:1232: / 1277 — paths refused for control or backslash characters are reported as "escapes project root".**
+- 🚫 [ANTS-6025] **src/luaengine.cpp:1232: / 1277 — paths refused for control or backslash characters are reported as "escapes project root".**
   Lead L35-C2 from the readability review of 2026-10-22, lane plugins-lua.
   Location: src/luaengine.cpp:1232
   / `1277` — paths refused for control or backslash characters are reported as "escapes project root". — Searched: `pathvalidation.cpp:201-204` via search hit.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/luaengine.cpp:lua_project_read
+  / lua_project_list). Intended, per comment: BadPath covers "it escapes
+  the root, holds a control or backslash character ... The message says
+  \"escapes project root\" for all of them (Lua-visible text, kept)".
   **Layman:** A possible bug in the plugin system, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: plugins-lua.
 
-- 📋 [ANTS-6026] **src/luaengine.cpp:251-252: instructionHook with no engine raises "Script execution timeout exceeded", a misleading message for a state that should be impossible.**
+- 🚫 [ANTS-6026] **src/luaengine.cpp:251-252: instructionHook with no engine raises "Script execution timeout exceeded", a misleading message for a state that should be impossible.**
   Lead L35-C3 from the readability review of 2026-10-22, lane plugins-lua.
   Location: src/luaengine.cpp:251-252
   `instructionHook` with no engine raises "Script execution timeout exceeded", a misleading message for a state that should be impossible. — Searched: none.
@@ -142146,36 +142969,49 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   registry, which is not a timeout. No comment says why it reports one.
   Someone chasing this message would look into time budgets instead of a
   missing engine pointer. The hoo.
+  2026-12-23: checked, not a defect (src/luaengine.cpp:instructionHook).
+  Unreachable: buildVm does `engineSlot(m_state) = this;` right after
+  lua_newstate and before any lua_sethook, so the hook never runs
+  without an engine.
   **Layman:** A possible bug in the plugin system, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: plugins-lua.
 
-- 📋 [ANTS-6027] **src/pluginmanager.cpp:710: / 720 — the comments saying "no caller wires this yet" are still true.**
+- 🚫 [ANTS-6027] **src/pluginmanager.cpp:710: / 720 — the comments saying "no caller wires this yet" are still true.**
   Lead L35-C4 from the readability review of 2026-10-22, lane plugins-lua.
   Location: src/pluginmanager.cpp:710
   / `720` — the comments saying "no caller wires this yet" are still true. — Searched: `m_pluginManager->set(Cwd|RecentOutput)` and `plugin\w*->set...`, no hits.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/pluginmanager.cpp:setRecentOutput / setCwd). The comments are
+  accurate and the gap is documented in PLUGINS.md ("Not yet wired ...
+  `ants.get_output()` returns an empty string"; reserved for a future
+  wiring commit).
   **Layman:** A possible bug in the plugin system, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: plugins-lua.
 
-- 📋 [ANTS-6028] **src/changeloglog.cpp:1032: normalizeUnreleased does not refuse a mixed section where dated topics come first.**
+- ✅ [ANTS-6028] **src/changeloglog.cpp:1032: normalizeUnreleased does not refuse a mixed section where dated topics come first.**
   Lead L36-C1 from the readability review of 2026-10-22, lane changelog-feedback.
   Location: src/changeloglog.cpp:1032
   `normalizeUnreleased` does not refuse a mixed section where dated topics come first. In the sort (1093–1094) dated topics get the maximum key, so the legacy flat tail is moved ABOVE the newest dated entries. — Searched: the file; `insertUnreleasedEntry`'s `mixed_section` guard has no counterpart here.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (changeloglog.cpp:normalizeUnreleased). Step 3b now refuses: "if
+  (const UnreleasedShape shape = classifyUnreleased(...); shape.mixed) {
+  r.code = QStringLiteral(\"mixed_section\");".
   **Layman:** A possible bug in the changelog and feedback-file tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6029] **src/changelogquery.cpp:106: parseVersionHeading accepts only ## [.**
+- ✅ [ANTS-6029] **src/changelogquery.cpp:106: parseVersionHeading accepts only ## [.**
   Lead L36-C2 from the readability review of 2026-10-22, lane changelog-feedback.
   Location: src/changelogquery.cpp:106
   `parseVersionHeading` accepts only `## [`. Entries under a versionless `## <date>` section, which `closeUnreleasedDated` writes, are credited to the section before it, typically `Unreleased`, in `parse`, `citationsByVersion` and `releaseLint`. — Searched: the whole file.
@@ -142190,12 +143026,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   lint now carries a comment naming the difference.
   The 2026-11-06 reviews also found this: row 415
   `changelogquery.cpp:106`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. "if
+  (!line.startsWith(QLatin1String(\"## [\"))) return false;" so after
+  op:release dated:true writes "## 2026-12-01",
+  parse/citationsByVersion/releaseLint credit its entries to
+  [Unreleased] (lint alone starts a section there).
   **Layman:** A possible bug in the changelog and feedback-file tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6030] **src/changeloglog.cpp:638: closeUnreleased never checks date: a newline or ] breaks the heading.**
+- ✅ [ANTS-6030] **src/changeloglog.cpp:638: closeUnreleased never checks date: a newline or ] breaks the heading.**
   Lead L36-C3 from the readability review of 2026-10-22, lane changelog-feedback.
   Location: src/changeloglog.cpp:638
   `closeUnreleased` never checks `date`: a newline or `]` breaks the heading. `version` is checked (573), and `closeUnreleasedDated` checks the date (676). — Searched: none.
@@ -142209,36 +143050,49 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `closeUnreleased` writes `date` into the version heading without
   checking it. A newline or a non-date goes straight in, while `version`
   is checked for both. The tool passes `date` through r.
+  2026-12-23: confirmed and fixed. effDate is date.trimmed() with no
+  check and goes into "## [%1]%2%3"; clRelease passes req date through,
+  so date:"soon" or "2026-01-01\n## [x]" is written to the heading. Only
+  closeUnreleasedDated validates.
   **Layman:** A possible bug in the changelog and feedback-file tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6031] **src/changeloglog.cpp:960: Body prose is written flush-left and unchanged, so a body line starting ## or ### becomes a heading.**
+- ✅ [ANTS-6031] **src/changeloglog.cpp:960: Body prose is written flush-left and unchanged, so a body line starting ## or ### becomes a heading.**
   Lead L36-C4 from the readability review of 2026-10-22, lane changelog-feedback.
   Location: src/changeloglog.cpp:960
   Body prose is written flush-left and unchanged, so a body line starting `## ` or `### ` becomes a heading. That is the injection `oneLine` was added to stop for the headline. The routed `op:add` sends its `body` down this path (`remotecontrol_changelog.cpp:195-197`). — Searched: that caller.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "for (const QString &ln : bodyLines)
+  block.append(ln);" writes body flush-left; op:add_subsection, or
+  op:add routed in a mixed section, with a body line "## Note" ends
+  [Unreleased] there and strands the older entries.
   **Layman:** A possible bug in the changelog and feedback-file tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6032] **src/changeloglog.cpp:743: A same-day merge refuses a lower-case ### fixed, and refuses an HTML-comment placeholder that sits before the first ### (753).**
+- 🚫 [ANTS-6032] **src/changeloglog.cpp:743: A same-day merge refuses a lower-case ### fixed, and refuses an HTML-comment placeholder that sits before the first ### (753).**
   Lead L36-C5 from the readability review of 2026-10-22, lane changelog-feedback.
   Location: src/changeloglog.cpp:743
   A same-day merge refuses a lower-case `### fixed`, and refuses an HTML-comment placeholder that sits before the first `###` (753). The single-close path accepts both. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (changeloglog.cpp:closeUnreleasedDated). Lower-case is fixed
+  ("canonicalIndexCI(name)"). The comment refusal is the documented
+  contract: changelog_log_writer/spec.md "merge_unsupported when a merge
+  meets text outside a category block".
   **Layman:** A possible bug in the changelog and feedback-file tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6033] **src/changelogquery.cpp:370: lint's fenceMask keeps an unclosed fence open to the end of the file, while parse closes it at ## [.**
+- ✅ [ANTS-6033] **src/changelogquery.cpp:370: lint's fenceMask keeps an unclosed fence open to the end of the file, while parse closes it at ## [.**
   Lead L36-C7 from the readability review of 2026-10-22, lane changelog-feedback.
   Location: src/changelogquery.cpp:370
   `lint`'s `fenceMask` keeps an unclosed fence open to the end of the file, while `parse` closes it at `## [`. On the same file, the two can disagree about which lines are code. — Searched: the `markdownscan.h` header passage on `fenceMask`.
@@ -142247,72 +143101,94 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1162
   `src/changelogquery.cpp:370`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed (changelogquery.cpp:lint). "const
+  QVector<bool> fence = sectionFenceMask(lines); // ANTS-6624", which
+  restarts the fence mask at each column-0 "## [", as parse does.
   **Layman:** A possible bug in the changelog and feedback-file tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6034] **src/feedbackfile.cpp:39: scanBoundaries lacks the ANTS-3695 H1 hardening.**
+- ✅ [ANTS-6034] **src/feedbackfile.cpp:39: scanBoundaries lacks the ANTS-3695 H1 hardening.**
   Lead L36-C8 from the readability review of 2026-10-22, lane changelog-feedback.
   Location: src/feedbackfile.cpp:39
   `scanBoundaries` lacks the ANTS-3695 H1 hardening. In `compactShipped` and `pruneTracking`, a `# comment` pasted from a shell transcript can become a boundary, which can cut a block short. Low confidence. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (remotecontrol_feedback.cpp:kRetired). The two named ops are gone:
+  "compact_shipped" and "prune_tracking" are in kRetired and refuse
+  "retired", writing nothing.
   **Layman:** A possible bug in the changelog and feedback-file tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6035] **src/antshelpermain.cpp:156: The "stdin not readable" error checks args[2] == "-".**
+- ✅ [ANTS-6035] **src/antshelpermain.cpp:156: The "stdin not readable" error checks args[2] == "-".**
   Lead L37-C1 from the readability review of 2026-10-22, lane app-entry-dialogs.
   Location: src/antshelpermain.cpp:156
   The "stdin not readable" error checks `args[2] == "-"`. `drift-check --repo-root /x -` puts `-` later, so an unreadable stdin is silently treated as an empty request. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (src/antshelpermain.cpp:main). "//
+  ANTS-6620 — `-` in any position, not only argv[2]. if (!stdinOpened &&
+  explicitStdin)".
   **Layman:** A possible bug in app start-up and the settings window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-6036] **src/antshelpermain.cpp:123: A trailing --repo-root with no value falls through to jsonArg, and the user sees "invalid JSON: …".**
+- ✅ [ANTS-6036] **src/antshelpermain.cpp:123: A trailing --repo-root with no value falls through to jsonArg, and the user sees "invalid JSON: …".**
   Lead L37-C2 from the readability review of 2026-10-22, lane app-entry-dialogs.
   Location: src/antshelpermain.cpp:123
   A trailing `--repo-root` with no value falls through to `jsonArg`, and the user sees "invalid JSON: …". — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "args[i] == \"--repo-root\" && i + 1
+  < args.size()" else falls to "jsonArg = args[i]": `ants-helper
+  drift-check --repo-root` answers "invalid JSON: ..." instead of naming
+  the missing value.
   **Layman:** A possible bug in app start-up and the settings window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-6037] **src/sshdialog.cpp:415: A bare IPv6 address with no brackets (2001:db8::1) splits at its first colon: host 2001, port quietly reset to 22.**
+- ✅ [ANTS-6037] **src/sshdialog.cpp:415: A bare IPv6 address with no brackets (2001:db8::1) splits at its first colon: host 2001, port quietly reset to 22.**
   Lead L37-C3 from the readability review of 2026-10-22, lane app-entry-dialogs.
   Location: src/sshdialog.cpp:415
   A bare IPv6 address with no brackets (`2001:db8::1`) splits at its first colon: host `2001`, port quietly reset to 22. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Unbracketed input takes "int colonIdx
+  = input.indexOf(':')": Quick Connect "2001:db8::1" runs ssh to host
+  "2001" on port 22.
   **Layman:** A possible bug in app start-up and the settings window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-6038] **src/readlog.cpp:191-202: Oversized lines skip pemOf, and maxBytes has no lower limit.**
+- ✅ [ANTS-6038] **src/readlog.cpp:191-202: Oversized lines skip pemOf, and maxBytes has no lower limit.**
   Lead L38-C1 from the readability review of 2026-10-22, lane diagnostics-logging.
   Location: src/readlog.cpp:191-202
   Oversized lines skip `pemOf`, and `maxBytes` has no lower limit. With a small `max_bytes`, a key's BEGIN line or its body lines can be skipped. Then a short tail line of the key body comes back marked as outside the key block, and only the general `scrub` is applied to it. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (src/readlog.cpp:readNextLine/filter). Oversized lines now collect
+  their key-block markers and feed the tracker: "if (opts.redactSecrets)
+  pems.classify(next.markers, kept);", so a skipped BEGIN line still
+  marks the following lines Inside.
   **Layman:** A possible bug in the logs and error reports, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: diagnostics-logging.
 
-- 📋 [ANTS-6039] **src/buildcache.cpp:120-124: Real gcc/clang output prints source and caret lines after each diagnostic.**
+- 🚫 [ANTS-6039] **src/buildcache.cpp:120-124: Real gcc/clang output prints source and caret lines after each diagnostic.**
   Lead L38-C2 from the readability review of 2026-10-22, lane diagnostics-logging.
   Location: src/buildcache.cpp:120-124
   Real gcc/clang output prints source and caret lines after each diagnostic. That makes the gap more than one, so a `note:` almost never folds into its error and is counted in `warningsCount` instead. — Searched: none.
@@ -142321,48 +143197,66 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 433
   `buildcache.cpp:122-123`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, not a defect
+  (src/buildcache.cpp:parseBuildOutput). Intended: ANTS-1299 says a
+  note: "after a non-matching line) is counted as a warning" and only an
+  immediately following note folds (code: "if (gap > 1)
+  prevLineState.clear();"). Changing it is a spec decision.
   **Layman:** A possible bug in the logs and error reports, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: diagnostics-logging.
 
-- 📋 [ANTS-6040] **src/scrollbackerrors.cpp:72-74: ctest's *Not Run progress line matches neither hasTestMarker nor rxTestBlock.**
+- 🚫 [ANTS-6040] **src/scrollbackerrors.cpp:72-74: ctest's *Not Run progress line matches neither hasTestMarker nor rxTestBlock.**
   Lead L38-C3 from the readability review of 2026-10-22, lane diagnostics-logging.
   Location: src/scrollbackerrors.cpp:72-74
   ctest's `*Not Run` progress line matches neither `hasTestMarker` nor `rxTestBlock`. Not verified against a ctest run. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (src/scrollbackerrors.cpp:hasTestMarker). Documented and covered: "It
+  leaves out `***Not Run` and `***Skipped`; a test that did not run
+  still reaches the summary list, which rxTestBlock reads" (rxTestBlock
+  includes "Not Run").
   **Layman:** A possible bug in the logs and error reports, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: diagnostics-logging.
 
-- 📋 [ANTS-6041] **src/rgdiagnosis.h:3-5: The header says the function is shared by three verbs, but there is one call site.**
+- 🚫 [ANTS-6041] **src/rgdiagnosis.h:3-5: The header says the function is shared by three verbs, but there is one call site.**
   Lead L38-C4 from the readability review of 2026-10-22, lane diagnostics-logging.
   Location: src/rgdiagnosis.h:3-5
   The header says the function is shared by three verbs, but there is one call site. It may sit in a shared spawn helper. I did not check. — Searched: `RgDiagnosis::explain` (only `remotecontrol_workspace.cpp:104`).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (src/rgdiagnosis.h). The one call is
+  inside rcRunRg, and workspace_search, cited_by and co_change_family
+  each run through it and report "run.startDiagnosis" on a failed start,
+  so "shared by the three verbs" is true.
   **Layman:** A possible bug in the logs and error reports, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: diagnostics-logging.
 
-- 📋 [ANTS-6042] **src/subsystemmap.cpp:132: A bullet whose summary starts on the next indented line (first line ends name — ) is dropped.**
+- ✅ [ANTS-6042] **src/subsystemmap.cpp:132: A bullet whose summary starts on the next indented line (first line ends name — ) is dropped.**
   Lead L39-C1 from the readability review of 2026-10-22, lane shared-utilities.
   Location: src/subsystemmap.cpp:132
   A bullet whose summary starts on the next indented line (first line ends `` `name` — ``) is dropped. That conflicts with the comment at cpp:42–43 saying the summary may wrap. — Searched: none
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. separatorRe needs a space after the
+  dash, so a bullet ending "name —" hits "continue";
+  docs/subsystems.md's own `llmdispatcher` bullet is shaped so and is
+  missing from the lane list.
   **Layman:** A possible bug in shared helper code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: shared-utilities.
 
-- 📋 [ANTS-6043] **src/hostexec.h:41: Only variables the caller added or changed reach flatpak-spawn.**
+- ✅ [ANTS-6043] **src/hostexec.h:41: Only variables the caller added or changed reach flatpak-spawn.**
   Lead L39-C2 from the readability review of 2026-10-22, lane shared-utilities.
   Location: src/hostexec.h:41
   Only variables the caller added or changed reach `flatpak-spawn`. A variable the caller *removed* from `env` is still inherited on the host. — Searched: none
@@ -142371,30 +143265,42 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1466
   `src/hostexec.h:41-45`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. Only keys present in env are
+  forwarded, so GitWrap::readOnlyEnvironment's env.remove("GIT_DIR",
+  ...) does not cross flatpak-spawn: in a Flatpak with GIT_DIR exported
+  in the host session, git reads that repository.
   **Layman:** A possible bug in shared helper code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: shared-utilities.
 
-- 📋 [ANTS-6044] **src/reviewbuttonstate.h:33: ", ahead " looks unreachable, because git prints [ahead N, behind M] with "ahead" first.**
+- 🚫 [ANTS-6044] **src/reviewbuttonstate.h:33: ", ahead " looks unreachable, because git prints [ahead N, behind M] with "ahead" first.**
   Lead L39-C3 from the readability review of 2026-10-22, lane shared-utilities.
   Location: src/reviewbuttonstate.h:33
   `", ahead "` looks unreachable, because git prints `[ahead N, behind M]` with "ahead" first. It's harmless, but suggests a format assumption nobody checked. — Searched: none
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (reviewbuttonstate.h:parseReviewPorcelain). The ", ahead " test is
+  dead but changes no result: git's "[ahead N, behind M]" is matched by
+  "[ahead ".
   **Layman:** A possible bug in shared helper code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: shared-utilities.
 
-- 📋 [ANTS-6045] **src/pathvalidation.cpp:279: The lexical-fallback rejection calls makeErr without callerWroteAbsolute, unlike line 247.**
+- 🚫 [ANTS-6045] **src/pathvalidation.cpp:279: The lexical-fallback rejection calls makeErr without callerWroteAbsolute, unlike line 247.**
   Lead L39-C4 from the readability review of 2026-10-22, lane shared-utilities.
   Location: src/pathvalidation.cpp:279
   The lexical-fallback rejection calls `makeErr` without `callerWroteAbsolute`, unlike line 247. The read-verb hint can't fire anyway, because it requires the file to exist. But nothing in the code says the omission is deliberate. — Searched: none
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (pathvalidation.cpp:validatePath).
+  That branch runs only when the path does not canonicalise (resolved
+  empty), and the hint requires "QFileInfo::exists(absPath)", so passing
+  callerWroteAbsolute would change nothing.
   **Layman:** A possible bug in shared helper code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -142451,7 +143357,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: ANTS-6048-measurement-2026-10-22.
   Lanes: roadmap-store.
 
-- 📋 [ANTS-6050] **tools/local-ci.sh:369: ASan job runs in the foreground under a TERM/INT trap; the marker waits for python, and HUP is not trapped.**
+- ✅ [ANTS-6050] **tools/local-ci.sh:369: ASan job runs in the foreground under a TERM/INT trap; the marker waits for python, and HUP is not trapped.**
   Lead 1 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/local-ci.sh:369
@@ -142461,12 +143367,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1472 `tools/local-
   ci.sh:369`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (tools/build-marker-lib.sh:marked_build). local-ci.sh now runs the job
+  via marked_build, which writes the marker before the command (`: >
+  "$marker"`) and traps `TERM INT HUP`; the foreground run is deliberate
+  so signals reach the whole process group.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6051] **tools/local-ci.sh:434-441: unreachable "push blocked" branch (L01-F2).**
+- 🚫 [ANTS-6051] **tools/local-ci.sh:434-441: unreachable "push blocked" branch (L01-F2).**
   Lead 2 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/local-ci.sh:434-441
@@ -142474,12 +143385,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ see L01-F2
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (tools/local-ci.sh:build-test
+  toolchain leg). The branch is in practice dead (job_in_image=0 past
+  the earlier elifs means no podman, and qt62-guard does `[[ "$mode" ==
+  "warm-only" ]] && exit 0`), but dead code gives nobody a wrong result.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6052] **tools/ci-parity.sh:72: --qt62-clean with --asan/--lints but no --qt62/--ubuntu24 exits 0 after cleaning; requested jobs never run.**
+- ✅ [ANTS-6052] **tools/ci-parity.sh:72: --qt62-clean with --asan/--lints but no --qt62/--ubuntu24 exits 0 after cleaning; requested jobs never run.**
   Lead 3 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/ci-parity.sh:72
@@ -142487,12 +143402,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `ci-parity.sh --qt62-clean --asan`
+  (or --lints) cleans, then `[[ "$do_qt62" == 1 || "$do_ubuntu24" == 1
+  ]] || exit 0` exits 0 without running the requested job.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6053] **tools/ci-prune-caches.sh:44: the first failed delete exits the script (warn does exit 0), so later stale caches stay.**
+- 🚫 [ANTS-6053] **tools/ci-prune-caches.sh:44: the first failed delete exits the script (warn does exit 0), so later stale caches stay.**
   Lead 4 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/ci-prune-caches.sh:44
@@ -142500,12 +143418,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ ci-prune-caches.sh:22-27, :44
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (tools/ci-prune-caches.sh:warn_and_exit). Intended: spec INV-4 says "A
+  listing or delete error prints a ::warning:: annotation and the script
+  exits 0"; entries left behind are deleted by the next run.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6054] **tools/asan-nightly.sh:23: ANTS_ASAN_DIR other than build-asan desyncs the lock from local-ci.sh's hard-coded path.**
+- 🚫 [ANTS-6054] **tools/asan-nightly.sh:23: ANTS_ASAN_DIR other than build-asan desyncs the lock from local-ci.sh's hard-coded path.**
   Lead 5 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/asan-nightly.sh:23
@@ -142513,12 +143435,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (tools/asan-nightly.sh:asan_dir).
+  The lock is `"$asan_dir/.ants-build.lock"`, inside the tree it
+  protects; a different ANTS_ASAN_DIR is a different tree the push gate
+  never builds, so there is nothing to exclude.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6055] **tools/check-shipped-coverage.sh:47: trailing --since with no value loops forever (no set -e; failed shift 2).**
+- ✅ [ANTS-6055] **tools/check-shipped-coverage.sh:47: trailing --since with no value loops forever (no set -e; failed shift 2).**
   Lead 6 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/check-shipped-coverage.sh:47
@@ -142526,12 +143452,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ `set -uo pipefail` at :36; `shift 2` at :47
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (tools/check-shipped-coverage.sh:--since). `[[ $# -ge 2 && "$2" =~
+  ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { ... exit 2; }` guards the shift.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6056] **tools/perf-report.sh:48-52: trailing value-taking flag dies on unbound $2 under set -u, likely exit 1 ("regression") instead of 2 ("setup").**
+- ✅ [ANTS-6056] **tools/perf-report.sh:48-52: trailing value-taking flag dies on unbound $2 under set -u, likely exit 1 ("regression") instead of 2 ("setup").**
   Lead 7 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/perf-report.sh:48-52
@@ -142539,12 +143468,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ `set -uo pipefail` at :31
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `perf-report.sh --threshold` (no
+  value) dies at `THRESHOLD="$2"` under `set -u`; a probe of the same
+  loop on bash 5.3 printed "$2: unbound variable" rc=1, which the header
+  defines as a regression (setup problem is 2).
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6057] **tools/perf-report.sh:209-220: --json runs no comparison, so a regression exits 0 despite the header's exit-1 promise; skipped benchmarks absent from JSON.**
+- ✅ [ANTS-6057] **tools/perf-report.sh:209-220: --json runs no comparison, so a regression exits 0 despite the header's exit-1 promise; skipped benchmarks absent from JSON.**
   Lead 8 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/perf-report.sh:209-220
@@ -142554,12 +143487,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 1473 `tools/perf-
   report.sh:209-220`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. With --json the script ends at `[[
+  "$crashed_count" -gt 0 ]] && exit 1` / `exit 0` before any comparison,
+  so a regression exits 0 against the header "1 a regression"; skipped
+  benchmarks are not in the JSON.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6058] **tools/check-dependency-pins.py:189: an unparseable ledger "Latest tested" makes newer() return None and the pin passes silently.**
+- ✅ [ANTS-6058] **tools/check-dependency-pins.py:189: an unparseable ledger "Latest tested" makes newer() return None and the pin passes silently.**
   Lead 9 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/check-dependency-pins.py:189
@@ -142567,12 +143504,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. A ledger "Latest tested" with no
+  digits (e.g. "n/a") makes newer() return None, so `elif
+  row["latest_tested"] and newer(latest, row["latest_tested"])` is false
+  and it prints "held by its ledger row".
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6059] **tools/check-shipped-coverage.sh:113-114: for (ANTS-1, ANTS-2) only the first id's headline is compared.**
+- ✅ [ANTS-6059] **tools/check-shipped-coverage.sh:113-114: for (ANTS-1, ANTS-2) only the first id's headline is compared.**
   Lead 10 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/check-shipped-coverage.sh:113-114
@@ -142580,12 +143521,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `\((ANTS-[0-9]+)[^\)]*\)` captures
+  only the first id (`id="${BASH_REMATCH[1]}"`), so a `(ANTS-1, ANTS-2)`
+  bullet copying ANTS-2's headline is not reported.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6060] **tools/check-standards-index.sh:34: match on bare file name lets one index entry satisfy languages/python.md and a top-level python.md.**
+- ✅ [ANTS-6060] **tools/check-standards-index.sh:34: match on bare file name lets one index entry satisfy languages/python.md and a top-level python.md.**
   Lead 11 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/check-standards-index.sh:34
@@ -142593,12 +143537,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `grep -qF "$base" "$index"` matches
+  the bare name: a new docs/standards/errors.md or python.md passes
+  because mcp-errors.md or languages/python.md is listed, and any nested
+  README.md is skipped.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6061] **tools/sign-update-manifest.sh:24-31: early die exits leave a previous run's .manifest/.sig behind.**
+- ✅ [ANTS-6061] **tools/sign-update-manifest.sh:24-31: early die exits leave a previous run's .manifest/.sig behind.**
   Lead 12 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/sign-update-manifest.sh:24-31
@@ -142606,12 +143554,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. The header says "Any failure exits
+  non-zero and leaves neither file behind", but the `die` exits for
+  unset key, bad version or wrong asset name leave an earlier run's
+  .manifest and .sig in place.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6062] **tools/check-standard-mirrors.sh:98-101: --write counts a file as checked even if the write or mv failed.**
+- ✅ [ANTS-6062] **tools/check-standard-mirrors.sh:98-101: --write counts a file as checked even if the write or mv failed.**
   Lead 13 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/check-standard-mirrors.sh:98-101
@@ -142619,12 +143571,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. If the write or mv fails under
+  --write, the `&&` chain stops but `checked=$((checked + 1))` still
+  runs and status stays 0 (no set -e), so the run reports "in sync" and
+  exits 0.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6063] **tools/roadmap-slug-oracle.py:28: unicodedata.category() raises TypeError when ch.lower() yields two characters (e.g.**
+- ✅ [ANTS-6063] **tools/roadmap-slug-oracle.py:28: unicodedata.category() raises TypeError when ch.lower() yields two characters (e.g.**
   Lead 14 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-slug-oracle.py:28
@@ -142632,12 +143588,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "low = ch.lower()" then
+  "unicodedata.category(low)[0]": a fixture heading holding U+0130 (İ)
+  lowercases to two code points and category() raises TypeError, so the
+  golden generator crashes.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6064] **tools/roadmap-import-verify.py:39: Kind: capture runs to end of line, so Kind: fix.**
+- ✅ [ANTS-6064] **tools/roadmap-import-verify.py:39: Kind: capture runs to end of line, so Kind: fix.**
   Lead 15 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-import-verify.py:39
@@ -142650,12 +143610,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2026-11-18: readability pass landed (e701b5cd). The shared,
   period-stopping pattern is roadmap_kinds.KIND_VALUE; import-verify's
   KIND comment names this item.
+  2026-12-23: confirmed and fixed. KIND = r"`Kind:`\s*\**\s*([^\n*]+)"
+  runs to end of line, so "`Kind:` fix. `Source:` x" captures "fix.
+  `source:` x", matches no kind, and the bullet is silently not checked.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6065] **tools/roadmap-import-verify.py:38: bullets whose id starts with a digit are never checked: a silent pass.**
+- ✅ [ANTS-6065] **tools/roadmap-import-verify.py:38: bullets whose id starts with a digit are never checked: a silent pass.**
   Lead 16 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-import-verify.py:38
@@ -142667,12 +143630,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   import-verify.py:40`. Details: docs/reviews/close-findings-2026-11-06.md.
   2026-11-18: readability pass landed (e701b5cd); import-verify's BULLET
   comment names this item.
+  2026-12-23: confirmed and fixed. BULLET requires "\[([A-Za-z]..."
+  while C++ idPrefixPattern allows a digit-initial prefix holding a
+  letter ("[A-Za-z0-9][A-Za-z0-9_-]"), so such bullets are never checked
+  and the tool exits 0.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6066] **tools/roadmap-archive-survey.py:65: headings inside fenced code count as sections and collisions.**
+- ✅ [ANTS-6066] **tools/roadmap-archive-survey.py:65: headings inside fenced code count as sections and collisions.**
   Lead 17 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-archive-survey.py:65
@@ -142682,12 +143649,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   2026-11-18: readability pass landed (e701b5cd); headings() unchanged,
   fence skip still open.
+  2026-12-23: checked, already fixed
+  (tools/roadmap-archive-survey.py:headings). headings() now skips
+  fences: "if m:\n fence = (m.group(1)[0], len(m.group(1)))\n continue"
+  before HEADING_RE is tried.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6067] **tools/roadmap-store-backup.sh:46: no command -v flock check, so a missing flock reads as "another backup is still running".**
+- ✅ [ANTS-6067] **tools/roadmap-store-backup.sh:46: no command -v flock check, so a missing flock reads as "another backup is still running".**
   Lead 18 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-store-backup.sh:46
@@ -142695,12 +143666,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ store-backup.sh:37-46 has no flock check
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "flock -w 60 9 || fail \"another
+  backup into $DEST is still running\"" with no command -v flock check:
+  a host without flock exits 127 and reports another backup running.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6068] **tools/roadmap-conformance.py:98 and tools/roadmap-import-verify.py:61: every docs/roadmap/*.md is treated as an archive (e.g. a README).**
+- ✅ [ANTS-6068] **tools/roadmap-conformance.py:98 and tools/roadmap-import-verify.py:61: every docs/roadmap/*.md is treated as an archive (e.g. a README).**
   Lead 19 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-conformance.py:98 and tools/roadmap-import-verify.py:61
@@ -142708,12 +143682,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Both take (root /
+  "docs/roadmap").glob("*.md"), while roadmapmigrate.cpp archiveNameRx
+  only accepts N.M.md / P-phase names: a docs/roadmap/README.md with
+  example bullets yields false findings or mismatches.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6069] **tools/roadmap-roundtrip-diff.py:32 (and import-verify:88, trailer-truncation-survey:36): Python store defaults ignore XDG_DATA_HOME, so with it set they read a different store.**
+- ✅ [ANTS-6069] **tools/roadmap-roundtrip-diff.py:32 (and import-verify:88, trailer-truncation-survey:36): Python store defaults ignore XDG_DATA_HOME, so with it set they read a different store.**
   Lead 20 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-roundtrip-diff.py:32 (and import-verify:88, trailer-truncation-survey:36)
@@ -142724,12 +143702,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2026-11-18: the three Python defaults are now one,
   roadmap_paths.DEFAULT_STORE (e701b5cd); honouring XDG_DATA_HOME is a
   one-line change there.
+  2026-12-23: confirmed and fixed. DEFAULT_STORE =
+  os.path.expanduser("~/.local/share/...") and the comment says it
+  "ignores XDG_DATA_HOME": with XDG_DATA_HOME set the three Python tools
+  read a different store from the app.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6070] **tools/roadmap-backup-lib.sh:44: snapshot runs into different DEST folders share one $file.tmp under different locks; pre-lock failures are unserialised.**
+- ✅ [ANTS-6070] **tools/roadmap-backup-lib.sh:44: snapshot runs into different DEST folders share one $file.tmp under different locks; pre-lock failures are unserialised.**
   Lead 21 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/roadmap-backup-lib.sh:44
@@ -142737,12 +143719,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "} > \"$file.tmp\" && mv
+  \"$file.tmp\" \"$file\"" uses one temp name, and the flock is per
+  DEST: two runs into different DESTs (or a pre-lock fail) can
+  interleave, one mv failing and killing that run under set -e.
   **Layman:** A possible bug in the roadmap helper scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-roadmap.
 
-- 📋 [ANTS-6071] **tools/migrate_expect_helper.py:219-226: Pattern A tail variant deletes whatever (?P<tail>.*?) captured.**
+- ✅ [ANTS-6071] **tools/migrate_expect_helper.py:219-226: Pattern A tail variant deletes whatever (?P<tail>.*?) captured.**
   Lead 22 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/migrate_expect_helper.py:219-226
@@ -142752,12 +143738,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 461
   `tools/migrate_expect_helper.py:221-254`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. pat1 matches from `if (g_failures)`
+  through `return 0;` including `(?P<tail>.*?)`, and `src[:m.start()] +
+  "return expect_finish();" + src[m.end():]` drops the tail. No file in
+  tests/ uses g_failures any more, so it needs a hand-given or new
+  legacy file.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6072] **tools/migrate_expect_helper.py:198-199: multi-TEST Pattern B files get a reset only in the first TEST.**
+- ✅ [ANTS-6072] **tools/migrate_expect_helper.py:198-199: multi-TEST Pattern B files get a reset only in the first TEST.**
   Lead 23 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/migrate_expect_helper.py:198-199
@@ -142765,12 +143756,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Pattern B calls
+  _insert_reset_at_test_top, which does one `test_re.search(src)`, so a
+  multi-TEST file with EXPECT_EQ(g_failures, 0) gets expect_reset() only
+  in the first TEST (no such file left in tests/).
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6073] **tools/migrate_expect_helper.py:96-111: brace walk ignores string/char literals and comments.**
+- ✅ [ANTS-6073] **tools/migrate_expect_helper.py:96-111: brace walk ignores string/char literals and comments.**
   Lead 24 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/migrate_expect_helper.py:96-111
@@ -142778,12 +143773,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. The brace walk counts every `{`/`}`
+  with no literal or comment skipping, so a "}" in a string inside
+  expect() ends the body early and --apply writes a broken file (no
+  legacy file left in tests/).
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6074] **tools/rc-namespace-scan.py:107-114: a C++14 digit separator (1'000) opens a char literal and can hide braces.**
+- ✅ [ANTS-6074] **tools/rc-namespace-scan.py:107-114: a C++14 digit separator (1'000) opens a char literal and can hide braces.**
   Lead 25 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/rc-namespace-scan.py:107-114
@@ -142791,12 +143790,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (tools/rc-namespace-scan.py:namespace_blocks). `if c == "'" and not (i
+  > 0 and src[i - 1].isalnum() and i + 1 < n and src[i + 1].isalnum())`
+  treats a digit separator as plain text.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6075] **tools/spec-header-survey.py:207: block_bytes counts characters, printed as bytes.**
+- ✅ [ANTS-6075] **tools/spec-header-survey.py:207: block_bytes counts characters, printed as bytes.**
   Lead 26 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/spec-header-survey.py:207
@@ -142804,12 +143807,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `block_bytes = sum(len(line) + 1 for
+  line in lines[:limit])` counts characters and is printed as
+  "{block[1]} bytes", understating any non-ASCII header.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6076] **tools/spec-header-survey.py:36,51,166: a fence closes on any fence of the same character regardless of length; parity with docsindex.cpp unchecked.**
+- ✅ [ANTS-6076] **tools/spec-header-survey.py:36,51,166: a fence closes on any fence of the same character regardless of length; parity with docsindex.cpp unchecked.**
   Lead 27 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/spec-header-survey.py:36,51,166
@@ -142817,6 +143823,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: unchecked
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Both close on `m.group(1)[0] ==
+  opener`, so a ``` line closes a ```` block, whereas docsindex.cpp
+  (which the script says it simulates) uses MarkdownScan::fenceCloses
+  with the opener run length (ANTS-4820).
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
@@ -142840,7 +143850,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6078] **tools/split-motion-check.py:1018: only before.used is consulted; a ?: taking another branch after the commit hides an edit.**
+- ✅ [ANTS-6078] **tools/split-motion-check.py:1018: only before.used is consulted; a ?: taking another branch after the commit hides an edit.**
   Lead 29 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/split-motion-check.py:1018
@@ -142850,12 +143860,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   2026-11-18: since efbdeb02 `before.used` is
   `before.dependency_lines`, the `touched` line in check_scrapes().
+  2026-12-23: confirmed and fixed. `touched = ... |
+  before.dependency_lines` ignores after.dependency_lines: if the commit
+  flips a ?: inside the window expression and edits the newly taken
+  arm's binding, that edit is not counted and the window is falsely
+  reported "FAIL changed, call not edited".
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6079] **tools/split-motion-check.py:1017: an edit that only inserts lines inside a multi-line call does not count as editing it.**
+- ✅ [ANTS-6079] **tools/split-motion-check.py:1017: an edit that only inserts lines inside a multi-line call does not count as editing it.**
   Lead 30 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/split-motion-check.py:1017
@@ -142864,6 +143879,9 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
   2026-11-18: now the `touched` line in check_scrapes() (efbdeb02).
+  2026-12-23: confirmed and fixed. removed_lines is `diff_lines(...)[0]`
+  only, so a commit that edits a multi-line window call purely by
+  inserting lines inside it is reported "FAIL changed, call not edited".
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
@@ -142887,7 +143905,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6081] **tools/split-motion-check.py:613: int(x)-style functional casts fall to the call branch and come back Unknown.**
+- 🚫 [ANTS-6081] **tools/split-motion-check.py:613: int(x)-style functional casts fall to the call branch and come back Unknown.**
   Lead 32 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/split-motion-check.py:613
@@ -142896,12 +143914,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
   2026-11-18: now the cast branch of Parser.primary() (efbdeb02).
+  2026-12-23: checked, not a defect
+  (tools/split-motion-check.py:Parser.primary). True that `int(x)`
+  raises "`int()` is not a function", but the tool lists such a window
+  as UNEVALUATED with that reason, its designed answer for an
+  unsupported construct; nothing is passed off as checked.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6082] **tools/token-bench/project/tally/money.py:19: "12.3" parses as 12.03; most likely the planted bug, do not fix.**
+- 🚫 [ANTS-6082] **tools/token-bench/project/tally/money.py:19: "12.3" parses as 12.03; most likely the planted bug, do not fix.**
   Lead 33 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/token-bench/project/tally/money.py:19
@@ -142909,6 +143932,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (tools/token-bench/project/tally/money.py:parse). Intended planted
+  bug: README says `project/` "has one planted bug", and
+  examples/trip.csv carries "40.5" and "12.8" that trigger it.
   **Layman:** A possible bug in the token benchmark tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
@@ -142944,7 +143971,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-token-bench.
 
-- 📋 [ANTS-6085] **tools/token-bench/bench.py:222: exit column holds int or the string "timeout".**
+- 🚫 [ANTS-6085] **tools/token-bench/bench.py:222: exit column holds int or the string "timeout".**
   Lead 36 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/token-bench/bench.py:222
@@ -142956,6 +143983,11 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   tools/token-bench/bench.py:224 — tools/token-bench/bench.py:224: error:
   Incompatible types in assignment (expression has type "str", variable
   has type "int") [assignment].
+  2026-12-23: checked, not a defect
+  (tools/token-bench/bench.py:run_once). "timeout" in `exit` is a
+  deliberate sentinel (`exit_code, stdout = "timeout", ...`) written to
+  JSON; summary() never reads `exit`, so only a mypy annotation
+  complaint remains.
   **Layman:** A possible bug in the token benchmark tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
@@ -142976,7 +144008,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-token-bench.
 
-- 📋 [ANTS-6087] **tools/e2e/cases.sh:162: theme lane rewrites the profile config without ui.welcome_shown; whether reload re-checks it is unchecked.**
+- ✅ [ANTS-6087] **tools/e2e/cases.sh:162: theme lane rewrites the profile config without ui.welcome_shown; whether reload re-checks it is unchecked.**
   Lead 38 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/e2e/cases.sh:162
@@ -142984,12 +144016,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ config text (run.sh:50 vs cases.sh:162); reload behaviour unchecked
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (tools/e2e/run.sh:e2e_write_config). The theme lane rewrites through
+  e2e_write_config, which always prints `"ui.welcome_shown": true`.
   **Layman:** A possible bug in the end-to-end test scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-e2e-measure.
 
-- 📋 [ANTS-6088] **tools/e2e/smoke.sh:20-22: case 1's needle appears in the typed command, so it passes without the command running (ANTS-5013 class).**
+- ✅ [ANTS-6088] **tools/e2e/smoke.sh:20-22: case 1's needle appears in the typed command, so it passes without the command running (ANTS-5013 class).**
   Lead 39 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/e2e/smoke.sh:20-22
@@ -142997,12 +144032,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed (tools/e2e/smoke.sh:case 1). `echo
+  ANTS_E2E_$((6*7))_OK` with needle ANTS_E2E_42_OK; the typed line
+  cannot satisfy it.
   **Layman:** A possible bug in the end-to-end test scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-e2e-measure.
 
-- 📋 [ANTS-6089] **tools/e2e/smoke.sh:85: launch_e2e noart has no failure handling.**
+- 🚫 [ANTS-6089] **tools/e2e/smoke.sh:85: launch_e2e noart has no failure handling.**
   Lead 40 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/e2e/smoke.sh:85
@@ -143010,12 +144048,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (tools/e2e/smoke.sh:case 7). If
+  `launch_e2e noart` fails it prints its own error and the following
+  `has "$noart" 'bad_args'` fails case 7, so nothing passes wrongly.
   **Layman:** A possible bug in the end-to-end test scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-e2e-measure.
 
-- 📋 [ANTS-6090] **tools/e2e/run.sh:53-67: launching one tag twice loses the first PID, so teardown never kills it.**
+- 🚫 [ANTS-6090] **tools/e2e/run.sh:53-67: launching one tag twice loses the first PID, so teardown never kills it.**
   Lead 41 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/e2e/run.sh:53-67
@@ -143023,12 +144064,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (tools/e2e/run.sh:launch_e2e). No
+  caller launches a tag twice (smoke: main, gate, noart; cases:
+  terminal, scrollback, resize, theme, one each).
   **Layman:** A possible bug in the end-to-end test scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-e2e-measure.
 
-- 📋 [ANTS-6091] **tools/measure/doc_symbols_locator_harness.cpp:26,34: argv read without checking argc.**
+- ✅ [ANTS-6091] **tools/measure/doc_symbols_locator_harness.cpp:26,34: argv read without checking argc.**
   Lead 42 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/measure/doc_symbols_locator_harness.cpp:26,34
@@ -143036,12 +144080,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `const QString root =
+  QString::fromUtf8(argv[1]);` and argv[2] with no argc check, and the
+  two `f.open` results ignored, so a missing argument crashes and a
+  wrong path silently measures with an empty exclusion set.
   **Layman:** A possible bug in the measuring scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-e2e-measure.
 
-- 📋 [ANTS-6092] **tools/measure/doc_symbols_locator_sample.py:29: IndexError when a locator points past end of file.**
+- ✅ [ANTS-6092] **tools/measure/doc_symbols_locator_sample.py:29: IndexError when a locator points past end of file.**
   Lead 43 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/measure/doc_symbols_locator_sample.py:29
@@ -143049,12 +144097,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. `file_lines(f)[int(n)-1]` is
+  unguarded, so if a cited file shrank after out.jsonl was made (or
+  ANTS_ROOT differs) the script dies with IndexError instead of counting
+  a miss.
   **Layman:** A possible bug in the measuring scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools-e2e-measure.
 
-- 📋 [ANTS-6093] **hooks/_common.sh:286-288: drift reporting fires in any .ants-project folder with a hooks/ directory.**
+- ✅ [ANTS-6093] **hooks/_common.sh:286-288: drift reporting fires in any .ants-project folder with a hooks/ directory.**
   Lead 44 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: hooks/_common.sh:286-288
@@ -143072,12 +144124,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   repo with its own hooks/*.sh gets a false "stale vs repo" drift line;
   also require "$src/_common.sh" and tools/install-hooks.sh (still holds
   at 6e46ef65).
+  2026-12-23: confirmed and fixed. The comment still says "any project
+  with a `hooks/` folder of *.sh files passes, so another project's own
+  hooks would be reported as stale (ANTS-6093)".
   **Layman:** A possible bug in the git and Claude hook scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: hooks.
 
-- 📋 [ANTS-6094] **tools/install-hooks.sh:146-159,117: a change only to hook_entries is never installed.**
+- ✅ [ANTS-6094] **tools/install-hooks.sh:146-159,117: a change only to hook_entries is never installed.**
   Lead 45 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/install-hooks.sh:146-159,117
@@ -143088,12 +144143,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2026-11-19, ANTS-6156 (9ebd6918): already_installed is now
   sentinel_and_scripts_current, and it and the installer header say
   an edit to hook_entries alone is not applied. The bug is still open.
+  2026-12-23: confirmed and fixed. With the sentinel set and scripts
+  identical, a new or changed hook_entries registration is never written
+  ("already installed; no changes"); the header admits it: "an edit to
+  hook_entries alone is not applied".
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6095] **tools/grep-vs-index.sh:29-36: counts cat/head/tail read nudges as source searches.**
+- 🚫 [ANTS-6095] **tools/grep-vs-index.sh:29-36: counts cat/head/tail read nudges as source searches.**
   Lead 46 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/grep-vs-index.sh:29-36
@@ -143101,12 +144160,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (tools/grep-vs-index.sh:tally).
+  Intended: the output is labelled "total searches + reads" with a
+  per-tool split, and ANTS-2023 says the read buckets "surface
+  automatically" in this readout.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6096] **hooks/ants-bash-veto.sh:83: *"grep"*"-v"*"ROADMAP.md"* treats grep -v TODO ROADMAP.md (a real read) and -rv-style flags as exclusions.**
+- ✅ [ANTS-6096] **hooks/ants-bash-veto.sh:83: *"grep"*"-v"*"ROADMAP.md"* treats grep -v TODO ROADMAP.md (a real read) and -rv-style flags as exclusions.**
   Lead 47 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: hooks/ants-bash-veto.sh:83
@@ -143114,6 +144177,9 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. "-*v*) _inv=1" then "elif [ \"$_inv\"
+  -eq 0 ]" skips the block, so `grep -v TODO ROADMAP.md` (or -rv), which
+  reads the whole roadmap, is let through.
   **Layman:** A possible bug in the git and Claude hook scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
@@ -143140,7 +144206,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22-tools.
   Lanes: hooks.
 
-- 📋 [ANTS-6098] **tools/install-hooks.sh:187: uninstall overwrites settings even when the backup failed.**
+- ✅ [ANTS-6098] **tools/install-hooks.sh:187: uninstall overwrites settings even when the backup failed.**
   Lead 49 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: tools/install-hooks.sh:187
@@ -143152,12 +144218,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   hooks.sh:188`. Details: docs/reviews/close-findings-2026-11-06.md.
   2026-11-19: readability finding L08-F8 (the backup || true
   asymmetry) is queued here too; the fix is one change for both.
+  2026-12-23: confirmed and fixed. `cp --no-dereference -- "$target"
+  "${target}.ants-backup" 2>/dev/null || true` then
+  atomic_write_settings, so a failed backup (e.g. unwritable old backup
+  file) still rewrites settings.json silently; the install path does
+  abort.
   **Layman:** A possible bug in the developer and CI scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: tools.
 
-- 📋 [ANTS-6099] **cmake/QtVersionGuard.cmake:67 with CMakeLists.txt:178: expected version is ${Qt6_VERSION} from each configure, so a reconfigure after a Qt upgrade may reset it and pass stale objects.**
+- ✅ [ANTS-6099] **cmake/QtVersionGuard.cmake:67 with CMakeLists.txt:178: expected version is ${Qt6_VERSION} from each configure, so a reconfigure after a Qt upgrade may reset it and pass stale objects.**
   Lead 50 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: cmake/QtVersionGuard.cmake:67 with CMakeLists.txt:178
@@ -143165,12 +144236,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ in part: CMakeLists.txt:178 passes `-DEXPECTED_QT_VERSION=${Qt6_VERSION}`; whether it is cached is unchecked
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, already fixed
+  (cmake/QtVersionGuard.cmake:OBJECTS_STAMP). The guard also compares
+  the installed Qt with OBJECTS_STAMP, which survives reconfigure and
+  only `ninja -t clean` removes (`if(NOT _built STREQUAL _installed)
+  message(FATAL_ERROR`, ANTS-6171).
   **Layman:** A possible bug in the build configuration, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: cmake.
 
-- 📋 [ANTS-6100] **packaging/obs/obs-submit.sh:140-142: echo prints %% literally, so the advice says to quadruple %.**
+- 🚫 [ANTS-6100] **packaging/obs/obs-submit.sh:140-142: echo prints %% literally, so the advice says to quadruple %.**
   Lead 51 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/obs/obs-submit.sh:140-142
@@ -143178,12 +144254,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: ✓ obs-submit.sh:142
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (packaging/obs/obs-submit.sh:bad_comment_macro message). `echo "...
+  double it (%%check)."` shows the already-doubled form: a comment
+  should read %%check, not %check. Nothing tells anyone to quadruple.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6101] **packaging/release.sh:162-170 vs :256: a prose-only [Unreleased] is merged though unreleased_has_content ignores prose; a re-run can leave two Theme lines.**
+- 🚫 [ANTS-6101] **packaging/release.sh:162-170 vs :256: a prose-only [Unreleased] is merged though unreleased_has_content ignores prose; a re-run can leave two Theme lines.**
   Lead 52 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/release.sh:162-170 vs :256
@@ -143191,12 +144271,19 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (packaging/release.sh:merge_unreleased). Keeping both leads is
+  deliberate: "The lead already there stays first, so a re-run does not
+  change which \"**Theme:**\" line opens the release text"; spec INV-4
+  allows the Theme line in either section, and prose is ignored by
+  section_has_content only when deciding whether there is anything to
+  release.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6102] **packaging/release.sh:45 vs :669: a failed tag push on resume exits 1, which the header defines as "aborted before the tag".**
+- 🚫 [ANTS-6102] **packaging/release.sh:45 vs :669: a failed tag push on resume exits 1, which the header defines as "aborted before the tag".**
   Lead 53 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/release.sh:45 vs :669
@@ -143204,12 +144291,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (packaging/release.sh:cmd_release).
+  Header: "1 = refused or aborted before the tag. 3 = the tag is out": a
+  tag whose `git push origin "${tag}"` failed is only local, not out;
+  re-run resumes ("Safe to re-run after any failure").
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6103] **packaging/obs/obs-submit.sh:213-216: the "no <revision>" refusal also fires on --staging.**
+- 🚫 [ANTS-6103] **packaging/obs/obs-submit.sh:213-216: the "no <revision>" refusal also fires on --staging.**
   Lead 54 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/obs/obs-submit.sh:213-216
@@ -143217,12 +144308,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (packaging/obs/obs-submit.sh:REV
+  check). With --staging a _service with no revision param already exits
+  at "could not aim $HERE/_service at commit" (grep of the substituted
+  revision), before `[ -n "$REV" ]` is reached.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6104] **packaging/debian/rules:21 and packaging/archlinux/PKGBUILD:65: the full suite runs without offscreen display, UTF-8 locale or -LE perf.**
+- ✅ [ANTS-6104] **packaging/debian/rules:21 and packaging/archlinux/PKGBUILD:65: the full suite runs without offscreen display, UTF-8 locale or -LE perf.**
   Lead 55 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/debian/rules:21 and packaging/archlinux/PKGBUILD:65
@@ -143232,12 +144327,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 458
   `packaging/debian/rules:21-25`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: checked, already fixed
+  (packaging/debian/rules:override_dh_auto_test;
+  packaging/archlinux/PKGBUILD:check). `QT_QPA_PLATFORM=offscreen
+  LC_ALL=C.UTF-8 dh_auto_test -- --output-on-failure -LE perf`; PKGBUILD
+  check() exports the same and runs `-LE perf`.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6105] **packaging/debian/control:5 and packaging/archlinux/PKGBUILD:40: no GTest or git build-dependency (spec says GTest then downloads, and 13 tests fail without git).**
+- ✅ [ANTS-6105] **packaging/debian/control:5 and packaging/archlinux/PKGBUILD:40: no GTest or git build-dependency (spec says GTest then downloads, and 13 tests fail without git).**
   Lead 56 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/debian/control:5 and packaging/archlinux/PKGBUILD:40
@@ -143247,12 +144347,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 459 `PKGBUILD:40-48`.
   Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. Neither lists GTest or git.
+  CMakeLists falls back to FetchContent (GIT_REPOSITORY) when
+  find_package(GTest) fails, so a network-less debian/AUR clean-chroot
+  build with ANTS_TESTS=ON fails to configure; the openSUSE spec records
+  that git-less tests fail rather than skip.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6106] **packaging/debian/control:33: no runtime dependency on the Qt SQLite driver; whether qt6-base pulls it in is unverified.**
+- ✅ [ANTS-6106] **packaging/debian/control:33: no runtime dependency on the Qt SQLite driver; whether qt6-base pulls it in is unverified.**
   Lead 57 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/debian/control:33
@@ -143260,12 +144365,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: unchecked
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: confirmed and fixed. Depends has no libqt6sql6-sqlite;
+  release.yml says it is "a Recommends that --no-install-recommends
+  skips ... without it every roadmap-store verb fails ... Driver not
+  loaded". A no-recommends install (or buildd test run) lacks the
+  driver; the openSUSE spec Requires it.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6107] **packaging/shell-integration/ants-osc133.zsh:96: zsh sends B after Enter, bash at prompt end, so the terminal may record the command differently.**
+- ✅ [ANTS-6107] **packaging/shell-integration/ants-osc133.zsh:96: zsh sends B after Enter, bash at prompt end, so the terminal may record the command differently.**
   Lead 58 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/shell-integration/ants-osc133.zsh:96
@@ -143275,12 +144385,18 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   The 2026-11-06 reviews also found this: row 272 `packaging/shell-
   integration/ants-osc133.zsh:96-98`. Details: docs/reviews/close-findings-2026-11-06.md.
+  2026-12-23: confirmed and fixed. preexec emits B then C after Enter
+  (zsh probe: "\r\r\n<B>hi"), so commandStartCol=0 and endLine is the
+  first output line: commandTextAt returns the OUTPUT, and
+  rerunCommandAt on a signed block does `ptyWrite(bytes)` + "\r"
+  unprompted, running output lines (e.g. from a cat of an untrusted
+  file) as commands. Copy-command and suggestions are wrong too.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6108] **packaging/cc-job/cc-job:124: tail marks a log read after showing only the last N lines.**
+- 🚫 [ANTS-6108] **packaging/cc-job/cc-job:124: tail marks a log read after showing only the last N lines.**
   Lead 59 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/cc-job/cc-job:124
@@ -143288,12 +144404,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect (packaging/cc-job/cc-job:tail_job).
+  Intended and documented: usage says clean is "refused until `tail`, or
+  a `wait --summary` or `--grep` that printed lines, has shown the log";
+  cc_job_bundle spec covers it.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6109] **packaging/flatpak/make-flathub-manifest.sh:94: replacement block indentation fixed at 6 spaces while the match accepts any.**
+- 🚫 [ANTS-6109] **packaging/flatpak/make-flathub-manifest.sh:94: replacement block indentation fixed at 6 spaces while the match accepts any.**
   Lead 60 from the readability review of tools/, hooks/, cmake/ and
   packaging/ (2026-10-22).
   Location: packaging/flatpak/make-flathub-manifest.sh:94
@@ -143301,12 +144421,17 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Premise check: n/a
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  2026-12-23: checked, not a defect
+  (packaging/flatpak/make-flathub-manifest.sh:awk type: dir swap). The
+  dev manifest (the only input, in-repo) has `- type: dir` at exactly 6
+  spaces, matching the fixed replacement indentation, so today output is
+  correct; only a future hand re-indent would break it.
   **Layman:** A possible bug in the packaging and release scripts, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22-tools.
   Lanes: packaging.
 
-- 📋 [ANTS-6161] **VtstreamClearHint.Main failed once in the full -j4 suite and passed alone.**
+- ✅ [ANTS-6161] **VtstreamClearHint.Main failed once in the full -j4 suite and passed alone.**
   Seen 2026-10-22 during the ANTS-6120 suite run (5864/5865, only this
   one failed); a solo re-run passed. The test drives a real PTY with
   `sleep 0.4` steps inside a 4000 ms wait
@@ -143433,7 +144558,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: ci-run-39792102405-2026-10-22.
   Lanes: roadmap-store.
 
-- 📋 [ANTS-6165] **Three SplitSources tests hung for their full 60 s timeout in one full-suite run, then passed.**
+- ✅ [ANTS-6165] **Three SplitSources tests hung for their full 60 s timeout in one full-suite run, then passed.**
   Suite run 2026-10-22 16:56 (ctest --preset=default -LE 'perf|e2e',
   -j4): SplitSources.ListMatchesTheGlob, NoListedFileExceedsTheCap and
   InternalHeaderStaysInternal each hit ***Timeout at 60 s; alone they
@@ -143507,7 +144632,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22 (L31-F14).
   Lanes: code-index-search.
 
-- 📋 [ANTS-6286] **A ctest run under heavy load registered 1687 of test_claude's 3303 tests and still reported 100% passed.**
+- ✅ [ANTS-6286] **A ctest run under heavy load registered 1687 of test_claude's 3303 tests and still reported 100% passed.**
   2026-10-26 08:30, load about 15-29 from several sessions: `ctest
   --preset=default -j2` ran 4280 tests. build/test_claude_*_tests.cmake
   (PRE_TEST discovery, DISCOVERY_TIMEOUT 60, regenerated 08:29) held
@@ -143610,32 +144735,37 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Kind: fix.
   Source: session-2026-10-29-L34.
 
-- 📋 [ANTS-6314] **The background-tasks dialog says "(no output yet)" for a monitor, which never has an output file.**
+- ✅ [ANTS-6314] **The background-tasks dialog says "(no output yet)" for a monitor, which never has an output file.**
   ClaudeBgTasksDialog::rebuild prints that text whenever the tail is
   empty. startTask gives a Monitor no outputPath, so the wording promises
   output that cannot arrive. Not fixed under ANTS-6126: the right wording
   is a product choice, and it needs a look in the running dialog.
+  2026-12-23: A monitor now shows '(a monitor keeps no output here)'.
   **Layman:** In the background-tasks window, a monitor job looks like it is about to show output, but it never will.
   Kind: ux.
   Source: review-readability-2026-10-22.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-6810] **The audit window's test-path confidence penalty may miss a project-relative path that starts with `tests/`.**
+- ✅ [ANTS-6810] **The audit window's test-path confidence penalty may miss a project-relative path that starts with `tests/`.**
   AuditEngine::computeConfidence matches "/tests/" and "/test/" with
   a leading slash. A tool that prints `tests/_support/x.h` matches
   neither (nor `test_`), so it misses the -20. audit_run's
   confidenceFor prefixes a slash; check what paths the dialog's
   Finding::file holds and fix there if they are relative.
+  2026-12-23: checked, already fixed. computeConfidence accepts both
+  tests/ and test/.
   **Layman:** Warnings in test files are meant to rank lower; some test files may not be recognised.
   Kind: investigate.
   Source: in-session 2026-11-17 (ANTS-1706).
   Lanes: auditengine.
 
-- 📋 [ANTS-6811] **Two clang-tidy notes in test_lua_threading.cpp: a const local blocks a move, and an int multiplication widens to qsizetype.**
+- ✅ [ANTS-6811] **Two clang-tidy notes in test_lua_threading.cpp: a const local blocks a move, and an int multiplication widens to qsizetype.**
   performance-no-automatic-move on the const `path` local near the
   top of the file; bugprone-implicit-widening-of-multiplication-result
   in a later test's size expression. Seen as IDE diagnostics while
   editing ANTS-6283.
+  2026-12-23: checked, already fixed. clang-tidy reports nothing on
+  test_lua_threading.cpp.
   **Layman:** Two small compiler-style warnings in a test file.
   Kind: chore.
   Source: in-session 2026-11-17 (ANTS-1706).
@@ -143655,7 +144785,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: session-2026-11-18-ANTS-6015.
   Lanes: model-switching.
 
-- 📋 [ANTS-6836] **tools/split-motion-check.py check_scrapes(): a lambda bound in one test block stays a callable for every later block in the file.**
+- ✅ [ANTS-6836] **tools/split-motion-check.py check_scrapes(): a lambda bound in one test block stays a callable for every later block in the file.**
   Found while closing ANTS-6153 (efbdeb02). `callables` collects each
   block's window-cutting lambdas and never drops them, so a later block
   calling a same-named function reports the earlier lambda's windows as
@@ -143724,7 +144854,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: ANTS-6594 fix, 2026-11-26.
   Lanes: dev-python-ci-packaging.
 
-- 📋 [ANTS-6937] **expected-section-slugs.json lacks the archives/declaredformat root that tools/roadmap-slug-oracle.py emits for today's fixtures.**
+- ✅ [ANTS-6937] **expected-section-slugs.json lacks the archives/declaredformat root that tools/roadmap-slug-oracle.py emits for today's fixtures.**
   Seen 2026-11-26 while fixing ANTS-6936: the oracle's output over
   tests/features/roadmap_migrate_read/fixtures has one root more than the
   committed golden, so INV-2 never checks that fixture's live slugs.
@@ -144789,7 +145919,7 @@ contributors don't duplicate research.
   Kind: enhancement.
   Source: ANTS-5570 build, 2026-12-18.
 
-- 📋 [ANTS-7970] **The two Settings plugin switches share one row helper and one running/finish base.**
+- ✅ [ANTS-7970] **The two Settings plugin switches share one row helper and one running/finish base.**
   ReplyPagesSwitch (src/claudesessionrequest.cpp) and WorkflowPackSwitch
   (src/workflowpack.cpp) repeat the m_running guard and finish(), and
   SettingsDialog repeats the check box, status line, find-or-create owner and
@@ -145135,7 +146265,7 @@ reports are asked for separately, each time.
   Kind: enhancement.
   Source: user-request-2026-08-06.
 
-- 📋 [ANTS-3848] **`tools/rc-namespace-scan.py` is a load-bearing precondition with no test.**
+- ✅ [ANTS-3848] **`tools/rc-namespace-scan.py` is a load-bearing precondition with no test.**
   Found 2026-08-06 during ANTS-3833 commit 2. The scanner is the gate the
   spec makes mandatory before any code moves, and it has ALREADY failed
   silently once: commit 1 renamed the file's 24 anonymous namespaces to
@@ -145216,7 +146346,7 @@ reports are asked for separately, each time.
   Release note (2026-09-09): no CHANGELOG entry, deliberately — a stale
   comment in the test build file.
 
-- 📋 [ANTS-4920] **The JSON audit-rule pack has no false-positive canary, so a rule can rot unnoticed.**
+- ✅ [ANTS-4920] **The JSON audit-rule pack has no false-positive canary, so a rule can rot unnoticed.**
   tests/audit_self_test.sh canaries each rule against
   tests/audit_fixtures/&lt;id&gt;/{bad,good}.*, asserting the bad file matches
   exactly its @expect count and the good file matches zero. Its header
@@ -145244,6 +146374,8 @@ reports are asked for separately, each time.
 
   Worth doing as one pass: the value is the good.* half, and a rule
   without one is a rule that can only ever get noisier.
+  2026-12-23: the two duplicate project audit rules are removed (user
+  approved).
   **Layman:** Some code-checking rules have no test, so one can start crying wolf and nobody notices.
   Kind: test.
   Source: ANTS-3830-root-cause-2026-09-07.
@@ -145274,7 +146406,7 @@ reports are asked for separately, each time.
   Kind: audit-fix.
   Source: audit-2026-08-06.
 
-- 📋 [ANTS-5023] **clangd's clang-tidy reports older warnings in mainwindow.cpp and settingsdialog.cpp.**
+- ✅ [ANTS-5023] **clangd's clang-tidy reports older warnings in mainwindow.cpp and settingsdialog.cpp.**
   Seen 2026-09-10 while editing both files for ANTS-4999; none sit on the
   lines that change touched. Checks reported, in both files unless noted:
   performance-implicit-conversion-in-loop (QJsonValueRef loop variables),
@@ -145292,6 +146424,8 @@ reports are asked for separately, each time.
   bugprone-branch-clone in refreshReviewButton's finished handler (two
   branches both hide the button), performance-unnecessary-copy-initialization,
   and more implicit-conversion loops.
+  2026-12-23: checked, already fixed. mainwindow.cpp is clean; the one
+  settingsdialog.cpp warning is a false positive.
   **Layman:** The code checker built into the editor flags a set of small, older style and speed issues in two large files.
   Kind: chore.
   Source: in-session-2026-09-10.
@@ -145407,7 +146541,7 @@ reports are asked for separately, each time.
   Source: review-contract loop 3 on roadmap-format.md, 2026-09-14 (ANTS-4955 gate, filed at cap).
   Lanes: roadmap-store, docs.
 
-- 📋 [ANTS-5227] **Triage clang-tidy warnings in auditdialog.cpp, terminalwidget.h/.cpp and globalshortcutsportal.cpp.**
+- 🚫 [ANTS-5227] **Triage clang-tidy warnings in auditdialog.cpp, terminalwidget.h/.cpp and globalshortcutsportal.cpp.**
   clangd's clang-tidy, under the checks .clang-tidy enables, reported
   these while ANTS-5079, 5081 and 5083 were edited on 2026-09-17. The
   editor shows only a window of them, so run clang-tidy over each file
@@ -145445,6 +146579,8 @@ reports are asked for separately, each time.
     conversions, two more int size products.
   - auditdialog.cpp / auditdialog_catalogue.cpp / auditdialog_export.cpp:
     clangd unused-includes, which is ANTS-4778's class (PCH policy).
+  2026-12-23: checked, not worth doing. What remains is a false positive
+  or style.
   **Layman:** Clear the remaining code-checker warnings in the audit window, the terminal widget and the global hotkey code.
   Kind: chore.
   Source: in-session-2026-09-17.
@@ -145485,7 +146621,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-09-19.
   Lanes: mcp.
 
-- 📋 [ANTS-5365] **Triage clang-tidy warnings in remotecontrol_docs.cpp, remotecontrol_roadmap_log.cpp and remotecontrol_roadmap_log_batch.cpp.**
+- 🚫 [ANTS-5365] **Triage clang-tidy warnings in remotecontrol_docs.cpp, remotecontrol_roadmap_log.cpp and remotecontrol_roadmap_log_batch.cpp.**
   Seen 2026-09-25 while editing these files for ANTS-5340 and ANTS-5334;
   none comes from those changes. Classes: `static` functions that belong in
   an anonymous namespace (misc-use-anonymous-namespace), range-for loop
@@ -145508,6 +146644,8 @@ reports are asked for separately, each time.
   padding in AppendBatchPlan (34 padding bytes, 2 optimal); trivial
   per-call struct built with designated initialisers, reorder only with
   its initialisers (still holds at 6e46ef65).
+  2026-12-23: checked, not worth doing. What remains is style, an
+  intended recursion, or a false positive.
   **Layman:** An automatic code checker flags small style and efficiency issues in three files; none is a bug.
   Kind: chore.
   Source: in-session-2026-09-25.
@@ -146486,7 +147624,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-10-13 (doc_lint while shipping ANTS-1061).
   Lanes: terminal-grid, tests.
 
-- 📋 [ANTS-6396] **ClaudeTabStatusIndicator INV-10 failed once in the Qt 6.2 container leg: the tracker saw no claude child yet.**
+- ✅ [ANTS-6396] **ClaudeTabStatusIndicator INV-10 failed once in the Qt 6.2 container leg: the tracker saw no claude child yet.**
   2026-11-05, push gate's qt62-guard leg (ubuntu 24.04 image), machine
   load about 15: "[INV-10] FAIL before any transcript: state=0 want Idle"
   (test_claude_tab_tracker.cpp). The test waits until the fake claude's
@@ -146495,6 +147633,8 @@ reports are asked for separately, each time.
   passes. Likely the tracker's own detection lags the cmdline check; a
   bounded qWaitFor on the state, not a single read, would make the test
   say what it means.
+  2026-12-23: checked, already fixed. 03cfd898e (ANTS-6986): the test
+  now waits for the fake claude itself.
   **Layman:** A test that starts a pretend Claude process sometimes checks too early in the slower build container and fails.
   Kind: test.
   Source: in-session-2026-11-05 (push gate, qt62 container leg).
@@ -146682,7 +147822,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-16 (build of updatedialog.cpp for ANTS-6513).
   Lanes: dialog-chrome-theme.
 
-- 📋 [ANTS-6799] **clangd reports guithread.h and claudeintegration.h as unused includes in remotecontrol_review.cpp.**
+- ✅ [ANTS-6799] **clangd reports guithread.h and claudeintegration.h as unused includes in remotecontrol_review.cpp.**
   Seen in the editor 2026-11-16 while fixing ANTS-6522. Check each
   against the file's uses (and any macro or inline helper that needs it)
   before removing; build all after.
@@ -147162,7 +148302,7 @@ reports are asked for separately, each time.
   Source: close-findings sweep 2026-11-25 (ANTS-6548).
   Lanes: remote-control.
 
-- 📋 [ANTS-6923] **tests/slow_test_timeouts.cmake gives one test TIMEOUT 60, which is now the bundle default.**
+- ✅ [ANTS-6923] **tests/slow_test_timeouts.cmake gives one test TIMEOUT 60, which is now the bundle default.**
   mcp_audit_run.Ants3605InProcessLanesDispatchedHeadless was given 60 s
   when the bundle default was 10 s; the default is now 60 s. Decide
   whether it needs more headroom (it ran past 10 s under -j4 contention)
@@ -147173,7 +148313,7 @@ reports are asked for separately, each time.
   Source: close-findings sweep 2026-11-25 (ANTS-6548).
   Lanes: build-system.
 
-- 📋 [ANTS-7186] **Test ANTS-1893's switch surfacing: INV-1 to INV-10 and INV-13 to INV-15 have no test.**
+- ✅ [ANTS-7186] **Test ANTS-1893's switch surfacing: INV-1 to INV-10 and INV-13 to INV-15 have no test.**
   Only INV-11 (ConfigSurfacingDefaults) and INV-12
   (StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder) are tested.
   tests/features/auto_switch_surfacing/spec.md says the rest wait on a
@@ -147223,16 +148363,18 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: tests.
 
-- 📋 [ANTS-7821] **Clear the two clang-tidy performance-use-std-move hints in roadmapfoldin.cpp (prefixErr, floorErr).**
+- ✅ [ANTS-7821] **Clear the two clang-tidy performance-use-std-move hints in roadmapfoldin.cpp (prefixErr, floorErr).**
   Seen 2026-12-04 while fixing ANTS-7265: clangd reports
   performance-use-std-move on prefixErr and floorErr in
   src/roadmapfoldin.cpp (the allocation-floor error paths). Lines
   this session did not touch.
+  2026-12-23: checked, already fixed. Both sites already use std::move;
+  clang-tidy reports nothing.
   **Layman:** Two small copy-instead-of-move warnings in the roadmap id code; harmless, but they clutter the warning list.
   Kind: chore.
   Source: in-session-2026-12-04.
 
-- 📋 [ANTS-7823] **Drop the unused claudeintegration_internal.h include from claudeintegration_sessions.cpp.**
+- ✅ [ANTS-7823] **Drop the unused claudeintegration_internal.h include from claudeintegration_sessions.cpp.**
   clangd include-cleaner, 2026-12-04: claudeintegration_sessions.cpp
   includes claudeintegration_internal.h and uses none of its
   claudeintegrationdetail helpers (grep finds none). Check the build still
@@ -147242,7 +148384,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-04 (clangd, ANTS-5648).
   Lanes: claude-integration.
 
-- 📋 [ANTS-7979] **McpdCall.SpilledReplyKeepsItsHandleAndNamesTheRightRows times out under a loaded suite run.**
+- ✅ [ANTS-7979] **McpdCall.SpilledReplyKeepsItsHandleAndNamesTheRightRows times out under a loaded suite run.**
   Seen 2026-12-18 in ctest --preset=default (7600 tests, -j4, after
   ANTS-7408 part 1): its first workspace_search call returned
   {test_timeout:true, elapsed_ms:20012} where the fixture expects a
@@ -147309,7 +148451,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-22 (website screenshots of 0.7.117).
   Lanes: chrome, roadmapdialog.
 
-- 📋 [ANTS-8015] **Text spacing stays even at font sizes whose character width is not a whole pixel.**
+- ✅ [ANTS-8015] **Text spacing stays even at font sizes whose character width is not a whole pixel.**
   TerminalWidget::updateFontMetrics takes the cell width from
   QFontMetrics::horizontalAdvance('M'), a whole number, while a run of text is
   drawn at the font's own advance. Source Code Pro at 12 pt is 9.6 px wide in a
@@ -147360,7 +148502,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-22 (store screenshots of 0.7.117).
   Lanes: auditdialog.
 
-- 📋 [ANTS-8023] **Turning the workflow pack on installs it for the user when only one project has it.**
+- ✅ [ANTS-8023] **Turning the workflow pack on installs it for the user when only one project has it.**
   WorkflowPackSwitch::install (src/workflowpack.cpp) reads "installed" from any
   scope, so with a project-scope install only, On reports success and the pack
   stays off everywhere else. Look for a user-scope entry
@@ -147372,21 +148514,21 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-23 (ANTS-7971 fix lane).
   Lanes: workflowpack.
 
-- 📋 [ANTS-8024] **audit_run: cppcheck in one run loses everything at its time limit**
+- ✅ [ANTS-8024] **audit_run: cppcheck in one run loses everything at its time limit**
   The audit window now runs cppcheck 20 files at a time and keeps what a timed-out check had found (ANTS-7978). The audit_run verb still makes one cppcheck run over every file, and a timeout throws its output away. Its --enable=all includes unused-function checking, which needs every file in one run, so check whether grouping causes false reports before copying the window's approach.
   **Layman:** The audit tool other sessions call can lose all of its C++ results when time runs out.
   Kind: review-fix.
   Source: session 484, 2026-12-23.
   Lanes: audit, mcp.
 
-- 📋 [ANTS-8025] **Audit window: only cppcheck keeps what it found when time runs out**
+- ✅ [ANTS-8025] **Audit window: only cppcheck keeps what it found when time runs out**
   Most checks in the audit window end in `| head` or `| tail`, which can hold their output until the tool ends, so a timeout keeps nothing and reports no progress. cppcheck reads files in groups and prints how many it has done (ANTS-7978). Hearth's docs/audit-checks-by-language.md asks the same of every tool that reads file by file: pylint, ShellCheck, Luacheck, clazy and clang-tidy.
   **Layman:** On a big project, some code checks lose their results if they run out of time.
   Kind: review-fix.
   Source: session 484 batch review, 2026-12-23.
   Lanes: audit.
 
-- 🚧 [ANTS-8026] **Scrolled up a few lines, new output no longer repeats lines in the view**
+- ✅ [ANTS-8026] **Scrolled up a few lines, new output no longer repeats lines in the view**
   The rows kept at scroll-up time were read at their old position after new
   lines moved them up, so a view still covering part of the screen repeated a
   line for each new one. globalRow now shifts by the lines pushed since the
@@ -147396,7 +148538,7 @@ reports are asked for separately, each time.
   Source: session 484, 2026-12-23.
   Lanes: terminalwidget.
 
-- 🚧 [ANTS-8027] **file_outline lists a shader's constants and a plain declare**
+- ✅ [ANTS-8027] **file_outline lists a shader's constants and a plain declare**
   A file-scope `const` in GLSL and a shell binding written `declare NAME=`
   with no flag were missing. Tests: FileOutlineGlsl.CarriesStructsAndFileScopeConstants,
   FileOutlineSh.TopLevelBindingsOnly.
@@ -147405,7 +148547,7 @@ reports are asked for separately, each time.
   Source: session 484, 2026-12-23.
   Lanes: mcp.
 
-- 🚧 [ANTS-8028] **A stalled --remote reply says so; shell quoting has one helper**
+- ✅ [ANTS-8028] **A stalled --remote reply says so; shell quoting has one helper**
   runClient printed a partial reply when the peer stopped part-way. It now
   reports the stall and exits 1. Three copies of the single-quote escape use
   singleQuote in shellutils.h. Test: SharedSocketListener.Ants5138StalledReplyExitsNonZero.
@@ -147414,7 +148556,7 @@ reports are asked for separately, each time.
   Source: session 484, 2026-12-23.
   Lanes: remotecontrol.
 
-- 🚧 [ANTS-8029] **The model suggestion goes away once its queued switch is sent**
+- ✅ [ANTS-8029] **The model suggestion goes away once its queued switch is sent**
   maybeFireDeferredChipSwitch emptied the tooltip but left the button up until
   the next refresh; model_switch_deferred_chip INV-7 says it hides.
   Test: DeferredChipSwitch.Inv7DroppedDeferralClearsQueuedTooltip.
@@ -147423,42 +148565,42 @@ reports are asked for separately, each time.
   Source: session 484, 2026-12-23.
   Lanes: model-switching.
 
-- 📋 [ANTS-8030] **A tab whose shell cannot be run reports that it started, then closes itself.**
+- ✅ [ANTS-8030] **A tab whose shell cannot be run reports that it started, then closes itself.**
   `Pty::start()` returned true once the fork succeeded; the exec then failed in the child with exit 127. So `new-tab`, `launch` and `colony_spawn` never answered `shell_failed` for a missing shell, and the last tab closing could end the program. Found by the review of ANTS-4909.
   **Layman:** If the shell chosen in Settings is missing, the new tab stays open and says so instead of vanishing.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: src/ptyhandler.cpp.
 
-- 📋 [ANTS-8031] **A trigger notification shows an internal match-limit prefix before the user's pattern.**
+- ✅ [ANTS-8031] **A trigger notification shows an internal match-limit prefix before the user's pattern.**
   `triggerFired` carried the compiled pattern with its `(*LIMIT_MATCH=…)` prefix. Caught by a strengthened test on 2026-12-23.
   **Layman:** A notification from one of your trigger rules shows the pattern you typed, not internal codes.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: src/terminalwidget.cpp.
 
-- 📋 [ANTS-8032] **A C or C++ union is missing from file outlines and from read_region's symbol lookup.**
+- ✅ [ANTS-8032] **A C or C++ union is missing from file outlines and from read_region's symbol lookup.**
   `rxCppType` in `src/fileoutline.cpp` and `scSymbolFromSignature` in `src/remotecontrol_symbols.cpp` named class, struct and enum only. The codebase index version rises so stored outlines are rebuilt.
   **Layman:** The code tools Claude uses can find unions, not only structs and classes.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: src/fileoutline.cpp, src/remotecontrol_symbols.cpp.
 
-- 📋 [ANTS-8033] **The test audit's password, API-key and real-network rules never fire in Python or C++ tests.**
+- ✅ [ANTS-8033] **The test audit's password, API-key and real-network rules never fire in Python or C++ tests.**
   `prePassFile` matched after string contents were stripped, and these three rules look inside strings.
   **Layman:** The test checker now spots passwords and real web addresses left in Python and C++ tests.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: src/testauditengine.cpp.
 
-- 📋 [ANTS-8034] **roadmap_query's default shipped_until ignores the clock the rest of the roadmap code reads.**
+- ✅ [ANTS-8034] **roadmap_query's default shipped_until ignores the clock the rest of the roadmap code reads.**
   It read `QDate::currentDate()` where every other date comes from `RoadmapClock::today()`.
   **Layman:** Lists of recently shipped work use one clock, so their tests hold on any date.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: src/remotecontrol_roadmap_query_verb.cpp.
 
-- 🚧 [ANTS-8035] **Quitting while a background worker runs can crash the program.**
+- ✅ [ANTS-8035] **Quitting while a background worker runs can crash the program.**
   Self-deleting QThread::create workers were started and forgotten, so one could still run while the program tore itself down. A kept core shows the About window's version check corrupting the heap that way. The same shape sat in the audit window, the Claude projects window, the review windows, screenshot paste, the update window and audit_run.
   startWaitedForAtQuit (src/workerthread.h) starts such a worker, and quitting waits up to 5 s for all of them together.
   Very likely also what ANTS-7903 saw: on 2026-12-09 the roadmap window's blame parse had this shape, until 1b26926c4.
@@ -147466,19 +148608,24 @@ reports are asked for separately, each time.
   Kind: fix.
   Source: in-session-2026-12-23, core dump of test_dialogs 2026-12-18.
 
-- 📋 [ANTS-8036] **cc-job reads "systemd could not be asked" as "the job has ended".**
+- ✅ [ANTS-8036] **cc-job reads "systemd could not be asked" as "the job has ended".**
   running() took any non-zero exit of systemctl --user is-active as not active, a refused connection included. wait then reported a running job as stopped (seen twice on 2026-12-23), and start, clean and prune could remove its log.
+  2026-12-23: cc-job reports 'could not ask systemd' apart from 'not
+  running', and waits instead of ending (e26af1204).
   **Layman:** On a busy machine, a job that was still running could be reported as stopped, and its log could be deleted.
   Kind: fix.
   Source: claude-config session message 2026-12-23 (seen by experirays and here).
 
-- 📋 [ANTS-8037] **A command marker replayed from a recorded session is accepted as genuine.**
+- ✅ [ANTS-8037] **A command marker replayed from a recorded session is accepted as genuine.**
   verifyOsc133Hmac checks the signature but not whether that marker id was seen before, so OSC 133 markers printed from a recording of the same session pass. Direction: remember the ids already used, or refuse an id that does not increase.
+  2026-12-23: Re-run types a command unasked only when this tab's shell
+  sent its text; bash now sends it, and each tab has its own id in the
+  signed markers.
   **Layman:** Playing back a recorded terminal session could make old commands look like ones you just typed.
   Kind: security.
   Source: review of ANTS-6107, 2026-12-23 (finding F8).
 
-- 📋 [ANTS-8038] **Every review finding goes first, found through its Source instead of a review-shaped Kind.**
+- ✅ [ANTS-8038] **Every review finding goes first, found through its Source instead of a review-shaped Kind.**
   User decision 2026-12-23, relayed by claude-config, which owns the skills' side.
   First tier: from_review (read from Source), old review-fix / audit-fix items,
   and other doc-fix items as today. Kind no longer decides it.
@@ -147501,7 +148648,7 @@ reports are asked for separately, each time.
   Source: user-2026-12-23.
   Lanes: roadmap.
 
-- 📋 [ANTS-8039] **Priority 1 to 5 can be written, stored, rendered and queried on a roadmap item.**
+- ✅ [ANTS-8039] **Priority 1 to 5 can be written, stored, rendered and queried on a roadmap item.**
   User decision 2026-12-23, relayed by claude-config. It replaces the 2026-10-02
   decision that the column stays unused (roadmap-data-model.md 7.5).
   Bands: critical 1, high 2, medium 3, low 4; 5 is free. Priority orders items
