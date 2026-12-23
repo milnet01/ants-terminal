@@ -359,18 +359,18 @@ QSet<QString> ignoredDirPrefixes(const QString &projectPath,
     return ProjectSettings::gitIgnoredPaths(projectPath, candidates);
 }
 
-// True when `rel` is inside any ignored directory, or is one. Prefix rather
-// than membership: check-ignore was asked about directories, and a file under
-// an ignored one is ignored without being named.
-bool underIgnoredDir(const QString &rel, const QSet<QString> &ignored) {
-    if (ignored.isEmpty()) return false;
+// True when `rel` is one of `paths`, or is inside one. Prefix rather than
+// membership: git's ignored set and a lane's paths both name a directory to
+// mean everything under it.
+bool isUnderAny(const QString &rel, const QSet<QString> &paths) {
+    if (paths.isEmpty()) return false;
     // Each ancestor prefix of `rel` is looked up in the set, rather than every
     // set entry tested against `rel`: the set holds up to kMaxDirsChecked
     // entries and this runs once per walked file.
-    if (ignored.contains(rel)) return true;
+    if (paths.contains(rel)) return true;
     for (qsizetype i = rel.indexOf(QLatin1Char('/')); i > 0;
          i = rel.indexOf(QLatin1Char('/'), i + 1))
-        if (ignored.contains(rel.left(i))) return true;
+        if (paths.contains(rel.left(i))) return true;
     return false;
 }
 
@@ -475,7 +475,7 @@ QList<Lane> deriveComputedPartition(const QString &projectPath,
             // gate while build output was still in the walk would bury the one
             // signal this exists to surface under a mountain of artifacts.
             if (inNoiseDir(rel)) return true;
-            if (underIgnoredDir(rel, ignoredDirs)) return true;   // ANTS-4809
+            if (isUnderAny(rel, ignoredDirs)) return true;   // ANTS-4809
             if (isGeneratedSource(fi.fileName())) return true;
             // The indexable gate is the surprising one: it is narrower than
             // "source" on purpose (see UnassignedSources in the header), so a
@@ -538,16 +538,28 @@ QList<Lane> deriveComputedPartition(const QString &projectPath,
     return out.size() > 1 ? out : QList<Lane>{};
 }
 
-QMap<QString, int> codeOutsideRoots(const QString &projectPath) {
+QMap<QString, int> codeOutsideRoots(const QString &projectPath,
+                                    const QList<Lane> &lanes) {
     QMap<QString, int> out;
-    const QStringList roots = walkedSourceRoots(projectPath);
-    if (roots.contains(QStringLiteral("."))) return out;
     const QDir top(projectPath);
+    // What another part of the reply answers for: the source roots, where
+    // unassigned files are counted, and every path a lane names.
+    QSet<QString> accounted;
+    for (const QString &r : walkedSourceRoots(projectPath))
+        accounted.insert(top.relativeFilePath(r));
+    for (const Lane &lane : lanes)
+        for (const QString &p : lane.sourcePaths)
+            if (!p.isEmpty()) accounted.insert(top.relativeFilePath(p));
+    if (accounted.contains(QStringLiteral("."))) return out;
     // A hidden directory is usually a cache; these three hold hand-written code.
     static const QSet<QString> kHiddenCode = {QStringLiteral(".githooks"), QStringLiteral(".husky"),
                                               QStringLiteral(".circleci")};
     const QStringList dirs = top.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
-    const QSet<QString> ignored = ignoredDirPrefixes(projectPath, dirs);
+    const QStringList rootFiles = top.entryList(QDir::Files, QDir::Name);
+    // ignoredDirPrefixes answers for what is below `dirs`, not for `dirs`.
+    const QSet<QString> ignored =
+        ignoredDirPrefixes(projectPath, dirs)
+        + ProjectSettings::gitIgnoredPaths(projectPath, dirs + rootFiles);
     constexpr int kMaxEntries = 20000;
     const auto isCode = [](const QFileInfo &fi) {
         const QString suffix = fi.suffix().toLower();
@@ -559,25 +571,23 @@ QMap<QString, int> codeOutsideRoots(const QString &projectPath) {
         return f.open(QIODevice::ReadOnly) && f.read(2) == "#!";
     };
     for (const QString &dir : dirs) {
-        if (roots.contains(dir) || (isPartitionNoiseDir(dir) && !kHiddenCode.contains(dir))
-            || underIgnoredDir(dir + QLatin1Char('/'), ignored))
+        if (accounted.contains(dir) || (isPartitionNoiseDir(dir) && !kHiddenCode.contains(dir))
+            || ignored.contains(dir))
             continue;
         int files = 0;
         PrunedWalk::walkFiles(top.filePath(dir), isPartitionNoiseDir, [&](const QString &abs) {
             const QString rel = abs.mid(projectPath.size() + 1);
-            if (underIgnoredDir(rel, ignored)) return true;
+            if (isUnderAny(rel, ignored) || isUnderAny(rel, accounted)) return true;
             if (isCode(QFileInfo(abs))) ++files;
             return true;
         }, kMaxEntries);
         if (files > 0) out.insert(dir, files);
     }
     // ANTS-7864 — the root's own files are in no walked directory either.
-    const QStringList rootFiles = top.entryList(QDir::Files, QDir::Name);
-    const QSet<QString> ignoredFiles =
-        ProjectSettings::gitIgnoredPaths(projectPath, rootFiles);
     int atRoot = 0;
     for (const QString &name : rootFiles)
-        if (!ignoredFiles.contains(name) && isCode(QFileInfo(top.filePath(name))))
+        if (!ignored.contains(name) && !accounted.contains(name)
+            && isCode(QFileInfo(top.filePath(name))))
             ++atRoot;
     if (atRoot > 0) out.insert(QStringLiteral("."), atRoot);
     return out;
@@ -701,7 +711,7 @@ UnassignedSources unassignedForLanes(const QString &projectPath,
             // Same elimination order as the computed walk: noise and generated
             // output go first, so what is REPORTED is never build artifacts.
             if (inNoiseDir(rel)) return true;
-            if (underIgnoredDir(rel, ignoredDirs)) return true;   // ANTS-4809
+            if (isUnderAny(rel, ignoredDirs)) return true;   // ANTS-4809
             if (isGeneratedSource(fi.fileName())) return true;
             ++seen;
             if (covered.contains(canon)) return true;
@@ -1050,7 +1060,7 @@ QHash<QString, QString> buildBasenameIndex(const QString &projectPath) {
             return true;
         if (isGeneratedSource(fi.fileName())) return true;
         if (inNoiseDir(rel)) return true;
-        if (underIgnoredDir(rel, ignoredDirs)) return true;
+        if (isUnderAny(rel, ignoredDirs)) return true;
         ++seen;
         const QString base = fi.fileName();
         auto existing = out.constFind(base);

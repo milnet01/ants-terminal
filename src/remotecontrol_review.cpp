@@ -55,19 +55,21 @@ static void appendPartitionCoverage(
     } else {
         unassigned = computedGap;
         unassignedSample = unassigned.sample;
-        // ANTS-6182 — a walk bounded by source roots says what it did not enter.
-        const QMap<QString, int> outside = IndieReviewEngine::codeOutsideRoots(root);
-        if (!outside.isEmpty()) {
-            QJsonObject o;
-            for (auto it = outside.constBegin(); it != outside.constEnd(); ++it)
-                o[it.key()] = it.value();
-            env["outside_roots"] = o;
-            env["outside_roots_hint"] = QStringLiteral(
-                "these directories hold code in no lane, because the walk covers "
-                "only the source roots (`.` counts the project root's own "
-                "files); name them in source_roots, or in "
-                ".indie-review/partition.json");
-        }
+    }
+    // ANTS-6182, ANTS-5409 — both counts above stop at the source roots, so the
+    // reply says what lies beyond them, whichever partition it carries.
+    const QMap<QString, int> outside =
+        IndieReviewEngine::codeOutsideRoots(root, lanes);
+    if (!outside.isEmpty()) {
+        QJsonObject o;
+        for (auto it = outside.constBegin(); it != outside.constEnd(); ++it)
+            o[it.key()] = it.value();
+        env["outside_roots"] = o;
+        env["outside_roots_hint"] = QStringLiteral(
+            "these directories hold code in no lane and outside the source "
+            "roots, so unassigned_count leaves it out (`.` counts the project "
+            "root's own files); name them in source_roots, or in "
+            ".indie-review/partition.json");
     }
     if (unassigned.count <= 0) return;
     env["unassigned_count"]  = unassigned.count;

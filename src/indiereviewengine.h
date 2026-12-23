@@ -214,10 +214,13 @@ struct UnassignedSources {
     QStringList        sample;      // the first of them, for the reply
 };
 
-// ANTS-6182 — code in top-level directories the computed walk does not enter,
-// such as scripts/ or .githooks/: directory -> files. ANTS-7864 — the key "."
-// counts the project root's own files. Empty when "." is a walked root.
-QMap<QString, int> codeOutsideRoots(const QString &projectPath);
+// ANTS-6182 — code outside the walked source roots, such as scripts/ or
+// .githooks/, by top-level directory: directory -> files. ANTS-7864 — the key
+// "." counts the project root's own files. ANTS-5409 — a file a lane of
+// `lanes` names, itself or through a directory, is left out. Empty when "."
+// is a walked root or a lane's path.
+QMap<QString, int> codeOutsideRoots(const QString &projectPath,
+                                    const QList<Lane> &lanes = {});
 
 // ANTS-3709 — computed fallback for a project whose layout is prose rather
 // than a `## Module map`. Walks the declared source_roots (.ants/project.json,

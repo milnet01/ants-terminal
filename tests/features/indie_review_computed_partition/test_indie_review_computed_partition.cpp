@@ -811,6 +811,50 @@ TEST(IndieReviewComputedPartition, Ants7864RootFilesOutsideRootsAreCounted) {
     EXPECT_EQ(outside.value(QStringLiteral("templates")), 1);
 }
 
+// ANTS-5409 — a declared partition is asked the same question. Code a lane
+// names is covered, by file or through a directory. Code under a nested source
+// root is not outside, and a directory git ignores is no gap.
+TEST(IndieReviewComputedPartition, Ants5409DeclaredPartitionNamesCodeOutsideRoots) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_EQ(QProcess::execute(QStringLiteral("git"),
+                                {QStringLiteral("-C"), root,
+                                 QStringLiteral("init"), QStringLiteral("-q")}), 0)
+        << "git is required for this case";
+    writeFile(root, QStringLiteral(".ants/project.json"),
+              "{\"source_roots\":[\"src/app\"]}\n");
+    writeFile(root, QStringLiteral("src/app/main.cpp"), "int x;\n");
+    writeFile(root, QStringLiteral("src/other/extra.cpp"), "int x;\n");
+    writeFile(root, QStringLiteral("tools/covered.py"), "x = 1\n");
+    writeFile(root, QStringLiteral("tools/missed.py"), "x = 1\n");
+    writeFile(root, QStringLiteral("scripts/deep/run.sh"), "#!/bin/sh\n");
+    writeFile(root, QStringLiteral("launch.sh"), "#!/bin/sh\n");
+    writeFile(root, QStringLiteral("scraped/page.py"), "x = 1\n");
+    writeFile(root, QStringLiteral(".gitignore"), "scraped/\n");
+
+    IndieReviewEngine::Lane lane;
+    lane.name = QStringLiteral("declared");
+    lane.sourcePaths = {QStringLiteral("src/app"), QStringLiteral("scripts/"),
+                        QStringLiteral("tools/covered.py"), QStringLiteral("launch.sh")};
+    const QMap<QString, int> outside =
+        IndieReviewEngine::codeOutsideRoots(root, {lane});
+    const QMap<QString, int> expected{{QStringLiteral("src"), 1},
+                                      {QStringLiteral("tools"), 1}};
+    EXPECT_EQ(outside, expected)
+        << "src counts other/extra.cpp alone, tools counts missed.py alone";
+
+    // The handler asks for both kinds of partition: the call sits outside the
+    // `derived` branch.
+    const std::string coverage = ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(), "static void appendPartitionCoverage(");
+    const auto ask = coverage.find("\n    const QMap<QString, int> outside =\n"
+                                   "        IndieReviewEngine::codeOutsideRoots(root, lanes);");
+    ASSERT_NE(ask, std::string::npos);
+    EXPECT_LT(ask, coverage.find("if (unassigned.count <= 0) return;"))
+        << "a partition with nothing unassigned must still name outside code";
+}
+
 // ANTS-7865 — the oversized fields are in every reply, so `fields` can name
 // them on a partition with no lane over the line budget.
 TEST(IndieReviewComputedPartition, Ants7865OversizedFieldsAreAlwaysPresent) {

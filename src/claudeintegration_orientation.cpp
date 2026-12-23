@@ -1589,8 +1589,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "too_coarse and oversized flag lanes over budget, and "
                         "kind:\"tests\" labels test lanes. suggested_merges[] names "
                         "near-duplicate lanes. Files in no lane are reported as "
-                        "unassigned_count / unassigned_reason; their absence means full "
-                        "coverage.");
+                        "unassigned_count / unassigned_reason, or as outside_roots when "
+                        "outside the source roots; no such field means full coverage.");
                     t["detail"] = QStringLiteral(
                         "Return the subsystem (lane) partition for "
                         "indie-review. Reads the module map from "
@@ -1660,10 +1660,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "lane covers. The fields are ABSENT when nothing is "
                         "uncovered, so their absence is a clean bill of "
                         "health rather than a question nobody asked. "
-                        "On a computed reply, code outside the source roots "
+                        "Code outside the source roots that no lane names "
                         "is counted in `outside_roots`, by top-level "
                         "directory, with `.` for the project root's own "
-                        "files. "
+                        "files; unassigned_count does not include it. "
                         "ANTS-4846 — when .indie-review/partition.json exists "
                         "but is rejected, `map_rejected:[{path, reason}]` says "
                         "why, and `path` names the source the lanes came from.");

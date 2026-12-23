@@ -14,6 +14,10 @@ for security-relevant changes.
 
 ### Added
 
+- **`indie_review_partition` counts code outside the source roots for a declared partition too** (ANTS-5409)
+  `outside_roots` lists it by top-level directory. A file that a lane names is
+  left out, as is anything git ignores.
+
 - **Roadmap items can carry a priority from 1 (highest) to 5, with a one-line reason** (ANTS-8039)
   `roadmap_log` writes it as a `Priority:` line, and `roadmap_query` shows it
   and filters on it. A line already typed into an item counts too. It stays in
