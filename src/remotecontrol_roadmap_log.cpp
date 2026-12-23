@@ -4055,6 +4055,12 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
             e[QStringLiteral("accepted")] = QJsonArray::fromStringList(kinds);
             return e;
         }
+        // The column takes canonical values only; an alias is mapped to its.
+        if (field == QLatin1String("kind")) {
+            const QString lower = stored.toLower();
+            const QString mapped = RoadmapParse::mappedKind(lower);
+            stored = display = mapped.isEmpty() ? lower : mapped;
+        }
     }
 
     out->id        = id;

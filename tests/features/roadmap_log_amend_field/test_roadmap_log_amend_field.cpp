@@ -1471,3 +1471,19 @@ TEST(RoadmapLogAmendField, Ants7167MarkdownProjectRefusesNotRegistered) {
     }
     EXPECT_EQ(readAll(roadmapPath(root)), before);
 }
+
+// INV-12 — an alias or another case of a Kind is stored as the canonical
+// value, the only spelling the column takes.
+TEST(RoadmapLogAmendField, Ants5929KindAliasIsStoredCanonical) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    RemoteControl rc(nullptr);
+    const QJsonObject resp = rc.cmdRoadmapLogAmendFieldForTest(
+        fieldReq(fx.root, QStringLiteral("DEMO-0003"), QStringLiteral("kind"),
+                 QStringLiteral("Testing"))).object();
+
+    EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    const auto item = itemOf(QStringLiteral("DEMO-0003"), fx.projectId);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_EQ(item->kind, QStringLiteral("test"));
+}

@@ -1162,6 +1162,13 @@ bool modeEmitsRows(const QString &mode) {
         && mode != QLatin1String("report") && mode != QLatin1String("sources")
         && mode != QLatin1String("ledger");
 }
+
+// A kind's canonical spelling: lowercase, with an alias mapped to its value.
+QString foldedKind(const QString &kind) {
+    const QString lower = kind.trimmed().toLower();
+    const QString mapped = RoadmapParse::mappedKind(lower);
+    return mapped.isEmpty() ? lower : mapped;
+}
 }  // namespace
 
 // ANTS-1117 v1: roadmap-query — parse the active tab's ROADMAP.md
@@ -1593,7 +1600,7 @@ auto RemoteControl::RoadmapQueryCall::parseKind() -> std::optional<QJsonDocument
         // The status / id echoes' hygiene, so a stray value cannot smuggle
         // ANSI bytes into the refusal.
         kindArg = rcdetail::sanitiseEcho(kindArg);
-        const QString folded = kindArg.toLower();
+        const QString folded = foldedKind(kindArg);
         if (!kAcceptedKinds.contains(folded)) {
             out["ok"]       = false;
             out["error"]    = QStringLiteral("unknown kind filter: %1")
@@ -1611,7 +1618,7 @@ void RemoteControl::RoadmapQueryCall::applyKindFilter(QJsonArray &arr) {
     if (kindArg.isEmpty()) return;
     QJsonArray kept;
     for (const auto &v : std::as_const(arr)) {
-        if (v.toObject().value(QStringLiteral("kind")).toString().toLower()
+        if (foldedKind(v.toObject().value(QStringLiteral("kind")).toString())
             == kindArg)
             kept.append(v);
     }

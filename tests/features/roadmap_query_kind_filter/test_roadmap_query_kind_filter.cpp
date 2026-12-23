@@ -159,3 +159,24 @@ TEST(RoadmapQueryKindFilter, Inv4AbsentIsUnfiltered) {
     EXPECT_FALSE(env.contains(QStringLiteral("kind")))
         << "no filter applied, so nothing to echo";
 }
+
+// INV-5 — an alias matches its canonical kind, on the item and on the filter.
+TEST(RoadmapQueryKindFilter, Inv5AliasMatchesCanonical) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(QDir(tmp.path()).filePath(QStringLiteral("ROADMAP.md")),
+                          roadmapWithKinds() +
+                              "- \xF0\x9F\x93\x8B [ANTS-9005] **An aliased fix.**\n"
+                              "  Kind: bugfix.\n"
+                              "  Source: test.\n"));
+
+    for (const char *asked : {"fix", "BugFix"}) {
+        QJsonObject a;
+        a[QStringLiteral("kind")] = QString::fromLatin1(asked);
+        const QJsonObject env = queryWith(tmp.path(), a);
+        EXPECT_EQ(idsOf(env), (QStringList{QStringLiteral("ANTS-9002"),
+                                           QStringLiteral("ANTS-9005")}))
+            << asked << ": " << QJsonDocument(env).toJson().toStdString();
+        EXPECT_EQ(env.value(QStringLiteral("kind")).toString(), QStringLiteral("fix"));
+    }
+}
