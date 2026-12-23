@@ -31,6 +31,10 @@ and the dialog shows the agent's text and tool names from it. Checked by
 cannot show another session's agent. Checked by
 `AnotherSessionsAgentIsNotShown`.
 
+**INV-7 — a long record hides nothing.** A window holding no text is widened,
+up to 8 MiB, and a cut is always noted. Checked by
+`LongNewestRecordStillShowsText`.
+
 ## Rationale
 
 The ANTS-5092 performance pass found both. The check canonicalised the path
@@ -42,7 +46,7 @@ included.
 
 `test_claude_bg_tasks_dialog_reads.cpp` reads `src/claudebgtasksdialog.cpp`
 (located from the test's own path) and checks the three function bodies
-and the dialog header. INV-5 and INV-6 run the dialog against a scratch projects folder
+and the dialog header. INV-5 to INV-7 run the dialog against a scratch projects folder
 and a link under `/tmp/claude-$UID/`.
 
 ## Regression history

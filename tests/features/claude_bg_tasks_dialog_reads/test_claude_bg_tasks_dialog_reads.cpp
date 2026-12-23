@@ -152,6 +152,11 @@ QString shownFor(const QString &owner, const QList<QJsonObject> &records) {
     return viewer ? viewer->toPlainText() : QString();
 }
 
+QJsonObject toolReply(int size) {
+    return message("user", QJsonObject{{"type", "tool_result"},
+                                       {"content", QString(size, QLatin1Char('x'))}});
+}
+
 }  // namespace
 
 // INV-5 — ANTS-5908
@@ -168,3 +173,14 @@ TEST(ClaudeBgTasksDialogReads, AnotherSessionsAgentIsNotShown) {
         << "a record showed another session's agent";
 }
 
+// INV-7 — ANTS-5908
+TEST(ClaudeBgTasksDialogReads, LongNewestRecordStillShowsText) {
+    const QString shown = shownFor(QStringLiteral("s"),
+        {said(QStringLiteral("helper says hello")), toolReply(900 * 1024)});
+    EXPECT_TRUE(shown.contains(QStringLiteral("helper says hello")))
+        << "a record longer than the window hid the text before it";
+    const QString beyond = shownFor(QStringLiteral("s"),
+        {said(QStringLiteral("helper says hello")), toolReply(9 * 1024 * 1024)});
+    EXPECT_TRUE(beyond.contains(QStringLiteral("older output truncated")))
+        << "a cut with no text left no note";
+}

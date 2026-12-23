@@ -130,28 +130,32 @@ QString tailFile(const QString &path, const QString &agents,
     // A transcript record can be far longer than the text drawn from it, so
     // more of the file is read and the text is cut afterwards.
     const bool transcript = isAgentTranscript(safe, agents);
-    const qint64 window = transcript ? 16 * maxBytes : maxBytes;
     const qint64 size = f.size();
+    // A window holding no text (one record or line longer than it) is widened
+    // up to this, which bounds the work done on each refresh.
+    constexpr qint64 kMaxWindow = 8 * 1024 * 1024;
     qint64 start = 0;
-    if (size > window) start = size - window;
-    if (start > 0) f.seek(start);
-    const QByteArray bytes = f.readAll();
-    QString s = QString::fromUtf8(bytes);
-    if (start > 0) {
-        // Drop any partial line at the head of the window.
-        const int firstNl = s.indexOf('\n');
-        if (firstNl >= 0) s = s.mid(firstNl + 1);
+    QString s;
+    for (qint64 window = transcript ? 16 * maxBytes : maxBytes;; window *= 4) {
+        window = qMin(window, kMaxWindow);
+        start = qMax<qint64>(0, size - window);
+        f.seek(start);
+        s = QString::fromUtf8(f.readAll());
+        if (start > 0) {
+            // Drop any partial line at the head of the window.
+            const int firstNl = s.indexOf('\n');
+            if (firstNl >= 0) s = s.mid(firstNl + 1);
+        }
+        if (transcript) s = transcriptText(s);
+        if (!s.isEmpty() || start == 0 || window == kMaxWindow) break;
     }
     bool truncated = start > 0;
-    if (transcript) {
-        s = transcriptText(s);
-        if (s.size() > maxBytes) {
-            s = s.right(maxBytes);
-            s = s.mid(s.indexOf(QLatin1Char('\n')) + 1);
-            truncated = true;
-        }
+    if (transcript && s.size() > maxBytes) {
+        s = s.right(maxBytes);
+        s = s.mid(s.indexOf(QLatin1Char('\n')) + 1);
+        truncated = true;
     }
-    if (truncated && !s.isEmpty())
+    if (truncated)
         s.prepend(QStringLiteral("… (older output truncated)\n"));
     // ANTS-1144 — ANSI strip happens before the caller HTML-escapes.
     return stripAnsi(s);
