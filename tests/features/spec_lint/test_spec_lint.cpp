@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/srcregex.h"
 
 #if !defined(DOCS_STANDARDS_SPECS_MD_PATH) || !defined(DOCS_SPECS_DIR_PATH)
 #error "spec_lint test needs DOCS_STANDARDS_SPECS_MD_PATH and DOCS_SPECS_DIR_PATH"
@@ -995,7 +996,7 @@ TEST(SpecLint, Ants7439NoBareRangeCapNoUnusedIncludeOneBlockEnd) {
     ASSERT_FALSE(raw.empty());
     EXPECT_EQ(raw.find("#include <QStringView>"), std::string::npos);
     const std::string code = ants_test::stripComments(raw);
-    EXPECT_EQ(ants_test::countOccurrences(code, "500"), 1u)
+    EXPECT_EQ(ants_test::srcMatches(code, R"(\b500\b)").size(), 1u)
         << "only the kMaxExpandedRange definition may spell the cap";
     const std::string body =
         ants_test::slurpFunctionBody(raw, "void checkHeaderBlock(");
