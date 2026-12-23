@@ -1959,6 +1959,14 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
 
+    # ANTS-6377 — a test file that calls expect() reads the failure count; see
+    # tests/features/expect_rows_asserted/spec.md.
+    add_test(NAME expect_rows_asserted
+             COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/expect_rows_asserted/test_expect_rows_asserted.py")
+    set_tests_properties(expect_rows_asserted PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
+
     # ANTS-3848 — the seam scanner run before a translation-unit split; see
     # tests/features/rc_namespace_scan/spec.md.
     add_test(NAME rc_namespace_scan
