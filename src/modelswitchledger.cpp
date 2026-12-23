@@ -256,11 +256,24 @@ QString modelCommandArg(const QString &args) {
     return args.trimmed().toLower();
 }
 
+QString modelCommandFromTags(const QString &content) {
+    if (!content.trimmed().startsWith(
+            QStringLiteral("<command-name>/model</command-name>")))
+        return {};
+    static const QRegularExpression argRe(
+        QStringLiteral("<command-args>(.*?)</command-args>"),
+        QRegularExpression::DotMatchesEverythingOption);
+    const auto m = argRe.match(content);
+    return m.hasMatch() ? modelCommandArg(m.captured(1)) : QString();
+}
+
 namespace {
 
-// Detect "/model X" at the start of a user turn's joined text content.
-// Returns X as modelCommandArg reads it, or empty if not a model command.
+// The model a user turn's "/model X" names, typed or as Claude Code records
+// it in tags; empty if not a model command.
 QString parseUserModelCommand(const QString &userText) {
+    const QString recorded = modelCommandFromTags(userText);
+    if (!recorded.isEmpty()) return recorded;
     static const QRegularExpression re(
         QStringLiteral("^\\s*/model[ \\t]+([^\\n]*)"),
         QRegularExpression::CaseInsensitiveOption);
@@ -338,7 +351,8 @@ OutcomeFillResult computeOutcome(
     // correction signal — first post-switch user turn ONLY, downgrades ONLY.
     if (isDowngrade) {
         for (const TranscriptTurn &t : turns) {
-            if (t.isUser) {
+            // A /model command is not a reply to the model.
+            if (t.isUser && parseUserModelCommand(t.userText).isEmpty()) {
                 res.outcome.correctionSignalFirstTurn =
                     detectCorrection(t.userText);
                 break;
@@ -732,7 +746,15 @@ QList<TranscriptTurn> readTranscriptTurns(const QString &path)
     for (const QString &ln : lines) {
         const QJsonObject obj = QJsonDocument::fromJson(ln.toUtf8()).object();
         const QString type = obj.value(QStringLiteral("type")).toString();
-        if (type != QStringLiteral("assistant") && type != QStringLiteral("user"))
+        // Some /model commands are recorded only as a system record.
+        const QString command =
+            type == QStringLiteral("system")
+                && obj.value(QStringLiteral("subtype")).toString()
+                       == QStringLiteral("local_command")
+            ? obj.value(QStringLiteral("content")).toString() : QString();
+        const bool modelCommand = !modelCommandFromTags(command).isEmpty();
+        if (type != QStringLiteral("assistant") && type != QStringLiteral("user")
+            && !modelCommand)
             continue;
 
         TranscriptTurn t;
@@ -745,7 +767,7 @@ QList<TranscriptTurn> readTranscriptTurns(const QString &path)
             t.modelId     = msg.value(QStringLiteral("model")).toString();
         } else {
             t.isUser = true;
-            t.userText = userLineText(obj);
+            t.userText = modelCommand ? command : userLineText(obj);
             if (t.userText.isEmpty()) continue;   // a tool reply (ANTS-1892)
         }
         out.append(t);

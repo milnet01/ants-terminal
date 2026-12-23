@@ -75,14 +75,7 @@ QString modelTierFromLocalCommand(const QJsonObject &ev) {
             != QStringLiteral("local_command"))
         return {};
     const QString content = ev.value(QStringLiteral("content")).toString();
-    if (!content.contains(QStringLiteral("<command-name>/model</command-name>")))
-        return {};
-    static const QRegularExpression kArgRe(
-        QStringLiteral("<command-args>(.*?)</command-args>"),
-        QRegularExpression::DotMatchesEverythingOption);
-    const QRegularExpressionMatch m = kArgRe.match(content);
-    if (!m.hasMatch()) return {};
-    return ModelSwitchLedger::modelCommandArg(m.captured(1));
+    return ModelSwitchLedger::modelCommandFromTags(content);
 }
 
 // ANTS-1890 — narrow stem regex over the latest user prompt. Per-keyword
