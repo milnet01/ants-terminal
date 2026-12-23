@@ -58,6 +58,20 @@ TEST(X, Lines) {
 '''
 
 
+# A lambda that cuts windows in one block, and a same-named call in the next.
+LAMBDA_TEST = r'''
+TEST(X, Binds) {
+    const std::string ci = ants_test::slurpClaudeIntegration();
+    auto cut = [](const std::string &t) { return t.substr(0, t.find("END")); };
+}
+
+TEST(X, Other) {
+    const std::string ci = ants_test::slurpClaudeIntegration();
+    cut(ci);
+}
+'''
+
+
 def run_case(test_src: str, pre: str, post: str, extra_tests: int = 0,
              git_log: str | None = None,
              test_post: str | None = None) -> subprocess.CompletedProcess:
@@ -139,6 +153,11 @@ def main() -> int:
                                                      "                                    // n\n"
                                                      "                                    20")
                     ).returncode, 0)
+    # INV-8: a block's lambda is not a callable for the blocks after it.
+    out = run_case(LAMBDA_TEST, "a ANCHOR b END\n", "a ANCHOR c END\n").stdout
+    if "unevaluated: 0" not in out:
+        failures += 1
+        print("FAIL INV-8 lambda leaked into a later block:\n" + out)
     # INV-5: the git processes started do not grow with the test files read.
     starts = []
     for extra in (1, 21):
