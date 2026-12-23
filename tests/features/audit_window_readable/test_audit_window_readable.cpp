@@ -180,6 +180,7 @@ TEST(AuditWindowReadable, TextReadsInEveryThemeSwitchedTo) {
     for (const Theme &theme : Themes::all()) {
         SCOPED_TRACE(theme.name.toStdString());
         qApp->setStyleSheet(themedstylesheet::buildAppStylesheet(theme));
+        QCoreApplication::processEvents();   // the window recolours after the switch
         const QString text = results->toPlainText();
         EXPECT_EQ(text.count(kColourWords), 5) << "a finding's own words were changed";
         EXPECT_TRUE(text.contains(QStringLiteral("three"))) << "no details were opened";

@@ -64,6 +64,7 @@
 #include <algorithm>
 #include <future>
 #include <memory>
+#include <utility>
 
 using namespace auditdialogdetail;
 
@@ -304,9 +305,15 @@ void AuditDialog::changeEvent(QEvent *e) {
     QDialog::changeEvent(e);
     // The app's stylesheet changed: a theme switch with this window open.
     if (e->type() != QEvent::StyleChange || !m_typesLabel || !m_debtResults) return;
-    refreshInks();
-    if (!m_completedResults.isEmpty() && m_runBtn->isEnabled()) renderResults();
-    if (!m_debtFindings.isEmpty()) renderDebtResults();
+    // Queued: Qt restyles widgets in no fixed order, so the lists inside may
+    // still have the old background, which the text colours are picked against.
+    if (std::exchange(m_recolourQueued, true)) return;
+    QMetaObject::invokeMethod(this, [this] {
+        m_recolourQueued = false;
+        refreshInks();
+        if (!m_completedResults.isEmpty() && m_runBtn->isEnabled()) renderResults();
+        if (!m_debtFindings.isEmpty()) renderDebtResults();
+    }, Qt::QueuedConnection);
 }
 
 Config &AuditDialog::liveConfig() {

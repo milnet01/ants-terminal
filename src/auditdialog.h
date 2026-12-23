@@ -845,6 +845,7 @@ private:
     QMap<Severity, QPushButton *> m_sevPills;
     QList<ElidedLabel *> m_descLabels;     // one per check in the list
     QString m_typesHtml;                   // m_typesLabel's text, before refreshInks
+    bool m_recolourQueued = false;         // a theme switch's recolouring waits
     QPushButton        *m_confidenceSortBtn = nullptr;
     QWidget            *m_filterBar = nullptr;
     // ANTS-1242 — content widget inside the custom title-bar chrome.
