@@ -94,7 +94,8 @@ fi
 #
 # ANTS-2169 — nor is ROADMAP.md read when grep EXCLUDES it (`grep -v
 # ROADMAP.md`, `--exclude=ROADMAP.md`): filtering the file out of a list is a
-# legitimate use. The invert flag counts only as an option word of its own,
+# legitimate use. Inverting excuses only the pattern: `grep -v TODO
+# ROADMAP.md` reads the file. The invert flag counts only in an option word,
 # alone or in a cluster (`-nv`); a `-v` inside a path (`my-vault/`) is not it.
 #
 # Both are judged per command, in the segment loop below, as the git check
@@ -169,19 +170,49 @@ while IFS= read -r _seg; do
     read -r -a _words <<<"$_seg" || :
     case "${_words[0]:-}" in
         grep|cat)
-            _own=0; _inv=0
+            # _own: ROADMAP.md is a file operand. _pat_own: it is the pattern.
+            # _pat: a pattern has been seen. _skip: the next word is an
+            # option's argument.
+            _own=0; _pat_own=0; _pat=0; _inv=0; _skip=""
             for _w in "${_words[@]:1}"; do
                 _w=${_w#[\"\']}; _w=${_w%[\"\']}
+                _named=0
                 case "$_w" in
-                    ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") _own=1 ;;
-                    --invert-match|--exclude*) _inv=1 ;;
+                    ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") _named=1 ;;
+                esac
+                if [ -n "$_skip" ]; then
+                    [ "$_skip" = pattern ] && [ "$_named" -eq 1 ] && _pat_own=1
+                    _skip=""
+                    continue
+                fi
+                case "$_w" in
+                    --invert-match) _inv=1 ;;
+                    --regexp|--file) _pat=1; _skip=pattern ;;
+                    --regexp=*|--file=*) _pat=1 ;;
+                    --exclude|--exclude-dir|--exclude-from|--include) _skip=other ;;
                     --*) ;;
-                    -*v*) _inv=1 ;;
+                    -?*)
+                        _flags=${_w#-}
+                        while [ -n "$_flags" ]; do
+                            case "$_flags" in
+                                v*) _inv=1 ;;
+                                [ef]*) _pat=1; [ "${#_flags}" -eq 1 ] && _skip=pattern; break ;;
+                                [mABCdD]*) [ "${#_flags}" -eq 1 ] && _skip=other; break ;;
+                            esac
+                            _flags=${_flags#?}
+                        done ;;
+                    *)
+                        if [ "$_pat" -eq 0 ] && [ "${_words[0]}" = grep ]; then
+                            _pat=1; _pat_own=$_named
+                        elif [ "$_named" -eq 1 ]; then
+                            _own=1
+                        fi ;;
                 esac
             done
             if [ "${_words[0]}" = cat ]; then
                 [ "$_own" -eq 1 ] && roadmap_cat=1
-            elif [ "$_inv" -eq 0 ] && { [ "$_own" -eq 1 ] || [ "$roadmap_cat" -eq 1 ]; }; then
+            elif [ "$_own" -eq 1 ] || [ "$roadmap_cat" -eq 1 ] ||
+                 { [ "$_pat_own" -eq 1 ] && [ "$_inv" -eq 0 ]; }; then
                 roadmap_read=1
             fi ;;
     esac

@@ -28,7 +28,7 @@ import re
 import sys
 
 from roadmap_kinds import CANONICAL_KINDS, KIND_VALUE, is_kind_shaped
-from roadmap_paths import root_roadmap
+from roadmap_paths import archive_files, root_roadmap
 
 STATUS = "📋🚧✅💭"
 OPEN = "📋🚧💭"          # not-shipped; the render gate applies to these
@@ -81,7 +81,7 @@ def roadmap_files(root):
     """The project's roadmap plus any rotated archives."""
     live = root_roadmap(root)
     found = [pathlib.Path(live)] if live else []
-    found += sorted((root / "docs" / "roadmap").glob("*.md"))
+    found += [pathlib.Path(p) for p in archive_files(root)]
     return found
 
 

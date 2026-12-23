@@ -26,4 +26,17 @@ grep -qx $'kept.ms\t7\tms\tlower_is_better' "$base"; check "INV-2 the kept row i
 grep -qE $'^fake\\.ms\t2\tms\tlower_is_better\t20[0-9-]+T[0-9:]+Z\t[0-9a-z]+$' "$base"
 check "INV-2 the measured row carries its own date and commit" $?
 
+for flag in --build-dir --baseline --threshold --repeat -R; do
+    bash "$root/tools/perf-report.sh" "$flag" >/dev/null 2>&1
+    [[ $? == 2 ]]; check "INV-3 $flag without a value is a setup problem" $?
+done
+
+# A baseline from this machine, so the run is compared.
+save
+sed -i 's/^fake\.ms\t2\t/fake.ms\t1\t/' "$base"
+json="$(bash "$root/tools/perf-report.sh" --build-dir "$tmp" --baseline "$base" --json -R '^(startup|full_paint)$' 2>/dev/null)"
+[[ $? == 1 ]]; check "INV-4 --json exits 1 on a regression" $?
+printf '%s' "$json" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["skipped"] == ["bench_full_paint"] else 1)'
+check "INV-4 --json lists what did not run" $?
+
 [[ $fails == 0 ]] || { cat "$base"; exit 1; }

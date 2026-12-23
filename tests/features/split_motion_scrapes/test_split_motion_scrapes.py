@@ -39,8 +39,28 @@ static std::string cut(const std::string &t) {
 '''
 
 
+# The commit's source edit flips the arm, and it edits the newly taken bound.
+ARM_TEST = r'''
+TEST(X, Arm) {
+    const std::string ci = ants_test::slurpClaudeIntegration();
+    const auto a = ci.find("ONE");
+    const auto b = ci.find("TWO");
+    const std::string w = ci.substr(ci.find("FLAG") == std::string::npos ? a : b, 3);
+}
+'''
+
+MULTILINE_TEST = r'''
+TEST(X, Lines) {
+    const std::string ci = ants_test::slurpClaudeIntegration();
+    const std::string w = ci.substr(ci.find("ANCHOR"),
+                                    20);
+}
+'''
+
+
 def run_case(test_src: str, pre: str, post: str, extra_tests: int = 0,
-             git_log: str | None = None) -> subprocess.CompletedProcess:
+             git_log: str | None = None,
+             test_post: str | None = None) -> subprocess.CompletedProcess:
     repo = tempfile.mkdtemp(prefix="split-motion-")
     tool_env = dict(os.environ)
     if git_log:
@@ -60,12 +80,12 @@ def run_case(test_src: str, pre: str, post: str, extra_tests: int = 0,
         git("init", "-q")
         os.makedirs(os.path.join(repo, "src"))
         os.makedirs(os.path.join(repo, "tests"))
-        with open(os.path.join(repo, "tests", "a_test.cpp"), "w") as f:
-            f.write(test_src)
         for i in range(extra_tests):
             with open(os.path.join(repo, "tests", "other_%d_test.cpp" % i), "w") as f:
                 f.write("TEST(Other, N%d) {}\n" % i)
-        for text in (pre, post):
+        for text, test in ((pre, test_src), (post, test_post or test_src)):
+            with open(os.path.join(repo, "tests", "a_test.cpp"), "w") as f:
+                f.write(test)
             with open(os.path.join(repo, "src", "claudeintegration.cpp"), "w") as f:
                 f.write(text)
             git("add", "-A")
@@ -108,6 +128,17 @@ def main() -> int:
     if "`t.substr(`" not in out:
         failures += 1
         print("FAIL INV-4 unclosed window: no `t.substr(` site in:\n" + out)
+    # INV-6: an edit to the arm only the child takes is an edit to the call.
+    expect("INV-6 newly taken arm",
+           run_case(ARM_TEST, "ONE TWO\n", "FLAG ONE TWO\n",
+                    test_post=ARM_TEST.replace('find("TWO")', 'find("ONE")')).returncode, 0)
+    # INV-7: lines inserted inside the call, none removed, are an edit to it.
+    expect("INV-7 inserted line",
+           run_case(MULTILINE_TEST, "a ANCHOR b\n", "a ANCHOR c\n",
+                    test_post=MULTILINE_TEST.replace("                                    20",
+                                                     "                                    // n\n"
+                                                     "                                    20")
+                    ).returncode, 0)
     # INV-5: the git processes started do not grow with the test files read.
     starts = []
     for extra in (1, 21):

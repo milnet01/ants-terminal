@@ -152,6 +152,13 @@ def diff_lines(pre: str, post: str, path: str) -> tuple[list[tuple[int, str]], l
     return removed, added
 
 
+def insertion_points(pre: str, post: str, path: str) -> set[int]:
+    """Old line numbers that a hunk removing nothing adds text after."""
+    out = as_text(git("diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff",
+                      "--diff-algorithm=histogram", pre, post, "--", path))
+    return {int(n) for n in re.findall(r"^@@ -(\d+),0 ", out, re.M)}
+
+
 # --------------------------------------------------------------------------
 # INV-7 — motion identity
 # --------------------------------------------------------------------------
@@ -1170,8 +1177,12 @@ def check_scrapes(pre: str, post: str, stem: str) -> int:
                     continue
                 if removed_lines is None:
                     removed_lines = {n for n, _ in diff_lines(pre, post, path)[0]}
-                touched = set(range(site.first_line, site.last_line + 1)) | before.dependency_lines
-                (changed_edited if touched & removed_lines else changed_unedited).append(site)
+                    inserted_after = insertion_points(pre, post, path)
+                touched = (set(range(site.first_line, site.last_line + 1))
+                           | before.dependency_lines | after.dependency_lines)
+                edited = bool(touched & removed_lines) or any(
+                    site.first_line <= n < site.last_line for n in inserted_after)
+                (changed_edited if edited else changed_unedited).append(site)
 
             unevaluated += callable_windows(path, code, mask, lines, (s, e), callables,
                                             touches_class)

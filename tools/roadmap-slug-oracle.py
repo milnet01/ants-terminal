@@ -30,7 +30,8 @@ FENCE_RE = re.compile(r"^(`{3,}(?!.*`)|~{3,})(.*)$")
 def slugify(heading: str) -> str:
     out, prev_dash = [], True
     for ch in heading:
-        low = ch.lower()
+        # One code point, as QChar::toLower() gives: U+0130 lowercases to two.
+        low = ch.lower()[0]
         # Qt's QChar::isLetterOrNumber() is the L* and N* general categories.
         if unicodedata.category(low)[0] in ("L", "N"):
             out.append(low)

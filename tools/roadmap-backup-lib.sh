@@ -41,10 +41,11 @@ roadmap_backup_record() {
     else
         err=$(printf '%s' "${err:-unknown failure}" | tr '\n\r' '  ')
     fi
+    # The temp name is per process: the callers' locks do not cover each other.
     {
         printf 'attempt=%s\nsuccess=%s\nerror=%s\n' "$now" "$success" "$err"
         if [ "$job" = snapshot ]; then printf 'dest=%s\nstore=%s\n' "$dest" "$store"; fi
-    } > "$file.tmp" && mv "$file.tmp" "$file"
+    } > "$file.tmp.$$" && mv "$file.tmp.$$" "$file"
 }
 
 # roadmap_backup_notify <message> — a desktop notification when one is possible.

@@ -21,7 +21,12 @@ Build-Depends: debhelper-compat (= 13),
 # override_dh_auto_test runs the full ctest suite. cited_by /
 # workspace_search / co_change_family shell out to rg with no skip path, so
 # an absent ripgrep FAILS those tests rather than skipping them (ANTS-4717).
-               ripgrep
+               ripgrep,
+# The suite needs GTest and git, and the build must not fetch either over the
+# network. The SQLite driver is Qt's plugin for the roadmap store.
+               libgtest-dev,
+               git,
+               libqt6sql6-sqlite
 Standards-Version: 4.6.2
 Homepage: https://github.com/milnet01/ants-terminal
 Vcs-Git: https://github.com/milnet01/ants-terminal.git
@@ -32,7 +37,8 @@ Package: ants-terminal
 Architecture: any
 Depends: ${shlibs:Depends},
          ${misc:Depends},
-         hicolor-icon-theme
+         hicolor-icon-theme,
+         libqt6sql6-sqlite
 Recommends: ripgrep,
             git,
             python3,

@@ -18,6 +18,10 @@ die() { echo "sign-update-manifest.sh: $*" >&2; exit 1; }
 [[ $# -ge 2 && $# -le 3 ]] || die "usage: $0 <appimage> <version> [<public-key.pem>]"
 appimage=$1
 version=$2
+manifest=$appimage.manifest
+sig=$manifest.sig
+# An earlier run's pair must not outlive a failed one.
+rm -f -- "$manifest" "$sig"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pubkey=${3:-$here/../packaging/update-signing/ants-update.pub.pem}
 
@@ -30,8 +34,6 @@ asset=$(basename -- "$appimage")
 [[ $asset == "Ants_Terminal-${version}-x86_64.AppImage" ]] \
     || die "asset $asset is not Ants_Terminal-${version}-x86_64.AppImage"
 
-manifest=$appimage.manifest
-sig=$manifest.sig
 work=$(mktemp -d)
 cleanup() { rm -rf -- "$work"; }
 trap cleanup EXIT

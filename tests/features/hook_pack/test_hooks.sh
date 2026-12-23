@@ -113,14 +113,19 @@ rm -rf "${RC_HOME:?}"
         exit 1
     fi
 
-    drift_src="$(mktemp -d)"
+    drift_root="$(mktemp -d)"
+    drift_src="$drift_root/hooks"
     drift_dst="$(mktemp -d)"
-    trap 'rm -rf "$drift_src" "$drift_dst"' EXIT
+    trap 'rm -rf "$drift_root" "$drift_dst"' EXIT
+    mkdir -p "$drift_src" "$drift_root/tools"
+    : > "$drift_root/tools/install-hooks.sh"
+    printf '# common\n' > "$drift_src/_common.sh"
+    cp "$drift_src/_common.sh" "$drift_dst/_common.sh"
 
-    printf '#!/bin/sh\nexit 0\n' > "$drift_src/alpha.sh"
-    printf '#!/bin/sh\nexit 0\n' > "$drift_src/beta.sh"
-    cp "$drift_src/alpha.sh" "$drift_dst/alpha.sh"
-    cp "$drift_src/beta.sh" "$drift_dst/beta.sh"
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/ants-alpha.sh"
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/ants-beta.sh"
+    cp "$drift_src/ants-alpha.sh" "$drift_dst/ants-alpha.sh"
+    cp "$drift_src/ants-beta.sh" "$drift_dst/ants-beta.sh"
 
     # In sync: silent. A warning that fires when nothing is wrong is a
     # warning nobody reads.
@@ -131,7 +136,7 @@ rm -rf "${RC_HOME:?}"
     fi
 
     # Installed copy edited behind the repo's back — the month-stale case.
-    printf '#!/bin/sh\n# stale\nexit 0\n' > "$drift_dst/alpha.sh"
+    printf '#!/bin/sh\n# stale\nexit 0\n' > "$drift_dst/ants-alpha.sh"
     stale_line="$(ants_hook_drift_line "$drift_src" "$drift_dst")"
     case "$stale_line" in
         *alpha*) pass "ANTS-4516 names the drifted hook" ;;
@@ -150,8 +155,8 @@ rm -rf "${RC_HOME:?}"
     # A hook added to the pack and never installed is drift too: that is
     # exactly the never-installed shape, and cmp against a missing file
     # must not read as agreement.
-    cp "$drift_src/alpha.sh" "$drift_dst/alpha.sh"
-    printf '#!/bin/sh\nexit 0\n' > "$drift_src/gamma.sh"
+    cp "$drift_src/ants-alpha.sh" "$drift_dst/ants-alpha.sh"
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/ants-gamma.sh"
     case "$(ants_hook_drift_line "$drift_src" "$drift_dst")" in
         *gamma*) pass "ANTS-4516 an uninstalled new hook counts as drift" ;;
         *)       fail "ANTS-4516 missed a hook absent from the install dir" ;;
@@ -163,6 +168,22 @@ rm -rf "${RC_HOME:?}"
         pass "ANTS-4516 silent when there is nothing to compare against"
     else
         fail "ANTS-4516 reported drift against a non-existent install dir"
+    fi
+    # ANTS-6093 — a file the installer does not copy, and another project's
+    # own hooks/ folder, are not this pack's.
+    printf '#!/bin/sh\nexit 0\n' > "$drift_src/own.sh"
+    cp "$drift_src/ants-gamma.sh" "$drift_dst/ants-gamma.sh"
+    if [ -z "$(ants_hook_drift_line "$drift_src" "$drift_dst")" ]; then
+        pass "ANTS-6093 a script outside the pack is not compared"
+    else
+        fail "ANTS-6093 reported a script the installer does not copy"
+    fi
+    rm "$drift_src/_common.sh"
+    printf '#!/bin/sh\n# stale\nexit 0\n' > "$drift_dst/ants-alpha.sh"
+    if [ -z "$(ants_hook_drift_line "$drift_src" "$drift_dst")" ]; then
+        pass "ANTS-6093 another project's hooks folder is not compared"
+    else
+        fail "ANTS-6093 reported another project's hooks as stale"
     fi
     [ "$failures" -eq 0 ]
 ) || failures=$((failures + 1))
@@ -324,6 +345,12 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V10 pass 'grep -l foo /mnt/Games/Scripts/Linux/*/ROADMAP.md'
     # V11: ANTS-2169's exclusion still stands.
     rt_check V11 pass 'git ls-files | grep -v ROADMAP.md'
+    rt_check V11a pass 'git ls-files | grep -v -e ROADMAP.md'
+    # ANTS-6096: inverting on another pattern still reads the file.
+    rt_check V11c block 'grep -v TODO ROADMAP.md'
+    rt_check V11d block 'grep -rv TODO ./ROADMAP.md'
+    rt_check V11e block 'grep -v -e TODO ROADMAP.md'
+    rt_check V11f block 'cat ROADMAP.md | grep -v TODO'
     # V11b: `-v` inside a word is not the flag; a fixture path holding one
     # (mktemp's ants-tests-v…) once let V3 through.
     rt_check V11b block 'grep foo my-vault/notes.md ROADMAP.md'
@@ -1454,6 +1481,38 @@ JSON
         pass "INV-15 install escapes a hooks dir holding a quote and a backslash"
     else
         fail "INV-15 install broke on hooks dir $odd_dir: $(jq -c .hooks "$odd_set" 2>&1)"
+    fi
+
+    # ANTS-6094 — a re-run applies a registration that differs from the pack's,
+    # and leaves a user's hook alone.
+    reg="$tmp/reg-settings.json"
+    bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1
+    want="$(jq -S . "$reg")"
+    jq 'del(.hooks.UserPromptSubmit) | .hooks.PreToolUse[0].matcher = "Edit"' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
+    bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1
+    if [ "$(jq -S . "$reg")" = "$want" ]; then
+        pass "ANTS-6094 a re-run applies a missing and a changed registration"
+    else
+        fail "ANTS-6094 re-run left the registrations as they were: $(jq -c .hooks "$reg")"
+    fi
+    jq '.hooks.PreToolUse += [{"matcher":"Edit","hooks":[{"type":"command","command":"/u/own.sh"}]}]' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
+    if bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" 2>&1 | grep -q "no changes"; then
+        pass "ANTS-6094 a user's hook does not make the pack look changed"
+    else
+        fail "ANTS-6094 a user's hook beside the pack forced a re-install"
+    fi
+
+    # ANTS-6098 — no backup, no rewrite. A directory where the backup's own
+    # name would land makes the copy fail.
+    rm -f "$reg.ants-backup"
+    mkdir -p "$reg.ants-backup/${reg##*/}"
+    cp "$reg" "$tmp/before-uninstall.json"
+    rc=0
+    bash "$INSTALLER" --uninstall --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] && cmp -s "$reg" "$tmp/before-uninstall.json"; then
+        pass "ANTS-6098 uninstall stops when the backup fails"
+    else
+        fail "ANTS-6098 uninstall rewrote settings.json without a backup (rc=$rc)"
     fi
 
     # INV-5 symlink abort.

@@ -307,5 +307,20 @@ check "INV-15 a shrunken know-how copy exits non-zero" test $? -ne 0
 check "INV-15 the full know-how snapshot is held" test -e "$SDEST/knowhow-20000101-000000.sqlite"
 check "INV-15 the roadmap copy still counts as a success" test "$(recval success "$SREC")" != "2000-01-01T00:00:00Z"
 
+# --- INV-16 (ANTS-6067) and INV-17 (ANTS-6070) ---
+mkdir -p "$T/noflock"
+ln -s /usr/bin/* "$T/noflock/" 2>/dev/null
+rm "$T/noflock/flock"
+out=$(PATH="$T/noflock" XDG_DATA_HOME="$T/sdata" bash "$SNAPSHOT" "$SDEST" 2>&1)
+check "INV-16 a host with no flock fails" test $? -ne 0
+check "INV-16 the message names flock" grep -q "flock is not installed" <<<"$out"
+
+# A folder on the shared temp name stands in for another run holding it.
+mkdir "$SREC.tmp"
+sed -i 's/^success=.*/success=2000-01-01T00:00:00Z/' "$SREC"
+sleep 1
+ROADMAP_BACKUP_ACCEPT_SHRINK=1 snapshot_s 8
+check "INV-17 the record is written past a shared temp name" test "$(recval success "$SREC")" != "2000-01-01T00:00:00Z"
+
 echo "$fails failure(s)"
 [ "$fails" -eq 0 ]

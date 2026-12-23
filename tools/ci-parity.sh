@@ -81,7 +81,7 @@ done
 if [[ "$do_qt62_clean" == 1 ]]; then
     bash tools/qt62-guard.sh --clean
     bash tools/qt62-guard.sh --job build-test --clean
-    [[ "$do_qt62" == 1 || "$do_ubuntu24" == 1 ]] || exit 0
+    [[ "$do_qt62$do_ubuntu24$do_lints$do_asan$do_distro$stress" != 000000 ]] || exit 0
 fi
 
 declare -a FAILED=() SKIPPED=()

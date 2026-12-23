@@ -106,12 +106,35 @@ if [[ -z "$PROJECT_ID" ]]; then
     exit 0
 fi
 
+# "ANTS-A to ANTS-B" (or "..", an en or em dash) in a group cites every id
+# from A to B; a span wider than MAX_RANGE cites its two ends only, since
+# that is a typo rather than a release.
+MAX_RANGE=200
+
+# Print every id one parenthesised group names, ranges expanded.
+ids_in_group() {
+    local g="$1" a b n
+    while [[ "$g" =~ ANTS-([0-9]+)[[:space:]]*(to|\.\.|–|—)[[:space:]]*(ANTS-)?([0-9]+) ]]; do
+        a=$((10#${BASH_REMATCH[1]})); b=$((10#${BASH_REMATCH[4]}))
+        if (( b >= a && b - a <= MAX_RANGE )); then
+            for ((n = a; n <= b; n++)); do echo "ANTS-$n"; done
+        else
+            echo "ANTS-$a"; echo "ANTS-$b"
+        fi
+        g="${g/"${BASH_REMATCH[0]}"/ }"
+    done
+    while [[ "$g" =~ ANTS-([0-9]+) ]]; do
+        echo "${BASH_REMATCH[0]}"
+        g="${g/"${BASH_REMATCH[0]}"/ }"
+    done
+}
+
 # --- Second question (ANTS-4759): does any [Unreleased] bullet's bold summary
 #     merely repeat its roadmap headline? Scoped to [Unreleased] because that
 #     is the text still open to correction — after `release` merges it, a
 #     wrong summary is in a dated section.
 check_copied_headlines() {
-    local line id summary headline
+    local line id group summary headline
     local -a copied=()
     local seen=0 unparsed=0 unrel
 
@@ -124,18 +147,22 @@ check_copied_headlines() {
     fi
 
     while IFS= read -r line; do
-        [[ "$line" =~ ^[[:space:]]*[-*][[:space:]].*\((ANTS-[0-9]+)[^\)]*\)[[:space:]]*$ ]] || continue
-        id="${BASH_REMATCH[1]}"
+        [[ "$line" =~ ^[[:space:]]*[-*][[:space:]].*\((ANTS-[0-9]+[^\)]*)\)[[:space:]]*$ ]] || continue
+        group="${BASH_REMATCH[1]}"
         seen=$((seen + 1))
         if [[ "$line" =~ ^[[:space:]]*[-*][[:space:]]+\*\*(.+)\*\*[[:space:]]*\(ANTS- ]]; then
             summary="${BASH_REMATCH[1]}"
         else
             unparsed=$((unparsed + 1)); continue
         fi
-        headline="$(q "SELECT headline FROM item
-                      WHERE project_id=${PROJECT_ID} AND id='${id}' LIMIT 1;")" \
-            || query_failed "headline for ${id}"
-        [[ -n "$headline" && "$headline" == "$summary" ]] && copied+=("$id")
+        for id in $(ids_in_group "$group"); do
+            headline="$(q "SELECT headline FROM item
+                          WHERE project_id=${PROJECT_ID} AND id='${id}' LIMIT 1;")" \
+                || query_failed "headline for ${id}"
+            if [[ -n "$headline" && "$headline" == "$summary" ]]; then
+                copied+=("$id"); break
+            fi
+        done
     done <<< "$unrel"
 
     # A count with no flag reads as completeness: say how many id-bearing
@@ -206,29 +233,6 @@ fi
 #     (the rule cut-release Phase 0f applies in the other direction), or
 #     inside the group that CLOSES the bullet, on whichever line it falls
 #     (ANTS-6912: a long bullet's id list wraps onto its last line).
-#     "ANTS-A to ANTS-B" (or "..", an en or em dash) in a group cites every id
-#     from A to B; a span wider than MAX_RANGE cites its two ends only, since
-#     that is a typo rather than a release.
-MAX_RANGE=200
-
-# Print every id one parenthesised group names, ranges expanded.
-ids_in_group() {
-    local g="$1" a b n
-    while [[ "$g" =~ ANTS-([0-9]+)[[:space:]]*(to|\.\.|–|—)[[:space:]]*(ANTS-)?([0-9]+) ]]; do
-        a=$((10#${BASH_REMATCH[1]})); b=$((10#${BASH_REMATCH[4]}))
-        if (( b >= a && b - a <= MAX_RANGE )); then
-            for ((n = a; n <= b; n++)); do echo "ANTS-$n"; done
-        else
-            echo "ANTS-$a"; echo "ANTS-$b"
-        fi
-        g="${g/"${BASH_REMATCH[0]}"/ }"
-    done
-    while [[ "$g" =~ ANTS-([0-9]+) ]]; do
-        echo "${BASH_REMATCH[0]}"
-        g="${g/"${BASH_REMATCH[0]}"/ }"
-    done
-}
-
 # Print the ids one bullet cites: its first line's groups, and its closing group.
 bullet_ids() {
     local text="$1" rest flat whole inner

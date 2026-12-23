@@ -1857,6 +1857,33 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
 
+    # ANTS-6060 — tools/check-standards-index.sh matches a link's whole
+    # target; see tests/features/standards_index/spec.md.
+    add_test(NAME standards_index
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/standards_index/test_standards_index.sh")
+    set_tests_properties(standards_index PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77)
+
+    # ANTS-6062 — tools/check-standard-mirrors.sh --write fails when a mirror
+    # cannot be rewritten; see tests/features/standard_mirrors/spec.md.
+    add_test(NAME standard_mirrors
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/standard_mirrors/test_standard_mirrors.sh")
+    set_tests_properties(standard_mirrors PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77)
+
+    # ANTS-6063 and on — the roadmap Python tools follow the app's rules; see
+    # tests/features/roadmap_python_tools/spec.md.
+    add_test(NAME roadmap_python_tools
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/roadmap_python_tools/test_roadmap_python_tools.sh")
+    set_tests_properties(roadmap_python_tools PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77)
+
     # ANTS-6656 — tools/check-roadmap.sh's --allow ids match literally; see
     # tests/features/check_roadmap_allow/spec.md.
     add_test(NAME check_roadmap_allow

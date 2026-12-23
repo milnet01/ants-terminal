@@ -28,10 +28,11 @@ missing=()
 counted=0
 while IFS= read -r f; do
     [ -f "$f" ] || continue
-    base="${f##*/}"
-    [ "$base" = "README.md" ] && continue
+    # The link target from the index, so one name inside another does not count.
+    rel="${f#docs/standards/}"
+    [ "$rel" = "README.md" ] && continue
     counted=$((counted + 1))
-    grep -qF "$base" "$index" || missing+=("${f#docs/standards/}")
+    grep -qF -e "]($rel)" -e "]($rel#" "$index" || missing+=("$rel")
 done < <(find docs/standards -type f -name '*.md' | sort)
 
 if [ ${#missing[@]} -eq 0 ]; then

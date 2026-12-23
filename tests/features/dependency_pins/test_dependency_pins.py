@@ -108,6 +108,11 @@ row = "| `checkout` | v6.0.3 | v7.0.0 | v7.0.0 | breaks x | 2026-10-05 | re-test
 rc, out = run(tree(uses(SHA_B, "v6.0.3"), row))
 check(rc == 1 and "retest" in out, f"INV-3 newer than Latest tested is due (rc={rc})")
 
+row = "| actions/checkout | v6.0.3 | n/a | v7.0.0 | breaks x | 2026-10-05 | re-test when > v7.0.1 |\n"
+rc, out = run(tree(uses(SHA_B, "v6.0.3"), row))
+check(rc == 1 and "could not compare" in out,
+      f"INV-3 a Latest tested with no version number is a finding (rc={rc})")
+
 # INV-3 — a malformed row.
 row = "| actions/checkout | v6.0.3 | v7.0.1 | v7.0.0 | breaks x | 2026-10-05 | |\n"
 rc, out = run(tree(uses(SHA_B, "v6.0.3"), row))

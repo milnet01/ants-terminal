@@ -26,15 +26,27 @@
 #include <cstdio>
 
 int main(int argc, char **argv) {
+    if (argc != 3) {
+        std::fprintf(stderr, "usage: %s <repo root> <tool names file> < doc list\n", argv[0]);
+        return 2;
+    }
     const QString root = QString::fromUtf8(argv[1]);
     QSet<QString> excl;
     // refusal codes, as docSymbolsRefusalCodes does
-    { QFile f(root + "/docs/standards/mcp-error-codes.md"); f.open(QIODevice::ReadOnly);
+    { QFile f(root + "/docs/standards/mcp-error-codes.md");
+      if (!f.open(QIODevice::ReadOnly)) {
+          std::fprintf(stderr, "cannot read %s\n", qPrintable(f.fileName()));
+          return 2;
+      }
       QRegularExpression re("`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`");
       auto it = re.globalMatch(QString::fromUtf8(f.readAll()));
       while (it.hasNext()) excl.insert(it.next().captured(1)); }
     // registered tool names, passed one per line in argv[2]
-    { QFile f(QString::fromUtf8(argv[2])); f.open(QIODevice::ReadOnly);
+    { QFile f(QString::fromUtf8(argv[2]));
+      if (!f.open(QIODevice::ReadOnly)) {
+          std::fprintf(stderr, "cannot read %s\n", argv[2]);
+          return 2;
+      }
       for (const QByteArray &l : f.readAll().split('\n')) if (!l.isEmpty()) excl.insert(QString::fromUtf8(l)); }
     QTextStream in(stdin);
     while (!in.atEnd()) {

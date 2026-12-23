@@ -57,6 +57,16 @@ std::string codeLines(const std::string &text) {
     return out;
 }
 
+// One debian/control field: its line and the indented lines after it.
+std::string debianField(const std::string &code, const std::string &name) {
+    const size_t start = code.find("\n" + name + ":");
+    if (start == std::string::npos) return {};
+    size_t end = code.find('\n', start + 1);
+    while (end != std::string::npos && end + 1 < code.size() && code[end + 1] == ' ')
+        end = code.find('\n', end + 1);
+    return code.substr(start, end - start);
+}
+
 }  // namespace
 
 // INV-1 — a tool the suite invokes with no skip path is declared by every
@@ -96,6 +106,25 @@ TEST(CiWorkflowDeps, RequiredToolsAreDeclared) {
                    "has it.";
         }
     }
+}
+
+// INV-2 — the distro recipes that may build with no network declare GTest and
+// git, and the Debian package depends on Qt's SQLite driver.
+TEST(CiWorkflowDeps, RecipesDeclareGtestGitAndSqliteDriver) {
+    const std::string deb = codeLines(ants_test::slurpFile(SRC_DEBIAN_CONTROL_PATH));
+    const std::string build = debianField(deb, "Build-Depends");
+    for (const char *dep : {" libgtest-dev,", " git,", " libqt6sql6-sqlite"})
+        EXPECT_TRUE(has(build, dep)) << "debian Build-Depends lacks" << dep;
+    EXPECT_TRUE(has(debianField(deb, "Depends"), " libqt6sql6-sqlite"))
+        << "debian Depends lacks libqt6sql6-sqlite; a no-recommends install has "
+           "no SQLite driver";
+
+    const std::string arch = codeLines(ants_test::slurpFile(SRC_ARCH_PKGBUILD_PATH));
+    const size_t open = arch.find("makedepends=(");
+    ASSERT_NE(open, std::string::npos);
+    const std::string make = arch.substr(open, arch.find("\n)", open) - open);
+    for (const char *dep : {"'gtest'", "'git'"})
+        EXPECT_TRUE(has(make, dep)) << "PKGBUILD makedepends lacks " << dep;
 }
 
 // The REQUIRED set is only honest if `rg` really is invoked with no skip

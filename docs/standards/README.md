@@ -101,6 +101,7 @@ template):
 
 | Standard | Covers |
 |----------|--------|
+| [dependencies.md](dependencies.md) | Dependency versions — latest stable by default, the floors (Qt, Lua, C++), and the Downgrade Ledger a below-latest pin needs. |
 | [dialogs.md](dialogs.md) | Dialog convention for every `QDialog` — theme conformance via `DialogChrome`, user-resizable, size persisted to `Config`, always re-centered over the terminal window on open (D1–D4). |
 | [mcp-tools.md](mcp-tools.md) | Ordered authoring checklist for adding a tool to the Ants MCP surface — registration, caller-cwd contract, path validation, response wrap, refusal codes, ETag / `fields=` opt-ins, cache contract, required tests. Umbrella over mcp-error-codes.md + mcp-caches.md. |
 | [status-bar.md](status-bar.md) | Status-bar widget convention specific to this codebase's `MainWindow` + `ClaudeStatusBarController` architecture. |

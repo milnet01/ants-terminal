@@ -9,9 +9,8 @@
 #  - INV-8: refuse a settings.json that is not a JSON object; write
 #    tmpfile, check it holds one, ONLY then rename.
 #  - cp --no-dereference for the backup (don't follow malicious link).
-#  - Idempotent: a re-run with the sentinel set and identical scripts is a
-#    no-op. It does not compare the settings entries, so an edit to
-#    hook_entries alone is not applied (ANTS-6094).
+#  - Idempotent: a re-run with the sentinel set, identical scripts and the
+#    pack's registrations as hook_entries writes them is a no-op.
 #
 # Flags:
 #   --dry-run         List planned changes without touching disk.
@@ -130,20 +129,35 @@ retired_commands="$(printf '%s\n' "${retired_scripts[@]}" \
     | jq -R --arg d "$hooks_dir" '$d + "/" + .' | jq -sc '.')"
 
 splice_install() {
-    local current
+    local current drop='[]'
     current="$(read_settings)"
-    # Merge per event: append the pack's groups to whatever the event
-    # already holds, skipping a group whose command is already present.
+    # A changed registration: take the pack's old entries out, so its groups
+    # are appended afresh. Current ones stay where they are.
+    registrations_current 2>/dev/null || drop="$pack_commands"
+    # Append the pack's groups to whatever each event already holds, skipping
+    # a group whose command is already there.
     # Not jq's `*`, which REPLACES arrays and so dropped every existing
     # group under an event the pack also uses (INV-13).
-    jq --argjson pack "$(hook_entries)" --argjson retired "$retired_commands" "$strip_def"'
-        strip($retired)
+    jq --argjson pack "$(hook_entries)" --argjson drop "$drop" \
+       --argjson retired "$retired_commands" "$strip_def"'
+        strip($drop + $retired)
         | .ants_hooks_pack_v1 = true
         | .hooks = (reduce ($pack.hooks | to_entries[]) as $e (.hooks // {};
             (.[$e.key] // []) as $have
             | ([$have[].hooks[]?.command]) as $cmds
             | .[$e.key] = $have + [$e.value[] | select((.hooks[0].command) as $c | $cmds | index($c) | not)]))
     ' <<<"$current"
+}
+
+# True when the pack's commands are registered exactly as hook_entries
+# writes them: same events, matchers and settings.
+registrations_current() {
+    jq -e --argjson pack "$(hook_entries)" --argjson cmds "$pack_commands" '
+        def regs: [(.hooks // {}) | to_entries[] | .key as $e | .value[]
+                   | .matcher as $m | .hooks[]?
+                   | select(.command as $c | $cmds | index($c))
+                   | [$e, $m, .]] | sort;
+        regs == ($pack | regs)' "$target" >/dev/null
 }
 
 # The files this pack ships, and the hook commands it puts in settings.
@@ -161,8 +175,8 @@ splice_uninstall() {
         "$strip_def"' del(.ants_hooks_pack_v1) | strip($cmds + $retired)' <<<"$current"
 }
 
-# True when the sentinel is set and every pack file in the install dir
-# matches the source. The settings entries are not compared (ANTS-6094).
+# True when the sentinel is set, the registrations are current and every pack
+# file in the install dir matches the source.
 sentinel_and_scripts_current() {
     [ -f "$target" ] || return 1
     local sentinel
@@ -175,6 +189,7 @@ sentinel_and_scripts_current() {
     jq -e --argjson retired "$retired_commands" \
         '[.hooks[]?[]?.hooks[]?.command] | any(. as $c | $retired | index($c))' \
         "$target" >/dev/null && return 1
+    registrations_current || return 1
     for f in "${pack_files[@]}"; do
         local base="${f##*/}"
         local installed="$hooks_dir/$base"
@@ -215,7 +230,7 @@ if [ "$uninstall" -eq 1 ]; then
         exit 0
     fi
     if [ -f "$target" ]; then
-        cp --no-dereference -- "$target" "${target}.ants-backup" 2>/dev/null || true
+        cp --no-dereference -- "$target" "${target}.ants-backup"
     fi
     atomic_write_settings "$new_content"
     for f in "${pack_files[@]}"; do
