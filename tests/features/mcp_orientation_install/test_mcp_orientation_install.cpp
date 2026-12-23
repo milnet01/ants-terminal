@@ -957,3 +957,16 @@ TEST(McpOrientation_Inv5, UninstallWithNoEntryLeavesTheFile) {
     EXPECT_EQ(readFileBytes(settingsPathIn(tmp.path())), mine);
 }
 
+// INV-16 — ANTS-6007
+TEST(McpOrientation_Inv16, FailedFirstWriteInstallsNoHook) {
+    QTemporaryDir tmp;
+    const QByteArray mine = R"({"theme":"custom"})";
+    ASSERT_TRUE(writeFileBytes(settingsPathIn(tmp.path()), mine));
+    // A file where the script's folder would go.
+    ASSERT_TRUE(writeFileBytes(tmp.path() + "/.config/ants-terminal", "x"));
+    const auto r = MO::installAt(tmp.path());
+    EXPECT_FALSE(r.ok);
+    EXPECT_FALSE(r.warning.isEmpty());
+    EXPECT_EQ(readFileBytes(settingsPathIn(tmp.path())), mine)
+        << "a hook entry was added for a script that does not exist";
+}
