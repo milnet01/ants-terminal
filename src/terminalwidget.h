@@ -678,6 +678,10 @@ public:
     // Shortens the trigger budget's window, so a test need not wait a second.
     void setTriggerWindowMsForTest(int ms) { m_triggerDispatchBudget.windowMs = ms; }
     int kittyScaleCountForTest() const { return m_kittyScaleCount; }
+    // Sees every write meant for the PTY, and makes hasPty() true without one.
+    void setPtyCaptureForTest(std::function<void(const QByteArray &)> capture) {
+        m_ptyCaptureForTest = std::move(capture);
+    }
     // ANTS-6654 — the mouse-report encoding, pure so it is testable without a
     // PTY. `button` is xterm's base code (0-2, 35 for bare motion, 64-67 for
     // the wheel); sgr picks mode 1006 over the normal CSI M form.
@@ -803,6 +807,7 @@ private:
     // talks to it only via queued invokeMethod / batchReady signal.
     QThread *m_parseThread = nullptr;
     VtStream *m_vtStream = nullptr;
+    std::function<void(const QByteArray &)> m_ptyCaptureForTest;
 
     // Cross-thread PTY-write entry point — Qt::QueuedConnection invoke
     // so the PTY master FD is only touched on the worker thread. All
@@ -823,7 +828,7 @@ private:
     // "Is a PTY available to write to?" — true once startShell() has
     // succeeded. Call sites must guard on this rather than m_vtStream
     // directly so future refactors don't silently break them.
-    bool hasPty() const { return m_vtStream != nullptr; }
+    bool hasPty() const { return m_vtStream != nullptr || m_ptyCaptureForTest; }
 
     // Child-PID accessor. The Pty lives on the worker thread and DOES
     // rewrite this: Pty::onReadReady clears it when the child is reaped

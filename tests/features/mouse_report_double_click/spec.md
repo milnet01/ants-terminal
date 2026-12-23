@@ -17,9 +17,7 @@ The test builds a real widget, prints a word, and sends it a double-click.
   1000, the same double-click leaves `selectedText()` empty.
 - **INV-3 — Shift overrides reporting.** With reporting on, Shift+double-click
   selects the word.
-
-## Not covered
-
-The report a double-click sends: `sendMouseEvent` returns before encoding
-when the widget has no PTY, and this test has none. The encoding itself is
-tested in `tests/features/mouse_report_encoding`.
+- **INV-4 — reporting on, a double-click sends the press.** With SGR mouse
+  mode, a double-click on the first cell writes `ESC [<0;1;1M` to the PTY;
+  with reporting off it writes nothing. The widget has no PTY here, so
+  `setPtyCaptureForTest` sees the bytes.
