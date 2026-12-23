@@ -186,8 +186,9 @@ copy and its settings entry, as for § 1.4. Tests:
    target is a symlink** or has identical contents.
 8. Print summary of actions.
 
-Idempotent: re-running detects sentinel key + unchanged scripts,
-no-op writes (INV-1).
+Idempotent: re-running detects sentinel key + unchanged scripts and
+registrations, no-op writes (INV-1). A registration that differs from the
+pack's is written again.
 
 Uninstall (`--uninstall`): remove sentinel key + the named hook
 entries; remove `~/.claude/hooks/ants-*.sh`. Marker fence via key

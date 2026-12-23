@@ -1483,10 +1483,27 @@ JSON
         fail "INV-15 install broke on hooks dir $odd_dir: $(jq -c .hooks "$odd_set" 2>&1)"
     fi
 
-    # ANTS-6098 — no backup, no rewrite. A directory where the backup's own
-    # name would land makes the copy fail.
+    # ANTS-6094 — a re-run applies a registration that differs from the pack's,
+    # and leaves a user's hook alone.
     reg="$tmp/reg-settings.json"
     bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1
+    want="$(jq -S . "$reg")"
+    jq 'del(.hooks.UserPromptSubmit) | .hooks.PreToolUse[0].matcher = "Edit"' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
+    bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" >/dev/null 2>&1
+    if [ "$(jq -S . "$reg")" = "$want" ]; then
+        pass "ANTS-6094 a re-run applies a missing and a changed registration"
+    else
+        fail "ANTS-6094 re-run left the registrations as they were: $(jq -c .hooks "$reg")"
+    fi
+    jq '.hooks.PreToolUse += [{"matcher":"Edit","hooks":[{"type":"command","command":"/u/own.sh"}]}]' "$reg" > "$reg.t" && mv "$reg.t" "$reg"
+    if bash "$INSTALLER" --target "$reg" --hooks-dir "$tmp/hooks" 2>&1 | grep -q "no changes"; then
+        pass "ANTS-6094 a user's hook does not make the pack look changed"
+    else
+        fail "ANTS-6094 a user's hook beside the pack forced a re-install"
+    fi
+
+    # ANTS-6098 — no backup, no rewrite. A directory where the backup's own
+    # name would land makes the copy fail.
     rm -f "$reg.ants-backup"
     mkdir -p "$reg.ants-backup/${reg##*/}"
     cp "$reg" "$tmp/before-uninstall.json"
