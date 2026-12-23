@@ -565,6 +565,9 @@ TEST(ThemedstylesheetExtraction, Ants7885HighlightedAndMutedTextIsReadable) {
         statusImage.fill(Qt::magenta);
         status.render(&statusImage);
         check("status bar", drawnTextContrast(statusImage, middleStrip(150)));
+        // The sheet starts "color: #rrggbb;".
+        const QColor program(themedstylesheet::buildStatusProcessStylesheet(theme).mid(7, 7));
+        check("status bar, program name", Themes::contrastRatio(program, theme.bgSecondary));
 
         QListWidget list;
         QTreeWidget tree;

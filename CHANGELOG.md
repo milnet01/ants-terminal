@@ -14,6 +14,10 @@ for security-relevant changes.
 
 ### Added
 
+- **Kitty images can be placed with a 256-colour index** (ANTS-7204)
+  A placeholder cell coloured with 38;5;N shows image N, as Kitty's own
+  example does.
+
 - **A coordinating Claude session can start a worker in its own tab** (ANTS-4909)
   The new `colony_spawn` tool opens a background tab in a task's git worktree and
   starts Claude there, without touching the tab you are typing in.
@@ -37,6 +41,23 @@ for security-relevant changes.
   Claude Code sessions pick it up.
 
 ### Changed
+
+- **Buttons, menus, lists, tabs and the status bar stay readable in every built-in theme** (ANTS-7885)
+  Text on a hovered, pressed, selected or highlighted part, the names of
+  unselected tabs, and the status bar all stand at least 4.5:1 from their
+  background. Hues are the theme's own.
+
+- **The background-tasks window says that a monitor keeps no output** (ANTS-6314)
+
+- **The transcript window opens on the newest session of any project** (ANTS-4457)
+  Project folders with dots, spaces or underscores in their names are found
+  again from Claude Code's folder name, and the debug log says when a hook
+  event was dropped and why.
+
+- **feedback_log, spec_log and session_message clean leaked tool-call markup out of text** (ANTS-5412)
+  The reply lists what was removed, as the roadmap tools already do.
+
+- **roadmap_query explains a regex that starts with a literal "regex:"** (ANTS-6281)
 
 - **Every roadmap write from a git worktree is refused, with the main checkout named** (ANTS-4907)
 

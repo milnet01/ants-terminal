@@ -296,7 +296,7 @@ QString buildStatusMessageStylesheet(const Theme &theme) {
 
 QString buildStatusProcessStylesheet(const Theme &theme) {
     return QStringLiteral("color: %1; padding: 0 8px; font-size: 11px;")
-        .arg(theme.ansi[4].name());
+        .arg(Themes::readable(theme.ansi[4], theme.bgSecondary, kTextContrast).name());
 }
 
 QString buildGitSeparatorStylesheet(const Theme &theme) {

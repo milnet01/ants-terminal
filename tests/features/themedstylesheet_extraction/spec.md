@@ -64,6 +64,6 @@ exercised without instantiating any QWidget).
   a selection or highlight: a menu-bar or menu entry, a selected or hovered
   tab, a selected or hovered list, tree, table or command-palette row, a
   selected combo-box row, and selected text in a line, text or number field.
-  It holds too for the names of unselected tabs and the status bar's own text,
-  both drawn in `mutedText`; `applyTheme` gives the tab bar that same colour.
+  It holds too for the program name on the status bar, and for the names of
+  unselected tabs and the status bar's own text, both drawn in `mutedText`; `applyTheme` gives the tab bar that same colour.
   The selected tab alone has a line under it, at least 3:1 against the tab.
