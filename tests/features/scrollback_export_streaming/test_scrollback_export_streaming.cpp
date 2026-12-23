@@ -109,6 +109,28 @@ TEST(ScrollbackExportStreaming, Inv2HtmlMatchesExportAsHtml) {
         << "INV-2: HTML export differs from exportAsHtml";
 }
 
+// INV-2 — ANTS-5822: an attribute change alone ends a span, and combining
+// marks stay with their cell.
+TEST(ScrollbackExportStreaming, Inv2HtmlKeepsAttributeChangesAndMarks) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath("out.html");
+    TerminalGrid grid(2, 8);
+    feed(grid, "a\x1b[1mb\x1b[0me\xcc\x81");
+
+    Exporter::Request r;
+    r.format = Exporter::Format::Html;
+    r.path = path;
+    r.defaultFg = grid.defaultFg();
+    r.defaultBg = grid.defaultBg();
+    Exporter ex(grid, r);
+    ASSERT_TRUE(ex.open()) << ex.error().toStdString();
+    ASSERT_EQ(drain(ex), Step::Done) << ex.error().toStdString();
+    const QByteArray html = readAll(path);
+    EXPECT_TRUE(html.contains(">a</span><span class='bold' style=")) << html.toStdString();
+    EXPECT_TRUE(html.contains(">b</span><span style=")) << html.toStdString();
+    EXPECT_TRUE(html.contains("e\xcc\x81")) << html.toStdString();
+}
+
 // INV-3
 TEST(ScrollbackExportStreaming, Inv3CastMatchesExportBlockAsCast) {
     QTemporaryDir dir;

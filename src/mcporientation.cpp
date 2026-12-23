@@ -457,6 +457,8 @@ MergeOutcome mergeSettings(const QString &settingsPath,
         if (add)
             sessionStart.append(canonical);
     }
+    // Nothing of ours to take out: do not add the keys the removal would use.
+    if (!add && removed == 0) return MergeOutcome::Kept;
 
     hooks.insert(QStringLiteral("SessionStart"), sessionStart);
     root.insert(QStringLiteral("hooks"), hooks);
@@ -561,8 +563,13 @@ Result installAt(const QString &homeDir) {
         const QByteArray body = orientationScriptTemplate()
                                 .arg(runningVersion).toUtf8();
         QString w;
-        if (!writeScriptFile(r.scriptPath, body, &w))
+        if (!writeScriptFile(r.scriptPath, body, &w)) {
+            // No script, so no hook entry to run it.
             r.warning = std::move(w);
+            qWarning().noquote() << "[mcp-orientation]" << (r.warning);
+            r.ok = false;
+            return r;
+        }
     }
 
     // Always attempt the settings merge — even if the script is

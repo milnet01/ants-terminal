@@ -723,3 +723,25 @@ TEST(ModelSwitchLedger, ReadTranscriptTurnsSkipsToolResultOnlyLines) {
     EXPECT_EQ(userTexts, QStringList{QStringLiteral("no, wrong file")})
         << userTexts.join(" | ").toStdString();
 }
+
+// ANTS-6012 — Claude Code records /model in tags, as a user record or only as
+// a system local_command record; both are user overrides.
+TEST(ModelSwitchLedger, Ants6012RecordedModelCommandIsAnOverride) {
+    const char *forms[] = {
+        R"({"type":"user","timestamp":"2026-10-22T10:00:01Z","message":{"content":"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>sonnet</command-args>"}})",
+        R"({"type":"system","subtype":"local_command","timestamp":"2026-10-22T10:00:01Z","content":"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>sonnet</command-args>"})",
+    };
+    for (const char *form : forms) {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        const QString path = dir.filePath("t.jsonl");
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(form) + "\n");
+        f.close();
+        const auto res = L::computeOutcome(
+            "opus", "haiku", 1000, L::readTranscriptTurns(path), {}, {});
+        EXPECT_TRUE(res.outcome.userOverrideWithin5) << form;
+        EXPECT_TRUE(res.outcome.overrideUndidDowngrade) << form;
+    }
+}

@@ -587,6 +587,37 @@ TEST(SelfUpdate, Ants7335SyncOnAWorkerInstalls) {
                 && body.contains(QStringLiteral("syncFile(")));
 }
 
+// ANTS-5843 — a refused download address says so; a session that was never
+// started has no error to show.
+TEST(SelfUpdate, Ants5843RefusedUrlHasItsOwnMessage) {
+    const QString dlg = QString::fromUtf8(readAll(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
+    const qsizetype at = dlg.indexOf(QStringLiteral("void UpdateDialog::fetchAppImage("));
+    ASSERT_GE(at, 0);
+    const QString body = dlg.mid(at, dlg.indexOf(QStringLiteral("\nvoid UpdateDialog::"), at + 1) - at);
+    const qsizetype url = body.indexOf(QStringLiteral("if (!SelfUpdate::isAllowedUrl(url)) {"));
+    const qsizetype begin = body.indexOf(QStringLiteral("if (!m_session->begin()) {"));
+    ASSERT_GE(url, 0) << "the address check is not on its own";
+    ASSERT_GT(begin, url);
+    EXPECT_FALSE(body.mid(url, begin - url).contains(QStringLiteral("m_session->error()")))
+        << "a refused address reports the session's empty error";
+}
+
+// ANTS-5844 — the mount's name inside another path is not the mount.
+TEST(SelfUpdate, Ants5844AnotherPathHoldingTheMountNameIsKept) {
+    const QString appdir = QStringLiteral("/tmp/.mount_AntsX1y2Z3");
+    const QString other = QStringLiteral("/home/u/copy") + appdir;
+    QProcessEnvironment env;
+    env.insert(QStringLiteral("APPDIR"), appdir);
+    env.insert(QStringLiteral("OTHER_DIR"), other);
+    env.insert(QStringLiteral("PATH"), other + QStringLiteral(":") + appdir + QStringLiteral("/usr/bin"));
+    env.insert(QStringLiteral("FLAGS"), QStringLiteral("--dir=") + appdir);
+    const SelfUpdate::Relaunch r =
+        SelfUpdate::relaunchCommand(4242, QStringLiteral("/home/u/a.AppImage"), env);
+    EXPECT_EQ(r.environment.value(QStringLiteral("OTHER_DIR")), other);
+    EXPECT_EQ(r.environment.value(QStringLiteral("PATH")), other);
+    EXPECT_FALSE(r.environment.contains(QStringLiteral("FLAGS")));
+}
+
 TEST(SelfUpdate, InstallKind) {
     expect_reset();
     using SelfUpdate::InstallKind;

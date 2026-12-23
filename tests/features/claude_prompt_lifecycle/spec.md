@@ -77,6 +77,10 @@ The tracker's rule-retention contract is exercised behaviourally.
   `claudePermissionCleared`, unless a question is now active there. Without
   Ants' hooks this scan is what lights the tab.
 
+- **INV-8 (ANTS-5836 — a retraction clears only its own message)** — the
+  scroll scan's retraction clears the status slot only while it still shows
+  that prompt's message.
+
 ## Acceptance
 
 `ctest -L features -R ClaudePromptLifecycle` exits zero. Reverting the

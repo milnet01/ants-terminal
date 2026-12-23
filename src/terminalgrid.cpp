@@ -1129,6 +1129,13 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             // starts included: a zeroed start reads as an expired window and
             // would reset the count on the next write.
             const MinuteQuotas quotas = m_quotas;
+            // The reply budget and the forgery alarm's cooldown bound what
+            // the stream can cause, and ids and the pushed-line count are
+            // held by callers across a reset.
+            const RateWindow queryRespQuota = m_queryRespQuota;
+            const qint64 forgeryNotifyMs = m_osc133LastForgeryNotifyMs;
+            const quint64 nextRegionId = m_nextPromptRegionId;
+            const uint64_t scrollbackPushed = m_scrollbackPushed;
             // ANTS-4456 — configuration pushed onto the grid from outside is
             // part of the INITIAL state RIS returns to, not something it
             // discards. xterm re-reads its resources on RIS rather than
@@ -1167,6 +1174,10 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             m_osc133ForgeryCallback   = std::move(osc133ForgeryCb);
             m_promptMarkerCallback    = std::move(promptMarkerCb);
             m_quotas                  = quotas;
+            m_queryRespQuota          = queryRespQuota;
+            m_osc133LastForgeryNotifyMs = forgeryNotifyMs;
+            m_nextPromptRegionId      = nextRegionId;
+            m_scrollbackPushed        = scrollbackPushed;
             // Through the setters, not by assigning the members back: they
             // also re-point cells still carrying the constructor's default
             // colour, which a bare assignment would leave at the
@@ -2722,6 +2733,8 @@ void TerminalGrid::exitAltScreen() {
     m_savedMainScreen.clear();
     m_savedMainInlineImages.clear();
     m_savedMainPromptRegions.clear();
+    // The alternate screen's half-sent image must not join a main-screen one.
+    resetKittyChunk();
     m_kittyKeyFlags = std::exchange(m_mainKittyKeyFlags, 0);
     m_kittyKeyStack = std::exchange(m_mainKittyKeyStack, {});
     // Restored m_inlineImages above; recompute so the

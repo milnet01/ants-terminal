@@ -947,3 +947,26 @@ TEST(McpOrientation_Ants5730, LegacyUserOwnedScriptStaysWhenTheNewPathIsTaken) {
     EXPECT_EQ(readFileBytes(legacy), userBody) << "a user's file was deleted";
     EXPECT_EQ(readFileBytes(scriptPathIn(tmp.path())), managedBody());
 }
+
+// INV-5 — ANTS-6006: with no Ants entry to remove, uninstall writes nothing.
+TEST(McpOrientation_Inv5, UninstallWithNoEntryLeavesTheFile) {
+    QTemporaryDir tmp;
+    const QByteArray mine = R"({"theme":"custom"})";
+    ASSERT_TRUE(writeFileBytes(settingsPathIn(tmp.path()), mine));
+    ASSERT_TRUE(MO::uninstallAt(tmp.path()).ok);
+    EXPECT_EQ(readFileBytes(settingsPathIn(tmp.path())), mine);
+}
+
+// INV-16 — ANTS-6007
+TEST(McpOrientation_Inv16, FailedFirstWriteInstallsNoHook) {
+    QTemporaryDir tmp;
+    const QByteArray mine = R"({"theme":"custom"})";
+    ASSERT_TRUE(writeFileBytes(settingsPathIn(tmp.path()), mine));
+    // A file where the script's folder would go.
+    ASSERT_TRUE(writeFileBytes(tmp.path() + "/.config/ants-terminal", "x"));
+    const auto r = MO::installAt(tmp.path());
+    EXPECT_FALSE(r.ok);
+    EXPECT_FALSE(r.warning.isEmpty());
+    EXPECT_EQ(readFileBytes(settingsPathIn(tmp.path())), mine)
+        << "a hook entry was added for a script that does not exist";
+}

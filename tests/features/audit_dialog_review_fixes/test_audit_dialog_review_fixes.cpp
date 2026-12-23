@@ -368,3 +368,15 @@ TEST(AuditDialogReviewFixes, NoiseListSparesTodoAndConflictHits) {
                       QStringLiteral("./tests/a.cpp:3: strcpy(dst, src);")));
 }
 
+
+// INV-19 — ANTS-5852: the over-cap tail was never filtered, so it is left out
+// of every baseline view.
+TEST(AuditDialogReviewFixes, BaselineViewsLeaveOutTheOverCapTail) {
+    const QString src = auditSource();
+    // The totals and the "and N more" row. The Claude hand-off lists every
+    // finding in any view, so its tail stays ungated.
+    const qsizetype tails = src.count(QStringLiteral("r.omittedCount > 0 && !m_showNewOnly"));
+    ASSERT_EQ(tails, 2);
+    EXPECT_EQ(src.count(QStringLiteral(
+        "r.omittedCount > 0 && !m_showNewOnly && !m_sinceBaseline")), tails);
+}

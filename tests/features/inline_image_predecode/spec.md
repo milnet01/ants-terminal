@@ -15,7 +15,8 @@ decoded from exactly the base64 text the grid would decode.
 ## Invariants
 
 - **INV-1.** The predecoder decodes an inline iTerm2 image (OSC 1337
-  `File=…inline=1`) and keys it to that action's base64 text.
+  `File=…inline=1`) and keys it to that action's base64 text. `inline=1` is
+  read as a whole `;`-separated key (ANTS-5823).
 - **INV-2.** The predecoder follows Kitty chunking: for a PNG sent in
   several frames with its keys on the first only, it returns nothing for
   the `m=1` frames and the decoded image for the final one, keyed to the

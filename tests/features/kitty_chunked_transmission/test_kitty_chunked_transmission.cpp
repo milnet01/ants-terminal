@@ -114,3 +114,16 @@ TEST(KittyChunkedTransmission, QueryMidTransmissionIsAnswered) {
         << "a query mid-transmission must be answered, not taken as a chunk";
     EXPECT_NE(replies.front().find("i=31"), std::string::npos) << replies.front();
 }
+
+// INV-6 — ANTS-5821
+TEST(KittyChunkedTransmission, UnfinishedAltScreenUploadIsDroppedOnExit) {
+    Fixture f;
+    feed(f.parser, "\x1b[?1049h");
+    feed(f.parser, apc("a=T,f=100,i=4,m=1", pngBase64(4, 4).substr(0, 16)));
+    feed(f.parser, "\x1b[?1049l");
+    const std::string raw = QByteArray("\x01\x02\x03\x04\x05\x06", 6).toBase64().toStdString();
+    feed(f.parser, apc("a=T,f=24,s=2,v=1", raw));
+    ASSERT_EQ(f.grid.inlineImages().size(), 1u)
+        << "the alternate screen's half-sent bytes joined the next image";
+    EXPECT_EQ(f.grid.inlineImages().back().image.width(), 2);
+}

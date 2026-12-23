@@ -84,6 +84,12 @@ Legitimate options like `-oStrictHostKeyChecking=no`, `-p 2222`,
 `-4` (IPv4-only), `-L 8080:host:80` (port forward) MUST NOT be
 rejected.
 
+### Invariant 5 — Quick Connect reads a bare IPv6 address whole
+
+`SshBookmark::fromQuickConnect` takes `:port` from a host with one colon or a
+bracketed address. A bare address with two or more colons is all host
+(ANTS-6037).
+
 ## Regression history
 
 - **Introduced:** with the initial SSH bookmark feature. The `--` host

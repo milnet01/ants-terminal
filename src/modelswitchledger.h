@@ -191,8 +191,13 @@ std::optional<QStringList> readTranscriptTail(const QString &path);
 // replying, not the person, and every caller skips it (ANTS-1892).
 QString userLineText(const QJsonObject &line);
 
+// The argument of a "/model X" that Claude Code recorded as
+// <command-name>/model</command-name>…<command-args>X</command-args>, read as
+// modelCommandArg does; empty for any other content.
+QString modelCommandFromTags(const QString &content);
+
 // The turns of readTranscriptTail, oldest first. A user line with no text is
-// left out (see userLineText).
+// left out (see userLineText); a system /model record is a user turn.
 QList<TranscriptTurn> readTranscriptTurns(const QString &path);
 
 struct OutcomeFillResult {

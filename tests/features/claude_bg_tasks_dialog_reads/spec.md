@@ -20,6 +20,12 @@ the output file's size and modification time with those of its last read, and
 calls `tailFile` only when one differs. A finished task that runs again is
 checked again. Checked by `RereadsOnlyChangedOutput`.
 
+**INV-5 — an agent's output is readable.** An agent's output file is a link
+to its transcript. `tailPathSafe` also accepts a canonical path to a regular
+`.jsonl` file under a `subagents` folder of `ConfigPaths::claudeProjectsDir`,
+and the dialog shows the agent's text and tool names from it. Checked by
+`AgentOutputLinkShowsItsTranscript`.
+
 ## Rationale
 
 The ANTS-5092 performance pass found both. The check canonicalised the path
@@ -31,7 +37,8 @@ included.
 
 `test_claude_bg_tasks_dialog_reads.cpp` reads `src/claudebgtasksdialog.cpp`
 (located from the test's own path) and checks the three function bodies
-and the dialog header.
+and the dialog header. INV-5 runs the dialog against a scratch projects folder
+and a link under `/tmp/claude-$UID/`.
 
 ## Regression history
 

@@ -16,10 +16,10 @@ namespace ants {
 namespace mcp_orientation {
 
 // Result of an install/uninstall operation. `ok=false` means the
-// settings.json merge failed. `ok=true` does NOT mean the hook works:
-// a failed script write leaves only `warning` set (the settings entry is
-// still merged, ANTS-6007), and the ANTS-3562 split-tree skip installs
-// nothing. `warning` is non-empty when a non-fatal issue was logged
+// settings.json merge failed, or a first install could not write the script
+// (no settings entry is merged then). `ok=true` does NOT mean the hook is
+// current: a failed rewrite of an existing script leaves only `warning` set,
+// and the ANTS-3562 split-tree skip installs nothing. `warning` is non-empty when a non-fatal issue was logged
 // (e.g. user-owned script preserved per INV-2, a failed script write,
 // the split-tree skip).
 struct Result {

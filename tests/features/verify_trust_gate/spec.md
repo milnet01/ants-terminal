@@ -69,6 +69,9 @@ callers (nullptr client) see no behavior change. Phase 2 wires
   write lock across reload, change and save, and refuse when it cannot be
   taken. Each save writes through a temp file of its own, so another
   writer's temp file is never truncated or renamed into place.
+- **TF-13** (ANTS-5846) A trust file that is there but cannot be opened is
+  not replaced: `addTrustedSha` and `addTrustedRepo` fail until it can be
+  read, and its entries are then kept.
 
 Phase 2 will add MD-* (modal) and MC-* (MCP envelope) tests.
 

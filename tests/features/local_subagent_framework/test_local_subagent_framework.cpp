@@ -295,3 +295,13 @@ TEST(LocalSubagentFramework, Ants6620DashInAnyPositionForcesStdin) {
         src, std::regex(R"(if\s*\(\s*!stdinOpened\s*&&\s*explicitStdin\s*\))")))
         << "stdin_unreadable must be raised whenever `-` was given";
 }
+
+// INV-11 — ANTS-6036: a --repo-root with no path is named, not read as the
+// request.
+TEST(LocalSubagentFramework, Ants6036RepoRootWithNoPathIsNamed) {
+    const std::string src = ants_test::slurpFile(SRC_ANTSHELPERMAIN_CPP);
+    ASSERT_FALSE(src.empty());
+    EXPECT_TRUE(std::regex_search(src, std::regex(
+        R"(if\s*\(\s*i \+ 1 >= args\.size\(\)\s*\)\s*return usageFail\(QStringLiteral\("--repo-root needs a path"\))")))
+        << "a trailing --repo-root falls through to the request argument";
+}

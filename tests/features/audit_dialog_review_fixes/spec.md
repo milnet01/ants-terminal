@@ -59,6 +59,9 @@ ANTS-6621. Each invariant names its row in
   path words (`test`, `mock`, `example`, `sample`, `placeholder`, `dummy`)
   drop a grep hit by its path, never by the line's text. `todo_scan` and
   `conflict_markers` take no noise list.
+- **INV-19 — a baseline view leaves out the over-cap tail** (ANTS-5852).
+  Under New-only or Since baseline, neither the totals nor the "and N more"
+  row counts the findings past the per-check cap.
 
 ## Test surface
 

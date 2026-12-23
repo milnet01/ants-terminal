@@ -87,7 +87,10 @@ bool namesDir(const QString &value, const QString &dir) {
     qsizetype at = value.indexOf(dir);
     while (at >= 0) {
         const qsizetype end = at + dir.size();
-        if (end == value.size() || value[end] == QLatin1Char('/') || value[end] == QLatin1Char(':'))
+        // A match inside another path's name is not `dir`.
+        const bool starts = at == 0 || QStringView(u":= ").contains(value[at - 1]);
+        if (starts
+            && (end == value.size() || value[end] == QLatin1Char('/') || value[end] == QLatin1Char(':')))
             return true;
         at = value.indexOf(dir, at + 1);
     }

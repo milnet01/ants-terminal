@@ -2121,7 +2121,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
         }
         QString ch = event->text().toLower();
         if (!ch.isEmpty() && ch[0].isLetter()) {
-            m_quickSelectInput += ch;
+            m_quickSelectInput = ch;   // a label is one letter
             // Check for matching label
             for (const auto &match : m_quickSelectLabels) {
                 if (match.label == m_quickSelectInput) {

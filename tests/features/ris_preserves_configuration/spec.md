@@ -70,6 +70,16 @@ exists to catch a fix that preserves too much.
 other half of what RIS is for: after moving the cursor away from the
 origin, RIS returns it there.
 
+**INV-6 (ANTS-5817) — a reset refills no rate limit.** The query-reply budget
+and the OSC 133 forgery alarm's cooldown keep their state across RIS, as the
+per-minute quotas do.
+
+**INV-7 (ANTS-5818) — prompt-region ids are never reused.** A region recorded
+after RIS has a higher id than any before it.
+
+**INV-8 (ANTS-5819) — the pushed-line count stays monotonic.**
+`scrollbackPushed()` is the same straight after RIS as before it.
+
 ## Scope
 
 ### In scope

@@ -232,12 +232,15 @@ FilePersistedTrustClient::stampOf(const QString &path) {
 }
 
 void FilePersistedTrustClient::reloadIfChanged() {
-    if (stampOf(m_path) == m_loadedStamp) return;
+    // Making a file readable again leaves its stamp alone, so an unreadable
+    // one is tried every time.
+    if (!m_unreadable && stampOf(m_path) == m_loadedStamp) return;
     // A fresh read replaces the maps whole, so a revocation is seen too.
     // The session-denied cache is this process's own and is kept.
     m_trustedShas.clear();
     m_trustedRepos.clear();
     m_futureSchema = false;
+    m_unreadable = false;
     loadFromDisk();
 }
 
@@ -247,8 +250,10 @@ bool FilePersistedTrustClient::loadFromDisk() {
     m_loadedStamp = stampOf(m_path);
     QFile f(m_path);
     if (!f.open(QIODevice::ReadOnly)) {
-        // Absent or unreadable — start with an empty trust set.
-        // Next addTrusted* call will create the file.
+        // Absent or unreadable — start with an empty trust set. An absent
+        // file is created by the next addTrusted* call; one that is there
+        // is not replaced, as its entries were never read.
+        m_unreadable = m_loadedStamp.exists;
         return true;
     }
     // ANTS-5082 — ANTS-1337 § 6: a trust file other users can read or
@@ -347,6 +352,8 @@ bool FilePersistedTrustClient::saveToDisk() const {
     // which is correct: this build can't safely persist into a schema
     // it doesn't understand).
     if (m_futureSchema) return false;
+    // Nor one that could not be read: the rename would drop its entries.
+    if (m_unreadable) return false;
 
     QJsonObject root;
     root[QStringLiteral("version")] = kSchemaVersion;

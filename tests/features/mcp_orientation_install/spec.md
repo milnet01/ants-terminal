@@ -45,6 +45,11 @@ Cases:
   pre-existing `UserPromptSubmit` hook survive the merge.
 - `DisableRemovesEntry` — uninstall removes the marker-bearing
   entry but preserves the rest.
+- `UninstallWithNoEntryLeavesTheFile` (ANTS-6006) — with no Ants entry,
+  uninstall leaves settings.json byte-identical.
+- `FailedFirstWriteInstallsNoHook` (ANTS-6007, INV-16) — a first install
+  that cannot write the script returns `ok=false` and leaves settings.json
+  untouched.
 - `SelectionHintCoverage` — source-grep on
   the claudeintegration sources checks that tool `["name"]` and
   `["selection_hint"]` assignments stay matched.

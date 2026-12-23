@@ -5,6 +5,7 @@
 #include "config.h"
 #include "themes.h"
 #include "toggleswitch.h"
+#include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/app_sheet.h"
@@ -13,6 +14,7 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QProgressBar>
 #include <QPushButton>
@@ -255,4 +257,16 @@ TEST(AuditWindowReadable, PillAndProgressLabelsStandOutFromTheirFill) {
         }
         EXPECT_EQ(pills, 5);
     }
+}
+
+// INV-5 — ANTS-5841: a switch's state-change event names the bit that changed.
+TEST(AuditWindowReadable, SwitchAnnouncesItsCheckedChange) {
+    const QString path = QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+                         + QStringLiteral("/../../../src/toggleswitch.cpp");
+    const std::string src = ants_test::stripComments(
+        ants_test::slurpFile(path.toUtf8().constData()));
+    ASSERT_FALSE(src.empty());
+    EXPECT_NE(src.find("changed.checked = true;"), std::string::npos);
+    EXPECT_NE(src.find("QAccessibleStateChangeEvent ev(obj, changed);"), std::string::npos)
+        << "the event carries no changed state";
 }

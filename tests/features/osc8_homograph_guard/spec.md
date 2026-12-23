@@ -52,6 +52,8 @@ Split the policy out of the modal dialog into a pure, unit-testable
 - **INV-9 (ANTS-6977)** — URL quick-select opens every detected link the way
   a click does (`openUrlSpan`): an OSC 8 `mailto:` link opens rather than being copied.
   Only the SHA, IP and email matches quick-select adds are copied.
+- **INV-10 (ANTS-5825)** — each letter is matched on its own, so a letter
+  with no label does not stop the next one.
 
 ## Test
 

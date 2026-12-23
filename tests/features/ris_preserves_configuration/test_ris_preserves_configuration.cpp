@@ -7,6 +7,7 @@
 
 #include "terminalgrid.h"
 #include "vtparser.h"
+#include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
 
@@ -36,6 +37,11 @@ void newline(TerminalGrid &g) {
     a.type = VtAction::EscDispatch;
     a.finalChar = 'D';  // IND — index, i.e. line feed
     g.processAction(a);
+}
+
+void feed(TerminalGrid &g, const QByteArray &bytes) {
+    VtParser parser{[&g](const VtAction &a) { g.processAction(a); }};
+    parser.feed(bytes.constData(), static_cast<int>(bytes.size()));
 }
 
 }  // namespace
@@ -95,4 +101,44 @@ TEST(RisPreservesConfiguration, Inv5CursorIsStillReset) {
     EXPECT_EQ(g.cursorRow(), 0);
     EXPECT_EQ(g.cursorCol(), 0)
         << "RIS must still reset terminal state, not just spare the config";
+}
+
+// INV-6 (ANTS-5817) — a reset refills neither the reply budget nor the
+// forgery alarm's cooldown.
+TEST(RisPreservesConfiguration, Inv6RateLimitsSurvive) {
+    ants_test::XdgGuard env;
+    env.setEnv("ANTS_OSC133_KEY", "ris-test-key");
+    TerminalGrid g(kRows, kCols);
+    int replies = 0;
+    int alarms = 0;
+    g.setResponseCallback([&replies](const std::string &) { ++replies; });
+    g.setOsc133ForgeryCallback([&alarms](int) { ++alarms; });
+    feed(g, QByteArray("\x1b" "c\x1b[6n").repeated(1000));
+    // Fewer than two full budgets, so a second window opening mid-run passes.
+    EXPECT_LT(replies, 1000) << "each reset refilled the reply budget";
+    feed(g, "\x1b]133;A\x07\x1b" "c\x1b]133;A\x07");
+    EXPECT_EQ(alarms, 1) << "a reset restarted the forgery cooldown";
+}
+
+// INV-7 (ANTS-5818) — a prompt-region id is never handed out twice.
+TEST(RisPreservesConfiguration, Inv7PromptRegionIdsAreNotReused) {
+    ants_test::XdgGuard env;
+    env.unsetEnv("ANTS_OSC133_KEY");
+    TerminalGrid g(kRows, kCols);
+    feed(g, "\x1b]133;A\x07");
+    ASSERT_EQ(g.promptRegions().size(), 1u);
+    const quint64 before = g.promptRegions()[0].id;
+    feed(g, "\x1b" "c\x1b]133;A\x07");
+    ASSERT_EQ(g.promptRegions().size(), 1u);
+    EXPECT_GT(g.promptRegions()[0].id, before);
+}
+
+// INV-8 (ANTS-5819) — the pushed-line count stays monotonic.
+TEST(RisPreservesConfiguration, Inv8PushedLineCountSurvives) {
+    TerminalGrid g(kRows, kCols);
+    feed(g, QByteArray("x\r\n").repeated(kRows + 10));
+    const uint64_t before = g.scrollbackPushed();
+    ASSERT_GT(before, 0u);
+    feed(g, "\x1b" "c");
+    EXPECT_EQ(g.scrollbackPushed(), before);
 }

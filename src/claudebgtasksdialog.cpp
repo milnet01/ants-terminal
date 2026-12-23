@@ -1,6 +1,7 @@
 #include "claudebgtasksdialog.h"
 
 #include "claudebgtasks.h"
+#include "configpaths.h"
 #include "dialogchrome.h"
 #include "themes.h"
 
@@ -8,6 +9,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -48,8 +52,43 @@ QString stripAnsi(const QString &input) {
     return s;
 }
 
+// An agent's output file is a symlink to its transcript under the Claude
+// projects folder.
+bool isAgentTranscript(const QString &canonical) {
+    const QString projects =
+        QFileInfo(ConfigPaths::claudeProjectsDir()).canonicalFilePath();
+    return !projects.isEmpty()
+        && canonical.startsWith(projects + QLatin1Char('/'))
+        && canonical.contains(QLatin1String("/subagents/"))
+        && canonical.endsWith(QLatin1String(".jsonl"));
+}
+
+// What the agent wrote and which tools it called, one entry per line.
+QString transcriptText(const QString &jsonl) {
+    QString out;
+    const auto lines = QStringView(jsonl).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QStringView line : lines) {
+        const QJsonObject ev = QJsonDocument::fromJson(line.toUtf8()).object();
+        if (ev.value(QStringLiteral("type")).toString() != QLatin1String("assistant"))
+            continue;
+        const QJsonArray content = ev.value(QStringLiteral("message")).toObject()
+                                       .value(QStringLiteral("content")).toArray();
+        for (const QJsonValue &v : content) {
+            const QJsonObject block = v.toObject();
+            const QString type = block.value(QStringLiteral("type")).toString();
+            if (type == QLatin1String("text"))
+                out += block.value(QStringLiteral("text")).toString() + QLatin1Char('\n');
+            else if (type == QLatin1String("tool_use"))
+                out += QStringLiteral("> ")
+                     + block.value(QStringLiteral("name")).toString() + QLatin1Char('\n');
+        }
+    }
+    return out;
+}
+
 // Validate `path` is inside the legitimate task-output tree
-// (`/tmp/claude-$UID/`) and points at a regular file before opening.
+// (`/tmp/claude-$UID/`), or is an agent's transcript, and points at a
+// regular file before opening.
 // Without this, a hostile transcript event (LLM01-reachable) can set
 // `outputPath` to `~/.ssh/id_ed25519` or `/etc/shadow` (when readable
 // by uid) and have its contents rendered into the dialog.
@@ -65,7 +104,7 @@ QString tailPathSafe(const QString &path) {
     if (canonical.isEmpty()) return {};
     const QString base = QStringLiteral("/tmp/claude-%1/")
                              .arg(static_cast<uint>(::getuid()));
-    if (!canonical.startsWith(base)) return {};
+    if (!canonical.startsWith(base) && !isAgentTranscript(canonical)) return {};
     struct stat st{};
     if (::lstat(canonical.toLocal8Bit().constData(), &st) != 0) return {};
     return S_ISREG(st.st_mode) ? canonical : QString();
@@ -81,9 +120,13 @@ QString tailFile(const QString &path, qint64 maxBytes = 32 * 1024) {
     if (safe.isEmpty()) return {};
     QFile f(safe);
     if (!f.open(QIODevice::ReadOnly)) return {};
+    // A transcript record can be far longer than the text drawn from it, so
+    // more of the file is read and the text is cut afterwards.
+    const bool transcript = isAgentTranscript(safe);
+    const qint64 window = transcript ? 16 * maxBytes : maxBytes;
     const qint64 size = f.size();
     qint64 start = 0;
-    if (size > maxBytes) start = size - maxBytes;
+    if (size > window) start = size - window;
     if (start > 0) f.seek(start);
     const QByteArray bytes = f.readAll();
     QString s = QString::fromUtf8(bytes);
@@ -91,8 +134,18 @@ QString tailFile(const QString &path, qint64 maxBytes = 32 * 1024) {
         // Drop any partial line at the head of the window.
         const int firstNl = s.indexOf('\n');
         if (firstNl >= 0) s = s.mid(firstNl + 1);
-        s.prepend(QStringLiteral("… (older output truncated)\n"));
     }
+    bool truncated = start > 0;
+    if (transcript) {
+        s = transcriptText(s);
+        if (s.size() > maxBytes) {
+            s = s.right(maxBytes);
+            s = s.mid(s.indexOf(QLatin1Char('\n')) + 1);
+            truncated = true;
+        }
+    }
+    if (truncated && !s.isEmpty())
+        s.prepend(QStringLiteral("… (older output truncated)\n"));
     // ANTS-1144 — ANSI strip happens before the caller HTML-escapes.
     return stripAnsi(s);
 }

@@ -30,7 +30,9 @@ Out of scope: the live controller that writes records and fills outcomes
 - **INV-11** — `user_override_within_5_turns` is true iff an in-window transcript
   `/model X` has **no** auto ledger record matching by `to_tier == X` and
   `|Δts| ≤ kAuthorWindowMs` (10 s) — so the controller's own injections (and a
-  second auto-switch in the same window) never count as overrides.
+  second auto-switch in the same window) never count as overrides. A
+  `/model X` counts as Claude Code records it too: command tags in a user
+  record or in a `system` `local_command` record.
 - **INV-12** — `under_route_signal_within_5_turns` is true iff, within 5 turns of
   a downgrade, a higher tier is re-recommended; a downgrade with zero following
   turns stays `Pending` and is never counted as not-under-routed.

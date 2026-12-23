@@ -521,6 +521,31 @@ void testTrustFile() {
                "TF-10 a trust revoked after load is no longer honoured");
     }();
 
+    // TF-13 (ANTS-5846) — a trust file that cannot be read is not replaced.
+    [&] {
+        if (::geteuid() == 0) return;   // root reads it anyway
+        QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+        const QString path = tmp.path() + QStringLiteral("/verify-trust.json");
+        const QString first(64, QLatin1Char('a'));
+        const QString second(64, QLatin1Char('b'));
+        {
+            VerifyTrust::FilePersistedTrustClient seed(path);
+            ASSERT_TRUE(seed.addTrustedSha(first));
+        }
+        ASSERT_TRUE(QFile::setPermissions(path, QFileDevice::Permissions()));
+        VerifyTrust::FilePersistedTrustClient client(path);
+        expect(!client.addTrustedSha(second),
+               "TF-13 a save over an unreadable trust file is refused");
+        ASSERT_TRUE(QFile::setPermissions(
+            path, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        ASSERT_TRUE(client.addTrustedSha(second));
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+        const QByteArray onDisk = f.readAll();
+        expect(onDisk.contains(first.toLatin1()) && onDisk.contains(second.toLatin1()),
+               "TF-13 both entries are kept once the file is readable");
+    }();
+
     // TF-12 — a file with no `version` reads as the current schema.
     [&] {
         QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
