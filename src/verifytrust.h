@@ -163,6 +163,9 @@ private:
     // downgrade-clobber the newer file.
     bool m_futureSchema = false;
 
+    // Set when the file is there but cannot be opened: saveToDisk refuses.
+    bool m_unreadable = false;
+
     // Trusted SHA → optional note + the date it was first trusted.
     // ANTS-5082 — firstTrusted is stamped when the entry is added and kept
     // across saves; empty only for a loaded entry whose file had none.
