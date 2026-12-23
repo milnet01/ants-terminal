@@ -153,10 +153,9 @@ tool did its job.
 Fields omitted under their "present when" rules are simply absent from
 the JSON object (not `null`). The MCP schema declares them with
 `additionalProperties: false` but does NOT mark them as `required`,
-so omission validates cleanly. `skipped_reason` covers two cases —
-gate-not-started and gate-killed-mid-run — because both carry a
-caller-actionable explanation (config gap vs timeout vs external
-signal).
+so omission validates cleanly. Every `skipped_reason` case carries a
+caller-actionable explanation (config gap, filter, timeout or an empty
+test selection).
 
 ### 2.4 Project config — `.ants/verify.json`
 
