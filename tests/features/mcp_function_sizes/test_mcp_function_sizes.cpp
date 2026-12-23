@@ -327,6 +327,17 @@ TEST(FunctionSizes, Inv6EmptyAnswerSaysWhatItScanned) {
     EXPECT_TRUE(scanned.contains(QStringLiteral("unmeasured")));
 }
 
+// ANTS-5997 — a declared source root that is not there is skipped, not refused.
+TEST(FunctionSizes, Inv13MissingDeclaredSourceRootIsSkipped) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("src/a.cpp"), kCpp);
+    writeFile(dir.filePath(".ants/project.json"),
+              "{\"source_roots\": [\"src\", \"gone\"]}\n");
+    const QJsonObject r = call(dir);
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << QJsonDocument(r).toJson().constData();
+    EXPECT_FALSE(rowFor(r, QStringLiteral("long_one")).isEmpty());
+}
+
 TEST(FunctionSizes, Inv7Refusals) {
     QTemporaryDir dir;
     writeFile(dir.filePath("src/a.cpp"), kCpp);
