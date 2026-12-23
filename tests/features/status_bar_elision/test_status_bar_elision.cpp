@@ -248,7 +248,7 @@ SlotSpec parseRealSlot() {
     while (lt.hasNext()) {
         const auto m = lt.next();
         const QString fn = m.captured(1), args = m.captured(2);
-        if (fn == "setFullText" || fn == "setAccessibleName") continue;
+        if (fn == "setFullText" || fn == "setAccessibleName" || fn == "fullText") continue;
         if (fn == "setStyleSheet" && args.contains("buildStatusMessageStylesheet(")) {
             sp.themedSheet = true;
             continue;

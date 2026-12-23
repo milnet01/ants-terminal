@@ -44,7 +44,7 @@ TEST(AuditExclusionSet, ApplyFilterDropsFromLocalFileLine) {
 
 // INV-12
 TEST(AuditExclusionSet, ApplyFilterDropsLicenseUrlLine) {
-    const QString kept = QStringLiteral("src/foo.cpp:8: get(\"http://live.invalid/api\");");
+    const QString kept = QStringLiteral("src/foo.cpp:8: get(\"http://files.corp/api\");");
     const QString raw = QStringLiteral(
         "src/foo.cpp:3: // http://www.apache.org/licenses/LICENSE-2.0\n"
         "src/foo.cpp:4: // http://www.gnu.org/licenses/\n") + kept;

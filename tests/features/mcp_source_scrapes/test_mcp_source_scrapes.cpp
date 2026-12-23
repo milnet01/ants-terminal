@@ -838,15 +838,17 @@ TEST(SourceScrapes, Ants7286PrefixedCharLiteralsAreLiterals) {
     EXPECT_EQ(after.value(QStringLiteral("line")).toInt(), 9);
 }
 
-// ANTS-7286 — the five C-family scanners share DigitSeparator::at, so no
-// hand-written copy of the rule can drift from it again.
+// ANTS-7286 — the five C-family scanners share DigitSeparator::at, directly or
+// through CharLiteral::opensAt, so no hand-written copy of the rule can drift
+// from it again.
 TEST(SourceScrapes, Ants7286ScannersShareTheDigitSeparatorRule) {
     for (const char *rel : {"/sourcescrapes.cpp", "/commentclaims.cpp", "/readregion.cpp",
                             "/docsymbols.cpp", "/symbolquery.cpp"}) {
         const std::string src = ants_test::slurpFile(std::string(ANTS_SRC_DIR) + rel);
         ASSERT_FALSE(src.empty()) << rel;
-        EXPECT_NE(src.find("DigitSeparator::at("), std::string::npos)
-            << rel << " must ask DigitSeparator::at, not keep its own copy";
+        EXPECT_TRUE(src.find("DigitSeparator::at(") != std::string::npos ||
+                    src.find("CharLiteral::opensAt(") != std::string::npos)
+            << rel << " must ask digitseparator.h, not keep its own copy";
     }
 }
 
