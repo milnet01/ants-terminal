@@ -33,7 +33,7 @@ MCP verb it would be unsafe in three ways:
 None new. ADR-0005 D3 settles a fresh session per task, the worktree rule and
 the control-character filter. The rest follows from § 2.
 
-## 4. Design
+## 4. Surface
 
 ### 4.1 The verb
 
@@ -231,12 +231,15 @@ Label `features;fast`.
 | The verb is in both registers | `tests/features/mcp_dispatch_forward_completeness` |
 | `claude` accepts the prompt as one argument and starts | **nothing** — a live run, once, before ANTS-4913 |
 
-**Reload:** opening a tab is the terminal's own work, so this reaches a running
-terminal only when it is restarted. `colony_max_workers` set to 0 is its stop
-control, read on each call. The prompt is an argument, so what workers are told
-changes with no restart.
 
-## 11. Cross-doc impact
+## 11. Reload
+
+Opening a tab is the terminal's own work, so this reaches a running terminal
+only when it is restarted. `colony_max_workers` set to 0 is its stop control,
+read on each call. The prompt is an argument, so what workers are told changes
+with no restart.
+
+## 12. Cross-doc impact
 
 - `docs/standards/mcp-error-codes.md`: the two new codes, and `colony_spawn` on
   `not_a_worktree`, `not_queued`, `item_closed` and `worktree_write`.
@@ -245,6 +248,6 @@ changes with no restart.
 - README's verb count, `docs/subsystems.md`, `.indie-review/partition.json`,
   CHANGELOG.
 
-## 12. Cold-eyes loop log
+## 13. Cold-eyes loop log
 
 Rows live in `../reviews/ANTS-4909-colony-spawn-loop-log.md`.
