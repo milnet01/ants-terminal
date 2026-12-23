@@ -179,13 +179,13 @@ void AiDialog::onInsertCommand() {
         "%1</pre>").arg(preview);
     if (truncatedPreview) {
         msg += QStringLiteral("<br><b>%1</b>").arg(tr(
-            "⚠ Preview truncated — %1 additional byte(s) "
+            "⚠ Preview truncated — %1 additional character(s) "
             "will be executed but are not shown above.")
             .arg(cmd.size() - kPreviewMax));
     }
     if (stripped > 0) {
         msg += QStringLiteral("<br><i>%1</i>").arg(tr(
-            "%1 byte(s) were filtered from this command "
+            "%1 character(s) were filtered from this command "
             "(control characters / length cap).").arg(stripped));
     }
     auto reply = QMessageBox::question(

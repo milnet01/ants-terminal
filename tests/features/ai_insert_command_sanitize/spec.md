@@ -49,7 +49,8 @@ the control-codepoint count.
 ### Invariant 4 — `out_stripped` reports total filtered bytes
 
 Zero when the input was already clean. Non-zero otherwise. The
-dialog surfaces this count in the confirmation dialog's footer.
+dialog surfaces this count in the confirmation dialog's footer. The footer
+and the truncated-preview warning count characters, not bytes (ANTS-6014).
 
 ### Invariant 5 — user confirmation REQUIRED
 

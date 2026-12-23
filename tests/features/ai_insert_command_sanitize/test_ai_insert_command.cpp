@@ -311,6 +311,11 @@ void testSourceInvariants() {
     expect(click.find("active terminal and run if you confirm.") != std::string::npos,
            "source: confirmation says the command will be run");
 
+    // ANTS-6014 — the two counts are of QString units, not bytes.
+    expect(click.find("byte(s)") == std::string::npos
+               && click.find("additional character(s)") != std::string::npos,
+           "source: the preview and filter counts say characters");
+
     // Invariant 5 — the dialog text is built from the sanitized `cmd`.
     expect(click.find(": cmd).toHtmlEscaped()") != std::string::npos
                && click.find(".arg(preview)") != std::string::npos,
