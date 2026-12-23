@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -122,6 +123,14 @@ struct ChildLaunch {
     // shell. Reads only the buffers above; _exit(127) if the exec fails.
     [[noreturn]] void exec() const;
 
+    // Parent side: false when the shell is missing or not an executable file,
+    // which the exec would report too late for start() to say so. Under Flatpak
+    // the shell is the host's and cannot be checked here.
+    bool shellCanRun() const {
+        const QFileInfo shell(QString::fromLocal8Bit(shellBytes));
+        return inFlatpak || (shell.isFile() && shell.isExecutable());
+    }
+
     bool inFlatpak = false;
     char flatpakDirArg[PATH_MAX + 16] = {};
     char flatpakMcpSocketArg[PATH_MAX + 32] = {};
@@ -192,8 +201,8 @@ ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir) {
     // shell-path and workdir conversions happen here.
     // ANTS-7256 — a shell configured by name alone ("zsh") is looked up on
     // PATH here, as execle takes its argument as a path. Under Flatpak the
-    // host runs the shell and does its own lookup. A name not found is passed
-    // on as given, and the exec fails as for a missing shell.
+    // host runs the shell and does its own lookup. A name not found is kept as
+    // given, and shellCanRun() refuses it.
     QString shellToRun = shellPath;
     if (!inFlatpak && !shellPath.contains(QLatin1Char('/'))) {
         const QString onPath = QStandardPaths::findExecutable(shellPath);
@@ -421,6 +430,11 @@ bool Pty::start(const QString &shell, const QString &workDir, int rows, int cols
     const QString shellPath = Pty::resolveShell(shell);
     struct winsize ws = makeWinsize(rows, cols);
     const ChildLaunch launch(shellPath, workDir);
+    if (!launch.shellCanRun()) {
+        ANTS_LOG_ALWAYS("Pty: the shell %s is not an executable file",
+                        launch.shellBytes.constData());
+        return false;
+    }
 
     // indie-review-2026-05-19 ptyhandler M1 — explicit -1 init.
     // POSIX forkpty does not guarantee `*amaster` is untouched on -1.
