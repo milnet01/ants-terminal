@@ -118,10 +118,16 @@ struct PassAppendItem {
 // id_strategy:"stable_prefix"), AND the call-level one as the fallback, so a
 // batch of N passes can name N designators or share one.
 // ANTS-6372 — the call-level status falls back the same way.
-static PassAppendItem rcRenderPassBullet(const QJsonObject &b,
+static PassAppendItem rcRenderPassBullet(const QJsonObject &sent,
                                          const QString &fallbackPass = {},
                                          const QString &fallbackStatus = {}) {
     PassAppendItem it;
+    QJsonObject b = sent;
+    if (const QString why = rlTakeBulletPriority(b); !why.isEmpty()) {
+        it.code  = QStringLiteral("bad_args");
+        it.error = why;
+        return it;
+    }
     const QString ownStatus = b.value(QStringLiteral("status")).toString();
     const QString status    = ownStatus.isEmpty() ? fallbackStatus : ownStatus;
     const QString headline = b.value(QStringLiteral("headline")).toString();
@@ -160,6 +166,11 @@ static PassAppendItem rcRenderPassBullet(const QJsonObject &b,
         it.error = QStringLiteral("headline is required"); return it;
     }
     rcScrubLeakedToolXml(body, it.bodyScrubbed);
+    // ANTS-8039 — a pass block has no trailer slots, so the priority is a line
+    // of its body, where the reader finds it.
+    if (const int band = b.value(QStringLiteral("priority")).toInt())
+        body = rlPassBodyWithPriority(
+            body, {band, b.value(QStringLiteral("priority_reason")).toString()});
     it.block   = PassHeadingWrite::formatPassBlock(pass, headline, keyword, body);
     it.synthId = PassHeadingWrite::passIdFromDesignator(pass);
     it.ok = true;
@@ -384,7 +395,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassAppendBatch(
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
     for (int i = 0; i < bullets.size(); ++i) {
         PassAppendItem it = rcRenderPassBullet(
-            bullets.at(i).toObject(),
+            rlWithCallPriority(bullets.at(i).toObject(), req),
             req.value(QStringLiteral("pass")).toString(),     // ANTS-4354
             req.value(QStringLiteral("status")).toString());  // ANTS-6372
         if (it.ok && taken.contains(it.synthId)) {
@@ -518,8 +529,8 @@ QJsonDocument rcdetail::rlPassStoreAppend(const QJsonObject &req, bool batch,
     QSet<QString> seen;
     for (int i = 0; i < inputs.size(); ++i) {
         QString code, message;
-        const PassAppendItem it = rcRenderPassBullet(inputs.at(i).toObject(), fallbackPass,
-                                                     fallbackStatus);
+        const PassAppendItem it = rcRenderPassBullet(
+            rlWithCallPriority(inputs.at(i).toObject(), req), fallbackPass, fallbackStatus);
         RoadmapMigrate::MigrationPlan plan;
         if (!it.ok) {
             code = it.code;
@@ -2046,7 +2057,93 @@ bool rcdetail::rlDeriveTrailerColumns(RoadmapStore &store, qint64 itemPk,
         if (hist)
             hist->record(itemPk, QStringLiteral("extras"), oldText, newText);
     }
+
+    // ANTS-8039 — a set priority follows a line the body gains, changes or
+    // loses. An item with no column value keeps the line as body text, which is
+    // where a read finds it.
+    const RoadmapParse::Priority declared = RoadmapParse::priorityIn(newBody);
+    if (before.priority && !(declared == RoadmapParse::priorityIn(before.body))
+        && !(declared == RoadmapStore::priorityOf(before)))
+        return rlWritePriority(store, itemPk, before, declared, hist, error);
     return true;
+}
+
+QJsonObject rcdetail::rlWithCallPriority(QJsonObject bullet, const QJsonObject &call) {
+    const QString band = QStringLiteral("priority"), reason = QStringLiteral("priority_reason");
+    if (!bullet.contains(band) && !bullet.contains(reason))
+        for (const QString &k : {band, reason})
+            if (call.contains(k)) bullet[k] = call.value(k);
+    return bullet;
+}
+
+QString rcdetail::rlPassBodyWithPriority(const QString &body,
+                                         const RoadmapParse::Priority &priority) {
+    static const QRegularExpression rxRule(QStringLiteral("\\s*\\n-{3,}\\s*$"));
+    QString text = RoadmapParse::withoutPriorityLines(body);
+    const auto m = rxRule.match(text);
+    const QString rule = m.captured(0);   // the block's closing `---`, if any
+    text.chop(rule.size());
+    if (!text.isEmpty())
+        text += QStringLiteral("\n\n");
+    return text + RoadmapRender::priorityLine(priority) + rule;
+}
+
+QString rcdetail::rlPriorityText(const RoadmapParse::Priority &p) {
+    if (p.band == 0)
+        return {};
+    return p.reason.isEmpty() ? QString::number(p.band)
+                              : QStringLiteral("%1 — %2").arg(p.band).arg(p.reason);
+}
+
+bool rcdetail::rlWritePriority(RoadmapStore &store, qint64 itemPk,
+                               const RoadmapStore::ItemWrite &before,
+                               const RoadmapParse::Priority &priority,
+                               HistoryContext *hist, QString *error) {
+    if (!store.setItemPriority(itemPk, priority, QStringLiteral("asserted"), error))
+        return false;
+    if (hist)
+        hist->record(itemPk, QStringLiteral("priority"),
+                     rlPriorityText(RoadmapStore::priorityOf(before)),
+                     rlPriorityText(priority));
+    return true;
+}
+
+QString rcdetail::rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Priority *out) {
+    *out = {};
+    const QJsonValue band   = args.value(QStringLiteral("priority"));
+    const QJsonValue reason = args.value(QStringLiteral("priority_reason"));
+    if (!reason.isUndefined() && !reason.isNull() && !reason.isString())
+        return QStringLiteral("`priority_reason` takes one line of text");
+    const QString text = RoadmapRender::withoutStop(
+        rcSanitizeBulletField(reason.toString(), 300).simplified());
+    if (band.isUndefined() || band.isNull())
+        return text.isEmpty() ? QString()
+                              : QStringLiteral("`priority_reason` needs `priority` beside it");
+    const int value = band.toInt(0);   // 0 for a string or a fraction too
+    if (value < 1 || value > 5)
+        return QStringLiteral("`priority` takes a whole number from 1 (highest) to 5");
+    const RoadmapParse::Priority p{value, text};
+    // A reason that names another trailer key, say, would not read back.
+    if (!(RoadmapParse::priorityIn(RoadmapRender::priorityLine(p)) == p))
+        return QStringLiteral("`priority_reason` cannot be written on one `Priority:` line; "
+                              "leave out trailer keys such as `Kind:`");
+    *out = p;
+    return {};
+}
+
+QString rcdetail::rlTakeBulletPriority(QJsonObject &bullet) {
+    RoadmapParse::Priority p;
+    if (const QString why = rlReadPriorityArgs(bullet, &p); !why.isEmpty())
+        return why;
+    bullet.remove(QStringLiteral("priority_reason"));
+    if (p.band == 0)
+        return {};
+    if (!p.reason.isEmpty())
+        bullet[QStringLiteral("priority_reason")] = p.reason;
+    const QString body = bullet.value(QStringLiteral("body")).toString();
+    if (const QString without = RoadmapParse::withoutPriorityLines(body); without != body)
+        bullet[QStringLiteral("body")] = without;
+    return {};
 }
 
 // A body value in the column's stored form: a kind through rlCanonicalKind, as
@@ -2070,6 +2167,10 @@ static QString rlColumnValue(const RoadmapStore::ItemWrite &w, const RlTrailerKe
 // a copy of the column.
 static bool rlStripDropsOnlyColumnCopies(const RoadmapStore::ItemWrite &w,
                                          const QString &stripped) {
+    const RoadmapParse::Priority oldPriority = RoadmapParse::priorityIn(w.body);
+    if (!(RoadmapParse::priorityIn(stripped) == oldPriority)
+        && !(oldPriority == RoadmapStore::priorityOf(w)))
+        return false;
     const RoadmapParse::TrailerValues oldTv = RoadmapParse::trailerValuesIn(w.body);
     const RoadmapParse::TrailerValues newTv = RoadmapParse::trailerValuesIn(stripped);
     for (const RlTrailerKey &k : kRlTrailerKeys) {
@@ -2087,7 +2188,9 @@ std::optional<QString> rcdetail::rlRedundantTrailerRunStripped(
         const RoadmapStore::ItemWrite &w, bool *conflict) {
     if (conflict)
         *conflict = false;
-    QString stripped = RoadmapParse::stripTrailingTrailerLines(w.body);
+    QString stripped = RoadmapParse::stripTrailingTrailerLines(
+        w.body, w.priority ? RoadmapParse::PriorityLines::Strip
+                           : RoadmapParse::PriorityLines::Keep);
     if (stripped == w.body)
         return std::nullopt;
     if (!rlStripDropsOnlyColumnCopies(w, stripped)) {
@@ -2876,6 +2979,13 @@ bool rcdetail::rlFillItemBody(const QJsonObject &bulletReq,
     }
     if (!body.isEmpty())
         provenance.insert(QStringLiteral("body"), QStringLiteral("asserted"));
+    // ANTS-8039 — checked by rlTakeBulletPriority(), which took any
+    // `Priority:` line out of the body too.
+    if (const int band = bulletReq.value(QStringLiteral("priority")).toInt()) {
+        RoadmapStore::setPriorityOf(
+            w, {band, bulletReq.value(QStringLiteral("priority_reason")).toString()});
+        provenance.insert(QStringLiteral("priority"), QStringLiteral("asserted"));
+    }
     w.provenance = std::move(provenance);
     return true;
 }

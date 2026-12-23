@@ -43,8 +43,7 @@ fresh copy and orphan its predecessor, for ever. The `ambiguous_rematch` note
 must still fire: the pairing rests on order alone and the reader should know.
 
 **INV-3 — a re-run never clears a field the plan does not carry.** `milestone`
-and not `priority`: `priority` is in neither `setItemField()`'s allowlist nor
-`QString`-typed, so the obvious recipe cannot run at all.
+and not `priority`: a source file can carry a priority.
 
 **INV-4 — an item absent from source is deleted and reported (ANTS-5287).**
 Four items load; an intervening run edits the fourth's headline so it has a

@@ -3328,6 +3328,8 @@ if(ANTS_TESTS)
                 tests/features/roadmap_query_source_filter/test_roadmap_query_source_filter.cpp
                 # ANTS-4989 — the observable for 3.5.3's review-fix rule.
                 tests/features/roadmap_log_review_kind_advisory/test_roadmap_log_review_kind_advisory.cpp
+                # ANTS-8039 — an item's priority through the verbs.
+                tests/features/roadmap_priority/test_roadmap_priority.cpp
                 tests/features/mcp_feedback_log/test_mcp_feedback_log.cpp
                 # ANTS-4513 the feedback corpus in the roadmap store (INV-1..10).
                 tests/features/feedback_store/test_feedback_store.cpp
@@ -5002,6 +5004,8 @@ if(ANTS_TESTS)
                 # ANTS-8038 — which `Source:` names are a review's, their old
                 # spellings and the corrections.
                 tests/features/roadmap_source_origin/test_roadmap_source_origin.cpp
+                # ANTS-8039 — which line is a `Priority:` line.
+                tests/features/roadmap_priority/test_priority_line.cpp
                 # ANTS-4066 — a bold marker inside backticks is a code span,
                 # not emphasis. Drives parseBullets() on hand-written markdown,
                 # which is the level the truncation happens at.

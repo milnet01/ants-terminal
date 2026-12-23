@@ -106,10 +106,16 @@ QVector<Field> fieldsOf(const PlannedItem &it, const RoadmapStore::ItemWrite &cu
         return Field{column, canonList(p), canonList(s), p.isEmpty(), s.isEmpty()};
     };
     // § 2.6 — "the plan is authoritative only for the fields it carries".
-    // priority, resolution, milestone, visibility and the three dates are NOT
-    // here, and their absence is the whole invariant: a source file cannot
-    // express them, so a re-run must never clear one a human set through
-    // roadmap_log. INV-3.
+    // resolution, milestone, visibility and the three dates are NOT here, and
+    // their absence is the whole invariant: a source file cannot express them,
+    // so a re-run must never clear one a human set through roadmap_log. INV-3.
+    // `priority` is absent too: applyPlanPriority() owns it (ANTS-8039), and
+    // its reason is carried here so `extras` neither differs over it nor drops it.
+    QJsonObject planExtras   = it.extras;
+    QJsonObject storedExtras = cur.extras;
+    const QLatin1String reasonKey(RoadmapStore::kPriorityReasonKey);
+    if (const QJsonValue reason = storedExtras.take(reasonKey); !reason.isUndefined())
+        planExtras.insert(reasonKey, reason);
     return {
         plain(QStringLiteral("status"), it.status, cur.status),
         plain(QStringLiteral("headline"), it.headline, cur.headline),
@@ -119,9 +125,9 @@ QVector<Field> fieldsOf(const PlannedItem &it, const RoadmapStore::ItemWrite &cu
         plain(QStringLiteral("body"), it.body, cur.body),
         list(QStringLiteral("lanes"), it.lanes, cur.lanes),
         list(QStringLiteral("evidence"), it.evidence, cur.evidence),
-        Field{QStringLiteral("extras"), RoadmapStore::canonicalJson(it.extras),
+        Field{QStringLiteral("extras"), RoadmapStore::canonicalJson(planExtras),
               RoadmapStore::canonicalJson(cur.extras), it.extras.isEmpty(),
-              cur.extras.isEmpty()},
+              storedExtras.isEmpty()},
     };
 }
 
@@ -253,6 +259,9 @@ struct Loader {
         QVector<RoadmapMigrateLoad::Outcome::UpdatedItem::Value> values;   // ANTS-4507
     };
     bool applyPlanFields(const PlannedItem &it, qint64 itemPk, FieldChanges *chg);
+    bool applyPlanPriority(const PlannedItem &it, qint64 itemPk,
+                           const RoadmapStore::ItemWrite &cur, int *seq,
+                           const std::function<bool()> &primeSeq, FieldChanges *chg);
     bool recordHistory(qint64 itemPk, const QString &field, const QString &oldValue,
                        const QString &newValue, int *seq);
 };
@@ -774,11 +783,56 @@ bool Loader::matchItems() {
     return true;
 }
 
-bool Loader::applyPlanFields(const PlannedItem &it, qint64 itemPk, FieldChanges *chg) {
+// ANTS-8039 — whether a planned `Priority:` value belongs in the column. It
+// stays body text where the line was not in the trailer run, and where the
+// stored item already holds its value that way: no re-import moves it.
+bool priorityStaysInBody(const PlannedItem &it, const RoadmapStore::ItemWrite &cur) {
+    return !cur.priority && (RoadmapParse::priorityIn(cur.body).band > 0
+                             || RoadmapParse::priorityIn(it.body).band > 0);
+}
+
+// The priority half of applyPlanFields(), on its rules: a file without the line
+// does not clear a stored value.
+bool Loader::applyPlanPriority(const PlannedItem &it, qint64 itemPk,
+                               const RoadmapStore::ItemWrite &cur, int *seq,
+                               const std::function<bool()> &primeSeq, FieldChanges *chg) {
+    const RoadmapParse::Priority stored = RoadmapStore::priorityOf(cur);
+    if (it.priority == stored)
+        return true;
+    const auto text = [](const RoadmapParse::Priority &p) {
+        return p.band > 0 ? RoadmapRender::priorityLine(p) : QString();
+    };
+    const Field f{QStringLiteral("priority"), text(it.priority), text(stored),
+                  it.priority.band == 0, stored.band == 0};
+    if (f.planEmpty) {
+        // A pass block never carries the line, so its absence says nothing.
+        if (plan.sources.at(it.sourceIndex).format == QLatin1String("pass-headings"))
+            return true;
+        fieldConflict(chg->id, f.column);
+        chg->fieldsSuppressed.append(f.column);
+        chg->values.append(valueChange(f, true));
+        return true;
+    }
+    if (!store.setItemPriority(itemPk, it.priority, QStringLiteral("asserted"), &err))
+        return fail(err);
+    if (!primeSeq() || !recordHistory(itemPk, f.column, f.storedText, f.planText, seq))
+        return false;
+    chg->changed = true;
+    chg->changedGoverned = true;
+    chg->fields.append(f.column);
+    chg->values.append(valueChange(f, false));
+    return true;
+}
+
+bool Loader::applyPlanFields(const PlannedItem &planned, qint64 itemPk, FieldChanges *chg) {
     const auto stored = storedItems.constFind(itemPk);
     if (stored == storedItems.constEnd())
         return fail(QStringLiteral("no such item %1").arg(itemPk));
     const RoadmapStore::ItemWrite *const cur = &stored.value();
+    const bool priorityInBody = priorityStaysInBody(planned, *cur);
+    PlannedItem it = planned;
+    if (priorityInBody)
+        it.body = planned.bodyWithPriority;
 
     int seq = 0;
     bool seqPrimed = false;
@@ -869,6 +923,9 @@ bool Loader::applyPlanFields(const PlannedItem &it, qint64 itemPk, FieldChanges 
         if (f.column != QLatin1String("extras"))
             chg->changedGoverned = true;
     }
+
+    if (!priorityInBody && !applyPlanPriority(it, itemPk, *cur, &seq, primeSeq, chg))
+        return false;
 
     // § 2.6 (ANTS-4343) — the one id_origin transition. A synthesised row the
     // source now declares becomes `parsed`. The plan side is checked HERE:
@@ -1496,6 +1553,11 @@ RoadmapStore::ItemWrite itemWriteFrom(const PlannedItem &it, qint64 projectId,
     w.evidence = it.evidence;
     w.extras = it.extras;
     w.provenance = it.provenance;
+    // ANTS-8039 — a line still in the body supplies the value from there.
+    if (it.priority.band > 0 && RoadmapParse::priorityIn(it.body).band == 0) {
+        RoadmapStore::setPriorityOf(w, it.priority);
+        w.provenance.insert(QStringLiteral("priority"), QStringLiteral("asserted"));
+    }
     w.sectionId = sectionId;
     w.position = it.position;
     return w;

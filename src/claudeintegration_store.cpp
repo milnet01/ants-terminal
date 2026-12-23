@@ -213,6 +213,21 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "Under op:\"append_batch\" the call-level value is "
                         "the fallback for a bullet without one.");
 
+                    // ANTS-8039 — the importance band and why.
+                    QJsonObject priorityProp;
+                    priorityProp["type"]    = "integer";
+                    priorityProp["minimum"] = 1;
+                    priorityProp["maximum"] = 5;
+                    priorityProp["description"] = QStringLiteral(
+                        "Importance, 1 (highest) to 5, as a `Priority:` line. "
+                        "append_batch: the call-level pair is the fallback.");
+                    QJsonObject priorityReasonProp;
+                    priorityReasonProp["type"]      = "string";
+                    priorityReasonProp["maxLength"] = 300;
+                    priorityReasonProp["description"] = QStringLiteral(
+                        "One line saying why; needs `priority` beside it, or "
+                        "field:\"priority\" on an amend.");
+
                     QJsonObject bodyProp;
                     bodyProp["type"]      = "string";
                     bodyProp["maxLength"] = 4000;
@@ -730,6 +745,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     bulletItemProps["status"] = statusProp;
                     bulletItemProps["kind"] = kindProp;
                     bulletItemProps["source"] = sourceProp;
+                    bulletItemProps["priority"] = priorityProp;
+                    bulletItemProps["priority_reason"] = priorityReasonProp;
                     bulletItemProps["body"] = bodyProp;
                     bulletItemProps["layman"] = laymanProp;
                     bulletItemProps["lanes"] = lanesProp;
@@ -1035,12 +1052,13 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         QJsonObject idP;    idP["type"] = "string";
                         QJsonObject fieldP; fieldP["type"] = "string";
                         fieldP["enum"] = QJsonArray{"layman", "kind", "source",
-                                                    "lanes", "evidence"};
+                                                    "lanes", "evidence", "priority"};
                         QJsonObject valueP;
-                        valueP["type"] = QJsonArray{"string", "array"};
+                        valueP["type"] = QJsonArray{"string", "array", "integer", "null"};
                         entryProps["id"]    = idP;
                         entryProps["field"] = fieldP;
                         entryProps["value"] = valueP;
+                        entryProps["priority_reason"] = priorityReasonProp;
                         QJsonObject entry;
                         entry["type"]       = "object";
                         entry["properties"] = entryProps;
@@ -1147,6 +1165,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     props["headline"]      = headlineProp;
                     props["kind"]          = kindProp;
                     props["source"]        = sourceProp;
+                    props["priority"]      = priorityProp;
+                    props["priority_reason"] = priorityReasonProp;
                     props["body"]          = bodyProp;
                     props["layman"]        = laymanProp;
                     props["lanes"]         = lanesProp;
@@ -1162,7 +1182,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     fieldProp["enum"] = QJsonArray{
                         QStringLiteral("layman"), QStringLiteral("kind"),
                         QStringLiteral("source"), QStringLiteral("lanes"),
-                        QStringLiteral("evidence"), QStringLiteral("section")};
+                        QStringLiteral("evidence"), QStringLiteral("priority"),
+                        QStringLiteral("section")};
                     fieldProp["description"] = QStringLiteral(
                         "op:\"amend_field\" — the trailer COLUMN to write, or "
                         "`section` to move the item to the section `value` "
@@ -1171,16 +1192,15 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "Only `layman` is nullable: an empty kind or source "
                         "refuses bad_args.");
                     QJsonObject valueProp;
-                    { QJsonArray ty; ty.append(QStringLiteral("string"));
-                                     ty.append(QStringLiteral("array"));
-                      valueProp["type"] = ty; }
+                    valueProp["type"] = QJsonArray{"string", "array", "integer", "null"};
                     valueProp["description"] = QStringLiteral(
                         "op:\"amend_field\" — the replacement value. The "
                         "key must be PRESENT; for `layman` an empty string "
                         "clears the column. `lanes` / `evidence` take an "
                         "array of strings, or the comma-separated form the "
                         "trailer line uses — both are accepted, and the "
-                        "stored bytes are canonicalised either way.");
+                        "stored bytes are canonicalised either way. "
+                        "`priority` takes 1 to 5, or null to clear it.");
                     QJsonObject beforeIdProp;
                     beforeIdProp["type"] = QStringLiteral("string");
                     beforeIdProp["description"] = QStringLiteral(
@@ -1958,6 +1978,13 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "Keep only items whose Source names a review or check, any "
                         "spelling (true), or only the rest (false).");
                     props["from_review"] = fromReviewProp;
+                    // ANTS-8039
+                    QJsonObject priorityFilterProp;
+                    priorityFilterProp["type"] = QJsonArray{"integer", "array"};
+                    priorityFilterProp["description"] = QStringLiteral(
+                        "Keep only these priority bands, one number 1-5 or an array. "
+                        "3 also matches items with no priority.");
+                    props["priority"] = priorityFilterProp;
                     // ANTS-3391 — `query` keyword text-filter.
                     QJsonObject queryProp;
                     queryProp["type"] = "string";

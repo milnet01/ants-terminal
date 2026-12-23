@@ -519,7 +519,7 @@ fixtures must assert a *value*, not merely that nothing moved.
   counts them, and a verb issuing its own SQL against these tables would be the
   second place that knows the schema.
 - `docs/specs/ANTS-3765-roadmap-migration-load.md` — INV-3's enumeration names
-  `milestone`, `resolution`, `visibility` and `priority` but not the three
+  `milestone`, `resolution` and `visibility` but not the three
   dates, while `Loader::fieldsOf()`'s comment does name them. Widen the
   invariant's list; its claim already covers them.
 - `docs/standards/mcp-error-codes.md` — gains `not_a_git_repo` and

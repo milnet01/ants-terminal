@@ -334,6 +334,16 @@ Optional pieces:
   `Source:` and `Layman:` each also read `**Label:**`; `rxEvidence()`
   does not, so `**Evidence:** shot.png` declares nothing, with no warning,
   and the bullet reads as one with no evidence. Write the label plain.
+- **`Priority: <1-5> — <reason>`** — priority band, `1` highest.
+  Required on a review finding (§ 3.8), optional elsewhere. § 3.5.2 owns the
+  bands. **A CRITICAL / HIGH / MEDIUM / LOW word in the headline is not
+  read.** The line stands on its own: the label, a digit `1` to `5`, then
+  the end of the line, a full stop, or a dash and a one-line reason.
+  `Priority: LOW`, `2.5` and a line that also holds another trailer key
+  are prose. Case-sensitive label, bold accepted, last line wins.
+  `roadmap_log` writes it from `priority` and `priority_reason`,
+  `roadmap_query` returns both and filters on the band, and
+  `roadmap-data-model.md` § 7.5 says where the store keeps it.
 - **Link lines: `Splits-from:`, `Blocked-by:`, `Duplicate-of:`,
   `Supersedes:`** — the ids this item has that relationship to.
   `roadmap-data-model.md` § 6 defines the four types. Each line is a
@@ -610,28 +620,40 @@ This is the rule that everything else hangs on:
 Items in a section are executed **top-to-bottom**, regardless of
 their IDs. The ID identifies the bullet permanently; the
 position in the file declares its priority. When new items are
-inserted (e.g. a `/audit` finding):
+inserted (e.g. a `check-code` finding):
 
 1. **Insert at the position they should be tackled.** A
    CRITICAL audit finding goes near the top of the active
    release block (under the Tier-1 heading if one exists). A LOW
    finding goes lower. The author *chooses* the position based
-   on priority.
+   on priority. **§ 3.5.4 step 1 is the one exception**: open review
+   findings are worked before everything else, in `Priority:` order, and
+   position only breaks a tie among them.
 2. **Assign the next free ID.** Don't shuffle existing IDs to
    keep the section monotonic — that's the anti-pattern this
    sub-spec prevents.
 3. **Document the priority in the bullet body.** A line like
    `Priority: 1 — security blocker` makes the position choice
-   auditable. The value is a band, `1` (highest) to `5`; the prose
-   after the dash is the reason, not the value. The line is for a
-   reader: nothing parses it (`roadmap-data-model.md` § 7.5). An
-   older bullet carrying a severity word instead
-   (`Priority: CRITICAL`) is not rewritten.
+   auditable. The field is a band `1`–`5`; the prose after the
+   dash is the reason, not the value. **The band says how much harm the
+   problem does, whatever word its reviewer used**:
+   - `1` critical — a shipped feature is broken, data can be lost, or a
+     security hole is open by default;
+   - `2` high — a real fault on a path many users take;
+   - `3` medium — a fault on an uncommon path, or code or text that would
+     mislead the next change;
+   - `4` low — a real problem with little effect;
+   - `5` — unused by reviews, free for the author.
+
+   So a readability finding is rarely above `3`. An open review finding
+   with no line counts as `3`. An older
+   bullet carrying a severity word instead (`Priority: CRITICAL`)
+   is not rewritten.
 
 This means a section's IDs may be **non-monotonic** in document
 order (e.g. `0003, 0017, 0004, 0012`). That is correct and
 expected. The agent reads the file top-to-bottom and works the
-items in that order.
+items in that order, within the two tiers § 3.5.4 step 1 sets.
 
 #### 3.5.3 Kinds and Sources
 
@@ -788,11 +810,12 @@ When an LLM agent (Claude Code, Codex, etc.) is told *"work the
 roadmap"*, it MUST:
 
 1. Read the file top-to-bottom. **Then take review findings first, whatever
-   their kind** (user, 2026-12-23): the first 🚧, else the first 📋, whose
+   their kind** (user, 2026-12-23): a 🚧, else a 📋, whose
    `Source:` names a review (§ 3.5.3), or whose declared `Kind:` is
-   `review-fix`, `audit-fix` or `doc-fix`, in document order, in any version,
+   `review-fix`, `audit-fix` or `doc-fix`, in any version,
    phase or hoisted fold-in `##` block whose heading does not read
-   `shipped`. Skip an item on step 3's terms (💭, blocked). Only when none is
+   `shipped`. **Take the lowest `Priority:` number first** (§ 3.5.2), and
+   document order within one band. Skip an item on step 3's terms (💭, blocked). Only when none is
    workable, go on to step 2. **This outranks position** (§ 3.5.2), which
    orders the other items among themselves. It reads the bullet's own
    fields, never the section heading.
@@ -920,16 +943,16 @@ and heading wording change.
 ```markdown
 ### 🐛 Regressions reported post-0.7.55 (user, 2026-04-28)
 
-- 📋 [ANTS-0512] **HIGH — Background-tasks button no longer shows up.**
+- 📋 [ANTS-0512] **Background-tasks button no longer shows up.**
   …
 
 ### 🔍 Audit fold-in (2026-04-28)
 
-- 📋 [ANTS-0518] **CRITICAL — SARIF export not atomic.** …
+- 📋 [ANTS-0518] **SARIF export not atomic.** …
 
 ### 🔍 Code review fold-in (2026-04-23)
 
-- 📋 [ANTS-0521] **HIGH — TerminalGrid / TerminalWidget cohesion smell.**
+- 📋 [ANTS-0521] **TerminalGrid / TerminalWidget cohesion smell.**
   …
 
 ### 📚 Documentation review fold-in (2026-04-15)
@@ -938,11 +961,12 @@ and heading wording change.
   Doc says `osc-8-handler`, code uses `osc8-handler`.
   Kind: doc-fix.
   Source: review-contract-2026-04-15.
+  Priority: 3 — a plugin author copies the wrong name.
   Lanes: docs.
 
 ### 🐛 Static-analysis fold-in (2026-04-12)
 
-- 📋 [ANTS-0535] **MEDIUM — cppcheck `nullPointerArithmetic`.** …
+- 📋 [ANTS-0535] **cppcheck `nullPointerArithmetic`.** …
 
 ### 🧹 Debt-sweep fold-in (2026-04-28)
 
@@ -978,10 +1002,11 @@ Conventions for any findings fold-in:
 - **Source-stamp the heading** — `(user, …)`, `(audit, …)`,
   `(review-code, …)`, `(static-analysis, …)`,
   `(cppcheck, …)`, etc.
-- **Severity in the headline** — `**CRITICAL — …**`,
-  `**HIGH — …**`, `**MEDIUM — …**`, `**LOW — …**`.
-- **Position by priority** — Tier-1 / CRITICAL items go above
-  existing Tier-2 / HIGH items.
+- **Severity in `Priority:`, not in the headline** — § 3.5.2 step 3 says
+  what each band means. An older headline that opens with a severity word is
+  not rewritten.
+- **Position by priority** — a lower `Priority:` number goes above a higher
+  one.
 - **A section heading never substitutes for `Kind:` or `Source:`.** The
   canonical bullet carries `Kind:` **and** `Source:` explicitly on every
   actionable item (§3.5.3); section context is only a human hint, never a

@@ -166,6 +166,10 @@ std::optional<BulletRecord> recordFor(const RoadmapStore::ItemWrite &it,
     // a missing one: that emission writes no trailer line at all, so there is
     // nothing for the render to have composed.
     rec->composedTrailers = emitted.keys();
+    // ANTS-8039 — a pass block has no slot for the line, so the column is the
+    // only place its value can come from.
+    if (passHeadings && it.priority)
+        rec->priority = RoadmapStore::priorityOf(it);
     // firstLine / lastLine stay 0: a store has no lines to number, and no walk
     // can invent them. INV-2's one declared field difference.
     return rec;

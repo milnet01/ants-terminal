@@ -460,6 +460,30 @@ const QRegularExpression &rxTrailerLabelAnywhere() {
     return rx;
 }
 
+// ANTS-8039 — one `Priority:` line, `masked` being its own mask. Empty when
+// the line is not one: the band is a digit 1 to 5 followed by the line's end,
+// one full stop, or a dash and a reason. So `2.5`, `1-3` and a severity word
+// declare nothing, nor does a line that also holds another trailer key.
+Priority priorityOfLine(QStringView line, QStringView masked) {
+    static const QRegularExpression rx(QStringLiteral(
+        "^[ \\t]*(?:\\*\\*)?Priority:(?:\\*\\*)?[ \\t]*([1-5])"
+        "(?:\\.?[ \\t]*$|[ \\t]*(—)|[ \\t]+(–|--?)(?=[ \\t]))"));
+    if (!masked.contains(QLatin1String("Priority:")))
+        return {};
+    const QString text = masked.toString();
+    const auto m = rx.match(text);
+    if (!m.hasMatch() || rxTrailerLabelAnywhere().match(text, m.capturedEnd(0)).hasMatch())
+        return {};
+    Priority out;
+    out.band = m.captured(1).toInt();
+    if (m.capturedLength(2) > 0 || m.capturedLength(3) > 0) {
+        out.reason = line.mid(m.capturedEnd(0)).trimmed().toString();
+        if (out.reason.endsWith(QLatin1Char('.')))
+            out.reason.chop(1);
+    }
+    return out;
+}
+
 using CandidatePred = bool (*)(const QString &);
 
 // ANTS-4504 — a length-preserving view of `body` in which every inline code
@@ -577,7 +601,26 @@ bool lineBeginsTrailerDecl(QStringView line) {
     for (const auto &[key, cs] : keys)
         if (line.startsWith(key, cs))
             return true;
-    return false;
+    return priorityOfLine(line, line).band > 0;
+}
+
+// The last `Priority:` line of `body`; `masked` is maskQuotedRegions(body).
+Priority priorityMasked(const QString &body, const QString &masked) {
+    if (!masked.contains(QLatin1String("Priority:")))
+        return {};
+    Priority last;
+    qsizetype from = 0;
+    while (from <= body.size()) {
+        qsizetype end = body.indexOf(QLatin1Char('\n'), from);
+        if (end < 0)
+            end = body.size();
+        const Priority p = priorityOfLine(QStringView(body).mid(from, end - from),
+                                          QStringView(masked).mid(from, end - from));
+        if (p.band > 0)
+            last = p;
+        from = end + 1;
+    }
+    return last;
 }
 
 // Index of the first SENTENCE-terminating full stop — one at end of line or
@@ -876,6 +919,7 @@ parsePassHeadingBullets(const QStringList &lines) {
         // ANTS-5678 — what roadmap_query emits as `body` (ANTS-4557): the
         // block's lines after the heading, which is never one of them.
         rec.bodyProse      = passBody;
+        rec.priority       = priorityIn(passBody);
         rec.sectionHeading = walk.heading();
         rec.sectionLevel   = walk.level();
         if (!walk.heading().isEmpty()) {
@@ -1521,6 +1565,7 @@ void fillBulletRecord(BulletRecord &rec, const QString &head, const QString &bod
     rec.layman   = tv.layman.value;     // ANTS-1154-INV-4
     rec.evidence = tv.evidenceList;     // ANTS-3382
     rec.source   = tv.source.value;     // ANTS-3764
+    rec.priority = priorityMasked(body, masked);   // ANTS-8039
     rec.body = body;
 }
 }  // namespace
@@ -1845,7 +1890,6 @@ bool isRetiredReviewKind(const QString &kind) {
     const QString k = kind.trimmed().toLower();
     return k == QLatin1String("review-fix") || k == QLatin1String("audit-fix");
 }
-
 
 // ANTS-4575 — see the header for why this is `id == boldId` and not a test
 // on `idToken`. Both conjuncts are load-bearing: boldId alone is non-empty
@@ -2230,6 +2274,26 @@ TrailerValues trailerValuesIn(const QString &body) {
     return trailerValuesMasked(body, maskQuotedRegions(body));
 }
 
+Priority priorityIn(const QString &body) {
+    if (!body.contains(QLatin1String("Priority:")))
+        return {};
+    return priorityMasked(body, maskQuotedRegions(body));
+}
+
+QString withoutPriorityLines(const QString &body) {
+    if (priorityIn(body).band == 0)
+        return body;
+    const QStringList lines  = body.split(QLatin1Char('\n'));
+    const QStringList masked = maskQuotedRegions(body).split(QLatin1Char('\n'));
+    QStringList kept;
+    for (qsizetype i = 0; i < lines.size(); ++i)
+        if (priorityOfLine(lines.at(i), masked.at(i)).band == 0)
+            kept << lines.at(i);
+    while (!kept.isEmpty() && kept.last().trimmed().isEmpty())
+        kept.removeLast();   // the blank line that stood before a closing one
+    return kept.join(QLatin1Char('\n'));
+}
+
 const QStringList &trailerFields() {
     static const QStringList f{QStringLiteral("layman"), QStringLiteral("kind"),
                                QStringLiteral("source"), QStringLiteral("lanes"),
@@ -2384,10 +2448,14 @@ bool declaresLinkLine(const QString &text) {
 //
 // The columns are extracted from the FULL body, before this runs: it changes
 // what is STORED, never what is read.
-QString stripTrailingTrailerLines(const QString &body) {
+QString stripTrailingTrailerLines(const QString &body, PriorityLines priority) {
     if (body.isEmpty())
         return body;
     const QStringList lines = body.split(QLatin1Char('\n'));
+    const auto isPriority = [&](const QString &line) {
+        return priority == PriorityLines::Strip && priorityOfLine(line, line).band > 0;
+    };
+    const auto priorityLines = std::count_if(lines.cbegin(), lines.cend(), isPriority);
 
     // Line-initial declarations per key, over the WHOLE body — the input to the
     // only-declaration condition. A mid-sentence mention is not one, and does
@@ -2402,6 +2470,8 @@ QString stripTrailingTrailerLines(const QString &body) {
     qsizetype end = lines.size();
     for (; end > 0; --end) {
         const QString &line = lines.at(end - 1);
+        if (priorityLines == 1 && isPriority(line))
+            continue;
         const auto m = rxTrailerLineLabel().match(line);
         if (!m.hasMatch())
             break;

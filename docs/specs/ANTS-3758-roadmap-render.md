@@ -407,12 +407,12 @@ excluded:
    `milestone` joins them: `roadmap-format.md` defines no bullet line for it
    (a case-insensitive search of that standard returns nothing), so a store
    holding one has no way to render it and INV-1 would fail on any project that
-   set one. `resolution` and `priority` join them too, and so do two keys of
+   set one. `resolution` joins them too, and so do two keys of
    `extras`, `source_kind` and `source_status`. The migration writes those
    two keys from raw source tokens, and the render emits the canonical
    value, so a re-load cannot rebuild them. The rest of `extras` is
    compared, `unresolved_links` included. ANTS-3810 § 2.1.1 holds the
-   reasoning for all four.
+   reasoning for each.
 
 **The third family is excluded because markdown has no carrier for those
 fields, not because anything re-stamps them.** `putItem()` binds

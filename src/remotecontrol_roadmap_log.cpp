@@ -841,6 +841,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &sentReq,
         return cmdRoadmapLogPassAppend(sentReq, rp, md);
     }
 
+    // ANTS-8039 — before the counter is touched.
+    if (const QString why = rlTakeBulletPriority(req); !why.isEmpty())
+        return rlErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: %1").arg(why));
+
     if (status.isEmpty()) {
         return rlErr(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: status is required"));
@@ -3952,7 +3957,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
 
 namespace {
 
-// ANTS-5385 — one trailer-column change, validated and normalised before any
+// ANTS-5385 — one field change, validated and normalised before any
 // store is opened. Split out of op:"amend_field" so op:"amend_field_batch"
 // runs the same checks on each entry rather than a copy of them.
 struct RlFieldChange {
@@ -3962,6 +3967,7 @@ struct RlFieldChange {
     QString     display;    // the form echoed back
     QStringList evNotPath;  // ANTS-4527
     QJsonObject sourceWarning;  // rlSourceAdvisory() of a `source` value
+    RoadmapParse::Priority priority;  // field "priority"; band 0 clears it
 };
 
 // Reads `id`, `field` and `value` from `src` — the request, or one batch
@@ -3975,12 +3981,18 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         return mcp::refusal(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: op:\"%1\" needs `id` — the store's "
                            "own key, and the only locator it takes").arg(opName));
+    // ANTS-8039 — `priority` is not a trailer field: its value is a number and
+    // it has a reason beside it.
+    const bool isPriority = field == QLatin1String("priority");
+    if (!isPriority && src.contains(QStringLiteral("priority_reason")))
+        return mcp::refusal(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: `priority_reason` goes with field:\"priority\""));
     // A new column here needs a branch in BOTH ternary chains below
     // (`tm` and `oldValue`): each falls through to `evidence`.
     const QStringList &kEditable = RoadmapParse::trailerFields();
-    if (!kEditable.contains(field)) {
+    if (!isPriority && !kEditable.contains(field)) {
         return mcp::refusal(QStringLiteral("bad_args"),
-            QStringLiteral("roadmap_log: `field` must be one of %1, or "
+            QStringLiteral("roadmap_log: `field` must be one of %1, priority, or "
                            "`section` to move the item. `headline` is op:\"amend_headline\" "
                            "and `status` is op:\"flip\"; body prose is "
                            "op:\"amend_body\".").arg(kEditable.join(QStringLiteral(", "))));
@@ -3989,7 +4001,23 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         return mcp::refusal(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: op:\"%1\" needs `value` (the key must "
                            "be present; for layman an empty string clears the "
-                           "column)").arg(opName));
+                           "column, and for priority null does)").arg(opName));
+    if (isPriority) {
+        const QJsonObject args{
+            {field, src.value(QStringLiteral("value"))},
+            {QStringLiteral("priority_reason"), src.value(QStringLiteral("priority_reason"))}};
+        if (const QString why = rlReadPriorityArgs(args, &out->priority); !why.isEmpty())
+            return mcp::refusal(QStringLiteral("bad_args"),
+                QStringLiteral("roadmap_log: %1").arg(why));
+        out->id    = id;
+        out->field = field;
+        out->display = rlPriorityText(out->priority);
+        return {};
+    }
+    if (src.value(QStringLiteral("value")).isDouble())
+        return mcp::refusal(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: `value` for %1 is text; only `priority` "
+                           "takes a number").arg(field));
 
     const bool isList = (field == QLatin1String("lanes") ||
                          field == QLatin1String("evidence"));
@@ -4123,6 +4151,15 @@ QJsonObject rlLocateFieldChange(RoadmapStore &store, qint64 projectId,
     if (!before)
         return mcp::refusal(QStringLiteral("store_failed"), err);
 
+    if (field == QLatin1String("priority")) {
+        // Never shadowed: the write takes the body's own line out.
+        const RoadmapParse::Priority inBody = RoadmapParse::priorityIn(before->body);
+        *pkOut       = *pk;
+        *oldValueOut = rlPriorityText(inBody.band > 0 ? inBody
+                                                      : RoadmapStore::priorityOf(*before));
+        return {};
+    }
+
     // The body wins at render (roadmaprender's shadows(): declared at a line
     // start), AND the next body write recomputes this column by re-parsing the
     // body. So writing the column under a body declaration would be invisible
@@ -4156,6 +4193,61 @@ QJsonObject rlLocateFieldChange(RoadmapStore &store, qint64 projectId,
     *pkOut       = *pk;
     *oldValueOut = oldValue;
     return {};
+}
+
+// Writes one checked change and records it, inside the caller's transaction.
+bool rlWriteFieldChange(RoadmapStore &store, qint64 pk, const RlFieldChange &c,
+                        const QString &oldValue, HistoryContext &hist, QString *err) {
+    const QString asserted = QStringLiteral("asserted");
+    if (c.field != QLatin1String("priority")) {
+        if (!store.setItemField(pk, c.field, c.stored, asserted, err))
+            return false;
+        hist.record(pk, c.field, oldValue, c.display);
+        return true;
+    }
+
+    // ANTS-8039 — the value lives in one place: the column, or on a pass
+    // roadmap, whose blocks have no trailer slots, a line of the body.
+    const auto before = store.readItem(pk, err);
+    if (!before)
+        return false;
+    const auto dialect = RoadmapRender::dialectOf(store, before->projectId);
+    if (!dialect) {
+        if (err)
+            *err = QStringLiteral("the project's roadmap format could not be read");
+        return false;
+    }
+    const bool inBody = c.priority.band > 0 && RoadmapRender::isPassHeadings(*dialect);
+    const QString body = inBody ? rlPassBodyWithPriority(before->body, c.priority)
+                                : RoadmapParse::withoutPriorityLines(before->body);
+    if (body != before->body) {
+        const QString column = QStringLiteral("body");
+        if (body.isEmpty() ? !store.clearItemField(pk, column, asserted, err)
+                           : !store.setItemField(pk, column, body, asserted, err))
+            return false;
+        hist.record(pk, column, before->body, body);
+    }
+    const RoadmapParse::Priority inColumn = inBody ? RoadmapParse::Priority{} : c.priority;
+    if (inColumn == RoadmapStore::priorityOf(*before))
+        return true;
+    return rlWritePriority(store, pk, *before, inColumn, &hist, err);
+}
+
+// The new and the replaced value, for the reply. A priority is a number, null
+// where there is none, with its reason beside it.
+void rlPutFieldValues(QJsonObject &row, const RlFieldChange &c, const QString &oldValue) {
+    row[QStringLiteral("field")] = c.field;
+    if (c.field != QLatin1String("priority")) {
+        row[QStringLiteral("previous")] = oldValue;
+        row[QStringLiteral("value")]    = c.display;
+        return;
+    }
+    const auto number = [](int band) { return band > 0 ? QJsonValue(band) : QJsonValue(); };
+    // `oldValue` is rlPriorityText()'s, which opens with the band's one digit.
+    row[QStringLiteral("previous")] = number(oldValue.left(1).toInt());
+    row[QStringLiteral("value")]    = number(c.priority.band);
+    if (!c.priority.reason.isEmpty())
+        row[QStringLiteral("priority_reason")] = c.priority.reason;
 }
 
 }  // namespace
@@ -4226,18 +4318,14 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendField(const QJsonObject &req) {
                                                   &pkValue, &oldValue);
         !r.isEmpty())
         return QJsonDocument(r);
-    const QString &stored  = change.stored;
-    const QString &display = change.display;
     const QStringList &evNotPath = change.evNotPath;
 
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
     HistoryContext hist;               // ANTS-3822 § 2.5 — one op, one stamp
     hist.changedAt = rlHistoryStamp();
     const auto mutate = [&](QString *e) -> bool {
-        if (!store.setItemField(pkValue, field, stored,
-                                QStringLiteral("asserted"), e))
+        if (!rlWriteFieldChange(store, pkValue, change, oldValue, hist, e))
             return false;
-        hist.record(pkValue, field, oldValue, display);
         // ANTS-4501 § 2.2 — an amend is a modification, and cannot move status.
         if (!rlStampModified(store, pkValue, e))
             return false;
@@ -4257,12 +4345,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendField(const QJsonObject &req) {
     env[QStringLiteral("ok")]      = true;
     env[QStringLiteral("op")]      = QStringLiteral("amend_field");
     env[QStringLiteral("id")]      = id;
-    env[QStringLiteral("field")]   = field;
     env[QStringLiteral("amended")] = true;
     // Both sides echoed: the caller can see what it replaced without a second
     // query, which is the amend_body path's `body_paragraph` rationale.
-    env[QStringLiteral("previous")] = oldValue;
-    env[QStringLiteral("value")]    = display;
+    rlPutFieldValues(env, change, oldValue);
     if (const QJsonObject ev = rlEvidenceAdvisory(evNotPath); !ev.isEmpty())
         rlAddWarning(env, ev);                   // ANTS-4527
     if (!change.sourceWarning.isEmpty())
@@ -4386,10 +4472,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
     const auto mutate = [&](QString *e) -> bool {
         QSet<qint64> stamped;
         for (const Accepted &a : std::as_const(accepted)) {
-            if (!store.setItemField(a.pk, a.change.field, a.change.stored,
-                                    QStringLiteral("asserted"), e))
+            if (!rlWriteFieldChange(store, a.pk, a.change, a.oldValue, hist, e))
                 return false;
-            hist.record(a.pk, a.change.field, a.oldValue, a.change.display);
             if (!stamped.contains(a.pk)) {
                 if (!rlStampModified(store, a.pk, e))
                     return false;
@@ -4415,9 +4499,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
     for (const Accepted &a : std::as_const(accepted)) {
         QJsonObject row;
         row[QStringLiteral("id")]       = a.change.id;
-        row[QStringLiteral("field")]    = a.change.field;
-        row[QStringLiteral("previous")] = a.oldValue;
-        row[QStringLiteral("value")]    = a.change.display;
+        rlPutFieldValues(row, a.change, a.oldValue);
         amended.append(row);
         evNotPath << a.change.evNotPath;
         sourceWarnings.append({a.change.id, a.change.sourceWarning});

@@ -192,27 +192,10 @@ internal}; `priority` is `INTEGER 1..5 OR NULL`; the three date columns are
 `GLOB 'YYYY-MM-DD'`; `element.kind` ∈ {item, narration, table}.
 
 **`priority` is governed by `roadmap-data-model.md` § 7.5, which this spec
-points at rather than restating.** The corpus declares `Priority:` 88 times and
-**86 of those are already integers 1–5** (re-measured 2026-08-08); the only two
-prose values are `medium` and `LOW`. Import parses an integer straight through,
-maps a severity word by § 7.5's `CRITICAL → 1, HIGH → 2, MEDIUM → 3, LOW → 4`,
-and **leaves the column NULL where the field is absent** — § 3.3's rule for a
-field with no source-side counterpart, and the only safe behaviour when 4,290 of
-4,378 corpus items declare none: defaulting them would invent 4,290 values and
-label a standing top-priority item as least urgent. The source string is
-preserved in `extras` either way.
-
-**An earlier draft of this spec deferred that scale to § 5** on the grounds that
-"a severity vocabulary this project has never written down — no doc defines the
-set, and the direction (is `CRITICAL` 1 or 5?) is a convention, not a
-derivation". **Every clause of that was false when written**: § 7.5 is normative
-and states the range, the direction, the four-word mapping, band 5's reservation
-for someday-maybe work, and `INFO` having no band. The deferral is deleted, and
-the sentence is kept here because this is the *second* place the same defect
-appeared — the `Kind` table was the first (above), caught by loop 1 of this
-spec's own cold-eyes gate, while the identical defect in this paragraph survived
-all three loops. *Does this document re-open something a standard already
-settles?* is the check that would have caught both, and ANTS-4067 carries it.
+points at rather than restating.** A `Priority:` line opening with a digit `1` to
+`5` supplies the value. A severity word supplies nothing and stays in the body,
+and an item that declares none leaves the column NULL, § 3.3's rule for a field
+with no default: any value given there would be invented.
 
 ### 2.2 Un-anchor `rxKind()`, with the guard its sibling already has
 

@@ -69,6 +69,12 @@ struct PlannedItem {
     QString     idOrigin;      // "parsed" | "synthesised" | "quarantined"; "" while an id is owed
     QString     status;        // one of the store's five; never a source string
     QString     headline, kind, source, layman, body;
+    // ANTS-8039 — the bullet's `Priority:` value. Where its line sat in the
+    // trailing trailer run, `body` is without it and `bodyWithPriority` keeps
+    // it, for a stored item whose value lives in its body. Otherwise the two are
+    // equal and any such line is still in `body`.
+    RoadmapParse::Priority priority;
+    QString     bodyWithPriority;
     QStringList lanes, evidence;   // `Lanes:` / `Evidence:`
     QString     sectionSlug;   // the section this is filed under
     int         position = 0;  // § 2.11 — the ONE per-section sequence, shared

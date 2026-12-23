@@ -475,8 +475,7 @@ TEST(RoadmapMigrateLoad, Inv3ReRunKeepsFieldsThePlanDoesNotCarry) {
         planOf({item(QStringLiteral("A-1"), QStringLiteral("one"), QStringLiteral("s"), 0)});
     ASSERT_TRUE(RoadmapMigrateLoad::load(f.store, p, f.opts()).ok);
 
-    // `milestone` and not `priority`: priority is in neither setItemField()'s
-    // allowlist nor QString-typed, so the obvious recipe cannot run at all.
+    // `milestone` and not `priority`: a source file can carry a priority.
     const qint64 pk =
         f.scalar(QStringLiteral("SELECT item_pk FROM item WHERE id = 'A-1'")).toLongLong();
     ASSERT_TRUE(f.store.setItemField(pk, QStringLiteral("milestone"),

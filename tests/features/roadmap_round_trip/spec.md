@@ -16,7 +16,8 @@ exports, projected the same way, must be equal line for line, in order. The
 projection drops family 1 (internal items, with their elements and
 the `rel` lines naming them; a dropped item renders and is compared), family 2 (`history`, `citation`, `feedback_ref`,
 `id_prefix`) and family 3's item keys, including `extras.source_kind` /
-`source_status`. `rel` lines are compared.
+`source_status`. `rel` lines are compared, and so are an item's `priority` and
+`extras.priority_reason`, which its `Priority:` line carries.
 
 **INV-2 — a cycle is reported, not refused.** `A → B` then `B → A` under
 `blocked-by`: both writes succeed, the report holds one cycle with its smallest

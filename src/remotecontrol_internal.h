@@ -550,6 +550,25 @@ QJsonObject rlSourceAdvisory(const QString &source);
 // Corrects an old spelling in one new bullet's `source` and in its body's own
 // `Source:` line; returns rlSourceAdvisory() of the value as sent.
 QJsonObject rlCorrectBulletSource(QJsonObject &bullet);
+// ANTS-8039 — reads `priority` and `priority_reason` into `out` (band 0 when
+// neither is given), the reason on one line without its stop. Returns why a
+// value is refused, else an empty string.
+QString rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Priority *out);
+// The same check for one new bullet. A given priority also takes any
+// `Priority:` line out of the bullet's body, so the line is written once.
+QString rlTakeBulletPriority(QJsonObject &bullet);
+// `bullet` with the call's priority and reason, taken as a pair, where it names
+// neither itself.
+QJsonObject rlWithCallPriority(QJsonObject bullet, const QJsonObject &call);
+// A pass block's body with its one `Priority:` line set, before a closing rule.
+QString rlPassBodyWithPriority(const QString &body, const RoadmapParse::Priority &priority);
+// `2 — reason`, `2`, or nothing: a priority in the history.
+QString rlPriorityText(const RoadmapParse::Priority &p);
+// Stores an item's priority and records the change. `before` is the item as
+// it was; `hist` may be null.
+bool rlWritePriority(RoadmapStore &store, qint64 itemPk, const RoadmapStore::ItemWrite &before,
+                     const RoadmapParse::Priority &priority, HistoryContext *hist,
+                     QString *error);
 // A batch's per-item warnings: each distinct one added once, with `bullets`
 // naming the ids it applies to.
 void rlAddWarningsById(QJsonObject &env, const QVector<QPair<QString, QJsonObject>> &byId);

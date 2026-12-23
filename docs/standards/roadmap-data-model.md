@@ -316,10 +316,8 @@ date not derivable from history — the field is left empty.
 **"No default" is not "never harvested".** Leaving a field empty is what
 migration does when the *source* holds nothing for it; it is not licence to
 discard a value the source declares. No default means nothing is *invented*,
-never that a declared value is dropped. **`priority` is the one field whose
-source line is not harvested**: a `Priority:` line stays in the body as text for
-a reader (§ 7.5), so the column is empty on every migrated item and nothing is
-dropped.
+never that a declared value is dropped. § 7.5 says when a `Priority:` line
+fills the column and when it stays in the body.
 
 This is the only arrangement the corpus permits. Across the surveyed corpus,
 **two in five** items carry no `Kind:` (41%), and close to half carry no
@@ -368,7 +366,7 @@ this meaning.
 | `layman` | write (open) / publish (open, public) | One sentence, non-technical, for a non-programmer reader. **Not** the only published text — INV-2 publishes the full bullet; this is what a reader is shown first (`roadmap-format.md` § 3.5 puts it on the card face, the headline behind it). § 3.2 gates publish on it. |
 | `kind` | write | § 7.4. |
 | `source` | write | Where the item came from (`roadmap-format.md` § 3.5.3's `Source:`). "What did project X ask for" is a query on this field. Not to be confused with `provenance` (§ 7.7), which records how each field's *value* was obtained. |
-| `priority` | unused | § 7.5. Position is priority, and no write verb sets it. The column stays in the schema. |
+| `priority` | optional | § 7.5. An integer `1` (highest) to `5`, or empty. Its one-line reason is `extras.priority_reason`. |
 | `created`, `last_modified` | write (store-populated) | § 7.6. The store stamps them; migration fills them per § 7.7 (`git-derived`, or `asserted` from a dated `Source:`). |
 | `shipped` | write (status `shipped`) | § 7.6. |
 | `resolution` | unused | No write verb sets it and the render emits nothing for it; the export and its restore carry whatever it holds. What was done and why goes in the body's closure note instead (below). The column stays in the schema. |
@@ -927,14 +925,27 @@ and extends the table by amendment.
 
 ### 7.5 Priority and visibility
 
-**Position is priority** (`roadmap-format.md` § 3.5.2): an item's place in its
-section is the order it is worked in. **Nothing reads a `Priority:` body line.**
-Migration does not harvest it, and no write derives the column from it. The line
-is text for a reader, explaining a position choice, and an existing one stays in
-the body unparsed (user decision 2026-10-02, ANTS-4440).
+**`priority` is a band, `1` highest to `5`** (user decision 2026-12-23).
+`roadmap-format.md` § 3.5.2 says what each band means, how it orders open review
+findings, and that position orders everything else. No tier requires it. Its
+reason, one line of text, sits in `extras` under `priority_reason`.
 
-**So the `priority` column is unused** (user decision 2026-10-02): no tier
-requires it and no write verb sets it.
+- **Written** by `roadmap_log` (`append`, `append_batch`, `amend_field`), whose
+  `priority` argument also takes any `Priority:` line out of the body.
+- **Rendered** as a trailer line, `Priority: 2 — reason.` or `Priority: 2.`,
+  after `Source:`. Not where the body holds such a line: that one is already
+  there.
+- **Read** from the column, or, where that is empty, from a `Priority:` body
+  line of the shape `roadmap-format.md` § 3.5 gives. A severity word supplies
+  nothing. An item with neither counts as `3` when a query filters by band.
+- **Imported** into the column when the line is in the bullet's trailing run of
+  trailer lines. A line higher in the body stays there, as does one a stored item
+  already holds there: no import moves it. A file with no line never clears a
+  stored value.
+- **A body edit** that adds, changes or removes a `Priority:` line moves a set
+  column with it. On an item whose column is empty the line stays body text.
+- **A pass-headings block has no trailer slot**, so there the line is part of the
+  body and the column stays empty.
 
 `visibility` is `public` or `internal`. The published render includes only
 `public` items. Today everything is

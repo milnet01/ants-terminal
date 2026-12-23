@@ -20,6 +20,7 @@
 #include <optional>
 
 namespace RoadmapExport { struct StoreHandle; }
+namespace RoadmapParse { struct Priority; }
 struct RoadmapStoreTestAccess;
 class QSqlQuery;
 
@@ -384,6 +385,17 @@ public:
         int position = 0;
     };
     std::optional<qint64> putItem(const ItemWrite &w, QString *error = nullptr);
+
+    // ANTS-8039 — the item's priority: the band in its `priority` column and
+    // the reason under this key of `extras`. A band of 0 is no priority.
+    static constexpr const char *kPriorityReasonKey = "priority_reason";
+    static RoadmapParse::Priority priorityOf(const ItemWrite &w);
+    // Puts `p` on an item not written yet.
+    static void setPriorityOf(ItemWrite &w, const RoadmapParse::Priority &p);
+    // Writes both halves of a stored item's priority; band 0 clears them. Two
+    // field writes, so call it inside a transaction.
+    bool setItemPriority(qint64 itemPk, const RoadmapParse::Priority &p,
+                         const QString &provenance, QString *error = nullptr);
 
     // INV-10 — provenance is per FIELD in both directions: writing `headline`
     // sets provenance.headline to `asserted` and leaves every other key alone.

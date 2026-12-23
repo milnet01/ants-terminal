@@ -188,6 +188,15 @@ inline constexpr int kHeadlineDisplayCap = 120;
 // order; plain narration bullets without an emoji are omitted (they
 // don't have stable IDs and so are out of contract). See
 // `docs/specs/ANTS-1117-claude-code-running-ants-gui.md` § Acceptance criteria.
+// ANTS-8039 — a `Priority:` value (roadmap-format.md § 3.5.2): the band, 1
+// highest to 5, and its optional one-line reason without the closing stop.
+// A band of 0 is no priority.
+struct Priority {
+    int     band = 0;
+    QString reason;
+    bool operator==(const Priority &) const = default;
+};
+
 struct BulletRecord {
     // The first of: a declared-pattern match, a `[<PREFIX>-NNNN]` token
     // (ANTS-1405), a bold lead-in read as an id, a head bracket such as
@@ -253,6 +262,7 @@ struct BulletRecord {
                            // "" on the emoji / checkbox paths, where the
                            // marker itself is the status.
     QString source;        // value from `Source:` line; "" if absent
+    Priority priority;     // ANTS-8039 — the `Priority:` line; band 0 if absent
     QString idToken;       // the leading-slot id token AS WRITTEN, without its
                            // brackets and before any acceptance test — so an
                            // off-grammar `[Cl9]` can be quarantined rather
@@ -499,6 +509,15 @@ bool isRecognisedKind(const QString &raw);
 // returned raw, so makeItem()'s unmapped branch still sees it.
 TrailerValues trailerValuesIn(const QString &body);
 
+// ANTS-8039 — the `Priority:` line `body` declares, the last where it has
+// several. Only a line of its own counts, outside a code span or fence: the
+// label, a digit 1 to 5, then the end, one full stop, or a dash and a reason.
+// A severity word (`Priority: LOW`) is prose. Kept out of trailerFields(),
+// whose keys are read anywhere in a sentence.
+Priority priorityIn(const QString &body);
+// `body` without the lines priorityIn() reads, nor blank lines left at its end.
+QString withoutPriorityLines(const QString &body);
+
 // ANTS-7400 — the five trailer columns, lowercased, in the order
 // op:"amend_field" lists them. The one list of their names: amend_field's
 // accepted fields and the continuation-stop keys both read it.
@@ -550,7 +569,13 @@ ConvertedLinks convertedLinksIn(const QString &body);
 // the only LINE-INITIAL declaration of its key in `body` — that second
 // condition is what stops a migrated item rewriting its own column (§ 2.3.1).
 // Case-sensitive: these lines are the render's own output.
-QString stripTrailingTrailerLines(const QString &body);
+//
+// ANTS-8039 — the render writes a `Priority:` line only for an item whose
+// priority column is set, so only a caller holding that value strips one;
+// otherwise the line is body text and ends the run.
+enum class PriorityLines { Keep, Strip };
+QString stripTrailingTrailerLines(const QString &body,
+                                  PriorityLines priority = PriorityLines::Keep);
 
 // ANTS-6640 — the one GFM table-cell spelling, shared by bundle_row's file
 // writer, the store render and the migration's reader. A `|` is spelled `\|`

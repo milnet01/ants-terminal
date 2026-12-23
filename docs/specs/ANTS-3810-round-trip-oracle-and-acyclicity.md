@@ -280,14 +280,13 @@ its own right, and it is a code-side question this spec does not settle — file
 as **ANTS-3827**.
 
 **Family 3's enumeration is incomplete, and the oracle cannot be built without
-completing it.** Three more per-item fields satisfy family 3's own definition —
+completing it.** Two more per-item fields satisfy family 3's own definition —
 the export emits them and markdown has no carrier — and each was verified
 against source rather than reasoned about:
 
 | Field | Export | Render | Re-load |
 |---|---|---|---|
 | `resolution` | emitted (`insertIfPresent`) | **no carrier** — `grep -n -i resolution src/roadmaprender.cpp` returns nothing, and `grep -ni resolution docs/standards/roadmap-format.md` defines no bullet line | excluded by `fieldsOf()` (`src/roadmapmigrateload.cpp`), whose comment names it |
-| `priority` | emitted when non-NULL | **no carrier** — `grep -ci priority src/roadmaprender.cpp` returns 0, and `roadmap-format.md` encodes priority as bullet *position*, not as a value | excluded by the same `fieldsOf()` comment |
 | `extras` | emitted (one of the four JSON columns) | **no carrier for `source_kind` / `source_status`**. Since ANTS-4079 `unresolved_links` IS carried: the render writes those ids as link lines (`roadmaprender.cpp`, the authored-links loop) and the loader keeps them there. So the projection drops those two keys and compares the rest of `extras` | *written* by `fieldsOf()`, but from keys the render cannot reproduce — below |
 
 **`extras` is the one that needs its reasoning shown, because it is the one
@@ -318,7 +317,7 @@ survives publication is a real question and a different one; it is filed as
 **ANTS-3824** and § 5 puts it out of scope.
 
 **`visibility` needs no exclusion and that is worth stating**, because it looks
-like it belongs beside `priority`. It is always emitted and the migration never
+like it belongs in family 3. It is always emitted and the migration never
 writes it, so a re-load leaves it at the column DEFAULT `'public'` — which is
 the value side A holds for every item family 1 did not already remove. It
 round-trips *given* family 1, and only given it.
@@ -396,7 +395,7 @@ Concretely the fixture carries:
 | legend | a stored legend over all five statuses (§ 2.1.1) |
 | file heads | each file's head intro as a migrated store holds it: the format marker and the render's generated-file notice (`RoadmapRender::generatedNotice()`), which a re-load keeps; and a synthetic root section for the archive file, as the live file has |
 | **family 1** | one `visibility = 'internal'` item, filed LAST in the section above: a hidden item's position is not carried by markdown, so an element after it renumbers on re-load. A `status = 'dropped'` item is filed before it, fully populated, and compared |
-| **family 3** | the first carried item also holds `resolution`, `priority`, `milestone` and a migration-shaped `extras` key (`source_kind`), so every projected item still carries every field INV-1 names |
+| **family 3** | the first carried item also holds `resolution`, `milestone` and a migration-shaped `extras` key (`source_kind`), so every projected item still carries every field INV-1 names. It holds a `priority` and its reason as well, which the `Priority:` line carries, so both are compared |
 | **links** | one authored link line and one `Dependencies:` line between the two carried items, in the same project |
 
 INV-3 asserts each family-1 item is **absent** from the projected set and each
@@ -644,7 +643,7 @@ a narrowed rewrite is a new contract.
   **each** projected `item` record, which § 2.1.2 makes satisfiable by requiring
   both fixture items to carry all of them; asserts the **exclusion arms ran** —
   the `internal` item absent from the projected set, and
-  `resolution` / `priority` / `milestone` / `extras` absent from the record of
+  `resolution` / `milestone` / `extras` absent from the record of
   the item that carries them; and asserts the two non-item breaks separately —
   that the element sequence is order-sensitive, and that the archive section's
   `source` key is present and non-null.
@@ -727,9 +726,8 @@ production TU at all. The feature test directory joins the `test_core` bundle's
 - **Whether the render should gain a `Resolution:` carrier** — **ANTS-3824**,
   filed 2026-08-04. § 2.1.1 excludes `resolution` from the projection, which is
   the right answer *for the oracle* and deliberately not an answer to the design
-  question. **`priority` is out of scope for a different reason and is not
-  ANTS-3824's**: `roadmap-format.md` already answers it — position *is* priority
-  — so there is no carrier question to decide, only a column nothing writes.
+  question. `priority` needs no such answer: the
+  `Priority:` line carries it (`roadmap-data-model.md` § 7.5).
 - **Implementing `Dependencies:` / `Spec:` → relationship conversion** —
   **ANTS-3827**, filed 2026-08-04. ANTS-4079 has since shipped it, and § 2.1.1
   records the trigger as fired.
@@ -856,10 +854,10 @@ Which `Access` each store opens on is § 2.1's rule 1.
   the one this amendment genuinely does not touch.
 
   The clause keeps `layman`, `body`, `lanes` and `evidence`, all of which the
-  render does carry. **ANTS-3765's INV-3 corroborates three of the fields
+  render does carry. **ANTS-3765's INV-3 corroborates two of the fields
   § 2.1.1 EXCLUDES** — not the four just kept. It names `milestone`,
-  `resolution`, `visibility` and `priority` as fields a re-run must never clear
-  *because the plan cannot carry them*; three of those are family 3, and
+  `resolution` and `visibility` as fields a re-run must never clear
+  *because the plan cannot carry them*; two of those are family 3, and
   `visibility` is family 1's rather than family 3's for the reason § 2.1.1
   gives.
 - **ANTS-3758 INV-1's *Breaks when* also keeps *"an element is emitted out of
@@ -874,7 +872,7 @@ Which `Access` each store opens on is § 2.1's rule 1.
   annotation's pointer is what tells a reader which document's test can fail on
   it. The two removed entries have no such home in either document; that is the
   distinction.
-- **ANTS-3758 § 2.6's family 3 gains `resolution`, `priority` and `extras`**,
+- **ANTS-3758 § 2.6's family 3 gains `resolution` and `extras`**,
   with the `extras` entry carrying § 2.1.1's reasoning — that the migration
   writes it from keys the render deliberately cannot reproduce, so it is the one
   member of the family that looks like it round-trips.

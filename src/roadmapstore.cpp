@@ -234,6 +234,7 @@ bool isWritableItemField(const QString &field) {
         QStringLiteral("headline"), QStringLiteral("layman"), QStringLiteral("status"),
         QStringLiteral("kind"),     QStringLiteral("source"), QStringLiteral("resolution"),
         QStringLiteral("body"),     QStringLiteral("milestone"),
+        QStringLiteral("priority"),
         QStringLiteral("visibility"), QStringLiteral("last_modified"),
         QStringLiteral("shipped"),  QStringLiteral("created"),
         // ANTS-3767 — the three JSON columns. They take a JSON TEXT value, not
@@ -3616,6 +3617,37 @@ bool RoadmapStore::clearItemField(qint64 itemPk, const QString &field,
     // allowlist here: there is exactly one statement of which columns may hold
     // NULL, and it is the DDL.
     return writeItemColumn(itemPk, field, std::nullopt, provenance, error);
+}
+
+RoadmapParse::Priority RoadmapStore::priorityOf(const ItemWrite &w) {
+    if (!w.priority)
+        return {};
+    return {*w.priority, w.extras.value(QLatin1String(kPriorityReasonKey)).toString()};
+}
+
+void RoadmapStore::setPriorityOf(ItemWrite &w, const RoadmapParse::Priority &p) {
+    const QLatin1String key(kPriorityReasonKey);
+    w.priority = p.band > 0 ? std::optional<int>(p.band) : std::nullopt;
+    w.extras.remove(key);
+    if (p.band > 0 && !p.reason.isEmpty())
+        w.extras.insert(key, p.reason);
+}
+
+bool RoadmapStore::setItemPriority(qint64 itemPk, const RoadmapParse::Priority &p,
+                                   const QString &provenance, QString *error) {
+    auto item = readItem(itemPk, error);
+    if (!item)
+        return false;
+    const QJsonObject before = item->extras;
+    setPriorityOf(*item, p);
+    const QString column = QStringLiteral("priority");
+    const bool wrote = p.band > 0
+        ? setItemField(itemPk, column, QString::number(p.band), provenance, error)
+        : clearItemField(itemPk, column, provenance, error);
+    if (!wrote || item->extras == before)
+        return wrote;
+    return setItemField(itemPk, QStringLiteral("extras"), canonicalJson(item->extras),
+                        provenance, error);
 }
 
 // --- ANTS-3765 § 2.4 — readers -----------------------------------------------

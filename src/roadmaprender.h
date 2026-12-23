@@ -232,6 +232,7 @@ struct TrailerLines {
     bool layman   = false;
     bool kind     = false;
     bool source   = false;
+    bool priority = false;
     bool lanes    = false;
     bool evidence = false;
     // The composed keys in the order the render emits them.
@@ -254,6 +255,9 @@ QStringList bulletLines(const RoadmapStore::ItemWrite &it, const TrailerLines &e
 // a stored "Wait.." would then render "Wait.." and re-import as "Wait.".
 QString laymanForStore(const QString &value);
 QString laymanRendered(const QString &stored);
+// ANTS-8039 — the `Priority:` line for a value, as the store render and the
+// file writer both emit it: `Priority: 2.` or `Priority: 2 — reason.`
+QString priorityLine(const RoadmapParse::Priority &priority);
 // One trailing '.' dropped, nothing else: the general form laymanForStore()
 // applies to Layman, for any trailer the parse reads back without its stop.
 QString withoutStop(const QString &value);

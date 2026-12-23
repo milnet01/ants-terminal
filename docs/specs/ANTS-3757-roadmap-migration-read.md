@@ -233,7 +233,8 @@ plan; § 7 records that obligation.
 | `provenance` | per field, § 2.7 / § 2.8 / § 2.9 |
 | `position` | ordinal within the section's element list |
 | `visibility` | not set — the store's `public` default stands |
-| `priority`, `resolution` | left empty; `roadmap-data-model.md` § 4.1 makes each write- or close-time, and no source shape carries them |
+| `priority` | the `Priority:` line, with its reason; `roadmap-data-model.md` § 7.5 says when it fills the column |
+| `resolution` | left empty; no source shape carries it |
 | `milestone` | left empty; `roadmap-data-model.md` § 4.1 marks it `optional` and no source shape carries it — an absent optional, not a deferred obligation |
 | `created`, `lastModified`, `shipped` | left empty; `roadmap-data-model.md` § 4.2 bounds what is derivable and § 5 excludes recovering dates from git |
 | `lanes`, `evidence` | the `Lanes:` / `Evidence:` lines — **landed** (ANTS-3767, 2026-07-31) |

@@ -1480,7 +1480,14 @@ QString RemoteControl::formatRoadmapBullet(
     }
     bullet += QStringLiteral("  Source: ") +
               rcSanitizeBulletField(source, 200) +
-              QStringLiteral(".\n\n");
+              QStringLiteral(".\n");
+    // ANTS-8039 — checked by rlTakeBulletPriority().
+    if (const int band = bulletReq.value(QStringLiteral("priority")).toInt())
+        bullet += QStringLiteral("  ") +
+                  RoadmapRender::priorityLine(
+                      {band, bulletReq.value(QStringLiteral("priority_reason")).toString()}) +
+                  QChar('\n');
+    bullet += QChar('\n');
     return bullet;
 }
 
@@ -3135,6 +3142,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         for (const QString &k : {QStringLiteral("kind"), QStringLiteral("lanes")})
             if (!b.contains(k) && req.contains(k)) b[k] = req.value(k);
         const QJsonObject sourceWarning = rlCorrectBulletSource(b);   // ANTS-8038
+        b = rlWithCallPriority(b, req);
+        const QString badPriority = rlTakeBulletPriority(b);           // ANTS-8039
         auto skip = [&](const QString &code, const QString &msg) {
             QJsonObject s;
             s["bullet_index"] = i;
@@ -3144,6 +3153,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
             skipped.append(s);
         };
 
+        if (!badPriority.isEmpty()) {
+            skip(QStringLiteral("bad_args"), badPriority);
+            continue;
+        }
         const QString headline = b.value(QStringLiteral("headline")).toString();
         const QString status   = b.value(QStringLiteral("status")).toString();
         const QString kind     = b.value(QStringLiteral("kind")).toString();

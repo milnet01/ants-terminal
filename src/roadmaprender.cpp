@@ -144,6 +144,14 @@ QString laymanRendered(const QString &stored) {
     return stored + QLatin1Char('.');
 }
 
+QString priorityLine(const RoadmapParse::Priority &priority) {
+    const QString band = QStringLiteral("Priority: %1").arg(priority.band);
+    // The Layman rule for the stop: the parse drops exactly one.
+    return priority.reason.isEmpty()
+        ? band + QLatin1Char('.')
+        : band + QStringLiteral(" — ") + laymanRendered(priority.reason);
+}
+
 // One bullet in full § 3.5 form.
 QString bulletText(const RoadmapStore::ItemWrite &it) {
     // ANTS-5087 — the five decisions, made once, in the one place that owns
@@ -203,6 +211,8 @@ QStringList bulletLines(const RoadmapStore::ItemWrite &it, const TrailerLines &e
         appendIndented(&lines, QStringLiteral("Kind: ") + withStop(it.kind));
     if (emitted.source)
         appendIndented(&lines, QStringLiteral("Source: ") + withStop(it.source));
+    if (emitted.priority)
+        appendIndented(&lines, priorityLine(RoadmapStore::priorityOf(it)));
     if (emitted.lanes)
         appendIndented(&lines, QStringLiteral("Lanes: ") + withStop(it.lanes.join(QStringLiteral(", "))));
     // Rendered WITHOUT a trailing period: paths contain dots, so a sentence
@@ -228,6 +238,7 @@ QStringList TrailerLines::keys() const {
     if (layman)   out << QStringLiteral("layman");
     if (kind)     out << QStringLiteral("kind");
     if (source)   out << QStringLiteral("source");
+    if (priority) out << QStringLiteral("priority");
     if (lanes)    out << QStringLiteral("lanes");
     if (evidence) out << QStringLiteral("evidence");
     return out;
@@ -275,6 +286,7 @@ TrailerLines trailerLines(const RoadmapStore::ItemWrite &it) {
     // the accessor for their other consumers.
     out.lanes    = !it.lanes.isEmpty()    && !shadows(tv.lanes);
     out.evidence = !it.evidence.isEmpty() && !shadows(tv.evidence);
+    out.priority = it.priority && RoadmapParse::priorityIn(it.body).band == 0;
 
     // The `kind` rider, and it is not symmetry-breaking for its own sake:
     // matchLastIn() takes `kind` only among candidates the vocabulary

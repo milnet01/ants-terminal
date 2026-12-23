@@ -168,7 +168,7 @@ void addNote(QVector<Note> &notes, const char *code, const QString &detail,
 // normalises what it stores, so on the GFM prose path the headline is not a
 // substring of its own source line and a text match would silently strip
 // nothing.
-QString bodyWithoutHeadPrefix(const BulletRecord &rec) {
+QString bodyWithoutHeadPrefix(const BulletRecord &rec, RoadmapParse::PriorityLines priority) {
     if (rec.headlineEnd < 0 || rec.headlineEnd > rec.body.size())
         return rec.body;   // no headline assigned, or not a prefix — strip nothing
     const QString rest = rec.body.mid(rec.headlineEnd);
@@ -185,11 +185,11 @@ QString bodyWithoutHeadPrefix(const BulletRecord &rec) {
     // wrote. The predicate is RoadmapParse's (INV-2: one bullet grammar), and
     // it runs on the residual, after the prefix strip.
     if (firstLine.isEmpty())
-        return RoadmapParse::stripTrailingTrailerLines(continuations);
+        return RoadmapParse::stripTrailingTrailerLines(continuations, priority);
     if (nl < 0)
-        return RoadmapParse::stripTrailingTrailerLines(firstLine);
+        return RoadmapParse::stripTrailingTrailerLines(firstLine, priority);
     return RoadmapParse::stripTrailingTrailerLines(
-        firstLine + QLatin1Char('\n') + continuations);
+        firstLine + QLatin1Char('\n') + continuations, priority);
 }
 
 // ANTS-4484 — collapse a soft-wrapped headline to one line. Whitespace runs
@@ -224,8 +224,10 @@ int trailerLine(const BulletRecord &rec, QLatin1String label) {
 // fence goes in verbatim, since makeItem()'s link and trailer handling ran on
 // the bullet before the walk reached the fence.
 void appendFenceToItem(PlannedItem &owner, const QString &fence, int fenceLastLine) {
-    owner.body.append(QLatin1Char('\n'));
-    owner.body.append(fence);
+    for (QString *body : {&owner.body, &owner.bodyWithPriority}) {
+        body->append(QLatin1Char('\n'));
+        body->append(fence);
+    }
     owner.lastLine = fenceLastLine;
 }
 
@@ -258,7 +260,12 @@ PlannedItem makeItem(const BulletRecord &rec, const QString &sectionSlug,
     BulletRecord unlinked = rec;
     unlinked.body  = links.body;
     it.links       = links.byType;
-    it.body        = bodyWithoutHeadPrefix(unlinked);   // ANTS-3808 § 2.1
+    // ANTS-3808 § 2.1. A pass block has no trailer run to take the line from.
+    const bool isPass = rec.format == QLatin1String("pass-headings");
+    it.bodyWithPriority = bodyWithoutHeadPrefix(unlinked, RoadmapParse::PriorityLines::Keep);
+    it.body = isPass ? it.bodyWithPriority
+                     : bodyWithoutHeadPrefix(unlinked, RoadmapParse::PriorityLines::Strip);
+    it.priority    = rec.priority;
     it.layman      = rec.layman;
     it.lanes       = rec.lanes;
     it.evidence    = rec.evidence;
@@ -270,8 +277,6 @@ PlannedItem makeItem(const BulletRecord &rec, const QString &sectionSlug,
     // search covers both spellings.
     it.sourceLine   = trailerLine(rec, QLatin1String("Source:"));
     it.evidenceLine = trailerLine(rec, QLatin1String("Evidence:"));
-
-    const bool isPass = rec.format == QLatin1String("pass-headings");
 
     // Status (§ 2.7). Two of the three formats transcribe roadmap-format.md
     // § 3.5's own markers, so the author chose the status and it is `asserted`;

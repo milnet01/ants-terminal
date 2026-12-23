@@ -14,6 +14,11 @@ for security-relevant changes.
 
 ### Added
 
+- **Roadmap items can carry a priority from 1 (highest) to 5, with a one-line reason** (ANTS-8039)
+  `roadmap_log` writes it as a `Priority:` line, and `roadmap_query` shows it
+  and filters on it. A line already typed into an item counts too, and stays
+  where it is.
+
 - **`roadmap_query from_review` lists every item that came from a review, whatever the review was called** (ANTS-8038)
   `roadmap_log` writes an old review name under its current one and says so,
   warns about a review name it does not know, and asks for a finding's natural

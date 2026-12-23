@@ -374,7 +374,8 @@ std::unique_ptr<Source> makeSource() {
     f1.evidence = {QStringLiteral("docs/a.png")};
     // Family 3, on a fully populated item so INV-3's every-field leg holds.
     f1.resolution = QStringLiteral("A resolution the render has no line for.");
-    f1.priority = 3;
+    f1.priority = 3;   // carried, with its reason: the `Priority:` line
+    f1.extras.insert(QStringLiteral("priority_reason"), QStringLiteral("rarely met"));
     f1.milestone = QStringLiteral("0.9.0");
     f1.extras.insert(QStringLiteral("source_kind"), QStringLiteral("bugfix"));
     const auto f1pk = s.putItem(f1, &err);
@@ -429,7 +430,7 @@ const QStringList &family3() {
     static const QStringList k = {
         QStringLiteral("id_origin"), QStringLiteral("provenance"), QStringLiteral("created"),
         QStringLiteral("last_modified"), QStringLiteral("shipped"), QStringLiteral("milestone"),
-        QStringLiteral("resolution"), QStringLiteral("priority")};
+        QStringLiteral("resolution")};
     return k;
 }
 // The extras keys that hold what normalisation discarded. unresolved_links
@@ -619,8 +620,7 @@ TEST(RoadmapRoundTrip, Inv3OracleDiscriminates) {
     for (const QJsonObject &o : parseLines(rt.a)) {
         internalSeen = internalSeen || excludedItem(o);
         family3Seen = family3Seen || (o.contains(QStringLiteral("resolution"))
-                                      && o.contains(QStringLiteral("milestone"))
-                                      && o.contains(QStringLiteral("priority")));
+                                      && o.contains(QStringLiteral("milestone")));
         sourceKindSeen = sourceKindSeen
             || o.value(QStringLiteral("extras")).toObject().contains(QStringLiteral("source_kind"));
     }

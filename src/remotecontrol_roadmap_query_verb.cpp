@@ -71,6 +71,10 @@ QJsonArray rcBuildBulletCacheArray(
         o["source"] = b.source;
         // ANTS-8038 — gated: absent on an item that came from no review.
         if (RoadmapParse::sourceOrigin(b.source).fromReview) o["from_review"] = true;
+        if (b.priority.band > 0) {   // ANTS-8039 — gated the same way
+            o["priority"] = b.priority.band;
+            if (!b.priority.reason.isEmpty()) o["priority_reason"] = b.priority.reason;
+        }
         QJsonArray lanes;
         for (const QString &l : b.lanes) lanes.append(l);
         o["lanes"] = lanes;
@@ -1018,6 +1022,7 @@ struct RemoteControl::RoadmapQueryCall {
     auto parseKind() -> std::optional<QJsonDocument>;
     auto parseSource() -> std::optional<QJsonDocument>;
     auto parseFromReview() -> std::optional<QJsonDocument>;
+    auto parsePriority() -> std::optional<QJsonDocument>;
     auto parseIdSelectors() -> std::optional<QJsonDocument>;
     auto parsePaging() -> std::optional<QJsonDocument>;
     auto parseMode() -> std::optional<QJsonDocument>;
@@ -1049,6 +1054,8 @@ struct RemoteControl::RoadmapQueryCall {
     int sourceFilteredOut = 0;
     std::optional<bool> fromReviewArg;   // unset: no filter
     int fromReviewFilteredOut = 0;
+    QSet<int> priorityArgs;              // empty: no filter
+    int priorityFilteredOut = 0;
     QString idArg;
     QStringList idsArg;
     QStringList idsArgInputOrder;   // INV-9 — first-occurrence ordering.
@@ -1086,7 +1093,9 @@ struct RemoteControl::RoadmapQueryCall {
     void applyKindFilter(QJsonArray &arr);
     void applySourceFilter(QJsonArray &arr);
     void applyFromReviewFilter(QJsonArray &arr);
+    void applyPriorityFilter(QJsonArray &arr);
     void echoSourceFilters();
+    void echoPriorityFilter();
     void announceListCap(QJsonObject &reply);
     void shrinkToFit(QJsonObject &reply);
     void pageToFit();
@@ -1205,6 +1214,7 @@ auto RemoteControl::RoadmapQueryCall::run() -> QJsonDocument {
     if (auto r = parseKind()) return *r;
     if (auto r = parseSource()) return *r;
     if (auto r = parseFromReview()) return *r;
+    if (auto r = parsePriority()) return *r;
     if (auto r = parseIdSelectors()) return *r;
     if (auto r = parsePaging()) return *r;
     if (auto r = parseMode()) return *r;
@@ -1736,6 +1746,48 @@ void RemoteControl::RoadmapQueryCall::applyFromReviewFilter(QJsonArray &arr) {
             ++fromReviewFilteredOut;
     }
     arr = std::move(kept);
+}
+
+// ANTS-8039 — the `priority` filter: one band, or an array of them.
+auto RemoteControl::RoadmapQueryCall::parsePriority() -> std::optional<QJsonDocument> {
+    const QJsonValue v = req.value(QStringLiteral("priority"));
+    if (v.isUndefined() || v.isNull()) return std::nullopt;
+    const QJsonArray bands = v.isArray() ? v.toArray() : QJsonArray{v};
+    bool valid = !bands.isEmpty();
+    for (const auto &b : bands) {
+        const int band = b.toInt(0);
+        valid = valid && band >= 1 && band <= 5;
+        priorityArgs.insert(band);
+    }
+    if (valid) return std::nullopt;
+    out["ok"]    = false;
+    out["error"] = QStringLiteral(
+        "priority takes a whole number from 1 to 5, or an array of them");
+    out["code"]  = QStringLiteral("bad_args");
+    return QJsonDocument(out);
+}
+
+// An item that states no priority counts as the middle band, 3
+// (roadmap-format.md § 3.5.2).
+void RemoteControl::RoadmapQueryCall::applyPriorityFilter(QJsonArray &arr) {
+    if (priorityArgs.isEmpty()) return;
+    QJsonArray kept;
+    for (const auto &v : std::as_const(arr)) {
+        if (priorityArgs.contains(v.toObject().value(QStringLiteral("priority")).toInt(3)))
+            kept.append(v);
+        else
+            ++priorityFilteredOut;
+    }
+    arr = std::move(kept);
+}
+
+void RemoteControl::RoadmapQueryCall::echoPriorityFilter() {
+    if (priorityArgs.isEmpty()) return;
+    QJsonArray bands;
+    for (int band = 1; band <= 5; ++band)
+        if (priorityArgs.contains(band)) bands.append(band);
+    out["priority"] = bands;
+    out["priority_filtered_out"] = priorityFilteredOut;
 }
 
 // The two provenance filters as applied, in the reply.
@@ -2297,7 +2349,8 @@ auto RemoteControl::RoadmapQueryCall::checkCombos() -> std::optional<QJsonDocume
     // would read as applied. bundles + status stays ignored (ANTS-1922 INV-7).
     if (mode == QLatin1String("report") || mode == QLatin1String("bundles")) {
         const bool bundles = mode == QLatin1String("bundles");
-        for (const char *k : {"query", "q", "kind", "source", "from_review", "status", "filter"}) {
+        for (const char *k : {"query", "q", "kind", "source", "from_review", "priority", "status",
+                              "filter"}) {
             const QLatin1String key(k);
             if (!req.contains(key)) continue;
             if (bundles && (key == QLatin1String("status") ||
@@ -2588,7 +2641,7 @@ auto RemoteControl::RoadmapQueryCall::ledger() -> QJsonDocument {
         QStringLiteral("section"), QStringLiteral("id"), QStringLiteral("ids"),
         QStringLiteral("version"), QStringLiteral("query"), QStringLiteral("q"),
         QStringLiteral("status"), QStringLiteral("filter"), QStringLiteral("kind"),
-        QStringLiteral("from_review"),
+        QStringLiteral("from_review"), QStringLiteral("priority"),
         QStringLiteral("bullet_fields"), QStringLiteral("body_match"),
         QStringLiteral("shipped_since"), QStringLiteral("shipped_until")};
     for (const QString &k : kNotWithLedger)
@@ -3488,7 +3541,7 @@ auto RemoteControl::RoadmapQueryCall::bundles() -> QJsonDocument {
 //
 // pruneAndFilter — ANTS-1398 + ANTS-1425: drop rollup and narrator
 // bullets unless the caller opts each class back in, then apply the
-// keyword, kind and source filters. The two counts let an empty result
+// keyword, kind, source and priority filters. The two counts let an empty result
 // say which step emptied it (ANTS-1538, ANTS-3560): idBearing is taken
 // after the ID-prune and before the keyword filter.
 auto RemoteControl::RoadmapQueryCall::pruneAndFilter(QJsonArray &filtered) -> ListCounts {
@@ -3506,6 +3559,7 @@ auto RemoteControl::RoadmapQueryCall::pruneAndFilter(QJsonArray &filtered) -> Li
     applyKindFilter(filtered);   // ANTS-4836
     applySourceFilter(filtered); // ANTS-4985
     applyFromReviewFilter(filtered);
+    applyPriorityFilter(filtered);
     return n;
 }
 
@@ -3589,6 +3643,7 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
     }
     if (!kindArg.isEmpty())  out["kind"]  = kindArg;   // ANTS-4836
     echoSourceFilters();
+    echoPriorityFilter();
     if (PaginationEngine::shouldEmitPaginationFields(
             callerPassedOffset, callerPassedLimit, page.truncated)) {
         out["offset"]    = page.offset;
@@ -3649,11 +3704,11 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
                 "ids, use ids:[...] or query one id at a time.")
                     .arg(where, queryEcho, QString::number(n.idBearing));
         } else if (n.idBearing > 0 &&
-                   (!kindArg.isEmpty() || !sourceArgs.isEmpty() || fromReviewArg)) {
-            // ANTS-4971 — the kind, source or from_review filter emptied it;
-            // the result is correct, not a malformed roadmap.
+                   (!kindArg.isEmpty() || !sourceArgs.isEmpty() || fromReviewArg
+                    || !priorityArgs.isEmpty())) {
+            // ANTS-4971 — one of these filters emptied it; the result is correct, not a malformed roadmap.
             out["warning"] = QStringLiteral(
-                "no id-bearing bullet%1 matched the kind/source filter (%2 "
+                "no id-bearing bullet%1 matched the kind/source filter and any priority filter (%2 "
                 "id-bearing bullet(s) considered). The result is complete: "
                 "no item%3 carries that value.")
                     .arg(where, QString::number(n.idBearing),
@@ -4351,6 +4406,7 @@ auto RemoteControl::RoadmapQueryCall::exportNarrowingArgs() const -> QStringList
     if (!kindArg.isEmpty())      out << QStringLiteral("kind");
     if (!sourceArgs.isEmpty())   out << QStringLiteral("source");
     if (fromReviewArg)           out << QStringLiteral("from_review");
+    if (!priorityArgs.isEmpty()) out << QStringLiteral("priority");
     if (wantShippedWindow)       out << QStringLiteral("shipped_since/shipped_until");
     if (callerPassedOffset)      out << QStringLiteral("offset");
     if (callerPassedLimit)       out << QStringLiteral("limit");
@@ -4492,6 +4548,7 @@ auto RemoteControl::RoadmapQueryCall::list() -> QJsonDocument {
         if (!queryArg.isEmpty()) out["query"] = queryEcho;
         if (!kindArg.isEmpty())  out["kind"]  = kindArg;
         echoSourceFilters();
+        echoPriorityFilter();
         return QJsonDocument(out);
     }
 
