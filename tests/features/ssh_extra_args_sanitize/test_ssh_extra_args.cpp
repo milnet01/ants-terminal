@@ -323,3 +323,17 @@ TEST(SshExtraArgsSanitize, DialogNamesRefusedArgs) {
             << sig << " must refuse dropped extra args with a message";
     }
 }
+
+// INV-5 — ANTS-6037
+TEST(SshExtraArgsSanitize, QuickConnectReadsHostAndPort) {
+    const auto parse = [](const char *s) {
+        return SshBookmark::fromQuickConnect(QString::fromLatin1(s));
+    };
+    EXPECT_EQ(parse("2001:db8::1").host, QStringLiteral("2001:db8::1"));
+    EXPECT_EQ(parse("2001:db8::1").port, 22);
+    EXPECT_EQ(parse("u@[2001:db8::1]:2222").host, QStringLiteral("2001:db8::1"));
+    EXPECT_EQ(parse("u@[2001:db8::1]:2222").port, 2222);
+    EXPECT_EQ(parse("u@host:2200").user, QStringLiteral("u"));
+    EXPECT_EQ(parse("u@host:2200").host, QStringLiteral("host"));
+    EXPECT_EQ(parse("u@host:2200").port, 2200);
+}

@@ -22,6 +22,10 @@ struct SshBookmark {
     // so repeat connections to the same host multiplex over the first session.
     QString toSshCommand(bool controlMaster = false) const;
 
+    // Reads a Quick Connect line: [user@]host[:port], with an IPv6 address
+    // bracketed when a port follows it.
+    static SshBookmark fromQuickConnect(QString input);
+
     // Split an extraArgs string into tokens, honouring double quotes
     // (QProcess::splitCommand), and return the tokens safe to forward to
     // ssh. Rejects every `-o` option that runs a command or loads a file
