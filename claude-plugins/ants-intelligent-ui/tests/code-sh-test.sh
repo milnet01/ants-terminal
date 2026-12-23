@@ -8,7 +8,8 @@
 # $IUI_CODE_OUT when that is set, to look at.
 # Ants (ANTS-7912 INV-7): with no resume input the PNG equals upstream
 # 0.3.5's (tests/fixtures/upstream-0.3.5-md.typ) byte for byte; with
-# resume=1 each copy mark has a resume mark with the same code, left of it.
+# resume=1 a block whose language is `resume` also has a resume mark with the
+# same code, left of its copy mark, and no other block has one.
 # Usage: sh tests/code-sh-test.sh   (exit 0 when all pass; skips with no typst)
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -96,21 +97,24 @@ png "$here/render/md.typ" "$tmp/off-{0p}.png"
 png "$here/render/md.typ" "$tmp/on-{0p}.png" --input resume=1
 n=0
 for f in "$tmp"/up-*.png; do
-  n=$((n + 1)); g="$tmp/off-${f#"$tmp/up-"}"
-  cmp -s "$f" "$g" && ok || bad "INV-7: $(basename "$g") differs from upstream 0.3.5's"
+  n=$((n + 1))
+  # resume=1 too: none of these blocks is a resume prompt (ANTS-7985).
+  for k in off on; do
+    g="$tmp/$k-${f#"$tmp/up-"}"
+    cmp -s "$f" "$g" && ok || bad "INV-7: $(basename "$g") differs from upstream 0.3.5's"
+  done
 done
 [ "$n" -gt 0 ] && ok || bad "INV-7: upstream's template drew no page"
-cmp -s "$tmp/up-1.png" "$tmp/on-1.png" && bad "INV-7: resume=1 drew the same page as upstream" || ok
+printf 'Resume prompt:\n\n```resume\nRead the note.\n```\n\nRun:\n\n```sh\nmake\n```\n' | doc resume
 # shellcheck disable=SC2046
-typst query --root / --package-path "$here/render/packages" $(inputs code vscode 13.2) --input probe=1 --input resume=1 "$here/render/md.typ" '<mdpos>' --field value \
+typst query --root / --package-path "$here/render/packages" $(inputs resume vscode 13.2) --input probe=1 --input resume=1 "$here/render/md.typ" '<mdpos>' --field value \
   > "$tmp/resume.marks" 2> "$tmp/err" && ok || bad "probe with resume: $(head -3 "$tmp/err")"
 is "$tmp/resume.marks" 'my @cp = grep { $_->{kind} eq "copy" } @t; my @rs = grep { $_->{kind} eq "resume" } @t;
-  print "copy ", scalar @cp, " resume ", scalar @rs, "\n" if @cp != 5 or @rs != 5;
-  for my $i (0 .. $#cp) { my ($c, $r) = ($cp[$i], $rs[$i]); last unless $r;
-    print "$i code\n" if $r->{code} ne $c->{code};
-    print "$i lang\n" if ($r->{lang} // "") ne ($c->{lang} // "");
-    print "$i not left of Copy\n" if $r->{x} + $r->{w} > $c->{x} + 0.01 or abs($r->{y} - $c->{y}) > 0.01;
-    print "$i size\n" if !($r->{w} > 0 and $r->{h} > 0) }' "INV-7: one resume mark per copy mark, same code, left of Copy"
+  print "copy ", scalar @cp, " resume ", scalar @rs, "\n" if @cp != 2 or @rs != 1;
+  my ($c, $r) = ($cp[0], $rs[0]);
+  if ($r) { print "code $r->{code}\n" if $r->{code} ne $c->{code};
+    print "not left of Copy\n" if $r->{x} + $r->{w} > $c->{x} + 0.01 or abs($r->{y} - $c->{y}) > 0.01;
+    print "size\n" if !($r->{w} > 0 and $r->{h} > 0) }' "INV-7: one resume mark, on the resume block, left of its Copy"
 
 # PNGs to look at.
 if [ -n "${IUI_CODE_OUT:-}" ]; then

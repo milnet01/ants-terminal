@@ -6,9 +6,9 @@ code, maths and live Typst drawings.
 This is Ants Terminal's copy of
 [Intelligent UI](https://github.com/razorback16/cc-intelligent-ui) by
 razorback16. All the drawing is their work, under the MIT licence
-(`LICENSE`). Ants adds one thing: in Ants Terminal, each code block gets a
-**Resume in new session** button. It opens a new Ants tab in the same folder
-and starts Claude there with the block as its first message.
+(`LICENSE`). Ants adds one thing: in Ants Terminal, a resume prompt's block
+gets a **Resume in new session** button. It opens a new Ants tab in the same
+folder and starts Claude there with the block as its first message.
 
 ## Install
 

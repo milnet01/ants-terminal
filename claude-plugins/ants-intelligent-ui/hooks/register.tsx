@@ -55,7 +55,7 @@ import { drawPageField, pasteDir, pdfPagesOf, rowsAfter, sentOf, underRow, type 
 import { drawPreviews, filePreviews, forgetPaths, keepPaths, pathPaste, pathsOf, previewRetry, previewsOf, previewsUnder, sameNumbers, type Preview } from './lib/composer'
 import { checkUpdates, loadUpdates, updateLine, updateNotice, type UpdateState } from './lib/updates'
 import { nowMs, write, surf, save, copy, uiSelection, toast, sid, exec, delay, cwd } from './lib/api'
-import { resumeBlock, type ResumeTarget } from './lib/resume'
+import { RESUME_PROMPT, resumeBlock, type ResumeTarget } from './lib/resume'
 import { detachedArgv, editorNow, OPEN_TIMEOUT_MS, openArgv, openedText, useName, type Use } from './lib/open'
 import {
   currentPlan, decidePlan, decisionOf, drawAskLine, drawPlanResult, drawPlanUse, isPlanQuestion, planFileOf, planInputOf, planOf,
@@ -1224,7 +1224,14 @@ export const register: Register = on => {
     if (!e.surfaces.includes('terminal') || !(await read($, isOn))) return composed
     const ready = S.env ?? (await setUp($).catch(() => null))
     if (!ready?.typst || !ready.canDraw) return composed
-    return { sections: [...composed.sections, { id: 'ants-intelligent-ui:typst', text: TYPST_PROMPT, scope: 'session' as const }] }
+    return {
+      sections: [
+        ...composed.sections,
+        { id: 'ants-intelligent-ui:typst', text: TYPST_PROMPT, scope: 'session' as const },
+        // Ants: only where a block can carry the button.
+        ...(ready.resumeBin ? [{ id: 'ants-intelligent-ui:resume', text: RESUME_PROMPT, scope: 'session' as const }] : []),
+      ],
+    }
   })
 
   // A main-loop model request: its text blocks are final when the next block

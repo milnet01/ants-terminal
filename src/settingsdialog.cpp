@@ -306,8 +306,8 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     replyPages->setObjectName(QStringLiteral("replyPagesSwitch"));
     replyPages->setToolTip(
         "Installs Ants' copy of the Intelligent UI add-on for Claude Code, "
-        "which draws Claude's answers as formatted pages and gives each code "
-        "block a \"Resume in new session\" button. Turns the original add-on "
+        "which draws Claude's answers as formatted pages and gives a resume "
+        "prompt a \"Resume in new session\" button. Turns the original add-on "
         "off while it is on.");
     replyPages->setChecked(m_config->claudeReplyPagesEnabled());
     addPluginSwitchRow<ReplyPagesSwitch>(this, layout, replyPages, {}, m_config);

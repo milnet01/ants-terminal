@@ -13,6 +13,7 @@ import { logDebug } from './log'
 import { positionsOf, type Mark, type Positions } from './copy'
 import { hasBoldFace, leanFontsFor } from './fonts'
 import { flipFile } from './flip'
+import { markResumeBlocks } from './resume'
 import { delay, getenv, exists, ls, cat, write, exec, spawn } from './api'
 
 // The typst command and its environment. Network off (see NO_NETWORK) and a
@@ -644,7 +645,9 @@ export async function compile($: EngineInterface, job: Job, signal?: AbortSignal
   // The room height of a drawing in rows (less the pt rounding); unknown
   // without a room (the default applies).
   const roomRows = job.room ? Math.ceil(job.room.heightPt / rowPt - 0.01) : undefined
-  let segments = splitSegments(job.text, job.columns, segmentBudget(job.env, job.columns, job.cell), job.size, roomRows)
+  // Ants: the button's blocks are found in the whole text, before it is cut.
+  const text = job.env.resumeBin ? markResumeBlocks(job.text) : job.text
+  let segments = splitSegments(text, job.columns, segmentBudget(job.env, job.columns, job.cell), job.size, roomRows)
   const base = job.base ?? job.env.cwd
   const images = await existingImages($, segments, base)
   const doc = docOf(base, segments, images)

@@ -28,12 +28,16 @@ above, and keep the changes listed here.
   `plugin.json` on the Ants repository's `main`.
 - **The "Resume in new session" button** (Ants spec ANTS-7912):
   - `render/md.typ` — the button in the code-block header, behind the
-    `resume` input; off, the header is upstream's byte for byte.
-  - `hooks/lib/resume.ts` (new) — sends a block to Ants.
+    `resume` input, on blocks whose language is `resume`; any other header
+    is upstream's byte for byte.
+  - `hooks/lib/resume.ts` (new) — sends a block to Ants, finds the resume
+    prompts in a reply (ANTS-7985), and holds the line that asks Claude to
+    mark them.
   - `hooks/lib/api.ts`, `state.ts`, `env.ts` — read `ANTS_TERMINAL_BIN`.
   - `hooks/lib/typst.ts`, `draw.tsx`, `answer.ts` — pass `resume` to the
     template and the page key.
-  - `hooks/lib/copy.ts`, `targets.ts`, `hooks/register.tsx` — the click.
+  - `hooks/lib/copy.ts`, `targets.ts`, `hooks/register.tsx` — the click, and
+    that line in the system prompt.
   - `tests/resume.test.ts` (new), `tests/code-sh-test.sh` and
     `tests/fixtures/upstream-0.3.5-md.typ` (new) — its tests.
 - **Live drawing** (ANTS-7925): a reply is drawn from its text so far while

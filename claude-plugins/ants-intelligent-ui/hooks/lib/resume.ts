@@ -1,8 +1,67 @@
 // Ants Terminal (ANTS-7912): the "Resume in new session" button of a code
 // block. A click hands the block to Ants' client, which opens a new Ants tab
 // in this session's folder and starts Claude with the block as its first
-// message. Shown only in Ants with its client found (env.ts: resumeBin).
+// message. Shown only in Ants with its client found (env.ts: resumeBin), and
+// only on a resume prompt's block (ANTS-7985): the template puts the button on
+// a block whose language is `resume`, and markResumeBlocks gives it to one.
+import { isTypstInfo } from './markdown'
 import type { Target } from './targets'
+
+export const RESUME_LANGUAGE = 'resume'
+// What Claude is told in Ants (a system prompt section, beside TYPST_PROMPT).
+export const RESUME_PROMPT =
+  'When you give a resume prompt, the text a fresh session starts from, put the whole of it in one fenced code block whose language is `resume`, as in ```resume. ' +
+  'Ants Terminal shows a "Resume in new session" button on that block. Use `resume` for no other block.'
+
+// A fence line as an opening fence: what is before it (list and quote markers
+// too), its mark, its language and the rest. Backticks after a backtick mark
+// make it code in the line, not a fence.
+const OPENING = /^((?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*)(`{3,}(?=[^`]*$)|~{3,})[ \t]*([^\s`]*)(.*)$/
+// A blank line, also inside a quote.
+const BLANK = /^[\s>]*$/
+// Blocks of prose, which a resume prompt is, rather than of code.
+const PROSE = new Set(['', 'text', 'txt', 'plaintext', 'markdown', 'md'])
+const FRESH = /\b(fresh|new|next)\W+(claude\W+)?(code\W+)?(session|chat|conversation)\b|(^|\s)\/clear\b|\bstart(ing)?\W+fresh\b/i
+
+// Whether a code block is a resume prompt: its language is `resume`, or the
+// paragraph just before it (one line, '' for none) names a resume prompt, or,
+// on a block of prose, a fresh session or /clear. Hearth's rule (HRTH-0294).
+export function isResumePrompt(language: string, paragraph: string): boolean {
+  const lower = language.toLowerCase()
+  if (lower === RESUME_LANGUAGE) return true
+  if (/\bresume\W+prompt\b/i.test(paragraph)) return true
+  return PROSE.has(lower) && FRESH.test(paragraph)
+}
+
+// The answer with `resume` as the language of each resume prompt's block. A
+// live typst block keeps its own, or it would show as code.
+export function markResumeBlocks(md: string): string {
+  let open: string | null = null
+  let paragraph: string[] = []
+  let ended = false // a blank line came after `paragraph`
+  return md.split('\n').map(line => {
+    if (open) {
+      const bare = line.replace(/^[ \t>]*/, '').trimEnd()
+      if (bare.startsWith(open) && bare === open[0]!.repeat(bare.length)) open = null
+      return line
+    }
+    const m = OPENING.exec(line)
+    if (m) {
+      const [, before, mark, language, rest] = m as unknown as [string, string, string, string, string]
+      const isOne = !isTypstInfo(language) && isResumePrompt(language, paragraph.join(' '))
+      open = mark
+      paragraph = []
+      return isOne ? `${before}${mark}${RESUME_LANGUAGE}${rest}` : line
+    }
+    if (BLANK.test(line)) ended = true
+    else {
+      if (ended) paragraph = []
+      ended = false
+      paragraph.push(line)
+    }
+    return line
+  }).join('\n')
+}
 
 export type ResumeTarget = Extract<Target, { kind: 'resume' }>
 type Ran = { exitCode: number; stdout?: string }

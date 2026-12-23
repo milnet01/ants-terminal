@@ -61,8 +61,8 @@
 #let inp = sys.inputs
 #let dark = inp.at("theme", default: "dark") != "light"
 #let safe = inp.at("safe", default: "0") not in ("", "0", "false", "no", "off")
-// Ants: a "Resume in new session" button left of each code block's Copy
-// (resume=1). The hooks module sets it only in Ants Terminal with its client
+// Ants: a "Resume in new session" button left of Copy on each code block
+// whose language is `resume` (resume=1). The hooks module sets it only in Ants Terminal with its client
 // found; without it the header is upstream's.
 #let resume = inp.at("resume", default: "0") not in ("", "0", "false", "no", "off")
 // One segment only (page=<n>, 1-based); 0 = all of them.
@@ -464,6 +464,7 @@
     let copy = small[#copy-icon#h(0.35em)Copy]
     let bpad = pad / 2
     let bw = measure(copy).width + 2 * bpad
+    let resume = resume and it.lang != none and lower(it.lang) == "resume"
     let again = if resume { small[Resume in new session] }
     let rw = if resume { measure(again).width + 2 * bpad } else { 0pt }
     let lang-field = if it.lang != none { (lang: it.lang) } else { (:) }

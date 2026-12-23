@@ -1,7 +1,7 @@
 {
   "name": "ants-intelligent-ui",
-  "version": "1.1.0",
-  "description": "Ants Terminal's copy of Intelligent UI by razorback16: draws Claude's answers as rendered Markdown pictures, and adds a Resume in new session button to code blocks in Ants",
+  "version": "1.2.0",
+  "description": "Ants Terminal's copy of Intelligent UI by razorback16: draws Claude's answers as rendered Markdown pictures, and adds a Resume in new session button to resume prompts in Ants",
   "author": {
     "name": "Ants Terminal",
     "url": "https://github.com/milnet01/ants-terminal"

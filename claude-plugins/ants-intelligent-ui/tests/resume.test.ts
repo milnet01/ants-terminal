@@ -5,7 +5,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { positionsOf, targetsOf, type Mark } from '../hooks/register'
-import { RESUME_SH, resumeArgv, resumeBlock, resumeText, type ResumeTarget } from '../hooks/lib/resume'
+import { markResumeBlocks, RESUME_PROMPT, RESUME_SH, resumeArgv, resumeBlock, resumeText, type ResumeTarget } from '../hooks/lib/resume'
 
 type Ran = { exitCode: number; stdout?: string }
 // A stub client: counts its runs, each finishing when finish() is called.
@@ -93,4 +93,43 @@ test("a resume mark is a button that becomes a resume target, left of the block'
     { kind: 'code', text: 'make', lang: 'sh' },
   ])
   expect(targets[0]!.rows[0]!.x1).toBeLessThan(targets[1]!.rows[0]!.x0)
+})
+
+// ANTS-7985: the button is only on a resume prompt's block, by Hearth's rule
+// (HRTH-0294, tests/unit/resume-prompt.test.ts there). `offered`: whether the
+// block opened after `before` gets the language the template looks for.
+const offered = (before: string, language = '') => {
+  const marked = markResumeBlocks(`${before}\`\`\`${language}\nx\n\`\`\``)
+  return marked.split('\n').at(-3)!.endsWith('```resume')
+}
+
+test('a resume prompt is marked: by its language, or the paragraph before it', () => {
+  expect(offered('', 'resume')).toBe(true)
+  for (const before of [
+    "Done. It's a good point for /clear. Resume prompt:\n\n", 'Intro.\n\n## Resume prompt\n\n',
+    'Here is a **resume  prompt** for a fresh session:\n', '> Resume prompt:\n>\n> ', '1. Resume prompt:\n\n   ',
+    '```batch 9``` is done. Resume prompt:\n\n', 'Resume prompt:\r\n\r\n',
+    'This cleanup is done. A fresh session is the cheaper place to start batch 10:\n\n',
+    'Good point to /clear. Paste this in the new session:\n\n', 'For a new Claude Code session:\n\n',
+  ]) expect([before, offered(before)]).toEqual([before, true])
+  expect(offered('Resume prompt:\n\n', 'bash')).toBe(true)
+  expect(offered('Start the next session with:\n\n', 'text')).toBe(true)
+})
+
+test('any other block keeps its language', () => {
+  for (const before of [
+    '', 'Run this:\n\n', 'A resume prompt comes later.\n\nRun this:\n\n', 'I resumed the prompt.\n\n',
+    '> Resume prompt earlier\n>\n> unrelated\n>\n> ', 'The session list is fresh. Newsletter:\n\n', 'See /clearly/this path:\n\n',
+    'Resume prompt:\n\n```\nDOOM_Ants, batch 9\n```\n\n', 'Resume prompt:\n```\nx\n```\nMore text\n',
+    'Run:\n```\nuse the resume prompt\n```\nThen\n', '- Resume prompt:\n\n      ```\n      x\n      ```\n\n  ',
+  ]) expect([before, offered(before)]).toEqual([before, false])
+  expect(offered('In a fresh session, run:\n\n', 'bash')).toBe(false)
+  const drawing = 'Resume prompt:\n\n```typst\n#rect()\n```'
+  expect(markResumeBlocks(drawing)).toBe(drawing)
+})
+
+test('only the language of a resume prompt changes, and Claude is asked for it', () => {
+  expect(markResumeBlocks('Resume prompt:\n\n~~~~text title\n```sh\nls\n```\n~~~~\n\n```sh\nls\n```\n'))
+    .toBe('Resume prompt:\n\n~~~~resume title\n```sh\nls\n```\n~~~~\n\n```sh\nls\n```\n')
+  expect(RESUME_PROMPT).toContain('```resume')
 })
