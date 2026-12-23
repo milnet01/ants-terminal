@@ -23,11 +23,15 @@ def file_lines(path):
     if path not in lines_by_path:
         with open(root+path,errors='replace') as fh: lines_by_path[path]=fh.read().split('\n')
     return lines_by_path[path]
+def line_at(path, number):
+    """The 1-based line, or '' when the file no longer has it."""
+    lines=file_lines(path)
+    return lines[number-1] if 0<number<=len(lines) else ''
 # mechanical: cited line contains the final identifier
 miss=[]
 for d,s,loc,_dl in population:
     f,n=loc.rsplit(':',1); leaf=s.replace('()','').split('::')[-1]
-    if not re.search(r'\b'+re.escape(leaf)+r'\b', file_lines(f)[int(n)-1]): miss.append((d,s,loc))
+    if not re.search(r'\b'+re.escape(leaf)+r'\b', line_at(f,int(n))): miss.append((d,s,loc))
 print('population',len(population),'mechanical_miss',len(miss))
 for m in miss[:20]: print('  MISS',m)
 if len(sys.argv)>1:
@@ -35,5 +39,5 @@ if len(sys.argv)>1:
     for i,(d,s,loc,dl) in enumerate(random.sample(sorted(population),n)):
         f,ln=loc.rsplit(':',1); ln=int(ln)
         print(f'\n#{i+1} {s}  doc={d}:{dl}  ->  {loc}')
-        print('  DOC :', file_lines(d)[dl-1].strip()[:300] if dl else '(no doc line recorded)')
-        print('  CODE:', file_lines(f)[ln-1].strip()[:200])
+        print('  DOC :', line_at(d,dl).strip()[:300] if dl else '(no doc line recorded)')
+        print('  CODE:', line_at(f,ln).strip()[:200])
