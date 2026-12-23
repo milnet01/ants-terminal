@@ -111,3 +111,9 @@ An id-only entry follows the single op's rule
 (`changelog_log_writer/spec.md`, ANTS-5673): under Fixed, a fix-kind
 item's Layman line is not the body, and the applied row carries it as
 `layman_body_omitted`. *Test:* `Ants5673FixEntryDropsTheDefectLayman`.
+
+## ANTS-5948 — an unreadable roadmap is not an absent one
+
+An id-only entry whose `ROADMAP.md` exists and cannot be read is skipped
+`roadmap_read_failed`, as the single op refuses. *Test:*
+`Ants5948UnreadableRoadmapSaysReadFailed`.

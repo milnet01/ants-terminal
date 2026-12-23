@@ -636,3 +636,28 @@ TEST(changelog_log_add_batch, Ants6800NewBulletsMatchThePlainWrappedStyle) {
         at = nl + 1;
     }
 }
+
+// ANTS-5948 — a ROADMAP.md that cannot be read is not reported as absent.
+TEST(changelog_log_add_batch, Ants5948UnreadableRoadmapSaysReadFailed) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(clPath(tmp.path()), QByteArray(kChangelog)));
+    ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapBody()));
+    ASSERT_TRUE(QFile::setPermissions(rmPath(tmp.path()), QFileDevice::Permissions()));
+    if (QFile probe(rmPath(tmp.path())); probe.open(QIODevice::ReadOnly))
+        GTEST_SKIP() << "running as a user that ignores file permissions";
+
+    QJsonObject fromRm;
+    fromRm[QStringLiteral("id")] = QStringLiteral("ANTS-0042");
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("op")]         = QStringLiteral("add_batch");
+    req[QStringLiteral("entries")]    = QJsonArray{fromRm};
+    RemoteControl rc(nullptr);
+    const QJsonObject resp = rc.cmdChangelogLog(req).object();
+
+    const QJsonArray skipped = resp.value(QStringLiteral("skipped")).toArray();
+    ASSERT_EQ(skipped.size(), 1) << QJsonDocument(resp).toJson().constData();
+    EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
+              QStringLiteral("roadmap_read_failed"));
+}
