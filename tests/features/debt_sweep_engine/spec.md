@@ -76,6 +76,9 @@ detector-expansion addendum.
   committer-time predates the threshold, not auto-fixable; returns
   empty when `staleTodoMaxAgeDays <= 0`.
 
+- **INV-21.** An `orphan_q_unused` message names the marker on the line,
+  `Q_UNUSED(x)` or `(void)x;`.
+
 ## ANTS-3346 bulk-defer triage gate
 
 - **INV-20.** `evaluateTriageGate(deferred, triaged)` is a pure

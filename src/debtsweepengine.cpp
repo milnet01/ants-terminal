@@ -303,7 +303,7 @@ QList<Finding> scanOrphanQUnused(const QString &rel, const QString &body) {
 
     // Per-marker pass: find Q_UNUSED(x) / (void)x;, then check
     // for any plausible declaration of `x` anywhere in this file.
-    struct Marker { int line{}; QString varname; };
+    struct Marker { int line{}; QString varname; bool voidCast{}; };
     QList<Marker> markers;
     for (int i = 0; i < lines.size(); ++i) {
         // Skip comment-only lines: doc comments that *name* the markers
@@ -322,7 +322,7 @@ QList<Finding> scanOrphanQUnused(const QString &rel, const QString &body) {
         auto vit = kVoidCastRe.globalMatch(lines.at(i));
         while (vit.hasNext()) {
             const auto m = vit.next();
-            markers.append({i + 1, m.captured(1)});
+            markers.append({i + 1, m.captured(1), true});
         }
     }
     if (markers.isEmpty()) return out;
@@ -353,8 +353,10 @@ QList<Finding> scanOrphanQUnused(const QString &rel, const QString &body) {
         fnd.file        = rel;
         fnd.line        = mk.line;
         fnd.symbol      = v;
-        fnd.message     = QStringLiteral(
-            "Q_UNUSED(%1) — no declaration of %1 in this file").arg(v);
+        fnd.message     = (mk.voidCast
+            ? QStringLiteral("(void)%1; — no declaration of %1 in this file")
+            : QStringLiteral("Q_UNUSED(%1) — no declaration of %1 in this file"))
+            .arg(v);
         fnd.suggestedFix = QStringLiteral("<delete the marker line>");
         fnd.autoFixable = true;
         out.append(fnd);
