@@ -1131,7 +1131,7 @@ TEST(SessionMessage, Ants7825SubjectBecomesTheFirstLine) {
     // newline, and the schema declares the argument (Inv7 checks reads too).
     const QString h = codeOnly(readSrc("remotecontrol_session_message.cpp"));
     EXPECT_TRUE(h.contains(QStringLiteral(
-        "mailBodyWithSubject(subject, c.req.value(QStringLiteral(\"body\")).toString())")));
+        "mailBodyWithSubject(subject, text)")));
     EXPECT_TRUE(sessionMessageToolBlock().contains(QStringLiteral("props[\"subject\"]")));
 }
 

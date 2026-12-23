@@ -54,8 +54,8 @@ each callback fires a second time.
 their triggering escape is fed to a fresh grid.
 
 **INV-2 — Post-RIS all callbacks fire again.** After `\x1b c` wipes
-state, the same 8 triggers fire the same 8 callbacks. Counter
-increments from 1 → 2 on each.
+state, the same triggers fire the same callbacks, except the forgery
+alarm (INV-5). Counter increments from 1 → 2 on each.
 
 **INV-3 — Grid state reset.** After RIS, `cursorRow() == 0` and
 `cursorCol() == 0`, and a pre-RIS written cell is cleared. Confirms
@@ -67,9 +67,11 @@ via `setOsc133KeyForTest` pre-RIS, the `osc133HmacEnforced()` accessor
 still reports `true` post-RIS. Confirms the HMAC enforcement mode is
 not silently disabled by a reset.
 
-**INV-5 — Forgery callback fires post-RIS.** With key installed, an
-unsigned `ESC ] 133 ; A BEL` sequence fired post-RIS increments
-`osc133ForgeryCount()` and calls the forgery callback.
+**INV-5 — Forgery callback fires post-RIS.** With key installed and no
+alarm raised yet, an unsigned `ESC ] 133 ; A BEL` sequence fired post-RIS
+increments `osc133ForgeryCount()` and calls the forgery callback. The
+alarm's cooldown runs on across RIS (ANTS-5817), so a forgery within it stays
+quiet.
 
 ## Scope
 

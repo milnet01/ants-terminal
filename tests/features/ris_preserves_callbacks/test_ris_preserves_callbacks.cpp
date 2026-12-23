@@ -1,7 +1,8 @@
 // Feature test: RIS (ESC c) preserves integration callbacks.
-// See spec.md for the contract. Installs all 8 callbacks + the HMAC key,
-// triggers each once, fires RIS, then triggers each again and asserts the
-// counter went from 1 to 2 — i.e. the callback survived the reset.
+// See spec.md for the contract. Installs all 8 callbacks, triggers each once,
+// fires RIS, then triggers each again and asserts the counter went from 1 to
+// 2 — i.e. the callback survived the reset. The two callbacks an HMAC key
+// silences or throttles are checked on grids of their own.
 
 #include "terminalgrid.h"
 #include "vtparser.h"
@@ -141,9 +142,9 @@ TEST(RisPreservesCallbacks, Main) {
     // each increment to 2.
     const int forgeryAtRis = c.forgery;
     triggerAllNonForgery(grid, parser);
-    // The unsigned OSC 133 D above is the first forgery after RIS reset the
-    // notify cooldown, so the callback fires exactly once more.
-    CHECK_EQ(c.forgery, forgeryAtRis + 1, "INV-5 forgery callback survives RIS");
+    // The unsigned OSC 133 D above is a forgery, but the alarm's 5 s cooldown
+    // runs on across RIS (ANTS-5817), so the callback stays quiet.
+    CHECK_EQ(c.forgery, forgeryAtRis, "INV-5 RIS restarted the forgery cooldown");
     CHECK_EQ(c.response,         2, "INV-2 response post-RIS");
     CHECK_EQ(c.bell,             2, "INV-2 bell post-RIS");
     CHECK_EQ(c.notify,           2, "INV-2 notify post-RIS");
@@ -162,23 +163,17 @@ TEST(RisPreservesCallbacks, Main) {
                                     "133 D must not fire the hook)");
     CHECK_EQ(c.userVar,          2, "INV-2 userVar post-RIS");
 
-    // INV-5: forgery callback fires post-RIS when an unsigned OSC 133 A
-    // lands with the key still installed. The earlier unsigned OSC 133 D
-    // above already incremented forgery once more (from 1 to 2) because
-    // HMAC verification fails for any unsigned marker. Sanity: one more
-    // explicit forgery trigger brings it to 3.
-    const int forgeryBefore = c.forgery;
-    triggerForgery(grid, parser);
-    // Forgery callback is cooldown-throttled (5 s in production). After
-    // RIS, m_osc133LastForgeryNotifyMs is reset to 0, so the first
-    // post-RIS forgery fires. Subsequent ones within the cooldown
-    // window won't increment the callback counter but WILL still
-    // increment the forgery count. Assert that at least one fire
-    // occurred post-RIS.
-    CHECK(c.forgery > forgeryBefore - 1,
-          "INV-5 forgery count grows post-RIS (cooldown-throttled)");
-    CHECK(grid.osc133ForgeryCount() >= 1,
-          "INV-5 osc133ForgeryCount() >= 1 post-RIS");
+    // INV-5: the callback survives RIS. On a grid whose alarm has not fired,
+    // no cooldown is running, so the first forgery after RIS raises it.
+    TerminalGrid keyed(24, 80);
+    VtParser keyedParser([&keyed](const VtAction &a) { keyed.processAction(a); });
+    Counters k;
+    installCallbacks(keyed, k);
+    keyed.setOsc133KeyForTest(QByteArray("test-key-abc"));
+    feed(keyed, keyedParser, "\x1b""c");
+    triggerForgery(keyed, keyedParser);
+    CHECK_EQ(k.forgery, 1, "INV-5 forgery callback survives RIS");
+    CHECK_EQ(keyed.osc133ForgeryCount(), 1, "INV-5 osc133ForgeryCount() post-RIS");
 
     // INV-2 for commandFinished: with no key installed, the unsigned D must
     // still reach the hook after RIS.
