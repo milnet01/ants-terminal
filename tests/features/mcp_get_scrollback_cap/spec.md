@@ -24,6 +24,12 @@ the text the provider read (ANTS-7332).
 - **INV-5** — `RemoteControl::cmdGetText` reads its line cap from
   `kGetTextMaxLines`, with no literal of its own. Source scrape.
 
+## Regression
+
+- **ANTS-5819** — `since_cursor` replies `cursor_stale:true` when more lines
+  were pushed since the cursor than the scrollback now holds, as after a
+  reset. Source scrape.
+
 ## Red proof
 
 Against the unfixed tree, INV-1 fails on a test-first stub of

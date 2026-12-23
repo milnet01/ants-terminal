@@ -745,3 +745,12 @@ TEST(ModelSwitchLedger, Ants6012RecordedModelCommandIsAnOverride) {
         EXPECT_TRUE(res.outcome.overrideUndidDowngrade) << form;
     }
 }
+
+// INV-11 — ANTS-6012: the switch's own injected /model is not the user's,
+// and does not end the dwell.
+TEST(ModelSwitchLedger, Ants6012OwnSwitchCommandIsNotAnOverride) {
+    const QList<L::TranscriptTurn> turns = {userTurn(1002, "/model haiku")};
+    const auto res = L::computeOutcome("opus", "haiku", 1000, turns, {}, {});
+    EXPECT_FALSE(res.outcome.userOverrideWithin5);
+    EXPECT_TRUE(res.outcome.pending);
+}

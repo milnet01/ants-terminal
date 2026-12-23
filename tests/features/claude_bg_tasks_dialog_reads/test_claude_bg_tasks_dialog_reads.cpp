@@ -102,34 +102,39 @@ TEST(ClaudeBgTasksDialogReads, RereadsOnlyChangedOutput) {
         << "a task resumed after it finished keeps showing its old output";
 }
 
-// INV-5 — ANTS-5908
-TEST(ClaudeBgTasksDialogReads, AgentOutputLinkShowsItsTranscript) {
-    const QByteArray oldConfig = qgetenv("CLAUDE_CONFIG_DIR");
-    QTemporaryDir config;
+namespace {
+
+QJsonObject message(const char *type, const QJsonObject &block) {
+    return QJsonObject{{"type", type}, {"timestamp", "2026-01-01T00:00:00.000Z"},
+                       {"message", QJsonObject{{"content", QJsonArray{block}}}}};
+}
+
+QJsonObject said(const QString &text) {
+    return message("assistant", QJsonObject{{"type", "text"}, {"text", text}});
+}
+
+void put(const QString &path, const QJsonObject &record) {
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Append));
+    f.write(QJsonDocument(record).toJson(QJsonDocument::Compact) + '\n');
+}
+
+// What the dialog shows for an agent of session "s" whose output file links to
+// `records`, written as the transcript of an agent of session `owner`.
+QString shownFor(const QString &owner, const QList<QJsonObject> &records) {
+    QTemporaryDir project;
     const QString tmpRoot = QStringLiteral("/tmp/claude-%1").arg(uint(::getuid()));
-    ASSERT_TRUE(QDir().mkpath(tmpRoot));
+    QDir().mkpath(tmpRoot);
     QTemporaryDir tasks(tmpRoot + QStringLiteral("/ants-test-XXXXXX"));
-    ASSERT_TRUE(config.isValid() && tasks.isValid());
-    qputenv("CLAUDE_CONFIG_DIR", config.path().toUtf8());
-
-    const auto put = [](const QString &path, const QJsonObject &record) {
-        QFile f(path);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Append));
-        f.write(QJsonDocument(record).toJson(QJsonDocument::Compact) + '\n');
-    };
-    const auto message = [](const char *type, const QJsonObject &block) {
-        return QJsonObject{{"type", type}, {"timestamp", "2026-01-01T00:00:00.000Z"},
-                           {"message", QJsonObject{{"content", QJsonArray{block}}}}};
-    };
-    const QString sub = config.filePath(QStringLiteral("projects/p/s/subagents"));
-    ASSERT_TRUE(QDir().mkpath(sub));
+    const QString sub = project.filePath(owner + QStringLiteral("/subagents"));
+    EXPECT_TRUE(tasks.isValid() && QDir().mkpath(sub)
+                && QDir().mkpath(project.filePath(QStringLiteral("s/subagents"))));
     const QString helper = sub + QStringLiteral("/agent-a1.jsonl");
-    put(helper, message("assistant",
-        QJsonObject{{"type", "text"}, {"text", "helper says hello"}}));
+    for (const QJsonObject &r : records) put(helper, r);
     const QString link = tasks.filePath(QStringLiteral("a1.output"));
-    ASSERT_TRUE(QFile::link(helper, link));
+    EXPECT_TRUE(QFile::link(helper, link));
 
-    const QString main = config.filePath(QStringLiteral("main.jsonl"));
+    const QString main = project.filePath(QStringLiteral("s.jsonl"));
     put(main, message("assistant", QJsonObject{
         {"type", "tool_use"}, {"name", "Agent"}, {"id", "toolu_1"},
         {"input", QJsonObject{{"description", "helper"}}}}));
@@ -144,9 +149,38 @@ TEST(ClaudeBgTasksDialogReads, AgentOutputLinkShowsItsTranscript) {
     EXPECT_EQ(tracker.tasks().size(), 1);
     ClaudeBgTasksDialog dlg(&tracker, QStringLiteral("Dark"));
     const auto *viewer = dlg.findChild<QTextEdit *>();
-    EXPECT_TRUE(viewer && viewer->toPlainText().contains(QStringLiteral("helper says hello")))
-        << "an agent's output link is not read";
+    return viewer ? viewer->toPlainText() : QString();
+}
 
-    if (oldConfig.isNull()) qunsetenv("CLAUDE_CONFIG_DIR");
-    else qputenv("CLAUDE_CONFIG_DIR", oldConfig);
+QJsonObject toolReply(int size) {
+    return message("user", QJsonObject{{"type", "tool_result"},
+                                       {"content", QString(size, QLatin1Char('x'))}});
+}
+
+}  // namespace
+
+// INV-5 — ANTS-5908
+TEST(ClaudeBgTasksDialogReads, AgentOutputLinkShowsItsTranscript) {
+    EXPECT_TRUE(shownFor(QStringLiteral("s"), {said(QStringLiteral("helper says hello"))})
+                    .contains(QStringLiteral("helper says hello")))
+        << "an agent's output link is not read";
+}
+
+// INV-6 — ANTS-5908
+TEST(ClaudeBgTasksDialogReads, AnotherSessionsAgentIsNotShown) {
+    EXPECT_FALSE(shownFor(QStringLiteral("other"), {said(QStringLiteral("helper says hello"))})
+                     .contains(QStringLiteral("helper says hello")))
+        << "a record showed another session's agent";
+}
+
+// INV-7 — ANTS-5908
+TEST(ClaudeBgTasksDialogReads, LongNewestRecordStillShowsText) {
+    const QString shown = shownFor(QStringLiteral("s"),
+        {said(QStringLiteral("helper says hello")), toolReply(900 * 1024)});
+    EXPECT_TRUE(shown.contains(QStringLiteral("helper says hello")))
+        << "a record longer than the window hid the text before it";
+    const QString beyond = shownFor(QStringLiteral("s"),
+        {said(QStringLiteral("helper says hello")), toolReply(9 * 1024 * 1024)});
+    EXPECT_TRUE(beyond.contains(QStringLiteral("older output truncated")))
+        << "a cut with no text left no note";
 }

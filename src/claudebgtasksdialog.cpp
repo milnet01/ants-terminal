@@ -1,7 +1,6 @@
 #include "claudebgtasksdialog.h"
 
 #include "claudebgtasks.h"
-#include "configpaths.h"
 #include "dialogchrome.h"
 #include "themes.h"
 
@@ -52,14 +51,20 @@ QString stripAnsi(const QString &input) {
     return s;
 }
 
-// An agent's output file is a symlink to its transcript under the Claude
-// projects folder.
-bool isAgentTranscript(const QString &canonical) {
-    const QString projects =
-        QFileInfo(ConfigPaths::claudeProjectsDir()).canonicalFilePath();
-    return !projects.isEmpty()
-        && canonical.startsWith(projects + QLatin1Char('/'))
-        && canonical.contains(QLatin1String("/subagents/"))
+// The folder a session's agents write their transcripts in: subagents, under
+// the folder named for the session's own transcript. Empty when there is none.
+QString agentFolder(const QString &transcript) {
+    const QLatin1String suffix(".jsonl");
+    if (!transcript.endsWith(suffix)) return {};
+    return QFileInfo(transcript.chopped(suffix.size())
+                     + QStringLiteral("/subagents")).canonicalFilePath();
+}
+
+// An agent's output file is a symlink to its transcript. Only this session's
+// agents are read: the path comes from the transcript's own records.
+bool isAgentTranscript(const QString &canonical, const QString &agents) {
+    return !agents.isEmpty()
+        && canonical.startsWith(agents + QLatin1Char('/'))
         && canonical.endsWith(QLatin1String(".jsonl"));
 }
 
@@ -87,7 +92,7 @@ QString transcriptText(const QString &jsonl) {
 }
 
 // Validate `path` is inside the legitimate task-output tree
-// (`/tmp/claude-$UID/`), or is an agent's transcript, and points at a
+// (`/tmp/claude-$UID/`), or is one of `agents`' transcripts, and points at a
 // regular file before opening.
 // Without this, a hostile transcript event (LLM01-reachable) can set
 // `outputPath` to `~/.ssh/id_ed25519` or `/etc/shadow` (when readable
@@ -98,13 +103,14 @@ QString transcriptText(const QString &jsonl) {
 // ANTS-5092 — returns the canonical path it validated, and tailFile opens
 // THAT. Opening the original path let a symlink swapped in after the check
 // point the read somewhere else.
-QString tailPathSafe(const QString &path) {
+QString tailPathSafe(const QString &path, const QString &agents) {
     if (path.isEmpty()) return {};
     const QString canonical = QFileInfo(path).canonicalFilePath();
     if (canonical.isEmpty()) return {};
     const QString base = QStringLiteral("/tmp/claude-%1/")
                              .arg(static_cast<uint>(::getuid()));
-    if (!canonical.startsWith(base) && !isAgentTranscript(canonical)) return {};
+    if (!canonical.startsWith(base) && !isAgentTranscript(canonical, agents))
+        return {};
     struct stat st{};
     if (::lstat(canonical.toLocal8Bit().constData(), &st) != 0) return {};
     return S_ISREG(st.st_mode) ? canonical : QString();
@@ -115,36 +121,41 @@ QString tailPathSafe(const QString &path) {
 // -j$(nproc)`) can fill the .output file with megabytes of compiler
 // noise and rendering all of that into a QTextEdit costs more than the
 // user wants to pay every refresh.
-QString tailFile(const QString &path, qint64 maxBytes = 32 * 1024) {
-    const QString safe = tailPathSafe(path);
+QString tailFile(const QString &path, const QString &agents,
+                 qint64 maxBytes = 32 * 1024) {
+    const QString safe = tailPathSafe(path, agents);
     if (safe.isEmpty()) return {};
     QFile f(safe);
     if (!f.open(QIODevice::ReadOnly)) return {};
     // A transcript record can be far longer than the text drawn from it, so
     // more of the file is read and the text is cut afterwards.
-    const bool transcript = isAgentTranscript(safe);
-    const qint64 window = transcript ? 16 * maxBytes : maxBytes;
+    const bool transcript = isAgentTranscript(safe, agents);
     const qint64 size = f.size();
+    // A window holding no text (one record or line longer than it) is widened
+    // up to this, which bounds the work done on each refresh.
+    constexpr qint64 kMaxWindow = 8 * 1024 * 1024;
     qint64 start = 0;
-    if (size > window) start = size - window;
-    if (start > 0) f.seek(start);
-    const QByteArray bytes = f.readAll();
-    QString s = QString::fromUtf8(bytes);
-    if (start > 0) {
-        // Drop any partial line at the head of the window.
-        const int firstNl = s.indexOf('\n');
-        if (firstNl >= 0) s = s.mid(firstNl + 1);
+    QString s;
+    for (qint64 window = transcript ? 16 * maxBytes : maxBytes;; window *= 4) {
+        window = qMin(window, kMaxWindow);
+        start = qMax<qint64>(0, size - window);
+        f.seek(start);
+        s = QString::fromUtf8(f.readAll());
+        if (start > 0) {
+            // Drop any partial line at the head of the window.
+            const int firstNl = s.indexOf('\n');
+            if (firstNl >= 0) s = s.mid(firstNl + 1);
+        }
+        if (transcript) s = transcriptText(s);
+        if (!s.isEmpty() || start == 0 || window == kMaxWindow) break;
     }
     bool truncated = start > 0;
-    if (transcript) {
-        s = transcriptText(s);
-        if (s.size() > maxBytes) {
-            s = s.right(maxBytes);
-            s = s.mid(s.indexOf(QLatin1Char('\n')) + 1);
-            truncated = true;
-        }
+    if (transcript && s.size() > maxBytes) {
+        s = s.right(maxBytes);
+        s = s.mid(s.indexOf(QLatin1Char('\n')) + 1);
+        truncated = true;
     }
-    if (truncated && !s.isEmpty())
+    if (truncated)
         s.prepend(QStringLiteral("… (older output truncated)\n"));
     // ANTS-1144 — ANSI strip happens before the caller HTML-escapes.
     return stripAnsi(s);
@@ -334,7 +345,9 @@ void ClaudeBgTasksDialog::rebuild() {
                 const qint64 size = fi.exists() ? fi.size() : -1;
                 const qint64 mtimeMs = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : -1;
                 if (size != tail.size || mtimeMs != tail.mtimeMs) {
-                    tail.html = tailFile(t.outputPath).toHtmlEscaped();
+                    tail.html = tailFile(t.outputPath,
+                                         agentFolder(tracker->transcriptPath()))
+                                    .toHtmlEscaped();
                     tail.size = size;
                     tail.mtimeMs = mtimeMs;
                 }

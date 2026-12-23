@@ -223,7 +223,7 @@ void MainWindow::setupClaudeMcpProviders() {
 // grid's monotonic scrollbackPushed counter at the time of issue. Sets the
 // envelope's cursor fields and returns the lines to read: the delta plus the
 // screen, or the caller's `lines` when the cursor is stale (terminal restart,
-// ring wrap), so the caller gets the current window instead.
+// ring wrap, cleared scrollback), so the caller gets the current window instead.
 static int sinceCursorLines(const TerminalGrid &grid, const QString &sinceStr,
                             int lines, QJsonObject &env) {
     const uint64_t currentPushed = grid.scrollbackPushed();
@@ -237,8 +237,8 @@ static int sinceCursorLines(const TerminalGrid &grid, const QString &sinceStr,
     else if (since > currentPushed)
         // Counter went backwards — terminal restart or unrelated session.
         staleReason = QStringLiteral("counter_regressed");
-    else if (currentPushed - since > static_cast<uint64_t>(grid.maxScrollback()))
-        // Lines lost beyond what the ring can replay.
+    else if (currentPushed - since > static_cast<uint64_t>(grid.scrollbackSize()))
+        // Lines pushed since are gone: past the ring's cap, or cleared.
         staleReason = QStringLiteral("ring_wrapped");
     env[QStringLiteral("cursor_stale")] = !staleReason.isEmpty();
     if (!staleReason.isEmpty()) {

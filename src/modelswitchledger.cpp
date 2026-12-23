@@ -341,12 +341,15 @@ OutcomeFillResult computeOutcome(
             }
         }
     }
+    // This record's own switch injects a /model too.
+    QList<AutoSwitch> authored = subsequentAutoSwitches;
+    authored.append({toTier, switchTsMs});
     res.outcome.userOverrideWithin5 =
-        detectUserOverride(userModelEvents, subsequentAutoSwitches);
+        detectUserOverride(userModelEvents, authored);
     // ANTS-1957 — narrow, direction-aware signal for regret. Only meaningful on
     // a downgrade (an "upward" override undoes it); harmlessly false otherwise.
     res.outcome.overrideUndidDowngrade = isDowngrade
-        && detectCorrectiveOverride(userModelEvents, subsequentAutoSwitches, toTier);
+        && detectCorrectiveOverride(userModelEvents, authored, toTier);
 
     // correction signal — first post-switch user turn ONLY, downgrades ONLY.
     if (isDowngrade) {
