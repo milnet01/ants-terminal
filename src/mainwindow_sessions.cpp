@@ -331,9 +331,9 @@ void MainWindow::wakeRestoredTab(TerminalWidget *t) {
     SessionManager::Decoded saved = tab.decode.isValid()
         ? tab.decode.result() : SessionManager::readSession(tab.tabId);
     if (saved) SessionManager::commit(t->grid(), std::move(saved));
-    // Clear screen buffer so new shell starts with a clean display
-    // (scrollback history is preserved from the restore above)
-    t->grid()->clearScreenContent();
+    // The new shell starts on a clean display, with the saved screen kept
+    // just above it in scrollback.
+    t->grid()->moveScreenToScrollback();
     t->forceRecalcSize();
 
     QString startDir;

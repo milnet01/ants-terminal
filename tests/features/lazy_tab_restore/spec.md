@@ -15,5 +15,8 @@ The contract is
 - **INV-8** — a scrape that tab switches and startup wake through
   `beginTabWake`, then `readSessionAsync` and `commit` compared with
   `loadSession` on one saved file.
+- **INV-9** — a saved grid is restored and its screen moved to scrollback,
+  then a new prompt printed after a wrapped last line; plus a scrape of
+  `wakeRestoredTab`.
 
 Not covered: the 100 MiB file-size refusal, which needs a file that large.

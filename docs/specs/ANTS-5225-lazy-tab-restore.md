@@ -119,7 +119,8 @@ call is a no-op. It then runs today's per-tab order:
    decoded history is put on the grid with `commit`. A refusal moves the
    file aside (`session_restore_refusal`) and the tab carries on empty.
    The cwd and pin are the peeked ones (INV-1 makes them equal).
-2. `clearScreenContent()`.
+2. `moveScreenToScrollback()`: the saved screen joins the history, and the
+   new shell starts on a blank screen below it (ANTS-5729).
 3. `forceRecalcSize()`.
 4. `startShell(startDir, m_config.shellCommand())`, where `startDir` is
    the saved cwd when that directory exists. On failure, stop here.
@@ -245,6 +246,15 @@ resolves tabs through it.
   *Breaks when:* `onTabChanged` calls `wakeRestoredTab` again, which
   freezes the window for the whole decode.
 
+- **INV-9** (ANTS-5729) — A woken tab keeps its saved screen: every row down
+  to the last with text is the newest scrollback, in order, and the shell
+  starts on a blank screen with the cursor at the top, on a line of its own.
+  *Test:* `LazyTabRestore.Inv9SavedScreenStaysAboveTheNewShell`: a saved grid
+  is restored and `moveScreenToScrollback` run on it; then a scrape that
+  `wakeRestoredTab` calls it between `commit(` and `forceRecalcSize(`.
+  *Breaks when:* the screen is cleared instead, or its last line is left
+  soft-wrapped, which selects and copies the new prompt as part of it.
+
 ## 6. Failure modes
 
 - **The file changes or vanishes between peek and wake.** The wake's
@@ -273,7 +283,7 @@ resolves tabs through it.
 - `tests/features/lazy_tab_restore/` (new, label `features`): INV-1, INV-2
   and INV-6 as behavioural gtest cases on `SessionManager`; INV-3, INV-4,
   INV-5 and INV-7 as scrapes over the `MainWindow` and `RemoteControl`
-  sources; INV-8 as both. Its `spec.md` cites this document's invariants rather than
+  sources; INV-8 and INV-9 as both. Its `spec.md` cites this document's invariants rather than
   restating them. Each case is seen to fail against the pre-change code,
   or against a mutant where the pre-change code has no such surface.
 - `tests/perf/bench_session_save.cpp` gains a `peek` phase reporting
@@ -322,6 +332,7 @@ resolves tabs through it.
 | INV-6 | `tests/features/lazy_tab_restore` (cleanup case) |
 | INV-7 | `tests/features/lazy_tab_restore` (scrape) |
 | INV-8 | `tests/features/lazy_tab_restore` (scrape and decode comparison) |
+| INV-9 | `tests/features/lazy_tab_restore` (grid case and scrape) |
 | Startup cost per tab | Partial: `bench_session_save` reports `session.peek_ms`; it runs under the `perf` preset, outside the push gate |
 
 ## 11. Cross-doc impact

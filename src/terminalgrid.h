@@ -746,8 +746,10 @@ public:
             m_windowTitle.chop(1);
     }
 
-    // Clear screen content (keeps scrollback) — used after session restore
-    void clearScreenContent();
+    // Move the screen's text into scrollback and leave a blank screen with the
+    // cursor at the top, so a restored tab's new shell starts below its old
+    // output. Blank rows at the bottom of the screen are dropped.
+    void moveScreenToScrollback();
 
     // Per-line dirty tracking. Callers (span caches, partial-paint paths) can
     // query which screen lines have been mutated since the last render, then

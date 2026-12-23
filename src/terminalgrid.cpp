@@ -2843,8 +2843,21 @@ void TerminalGrid::dropHyperlinkSpans(int row, int startCol, int endCol) {
     m_screenLines[row].hyperlinks.dropOverlapping(startCol, endCol);
 }
 
-void TerminalGrid::clearScreenContent() {
+void TerminalGrid::moveScreenToScrollback() {
     ++m_contentRevision;  // ANTS-5030
+    // By glyph alone: rows saved under another theme carry its background.
+    const auto isBlank = [](const TermLine &line) {
+        return line.combining.empty()
+            && std::all_of(line.cells.cbegin(), line.cells.cend(), [](const Cell &c) {
+                   return c.codepoint == ' ' || c.codepoint == 0;
+               });
+    };
+    int used = m_rows;
+    while (used > 0 && isBlank(m_screenLines[used - 1])) --used;
+    for (int r = 0; r < used; ++r) pushScrollbackLine(TermLine(m_screenLines[r]));
+    // Whatever is printed next starts a line of its own; a last line marked
+    // as wrapped would be selected and copied as one line with it.
+    if (!m_scrollback.empty()) m_scrollback.back().softWrapped = false;
     for (int r = 0; r < m_rows; ++r)
         clearRow(r);
     m_cursorRow = 0;

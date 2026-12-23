@@ -1,6 +1,7 @@
 // ANTS-5225 — feature-conformance test; see spec.md. INV-1, INV-2 and INV-6
 // are behavioural on SessionManager; INV-3, INV-4, INV-5 and INV-7 scrape the
-// MainWindow and RemoteControl sources; INV-8 (ANTS-7934) does both.
+// MainWindow and RemoteControl sources; INV-8 (ANTS-7934) and INV-9
+// (ANTS-5729) do both.
 
 #include "sessionmanager.h"
 #include "terminalgrid.h"
@@ -272,6 +273,65 @@ TEST(LazyTabRestore, Inv8WakeReadsHistoryOffTheGuiThread) {
     const QStringList aside = refusedFile.dir().entryList(
         {refusedFile.fileName() + QStringLiteral(".corrupt-*")});
     EXPECT_EQ(aside.size(), 1) << "the refused file was not copied aside";
+}
+
+// INV-9 — the saved screen becomes the newest scrollback, and the new shell's
+// prompt starts a line of its own on a blank screen.
+TEST(LazyTabRestore, Inv9SavedScreenStaysAboveTheNewShell) {
+    const auto scrollbackText = [](const TerminalGrid &g, int i) {
+        QString s;
+        for (const Cell &c : g.scrollbackLine(i)) s += QChar(char16_t(c.codepoint));
+        return s.trimmed();
+    };
+    const auto screenText = [](const TerminalGrid &g, int row) {
+        QString s;
+        for (int c = 0; c < g.cols(); ++c) s += QChar(char16_t(g.cellAt(row, c).codepoint));
+        return s.trimmed();
+    };
+    TerminalGrid source(6, 20);
+    feed(source, "one\r\n\r\nthree\r\n$ ");
+    ASSERT_EQ(source.scrollbackSize(), 0) << "the fixture must fit on the screen";
+
+    TerminalGrid grid(24, 80);
+    ASSERT_TRUE(SessionManager::restore(&grid, SessionManager::serialize(&source, {}, {}),
+                                        nullptr, nullptr));
+    grid.moveScreenToScrollback();
+    ASSERT_EQ(grid.scrollbackSize(), 4) << "rows down to the last with text, no more";
+    EXPECT_EQ(scrollbackText(grid, 0), QStringLiteral("one"));
+    EXPECT_EQ(scrollbackText(grid, 1), QString());
+    EXPECT_EQ(scrollbackText(grid, 2), QStringLiteral("three"));
+    EXPECT_EQ(scrollbackText(grid, 3), QStringLiteral("$"));
+    EXPECT_EQ(grid.cursorRow(), 0);
+    EXPECT_EQ(grid.cursorCol(), 0);
+    for (int r = 0; r < grid.rows(); ++r)
+        EXPECT_EQ(screenText(grid, r), QString()) << "row " << r << " still holds old text";
+
+    // A wrapped line at the end of the history must not swallow the prompt.
+    TermLine wrapped;
+    for (char ch : std::string("wrapped-line-of-20ch")) {
+        Cell c;
+        c.codepoint = uint32_t(ch);
+        wrapped.cells.push_back(c);
+    }
+    wrapped.softWrapped = true;
+    grid.pushScrollbackLine(std::move(wrapped));
+    grid.moveScreenToScrollback();
+    feed(grid, "new-prompt");
+    EXPECT_EQ(screenText(grid, 0), QStringLiteral("new-prompt"));
+    EXPECT_EQ(scrollbackText(grid, grid.scrollbackSize() - 1),
+              QStringLiteral("wrapped-line-of-20ch"));
+    EXPECT_FALSE(grid.scrollbackLineWrapped(grid.scrollbackSize() - 1));
+
+    const std::string wake = body(mainWindow(), "void MainWindow::wakeRestoredTab(");
+    ASSERT_FALSE(wake.empty());
+    const size_t load = wake.find("SessionManager::commit(");
+    const size_t move = wake.find("moveScreenToScrollback(");
+    const size_t size = wake.find("forceRecalcSize(");
+    ASSERT_NE(load, std::string::npos);
+    ASSERT_NE(move, std::string::npos) << "a woken tab no longer keeps its saved screen";
+    ASSERT_NE(size, std::string::npos);
+    EXPECT_LT(load, move);
+    EXPECT_LT(move, size);
 }
 
 // INV-6 — a file tab_order.txt names never ages out; an unlisted one does.
