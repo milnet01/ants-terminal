@@ -35,6 +35,10 @@ cannot show another session's agent. Checked by
 up to 8 MiB, and a cut is always noted. Checked by
 `LongNewestRecordStillShowsText`.
 
+**INV-8 — a monitor promises no output.** A monitor has no output file, so
+the dialog says it keeps no output here. A running task that can still write
+some shows "(no output yet)". Checked by `MonitorPromisesNoOutput`.
+
 ## Rationale
 
 The ANTS-5092 performance pass found both. The check canonicalised the path
@@ -46,8 +50,8 @@ included.
 
 `test_claude_bg_tasks_dialog_reads.cpp` reads `src/claudebgtasksdialog.cpp`
 (located from the test's own path) and checks the three function bodies
-and the dialog header. INV-5 to INV-7 run the dialog against a scratch projects folder
-and a link under `/tmp/claude-$UID/`.
+and the dialog header. INV-5 to INV-8 run the dialog against a scratch projects folder
+and, for an agent, a link under `/tmp/claude-$UID/`.
 
 ## Regression history
 
