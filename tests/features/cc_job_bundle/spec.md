@@ -82,7 +82,8 @@ source is `packaging/cc-job/cc-job`.
   as its own.
 - **INV-18** *(claude-config request, 2026-12-22)* — `tail <name>` takes its
   line count bare (`tail x 20`) or as `-n 20`. Anything else exits `2` and
-  leaves the log unread.
+  leaves the log unread. So does `tail` or `summary` on a job still running, whose
+  later output nobody has seen (ANTS-8063).
 - **INV-19** *(claude-config request, 2026-12-23)* — When `systemctl` cannot
   reach systemd, no command reads the job as ended. `wait` asks again, for up
   to five minutes, unless the job has recorded its exit code; `status` says

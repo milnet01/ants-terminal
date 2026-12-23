@@ -447,6 +447,11 @@ foreign_job() {
     [[ $owner != "$CLAUDE_CODE_SESSION_ID" && $PWD/ != "$cwd"/* && $cwd/ != "$PWD"/* ]]
 }
 
+# Record that the whole log has been shown, which lets clean delete it. Not
+# while the job may still write (ANTS-8063): $2 is what `running` returned
+# before the log was read, and 1 is "ended".
+mark_read() { (($2 != 1)) || : >"$JOB_DIR/$1.read"; }
+
 tail_job() {
     local name=${1:-} lines=40; checkname "$name"; shift
     [[ -f $JOB_DIR/$name.log ]] || die "no job named '$name'"
@@ -454,7 +459,8 @@ tail_job() {
     if [[ ! $lines =~ ^\+?[0-9]+$ ]] || (($# > 1)); then
         die "tail takes a number of lines: tail <name> [[-n] lines]"
     fi
-    tail -n "$lines" "$JOB_DIR/$name.log"; : >"$JOB_DIR/$name.read"
+    local up=0; running "$name" || up=$?
+    tail -n "$lines" "$JOB_DIR/$name.log"; mark_read "$name" "$up"
 }
 
 # Read a log for test results: a "count" line per ctest or pytest run and per
@@ -545,6 +551,7 @@ summary_job() {
         die "summary takes a name and a number of lines"
     fi
     [[ -f $JOB_DIR/$name.log ]] || die "no job named '$name'"
+    local up=0; running "$name" || up=$?
     status_one "$name"
     local kind text counts=() fails=() errors=() code=0
     while IFS=$'\t' read -r kind text; do
@@ -560,7 +567,7 @@ summary_job() {
         fi
     fi
     # clean keeps a log nobody has read; this read it only if it showed something.
-    if ((${#counts[@]} + ${#fails[@]} + ${#errors[@]})); then : >"$JOB_DIR/$name.read"; fi
+    if ((${#counts[@]} + ${#fails[@]} + ${#errors[@]})); then mark_read "$name" "$up"; fi
 }
 
 wait_job() {

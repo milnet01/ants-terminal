@@ -475,6 +475,18 @@ for bad in "-n" "-n x" "two" "2 3"; do
     [ ! -e "$sum/build.read" ] || { fail "INV-18: a refused tail counted as reading the log"; }
 done
 
+# A running job's log is not read yet: its later output would be lost.
+rn="$prefix/running"
+mkdir "$rn" "$prefix/runbin"
+printf '#!/bin/bash\nexit 0\n' >"$prefix/runbin/systemctl"
+chmod +x "$prefix/runbin/systemctl"
+echo "1 tests passed, 0 tests failed out of 1" >"$rn/live.log"
+for verb in tail summary; do
+    env CC_JOB_DIR="$rn" PATH="$prefix/runbin:$PATH" "$bin" "$verb" live >/dev/null 2>&1
+    [ ! -e "$rn/live.read" ] || { fail "INV-18: $verb on a running job counted as reading its whole log"; }
+    rm -f "$rn/live.read"
+done
+
 # INV-16 — clean <name> closes that job's watch window and no other job's.
 # The stand-in systemctl lists three watch units and records each unit a stop
 # names, matching a pattern as systemd does.
