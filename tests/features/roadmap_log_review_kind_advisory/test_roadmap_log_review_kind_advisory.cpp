@@ -124,12 +124,16 @@ TEST(RoadmapLogReviewKindAdvisory, Inv3OldSpellingIsCorrected) {
             const QJsonObject out = p.append("fix", "indie-review-2026-11-20", body);
             ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
             const QJsonArray hits = warningsWith(out, kFixedCode);
-            ASSERT_EQ(hits.size(), 1) << dump(out);
-            const QJsonObject w = hits.at(0).toObject();
-            EXPECT_EQ(w.value(QStringLiteral("from")).toString(),
-                      QStringLiteral("indie-review-2026-11-20"));
-            EXPECT_EQ(w.value(QStringLiteral("to")).toString(),
-                      QStringLiteral("review-code-2026-11-20"));
+            // One for the argument, one for the body's own line.
+            ASSERT_EQ(hits.size(), *body ? 2 : 1) << dump(out);
+            for (const auto &hit : hits) {
+                const QJsonObject w = hit.toObject();
+                EXPECT_EQ(w.value(QStringLiteral("from")).toString(),
+                          QStringLiteral("indie-review-2026-11-20"));
+                EXPECT_EQ(w.value(QStringLiteral("to")).toString(),
+                          QStringLiteral("review-code-2026-11-20"));
+            }
+            EXPECT_EQ(hits.last().toObject().contains(QStringLiteral("in")), bool(*body));
             EXPECT_TRUE(has(p.text(), "Source: review-code-2026-11-20.")) << p.text();
             EXPECT_FALSE(has(p.text(), "indie-review")) << p.text();
         }
@@ -228,4 +232,29 @@ TEST(RoadmapLogReviewKindAdvisory, Inv7FieldEditCorrectsAndWarns) {
     const QJsonObject kind = rc.cmdRoadmapLogAmendFieldForTest(one).object();
     ASSERT_TRUE(kind.value(QStringLiteral("ok")).toBool()) << dump(kind);
     EXPECT_TRUE(warningsWith(kind, kKindCode).isEmpty()) << dump(kind);
+}
+
+TEST(RoadmapLogReviewKindAdvisory, Inv8ProseIsLeftAlone) {
+    for (const bool migrated : {false, true}) {
+        const Project p(migrated);
+        const QJsonObject out = p.append("fix", "indie-review-2026-11-20",
+                                         "The first note gave Source: indie-review-2026-11-20.");
+        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+        EXPECT_EQ(warningsWith(out, kFixedCode).size(), 1) << dump(out);
+        EXPECT_TRUE(has(p.text(), "gave Source: indie-review-2026-11-20.")) << p.text();
+        EXPECT_TRUE(has(p.text(), "  Source: review-code-2026-11-20.")) << p.text();
+    }
+}
+
+TEST(RoadmapLogReviewKindAdvisory, Inv9AWrappedBodyLineIsCorrected) {
+    for (const bool migrated : {false, true}) {
+        const Project p(migrated);
+        const QJsonObject out =
+            p.append("fix", "indie-review-2026-11-20 (lane 4, the parser)",
+                     "Prose.\nSource: indie-review-2026-11-20 (lane 4,\nthe parser).");
+        ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
+        EXPECT_EQ(warningsWith(out, kFixedCode).size(), 2) << dump(out);
+        EXPECT_TRUE(has(p.text(), "Source: review-code-2026-11-20 (lane 4,\n")) << p.text();
+        EXPECT_FALSE(has(p.text(), "indie-review")) << p.text();
+    }
 }

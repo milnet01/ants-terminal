@@ -123,8 +123,7 @@ static PassAppendItem rcRenderPassBullet(const QJsonObject &sent,
                                          const QString &fallbackStatus = {}) {
     PassAppendItem it;
     QJsonObject b = sent;
-    if (const QString why = rlTakeBulletPriority(b); !why.isEmpty()) {
-        it.code  = QStringLiteral("bad_args");
+    if (const QString why = rlTakeBulletPriority(b, &it.code); !why.isEmpty()) {
         it.error = why;
         return it;
     }
@@ -168,9 +167,10 @@ static PassAppendItem rcRenderPassBullet(const QJsonObject &sent,
     rcScrubLeakedToolXml(body, it.bodyScrubbed);
     // ANTS-8039 — a pass block has no trailer slots, so the priority is a line
     // of its body, where the reader finds it.
+    // rlTakeBulletPriority() took any line out of it, so nothing runs on here.
     if (const int band = b.value(QStringLiteral("priority")).toInt())
         body = rlPassBodyWithPriority(
-            body, {band, b.value(QStringLiteral("priority_reason")).toString()});
+            body, {band, b.value(QStringLiteral("priority_reason")).toString()}).value_or(body);
     it.block   = PassHeadingWrite::formatPassBlock(pass, headline, keyword, body);
     it.synthId = PassHeadingWrite::passIdFromDesignator(pass);
     it.ok = true;
@@ -1852,8 +1852,11 @@ static bool rlBodyShadows(const RoadmapParse::TrailerValues &tv,
     // Value difference, not presence. A migrated item's body agrees with its
     // columns by construction (ANTS-3808 § 2.3.1), so the ordinary bullet
     // carrying its own `Kind:` line does not refuse. Compared in the column's
-    // form, so `Kind: Bug.` agrees with kind "fix" (ANTS-6734).
-    if (fromBody.isEmpty() || rlColumnFormOf(k, fromBody) == supplied)
+    // form, so `Kind: Bug.` agrees with kind "fix" (ANTS-6734), and an old
+    // review name with the name `source` was corrected to (ANTS-8038).
+    if (fromBody.isEmpty() || rlColumnFormOf(k, fromBody) == supplied
+        || (QLatin1String(k.field) == QLatin1String("source")
+            && RoadmapParse::correctedSource(fromBody) == supplied))
         return false;
     if (!error)
         return true;
@@ -2076,16 +2079,45 @@ QJsonObject rcdetail::rlWithCallPriority(QJsonObject bullet, const QJsonObject &
     return bullet;
 }
 
-QString rcdetail::rlPassBodyWithPriority(const QString &body,
-                                         const RoadmapParse::Priority &priority) {
-    static const QRegularExpression rxRule(QStringLiteral("\\s*\\n-{3,}\\s*$"));
-    QString text = RoadmapParse::withoutPriorityLines(body);
-    const auto m = rxRule.match(text);
-    const QString rule = m.captured(0);   // the block's closing `---`, if any
-    text.chop(rule.size());
-    if (!text.isEmpty())
-        text += QStringLiteral("\n\n");
-    return text + RoadmapRender::priorityLine(priority) + rule;
+// Where the closing `---` rule of a pass block's body starts, the blank lines
+// above it included; the body's size when it has none.
+static qsizetype rlClosingRuleStart(const QString &body) {
+    qsizetype at = body.size();
+    while (at > 0 && body.at(at - 1).isSpace())
+        --at;
+    const qsizetype dashesEnd = at;
+    while (at > 0 && body.at(at - 1) == QLatin1Char('-'))
+        --at;
+    if (dashesEnd - at < 3 || at == 0 || body.at(at - 1) != QLatin1Char('\n'))
+        return body.size();
+    while (at > 0 && body.at(at - 1).isSpace())
+        --at;
+    return at;
+}
+
+std::optional<QString> rcdetail::rlPassBodyWithPriority(const QString &body,
+                                                        const RoadmapParse::Priority &priority) {
+    if (RoadmapParse::priorityIn(body) == priority)
+        return body;
+    const qsizetype ruleAt = rlClosingRuleStart(body);
+    std::optional<QString> text = RoadmapParse::withoutPriorityLines(body.left(ruleAt));
+    if (!text)
+        return std::nullopt;
+    if (priority.band > 0) {
+        while (!text->isEmpty() && text->back().isSpace())
+            text->chop(1);
+        if (!text->isEmpty())
+            *text += QStringLiteral("\n\n");
+        *text += RoadmapRender::priorityLine(priority);
+    }
+    return *text + body.mid(ruleAt);
+}
+
+QString rcdetail::rlPriorityRunsOnMessage() {
+    return QStringLiteral(
+        "the `Priority:` line in the body is directly followed by more text, so taking it out "
+        "could change what that text says. Put a blank line after it, or remove it, in the body "
+        "(op:\"amend_body\" for a stored item), then set `priority`");
 }
 
 QString rcdetail::rlPriorityText(const RoadmapParse::Priority &p) {
@@ -2131,18 +2163,25 @@ QString rcdetail::rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Prio
     return {};
 }
 
-QString rcdetail::rlTakeBulletPriority(QJsonObject &bullet) {
+QString rcdetail::rlTakeBulletPriority(QJsonObject &bullet, QString *code) {
     RoadmapParse::Priority p;
-    if (const QString why = rlReadPriorityArgs(bullet, &p); !why.isEmpty())
+    if (const QString why = rlReadPriorityArgs(bullet, &p); !why.isEmpty()) {
+        *code = QStringLiteral("bad_args");
         return why;
+    }
     bullet.remove(QStringLiteral("priority_reason"));
     if (p.band == 0)
         return {};
     if (!p.reason.isEmpty())
         bullet[QStringLiteral("priority_reason")] = p.reason;
     const QString body = bullet.value(QStringLiteral("body")).toString();
-    if (const QString without = RoadmapParse::withoutPriorityLines(body); without != body)
-        bullet[QStringLiteral("body")] = without;
+    const auto without = RoadmapParse::withoutPriorityLines(body);
+    if (!without) {
+        *code = QStringLiteral("priority_line_runs_on");
+        return rlPriorityRunsOnMessage();
+    }
+    if (*without != body)
+        bullet[QStringLiteral("body")] = *without;
     return {};
 }
 
@@ -2826,23 +2865,30 @@ QJsonObject rcdetail::rlSourceAdvisory(const QString &source) {
     return warn;
 }
 
-QJsonObject rcdetail::rlCorrectBulletSource(QJsonObject &bullet) {
+QJsonArray rcdetail::rlCorrectBulletSource(QJsonObject &bullet) {
+    QJsonArray warnings;
     const QString source = bullet.value(QStringLiteral("source")).toString();
-    const QJsonObject warn = rlSourceAdvisory(source);
+    if (const QJsonObject warn = rlSourceAdvisory(source); !warn.isEmpty())
+        warnings.append(warn);
     const QString fixed = RoadmapParse::correctedSource(source);
     if (fixed != source)
         bullet[QStringLiteral("source")] = fixed;
 
     // The body's own `Source:` line too: a body that disagrees with the
-    // argument is refused, and the caller wrote the two alike.
+    // argument is refused, and the caller wrote the two alike. A mention inside
+    // a sentence is prose and stays. Only the name is replaced, so a value that
+    // wraps keeps its line breaks.
     QString body = bullet.value(QStringLiteral("body")).toString();
     const RoadmapParse::TrailerMatch m = RoadmapParse::trailerValuesIn(body).source;
-    const QString fixedInBody = RoadmapParse::correctedSource(m.value);
-    if (fixedInBody != m.value && body.mid(m.offset, m.value.size()) == m.value) {
-        body.replace(m.offset, m.value.size(), fixedInBody);
+    const RoadmapParse::SourceOrigin origin = RoadmapParse::sourceOrigin(m.value);
+    if (m.anchored && origin.exactAlias) {
+        body.replace(m.offset, origin.name.size(), origin.canonical);
         bullet[QStringLiteral("body")] = body;
+        QJsonObject warn = rlSourceAdvisory(m.value);
+        warn[QStringLiteral("in")] = QStringLiteral("body");
+        warnings.append(warn);
     }
-    return warn;
+    return warnings;
 }
 
 void rcdetail::rlAddWarningsById(QJsonObject &env,

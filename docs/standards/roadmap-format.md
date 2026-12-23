@@ -764,8 +764,10 @@ so one call finds every spelling.
 **`roadmap_log` corrects an old spelling that has one current name**, on an
 append and on an edit of the field: `indie-review-2026-05-13` is stored as
 `review-code-2026-05-13`, and the reply carries `source_normalized` with
-`from` and `to`. A name that looks like a review and has no such match is
-stored as given, with `unknown_review_source`. An import corrects nothing.
+`from` and `to`. An append corrects a `Source:` line of the body too, with a
+warning marked `in: "body"`; a mention inside a sentence stays. A name that
+looks like a review and has no such match is stored as given, with
+`unknown_review_source`. An import corrects nothing.
 
 Most `/debt-sweep` findings get fixed inline during the sweep
 itself (the skill's "trivial" bucket goes straight into a

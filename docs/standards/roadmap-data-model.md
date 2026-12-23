@@ -931,7 +931,9 @@ findings, and that position orders everything else. No tier requires it. Its
 reason, one line of text, sits in `extras` under `priority_reason`.
 
 - **Written** by `roadmap_log` (`append`, `append_batch`, `amend_field`), whose
-  `priority` argument also takes any `Priority:` line out of the body.
+  `priority` argument also takes any `Priority:` line out of the body. A line
+  directly followed by text that is not a trailer refuses the write instead
+  (`priority_line_runs_on`), since that text may belong to it.
 - **Rendered** as a trailer line, `Priority: 2 — reason.` or `Priority: 2.`,
   after `Source:`. Not where the body holds such a line: that one is already
   there.

@@ -2380,7 +2380,7 @@ struct AppendBatchPlan {
         // must land before ids are assigned, or the accepted bullets' ids would
         // not be contiguous (§ 2.3). Untouched on the markdown path.
         RoadmapStore::ItemWrite w;
-        QJsonObject sourceWarning;   // rlCorrectBulletSource()'s, or empty
+        QJsonArray sourceWarnings;   // rlCorrectBulletSource()'s
     };
     struct SecSlot { qint64 id = 0; int next = 0; };
 
@@ -2515,7 +2515,8 @@ void rlAppendBatchAdvisories(QJsonObject &out, const AppendBatchPlan &p) {
     {
         QVector<QPair<QString, QJsonObject>> bySource;
         for (const Accepted &a : p.accepted)
-            bySource.append({a.idStr, a.sourceWarning});
+            for (const auto &w : a.sourceWarnings)
+                bySource.append({a.idStr, w.toObject()});
         rlAddWarningsById(out, bySource);
     }
     // ANTS-4989 — the retired-kind advisory, rolled up the same way. One
@@ -3141,9 +3142,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         // ANTS-5735 — and so do `kind` and `lanes`.
         for (const QString &k : {QStringLiteral("kind"), QStringLiteral("lanes")})
             if (!b.contains(k) && req.contains(k)) b[k] = req.value(k);
-        const QJsonObject sourceWarning = rlCorrectBulletSource(b);   // ANTS-8038
+        const QJsonArray sourceWarnings = rlCorrectBulletSource(b);   // ANTS-8038
         b = rlWithCallPriority(b, req);
-        const QString badPriority = rlTakeBulletPriority(b);           // ANTS-8039
+        QString priorityCode;                                          // ANTS-8039
+        const QString badPriority = rlTakeBulletPriority(b, &priorityCode);
         auto skip = [&](const QString &code, const QString &msg) {
             QJsonObject s;
             s["bullet_index"] = i;
@@ -3154,7 +3156,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         };
 
         if (!badPriority.isEmpty()) {
-            skip(QStringLiteral("bad_args"), badPriority);
+            skip(priorityCode, badPriority);
             continue;
         }
         const QString headline = b.value(QStringLiteral("headline")).toString();
@@ -3328,7 +3330,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         a.emoji       = emoji;
         a.bulletReq   = b;
         a.w           = itemW;
-        a.sourceWarning = sourceWarning;
+        a.sourceWarnings = sourceWarnings;
         accepted.append(a);
         ++nextId;
     }

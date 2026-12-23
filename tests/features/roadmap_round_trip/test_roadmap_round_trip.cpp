@@ -357,7 +357,10 @@ std::unique_ptr<Source> makeSource() {
     auto f2 = mkItem(f->projectId, QStringLiteral("F-2"), *work, 1);
     f2.kind = QStringLiteral("fix");
     f2.source = QStringLiteral("user-2026-10-02");
-    f2.body = QStringLiteral("Second body prose.");
+    // A quoted priority line beside the real one: only the real one is a trailer.
+    f2.body = QString::fromUtf8("Second body prose.\n```\nPriority: 2 — often met.\n```");
+    f2.priority = 2;
+    f2.extras.insert(QStringLiteral("priority_reason"), QStringLiteral("often met"));
     f2.lanes = {QStringLiteral("core")};
     f2.evidence = {QStringLiteral("docs/b.png")};
     const auto f2pk = s.putItem(f2, &err);

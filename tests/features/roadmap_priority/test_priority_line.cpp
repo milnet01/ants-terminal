@@ -52,16 +52,31 @@ TEST(RoadmapPriorityLine, Inv11RenderedLineReadsBack) {
 }
 
 TEST(RoadmapPriorityLine, Inv11LinesComeOut) {
-    EXPECT_EQ(withoutPriorityLines(QStringLiteral("A.\nPriority: 2.\nB.")), QStringLiteral("A.\nB."));
+    EXPECT_FALSE(withoutPriorityLines(QStringLiteral("A.\nPriority: 2.\nB.")).has_value());
+    EXPECT_FALSE(withoutPriorityLines(QStringLiteral("Priority: 2 — a reason that\nwraps.")).has_value());
     EXPECT_EQ(withoutPriorityLines(QStringLiteral("A.\n\nPriority: 2.")), QStringLiteral("A."));
     EXPECT_EQ(withoutPriorityLines(QStringLiteral("A.\nPriority: LOW.\n")),
               QStringLiteral("A.\nPriority: LOW.\n"));
+    // A line that was a paragraph takes one of its two blank lines with it.
+    EXPECT_EQ(withoutPriorityLines(QStringLiteral("A.\n\nPriority: 2.\n\nB.")),
+              QStringLiteral("A.\n\nB."));
+    EXPECT_EQ(withoutPriorityLines(QStringLiteral("A.\nPriority: 2.\nKind: fix.")),
+              QStringLiteral("A.\nKind: fix."));
 }
 
 TEST(RoadmapPriorityLine, Inv11TrailerStripTakesItOnlyWhenAsked) {
     const QString body = QStringLiteral("Prose.\nKind: fix.\nPriority: 2.\nLanes: a.");
     EXPECT_EQ(stripTrailingTrailerLines(body), QStringLiteral("Prose.\nKind: fix.\nPriority: 2."));
     EXPECT_EQ(stripTrailingTrailerLines(body, PriorityLines::Strip), QStringLiteral("Prose."));
+    // A line that is quoted, by a span opened above it or by a fence, is never
+    // taken, and does not count as a second declaration.
+    const QString span = QStringLiteral("See `the line\nPriority: 2 — often met`");
+    EXPECT_EQ(stripTrailingTrailerLines(span, PriorityLines::Strip), span);
+    const QString fenced = QStringLiteral("Prose.\n```\nPriority: 2 — often met.\n```");
+    EXPECT_EQ(stripTrailingTrailerLines(
+                  fenced + QStringLiteral("\nKind: fix.\nPriority: 2 — often met."),
+                  PriorityLines::Strip),
+              fenced);
     // A trailer value above a priority line does not run into it.
     const auto rec = RoadmapParse::trailerValuesIn(QStringLiteral("Layman: A thing.\nPriority: 2."));
     EXPECT_EQ(rec.layman.value, QStringLiteral("A thing"));

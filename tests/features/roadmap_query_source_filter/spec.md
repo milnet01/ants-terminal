@@ -83,6 +83,9 @@ caller had to guess one. `mode:"sources"` lists the vocabulary.
 - **INV-13** — a full row carries `from_review: true` where it holds and no
   such key where it does not. A compact list row never carries it.
 - **INV-14** — a value that is not a boolean refuses `bad_args`.
+- **INV-15** — `from_review` and `priority` refuse `bad_mode_combo` beside `id`,
+  `ids`, `mode:"section_index"` and `mode:"ledger"`, none of which filters.
+  A `null` is no filter.
 
 ## Test shape
 

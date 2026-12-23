@@ -247,7 +247,7 @@ struct RlAppendInput {
     QString beforeId;
     int     replaceNarrationAt = -1;
     QString stableId;
-    QJsonObject sourceWarning;   // rlCorrectBulletSource()'s, or empty
+    QJsonArray sourceWarnings;   // rlCorrectBulletSource()'s
     bool    useStablePrefix = false;
     QString idPrefixArg;
     bool    dryRun = false;
@@ -620,8 +620,8 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
         rlAddWarning(env, ev);
     if (const QJsonObject rk = rlReviewKindAdvisory(kind); !rk.isEmpty())
         rlAddWarning(env, rk);
-    if (!in.sourceWarning.isEmpty())
-        rlAddWarning(env, in.sourceWarning);
+    for (const auto &warning : in.sourceWarnings)
+        rlAddWarning(env, warning.toObject());
     if (prefixGuessed)                              // ANTS-5353
         rlAddWarning(env, rlGuessedPrefixAdvisory(prefix));
     if (rcReturnHeadlineOnly(req))
@@ -755,7 +755,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &sentReq,
     // step below, both backends included, sees the corrected request. The
     // pass-headings route takes the request as sent: it stores no source.
     QJsonObject req = sentReq;
-    const QJsonObject sourceWarning = rlCorrectBulletSource(req);
+    const QJsonArray sourceWarnings = rlCorrectBulletSource(req);
     // Every refusal here goes through rlAppendErr, so missing_field and
     // no_roadmap carry the example call.
     const auto rlErr = rlAppendErr;
@@ -842,9 +842,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &sentReq,
     }
 
     // ANTS-8039 — before the counter is touched.
-    if (const QString why = rlTakeBulletPriority(req); !why.isEmpty())
-        return rlErr(QStringLiteral("bad_args"),
-            QStringLiteral("roadmap_log: %1").arg(why));
+    QString priorityCode;
+    if (const QString why = rlTakeBulletPriority(req, &priorityCode); !why.isEmpty())
+        return rlErr(priorityCode, QStringLiteral("roadmap_log: %1").arg(why));
 
     if (status.isEmpty()) {
         return rlErr(QStringLiteral("missing_field"),
@@ -1012,7 +1012,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &sentReq,
                 .headline = headline, .kind = kind,
                 .hasBefore = hasBefore, .beforeId = beforeId,
                 .replaceNarrationAt = replaceNarrationAt, .stableId = stableId,
-                .sourceWarning = sourceWarning,
+                .sourceWarnings = sourceWarnings,
                 .useStablePrefix = useStablePrefix, .idPrefixArg = idPrefixArg,
                 .dryRun = dryRun, .callerCanonical = callerCanonical,
                 .roadmapPath = roadmapPath, .counterPath = counterPath};
@@ -1250,8 +1250,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &sentReq,
             rlAddWarning(o, ev);                                  // ANTS-4527
         if (const QJsonObject rk = rlReviewKindAdvisory(kind); !rk.isEmpty())
             rlAddWarning(o, rk);
-        if (!sourceWarning.isEmpty())
-            rlAddWarning(o, sourceWarning);
+        for (const auto &warning : sourceWarnings)
+            rlAddWarning(o, warning.toObject());
         if (!guessedPrefix.isEmpty())                             // ANTS-5353
             rlAddWarning(o, rlGuessedPrefixAdvisory(guessedPrefix));
         // ANTS-2080 — confirm-after compact echo of the appended bullet.
@@ -4132,6 +4132,24 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
     return {};
 }
 
+// ANTS-8039 — an item's body once its priority is written. The value lives in
+// one place: the column, or on a pass roadmap (`*passRoadmap`), whose blocks
+// have no trailer slots, a line of the body. Nothing where the body's own line
+// cannot be taken out, and with `err` set where the format cannot be read.
+std::optional<QString> rlBodyWithPriority(RoadmapStore &store,
+                                          const RoadmapStore::ItemWrite &item,
+                                          const RoadmapParse::Priority &priority,
+                                          bool *passRoadmap, QString *err) {
+    const auto dialect = RoadmapRender::dialectOf(store, item.projectId);
+    if (!dialect) {
+        *err = QStringLiteral("the project's roadmap format could not be read");
+        return std::nullopt;
+    }
+    *passRoadmap = RoadmapRender::isPassHeadings(*dialect);
+    return *passRoadmap ? rlPassBodyWithPriority(item.body, priority)
+                        : RoadmapParse::withoutPriorityLines(item.body);
+}
+
 // The store half: the item exists, and no body declaration shadows the
 // column. Returns a refusal, or an empty object with `pk` and `oldValue` set.
 QJsonObject rlLocateFieldChange(RoadmapStore &store, qint64 projectId,
@@ -4152,7 +4170,14 @@ QJsonObject rlLocateFieldChange(RoadmapStore &store, qint64 projectId,
         return mcp::refusal(QStringLiteral("store_failed"), err);
 
     if (field == QLatin1String("priority")) {
-        // Never shadowed: the write takes the body's own line out.
+        // Never shadowed: the write takes the body's own line out, so all that
+        // can stop it is a line that cannot be taken out.
+        bool passRoadmap = false;
+        if (!rlBodyWithPriority(store, *before, c.priority, &passRoadmap, &err))
+            return err.isEmpty()
+                ? mcp::refusal(QStringLiteral("priority_line_runs_on"),
+                               QStringLiteral("roadmap_log: %1").arg(rlPriorityRunsOnMessage()))
+                : mcp::refusal(QStringLiteral("store_failed"), err);
         const RoadmapParse::Priority inBody = RoadmapParse::priorityIn(before->body);
         *pkOut       = *pk;
         *oldValueOut = rlPriorityText(inBody.band > 0 ? inBody
@@ -4206,28 +4231,25 @@ bool rlWriteFieldChange(RoadmapStore &store, qint64 pk, const RlFieldChange &c,
         return true;
     }
 
-    // ANTS-8039 — the value lives in one place: the column, or on a pass
-    // roadmap, whose blocks have no trailer slots, a line of the body.
     const auto before = store.readItem(pk, err);
     if (!before)
         return false;
-    const auto dialect = RoadmapRender::dialectOf(store, before->projectId);
-    if (!dialect) {
+    bool passRoadmap = false;
+    QString why = rlPriorityRunsOnMessage();   // an earlier change of this call made it so
+    const auto body = rlBodyWithPriority(store, *before, c.priority, &passRoadmap, &why);
+    if (!body) {
         if (err)
-            *err = QStringLiteral("the project's roadmap format could not be read");
+            *err = why;
         return false;
     }
-    const bool inBody = c.priority.band > 0 && RoadmapRender::isPassHeadings(*dialect);
-    const QString body = inBody ? rlPassBodyWithPriority(before->body, c.priority)
-                                : RoadmapParse::withoutPriorityLines(before->body);
-    if (body != before->body) {
+    if (*body != before->body) {
         const QString column = QStringLiteral("body");
-        if (body.isEmpty() ? !store.clearItemField(pk, column, asserted, err)
-                           : !store.setItemField(pk, column, body, asserted, err))
+        if (body->isEmpty() ? !store.clearItemField(pk, column, asserted, err)
+                            : !store.setItemField(pk, column, *body, asserted, err))
             return false;
-        hist.record(pk, column, before->body, body);
+        hist.record(pk, column, before->body, *body);
     }
-    const RoadmapParse::Priority inColumn = inBody ? RoadmapParse::Priority{} : c.priority;
+    const RoadmapParse::Priority inColumn = passRoadmap ? RoadmapParse::Priority{} : c.priority;
     if (inColumn == RoadmapStore::priorityOf(*before))
         return true;
     return rlWritePriority(store, pk, *before, inColumn, &hist, err);

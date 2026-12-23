@@ -2364,6 +2364,23 @@ auto RemoteControl::RoadmapQueryCall::checkCombos() -> std::optional<QJsonDocume
             return QJsonDocument(out);
         }
     }
+    // ANTS-8038, ANTS-8039 — and neither does the section index, the ledger or
+    // a fetch by id.
+    QString unfiltered;
+    if (mode == QLatin1String("section_index") || mode == QLatin1String("ledger"))
+        unfiltered = QStringLiteral("mode:\"%1\"").arg(mode);
+    else if (!idArg.isEmpty())
+        unfiltered = QStringLiteral("the id selector");
+    else if (!idsArg.isEmpty())
+        unfiltered = QStringLiteral("the ids selector");
+    if (!unfiltered.isEmpty() && (fromReviewArg || !priorityArgs.isEmpty())) {
+        out["ok"]    = false;
+        out["error"] = QStringLiteral("%1 applies no list filter; it does not accept `%2`")
+                           .arg(unfiltered, fromReviewArg ? QStringLiteral("from_review")
+                                                          : QStringLiteral("priority"));
+        out["code"]  = QStringLiteral("bad_mode_combo");
+        return QJsonDocument(out);
+    }
     // ANTS-4119 / ANTS-4993 — sources is an aggregate like report: it counts
     // the filtered list, so a row selector has nothing to count.
     sourceGroup = QStringLiteral("stem");

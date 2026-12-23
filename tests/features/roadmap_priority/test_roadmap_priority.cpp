@@ -182,7 +182,7 @@ TEST(RoadmapPriority, Inv3BatchTakesItsOwnOrTheCallsPair) {
 
 constexpr const char *kLegacyItem =
     "- \xF0\x9F\x93\x8B [DEMO-0008] **Priority inside the prose.**\n"
-    "  Layman: A thing.\n  Priority: 4 \xE2\x80\x94 rarely met.\n  Closing prose.\n"
+    "  Layman: A thing.\n  Priority: 4 \xE2\x80\x94 rarely met.\n\n  Closing prose.\n"
     "  Kind: fix.\n  Source: fixture.\n";
 
 TEST(RoadmapPriority, Inv4AmendSetsReplacesAndClears) {
@@ -362,5 +362,92 @@ TEST(RoadmapPriority, Inv10PassHeadings) {
         EXPECT_EQ(countOf(p.text(), "Priority:"), 1) << p.text().toStdString();
         ASSERT_TRUE(okOf(p.amend("PASS-1-3", QJsonValue::Null)));
         EXPECT_EQ(countOf(p.text(), "Priority:"), 0) << p.text().toStdString();
+    }
+}
+
+TEST(RoadmapPriority, Inv12ImportKeepsWhatItDidNotReadAsAPriority) {
+    const char *const kItems[] = {
+        // After the headline, so not a line of its own.
+        "- \xF0\x9F\x93\x8B [DEMO-0001] **Fix it.** Priority: 2 \xE2\x80\x94 data loss.\n",
+        "- \xF0\x9F\x93\x8B [DEMO-0001] **Fix it.** Priority: 2 \xE2\x80\x94 data loss.\n"
+        "  Layman: A.\n  Kind: fix.\n",
+        // Inside a code span opened on the line above.
+        "- \xF0\x9F\x93\x8B [DEMO-0001] **Fix it.** See `the line\n"
+        "  Priority: 2 \xE2\x80\x94 data loss`\n"};
+    for (const char *item : kItems) {
+        const Project p(true, item);
+        const auto w = p.stored("DEMO-0001");
+        ASSERT_TRUE(w);
+        EXPECT_TRUE(w->body.contains(QStringLiteral("Priority: 2 — data loss"))) << item;
+        EXPECT_FALSE(w->priority.has_value()) << item;
+        p.append({});
+        EXPECT_EQ(countOf(p.text(), "Priority: 2 — data loss"), 1) << p.text().toStdString();
+    }
+}
+
+TEST(RoadmapPriority, Inv13ALineThatRunsOnRefusesTheWrite) {
+    const QString code = QStringLiteral("priority_line_runs_on");
+    const char *const kBodies[] = {
+        "Layman: A plain sentence.\nProse.\nPriority: 4 \xE2\x80\x94 rarely met,\nbecause nobody asks.",   // a wrapped reason
+        "Layman: A plain sentence.\nPriority: 4.\nClosing prose."};   // would join the Layman
+    for (const char *body : kBodies) {
+        const QString text = QString::fromUtf8(body);
+        const QByteArray item = "- \xF0\x9F\x93\x8B [DEMO-0008] **An item.**\n  "
+            + QByteArray(body).replace("\n", "\n  ") + "\n";
+        const Project p(true, item.constData());
+        const QString before = p.text();
+        for (const QJsonValue &value : {QJsonValue(1), QJsonValue(QJsonValue::Null)}) {
+            const QJsonObject out = p.amend("DEMO-0008", value);
+            EXPECT_EQ(codeOf(out), code) << dump(out);
+        }
+        const QJsonObject batch = p.send("amend_field_batch", {{QStringLiteral("amendments"),
+            QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("DEMO-0008")},
+                                   {QStringLiteral("field"), kPriority},
+                                   {QStringLiteral("value"), 1}}}}});
+        EXPECT_EQ(codeOf(batch), code) << dump(batch);
+        EXPECT_EQ(p.text(), before);
+        const auto w = p.stored("DEMO-0008");
+        ASSERT_TRUE(w);
+        EXPECT_FALSE(w->priority.has_value());
+
+        for (const bool migrated : {false, true}) {
+            const Project q(migrated);
+            const QString untouched = q.text();
+            const QJsonObject one = q.append({{kPriority, 1}, {QStringLiteral("body"), text}});
+            EXPECT_EQ(codeOf(one), code) << dump(one);
+            const QJsonObject many = q.send("append_batch", {
+                {QStringLiteral("section"), QStringLiteral("work")},
+                {QStringLiteral("bullets"), QJsonArray{Project::bullet(
+                    "First.", {{kPriority, 1}, {QStringLiteral("body"), text}})}}});
+            EXPECT_EQ(countOf(QString::fromStdString(dump(many)), "priority_line_runs_on"), 1)
+                << dump(many);
+            EXPECT_EQ(q.text(), untouched);
+        }
+    }
+}
+
+TEST(RoadmapPriority, Inv14PassBodyKeepsItsShape) {
+    for (const char *tail : {"Prose.\n\n---\n", "Prose.\n---\n", "Prose.\n"}) {
+        Project p(false);
+        p.write(QStringLiteral("ROADMAP.md"),
+                "# Demo\n\n" + QByteArray("Preamble prose. ").repeated(80)
+                    + "\n\n## Work\n\n#### Pass 1.1 First\n- **Status**: todo\n" + tail
+                    + "\n#### Pass 1.2 Second\n- **Status**: todo\nProse.\n");
+        ASSERT_TRUE(ants_test::migrateDefaultStore(p.dir.path()));
+        const auto body = [&] {
+            const auto w = p.stored("PASS-1-1");
+            return w ? w->body : QString();
+        };
+        const QString original = body();
+        ASSERT_TRUE(okOf(p.amend("PASS-1-1", 2)));
+        const QString once = body();
+        EXPECT_EQ(countOf(once, "Priority: 2."), 1) << once.toStdString();
+        ASSERT_TRUE(okOf(p.amend("PASS-1-1", 2)));
+        EXPECT_EQ(body(), once);
+        ASSERT_TRUE(okOf(p.amend("PASS-1-1", 1)));
+        EXPECT_EQ(body(), QString(once).replace(QStringLiteral("Priority: 2."),
+                                                QStringLiteral("Priority: 1.")));
+        ASSERT_TRUE(okOf(p.amend("PASS-1-1", QJsonValue::Null)));
+        EXPECT_EQ(body().trimmed(), original.trimmed());
     }
 }

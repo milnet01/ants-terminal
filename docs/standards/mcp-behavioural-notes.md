@@ -395,6 +395,10 @@ call made before dispatching verbs in parallel.
   looks like. `scope:"all"` sums every registered project — the one view no
   single ROADMAP.md can give. It applies no list filter, so `query`, `kind`,
   `source` and `status` refuse `bad_mode_combo` (ANTS-6734).
+- **`roadmap_query` `from_review` and `priority`** filter the item lists,
+  `section` and `version` reads included, and what `mode:"sources"` counts. Every
+  other mode, `id` and `ids` refuse them with `bad_mode_combo` (ANTS-8038,
+  ANTS-8039).
 - **`roadmap_query`** — recognises ants-v1 / github-task-list /
   pass-headings formats (ANTS-1530). `mode:"bundles"` (ANTS-1922)
   groups the active subset (📋/🚧, id-bearing) into thematic

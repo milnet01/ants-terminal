@@ -36,8 +36,10 @@ TEST(RoadmapSourceOrigin, Inv1CanonicalNames) {
             EXPECT_FALSE(o.unrecognised) << source;
         }
     }
-    EXPECT_NE(originOf("review-external-2026-12-23").canonical,
-              QStringLiteral("review-external-"));
+    // Without a name after it, the prefix names no outside reviewer.
+    const SourceOrigin bare = originOf("review-external-2026-12-23");
+    EXPECT_TRUE(bare.canonical.isEmpty()) << bare.canonical.toStdString();
+    EXPECT_TRUE(bare.unrecognised);
 }
 
 TEST(RoadmapSourceOrigin, Inv2ExactOldSpellings) {

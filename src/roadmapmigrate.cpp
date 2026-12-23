@@ -260,11 +260,15 @@ PlannedItem makeItem(const BulletRecord &rec, const QString &sectionSlug,
     BulletRecord unlinked = rec;
     unlinked.body  = links.body;
     it.links       = links.byType;
-    // ANTS-3808 § 2.1. A pass block has no trailer run to take the line from.
-    const bool isPass = rec.format == QLatin1String("pass-headings");
+    // ANTS-3808 § 2.1. The priority line leaves the body only when it is the
+    // value the reader took: the text after a headline can look like one once
+    // the headline is off. A pass block has no trailer run to take it from.
     it.bodyWithPriority = bodyWithoutHeadPrefix(unlinked, RoadmapParse::PriorityLines::Keep);
-    it.body = isPass ? it.bodyWithPriority
-                     : bodyWithoutHeadPrefix(unlinked, RoadmapParse::PriorityLines::Strip);
+    const bool isPass = rec.format == QLatin1String("pass-headings");
+    const bool stripPriority = !isPass && rec.priority.band > 0
+        && RoadmapParse::priorityIn(it.bodyWithPriority) == rec.priority;
+    it.body = stripPriority ? bodyWithoutHeadPrefix(unlinked, RoadmapParse::PriorityLines::Strip)
+                            : it.bodyWithPriority;
     it.priority    = rec.priority;
     it.layman      = rec.layman;
     it.lanes       = rec.lanes;

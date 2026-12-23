@@ -1189,8 +1189,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "`section` to move the item to the section `value` "
                         "names. `headline` is op:\"amend_headline\", `status` "
                         "is op:\"flip\", body prose is op:\"amend_body\". "
-                        "Only `layman` is nullable: an empty kind or source "
-                        "refuses bad_args.");
+                        "Only `layman` and `priority` can be cleared: an empty "
+                        "kind or source refuses bad_args.");
                     QJsonObject valueProp;
                     valueProp["type"] = QJsonArray{"string", "array", "integer", "null"};
                     valueProp["description"] = QStringLiteral(
@@ -1976,14 +1976,16 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     fromReviewProp["type"] = "boolean";
                     fromReviewProp["description"] = QStringLiteral(
                         "Keep only items whose Source names a review or check, any "
-                        "spelling (true), or only the rest (false).");
+                        "spelling (true), or only the rest (false). Refused with id, "
+                        "ids, section_index.");
                     props["from_review"] = fromReviewProp;
                     // ANTS-8039
                     QJsonObject priorityFilterProp;
                     priorityFilterProp["type"] = QJsonArray{"integer", "array"};
                     priorityFilterProp["description"] = QStringLiteral(
                         "Keep only these priority bands, one number 1-5 or an array. "
-                        "3 also matches items with no priority.");
+                        "3 also matches items with no priority. Refused with id, "
+                        "ids, section_index.");
                     props["priority"] = priorityFilterProp;
                     // ANTS-3391 — `query` keyword text-filter.
                     QJsonObject queryProp;

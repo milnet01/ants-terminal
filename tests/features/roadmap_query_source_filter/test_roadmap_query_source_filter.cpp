@@ -448,3 +448,30 @@ TEST(RoadmapQuerySourceFilter, Inv14FromReviewRefusesANonBoolean) {
     EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
 }
+
+// INV-15 — a reply that applies neither filter refuses it.
+TEST(RoadmapQuerySourceFilter, Inv15UnappliedFiltersRefuse) {
+    const QJsonObject kReplies[] = {
+        {{QStringLiteral("mode"), QStringLiteral("section_index")}},
+        {{QStringLiteral("mode"), QStringLiteral("ledger")}},
+        {{QStringLiteral("id"), QStringLiteral("DEMO-0001")}},
+        {{QStringLiteral("ids"), QJsonArray{QStringLiteral("DEMO-0001")}}}};
+    for (const bool migrated : {false, true}) {
+        const ReviewProject p(migrated);
+        for (const QJsonObject &reply : kReplies) {
+            for (const char *key : {"from_review", "priority"}) {
+                const QString k = QLatin1String(key);
+                QJsonObject req = reply;
+                req[k] = k == QLatin1String("priority") ? QJsonValue(2) : QJsonValue(false);
+                const QJsonObject r = queryWith(p.proj.path(), req);
+                EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
+                          QStringLiteral("bad_mode_combo"))
+                    << QJsonDocument(req).toJson().toStdString();
+                EXPECT_TRUE(r.value(QStringLiteral("error")).toString().contains(k));
+                if (reply.contains(QStringLiteral("mode"))) continue;
+                req[k] = QJsonValue::Null;   // null is no filter
+                EXPECT_TRUE(queryWith(p.proj.path(), req).value(QStringLiteral("ok")).toBool());
+            }
+        }
+    }
+}

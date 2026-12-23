@@ -516,7 +516,10 @@ TrailerValues trailerValuesIn(const QString &body);
 // whose keys are read anywhere in a sentence.
 Priority priorityIn(const QString &body);
 // `body` without the lines priorityIn() reads, nor blank lines left at its end.
-QString withoutPriorityLines(const QString &body);
+// Nothing where such a line is directly followed by text that is not a trailer:
+// that text may be the rest of a wrapped reason, or would run on into the line
+// above.
+std::optional<QString> withoutPriorityLines(const QString &body);
 
 // ANTS-7400 — the five trailer columns, lowercased, in the order
 // op:"amend_field" lists them. The one list of their names: amend_field's

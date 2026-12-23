@@ -2280,16 +2280,28 @@ Priority priorityIn(const QString &body) {
     return priorityMasked(body, maskQuotedRegions(body));
 }
 
-QString withoutPriorityLines(const QString &body) {
+std::optional<QString> withoutPriorityLines(const QString &body) {
     if (priorityIn(body).band == 0)
         return body;
     const QStringList lines  = body.split(QLatin1Char('\n'));
     const QStringList masked = maskQuotedRegions(body).split(QLatin1Char('\n'));
+    const auto isBlank = [](const QString &line) { return line.trimmed().isEmpty(); };
     QStringList kept;
-    for (qsizetype i = 0; i < lines.size(); ++i)
-        if (priorityOfLine(lines.at(i), masked.at(i)).band == 0)
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        if (priorityOfLine(lines.at(i), masked.at(i)).band == 0) {
             kept << lines.at(i);
-    while (!kept.isEmpty() && kept.last().trimmed().isEmpty())
+            continue;
+        }
+        if (i + 1 == lines.size())
+            break;
+        if (!isBlank(lines.at(i + 1))) {
+            if (!lineBeginsTrailerDecl(masked.at(i + 1)))
+                return std::nullopt;
+        } else if (kept.isEmpty() || isBlank(kept.last())) {
+            ++i;   // one of the two blank lines around a paragraph of its own
+        }
+    }
+    while (!kept.isEmpty() && isBlank(kept.last()))
         kept.removeLast();   // the blank line that stood before a closing one
     return kept.join(QLatin1Char('\n'));
 }
@@ -2452,10 +2464,21 @@ QString stripTrailingTrailerLines(const QString &body, PriorityLines priority) {
     if (body.isEmpty())
         return body;
     const QStringList lines = body.split(QLatin1Char('\n'));
-    const auto isPriority = [&](const QString &line) {
-        return priority == PriorityLines::Strip && priorityOfLine(line, line).band > 0;
-    };
-    const auto priorityLines = std::count_if(lines.cbegin(), lines.cend(), isPriority);
+    // The priority line to strip: the only one priorityIn() reads, so never a
+    // quoted one. -1 for none, for several, and where the caller keeps it.
+    qsizetype priorityAt = -1;
+    if (priority == PriorityLines::Strip && body.contains(QLatin1String("Priority:"))) {
+        const QStringList masked = maskQuotedRegions(body).split(QLatin1Char('\n'));
+        int found = 0;
+        for (qsizetype i = 0; i < lines.size(); ++i) {
+            if (priorityOfLine(lines.at(i), masked.at(i)).band == 0)
+                continue;
+            ++found;
+            priorityAt = i;
+        }
+        if (found > 1)
+            priorityAt = -1;
+    }
 
     // Line-initial declarations per key, over the WHOLE body — the input to the
     // only-declaration condition. A mid-sentence mention is not one, and does
@@ -2470,7 +2493,7 @@ QString stripTrailingTrailerLines(const QString &body, PriorityLines priority) {
     qsizetype end = lines.size();
     for (; end > 0; --end) {
         const QString &line = lines.at(end - 1);
-        if (priorityLines == 1 && isPriority(line))
+        if (end - 1 == priorityAt)
             continue;
         const auto m = rxTrailerLineLabel().match(line);
         if (!m.hasMatch())

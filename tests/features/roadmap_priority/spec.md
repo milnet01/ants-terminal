@@ -38,6 +38,15 @@ on one the store serves. `test_priority_line.cpp` drives the parser.
   and a severity word are prose. The rendered line reads back as the same value.
   A trailer strip takes the line only when its caller asks.
 
+- **INV-12** — an import removes only the line it read as the priority. Text after
+  a headline and a line inside a code span or fence look like one and stay.
+- **INV-13** — where the body's own line is directly followed by text that is not
+  a trailer line, a write that sets or clears the priority refuses
+  `priority_line_runs_on` and writes nothing: `append`, `append_batch` (the
+  bullet lands in `skipped[]`), `amend_field` and `amend_field_batch`.
+- **INV-14** — setting a pass block's priority twice leaves its body as once did,
+  with or without a closing `---`, and clearing it leaves no extra blank line.
+
 INV-8 holds on the code before ANTS-8039 too: it guards what must not change.
 
 Label: `features;fast`.

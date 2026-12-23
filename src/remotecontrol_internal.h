@@ -548,20 +548,27 @@ QJsonObject rlReviewKindAdvisory(const QString &kind);
 // `unknown_review_source` for a review-looking name it keeps, else empty.
 QJsonObject rlSourceAdvisory(const QString &source);
 // Corrects an old spelling in one new bullet's `source` and in its body's own
-// `Source:` line; returns rlSourceAdvisory() of the value as sent.
-QJsonObject rlCorrectBulletSource(QJsonObject &bullet);
+// `Source:` line; returns one rlSourceAdvisory() per value it has something to
+// say about, the body's marked `in:"body"`.
+QJsonArray rlCorrectBulletSource(QJsonObject &bullet);
 // ANTS-8039 — reads `priority` and `priority_reason` into `out` (band 0 when
 // neither is given), the reason on one line without its stop. Returns why a
 // value is refused, else an empty string.
 QString rlReadPriorityArgs(const QJsonObject &args, RoadmapParse::Priority *out);
-// The same check for one new bullet. A given priority also takes any
-// `Priority:` line out of the bullet's body, so the line is written once.
-QString rlTakeBulletPriority(QJsonObject &bullet);
+// The same check for one new bullet; `code` takes the refusal's code. A given
+// priority also takes any `Priority:` line out of the bullet's body, so the
+// line is written once.
+QString rlTakeBulletPriority(QJsonObject &bullet, QString *code);
+// What a `priority_line_runs_on` refusal says.
+QString rlPriorityRunsOnMessage();
 // `bullet` with the call's priority and reason, taken as a pair, where it names
 // neither itself.
 QJsonObject rlWithCallPriority(QJsonObject bullet, const QJsonObject &call);
-// A pass block's body with its one `Priority:` line set, before a closing rule.
-QString rlPassBodyWithPriority(const QString &body, const RoadmapParse::Priority &priority);
+// A pass block's body with its one `Priority:` line set, before a closing rule,
+// or with none for band 0. Nothing where the old line cannot be taken out
+// (RoadmapParse::withoutPriorityLines()).
+std::optional<QString> rlPassBodyWithPriority(const QString &body,
+                                              const RoadmapParse::Priority &priority);
 // `2 — reason`, `2`, or nothing: a priority in the history.
 QString rlPriorityText(const RoadmapParse::Priority &p);
 // Stores an item's priority and records the change. `before` is the item as
