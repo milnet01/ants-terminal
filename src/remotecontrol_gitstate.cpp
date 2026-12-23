@@ -264,9 +264,13 @@ QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
     QJsonObject rootErr;
     const QString rootCanonical = gitStateRoot(roots, req, rootErr);
     if (rootCanonical.isEmpty()) return rootErr;
+    // ANTS-7202 — `limit` is n's alias, the name roadmap_query uses.
+    const QJsonObject clash = aliasClash(req, QStringLiteral("git_state"), {"n", "limit"});
+    if (!clash.isEmpty()) return clash;
     // ANTS-1250-INV-3: server-clamp n to [1, 100].
     int n = 10;
-    const QJsonValue nVal = req.value("n");
+    const QJsonValue nVal = req.value(req.contains("n") ? QStringLiteral("n")
+                                                        : QStringLiteral("limit"));
     if (nVal.isDouble()) {
         const int requested = nVal.toInt();
         if (requested > 0) n = std::min(requested, kGitLogMaxN);

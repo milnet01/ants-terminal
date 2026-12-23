@@ -94,6 +94,36 @@ QJsonObject gitStateStalledOn(const QString &tmpPath, const QString &sub,
 
 }  // namespace
 
+// ANTS-7202 — op:"log" takes `limit` as another name for `n`.
+TEST(GitStateTruncation, Ants7202LogTakesLimitForN) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = tmp.path();
+    ASSERT_TRUE(git(root, {QStringLiteral("init"), QStringLiteral("-q")}));
+    for (int i = 0; i < 3; ++i)
+        ASSERT_TRUE(git(root, {QStringLiteral("-c"), QStringLiteral("user.name=t"),
+                               QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
+                               QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false"),
+                               QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null"),
+                               QStringLiteral("commit"), QStringLiteral("-q"),
+                               QStringLiteral("--allow-empty"), QStringLiteral("-m"),
+                               QStringLiteral("commit %1").arg(i)}));
+    const auto log = [&root](QJsonObject args) {
+        args[QStringLiteral("op")] = QStringLiteral("log");
+        return gitState(root, args);
+    };
+    const auto rows = [&log](const QJsonObject &args) {
+        return log(args).value(QStringLiteral("commits")).toArray().size();
+    };
+    EXPECT_EQ(rows({}), 3);
+    EXPECT_EQ(rows({{QStringLiteral("n"), 2}}), 2);
+    EXPECT_EQ(rows({{QStringLiteral("limit"), 2}}), 2);
+
+    const QJsonObject both = log({{QStringLiteral("n"), 1}, {QStringLiteral("limit"), 2}});
+    EXPECT_EQ(both.value(QStringLiteral("code")).toString(), QStringLiteral("bad_op_combo"));
+    EXPECT_EQ(both.value(QStringLiteral("supplied")).toArray(), (QJsonArray{"n", "limit"}));
+}
+
 // ANTS-6167 — a log walk cut off at the wall budget says what to try next.
 TEST(GitStateTruncation, Ants6167LogTimeoutNamesTheNextStep) {
     QTemporaryDir tmp;

@@ -343,10 +343,7 @@ TEST_F(RateLimitTestFixture, Inv13TierClassification) {
     // (cold_eyes_brief, test_audit_brief) moved out of Expensive into
     // BriefAssembly (30/min). Sibling partition / corroborate /
     // dispatch verbs stay Expensive.
-    // ANTS-5112 — workspace_search moved to BriefAssembly too: review lanes
-    // fan it out the same way, and every lane of one project shares a bucket.
-    for (const char *needle : {"\"cold_eyes_brief\")", "\"test_audit_brief\")",
-                               "\"workspace_search\")"}) {
+    for (const char *needle : {"\"cold_eyes_brief\")", "\"test_audit_brief\")"}) {
         const auto pos = classBody.find(needle);
         ASSERT_NE(pos, std::string::npos) << "INV-13: tier list missing " << needle;
         const auto lineEnd = classBody.find('\n', pos);
@@ -577,6 +574,16 @@ TEST_F(RateLimitTestFixture, Inv22RoadmapQuerySevenHelpersWithinBudget) {
     for (int i = 0; i < 60; ++i)
         ASSERT_EQ(ci.rateLimitCheck(QStringLiteral("tab_list"), kCwdA, 1000 + i), 0);
     EXPECT_GT(ci.rateLimitCheck(QStringLiteral("tab_list"), kCwdA, 1060), 0);
+}
+
+// INV-23 (ANTS-7202) — every helper of one project shares workspace_search's
+// bucket, so it has the read verbs' 60 calls a minute.
+TEST_F(RateLimitTestFixture, Inv23WorkspaceSearchHasTheReadVerbsCap) {
+    ClaudeIntegration ci;
+    for (int i = 0; i < 60; ++i)
+        ASSERT_EQ(ci.rateLimitCheck(QStringLiteral("workspace_search"), kCwdA, 1000 + i), 0)
+            << "INV-23: call " << i << " of 60 must accept";
+    EXPECT_GT(ci.rateLimitCheck(QStringLiteral("workspace_search"), kCwdA, 1060), 0);
 }
 
 // ANTS-5090 INV-19 — the canonical bucket key is memoised per raw

@@ -2198,6 +2198,11 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                                             nProp["maximum"]  = 100;
                                             nProp["description"] =
                         QStringLiteral("log only");
+                    QJsonObject limitProp;  limitProp["type"] = "integer";   // ANTS-7202
+                                            limitProp["minimum"] = 1;
+                                            limitProp["maximum"] = 100;
+                                            limitProp["description"] =
+                        QStringLiteral("log: alias of n; pass one");
                     QJsonObject pathProp;   pathProp["type"]  = "string";
                                             pathProp["description"] =
                         QStringLiteral("log/diff/rename_sweep: filter to "
@@ -2239,6 +2244,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         QStringLiteral("diff+hunks: unified-context width");
                     props["op"]    = opProp;
                     props["n"]     = nProp;
+                    props["limit"] = limitProp;
                     props["path"]  = pathProp;
                     props["range"] = rangeProp;
                     props["body"]  = bodyProp;

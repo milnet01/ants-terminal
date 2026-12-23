@@ -22,6 +22,8 @@ already set `truncated` (ANTS-1839).
   answers `ok:true` with `timed_out:true`, `truncated:true` and a `hint`
   naming `path`. Its `hits` are the whole hits git printed before it was
   stopped; a hit cut mid-line is dropped.
+- **INV-5** (ANTS-7202) — `op:"log"` takes `limit` as another name for `n`;
+  the two sent together refuse `bad_op_combo`, naming both in `supplied`.
 
 ## Test
 

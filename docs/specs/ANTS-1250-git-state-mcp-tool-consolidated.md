@@ -33,7 +33,7 @@ three and skips downstream parsing.
 | Field | Type | Default | Notes |
 |-------|------|---------|-------|
 | `op`    | string | required | `"status"` / `"log"` / `"diff"`. |
-| `n`     | int    | `10`     | Used by `op:"log"` only. Server-clamp to `[1, 100]`. |
+| `n`     | int    | `10`     | Used by `op:"log"` only. Server-clamp to `[1, 100]`. `limit` is an alias; both together refuse `bad_op_combo`. |
 | `path`  | string | `""`     | Used by `op:"log"` and `op:"diff"`. Canonical-startswith guard via shared `PathValidation::validatePath()` helper. |
 | `range` | string | `""`     | Used by `op:"diff"` only. Required for diff. **Stricter regex below.** |
 | `body`  | bool   | `false`  | Used by `op:"log"` only. When `true`, include full commit body (each body capped at 1 KiB per INV-3). |
