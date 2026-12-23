@@ -82,8 +82,10 @@ QueryMatcher::QueryMatcher(const QString &needle, QueryMode mode)
     // backtracking pattern aborts as a miss instead of hanging the verb.
     const QString pattern =
         (mode == QueryMode::WholeWord)
-            ? QStringLiteral("\\b") + QRegularExpression::escape(needle) +
-                  QStringLiteral("\\b")
+            // Not \b, which asks for a word character at each end of the
+            // term: "C++" and "--flag" have none there.
+            ? QStringLiteral("(?<!\\w)") + QRegularExpression::escape(needle) +
+                  QStringLiteral("(?!\\w)")
             : ants::regex::hardenUserRegex(needle);
     m_re = QRegularExpression(pattern,
                               QRegularExpression::CaseInsensitiveOption);

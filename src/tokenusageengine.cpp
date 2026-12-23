@@ -806,7 +806,7 @@ QByteArray narrowForCaller(const QByteArray &replyLine, const QJsonObject &calle
     const QJsonValue fields = callerArgs.value(QStringLiteral("fields"));
     if (fields.isArray()) body = mcp::projectFields(body, fields.toArray());
     if (mcp::wantsCompact(QStringLiteral("token_usage"), callerArgs))
-        body = mcp::compactEnvelope(body);
+        body = mcp::compactEnvelope(body, fields.toArray());
     if (callerArgs.value(QStringLiteral("encoding")).toString() == QLatin1String("tabular"))
         body = mcp::tabularize(body);
 

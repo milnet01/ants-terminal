@@ -40,6 +40,7 @@
 #include "claudeintegration.h"
 #include <gtest/gtest.h>
 #include "claudetabtracker.h"
+#include "configpaths.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -917,6 +918,12 @@ TEST(ClaudeTabStatusIndicator, Ants7269ConfigDirLocatesTranscripts) {
     EXPECT_EQ(QFileInfo(got).canonicalFilePath().toStdString(),
               QFileInfo(jsonl).canonicalFilePath().toStdString())
         << "the transcript under $CLAUDE_CONFIG_DIR/projects was not found";
+
+    // The session records and the settings file sit beside it.
+    EXPECT_EQ(ConfigPaths::claudeSessionsDir(), tmp.path() + "/cfg/sessions");
+    EXPECT_EQ(ConfigPaths::claudeSettingsJson(), tmp.path() + "/cfg/settings.json");
+    envGuard.unsetEnv("CLAUDE_CONFIG_DIR");
+    EXPECT_EQ(ConfigPaths::claudeSettingsJson(), tmp.path() + "/home/.claude/settings.json");
 }
 
 // INV-14 (ANTS-7269) — a tab switch releases every watched transcript, as

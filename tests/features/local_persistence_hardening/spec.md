@@ -67,3 +67,5 @@ by the indie-review #6 sweep:
   its temp name, so a link planted there is not written through, and
   `PrivateJsonCache::write` refuses a cache folder that is a link. Test:
   `Ants8053APlantedLinkIsNotWrittenThrough`.
+- **INV-11** — saving a `config.json` that is a link writes the file it points
+  to and keeps the link. Test: `Inv11ALinkedConfigFileKeepsItsLink`.

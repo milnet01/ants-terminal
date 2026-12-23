@@ -68,3 +68,5 @@ Client CLI:
 - **INV-7** Client CLI: `main.cpp` adds `--remote-cwd` and
   `--remote-command` options and forwards them as `cwd` / `command`
   fields in the JSON envelope when the command is `new-tab`.
+- **INV-8** A relative `cwd` for `new-tab` or `launch` is made absolute against
+  the project folder it is checked against, before the tab is opened.

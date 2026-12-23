@@ -10,7 +10,8 @@
 
 // Whether `shell`, a program's path or name, reads a single-quoted word and
 // "$(...)" as a POSIX shell does. Text for any other shell is not typed.
-// fish differs in one way: inside the quotes it reads \\ and \' as escapes.
+// fish differs in one way: inside the quotes it reads \\ and \' as escapes,
+// which singleQuote() allows for.
 inline bool quotesLikePosix(const QString &shell) {
     static const QStringList kShells{
         QStringLiteral("bash"), QStringLiteral("zsh"),  QStringLiteral("sh"),
@@ -27,9 +28,14 @@ inline bool hasControlChar(const QString &s) {
 
 // `s` in single quotes, always: a shell expands nothing in it, spaces and all.
 inline QString singleQuote(const QString &s) {
-    QString quoted = s;
-    quoted.replace(QChar('\''), QStringLiteral("'\\''"));
-    return QStringLiteral("'") + quoted + QStringLiteral("'");
+    QString quoted = QStringLiteral("'");
+    for (const QChar c : s) {
+        if (c == QLatin1Char('\'')) quoted += QLatin1String("'\\''");
+        // Outside the single quotes, where fish reads it as the others do.
+        else if (c == QLatin1Char('\\')) quoted += QLatin1String("'\"\\\\\"'");
+        else quoted += c;
+    }
+    return quoted + QLatin1Char('\'');
 }
 
 // Shell-quote a string for safe inclusion in a shell command line. Returns

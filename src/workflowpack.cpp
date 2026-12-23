@@ -2,6 +2,7 @@
 
 #include "claudeplugincli.h"
 #include "config.h"
+#include "configpaths.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -40,7 +41,7 @@ bool isOurs(const QByteArray &json) {
 }
 
 QString pluginCacheDir() {
-    return QDir::homePath() + QStringLiteral("/.claude/plugins/cache/") +
+    return ConfigPaths::claudeHome() + QStringLiteral("/plugins/cache/") +
            QString::fromLatin1(WorkflowPackSwitch::kMarketplace);
 }
 

@@ -32,7 +32,7 @@ inline QString gitDirOf(const QString &dotGit) {
     if (!gi.isFile()) return dotGit;
     QFile f(dotGit);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    const QString first = QString::fromUtf8(f.readLine()).trimmed();
+    const QString first = QString::fromUtf8(f.readLine(8192)).trimmed();
     static const QLatin1String kGitdir("gitdir:");
     if (!first.startsWith(kGitdir)) return QString();
     const QString gitDir = first.mid(kGitdir.size()).trimmed();
@@ -69,9 +69,11 @@ inline QString branchOf(const QString &start) {
     if (root.isEmpty()) return {};
     const QString gitDir = gitDirOf(root + QStringLiteral("/.git"));
     if (gitDir.isEmpty()) return {};
+    // The GUI thread reads this in any folder the user enters: a pipe would
+    // block it, and a link to a device would never end.
     QFile head(gitDir + QStringLiteral("/HEAD"));
-    if (!head.open(QIODevice::ReadOnly)) return {};
-    const QString ref = QString::fromUtf8(head.readAll()).trimmed();
+    if (!QFileInfo(head).isFile() || !head.open(QIODevice::ReadOnly)) return {};
+    const QString ref = QString::fromUtf8(head.read(4096)).trimmed();
     if (ref.startsWith(QLatin1String("ref: refs/heads/"))) return ref.mid(16);
     if (ref.length() >= 7) return ref.left(7);   // detached HEAD
     return {};

@@ -6,6 +6,8 @@
 // WI-* grep the wired call sites for the five fixes.
 
 #include "../../_support/expect.h"
+#include "../../_support/xdg_guard.h"
+#include "config.h"
 #include "privatejsoncache.h"
 #include "secureio.h"
 #include "sessionmemoryengine.h"
@@ -322,4 +324,27 @@ TEST(LocalPersistenceHardening, Ants8053APlantedLinkIsNotWrittenThrough) {
     EXPECT_FALSE(PrivateJsonCache::write(tmp.filePath(QStringLiteral(".audit_cache/build.json")),
                                          QJsonObject(), "test"));
     EXPECT_TRUE(QDir(tmp.filePath(QStringLiteral("elsewhere"))).isEmpty());
+}
+
+// INV-11 — a config.json linked into a dotfiles folder stays a link.
+TEST(LocalPersistenceHardening, Inv11ALinkedConfigFileKeepsItsLink) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("XDG_CONFIG_HOME", tmp.filePath(QStringLiteral("config")).toUtf8());
+    const QString path = Config::configPath();
+    ASSERT_TRUE(QDir().mkpath(QFileInfo(path).absolutePath()));
+    ASSERT_TRUE(QDir(tmp.path()).mkdir(QStringLiteral("dotfiles")));
+    const QString real = tmp.filePath(QStringLiteral("dotfiles/config.json"));
+    ASSERT_TRUE(QFile::link(real, path));
+
+    Config c;
+    c.setEditorCommand(QStringLiteral("first"));    // the target does not exist yet
+    EXPECT_TRUE(QFileInfo(path).isSymLink());
+    ASSERT_TRUE(QFileInfo::exists(real));
+    c.setEditorCommand(QStringLiteral("second"));
+    EXPECT_TRUE(QFileInfo(path).isSymLink());
+    QFile f(real);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(f.readAll().contains("second"));
 }

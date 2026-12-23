@@ -39,7 +39,10 @@ namespace {
 Outcome fail(const QString &message) { return {false, message}; }
 
 QString claudeSettingsPath() { return ConfigPaths::claudeSettingsJson(); }
-QString claudeJsonPath() { return QDir::homePath() + QStringLiteral("/.claude.json"); }
+QString claudeJsonPath() {
+    const QString config = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    return (config.isEmpty() ? QDir::homePath() : config) + QStringLiteral("/.claude.json");
+}
 
 // ANTS-2205 — single source of truth for the hook events installStatusHooks()
 // writes, so statusHooksStatus() cannot drift to verifying a subset.
@@ -162,6 +165,7 @@ QString commandPath(const QString &command) {
     if (kBarePath.match(command).hasMatch()) return command;
     if (command.size() < 3 || !command.startsWith(QLatin1String("'/"))) return {};
     QString path = command.mid(1, command.size() - 2);
+    path.replace(QLatin1String("'\"\\\\\"'"), QLatin1String("\\"));
     path.replace(QLatin1String("'\\''"), QLatin1String("'"));
     return singleQuote(path) == command ? path : QString();
 }
@@ -1228,7 +1232,7 @@ void registerMcp(QObject *owner, const std::function<void(const Outcome &)> &don
 // --- the CLAUDE.md note ---------------------------------------------------
 
 QString defaultClaudeMdPath() {
-    return QDir::homePath() + QStringLiteral("/.claude/CLAUDE.md");
+    return ConfigPaths::claudeHome() + QStringLiteral("/CLAUDE.md");
 }
 
 QString claudeMdNoteText() {

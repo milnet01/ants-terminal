@@ -208,8 +208,13 @@ bool Config::save() {
         return false;
     }
 
-    QString path = configPath();
-    QString tmpPath = path + QStringLiteral(".tmp");
+    const QString path = configPath();
+    // A config.json linked into a dotfiles folder is written where it points,
+    // not replaced by a plain file.
+    const QFileInfo link(path);
+    const QString target = !link.isSymLink() ? path
+        : link.exists() ? link.canonicalFilePath() : link.symLinkTarget();
+    const QString tmpPath = target + QStringLiteral(".tmp");
 
     // Serialize against concurrent Ants instances writing the same
     // config.json, so two saves never share the `.tmp` file. The lock
@@ -245,7 +250,7 @@ bool Config::save() {
     // config.json may hold ai_api_key, so it is written owner-only.
     const QByteArray json = QJsonDocument(m_data).toJson();
     QString why;
-    if (!writeFileAtomicOwnerOnly(path, tmpPath, json, "config", TempPerms::Warn,
+    if (!writeFileAtomicOwnerOnly(target, tmpPath, json, "config", TempPerms::Warn,
                                   &why)) {
         ANTS_LOG(DebugLog::Config, "%s", qUtf8Printable(why));
         return false;

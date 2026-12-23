@@ -13,18 +13,19 @@
 
 namespace ConfigPaths {
 
-// ~/.claude — the Claude Code configuration root (owned by Claude Code,
-// not this project; we only read + write specific files under it).
+// The Claude Code configuration root: $CLAUDE_CONFIG_DIR, or ~/.claude when
+// that is unset (owned by Claude Code, not this project; we only read + write
+// specific files under it). The paths below are written with ~/.claude.
 inline QString claudeHome() {
-    return QDir::homePath() + QStringLiteral("/.claude");
+    const QString config = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    return config.isEmpty() ? QDir::homePath() + QStringLiteral("/.claude")
+                            : QDir::cleanPath(config);
 }
 
-// ~/.claude/projects — per-project transcript subtree. Under
-// $CLAUDE_CONFIG_DIR/projects when that is set, where Claude Code then writes
-// its transcripts (ANTS-7269; session_cost and the load hint read it too).
+// ~/.claude/projects — per-project transcript subtree (ANTS-7269;
+// session_cost and the load hint read it too).
 inline QString claudeProjectsDir() {
-    const QString config = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
-    return (config.isEmpty() ? claudeHome() : config) + QStringLiteral("/projects");
+    return claudeHome() + QStringLiteral("/projects");
 }
 
 // ~/.claude/sessions — active-session metadata (one .json per session).

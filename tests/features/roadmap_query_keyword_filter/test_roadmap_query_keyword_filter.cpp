@@ -29,6 +29,19 @@ QJsonObject bullet(const QString &headline, const QString &body,
 
 }  // namespace
 
+// INV-14 — a whole-word term may start or end with a sign.
+TEST(RoadmapQueryKeywordFilter, Inv14WholeWordTermsWithSigns) {
+    const auto whole = [](const char *hay, const char *needle) {
+        return mcp::textMatchesQuery(QString::fromLatin1(hay), QString::fromLatin1(needle),
+                                     mcp::QueryMode::WholeWord);
+    };
+    EXPECT_TRUE(whole("written in C++ here", "C++"));
+    EXPECT_TRUE(whole("pass --flag to it", "--flag"));
+    EXPECT_TRUE(whole("the CI-parity job", "ci"));
+    EXPECT_FALSE(whole("a decision", "ci"));
+    EXPECT_FALSE(whole("--flagged", "--flag"));
+}
+
 // INV-1 — case-insensitive substring match on the headline, both directions.
 TEST(RoadmapQueryKeywordFilter, Inv1HeadlineCaseInsensitive) {
     const QJsonObject b = bullet(QStringLiteral("Crash on resume"),

@@ -677,6 +677,14 @@ TEST(McpdUsageSnapshots, Ants6850NarrowingKeepsCallerSession) {
     EXPECT_FALSE(compacted.contains(QStringLiteral("snapshots_skipped")))
         << "compact was not applied";
 
+    // ...but a field the caller named stays, empty or not.
+    const QByteArray empty =
+        R"({"id":7,"result":{"content":[{"text":"{\"calls\":[]}"}]}})";
+    EXPECT_TRUE(envOf(narrowForCaller(empty, QJsonObject{
+                          {QStringLiteral("fields"), QJsonArray{QStringLiteral("calls")}},
+                          {QStringLiteral("compact"), true}}))
+                    .contains(QStringLiteral("calls")));
+
     const QJsonObject tabular = throughMcpd(
         QJsonObject{{QStringLiteral("encoding"), QStringLiteral("tabular")}}, terminal);
     EXPECT_TRUE(tabular.value(QStringLiteral("calls")).toObject()

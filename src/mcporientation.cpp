@@ -3,6 +3,7 @@
 #include "mcporientation.h"
 #include "antsversion.h"
 #include "configbackup.h"  // ConfigWriteLock
+#include "configpaths.h"
 #include "hookentry.h"
 
 #include "secureio.h"
@@ -136,10 +137,8 @@ QString resolveLegacyScriptPath(const QString &homeOverride) {
 }
 
 QString resolveSettingsPath(const QString &homeOverride) {
-    const QString home = homeOverride.isEmpty()
-        ? QDir::homePath()
-        : homeOverride;
-    return home + QLatin1String("/.claude/settings.json");
+    return homeOverride.isEmpty() ? ConfigPaths::claudeSettingsJson()
+                                  : homeOverride + QLatin1String("/.claude/settings.json");
 }
 
 // Parse the marker version from the second line of an existing script.

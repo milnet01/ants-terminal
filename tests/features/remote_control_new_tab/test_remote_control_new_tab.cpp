@@ -129,6 +129,12 @@ static int runMain() {
         }
     }
 
+    // INV-8: a relative cwd is resolved against the project it is checked
+    // against, for new-tab and launch alike.
+    if (ants_test::slurpFunctionBody(rc, "newTabCwdRefusal")
+            .find("cwd = QDir(root).absoluteFilePath(cwd);") == std::string::npos)
+        fail("INV-8: newTabCwdRefusal must make a relative cwd absolute under the project");
+
     if (failures > 0) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
         return 1;

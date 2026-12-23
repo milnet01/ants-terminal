@@ -73,6 +73,12 @@ with `\A` and `\z`, because `$` also matches before a final newline. An
 unquoted token ending in a newline splits the joined command into two
 shell lines.
 
+### Invariant 6 — the quoted word survives every shell
+
+`singleQuote` output read back by sh, bash, zsh and fish gives the original
+word. fish reads `\\` and `\'` inside single quotes, so a backslash is written
+outside them.
+
 ## Architectural invariants
 
 1. **Single source of truth.** Callers go through `shellQuote(QString)`, or

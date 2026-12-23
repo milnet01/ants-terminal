@@ -58,8 +58,10 @@ namespace {
 // `allow_outside_root: true` opt-out skips the anchor while keeping byte
 // hygiene — for callers (Lua plugins, ants @ launch CLI) that legitimately
 // need to chdir outside any project root.
+// A relative `cwd` becomes the project folder's: the shell would read it
+// against the folder the terminal was started in.
 QJsonObject newTabCwdRefusal(const ants::RootProvider *roots, const QJsonObject &req,
-                             const QString &verb, const QString &cwd) {
+                             const QString &verb, QString &cwd) {
     if (cwd.isEmpty())
         return {};
     const auto refusal = [&](const char *code, const QString &what) {
@@ -70,9 +72,11 @@ QJsonObject newTabCwdRefusal(const ants::RootProvider *roots, const QJsonObject 
     if (RemoteControl::cwdHasBadByte(cwd))
         return refusal("bad_cwd", QStringLiteral("cwd contains control or backslash "
                                                  "characters"));
+    const QString root = resolveRootCanonical(roots);
+    if (!root.isEmpty())
+        cwd = QDir(root).absoluteFilePath(cwd);
     if (req.value("allow_outside_root").toBool(false))
         return {};
-    const QString root = resolveRootCanonical(roots);
     if (root.isEmpty())
         return refusal("no_project",
                        QStringLiteral("no focused project root (set allow_outside_root:true "
@@ -856,7 +860,7 @@ QJsonDocument RemoteControl::cmdLaunch(const QJsonObject &req) {
         : RemoteControl::filterControlChars(rawBytes, &stripped);
     const QString filteredCommand = QString::fromUtf8(payload);
 
-    const QString cwd = req.value("cwd").toString();
+    QString cwd = req.value("cwd").toString();
     if (const QJsonObject bad = newTabCwdRefusal(m_roots, req, QStringLiteral("launch"), cwd);
         !bad.isEmpty())
         return QJsonDocument(bad);
@@ -881,7 +885,7 @@ QJsonDocument RemoteControl::cmdNewTab(const QJsonObject &req) {
     //
     // `command` is routed
     // through filterControlChars by default, identical to send-text.
-    const QString cwd     = req.value("cwd").toString();
+    QString cwd           = req.value("cwd").toString();
     const QString command = req.value("command").toString();
     const bool rawBypass  = req.value("raw").toBool(false);
 

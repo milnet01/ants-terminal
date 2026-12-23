@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <cstdio>
 #include <string>
+#include <sys/stat.h>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
@@ -68,6 +69,15 @@ TEST(StatusBarBranchChip, Inv9WorktreeBranchIsRead) {
               "0123456789abcdef0123456789abcdef01234567\n");
     EXPECT_EQ(QStringLiteral("0123456"), GitRepo::branchOf(wt));
     EXPECT_TRUE(GitRepo::branchOf(tmp.path()).isEmpty());
+
+    // A pipe would block the reader, and a device would never end.
+    const QString odd = tmp.filePath(QStringLiteral("odd"));
+    ASSERT_TRUE(QDir().mkpath(odd + QStringLiteral("/.git")));
+    ASSERT_TRUE(QFile::link(QStringLiteral("/dev/zero"), odd + QStringLiteral("/.git/HEAD")));
+    EXPECT_TRUE(GitRepo::branchOf(odd).isEmpty());
+    ASSERT_TRUE(QFile::remove(odd + QStringLiteral("/.git/HEAD")));
+    ASSERT_EQ(::mkfifo(QFile::encodeName(odd + QStringLiteral("/.git/HEAD")).constData(), 0600), 0);
+    EXPECT_TRUE(GitRepo::branchOf(odd).isEmpty());
 }
 
 // INV-10 (ANTS-6187) — both status-bar sites use the one finder.

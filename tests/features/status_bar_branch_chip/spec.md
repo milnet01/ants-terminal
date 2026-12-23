@@ -78,7 +78,8 @@ Source-grep + behavioural drive of the pure helper.
   branch: its `.git` is a file whose `gitdir:` line points at the
   folder holding `HEAD`. A main checkout, a detached worktree (the
   short commit) and a folder outside any repository (empty) are
-  checked too. Behavioural drive on a hand-made layout.
+  checked too. A `HEAD` that is no regular file reads as no branch, so a pipe
+  cannot block the window. Behavioural drive on a hand-made layout.
 - **INV-10** (ANTS-6187) The chip and the repo-visibility badge use
   the one finder: the main window sources call `GitRepo::branchOf(`
   and `GitRepo::rootOf(`, and read no `.git/HEAD` path themselves.

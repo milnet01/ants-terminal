@@ -10,7 +10,10 @@
 #include "shellutils.h"
 
 #include <gtest/gtest.h>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 #include <cstdio>
 
 namespace {
@@ -82,3 +85,24 @@ TEST(ShellutilsWhitelist, Inv5TrailingNewlineIsQuoted) {
     EXPECT_EQ(shellQuote(QStringLiteral("-p\n")), QStringLiteral("'-p\n'"));
 }
 
+// INV-6 — the quoted word comes back as it went in, in fish too, which reads
+// \\ and \' inside single quotes. A shell that is not installed is left out.
+TEST(ShellutilsWhitelist, Inv6QuotedWordRoundTripsInEveryShell) {
+    const QStringList words{QStringLiteral("a\\'; echo out; '"), QStringLiteral("ends\\"),
+                            QStringLiteral("two\\\\back \"q\" $x"), QStringLiteral("it's")};
+    int ran = 0;
+    for (const char *shell : {"sh", "bash", "zsh", "fish"}) {
+        const QString program = QStandardPaths::findExecutable(QString::fromLatin1(shell));
+        if (program.isEmpty()) continue;
+        ++ran;
+        for (const QString &word : words) {
+            QProcess p;
+            p.start(program, QStringList{QStringLiteral("-c"),
+                                         QStringLiteral("printf %s ") + singleQuote(word)});
+            ASSERT_TRUE(p.waitForFinished(20000)) << shell;
+            EXPECT_EQ(QString::fromUtf8(p.readAllStandardOutput()).toStdString(),
+                      word.toStdString()) << shell;
+        }
+    }
+    EXPECT_GT(ran, 0);
+}
