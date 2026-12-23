@@ -6,6 +6,7 @@
 // and reads the clock once.
 
 #include "remotecontrol.h"
+#include "remotecontrol_internal.h"
 
 #include "colonyqueue.h"
 #include "gitrepo.h"
@@ -17,6 +18,43 @@
 #include <QDateTime>
 #include <QDir>
 #include <QStringList>
+
+using namespace rcdetail;  // ANTS-3833
+
+namespace rcdetail {
+
+ColonyCaller colonyCaller(const QString &cwd) {
+    ColonyCaller c;
+    c.cwd = cwd;
+    c.root = GitRepo::rootOf(cwd);
+    if (!c.root.isEmpty())
+        c.mainRoot = GitRepo::linkedMainCheckout(c.root);
+    return c;
+}
+
+std::optional<qint64> colonyProject(const RoadmapStore &store, const ColonyCaller &caller,
+                                    const QString &verb, QJsonObject *refusal) {
+    // A worker's folder inside its checkout is the same folder in the main one.
+    const QString place = caller.isWorker()
+        ? QDir(caller.mainRoot).filePath(QDir(caller.root).relativeFilePath(caller.cwd))
+        : caller.cwd;
+    QString err;
+    auto project = store.projectIdContaining(ProjectSettings::repoRootOf(place), &err);
+    if (!project && err.isEmpty() && caller.isWorker())   // a folder only this branch has
+        project = store.projectIdContaining(caller.mainRoot, &err);
+    if (project)
+        return project;
+    *refusal = !err.isEmpty()
+        ? mcp::refusal(QStringLiteral("store_failed"),
+                       QStringLiteral("%1: %2. Nothing changed; call again.").arg(verb, err))
+        : mcp::refusal(QStringLiteral("project_not_registered"),
+                       QStringLiteral("%1: \"%2\" is in no project the roadmap store holds. Run "
+                                      "roadmap_migrate in the main checkout first.")
+                           .arg(verb, caller.cwd));
+    return std::nullopt;
+}
+
+}  // namespace rcdetail
 
 namespace {
 
@@ -45,9 +83,8 @@ QJsonDocument RemoteControl::cmdColony(const QJsonObject &req) {
 
     // A worker is a caller in a linked git worktree. Its task belongs to the
     // main checkout's project, and its root names it as owner.
-    const QString root = GitRepo::rootOf(cwd);
-    const QString mainRoot = root.isEmpty() ? QString() : GitRepo::linkedMainCheckout(root);
-    const bool worker = !mainRoot.isEmpty();
+    const ColonyCaller caller = colonyCaller(cwd);
+    const bool worker = caller.isWorker();
     if (worker && kOrchestratorOps.contains(op))
         return refuse("worktree_write",
                       QStringLiteral("\"%1\" is the orchestrator's; a worker leaves the queue "
@@ -72,20 +109,11 @@ QJsonDocument RemoteControl::cmdColony(const QJsonObject &req) {
         return refuse("store_failed",
                       QStringLiteral("cannot open the roadmap store: %1. Nothing changed; call "
                                      "again.").arg(err));
-    // The caller's folder inside its checkout is the same folder in the main one.
-    const QString place = worker
-        ? QDir(mainRoot).filePath(QDir(root).relativeFilePath(cwd)) : cwd;
-    auto project = store.projectIdContaining(ProjectSettings::repoRootOf(place), &err);
-    if (!project && err.isEmpty() && worker)   // a folder only this branch has
-        project = store.projectIdContaining(mainRoot, &err);
-    if (!project && !err.isEmpty())
-        return refuse("store_failed", QStringLiteral("%1. Nothing changed; call again.").arg(err));
+    const auto project = colonyProject(store, caller, QStringLiteral("colony"), &refusal);
     if (!project)
-        return refuse("project_not_registered",
-                      QStringLiteral("\"%1\" is in no project the roadmap store holds. Run "
-                                     "roadmap_migrate in the main checkout first.").arg(cwd));
+        return QJsonDocument(refusal);
 
-    const QString owner = worker ? QFileInfo(root).canonicalFilePath() : QString();
+    const QString owner = worker ? QFileInfo(caller.root).canonicalFilePath() : QString();
     const QDateTime now = QDateTime::currentDateTimeUtc();
     QJsonObject reply;
     if (op == QLatin1String("queue"))

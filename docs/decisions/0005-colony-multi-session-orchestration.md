@@ -112,8 +112,8 @@ locking it.
 
 ### D3 — Spawn a fresh session per task; never inject into a live one
 
-The orchestrator starts a worker with `launch`, in the worktree, running
-`claude` with the task brief. **A spawned worker handles exactly one task
+The orchestrator starts a worker with `colony_spawn` (ANTS-4909), in the
+worktree, running `claude` with the task brief. **A spawned worker handles exactly one task
 and exits.** Three reasons, in order:
 
 1. **No injection into a running session**, so no mid-tool cancellation
@@ -124,18 +124,15 @@ and exits.** Three reasons, in order:
    long-lived worker spends a growing share of every task on compaction.
 3. A stalled worker is cheap to diagnose and cheap to kill.
 
-**Two things must change in `launch` before this works**, and both are
-Phase 2's actual content rather than incidental:
+**`colony_spawn` is its own verb, not `launch` made an MCP tool:**
 
-- **`cwd` validation.** It anchors to the focused project root today, so
-  a D1 worktree is refused. The MCP surface must accept a `cwd` whose
-  git common directory resolves to the calling project's main checkout —
-  ANTS-4887's own test, already implemented as `rcMainCheckoutOf()` in
-  `src/remotecontrol.cpp`, so phase 2 reuses it rather than inventing a
-  registry. NOT `allow_outside_root:true`, which is a blanket bypass and
-  would let a confused session launch anywhere.
-- **`raw`.** The MCP surface must not expose it. Control-char filtering
-  is the property that makes this safe to reach from a verb.
+- **`cwd`** is accepted only as the root of a linked worktree of the
+  caller's main checkout. NOT `allow_outside_root:true`, which is a
+  blanket bypass and would let a confused session launch anywhere.
+- **It takes no command.** The program is `claude` and the prompt is one
+  quoted word. A tab opened by the terminal is under no permission rules,
+  so a general command would be a way round the caller's own.
+- **A prompt with a control character is refused**, and there is no `raw`.
 
 ### D4 — The work queue lives in the store, with a lease, and needs NO schema bump
 
@@ -558,8 +555,7 @@ keystroke injection. The verification path already exists.
   measures the partition, not the design.
 - **A worker can be wrong confidently.** D5 is the whole answer, and it
   is only as good as the suite.
-- **`launch` becomes reachable from the MCP**, with two guards it does
-  not have today (D3). Same-UID trusted (ADR-0004), so this is about
+- **An MCP client can open a tab running `claude`**, under D3's guards. Same-UID trusted (ADR-0004), so this is about
   confusion rather than attack.
 
 ## Alternatives considered

@@ -1,8 +1,9 @@
 // ANTS-4908 — the rules of Colony's work queue: which worker holds which roadmap
 // item. Contract: docs/specs/ANTS-4908-colony-work-queue.md.
 //
-// One function per `op` of the `colony` verb. Each returns the verb's reply: an
-// ok:true object, or an mcp::refusal. A writing op reads, decides and writes in
+// One function per `op` of the `colony` verb, and requireQueued() for
+// `colony_spawn`. An op returns the verb's reply: an ok:true object, or an
+// mcp::refusal. A writing op reads, decides and writes in
 // one store transaction, so two workers never both win one task.
 //
 // `owner` is the calling worker's worktree root; `now` is UTC. Which caller may
@@ -41,6 +42,10 @@ QJsonObject report(RoadmapStore &store, qint64 projectId, const QString &owner,
 QJsonObject release(RoadmapStore &store, qint64 projectId, const QString &owner,
                     const QString &id, const QString &reason, const QDateTime &now);
 QJsonObject remove(RoadmapStore &store, qint64 projectId, const QString &id);
+// Reads only. The refusal when `id` is not a task waiting for a worker; empty
+// when it is, with the id as the store holds it in `*storedId`.
+QJsonObject requireQueued(const RoadmapStore &store, qint64 projectId, const QString &id,
+                          QString *storedId);
 // An empty `id` lists every record; one gives that record whole.
 QJsonObject list(RoadmapStore &store, qint64 projectId, const QString &id,
                  const QDateTime &now);

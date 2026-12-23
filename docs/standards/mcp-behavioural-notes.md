@@ -1113,6 +1113,18 @@ The contract is `docs/specs/ANTS-4908-colony-work-queue.md`.
 - **A stale claim is shown, not handed on.** The orchestrator checks the worker
   is gone, then calls `release`.
 
+### `colony_spawn` (ANTS-4909)
+
+The contract is `docs/specs/ANTS-4909-colony-spawn.md`.
+
+- **It starts a worker and claims nothing.** The task stays `queued` until the
+  worker claims it. A worker that never starts leaves it there.
+- **`cwd` names the worker later, not `index`.** A tab's index changes as tabs
+  move or close.
+- **Any shell in a worktree counts towards `colony_max_workers`**, a tab the user
+  opened there included. Removing the worktree or closing the tab frees it.
+- **It needs a running terminal.** `ants-mcpd` forwards it.
+
 ### `know_how` (ANTS-6310)
 
 The contract is `docs/specs/ANTS-6310-know-how-store.md`.

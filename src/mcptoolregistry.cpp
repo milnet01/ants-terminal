@@ -321,6 +321,7 @@ const QVector<QString> &terminalScopedVerbNames() {
     // § 2.3 — every handler that reads tab or terminal state. The terminal
     // registers all but get_session_info, which its pipeline answers inline.
     static const QVector<QString> names{
+        QStringLiteral("colony_spawn"),
         QStringLiteral("get_cwd"),
         QStringLiteral("get_environment"),
         QStringLiteral("get_last_command"),

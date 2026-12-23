@@ -231,6 +231,8 @@
         "src/roadmaprender.h",
         "src/colonyqueue.cpp",
         "src/colonyqueue.h",
+        "src/colonyspawn.cpp",
+        "src/colonyspawn.h",
         "src/roadmapsource.cpp",
         "src/roadmapsource.h",
         "src/roadmapwrite.cpp",

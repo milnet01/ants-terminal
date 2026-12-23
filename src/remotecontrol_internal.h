@@ -912,6 +912,19 @@ QString sanitiseEcho(const QString &raw, int cap = 64);
 QJsonObject rlSectionSlugRefusal(const QVector<RoadmapIndex::Section> &index,
                                  const QString &what, const QString &given);
 QJsonArray ceLaneArrayToJson(const QList<ColdEyesEngine::Lane> &lanes);
+// ANTS-4908 — who calls a Colony verb. A caller in a linked git worktree is a
+// worker; any other caller is the orchestrator.
+struct ColonyCaller {
+    QString cwd;        // canonical caller_cwd
+    QString root;       // the checkout holding it; empty outside a repository
+    QString mainRoot;   // a worker's main checkout; empty for the orchestrator
+    bool isWorker() const { return !mainRoot.isEmpty(); }
+};
+ColonyCaller colonyCaller(const QString &cwd);
+// The store's project for `caller`: a worker's task belongs to its main
+// checkout's. nullopt with `*refusal` filled when there is none.
+std::optional<qint64> colonyProject(const RoadmapStore &store, const ColonyCaller &caller,
+                                    const QString &verb, QJsonObject *refusal);
 // ANTS-6360/6365 — bad_op_combo when two or more names for one argument
 // arrive together; empty otherwise. Canonical name first in `names`.
 QJsonObject aliasClash(const QJsonObject &req, const QString &verb,

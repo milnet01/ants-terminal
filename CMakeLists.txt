@@ -978,6 +978,8 @@ add_library(ants_roadmapstore_lib STATIC
     src/knowhowstore.cpp
     # ANTS-4908 — the rules of Colony's work queue, over the store's record.
     src/colonyqueue.cpp
+    # ANTS-4909 — whether a worker's tab may be opened, and what it is told.
+    src/colonyspawn.cpp
 )
 target_link_libraries(ants_roadmapstore_lib
     # ANTS-3808 § 4 — the reader, NOT ants_core_lib: this surface stays
@@ -3585,6 +3587,8 @@ if(ANTS_TESTS)
                 tests/features/project_repo_root/test_project_repo_root.cpp
                 # ANTS-4908 — the colony verb's caller split, likewise.
                 tests/features/colony_verb/test_colony_verb.cpp
+                # ANTS-4909 — the tab itself, in a real offscreen MainWindow.
+                tests/features/colony_spawn_tab/test_colony_spawn_tab.cpp
                 # ANTS-6310 — know_how's handler, under an XdgGuard sandbox.
                 tests/features/know_how/test_know_how_verb.cpp
                 # ANTS-4070 — rotate a closed minor into its archive, and
@@ -4896,6 +4900,8 @@ if(ANTS_TESTS)
                 # ANTS-4908 — Colony's work queue: the store's record and the
                 # rules over it. The verb itself is in test_claude.
                 tests/features/colony_queue/test_colony_queue.cpp
+                # ANTS-4909 — whether a worker's tab may be opened, and its line.
+                tests/features/colony_spawn/test_colony_spawn.cpp
                 # ANTS-7888 — a renamed project's old slug still receives mail.
                 tests/features/roadmap_slug_alias/test_roadmap_slug_alias.cpp
                 # ANTS-6310 — the know-how store, against a QTemporaryDir.

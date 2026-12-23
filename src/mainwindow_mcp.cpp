@@ -156,6 +156,15 @@ void MainWindow::setupClaudeMcpProviders() {
             return QString::fromUtf8(
                 m_remoteControl->cmdTabList().toJson(QJsonDocument::Compact));
         });
+    // ANTS-4909 — opens a tab, so it runs here on the GUI thread. rcDelegate
+    // would run it on the dispatch worker.
+    m_claudeIntegration->registerToolProvider("colony_spawn",
+        ClaudeIntegration::CallerCwdContract::Required,
+        [this](const QJsonObject &args) -> QString {
+            if (!m_remoteControl) return QString::fromUtf8(kRcUnavailable);
+            return QString::fromUtf8(
+                m_remoteControl->cmdColonySpawn(args).toJson(QJsonDocument::Compact));
+        });
     m_claudeIntegration->registerToolProvider("get_text",
         ClaudeIntegration::CallerCwdContract::TabSpecific,
         [this](const QJsonObject &args) { return mcpGetText(args); });

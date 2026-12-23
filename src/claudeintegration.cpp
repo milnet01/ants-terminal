@@ -1923,6 +1923,7 @@ QString kindForName(const QString &name) {
             name == QLatin1String("know_how") ||
             // ANTS-4908 — who holds which queued item.
             name == QLatin1String("colony") ||
+            name == QLatin1String("colony_spawn") ||
             name == QLatin1String("workflow_state") ||
             // ANTS-5299 — run_trace records what a review
             // run did, for the sessions after it.

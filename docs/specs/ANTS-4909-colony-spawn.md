@@ -70,16 +70,22 @@ it, not as the caller typed it.
 
 That quoting holds only in the shells `ClaudeSessionRequests::refusalCode()`
 (`src/claudesessionrequest.cpp`) lists. The list moves to `src/shellutils.h`, so
-both read one. Any other tab shell is refused `unsupported_shell`. `fish` reads
-`\\` and `\'` as escapes inside single quotes, so there a backslash can end the
-word and run the rest as commands. Under `fish` a prompt holding a backslash is
-refused `bad_args`.
+both read one. Any other tab shell is refused `unsupported_shell`.
 
-A `prompt` is refused `bad_args` when it is empty, holds a control character, or
-makes the typed line longer than `kLineMaxBytes` (4000) in UTF-8. A control
-character is any of Unicode category Cc. That includes a line break, and DEL,
-which erases what was typed before it. The line is typed before the shell is
-ready to read it, and a terminal in that state keeps only 4095 bytes of a line.
+The text may hold printable ASCII only, and no backslash. Anything else is
+refused `bad_args`:
+
+- A control character edits the line instead of joining it: a line break ends it,
+  and DEL erases what was typed before it.
+- A byte over 0x7F is an editing key to a shell in a C locale.
+- `fish` reads a backslash as an escape inside single quotes, so one can end the
+  word and run the rest as commands. The rule holds under every shell, because a
+  `bash` or `zsh` startup file may hand over to `fish`.
+
+The rule covers the whole text, the stored id included. An empty `prompt` is
+`bad_args` too, and so is a typed line longer than `kLineMaxBytes` (4000). The
+line is typed before the shell is ready to read it, and a terminal in that state
+keeps only 4095 bytes of a line.
 The cap is on the line because each `'` in the prompt is typed as four bytes.
 Longer instructions go in a file the prompt names.
 
@@ -105,8 +111,8 @@ worktree tabs open at once for one project. At the cap the verb refuses
 `worker_limit`, and 0 turns the verb off. The key is read on each call.
 
 The count is the linked worktrees of the caller's main checkout that hold a
-shell, at the root or below it. Every pane of every tab in every window is read.
-A tab restored at start-up has no shell until it is first shown, so its saved
+shell, at the root or below it, a repository inside it included. Every pane of
+every tab in every window is read. A tab restored at start-up has no shell until it is first shown, so its saved
 folder is read instead. A new shell starts in the terminal's own folder and
 moves to its own a moment later, so a tab this verb opened counts by `cwd` until
 its line is typed. No list of workers is kept, so the count survives a restart of
@@ -138,7 +144,7 @@ they are. Every existing caller is unchanged.
 | `item_closed` | The item is shipped or dropped |
 | `bullet_not_found`, `project_not_registered`, `store_failed` | As on `colony` |
 | `shell_failed` | The tab opened and its shell did not start. Carries `index` |
-| `no_terminal` | `ants-mcpd` reached no terminal |
+| `no_terminal`, `terminal_timeout` | From `ants-mcpd`: it reached no terminal, or got no reply in time. After a timeout the tab may be open |
 | `bad_args`, `missing_field` | As every verb |
 
 Every refusal but `shell_failed` opens nothing.
@@ -187,12 +193,13 @@ the tab. Resolving a caller to its project and role is the code
   `Colony task`. *Test:* `tests/features/colony_spawn`: prompts holding a quote,
   `$(…)`, a backtick, `;`, a leading `--dangerously-skip-permissions` and the
   bare word `update` are each run through `sh -c` with a stand-in `claude` that
-  prints its arguments; it prints one argument, the whole text. With `fish` as the
-  tab shell a backslash is refused, and `tcsh` is refused outright.
+  prints its arguments; it prints one argument, the whole text. A backslash is
+  refused under `bash` and `fish`, and `tcsh` is refused outright.
   *Breaks when:* the prompt is typed unquoted, or alone.
-- **INV-3** — A prompt that is empty, over the cap or holds a control character
+- **INV-3** — A prompt that is empty, over the cap or not plain printable ASCII
   is refused, not cleaned. *Test:* `tests/features/colony_spawn`, with a line
-  break, a DEL, and a short prompt of quotes whose line passes the cap.
+  break, a DEL, an accented letter, a stored id holding a DEL, and a short prompt
+  of quotes whose line passes the cap.
   *Breaks when:* a line break splits the command in two.
 - **INV-4** — In one running terminal, no more than `colony_max_workers` worktree
   tabs of one project are open through this verb, never two in one worktree, and
@@ -223,6 +230,9 @@ the tab. Resolving a caller to its project and role is the code
 - **Two spawns for one task, in two worktrees.** Both open: the verb does not
   match `id` to `cwd`, which is the orchestrator's choice. The later `claim` of
   that id answers `claim_held`.
+- **The worktree is removed as the tab opens.** The shell starts in the home
+  folder and `claude` with it. The worker's first `claim` there answers
+  `not_a_worktree` or `project_not_registered`, and it stops.
 - **The shell is slow to start.** The line waits in the terminal's input buffer,
   which is why § 4.2 caps it.
 - **The worktree's folder is not trusted yet.** Claude Code may ask before it

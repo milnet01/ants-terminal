@@ -3248,6 +3248,63 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
+                // ANTS-4909 — colony_spawn: a tab running a worker session.
+                {
+                    QJsonObject t;
+                    t["name"] = "colony_spawn";
+                    t["selection_hint"] = QStringLiteral(
+                        "Use as the orchestrator to start a second Claude session on "
+                        "a task queued with colony, in the task's own git worktree.");
+                    t["description"] = QStringLiteral(
+                        "Opens a background terminal tab in a task's git worktree and "
+                        "starts claude there with your prompt. For a task already "
+                        "queued with colony op:\"queue\"; the worker claims it itself. "
+                        "The user's tab and typing are left alone. Refusals: "
+                        "worktree_busy, worker_limit, not_a_worktree, not_queued, "
+                        "item_closed, unsupported_shell, worktree_write.");
+                    t["detail"] = QStringLiteral(
+                        "ANTS-4909 — returns {ok, id, cwd, index}. The worker runs under "
+                        "the user's own Claude settings: no program, flag or "
+                        "permission mode can be passed. The config key "
+                        "colony_max_workers (default 2, 0 turns the verb off) caps the "
+                        "worktrees of one project that hold a shell. shell_failed means "
+                        "the tab opened with no shell. Contract: "
+                        "docs/specs/ANTS-4909-colony-spawn.md.");
+                    QJsonObject schema;
+                    schema["type"] = "object";
+                    QJsonObject props;
+                    {
+                        QJsonObject p;
+                        p["type"] = "string";
+                        p["description"] = QStringLiteral(
+                            "Your $PWD, in the project's main checkout. REQUIRED.");
+                        props["caller_cwd"] = p;
+                    }
+                    {
+                        QJsonObject p;
+                        p["type"] = "string";
+                        p["description"] = QStringLiteral("The queued roadmap item.");
+                        props["id"] = p;
+                    }
+                    {
+                        QJsonObject p;
+                        p["type"] = "string";
+                        p["description"] = QStringLiteral(
+                            "The absolute root of the task's git worktree, already created.");
+                        props["cwd"] = p;
+                    }
+                    {
+                        QJsonObject p;
+                        p["type"] = "string";
+                        p["description"] = QStringLiteral(
+                            "What the worker is told: one line of plain ASCII, no backslash. Anything longer goes in a file it names.");
+                        props["prompt"] = p;
+                    }
+                    props["compact"] = makeCompactProp();
+                    schema["properties"] = props;
+                    setInputSchema(t, schema, {"caller_cwd", "id", "cwd", "prompt"});
+                    tools.append(t);
+                }
                 // ANTS-6310 — know_how: how-to facts any project writes once
                 // and any session finds. Every property below is read by
                 // cmdKnowHow or KnowHowStore (ANTS-4621).

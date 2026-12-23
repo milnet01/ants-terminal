@@ -231,6 +231,12 @@ together behind a single `Config::save()` at fold time (never per MCP call).
   wrapper an Ants tab runs reads it at each launch. Contract:
   [`../../tests/features/claude_update_wrapper/spec.md`](../../tests/features/claude_update_wrapper/spec.md).
 
+## Colony workers (ANTS-4909)
+
+- `colony_max_workers` (int, default 2, clamp `[0, 16]`) — how many git
+  worktrees of one project may hold a shell when `colony_spawn` opens another.
+  0 turns the verb off. Read on each call. Config-file-only.
+
 ## Per-project `id_format` (ANTS-3771)
 
 **Not a config key** — it lives in the repo-committed

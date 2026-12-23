@@ -16,6 +16,8 @@
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
 #include "sessionmanager.h"
+#include "colonyspawn.h"
+#include "ptyhandler.h"        // resolveShell
 #include <QJsonObject>
 #include <QApplication>
 #include <QCheckBox>
@@ -522,7 +524,8 @@ TerminalWidget *MainWindow::addShellTab(const QString &tabId) {
     return terminal;
 }
 
-TerminalWidget *MainWindow::openShellTab(const QString &cwd, bool *shellStarted) {
+TerminalWidget *MainWindow::openShellTab(const QString &cwd, bool *shellStarted,
+                                         bool background) {
     // An empty cwd inherits the focused terminal's.
     QString startDir = cwd;
     if (startDir.isEmpty()) {
@@ -534,16 +537,17 @@ TerminalWidget *MainWindow::openShellTab(const QString &cwd, bool *shellStarted)
 
     auto *terminal = addShellTab(QUuid::createUuid().toString(QUuid::WithoutBraces));
     const int idx = m_tabWidget->indexOf(terminal);
-    m_tabWidget->setCurrentIndex(idx);
+    if (!background) m_tabWidget->setCurrentIndex(idx);
 
     // The tab stays when the shell fails; the caller is told.
     const bool started = terminal->startShell(startDir, m_config.shellCommand());
     if (shellStarted) *shellStarted = started;
     if (!started) showStatusMessage("Failed to start shell!");
-    terminal->setFocus();
+    if (!background) terminal->setFocus();
 
-    // Track shell process for Claude Code integration
-    if (m_claudeIntegration)
+    // Track shell process for Claude Code integration, which follows the
+    // current tab.
+    if (m_claudeIntegration && !background)
         m_claudeIntegration->setShellPid(terminal->shellPid());
     trackTerminalShell(terminal);
 
@@ -891,9 +895,7 @@ void MainWindow::performTabClose(int index) {
     TerminalWidget *term = activeTerminalInTab(w);
     if (term) {
         ClosedTabInfo info;
-        // ANTS-5225 — a sleeping tab has no shell to ask.
-        const auto sleeping = m_sleepingTabs.constFind(term);
-        info.cwd = sleeping != m_sleepingTabs.cend() ? sleeping->cwd : term->shellCwd();
+        info.cwd = shellFolderOf(term);
         info.title = m_tabWidget->tabText(index);
         m_closedTabs.prepend(info);
         if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
@@ -1272,9 +1274,9 @@ bool MainWindow::selectTabForRemote(int index) {
 }
 
 int MainWindow::newTabForRemote(const QString &cwd, const QString &command,
-                                bool *shellStarted) {
+                                bool *shellStarted, bool background) {
     bool started = false;
-    TerminalWidget *terminal = openShellTab(cwd, &started);
+    TerminalWidget *terminal = openShellTab(cwd, &started, background);
     if (shellStarted) *shellStarted = started;
     const int idx = m_tabWidget->indexOf(terminal);
 
@@ -1291,11 +1293,35 @@ int MainWindow::newTabForRemote(const QString &cwd, const QString &command,
         // include control sequences.
         QPointer<TerminalWidget> guard(terminal);
         QByteArray cmdBytes = command.toUtf8();
-        QTimer::singleShot(200, this, [guard, cmdBytes]() {
+        if (background) m_untypedTabs.insert(terminal, cwd);
+        QTimer::singleShot(200, this, [this, terminal, guard, cmdBytes]() {
+            m_untypedTabs.remove(terminal);   // as a key only
             if (guard) guard->sendToPty(cmdBytes);
         });
     }
     return idx;
+}
+
+QString MainWindow::shellFolderOf(TerminalWidget *pane) const {
+    if (const auto it = m_untypedTabs.constFind(pane); it != m_untypedTabs.cend())
+        return *it;
+    if (const auto it = m_sleepingTabs.constFind(pane); it != m_sleepingTabs.cend())
+        return it->cwd;
+    return pane->shellCwd();
+}
+
+ColonySpawn::Facts MainWindow::colonySpawnFactsForRemote() const {
+    ColonySpawn::Facts facts;
+    for (const QWidget *top : QApplication::topLevelWidgets()) {
+        const auto *window = qobject_cast<const MainWindow *>(top);
+        if (!window) continue;
+        for (TerminalWidget *pane : window->findChildren<TerminalWidget *>())
+            if (const QString folder = window->shellFolderOf(pane); !folder.isEmpty())
+                facts.shellCwds << folder;
+    }
+    facts.shell = Pty::resolveShell(m_config.shellCommand());
+    facts.maxWorkers = m_config.colonyMaxWorkers();
+    return facts;
 }
 
 QJsonArray MainWindow::tabListForRemote() const {

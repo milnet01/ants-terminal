@@ -3,6 +3,7 @@
 #include "mcprefusal.h"
 #include "roadmapparse.h"   // foldId
 #include "roadmapstore.h"
+#include "shellutils.h"     // hasControlChar
 
 #include <QJsonArray>
 #include <QSet>
@@ -142,9 +143,7 @@ QString laneError(const QJsonValue &lane) {
         return QStringLiteral("\"lane\" must be a list of 1 to %1 paths").arg(kLaneMaxPaths);
     for (const auto &v : paths) {
         QString path = v.toString();
-        const bool control = std::any_of(path.cbegin(), path.cend(), [](QChar c) {
-            return c.category() == QChar::Other_Control;
-        });
+        const bool control = hasControlChar(path);
         if (path.endsWith(QLatin1Char('/')))
             path.chop(1);   // a folder
         const QStringList segments = path.split(QLatin1Char('/'));
@@ -402,6 +401,25 @@ QJsonObject remove(RoadmapStore &store, qint64 projectId, const QString &id) {
     return tx.save(row->itemPk, {}, {{QStringLiteral("ok"), true},
                                      {QStringLiteral("id"), row->id},
                                      {QStringLiteral("removed"), true}});
+}
+
+QJsonObject requireQueued(const RoadmapStore &store, qint64 projectId, const QString &id,
+                          QString *storedId) {
+    QJsonObject refusal;
+    const auto row = find(store, projectId, id, &refusal);
+    if (!row)
+        return refusal;
+    if (isClosed(row->status))
+        return itemClosed(*row);
+    if (row->record.isEmpty())
+        return notQueued(row->id, "is not in the queue");
+    const QString state = text(row->record, "state");
+    if (state == kReported)
+        return notQueued(row->id, "is reported and waits for the orchestrator");
+    if (state != kQueued)
+        return notQueued(row->id, "is claimed by a worker");
+    *storedId = row->id;
+    return {};
 }
 
 QJsonObject list(RoadmapStore &store, qint64 projectId, const QString &id,

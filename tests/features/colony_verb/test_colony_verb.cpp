@@ -2,6 +2,7 @@
 // of the `colony` verb, and whose name a claim carries.
 // Contract: docs/specs/ANTS-4908-colony-work-queue.md (pointer: spec.md here).
 
+#include "../../_support/linked_worktree.h"
 #include "../../_support/xdg_guard.h"
 
 #include "remotecontrol.h"
@@ -27,14 +28,7 @@ std::string code(const QJsonObject &r) {
     return r.value(QStringLiteral("code")).toString().toStdString();
 }
 
-bool writeFile(const QString &path, const QString &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(text.toUtf8()) == text.toUtf8().size();
-}
-
-// A registered project with one item, and a linked worktree of it as git
-// writes one: each side's file names the other.
+// A registered project with one item, and a linked worktree of it.
 struct Sandbox {
     QTemporaryDir tmp;
     ants_test::XdgGuard guard;
@@ -43,12 +37,9 @@ struct Sandbox {
     // A second folder of the same repository, as `git worktree add` makes one.
     QString addWorktree(const QString &name) {
         const QString wt = tmp.filePath(QStringLiteral("proj-colony/") + name);
-        const QString admin = root + QStringLiteral("/.git/worktrees/") + name;
-        if (!QDir().mkpath(wt + QStringLiteral("/sub/new"))
-            || !writeFile(wt + QStringLiteral("/.git"), QStringLiteral("gitdir: %1\n").arg(admin))
-            || !writeFile(admin + QStringLiteral("/gitdir"), wt + QStringLiteral("/.git\n")))
+        if (!QDir().mkpath(wt + QStringLiteral("/sub/new")))
             return {};
-        return QFileInfo(wt).canonicalFilePath();
+        return ants_test::addLinkedWorktree(root, wt);
     }
 
     bool init() {

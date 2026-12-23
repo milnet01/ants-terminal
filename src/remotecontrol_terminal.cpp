@@ -3,8 +3,12 @@
 #include "remotecontrol.h"
 #include "remotecontrol_internal.h"
 #include "mcprefusal.h"
+#include "colonyspawn.h"
+#include "gitrepo.h"
 #include "mainwindow.h"
 #include "pathvalidation.h"
+#include "projectsettings.h"   // repoRootOf
+#include "resolvedroot.h"      // requiredCallerCwd
 #include "scrollbackerrors.h"
 #include "terminalwidget.h"
 #include "claudeintegration.h"
@@ -879,6 +883,67 @@ QJsonDocument RemoteControl::cmdNewTab(const QJsonObject &req) {
     bool started = false;
     const int idx = m_main->newTabForRemote(cwd, filteredCommand, &started);
     return newTabReply(idx, started, rawBypass, stripped);
+}
+
+// ANTS-4909 — a Colony worker's tab. The rules are ColonySpawn::plan()'s
+// (src/colonyspawn.h); this resolves the caller, gathers what it decides on
+// and opens the tab behind the one the user is typing in.
+QJsonDocument RemoteControl::cmdColonySpawn(const QJsonObject &req) {
+    const QString verb = QStringLiteral("colony_spawn");
+    const auto refuse = [&verb](const char *code, const QString &message) {
+        return QJsonDocument(mcp::refusal(QLatin1String(code), verb + QStringLiteral(": ") + message));
+    };
+    QJsonObject refusal;
+    const QString callerCwd = ants::requiredCallerCwd(m_roots, req, verb, &refusal);
+    if (callerCwd.isEmpty())
+        return QJsonDocument(refusal);
+    const ColonyCaller caller = colonyCaller(callerCwd);
+    if (caller.isWorker())
+        return refuse("worktree_write",
+                      QStringLiteral("only the orchestrator, in the main checkout, starts a "
+                                     "worker. Nothing was opened."));
+    for (const char *key : {"id", "cwd", "prompt"}) {
+        const QJsonValue v = req.value(QLatin1String(key));
+        if (v.isUndefined())
+            return refuse("missing_field", QStringLiteral("needs \"%1\"").arg(QLatin1String(key)));
+        if (!v.isString())
+            return refuse("bad_args", QStringLiteral("\"%1\" must be a string").arg(QLatin1String(key)));
+    }
+
+    QString err;
+    RoadmapStore store(RoadmapStore::defaultPath());
+    if (!store.open(&err))
+        return refuse("store_failed", QStringLiteral("cannot open the roadmap store: %1. Nothing "
+                                                     "was opened; call again.").arg(err));
+    const auto project = colonyProject(store, caller, verb, &refusal);
+    if (!project)
+        return QJsonDocument(refusal);
+
+    ColonySpawn::Facts facts = m_main->colonySpawnFactsForRemote();
+    // An outer folder stands for the clone its repo_root names.
+    facts.mainRoot = QFileInfo(GitRepo::rootOf(ProjectSettings::repoRootOf(callerCwd)))
+                         .canonicalFilePath();
+    const ColonySpawn::Plan plan = ColonySpawn::plan(
+        store, *project,
+        {req.value(QLatin1String("id")).toString(), req.value(QLatin1String("cwd")).toString(),
+         req.value(QLatin1String("prompt")).toString()},
+        facts);
+    if (!plan.refusal.isEmpty())
+        return QJsonDocument(plan.refusal);
+
+    bool started = false;
+    const int index = m_main->newTabForRemote(plan.cwd, plan.command, &started,
+                                              /*background=*/true);
+    if (!started) {
+        QJsonObject failed = mcp::refusal(QStringLiteral("shell_failed"),
+            QStringLiteral("%1: the tab opened but its shell did not start").arg(verb));
+        failed[QStringLiteral("index")] = index;
+        return QJsonDocument(failed);
+    }
+    return QJsonDocument(QJsonObject{{QStringLiteral("ok"), true},
+                                     {QStringLiteral("id"), plan.id},
+                                     {QStringLiteral("cwd"), plan.cwd},
+                                     {QStringLiteral("index"), index}});
 }
 
 // ANTS-1117 v1: tab-list — richer per-tab snapshot than `ls`.

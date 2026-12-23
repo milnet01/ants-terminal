@@ -415,6 +415,8 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     if (toolName == QStringLiteral("session_message"))    return C::Required;
     // ANTS-4908 — caller_cwd names both the project and the worker.
     if (toolName == QStringLiteral("colony"))             return C::Required;
+    // ANTS-4909 — caller_cwd names the project and the caller's role.
+    if (toolName == QStringLiteral("colony_spawn"))       return C::Required;
     // ANTS-6310 — every op, as ANTS-6310 § 4.2 says: a write resolves its author
     // from caller_cwd, and a read refuses a cwd that does not resolve.
     if (toolName == QStringLiteral("know_how"))           return C::Required;
