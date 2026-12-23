@@ -580,6 +580,8 @@ set(ANTS_RC_SOURCES_REL
     # ANTS-7430 — the roadmap lock, moved out of remotecontrol_roadmap_migrate.cpp.
     # Appended last, for the reason above.
     src/remotecontrol_roadmap_lock.cpp
+    # ANTS-4908 — colony's handler. Appended last, for the reason above.
+    src/remotecontrol_colony.cpp
 )
 # ANTS-4932 § 2.2 — the list splits in two here, derived rather than restated
 # (INV-11): the terminal TU, which holds dispatch(), the --remote socket and
@@ -974,6 +976,8 @@ add_library(ants_roadmapstore_lib STATIC
     # ANTS-6310 — the know-how store. Its own file, beside the store whose
     # refusals and busy deadline it shares.
     src/knowhowstore.cpp
+    # ANTS-4908 — the rules of Colony's work queue, over the store's record.
+    src/colonyqueue.cpp
 )
 target_link_libraries(ants_roadmapstore_lib
     # ANTS-3808 § 4 — the reader, NOT ants_core_lib: this surface stays
@@ -3579,6 +3583,8 @@ if(ANTS_TESTS)
                 tests/features/roadmap_subdir_dispatch/test_roadmap_subdir_dispatch.cpp
                 # ANTS-5667 — an outer folder resolves to its repo_root clone.
                 tests/features/project_repo_root/test_project_repo_root.cpp
+                # ANTS-4908 — the colony verb's caller split, likewise.
+                tests/features/colony_verb/test_colony_verb.cpp
                 # ANTS-6310 — know_how's handler, under an XdgGuard sandbox.
                 tests/features/know_how/test_know_how_verb.cpp
                 # ANTS-4070 — rotate a closed minor into its archive, and
@@ -4887,6 +4893,9 @@ if(ANTS_TESTS)
                 tests/features/reroot_config_move/test_reroot_config_move.cpp
                 tests/features/roadmap_migrate_backup/test_roadmap_migrate_backup.cpp
                 tests/features/session_message/test_session_message.cpp
+                # ANTS-4908 — Colony's work queue: the store's record and the
+                # rules over it. The verb itself is in test_claude.
+                tests/features/colony_queue/test_colony_queue.cpp
                 # ANTS-7888 — a renamed project's old slug still receives mail.
                 tests/features/roadmap_slug_alias/test_roadmap_slug_alias.cpp
                 # ANTS-6310 — the know-how store, against a QTemporaryDir.

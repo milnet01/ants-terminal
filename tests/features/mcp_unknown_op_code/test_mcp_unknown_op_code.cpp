@@ -26,7 +26,8 @@ TEST(McpUnknownOpCode, Inv1EveryMultiOpVerbAnswersBadMode) {
 
     const QStringList verbs{
         QStringLiteral("build_status"),    QStringLiteral("changelog_log"),
-        QStringLiteral("ci_report"),       QStringLiteral("feedback_log"),
+        QStringLiteral("ci_report"),       QStringLiteral("colony"),
+        QStringLiteral("feedback_log"),
         QStringLiteral("git_state"),       QStringLiteral("know_how"),
         QStringLiteral("project_settings"), QStringLiteral("roadmap_log"),
         QStringLiteral("roadmap_migrate"), QStringLiteral("run_trace"),

@@ -426,6 +426,11 @@ A model with only § 4.1's fields would **silently delete that tail at the first
 regeneration**. `extras` prevents it. Two tail keys are read as relationships
 instead — `Spec:` and `Dependencies:`; § 6 owns the conversion rule.
 
+**The key `colony` is reserved.** It holds Colony's work-queue record
+(ANTS-4908), which is not roadmap content: only `RoadmapStore::colonyRows()`
+and `setColonyRecord()` see it. No render, export, rebuild or content digest
+carries it, and a write to `extras` keeps it.
+
 ---
 
 ## 5. Structure

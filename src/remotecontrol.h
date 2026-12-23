@@ -1211,6 +1211,8 @@ public:
 
     // ANTS-4622 — the cross-session mailbox (ops send / inbox / ack).
     QJsonDocument cmdSessionMessage(const QJsonObject &req);
+    // ANTS-4908 — Colony's work queue (src/remotecontrol_colony.cpp).
+    QJsonDocument cmdColony(const QJsonObject &req);
     // ANTS-6310 — know_how: the machine-global store of how-to facts.
     QJsonDocument cmdKnowHow(const QJsonObject &req);
 

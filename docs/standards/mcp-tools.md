@@ -350,6 +350,8 @@ place when it saves a Claude session real tokens or round-trips
    **Out of scope:** read-only verbs (`get_*`, `*_query`, `find_*`,
    `read_*`), and the **session-state** writers `session_memory` and
    `workflow_state` — which mutate, and deliberately carry no `dry_run`.
+   `colony` is out of scope too: a claim is the state of a running session,
+   and a previewed one could be taken before the real call.
    What the rule is about is durable **project or roadmap data**, where a
    wrong write is expensive to undo. Read it that way rather than as
    file-vs-store: `roadmap_migrate` and `session_message` (the mail verb,

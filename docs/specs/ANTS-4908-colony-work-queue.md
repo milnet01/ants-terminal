@@ -161,7 +161,7 @@ record.
 | `item_closed` (new) | `queue`, or `claim` with an `id`, names a shipped or dropped item |
 | `bullet_not_found` | `id` names no item |
 | `project_not_registered` | The store holds no row for the project |
-| `too_large` | The record would pass `kRecordMaxBytes` (64 KiB) |
+| `too_large` | The record would pass `kRecordMaxBytes` (64 KiB), or, for a `queued` one, that less the 8 KiB kept free for the claim's own fields |
 | `bad_args`, `missing_field`, `bad_mode` | As every verb |
 | `store_failed` | The store could not be read, locked in time or written. Nothing changed; call again |
 
@@ -229,7 +229,9 @@ shapes the reply.
   *Breaks when:* every call writes.
 - **INV-11** — The lane rules of § 2.4 hold, and a record over 64 KiB is
   refused with the old record kept. *Test:* `tests/features/colony_queue`.
-  *Breaks when:* a `..` lane or an unbounded `summary` is stored.
+  A task queued or released at the size limit can still be claimed.
+  *Breaks when:* a `..` lane or an unbounded `summary` is stored, or a queued
+  record leaves no room to claim it, which stops every worker behind it.
 
 ## 4. RAM / build cost
 

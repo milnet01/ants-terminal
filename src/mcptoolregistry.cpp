@@ -737,6 +737,10 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
     sink.registerToolProvider("session_message",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdSessionMessage));
+    // ANTS-4908 — colony: which worker session holds which queued item.
+    sink.registerToolProvider("colony",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdColony));
     // ANTS-6310 — know_how: how-to facts any project writes and finds. Required
     // on every op: a read needs only a cwd that resolves, a write its project.
     sink.registerToolProvider("know_how",

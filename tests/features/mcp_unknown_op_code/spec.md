@@ -11,7 +11,7 @@ verb, so a caller could not handle it one way.
 - **INV-1 — one code.** Each verb below, called through `ants-mcpd` with
   `op:"no_such_op"` and a `caller_cwd`, refuses with `ok:false` and
   `code:"bad_mode"`: `build_status`, `changelog_log`, `ci_report`,
-  `feedback_log`, `git_state`, `know_how`, `project_settings`,
+  `colony`, `feedback_log`, `git_state`, `know_how`, `project_settings`,
   `roadmap_log`, `roadmap_migrate`, `run_trace`, `session_memory`,
   `session_message`, `spec_log`, `subsystem`, `test_results`,
   `workflow_state`.

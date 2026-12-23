@@ -91,6 +91,16 @@ bool jsonColumn(const QString &text, const char *what, QJsonValue *v, QString *e
     return true;
 }
 
+// ANTS-4908 § 2.2 — a Colony claim is a fact about running sessions on this
+// machine: no export carries it and no rebuild takes one in.
+QJsonValue withoutColony(const char *column, const QJsonValue &v) {
+    if (QLatin1String(column) != QLatin1String("extras") || !v.isObject())
+        return v;
+    QJsonObject o = v.toObject();
+    o.remove(QLatin1String(RoadmapStore::kColonyKey));
+    return o;
+}
+
 // Insert only when the column holds a value. § 2.4's per-field table: absence
 // is omission, and an empty string is a VALUE that gets emitted.
 void insertIfPresent(QJsonObject *o, const char *key, const QVariant &v) {
@@ -462,7 +472,7 @@ bool writeItems(QSqlDatabase &db, const QList<ItemRef> &order, QIODevice *out, Q
             QJsonValue v;
             if (!jsonColumn(q.value(kFirstJsonCol + i).toString(), kJsonCols[i], &v, error))
                 return false;
-            o.insert(QLatin1String(kJsonCols[i]), v);
+            o.insert(QLatin1String(kJsonCols[i]), withoutColony(kJsonCols[i], v));
         }
         // No `section` key: an item's filing is its element row, and a second
         // copy here would be the encoding ANTS-3756 § 2.3 removed.
@@ -1026,7 +1036,7 @@ Refusal restoreItem(Restore &r, const QJsonObject &o) {
         q.addBindValue(itemValue(o, c));
     for (const char *key : kJsonCols) {
         QString text, why;
-        if (!canonicalText(o.value(QLatin1String(key)), key, &text, &why))
+        if (!canonicalText(withoutColony(key, o.value(QLatin1String(key))), key, &text, &why))
             return r.atLine(why);
         q.addBindValue(text);
     }

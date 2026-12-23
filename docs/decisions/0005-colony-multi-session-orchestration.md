@@ -141,7 +141,9 @@ Phase 2's actual content rather than incidental:
 
 A task is a roadmap item plus a claim. The claim lives under a reserved
 `$.colony` key inside the `item` table's existing `extras` JSON column,
-written with `json_set` in one atomic conditional `UPDATE`. **The key,
+read, changed and rewritten as canonical JSON in one `BEGIN IMMEDIATE`
+transaction (ANTS-4908 § 2.2; `json_set` would break the column's sorted
+form). **The key,
 not the column** — items already carry `extras` for other purposes, so
 replacing the column would discard them.
 
@@ -155,8 +157,8 @@ parallel-work feature does not earn that.
 unique per task, stable for the worker's life, and — unlike a shell PID —
 neither ephemeral nor OS-reused. (D3 rules out addressing a worker by
 session, and `session_message` cannot name one either, so this is the
-only identity both sides can agree on.) It carries an expiry and a
-heartbeat. **The heartbeat continues while the worker blocks on the D6
+only identity both sides can agree on.) It carries a
+heartbeat, and its expiry is derived from that heartbeat's age. **The heartbeat continues while the worker blocks on the D6
 build lease**, and expiry is measured against heartbeat freshness rather
 than against the wait: a D6 wait has no bound, so no fixed expiry could
 be guaranteed to exceed one. Without this a reaper cannot tell a queued

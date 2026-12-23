@@ -413,6 +413,8 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     // absent caller_cwd has no mailbox rather than a default one, so the
     // read ops are Required too.
     if (toolName == QStringLiteral("session_message"))    return C::Required;
+    // ANTS-4908 — caller_cwd names both the project and the worker.
+    if (toolName == QStringLiteral("colony"))             return C::Required;
     // ANTS-6310 — every op, as ANTS-6310 § 4.2 says: a write resolves its author
     // from caller_cwd, and a read refuses a cwd that does not resolve.
     if (toolName == QStringLiteral("know_how"))           return C::Required;
