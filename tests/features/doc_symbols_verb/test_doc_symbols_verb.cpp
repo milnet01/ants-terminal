@@ -75,9 +75,11 @@ TEST(DocSymbolsVerb, Inv6RefusalMinimums) {
 
     const QString ci = QString::fromStdString(ants_test::slurpClaudeIntegration());
     ASSERT_FALSE(ci.isEmpty());
-    const int cc = ci.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_symbols\")"));
+    const QString contracts = QString::fromStdString(ants_test::slurpFunctionBody(
+        ci.toStdString(), "ClaudeIntegration::callerCwdContractFor("));
+    const int cc = contracts.indexOf(QStringLiteral("toolName == QStringLiteral(\"doc_symbols\")"));
     EXPECT_GE(cc, 0);
-    EXPECT_TRUE(cc >= 0 && ci.mid(cc, 100).contains(QStringLiteral("C::Required")));
+    EXPECT_TRUE(cc >= 0 && contracts.mid(cc, 100).contains(QStringLiteral("C::Required")));
     EXPECT_TRUE(ci.contains(QStringLiteral("docSym[\"name\"] = \"doc_symbols\"")));
 
     // (2) a supplied path is validated before any enumeration → bad_path.

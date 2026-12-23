@@ -195,8 +195,8 @@ TEST(OriginModeCorrectness, Main) {
     } else {
         // I-SRC1: CUP path adds m_scrollTop and clamps to scrollBottom
         // when m_originMode is set.
-        const auto cupAt = src.find("case 'H':");
         const auto clampedAt = src.find("std::clamp(row, m_scrollTop, m_scrollBottom)");
+        const auto cupAt = src.rfind("case 'H':", clampedAt);
         if (cupAt == std::string::npos || clampedAt == std::string::npos
             || clampedAt < cupAt || clampedAt - cupAt > 600) {
             fail("I-SRC1",

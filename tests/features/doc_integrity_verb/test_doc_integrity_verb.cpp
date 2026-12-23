@@ -227,10 +227,12 @@ TEST(DocIntegrityVerb, WiringRegistered) {
     ASSERT_FALSE(ci.isEmpty());
     EXPECT_TRUE(ci.contains("\"doc_integrity\""));  // schema + registrations
     // callerCwdContractFor → Required for doc_integrity.
-    const int cc = ci.indexOf("toolName == QStringLiteral(\"doc_integrity\")");
+    const QString contracts = QString::fromStdString(ants_test::slurpFunctionBody(
+        ci.toStdString(), "ClaudeIntegration::callerCwdContractFor("));
+    const int cc = contracts.indexOf("toolName == QStringLiteral(\"doc_integrity\")");
     // EXPECT, so a respelled table entry cannot hide the checks below.
     EXPECT_GE(cc, 0);
-    EXPECT_TRUE(cc >= 0 && ci.mid(cc, 100).contains("C::Required"));
+    EXPECT_TRUE(cc >= 0 && contracts.mid(cc, 100).contains("C::Required"));
     // INV-10 — enrolled for the ETag-304 short-circuit.
     EXPECT_TRUE(ci.contains("|| toolName == QStringLiteral(\"doc_integrity\")"));
 
