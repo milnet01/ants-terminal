@@ -99,6 +99,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A restored tab shows the text that was on its screen when you quit, just above the new prompt** (ANTS-5729)
+  Long lines stay whole, and the text under a full-screen program such as vim
+  is kept. An older version of Ants opens a session saved by this one as an
+  empty tab and keeps a copy of the file.
+
 - **The status bar says it is waiting while a skill runs in the background, instead of "idle"** (ANTS-6293)
 
 - **An error in another tool's SARIF report counts as Major, as every other tool's errors do** (ANTS-7064)
