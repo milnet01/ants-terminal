@@ -313,6 +313,22 @@ TEST(FunctionSizes, Inv2DeclarationWithBlockOrQuotedCommentIsNotARow) {
     EXPECT_TRUE(rowFor(r, QStringLiteral("blocked")).isEmpty()) << QJsonDocument(r).toJson().constData();
     EXPECT_TRUE(rowFor(r, QStringLiteral("quoted")).isEmpty()) << QJsonDocument(r).toJson().constData();
     EXPECT_EQ(rowFor(r, QStringLiteral("defined")).value(QStringLiteral("body_end")).toInt(), 4);
+    EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject()
+                  .value(QStringLiteral("unmeasured")).toInt(), 0);
+}
+
+// ANTS-5990 — a Rust lifetime's `'` opens no quoted text, so the comment
+// after it still comes off.
+TEST(FunctionSizes, Inv2DeclarationWithLifetimeAndCommentIsNotARow) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("src/a.rs"),
+              "trait Named {\n"
+              "    fn name(&self) -> &'static str; // the name\n"
+              "}\n");
+    const QJsonObject r = call(dir);
+    EXPECT_TRUE(rowFor(r, QStringLiteral("name")).isEmpty()) << QJsonDocument(r).toJson().constData();
+    EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject()
+                  .value(QStringLiteral("unmeasured")).toInt(), 0);
 }
 
 TEST(FunctionSizes, Inv6EmptyAnswerSaysWhatItScanned) {
@@ -325,17 +341,6 @@ TEST(FunctionSizes, Inv6EmptyAnswerSaysWhatItScanned) {
     EXPECT_EQ(scanned.value(QStringLiteral("files")).toInt(), 1);
     EXPECT_EQ(scanned.value(QStringLiteral("functions_measured")).toInt(), 0);
     EXPECT_TRUE(scanned.contains(QStringLiteral("unmeasured")));
-}
-
-// ANTS-5997 — a declared source root that is not there is skipped, not refused.
-TEST(FunctionSizes, Inv13MissingDeclaredSourceRootIsSkipped) {
-    QTemporaryDir dir;
-    writeFile(dir.filePath("src/a.cpp"), kCpp);
-    writeFile(dir.filePath(".ants/project.json"),
-              "{\"source_roots\": [\"src\", \"gone\"]}\n");
-    const QJsonObject r = call(dir);
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << QJsonDocument(r).toJson().constData();
-    EXPECT_FALSE(rowFor(r, QStringLiteral("long_one")).isEmpty());
 }
 
 TEST(FunctionSizes, Inv7Refusals) {

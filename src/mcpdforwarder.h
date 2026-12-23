@@ -37,7 +37,8 @@ public:
 
     // The `reply_lost` envelope: the request was sent and the reply was cut
     // off or too large. The terminal may have carried the call out.
-    static QString replyLostEnvelope(const QString &detail);
+    // `tooLarge` words the hint for a reply over the size cap.
+    static QString replyLostEnvelope(const QString &detail, bool tooLarge = false);
 
     // The connect-and-reply deadline. 60 s; a test shortens it.
     void setTimeoutMs(int ms) { m_timeoutMs = ms; }

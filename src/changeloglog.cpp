@@ -103,8 +103,15 @@ UnreleasedBounds findUnreleased(const QStringList &lines) {
     }
     if (b.heading < 0) return b;
     b.end = static_cast<int>(lines.size());
+    // A `## ` line inside a fence is sample text, by the fence rule the
+    // reader uses.
+    const QVector<bool> fenced =
+        MarkdownScan::changelogFenceLines(lines, b.heading + 1, b.end);
     for (int i = b.heading + 1; i < lines.size(); ++i) {
-        if (lines.at(i).startsWith(QStringLiteral("## "))) { b.end = i; break; }
+        if (!fenced.at(i) && lines.at(i).startsWith(QStringLiteral("## "))) {
+            b.end = i;
+            break;
+        }
     }
     return b;
 }
@@ -937,8 +944,13 @@ ReleaseResult closeUnreleasedDated(const QString &markdown,
         while (!content.isEmpty() && content.last().trimmed().isEmpty())  content.removeLast();
         if (content.isEmpty()) continue;
         int dayEnd = lines.size();
+        const QVector<bool> fenced =
+            fencedLines(lines, day + 1, int(lines.size()));
         for (int i = day + 1; i < lines.size(); ++i) {
-            if (lines.at(i).startsWith(QStringLiteral("## "))) { dayEnd = i; break; }
+            if (!fenced.at(i) && lines.at(i).startsWith(QStringLiteral("## "))) {
+                dayEnd = i;
+                break;
+            }
         }
         // New bullets first, under the day's heading for the category.
         placeUnderCategory(lines, day + 1, dayEnd, blk.first, content, true);
@@ -1047,7 +1059,8 @@ SubsectionResult insertUnreleasedSubsection(const QString &markdown,
         r.code = QStringLiteral("bad_args");
         r.error = QStringLiteral(
             "changelog_log: `body` line %1 is a heading that would break the "
-            "changelog's structure; use `####` or deeper, or fence it")
+            "changelog's structure; use `####` or deeper, or fence it "
+            "(a `## [` or `## <date>` line ends a section even fenced)")
             .arg(i + 1);
         return r;
     }

@@ -41,15 +41,19 @@ QString Forwarder::terminalTimeoutEnvelope(const QString &detail) {
     return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
 }
 
-QString Forwarder::replyLostEnvelope(const QString &detail) {
+QString Forwarder::replyLostEnvelope(const QString &detail, bool tooLarge) {
     QJsonObject env;
     env[QStringLiteral("ok")]    = false;
     env[QStringLiteral("code")]  = QStringLiteral("reply_lost");
     env[QStringLiteral("error")] = QStringLiteral(
         "Ants Terminal took the request and its reply was lost (%1)").arg(detail);
-    env[QStringLiteral("hint")]  = QStringLiteral(
-        "the call may have run: check its effect before retrying anything "
-        "that writes; a read can be retried unchanged");
+    env[QStringLiteral("hint")]  = tooLarge
+        ? QStringLiteral(
+            "the call may have run: check its effect before retrying anything "
+            "that writes. The same call gives the same reply, so ask for less")
+        : QStringLiteral(
+            "the call may have run: check its effect before retrying anything "
+            "that writes; a read can be retried unchanged");
     return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
 }
 
@@ -133,12 +137,15 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
         st->sent = true;
     };
     connect(sock, &QLocalSocket::connected, sock, onConnected);
-    connect(sock, &QLocalSocket::readyRead, sock, [sock, st, finish, failed] {
+    connect(sock, &QLocalSocket::readyRead, sock, [sock, st, finish] {
         // ANTS-7347 — the first '\n' ends the call, so bytes already held have none.
         const qsizetype scanned = st->buf.size();
         st->buf += sock->readAll();
         if (st->buf.size() > kMaxReplyBytes) {
-            failed(QStringLiteral("reply exceeded %1 MiB").arg(kMaxReplyBytes / (1024 * 1024)));
+            // A reply means the request was sent.
+            finish(false, replyLostEnvelope(
+                QStringLiteral("reply exceeded %1 MiB")
+                    .arg(kMaxReplyBytes / (1024 * 1024)), /*tooLarge=*/true));
             return;
         }
         // ANTS-1769 — '\n' ends a reply; compact JSON carries no raw newline.

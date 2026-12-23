@@ -48,7 +48,9 @@ Mirrors the `changelog_log_normalize` harness.
 
 - **INV-12** (ANTS-6031) — a `body` line outside a fence that starts `#`,
   `##` or `###` refuses `bad_args` and writes nothing. `####` and deeper,
-  and fenced lines, are kept.
+  and fenced lines, are kept, and a fenced `## ` line ends no section for a
+  later entry or release. A fenced `## [` or `## <date>` line is refused: it
+  ends a section even fenced.
 
 ## Pre-fix check
 

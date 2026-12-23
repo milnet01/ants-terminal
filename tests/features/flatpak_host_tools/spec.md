@@ -40,7 +40,8 @@ window start no bare `"git"` or `"gh"`. A process built with
 **INV-6 — A host that cannot start the tool reads as a missing tool**
 (ANTS-7028). `HostExec::hostStartFailed(sandboxed, exitCode, stderr)` is
 true only inside a sandbox, for exit 1 with stderr starting
-`Portal call failed: ` and holding `Failed to start command`. Any other
+`Portal call failed: ` and holding `Failed to start command`, or for exit 127
+with stderr starting `env: ` and naming `git` (INV-7's `env`). Any other
 exit code or stderr is the tool's own result. `GitWrap::runWithin` then
 reports `started = false`, which `git_state` refuses as `git_missing`.
 `focused_test`'s runner does the same, so it refuses `ctest_missing` or

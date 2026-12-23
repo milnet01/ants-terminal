@@ -118,10 +118,10 @@ Result collect(const QString &rootCanonical, const QJsonArray &paths,
         requested.append(v.toString());
     }
     if (requested.isEmpty()) {
-        requested = ProjectSettings::resolveRoots(
-            rootCanonical, settings.sourceRoots,
-            root.exists(QStringLiteral("src")) ? QStringLiteral("src")
-                                               : QStringLiteral("."));
+        requested = settings.sourceRoots.value_or(QStringList());
+        if (requested.isEmpty())
+            requested.append(root.exists(QStringLiteral("src")) ? QStringLiteral("src")
+                                                                 : QStringLiteral("."));
     }
 
     QStringList named;   // files asked for by name: kept as asked

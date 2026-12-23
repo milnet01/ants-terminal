@@ -73,10 +73,14 @@ inline bool inFlatpak() {
 // ANTS-7028 — true when flatpak-spawn ran but the host could not start the
 // program, as on a host with no git. flatpak-spawn then exits 1 and prints
 // "Portal call failed: " then the session helper's "Failed to start
-// command: ...". Exit 127 cannot arise: the host execs the program directly.
+// command: ...". A program run under `env` (wrap() unsets git variables that
+// way) is missing as env's exit 127 and "env: ‘git’: ..." instead.
 inline bool hostStartFailed(bool sandboxed, int exitCode,
                             const QByteArray &stderrBytes) {
-    return sandboxed && exitCode == 1
+    if (!sandboxed) return false;
+    if (exitCode == 127)
+        return stderrBytes.startsWith("env: ") && stderrBytes.contains("git");
+    return exitCode == 1
         && stderrBytes.startsWith("Portal call failed: ")
         && stderrBytes.contains("Failed to start command");
 }

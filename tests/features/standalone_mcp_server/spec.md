@@ -26,6 +26,7 @@ invariant.
 | `Ants7347LongReplyInPiecesIsRelayedWhole` | — | ANTS-7347: a server thread writes an 8 MiB reply in 4 KiB pieces; `mcpd::Forwarder` relays it byte for byte. |
 | `Ants4845SlowTerminalIsATimeoutNotNoTerminal` | — | ANTS-4845: a `mcpd::Forwarder` with a 300 ms deadline, pointed at a socket that takes the request and never answers, refuses `code:"terminal_timeout"`, and its `hint` does not tell the caller to start Ants Terminal. |
 | `Ants5912SentThenClosedIsReplyLost` | — | ANTS-5912: a socket that takes the request and closes without replying gets `code:"reply_lost"`, not `no_terminal`. The same code covers a reply cut off mid-line or over the size cap. |
+| `Ants5912OversizeReplyHintAsksForLess` | — | ANTS-5912: a reply over the size cap gets `reply_lost` with a `hint` that says to ask for less, not that a read can be retried unchanged. |
 
 INV-4 lives in `tests/features/mcp_dispatch_forward_completeness/` and INV-7
 in `tests/features/mcp_tabspecific_contract/`, which own those contracts. INV-10

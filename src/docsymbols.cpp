@@ -639,7 +639,16 @@ Locators locate(const QVector<Symbol> &symbols, const SourceLines &sourceLines) 
         if (pick.size() == 1)      out.located.insert(name, pick.first());
         else if (pick.size() > 1) {
             out.ambiguous.insert(name, int(pick.size()));
-            if (s.definitionsCut) out.ambiguousAtLeast << name;
+            // The resolver keeps definitions ahead of the rest, so a kept
+            // declaration or local shows that every definition was kept.
+            const bool countedCut = s.definitionsCut
+                && (defs.isEmpty()
+                    || std::none_of(s.definitions.cbegin(), s.definitions.cend(),
+                                    [](const SymbolQuery::DefMatch &d) {
+                        return d.kind == QLatin1String("declaration")
+                            || d.kind == QLatin1String("local");
+                    }));
+            if (countedCut) out.ambiguousAtLeast << name;
         }
         else if (declaredElsewhere) out.declaredOnly << name;
         else                       out.unresolved << name;  // resolved with no match
