@@ -104,6 +104,10 @@ sleeping or faking a clock.
   the same split and writes no row. A bad body refuses the whole call.
   *Test:* `Ants5700SendToAListOfProjects`; `Ants5700HandlerRoutesAnArrayTo`
   reads the handler and schema.
+- **INV-17** (ANTS-5412) — `send` strips leaked tool-call markup from
+  `subject` and `body` before storing. The reply names matched parameters
+  in `scrubbed_params` and other removed text in `removed_fragments`.
+  *Test:* `Ants5412SendScrubsLeakedToolMarkup`.
 
 ## Also asserted, and not from the design contract's invariant list
 

@@ -15,6 +15,7 @@
 // refuses it against those same properties (ANTS-4659).
 
 #include "remotecontrol.h"
+#include "remotecontrol_internal.h"
 
 #include "gitorigin.h"         // ANTS-6720 — op:"projects"' github_repo
 #include "mcprefusal.h"
@@ -231,14 +232,19 @@ QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
 
 QJsonDocument opSend(MailCall &c) {
     const QString to      = c.req.value(QStringLiteral("to")).toString();
-    const QString subject = c.req.value(QStringLiteral("subject")).toString().trimmed();
+    rcdetail::RcScrubLog scrub;
+    QString subject = c.req.value(QStringLiteral("subject")).toString();
+    scrub.scrub(subject);
+    subject = subject.trimmed();
     if (subject.contains(QLatin1Char('\n')))
         return refuse("bad_args",
                       QStringLiteral("session_message: `subject` is one line; "
                                      "put the rest in `body`"));
+    QString text = c.req.value(QStringLiteral("body")).toString();
+    scrub.scrub(text);
+    scrub.addTo(c.out);
     // ANTS-7825 — the subject is the body's first line, as the inbox shows it.
-    const QString body =
-        RemoteControl::mailBodyWithSubject(subject, c.req.value(QStringLiteral("body")).toString());
+    const QString body = RemoteControl::mailBodyWithSubject(subject, text);
     const QString from = c.req.value(QStringLiteral("from_session")).toString();
     if (c.req.value(QStringLiteral("to")).isArray()) {
         if (c.req.value(QStringLiteral("dedupe")).toBool(false))

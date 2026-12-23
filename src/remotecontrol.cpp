@@ -1590,6 +1590,21 @@ void rcScrubLeakedToolXml(QString &text, QStringList &scrubbedNames,
     while (text.endsWith(QChar('\n'))) text.chop(1);
 }
 
+void RcScrubLog::scrub(QString &text) {
+    // Text holding no tag is left byte for byte. The length cap bounds the
+    // scrub's backtracking, as on set_body.
+    if (!text.contains(QLatin1Char('<')) || text.size() > kRcMaxSetBodyChars)
+        return;
+    rcScrubLeakedToolXml(text, names, &unnamed, &removed);
+}
+
+void RcScrubLog::addTo(QJsonObject &out) const {
+    if (!names.isEmpty())
+        out[QStringLiteral("scrubbed_params")] = QJsonArray::fromStringList(names);
+    if (!removed.isEmpty())
+        out[QStringLiteral("removed_fragments")] = QJsonArray::fromStringList(removed);
+}
+
 // ANTS-3417 — strip trailing spaces/tabs from an emitted roadmap line so
 // the writer's output is pre-commit-clean by construction. Without it, an
 // empty body/note continuation line renders as the bare 2-space hang indent

@@ -1553,28 +1553,34 @@ static QJsonDocument fbLogAppendFinding(const FbLogCall &c) {
     if (findingsArr.size() > kMaxBatchEntries)
         return QJsonDocument(batchTooLarge(
             QStringLiteral("feedback_log: \"findings\""), findingsArr.size()));
+    RcScrubLog scrub;
+    const auto clean = [&scrub](const QJsonObject &o, const QString &key) {
+        QString text = o.value(key).toString();
+        scrub.scrub(text);
+        return text;
+    };
     QVector<FeedbackFile::Finding> findings;
     for (const QJsonValue &v : findingsArr) {
         const QJsonObject fo = v.toObject();
         FeedbackFile::Finding fnd;
-        fnd.title = fo.value(QStringLiteral("title")).toString();
+        fnd.title = clean(fo, QStringLiteral("title"));
         if (fnd.title.isEmpty()) {
             return QJsonDocument(mcp::refusal(
                 QStringLiteral("bad_args"),
                 QStringLiteral("feedback_log: every finding needs a "
                                "non-empty \"title\"")));
         }
-        fnd.what         = fo.value(QStringLiteral("what")).toString();
-        fnd.repro        = fo.value(QStringLiteral("repro")).toString();
-        fnd.impact       = fo.value(QStringLiteral("impact")).toString();
-        fnd.suggestedFix = fo.value(QStringLiteral("suggested_fix")).toString();
+        fnd.what         = clean(fo, QStringLiteral("what"));
+        fnd.repro        = clean(fo, QStringLiteral("repro"));
+        fnd.impact       = clean(fo, QStringLiteral("impact"));
+        fnd.suggestedFix = clean(fo, QStringLiteral("suggested_fix"));
         findings.append(fnd);
     }
     const QString block = FeedbackFile::renderFindingBlock(
         date, req.value(QStringLiteral("session_label")).toString(),
         req.value(QStringLiteral("heading_level")).toString(QStringLiteral("h2"))
             == QStringLiteral("h1"),
-        req.value(QStringLiteral("note")).toString(), findings);
+        clean(req, QStringLiteral("note")), findings);
 
     // § 4.3 — a reporter with no row and no file is registered here, from the
     // skeleton; <Project> is the basename minus the suffix.
@@ -1612,6 +1618,7 @@ static QJsonDocument fbLogAppendFinding(const FbLogCall &c) {
     out[QStringLiteral("bytes_appended")] = bytesAppended;
     out[QStringLiteral("date")]           = date;
     out[QStringLiteral("created")]        = r.created;   // would-create on a dry run
+    scrub.addTo(out);
     return c.withPath(out);
 }
 
@@ -1773,9 +1780,14 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
 
     SpecLog::EditResult res;
     QString followedFrom;   // ANTS-5346 — the spec whose pointer was followed
+    RcScrubLog scrub;
+    const auto clean = [&scrub](const QJsonValue &value) {
+        QString text = value.toString();
+        scrub.scrub(text);
+        return text;
+    };
     if (op == QStringLiteral("set_status")) {
-        const QString status =
-            req.value(QStringLiteral("status")).toString();
+        const QString status = clean(req.value(QStringLiteral("status")));
         if (status.isEmpty()) {
             return slErr(QStringLiteral("bad_args"),
                          QStringLiteral("spec_log: set_status requires a "
@@ -1789,7 +1801,7 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
             content, status,
             req.value(QStringLiteral("preserve_body")).toBool(false));
     } else if (op == QStringLiteral("append_status")) {
-        const QString text = req.value(QStringLiteral("status")).toString();
+        const QString text = clean(req.value(QStringLiteral("status")));
         if (text.trimmed().isEmpty()) {
             return slErr(QStringLiteral("bad_args"),
                          QStringLiteral("spec_log: append_status requires a "
@@ -1799,14 +1811,14 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
     } else if (op == QStringLiteral("append_loop")) {
         const QString label =
             req.value(QStringLiteral("loop_label")).toString();
-        const QString body = req.value(QStringLiteral("body")).toString();
+        const QString body = clean(req.value(QStringLiteral("body")));
         // ANTS-4364 — the TABLE form. One string per column, ordered to match
         // the table's own header; the engine refuses rather than writing a
         // bullet into a table.
         QStringList loopCells;
         for (const auto cells = req.value(QStringLiteral("cells")).toArray();
              const QJsonValue &cv : cells)
-            loopCells.append(cv.toString());
+            loopCells.append(clean(cv));
         if (loopCells.isEmpty() && (label.isEmpty() || body.isEmpty())) {
             return slErr(QStringLiteral("bad_args"),
                          QStringLiteral("spec_log: append_loop requires "
@@ -1849,7 +1861,7 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
     } else {  // append_inv
         const QString invId =
             req.value(QStringLiteral("inv_id")).toString();
-        const QString body = req.value(QStringLiteral("body")).toString();
+        const QString body = clean(req.value(QStringLiteral("body")));
         static const QRegularExpression invRe(
             QStringLiteral("^INV-[0-9]+$"));
         if (!invRe.match(invId).hasMatch()) {
@@ -1862,7 +1874,7 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
                          QStringLiteral("spec_log: append_inv requires "
                                         "\"body\""));
         }
-        const QString test = req.value(QStringLiteral("test")).toString();
+        const QString test = clean(req.value(QStringLiteral("test")));
         res = SpecLog::appendInv(content, invId, body, test);
     }
 
@@ -1895,6 +1907,7 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
     if (!res.rowOrder.isEmpty()) out["row_order"] = res.rowOrder;
     // ANTS-5346 — `path` is the file written; this names the spec that led there.
     if (!followedFrom.isEmpty()) out["followed_from"] = followedFrom;
+    scrub.addTo(out);
 
     // ANTS-2136 — dry_run: spec_log is section-routed (set_status rewrites
     // the Status line in place; append_loop / append_inv splice at a

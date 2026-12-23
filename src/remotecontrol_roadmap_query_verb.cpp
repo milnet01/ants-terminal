@@ -1428,6 +1428,12 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
         queryRegex     ? mcp::QueryMode::Regex
         : queryWholeWord ? mcp::QueryMode::WholeWord
                          : mcp::QueryMode::Substring;
+    // ANTS-6281 — a pattern is matched as written, so a typed "regex:" prefix
+    // is searched for as text and its alternative finds nothing.
+    if (queryRegex && queryArg.startsWith(QLatin1String("regex:")))
+        out[QStringLiteral("query_hint")] = QStringLiteral(
+            "`query` starts with \"regex:\", which is matched as literal "
+            "text; regex:true is already set, so drop the prefix");
     // A malformed pattern is the caller's typo, and it must be REPORTED
     // rather than silently matching nothing — the predicate's fail-closed
     // rule keeps a typo from returning every bullet, but a caller who gets

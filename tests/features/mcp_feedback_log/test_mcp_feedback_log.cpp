@@ -964,3 +964,24 @@ TEST(McpFeedbackLog, Ants7403CommentsMatchTheCode) {
     EXPECT_FALSE(cpp.contains(QStringLiteral("!line.startsWith(QStringLiteral(\"### \"))")))
         << "a \"## \" line cannot also start with \"### \"";
 }
+
+// T10 (ANTS-5412) — append_finding strips leaked tool-call markup from a
+// finding's fields and names what it removed.
+TEST(McpFeedbackLog, Ants5412AppendFindingScrubsLeakedToolMarkup) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    const QString p = dir.path() + "/Proj_Ants_MCP_Feedback.md";
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req["path"] = p; req["caller_cwd"] = dir.path();
+    req["op"] = "append_finding"; req["date"] = "2026-06-03";
+    QJsonArray fs;
+    fs.append(finding("Title</invoke>", "What happened.\n<parameter name=\"kind\">fix</parameter>"));
+    req["findings"] = fs;
+    const QJsonObject env = rc.cmdFeedbackLog(req).object();
+    ASSERT_TRUE(env.value("ok").toBool()) << "append should succeed";
+    EXPECT_EQ(env.value("scrubbed_params").toArray(), QJsonArray{"kind"});
+    const QByteArray on = readAll(p);
+    EXPECT_TRUE(on.contains("What happened."));
+    EXPECT_FALSE(on.contains("<parameter"));
+    EXPECT_FALSE(on.contains("</invoke>"));
+}

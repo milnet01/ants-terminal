@@ -39,3 +39,7 @@ Invariants exercised (docs/specs/ANTS-1962-feedback-log-mcp-tool-append.md §3 /
   dash, so a title holding a dash is replaced and reported whole.
 - ANTS-6985 — the note's first line is indented four spaces too, so a
   note opening with a fence or a heading hides or splits no finding.
+- T10 (ANTS-5412) — append_finding strips leaked tool-call markup from each
+  finding's fields and the note; the reply names matched parameters in
+  `scrubbed_params` and other removed text in `removed_fragments`.
+  *Test:* `Ants5412AppendFindingScrubsLeakedToolMarkup`.

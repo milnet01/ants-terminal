@@ -807,6 +807,14 @@ QString rcFenceOpenerHint(int fenceOpenLine);
 void rcScrubLeakedToolXml(QString &text, QStringList &scrubbedNames,
                           int *unnamedRemovals = nullptr,
                           QStringList *removedFragments = nullptr);
+// ANTS-5412 — the same scrub for a writer that takes several free-text
+// fields: scrub() cleans one in place, addTo() names on the reply what went.
+struct RcScrubLog {
+    QStringList names, removed;
+    int unnamed = 0;
+    void scrub(QString &text);
+    void addTo(QJsonObject &out) const;
+};
 QString rcRightStrip(QString s);
 void rcSetWriteBytes(QJsonObject &out, qint64 before, qint64 after);
 // ANTS-6873 — the success reply of a file-path flip or annotate (ants-v1, GFM,

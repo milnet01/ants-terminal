@@ -1652,3 +1652,26 @@ TEST(McpSpecLog, Ants7255RefusesWhenThePlainLoopLogIsDuplicated) {
     EXPECT_EQ(r.code, QStringLiteral("unrecognised_format"));
     EXPECT_TRUE(r.error.contains(QStringLiteral("Loop log"))) << r.error.toStdString();
 }
+
+// T27 (ANTS-5412) — append_inv strips leaked tool-call markup from `body`
+// and `test` and names what it removed.
+TEST(McpSpecLog, Ants5412AppendInvScrubsLeakedToolMarkup) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    const QString p = seedSpec(dir, "ANTS-9999", QString::fromUtf8(kSpec));
+    ASSERT_FALSE(p.isEmpty());
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req["caller_cwd"] = dir.path();
+    req["id"] = "ANTS-9999";
+    req["op"] = "append_inv";
+    req["inv_id"] = "INV-3";
+    req["body"] = "third invariant.\n<parameter name=\"kind\">fix</parameter>";
+    req["test"] = "T3</invoke>";
+    const QJsonObject env = rc.cmdSpecLog(req).object();
+    ASSERT_TRUE(env.value("ok").toBool()) << "append_inv should succeed";
+    EXPECT_EQ(env.value("scrubbed_params").toArray(), QJsonArray{"kind"});
+    const QByteArray on = readAll(p);
+    EXPECT_TRUE(on.contains("third invariant."));
+    EXPECT_FALSE(on.contains("<parameter"));
+    EXPECT_FALSE(on.contains("</invoke>"));
+}
