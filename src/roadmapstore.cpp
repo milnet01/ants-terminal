@@ -3680,8 +3680,11 @@ void RoadmapStore::setPriorityOf(ItemWrite &w, const RoadmapParse::Priority &p) 
 bool RoadmapStore::setItemPriority(qint64 itemPk, const RoadmapParse::Priority &p,
                                    const QString &provenance, QString *error) {
     auto item = readItem(itemPk, error);
-    if (!item)
+    if (!item) {
+        if (error && error->isEmpty())
+            *error = QStringLiteral("no such item %1").arg(itemPk);
         return false;
+    }
     const QJsonObject before = item->extras;
     setPriorityOf(*item, p);
     const QString column = QStringLiteral("priority");

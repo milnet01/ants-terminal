@@ -116,6 +116,11 @@ QVector<Field> fieldsOf(const PlannedItem &it, const RoadmapStore::ItemWrite &cu
     const QLatin1String reasonKey(RoadmapStore::kPriorityReasonKey);
     if (const QJsonValue reason = storedExtras.take(reasonKey); !reason.isUndefined())
         planExtras.insert(reasonKey, reason);
+    // The render emits neither, so a re-run over a rendered file cannot carry
+    // them: keep the stored ones.
+    for (const QLatin1String key : {QLatin1String("source_kind"), QLatin1String("source_status")})
+        if (!planExtras.contains(key) && storedExtras.contains(key))
+            planExtras.insert(key, storedExtras.value(key));
     return {
         plain(QStringLiteral("status"), it.status, cur.status),
         plain(QStringLiteral("headline"), it.headline, cur.headline),
@@ -1371,6 +1376,14 @@ bool Loader::rebuildElements() {
                 }
             }
             sid = rootSection;
+        }
+        // A section the plan does not carry kept its rows: file after them.
+        if (!nextPosition.contains(sid)) {
+            const auto held = store.listElements(sid, &err);
+            if (!held)
+                return fail(err);
+            for (const auto &row : *held)
+                nextPosition[sid] = std::max(nextPosition.value(sid, 0), row.position + 1);
         }
         const int position = nextPosition.value(sid, 0);
         if (!store.fileItem(o.itemPk, sid, position, &err))

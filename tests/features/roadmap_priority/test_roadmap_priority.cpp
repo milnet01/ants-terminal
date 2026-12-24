@@ -451,3 +451,13 @@ TEST(RoadmapPriority, Inv14PassBodyKeepsItsShape) {
         EXPECT_EQ(body().trimmed(), original.trimmed());
     }
 }
+
+// ANTS-8083 — a priority write to an item that is gone says why.
+TEST(RoadmapPriority, Ants8083MissingItemSaysSo) {
+    Project p(true);
+    RoadmapStore store(RoadmapStore::defaultPath());
+    ASSERT_TRUE(store.open());
+    QString err;
+    EXPECT_FALSE(store.setItemPriority(999999, {2, QString()}, QStringLiteral("asserted"), &err));
+    EXPECT_FALSE(err.isEmpty());
+}

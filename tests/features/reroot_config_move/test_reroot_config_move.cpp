@@ -296,6 +296,19 @@ TEST(RerootConfigMove, Inv6OneTerminalAppliesARequestOnce) {
               QStringList{QStringLiteral("2000-1.claimed-") + QString::number(self)});
 }
 
+// INV-6, ANTS-8083 — a claim under this process's pid that it never made is a
+// crashed terminal's, and is adopted once.
+TEST(RerootConfigMove, Inv6AdoptsACrashedClaimWithOurPid) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString d = dir.path();
+    const qint64 self = ::getpid();
+    ASSERT_TRUE(writeFile(d + QStringLiteral("/3000-1.claimed-") + QString::number(self),
+                          request(QStringLiteral("/p/c"), QStringLiteral("/q/c"))));
+    EXPECT_EQ(ConfigMove::claim(d, self).size(), 1);
+    EXPECT_TRUE(ConfigMove::claim(d, self).isEmpty()) << "its own claim, applied twice";
+}
+
 // INV-6 — requests apply oldest first, so a chain a -> b -> c lands on c.
 TEST(RerootConfigMove, Inv6ClaimsOldestFirst) {
     QTemporaryDir dir;

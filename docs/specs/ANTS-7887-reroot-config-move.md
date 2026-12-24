@@ -78,7 +78,8 @@ constructor runs), so a helper that exited before the
 start folds under `from` first and then moves, and on every
 `directoryChanged` of a watcher on the config-move directory, created as `m_peerUsageWatcher` is:
 
-1. List `*.json` and adopt `*.claimed-<pid>` files whose pid no process holds
+1. List `*.json` and adopt `*.claimed-<pid>` files whose pid no process holds,
+   and those under its own pid that it did not make,
    (ANTS-5311 INV-14's rule). Sort by the `<unix_ms>-<pid>` stem, oldest
    first, so a chain a → b → c applies in order.
 2. Claim each by renaming it to `.claimed-<own pid>`. A failed rename means

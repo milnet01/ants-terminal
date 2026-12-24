@@ -2683,7 +2683,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "every reply, 0 included. The store is machine-global "
                         "(~/.local/share/ants-terminal/roadmap.sqlite), not "
                         "per-project. Refusals: "
-                        "no_project, no_roadmap, case_ambiguous, not_utf8, "
+                        "no_project, no_roadmap, case_ambiguous, not_utf8, io_error, "
                         "too_large (sources over 32 MiB), format_mismatch, bad_args, "
                         "slug_collision, store_failed, migrate_failed, "
                         "mass_deletion, confirm_required, transient_root, "

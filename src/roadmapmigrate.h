@@ -327,4 +327,8 @@ void validatePaths(MigrationPlan &plan, const QString &projectRoot);
 // and must ask the same test the re-import will, never a copy of it.
 [[nodiscard]] bool isGrammaticalId(const QString &token, const RoadmapParse::IdFormat &fmt);
 
+// TEST ONLY. When set and true, findRoadmaps() treats its read of the live
+// roadmap as failed.
+inline bool (*g_readFailsForTest)() = nullptr;
+
 }  // namespace RoadmapMigrate

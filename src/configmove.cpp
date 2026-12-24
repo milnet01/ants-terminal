@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStandardPaths>
 #include <QStringList>
 
@@ -160,6 +161,16 @@ bool apply(Maps &maps, const QString &from, const QString &to) {
     return changed;
 }
 
+namespace {
+
+// The claim files this process made.
+QSet<QString> &madeClaims() {
+    static QSet<QString> made;
+    return made;
+}
+
+}  // namespace
+
 QList<Request> claim(const QString &dir, qint64 ownPid) {
     static const QRegularExpression rx(
         QStringLiteral("^(([0-9]+)-([0-9]+))\\.(json|claimed-([0-9]+))$"));
@@ -178,7 +189,11 @@ QList<Request> claim(const QString &dir, qint64 ownPid) {
         if (!m.hasMatch()) continue;
         if (m.capturedLength(5) > 0) {   // a claim: adopt only a dead claimer's
             const qint64 claimer = m.captured(5).toLongLong();
-            if (claimer == ownPid || !TokenUsageEngine::pidIsGone(claimer)) continue;
+            // Under this process's pid: its own claim, or a crashed one's
+            // that had the same pid.
+            if (claimer == ownPid ? madeClaims().contains(d.filePath(name))
+                                  : !TokenUsageEngine::pidIsGone(claimer))
+                continue;
         }
         found.append({m.captured(2).toLongLong(), m.captured(3).toLongLong(),
                       m.captured(1), name});
@@ -190,7 +205,10 @@ QList<Request> claim(const QString &dir, qint64 ownPid) {
     QList<Request> out;
     for (const Found &f : std::as_const(found)) {
         const QString claimed = d.filePath(f.stem + QStringLiteral(".claimed-%1").arg(ownPid));
-        if (!QFile::rename(d.filePath(f.name), claimed)) continue;   // claimed elsewhere
+        // An adopted claim can already carry this pid's name.
+        if (d.filePath(f.name) != claimed && !QFile::rename(d.filePath(f.name), claimed))
+            continue;   // claimed elsewhere
+        madeClaims().insert(claimed);
         Request r;
         if (!readRequest(claimed, &r)) {
             qWarning("config move: deleting invalid request %s", qUtf8Printable(f.name));

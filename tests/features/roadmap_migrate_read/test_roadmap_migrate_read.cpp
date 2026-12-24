@@ -1850,3 +1850,19 @@ TEST(roadmap_migrate_read, Ants5662StarInHeadlineCodeSpan) {
     ASSERT_EQ(plan.items.size(), 1);
     EXPECT_EQ(plan.items[0].headline, QStringLiteral("Fix `VC*` matching."));
 }
+
+// ANTS-8083 — a roadmap that cannot be read to its end is refused, not planned.
+TEST(roadmap_migrate_read, Ants8083AFailedReadIsRefused) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("# R\n");
+    f.close();
+    RoadmapMigrate::g_readFailsForTest = [] { return true; };
+    QString err;
+    const auto disc = RoadmapMigrate::findRoadmaps(tmp.path(), &err);
+    RoadmapMigrate::g_readFailsForTest = nullptr;
+    EXPECT_FALSE(disc.has_value());
+    EXPECT_EQ(err, QStringLiteral("io_error"));
+}

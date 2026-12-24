@@ -704,14 +704,19 @@ bool RoadmapMigrateVerb::isTransientRoot(const QString &canonicalRoot) {
     // The temp root is canonicalised too. `canonicalRoot` is canonical by
     // precondition, and on a system whose temp dir is itself a symlink the two
     // forms would never compare equal.
-    const QString tmp = QFileInfo(QDir::tempPath()).canonicalFilePath();
-    if (tmp.isEmpty() || canonicalRoot.isEmpty())
-        return false;   // no temp dir to be under; the cwd refusal owns empty.
-    // The separator is load-bearing: a bare startsWith() would also match a
-    // sibling merely NAMED like the temp dir (/tmpfoo against /tmp) and refuse
-    // a legitimate root.
-    return canonicalRoot == tmp
-           || canonicalRoot.startsWith(tmp + QLatin1Char('/'));
+    if (canonicalRoot.isEmpty())
+        return false;   // the cwd refusal owns empty.
+    // /tmp as well: TMPDIR can point elsewhere while a throwaway sits there.
+    for (const QString &dir : {QDir::tempPath(), QStringLiteral("/tmp")}) {
+        const QString tmp = QFileInfo(dir).canonicalFilePath();
+        // The separator is load-bearing: a bare startsWith() would also match a
+        // sibling merely NAMED like the temp dir (/tmpfoo against /tmp) and
+        // refuse a legitimate root.
+        if (!tmp.isEmpty()
+            && (canonicalRoot == tmp || canonicalRoot.startsWith(tmp + QLatin1Char('/'))))
+            return true;
+    }
+    return false;
 }
 
 QJsonObject RoadmapMigrateVerb::run(const QString &storePath, const Request &req) {
@@ -1450,7 +1455,7 @@ QJsonObject RoadmapMigrateVerb::rename(const QString &storePath, const RenameReq
     RoadmapStore &store = *opened;  // NOLINT(bugprone-unchecked-optional-access): openBulkStore always emplaces
     QString err;
 
-    const auto row = store.readProjectByRoot(req.root, &err);
+    auto row = store.readProjectByRoot(req.root, &err);
     if (!row && !err.isEmpty())
         return mcp::refusal(QStringLiteral("store_failed"),
                      QStringLiteral("roadmap_migrate: could not read the project "
@@ -1460,6 +1465,18 @@ QJsonObject RoadmapMigrateVerb::rename(const QString &storePath, const RenameReq
                      QStringLiteral("roadmap_migrate: no registered project at \"%1\"; "
                                     "run rename from the project's root (reroot "
                                     "first if its tree moved)").arg(req.root));
+
+    // Read again under the hold: what another rename set in between is what
+    // an unnamed field keeps.
+    if (!req.dryRun) {
+        if (req.holdRoot && !req.holdRoot(row->root))
+            return rootBusyRefusal(row->root);
+        row = store.readProjectByRoot(req.root, &err);
+        if (!row)
+            return mcp::refusal(QStringLiteral("store_failed"),
+                         QStringLiteral("roadmap_migrate: could not read the project "
+                                        "row again: %1").arg(err));
+    }
 
     const QString slug = req.exportSlug.isEmpty() ? row->exportSlug : req.exportSlug;
     const QString name = askedName.isEmpty() ? row->name : askedName;
@@ -1511,8 +1528,6 @@ QJsonObject RoadmapMigrateVerb::rename(const QString &storePath, const RenameReq
         env[QStringLiteral("would_rename")] = true;
         return env;
     }
-    if (req.holdRoot && !req.holdRoot(row->root))
-        return rootBusyRefusal(row->root);
     if (!store.setProjectIdentity(row->projectId, slug, name, &err))
         return mcp::refusal(QStringLiteral("store_failed"),
                      QStringLiteral("roadmap_migrate: rename failed: %1").arg(err));

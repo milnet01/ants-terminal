@@ -813,3 +813,41 @@ TEST(KnowHow, PurgeErasesFromTheFile) {
     ASSERT_TRUE(src.open(QIODevice::ReadOnly));
     EXPECT_TRUE(src.readAll().contains("\"PRAGMA secure_delete = ON\""));
 }
+
+// INV-1, ANTS-8083 — no session can commit between a failed creator finding no
+// row and removing the files: a write tried there is refused, or survives.
+namespace {
+void setStoreVersion(const QString &path, int version) {
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                    QStringLiteral("ants8083"));
+        db.setDatabaseName(path);
+        ASSERT_TRUE(db.open());
+        QSqlQuery q(db);
+        EXPECT_TRUE(q.exec(QStringLiteral("PRAGMA user_version = %1").arg(version)));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("ants8083"));
+}
+}  // namespace
+
+TEST(KnowHow, AFailedCreatorLosesNoLaterWrite) {
+    Fixture f;
+    bool theirs = false;
+    // A version from a newer build makes this first write fail on an empty file.
+    KnowHowStore::setAfterCreateHookForTest([&f] {
+        KnowHowStore::setAfterCreateHookForTest({});
+        setStoreVersion(f.path, 999);
+    });
+    KnowHowStore::setBeforeRemoveHookForTest([&f, &theirs] {
+        KnowHowStore::setBeforeRemoveHookForTest({});
+        setStoreVersion(f.path, 0);
+        theirs = isOk(f.add(QStringLiteral("t"), QStringLiteral("theirs")));
+    });
+    const QJsonObject mine = f.add(QStringLiteral("t"), QStringLiteral("mine"));
+    KnowHowStore::setAfterCreateHookForTest({});
+    KnowHowStore::setBeforeRemoveHookForTest({});
+    EXPECT_FALSE(isOk(mine)) << dump(mine);
+    if (theirs) {
+        EXPECT_EQ(bodyOf(f.get(QStringLiteral("t"))), QStringLiteral("theirs"));
+    }
+}

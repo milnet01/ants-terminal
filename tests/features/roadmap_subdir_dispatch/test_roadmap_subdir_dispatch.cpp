@@ -12,6 +12,7 @@
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
+#include "roadmapmigrateverb.h"
 #include "roadmapstore.h"
 
 #include <gtest/gtest.h>
@@ -498,4 +499,47 @@ TEST(RoadmapSubdirDispatch, Ants8072RoadmapSymlinkOutOfTheProjectIsIgnored) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("no_roadmap_loaded"))
         << QJsonDocument(resp).toJson().toStdString();
+}
+
+// ANTS-8083 — a refused init leaves no skeleton, and roadmap_exists says how a
+// file outside the root is registered.
+TEST(RoadmapSubdirDispatch, Ants8083InitRefusals) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    // The project root must not be under the temp folder, which the verb
+    // refuses before it writes anything.
+    QTemporaryDir here(QDir::currentPath() + QStringLiteral("/ants8083-XXXXXX"));
+    ASSERT_TRUE(tmp.isValid() && here.isValid());
+    const QString root = QFileInfo(here.path()).canonicalFilePath();
+    if (RoadmapMigrateVerb::isTransientRoot(root))
+        GTEST_SKIP() << "the test runs from a temporary folder";
+    // A repository of its own, so no roadmap above the build folder is seen.
+    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral(".git")));
+    guard.setEnv("XDG_DATA_HOME", tmp.path().toLocal8Bit());
+    const QString other = QFileInfo(tmp.path()).canonicalFilePath() + QStringLiteral("/other");
+    ASSERT_TRUE(writeFile(other + QStringLiteral("/ROADMAP.md"), QByteArray(kRoadmap)));
+    RoadmapMigrateVerb::Request taken;
+    taken.projectRoot = other;
+    taken.projectName = QStringLiteral("other");
+    taken.exportSlug  = QStringLiteral("taken");
+    taken.changedAt   = QStringLiteral("2026-12-01T00:00:00Z");
+    taken.backup      = false;
+    ASSERT_TRUE(RoadmapMigrateVerb::run(RoadmapStore::defaultPath(), taken)
+                    .value(QStringLiteral("ok")).toBool());
+
+    QJsonObject req{{QStringLiteral("caller_cwd"), root},
+                    {QStringLiteral("op"), QStringLiteral("init")},
+                    {QStringLiteral("export_slug"), QStringLiteral("taken")},
+                    {QStringLiteral("backup"), false}};
+    RemoteControl rc(nullptr);
+    const QJsonObject refused = rc.cmdRoadmapMigrate(req).object();
+    EXPECT_EQ(refused.value(QStringLiteral("code")).toString(), QStringLiteral("slug_collision"))
+        << QJsonDocument(refused).toJson().toStdString();
+    EXPECT_FALSE(QFileInfo::exists(root + QStringLiteral("/ROADMAP.md")));
+
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/docs/ROADMAP.md"), QByteArray(kRoadmap)));
+    const QJsonObject exists = rc.cmdRoadmapMigrate(req).object();
+    EXPECT_EQ(exists.value(QStringLiteral("code")).toString(), QStringLiteral("roadmap_exists"));
+    EXPECT_TRUE(exists.value(QStringLiteral("error")).toString()
+                    .contains(QStringLiteral("project_settings")));
 }

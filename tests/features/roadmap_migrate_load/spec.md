@@ -226,3 +226,8 @@ still unresolved, not a failure.
 `Ants5867FailedLookupFailsTheSync`,
 `Ants5867FailedEndpointReadKeepsTheRow`,
 `Ants5862FailedLinkLookupRefusesTheLoad`.
+
+## ANTS-8083 — a re-run loses nothing it cannot carry
+
+A re-run keeps the stored `source_kind` and `source_status`, and files an orphan
+after the rows of a section the plan does not carry.
