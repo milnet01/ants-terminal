@@ -35,3 +35,4 @@ Record for [`../specs/ANTS-1436-roadmap-query-pagination-auto-truncate.md`](../s
   § Dispatch forwarding no longer says one `mainwindow.cpp` lambda is the only
   verbatim forwarder: `rcDelegate` forwards the whole `args` object
   (ANTS-3422). The per-argument forwarding snippet is gone with it.
+- **impl (2026-12-24, ANTS-8011)** — not a review; no reviewer dispatched. The constants list gains `kWidePageBytes`, the page cap with `limit` and `offload:false`; contract is INV-13 in the feature spec.
