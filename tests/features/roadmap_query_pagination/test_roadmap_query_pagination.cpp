@@ -384,6 +384,10 @@ TEST(roadmap_query_pagination, Ants8011OffloadFalseWidensThePage) {
     EXPECT_LE(QJsonDocument(wide.slice).toJson(QJsonDocument::Compact).size(), kWidePageBytes);
     EXPECT_TRUE(shortPageReason(narrow).contains(QStringLiteral("offload:false")));
     EXPECT_FALSE(shortPageReason(wide).contains(QStringLiteral("offload:false")));
+    // Both paged verbs declare it: a client does not send an undeclared argument.
+    const std::string schemas = ants_test::slurpClaudeIntegration();
+    EXPECT_TRUE(contains(schemas, "props[\"offload\"] = makeOffloadProp();"));
+    EXPECT_TRUE(contains(schemas, "cqProps[\"offload\"]      = makeOffloadProp();"));
 
     // Through the verb.
     QTemporaryDir tmp;

@@ -2552,6 +2552,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         props["check_sync"] = p;
                     }
                     props["encoding"] = makeEncodingProp();      // ANTS-2090
+                    props["offload"] = makeOffloadProp();        // ANTS-8011
                     schema["properties"] = props;
                     roadmapTool["inputSchema"] = schema;
                 }

@@ -92,7 +92,7 @@ TEST_F(McpResultOffload, Inv1EligibilityAndRequestResolution) {
     EXPECT_FALSE(mcp::offloadRequested(off));            // per-call wins
 }
 
-// ANTS-6827 — no verb's schema declares `offload`, so a client with no type
+// ANTS-6827 — few verbs' schemas declare `offload`, so a client with no type
 // for it sends the text "false" (mcp_trace recorded "offload":"string"). The
 // text is read as the boolean it names; any other text keeps the default.
 TEST_F(McpResultOffload, Ants6827OffloadSentAsTextIsHonoured) {

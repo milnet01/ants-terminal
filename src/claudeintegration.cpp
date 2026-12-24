@@ -1746,6 +1746,16 @@ QJsonObject makeDryRunProp() {
 // {__cols__,__rows__} form (one header row + one value-row
 // per element), 30–60% smaller on big lists. Opt-in only —
 // the caller must decode it — so there is no session default.
+// ANTS-8011 — declared on the paged verbs whose page `offload` widens
+// (PaginationEngine::pageCapBytes); a client does not send an undeclared
+// argument.
+QJsonObject makeOffloadProp() {
+    return QJsonObject{
+        {"type", "boolean"},
+        {"description", QStringLiteral(
+             "false with `limit`: a page of up to 64 KB, inline. true: save a large reply to a file.")}};
+}
+
 QJsonObject makeEncodingProp() {
     QJsonObject p;
     p["type"] = "string";

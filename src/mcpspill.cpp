@@ -166,7 +166,7 @@ bool offloadRequested(const QJsonObject &args) {
     const QJsonValue v = args.value(QStringLiteral("offload"));
     if (v.isBool())
         return v.toBool();
-    // ANTS-6827 — no schema declares `offload`, so a client with no type for
+    // ANTS-6827 — few schemas declare `offload`, so a client with no type for
     // it sends the text "true" or "false".
     const QString text = v.toString();
     if (text.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0)

@@ -55,7 +55,8 @@ responses come back in chunks the caller can parse directly.
   and `offload:false` the cap is `PaginationEngine::kWidePageBytes`, still under
   the client's 25k-token spill, so a long headline list comes back in one call.
   Without `limit`, or with any other `offload`, the cap is `softCapBytes()`, and
-  `page_reason` names the wider page. changelog_query pages the same way.
+  `page_reason` names the wider page. changelog_query pages the same way, and both
+  verbs declare `offload`, since a client does not send an undeclared argument.
   *Test:* `Ants8011OffloadFalseWidensThePage`.
 - **INV-11 / one helper call site per emission branch.** The
   PaginationEngine::pageBullets call appears once per emission

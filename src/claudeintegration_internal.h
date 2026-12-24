@@ -37,6 +37,7 @@ QJsonObject makeWalkExcludeProp();
 QJsonObject makeWalkIncludeProp(const QString &files);
 QJsonObject makeDryRunProp();
 QJsonObject makeEncodingProp();
+QJsonObject makeOffloadProp();
 
 // ANTS-6887 — closes a tools/list descriptor: `required` onto schema, schema
 // onto tool as its inputSchema. decorateToolDescriptors adds the universal

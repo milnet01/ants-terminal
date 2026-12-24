@@ -1233,6 +1233,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     cqProps["fields"]       = makeFieldsProp();     // ANTS-1720
                     cqProps["compact"]      = makeCompactProp();    // ANTS-2091
                     cqProps["encoding"]     = cqEncoding;           // ANTS-2090
+                    cqProps["offload"]      = makeOffloadProp();    // ANTS-8011
                     // ANTS-4812 — same `path` as changelog_log, or the read
                     // side cannot check what the write side just wrote.
                     {
