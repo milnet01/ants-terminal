@@ -434,6 +434,157 @@ void collectLaneFiles(const QString &projectPath, const Lane &lane,
 
 }  // namespace
 
+namespace {
+
+// ANTS-6902 — which files of one directory belong together: ties[i] holds each
+// file that file i imports or that imports it, with a strength. A file's own
+// header or source ties hardest. An import is read as a word on an import line
+// matching a sibling's stem, which covers every language here without a parser.
+// A file more than kHubImporters siblings import (logging, constants) ties
+// nobody: it would pull the whole directory into one group.
+QList<QHash<int, int>> importTies(const QString &projectPath, const QStringList &paths) {
+    constexpr int    kHubImporters = 4;
+    constexpr int    kSameStemTie  = 10;
+    constexpr qint64 kHeadBytes    = 64 * 1024;   // imports sit at the top
+    static const QRegularExpression importLine(QStringLiteral(
+        R"(^\s*(?:#\s*include|@?import|@use|from|use|mod|require\w*|source|\.|export\b.*\bfrom)"
+        R"(|(?:const|let|var)\b.*\brequire)(?=[\s("'<{*])(.*)$)"),
+        QRegularExpression::MultilineOption);
+    static const QRegularExpression word(QStringLiteral("[A-Za-z_][\\w-]*"));
+
+    QHash<QString, QList<int>> byStem;
+    QStringList stems;
+    for (int i = 0; i < paths.size(); ++i) {
+        stems << QFileInfo(paths.at(i)).baseName();
+        byStem[stems.last()] << i;
+    }
+    QList<QSet<int>> imports(paths.size()), importers(paths.size());
+    for (int i = 0; i < paths.size(); ++i) {
+        QFile f(projectPath + QLatin1Char('/') + paths.at(i));
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        const QString head = QString::fromUtf8(f.read(kHeadBytes));
+        for (auto line = importLine.globalMatch(head); line.hasNext();)
+            for (auto w = word.globalMatch(line.next().captured(1)); w.hasNext();)
+                for (const int j : byStem.value(w.next().captured(0)))
+                    if (stems.at(j) != stems.at(i)) {
+                        imports[i].insert(j);
+                        importers[j].insert(i);
+                    }
+    }
+    QList<QHash<int, int>> ties(paths.size());
+    for (int i = 0; i < paths.size(); ++i) {
+        for (const int j : std::as_const(imports[i]))
+            if (importers.at(j).size() <= kHubImporters) {
+                ++ties[i][j];
+                ++ties[j][i];
+            }
+        for (const int j : byStem.value(stems.at(i)))
+            if (j != i) ties[i][j] = kSameStemTie;
+    }
+    return ties;
+}
+
+// One directory's files (sorted) in chunks within `maxFiles` and `maxLines`,
+// each a group of files that import each other where the limits allow. Without
+// imports to go by, the chunks run in name order.
+class DirectorySplitter {
+public:
+    DirectorySplitter(const QString &projectPath, const QStringList &paths, int maxFiles,
+                      qint64 maxLines)
+        : m_paths(paths), m_maxFiles(maxFiles), m_maxLines(maxLines) {
+        qint64 total = 0;
+        for (const QString &rel : paths) {
+            Lane one;
+            one.sourcePaths = QStringList{rel};
+            m_lines << laneLineCount(projectPath, one);
+            total += m_lines.last();
+        }
+        m_whole = paths.size() <= maxFiles && total <= maxLines;
+        if (!m_whole) m_ties = importTies(projectPath, paths);
+    }
+
+    QList<QStringList> chunks() {
+        if (m_whole) return {m_paths};
+        QList<QStringList> out;
+        m_placed = QList<bool>(m_paths.size(), false);
+        for (qsizetype left = m_paths.size(); left > 0;) {
+            m_pull = QList<int>(m_paths.size(), 0);
+            m_chunkLines = 0;
+            QList<int> chunk;
+            for (int next = pick(chunk); next >= 0; next = pick(chunk)) {
+                chunk << next;
+                m_placed[next] = true;
+                m_chunkLines += m_lines.at(next);
+                for (auto t = m_ties.at(next).cbegin(); t != m_ties.at(next).cend(); ++t)
+                    m_pull[t.key()] += t.value();
+            }
+            left -= chunk.size();
+            std::sort(chunk.begin(), chunk.end());
+            QStringList names;
+            for (const int i : std::as_const(chunk)) names << m_paths.at(i);
+            out << names;
+        }
+        return out;
+    }
+
+private:
+    bool fits(int chunkFiles, int files, qint64 lines) const {
+        return chunkFiles == 0
+            || (chunkFiles + files <= m_maxFiles && m_chunkLines + lines <= m_maxLines);
+    }
+
+    // The next file for the chunk, or -1 when it is full: the one its members
+    // tie to hardest, else the first whose whole unplaced group still fits.
+    // Where no group fits, a chunk at least half full closes, so that the group
+    // starts the next one together.
+    int pick(const QList<int> &chunk) const {
+        const int held = int(chunk.size());
+        int best = -1;
+        for (int i = 0; i < m_paths.size(); ++i)
+            if (!m_placed.at(i) && m_pull.at(i) > (best < 0 ? 0 : m_pull.at(best))
+                && fits(held, 1, m_lines.at(i)))
+                best = i;
+        if (best >= 0) return best;
+        int first = -1;
+        for (int i = 0; i < m_paths.size(); ++i) {
+            if (m_placed.at(i) || !fits(held, 1, m_lines.at(i))) continue;
+            if (first < 0) first = i;
+            if (groupFits(i, held)) return i;
+        }
+        const bool halfFull = held * 2 >= m_maxFiles || m_chunkLines * 2 >= m_maxLines;
+        return halfFull ? -1 : first;
+    }
+
+    bool groupFits(int seed, int held) const {
+        QList<int> group{seed};
+        QSet<int> seen{seed};
+        qint64 lines = 0;
+        for (int at = 0; at < group.size(); ++at) {
+            lines += m_lines.at(group.at(at));
+            if (!fits(held, int(group.size()), lines)) return false;
+            const QHash<int, int> &ties = m_ties.at(group.at(at));
+            for (auto t = ties.cbegin(); t != ties.cend(); ++t)
+                if (!m_placed.at(t.key()) && !seen.contains(t.key())) {
+                    seen.insert(t.key());
+                    group << t.key();
+                }
+        }
+        return true;
+    }
+
+    const QStringList &m_paths;
+    int m_maxFiles;
+    qint64 m_maxLines;
+    bool m_whole = false;
+    QList<qint64> m_lines;
+    QList<QHash<int, int>> m_ties;
+    QList<bool> m_placed;
+    QList<int> m_pull;        // per file, how hard the current chunk ties to it
+    qint64 m_chunkLines = 0;
+};
+
+}  // namespace
+
 // ANTS-3709 — computed fallback partition. Every earlier deriver reads a
 // document (the override, the `## Module map`, its file-list variant), so a
 // project that describes its layout in prose gets zero lanes even though the
@@ -505,21 +656,9 @@ QList<Lane> deriveComputedPartition(const QString &projectPath,
     for (auto it = byDir.constBegin(); it != byDir.constEnd(); ++it) {
         QStringList paths = it.value();
         paths.sort();
-        QList<QStringList> chunks{QStringList{}};
-        qint64 chunkLines = 0;
-        for (const QString &rel : std::as_const(paths)) {
-            Lane one;
-            one.sourcePaths = QStringList{rel};
-            const qint64 lines = laneLineCount(projectPath, one);
-            if (!chunks.last().isEmpty()
-                && (chunks.last().size() >= kMaxFilesPerLane
-                    || chunkLines + lines > kMaxReviewableLinesPerLane)) {
-                chunks.append(QStringList{});
-                chunkLines = 0;
-            }
-            chunks.last() << rel;
-            chunkLines += lines;
-        }
+        const QList<QStringList> chunks =
+            DirectorySplitter(projectPath, paths, kMaxFilesPerLane, kMaxReviewableLinesPerLane)
+                .chunks();
         const qsizetype parts = chunks.size();
         for (qsizetype p = 0; p < parts; ++p) {
             Lane l;
@@ -531,7 +670,9 @@ QList<Lane> deriveComputedPartition(const QString &projectPath,
             l.kind = laneKindForDir(projectPath, it.key());   // ANTS-4806
             l.summary = QStringLiteral(
                 "%1 file(s) under %2/ (computed partition — no module map; "
-                "grouped by directory)").arg(l.sourcePaths.size()).arg(it.key());
+                "grouped by directory%3)")
+                .arg(l.sourcePaths.size()).arg(it.key())
+                .arg(parts > 1 ? QStringLiteral(", then by imports") : QString());
             out << l;
         }
     }

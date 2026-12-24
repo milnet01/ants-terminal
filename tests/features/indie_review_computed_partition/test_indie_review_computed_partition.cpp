@@ -743,6 +743,49 @@ TEST(IndieReviewComputedPartition, Ants6182ChunksKeepToTheLineBudget) {
                   IndieReviewEngine::kMaxReviewableLinesPerLane) << l.name.toStdString();
 }
 
+// ANTS-6902 — a flat package splits by who imports whom, not by name: a file
+// and what it imports share a lane, and a module everything imports ties none.
+TEST(IndieReviewComputedPartition, Ants6902SplitFollowsImports) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    writeFile(root, QStringLiteral("CLAUDE.md"), "# Proj\n");
+    QByteArray body;
+    for (qint64 i = 0; i < IndieReviewEngine::kMaxReviewableLinesPerLane / 5; ++i) body += "x = 1\n";
+    const auto mod = [&](const char *name, const QByteArray &imports) {
+        writeFile(root, QStringLiteral("app/%1.py").arg(QLatin1String(name)),
+                  "from .log_setup import logger\n" + imports + body);
+    };
+    // In name order each importer is lanes away from what it imports.
+    mod("audio", "from app import zip_store\n");
+    mod("cli", "import app.yaml_conf\n");
+    mod("downloader", "from .worker import Job\n");
+    mod("worker", "from .zmq_link import Link\n");
+    mod("yaml_conf", "");
+    mod("zip_store", "");
+    mod("zmq_link", "");
+    writeFile(root, QStringLiteral("app/log_setup.py"), "import logging\n");
+    SubsystemMap::clearCacheForTests();
+
+    const auto lanes = IndieReviewEngine::deriveComputedPartition(root);
+    const auto laneOf = [&lanes](const char *name) {
+        const QString p = QStringLiteral("app/%1.py").arg(QLatin1String(name));
+        for (int i = 0; i < lanes.size(); ++i)
+            if (lanes.at(i).sourcePaths.contains(p)) return i;
+        return -1;
+    };
+    ASSERT_GE(lanes.size(), 2);
+    EXPECT_EQ(laneOf("audio"), laneOf("zip_store"));
+    EXPECT_EQ(laneOf("cli"), laneOf("yaml_conf"));
+    EXPECT_EQ(laneOf("downloader"), laneOf("worker"));
+    EXPECT_EQ(laneOf("worker"), laneOf("zmq_link"));
+    EXPECT_NE(laneOf("audio"), laneOf("worker")) << "what everything imports ties nothing";
+    EXPECT_GE(laneOf("log_setup"), 0);
+    for (const auto &l : lanes)
+        EXPECT_LE(IndieReviewEngine::laneLineCount(root, l),
+                  IndieReviewEngine::kMaxReviewableLinesPerLane) << l.name.toStdString();
+}
+
 // ANTS-6182 — the reply names code outside the source roots and a sample of
 // the files the suffix filter dropped, and always carries too_coarse.
 TEST(IndieReviewComputedPartition, Ants6182ReplyNamesWhatNoLaneCovers) {

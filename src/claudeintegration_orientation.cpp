@@ -1648,7 +1648,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "`unassigned_count` / `unassigned_by_suffix` / "
                         "`unassigned_reason` / `unassigned_hint`, on BOTH the "
                         "declared and the computed path, plus a bounded "
-                        "`unassigned_sample` of paths on the declared one. "
+                        "`unassigned_sample` of paths. "
                         "`unassigned_reason` names the cause: "
                         "`suffix_filter` (a `derived:true` reply — the "
                         "computed walk admits only style sheets and the "

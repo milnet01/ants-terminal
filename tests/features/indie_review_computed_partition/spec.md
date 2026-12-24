@@ -113,6 +113,11 @@ of the surface.
   *Breaks when:* the coverage walk and the partition walk resolve different
   source roots, or the sample is capped in directory-walk order.
 
+**ANTS-6902.** A directory past a limit splits by imports: files that import
+each other share a sub-lane where the limits allow, a header stays with its
+source, and a file more than four siblings import ties none of them. Without
+imports the split runs in name order. *Test:* `Ants6902SplitFollowsImports`.
+
 **ANTS-6182.** A directory splits into `<dir> (n/m)` lanes on whichever limit it
 reaches first: `kMaxFilesPerLane` files or `kMaxReviewableLinesPerLane` lines. A
 single file over the line budget keeps its own lane. Every reply, declared or
