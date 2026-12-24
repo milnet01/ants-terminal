@@ -12,6 +12,7 @@
 
 #include "codewalk.h"
 #include "fileoutline.h"
+#include "markdownscan.h"
 #include "paginationengine.h"
 #include "pathvalidation.h"
 #include "projectsettings.h"
@@ -36,23 +37,6 @@ inline constexpr int kMaxLimit = 5000;
 inline constexpr int kMaxOffset = 1000000;
 inline constexpr int kMinQuotation = 12;
 int g_maxPaths = 200000;   // walkPaths' bound on a huge root (ANTS-6628 seam)
-
-// True when the text between a file name and a quotation attributes the one
-// to the other: nothing, punctuation, or one linking word ("src/a.cpp says").
-// Mere nearness is not enough: a comment naming a spec beside a quoted
-// phrase is not quoting the spec.
-bool attributes(QString between) {
-    static const QRegularExpression punct(QStringLiteral("[\\s:,()\u2014\u2013-]+"));
-    between.replace(punct, QStringLiteral(" "));
-    between = between.trimmed().toLower();
-    static const QSet<QString> kLinks = {
-        QStringLiteral("says"), QStringLiteral("said"), QStringLiteral("reads"),
-        QStringLiteral("states"), QStringLiteral("holds"), QStringLiteral("has"),
-        QStringLiteral("contains"), QStringLiteral("quotes"), QStringLiteral("writes"),
-        QStringLiteral("prints"), QStringLiteral("emits"), QStringLiteral("in"),
-        QStringLiteral("from")};
-    return between.isEmpty() || kLinks.contains(between);
-}
 
 enum class Family { None, CLike, Hash, Lua, Asm, Css, Markup };
 
@@ -448,7 +432,7 @@ private:
                 const QString between = nm.at < start
                     ? j.text.mid(nm.at + nm.len, start - nm.at - nm.len)
                     : j.text.mid(end, nm.at - end);
-                if (attributes(between) && !files.contains(nm.rel)) files.append(nm.rel);
+                if (MarkdownScan::attributesQuotation(between) && !files.contains(nm.rel)) files.append(nm.rel);
             }
             if (files.isEmpty()) continue;
             const QByteArray needle = QuotationCheck::normaliseQuotation(q.toUtf8());

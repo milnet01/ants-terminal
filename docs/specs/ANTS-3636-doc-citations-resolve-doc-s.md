@@ -218,6 +218,8 @@ caller that does not ask sees the citation envelope unchanged.
   (ANTS-4637), attribution is scoped to the paragraph (ANTS-4638) or the table
   row (ANTS-4640), only a document path is a target (ANTS-4639), and a
   path-shaped token with no document extension stops attribution (ANTS-4696).
+  Where that token is a file here, a quotation it holds is `ok`; one it lacks is
+  `not_found` only where the path directly introduces it (ANTS-4670).
 - `paths` (ANTS-5296) checks that bare backticked paths exist where their
   first segment is a real directory.
 

@@ -1125,7 +1125,11 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "correct passage. Such a quotation is `no_target` "
                             "and carries `rejected_target` naming the token "
                             "plus a `hint`; the repair is usually adding the "
-                            "extension. A token with no '/' is not "
+                            "extension. ANTS-4670 — unless that token is a "
+                            "file here: a quotation it holds, comment markers "
+                            "and split string literals folded, is `ok`, and "
+                            "one it lacks is `not_found` only where the path "
+                            "directly introduces it. A token with no '/' is not "
                             "path-shaped, so ANTS-4639's config key is "
                             "unaffected. Off by default.");
                         props["quotes"] = q;

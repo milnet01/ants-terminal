@@ -1890,6 +1890,39 @@ TEST(DocCitations, Ants4696RejectedTargetDoesNotFallThrough) {
            "as a rejected target: " << qPrintable(render(r));
 }
 
+// ANTS-4670 — a quotation from a source file is checked against it. A hit is a
+// hit wherever the path sits; a miss is a finding only where the path directly
+// introduces the quotation, since a document names a source file near many
+// quotations of something else.
+TEST(DocCitations, Ants4670QuotationOfASourceFileIsChecked) {
+    Fixture fx;
+    fx.write(QStringLiteral("tests/run-tests.sh"),
+             "#!/bin/sh\n# the suite runs in parallel and each\n# test owns its folder\n");
+    fx.write(QStringLiteral("src/a.cpp"),
+             "const char *m = \"the store was refused because \"\n    \"another writer holds it\";\n");
+    DocCitations::Options opts;
+    opts.quotes = true;
+    const QString doc = fx.write(QStringLiteral("docs/spec.md"),
+        "# Spec\n\n"
+        "The comment in `tests/run-tests.sh` explains it: \"runs in parallel and each test owns\".\n\n"
+        "`src/a.cpp` prints \"refused because another writer holds\".\n\n"
+        "`src/a.cpp` says \"a sentence this file does not hold\".\n\n"
+        "We changed `src/a.cpp` after the user wrote \"please make the store wait its turn\".\n\n"
+        "`src/gone.cpp` says \"a sentence from a file that is not here\".\n");
+    const QJsonObject r = DocCitations::check(fx.root, doc, opts);
+    QStringList got;
+    for (const QJsonValue v : r.value(QStringLiteral("quotes")).toArray()) {
+        const QJsonObject o = v.toObject();
+        got << o.value(QStringLiteral("status")).toString() + QLatin1Char(' ')
+                   + o.value(QStringLiteral("target")).toString() + QLatin1Char(' ')
+                   + o.value(QStringLiteral("rejected_target")).toString();
+    }
+    EXPECT_EQ(got.join(QLatin1Char('|')).toStdString(),
+              "ok tests/run-tests.sh |ok src/a.cpp |not_found src/a.cpp |"
+              "no_target  src/a.cpp|no_target  src/gone.cpp")
+        << qPrintable(render(r));
+}
+
 // ANTS-4706 — a quotation inside a `> ` blockquote resolves. Found while
 // probing ANTS-4697 against a throwaway project: a multi-line blockquoted
 // quotation came back not_found against a document containing it verbatim,

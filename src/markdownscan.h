@@ -304,4 +304,10 @@ QVector<QuoteSpan> quoteSpans(QStringView text);
 // included) folded to single spaces.
 QString foldQuotedText(QStringView text);
 
+// True when the text between a file's name and a quotation attributes the one
+// to the other: nothing, punctuation, or one linking word ("src/a.cpp says").
+// Mere nearness is not enough: a comment naming a spec beside a quoted phrase
+// is not quoting the spec. comment_claims and doc_citations share it.
+bool attributesQuotation(QString between);
+
 }  // namespace MarkdownScan

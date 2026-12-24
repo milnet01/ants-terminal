@@ -1138,8 +1138,17 @@ static QStringList dcQuoteCandidates(const QStringList &prefix, const QVector<bo
 // folded body}.
 using FoldedBodies = QHash<QString, QPair<bool, QString>>;
 
+// ANTS-4670 — a source file's text as a document quotes it: a comment without
+// its line markers, and a string literal split over lines as one.
+static QString dcProseOfSource(const QString &body) {
+    static const QRegularExpression marker(QStringLiteral("(?m)^[ \\t]*(?://+|#+|\\*+|--+)[ \\t]?"));
+    static const QRegularExpression split(QStringLiteral("\"\\s*\\n\\s*\""));
+    return MarkdownScan::foldQuotedText(QString(body).remove(marker)) + QLatin1Char('\n')
+         + MarkdownScan::foldQuotedText(QString(body).remove(split));
+}
+
 // The attributed document's whole text, folded; {false, ""} when it could
-// not be read.
+// not be read. A source file's holds dcProseOfSource after it.
 static QPair<bool, QString> dcFoldedBody(const QString &absPath, TargetReader &reader,
                                          FoldedBodies &foldedByPath) {
     QPair<bool, QString> folded{false, QString()};
@@ -1154,7 +1163,10 @@ static QPair<bool, QString> dcFoldedBody(const QString &absPath, TargetReader &r
             QString body;
             if (tf.open(QIODevice::ReadOnly) &&
                 decodeChecked(tf.readAll(), &body))
-                folded = {true, MarkdownScan::foldQuotedText(body)};
+                folded = {true, MarkdownScan::foldQuotedText(body)
+                                    + (dcIsDocumentToken(absPath)
+                                           ? QString()
+                                           : QLatin1Char('\n') + dcProseOfSource(body))};
         }
         // ANTS-6634 — a folded body is held only inside the
         // reader's maxCacheBytes; past it, the next quotation
@@ -1165,10 +1177,38 @@ static QPair<bool, QString> dcFoldedBody(const QString &absPath, TargetReader &r
     return folded;
 }
 
+// ANTS-4670 — a quotation beside `token`, a path with no document extension.
+// Where the path is a file here and holds the quotation: `ok`. Where it does
+// not hold it: `not_found` only when the path introduces the quotation
+// (`before` is the text up to it), else empty. A document names a source file
+// near many quotations of something else, so a miss there proves nothing.
+static QString dcSourceVerdict(QJsonObject &q, const QString &text, const QString &token,
+                               const QString &before, const QString &rootCanonical,
+                               const QString &docDirRel, TargetReader &reader,
+                               FoldedBodies &foldedByPath, const Options &opts) {
+    const Target t = dcResolveAttribution(rootCanonical, docDirRel, token, opts);
+    if (t.kind != Target::Resolved) return {};
+    const QPair<bool, QString> folded = dcFoldedBody(t.absPath, reader, foldedByPath);
+    if (!folded.first) return {};
+    const bool found = folded.second.contains(MarkdownScan::foldQuotedText(text));
+    const QString ticked = QLatin1Char('`') + token + QLatin1Char('`');
+    const qsizetype at = before.lastIndexOf(ticked);
+    if (!found
+        && (at < 0 || !MarkdownScan::attributesQuotation(before.mid(at + ticked.size())))) {
+        q[QStringLiteral("hint")] = QStringLiteral(
+            "`%1` is a source file here that does not hold this text, and "
+            "nothing beside the quotation says it is from there.").arg(token);
+        return {};
+    }
+    q[QStringLiteral("target")] = token;
+    return found ? QStringLiteral("ok") : QStringLiteral("not_found");
+}
+
 // The status of one harvested quotation, filling `q`: `no_target` or
 // `ambiguous` from its candidates, else the attributed document's verdict.
 static QString dcQuoteVerdict(QJsonObject &q, const QString &text, const QStringList &cand,
-                              const QString &rejectedTarget, const QString &rootCanonical,
+                              const QString &rejectedTarget, const QString &before,
+                              const QString &rootCanonical,
                               const QString &docDirRel, TargetReader &reader,
                               FoldedBodies &foldedByPath, const Options &opts) {
     if (cand.isEmpty()) {
@@ -1180,8 +1220,12 @@ static QString dcQuoteVerdict(QJsonObject &q, const QString &text, const QString
         // (add the extension), and without the name the caller
         // cannot tell this from a quotation nobody attributed.
         if (!rejectedTarget.isEmpty()) {
+            const QString source = dcSourceVerdict(q, text, rejectedTarget, before, rootCanonical,
+                                                   docDirRel, reader, foldedByPath, opts);
+            if (!source.isEmpty()) return source;
             q[QStringLiteral("rejected_target")] = rejectedTarget;
-            q[QStringLiteral("hint")] = QStringLiteral(
+            if (!q.contains(QStringLiteral("hint")))
+                q[QStringLiteral("hint")] = QStringLiteral(
                 "`%1` is path-shaped but names no document "
                 "extension (.%2), so it was not used as the target "
                 "and no older token in the paragraph was used either.")
@@ -1328,7 +1372,8 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
             QString rejectedTarget;
             const QStringList cand = dcQuoteCandidates(prefix, fence, line, tableRow, cells,
                                                        int(qs.open), qLineIdx, &rejectedTarget);
-            const QString status = dcQuoteVerdict(q, text, cand, rejectedTarget, rootCanonical,
+            const QString status = dcQuoteVerdict(q, text, cand, rejectedTarget,
+                                                  window.left(qs.open), rootCanonical,
                                                   docDirRel, reader, foldedByPath, opts);
             q[QStringLiteral("status")] = status;
             ++qTally[status];

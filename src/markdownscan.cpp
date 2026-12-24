@@ -543,4 +543,17 @@ QString foldQuotedText(QStringView text) {
         .replace(ws, QStringLiteral(" "));
 }
 
+bool attributesQuotation(QString between) {
+    static const QRegularExpression punct(QStringLiteral("[\\s:,()\u2014\u2013-]+"));
+    between.replace(punct, QStringLiteral(" "));
+    between = between.trimmed().toLower();
+    static const QSet<QString> kLinks = {
+        QStringLiteral("says"), QStringLiteral("said"), QStringLiteral("reads"),
+        QStringLiteral("states"), QStringLiteral("holds"), QStringLiteral("has"),
+        QStringLiteral("contains"), QStringLiteral("quotes"), QStringLiteral("writes"),
+        QStringLiteral("prints"), QStringLiteral("emits"), QStringLiteral("in"),
+        QStringLiteral("from")};
+    return between.isEmpty() || kLinks.contains(between);
+}
+
 }  // namespace MarkdownScan

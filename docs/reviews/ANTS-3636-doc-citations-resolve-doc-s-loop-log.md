@@ -312,3 +312,4 @@ that hold each part now: `mcptoolregistry.cpp` registers the verb, the
 
 <!-- doc-examples: end -->
 - **impl (2026-12-17)** — ANTS-7819 amendment: `compact` is declared (membership only, never on by default), so a client checking the schema admits it; INV-22 lists it. Tests McpCompact.Ants4657EveryCompactArgToolDeclaresIt and Ants2091DispatchAndSchemaWiring, seen red then green with doc_citations on their lists; DocCitationsVerb.Inv22DescriptorShape updated to the new property.
+- **impl (2026-12-24)** — ANTS-4670 amendment: a quotation attributed to a path with no document extension is checked where the path is a file here. Measured over this repo's documents first: 21 such quotations were in their file and 83 were quotations of something else, so a miss is a finding only where the path directly introduces the quotation. Test DocCitations.Ants4670QuotationOfASourceFileIsChecked; no reviewer dispatched.
