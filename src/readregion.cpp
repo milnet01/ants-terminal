@@ -18,6 +18,7 @@
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -1092,6 +1093,15 @@ QJsonObject readOneRegion(const QJsonObject &item,
         o["error"] = QStringLiteral("read_regions: \"%1\" does not exist")
                          .arg(rawPath);
         o["code"]  = QStringLiteral("not_found");
+        return o;
+    }
+    // ANTS-5110 — opening a FIFO blocks the read worker until a writer appears.
+    if (!QFileInfo(check.resolved).isFile()) {
+        QJsonObject o;
+        o["ok"]    = false;
+        o["error"] = QStringLiteral("read_regions: \"%1\" is not a regular file")
+                         .arg(rawPath);
+        o["code"]  = QStringLiteral("bad_path");
         return o;
     }
     Options opts;

@@ -52,6 +52,9 @@ etag_match?}`. caller_cwd Required.
   INV-10), and an item that hid anything carries its own `redacted` count.
   `cmdReadRegions` reads the switch per call.
 
+- **RR-12 regular files only** (ANTS-8096) — a FIFO or other non-regular file
+  is refused `bad_path` without being opened.
+
 ## Out of scope
 
 - Parallel/async per-item reads — items resolve sequentially (the budget is

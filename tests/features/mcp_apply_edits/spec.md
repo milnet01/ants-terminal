@@ -84,3 +84,9 @@ edits skips `not_utf8`. A leading UTF-8 BOM survives an edit. *Tests:*
 Each edit to a path that is not a regular file, such as a FIFO, skips
 `not_regular_file` before the file is opened, as `read_log` refuses one
 (ANTS-5110). *Test:* `McpApplyEdits.Ants6642FifoIsSkippedWithoutOpening`.
+
+## ANTS-8096 — mistyped arguments
+
+A `new` that is not a string, or a `dry_run` that is not a boolean, refuses
+`bad_args` and writes nothing. *Test:*
+`McpApplyEdits.Ants8096MistypedNewOrDryRunRefuses`.

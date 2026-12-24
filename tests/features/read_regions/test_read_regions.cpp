@@ -20,6 +20,8 @@
 
 #include <string>
 
+#include <sys/stat.h>
+
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
 #endif
@@ -469,4 +471,15 @@ TEST(ReadRegions, Ants6642RedactsSecretsWhenAsked) {
     ASSERT_FALSE(hbody.empty()) << "cmdReadRegions body not found";
     EXPECT_NE(hbody.find("rcRedactSecrets()"), std::string::npos)
         << "read_regions must take the switch from claude.mcp_redact_secrets";
+}
+
+// RR-12 — a FIFO is refused without being opened, which would block.
+TEST(ReadRegions, Ants8096FifoIsRefused) {
+    Fixture fx;
+    ASSERT_EQ(::mkfifo(QFile::encodeName(fx.root + "/pipe").constData(), 0600), 0);
+    QJsonArray items;
+    items.append(lineItem("pipe", 1, 2));
+    const QJsonObject entry =
+        runRegions(fx.root, items).value("results").toArray().at(0).toObject();
+    EXPECT_EQ(entry.value("code").toString().toStdString(), "bad_path");
 }

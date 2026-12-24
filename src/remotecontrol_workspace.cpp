@@ -4057,7 +4057,12 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
     // skip the atomic write, returning the would-be applied/skipped tallies so
     // a caller can pre-flight a multi-file edit (catch a no_match before any
     // partial write) without touching disk.
-    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+    // A non-boolean refuses: reading it as false would write the files.
+    const QJsonValue dryArg = req.value(QStringLiteral("dry_run"));
+    if (!dryArg.isUndefined() && !dryArg.isBool())
+        return QJsonDocument(wsErr("bad_args",
+            QStringLiteral("apply_edits: `dry_run` must be true or false")));
+    const bool dryRun = dryArg.toBool(false);
     // ANTS-4723 — opt into WrapMatch's whitespace-tolerant rule as a fallback
     // for an `old` whose hard wrap falls elsewhere than the file's. Spelled
     // `match_wrapped` to match workspace_search (ANTS-4547), so a caller who
@@ -4126,6 +4131,13 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
         const bool hasStart = e.contains(QStringLiteral("start_line"));
         const bool hasEnd   = e.contains(QStringLiteral("end_line"));
         const bool hasRange = hasStart || hasEnd;
+        // A number or null would read as "" and delete the matched text.
+        for (const char *k : kApplyEditsNewKeys) {
+            const QString key = QString::fromLatin1(k);
+            if (e.contains(key) && !e.value(key).isString())
+                return argErr(QStringLiteral("apply_edits: edit %1 \"%2\" must be a string")
+                                  .arg(i).arg(key));
+        }
         const QString oldStr = oldArg.value_or(QString());
         if (rawPath.isEmpty() || !hasNew) {
             return argErr(QStringLiteral("apply_edits: edit %1 needs a non-empty "

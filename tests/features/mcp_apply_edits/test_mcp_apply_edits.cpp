@@ -1282,3 +1282,29 @@ TEST(McpApplyEdits, Ants6642FifoIsSkippedWithoutOpening) {
     EXPECT_EQ(code, 0) << "-1: apply_edits blocked opening a FIFO; "
                           "1: the edit was not skipped not_regular_file";
 }
+
+// ANTS-8096 — a non-string `new` would delete the match, and a non-boolean
+// `dry_run` would write; both refuse with the file untouched.
+TEST(McpApplyEdits, Ants8096MistypedNewOrDryRunRefuses) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString p = seedDoc(dir, "alpha\nbeta\n");
+    ASSERT_FALSE(p.isEmpty());
+    QJsonObject e;
+    e[QStringLiteral("path")] = QStringLiteral("doc.txt");
+    e[QStringLiteral("old")]  = QStringLiteral("beta");
+    e[QStringLiteral("new")]  = 42;
+    EXPECT_EQ(runEdit(dir.path(), e).value("code").toString().toStdString(), "bad_args");
+
+    e[QStringLiteral("new")] = QStringLiteral("BETA");
+    RemoteControl rc(nullptr);
+    const QJsonObject env = rc.cmdApplyEdits(
+        {{QStringLiteral("caller_cwd"), dir.path()},
+         {QStringLiteral("edits"), QJsonArray{e}},
+         {QStringLiteral("dry_run"), QStringLiteral("true")}}).object();
+    EXPECT_EQ(env.value("code").toString().toStdString(), "bad_args");
+
+    QFile f(p);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll(), QByteArray("alpha\nbeta\n"));
+}
