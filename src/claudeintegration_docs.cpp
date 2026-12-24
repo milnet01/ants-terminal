@@ -751,6 +751,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["min_words"] = ddWords;
                     props["shingle_size"] = ddShingle;
                     props["exclude_headings"] = ddHeadings;
+                    QJsonObject ddKinds; ddKinds["type"] = "array";
+                        ddKinds["items"] = QJsonObject{{"type", "string"},
+                            {"enum", QJsonArray{"near_duplicate", "figure_mismatch"}}};
+                        ddKinds["description"] = QStringLiteral(
+                            "List only these kinds; without near_duplicate, no pairs or clusters. counts still covers every kind.");
+                    props["kinds"] = ddKinds;
                     props["etag_match"] = ddEtag;
                     schema["properties"] = props;
                     setInputSchema(docDedup, schema, {"caller_cwd"});
@@ -797,7 +803,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "the run did not cover the whole tree. check_stats.doc_symbols "
                     "carries needles_total and needles_checked, the distinct names "
                     "found and looked up: fewer checked means the time limit or the "
-                    "name budget stopped the lookups, so pass a narrower path. spec_lint is applied only to "
+                    "name budget stopped the lookups, so pass a narrower path. Its "
+                    "unresolved_bare lists bare names that resolve nowhere and raise no "
+                    "finding: a wrong name, or an outside library's. spec_lint is applied only to "
                     "documents under the project's specs dir, because a README has no "
                     "invariants. staged:true checks the git index copy of every "
                     "staged *.md instead of the worktree, for a commit-time run. "
@@ -867,6 +875,16 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "envelope of a plain read and a mistyped flag pair would read "
                             "as \"nothing to repair\".");
                     props["path"] = dlPath;
+                    QJsonObject dlPaths; dlPaths["type"] = "array";
+                        dlPaths["items"] = QJsonObject{{"type", "string"}};
+                        dlPaths["description"] = QStringLiteral(
+                            "Several files or directories in one call; wins over path. With staged:true, narrows the staged set.");
+                    props["paths"] = dlPaths;
+                    QJsonObject dlKinds; dlKinds["type"] = "array";
+                        dlKinds["items"] = QJsonObject{{"type", "string"}};
+                        dlKinds["description"] = QStringLiteral(
+                            "List only these finding kinds; counts still covers all. kinds_unmatched names any the run never found.");
+                    props["kinds"] = dlKinds;
                     props["caller_cwd"] = dlCwd;
                     props["checks"] = dlChecks;
                     QJsonObject dlHeadings; dlHeadings["type"] = "array";

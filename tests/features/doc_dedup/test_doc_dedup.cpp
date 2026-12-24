@@ -718,3 +718,30 @@ TEST(DocDedup, Ants6756MagnitudeSuffixIsPartOfTheFigure) {
     EXPECT_EQ(figureFindings(a, QStringLiteral("5m"), b, QStringLiteral("6m")).size(), 0)
         << "a lower-case m is a unit, not a magnitude";
 }
+
+// ANTS-7867 — a roadmap item's trailer lines repeat by design, so in a roadmap
+// file they are not compared; the prose above them still is. Elsewhere the same
+// lines are prose. Wrapped trailer text goes with its label, and a fenced
+// example is left as it stands.
+TEST(DocDedup, Ants7867RoadmapTrailersAreLeftOut) {
+    const QString body    = para(tokens(QStringLiteral("bd"), 30));
+    const QString layman  = para(tokens(QStringLiteral("ly"), 30));
+    const QString wrapped = para(tokens(QStringLiteral("wr"), 30));
+    const QString item =
+        QStringLiteral("- **Head.** %1\n\n  **Layman:** %2\n  %3\n  Kind: fix.\n"
+                       "- **Verify**: %2\n")
+            .arg(body, layman, wrapped);
+    const auto pairsIn = [&](const QString &a, const QString &b) {
+        return pairsAt(run({{a, item}, {b, item}}, DocDedup::Options{}));
+    };
+    EXPECT_EQ(pairsIn(QStringLiteral("ROADMAP.md"), QStringLiteral("docs/roadmap/0.7.md")), 1)
+        << "only the items' own prose pairs";
+    EXPECT_GT(pairsIn(QStringLiteral("docs/a.md"), QStringLiteral("docs/roadmap-notes.md")), 1)
+        << "outside a roadmap file these lines are prose";
+
+    const QString fenced =
+        QStringLiteral("Kind: example\n```\nKind: %1\n```\n\n%2\n").arg(layman, body);
+    EXPECT_EQ(pairsAt(run({{QStringLiteral("roadmap.md"), fenced},
+                           {QStringLiteral("x/ROADMAP.md"), fenced}}, DocDedup::Options{})), 1)
+        << "leaving a trailer out must not swallow the fence after it";
+}

@@ -62,6 +62,14 @@ Its ordering assertion was worth writing for a concrete reason: `cmdDocDedup`'s
 first draft is the only place in this change where validate-after-enumerate
 would still have refused correctly while having already walked the tree.
 
+## ANTS-6757 — one kind of finding
+
+`kinds` narrows `findings[]`, drops `pairs` and `clusters` when it leaves out
+`near_duplicate`, and leaves `counts` whole. An unknown kind refuses
+`bad_args` with the accepted list. `trailers_excluded` reports the roadmap
+trailers left out (ANTS-7867). *Test:*
+`DocDedupVerb.Ants6757KindsFilterKeepsTheCounts`.
+
 ## Not covered here
 
 - **Driving `cmdDocDedup` end-to-end** — it resolves the project root through a

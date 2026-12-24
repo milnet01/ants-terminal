@@ -158,6 +158,14 @@ struct CheckError {
     // them all as advisory misses a checker that never ran.
     QString reason;  // check_failed | read_budget_exhausted
                      // | basename_index_truncated | citations_truncated
+    QString detail;  // ANTS-7867 — what cut the check short; may be empty
+};
+
+// ANTS-7848 — a bare name that resolves nowhere, where it was first written.
+struct UnresolvedName {
+    QString symbol;
+    QString file;
+    int     line = 0;
 };
 
 // A repair that did not reach disk, and why. Deliberately NOT a CheckError:
@@ -199,6 +207,9 @@ struct Stats {
     // than total is the share of the run the counters above do not describe.
     int  symbolNeedlesTotal   = 0;
     int  symbolNeedlesChecked = 0;
+    // ANTS-7848 — RUN-scoped: each distinct name once, in walk order. These
+    // raise no finding (ANTS-7158), so this is where a caller reads them.
+    QVector<UnresolvedName> unresolvedBare;
 
     // spec_lint — flag OR-ed, line_count MERGED by project-relative path. A
     // composer that treats line_count as a scalar overwrites it once per
@@ -214,6 +225,7 @@ struct Stats {
     int  passagesCompared = 0;
     bool dedupTruncated   = false;
     int  sectionsExcluded = 0;    // ANTS-5471
+    int  trailersExcluded = 0;    // ANTS-7867
 
     // doc_facts — counters summed; the two flags describe the run's inputs, not
     // a document, and are set once (spec § 2.6).

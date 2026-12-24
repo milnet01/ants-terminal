@@ -1065,3 +1065,168 @@ TEST(DocLintVerb, Ants7833UnresolvedListStandsAlone) {
               counts.value(QStringLiteral("unresolved")).toInt()) << dumpJson(r);
     EXPECT_EQ(shape.value(QStringLiteral("bare")).toInt(), 2) << dumpJson(r);
 }
+
+// ANTS-7920 — `paths` checks several files and folders in one call.
+TEST(DocLintVerb, Ants7920PathsTakesSeveral) {
+    Tree t;
+    t.write(QStringLiteral("README.md"), "# R\n");
+    t.write(QStringLiteral("docs/a.md"), "# A\n");
+    t.write(QStringLiteral("docs/b.md"), "# B\n");
+    t.write(QStringLiteral("docs/sub/c.md"), "# C\n");
+    const auto ask = [&](const QJsonValue &paths) {
+        return callDocLint(t.root, {{QStringLiteral("paths"), paths},
+                                    {QStringLiteral("path"), QStringLiteral("docs/b.md")},
+                                    {QStringLiteral("checks"),
+                                     QJsonArray{QStringLiteral("doc_integrity")}}});
+    };
+    const QJsonObject r = ask(QJsonArray{QStringLiteral("docs/sub"), QStringLiteral("README.md"),
+                                         QStringLiteral("docs/a.md"), QStringLiteral("docs/a.md")});
+    EXPECT_EQ(r.value(QStringLiteral("checked_docs")).toArray(),
+              (QJsonArray{QStringLiteral("README.md"), QStringLiteral("docs/a.md"),
+                          QStringLiteral("docs/sub/c.md")})) << dumpJson(r);
+
+    // A mistyped list must not read as a clean run over the default folder.
+    for (const auto &[paths, code] :
+         {std::pair{QJsonValue(QJsonArray{QStringLiteral("docs/gone.md")}), "not_found"},
+          std::pair{QJsonValue(QJsonArray{QStringLiteral("../x.md")}), "bad_path"},
+          std::pair{QJsonValue(QStringLiteral("docs/a.md")), "bad_args"},
+          std::pair{QJsonValue(QJsonArray{}), "bad_args"}})
+        EXPECT_EQ(ask(paths).value(QStringLiteral("code")).toString(), QLatin1String(code))
+            << dumpJson(ask(paths));
+}
+
+TEST(DocLintVerb, Ants7920PathsNarrowsAStagedRun) {
+    Tree t;
+    ASSERT_FALSE(realGit().isEmpty()) << "git is not installed";
+    ASSERT_TRUE(gitRun(t.root, {QStringLiteral("init"), QStringLiteral("-q")}));
+    for (const char *rel : {"docs/a.md", "docs/b.md", "docs/sub/c.md"})
+        t.write(QLatin1String(rel), "# T\n");
+    ASSERT_TRUE(gitRun(t.root, {QStringLiteral("add"), QStringLiteral("-A")}));
+    const QJsonObject r = callDocLint(
+        t.root, {{QStringLiteral("staged"), true},
+                 {QStringLiteral("paths"),
+                  QJsonArray{QStringLiteral("docs/sub"), QStringLiteral("docs/a.md")}}});
+    EXPECT_EQ(r.value(QStringLiteral("checked_docs")).toArray(),
+              (QJsonArray{QStringLiteral("docs/a.md"), QStringLiteral("docs/sub/c.md")}))
+        << dumpJson(r);
+}
+
+// ANTS-7867 — `kinds` narrows findings[] and leaves `counts` whole, so a caller
+// after one kind still learns what else is there. A kind nothing matched is
+// named: a mistyped one must not read as a clean run.
+TEST(DocLintVerb, Ants7867KindsFilterKeepsTheCounts) {
+    Tree t;
+    QByteArray stanza;
+    for (int i = 0; i < 40; ++i) stanza += "word" + QByteArray::number(i) + ' ';
+    t.write(QStringLiteral("docs/a.md"),
+            "# A\n\n[gone](nowhere.md)\n\n`src/gone.cpp:3`\n\n" + stanza + "\n");
+    t.write(QStringLiteral("docs/b.md"), "# B\n\n" + stanza + "\n");
+
+    const QJsonObject whole = callDocLint(t.root, {});
+    ASSERT_TRUE(whole.contains(QStringLiteral("pairs"))) << dumpJson(whole);
+    const QJsonObject r = callDocLint(
+        t.root, {{QStringLiteral("kinds"),
+                  QJsonArray{QStringLiteral("broken_link"), QStringLiteral("brokn_link")}}});
+    const QJsonArray found = r.value(QStringLiteral("findings")).toArray();
+    ASSERT_EQ(found.size(), 1) << dumpJson(r);
+    EXPECT_EQ(found.at(0).toObject().value(QStringLiteral("kind")).toString(),
+              QStringLiteral("broken_link"));
+    EXPECT_EQ(r.value(QStringLiteral("counts")), whole.value(QStringLiteral("counts")));
+    EXPECT_FALSE(r.contains(QStringLiteral("pairs"))) << dumpJson(r);
+    EXPECT_FALSE(r.contains(QStringLiteral("clusters"))) << dumpJson(r);
+    EXPECT_EQ(r.value(QStringLiteral("kinds_unmatched")).toArray(),
+              QJsonArray{QStringLiteral("brokn_link")}) << dumpJson(r);
+
+    const QJsonObject bad =
+        callDocLint(t.root, {{QStringLiteral("kinds"), QStringLiteral("broken_link")}});
+    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+}
+
+// ANTS-7867 — doc_citations pages its reply; doc_lint does not page, so every
+// citation is checked. The one cut left, a very long document, says where it is.
+TEST(DocLintVerb, Ants7867EveryCitationIsChecked) {
+    Tree t;
+    t.write(QStringLiteral("src/a.cpp"), "int a;\n");   // so src/ is this project's
+    QByteArray many = "# A\n\n";
+    for (int i = 0; i < 1500; ++i)
+        many += "Line `src/gone" + QByteArray::number(i) + ".cpp:3`.\n";
+    t.write(QStringLiteral("docs/a.md"), many);
+    t.write(QStringLiteral("docs/long.md"), "# L\n" + QByteArray(20100, '\n'));
+    const QJsonObject r = callDocLint(
+        t.root, {{QStringLiteral("checks"), QJsonArray{QStringLiteral("doc_citations")}},
+                 {QStringLiteral("max_findings"), 1}});
+    EXPECT_EQ(r.value(QStringLiteral("counts")).toObject()
+                  .value(QStringLiteral("doc_citations")).toObject()
+                  .value(QStringLiteral("missing_file")).toInt(), 1500) << dumpJson(r);
+    const QJsonArray errs = r.value(QStringLiteral("check_errors")).toArray();
+    ASSERT_EQ(errs.size(), 1) << dumpJson(r);
+    const QJsonObject e = errs.at(0).toObject();
+    EXPECT_EQ(e.value(QStringLiteral("file")).toString(), QStringLiteral("docs/long.md"));
+    EXPECT_EQ(e.value(QStringLiteral("reason")).toString(), QStringLiteral("citations_truncated"));
+    EXPECT_TRUE(e.value(QStringLiteral("detail")).toString().contains(QStringLiteral("20000")))
+        << dumpJson(r);
+}
+
+// ANTS-7848 — a bare name that resolves nowhere raises no finding (ANTS-7158),
+// so the reply lists it: once each, with the first place it was written.
+TEST(DocLintVerb, Ants7848UnresolvedBareNamesAreListed) {
+    Tree t;
+    t.write(QStringLiteral("docs/a.md"), "# A\n\n`GoneThing` and `GoneCall()`.\n");
+    t.write(QStringLiteral("docs/b.md"), "# B\n\n`GoneThing` and `OtherGone`.\n");
+    const QJsonObject r = callDocLint(
+        t.root, {{QStringLiteral("checks"), QJsonArray{QStringLiteral("doc_symbols")}}});
+    const QJsonObject s = r.value(QStringLiteral("check_stats")).toObject()
+                              .value(QStringLiteral("doc_symbols")).toObject();
+    EXPECT_EQ(s.value(QStringLiteral("unresolved_bare")).toArray(),
+              (QJsonArray{QJsonObject{{QStringLiteral("symbol"), QStringLiteral("GoneThing")},
+                                      {QStringLiteral("doc"), QStringLiteral("docs/a.md")},
+                                      {QStringLiteral("doc_line"), 3}},
+                          QJsonObject{{QStringLiteral("symbol"), QStringLiteral("OtherGone")},
+                                      {QStringLiteral("doc"), QStringLiteral("docs/b.md")},
+                                      {QStringLiteral("doc_line"), 3}}}))
+        << dumpJson(r);
+    EXPECT_EQ(s.value(QStringLiteral("unresolved_bare_total")).toInt(-1), 2) << dumpJson(r);
+}
+
+// ANTS-7875 — a project whose version doc_facts cannot find is told which file
+// to add, and one it can is not.
+TEST(DocLintVerb, Ants7875VersionUnavailableNamesTheFix) {
+    Tree t;
+    t.write(QStringLiteral("docs/a.md"), "# A\n");
+    const auto facts = [&] {
+        return callDocLint(t.root, {{QStringLiteral("checks"),
+                                     QJsonArray{QStringLiteral("doc_facts")}}})
+            .value(QStringLiteral("check_stats")).toObject()
+            .value(QStringLiteral("doc_facts")).toObject();
+    };
+    const QString hint = facts().value(QStringLiteral("version_hint")).toString();
+    for (const char *word : {".claude/bump.json", "version_source", "version_pattern"})
+        EXPECT_TRUE(hint.contains(QLatin1String(word))) << word << ": " << hint.toStdString();
+
+    t.write(QStringLiteral("CMakeLists.txt"), "project(X VERSION 1.2.3)\n");
+    EXPECT_FALSE(facts().contains(QStringLiteral("version_hint")));
+}
+
+// ANTS-7921 — the per-document mark for a spec older than the format exists;
+// a run that finds many such specs names it.
+TEST(DocLintVerb, Ants7921ManyOldSpecsNameTheMark) {
+    Tree t;
+    t.write(QStringLiteral("docs/standards/spec-format.md"),
+            "# F\n\n<!-- required-sections -->\n```\n## 1. Problem\n## 2. Surface\n```\n");
+    const auto hint = [&] {
+        const QJsonObject r = callDocLint(
+            t.root, {{QStringLiteral("checks"), QJsonArray{QStringLiteral("spec_lint")}}});
+        const int found = r.value(QStringLiteral("counts")).toObject()
+                              .value(QStringLiteral("spec_lint")).toObject()
+                              .value(QStringLiteral("missing_section")).toInt();
+        EXPECT_GT(found, 0) << dumpJson(r);
+        return r.value(QStringLiteral("missing_section_hint")).toString();
+    };
+    const auto writeOld = [&](int n) {
+        t.write(QStringLiteral("docs/specs/OLD-%1.md").arg(n), "# OLD — a spec\n\nProse.\n");
+    };
+    writeOld(1);
+    EXPECT_TRUE(hint().isEmpty());
+    for (int n = 2; n <= 5; ++n) writeOld(n);
+    EXPECT_TRUE(hint().contains(QStringLiteral("spec-lint: no-required-sections")));
+}

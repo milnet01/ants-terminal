@@ -315,6 +315,12 @@ Measured 2026-11-01 on `~/.claude/standards`: `Cold-eyes loop log` took
 `doc_dedup` from 140 pairs to 4. The reply's `sections_excluded`, and
 `check_stats.doc_dedup.sections_excluded` on `doc_lint`, say how many went.
 
+**Excluded in a roadmap file: the items' trailer lines (ANTS-7867).** Every item
+carries `Layman:`, `Kind:`, `Source:` and the like, so they repeat by design. A
+roadmap file is `roadmap.md`, or any file under a `roadmap/` folder, in either
+case. A line opening with one of the labels goes, with the text wrapped beneath
+it; the item's own prose is still compared. `trailers_excluded` says how many went.
+
 **Not excluded: `doc-examples` regions (ANTS-3659).** § 7 deferred this to the
 calibration run and the run did not answer it; measured 2026-07-28, the answer
 is **ignore the mask**, on three numbers:

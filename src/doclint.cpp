@@ -489,6 +489,7 @@ Result run(const QStringList &relDocs, const Options &opts) {
             run.state.cbegin(), run.state.cend(), [](DocSymbols::Resolution s) {
                 return s != DocSymbols::Resolution::NotChecked;
             }));
+        QSet<QString> bareNames;
         for (const auto &[rel, text] : std::as_const(symbolDocs)) {
             const DocSymbols::ScanResult sr = DocSymbols::scan(text, rel, so);
             r.findings.append(sr.findings);
@@ -498,6 +499,14 @@ Result run(const QStringList &relDocs, const Options &opts) {
             r.stats.symbolsNotChecked += sr.notChecked;
             r.stats.symbolsReferenced += sr.referenced;
             r.stats.symbolsTruncated   = r.stats.symbolsTruncated || sr.truncated;
+            for (const DocSymbols::Symbol &s : sr.symbols) {
+                if (s.resolution != DocSymbols::Resolution::Unresolved
+                    || DocSymbols::spanShape(s.symbol) != QLatin1String("bare")
+                    || bareNames.contains(s.symbol))
+                    continue;
+                bareNames.insert(s.symbol);
+                r.stats.unresolvedBare.append({s.symbol, rel, s.docLine});
+            }
         }
     }
 
@@ -520,6 +529,7 @@ Result run(const QStringList &relDocs, const Options &opts) {
         r.stats.passagesCompared = dr.passagesCompared;
         r.stats.dedupTruncated   = dr.truncated;
         r.stats.sectionsExcluded = dr.sectionsExcluded;
+        r.stats.trailersExcluded = dr.trailersExcluded;
     }
 
     // ---- Phase 2: the two frozen adapters ----------------------------------
@@ -555,7 +565,7 @@ Result run(const QStringList &relDocs, const Options &opts) {
             if (given != opts.walk.textByRel.cend()) co.docText = *given;
             const QJsonObject o = DocCitations::check(opts.rootCanonical, abs, co);
             if (!o.value(QStringLiteral("ok")).toBool()) {
-                r.checkErrors.append({kCitations, rel, QStringLiteral("check_failed")});
+                r.checkErrors.append({kCitations, rel, QStringLiteral("check_failed"), {}});
                 continue;
             }
 
@@ -618,16 +628,24 @@ Result run(const QStringList &relDocs, const Options &opts) {
             // check_errors[] and not to check_stats — a caller reading
             // findings[] as complete is reading it wrong. `truncated` is the one
             // an adapter written from a shipped envelope never sees: it reads as
-            // pagination and means the citation set itself is partial.
+            // pagination and means the citation set itself is partial. A cut
+            // page carries next_offset; without it, the scan stopped.
             if (o.value(QStringLiteral("read_budget_exhausted")).toBool())
                 r.checkErrors.append({kCitations, rel,
-                                      QStringLiteral("read_budget_exhausted")});
+                                      QStringLiteral("read_budget_exhausted"),
+                                      QStringLiteral("at most %1 cited files are read per document")
+                                          .arg(co.maxTargetReads)});
             if (o.value(QStringLiteral("basename_index_truncated")).toBool())
                 r.checkErrors.append({kCitations, rel,
-                                      QStringLiteral("basename_index_truncated")});
+                                      QStringLiteral("basename_index_truncated"), {}});
             if (o.value(QStringLiteral("truncated")).toBool())
                 r.checkErrors.append({kCitations, rel,
-                                      QStringLiteral("citations_truncated")});
+                                      QStringLiteral("citations_truncated"),
+                                      o.contains(QStringLiteral("next_offset"))
+                                          ? QStringLiteral("only the first %1 citations were read")
+                                                .arg(cites.size())
+                                          : QStringLiteral("only the first %1 lines were scanned")
+                                                .arg(co.maxDocLines)});
         }
     }
 

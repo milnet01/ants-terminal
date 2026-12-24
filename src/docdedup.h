@@ -134,8 +134,9 @@ struct Result {
     bool truncated = false;    // passagesTotal exceeded maxPassages
 
     // ANTS-5471 — sections excludedHeadings removed, so a short report can be
-    // told from a clean one.
+    // told from a clean one. ANTS-7867 — likewise roadmap trailers left out.
     int sectionsExcluded = 0;
+    int trailersExcluded = 0;
 };
 
 // Accumulate documents, then score once. Members rather than free functions
@@ -171,6 +172,7 @@ private:
     Options             m_opts;
     int                 m_total = 0;
     int                 m_sectionsExcluded = 0;
+    int                 m_trailersExcluded = 0;
 };
 
 // --- exposed for the conformance tests, and because the verb layer needs the

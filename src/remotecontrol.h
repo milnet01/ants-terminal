@@ -877,8 +877,11 @@ public:
     // `clusters[]` live only in this envelope — DocFinding::Finding has no
     // second-location field, so a findings row cannot carry both ends of a
     // pair, and ANTS-3663 hoists both arrays whole.
+    // ANTS-6757 — `kinds` (empty: all) narrows findings, pairs and clusters,
+    // never `counts`. docLintBuildResponse takes it the same way.
     static QJsonObject docDedupBuildResponse(const DocDedup::Result &result,
-                                             const QStringList &checkedDocs);
+                                             const QStringList &checkedDocs,
+                                             const QStringList &kinds = {});
     // ANTS-3663 — doc_lint: the six deterministic doc checkers in one call.
     // Reuses docIntegrityEnumerate for the walk like its siblings; the CAPS
     // belong to the engine, because eliding a document is an observable outcome
@@ -893,7 +896,8 @@ public:
     // needed repairing" (ANTS-3669).
     static QJsonObject docLintBuildResponse(const DocLint::Result &result,
                                             int maxFindings, bool fix = false,
-                                            bool dryRun = false);
+                                            bool dryRun = false,
+                                            const QStringList &kinds = {});
     // ANTS-3661 § 2.4 — the registry-sourced half of DocSymbols'
     // `excludedNames`. Injected because ants_core_lib is Qt6::Core-only and the
     // library dependency runs core → claude: RemoteControl cannot see

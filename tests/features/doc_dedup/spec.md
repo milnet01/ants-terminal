@@ -104,6 +104,11 @@ two-line translation out instead. Without arm (c)'s positive control — the sam
 two passages under ordinary paths, which *must* pair — the row would have read
 as passing for the wrong reason.
 
+## ANTS-7867 — roadmap trailers
+
+In a roadmap file the items' trailer lines are not compared; in any other file
+they are prose. *Test:* `DocDedup.Ants7867RoadmapTrailersAreLeftOut`.
+
 ## Not covered here
 
 - **Report-only and the refusal minimums** — the verb lane owns INV-5 and INV-8.

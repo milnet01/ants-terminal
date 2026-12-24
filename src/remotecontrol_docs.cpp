@@ -26,6 +26,7 @@
 #include <QCryptographicHash>
 #include <QDirIterator>
 
+#include <limits>
 #include <optional>
 
 using namespace rcdetail;  // ANTS-3833
@@ -172,6 +173,48 @@ static std::optional<QJsonDocument> docExcludeArg(const QJsonObject &req, const 
     if (good) return std::nullopt;
     return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
         QStringLiteral("%1: exclude must be an array of non-blank path globs").arg(verb)));
+}
+
+// ANTS-6757, ANTS-7867 — `kinds`: the finding kinds a reply lists. Malformed, it
+// refuses: ignored, the reply would be the one the caller asked not to get.
+static std::optional<QJsonDocument> docKindsArg(const QJsonObject &req, const QString &verb,
+                                                QStringList *kinds) {
+    const QJsonValue arg = req.value(QStringLiteral("kinds"));
+    if (arg.isUndefined()) return std::nullopt;
+    bool good = arg.isArray();
+    for (const auto elems = arg.toArray(); const QJsonValue &v : elems) {
+        good = good && v.isString() && !v.toString().trimmed().isEmpty();
+        *kinds << v.toString().trimmed();
+    }
+    if (good) return std::nullopt;
+    return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+        QStringLiteral("%1: kinds must be an array of finding kinds").arg(verb)));
+}
+
+static QList<DocFinding::Finding> findingsOfKinds(QList<DocFinding::Finding> findings,
+                                                  const QStringList &kinds) {
+    if (!kinds.isEmpty())
+        findings.removeIf([&](const DocFinding::Finding &f) { return !kinds.contains(f.kind); });
+    return findings;
+}
+
+// A pair is a near_duplicate finding's other end, so the two go together.
+static bool wantsPairs(const QStringList &kinds) {
+    return kinds.isEmpty() || kinds.contains(QStringLiteral("near_duplicate"));
+}
+
+// ANTS-7921 — several specs with no required section are usually older than the
+// format. Names the mark that exempts one, or is empty when there are few.
+static QString missingSectionHint(const QList<DocFinding::Finding> &findings) {
+    constexpr int kManyDocs = 5;
+    QSet<QString> docs;
+    for (const DocFinding::Finding &f : findings)
+        if (f.kind == QLatin1String("missing_section")) docs.insert(f.file);
+    if (docs.size() < kManyDocs) return {};
+    return QStringLiteral(
+        "%1 documents lack required sections. In one written before the format, put "
+        "<!-- spec-lint: no-required-sections --> on a line of its own: its sections "
+        "are then not checked.").arg(docs.size());
 }
 
 QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
@@ -1293,6 +1336,8 @@ QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
     // one spec is a claim about whether its code exists, which needs the code
     // checked and cannot be decided here.
     out[QStringLiteral("status_missing")] = statusMissing;
+    if (const QString hint = missingSectionHint(findings); !hint.isEmpty())
+        out[QStringLiteral("missing_section_hint")] = hint;
     // ANTS-5623 — a cut walk may have missed a document; say so.
     if (walkCut) out[QStringLiteral("walk_truncated")] = true;
     return QJsonDocument(out);
@@ -1595,6 +1640,16 @@ QJsonDocument RemoteControl::cmdDocDedup(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("doc_dedup: exclude_headings must be an array of non-blank heading texts")));
     opts.excludedHeadings = *excludedHeadings;
+    QStringList kinds;
+    if (auto r = docKindsArg(req, QStringLiteral("doc_dedup"), &kinds)) return *r;
+    const QStringList known{QStringLiteral("near_duplicate"), QStringLiteral("figure_mismatch")};
+    for (const QString &k : std::as_const(kinds)) {
+        if (known.contains(k)) continue;
+        QJsonObject bad = mcp::refusal(QStringLiteral("bad_args"),
+            QStringLiteral("doc_dedup: unknown kind \"%1\"").arg(k.left(64)));
+        bad[QStringLiteral("accepted")] = QJsonArray::fromStringList(known);
+        return QJsonDocument(bad);
+    }
 
     DocDedup::Accumulator acc;
     QStringList checked;
@@ -1608,7 +1663,7 @@ QJsonDocument RemoteControl::cmdDocDedup(const QJsonObject &req) {
         acc.add(*doc, rel, opts);
     }
     // etag injected centrally (isEtagSupportedTool).
-    QJsonObject out = docDedupBuildResponse(acc.finish(), checked);
+    QJsonObject out = docDedupBuildResponse(acc.finish(), checked, kinds);
     // ANTS-4460 — doc_dedup is ETag-eligible (isEtagSupportedTool) and was the
     // one doc verb emitting no docs_digest, so its central etag hashed a
     // response saying nothing about WHICH docs were compared. Two runs over
@@ -1655,17 +1710,21 @@ static QJsonArray docDedupClustersJson(const QVector<DocDedup::Cluster> &cluster
 }
 
 QJsonObject RemoteControl::docDedupBuildResponse(const DocDedup::Result &result,
-                                                 const QStringList &checkedDocs) {
+                                                 const QStringList &checkedDocs,
+                                                 const QStringList &kinds) {
     QJsonObject o;
     o[QStringLiteral("ok")]       = true;
-    o[QStringLiteral("findings")] = DocFinding::toJson(result.findings);
+    o[QStringLiteral("findings")] =
+        DocFinding::toJson(findingsOfKinds(result.findings, kinds));
     // Counts over the WHOLE list, before any cap or filter (ANTS-3664).
     o[QStringLiteral("counts")] =
         DocFinding::countsByVerbAndKind(result.findings)
             .value(QStringLiteral("doc_dedup")).toObject();
 
-    o[QStringLiteral("pairs")]    = docDedupPairsJson(result.pairs);
-    o[QStringLiteral("clusters")] = docDedupClustersJson(result.clusters);
+    if (wantsPairs(kinds)) {
+        o[QStringLiteral("pairs")]    = docDedupPairsJson(result.pairs);
+        o[QStringLiteral("clusters")] = docDedupClustersJson(result.clusters);
+    }
 
     o[QStringLiteral("passages_total")]    = result.passagesTotal;
     o[QStringLiteral("passages_compared")] = result.passagesCompared;
@@ -1673,6 +1732,8 @@ QJsonObject RemoteControl::docDedupBuildResponse(const DocDedup::Result &result,
     if (result.truncated) o[QStringLiteral("truncated")] = true;
     if (result.sectionsExcluded > 0)
         o[QStringLiteral("sections_excluded")] = result.sectionsExcluded;
+    if (result.trailersExcluded > 0)
+        o[QStringLiteral("trailers_excluded")] = result.trailersExcluded;
     return o;
 }
 
@@ -2278,12 +2339,12 @@ static QString docLintProjectVersion(const QString &rootCanonical) {
 }
 
 // ANTS-5294 — staged:true's document set and texts (spec § 2.7). Either the
-// return is a refusal, or `relDocs` holds every staged *.md under `pathRel`
-// (empty: the whole project) and `texts` holds each one's index copy. The
+// return is a refusal, or `relDocs` holds every staged *.md at or under one of
+// `scopes` (empty: the whole project) and `texts` holds each one's index copy. The
 // refusal order is the spec's, and ANTS-3662's: a git that cannot run, then
 // the work-tree probe, then the listing and the shows. A failed listing is
 // never an empty set, which would read as a clean commit.
-static QJsonObject docLintReadStaged(const QString &root, const QString &pathRel,
+static QJsonObject docLintReadStaged(const QString &root, const QStringList &scopes,
                                      qint64 maxDocBytes, QStringList *relDocs,
                                      QHash<QString, QString> *texts) {
     if (QJsonObject r = lintWorkTreeRefusal(
@@ -2301,11 +2362,16 @@ static QJsonObject docLintReadStaged(const QString &root, const QString &pathRel
     if (lintGitBroken(list) || list.exitCode != 0 || list.stdoutTruncated)
         return lintGitFailed("doc_lint", QStringLiteral("diff --cached"), list);
 
-    const QString under = pathRel + QLatin1Char('/');
+    const auto inScope = [&](const QString &rel) {
+        return scopes.isEmpty()
+            || std::any_of(scopes.cbegin(), scopes.cend(), [&](const QString &s) {
+                   return rel == s || rel.startsWith(s + QLatin1Char('/'));
+               });
+    };
     for (const QByteArray &name : list.stdoutBytes.split('\0')) {
         const QString rel = QString::fromUtf8(name);
         if (!rel.endsWith(QLatin1String(".md"), Qt::CaseInsensitive)) continue;
-        if (!pathRel.isEmpty() && rel != pathRel && !rel.startsWith(under)) continue;
+        if (!inScope(rel)) continue;
         *relDocs << rel;
     }
     relDocs->sort();
@@ -2321,6 +2387,49 @@ static QJsonObject docLintReadStaged(const QString &root, const QString &pathRel
         texts->insert(rel, QString::fromUtf8(show.stdoutBytes));
     }
     return {};
+}
+
+// doc_lint's `path` and `paths`, validated: the paths as given, and the
+// project-relative `scopes` staged:true filters git's list by (empty: all of it).
+// Returns the refusal, or nothing when the run may go on.
+static std::optional<QJsonDocument> docLintPathArgs(const QJsonObject &req,
+                                                    const QString &rootCanonical,
+                                                    QStringList *rawPathsOut,
+                                                    QStringList *scopesOut) {
+    QStringList &rawPaths = *rawPathsOut;
+    QStringList &scopes   = *scopesOut;
+    // ANTS-7920 — `paths` wins over `path`, as in doc_integrity. Malformed or
+    // empty it refuses: ignored, the run would check the default folder.
+    const QJsonValue pathsArg = req.value(QStringLiteral("paths"));
+    bool pathsGood = pathsArg.isArray() && !pathsArg.toArray().isEmpty();
+    for (const auto elems = pathsArg.toArray(); const QJsonValue &v : elems) {
+        rawPaths << v.toString().trimmed();
+        pathsGood = pathsGood && !rawPaths.last().isEmpty();
+    }
+    if (!pathsArg.isUndefined() && !pathsGood)
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+            QStringLiteral("doc_lint: paths must be a non-empty array of paths")));
+    const QString pathField = pathsArg.isUndefined() ? QStringLiteral("path")
+                                                     : QStringLiteral("paths");
+    if (pathsArg.isUndefined())
+        if (const QString p = req.value(QStringLiteral("path")).toString(); !p.isEmpty())
+            rawPaths << p;
+
+    const QDir rootDir(rootCanonical);
+    bool wholeProject = false;
+    for (const QString &p : std::as_const(rawPaths)) {
+        const auto check = PathValidation::validatePath(
+            p, rootCanonical, QStringLiteral("doc_lint"), pathField);
+        if (check.bad) return QJsonDocument(check.err);  // root-escape → bad_path
+        // `resolved` is empty for a path absent from disk, which a staged-only
+        // path can be; the joined form is already known to stay in the root.
+        const QString rel = rootDir.relativeFilePath(
+            check.resolved.isEmpty() ? rootDir.filePath(p) : check.resolved);
+        if (rel == QLatin1String(".")) wholeProject = true;
+        scopes << rel;
+    }
+    if (wholeProject) scopes.clear();
+    return std::nullopt;
 }
 
 // ANTS-3663 — doc_lint: the deterministic doc checkers (DocLint::checkNames())
@@ -2345,21 +2454,10 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
     if (QJsonDocument r = docVerbRefusal(QStringLiteral("doc_lint"), rootCanonical, {});
         !r.isNull())
         return r;
-    const QString rawPath = req.value(QStringLiteral("path")).toString();
-    QString pathRel;   // staged:true filters git's list by it; "" is the root
-    if (!rawPath.isEmpty()) {
-        const auto check = PathValidation::validatePath(
-            rawPath, rootCanonical, QStringLiteral("doc_lint"),
-            QStringLiteral("path"));
-        if (check.bad) return QJsonDocument(check.err);  // root-escape → bad_path
-        // `resolved` is empty for a path absent from disk, which a staged-only
-        // path can be; the joined form is already known to stay in the root.
-        const QDir rootDir(rootCanonical);
-        pathRel = rootDir.relativeFilePath(check.resolved.isEmpty()
-                                               ? rootDir.filePath(rawPath)
-                                               : check.resolved);
-        if (pathRel == QLatin1String(".")) pathRel.clear();
-    }
+    QStringList rawPaths, scopes;
+    if (auto r = docLintPathArgs(req, rootCanonical, &rawPaths, &scopes)) return *r;
+    QStringList kinds;
+    if (auto r = docKindsArg(req, QStringLiteral("doc_lint"), &kinds)) return *r;
 
     // An unknown name REFUSES rather than reading as "all of them". Silently
     // running the other checks for a caller who asked for a missing one
@@ -2438,14 +2536,17 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
     bool walkCut = false;
     QStringList relDocs;
     if (staged) {
-        const QJsonObject err = docLintReadStaged(rootCanonical, pathRel,
+        const QJsonObject err = docLintReadStaged(rootCanonical, scopes,
                                                   opts.walk.maxDocBytes, &relDocs,
                                                   &opts.walk.textByRel);
         if (!err.isEmpty()) return QJsonDocument(err);
     } else {
-        if (!rawPath.isEmpty() && !QFileInfo::exists(QDir(rootCanonical).filePath(rawPath)))
-            return QJsonDocument(docPathNotFound(QStringLiteral("doc_lint"), rawPath));
-        relDocs = docIntegrityEnumerate(rootCanonical, rawPath, docsDir, &walkCut);
+        for (const QString &p : std::as_const(rawPaths))
+            if (!QFileInfo::exists(QDir(rootCanonical).filePath(p)))
+                return QJsonDocument(docPathNotFound(QStringLiteral("doc_lint"), p));
+        relDocs = rawPaths.isEmpty()
+            ? docIntegrityEnumerate(rootCanonical, {}, docsDir, &walkCut)
+            : docIntegrityEnumerateMany(rootCanonical, rawPaths, docsDir, &walkCut);
     }
     const qsizetype walked = relDocs.size();
     if (!exclude.excludedPathGlobs.isEmpty())
@@ -2473,6 +2574,11 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
         opts.spec.siblingInvNumbers =
             specLintSiblingInvNumbers(rootCanonical, specsDir, opts.walk, &walkCut);
 
+    // ANTS-7867 — doc_citations' page caps bound a reply; this verb pages its
+    // own, so a cap here would only make the counts a floor.
+    opts.citations.maxCitations = std::numeric_limits<int>::max();
+    opts.citations.maxBytes     = std::numeric_limits<int>::max();
+
     opts.dedup.excludedPathGlobs = DocDedup::generatedPathGlobs();
     const auto excludedHeadings =
         DocDedup::excludedHeadingsArg(req.value(QStringLiteral("exclude_headings")));
@@ -2492,7 +2598,7 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
     const int maxFindings =
         qBound(1, req.value(QStringLiteral("max_findings")).toInt(500), 5000);
     QJsonObject out = docLintBuildResponse(DocLint::run(relDocs, opts),
-                                           maxFindings, wantFix, dryRun);
+                                           maxFindings, wantFix, dryRun, kinds);
     // ANTS-5623 — a cut walk may have missed a document; say so.
     if (walkCut) out[QStringLiteral("walk_truncated")] = true;
     if (req.contains(QStringLiteral("exclude")))
@@ -2509,7 +2615,7 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
 // two apart.
 QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
                                                 int maxFindings, bool fix,
-                                                bool dryRun) {
+                                                bool dryRun, const QStringList &kinds) {
     QJsonObject o;
     o[QStringLiteral("ok")] = true;
 
@@ -2517,7 +2623,15 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
     // the page rather than the run.
     o[QStringLiteral("counts")] = DocFinding::countsByVerbAndKind(result.findings);
 
-    QList<DocFinding::Finding> page = result.findings;
+    QList<DocFinding::Finding> page = findingsOfKinds(result.findings, kinds);
+    // A kind the run never found is either clean or mistyped; the caller, who
+    // has `counts`, can tell.
+    QJsonArray unmatched;
+    for (const QString &k : kinds)
+        if (std::none_of(page.cbegin(), page.cend(),
+                         [&](const DocFinding::Finding &f) { return f.kind == k; }))
+            unmatched.append(k);
+    if (!unmatched.isEmpty()) o[QStringLiteral("kinds_unmatched")] = unmatched;
     bool capped = false;
     if (maxFindings > 0 && page.size() > maxFindings) {
         page = page.mid(0, maxFindings);
@@ -2557,19 +2671,22 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
     }
     {
         QJsonArray arr;
-        for (const DocLint::CheckError &e : result.checkErrors)
-            arr.append(QJsonObject{{QStringLiteral("verb"), e.verb},
-                                   {QStringLiteral("file"), e.file},
-                                   {QStringLiteral("reason"), e.reason}});
+        for (const DocLint::CheckError &e : result.checkErrors) {
+            QJsonObject row{{QStringLiteral("verb"), e.verb},
+                            {QStringLiteral("file"), e.file},
+                            {QStringLiteral("reason"), e.reason}};
+            if (!e.detail.isEmpty()) row[QStringLiteral("detail")] = e.detail;
+            arr.append(row);
+        }
         o[QStringLiteral("check_errors")] = arr;
     }
 
     // doc_dedup's structured payload, hoisted whole. Hoisting only pairs hands
     // the caller the ungrouped output clustering was added to prevent. Unlike
     // doc_dedup, doc_lint omits each key when it is empty.
-    if (!result.pairs.isEmpty())
+    if (wantsPairs(kinds) && !result.pairs.isEmpty())
         o[QStringLiteral("pairs")] = docDedupPairsJson(result.pairs);
-    if (!result.clusters.isEmpty())
+    if (wantsPairs(kinds) && !result.clusters.isEmpty())
         o[QStringLiteral("clusters")] = docDedupClustersJson(result.clusters);
 
     // check_stats: an entry per checker that RAN. The per-check envelopes are
@@ -2582,7 +2699,15 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
             {QStringLiteral("unparsed_total"), result.stats.unparsedTotal},
             {QStringLiteral("unresolved_total"), result.stats.unresolvedTotal},   // ANTS-7812
             {QStringLiteral("examples_suppressed"), result.stats.examplesSuppressed}};
-    if (run.contains(QStringLiteral("doc_symbols")))
+    if (run.contains(QStringLiteral("doc_symbols"))) {
+        // ANTS-7848 — the names `counts.unresolved` holds that are no finding.
+        constexpr int kMaxNames = 50;
+        const auto &names = result.stats.unresolvedBare;
+        QJsonArray bare;
+        for (const DocLint::UnresolvedName &n : names.mid(0, kMaxNames))
+            bare.append(QJsonObject{{QStringLiteral("symbol"), n.symbol},
+                                    {QStringLiteral("doc"), n.file},
+                                    {QStringLiteral("doc_line"), n.line}});
         // A NESTED counts object, not dotted keys: it is doc_symbols' own
         // shape, and flattening would collide by name with this envelope's
         // top-level `counts`, which holds findings per verb per kind.
@@ -2596,7 +2721,10 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
             // ANTS-4917 — distinct names, and how many of them were looked up.
             {QStringLiteral("needles_total"), result.stats.symbolNeedlesTotal},
             {QStringLiteral("needles_checked"), result.stats.symbolNeedlesChecked},
+            {QStringLiteral("unresolved_bare"), bare},
+            {QStringLiteral("unresolved_bare_total"), int(names.size())},
             {QStringLiteral("truncated"), result.stats.symbolsTruncated}};
+    }
     if (run.contains(QStringLiteral("spec_lint"))) {
         QJsonObject lineCount;
         for (auto it = result.stats.lineCount.cbegin();
@@ -2614,17 +2742,28 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
             {QStringLiteral("passages_total"), result.stats.passagesTotal},
             {QStringLiteral("passages_compared"), result.stats.passagesCompared},
             {QStringLiteral("truncated"), result.stats.dedupTruncated},
-            {QStringLiteral("sections_excluded"), result.stats.sectionsExcluded}};
-    if (run.contains(QStringLiteral("doc_facts")))
+            {QStringLiteral("sections_excluded"), result.stats.sectionsExcluded},
+            {QStringLiteral("trailers_excluded"), result.stats.trailersExcluded}};
+    if (run.contains(QStringLiteral("doc_facts"))) {
         // ANTS-5506 — the two flags are ALWAYS present when doc_facts ran:
         // without them a clean run and one with nothing to compare against
         // (no version, no schema yet) are the same envelope.
-        stats[QStringLiteral("doc_facts")] = QJsonObject{
+        QJsonObject facts{
             {QStringLiteral("version_claims_checked"), result.stats.versionClaimsChecked},
             {QStringLiteral("verb_calls_checked"), result.stats.verbCallsChecked},
             {QStringLiteral("version_unavailable"), result.stats.versionUnavailable},
             {QStringLiteral("schema_unavailable"), result.stats.schemaUnavailable}};
+        // ANTS-7875 — the projects this reads for itself are docLintProjectVersion's.
+        if (result.stats.versionUnavailable)
+            facts[QStringLiteral("version_hint")] = QStringLiteral(
+                "no project version found, so version claims were not checked. Name the file "
+                "that holds it in .claude/bump.json: version_source is its path, "
+                "version_pattern a regular expression capturing the version.");
+        stats[QStringLiteral("doc_facts")] = facts;
+    }
     if (!stats.isEmpty()) o[QStringLiteral("check_stats")] = stats;
+    if (const QString hint = missingSectionHint(result.findings); !hint.isEmpty())
+        o[QStringLiteral("missing_section_hint")] = hint;
 
     // ---- ANTS-3669: the fix keys ------------------------------------------
     // ABSENT under fix:false, never zero. "Nothing needed repairing" and "you

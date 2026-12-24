@@ -115,3 +115,35 @@ unresolved symbols, so its three parts add up to `counts.unresolved`. Names
 passed in `external` are left out, a name also covering its call form. A
 name shaped `ENV_VAR` that code quotes whole is `referenced`.
 *Test:* `DocLintVerb.Ants7833UnresolvedListStandsAlone`.
+
+## ANTS-7920 — several paths in one call
+
+`paths` takes files and folders, wins over `path`, and checks each document
+once. A path naming nothing refuses `not_found`, one outside the project
+`bad_path`, and an empty or misshapen list `bad_args`. With `staged:true` it
+narrows git's list. *Test:* `DocLintVerb.Ants7920PathsTakesSeveral`,
+`DocLintVerb.Ants7920PathsNarrowsAStagedRun`.
+
+## ANTS-7867 — a kinds filter, and no citation cap
+
+`kinds` narrows `findings[]` and leaves `counts` whole. A kind the run never
+found is named in `kinds_unmatched`. Every citation in a document is checked,
+and a document past the scan's line limit is named with that limit. *Test:*
+`DocLintVerb.Ants7867KindsFilterKeepsTheCounts`,
+`DocLintVerb.Ants7867EveryCitationIsChecked`.
+
+## ANTS-7848 — the bare names that resolve nowhere
+
+`check_stats.doc_symbols.unresolved_bare` lists each once, with the first place
+it was written. *Test:* `DocLintVerb.Ants7848UnresolvedBareNamesAreListed`.
+
+## ANTS-7875 — version_unavailable says what to add
+
+*Test:* `DocLintVerb.Ants7875VersionUnavailableNamesTheFix`.
+
+## ANTS-7921 — many old specs name the mark that exempts them
+
+Five or more documents with a `missing_section` finding add
+`missing_section_hint`, here and in `spec_lint`. *Test:*
+`DocLintVerb.Ants7921ManyOldSpecsNameTheMark`,
+`SpecLintVerb.Ants7921ManyOldSpecsNameTheMark`.

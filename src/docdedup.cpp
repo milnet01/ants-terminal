@@ -57,6 +57,35 @@ int blankExcludedSections(QStringList &lines, const QStringList &headings) {
     return removed;
 }
 
+// ANTS-7867 — a roadmap item's trailer lines (Layman, Kind, Source …) repeat by
+// design, so in a roadmap file they are blanked, each with its wrapped text.
+// Returns how many trailers went.
+int blankRoadmapTrailers(QStringList &lines, const QString &relPath) {
+    static const QRegularExpression roadmapPath(
+        QStringLiteral(R"((?:^|/)roadmap(?:\.md$|/))"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression trailer(QStringLiteral(
+        R"(^\s*(?:[-*+]\s+)?\*{0,2}(?:Layman|Kind|Source|Lanes|Evidence|Verify|Reload)\*{0,2}:)"));
+    if (!roadmapPath.match(relPath).hasMatch()) return 0;
+
+    const QVector<bool> fence = MarkdownScan::fenceMask(lines);
+    int removed = 0;
+    bool inTrailer = false;
+    for (int i = 0; i < lines.size(); ++i) {
+        QString &ln = lines[i];
+        if (fence.at(i)) { inTrailer = false; continue; }
+        if (trailer.match(ln).hasMatch()) {
+            inTrailer = true;
+            ++removed;
+        } else if (ln.trimmed().isEmpty() || listRe().match(ln).hasMatch()
+                   || MarkdownScan::atxHeading(ln).level > 0) {
+            inTrailer = false;
+        }
+        if (inTrailer) ln.clear();
+    }
+    return removed;
+}
+
 }  // namespace
 
 QVector<QPair<int, QString>> segment(const QStringList &lines) {
@@ -239,6 +268,7 @@ void Accumulator::add(const QString &text, const QString &relPath,
     QStringList lines = text.split(QLatin1Char('\n'));
     if (!opts.excludedHeadings.isEmpty())
         m_sectionsExcluded += blankExcludedSections(lines, opts.excludedHeadings);
+    m_trailersExcluded += blankRoadmapTrailers(lines, relPath);
     for (const auto &p : segment(lines)) {
         if (isPointerLine(p.second)) continue;
         const QStringList words =
@@ -281,6 +311,7 @@ Result Accumulator::finish() {
     r.passagesTotal    = m_total;
     r.passagesCompared = int(m_passages.size());
     r.sectionsExcluded = m_sectionsExcluded;
+    r.trailersExcluded = m_trailersExcluded;
     r.truncated        = m_total > r.passagesCompared;
     m_vocab.clear();   // ANTS-7362 — add() is done with it; scoring reads ids
 

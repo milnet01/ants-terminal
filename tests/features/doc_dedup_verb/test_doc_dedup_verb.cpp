@@ -241,3 +241,43 @@ TEST(DocDedupVerb, Ants4460DigestTracksTheCheckedSet) {
         << "the digest did not move with the checked set, so the central etag "
            "can still 304 across two different sets";
 }
+
+// ANTS-6757 — `kinds` narrows the reply and leaves `counts` whole: one kind of
+// finding no longer costs every near-duplicate pair. ANTS-7867 — the reply says
+// how many roadmap trailers were left out.
+TEST(DocDedupVerb, Ants6757KindsFilterKeepsTheCounts) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/docs/roadmap")));
+    const auto write = [&](const char *rel, const QString &body) {
+        QFile f(root + QLatin1String(rel));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(body.toUtf8());
+    };
+    const QString text = para(QStringLiteral("alpha"), 30);
+    write("/docs/a.md", text + QStringLiteral(" holds 12 rows in the table\n"));
+    write("/docs/b.md", text + QStringLiteral(" holds 14 rows in the table\n"));
+    write("/docs/roadmap/1.md", QStringLiteral("- Item.\n  Kind: fix.\n  Source: review.\n"));
+
+    RemoteControl rc(nullptr);
+    const auto ask = [&](const QJsonValue &kinds) {
+        return rc.cmdDocDedup({{QStringLiteral("caller_cwd"), root},
+                               {QStringLiteral("kinds"), kinds}}).object();
+    };
+    const QJsonObject r = ask(QJsonArray{QStringLiteral("figure_mismatch")});
+    const std::string dump = QJsonDocument(r).toJson().toStdString();
+    const QJsonArray found = r.value(QStringLiteral("findings")).toArray();
+    ASSERT_EQ(found.size(), 1) << dump;
+    EXPECT_EQ(found.at(0).toObject().value(QStringLiteral("kind")).toString(),
+              QStringLiteral("figure_mismatch"));
+    EXPECT_EQ(r.value(QStringLiteral("counts")).toObject()
+                  .value(QStringLiteral("near_duplicate")).toInt(), 1) << dump;
+    EXPECT_FALSE(r.contains(QStringLiteral("pairs"))) << dump;
+    EXPECT_FALSE(r.contains(QStringLiteral("clusters"))) << dump;
+    EXPECT_EQ(r.value(QStringLiteral("trailers_excluded")).toInt(), 2) << dump;
+
+    const QJsonObject bad = ask(QJsonArray{QStringLiteral("figure_mismatches")});
+    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    EXPECT_EQ(bad.value(QStringLiteral("accepted")).toArray().size(), 2);
+}

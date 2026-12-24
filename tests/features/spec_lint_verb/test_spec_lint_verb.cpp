@@ -1671,3 +1671,31 @@ TEST(SpecLintVerb, Ants7071ScopedCountsCoverTheWholeScan) {
         << "an unscoped run emits no split";
     EXPECT_FALSE(unscoped.contains(QStringLiteral("counts_out_of_diff")));
 }
+
+// ANTS-7921 — specs older than the format flood a run with missing_section, and
+// the mark that exempts one was named only in the tool text.
+TEST(SpecLintVerb, Ants7921ManyOldSpecsNameTheMark) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp.path());
+    ASSERT_TRUE(writeText(
+        root + QStringLiteral("/docs/standards/spec-format.md"),
+        QStringLiteral("# Spec format\n\n<!-- required-sections -->\n```\n"
+                       "## 1. Problem\n## 2. Surface\n```\n")));
+    const auto writeOld = [&](int n, const QString &mark = {}) {
+        return writeText(root + QStringLiteral("/docs/specs/OLD-%1.md").arg(n),
+                         QStringLiteral("# OLD — a spec\n\n%1Prose.\n").arg(mark));
+    };
+    const QString mark = QStringLiteral("<!-- spec-lint: no-required-sections -->");
+    for (int n = 1; n <= 4; ++n) ASSERT_TRUE(writeOld(n));
+    EXPECT_FALSE(callLint(root).contains(QStringLiteral("missing_section_hint")));
+
+    ASSERT_TRUE(writeOld(5));
+    const QJsonObject r = callLint(root);
+    EXPECT_TRUE(r.value(QStringLiteral("missing_section_hint")).toString().contains(mark))
+        << dump(r).toStdString();
+
+    // The mark works: a marked spec stops counting.
+    ASSERT_TRUE(writeOld(5, mark + QStringLiteral("\n\n")));
+    EXPECT_FALSE(callLint(root).contains(QStringLiteral("missing_section_hint")));
+}

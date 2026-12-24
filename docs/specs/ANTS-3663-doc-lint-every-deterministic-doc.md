@@ -91,12 +91,19 @@ records why six of the nine are unobservable without editing a frozen engine.
   "path": "docs/",            // file or dir; absent → the docs_dir default,
                               //   matching doc_integrity, NOT doc_citations'
                               //   missing_field (that verb is file-scoped)
+  "paths": ["docs/a.md"],     // several in one call; wins over path. Empty,
+                              //   or not an array of paths → bad_args
+  "kinds": ["broken_link"],   // list only these kinds; default: every kind
   "checks": ["doc_integrity"],// default: all six; unknown name → bad_args
   "fix": false,               // opt-in; § 2.3
   "dry_run": false,           // preview; § 2.3. bad_args unless fix:true
   "staged": false,            // check the git index copy; § 2.7
   "max_findings": 500 }       // default 500, clamped to [1, 5000]
 ```
+
+`kinds` narrows `findings[]`, and `pairs` and `clusters` when it leaves out
+`near_duplicate`. `counts` still describes the whole run. `kinds_unmatched`
+names each kind asked for that the run never found: it is clean, or mistyped.
 
 The cap is applied **after** INV-7's total sort, never before: the retained page
 is therefore a deterministic prefix, and raising the cap only ever appends. A
@@ -210,11 +217,11 @@ is wrong by two orders of magnitude on a real corpus.
 | Checker | `check_stats` entries |
 |---|---|
 | `doc_citations` | `unparsed_total`, `unresolved_total` (ANTS-7812), `examples_suppressed` |
-| `doc_symbols` | a nested `counts` object — `total`, `resolved`, `unresolved`, `not_checked` — plus `needles_total`, `needles_checked` and `truncated` |
+| `doc_symbols` | a nested `counts` object — `total`, `resolved`, `unresolved`, `not_checked` — plus `needles_total`, `needles_checked`, `truncated`, and `unresolved_bare` with `unresolved_bare_total`: the distinct bare names that resolve nowhere and raise no finding, the first of each as `{symbol, doc, doc_line}` |
 | `spec_lint` | `sections_checked`, `line_count`, `truncated` |
 | `doc_integrity` | — (its envelope carries no scalar beyond `counts`) |
-| `doc_dedup` | `passages_total`, `passages_compared`, `truncated` (`pairs[]` and `clusters[]` are hoisted to the top level) |
-| `doc_facts` | `version_claims_checked`, `verb_calls_checked`, `version_unavailable`, `schema_unavailable` (§ 2.6) |
+| `doc_dedup` | `passages_total`, `passages_compared`, `truncated`, `sections_excluded`, `trailers_excluded` (`pairs[]` and `clusters[]` are hoisted to the top level) |
+| `doc_facts` | `version_claims_checked`, `verb_calls_checked`, `version_unavailable`, `schema_unavailable` (§ 2.6), and `version_hint` beside a true `version_unavailable` |
 
 `doc_symbols`' entry is a nested object, not four dotted keys: it is that verb's
 own shape (ANTS-3661 § 2.2) and flattening it would collide by name with this
@@ -372,7 +379,7 @@ statistic, or an *incomplete run*:
 | `unresolved` citations | `check_stats` `unresolved_total`, not a finding (INV-4, ANTS-7812) | — |
 | `read_budget_exhausted` | `check_errors[]` — the citation statuses are a floor | `read_budget_exhausted` |
 | `basename_index_truncated` | `check_errors[]` — same, resolution was degraded | `basename_index_truncated` |
-| `truncated` | `check_errors[]` — same, the citation set itself is partial | `citations_truncated` |
+| `truncated` | `check_errors[]` — same, the citation set itself is partial. The verb lifts this checker's page caps, so only its line limit cuts the set | `citations_truncated` |
 
 **The seventh row is the one an implementer building from a shipped envelope
 would miss.** `doc_citations`' top-level `truncated` is not one flag but three
@@ -630,7 +637,7 @@ did not — the asymmetry is deliberate, not an oversight.
 | Channel | Element | `reason` values |
 |---|---|---|
 | `skipped[]` | `{file, reason}` | `read_failed`, `doc_cap`, `too_large` |
-| `check_errors[]` | `{verb, file, reason}` | `check_failed`, `read_budget_exhausted`, `basename_index_truncated`, `citations_truncated` |
+| `check_errors[]` | `{verb, file, reason}`, plus `detail` where a limit cut the check: which limit | `check_failed`, `read_budget_exhausted`, `basename_index_truncated`, `citations_truncated` |
 | `fix_errors[]` | `{file, reason}` | `write_failed`, `read_failed`, `stale`, `no_template` |
 
 **`check_errors[]` carries two kinds of entry and the `reason` is what tells
@@ -798,8 +805,8 @@ as `~/.claude/tools/check-doc.py --staged` and `spec_lint`'s `staged:true`
 **The document set** is every `*.md` that
 `git diff --cached --name-only -z --no-renames --diff-filter=ACM --relative`,
 run at the project root, lists, sorted. `--no-renames` lists a staged rename as
-an addition, which the filter keeps. `-z` prints a non-ASCII name unquoted. With `path`, it
-is the members of that list under `path`. Without `path` it is the whole project,
+an addition, which the filter keeps. `-z` prints a non-ASCII name unquoted. With `path` or `paths`, it
+is the members of that list at or under one of them. Without either it is the whole project,
 not `docs_dir`: a commit hook checks every document the commit carries.
 `docIntegrityEnumerate` is not called. A staged deletion is not listed, so it is
 not checked.
