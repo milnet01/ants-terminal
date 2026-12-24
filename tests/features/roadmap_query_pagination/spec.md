@@ -51,11 +51,17 @@ responses come back in chunks the caller can parse directly.
   between the threshold and `kSoftCapBytes` is now trimmed. With a
   threshold above `kSoftCapBytes`, the cap stays `kSoftCapBytes`. An
   explicit-`limit` page is cut to the same cap (INV-9).
+- **INV-13 / offload:false widens an explicit page (ANTS-8011).** With `limit`
+  and `offload:false` the cap is `PaginationEngine::kWidePageBytes`, still under
+  the client's 25k-token spill, so a long headline list comes back in one call.
+  Without `limit`, or with any other `offload`, the cap is `softCapBytes()`, and
+  `page_reason` names the wider page. changelog_query pages the same way.
+  *Test:* `Ants8011OffloadFalseWidensThePage`.
 - **INV-11 / one helper call site per emission branch.** The
   PaginationEngine::pageBullets call appears once per emission
   branch: two in cmdRoadmapQuery (the bullet tail the section and
-  full-file arms share, ANTS-6129, and section_index) and two in
-  cmdChangelogQuery. Source-scrape regression asserts the count.
+  full-file arms share, ANTS-6129, and section_index) and three in
+  cmdChangelogQuery (entries, version_index and the word search). Source-scrape regression asserts the count.
 
 ## Test scope
 

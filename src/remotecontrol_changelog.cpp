@@ -1306,7 +1306,8 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
         }
         const PaginationEngine::PageResult page =
             PaginationEngine::pageBullets(versions, offset,
-                                          passedLimit ? limitArg : -1);
+                                          passedLimit ? limitArg : -1, {},
+                                          PaginationEngine::pageCapBytes(req));
         out[QStringLiteral("versions")] = page.slice;
         out[QStringLiteral("count")]    = page.slice.size();
         out[QStringLiteral("total")]    = page.total;
@@ -1345,7 +1346,8 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
             matches << o;
         }
         const PaginationEngine::PageResult page = PaginationEngine::pageBullets(
-            matches, offset, passedLimit ? limitArg : 10);
+            matches, offset, passedLimit ? limitArg : 10, {},
+            PaginationEngine::pageCapBytes(req));
         out[QStringLiteral("version")] = r.version;
         out[QStringLiteral("words")]   = QJsonArray::fromStringList(r.words);
         out[QStringLiteral("found")]   = page.total > 0;
@@ -1431,7 +1433,8 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
             arr, offset, passedLimit ? limitArg : -1,
             wantDownshift
                 ? PaginationEngine::RowProjector(&rcProjectChangelogHeadlineOnly)
-                : PaginationEngine::RowProjector{});
+                : PaginationEngine::RowProjector{},
+            PaginationEngine::pageCapBytes(req));
     }
     out[QStringLiteral("entries")] = page.slice;
     out[QStringLiteral("count")]   = page.slice.size();

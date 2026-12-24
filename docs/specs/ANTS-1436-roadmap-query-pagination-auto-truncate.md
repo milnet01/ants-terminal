@@ -107,6 +107,8 @@ Constants:
   `kSoftCapBytes` to the live offload threshold less
   `kOffloadMarginBytes`, so an auto-sized page fits under it.
   Contract: `tests/features/roadmap_query_pagination/spec.md` INV-12.
+- ANTS-8011: `kWidePageBytes` replaces that cap when the caller passes
+  `limit` and `offload:false`. Contract: INV-13 there.
 
 **Why measure-then-cut over multiplier-estimate.** Cold-eyes review
 2026-05-16 H3: actual bullet sizes on this repo's `ROADMAP.md` are

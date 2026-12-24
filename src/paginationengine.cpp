@@ -46,11 +46,19 @@ int softCapBytes() {
     return qMin(kSoftCapBytes, mcp::offloadThresholdBytes() - kOffloadMarginBytes);
 }
 
+int pageCapBytes(const QJsonObject &args) {
+    const bool wide = args.contains(QStringLiteral("limit"))
+        && args.contains(QStringLiteral("offload")) && !mcp::offloadRequested(args);
+    return wide ? kWidePageBytes : softCapBytes();
+}
+
 PageResult pageBullets(const QJsonArray &filtered,
                        int offset,
                        int limit,
-                       const RowProjector &downshift) {
+                       const RowProjector &downshift,
+                       int capBytes) {
     PageResult r;
+    r.capBytes = capBytes > 0 ? capBytes : softCapBytes();
     r.total = filtered.size();
 
     // Offset clamping. Past-end returns empty slice with offset
@@ -74,7 +82,7 @@ PageResult pageBullets(const QJsonArray &filtered,
     // reserved. ANTS-5103 — at least one row: a first row larger than the
     // budget cut the page to zero rows with next_offset == offset, so a
     // client that follows next_offset looped forever.
-    const int budget = softCapBytes() - kEnvelopeOverheadBytes;
+    const int budget = r.capBytes - kEnvelopeOverheadBytes;
     auto fitToBudget = [budget](const QJsonArray &rows) -> QJsonArray {
         const int n = qMin(qMax(measureCutPoint(rows, budget), 1),
                            int(rows.size()));
@@ -132,11 +140,14 @@ PageResult pageBullets(const QJsonArray &filtered,
 
 QString shortPageReason(const PageResult &page) {
     if (!page.truncated || page.slice.size() >= page.limit) return QString();
-    return QStringLiteral(
+    const QString reason = QStringLiteral(
         "stopped at %1 of the %2 rows asked for: a page is cut to %3 bytes "
         "so it stays inline; pass offset:%4 for the next page")
-        .arg(page.slice.size()).arg(page.limit).arg(softCapBytes())
+        .arg(page.slice.size()).arg(page.limit).arg(page.capBytes)
         .arg(page.nextOffset);
+    if (page.capBytes >= kWidePageBytes) return reason;
+    return reason + QStringLiteral(", or offload:false for pages of up to %1 bytes")
+                        .arg(kWidePageBytes);
 }
 
 bool shouldEmitPaginationFields(bool callerPassedOffset,

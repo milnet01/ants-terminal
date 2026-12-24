@@ -3476,7 +3476,8 @@ void RemoteControl::RoadmapQueryCall::emitSectionPage(
         }
     } else {
         const auto secPage =
-            PaginationEngine::pageBullets(sections, offsetArg, limitArg);
+            PaginationEngine::pageBullets(sections, offsetArg, limitArg, {},
+                                          PaginationEngine::pageCapBytes(req));
         out["sections"] = secPage.slice;
         if (PaginationEngine::shouldEmitPaginationFields(
                 callerPassedOffset, callerPassedLimit, secPage.truncated)) {
@@ -3628,7 +3629,8 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
         page = PaginationEngine::pageBullets(
             filtered, offsetArg, limitArg,
             wantDownshift ? PaginationEngine::RowProjector(&rcProjectHeadlineOnly)
-                          : PaginationEngine::RowProjector{});
+                          : PaginationEngine::RowProjector{},
+            PaginationEngine::pageCapBytes(req));
     }
     // ANTS-1517 — strip bodies when include_body is false (a no-op when
     // the headline_only projection already dropped them).

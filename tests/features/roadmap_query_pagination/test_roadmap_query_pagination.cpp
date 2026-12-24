@@ -284,8 +284,8 @@ TEST(roadmap_query_pagination, Inv6SectionIndexPaginates) {
 // INV-11 — PaginationEngine::pageBullets called from exactly four
 // sites in remotecontrol.cpp: two in cmdRoadmapQuery (the bullet tail
 // the section and full-file arms share, ANTS-6129, + section_index
-// sections[], ANTS-1729) and two in cmdChangelogQuery (entries +
-// version_index, ANTS-3533).
+// sections[], ANTS-1729) and three in cmdChangelogQuery (entries,
+// version_index, ANTS-3533, and the word search's matches).
 TEST(roadmap_query_pagination, Inv11HelperCallSiteCount) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
@@ -296,10 +296,10 @@ TEST(roadmap_query_pagination, Inv11HelperCallSiteCount) {
         ++count;
         pos += needle.size();
     }
-    expect(count == 4,
+    expect(count == 5,
            "INV-11: PaginationEngine::pageBullets must be called "
-           "exactly 4 times in remotecontrol.cpp (2 in cmdRoadmapQuery + "
-           "2 in cmdChangelogQuery). If you added another emission "
+           "exactly 5 times in remotecontrol.cpp (2 in cmdRoadmapQuery + "
+           "3 in cmdChangelogQuery). If you added another emission "
            "branch, wire it through the helper too.");
     // ANTS-6129 — one shared bullet tail, called from both arms.
     expect(contains(cpp, "emitBulletPage(filtered, counts, /*inSection=*/true);") &&
@@ -363,6 +363,46 @@ TEST(roadmap_query_pagination, Ants7829ShortPageSaysWhy) {
     EXPECT_TRUE(o.value(QStringLiteral("page_reason")).toString().contains(
         QStringLiteral("offset:%1").arg(o.value(QStringLiteral("next_offset")).toInt())))
         << QJsonDocument(o).toJson().left(600).constData();
+}
+
+// ANTS-8011 — a caller that wants a long list in one call says offload:false:
+// the page then runs to kWidePageBytes, and the default page's reason says so.
+TEST(roadmap_query_pagination, Ants8011OffloadFalseWidensThePage) {
+    const OffloadRestore restore;
+    mcp::setOffloadConfig(true, 16384, 2048);
+    using namespace PaginationEngine;
+    const QString limit = QStringLiteral("limit"), offload = QStringLiteral("offload");
+    EXPECT_EQ(pageCapBytes({{limit, 400}}), softCapBytes());
+    EXPECT_EQ(pageCapBytes({{offload, false}}), softCapBytes()) << "no limit, no wide page";
+    EXPECT_EQ(pageCapBytes({{limit, 400}, {offload, true}}), softCapBytes());
+    EXPECT_EQ(pageCapBytes({{limit, 400}, {offload, false}}), kWidePageBytes);
+
+    const auto arr = makeBullets(600);   // ~100 KB compact
+    const auto narrow = pageBullets(arr, 0, 500);
+    const auto wide   = pageBullets(arr, 0, 500, {}, kWidePageBytes);
+    EXPECT_GT(wide.slice.size(), 3 * narrow.slice.size());
+    EXPECT_LE(QJsonDocument(wide.slice).toJson(QJsonDocument::Compact).size(), kWidePageBytes);
+    EXPECT_TRUE(shortPageReason(narrow).contains(QStringLiteral("offload:false")));
+    EXPECT_FALSE(shortPageReason(wide).contains(QStringLiteral("offload:false")));
+
+    // Through the verb.
+    QTemporaryDir tmp;
+    QFile f(tmp.filePath(QStringLiteral("ROADMAP.md")));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("# Roadmap\n\n## Work\n\n");
+    for (int i = 0; i < 300; ++i)
+        f.write("- \xF0\x9F\x93\x8B [ANTS-" + QByteArray::number(8000 + i) + "] **"
+                + QByteArray(100, 'h') + ".**\n");
+    f.close();
+    RemoteControl rc(nullptr);
+    const auto rowsWith = [&](bool offloadArg) {
+        return rc.cmdRoadmapQuery({{QStringLiteral("caller_cwd"), tmp.path()},
+                                   {limit, 500}, {offload, offloadArg},
+                                   {QStringLiteral("mode"), QStringLiteral("headline_only")}})
+            .object().value(QStringLiteral("count")).toInt();
+    };
+    EXPECT_EQ(rowsWith(false), 300);
+    EXPECT_LT(rowsWith(true), 300);
 }
 
 // `total` counts the rows the filter kept, not the roadmap's.

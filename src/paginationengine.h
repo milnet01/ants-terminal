@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 
 #include <functional>
@@ -40,6 +41,15 @@ constexpr int kOffloadMarginBytes = 2048;
 // threshold on every call, so a Settings change applies to the next page.
 int softCapBytes();
 
+// ANTS-8011 — the page a caller gets that asked for `limit` rows and for no
+// offload (offload:false): too big to stay inline by default, and still under
+// the MCP client's 25k-token spill.
+constexpr int kWidePageBytes = 65536;
+
+// The page cap `args` asks for: kWidePageBytes with `limit` and offload:false,
+// else softCapBytes().
+int pageCapBytes(const QJsonObject &args);
+
 // Hard clamps on caller-supplied args, per spec INV-8/INV-9.
 constexpr int kMaxLimit = 500;
 constexpr int kMinLimit = 1;
@@ -54,6 +64,7 @@ struct PageResult {
     int        nextOffset = -1;    // valid iff truncated; else -1
     bool       downshifted = false;  // ANTS-3543 — rows projected to their
                                      // lean shape to fit more items in budget.
+    int        capBytes = 0;         // the page cap in force
 };
 
 // Slice `filtered` per `offset` + `limit`. Either way the slice is cut to the
@@ -77,10 +88,12 @@ struct PageResult {
 //   the FULL `filtered` so a scanning caller keeps every row's identity
 //   instead of losing the tail (PageResult.downshifted = true). Default {}
 //   → byte-identical to pre-3543 behaviour. Never mutates `filtered`.
+// - `capBytes`: the page cap, from pageCapBytes(). 0 means softCapBytes().
 PageResult pageBullets(const QJsonArray &filtered,
                        int offset,
                        int limit,
-                       const RowProjector &downshift = {});
+                       const RowProjector &downshift = {},
+                       int capBytes = 0);
 
 // True when the caller-supplied (offset, limit) pair should produce
 // pagination fields on the envelope. Reasoning: pre-1436 callers
