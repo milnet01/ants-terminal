@@ -64,16 +64,72 @@ QString dropTrailingComment(const QString &t) {
     return t;
 }
 
-bool compared(const QString &t) {
+// The leads that open a comment line, by the file's kind: in CSS a line may
+// open with `#id` or `--name`.
+bool opensComment(const QString &t, bool style) {
+    for (const char *lead : {"//", "/*", "*", "<!--", "{#"})
+        if (t.startsWith(QLatin1String(lead))) return true;
+    return !style && (t.startsWith(QLatin1Char('#')) || t.startsWith(QLatin1String("--")));
+}
+
+// ANTS-7922 — drops the lines of a list that is written alike in many files and
+// is no copied code: an import list over several lines, and a template's table
+// head.
+class ListSkipper {
+public:
+    explicit ListSkipper(bool markup) : m_markup(markup) {}
+
+    // True when `t`, a trimmed line, belongs to such a list.
+    bool skips(const QString &t) {
+        if (!m_close.isEmpty()) {
+            if (t.contains(m_close, Qt::CaseInsensitive)) m_close.clear();
+            return true;
+        }
+        struct Opener { QRegularExpression re; QString close; };
+        static const QList<Opener> kImports = {
+            // Python: from x import (
+            {QRegularExpression(QStringLiteral("^from\\s+\\S+\\s+import\\s*\\([^)]*$")), QStringLiteral(")")},
+            // JavaScript and TypeScript: import { and export {
+            {QRegularExpression(QStringLiteral(
+                 "^(?:import(?:\\s+type)?(?:\\s+\\w+\\s*,)?|export(?:\\s+type)?)\\s*\\{[^}]*$")),
+             QStringLiteral("}")},
+            // Rust: use a::{
+            {QRegularExpression(QStringLiteral("^(?:pub(?:\\([^)]*\\))?\\s+)?use\\s+[\\w:]+::\\{[^;]*$")),
+             QStringLiteral(";")},
+            // Go: import (
+            {QRegularExpression(QStringLiteral("^import\\s*\\($")), QStringLiteral(")")}};
+        for (const Opener &o : kImports)
+            if (o.re.match(t).hasMatch()) {
+                m_close = o.close;
+                return true;
+            }
+        if (!m_markup) return false;
+        static const QRegularExpression head(QStringLiteral("^<thead[\\s>]"),
+                                             QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression headCell(QStringLiteral("^<th[\\s>]"),
+                                                 QRegularExpression::CaseInsensitiveOption);
+        if (head.match(t).hasMatch()) {
+            const QString close = QStringLiteral("</thead>");
+            if (!t.contains(close, Qt::CaseInsensitive)) m_close = close;
+            return true;
+        }
+        return headCell.match(t).hasMatch();
+    }
+
+private:
+    bool m_markup;
+    QString m_close;   // what ends the list being skipped; empty outside one
+};
+
+bool compared(const QString &t, bool style) {
     static const QRegularExpression punctOnly(QStringLiteral("^[\\s{}()\\[\\];,.:]*$"));
     static const QRegularExpression elseLine(QStringLiteral("^\\}?\\s*else\\s*\\{?$"));
     static const QRegularExpression access(
         QStringLiteral("^(?:public|private|protected)(?:\\s+(?:slots|Q_SLOTS))?\\s*:$"));
     static const QRegularExpression import(
-        QStringLiteral("^(?:import\\s|from\\s+\\S+\\s+import\\s|using\\s+namespace\\s|package\\s)"));
-    if (t.isEmpty()) return false;
-    for (const char *lead : {"//", "/*", "*", "#", "--"})
-        if (t.startsWith(QLatin1String(lead))) return false;
+        QStringLiteral("^(?:import\\s|from\\s+\\S+\\s+import\\s|using\\s+namespace\\s|package\\s"
+                       "|(?:pub\\s+)?use\\s+[\\w:\\\\]+[^=(]*;$)"));
+    if (t.isEmpty() || opensComment(t, style)) return false;
     return !punctOnly.match(t).hasMatch() && !elseLine.match(t).hasMatch()
         && !access.match(t).hasMatch() && !import.match(t).hasMatch();
 }
@@ -109,14 +165,21 @@ QString normaliseNames(const QString &t) {
     return out;
 }
 
-File load(const QString &rel, const QString &text, bool names, QHash<QString, int> *vocab) {
+File load(const QString &rel, const QString &text, bool names,
+          const QList<QRegularExpression> &ignore, QHash<QString, int> *vocab) {
     static const QRegularExpression ws(QStringLiteral("\\s+"));
     File f;
     f.rel = rel;
+    const bool style = CodeWalk::isStyleSheet(rel);
+    ListSkipper lists(CodeWalk::isMarkupPage(rel));
+    const auto ignored = [&ignore](const QString &t) {
+        return std::any_of(ignore.cbegin(), ignore.cend(),
+                           [&t](const QRegularExpression &re) { return re.match(t).hasMatch(); });
+    };
     const QStringList lines = text.split(QLatin1Char('\n'));
     for (int i = 0; i < lines.size(); ++i) {
         const QString t = dropTrailingComment(lines.at(i).trimmed());
-        if (!compared(t)) continue;
+        if (lists.skips(t) || !compared(t, style) || ignored(t)) continue;
         QString n = QString(t).replace(ws, QStringLiteral(" "));
         if (names) n = normaliseNames(n);
         f.raw.append(t);
@@ -333,6 +396,7 @@ struct Options {
     double similarity = kDefaultSimilarity;
     int top = kDefaultTop;
     bool names = false;
+    QList<QRegularExpression> ignore;
 };
 
 // The arguments, or a bad_args refusal.
@@ -347,10 +411,21 @@ QJsonObject parseOptions(const QJsonObject &args, const QString &verb, Options *
     bad = mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, 500, &o->top);
     if (!bad.isEmpty()) return bad;
     o->names = args.value(QStringLiteral("normalise_names")).toBool(false);
+    QStringList ignore;
+    bad = mcp::stringList(args, verb, QStringLiteral("ignore"), &ignore);
+    if (!bad.isEmpty()) return bad;
+    for (const QString &pattern : std::as_const(ignore)) {
+        const QRegularExpression re(pattern);
+        if (!re.isValid())
+            return mcp::refusal(QStringLiteral("bad_args"),
+                                QStringLiteral("%1: \"ignore\" holds \"%2\", not a regular expression: %3")
+                                    .arg(verb, pattern, re.errorString()));
+        o->ignore.append(re);
+    }
     return {};
 }
 
-QList<File> loadFiles(const QString &rootCanonical, const QStringList &paths, bool names,
+QList<File> loadFiles(const QString &rootCanonical, const QStringList &paths, const Options &opt,
                       int *linesCompared) {
     const QDir root(rootCanonical);
     QHash<QString, int> vocab;
@@ -358,7 +433,8 @@ QList<File> loadFiles(const QString &rootCanonical, const QStringList &paths, bo
     for (const QString &abs : paths) {
         QFile in;   // ANTS-6454 — re-checked at the open, not only at the walk
         if (!PathValidation::openInsideProject(in, rootCanonical, abs)) continue;
-        files.append(load(root.relativeFilePath(abs), QString::fromUtf8(in.readAll()), names, &vocab));
+        files.append(load(root.relativeFilePath(abs), QString::fromUtf8(in.readAll()), opt.names,
+                          opt.ignore, &vocab));
         *linesCompared += int(files.last().ids.size());
     }
     return files;
@@ -475,11 +551,11 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     Options opt;
     if (QJsonObject bad = parseOptions(args, verb, &opt); !bad.isEmpty()) return bad;
 
-    const CodeWalk::Result walked = CodeWalk::collectFromArgs(rootCanonical, args, verb);
+    const CodeWalk::Result walked = CodeWalk::collectFromArgs(rootCanonical, args, verb, /*includeStyles=*/true);
     if (!walked.refusal.isEmpty()) return walked.refusal;
 
     int linesCompared = 0;
-    const QList<File> files = loadFiles(rootCanonical, walked.files, opt.names, &linesCompared);
+    const QList<File> files = loadFiles(rootCanonical, walked.files, opt, &linesCompared);
     const QList<Match> matches = Finder(files, opt.minLines, opt.similarity, opt.names).run();
     Grouper g;
     QHash<int, Group> groups = groupMatches(matches, g);

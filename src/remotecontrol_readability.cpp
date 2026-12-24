@@ -27,7 +27,7 @@ QJsonDocument RemoteControl::cmdFunctionSizes(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("function_sizes"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(FunctionSizes::run(
-        root, ants::pickPresentKeys(req, {"paths", "top", "min_lines", "offset", "per_path",
+        root, ants::pickPresentKeys(req, {"paths", "exclude", "top", "min_lines", "offset", "per_path",
                                           "include_tests", "include_generated"})));
 }
 
@@ -45,8 +45,8 @@ QJsonDocument RemoteControl::cmdCommentClaims(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("comment_claims"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(CommentClaims::run(
-        root, ants::pickPresentKeys(req, {"paths", "limit", "offset", "include_tests",
-                                          "include_generated"})));
+        root, ants::pickPresentKeys(req, {"paths", "exclude", "limit", "offset",
+                                          "include_tests", "include_generated"})));
 }
 
 QJsonDocument RemoteControl::cmdDuplicateBlocks(const QJsonObject &req) {
@@ -55,7 +55,7 @@ QJsonDocument RemoteControl::cmdDuplicateBlocks(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("duplicate_blocks"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(DuplicateBlocks::run(
-        root, ants::pickPresentKeys(req, {"paths", "min_lines", "similarity",
-                                          "normalise_names", "top", "include_tests",
+        root, ants::pickPresentKeys(req, {"paths", "exclude", "ignore", "min_lines",
+                                          "similarity", "normalise_names", "top", "include_tests",
                                           "include_generated"})));
 }

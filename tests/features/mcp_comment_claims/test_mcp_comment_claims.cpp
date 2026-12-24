@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMap>
 #include <QTemporaryDir>
 
 #include <fstream>
@@ -403,7 +404,7 @@ TEST(CommentClaims, Inv11MoreSlashCommentSuffixes) {
                   QStringLiteral("// %1\n").arg(ticket).toUtf8());
         expected.append(ticket);
     }
-    // HTML has no `//` comments, so it stays unread rather than misread.
+    // A page's own text has no `//` comments (Inv15 covers its script blocks).
     writeFile(dir->filePath("src/page.html"), "// ANTS-660 page text\n");
     const QJsonObject r = call(*dir, {{QStringLiteral("paths"), QJsonArray{QStringLiteral("src")}}});
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << QJsonDocument(r).toJson().constData();
@@ -477,6 +478,36 @@ TEST(CommentClaims, Inv14PackagingFilesAreRead) {
         << QJsonDocument(r).toJson().constData();
     EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject()
                   .value(QStringLiteral("unread_files")).toInt(), 1) << "odd.in makes no known file";
+}
+
+// ANTS-7869 — a page's comments, those in its script and style blocks, and a
+// stylesheet's are read, each at its own line.
+TEST(CommentClaims, Inv15PagesAndStyleSheetsAreRead) {
+    std::unique_ptr<QTemporaryDir> dir(fixture());
+    writeFile(dir->filePath("src/page.html"),
+              "<!-- ANTS-801 markup -->\n"                                  // 1
+              "<p>// ANTS-802 text</p>\n"                                    // 2
+              "{# ANTS-803\n   template #}\n"                              // 3-4
+              "<script\n   type=\"module\">\n"                            // 5-6
+              "const u = \"// ANTS-804\";\n// ANTS-805 script\n"         // 7-8
+              "</script>\n"                                                  // 9
+              "<style>\n/* ANTS-806 style */\n</style>\n"                 // 10-12
+              "<!-- ANTS-807 after -->\n");                                  // 13
+    writeFile(dir->filePath("src/site.css"), "a { background: url(https://x/ANTS-808); } /* ANTS-809 */\n");
+    writeFile(dir->filePath("src/site.scss"), "// ANTS-810 sass\n");
+    writeFile(dir->filePath("src/skip.css"), "/* ANTS-811 */\n");
+    const QJsonObject r = call(*dir, {{QStringLiteral("exclude"), QJsonArray{QStringLiteral("skip.css")}}});
+    QMap<QString, int> at;
+    for (const QJsonObject &o : rows(r, "findings", QStringLiteral("unknown_ticket")))
+        at.insert(o.value(QStringLiteral("quote")).toString(), o.value(QStringLiteral("line")).toInt());
+    const QMap<QString, int> want = {{QStringLiteral("ANTS-801"), 1}, {QStringLiteral("ANTS-803"), 3},
+                                     {QStringLiteral("ANTS-805"), 8}, {QStringLiteral("ANTS-806"), 11},
+                                     {QStringLiteral("ANTS-807"), 13}, {QStringLiteral("ANTS-809"), 1},
+                                     {QStringLiteral("ANTS-810"), 1}};
+    for (auto it = want.cbegin(); it != want.cend(); ++it)
+        EXPECT_EQ(at.value(it.key()), it.value()) << it.key().toStdString();
+    for (const char *no : {"ANTS-802", "ANTS-804", "ANTS-808", "ANTS-811"})
+        EXPECT_FALSE(at.contains(QLatin1String(no))) << no;
 }
 
 TEST(CommentClaims, Inv8Refusals) {

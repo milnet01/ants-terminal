@@ -272,6 +272,64 @@ TEST(DuplicateBlocks, Inv8Refusals) {
               QStringLiteral("bad_path"));
 }
 
+// ANTS-7922 — a list written alike in many files is no copied code.
+TEST(DuplicateBlocks, Inv11ImportListsAndTableHeadsAreNotCode) {
+    const QByteArray py = "from app.models import (\n    Alpha,\n    Beta,\n    Gamma,\n    Delta,\n    Epsilon,\n)\n";
+    const QByteArray js = "import {\n  alpha,\n  beta,\n  gamma,\n  delta,\n  epsilon,\n} from './lib';\n";
+    const QByteArray rs = "use crate::models::{\n    Alpha,\n    Beta,\n    Gamma,\n    Delta,\n    Epsilon,\n};\n";
+    const QByteArray head = "<thead class=\"t\">\n<tr>\n<th>Name</th>\n<th>Phone</th>\n<th>Email</th>\n"
+                            "<th>City</th>\n<th>Notes</th>\n</tr>\n</thead>\n";
+    std::unique_ptr<QTemporaryDir> lists(dirWith({{"src/a.py", py}, {"src/b.py", py},
+                                                  {"src/a.js", js}, {"src/b.js", js},
+                                                  {"src/a.rs", rs}, {"src/b.rs", rs},
+                                                  {"src/a.html", head}, {"src/b.html", head}}));
+    EXPECT_TRUE(groups(call(*lists)).isEmpty()) << QJsonDocument(call(*lists)).toJson().constData();
+
+    // The code after a list is still compared, and an exported function is code.
+    const QByteArray fn = "export function run(values) {\n  let total = 0;\n  total += values.length;\n"
+                          "  store(total);\n  notify(total);\n  return total;\n}\n";
+    std::unique_ptr<QTemporaryDir> code(dirWith({{"src/a.js", js + fn}, {"src/b.js", js + fn}}));
+    const QJsonArray g = groups(call(*code));
+    ASSERT_EQ(g.size(), 1);
+    EXPECT_EQ(g.first().toObject().value(QStringLiteral("sites")).toArray().first().toObject()
+                  .value(QStringLiteral("start")).toInt(), 8);
+}
+
+// ANTS-7922 — `ignore` drops the lines a caller names, whatever block they make.
+TEST(DuplicateBlocks, Inv12IgnoreDropsMatchingLines) {
+    std::unique_ptr<QTemporaryDir> dir(dirWith({{"src/a.cpp", kBlock}, {"src/b.cpp", kBlock}}));
+    ASSERT_EQ(groups(call(*dir)).size(), 1);
+    const QJsonArray total{QStringLiteral("\\btotal\\b")};
+    EXPECT_TRUE(groups(call(*dir, {{QStringLiteral("ignore"), total}})).isEmpty());
+    const auto code = [&](const QJsonValue &ignore) {
+        return call(*dir, {{QStringLiteral("ignore"), ignore}}).value(QStringLiteral("code")).toString();
+    };
+    EXPECT_EQ(code(QJsonArray{QStringLiteral("(")}), QStringLiteral("bad_args"));
+    EXPECT_EQ(code(QStringLiteral("total")), QStringLiteral("bad_args"));
+}
+
+// ANTS-7869 — `exclude` leaves files out, and a directory walk reads CSS.
+TEST(DuplicateBlocks, Inv13ExcludeAndStyleSheets) {
+    const QByteArray css = "#panel {\n  color: red;\n  --gap: 4px;\n  margin: 0 auto;\n  padding: 2px;\n  border: 0;\n}\n";
+    std::unique_ptr<QTemporaryDir> dir(dirWith({{"src/a.css", css}, {"src/b.css", css},
+                                                {"src/i18n/help_de.css", css}}));
+    const QJsonObject all = call(*dir);
+    ASSERT_EQ(groups(all).size(), 1) << QJsonDocument(all).toJson().constData();
+    EXPECT_EQ(groups(all).first().toObject().value(QStringLiteral("copies")).toInt(), 3);
+    EXPECT_EQ(groups(all).first().toObject().value(QStringLiteral("lines")).toInt(), 6)
+        << "#panel and --gap are CSS, not comments";
+
+    for (const char *glob : {"help_*.css", "src/i18n/", "src/i18n/help_*.css"}) {
+        const QJsonObject r = call(*dir, {{QStringLiteral("exclude"), QJsonArray{QLatin1String(glob)}}});
+        ASSERT_EQ(groups(r).size(), 1) << glob;
+        EXPECT_EQ(groups(r).first().toObject().value(QStringLiteral("copies")).toInt(), 2) << glob;
+        EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject()
+                      .value(QStringLiteral("skipped_excluded")).toInt(), 1) << glob;
+    }
+    EXPECT_EQ(call(*dir, {{QStringLiteral("exclude"), QStringLiteral("*.css")}})
+                  .value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+}
+
 TEST(DuplicateBlocks, Inv9Wiring) {
     const auto slurp = [](const char *rel) {
         std::ifstream f(std::string(ANTS_SRC_DIR) + rel);

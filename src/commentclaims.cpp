@@ -54,7 +54,7 @@ bool attributes(QString between) {
     return between.isEmpty() || kLinks.contains(between);
 }
 
-enum class Family { None, CLike, Hash, Lua, Asm };
+enum class Family { None, CLike, Hash, Lua, Asm, Css, Markup };
 
 // ANTS-7443 (F437) — suffixes FileOutline already classifies come from its
 // lists; the sets here hold only what FileOutline does not read. Hash is asked
@@ -83,6 +83,8 @@ Family familyBySuffix(const QString &fileName) {
         return Family::CLike;
     if (s == QLatin1String("lua")) return Family::Lua;
     if (FileOutline::isAsmExt(s)) return Family::Asm;   // ANTS-6801
+    if (CodeWalk::isStyleSheet(fileName)) return Family::Css;     // ANTS-7869
+    if (CodeWalk::isMarkupPage(fileName)) return Family::Markup;
     return Family::None;
 }
 
@@ -98,7 +100,8 @@ Family familyFor(const QString &fileName, const QString &text) {
 
 class Harvester {
 public:
-    Harvester(const QString &text, Family f) : m_t(text), m_f(f) {}
+    Harvester(const QString &text, Family f, int firstLine = 1)
+        : m_t(text), m_f(f), m_line(firstLine) {}
 
     QList<Block> run() {
         const int n = m_t.size();
@@ -106,7 +109,16 @@ public:
         while (m_i < n) {
             const QChar c = m_t.at(m_i);
             if (c == QLatin1Char('\n')) { ++m_line; ++m_i; continue; }
-            if (m_f == Family::CLike) {
+            if (m_f == Family::Markup) {
+                if (at("<!--")) { blockComment(QStringLiteral("-->"), 4); continue; }
+                if (at("{#")) { blockComment(QStringLiteral("#}"), 2); continue; }
+                if (c == QLatin1Char('<') && codeBlock()) continue;
+            } else if (m_f == Family::Css) {
+                // Sass and Less take `//`; a bare url(https://…) is no comment.
+                if (at("//") && (m_i == 0 || m_t.at(m_i - 1).isSpace())) { lineComment(2); continue; }
+                if (at("/*")) { blockComment(QStringLiteral("*/"), 2); continue; }
+                if (c == QLatin1Char('"') || c == QLatin1Char('\'')) { quoted(c); continue; }
+            } else if (m_f == Family::CLike) {
                 if (at("//")) { lineComment(2); continue; }
                 if (at("/*")) { blockComment(QStringLiteral("*/"), 2); continue; }
                 if (c == QLatin1Char('"')) { cString(); continue; }
@@ -173,6 +185,28 @@ private:
         m_line += int(parts.size()) - 1;
         m_lastLineComment = -1;
         m_i = qMin(int(m_t.size()), end + int(close.size()));
+    }
+
+    // At a <script> or <style> tag: reads the block's comments by its own
+    // syntax and moves past it. False at any other tag.
+    bool codeBlock() {  // NOLINT(misc-no-recursion): the block is read as another family
+        static const QRegularExpression open(QStringLiteral("<(script|style)\\b[^>]*>"),
+                                             QRegularExpression::CaseInsensitiveOption);
+        const QRegularExpressionMatch m =
+            open.match(m_t, m_i, QRegularExpression::NormalMatch,
+                       QRegularExpression::AnchorAtOffsetMatchOption);
+        if (!m.hasMatch()) return false;
+        const int start = int(m.capturedEnd());
+        int end = int(m_t.indexOf(QStringLiteral("</") + m.captured(1), start, Qt::CaseInsensitive));
+        if (end < 0) end = int(m_t.size());
+        const int firstLine = m_line + int(m.captured(0).count(QLatin1Char('\n')));
+        const QString body = m_t.mid(start, end - start);
+        const bool style = m.captured(1).compare(QLatin1String("style"), Qt::CaseInsensitive) == 0;
+        m_blocks += Harvester(body, style ? Family::Css : Family::CLike, firstLine).run();
+        m_line = firstLine + int(body.count(QLatin1Char('\n')));
+        m_lastLineComment = -1;
+        m_i = end;
+        return true;
     }
 
     // Moves past `close`, counting the lines it crosses.
@@ -648,7 +682,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QJsonObject badOffset = mcp::boundedInt(args, verb, QStringLiteral("offset"),
                                                   0, 0, kMaxOffset, &offset);
     if (!badOffset.isEmpty()) return badOffset;
-    const CodeWalk::Result files = CodeWalk::collectFromArgs(rootCanonical, args, verb);
+    const CodeWalk::Result files = CodeWalk::collectFromArgs(rootCanonical, args, verb, /*includeStyles=*/true);
     if (!files.refusal.isEmpty()) return files.refusal;
 
     const KnownIds known = roadmapIds(rootCanonical);

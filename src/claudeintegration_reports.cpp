@@ -300,6 +300,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["paths"] = makeWalkPathsProp(QStringLiteral(
                         "Files or directories, project-relative or absolute. Default: "
                         "source_roots, else src, else the root."));
+                    props["exclude"] = makeWalkExcludeProp();
                     {
                         QJsonObject p;
                         p["type"] = "integer";
@@ -420,7 +421,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     t["detail"] = QStringLiteral(
                         "ANTS-5786. Contract: tests/features/mcp_comment_claims/spec.md. "
                         "Comments: // and /* */ in C-family files, # in Python, shell, CMake "
-                        "and YAML, -- in Lua. missing_quotation: a quoted text no file named "
+                        "and YAML, -- in Lua, /* */ in CSS; in a page, its own comments and those "
+                        "in <script> and <style> blocks. missing_quotation: a quoted text no file named "
                         "within 80 characters contains. dead_reference: `see X` naming a "
                         "path or a project symbol that does not exist. unknown_ticket: an id "
                         "with a roadmap prefix that the roadmap and changelog lack. census_number: ~N, "
@@ -436,6 +438,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["paths"] = makeWalkPathsProp(QStringLiteral(
                         "Files or directories, project-relative or absolute. Default: "
                         "source_roots, else src, else the root."));
+                    props["exclude"] = makeWalkExcludeProp();
                     {
                         QJsonObject p;
                         p["type"] = "integer";
@@ -474,8 +477,9 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "Refusals: bad_args, bad_path, no_project. caller_cwd Required.");
                     t["detail"] = QStringLiteral(
                         "ANTS-5785. Contract: tests/features/mcp_duplicate_blocks/spec.md. "
-                        "Compares lines in order: blank, comment, bracket-only and import lines "
-                        "are dropped. A match may skip up to 3 edited lines per side while "
+                        "Compares lines in order: blank, comment, bracket-only and import lines, "
+                        "whole import lists and template table heads are dropped. CSS, SCSS and "
+                        "Less are read too. A match may skip up to 3 edited lines per side while "
                         "matched lines stay at least `similarity` of the longer side; such a "
                         "group is diverged and diff lists the edited lines. finding_shape: "
                         "copies >= 3 or diverged (coding.md § 1.3). id: dup:<sha1 of the first "
@@ -488,6 +492,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["paths"] = makeWalkPathsProp(QStringLiteral(
                         "Files or directories, project-relative or absolute. Default: "
                         "source_roots, else src, else the root."));
+                    props["exclude"] = makeWalkExcludeProp();
                     {
                         QJsonObject p;
                         p["type"] = "integer";
@@ -514,6 +519,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                             "Match copies whose names, numbers and strings differ (default false).");
                         props["normalise_names"] = p;
                     }
+                    props["ignore"] = makeWalkPathsProp(QStringLiteral(
+                        "Regular expressions; a line one matches, trimmed, is not compared."));
                     {
                         QJsonObject p;
                         p["type"] = "integer";

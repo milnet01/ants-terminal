@@ -149,7 +149,9 @@ Result collect(const QString &rootCanonical, const QJsonArray &paths,
             // (`src`, `src/x`) count it once.
             walked += walkTree(rootCanonical, fi.canonicalFilePath(),
                 [&](const QFileInfo &f, const QString &rel) {
-                    if (!CodebaseIndex::isIndexableFile(f) || seenWalked.contains(rel))
+                    if (seenWalked.contains(rel)
+                        || !(CodebaseIndex::isIndexableFile(f)
+                             || (opts.includeStyles && isStyleSheet(f.fileName()))))
                         return false;
                     seenWalked.insert(rel);
                     return true;
@@ -177,6 +179,11 @@ Result collect(const QString &rootCanonical, const QJsonArray &paths,
         kept.insert(rel);
     }
 
+    if (!opts.exclude.isEmpty())
+        r.skippedExcluded = int(kept.removeIf([&](const QString &rel) {
+            return ProjectSettings::isGeneratedPath(rel, opts.exclude);
+        }));
+
     QStringList rels(kept.cbegin(), kept.cend());
     std::sort(rels.begin(), rels.end());
     if (rels.size() > kMaxFiles) {
@@ -194,9 +201,27 @@ Result collect(const QString &rootCanonical, const QJsonArray &paths,
     return r;
 }
 
+bool isStyleSheet(const QString &fileName) {
+    static const QSet<QString> k = {QStringLiteral("css"), QStringLiteral("scss"),
+                                    QStringLiteral("less")};
+    return k.contains(QFileInfo(fileName).suffix().toLower());
+}
+
+bool isMarkupPage(const QString &fileName) {
+    static const QSet<QString> k = {QStringLiteral("html"), QStringLiteral("htm"),
+                                    QStringLiteral("xhtml"), QStringLiteral("jinja"),
+                                    QStringLiteral("jinja2"), QStringLiteral("vue"),
+                                    QStringLiteral("svelte")};
+    return k.contains(QFileInfo(fileName).suffix().toLower());
+}
+
 Result collectFromArgs(const QString &rootCanonical, const QJsonObject &args,
-                       const QString &verb) {
+                       const QString &verb, bool includeStyles) {
     Options opts;
+    opts.includeStyles = includeStyles;
+    Result bad;
+    bad.refusal = mcp::stringList(args, verb, QStringLiteral("exclude"), &opts.exclude);
+    if (!bad.refusal.isEmpty()) return bad;
     opts.includeTests = args.value(QStringLiteral("include_tests")).toBool(false);
     opts.includeGenerated =
         args.value(QStringLiteral("include_generated")).toBool(false);
@@ -210,6 +235,7 @@ QJsonObject scannedSummary(const Result &r) {
     s[QStringLiteral("skipped_tests")] = r.skippedTests;
     s[QStringLiteral("skipped_generated")] = r.skippedGenerated;
     s[QStringLiteral("skipped_too_large")] = r.skippedTooLarge;
+    s[QStringLiteral("skipped_excluded")] = r.skippedExcluded;
     s[QStringLiteral("truncated")] = r.truncated;
     return s;
 }

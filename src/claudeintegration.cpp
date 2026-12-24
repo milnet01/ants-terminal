@@ -1707,6 +1707,10 @@ QJsonObject makeWalkPathsProp(const QString &description) {
     p["description"] = description;
     return p;
 }
+QJsonObject makeWalkExcludeProp() {   // ANTS-7869
+    return makeWalkPathsProp(QStringLiteral(
+        "Globs of files to leave out, such as \"templates/help_*.html\"; a bare name matches at any depth."));
+}
 QJsonObject makeWalkIncludeProp(const QString &files) {
     QJsonObject p;
     p["type"] = "boolean";

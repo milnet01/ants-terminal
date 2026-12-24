@@ -33,6 +33,7 @@ QJsonObject makeCompactProp();
 QJsonObject makeRawProp();
 QJsonObject makeWalkCallerCwdProp();
 QJsonObject makeWalkPathsProp(const QString &description);
+QJsonObject makeWalkExcludeProp();
 QJsonObject makeWalkIncludeProp(const QString &files);
 QJsonObject makeDryRunProp();
 QJsonObject makeEncodingProp();
