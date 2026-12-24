@@ -469,3 +469,83 @@ TEST(AuditScopeSinceLastRun, Inv13BranchDiffWithMainResolvesNormally) {
     EXPECT_FALSE(r.noChanges) << describe(r);
     EXPECT_TRUE(r.files.contains(QStringLiteral("feature.cpp"))) << describe(r);
 }
+
+// ── INV-14 / INV-15 (ANTS-8086) — what a partial run leaves behind ──────
+namespace {
+
+// A repo holding a.py and b.py, and a stand-in ruff that runs `script`.
+bool setUpStandInRuff(const QString &repo, const QString &bin, const QString &script) {
+    const QString ruff = bin + QStringLiteral("/ruff");
+    return initRepo(repo)
+        && writeFile(repo, QStringLiteral(".gitignore"), QStringLiteral(".audit_cache/\n"))
+        && writeFile(repo, QStringLiteral("a.py"), QStringLiteral("x = 1\n"))
+        && writeFile(repo, QStringLiteral("b.py"), QStringLiteral("y = 1\n"))
+        && commitAll(repo, QStringLiteral("init"))
+        && writeFile(bin, QStringLiteral("ruff"), QStringLiteral("#!/bin/sh\n") + script)
+        && QFile::setPermissions(ruff, QFileDevice::ReadOwner
+               | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+}
+
+AuditRunner::RunResult runRuff(const QString &repo, const QString &scope,
+                               const QStringList &paths = {}) {
+    AuditRunner::RunRequest req;
+    req.projectRoot = repo;
+    req.tools = {QStringLiteral("ruff")};
+    req.scope = scope;
+    req.paths = paths;
+    return AuditRunner::runAudit(req);
+}
+
+}  // namespace
+
+TEST(AuditScopeSinceLastRun, Inv14NarrowRunKeepsTheBaselineAndAnchor) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin;
+    ASSERT_TRUE(repo.isValid() && bin.isValid());
+    ASSERT_TRUE(setUpStandInRuff(repo.path(), bin.path(), QStringLiteral(
+        "a='{\"filename\":\"a.py\",\"code\":\"F1\",\"message\":\"m\"}'\n"
+        "b='{\"filename\":\"b.py\",\"code\":\"F1\",\"message\":\"m\"}'\n"
+        "case \" $* \" in *\" . \"*) echo \"[$a,$b]\";; *) echo \"[$a]\";; esac\n"
+        "exit 1\n")));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    ASSERT_TRUE(runRuff(repo.path(), QStringLiteral("auto")).ok);
+    const QString anchor = AuditCache::loadManifest(repo.path())
+        .lastRun.value("anchor_commit").toString();
+    ASSERT_FALSE(anchor.isEmpty());
+
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("x = 2\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("change")));
+    ASSERT_TRUE(runRuff(repo.path(), QStringLiteral("auto"), {QStringLiteral("a.py")}).ok);
+
+    const QJsonObject last = AuditCache::loadManifest(repo.path()).lastRun;
+    EXPECT_EQ(last.value("anchor_commit").toString(), anchor);
+    const auto sidecar = AuditCache::readFindingsSidecar(
+        repo.path(), last.value("findings_file").toString());
+    ASSERT_TRUE(sidecar.valid);
+    QStringList files;
+    for (const auto &v : sidecar.findings) files << v.toObject().value("file").toString();
+    files.sort();
+    EXPECT_EQ(files, (QStringList{QStringLiteral("a.py"), QStringLiteral("b.py")}));
+}
+
+TEST(AuditScopeSinceLastRun, Inv15FailedToolHoldsTheAnchor) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin;
+    ASSERT_TRUE(repo.isValid() && bin.isValid());
+    ASSERT_TRUE(setUpStandInRuff(repo.path(), bin.path(), QStringLiteral(
+        "[ -e \"${0%/*}/fail\" ] && exit 2\necho '[]'\n")));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    ASSERT_TRUE(runRuff(repo.path(), QStringLiteral("auto")).ok);
+
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("x = 2\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("change")));
+    ASSERT_TRUE(writeFile(bin.path(), QStringLiteral("fail"), QString()));
+    ASSERT_TRUE(runRuff(repo.path(), QStringLiteral("since-last-run")).partial);
+
+    ASSERT_TRUE(QFile::remove(bin.path() + QStringLiteral("/fail")));
+    const AuditRunner::RunResult again =
+        runRuff(repo.path(), QStringLiteral("since-last-run"));
+    EXPECT_EQ(again.byTool.value(QStringLiteral("ruff")).pathsGiven, 1);
+}

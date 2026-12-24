@@ -137,6 +137,15 @@ in v2 (roadmap follow-up).
   file.** `Ants8085ProjectConfigCannotMakeAToolWrite`.
 - **INV-29 (ANTS-8085) — a `package.json` that is no regular file is not
   read.** `Ants8085DevicePackageJsonIsNotRead`.
+- **INV-30 (ANTS-8086) — `clazy` runs `clazy-standalone`.**
+  `Ants8086ClazyRunsTheStandaloneBinaryAndSaysItHadNoFiles`.
+- **INV-31 (ANTS-8086) — clazy or clang-tidy handed no file reports
+  `no_files`, not the whole project.** Same test.
+- **INV-32 (ANTS-8086) — a failing exit code is `crashed`**: any code but 0,
+  except 1 with findings. `Ants8086FailingExitCodeIsNotClean`.
+- **INV-33 (ANTS-8086) — a finding's fingerprint is the same whether the tool
+  printed an absolute or a relative path.**
+  `Ants8086FingerprintIsTheSameForBothPathForms`.
 - **trivy's nested findings are flattened (2026-09-26 audit).** trivy's
   `Results[]` are per-target containers; `AuditEngine::flattenTrivyResults`
   turns each vulnerability, secret and misconfiguration into one entry with

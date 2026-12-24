@@ -3,6 +3,7 @@
 // (cap timing, env scrub, real tool spawning) land in v2.
 
 #include "../../_support/expect.h"
+#include "../../_support/xdg_guard.h"
 #include "auditrunner.h"
 #include "auditengine.h"  // ANTS-2182 — resolveCompileCommands
 #include "claudeintegration.h"
@@ -1432,4 +1433,64 @@ TEST(mcp_audit_run, Ants8085DevicePackageJsonIsNotRead) {
     ASSERT_TRUE(QFile::link(QStringLiteral("/dev/zero"),
                             project.filePath(QStringLiteral("package.json"))));
     EXPECT_EQ(AuditRunner::internal::eslintSkipReason(project.path(), false), QString());
+}
+
+// ──────────────────────────────────────── ANTS-8086 ──
+namespace {
+void writeStandIn(const QString &path, const QByteArray &body) {
+    writeProjectFile(path, "#!/bin/sh\n" + body);
+    EXPECT_TRUE(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                                | QFileDevice::ExeOwner));
+}
+// Runs `tool` with the stand-ins in `bin` ahead on PATH.
+AuditRunner::RunResult runStandIn(const QString &bin, const QString &root,
+                                  const QString &tool) {
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.toLocal8Bit() + ':' + qgetenv("PATH"));
+    AuditRunner::RunRequest req;
+    req.projectRoot = root;
+    req.tools       = {tool};
+    return AuditRunner::runAudit(req);
+}
+}  // namespace
+
+// INV-30 and INV-31.
+TEST(mcp_audit_run, Ants8086ClazyRunsTheStandaloneBinaryAndSaysItHadNoFiles) {
+    QTemporaryDir bin, project;
+    ASSERT_TRUE(bin.isValid() && project.isValid());
+    writeStandIn(bin.filePath("clazy"), ": > \"${0%/*}/ran-wrapper\"\n");
+    writeStandIn(bin.filePath("clazy-standalone"), ": > \"${0%/*}/ran-standalone\"\n");
+    const AuditRunner::RunResult r =
+        runStandIn(bin.path(), project.path(), QStringLiteral("clazy"));
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << " " << r.error.toStdString();
+    EXPECT_TRUE(QFile::exists(bin.filePath("ran-standalone")));
+    EXPECT_FALSE(QFile::exists(bin.filePath("ran-wrapper")));
+    const QJsonObject clazy = AuditRunner::doneEnvelope(r)
+        .value("by_tool").toObject().value("clazy").toObject();
+    EXPECT_TRUE(clazy.value("no_files").toBool());
+    EXPECT_FALSE(clazy.value("scanned_whole_project").toBool());
+}
+
+// INV-32.
+TEST(mcp_audit_run, Ants8086FailingExitCodeIsNotClean) {
+    for (const char *fails : {"echo boom >&2\nexit 2\n", "exit 1\n"}) {
+        QTemporaryDir bin, project;
+        ASSERT_TRUE(bin.isValid() && project.isValid());
+        writeStandIn(bin.filePath("ruff"), fails);
+        const AuditRunner::RunResult r =
+            runStandIn(bin.path(), project.path(), QStringLiteral("ruff"));
+        ASSERT_TRUE(r.ok) << r.code.toStdString() << " " << r.error.toStdString();
+        EXPECT_TRUE(r.incompleteTools.contains(QStringLiteral("ruff"))) << fails;
+    }
+}
+
+// INV-33.
+TEST(mcp_audit_run, Ants8086FingerprintIsTheSameForBothPathForms) {
+    const auto fps = [](const QString &file) {
+        return AuditRunner::internal::parseWithSuppression(
+            QStringLiteral("cppcheck"), file + QStringLiteral(":3:1: warning: x [id]\n"),
+            10, {}, {}, {}, QStringLiteral("/p")).fingerprints;
+    };
+    ASSERT_EQ(fps(QStringLiteral("src/a.cpp")).size(), 1);
+    EXPECT_EQ(fps(QStringLiteral("src/a.cpp")), fps(QStringLiteral("/p/src/a.cpp")));
 }

@@ -78,6 +78,13 @@ short-circuit is preserved for a genuinely empty diff.
 branch carrying one real committed change since `main`, returns that file
 with an empty `demotedReason`.
 
+**INV-14 (narrow runs, ANTS-8086)** — a run narrowed by `paths`, `checks`, a
+file-diff scope or a tool list short of the last full one keeps the recorded
+findings it did not re-check and leaves the since-last-run anchor where it was.
+
+**INV-15 (failed tools, ANTS-8086)** — a run in which a tool with files to check
+did not finish `ok` leaves the anchor where it was.
+
 ## Out of scope
 
 - The precise `delta:{added,removed,carried_forward}` — deferred to the v2

@@ -716,6 +716,9 @@ QString resolveToolFor(const QString &tool, const QString &canonProject) {
         const QFileInfo own(canonProject + QLatin1String("/node_modules/.bin/eslint"));
         if (own.isFile() && own.isExecutable()) return own.filePath();
     }
+    // `clazy` is the compiler wrapper; the standalone binary takes our arguments.
+    if (tool == QLatin1String("clazy"))
+        return resolveToolAbsolute(QStringLiteral("clazy-standalone"));
     return resolveToolAbsolute(tool);
 }
 
@@ -860,6 +863,7 @@ QString allocFallbackPath(const QString &ext) {
 struct ParsedOutput {
     int        rawCount = 0;
     int        suppressedCount = 0;  // ANTS-1820 — learned-FP matches
+    int        outOfScopeCount = 0;  // findings in folders git ignores
     QJsonArray samples;  // first N matching lines as {file,line,message,severity}
     // ANTS-1870 — the FULL per-finding set (every non-suppressed finding,
     // not just the `sampleCap` preview), each carrying its `fp`. Bounded at
@@ -1073,12 +1077,17 @@ ParsedOutput parseToolOutput(const QString &tool,
     // ANTS-7154 — a finding in a folder git ignores is out of scope, as the
     // audit dialog treats it (ANTS-6894). It is dropped before anything
     // counts it, as if the tool had skipped the folder.
-    const auto outOfScope = [&](const QString &fileStr) {
-        if (ignoredDirs.isEmpty()) return false;
+    // A tool prints a path absolute or relative, as it was run; both are one
+    // file to the fingerprint.
+    const auto relPath = [&](const QString &fileStr) {
         const QString prefix = root + QLatin1Char('/');
-        const QString rel = !root.isEmpty() && fileStr.startsWith(prefix)
-            ? fileStr.mid(prefix.size()) : fileStr;
-        return AuditEngine::inIgnoredDir(rel, ignoredDirs);
+        if (!root.isEmpty() && fileStr.startsWith(prefix))
+            return fileStr.mid(prefix.size());
+        return fileStr.startsWith(QLatin1String("./")) ? fileStr.mid(2) : fileStr;
+    };
+    const auto outOfScope = [&](const QString &fileStr) {
+        return !ignoredDirs.isEmpty()
+            && AuditEngine::inIgnoredDir(relPath(fileStr), ignoredDirs);
     };
     // The per-finding steps both branches below share. `checkId` keys the
     // learned-FP ledger (ANTS-1820), the `.audit_allowlist.json` match
@@ -1087,7 +1096,9 @@ ParsedOutput parseToolOutput(const QString &tool,
     // Finding::checkId does.
     const auto suppressed = [&](const QString &checkId, const QString &fileStr,
                                 const QString &msg) {
+        // A ledger entry may name the file either way.
         if (!isLearnedFp(learnedFps, fileStr, checkId, msg)
+            && !isLearnedFp(learnedFps, relPath(fileStr), checkId, msg)
             && !AuditEngine::allowlisted(allowlist, checkId, fileStr, msg))
             return false;
         ++out.suppressedCount;
@@ -1100,7 +1111,7 @@ ParsedOutput parseToolOutput(const QString &tool,
                             const QString &fileStr, const QString &msg) {
         if (out.findings.size() < kSarifFindingsMax) {
             QJsonObject f = s;
-            f["fp"] = ants::auditfp::computeFingerprint(fileStr, checkId, msg);
+            f["fp"] = ants::auditfp::computeFingerprint(relPath(fileStr), checkId, msg);
             f["tool"] = tool;   // ANTS-6540 — computeDelta's toolsRanOk
             out.findings.append(f);
         } else {
@@ -1209,6 +1220,7 @@ ParsedOutput parseToolOutput(const QString &tool,
             // not, so `raw - suppressed` came out too low past the cap. The
             // SARIF's own cap is flagged by findingsTruncated.
             out.rawCount = arr.size() - emptyEntries - outOfScopeEntries;
+            out.outOfScopeCount = outOfScopeEntries;
             return out;
         }
         // ANTS-3395 — a JSON tool with no parseable findings doc. Do NOT fall
@@ -1231,7 +1243,10 @@ ParsedOutput parseToolOutput(const QString &tool,
         if (!loc) continue;
         const QString &fileStr = loc->file;
         const QString &msg     = loc->message;
-        if (outOfScope(fileStr)) continue;   // ANTS-7154, before it is counted
+        if (outOfScope(fileStr)) {           // ANTS-7154, before it is counted
+            ++out.outOfScopeCount;
+            continue;
+        }
         // ANTS-3472 — mypy `note:` lines (the [annotation-unchecked] /
         // check-untyped-defs hints, and the "see here" context under an
         // error) are informational, never a standalone finding. A deps-less
@@ -2279,6 +2294,8 @@ ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
         if (v.toObject().value(QStringLiteral("tool")).toString() != tool) allTagged = false;
     ParsedCounts c{};
     c.allFindingsNameTheirTool = allTagged;   // ANTS-6540
+    for (const QJsonValue &v : p.findings)
+        c.fingerprints << v.toObject().value(QStringLiteral("fp")).toString();
     c.rawCount              = p.rawCount;
     c.afterFilterCount      = p.rawCount - p.suppressedCount;
     c.sampleCount           = static_cast<int>(p.samples.size());
@@ -2602,6 +2619,32 @@ struct ScopePlan {
     }
 };
 
+// The commit since-last-run diffs from: the newest one a run checked in full.
+// A manifest with no anchor_commit has it in `commit`.
+QString anchorCommitOf(const QJsonObject &lastRun) {
+    return lastRun.value(lastRun.contains(QStringLiteral("anchor_commit"))
+                             ? QStringLiteral("anchor_commit")
+                             : QStringLiteral("commit")).toString();
+}
+
+// The file-scoped tools that checked everything up to that commit.
+QStringList anchorToolsOf(const QJsonObject &lastRun) {
+    QStringList tools;
+    if (lastRun.contains(QStringLiteral("anchor_tools"))) {
+        for (const auto listed = lastRun.value(QStringLiteral("anchor_tools")).toArray();
+             const QJsonValue &v : listed)
+            tools << v.toString();
+        return tools;
+    }
+    const QJsonObject byTool = lastRun.value(QStringLiteral("by_tool")).toObject();
+    for (auto it = byTool.constBegin(); it != byTool.constEnd(); ++it)
+        if (kKnownTools().contains(it.key()) && AuditScope::isFileScopedTool(it.key())
+            && it.value().toObject().value(QStringLiteral("status")).toString()
+                   == QLatin1String("ok"))
+            tools << it.key();
+    return tools;
+}
+
 // ── ANTS-1504 — narrowing-scope resolution. A narrowing scope
 // (since-last-run / files / branch-diff / since-tag) resolves the
 // changed-file set and runs each file-oriented tool against only its
@@ -2652,8 +2695,7 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
 
     const QJsonObject priorLastRun =
         AuditCache::loadManifest(canonProject).lastRun;
-    const QString priorCommit =
-        priorLastRun.value(QStringLiteral("commit")).toString();
+    const QString priorCommit = anchorCommitOf(priorLastRun);
     const AuditScope::Resolution sr =
         AuditScope::resolveChangedFiles(canonProject, req.scope, priorCommit);
 
@@ -2820,6 +2862,11 @@ struct RecordedFindings {
     // under since-last-run, the current set under auto/full.
     QJsonArray mergedForRecord;
     bool       mergedTruncated = false;
+    // Whether this run moves the since-last-run anchor to HEAD; if not, the
+    // anchor it keeps.
+    bool        advanceAnchor = true;
+    QString     heldAnchor;
+    QStringList anchorTools;
 };
 
 // ── INV-12 / SARIF + optional HTML, then the run's manifest entry.
@@ -2911,6 +2958,10 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
     QJsonObject lastRunJson;
     lastRunJson[QStringLiteral("iso_timestamp")] = iso.forManifest;
     lastRunJson[QStringLiteral("commit")]        = gitI.shortSha;
+    lastRunJson[QStringLiteral("anchor_commit")] =
+        recorded.advanceAnchor ? gitI.shortSha : recorded.heldAnchor;
+    lastRunJson[QStringLiteral("anchor_tools")] =
+        QJsonArray::fromStringList(recorded.anchorTools);
     if (!gitI.branch.isEmpty()) {
         lastRunJson[QStringLiteral("branch")] = gitI.branch;
     }
@@ -3109,7 +3160,7 @@ public:
     // Records the end of `tool` and returns true. A tool already recorded
     // keeps its first result, and the call returns false (INV-4).
     bool record(const QString &tool, const QString &status,
-                const QString &rawOutput, qint64 elapsedMs);
+                const QString &rawOutput, qint64 elapsedMs, int exitCode = 0);
 
     // Each tool's scrubbed output, cut to what writeSarif reads.
     QHash<QString, QString>    rawByTool;
@@ -3127,7 +3178,8 @@ private:
 };
 
 bool ToolRecorder::record(const QString &tool, const QString &status,
-                          const QString &rawOutput, qint64 elapsedMs) {
+                          const QString &rawOutput, qint64 elapsedMs,
+                          int exitCode) {
     if (m_r.byTool.contains(tool)) return false;
     ToolResult tr;
     tr.tool       = tool;
@@ -3136,7 +3188,10 @@ bool ToolRecorder::record(const QString &tool, const QString &status,
     // ANTS-4371 — the coverage evidence, read from the same list that was
     // handed to the process as positionals. No new parsing.
     tr.pathsGiven   = m_scope.perToolPaths.value(tool).size();
-    tr.wholeProject = m_scope.perToolPaths.value(tool).isEmpty();
+    // clazy and clang-tidy handed no file scan nothing, unlike the tools that
+    // fall back to the project root.
+    tr.wholeProject = tr.pathsGiven == 0 && tool != QLatin1String("clazy")
+                      && tool != QLatin1String("clang-tidy");
     // ANTS-2188 — scrub well-known secret shapes from the raw tool
     // output at this single capture point, before it reaches either
     // sink: rawByTool (→ the SARIF notification text written to
@@ -3168,6 +3223,11 @@ bool ToolRecorder::record(const QString &tool, const QString &status,
     // it surfaces in incomplete_tools[] (ANTS-2032) rather than as a clean
     // zero-finding run.
     if (tr.status == QLatin1String("ok") && parsed.aborted)
+        tr.status = QStringLiteral("crashed");
+    // Exit 1 is how a tool says it found something. Any other failure, or
+    // exit 1 with nothing found, means the tool did not do its job.
+    if (tr.status == QLatin1String("ok") && exitCode != 0
+        && !(exitCode == 1 && parsed.rawCount + parsed.outOfScopeCount > 0))
         tr.status = QStringLiteral("crashed");
     tr.parseFailureFiles = parsed.parseFailureFiles;      // ANTS-3585
     tr.parseFailureReasons = parsed.parseFailureReasons;  // ANTS-3706
@@ -3216,8 +3276,9 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
     // A tool's end: the first one recorded counts, and the loop ends once
     // none is left running.
     const auto finish = [&](const QString &tool, const QString &status,
-                            const QString &rawOutput, qint64 elapsedMs) {
-        if (rec.record(tool, status, rawOutput, elapsedMs) && --pending <= 0)
+                            const QString &rawOutput, qint64 elapsedMs,
+                            int exitCode) {
+        if (rec.record(tool, status, rawOutput, elapsedMs, exitCode) && --pending <= 0)
             loop.quit();
     };
     // A tool still running at a deadline: what it has printed so far counts.
@@ -3225,7 +3286,7 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         const internal::ToolEnd end = internal::toolEnd(
             outputCapped.contains(tool), /*timedOut=*/true, /*crashExit=*/true,
             outBuf.take(tool), errBuf.take(tool), !isJsonFindingTool(tool));
-        finish(tool, end.status, end.raw, perToolTimer.value(tool).elapsed());
+        finish(tool, end.status, end.raw, perToolTimer.value(tool).elapsed(), 0);
     };
 
     for (auto it = toolAbsPath.constBegin();
@@ -3266,19 +3327,21 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         // before finished on a crash, so the first call is the one finish()
         // keeps (ANTS-6198).
         const auto settle = [tool, drain, &finish, &perToolTimer, &timedOut, &outBuf,
-                             &errBuf, &outputCapped](bool crashExit) {
+                             &errBuf, &outputCapped](bool crashExit, int exitCode) {
             const qint64 ms = perToolTimer.value(tool).elapsed();
             drain();   // whatever arrived after the last readyRead
             const internal::ToolEnd end = internal::toolEnd(
                 outputCapped.contains(tool), timedOut.contains(tool), crashExit,
                 outBuf.take(tool), errBuf.take(tool), !isJsonFindingTool(tool));
-            finish(tool, end.status, end.raw, ms);
+            finish(tool, end.status, end.raw, ms, exitCode);
         };
         QProcess::connect(proc,
             qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
-            [settle](int, QProcess::ExitStatus es) { settle(es == QProcess::CrashExit); });
+            [settle](int code, QProcess::ExitStatus es) {
+                settle(es == QProcess::CrashExit, code);
+            });
         QProcess::connect(proc, &QProcess::errorOccurred,
-            [settle](QProcess::ProcessError) { settle(true); });
+            [settle](QProcess::ProcessError) { settle(true, 0); });
 
         // Per-tool wall-clock cap (INV-5): SIGTERM at cap, SIGKILL +2s.
         // ANTS-5038 — both reach the tool's process group, so a helper it
@@ -3425,7 +3488,7 @@ void summarise(const RunRequest &req, RunResult &r) {
 // whole-tree set persisted to the next sidecar (current ∪
 // priorOnUntouched), so a chain of since-last-run calls does not shed
 // untouched-file findings (INV-7).
-RecordedFindings recordedFindings(const ScopePlan &scope,
+RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
                                   const QString &canonProject,
                                   const ToolRecorder &rec, RunResult &r) {
     QJsonArray currentFindings;
@@ -3437,6 +3500,40 @@ RecordedFindings recordedFindings(const ScopePlan &scope,
     RecordedFindings recorded;
     recorded.mergedForRecord = currentFindings;  // default: auto/full = current
     recorded.mergedTruncated = rec.anyFindingsTruncated;
+
+    // What this run looked at. A tool that failed, or was handed no file,
+    // re-checked nothing; so did clang-tidy, in part, under `checks`.
+    QSet<QString> checked;
+    bool failed = false;
+    for (auto it = r.byTool.constBegin(); it != r.byTool.constEnd(); ++it) {
+        if (!it->wholeProject && it->pathsGiven == 0) continue;
+        if (it->status == QLatin1String("ok")) checked.insert(it.key());
+        else if (kKnownTools().contains(it.key())
+                 && AuditScope::isFileScopedTool(it.key())) failed = true;
+    }
+    if (!req.checks.isEmpty()) checked.remove(QStringLiteral("clang-tidy"));
+    const bool narrow = !req.paths.isEmpty() || !req.checks.isEmpty()
+        || (scope.scopeNarrowed && !scope.sinceLastRunActive);
+
+    // The anchor moves only past changes every tool behind it has seen: else
+    // the next since-last-run would never offer them to that tool again.
+    const QJsonObject priorLastRun = AuditCache::loadManifest(canonProject).lastRun;
+    recorded.heldAnchor  = anchorCommitOf(priorLastRun);
+    recorded.anchorTools = anchorToolsOf(priorLastRun);
+    QSet<QString> covered = checked;
+    for (const auto &skipped : std::as_const(r.toolsSkipped))
+        covered.insert(skipped.tool);
+    recorded.advanceAnchor = !narrow && !failed
+        && std::all_of(recorded.anchorTools.cbegin(), recorded.anchorTools.cend(),
+                       [&covered](const QString &t) { return covered.contains(t); });
+    if (recorded.advanceAnchor) {
+        for (const QString &t : std::as_const(checked))
+            if (kKnownTools().contains(t) && AuditScope::isFileScopedTool(t)
+                && !recorded.anchorTools.contains(t))
+                recorded.anchorTools << t;
+        recorded.anchorTools.sort();
+    }
+
     if (scope.sinceLastRunActive) {
         const AuditCache::SidecarLoad prior = AuditCache::readFindingsSidecar(
             canonProject, scope.priorFindingsFile);
@@ -3450,8 +3547,7 @@ RecordedFindings recordedFindings(const ScopePlan &scope,
             // or one that failed re-checked nothing; its prior findings stay.
             const AuditDelta::DeltaResult d = AuditDelta::computeDelta(
                 currentFindings, prior.findings,
-                scope.sinceLastRunChangedFiles, internal::toolsRanOk(r.byTool),
-                canonProject);
+                scope.sinceLastRunChangedFiles, checked, canonProject);
             recorded.mergedForRecord = d.merged;
             // carriedForward ∖ current = priorOnUntouched ∖ current (the
             // current ∩ prior half is already emitted by the per-tool SARIF
@@ -3481,6 +3577,21 @@ RecordedFindings recordedFindings(const ScopePlan &scope,
                     d.carriedForwardCount;
                 r.delta = std::move(delta);
             }
+        }
+    } else {
+        // A run that did not look everywhere keeps what it did not re-check.
+        const AuditCache::SidecarLoad prior = AuditCache::readFindingsSidecar(
+            canonProject,
+            priorLastRun.value(QStringLiteral("findings_file")).toString());
+        QJsonArray kept;
+        for (const QJsonValue &v : prior.findings)
+            if (narrow || !checked.contains(
+                    v.toObject().value(QStringLiteral("tool")).toString()))
+                kept.append(v);
+        if (!kept.isEmpty()) {
+            recorded.mergedForRecord = AuditDelta::computeDelta(
+                currentFindings, kept, {}, {}, canonProject).merged;
+            recorded.mergedTruncated = rec.anyFindingsTruncated || prior.truncated;
         }
     }
     // ANTS-5085 — ANTS-1870 § 2.5 bounds the set the sidecar records,
@@ -3581,7 +3692,7 @@ RunResult runAudit(const RunRequest &req) {
         applyMinConfidence(req, rec.fullFindingsByTool, r);
     summarise(req, r);
     const RecordedFindings recorded =
-        recordedFindings(scope, canonProject, rec, r);
+        recordedFindings(req, scope, canonProject, rec, r);
     applyBaseline(canonProject, req, rec.fullFindingsByTool,
                   shownFindingsByTool, rec.anyFindingsTruncated, r);
     writeArtifacts(req, canonProject, rec.rawByTool, rec.fullFindingsByTool,

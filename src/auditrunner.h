@@ -115,7 +115,8 @@ struct RunRequest {
 struct ToolResult {
     QString    tool;
     // "ok" | "timed_out" | "crashed" | "output_too_large" — the only four
-    // states the runner ever sets. output_too_large (ANTS-5085): the tool
+    // states the runner ever sets. "crashed" covers a tool that ran to the end
+    // and reported failure through its exit code. output_too_large (ANTS-5085): the tool
     // printed more than kMaxToolOutputBytes and was stopped. A tool that
     // could not be resolved on PATH never gets a ToolResult at all; it lands
     // in RunResult::toolsSkipped instead.
@@ -386,6 +387,7 @@ struct ParsedCounts {
     bool allFindingsHaveHexFp = false;
     // ANTS-6540 — every finding's `tool` names the tool that parsed it.
     bool allFindingsNameTheirTool = false;
+    QStringList fingerprints;   // each finding's fp, in order
     // ANTS-3395 — true when a JSON tool logged a fatal abort and produced no
     // parseable findings (the runner promotes this to a "crashed" status).
     bool aborted = false;
