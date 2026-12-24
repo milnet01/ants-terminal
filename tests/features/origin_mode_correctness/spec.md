@@ -83,7 +83,7 @@ shape:
   `if (m_originMode)` translation block that adds `m_scrollTop` and
   clamps to `[m_scrollTop, m_scrollBottom]`.
 - `saveCursor()` reads `m_originMode` and `m_autoWrap` into
-  `m_savedOriginMode` and `m_savedAutoWrap`.
+  `m_savedCursor`.
 - `restoreCursor()` writes them back.
 - `setScrollRegion` homes cursor to `m_originMode ? m_scrollTop : 0`.
 

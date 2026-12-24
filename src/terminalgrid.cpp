@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QStandardPaths>
 #include <QDir>
+#include <QFile>
 #include <QRect>
 #include <QSet>
 #include <QMessageAuthenticationCode>
@@ -15,6 +16,9 @@
 #include <cctype>
 #include <clocale>
 #include <cwchar>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -29,10 +33,16 @@ void TerminalGrid::setDebugLog(bool enabled) {
                       + "/ants-terminal";
         QDir().mkpath(dir);
         QString path = dir + "/debug_sgr.log";
-        if (FILE *f = fopen(path.toUtf8().constData(), "w")) {
+        // Owner only: the log holds text from the screen. fchmod covers a file
+        // an older version left readable.
+        const int fd = ::open(QFile::encodeName(path).constData(),
+                              O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        if (FILE *f = fd >= 0 && ::fchmod(fd, 0600) == 0 ? ::fdopen(fd, "w") : nullptr) {
             // The last grid holding the handle closes it.
             m_debugFile.reset(f, [](FILE *p) { fclose(p); });
             fprintf(f, "=== Ants Terminal SGR debug log ===\n");
+        } else if (fd >= 0) {
+            ::close(fd);
         }
     } else if (!enabled && m_debugFile) {
         m_debugFile.reset();
@@ -199,7 +209,7 @@ TerminalGrid::TerminalGrid(int rows, int cols, QByteArray osc133Key)
     for (auto &line : m_screenLines) {
         line.cells = makeRow(m_cols, m_defaultFg, m_defaultBg);
     }
-    initTabStops();
+    initTabStops(0);
     m_osc133Key = std::move(osc133Key);
 }
 
@@ -276,9 +286,9 @@ bool TerminalGrid::opensTabPrompt(const std::string &promptId) {
     return m_osc133UsedIds.insert(promptId).second;
 }
 
-void TerminalGrid::initTabStops() {
-    m_tabStops.assign(m_cols, false);
-    for (int i = 0; i < m_cols; i += 8)
+void TerminalGrid::initTabStops(int from) {
+    m_tabStops.resize(m_cols, false);
+    for (int i = (from + 7) / 8 * 8; i < m_cols; i += 8)
         m_tabStops[i] = true;
 }
 
@@ -462,7 +472,8 @@ void TerminalGrid::recolourStored(CellColor fgFrom, CellColor bgFrom, bool ansi,
     swapLineColours(m_screenLines, swap);
     swapLineColours(m_scrollback, swap);
     swapLineColours(m_savedMainScreen, swap);
-    for (CellAttrs *pen : {&m_currentAttrs, &m_savedAttrs, &m_savedMainAttrs})
+    for (CellAttrs *pen : {&m_currentAttrs, &m_savedCursor.attrs, &m_mainSavedCursor.attrs,
+                            &m_savedMainAttrs})
         swap.apply(*pen);
     if (copied)
         for (std::vector<Cell> &row : *copied)
@@ -893,6 +904,8 @@ void TerminalGrid::handleCsi(const VtAction &a) {
         const auto &row = m_screenLines[m_cursorRow];
         if (srcCol < 0 || srcCol >= static_cast<int>(row.cells.size()))
             break;
+        // A wide character's second cell holds no text; its first one does.
+        if (row.cells[srcCol].isWideCont && srcCol > 0) --srcCol;
         const uint32_t cp = row.cells[srcCol].codepoint;
         if (cp == 0) break;  // empty cell — nothing to repeat
         // ANTS-1209 — pre-fix cap was m_cols * m_rows (e.g. 16,000 calls
@@ -942,14 +955,10 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             m_autoWrap = true;
             m_cursorVisible = true;
             m_currentAttrs = defaultPen();
-            m_savedRow = 0;
-            m_savedCol = 0;
-            m_savedAttrs = defaultPen();
-            m_savedOriginMode = false;
-            m_savedAutoWrap = true;
-            m_savedWrapNext = false;
+            m_savedCursor = {};
+            m_savedCursor.attrs = defaultPen();
             m_wrapNext = false;
-            m_charsets = m_savedCharsets = 0;
+            m_charsets = 0;
         }
         break;
     case 'r':
@@ -1092,17 +1101,12 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             restoreCursor();
         } else if (a.intermediate == ">") {
             // CSI > flags u — Kitty keyboard: push current flags, set new.
-            // ANTS-1653 — the push must be atomic: when the stack is full,
-            // refuse it entirely rather than mutating m_kittyKeyFlags without
-            // saving the prior value (which silently dropped a level and
-            // desynced every subsequent `CSI < N u` pop permanently). Cap
-            // raised 16→256 for headroom; real apps nest at most a level or
-            // two (push on entry, pop on exit).
+            // A full stack loses its oldest entry, as the protocol says. The
+            // cap is far above real nesting, a level or two.
             int flags = (!p.empty() && p[0] > 0) ? p[0] : 0;
-            if (m_kittyKeyStack.size() < 256) {
-                m_kittyKeyStack.push_back(m_kittyKeyFlags);
-                m_kittyKeyFlags = flags & kKittyKeyFlags;
-            }
+            if (m_kittyKeyStack.size() >= 256) m_kittyKeyStack.erase(m_kittyKeyStack.begin());
+            m_kittyKeyStack.push_back(m_kittyKeyFlags);
+            m_kittyKeyFlags = flags & kKittyKeyFlags;
         } else if (a.intermediate == "<") {
             // CSI < number u — Kitty keyboard: pop flags from stack
             int count = (!p.empty() && p[0] > 0) ? p[0] : 1;
@@ -1204,6 +1208,10 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             std::string osc133TabId = std::move(m_osc133TabId);
             auto osc133UsedIds      = std::move(m_osc133UsedIds);
             const uint64_t scrollbackPushed = m_scrollbackPushed;
+            // Both only ever rise: a repeated value would read as "unchanged".
+            const uint64_t contentRevision = m_contentRevision;
+            const int forgeryCount = m_osc133ForgeryCount;
+            const bool hadProgress = m_progressState != ProgressState::None;
             // ANTS-4456 — configuration pushed onto the grid from outside is
             // part of the INITIAL state RIS returns to, not something it
             // discards. xterm re-reads its resources on RIS rather than
@@ -1248,6 +1256,8 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             m_osc133TabId             = std::move(osc133TabId);
             m_osc133UsedIds           = std::move(osc133UsedIds);
             m_scrollbackPushed        = scrollbackPushed;
+            m_contentRevision         = contentRevision;
+            m_osc133ForgeryCount      = forgeryCount;
             // Through the setters, not by assigning the members back: they
             // also re-point cells still carrying the constructor's default
             // colour, which a bare assignment would leave at the
@@ -1258,6 +1268,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             setMaxScrollback(cfgScrollback);
             setMaxScrollbackMib(cfgScrollbackMib);
             setCellPixelSize(cellPxW, cellPxH);
+            if (hadProgress && m_progressCallback) m_progressCallback(ProgressState::None, 0);
             break;
         }
         default: break;  // unhandled: ignored, as xterm does
@@ -1970,7 +1981,8 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
         case 58:
             if (i + 1 < params.size()) {
                 if (params[i + 1] == 2) {
-                    m_currentAttrs.underlineColor = parseRGBColor(params, colonSep, i);
+                    m_currentAttrs.underlineColor =
+                        parseRGBColor(params, colonSep, i, m_currentAttrs.underlineColor);
                 } else if (params[i + 1] == 5 && i + 2 < params.size()) {
                     int idx = params[i + 2];
                     if (idx >= 0 && idx < 256)
@@ -1994,8 +2006,9 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
             break;
         case 38:
             if (i + 1 < params.size()) {
-                if (params[i + 1] == 5) m_currentAttrs.fg = parse256Color(params, i);
-                else if (params[i + 1] == 2) m_currentAttrs.fg = parseRGBColor(params, colonSep, i);
+                CellColor &fg = m_currentAttrs.fg;
+                if (params[i + 1] == 5) fg = parse256Color(params, i, fg);
+                else if (params[i + 1] == 2) fg = parseRGBColor(params, colonSep, i, fg);
                 // ANTS-5136 — an unrecognised selector cannot be read; abandon
                 // the rest so it does not run as an attribute code.
                 else i = params.size();
@@ -2009,8 +2022,9 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
             break;
         case 48:
             if (i + 1 < params.size()) {
-                if (params[i + 1] == 5) m_currentAttrs.bg = parse256Color(params, i);
-                else if (params[i + 1] == 2) m_currentAttrs.bg = parseRGBColor(params, colonSep, i);
+                CellColor &bg = m_currentAttrs.bg;
+                if (params[i + 1] == 5) bg = parse256Color(params, i, bg);
+                else if (params[i + 1] == 2) bg = parseRGBColor(params, colonSep, i, bg);
                 // ANTS-5136 — as case 38.
                 else i = params.size();
             }
@@ -2031,24 +2045,24 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
     }
 }
 
-CellColor TerminalGrid::parse256Color(const std::vector<int> &params, size_t &i) {
+CellColor TerminalGrid::parse256Color(const std::vector<int> &params, size_t &i,
+                                      CellColor current) {
     if (i + 2 < params.size()) {
         int idx = params[i + 2];
         i += 2;
-        if (idx >= 0 && idx < 256) return paletteColour(idx);
-        return m_defaultFg;
+        return idx >= 0 && idx < 256 ? paletteColour(idx) : current;
     }
     // ANTS-5130 — the index operand is missing, so the colour cannot be
     // read. Consume the rest of the sequence rather than returning with `i`
     // still on the introducer: the caller's loop would otherwise step onto
     // the `5` that selected this form and execute it as an attribute code.
     i = params.size();
-    return m_defaultFg;
+    return current;
 }
 
-QColor TerminalGrid::parseRGBColor(const std::vector<int> &params,
-                                   const std::vector<bool> &colonSep,
-                                   size_t &i) {
+CellColor TerminalGrid::parseRGBColor(const std::vector<int> &params,
+                                      const std::vector<bool> &colonSep,
+                                      size_t &i, CellColor current) {
     // Three forms accepted:
     //
     //   1. Legacy semicolon: `38;2;r;g;b`
@@ -2091,7 +2105,7 @@ QColor TerminalGrid::parseRGBColor(const std::vector<int> &params,
     // that selected this form and execute it as SGR 2 (dim), leaving every
     // later cell dim until the next SGR 0 or 22.
     i = params.size();
-    return m_defaultFg;
+    return current;
 }
 
 void TerminalGrid::eraseInDisplay(int mode) {
@@ -2630,23 +2644,18 @@ void TerminalGrid::pushHyperlinkSpansForActive() {
 }
 
 void TerminalGrid::saveCursor() {
-    m_savedRow = m_cursorRow;
-    m_savedCol = m_cursorCol;
-    m_savedAttrs = m_currentAttrs;
-    m_savedOriginMode = m_originMode;
-    m_savedAutoWrap = m_autoWrap;
-    m_savedWrapNext = m_wrapNext;
-    m_savedCharsets = m_charsets;
+    m_savedCursor = {m_cursorRow, m_cursorCol, m_currentAttrs, m_originMode,
+                     m_autoWrap, m_wrapNext, m_charsets};
 }
 
 void TerminalGrid::restoreCursor() {
-    m_cursorRow = std::clamp(m_savedRow, 0, m_rows - 1);
-    m_cursorCol = std::clamp(m_savedCol, 0, m_cols - 1);
-    m_currentAttrs = m_savedAttrs;
-    m_originMode = m_savedOriginMode;
-    m_autoWrap = m_savedAutoWrap;
-    m_wrapNext = m_savedWrapNext && m_cursorCol == m_cols - 1;
-    m_charsets = m_savedCharsets;
+    m_cursorRow = std::clamp(m_savedCursor.row, 0, m_rows - 1);
+    m_cursorCol = std::clamp(m_savedCursor.col, 0, m_cols - 1);
+    m_currentAttrs = m_savedCursor.attrs;
+    m_originMode = m_savedCursor.originMode;
+    m_autoWrap = m_savedCursor.autoWrap;
+    m_wrapNext = m_savedCursor.wrapNext && m_cursorCol == m_cols - 1;
+    m_charsets = m_savedCursor.charsets;
 }
 
 void TerminalGrid::newLine() {
@@ -2797,6 +2806,9 @@ void TerminalGrid::enterAltScreen(int mode) {
     m_promptRegions.clear();
     // Each screen has its own Kitty keyboard stack; the alternate one
     // starts empty.
+    SavedCursor fresh;
+    fresh.attrs = defaultPen();
+    m_mainSavedCursor = std::exchange(m_savedCursor, fresh);
     m_mainKittyKeyFlags = std::exchange(m_kittyKeyFlags, 0);
     m_mainKittyKeyStack = std::exchange(m_kittyKeyStack, {});
     // Bytes for the just-cleared images are still
@@ -2849,6 +2861,7 @@ void TerminalGrid::exitAltScreen() {
     m_savedMainPromptRegions.clear();
     // The alternate screen's half-sent image must not join a main-screen one.
     resetKittyChunk();
+    m_savedCursor = m_mainSavedCursor;
     m_kittyKeyFlags = std::exchange(m_mainKittyKeyFlags, 0);
     m_kittyKeyStack = std::exchange(m_mainKittyKeyStack, {});
     // Restored m_inlineImages above; recompute so the
@@ -3355,7 +3368,7 @@ void TerminalGrid::resize(int rows, int cols, std::vector<int> *lines) {
     dropActiveHyperlink();
 
     // Reinitialize tab stops for new width
-    initTabStops();
+    initTabStops(static_cast<int>(m_tabStops.size()));  // a program's own stops stay
 
     // Layout changed — force span caches + full repaint.
     markAllScreenDirty();
@@ -3729,8 +3742,18 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
                     std::to_string(m_scrollBottom + 1) + "r";
         } else if (req == "m") {
             // SGR — rebuild from m_currentAttrs. Leading "0" resets; flags
-            // follow. Colours are omitted (apps querying SGR via DECRQSS
-            // generally only care about bold/italic/underline/inverse).
+            // follow, then the colours that are not the defaults: a program
+            // sets one and asks for it back to learn whether truecolor works.
+            const auto colour = [&reply](const char *code, CellColor c, CellColor plain) {
+                if (!c.isValid() || c.identical(plain)) return;
+                const int index = c.paletteIndex();
+                const QRgb rgb = c.rgba();
+                reply += std::string(";") + code
+                       + (index >= 0 ? ";5;" + std::to_string(index)
+                                     : ";2;" + std::to_string(qRed(rgb)) + ";"
+                                           + std::to_string(qGreen(rgb)) + ";"
+                                           + std::to_string(qBlue(rgb)));
+            };
             reply = "0";
             if (m_currentAttrs.bold)          reply += ";1";
             if (m_currentAttrs.dim)           reply += ";2";
@@ -3738,6 +3761,9 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
             if (m_currentAttrs.underline)     reply += ";4";
             if (m_currentAttrs.inverse)       reply += ";7";
             if (m_currentAttrs.strikethrough) reply += ";9";
+            colour("38", m_currentAttrs.fg, m_defaultFg);
+            colour("48", m_currentAttrs.bg, m_defaultBg);
+            colour("58", m_currentAttrs.underlineColor, CellColor());
             reply += 'm';
         } else if (req == " q") {
             // DECSCUSR — cursor shape 0-6 + trailing " q" (space + q)

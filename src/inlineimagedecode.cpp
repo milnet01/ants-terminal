@@ -5,6 +5,8 @@
 #include <QBuffer>
 #include <QImageReader>
 
+#include <QColor>
+
 #include <algorithm>
 #include <cerrno>
 #include <charconv>
@@ -252,7 +254,9 @@ QSize sixelSize(std::string_view payload, std::size_t dataStart) {
                     ++i;
                 }
                 if (i < payload.size() && payload[i] >= '?' && payload[i] <= '~') {
-                    x += count;
+                    // One past the limit is as wrong as a billion past it,
+                    // and an int holds it.
+                    x = std::min(x + count, kMaxImageDim + 1);
                     if (x > maxX) maxX = x;
                 }
             } else if (ch == '#') {
@@ -386,7 +390,8 @@ QImage renderSixel(std::string_view payload, std::size_t dataStart, QSize size,
                 int cp = 0;
                 while (i < payload.size() && cp < 5) {
                     if (payload[i] >= '0' && payload[i] <= '9') {
-                        colorParams[cp] = std::min(colorParams[cp] * 10 + (payload[i] - '0'), 100);
+                        // 360 is the largest value any of them has, the hue.
+                        colorParams[cp] = std::min(colorParams[cp] * 10 + (payload[i] - '0'), 360);
                     } else if (payload[i] == ';') {
                         ++cp;
                     } else {
@@ -402,6 +407,13 @@ QImage renderSixel(std::string_view payload, std::size_t dataStart, QSize size,
                     int b = colorParams[3] * 255 / 100;
                     palette[idx] = qRgb(std::clamp(r, 0, 255), std::clamp(g, 0, 255),
                                         std::clamp(b, 0, 255));
+                } else if (colorParams[0] == 1) {
+                    // Hue 0-360, lightness and saturation as percentages.
+                    // Sixel counts the hue from blue, Qt from red.
+                    const auto percent = [](int v) { return std::min(v, 100) / 100.f; };
+                    palette[idx] = QColor::fromHslF(((colorParams[1] + 240) % 360) / 360.f,
+                                                    percent(colorParams[3]),
+                                                    percent(colorParams[2])).rgb();
                 }
             } else {
                 --i;  // ANTS-7936 — a bare select: the loop reads the next character

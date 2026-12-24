@@ -100,6 +100,25 @@ follows the invariant.
   `t=f` reads PNG only, and a file that gives no picture answers as a missing
   one.
 
+INV-34 to INV-43 are ANTS-8077.
+
+- **INV-34**. A colour sequence that is cut short or out of range leaves the
+  colour as it was.
+- **INV-35**. `CSI n b` after a wide character repeats that character.
+- **INV-36**. A push onto a full Kitty keyboard stack drops the oldest entry.
+- **INV-37**. RIS never lowers `contentRevision` or the forgery count, and
+  reports the end of a progress it clears.
+- **INV-38**. A resize keeps the tab stops, and new columns get the usual ones.
+- **INV-39**. The main and the alternate screen each have their own saved
+  cursor.
+- **INV-40**. The DECRQSS reply for `m` lists the colours that are not the
+  defaults.
+- **INV-41**. The SGR debug log is readable by its owner only.
+- **INV-42**. Sending a stored Kitty image again pushes no other out. An id
+  range takes all 32-bit ids. `c=0` and `r=0` mean "not given".
+- **INV-43**. A Sixel colour given as hue, lightness and saturation is drawn,
+  and a repeat count cannot overflow the size.
+
 ## Test
 
 `test_terminalgrid_review_fixes.cpp`, in the `test_vt` bundle. Each

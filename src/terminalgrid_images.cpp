@@ -235,6 +235,10 @@ void TerminalGrid::deleteKittyPlacements(char kind, bool freeData,
     const int x = params.count('x') ? safeStoi(params['x']) : 0;
     const int y = params.count('y') ? safeStoi(params['y']) : 0;
     const int z = params.count('z') ? safeStoi(params['z']) : 0;
+    // The same keys as ids, which take all 32 bits.
+    const uint32_t firstId = params.count('x') ? safeStoul(params['x']) : 0;
+    const uint32_t lastId = params.count('y') ? safeStoul(params['y']) : 0;
+    const auto inRange = [&](uint32_t id) { return firstId > 0 && id >= firstId && id <= lastId; };
     const auto cells = [this](const InlineImage &im) { return imageCells(im); };
     std::function<bool(const InlineImage &)> picks;
     switch (kind) {
@@ -252,8 +256,7 @@ void TerminalGrid::deleteKittyPlacements(char kind, bool freeData,
                   return y - 1 >= r.top() && y - 1 <= r.bottom(); }; break;
     case 'z': picks = [&](const InlineImage &im) { return im.kittyZ == z; }; break;
     case 'r': picks = [&](const InlineImage &im) {
-                  return x > 0 && im.kittyId >= static_cast<uint32_t>(x) &&
-                         im.kittyId <= static_cast<uint32_t>(y); }; break;
+                  return inRange(im.kittyId); }; break;
     default: return;
     }
     QSet<uint32_t> touched;
@@ -264,8 +267,7 @@ void TerminalGrid::deleteKittyPlacements(char kind, bool freeData,
     });
     if (kind == 'r') {
         for (auto it = m_kittyVirtual.begin(); it != m_kittyVirtual.end();) {
-            if (x > 0 && it->first >= static_cast<uint32_t>(x) &&
-                it->first <= static_cast<uint32_t>(y)) {
+            if (inRange(it->first)) {
                 touched.insert(it->first);
                 it = m_kittyVirtual.erase(it);
             } else {
@@ -274,8 +276,7 @@ void TerminalGrid::deleteKittyPlacements(char kind, bool freeData,
         }
         // An image stored with no placement is in the range too.
         for (const auto &[id, image] : m_kittyImages)
-            if (x > 0 && id >= static_cast<uint32_t>(x) && id <= static_cast<uint32_t>(y))
-                touched.insert(id);
+            if (inRange(id)) touched.insert(id);
     }
     if (freeData) {
         for (const uint32_t id : touched) {
@@ -619,6 +620,8 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             // Replacing: drop old position in the FIFO so it's re-appended as newest.
             auto it = std::find(m_kittyImageOrder.begin(), m_kittyImageOrder.end(), imageId);
             if (it != m_kittyImageOrder.end()) m_kittyImageOrder.erase(it);
+            // Out of the count too, so a full cache need not evict another.
+            m_kittyImages.erase(existing);
         }
         while (static_cast<int>(m_kittyImages.size()) >= MAX_KITTY_CACHE
                && !m_kittyImageOrder.empty()) {
@@ -682,10 +685,9 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             // overflow downstream pixel-byte math. Negative values
             // also collapse to 0 — safeStoi already returns the
             // default on parse failure, but the upper bound was open.
-            const bool hasC = params.count('c') > 0;
-            const bool hasR = params.count('r') > 0;
-            const int c = hasC ? std::clamp(safeStoi(params['c']), 0, MAX_IMAGE_DIM) : 0;
-            const int r = hasR ? std::clamp(safeStoi(params['r']), 0, MAX_IMAGE_DIM) : 0;
+            const int c = params.count('c') ? std::clamp(safeStoi(params['c']), 0, MAX_IMAGE_DIM) : 0;
+            const int r = params.count('r') ? std::clamp(safeStoi(params['r']), 0, MAX_IMAGE_DIM) : 0;
+            const bool hasC = c > 0, hasR = r > 0;  // 0 is the protocol's "not given"
             // ANTS-7232 — given one side in cells, the other follows the
             // image's aspect ratio, rounded up to whole cells, as in Kitty.
             // That needs the cell size in pixels; until the widget reports
