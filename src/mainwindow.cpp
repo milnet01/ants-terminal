@@ -1332,6 +1332,11 @@ void MainWindow::setupPlugins() {
         [this](const QString &name, const QStringList &grants) {
             m_config.setPluginGrants(name, grants);
         });
+    m_pluginManager->setAskedStore(
+        [this](const QString &name) { return m_config.pluginAskedPermissions(name); },
+        [this](const QString &name, const QStringList &perms) {
+            m_config.addPluginAskedPermissions(name, perms);
+        });
 
     // Permission prompt: dialog listing requested permissions with Accept/Deny.
     // Users get the browser-extension UX — explicit opt-in for each permission.
@@ -1353,7 +1358,8 @@ void MainWindow::setupPlugins() {
             QList<QCheckBox *> boxes;
             for (const QString &p : requested) {
                 auto *cb = new QCheckBox(p, &dlg);
-                cb->setChecked(true);
+                // ANTS-8075 — a refused one stays unticked.
+                cb->setChecked(!info.refusedPermissions.contains(p));
                 const QString tip = PluginPermission::describe(p);
                 cb->setToolTip(tip.isEmpty() ? p : tip);
                 layout->addWidget(cb);

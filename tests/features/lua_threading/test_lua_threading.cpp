@@ -21,6 +21,7 @@
 // Drives a real PluginManager (no GUI). Pre-fix code blocks the GUI
 // thread in R1; the bundle's CTest TIMEOUT backstops any hang.
 
+#include "config.h"
 #include "luaengine.h"
 #include "pluginmanager.h"
 
@@ -1123,5 +1124,190 @@ TEST(LuaThreading, Ants8058APluginTurnedOffDoesNotLoad) {
     EXPECT_EQ(reloads, 2) << "nothing changed";
     pm.scanAndLoad({QStringLiteral("two")}, {QStringLiteral("two")});
     EXPECT_EQ(running(), QString()) << "off wins over the hand-written list";
+    QDir(dir).removeRecursively();
+}
+
+// ANTS-8075 — an empty send costs nothing against the byte cap, so it must
+// not reach the GUI thread at all.
+TEST(LuaThreading, Ants8075EmptySendsAreNotPosted) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("hammer"),
+              "ants.on('load', function()\n"
+              "  for i = 1, 100000 do ants.send('') end\n"
+              "end)\n");
+    int sends = 0;
+    {
+        PluginManager pm;
+        QObject::connect(&pm, &PluginManager::sendToTerminal,
+                         [&sends](const QString &) { ++sends; });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("hammer")});
+        waitForWorker(pm, QStringLiteral("hammer"));
+        pump(300);
+    }
+    QDir(dir).removeRecursively();
+    EXPECT_EQ(sends, 0);
+}
+
+// ANTS-8075 — a palette title, action or hotkey past its byte limit is a Lua
+// error, and nothing is stored.
+TEST(LuaThreading, Ants8075PaletteFieldsAreBoundedInSize) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("shouter"),
+              "ants.on('load', function()\n"
+              "  local big = string.rep('x', 1024 * 1024)\n"
+              "  for _, f in ipairs({'title', 'action', 'hotkey'}) do\n"
+              "    local entry = {title = 't', action = 'a'}\n"
+              "    entry[f] = big\n"
+              "    local ok, err = pcall(ants.palette.register, entry)\n"
+              "    ants.log(f .. ' ' .. tostring(ok) .. ' ' .. tostring(err))\n"
+              "  end\n"
+              "end)\n");
+    int entries = 0;
+    QStringList logs;
+    {
+        PluginManager pm;
+        QObject::connect(&pm, &PluginManager::paletteEntryRegistered,
+                         [&entries](const QString &, const QString &, const QString &,
+                                    const QString &) { ++entries; });
+        QObject::connect(&pm, &PluginManager::logMessage,
+                         [&logs](const QString &m) { logs << m; });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("shouter")});
+        waitForWorker(pm, QStringLiteral("shouter"));
+        pump(300);
+    }
+    QDir(dir).removeRecursively();
+    EXPECT_EQ(entries, 0) << "an oversized entry reached the GUI";
+    for (const char *field : {"title", "action", "hotkey"}) {
+        const QString want = QLatin1String(field) + QStringLiteral(" false ");
+        EXPECT_TRUE(std::any_of(logs.cbegin(), logs.cend(), [&](const QString &m) {
+            return m.startsWith(want) && m.contains(QStringLiteral("limit"));
+        })) << field << " not refused: " << qPrintable(logs.join(QLatin1Char('|')).left(600));
+    }
+}
+
+// ANTS-8075 — time a handler waits in settings.set is not counted against it
+// by the health check, so it keeps receiving events.
+TEST(LuaThreading, Ants8075HealthIgnoresTimeWaitingOnTheGui) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("saver"),
+              "ants.on('command_finished', function()\n"
+              "  ants.settings.set('k', 'v')\n"
+              "  ants.log('saved')\n"
+              "end)\n",
+              true);
+    int saved = 0;
+    const int demoted = countDemotions(dir, QStringLiteral("saver"),
+                                       [&saved](PluginManager &pm) {
+        pm.setHealthGraceMsForTest(0);
+        QObject ctx;  // cuts the connections before the manager's teardown
+        QObject::connect(&pm, &PluginManager::settingsSetRequested, &ctx,
+                         [&pm](const QString &, const QString &, const QString &,
+                               QString &) {
+            QThread::msleep(1700);
+            runHealthTick(pm);
+        });
+        QObject::connect(&pm, &PluginManager::logMessage, &ctx,
+                         [&saved](const QString &m) {
+            if (m == QStringLiteral("saved")) ++saved;
+        });
+        pump(300);
+        for (int n = 1; n <= 2; ++n) {
+            pm.fireEvent(PluginEvent::CommandFinished,
+                         QStringLiteral("exit_code=0&duration_ms=1"));
+            QElapsedTimer t; t.start();
+            while (saved < n && t.elapsed() < 8000)
+                pump(50);
+        }
+    });
+    EXPECT_EQ(demoted, 0);
+    EXPECT_EQ(saved, 2) << "the plugin stopped receiving events";
+}
+
+// ANTS-8075 — a reload asked for while a permission prompt is open runs after
+// the scan, never inside it, so no engine is left running untracked.
+TEST(LuaThreading, Ants8075ReloadDuringThePromptRunsAfterTheScan) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("asker"),
+              "ants.on('load', function() ants.log('up') end)\n"
+              "ants.on('unload', function() ants.log('down') end)\n",
+              true);
+    int prompts = 0;
+    int up = 0;
+    int down = 0;
+    {
+        PluginManager pm;
+        pm.setGrantStore([](const QString &) { return QStringList{}; },
+                         [](const QString &, const QStringList &) {});
+        pm.setPermissionPrompt([&](const PluginInfo &, const QStringList &requested) {
+            if (++prompts == 1) pm.reloadAll({QStringLiteral("asker")});
+            return requested;
+        });
+        QObject::connect(&pm, &PluginManager::logMessage, [&](const QString &m) {
+            if (m == QStringLiteral("up")) ++up;
+            if (m == QStringLiteral("down")) ++down;
+        });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("asker")});
+        waitForWorker(pm, QStringLiteral("asker"));
+        pump(300);
+        pm.reloadAll({QStringLiteral("asker")});  // unloads every tracked engine
+        waitForWorker(pm, QStringLiteral("asker"));
+        pump(300);
+        EXPECT_EQ(up - down, 1) << up << " loads, " << down << " unloads";
+        EXPECT_EQ(pm.plugins().size(), 1);
+    }
+    QDir(dir).removeRecursively();
+}
+
+// ANTS-8075 — a refused permission is not asked for again; a new one is, with
+// the refused one marked.
+TEST(LuaThreading, Ants8075ARefusedPermissionIsNotAskedAgain) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("nosy"), "", true);
+    QStringList grants;
+    QStringList asked;
+    QStringList refused;
+    int prompts = 0;
+    {
+        PluginManager pm;
+        pm.setGrantStore(
+            [&grants](const QString &) { return grants; },
+            [&grants](const QString &, const QStringList &g) { grants = g; });
+        pm.setAskedStore(
+            [&asked](const QString &) { return asked; },
+            [&asked](const QString &, const QStringList &a) { asked = a; });
+        pm.setPermissionPrompt([&](const PluginInfo &info, const QStringList &) {
+            ++prompts;
+            refused = info.refusedPermissions;
+            return QStringList{};  // deny all
+        });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("nosy")});
+        pm.scanAndLoad({QStringLiteral("nosy")});
+        EXPECT_EQ(prompts, 1) << "a refused permission was asked for again";
+        writeTemp(dir + QStringLiteral("/plugins/nosy"), QStringLiteral("manifest.json"),
+                  R"({"permissions":["settings","clipboard.write"]})");
+        pm.scanAndLoad({QStringLiteral("nosy")});
+        EXPECT_EQ(prompts, 2);
+        EXPECT_EQ(refused, QStringList{QStringLiteral("settings")});
+    }
+    QDir(dir).removeRecursively();
+}
+
+// ANTS-8075 — a permission revoked in Settings, from a config that holds only
+// grants, is remembered as asked.
+TEST(LuaThreading, Ants8075ARevokedGrantStaysAsked) {
+    const QString dir = makeTeardownDir();
+    {
+        ants_test::XdgGuard xdg;
+        xdg.setEnv("XDG_CONFIG_HOME", dir.toUtf8());
+        Config config;
+        config.setPluginGrants(QStringLiteral("p"), {QStringLiteral("settings")});
+        config.setPluginGrants(QStringLiteral("p"), {});
+        EXPECT_EQ(config.pluginAskedPermissions(QStringLiteral("p")),
+                  QStringList{QStringLiteral("settings")});
+    }
     QDir(dir).removeRecursively();
 }

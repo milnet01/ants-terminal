@@ -70,6 +70,10 @@ source-scrapes the wiring.
   both directly and repeatedly under `pcall`; INV-7's existing determinism
   check already guards ordinary listing, unaffected by this change.
 
+- **INV-13 (ANTS-8075)** — every access to the detached-worker list holds its
+  mutex, since each window's dispatch worker calls `runQueryThreaded`.
+  *Tested:* source check `Ants8075ZombieListIsLocked`.
+
 ## Wiring (source-scrape — the verb glue isn't unit-testable standalone)
 
 - `mainwindow.cpp` registers `project_query` (Required contract) under

@@ -555,14 +555,33 @@ TEST(ProjectQuery, Ants5107FinishedZombiesAreReaped) {
     const auto fn = src.find("LuaEngine::runQueryThreaded(");
     ASSERT_NE(fn, std::string::npos);
     const auto reap = src.find("->isFinished()", fn);
-    const auto cap = src.find("g_queryZombies.size() >= kMaxQueryZombies", fn);
+    const auto cap = src.find("wedged >= kMaxQueryZombies", fn);
     ASSERT_NE(cap, std::string::npos);
     ASSERT_NE(reap, std::string::npos) << "finished workers are never removed";
     EXPECT_LT(reap, cap);
     // ANTS-5632 — the result slot the detached worker wrote is freed with it.
     const std::string reapBlock = src.substr(reap, cap - reap);
-    EXPECT_NE(reapBlock.find("delete it->slot;"), std::string::npos)
+    EXPECT_NE(reapBlock.find("delete done.slot;"), std::string::npos)
         << "reaping a finished zombie must free its result slot";
     EXPECT_NE(src.find("g_queryZombies.append({worker, slot})", fn), std::string::npos)
         << "the slot must be kept beside its worker on the detach path";
+}
+
+// ANTS-8075 — each window's dispatch worker calls runQueryThreaded, so the
+// shared zombie list is locked. Source check: a race cannot be produced
+// deterministically.
+TEST(ProjectQuery, Ants8075ZombieListIsLocked) {
+    const std::string src = ants_test::slurpFile(
+        (QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+         + QStringLiteral("/../../../src/luaengine.cpp")).toStdString());
+    const auto fn = src.find("LuaEngine::runQueryThreaded(");
+    ASSERT_NE(fn, std::string::npos);
+    const std::string lock = "QMutexLocker lock(&g_queryZombiesMutex);";
+    const auto reapLock = src.find(lock, fn);
+    ASSERT_NE(reapLock, std::string::npos) << "the zombie list is not locked";
+    EXPECT_LT(reapLock, src.find("g_queryZombies.begin()", fn));
+    const auto worker = src.find("QThread::create(", fn);
+    const auto appendLock = src.find(lock, worker);
+    ASSERT_NE(appendLock, std::string::npos) << "the append is not locked";
+    EXPECT_LT(appendLock, src.find("g_queryZombies.append(", fn));
 }

@@ -76,7 +76,7 @@ static int runMain() {
     expect_reset();
     const std::string src = ants_test::slurpFile(SRC_PLUGINMANAGER_CPP_PATH);
     const std::string body = extractFn(src,
-        "void PluginManager::scanAndLoad(const QStringList &enabledList)");
+        "void PluginManager::scanOnce(const QStringList &enabledList,");
     expect(!body.empty(), "extract/scanAndLoad-body-found");
 
     // I1 — manifest cap. scanAndLoad reads the manifest through
