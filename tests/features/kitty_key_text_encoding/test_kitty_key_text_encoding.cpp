@@ -61,6 +61,13 @@ TEST(KittyKeyTextEncoding, ShiftAloneIsText) {
               QByteArray("\x1B[97;3u"));
 }
 
+// INV-6
+TEST(KittyKeyTextEncoding, ACharacterPastTheFirstPlaneIsOneCode) {
+    Harness h(8);
+    EXPECT_EQ(h.key(0, Qt::NoModifier, QString::fromUtf8("\xf0\x9f\x98\x80")),
+              QByteArray("\x1B[128512u"));
+}
+
 // INV-4
 TEST(KittyKeyTextEncoding, ModifiedEnterTabBackspaceUnderDisambiguate) {
     Harness h(1);

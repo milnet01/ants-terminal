@@ -400,6 +400,14 @@ public:
     // in a live PTY.
     static QString imagePathsFromUrls(const QList<QUrl> &urls);
 
+    // Why pasting `data` could be dangerous, one reason each; empty when it
+    // looks safe.
+    static QStringList pasteRiskReasons(const QByteArray &data);
+
+    // Where a pasted picture is saved: `configured` when it is inside the home
+    // folder, or would be once made, else ~/Pictures/ClaudePaste.
+    static QString imagePasteFolder(const QString &configured);
+
     // ANTS-5580 — the text a clipboard payload with no raster pastes: the
     // image paths above when it names local image files, else its plain
     // text. Empty for a null payload. Static and public for the same
@@ -688,6 +696,7 @@ public:
     // of a line's URL/file-path spans and of every search match on a line.
     std::vector<std::pair<int, int>> urlSpanColumnsForTest(int globalLine) const;
     std::vector<std::pair<int, int>> searchMatchColumnsForTest(int globalLine) const;
+    int currentSearchMatchForTest() const { return m_currentMatchIdx; }
     void setSearchSliceCellsForTest(int cells) { m_searchSliceCells = cells; }
     // ANTS-3464 — the output path's damage since the last call, a full repaint
     // as rect(). Issues what is pending first, as the pacer's tick would.
@@ -808,7 +817,8 @@ private:
                               std::function<void()> onAccept);
     // Classify a payload as risky and, if so, return a reason list for the
     // confirmation dialog headline. Empty list = safe to paste without prompt.
-    QStringList pasteRiskReasons(const QByteArray &data) const;
+    // The search bar and the scratchpad, placed for the current size.
+    void placeOverlays();
 
     // Enable/disable multi-line paste confirmation (bound from config)
     bool m_confirmDangerousPaste = true;
@@ -1037,6 +1047,10 @@ private:
     // Session logging
     bool m_loggingEnabled = false;
     std::unique_ptr<QFile> m_logFile;
+    // Set once a log filled up or could not be written: logging then stays off
+    // until it is switched off and on, however often the settings are applied.
+    bool m_logStopped = false;
+    void stopLogging(const QString &message);
     qint64 m_logBytes = 0;   // ANTS-6493 — bytes in m_logFile, for the 1 GB cap
     QTimer m_logFlushTimer;  // ANTS-7330 — flushes the log a second after a write
 

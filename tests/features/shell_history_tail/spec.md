@@ -32,5 +32,10 @@ and calls neither `readAll` nor `QFile`.
 `shellhistory::parse` keeps each command at the position of its most recent
 occurrence, so history `a, b, a` yields `a` before `b`.
 
+**INV-7 — a zsh file's own coding is undone** (ANTS-8078). zsh writes some
+bytes of accented text as `0x83` and a changed byte; `shellhistory::parseZsh`
+restores them. It leaves out a command of several lines, since a suggestion is
+one line, and `load` reads the zsh file through it.
+
 Test: `test_shell_history_tail.cpp`, suite `ShellHistoryTail`, in the
 `test_vt` bundle.

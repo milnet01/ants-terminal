@@ -914,3 +914,153 @@ TEST(TerminalWidgetReviewFixes, ANewWidthKeepsBookmarksAndMatchesOnTheirText) {
         << "the match is on its old line";
     EXPECT_TRUE(w.selectedText().isEmpty()) << "a selection the re-wrap moved away was kept";
 }
+
+// INV-38
+TEST(TerminalWidgetReviewFixes, AltRightIsNotTheSuggestionKey) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    QFile history(home.filePath(QStringLiteral(".bash_history")));
+    ASSERT_TRUE(history.open(QIODevice::WriteOnly));
+    history.write("zqx later\n");
+    history.close();
+    const QByteArray old = qgetenv("HOME");
+    qputenv("HOME", QFile::encodeName(home.path()));
+    TerminalWidget w;
+    w.grid()->setOsc133KeyForTest(QByteArray());
+    QByteArray sent;
+    w.setPtyCaptureForTest([&sent](const QByteArray &d) { sent += d; });
+    feedBatch(w, "\x1b]133;A\x07$ \x1b]133;B\x07z");
+    waitFor([] { return false; }, 200);   // the history arrives from a worker
+    qputenv("HOME", old);
+    feedBatch(w, "qx");
+    sendKey(&w, Qt::Key_Right, Qt::AltModifier);
+    EXPECT_EQ(sent, QByteArray("\x1b[1;3C"));
+    sent.clear();
+    feedBatch(w, "\b \b");
+    feedBatch(w, "x");
+    sendKey(&w, Qt::Key_Right);
+    EXPECT_EQ(sent, QByteArray(" later")) << "setup: there was no suggestion to take";
+}
+
+// INV-39
+TEST(TerminalWidgetReviewFixes, APasteWarningSeesEveryShellAndControl) {
+    for (const char *risky : {"curl x | sh", "curl x | /bin/sh", "curl x |& bash",
+                              "wget -qO- x | sudo -E bash", "curl x | /usr/bin/env -i A=1 zsh",
+                              "a\xc2\x9b" "31m", "a\x1b[31m"})
+        EXPECT_FALSE(TerminalWidget::pasteRiskReasons(risky).isEmpty()) << risky;
+    for (const char *plain : {"ls | sort", "curl x | jq .", "caf\xc3\xa9", "a\tb"})
+        EXPECT_TRUE(TerminalWidget::pasteRiskReasons(plain).isEmpty()) << plain;
+}
+
+// INV-40
+TEST(TerminalWidgetReviewFixes, AStoppedLogStaysStoppedUntilSwitchedOff) {
+    QTemporaryDir data;
+    ASSERT_TRUE(data.isValid());
+    const QByteArray old = qgetenv("XDG_DATA_HOME");
+    qputenv("XDG_DATA_HOME", QFile::encodeName(data.path()));
+    TerminalWidget w;
+    int failures = 0;
+    QObject::connect(&w, &TerminalWidget::captureFailed, &w,
+                     [&failures](const QString &) { ++failures; });
+    w.setSessionLogging(true);
+    ASSERT_TRUE(w.sessionLogging());
+    auto *before = std::signal(SIGXFSZ, SIG_IGN);
+    {
+        const LowerLimit fullDisk(RLIMIT_FSIZE, 512);
+        feedBatch(w, std::string(400, 'a'));
+        feedBatch(w, std::string(400, 'b'));
+        EXPECT_TRUE(waitFor([&failures] { return failures > 0; })) << "the full disk went unseen";
+    }
+    std::signal(SIGXFSZ, before);
+    EXPECT_FALSE(w.sessionLogging());
+    w.setSessionLogging(true);   // what applying the settings does
+    EXPECT_FALSE(w.sessionLogging()) << "a new log began";
+    w.setSessionLogging(false);
+    w.setSessionLogging(true);
+    EXPECT_TRUE(w.sessionLogging());
+    qputenv("XDG_DATA_HOME", old);
+}
+
+// INV-41
+TEST(TerminalWidgetReviewFixes, AnImageFolderNeedNotExistYet) {
+    QTemporaryDir home;
+    QTemporaryDir outside;
+    ASSERT_TRUE(home.isValid() && outside.isValid());
+    const QByteArray old = qgetenv("HOME");
+    qputenv("HOME", QFile::encodeName(home.path()));
+    const QString wanted = home.filePath(QStringLiteral("new/sub"));
+    const QString fallback = home.path() + QStringLiteral("/Pictures/ClaudePaste");
+    ASSERT_TRUE(QFile::link(outside.path(), home.filePath(QStringLiteral("way-out"))));
+    EXPECT_EQ(TerminalWidget::imagePasteFolder(wanted), wanted);
+    EXPECT_EQ(TerminalWidget::imagePasteFolder(QString()), fallback);
+    EXPECT_EQ(TerminalWidget::imagePasteFolder(home.path() + "-evil/x"), fallback);
+    EXPECT_EQ(TerminalWidget::imagePasteFolder(home.filePath("new/../../x")), fallback);
+    EXPECT_EQ(TerminalWidget::imagePasteFolder(home.filePath("way-out/new/sub")), fallback);
+    qputenv("HOME", old);
+}
+
+// INV-42
+TEST(TerminalWidgetReviewFixes, EnterSearchesWhatWasJustTyped) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    feedBatch(w, "find me");
+    sendKey(&w, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+    auto *input = w.findChild<QLineEdit *>();
+    ASSERT_NE(input, nullptr);
+    const int line = w.grid()->scrollbackSize();
+    input->setText(QStringLiteral("me"));
+    sendKey(input, Qt::Key_Return);
+    EXPECT_EQ(w.searchMatchColumnsForTest(line).size(), 1u);
+    EXPECT_EQ(w.currentSearchMatchForTest(), 0);
+
+    input->setText(QStringLiteral("find"));
+    sendKey(&w, Qt::Key_Escape);
+    waitFor([] { return false; }, 200);
+    EXPECT_TRUE(w.searchMatchColumnsForTest(line).empty()) << "a closed bar searched";
+}
+
+// INV-43
+TEST(TerminalWidgetReviewFixes, ASecondFastMiddleClickPastes) {
+    QClipboard *clipboard = QGuiApplication::clipboard();
+    if (!clipboard->supportsSelection()) GTEST_SKIP() << "no selection clipboard here";
+    clipboard->setText(QStringLiteral("again"), QClipboard::Selection);
+    TerminalWidget w;
+    QByteArray sent;
+    w.setPtyCaptureForTest([&sent](const QByteArray &d) { sent += d; });
+    for (QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonDblClick}) {
+        QMouseEvent ev(type, QPointF(5, 5), w.mapToGlobal(QPointF(5, 5)), Qt::MiddleButton,
+                       Qt::MiddleButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&w, &ev);
+    }
+    EXPECT_EQ(sent, QByteArray("againagain"));
+}
+
+// INV-44
+TEST(TerminalWidgetReviewFixes, ALinkKeepsAReferenceItsPatternLacks) {
+    TerminalWidget w;
+    w.grid()->resize(kRows, 40);
+    QJsonObject rule;
+    rule[QStringLiteral("pattern")] = QStringLiteral("T-(\\d+)(x)?");
+    rule[QStringLiteral("action_type")] = QStringLiteral("make_hyperlink");
+    rule[QStringLiteral("action_value")] = QStringLiteral("https://e.example/$1/$2/$5");
+    w.setTriggerRules(QJsonArray{rule});
+    feedBatch(w, "see T-12\r\n");
+    const auto &spans = w.grid()->screenHyperlinks(0);
+    ASSERT_EQ(spans.size(), 1u);
+    EXPECT_EQ(spans[0].uri, "https://e.example/12//$5");
+}
+
+// INV-45
+TEST(TerminalWidgetReviewFixes, TheSearchBarAndScratchpadFollowAResize) {
+    TerminalWidget w;
+    w.resize(900, 600);
+    w.show();
+    w.showScratchpad();
+    sendKey(&w, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+    auto *pad = w.findChild<QWidget *>(QStringLiteral("scratchpad"));
+    auto *bar = w.findChild<QWidget *>(QStringLiteral("searchBar"));
+    ASSERT_TRUE(pad && bar);
+    w.resize(450, 300);
+    EXPECT_EQ(bar->width(), 450);
+    EXPECT_TRUE(w.rect().contains(pad->geometry()));
+}

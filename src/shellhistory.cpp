@@ -47,6 +47,28 @@ QStringList parse(const QByteArray &content) {
     return entries;
 }
 
+QStringList parseZsh(const QByteArray &content) {
+    // zsh writes the newline inside a command as backslash, newline. A
+    // suggestion is one line, so a command of several is left out whole.
+    QByteArray commands;
+    bool continued = false;
+    for (const QByteArray &line : content.split('\n')) {
+        const bool more = line.endsWith('\\');
+        if (!continued && !more) commands += line + '\n';
+        continued = more;
+    }
+    // zsh writes some bytes, those of accented letters among them, as 0x83 and
+    // then the byte with bit 5 flipped.
+    QByteArray plain;
+    plain.reserve(commands.size());
+    for (qsizetype i = 0; i < commands.size(); ++i) {
+        const bool coded = static_cast<unsigned char>(commands.at(i)) == 0x83
+                           && i + 1 < commands.size();
+        plain += coded ? static_cast<char>(commands.at(++i) ^ 0x20) : commands.at(i);
+    }
+    return parse(plain);
+}
+
 QStringList parseFish(const QByteArray &content) {
     QByteArray commands;
     for (const QByteArray &line : content.split('\n'))
@@ -55,11 +77,10 @@ QStringList parseFish(const QByteArray &content) {
 }
 
 QStringList load(const QString &homeDir) {
-    for (const QString &name : {QStringLiteral("/.zsh_history"),
-                                QStringLiteral("/.bash_history")}) {
-        QStringList entries = parse(readTail(homeDir + name));
-        if (!entries.isEmpty()) return entries;
-    }
+    if (const QStringList zsh = parseZsh(readTail(homeDir + "/.zsh_history")); !zsh.isEmpty())
+        return zsh;
+    if (const QStringList bash = parse(readTail(homeDir + "/.bash_history")); !bash.isEmpty())
+        return bash;
     return parseFish(readTail(homeDir + "/.local/share/fish/fish_history"));
 }
 

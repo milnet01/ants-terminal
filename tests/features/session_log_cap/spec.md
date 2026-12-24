@@ -27,8 +27,8 @@ already saved stays. No rotation.
   a message saying the log is full. `captureFailed` reaches the status
   bar through `MainWindow`.
 - **INV-4** `TerminalWidget::setSessionLogging` resets the byte count
-  when it opens a new log, so turning logging back on starts a fresh
-  1 GB log.
+  when it opens a new log, so turning logging off and on starts a fresh
+  1 GB log. Applying the settings again does not (ANTS-8078).
 - **INV-5** `TerminalWidget::recordBatchOutput` does not flush the log after a
   write. It starts `m_logFlushTimer`, which flushes the log a second
   later, so a busy tab flushes at most once a second (ANTS-7330).

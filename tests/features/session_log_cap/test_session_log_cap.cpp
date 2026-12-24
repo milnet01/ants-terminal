@@ -50,9 +50,11 @@ TEST(SessionLogCap, BatchWriteStopsAtTheCapAndSaysSo) {
     EXPECT_EQ(vt.find("m_logFile->write(batch->rawBytes)"), std::string::npos)
         << "an unbounded write of the whole batch is the defect";
     const std::string full = ants_test::regionBetween(vt, "sessionLogRoom(", "m_recording");
-    EXPECT_NE(full.find("m_logFile->close()"), std::string::npos);
-    EXPECT_NE(full.find("m_loggingEnabled = false"), std::string::npos);
-    EXPECT_NE(full.find("emit captureFailed("), std::string::npos);
+    EXPECT_NE(full.find("stopLogging("), std::string::npos);
+    const std::string stop = body("void TerminalWidget::stopLogging(");
+    EXPECT_NE(stop.find("m_logFile->close()"), std::string::npos);
+    EXPECT_NE(stop.find("m_loggingEnabled = false"), std::string::npos);
+    EXPECT_NE(stop.find("emit captureFailed("), std::string::npos);
     EXPECT_NE(full.find("full"), std::string::npos) << "the message says the log is full";
 
     // ...and MainWindow shows it.

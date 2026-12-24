@@ -112,6 +112,22 @@ TEST(ShellHistoryTail, Inv5FishKeepsOnlyCommands) {
     EXPECT_EQ(shellhistory::load(home.path()), (QStringList{"vim notes.md", "cargo build"}));
 }
 
+// INV-7 (ANTS-8078) — zsh's own coding of a history file is undone.
+TEST(ShellHistoryTail, Inv7ZshFileIsDecoded) {
+    // zsh writes the 0xa9 of an e-acute as 0x83 0x89, and a newline inside a
+    // command as backslash, newline.
+    const QByteArray zsh = ": 1:0;echo caf\xc3\x83\x89\n"
+                           ": 2:0;for i in 1 2\\\ndo echo $i\\\ndone\n"
+                           ": 3:0;make\n";
+    const QStringList want{QStringLiteral("make"), QString::fromUtf8("echo caf\xc3\xa9")};
+    EXPECT_EQ(shellhistory::parseZsh(zsh), want);
+
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    writeFile(home.filePath(".zsh_history"), zsh);
+    EXPECT_EQ(shellhistory::load(home.path()), want);
+}
+
 // INV-6 (ANTS-6815) — a repeated command ranks by its most recent use, so
 // autocomplete's first prefix match is the command run last.
 TEST(ShellHistoryTail, Inv6RepeatRanksByLatestUse) {

@@ -23,6 +23,10 @@ QByteArray readTail(const QString &path, qint64 maxBytes = kMaxBytes);
 // format (": <time>:0;<command>") and fish's ("- cmd: <command>").
 QStringList parse(const QByteArray &content);
 
+// parse() over a zsh history file, with zsh's own byte coding undone and
+// commands of several lines left out.
+QStringList parseZsh(const QByteArray &content);
+
 // parse() over a fish history file's "- cmd: " lines only; its "when:" and
 // "paths:" lines are not commands (ANTS-6654).
 QStringList parseFish(const QByteArray &content);

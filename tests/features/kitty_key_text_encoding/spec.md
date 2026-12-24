@@ -24,6 +24,8 @@ passes `QKeyEvent`s to `encodeKey`.
   this: the widget sends its own literal newline before the encoder.
 - **INV-5 — only what is implemented is claimed.** Flags 1 and 8 are kept; the
   others are dropped, so `CSI ? u` after `CSI > 31 u` answers `CSI ? 9 u`.
+- **INV-6 — a character outside the basic plane is one code.** An emoji under
+  flag 8 sends its code point, not half of a surrogate pair (ANTS-8078).
 
 ## Regression history
 

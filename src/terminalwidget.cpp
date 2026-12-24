@@ -127,6 +127,10 @@ void chopTrailingWhitespace(QString &s) {
 
 }  // namespace
 
+static QString logWriteFailed(const QString &path) {
+    return TerminalWidget::tr("Session logging stopped: could not write all of %1").arg(path);
+}
+
 TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_InputMethodEnabled, true);
@@ -478,7 +482,8 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     m_logFlushTimer.setSingleShot(true);
     m_logFlushTimer.setInterval(1000);
     connect(&m_logFlushTimer, &QTimer::timeout, this, [this]() {
-        if (m_logFile) m_logFile->flush();
+        if (m_logFile && !m_logFile->flush())
+            stopLogging(logWriteFailed(m_logFile->fileName()));
     });
 
     // ANTS-3456 — the trailing edge of resizeEvent's settle window.
@@ -504,7 +509,12 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     connect(m_searchInput, &QLineEdit::textChanged, this, [this](const QString &) {
         m_searchDebounce.start();
     });
-    connect(m_searchInput, &QLineEdit::returnPressed, this, &TerminalWidget::searchNext);
+    connect(m_searchInput, &QLineEdit::returnPressed, this, [this]() {
+        // Text typed a moment ago is not searched yet: Enter searches it now.
+        if (!m_searchDebounce.isActive()) return searchNext();
+        m_searchDebounce.stop();
+        performSearch();
+    });
     connect(nextBtn, &QPushButton::clicked, this, &TerminalWidget::searchNext);
     connect(prevBtn, &QPushButton::clicked, this, &TerminalWidget::searchPrev);
     connect(closeBtn, &QPushButton::clicked, this, &TerminalWidget::hideSearchBar);
@@ -663,7 +673,17 @@ void TerminalWidget::setMaxScrollbackMib(int mib) {
     m_grid->setMaxScrollbackMib(mib);
 }
 
+void TerminalWidget::stopLogging(const QString &message) {
+    m_logFile->close();
+    m_logFile.reset();
+    m_loggingEnabled = false;
+    m_logStopped = true;
+    emit captureFailed(message);
+}
+
 void TerminalWidget::setSessionLogging(bool enabled) {
+    if (!enabled) m_logStopped = false;
+    if (m_logStopped) return;
     m_loggingEnabled = enabled;
     if (enabled && !m_logFile) {
         QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
@@ -2292,8 +2312,11 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
     }
 
     // Accept autocomplete suggestion with Right arrow (only when suggestion is showing)
-    if (key == Qt::Key_Right && !m_currentSuggestion.isEmpty() && hasPty() &&
-        !(mods & Qt::ControlModifier) && !(mods & Qt::ShiftModifier)) {
+    // With a modifier it is another key, such as Alt+Right to move by a word.
+    constexpr auto kModifiers = Qt::ControlModifier | Qt::ShiftModifier
+                                | Qt::AltModifier | Qt::MetaModifier;
+    if (key == Qt::Key_Right && !m_currentSuggestion.isEmpty() && hasPty()
+        && !(mods & kModifiers)) {
         // Check if cursor is at the end of input (no printable char ahead)
         int cursorLine = m_grid->scrollbackSize() + m_grid->cursorRow();
         int cursorCol = m_grid->cursorCol();
@@ -2376,6 +2399,7 @@ void TerminalWidget::resizeEvent(QResizeEvent *event) {
     // and goes off the window" — the apparent stretching was actually
     // the button clipping against the widget edge after a resize.
     updateScrollToBottomButton();
+    placeOverlays();
 }
 
 void TerminalWidget::focusInEvent(QFocusEvent *) {
@@ -2896,19 +2920,15 @@ void TerminalWidget::recordBatchOutput(const VtBatchPtr &batch) {
         // stops logging; no rotation (user, 2026-11-17).
         const qint64 incoming = batch->rawBytes.size();
         const qint64 room = sessionLogRoom(m_logBytes, incoming);
-        if (room > 0) {
-            m_logFile->write(batch->rawBytes.constData(), room);
+        if (m_logFile->write(batch->rawBytes.constData(), room) != room) {
+            stopLogging(logWriteFailed(m_logFile->fileName()));
+        } else if (room < incoming) {
+            stopLogging(tr("Session log is full (1 GB), so this tab stopped "
+                           "logging. Saved: %1").arg(m_logFile->fileName()));
+        } else {
             // ANTS-7330 — flush within a second, not once per batch.
             if (!m_logFlushTimer.isActive()) m_logFlushTimer.start();
             m_logBytes += room;
-        }
-        if (room < incoming) {
-            const QString name = m_logFile->fileName();
-            m_logFile->close();
-            m_logFile.reset();
-            m_loggingEnabled = false;
-            emit captureFailed(tr("Session log is full (1 GB), so this tab stopped "
-                                  "logging. Saved: %1").arg(name));
         }
     }
     if (m_recording && m_recordFile && m_recordFile->isOpen()) {
@@ -3129,42 +3149,9 @@ void TerminalWidget::pasteFromClipboard(QClipboard::Mode mode) {
         if (!img.isNull()) {
             // Auto-save image and insert filepath into terminal.
             //
-            // Rule: a configured image folder outside $HOME is replaced by
-            // the default. The check runs before the folder is created. The
-            // filename gets a UUID suffix so a fast burst of pastes cannot
+            // The filename gets a UUID suffix so a fast burst of pastes cannot
             // overwrite an earlier one.
-            const QString defaultDir =
-                QDir::homePath() + "/Pictures/ClaudePaste";
-            QString dir = m_imagePasteDir.isEmpty()
-                ? defaultDir
-                : m_imagePasteDir;
-
-            // Canonicalise BEFORE mkpath, and match $HOME exactly or as a
-            // prefix followed by '/', so `/home/alice-evil` is not inside
-            // `/home/alice`.
-            const QString canonHome =
-                QDir(QDir::homePath()).canonicalPath();
-            auto isInsideHome = [&](const QString &candidate) {
-                const QString c = QDir(candidate).canonicalPath();
-                if (c.isEmpty()) {
-                    // Path doesn't exist yet; fall back to the
-                    // parent's canonical form (mkdir won't create
-                    // beyond the configured root, so it suffices
-                    // to validate the leaf's parent).
-                    const QString parent =
-                        QDir(QFileInfo(candidate).absolutePath())
-                            .canonicalPath();
-                    if (parent.isEmpty()) return false;
-                    return parent == canonHome
-                        || parent.startsWith(
-                               canonHome + QLatin1Char('/'));
-                }
-                return c == canonHome
-                    || c.startsWith(canonHome + QLatin1Char('/'));
-            };
-            if (!isInsideHome(dir)) {
-                dir = defaultDir;
-            }
+            const QString dir = imagePasteFolder(m_imagePasteDir);
             QDir().mkpath(dir);
 
             // UUID4 suffix — short form (8 chars) is unique enough
@@ -3213,6 +3200,24 @@ void TerminalWidget::pasteFromClipboard(QClipboard::Mode mode) {
         pasteToTerminal(text.toUtf8());
 }
 
+QString TerminalWidget::imagePasteFolder(const QString &configured) {
+    const QString home = QDir(QDir::homePath()).canonicalPath();
+    // The nearest folder that exists decides, links followed: the rest is
+    // made below it.
+    const QString wanted = QDir::cleanPath(configured);
+    QString existing = wanted;
+    while (!existing.isEmpty() && !QFileInfo::exists(existing)) {
+        const QString parent = QFileInfo(existing).absolutePath();
+        if (parent == existing) break;
+        existing = parent;
+    }
+    // Compared with the `/`, so `/home/alice-evil` is not inside `/home/alice`.
+    const QString real = QFileInfo(existing).canonicalFilePath() + QLatin1Char('/');
+    if (configured.isEmpty() || home.isEmpty() || !real.startsWith(home + QLatin1Char('/')))
+        return QDir::homePath() + "/Pictures/ClaudePaste";
+    return wanted;
+}
+
 void TerminalWidget::pasteToTerminal(const QByteArray &data,
                                      bool submitAfter, std::function<void()> onSent) {
     if (!hasPty() || data.isEmpty()) return;
@@ -3220,7 +3225,7 @@ void TerminalWidget::pasteToTerminal(const QByteArray &data,
     // Defense-in-depth: paste-confirmation dialog is policy-independent of
     // bracketed paste. MS Terminal #13014 took flak for disabling the warning
     // when bracketed paste was active; we do NOT follow that pattern.
-    QStringList reasons = pasteRiskReasons(data);
+    const QStringList reasons = m_confirmDangerousPaste ? pasteRiskReasons(data) : QStringList();
     if (reasons.isEmpty()) {
         performPaste(data);
         if (submitAfter) ptyWrite("\r");
@@ -3358,27 +3363,25 @@ void TerminalWidget::showSendConfirmation(const QString &objectName,
     cancelBtn->setFocus(Qt::PopupFocusReason);
 }
 
-QStringList TerminalWidget::pasteRiskReasons(const QByteArray &data) const {
-    if (!m_confirmDangerousPaste) return {};
-
+QStringList TerminalWidget::pasteRiskReasons(const QByteArray &data) {
+    const QString text = QString::fromUtf8(data);
     bool hasNewline = data.contains('\n') || data.contains('\r');
     bool hasSudo = data.contains("sudo ") || data.startsWith("sudo\t");
     // "curl … | sh" / "wget … | sh" — classic supply-chain footgun.
     // Static-init so the compiled regex is reused across every paste
     // instead of being rebuilt on each call (clazy: use-static-qregularexpression).
+    // The shell may be named by its path, or started by env or sudo.
     static const QRegularExpression pipeRun(
-        R"((?:curl|wget|fetch|bash\s+<)[^\n]*\|\s*(?:sh|bash|zsh|fish|python|python3|perl|ruby|nu))",
+        R"((?:curl|wget|fetch|bash\s+<)[^\n]*\|&?\s*(?:(?:\S*/)?(?:env|sudo)\s+(?:(?:-\S+|\w+=\S*)\s+)*)*)"
+        R"((?:\S*/)?(?:sh|bash|dash|ksh|zsh|fish|python|perl|ruby|nu))",
         QRegularExpression::CaseInsensitiveOption);
-    bool hasPipeExec = pipeRun.match(QString::fromUtf8(data)).hasMatch();
-    bool hasControl = false;
-    for (char c : data) {
-        unsigned char uc = static_cast<unsigned char>(c);
-        // Allow TAB, LF, CR; everything else below 0x20 or DEL is suspicious
-        if ((uc < 0x20 && uc != '\t' && uc != '\n' && uc != '\r') || uc == 0x7F) {
-            hasControl = true;
-            break;
-        }
-    }
+    bool hasPipeExec = pipeRun.match(text).hasMatch();
+    // Everything below a space but TAB, LF and CR; DEL; and the 8-bit controls
+    // U+0080 to U+009F, which hold a one-character CSI and OSC.
+    const bool hasControl = std::any_of(text.begin(), text.end(), [](QChar c) {
+        const ushort u = c.unicode();
+        return (u < 0x20 && u != '\t' && u != '\n' && u != '\r') || (u >= 0x7F && u <= 0x9F);
+    });
 
     QStringList reasons;
     if (hasNewline)   reasons << "contains newline(s)";
@@ -3654,7 +3657,7 @@ QByteArray TerminalWidget::encodeKittyKey(const QKeyEvent *event) const {
         if (key >= Qt::Key_A && key <= Qt::Key_Z) return 'a' + (key - Qt::Key_A);
         const QString text = event->text();
         if (!text.isEmpty() && text.at(0).unicode() >= 0x20)
-            return text.at(0).toLower().unicode();
+            return static_cast<int>(QChar::toLower(text.toUcs4().constFirst()));
         if (key >= Qt::Key_Space && key <= Qt::Key_AsciiTilde) return key;
         return 0;
     };
@@ -4496,6 +4499,8 @@ void TerminalWidget::mouseDoubleClickEvent(QMouseEvent *event) {
 
         publishSelection();
         update();
+    } else {
+        mousePressEvent(event);  // a second middle-click pastes again
     }
 }
 
@@ -5317,9 +5322,17 @@ void TerminalWidget::openFileAtPath(const QString &path) {
 
 // --- Search ---
 
+void TerminalWidget::placeOverlays() {
+    m_searchBar->setGeometry(0, 0, width(), 36);
+    if (!m_scratchpad) return;
+    const int margin = std::min(40, width() / 10);
+    const int padHeight = std::min(200, height());
+    m_scratchpad->setGeometry(margin, (height() - padHeight) / 2, width() - margin * 2, padHeight);
+}
+
 void TerminalWidget::showSearchBar() {
     m_searchVisible = true;
-    m_searchBar->setGeometry(0, 0, width(), 36);
+    placeOverlays();
     applySearchBarStyle();
     m_searchBar->show();
     m_searchInput->setFocus();
@@ -5366,6 +5379,7 @@ void TerminalWidget::applySearchInputStyle(bool invalid) {
 void TerminalWidget::hideSearchBar() {
     m_searchVisible = false;
     m_searchBar->hide();
+    m_searchDebounce.stop();
     m_searchScanTimer.stop();
     m_searchScanNext = -1;
     m_searchPickPending = false;
@@ -5895,9 +5909,7 @@ void TerminalWidget::showScratchpad() {
     // dead).
     edit->installEventFilter(this);
 
-    // Position and size
-    int padW = 40;
-    m_scratchpad->setGeometry(padW, height() / 2 - 100, width() - padW * 2, 200);
+    placeOverlays();
     m_scratchpad->show();
     edit->setFocus();
 }
@@ -6825,8 +6837,8 @@ void TerminalWidget::onGridLineCompleted(int screenRow) {
     };
 
     // Helper: expand $0..$9 in the URL template against match captures.
-    // $0 = whole match; $1..$9 = capture groups. Unknown refs pass through
-    // unchanged (matches iTerm2 behavior — safer than silently stripping).
+    // $0 = whole match; $1..$9 = capture groups. A reference to a group the
+    // pattern does not have stays as it is written.
     auto expandTemplate = [](const QString &tmpl,
                              const QRegularExpressionMatch &m) -> QString {
         QString out;
@@ -6836,8 +6848,8 @@ void TerminalWidget::onGridLineCompleted(int screenRow) {
             if (ch == '$' && i + 1 < tmpl.size()
                 && tmpl[i + 1].isDigit()) {
                 int idx = tmpl[i + 1].digitValue();
-                if (idx <= m.lastCapturedIndex())
-                    out += m.captured(idx);
+                out += idx <= m.regularExpression().captureCount() ? m.captured(idx)
+                                                                    : tmpl.mid(i, 2);
                 ++i;
             } else {
                 out += ch;

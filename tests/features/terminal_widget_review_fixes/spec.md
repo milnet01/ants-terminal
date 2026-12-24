@@ -98,9 +98,24 @@ needs a live PTY, a launched process or a modal dialog.
 - **INV-36 — a reopened search bar searches for the text it shows.**
 - **INV-37 — a new width keeps bookmarks and search matches on their text.** A
   selection is cleared, since a re-wrap moves its columns.
+- **INV-38 — only a bare Right arrow takes the suggestion.** Alt+Right reaches
+  the shell.
+- **INV-39 — a risky paste is seen in every form.** The shell after the pipe
+  may be named by its path, or started by `env` or `sudo`, and the pipe may be
+  `|&`. The one-character controls U+0080 to U+009F count as controls.
+- **INV-40 — a session log that filled up or failed stays off** until logging
+  is switched off and on. A failed write says so once.
+- **INV-41 — a picture folder need not exist yet.** Its nearest existing parent,
+  links followed, must be inside the home folder.
+- **INV-42 — Enter searches the text just typed**, and a closed search bar
+  searches nothing.
+- **INV-43 — the second of two fast middle-clicks pastes too.**
+- **INV-44 — a link template keeps a reference to a group its pattern lacks.**
+- **INV-45 — the search bar and the scratchpad follow a resize.**
 
 ## Regression history
 
+- **ANTS-8078:** INV-38 to INV-45, from the 2026-12-24 full review.
 - **ANTS-8069:** INV-24 to INV-37, from the 2026-12-24 full review.
 
 - **ANTS-6654:** each invariant above was a finding of the 2026-11-06
