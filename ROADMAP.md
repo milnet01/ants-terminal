@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8084 -->
+<!-- ants-roadmap-id-high-water: ANTS=8094 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -127946,6 +127946,258 @@ reader before it was filed.
   Source: review-code 2026-12-23.
   Priority: 4 — rare or cosmetic.
   Lanes: gitrepo, treewatcher, docs.
+
+### Batch 7 — audit runs, searches and push checks (2026-12-24)
+
+- 📋 [ANTS-8085] **An audit run on an untrusted project can write, run or read things outside it.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C285, auditrunner.cpp: trivy auto-loads the audited project's
+    trivy.yaml, whose output key can overwrite any user file.
+  - C288, auditrunner.cpp: ruff check without --no-fix rewrites source
+    when the project sets fix = true.
+  - C289, auditrunner.cpp: mypy loads project-configured plugins,
+    running project code without disclosure.
+  - C290, auditrunner.cpp: unbounded read of package.json and
+    compile_commands.json follows symlinks to devices.
+  - C291, auditrunner.cpp: compile-DB include validation is bypassed by
+    -Xclang pairs, response files and .clang-tidy ExtraArgs.
+  **Layman:** Checking a downloaded project must never change your files or run that project's code.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1 — a hostile project could overwrite files.
+  Lanes: auditrunner.
+
+- 📋 [ANTS-8086] **Audit runs report a clean result when a tool failed or checked nothing.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C286, auditrunner.cpp: runner spawns the clazy compiler wrapper with
+    clazy-standalone arguments.
+  - C287, auditrunner.cpp: tool exit codes are discarded, so failed
+    tools report ok with zero findings.
+  - C292, auditrunner.cpp: fingerprint hashes the path as printed, so
+    absolute and relative runs never match.
+  - C293, auditrunner.cpp: no_files can never be emitted and tools that
+    scanned nothing claim the whole project.
+  - C294, auditrunner.cpp: narrow runs replace the whole-tree findings
+    baseline and anchor.
+  - C295, auditrunner.cpp: anchor commit advances even when a tool timed
+    out or crashed.
+  **Layman:** A clean audit result has to mean the checks really ran.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1 — a false clean result hides real problems.
+  Lanes: auditrunner, auditdelta.
+
+- 📋 [ANTS-8087] **Code search and git status return pages, zeros and names that are wrong.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C262, remotecontrol_workspace.cpp: offset paging relies on rg's
+    unstable multi-thread order, so pages repeat and miss rows.
+  - C263, remotecontrol_workspace.cpp: next_offset skips the rows the
+    byte cap dropped.
+  - C264, remotecontrol_workspace.cpp: In a Flatpak with no host rg,
+    searches report a clean zero.
+  - C265, remotecontrol_gitstate.cpp: git_state status returns quoted
+    names and 'old -> new' as paths.
+  **Layman:** Search results no longer skip matches from one page to the next.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1 — callers miss code without knowing.
+  Lanes: workspace, gitstate.
+
+- 📋 [ANTS-8088] **Push checks and build scripts can pass or publish the wrong thing.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C242, RefreshRunCopy.cmake: Any build tree, including ASan nightly,
+    overwrites the user's installed ants-mcpd.
+  - C243, qt62-guard.sh: Container build volume is shared across
+    checkouts, so one checkout's objects can pass another's code.
+  - C244, roadmap-export-publish.sh: A commit whose push failed is never
+    re-pushed and the next run records success.
+  - C245, local-ci.sh: Skipped ASan legs and opt-outs are not declared
+    in ANTS_GATE_SKIPPED.
+  **Layman:** A push is only let through when every check really ran.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — a broken build could be pushed.
+  Lanes: tools, packaging.
+
+- 📋 [ANTS-8089] **Two copies of Ants share and overwrite the same saved tabs.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C229, sessionmanager.cpp: two Ants processes share and overwrite the
+    same session files and tab order.
+  **Layman:** Running Ants twice does not lose tabs or their history.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — data loss, but only with two copies.
+  Lanes: sessionmanager.
+
+- 📋 [ANTS-8090] **Settings edits are lost or overridden when files change underneath.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C230, config.cpp: save() overwrites a config.json that became
+    invalid after load, with no backup.
+  - C231, config.cpp: hot reload drops a save deferred by a busy lock.
+  - C232, config.cpp: a merged external change is recorded as our own
+    write and never applied.
+  - C233, mainwindow.cpp: a save in one window closes the Settings
+    dialog in another.
+  - C234, mainwindow.cpp: a bad hand-edit resets live settings to
+    defaults and silently stops saving.
+  - C235, config.cpp: clearing a default shortcut is not saved.
+  **Layman:** A setting you change, or a file you edit by hand, is not silently undone.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — needs two windows or a hand edit.
+  Lanes: config, mainwindow.
+
+- 📋 [ANTS-8091] **Medium faults in the push guard and CI scripts.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C246, qt62-guard.sh: Qt 6.2 guard skipped on a held lock exits 0 and
+    the gate reads it as a pass.
+  - C247, qt62-guard.sh: A failed first cold run leaves a near-empty
+    volume that --check-warm calls warm.
+  - C248, qt62-guard.sh: Container job cannot use git from a linked
+    worktree, so the push is blocked.
+  - C249, ci-parity.sh: ci-parity exits 0 and says every requested job
+    passed when container legs were skipped.
+  - C250, ci-parity.sh: ci-parity --asan ignores the build-asan tree
+    lock and interrupted marker.
+  - C251, ci_workflow.py: Runner turns a signal-killed build step into
+    exit 1, so the interrupted marker is cleared.
+  **Layman:** The checks before a push say so when they could not run.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — mostly unusual set-ups.
+  Lanes: tools.
+
+- 📋 [ANTS-8092] **Medium faults in code search, git state and the remote client.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C266, remotecontrol_gitstate.cpp: git_state diff numstat returns
+    rename notation as the path.
+  - C267, remotecontrol_gitstate.cpp: log stat lacks the diff op's
+    quotePath setting.
+  - C268, remotecontrol_gitstate.cpp: log without stat ignores the 1 MiB
+    output cut.
+  - C269, remotecontrol_workspace.cpp: Lane name is not glob-escaped
+    when prefixed to a glob.
+  - C270, remotecontrol_workspace.cpp: rg runs without --no-config, so a
+    user's ripgreprc changes results.
+  - C271, remotecontrol_workspace.cpp: Non-UTF-8 matching lines come
+    back empty and are deduped together.
+  - C272, remotecontrol_workspace.cpp: context_after is lost for matches
+    spanning several lines.
+  - C273, remotecontrol_workspace.cpp: matches_only ignores
+    max_match_bytes and max_bytes.
+  - C274, wrapmatch.cpp: Wrapped-match separator regex backtracks
+    exponentially on ruler lines.
+  - C275, remotecontrol_client.cpp: Client's 1 MiB reply cap is below
+    the server's own reply sizes.
+  - C276, remotecontrol_client.cpp: Client gives up at 10 s while verbs
+    may run for 30 s.
+  - C277, remotecontrol_workspace.cpp: Timeout fallback's needle file is
+    invisible to host git in a Flatpak.
+  - C278, remotecontrol_workspace.cpp: rg errors are hidden whenever at
+    least one match was found.
+  **Layman:** Search and git answers are right with odd file names and very long lines.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — wrong only on unusual input.
+  Lanes: workspace, gitstate, remotecontrol.
+
+- 📋 [ANTS-8093] **Medium faults in audit scope, baseline and recording.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C296, auditrunner.cpp: exclude_paths emptying a narrowed list turns
+    it into a whole-tree scan.
+  - C297, auditrunner.cpp: paths entries may be absolute or escape the
+    project root.
+  - C298, auditrunner.cpp: caller paths are passed to every tool
+    regardless of language.
+  - C299, auditscope.cpp: changed files are repository-root-relative,
+    wrong when the project is a subfolder.
+  - C300, auditdelta.cpp: findings in deleted, renamed or reverted files
+    are carried forward as still present.
+  - C301, auditrunner.cpp: recordRun failure is ignored and the reply
+    still claims cache_path.
+  - C302, auditrunner.cpp: failed or truncated save_baseline is silent.
+  - C303, auditscope.cpp: git failure in enumerateSourceFiles looks like
+    an empty project.
+  - C304, auditrunner.cpp: stderr appended to JSON output can break the
+    parse and drop all findings.
+  **Layman:** An audit limited to some files checks those files and records what it found.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — narrowed runs only.
+  Lanes: auditrunner, auditscope, auditdelta.
+
+- 📋 [ANTS-8094] **Low faults in settings storage, scripts, git state and audit runs.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C236, config.cpp: a failed write is never retried and leaves the
+    merge base stale.
+  - C237, secureio.h: atomic save replaces a symlinked config with a
+    regular file.
+  - C238, sessionmemoryengine.cpp: an unreadable session-memory store is
+    treated as empty and overwritten.
+  - C239, projectlayoutengine.cpp: deleting .ants/project.json does not
+    invalidate the layout cache.
+  - C240, projectlayoutengine.cpp: a clock moved backwards keeps a stale
+    layout cache fresh.
+  - C241, projectsettings.cpp: git-ignored folders with non-ASCII names
+    are not recognised.
+  - C252, build-lock.sh: Blocking flock failure is ignored and the build
+    runs unlocked.
+  - C253, roadmap-export-publish.sh: An unopenable lock file is reported
+    as another run in progress.
+  - C254, qt62-guard.sh: --clean drops interrupted markers even when
+    volume removal failed, and takes no lock.
+  - C255, perf-report.sh: A partial baseline save on another machine
+    relabels the old machine's rows.
+  - C256, local-ci.sh: Docs-mode CLAUDE.md check passes when ctest
+    matches no tests.
+  - C257, install-hooks.sh: --dry-run creates directories.
+  - C258, install-hooks.sh: Settings are switched before hook scripts
+    are copied.
+  - C259, asan-nightly.sh: Unquoted ExecStart path breaks the unit for
+    paths with a space or percent sign.
+  - C260, ci-prune-caches.sh: Cache prune deletes newer entries as well
+    as older ones.
+  - C261, ci_workflow.py: The ? path-filter glob is given a different
+    meaning from GitHub's.
+  - C279, remotecontrol_gitstate.cpp: Branch name is wrong in a
+    repository with no commits.
+  - C280, remotecontrol_gitstate.cpp: A gone or different upstream reads
+    as in sync.
+  - C281, remotecontrol_gitstate.cpp: Invalid paths entries silently
+    widen the call to the whole repository.
+  - C282, boundedreadline.h: read() can loop forever on a read error,
+    unlike readKeep().
+  - C283, remotecontrol_client.cpp: A reply cut by a disconnect is
+    printed as whole and exits 2.
+  - C284, remotecontrol_client.cpp: Client deadline uses the wall clock.
+  - C305, auditrunner.cpp: mypy and trivy silently ignore file or
+    trailing-slash exclude_paths.
+  - C306, auditrunner.cpp: tool-path cache TTL uses the wall clock.
+  - C307, auditrunner.cpp: final reap signals process groups of tools
+    that exited long ago.
+  - C308, auditrunner.cpp: abandoned lane worker is detached and not
+    waited for at quit.
+  - C309, auditrunner.cpp: fallback reaper deletes any week-old
+    audit-*.html or .sarif in /tmp.
+  - C310, auditscope.cpp: git-quoted non-ASCII names are dropped with a
+    false skip reason.
+  - C311, auditrunner.cpp: envelope cap ignores unbounded parse_failures
+    fields.
+  **Layman:** Small faults that rarely show.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: config, tools, gitstate, auditrunner.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
