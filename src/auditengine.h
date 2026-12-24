@@ -419,8 +419,8 @@ QJsonArray flattenTrivyResults(const QJsonArray &results);
 
 // ANTS-7860 — ESLint's `--format json` holds one entry per file, with its
 // `messages[]` nested. Flattens each message into the same shape, plus
-// `fatal` for a file ESLint could not parse. A "File ignored" message is
-// left out: it answers a file named on the command line, and finds nothing.
+// `fatal` for a file ESLint could not parse, or `ignored` for a "File
+// ignored" message: a named file ESLint did not lint.
 QJsonArray flattenEslintResults(const QJsonArray &results);
 
 // cppcheck `-i`: cppcheck can't glob a -i prefix, so emit a shell

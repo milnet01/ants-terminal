@@ -5,6 +5,8 @@
 #include "../../_support/expect.h"
 #include "auditrunner.h"
 #include "auditengine.h"  // ANTS-2182 — resolveCompileCommands
+#include "claudeintegration.h"
+#include "mcpprojection.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
@@ -1255,7 +1257,8 @@ TEST(mcp_audit_run, Ants7860EslintFindingsAreRead) {
     EXPECT_EQ(second.value("severity").toString(), QStringLiteral("error"));
     EXPECT_EQ(es.samples.at(0).toObject().value("severity").toString(),
               QStringLiteral("warning"));
-    EXPECT_EQ(es.parseFailureFiles, QStringList{QStringLiteral("/p/src/broken.js")});
+    EXPECT_EQ(es.parseFailureFiles, (QStringList{QStringLiteral("/p/src/broken.js"),
+                                                 QStringLiteral("/p/src/ign.js")}));
 }
 
 TEST(mcp_audit_run, Ants7860EslintThatChecksNothingIsNotClean) {
@@ -1329,4 +1332,75 @@ TEST(mcp_audit_run, Ants7984ShellcheckWithNoScriptsIsSkipped) {
     ASSERT_TRUE(ex.ok) << ex.code.toStdString();
     EXPECT_TRUE(skippedWith(ex, QStringLiteral("no_shell_scripts")));
     EXPECT_FALSE(ex.excludePathsIgnoredBy.contains(QStringLiteral("shellcheck")));
+}
+
+// ANTS-8076 — a file ESLint ignored was not checked: it is named, and is not
+// a finding.
+TEST(mcp_audit_run, Ants8076IgnoredFileIsNamed) {
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    const QString root = QFileInfo(project.path()).canonicalFilePath();
+    writeProjectFile(root + "/eslint.config.js", "module.exports=[];\n");
+    writeProjectFile(root + "/report.json",
+        R"([{"filePath":"/p/src/a.ts","messages":[)"
+        R"({"ruleId":null,"fatal":false,"severity":1,"message":"File ignored because no matching configuration was supplied."}]}])" "\n");
+    const AuditRunner::RunResult r = runEslint(root, "cat report.json\n");
+    ASSERT_TRUE(r.ok) << r.code.toStdString();
+    EXPECT_EQ(r.byTool.value(QStringLiteral("eslint")).rawCount, 0);
+    EXPECT_EQ(r.parseFailures, QStringList{QStringLiteral("/p/src/a.ts")});
+}
+
+// ANTS-8076 — a named run finds a config kept beside the scoped path, and an
+// unscoped one says the configs are in subfolders.
+TEST(mcp_audit_run, Ants8076EslintConfigInASubfolder) {
+    using AuditRunner::internal::eslintSkipReason;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    const QString root = QFileInfo(project.path()).canonicalFilePath();
+    writeProjectFile(root + "/packages/a/.eslintrc.json", "{}\n");
+    writeProjectFile(root + "/packages/a/src/x.js", "1;\n");
+    EXPECT_EQ(eslintSkipReason(root, true, {QStringLiteral("packages/a/src/x.js")}),
+              QString());
+    EXPECT_TRUE(eslintSkipReason(root, true).contains(QStringLiteral("subfolders")));
+
+    const QByteArray bin = "echo '[]'\n";
+    writeProjectFile(root + "/node_modules/.bin/eslint", "#!/bin/sh\n" + bin);
+    ASSERT_TRUE(QFile::setPermissions(root + "/node_modules/.bin/eslint",
+        QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    AuditRunner::RunRequest req;
+    req.projectRoot = root;
+    req.tools       = {QStringLiteral("eslint")};
+    req.paths       = {QStringLiteral("packages/a/src/x.js")};
+    const AuditRunner::RunResult r = AuditRunner::runAudit(req);
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << " " << r.error.toStdString();
+    EXPECT_EQ(r.byTool.value(QStringLiteral("eslint")).status, QStringLiteral("ok"));
+}
+
+// ANTS-8076 — the argument text on the wire names every tool and each one a
+// default run leaves out.
+TEST(mcp_audit_run, Ants8076WireToolListMatchesTheRunner) {
+    ClaudeIntegration ci;
+    QByteArray line;
+    McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                        [] { return true; });
+    ci.handleMcpLine(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", &out);
+    QString text;
+    const QJsonArray tools = QJsonDocument::fromJson(line).object()
+        .value(QStringLiteral("result")).toObject()
+        .value(QStringLiteral("tools")).toArray();
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        if (t.value(QStringLiteral("name")).toString() != QStringLiteral("audit_run")) continue;
+        text = t.value(QStringLiteral("inputSchema")).toObject()
+                   .value(QStringLiteral("properties")).toObject()
+                   .value(QStringLiteral("tools")).toObject()
+                   .value(QStringLiteral("description")).toString();
+    }
+    ASSERT_FALSE(text.isEmpty());
+    const QString excluded = text.section(QStringLiteral("all but "), 1);
+    for (const QString &tool : AuditRunner::kKnownTools()) {
+        EXPECT_TRUE(text.contains(tool)) << tool.toStdString();
+        EXPECT_EQ(excluded.contains(tool), !AuditRunner::kAutoDetectTools().contains(tool))
+            << tool.toStdString() << ": " << text.toStdString();
+    }
 }

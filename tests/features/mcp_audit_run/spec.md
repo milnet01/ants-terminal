@@ -113,15 +113,24 @@ in v2 (roadmap follow-up).
   config untouched and `--format json`.
   - Each message becomes a finding with its file, line, rule and severity. A
     file ESLint could not parse is a finding and a `parse_failures[]` entry.
-    "File ignored" messages are dropped.
+    A "File ignored" message is no finding.
   - Lines a config or plugin prints round the report do not hide it. ESLint
     that prints no report is `crashed`, never a clean run.
-  - With no ESLint config in the root or above it, it is skipped with reason
-    `no_eslint_config`.
+  - With no ESLint config in the root or above it, nor beside a scoped path
+    (INV-25), it is skipped with a `no_eslint_config` reason.
   - A default sweep never runs it: its config is the project's own code. Where
     a config exists, `tools_skipped` says so.
   Tests: the `Ants7860*` cases, with a stand-in `eslint` script; the output it
   prints was captured from ESLint 8.57.1 and 9.39.5.
+- **INV-24 (ANTS-8076) — a file ESLint ignored is named** in
+  `parse_failures[]`, with ESLint's message as its reason.
+  `Ants8076IgnoredFileIsNamed`.
+- **INV-25 (ANTS-8076) — a config kept in a subfolder counts.** A named run
+  starts when a scoped path's folder, or one above it, has a config; with
+  configs only in subfolders and no such path, the skip reason says so.
+  `Ants8076EslintConfigInASubfolder`.
+- **INV-26 (ANTS-8076) — the wire text for `tools` names every tool** and each
+  one a default run leaves out. `Ants8076WireToolListMatchesTheRunner`.
 - **trivy's nested findings are flattened (2026-09-26 audit).** trivy's
   `Results[]` are per-target containers; `AuditEngine::flattenTrivyResults`
   turns each vulnerability, secret and misconfiguration into one entry with

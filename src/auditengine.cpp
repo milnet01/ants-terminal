@@ -346,8 +346,10 @@ QJsonArray flattenEslintResults(const QJsonArray &results) {
         for (const QJsonValue &mv : messages) {
             const QJsonObject m = mv.toObject();
             const QString text = m.value(QStringLiteral("message")).toString();
-            if (text.startsWith(QLatin1String("File ignored"))) continue;
             QJsonObject e;
+            // ANTS-8076 — not a finding: the file was not linted.
+            if (text.startsWith(QLatin1String("File ignored")))
+                e[QStringLiteral("ignored")] = true;
             e[QStringLiteral("File")]        = r.value(QStringLiteral("filePath"));
             e[QStringLiteral("Description")] = text;
             // A parse error and an unused disable comment name no rule.

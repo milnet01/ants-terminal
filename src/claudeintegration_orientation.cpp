@@ -2107,7 +2107,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "truncated=true ⇒ cut off at the cap, false ⇒ crashed) "
                         "so a caller need not scan by_tool[]; and "
                         "`parse_failures[]` lists source files a tool (cppcheck, eslint) "
-                        "could not PARSE — a C++23 TU its frontend chokes on "
+                        "could not PARSE, or eslint ignored — a C++23 TU its frontend chokes on "
                         "gets ZERO coverage and would otherwise be silently "
                         "absent from the findings. "
                         "ANTS-3706: `parse_failures_detail[]` carries the same "

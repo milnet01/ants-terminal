@@ -2580,7 +2580,7 @@ const QHash<QString, QString> kLeanSummary = {
     {QStringLiteral("audit_run/paths"), QStringLiteral("Paths to narrow file-scoped tools to; gitleaks and trivy ignore them. Scope auto only: full or a narrowing scope refuses bad_args.")},
     {QStringLiteral("audit_run/scope"), QStringLiteral("auto (default), full (whole tracked src/, deterministic), files, since-last-run (adds delta), since-tag:<tag>, branch-diff.")},
     {QStringLiteral("audit_run/suppressions"), QStringLiteral("auto (default: learned-FP ledger + allowlist), none, or path:<file>.")},
-    {QStringLiteral("audit_run/tools"), QStringLiteral("Subset of cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, mypy; default all but mypy.")},
+    {QStringLiteral("audit_run/tools"), QStringLiteral("Subset of cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, eslint, mypy; default all but eslint, mypy.")},
 };
 // ANTS-7342 — the deferred verbs outside kLeanVerbs: an argument
 // whose text ran past 140 characters gets this one-line summary
