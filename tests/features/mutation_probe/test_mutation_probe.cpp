@@ -1852,3 +1852,36 @@ TEST(MutationProbe, Ants8095CargoSumsAndAnEmptyRunIsBroken) {
     none.failed = 0;
     EXPECT_EQ(MutationProbe::judgeMutant(0, none), MutationProbe::MutantVerdict::Broken);
 }
+
+// ANTS-8095 — a mutant that cannot be restored keeps its journal, and the
+// probe refuses instead of taking that mutant as the baseline.
+TEST(MutationProbe, Ants8095UnrestorableLeftoverRefusesTheProbe) {
+    if (::geteuid() == 0)
+        GTEST_SKIP() << "root writes into a read-only folder";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    const QString dir = MutationJournal::defaultDir();
+    const QString src = seedProject(tmp);
+    const QByteArray mutant("mutant\n");
+    spit(src, mutant);
+    ASSERT_TRUE(MutationJournal::write(dir, QFileInfo(src).canonicalFilePath(),
+                                       kTwoSiteSource, mutant));
+    orphanJournals(dir);
+    const QString j = QDir(dir).filePath(
+        QDir(dir).entryList({QStringLiteral("*.json")}, QDir::Files).first());
+    const QByteArray before = slurp(j);
+    // The journal's folder sits under tmp/data, so only new files in tmp fail.
+    ASSERT_TRUE(QFile::setPermissions(
+        tmp.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+
+    const QJsonObject env = shProbe(tmp, QStringLiteral("true"));
+    QFile::setPermissions(tmp.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                          | QFileDevice::ExeOwner);
+    EXPECT_EQ(codeOf(env).rfind("write_failed", 0), 0u)
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(slurp(src), mutant);
+    EXPECT_EQ(slurp(j), before);
+}
