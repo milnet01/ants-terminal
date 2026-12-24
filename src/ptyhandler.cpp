@@ -2,7 +2,6 @@
 #include "antsversion.h"
 #include "claudeupdatewrapper.h"
 #include "debuglog.h"
-#include "secretredact.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -522,18 +521,9 @@ bool Pty::watchMaster() {
 
 void Pty::write(const QByteArray &data) {
     if (m_masterFd < 0) return;
-    if (DebugLog::enabled(DebugLog::Pty)) {
-        // ANTS-1164: scrub well-known secret shapes (ghp_…, AKIA…,
-        // Bearer …, sk-ant-…, PEM, etc.) from the debug-log slice so
-        // a forgotten ANTS_DEBUG=pty doesn't silently capture pasted
-        // tokens in ~/.local/share/ants-terminal/debug.log. Cut after the
-        // scrub: 60 bytes of a longer key match no rule.
-        const QString preview =
-            SecretRedact::scrub(QString::fromUtf8(data.left(1024))).text.left(60);
-        ANTS_LOG(DebugLog::Pty, "write %lld bytes: %s",
-                 (long long)data.size(),
-                 preview.toUtf8().toPercentEncoding().constData());
-    }
+    // The size only. A password typed at a prompt arrives one key at a time, so
+    // no rule can find it, and over ssh the terminal's echo state cannot tell.
+    ANTS_LOG(DebugLog::Pty, "write %lld bytes", (long long)data.size());
 
     // FIFO ordering — if a previous call queued bytes on EAGAIN, every
     // fresh write must go behind them, never ahead. Bypass would let

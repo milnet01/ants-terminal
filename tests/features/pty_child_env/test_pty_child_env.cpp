@@ -1,6 +1,7 @@
 // The shell receives the terminal's whole environment — see spec.md.
 // ANTS-5075. Behavioural: starts a real child and reads what it printed.
 
+#include "debuglog.h"
 #include "ptyhandler.h"
 
 #include "../../_support/expect.h"
@@ -130,6 +131,31 @@ TEST(PtyChildEnv, AShellThatCannotRunDoesNotStart) {
         Pty pty;
         EXPECT_FALSE(pty.start(shell)) << shell.toStdString();
     }
+}
+
+// INV-6 — what is typed never reaches the debug log.
+TEST(PtyChildEnv, TheDebugLogHasNoTypedKeys) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("XDG_DATA_HOME", dir.path().toLocal8Bit());
+    const quint32 before = DebugLog::active();
+    DebugLog::clear();   // closes a log an earlier test opened elsewhere
+    DebugLog::setActive(DebugLog::Pty);
+    {
+        Pty pty;
+        ASSERT_TRUE(pty.start(QStringLiteral("cat")));
+        for (const char *key : {"Zq", "Xj", "Zq"}) pty.write(key);
+    }
+    const QString path = DebugLog::logFilePath();
+    DebugLog::setActive(before);
+    QFile log(path);
+    ASSERT_TRUE(log.open(QIODevice::ReadOnly)) << path.toStdString();
+    const QByteArray text = log.readAll();
+    DebugLog::clear();
+    EXPECT_TRUE(text.contains("write 2 bytes")) << "setup: nothing was logged";
+    EXPECT_FALSE(text.contains("Zq")) << text.toStdString();
+    EXPECT_FALSE(text.contains("Xj")) << text.toStdString();
 }
 
 // INV-4 (ANTS-7256) — a shell configured by name alone is looked up on PATH,
