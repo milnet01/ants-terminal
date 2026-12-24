@@ -37,8 +37,8 @@ future audits skip re-flagging it.
 
 ## 2. Surface
 
-A new single-purpose MCP write verb `audit_falsepos_log`. One operation
-(append one ledger record); no `op` arg — the verb name *is* the operation.
+An MCP write verb `audit_falsepos_log`. Its default operation appends one ledger
+record; the table below is that call. `op:"remove"` and `op:"replace"` are § 2.10.
 
 ### 2.1 Arguments
 
@@ -257,6 +257,23 @@ Refusal: `{ok:false, code, error}` with `code` ∈ {`bad_args`, `no_project`,
   uses; no shadowing of another verb's state category.
 - `src/remotecontrol.h` / `.cpp` — `cmdAuditFalseposLog` declaration + body.
 
+### 2.10 Taking a record back (ANTS-7927)
+
+`op:"remove"` takes out the record whose `claim` and `review_kind` are given.
+`op:"replace"` restates it: `new_claim`, `rationale`, `lane`, `topic` and
+`logged_by` replace what they name, the rest is kept, and the date is today's. The
+reply is `{ok, path, op, claim, line, records, before}`; `before` holds the old
+record.
+
+`rewriteRecord` writes the whole file beside the old one and renames it into
+place, keeping every other line byte for byte. Before the rename it checks that the
+ledger is still the file it read, at the same size; if not, it reads again, five
+times at most.
+
+Refusals: `not_found` (no such claim), `record_ambiguous` (several),
+`bad_mode` (an unknown `op`), `bad_op_combo` (an argument of another `op`),
+`read_failed`, `bad_args` and `write_failed`.
+
 ## 3. Invariants
 
 - **INV-1** — appending to a pre-populated ledger leaves every prior byte
@@ -342,6 +359,12 @@ Refusal: `{ok:false, code, error}` with `code` ∈ {`bad_args`, `no_project`,
   `falseposledger.h:25-32`; the on-disk JSON keys are snake_case —
   `review_kind` / `logged_by` — per § 2.1 / ANTS-1457 § Schema.)
 
+- **INV-13** (ANTS-7927) — `remove` and `replace` change one record and leave
+  every other byte of the ledger, a malformed line included; a refusal leaves the
+  whole file.
+  *Test:* `AuditFalseposLog.Ants7927RemoveAndReplaceTouchOneRecord` and
+  `Ants7927RewriteRefusals`.
+
 ## 4. RAM / build cost
 
 No held state — `appendEntry` is a transient open-write-close; the only
@@ -367,8 +390,8 @@ change the append produces (`falseposledger.cpp:170-173`).
   idea 3's "fingerprint dedup via `auditfpledger`" clause concerns that
   *other* ledger; this verb scopes only the prose `.ants_review_falsepos.jsonl`
   (OQ-4).
-- **Pruning / rotation** — append-only by contract; the verb never rewrites or
-  prunes (ANTS-1457 § Pruning is a user responsibility).
+- **Pruning / rotation** — the verb never prunes by age or size (ANTS-1457
+  § Pruning is a user responsibility); § 2.10 changes one named record.
 
 ## 6. Migration / compatibility
 

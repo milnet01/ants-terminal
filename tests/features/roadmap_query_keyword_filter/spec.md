@@ -83,6 +83,8 @@ It is a list-path filter, not a targeted selector.
   `rcDelegate(rc, &RemoteControl::cmdRoadmapQuery)` forward that passes the
   whole args object through — so every arg (present and future) reaches
   the handler by construction and the drop bug-class cannot recur.
+- **INV-14** — under whole-word matching a term may start or end with a sign
+  (`C++`, `--flag`); a sign beside the term in the text still bounds a word.
 
 ## Test
 `tests/features/roadmap_query_keyword_filter/` (label `features`), in the

@@ -70,6 +70,11 @@ but the two add-on switches, presses Restore Defaults then Apply,
 and checks the saved config equals the one an untouched dialog
 saves.
 
+At runtime, Plugins: the tab's switch saves a plugin turned off to
+`disabled_plugins`, so a plugin added later still loads, and turning it back on
+clears it. Where `enabled_plugins` is set, turning one on adds it there
+(ANTS-8058).
+
 ## Regression history
 
 - **Latent since the original Settings dialog landed in 0.5.x.**

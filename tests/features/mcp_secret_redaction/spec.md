@@ -33,7 +33,9 @@ marks it as a secrets file.
 - **INV-4** — A reply that hid anything says so: `get_text`,
   `last_selection`, `recent_errors` and `get_scrollback`'s `since_cursor`
   envelope carry `redacted: <n>` when n > 0, as does `get_last_command`. `get_scrollback`'s plain-text
-  reply starts with a `<redacted N secrets>` line instead.
+  reply starts with a `<redacted N secrets>` line instead. A private key cut by
+  the top of the window, so that only its later lines and its END line show, is
+  hidden too (ANTS-8064).
 - **INV-5** — `ClaudeIntegration::isSecretFileName(path)` is true when the
   file name starts with `.env`, ends with `.pem`, or starts with `id_`;
   false otherwise. It looks at the name only, never the directory.
