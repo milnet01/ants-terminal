@@ -30,6 +30,12 @@
 # `push` trigger only, so the same change opened as a PR runs CI in full.
 set -uo pipefail
 
+# A leg that did not run is named to the hook, which then writes no record of a
+# full pass (local-gate.md § 7.1).
+declare_skip() {
+    [[ -z "${ANTS_GATE_SKIPPED:-}" ]] || echo "$1" >> "$ANTS_GATE_SKIPPED"
+}
+
 # The paths, read from stdin, that can break a container compile guard.
 # `.cpp.in` / `.h.in` count: a template that generates a compiled TU can
 # break the floor exactly as the generated file would. ci.yml counts: it
@@ -149,6 +155,7 @@ if [[ "$mode" == docs ]]; then
             printf '%s\n' "$ctest_out" | tail -15
         else
             echo "pre-push: no build/ — CLAUDE.md content tests skipped."
+            declare_skip "CLAUDE.md content tests (no build/)"
         fi
     fi
     if [[ "$doc_rc" -ne 0 ]]; then
@@ -208,9 +215,10 @@ if [[ -z "${ANTS_PREPUSH_NO_UBUNTU24:-}" && -x tools/qt62-guard.sh ]] \
         exit 1
     fi
     job_in_image=1
-elif [[ -z "${ANTS_PREPUSH_NO_UBUNTU24:-}" && -n "${ANTS_GATE_SKIPPED:-}" ]]; then
-    echo "build-test in CI's image (podman or tools/qt62-guard.sh missing)" \
-        >> "$ANTS_GATE_SKIPPED"
+elif [[ -z "${ANTS_PREPUSH_NO_UBUNTU24:-}" ]]; then
+    declare_skip "build-test in CI's image (podman or tools/qt62-guard.sh missing)"
+else
+    declare_skip "build-test in CI's image (ANTS_PREPUSH_NO_UBUNTU24)"
 fi
 
 # Only a push that changes something COMPILABLE, or ci.yml itself, can break a
@@ -238,8 +246,8 @@ if [[ -n "$compilable" && -z "${ANTS_PREPUSH_NO_QT62:-}" && -x tools/qt62-guard.
             echo "          ('git push --no-verify' to override.)" >&2
             exit 1
         fi
-    elif [[ -n "${ANTS_GATE_SKIPPED:-}" ]]; then
-        echo "qt62-baseline compile guard (podman missing)" >> "$ANTS_GATE_SKIPPED"
+    else
+        declare_skip "qt62-baseline compile guard (podman missing)"
     fi
 fi
 
@@ -391,8 +399,10 @@ asan_marker_age() {
 
 if [[ -n "${ANTS_PREPUSH_NO_ASAN:-}" ]]; then
     echo "pre-push: build-asan leg skipped (ANTS_PREPUSH_NO_ASAN set)."
+    declare_skip "build-asan (ANTS_PREPUSH_NO_ASAN)"
 elif [[ -z "$asan_dir" ]]; then
     echo "pre-push: ⊘ no sanitizer build tree — the build-asan gate did NOT run."
+    declare_skip "build-asan (no sanitizer build tree)"
     echo "          CI still runs it. To cover it locally, once:"
     echo "            cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DANTS_SANITIZERS=ON"
     echo "          or run the complete mirror: tools/ci-parity.sh --full"
@@ -424,6 +434,7 @@ else
         echo "pre-push: ⊘ build-asan gate SKIPPED — $asan_dir is being"
         echo "          built by something else (tools/asan-nightly.sh?)."
         echo "          CI's nightly build-asan run still covers this push."
+        declare_skip "build-asan (the tree is being built by something else)"
     elif [[ -f "$asan_marker" ]]; then
         # ANTS-4943 — the marker never expires, and this skip is one line
         # inside a long run that callers commonly tail. A marker written days
@@ -440,12 +451,14 @@ else
         echo "          CI runs build-asan nightly, not on push (ANTS-5343): until"
         echo "          then nothing sanitizes this push. To run it on GitHub now:"
         echo "            gh workflow run CI --ref main"
+        declare_skip "build-asan (the tree is marked interrupted)"
     elif ! measure_asan_edges; then
         echo "pre-push: ⊘ build-asan gate SKIPPED — cannot measure pending work"
         echo "          in $asan_dir (no ninja / no build.ninja, or a CMake"
         echo "          regeneration that would not resolve), and an unmeasured"
         echo "          build is the one a caller timeout kills."
         echo "          Run it deliberately: tools/ci-parity.sh --full."
+        declare_skip "build-asan (cannot measure pending work)"
     elif (( asan_edges > asan_max_edges )); then
         echo "pre-push: ⊘ build-asan gate SKIPPED — $asan_dir has $asan_edges"
         echo "          pending build steps, over the $asan_max_edges cap"
@@ -455,6 +468,7 @@ else
         echo "          tools/ci-parity.sh --full. CI runs build-asan nightly, not"
         echo "          on push (ANTS-5343): until then nothing sanitizes this"
         echo "          push. To run it on GitHub now: gh workflow run CI --ref main"
+        declare_skip "build-asan (too many pending build steps)"
     elif asan_covered_by_last_pass; then
         asan_passed="$(head -1 "$asan_stamp")"
         echo "pre-push: ⊘ build-asan gate SKIPPED — nothing a sanitized run"
@@ -528,8 +542,10 @@ tasks +1
 
 if [[ -n "${ANTS_PREPUSH_NO_QT62:-}" ]]; then
     echo "pre-push: qt62-baseline leg skipped (ANTS_PREPUSH_NO_QT62 set)."
+    declare_skip "qt62-baseline compile guard (ANTS_PREPUSH_NO_QT62)"
 elif [[ ! -x tools/qt62-guard.sh ]]; then
     echo "pre-push: ⊘ tools/qt62-guard.sh missing — Qt-floor guard did NOT run."
+    declare_skip "qt62-baseline compile guard (tools/qt62-guard.sh missing)"
 else
     qt62_rc=0
     if [[ -n "$qt62_pid" ]]; then

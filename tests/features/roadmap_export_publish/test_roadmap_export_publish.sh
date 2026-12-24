@@ -40,7 +40,7 @@ cat > "$T/bin/ants-stub" <<EOF
 #!/bin/sh
 [ "\$1" = --export-roadmaps ] || exit 9
 mkdir -p "\$2"
-echo "{\"n\":\"\$(date +%s%N)\"}" > "\$2/alpha.jsonl"
+echo "{\"n\":\"\${STUB_N:-\$(date +%s%N)}\"}" > "\$2/alpha.jsonl"
 : > "\$2/alpha.jsonl.lock"
 : > "$T/stub-ran"
 exit "\${STUB_EXIT:-0}"
@@ -325,6 +325,23 @@ sed -i 's/^success=.*/success=2000-01-01T00:00:00Z/' "$SREC"
 sleep 1
 ROADMAP_BACKUP_ACCEPT_SHRINK=1 snapshot_s 8
 check "INV-17 the record is written past a shared temp name" test "$(recval success "$SREC")" != "2000-01-01T00:00:00Z"
+
+# --- INV-18 (ANTS-8088): a commit whose push failed is pushed by the next run ---
+git init -q --bare "$T/inv18.git"
+git clone -q "$T/inv18.git" "$T/inv18" 2>/dev/null
+echo base > "$T/inv18/other.txt"
+git -C "$T/inv18" add other.txt && git -C "$T/inv18" commit -qm base && git -C "$T/inv18" push -q origin main
+printf '#!/bin/sh\nexit 1\n' > "$T/inv18.git/hooks/pre-receive"
+chmod +x "$T/inv18.git/hooks/pre-receive"
+STUB_N=same "$PUBLISH" "$T/inv18" >/dev/null 2>&1
+check "INV-18 a refused push fails" test $? -ne 0
+STUB_N=same "$PUBLISH" "$T/inv18" >/dev/null 2>&1
+check "INV-18 the next run does not record success while unpushed" test $? -ne 0
+rm "$T/inv18.git/hooks/pre-receive"
+STUB_N=same "$PUBLISH" "$T/inv18" >/dev/null 2>&1
+check "INV-18 the next run succeeds" test $? -eq 0
+check "INV-18 the commit reaches the remote" \
+    test "$(git -C "$T/inv18" rev-parse HEAD)" = "$(git -C "$T/inv18.git" rev-parse main)"
 
 echo "$fails failure(s)"
 [ "$fails" -eq 0 ]

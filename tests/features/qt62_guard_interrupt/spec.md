@@ -103,3 +103,8 @@ Comment lines (first non-space character `#`) are stripped before matching,
 the same way `ci_workflow_deps` strips them — `qt62-guard.sh`'s own header
 discusses `podman run`, traps and markers in prose, so a raw substring match
 would pass on the commentary alone with the real fix absent.
+
+**INV-10 (ANTS-8088)** — a `--warm-only` run that skips names the skip in the
+file `ANTS_GATE_SKIPPED` points at.
+
+**INV-11 (ANTS-8088)** — each checkout has a build volume of its own.

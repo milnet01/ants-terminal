@@ -48,7 +48,8 @@
 #
 # Image and build volume are both keyed to a digest of that package list, so a
 # change to ci.yml yields a fresh image AND a fresh tree — a stale pair can
-# never answer for a changed one.
+# never answer for a changed one. The volume is also keyed to the checkout's
+# path, so each checkout has its own build tree.
 #
 # Disk: ~1.2 GB image + ~3.5 GB build volume. Reclaim with --clean.
 #
@@ -176,6 +177,13 @@ need_podman() {
     command -v podman >/dev/null 2>&1
 }
 
+# A --warm-only run exits 0 when it skips, so it names the skip to the push
+# gate, which then writes no record of a full pass.
+declare_warm_skip() {
+    [[ "$mode" != "warm-only" || -z "${ANTS_GATE_SKIPPED:-}" ]] \
+        || echo "$job guard ($1)" >> "$ANTS_GATE_SKIPPED"
+}
+
 # --- clean ------------------------------------------------------------------
 if [[ "$mode" == "clean" ]]; then
     if ! need_podman; then
@@ -257,8 +265,12 @@ guard_resolve() {
     guard_image="localhost/$guard_prefix-baseline:$guard_tag"
     # `-job-`, not the `-build-` the compile-only guard used: that tree was
     # configured at /build and cannot be reused at the job's own directory.
-    guard_volume="$guard_prefix-job-$guard_tag"
-    guard_container="$guard_prefix-job-$guard_tag"
+    # Named per checkout as well: ninja compares times only, so another
+    # checkout's objects could pass for this one's.
+    local tree
+    tree="$(printf '%s' "$PWD" | sha256sum | cut -c1-8)"
+    guard_volume="$guard_prefix-job-$guard_tag-$tree"
+    guard_container="$guard_volume"
     guard_interrupted_marker="$guard_state_dir/$guard_volume.interrupted"
 }
 
@@ -301,6 +313,7 @@ if command -v flock >/dev/null 2>&1; then
     if ! flock -n 9; then
         echo "qt62-guard: ⊘ another $job run is still running on this build tree."
         echo "            Wait for it to finish, then run this again."
+        declare_warm_skip "another run holds the build tree"
         [[ "$mode" == "warm-only" ]] && exit 0
         exit 1
     fi
@@ -314,6 +327,7 @@ if [[ "$(podman container inspect -f '{{.State.Running}}' "$guard_container" \
     echo "qt62-guard: ⊘ an earlier $job compile is still running ($guard_container)."
     echo "            Wait for it (podman wait $guard_container), or stop it"
     echo "            (podman stop $guard_container); the next run then builds cold."
+    declare_warm_skip "an earlier compile is still running"
     [[ "$mode" == "warm-only" ]] && exit 0
     exit 1
 fi
@@ -333,6 +347,7 @@ if [[ "$mode" == "warm-only" ]]; then
         echo "            $guard_cold_cost, too long to sit inside a push. Warm it once:"
         echo "              $guard_cmd"
         echo "            CI's $job job still covers this push."
+        declare_warm_skip "no cached $missing"
         exit 0
     fi
     # ANTS-5124 — an incremental result over a killed compile is a false pass.
@@ -342,6 +357,7 @@ if [[ "$mode" == "warm-only" ]]; then
         echo "            it once, cold:"
         echo "              $guard_cmd"
         echo "            CI's $job job still covers this push."
+        declare_warm_skip "the build tree is marked interrupted"
         exit 0
     fi
 fi

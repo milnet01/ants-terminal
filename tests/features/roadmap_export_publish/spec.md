@@ -55,3 +55,6 @@ or `sqlite3` is missing. That skip path is why those tools are not in
   `ROADMAP_BACKUP_ACCEPT_SHRINK=1` accepts the new size: it and later plain
   runs succeed and prune to KEEP, until a copy has under half the accepted
   rows.
+
+**INV-18 (ANTS-8088)** — an export commit whose push failed is pushed by the
+next run, which records success only once it is.

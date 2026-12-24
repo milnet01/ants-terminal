@@ -1542,6 +1542,8 @@ endif()
 # ANTS-6728 — each build refreshes the copy launch.sh installed, if any.
 add_custom_command(TARGET ants-mcpd POST_BUILD
     COMMAND ${CMAKE_COMMAND} -DSRC=$<TARGET_FILE:ants-mcpd>
+            -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DBINARY_DIR=${CMAKE_BINARY_DIR}
+            -DSANITIZERS=${ANTS_SANITIZERS}
             -P ${CMAKE_SOURCE_DIR}/cmake/RefreshRunCopy.cmake
     VERBATIM)
 

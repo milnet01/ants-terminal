@@ -23,3 +23,30 @@ else
     echo "FAIL INV-1: an unwritable log stopped the launcher: '$out'"
     exit 1
 fi
+
+# INV-2 — only a tree launch.sh installs from refreshes the ants-mcpd copy.
+if ! command -v cmake >/dev/null 2>&1; then
+    echo "skip INV-2 (cmake is not installed)"
+    exit 0
+fi
+script="$here/../../../cmake/RefreshRunCopy.cmake"
+copy="$tmp/data/ants-terminal/bin/ants-mcpd"
+refreshed() { # refreshed <checkout> <build folder> <sanitizers>
+    mkdir -p "$1/$2"
+    echo new > "$1/$2/ants-mcpd"
+    echo old > "$copy"
+    XDG_DATA_HOME="$tmp/data" cmake -DSRC="$1/$2/ants-mcpd" -DSOURCE_DIR="$1" \
+        -DBINARY_DIR="$1/$2" -DSANITIZERS="$3" -P "$script" >/dev/null 2>&1
+    [ "$(cat "$copy")" = new ]
+}
+mkdir -p "$tmp/main/.git" "$tmp/linked"
+echo "gitdir: elsewhere" > "$tmp/linked/.git"
+fail=0
+for tree in build build-fast; do
+    refreshed "$tmp/main" "$tree" OFF || { echo "FAIL INV-2: $tree did not refresh"; fail=1; }
+done
+refreshed "$tmp/main" build ON && { echo "FAIL INV-2: a sanitizer tree refreshed"; fail=1; }
+refreshed "$tmp/main" build-asan OFF && { echo "FAIL INV-2: build-asan refreshed"; fail=1; }
+refreshed "$tmp/linked" build OFF && { echo "FAIL INV-2: a linked worktree refreshed"; fail=1; }
+[ "$fail" -eq 0 ] && echo "ok   INV-2 (only launch.sh's trees refresh ants-mcpd)"
+exit "$fail"

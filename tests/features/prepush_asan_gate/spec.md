@@ -191,3 +191,6 @@ The suite exits 77 (skipped) when python3 or PyYAML is missing, because the
 hook itself refuses without them.
 
 Label: `features;fast`.
+
+**INV-19 (ANTS-8088)** — every gate leg that does not run, opted out of or not,
+is named in the file `ANTS_GATE_SKIPPED` points at.

@@ -2,6 +2,7 @@
 """tools/qt62-guard.sh run against a stub podman. See spec.md, INV-6 and INV-7."""
 import os
 import shutil
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -117,14 +118,32 @@ with tempfile.TemporaryDirectory() as tmp:
     check("still running" in second.stdout + second.stderr,
           "INV-6 the second run says the first is still running")
     check(bool(b.markers()), "INV-6 the first run's marker survives the second run")
-    warm = subprocess.run([GUARD, "--warm-only"], env=b.env("c"),
+    skipped = os.path.join(tmp, "skipped")
+    warm = subprocess.run([GUARD, "--warm-only"],
+                          env=dict(b.env("c"), ANTS_GATE_SKIPPED=skipped),
                           capture_output=True, text=True, timeout=120)
+    check(os.path.exists(skipped) and "guard" in open(skipped).read(),
+          "INV-10 a skipped --warm-only run is declared to the gate")
     check(warm.returncode == 0 and b.runs("c") == 0,
           f"INV-6 --warm-only skips with exit 0 (got {warm.returncode}, ran {b.runs('c')})")
     os.remove(gate)
     out, err = first.communicate(timeout=60)
     check(first.returncode == 0, f"INV-6 the first run then passes (got {first.returncode})")
     check(not b.markers(), "INV-6 the first run removes its own marker")
+
+# INV-11 (ANTS-8088) — each checkout has a build volume of its own.
+with tempfile.TemporaryDirectory() as tmp:
+    volumes = []
+    for name in ("one", "two"):
+        tree = os.path.join(tmp, name)
+        shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(tree, "tools"))
+        shutil.copytree(os.path.join(ROOT, ".github"), os.path.join(tree, ".github"))
+        r = subprocess.run([os.path.join(tree, "tools", "qt62-guard.sh"), "--print"],
+                           capture_output=True, text=True, timeout=120)
+        volumes += [line.split()[1] for line in r.stdout.splitlines()
+                    if line.startswith("volume:")]
+    check(len(volumes) == 2 and volumes[0] != volumes[1],
+          f"INV-11 two checkouts name two build volumes (got {volumes})")
 
 if failures:
     print(f"\n{len(failures)} failure(s)")

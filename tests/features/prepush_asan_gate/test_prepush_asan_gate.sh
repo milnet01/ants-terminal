@@ -31,6 +31,8 @@ check() {  # check <description> <condition-result>
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# The hook under test declares its skips here, never in an outer gate's file.
+export ANTS_GATE_SKIPPED="$tmp/skipped"
 
 # --- stubs -----------------------------------------------------------------
 mkdir -p "$tmp/bin"
@@ -514,6 +516,32 @@ check "and the gate waited for the guard to finish" \
       "$([[ -e "$STUB_QT62_DIR/done" ]] && echo 0 || echo 1)"
 unset STUB_JOB_RC STUB_QT62_DIR
 rm -f "$repo/tools/qt62-guard.sh" "$tmp/bin/podman"
+
+echo "INV-19 — every leg that did not run is declared (ANTS-8088)"
+declared() { grep -q -- "$1" "$ANTS_GATE_SKIPPED" 2>/dev/null && echo 0 || echo 1; }
+skipped_hook() { rm -f "$ANTS_GATE_SKIPPED"; run_hook "$@"; }
+skipped_hook 200
+check "an over-cap sanitizer tree is declared" "$(declared build-asan)"
+check "a missing Qt 6.2 guard is declared" "$(declared qt62-baseline)"
+skipped_hook 3
+check "control: a sanitizer leg that ran is not declared" \
+      "$([[ $(declared build-asan) == 1 ]] && echo 0 || echo 1)"
+touch "$repo/build-asan/.ants-prepush-interrupted"
+skipped_hook 3
+check "a marked tree is declared" "$(declared build-asan)"
+rm -f "$repo/build-asan/.ants-prepush-interrupted"
+mv "$repo/build-asan" "$repo/build-asan.away"
+skipped_hook 3
+check "a missing sanitizer tree is declared" "$(declared build-asan)"
+mv "$repo/build-asan.away" "$repo/build-asan"
+for optout in ANTS_PREPUSH_NO_ASAN:build-asan ANTS_PREPUSH_NO_QT62:qt62-baseline \
+              "ANTS_PREPUSH_NO_UBUNTU24:build-test in CI's image"; do
+    rm -f "$ANTS_GATE_SKIPPED"
+    (cd "$repo" && env -u ANTS_PUSH_CHANGED "${optout%%:*}=1" PATH="$tmp/bin:$PATH" \
+        CMAKE_CALL_LOG="$tmp/cmake-calls" NINJA_CALL_LOG="$tmp/ninja-calls" \
+        bash "$PREPUSH_HOOK" </dev/null >/dev/null 2>&1)
+    check "${optout%%:*} is declared" "$(declared "${optout#*:}")"
+done
 
 if [[ $failures -gt 0 ]]; then
     echo "FAILED: $failures assertion(s)"

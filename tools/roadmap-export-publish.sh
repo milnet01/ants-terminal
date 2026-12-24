@@ -87,6 +87,11 @@ if git -C "$REPO" diff --cached --quiet -- "$PATHSPEC"; then
 else
     git -C "$REPO" commit -q -m "chore: daily roadmap export ($(date -u +%F))" -- "$PATHSPEC" ||
         fail "git commit failed (a hook may have refused it)"
+fi
+# An export commit an earlier run could not push goes out now too.
+unpushed=$(git -C "$REPO" rev-list "$upstream"..HEAD -- "$PATHSPEC") ||
+    fail "cannot compare HEAD with $upstream"
+if [ -n "$unpushed" ]; then
     # ANTS-7845 — another session committing while the pre-push hook runs
     # makes the hook refuse the moved ref; that refusal alone is retried.
     for attempt in 1 2 3; do
