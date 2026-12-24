@@ -115,6 +115,14 @@ fails on pre-fix source (none of the symbols exist yet).
   again**; a later prompt for a new one shows it refused.
   `Ants8075ARefusedPermissionIsNotAskedAgain`,
   `Ants8075ARevokedGrantStaysAsked`.
+- **INV-18 (ANTS-8081) — `print()` takes any values**, any number of them, and
+  logs them on one line with tabs between. `Ants8081PrintTakesAnyValues`.
+- **INV-19 (ANTS-8081) — clipboard writes are capped in number as well as
+  bytes**, so a loop of empty ones is held back.
+  `Ants8081EmptyClipboardWritesAreCapped`.
+- **INV-20 (ANTS-8081) — in dev mode a plugin whose `init.lua` was away during a
+  reload loads when the file returns.**
+  `Ants8081AReturningInitLuaLoadsThePlugin`.
 
 ## Out of scope
 

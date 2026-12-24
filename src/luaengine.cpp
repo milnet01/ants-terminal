@@ -15,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
@@ -528,9 +529,8 @@ void LuaEngine::sandboxEnvironment() {
     // overrode the base-lib `print`, so plugin output went to the
     // host process's stdout (terminal-emulator stdout or systemd
     // journal). Information-disclosure surface is small but the doc
-    // contract was wrong. Override with the same C function ants.log
-    // uses so plugin print() flows into the structured log.
-    lua_pushcfunction(m_state, lua_ants_log);
+    // contract was wrong. print() takes any values, as Lua's own does.
+    lua_pushcfunction(m_state, lua_ants_print);
     lua_setglobal(m_state, "print");
 
     // ANTS-2001 — the Lua 5.4 base-lib `warn` writes to the host process's
@@ -897,10 +897,21 @@ int LuaEngine::lua_ants_warn(lua_State *L) {
         if (first && first[0] == '@')
             return 0;  // control message — ignore
     }
+    logJoined(L, "");
+    return 0;
+}
+
+int LuaEngine::lua_ants_print(lua_State *L) {
+    logJoined(L, "\t");
+    return 0;
+}
+
+void LuaEngine::logJoined(lua_State *L, const char *separator) {
+    const int n = lua_gettop(L);
     LuaEngine *engine = getEngine(L);
     if (!engine || !engine->admitMessage(engine->m_logsInWindow, kMaxLogsPerSecond,
                                          engine->m_droppedLogs))
-        return 0;
+        return;
     // ANTS-5070 — join the arguments on the Lua side. luaL_tolstring
     // allocates and so can raise, and a raise must find no C++ object alive
     // in this frame; the message becomes a QString only after the last call
@@ -908,6 +919,7 @@ int LuaEngine::lua_ants_warn(lua_State *L) {
     luaL_Buffer b;
     luaL_buffinit(L, &b);
     for (int i = 1; i <= n; ++i) {
+        if (i > 1) luaL_addstring(&b, separator);
         luaL_tolstring(L, i, nullptr);  // coerce + push
         luaL_addvalue(&b);
     }
@@ -915,7 +927,6 @@ int LuaEngine::lua_ants_warn(lua_State *L) {
     size_t len = 0;
     const char *s = lua_tolstring(L, -1, &len);
     emit engine->logMessage(cutMessage(s, len));
-    return 0;
 }
 
 int LuaEngine::lua_ants_clipboard_write(lua_State *L) {
@@ -926,8 +937,12 @@ int LuaEngine::lua_ants_clipboard_write(lua_State *L) {
     if (len > static_cast<size_t>(kMaxClipboardBytes))
         return luaL_error(L, "ants.clipboard.write: text is %d bytes; the limit is %d",
                           static_cast<int>(qMin<size_t>(len, INT_MAX)), kMaxClipboardBytes);
+    // ANTS-8081 — a short text costs a share of the second's bytes, so writes
+    // are bounded in number too. An empty one clears the clipboard.
+    constexpr int kLeastCost = kMaxClipboardBytesPerSecond / kMaxClipboardWritesPerSecond;
     if (engine->admitMessage(engine->m_clipboardBytesInWindow, kMaxClipboardBytesPerSecond,
-                             engine->m_droppedClipboardWrites, static_cast<int>(len))) {
+                             engine->m_droppedClipboardWrites,
+                             qMax(static_cast<int>(len), kLeastCost))) {
         emit engine->clipboardWriteRequested(
             QString::fromUtf8(text, static_cast<qsizetype>(len)));
     }
@@ -1123,6 +1138,10 @@ constexpr int kMarshalMaxDepth = 32;
 thread_local qint64 t_marshalNodes = 0;
 thread_local qint64 t_marshalBudget = 0;
 thread_local bool   t_marshalOverBudget = false;
+// ANTS-8081 — the walk's deadline. An emptied table costs two bytes and still
+// has every slot it ever had, so bytes alone do not bound the time.
+thread_local QDeadlineTimer t_marshalDeadline;
+thread_local bool   t_marshalLate = false;
 
 bool chargeMarshal(qint64 bytes, QString &err) {
     t_marshalBudget -= bytes;
@@ -1145,6 +1164,11 @@ QJsonValue marshalLuaTable(lua_State *L, int idx, int depth, QString &err) {  //
     // — ensure headroom rather than push blindly into undefined behaviour.
     if (!lua_checkstack(L, 4)) {
         err = QStringLiteral("marshal: Lua stack exhausted");
+        return {};
+    }
+    if (t_marshalDeadline.hasExpired()) {
+        t_marshalLate = true;
+        err = QStringLiteral("converting the result ran out of time");
         return {};
     }
     idx = lua_absindex(L, idx);
@@ -1538,6 +1562,11 @@ LuaEngine::QueryResult LuaEngine::runQuery(const QString &code, const QString &r
     t_marshalNodes = 0;
     t_marshalBudget = resultCapBytes;
     t_marshalOverBudget = false;
+    // Inside the join's grace, so the caller is answered by this worker.
+    t_marshalLate = false;
+    t_marshalDeadline = timeoutMs > 0
+        ? QDeadlineTimer(qMax<qint64>(0, timeoutMs + kQueryJoinGraceMs / 2 - timer.elapsed()))
+        : QDeadlineTimer(QDeadlineTimer::Forever);
     const QJsonValue value = marshalLuaValue(m_state, lua_gettop(m_state), 1, merr);
     qr.marshalNodes = t_marshalNodes;
     if (t_marshalOverBudget)
@@ -1545,6 +1574,8 @@ LuaEngine::QueryResult LuaEngine::runQuery(const QString &code, const QString &r
                     QStringLiteral("project_query: result is over the cap of %1 bytes — "
                                    "aggregate further (return a count, not the rows)")
                         .arg(resultCapBytes));
+    if (t_marshalLate)
+        return fail(QStringLiteral("query_timeout"), QStringLiteral("project_query: ") + merr);
     if (!merr.isEmpty())
         return fail(QStringLiteral("query_error"),
                     QStringLiteral("project_query: %1").arg(merr));

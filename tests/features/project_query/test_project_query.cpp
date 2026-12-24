@@ -279,6 +279,19 @@ TEST(ProjectQuery, MarshalBudgetCircularStillRefuses) {
         << "code=" << qr.code.toStdString() << " error=" << qr.error.toStdString();
 }
 
+// INV-10 (ANTS-8081) — an emptied table costs two bytes and a walk over every
+// slot it ever had, so the walk has a deadline as well as a byte budget. Sixty
+// thousand references to this one are some eight thousand million slots.
+TEST(ProjectQuery, MarshalOfEmptiedTablesHasADeadline) {
+    const auto qr = run("local t = {} for i = 1, 100000 do t[i + 0.5] = true end "
+                        "for k in pairs(t) do t[k] = nil end "
+                        "local r = {} for i = 1, 60000 do r[i] = t end return r",
+                        anyRoot(), /*timeoutMs=*/2000, /*cap=*/1024 * 1024);
+    EXPECT_EQ(qr.code, QStringLiteral("query_timeout")) << qr.error.toStdString();
+    EXPECT_TRUE(qr.error.contains(QStringLiteral("converting the result")))
+        << qr.error.toStdString();
+}
+
 // ---- INV-2 — filesystem confinement + INV-7 list determinism ----
 TEST(ProjectQuery, ConfinementAndList) {
     QTemporaryDir tmp;

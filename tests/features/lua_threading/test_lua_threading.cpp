@@ -1311,3 +1311,98 @@ TEST(LuaThreading, Ants8075ARevokedGrantStaysAsked) {
     }
     QDir(dir).removeRecursively();
 }
+
+// INV-18 (ANTS-8081) — print() takes any values and any number of them, as
+// Lua's own does.
+TEST(LuaThreading, Ants8081PrintTakesAnyValues) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("talker"),
+              "print(nil, true, 1, 'x')\n"
+              "print()\n"
+              "print({}, 'a table')\n"
+              "warn('a', 'b')\n"
+              "print('done')\n");
+    QStringList messages;
+    {
+        PluginManager pm;
+        QObject::connect(&pm, &PluginManager::logMessage,
+                         [&messages](const QString &m) { messages << m; });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("talker")});
+        waitForWorker(pm, QStringLiteral("talker"));
+        pump(300);
+    }
+    QDir(dir).removeRecursively();
+    const auto said = [&messages](const char *end) {
+        return std::any_of(messages.cbegin(), messages.cend(), [&](const QString &m) {
+            return m.endsWith(QLatin1String(end));
+        });
+    };
+    EXPECT_TRUE(said("nil\ttrue\t1\tx")) << messages.join(QLatin1Char('\n')).toStdString();
+    EXPECT_TRUE(said("\ta table"));
+    EXPECT_TRUE(said("ab")) << "warn joins its arguments with nothing between";
+    EXPECT_TRUE(said("done")) << "a print() stopped the plugin's load";
+}
+
+// INV-19 (ANTS-8081) — an empty clipboard write clears the clipboard, and a
+// loop of them is still held back.
+TEST(LuaThreading, Ants8081EmptyClipboardWritesAreCapped) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("eraser"),
+              "ants.on('load', function()\n"
+              "  for i = 1, 20000 do ants.clipboard.write('') end\n"
+              "end)\n");
+    writeTemp(dir + QStringLiteral("/plugins/eraser"), QStringLiteral("manifest.json"),
+              R"({"permissions":["clipboard.write"]})");
+    int writes = 0;
+    {
+        PluginManager pm;
+        pm.setGrantStore(
+            [](const QString &) { return QStringList{QStringLiteral("clipboard.write")}; },
+            [](const QString &, const QStringList &) {});
+        QObject::connect(&pm, &PluginManager::clipboardWriteRequested,
+                         [&writes](const QString &) { ++writes; });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("eraser")});
+        waitForWorker(pm, QStringLiteral("eraser"));
+        pump(300);
+    }
+    QDir(dir).removeRecursively();
+    EXPECT_GT(writes, 0);
+    // The loop may run across a few one-second windows on a busy machine.
+    EXPECT_LE(writes, 5 * LuaEngine::kMaxClipboardWritesPerSecond);
+}
+
+// INV-20 (ANTS-8081) — a plugin whose init.lua is away during a reload loads
+// when the file returns.
+TEST(LuaThreading, Ants8081AReturningInitLuaLoadsThePlugin) {
+    ants_test::XdgGuard env;
+    env.setEnv("ANTS_PLUGIN_DEV", "1");
+    if (!PluginManager::devMode())
+        GTEST_SKIP() << "dev mode was read before this test could set it";
+    const QString dir = makeTeardownDir();
+    const QString pluginDir = dir + QStringLiteral("/plugins/edited");
+    addPlugin(dir, QStringLiteral("edited"), "ants.on('load', function() end)\n");
+    qsizetype loaded = 0;
+    qsizetype away = -1;
+    qsizetype back = 0;
+    {
+        PluginManager pm;
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("edited")});
+        loaded = pm.plugins().size();
+        const auto until = [&pm](qsizetype want) {
+            for (int i = 0; i < 100 && pm.plugins().size() != want; ++i) pump(50);
+            return pm.plugins().size();
+        };
+        QFile::remove(pluginDir + QStringLiteral("/init.lua"));
+        away = until(0);
+        pump(300);
+        writeTemp(pluginDir, QStringLiteral("init.lua"), "ants.on('load', function() end)\n");
+        back = until(1);
+    }
+    QDir(dir).removeRecursively();
+    EXPECT_EQ(loaded, 1);
+    ASSERT_EQ(away, 0) << "setup: the reload without the file did not run";
+    EXPECT_EQ(back, 1) << "the returned init.lua was not noticed";
+}

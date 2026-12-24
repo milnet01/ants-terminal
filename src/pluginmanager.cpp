@@ -515,7 +515,12 @@ void PluginManager::scanOnce(const QStringList &enabledList, const QStringList &
 
         // ANTS-6645 — a regular file only: opening a FIFO blocks until a
         // writer appears, which would wedge the plugin's worker.
-        if (!QFileInfo(initLua).isFile()) continue;
+        if (!QFileInfo(initLua).isFile()) {
+            // ANTS-8081 — an editor may replace the file by a delete and a
+            // write: watch the folder, so the file's return loads the plugin.
+            if (devMode() && m_watcher) m_watcher->addPath(canonicalPlugin);
+            continue;
+        }
 
         // Reject a symlinked init.lua. The plugin directory is already
         // canonicalised, but a symlink at init.lua itself could point

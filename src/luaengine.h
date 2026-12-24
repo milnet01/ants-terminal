@@ -128,6 +128,7 @@ public:
     // ants.clipboard.write, limited as ants.send is.
     static constexpr int kMaxClipboardBytes = 1024 * 1024;
     static constexpr int kMaxClipboardBytesPerSecond = 4 * 1024 * 1024;
+    static constexpr int kMaxClipboardWritesPerSecond = 100;
     // ANTS-7375 — events PluginManager::fireEvent has posted that the worker
     // has not run yet. Past kMaxQueuedEvents an event is dropped and counted,
     // so a slow handler cannot grow the queue without bound.
@@ -301,6 +302,10 @@ private:
     static int lua_ants_set_status(lua_State *L);
     static int lua_ants_on(lua_State *L);
     static int lua_ants_log(lua_State *L);
+    static int lua_ants_print(lua_State *L);  // ANTS-8081 — any values, tab-separated
+    // The arguments as one ants.log line. A raise longjmps out of the caller,
+    // so the caller holds no C++ object.
+    static void logJoined(lua_State *L, const char *separator);
     static int lua_ants_warn(lua_State *L);   // ANTS-2001 — warn → ants.log
     static int lua_ants_clipboard_write(lua_State *L);
     static int lua_ants_settings_get(lua_State *L);

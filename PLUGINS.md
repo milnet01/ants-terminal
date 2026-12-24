@@ -164,7 +164,7 @@ end)
   Plugin files: `manifest.json` is capped at 1 MiB
   (`kMaxManifestBytes`) and `init.lua` must be a regular file —
   symlinks at `init.lua` are rejected before load
-  (`pluginmanager.cpp::scanAndLoad`, line 141).
+  (`pluginmanager.cpp::scanAndLoad`).
 - A `load` event fires **once** immediately after `init.lua` returns — use
   `ants.on("load", fn)` for deferred setup that needs the full ants API
   ready.
@@ -317,8 +317,9 @@ end
 
 Requires manifest permission `"clipboard.write"`. Writes to the system
 clipboard. No return value. Only available if the user granted the
-permission at load time. Text over 1 MiB raises an error. Past 4 MiB in one
-second, further calls are dropped, and the plugin log says how many.
+permission at load time. Text over 1 MiB raises an error. Past 4 MiB or
+100 calls in one second, further calls are dropped, and the plugin log says how
+many. An empty text clears the clipboard.
 
 ```lua
 if ants.clipboard then

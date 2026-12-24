@@ -49,7 +49,10 @@ source-scrapes the wiring.
   same way; a result under the cap still succeeds, matches its expected
   JSON, and visits exactly as many values as it contains; a circular table
   (`t.self=t`) still refuses via the depth bound (INV-6), unaffected by the
-  budget change.
+  budget change. The walk also has a deadline just past the query's timeout
+  (ANTS-8081): an emptied table costs two bytes and a walk over every slot it
+  ever had. Past it the query refuses `query_timeout`
+  (`MarshalOfEmptiedTablesHasADeadline`).
 - **INV-11 (ANTS-5070, oversize read)** — `project.read` of a file larger
   than the memory the VM has left is refused, not allocated in full first;
   the refusal names the size limit rather than surfacing Lua's own bare
