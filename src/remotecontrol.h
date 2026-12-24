@@ -307,8 +307,13 @@ public:
 
         const int cut = static_cast<int>(utf8.size()) - cap;
         int snap = utf8.indexOf('\n', cut);
-        if (snap < 0) snap = cut;       // no newline found; hard cut
-        else          ++snap;            // skip the newline itself
+        if (snap >= 0) {
+            ++snap;  // skip the newline itself
+        } else {
+            // No newline: a hard cut, moved on past the rest of a character.
+            snap = cut;
+            while (snap < utf8.size() && (static_cast<uchar>(utf8.at(snap)) & 0xC0) == 0x80) ++snap;
+        }
 
         const QByteArray kept = utf8.mid(snap);
         r.bytesDropped = snap;

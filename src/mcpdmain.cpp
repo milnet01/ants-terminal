@@ -45,6 +45,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -297,6 +298,7 @@ int main(int argc, char **argv) {
     mcp::setOffloadConfig(!callRequest.isCall && config.claudeMcpOffloadLargeResults(),
                           config.claudeMcpOffloadThresholdBytes(),
                           config.claudeMcpOffloadHeadBytes());
+    mcp::spillSweep();
     const mcp::ProjectQueryConfig projectQuery{
         config.claudeMcpProjectQueryEnabled(),
         config.claudeMcpProjectQueryTimeoutMs(),
@@ -369,7 +371,8 @@ int main(int argc, char **argv) {
                 forwarder.forward(line, std::move(onReply), std::move(onFail));
                 return;
             }
-            const QJsonObject args = params.value(QStringLiteral("arguments")).toObject();
+            const QJsonObject args = pipeline.coerceArgsFor(
+                QStringLiteral("token_usage"), params.value(QStringLiteral("arguments")).toObject());
             const bool reset = args.value(QStringLiteral("reset")).toBool();
             TokenUsageEngine::Snapshot mine = pipeline.tokenUsageReport(
                 args.value(QStringLiteral("include_zero")).toBool());
@@ -380,7 +383,8 @@ int main(int argc, char **argv) {
             onReply = [inner = std::move(onReply), &pipeline, reset, args,
                        mine = std::move(mine), raw = std::move(raw)](
                           const QByteArray &reply) {
-                if (reset) pipeline.resetTokenUsage();
+                // A refused reset cleared nothing over there, so nothing here.
+                if (reset && TokenUsageEngine::replyOk(reply)) pipeline.resetTokenUsage();
                 inner(TokenUsageEngine::narrowForCaller(
                     TokenUsageEngine::overlaySessionOnReply(reply, mine, raw), args));
             };
@@ -436,6 +440,8 @@ int main(int argc, char **argv) {
                      [&](QSocketDescriptor, QSocketNotifier::Type) {
         char chunk[65536];
         const ssize_t n = ::read(STDIN_FILENO, chunk, sizeof(chunk));
+        if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+            return;  // nothing to read just now; the notifier fires again
         if (n <= 0) {
             // EOF or error: no more requests. Answer the ones in flight first
             // (ANTS-5320); a line with no newline before EOF is not a request.

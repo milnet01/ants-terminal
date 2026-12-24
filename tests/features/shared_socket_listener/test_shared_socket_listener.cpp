@@ -683,3 +683,42 @@ TEST(SharedSocketListener, Ants8074AcquireWaitsItsTurn) {
     other.unlock();
     EXPECT_NE(ants::LocalSocketHub::instance().acquire(path), nullptr);
 }
+
+// ANTS-8080 — a live server with a full queue of waiting connections does not
+// answer in time, and keeps its socket.
+TEST(SharedSocketListener, Ants8080ABusyServerKeepsItsSocket) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.filePath(QStringLiteral("busy.sock"));
+    const QByteArray name = QFile::encodeName(path);
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    ASSERT_LT(static_cast<size_t>(name.size()), sizeof(addr.sun_path));
+    std::memcpy(addr.sun_path, name.constData(), static_cast<size_t>(name.size()));
+    auto *sa = reinterpret_cast<sockaddr *>(&addr);
+    const int busy = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    ASSERT_EQ(::bind(busy, sa, sizeof(addr)), 0);
+    ASSERT_EQ(::listen(busy, 0), 0);
+    std::vector<int> waiting;
+    bool full = false;
+    while (!full && waiting.size() < 16) {
+        waiting.push_back(::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
+        full = ::connect(waiting.back(), sa, sizeof(addr)) != 0;
+    }
+    ASSERT_TRUE(full) << "setup: the queue took every connection";
+    EXPECT_EQ(ants::LocalSocketHub::instance().acquire(path), nullptr);
+    EXPECT_TRUE(QFile::exists(path)) << "a live server's socket was removed";
+    for (int fd : waiting) ::close(fd);
+    ::close(busy);
+    // Now nobody listens: the path is free to take.
+    EXPECT_NE(ants::LocalSocketHub::instance().acquire(path), nullptr);
+}
+
+// ANTS-8080 — half a reply, then a close, is no answer from the server.
+TEST(SharedSocketListener, Ants8080ACutReplyExitsOne) {
+    const int rc = runClientAgainst([](int cfd) {
+        static const char part[] = "{\"ok\":tr";
+        (void)!::write(cfd, part, sizeof(part) - 1);
+    });
+    EXPECT_EQ(rc, 1);
+}

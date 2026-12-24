@@ -35,3 +35,7 @@ against the socket `RemoteControl::start` binds.
 **INV-5 — an over-cap MCP request is answered (ANTS-6626).** A client
 that sends more than 256 KiB with no newline reads a JSON-RPC `-32600`
 error naming the 256 KiB cap before the server closes the connection.
+
+**INV-6 — a reply nobody reads is dropped (ANTS-8080).** A client that reads
+nothing of its MCP reply for the idle limit is disconnected, so it cannot hold
+the reply and a connection slot for ever.

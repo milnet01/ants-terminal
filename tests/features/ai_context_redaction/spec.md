@@ -252,3 +252,6 @@ reads of `src/aidialog.cpp` — the test asserts that every call to
 `.arg(m_terminalContext)` and every assignment of the user message
 into a `QJsonObject` is preceded (within N lines) by a
 `SecretRedact::scrub` call whose result feeds the downstream use.
+
+ANTS-8080: a GitHub token longer than today's length is replaced whole, and a
+long run of letters and dots is scanned in time that grows with its length.

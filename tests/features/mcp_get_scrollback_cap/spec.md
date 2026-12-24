@@ -23,6 +23,7 @@ the text the provider read (ANTS-7332).
   `bytes_dropped` for a capped read, and its `content` carries no cap marker.
 - **INV-5** — `RemoteControl::cmdGetText` reads its line cap from
   `kGetTextMaxLines`, with no literal of its own. Source scrape.
+- **INV-6** — a cut inside one long line falls between characters (ANTS-8080).
 
 ## Regression
 

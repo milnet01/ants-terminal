@@ -184,8 +184,7 @@ void runAuditRun(ClaudeIntegration *ci, const QJsonObject &args,
         env["error"]            = QStringLiteral(
             "audit_run: a sweep is already in flight for this "
             "project root; retry after it completes");
-        env["running_since_ms"] =
-            QDateTime::currentMSecsSinceEpoch() - existing;
+        env["running_since_ms"] = existing;
         env["retry_after_ms"]   = 5000;  // INV-9 hint
         reply(QString::fromUtf8(
             QJsonDocument(env).toJson(QJsonDocument::Compact)));
@@ -615,8 +614,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
                 env["error"]            = QStringLiteral(
                     "indie_review_dispatch: a sweep is already in flight "
                     "for this project root; retry after it completes");
-                env["running_since_ms"] =
-                    QDateTime::currentMSecsSinceEpoch() - existing;
+                env["running_since_ms"] = existing;
                 env["retry_after_ms"]   = 30000;
                 return QString::fromUtf8(
                     QJsonDocument(env).toJson(QJsonDocument::Compact));

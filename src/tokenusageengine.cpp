@@ -386,6 +386,11 @@ QString claimedSuffix() {
 QMutex g_returnedMutex;
 QSet<QString> g_returnedClaims;
 
+bool isReturnedClaim(const QString &path) {
+    const QMutexLocker lock(&g_returnedMutex);
+    return g_returnedClaims.contains(path);
+}
+
 bool takeReturnedClaim(const QString &path) {
     const QMutexLocker lock(&g_returnedMutex);
     return g_returnedClaims.remove(path);
@@ -471,6 +476,10 @@ QJsonObject snapshotToJson(const QHash<QString, ToolCounter> &tools,
     return out;
 }
 
+// A petabyte, or a millennium in microseconds is past it too: no real count
+// comes near, and thousands of these still add up inside a qint64.
+constexpr qint64 kMaxSnapshotCounter = 1'000'000'000'000'000;
+
 bool snapshotFromJson(const QJsonObject &o, QHash<QString, ToolCounter> *tools,
                       QHash<QString, qint64> *savedBytesByProject, QString *why) {
     tools->clear();
@@ -505,9 +514,10 @@ bool snapshotFromJson(const QJsonObject &o, QHash<QString, ToolCounter> *tools,
             // any other negative counter still marks the file corrupt.
             if (v < 0 && k.field == &ToolCounter::wrapBytes)
                 v = 0;
-            if (v < 0) {
-                *why = QStringLiteral("negative %1 for %2")
-                           .arg(QLatin1String(k.key), it.key());
+            if (v < 0 || v > kMaxSnapshotCounter) {
+                *why = QStringLiteral("%1 %2 for %3")
+                           .arg(v < 0 ? QStringLiteral("negative") : QStringLiteral("too large a"),
+                                QLatin1String(k.key), it.key());
                 return false;
             }
             tc.*k.field = v;
@@ -516,8 +526,8 @@ bool snapshotFromJson(const QJsonObject &o, QHash<QString, ToolCounter> *tools,
     }
     for (auto it = roots.constBegin(); it != roots.constEnd(); ++it) {
         const qint64 v = it.value().toInteger();
-        if (v < 0) {
-            *why = QStringLiteral("negative bytes for %1").arg(it.key());
+        if (v < 0 || v > kMaxSnapshotCounter) {
+            *why = QStringLiteral("bytes out of range for %1").arg(it.key());
             return false;
         }
         savedBytesByProject->insert(it.key(), v);
@@ -580,10 +590,20 @@ PeerUsage readPeerSnapshots(const QString &dir, bool claimDead,
         // and releaseClaimed. Renamed to this reader's suffix, so one reader
         // adopts it; a crash after the save folds it again, as § 5 accepts.
         if (const auto cm = rxClaimed.match(name); cm.hasMatch()) {
-            if (!claimDead || !dead || !heldLocks) continue;
             const qint64 pid = cm.captured(2).toLongLong();
             const bool own = pid == QCoreApplication::applicationPid();
             const QString stem = cm.captured(1);
+            if (!claimDead || !dead || !heldLocks) {
+                // A read that claims nothing still counts what this process
+                // gave back: no total holds it yet.
+                const QString path = d.filePath(name);
+                QHash<QString, ToolCounter> tools;
+                QHash<QString, qint64> bytes;
+                QString why;
+                if (own && isReturnedClaim(path) && readSnapshotFile(path, &tools, &bytes, &why))
+                    addSnapshotTo(all, stem, tools, bytes);
+                continue;
+            }
             const QString orphan = d.filePath(name);   // == claimed when own
             const QString claimed = d.filePath(stem + suffix);
             if (own) {
@@ -779,6 +799,15 @@ QByteArray overlaySessionOnReply(const QByteArray &replyLine,
     result[QStringLiteral("content")] = content;
     rpc[QStringLiteral("result")] = result;
     return QJsonDocument(rpc).toJson(QJsonDocument::Compact) + '\n';
+}
+
+bool replyOk(const QByteArray &replyLine) {
+    const QJsonObject result = QJsonDocument::fromJson(replyLine).object()
+                                   .value(QStringLiteral("result")).toObject();
+    const QString text = result.value(QStringLiteral("content")).toArray().at(0).toObject()
+                             .value(QStringLiteral("text")).toString();
+    return QJsonDocument::fromJson(text.toUtf8()).object()
+        .value(QStringLiteral("ok")).toBool();
 }
 
 QByteArray wholeReportRequest(const QByteArray &requestLine) {

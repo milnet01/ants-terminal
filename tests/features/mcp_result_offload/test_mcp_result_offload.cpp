@@ -454,8 +454,13 @@ TEST_F(McpResultOffload, Inv7EvictionAndSweep) {
     struct utimbuf ut;
     ut.actime = ut.modtime = ::time(nullptr) - (25 * 60 * 60);
     ASSERT_EQ(::utime(path.toLocal8Bit().constData(), &ut), 0);
+    // What a killed QSaveFile leaves behind.
+    const QString orphan = path + QStringLiteral(".AbCdEf");
+    ASSERT_TRUE(QFile::copy(path, orphan));
+    ASSERT_EQ(::utime(orphan.toLocal8Bit().constData(), &ut), 0);
     mcp::spillSweep();
     EXPECT_FALSE(QFile::exists(path));
+    EXPECT_FALSE(QFile::exists(orphan));
 }
 
 // INV-9 — the offload runs before the recordDispatch byte capture (so trace
@@ -1086,6 +1091,23 @@ TEST_F(McpResultOffload, Ants4519HeadlessShapePreviewIsOmittedNotEmitted) {
     EXPECT_LT(compact(o).toUtf8().size(), 4500)
         << "head (2048 B) + one head_row + pointer + two integers — if this "
            "grows past the bound the shape array is back";
+}
+
+// ANTS-8080 — a row's sample does not end on half an emoji.
+TEST_F(McpResultOffload, Ants8080ARowHeadEndsOnAWholeCharacter) {
+    QJsonArray rows;
+    // The emoji's two UTF-16 units are the 60th and the 61st.
+    const QString text = QString(59, QLatin1Char('a')) + QString::fromUtf8("\xf0\x9f\x98\x80")
+                         + QString(9000, QLatin1Char('b'));
+    for (int i = 0; i < 4; ++i) rows.append(text);
+    const QJsonObject o = QJsonDocument::fromJson(
+        mcp::offloadBody(QStringLiteral("read_region"), QString::fromUtf8(QJsonDocument(
+            QJsonObject{{QStringLiteral("rows"), rows}}).toJson(QJsonDocument::Compact)))
+            .toUtf8()).object();
+    const QJsonArray preview = o.value(QStringLiteral("rows_preview")).toArray();
+    ASSERT_EQ(preview.size(), 4);
+    EXPECT_EQ(preview.at(0).toObject().value(QStringLiteral("head")).toString(),
+              QString(59, QLatin1Char('a')) + QChar(0x2026));
 }
 
 // ANTS-4474 — when the per-row heads will not fit, SHRINK them before

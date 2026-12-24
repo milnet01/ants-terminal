@@ -23,6 +23,12 @@ invariants are the ones this directory tests, by the names given there.
 - INV-15 `Ants7015ReturnedClaimIsKept`, `Ants7015ReleaseWaitsForTheSave`
   (and `ConfigParseFailureGuard.Ants7015SaveReportsWhetherItWrote`)
 
+ANTS-8080: a read that claims nothing counts the claims this process gave back
+(`Ants7015ReturnedClaimIsKept`); a counter over a petabyte marks its file
+corrupt (`Ants8080HugeCountersAreCorrupt`); and a forwarded `token_usage`
+resets this session's figures only when the terminal's reply says `ok`
+(`Ants8080ARefusedResetIsNoReset`).
+
 ANTS-7331 adds `Ants7331RenameBurstIsThrottled`, outside § 3: the peer
 watcher folds and refreshes the chip from a 250 ms throttle timer, so a
 burst of snapshot renames folds once.

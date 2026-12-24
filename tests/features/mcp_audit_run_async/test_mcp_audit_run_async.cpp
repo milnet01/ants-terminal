@@ -254,6 +254,33 @@ TEST(McpAuditRunAsync, Inv4RegistryBoundAndExpiry) {
               QStringLiteral("expired"));
 }
 
+// ANTS-8080 — the poll gives a busy server's refusal the retry hint the
+// synchronous reply gives it.
+TEST(McpAuditRunAsync, Ants8080ABusyRefusalSaysWhenToRetry) {
+    ClaudeIntegration ci;
+    const QString root = QStringLiteral("/root/a");
+    for (const QString &code : {QStringLiteral("server_busy"), QStringLiteral("bad_args")}) {
+        const QString id = ci.auditJobRegister(root, 1);
+        ClaudeIntegration::AuditJob failed;
+        failed.status = QStringLiteral("error");
+        failed.code = code;
+        ci.auditJobComplete(id, failed);
+        EXPECT_EQ(ci.auditJobPollEnvelope(id, root).contains(QStringLiteral("retry_after_ms")),
+                  code == QStringLiteral("server_busy")) << code.toStdString();
+    }
+}
+
+// ANTS-8080 — a held slot answers with how long its run has been going, from
+// the monotonic clock.
+TEST(McpAuditRunAsync, Ants8080AHeldSlotSaysHowLong) {
+    ClaudeIntegration ci;
+    const QString verb = QStringLiteral("audit_run");
+    EXPECT_EQ(ci.verbInFlightTryAcquire(verb, QStringLiteral("/root/a")), -1);
+    const qint64 held = ci.verbInFlightTryAcquire(verb, QStringLiteral("/root/a"));
+    EXPECT_GE(held, 0);
+    EXPECT_LT(held, 60'000) << "a time of day, not a duration";
+}
+
 TEST(McpAuditRunAsync, Inv4AllRunningSaturationRefuses) {
     ClaudeIntegration ci;
     const qint64 base = QDateTime::currentMSecsSinceEpoch();

@@ -360,6 +360,8 @@ TEST(McpdUsageSnapshots, Ants7015ReturnedClaimIsKept) {
     EXPECT_TRUE(exists(dir, QStringLiteral("18-18.json")));
     EXPECT_TRUE(exists(dir, QStringLiteral("18-18.lock")));
     EXPECT_TRUE(exists(dir, renamed));
+    // A read that claims nothing counts both, and leaves them to be claimed.
+    EXPECT_EQ(readPeerSnapshots(dir, false, nullptr, nullptr).calls, deadA.calls);
     readPeerSnapshots(dir, true, &deadB, &locksB);
     EXPECT_EQ(deadB.stems, (QStringList{QStringLiteral("18-18"), QStringLiteral("19-19")}))
         << "a returned claim was not claimed again";
@@ -769,6 +771,25 @@ TEST(McpdUsageSnapshots, Ants6288OversizedCallCountIsCorrupt) {
     EXPECT_FALSE(snapshotFromJson(o, &t, &r, &why))
         << "n_calls read as " << t.value(QStringLiteral("spec_query")).nCalls;
     EXPECT_TRUE(why.contains(QStringLiteral("n_calls"))) << why.toStdString();
+}
+
+// ANTS-8080 — two counters near the top of a qint64 would overflow their sum.
+TEST(McpdUsageSnapshots, Ants8080HugeCountersAreCorrupt) {
+    const QJsonObject o = snapshotToJson(
+        {{QStringLiteral("spec_query"), counter(1, 9'000'000'000'000'000'000, 1)}}, {}, 9, 10, 11);
+    QHash<QString, ToolCounter> t;
+    QHash<QString, qint64> r;
+    QString why;
+    EXPECT_FALSE(snapshotFromJson(o, &t, &r, &why));
+    EXPECT_TRUE(why.contains(QStringLiteral("too large"))) << why.toStdString();
+}
+
+// ANTS-8080 — only a reply that says ok resets this session's figures.
+TEST(McpdUsageSnapshots, Ants8080ARefusedResetIsNoReset) {
+    EXPECT_TRUE(replyOk(replyLine(QJsonObject{{QStringLiteral("ok"), true}})));
+    EXPECT_FALSE(replyOk(replyLine(QJsonObject{{QStringLiteral("ok"), false},
+                                               {QStringLiteral("code"), QStringLiteral("rate_limited")}})));
+    EXPECT_FALSE(replyOk("{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-1}}\n"));
 }
 
 // INV-13 (ANTS-5776) — raw_side counts the hook's tally rows for one Claude

@@ -51,6 +51,7 @@ bool admitSameUserPeer(QLocalSocket *socket, const char *who);
 QString socketPathTooLong(const QString &path);
 
 class LocalSocketHub : public QObject {
+    Q_OBJECT
 public:
     ~LocalSocketHub() override;
     // The process's hub, created on first use as a child of QCoreApplication.

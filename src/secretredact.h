@@ -114,16 +114,16 @@ inline const std::vector<Rule> &rules()
         // Must precede the classic `ghp_` pattern so the longer label
         // is applied when both could match (they can't, but it keeps
         // priority ordering coherent across adjacent shapes).
-        { QRegularExpression(QStringLiteral("\\bgithub_pat_[A-Za-z0-9_]{82}\\b")),
+        { QRegularExpression(QStringLiteral("\\bgithub_pat_[A-Za-z0-9_]{82,}")),
           QStringLiteral("github_fine_grained_pat"), 0 },
         // GitHub classic PAT.
-        { QRegularExpression(QStringLiteral("\\bghp_[A-Za-z0-9]{36}\\b")),
+        { QRegularExpression(QStringLiteral("\\bghp_[A-Za-z0-9]{36,}")),
           QStringLiteral("github_pat"), 0 },
         // GitHub OAuth access token.
-        { QRegularExpression(QStringLiteral("\\bgho_[A-Za-z0-9]{36}\\b")),
+        { QRegularExpression(QStringLiteral("\\bgho_[A-Za-z0-9]{36,}")),
           QStringLiteral("github_oauth"), 0 },
         // GitHub app installation / user-to-server / refresh.
-        { QRegularExpression(QStringLiteral("\\bgh[sur]_[A-Za-z0-9]{36}\\b")),
+        { QRegularExpression(QStringLiteral("\\bgh[sur]_[A-Za-z0-9]{36,}")),
           QStringLiteral("github_app"), 0 },
         // GitLab personal/project/group access token: `glpat-` + 20+ chars
         // (length has grown across GitLab versions; lower-bound on the opaque
@@ -203,9 +203,10 @@ inline const std::vector<Rule> &rules()
         { QRegularExpression(QStringLiteral("\\b[Bb]asic\\s+[A-Za-z0-9+/]{16,}={0,2}")),
           QStringLiteral("basic_auth"), 0 },
         // ANTS-6638 — the password in a URL's `user:password@`; the user
-        // name and host are kept.
+        // name and host are kept. The match starts at `://`: looking for the
+        // scheme first took quadratic time on a long run of letters and dots.
         { QRegularExpression(QStringLiteral(
-              "\\b[A-Za-z][A-Za-z0-9+.\\-]*://[^\\s/:@]*:([^\\s/@]+)@")),
+              "://[^\\s/:@]*:([^\\s/@]+)@")),
           QStringLiteral("url_credentials"), 1 },
 
         // Generic secret assignment. Redacts only the value (capture

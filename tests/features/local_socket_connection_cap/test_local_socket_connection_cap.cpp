@@ -13,7 +13,11 @@
 #include <QLocalSocket>
 #include <QTemporaryDir>
 
+#include <cstring>
 #include <memory>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <vector>
 
 #include "../../_support/xdg_guard.h"
@@ -128,4 +132,36 @@ TEST(LocalSocketConnectionCap, Inv5McpOverCapRequestIsAnswered) {
     EXPECT_EQ(error.value(QStringLiteral("code")).toInt(), -32600)
         << "INV-5: no JSON-RPC error before the close: " << reply.left(200).toStdString();
     EXPECT_TRUE(error.value(QStringLiteral("message")).toString().contains(QStringLiteral("256 KiB")));
+}
+
+// INV-6 (ANTS-8080)
+TEST(LocalSocketConnectionCap, Inv6AReplyNobodyReadsIsDropped) {
+    QTemporaryDir dir;
+    ClaudeIntegration ci;
+    const QString path = dir.path() + QStringLiteral("/mcp.sock");
+    ASSERT_TRUE(ci.startMcpServer(path));
+    // A reply several times the kernel's socket buffer.
+    ci.registerToolProvider(QStringLiteral("audit_poll"), mcp::CallerCwdContract::Required,
+        ClaudeIntegration::ToolHandler([](const QJsonObject &) {
+            return QStringLiteral("{\"ok\":true,\"text\":\"%1\"}")
+                .arg(QString(900 * 1024, QLatin1Char('x')));
+        }));
+    // A raw client: QLocalSocket would read the reply into its own buffer.
+    const QByteArray name = path.toUtf8();
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    ASSERT_LT(static_cast<size_t>(name.size()), sizeof(addr.sun_path));
+    std::memcpy(addr.sun_path, name.constData(), static_cast<size_t>(name.size()));
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    ASSERT_EQ(::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)), 0);
+    const QByteArray ask =
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":"
+        "\"audit_poll\",\"arguments\":{\"caller_cwd\":\"/\",\"job_id\":\"x\"}}}\n";
+    ASSERT_EQ(::write(fd, ask.constData(), static_cast<size_t>(ask.size())), ask.size());
+    const auto held = [&ci] { return !ci.findChildren<QLocalSocket *>().isEmpty(); };
+    pump(1000);
+    ASSERT_TRUE(held()) << "setup: the reply fits the kernel's buffer";
+    for (int i = 0; i < 100 && held(); ++i) pump(100);
+    EXPECT_FALSE(held()) << "the server waits for ever on a client that does not read";
+    ::close(fd);
 }

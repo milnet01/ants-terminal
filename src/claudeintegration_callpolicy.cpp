@@ -168,9 +168,8 @@ qint64 ClaudeIntegration::verbInFlightTryAcquire(
     const auto key = qMakePair(verb, projectRoot);
     auto it = m_verbInFlight.find(key);
     if (it != m_verbInFlight.end())
-        return it.value().startedEpochMs;  // already running
-    m_verbInFlight.insert(
-        key, InFlightSlot{QDateTime::currentMSecsSinceEpoch(), now});
+        return now - it.value().startedMonoMs;  // already running
+    m_verbInFlight.insert(key, InFlightSlot{now});
     return -1;
 }
 
@@ -270,6 +269,8 @@ QJsonObject ClaudeIntegration::auditJobPollEnvelope(
         // carries the detail). NOT a poll-level refusal code.
         if (!j.code.isEmpty()) env["code"] = j.code;
         env["error"] = j.error;
+        // As the synchronous reply says it: this one passes (ANTS-3612).
+        if (j.code == QLatin1String("server_busy")) env["retry_after_ms"] = 5000;
     } else {  // "done"
         // ANTS-6221 — every field the synchronous reply carries
         // (AuditRunner::doneEnvelope), then the two the poll contract adds.

@@ -447,10 +447,8 @@ void addRowsPreview(QJsonObject &o, const QJsonArray &fullArr, const QString &do
                     fullArr.at(i).isString()
                         ? fullArr.at(i).toString()
                         : QString::fromUtf8(Utf8Cut::prefix(elBytes, 4 * headChars));
-                if (firstChars.size() > headChars) {
-                    firstChars.truncate(headChars);
-                    firstChars += QChar(0x2026);
-                }
+                if (firstChars.size() > headChars)
+                    firstChars = Utf16Cut::prefix(firstChars, headChars) + QChar(0x2026);
                 r[QStringLiteral("head")] = firstChars;
             }
             const qint64 next = contentLen
@@ -678,6 +676,8 @@ SpillSlice readSpill(const QString &handle, qint64 offset, qint64 maxBytes) {
     // character that alone outruns a tiny max_bytes.
     if (!f.seek(offset)) { s = SpillSlice{}; s.code = QStringLiteral("not_found"); return s; }
     const QByteArray window = f.read(want + 3);
+    // Shorter than the size just read: the file failed or was cut meanwhile.
+    if (window.size() < want) { s = SpillSlice{}; s.code = QStringLiteral("not_found"); return s; }
     qint64 keep = Utf8Cut::prefix(window, want).size();
     if (keep == 0) {
         // max_bytes is smaller than the character at `offset`: return that
@@ -769,7 +769,8 @@ void spillSweep() {
     if (!dir.exists()) return;
     const QDateTime now = QDateTime::currentDateTimeUtc();
     const QFileInfoList entries =
-        dir.entryInfoList(QStringList{QStringLiteral("*.json")}, QDir::Files);
+        // The second name is QSaveFile's temporary, left by a killed process.
+        dir.entryInfoList({QStringLiteral("*.json"), QStringLiteral("*.json.*")}, QDir::Files);
     for (const QFileInfo &fi : entries) {
         if (fi.lastModified().toUTC().secsTo(now) > kSweepMaxAgeSec)
             QFile::remove(fi.absoluteFilePath());

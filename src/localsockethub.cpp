@@ -166,6 +166,11 @@ QLocalServer *LocalSocketHub::acquire(const QString &path) {
             probe.disconnectFromServer();
             return nullptr;
         }
+        // Only a refused connection says nobody listens. A live server that is
+        // too busy to accept in time gives another error.
+        if (probe.error() != QLocalSocket::ConnectionRefusedError
+            && probe.error() != QLocalSocket::ServerNotFoundError)
+            return nullptr;
         QLocalServer::removeServer(path);
     }
 

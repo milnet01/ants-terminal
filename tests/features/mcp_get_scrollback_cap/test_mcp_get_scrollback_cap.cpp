@@ -162,3 +162,14 @@ TEST(McpGetScrollbackCap, Ants5819ClearedLinesMakeTheCursorStale) {
               std::string::npos)
         << "a cursor older than the scrollback reads as current";
 }
+
+// INV-6 (ANTS-8080) — one long line is cut between characters.
+TEST(McpGetScrollbackCap, Ants8080AHardCutKeepsCharactersWhole) {
+    const QString line = QString(100, QChar(0x20ac));   // three bytes each
+    for (int cap : {28, 29, 30}) {
+        const auto r = RemoteControl::trimScrollbackForGetText(line, cap);
+        ASSERT_TRUE(r.truncated);
+        EXPECT_FALSE(r.text.contains(QChar(0xfffd))) << cap;
+        EXPECT_EQ(r.text.count(QChar(0x20ac)), cap / 3) << cap;
+    }
+}

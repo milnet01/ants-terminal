@@ -1411,7 +1411,12 @@ void ClaudeIntegration::onMcpConnection() {
         // ANTS-4932 — the reply channel for this connection: one reply, then
         // close. A child of the socket, so it dies with it.
         auto *channel = new McpReplyChannel(
-            [socket](const QByteArray &line) {
+            [socket, idleTimer](const QByteArray &line) {
+                // disconnectFromServer() waits for the reply to be read. A
+                // client that reads none of it for the idle limit is dropped.
+                connect(socket, &QLocalSocket::bytesWritten, idleTimer,
+                        [idleTimer] { idleTimer->start(); });
+                idleTimer->start();
                 socket->write(line);
                 socket->flush();
                 socket->disconnectFromServer();
@@ -1447,6 +1452,11 @@ void ClaudeIntegration::onMcpConnection() {
         });
         connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
     }
+}
+
+QJsonObject ClaudeIntegration::coerceArgsFor(const QString &toolName,
+                                             const QJsonObject &args) const {
+    return mcp::coerceArgTypes(args, m_toolParamSchemas.value(toolName));
 }
 
 // ANTS-4932 — the one entry point for a complete request line. The socket
@@ -3275,8 +3285,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
     // ANTS-1284 — hoist args + responseText out of the
     // branches so a single recordCall covers both the
     // inline get_session_info path and registered providers.
-    const QJsonObject argsObj = mcp::coerceArgTypes(params.value("arguments").toObject(),
-                                                    m_toolParamSchemas.value(toolName));
+    const QJsonObject argsObj = coerceArgsFor(toolName, params.value("arguments").toObject());
     QString responseText;
     bool toolHandled = false;
     // ANTS-1356 — dispatchResult overrides the default

@@ -456,6 +456,10 @@ public:
     // (now or later). The socket path and ants-mcpd's stdin both enter here.
     void handleMcpLine(const QByteArray &line, McpReplyChannel *out);
 
+    // `args` with each value turned into the type `toolName` declares for it,
+    // such as "true" into true.
+    QJsonObject coerceArgsFor(const QString &toolName, const QJsonObject &args) const;
+
     // ANTS-4932 § 2.3 / § 2.5 — ants-mcpd only. A verb named in `names` runs
     // the master, caller_cwd and TabSpecific gates, then goes to `forwarder`
     // whole; its reply line is emitted unchanged, since the terminal's own
@@ -1083,8 +1087,7 @@ private:
     // entries older than aggregate-cap + 30 s on each tryAcquire
     // so a worker-death orphan can't permanently brick the slot.
     struct InFlightSlot {
-        qint64 startedEpochMs = 0;  // reported as running_since_ms
-        qint64 startedMonoMs  = 0;  // ANTS-5090 — what the reaper compares
+        qint64 startedMonoMs = 0;   // ANTS-5090 — the wall clock can step
     };
     mutable QHash<QPair<QString, QString>, InFlightSlot> m_verbInFlight;
     mutable QMutex                                 m_verbInFlightMutex;
@@ -1098,8 +1101,8 @@ private:
 public:
     // Public for the dispatch lambdas in mainwindow.cpp. Returns
     // -1 if the slot was free (and reserved on the caller's behalf);
-    // otherwise returns the existing start-time so the caller can
-    // emit `already_running` + running_since_ms.
+    // otherwise returns how many ms the run holding it has been going, which
+    // the caller reports as `already_running` with running_since_ms.
     qint64 verbInFlightTryAcquire(const QString &verb,
                                   const QString &projectRoot);
     void   verbInFlightRelease(const QString &verb,

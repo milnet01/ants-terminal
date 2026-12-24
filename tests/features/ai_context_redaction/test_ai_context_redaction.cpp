@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include <QElapsedTimer>
 #include <QString>
 
 #include <cstdio>
@@ -499,3 +500,21 @@ TEST(AiContextRedaction, Main) {
     ASSERT_EQ(0, expect_finish());
 }
 
+// ANTS-8080 — GitHub has made its tokens longer before: a longer one of a known
+// family is a secret too, and is replaced whole.
+TEST(AiContextRedaction, Ants8080LongerGitHubTokens) {
+    for (const char *family : {"ghp_", "gho_", "ghs_", "ghu_", "ghr_"}) {
+        const QString token = QString::fromLatin1(family) + QString(60, QLatin1Char('k'));
+        const auto r = SecretRedact::scrub(QStringLiteral("x %1 y").arg(token));
+        EXPECT_FALSE(r.text.contains(QStringLiteral("kkkk"))) << family;
+    }
+}
+
+// ANTS-8080 — a long run of letters and dots takes no time to look through.
+TEST(AiContextRedaction, Ants8080LongDottedRunIsQuick) {
+    const QString text = QStringLiteral("a.").repeated(256 * 1024);
+    QElapsedTimer clock;
+    clock.start();
+    EXPECT_EQ(SecretRedact::scrub(text).text, text);
+    EXPECT_LT(clock.elapsed(), 10'000);
+}

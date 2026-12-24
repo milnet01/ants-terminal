@@ -27,3 +27,8 @@ source-grep + registry-bound coverage.
 
 ANTS-8074: an exception escaping the audit worker becomes a `handler_failed`
 result (`Ants8074WorkerExceptionBecomesARefusal`).
+
+ANTS-8080: a `server_busy` job polls with the synchronous reply's
+`retry_after_ms` (`Ants8080ABusyRefusalSaysWhenToRetry`), and
+`verbInFlightTryAcquire` answers a held slot with how long its run has been
+going (`Ants8080AHeldSlotSaysHowLong`).

@@ -20,7 +20,8 @@ dispatch-site and verb-wiring invariants.
 | `Inv5And6ReadSpillPaging` | INV-5/INV-6 — `readSpill` round-trips, byte-pages by returned `offset+bytes`, offset-past-end → empty/`!truncated`, unknown handle → `not_found`. |
 | `Ants5104ReadSpillPageEndsOnACharacterBoundary` | INV-6 (ANTS-5104) — a multi-byte body paged at a `max_bytes` that is not a multiple of the character width returns no U+FFFD, `bytes` equals `content`'s UTF-8 length, pages reassemble the body, and a 1-byte `max_bytes` returns one whole character. |
 | `Inv8IdempotentReSpill` | INV-8 — same body twice → one file, stable handle. |
-| `Inv7EvictionAndSweep` | INV-7 — file cap holds, just-written handle survives; 24 h `spillSweep()` drops a backdated file. |
+| `Inv7EvictionAndSweep` | INV-7 — file cap holds, just-written handle survives; 24 h `spillSweep()` drops a backdated file, and a temporary a killed writer left (ANTS-8080). `ants-mcpd` sweeps at start. |
+| `Ants8080ARowHeadEndsOnAWholeCharacter` | ANTS-8080 — a `rows_preview` head does not end on half a surrogate pair. |
 | `Inv9OffloadPrecedesRecordDispatch` | INV-9 — `mcp::offloadBody(` precedes `recordDispatch(` in the dispatch body; `read_spill` schema registered. |
 | `Inv10ReadSpillWiring` | INV-10 — `registerToolProvider("read_spill"` with `CallerCwdContract::Optional` + `cmdReadSpill`; handler validates `^[0-9a-f]{64}$`. |
 | `Inv11FailOpenWiring` | INV-11 — `offloadBody` returns the body on `ensurePrivateDir`/`commit` failure, and removes a spill it cannot make owner-only (ANTS-5104). |

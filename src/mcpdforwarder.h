@@ -19,6 +19,7 @@
 namespace mcpd {
 
 class Forwarder : public QObject {
+    Q_OBJECT
 public:
     using ReplyFn = std::function<void(const QByteArray &replyLine)>;
     using FailFn  = std::function<void(const QString &envelopeJson)>;

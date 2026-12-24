@@ -141,6 +141,9 @@ int RemoteControl::runClient(const QString &command,
     // `if ants-terminal --remote ls; then ...` without piping
     // through jq.
     QJsonDocument doc = QJsonDocument::fromJson(resp);
-    if (doc.isObject() && doc.object().value("ok").toBool()) return 0;
-    return 2;
+    if (!doc.isObject()) {
+        fprintf(stderr, "ants-terminal --remote: the reply is cut off or not JSON\n");
+        return 1;
+    }
+    return doc.object().value("ok").toBool() ? 0 : 2;
 }

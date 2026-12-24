@@ -245,6 +245,9 @@ QJsonObject rawSideFromTally(const QString &path, qint64 claudePid,
 // compact:false.
 QByteArray wholeReportRequest(const QByteArray &requestLine);
 
+// Whether a tool reply's envelope says `ok`.
+bool replyOk(const QByteArray &replyLine);
+
 // ANTS-6850 — then applies the caller's `fields`, `compact` and `encoding`
 // to the overlaid reply, in the dispatcher's order. Any line that is not a
 // tool result is returned unchanged.
