@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -45,7 +46,37 @@ void removeStaleTemps(const QString &dir) {
     }
 }
 
+// The lock on the journal at `jp`. Never stale by age, since a batch runs for
+// many minutes; a dead holder's lock is still taken over.
+std::shared_ptr<QLockFile> lockJournal(const QString &jp, bool *held) {
+    auto lock = std::make_shared<QLockFile>(jp + QLatin1String(".lock"));
+    lock->setStaleLockTime(0);
+    const bool locked = lock->tryLock(0);
+    if (held) *held = !locked && lock->error() == QLockFile::LockFailedError;
+    return locked ? lock : nullptr;
+}
+
 }  // namespace
+
+std::shared_ptr<QLockFile> MutationJournal::claim(const QString &dir, const QString &path,
+                                                  bool *held) {
+    QDir().mkpath(dir);
+    return lockJournal(journalPath(dir, path), held);
+}
+
+bool MutationJournal::exists(const QString &dir, const QString &path) {
+    return QFileInfo::exists(journalPath(dir, path));
+}
+
+void MutationJournal::dropBytecode(const QString &path) {
+    const QFileInfo fi(path);
+    if (fi.suffix() != QLatin1String("py")) return;
+    const QDir cache(fi.dir().filePath(QStringLiteral("__pycache__")));
+    const QString prefix = fi.completeBaseName() + QLatin1Char('.');
+    for (const QString &name : cache.entryList({QStringLiteral("*.pyc")}, QDir::Files)) {
+        if (name.startsWith(prefix)) QFile::remove(cache.filePath(name));
+    }
+}
 
 QString MutationJournal::defaultDir() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
@@ -79,11 +110,14 @@ QList<MutationJournal::Recovered> MutationJournal::recover(const QString &dir) {
         QDir(dir).entryList({QStringLiteral("*.json")}, QDir::Files);
     for (const QString &name : names) {
         const QString jp = QDir(dir).filePath(name);
+        const auto lock = lockJournal(jp, nullptr);
+        if (!lock) continue;
         QFile jf(jp);
         if (!jf.open(QIODevice::ReadOnly)) continue;
         const QJsonObject o = QJsonDocument::fromJson(jf.readAll()).object();
         jf.close();
-        if (ProcessGroup::pidAlive(o.value(QStringLiteral("pid")).toInteger())) continue;
+        const qint64 pid = o.value(QStringLiteral("pid")).toInteger();
+        if (pid != QCoreApplication::applicationPid() && ProcessGroup::pidAlive(pid)) continue;
 
         const QString path = o.value(QStringLiteral("path")).toString();
         const QByteArray original = QByteArray::fromBase64(
@@ -106,6 +140,7 @@ QList<MutationJournal::Recovered> MutationJournal::recover(const QString &dir) {
             const QByteArray now = cur.readAll();
             cur.close();
             if (now == original) {
+                dropBytecode(path);
                 QFile::remove(jp);   // already back: the restore ran
                 continue;
             }
@@ -115,6 +150,7 @@ QList<MutationJournal::Recovered> MutationJournal::recover(const QString &dir) {
                 QSaveFile w(path);
                 const bool ok = w.open(QIODevice::WriteOnly) &&
                                 w.write(original) == original.size() && w.commit();
+                if (ok) dropBytecode(path);
                 r.outcome = ok ? QStringLiteral("restored")
                                : QStringLiteral("restore_failed");
             }

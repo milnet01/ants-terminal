@@ -4,6 +4,7 @@
 #include "mutationprobe.h"   // ANTS-4398
 #include "mutationjournal.h" // ANTS-5096
 #include "processdrain.h"   // ANTS-6497
+#include "processgroup.h"   // ANTS-5038
 #include "findsources.h"
 #include "remotecontrol_internal.h"
 #include "rgdiagnosis.h"   // ANTS-4650 — why rg did not start
@@ -2789,6 +2790,7 @@ struct MutationBatch {
         QString    baseline;
         bool       restoreFailed  = false;
         bool       concurrentEdit = false;
+        std::shared_ptr<QLockFile> claim;   // held until the batch ends
     };
     struct RunOut { bool started = false; bool timedOut = false; int exitCode = 0; QString output; qint64 ms = 0; };
 
@@ -2939,7 +2941,7 @@ std::optional<QJsonDocument> MutationBatch::parseTargets(const QJsonObject &req,
     // files is probed in one batch against one baseline run. Each distinct
     // file keeps its own baseline, restore and journal. Every path is
     // validated before anything is written.
-    targets = {Target{rawPath, resolved, {}, {}}};
+    targets = {Target{rawPath, resolved, {}, {}, false, false, {}}};
     for (qsizetype i = 0; i < muts.size(); ++i) {
         const QJsonObject mo = muts.at(i).toObject();
         if (!mo.contains(QStringLiteral("path"))) { mutTarget << 0; continue; }
@@ -2958,7 +2960,7 @@ std::optional<QJsonDocument> MutationBatch::parseTargets(const QJsonObject &req,
                     .arg(field, pv.toString()));
         qsizetype t = 0;
         while (t < targets.size() && targets[t].resolved != mc.resolved) ++t;
-        if (t == targets.size()) targets.append(Target{pv.toString(), mc.resolved, {}, {}});
+        if (t == targets.size()) targets.append(Target{pv.toString(), mc.resolved, {}, {}, false, false, {}});
         mutTarget << int(t);
     }
     for (const Target &t : targets) targetPaths << t.rawPath;
@@ -3007,6 +3009,32 @@ std::optional<QJsonDocument> MutationBatch::recoverAndReadBaselines() {
     recovered =
         MutationJournal::recover(journalDir);
 
+    // One probe per file: a second would read the first's mutant as its
+    // baseline. A journal still there after recover() is a probe that takes no
+    // lock, or a restore that failed; either way it holds the only original.
+    for (Target &t : targets) {
+        bool held = false;
+        t.claim = MutationJournal::claim(journalDir, t.resolved, &held);
+        const bool left = !held && MutationJournal::exists(journalDir, t.resolved);
+        if (!held && !left) continue;
+        bool unrestored = false;
+        for (const MutationJournal::Recovered &x : std::as_const(recovered))
+            unrestored = unrestored || (x.path == t.resolved
+                                        && x.outcome == QLatin1String("restore_failed"));
+        if (unrestored)
+            return rlErr(QStringLiteral("write_failed"),
+                QStringLiteral("mutation_probe: \"%1\" still holds a mutant an earlier "
+                               "probe could not restore. Its original is in the journal "
+                               "under \"%2\"; make the file writable and retry.")
+                    .arg(t.rawPath, journalDir));
+        QJsonObject o = mcp::refusal(QStringLiteral("file_busy"),
+            QStringLiteral("mutation_probe: another probe is working on \"%1\"; "
+                           "nothing was written. Retry when it has finished.")
+                .arg(t.rawPath));
+        o[QStringLiteral("retry_after_ms")] = 60000;
+        return QJsonDocument(o);
+    }
+
     // Read each baseline ONCE. Every mutation is applied to its file's
     // baseline, never to the previous mutant, so two mutations cannot compound.
     for (Target &t : targets) {
@@ -3018,7 +3046,16 @@ std::optional<QJsonDocument> MutationBatch::recoverAndReadBaselines() {
                          QStringLiteral("mutation_probe: could not read \"%1\"")
                              .arg(t.rawPath));
         t.baselineBytes = bf.readAll();
-        t.baseline = QString::fromUtf8(t.baselineBytes);
+        // A lossy decode would rewrite every bad byte in the mutant, so a kill
+        // could come from that damage. A leading BOM is kept, as apply_edits does.
+        QStringDecoder utf8(QStringDecoder::Utf8,
+                            QStringDecoder::Flag::Stateless
+                                | QStringDecoder::Flag::ConvertInitialBom);
+        t.baseline = utf8(t.baselineBytes);
+        if (utf8.hasError())
+            return rlErr(QStringLiteral("not_utf8"),
+                         QStringLiteral("mutation_probe: \"%1\" is not valid UTF-8, so "
+                                        "it was not mutated").arg(t.rawPath));
     }
     return std::nullopt;
 }
@@ -3030,6 +3067,7 @@ MutationBatch::RunOut MutationBatch::runCommand(const QStringList &command) cons
     p.setWorkingDirectory(rootCanonical);
     p.setProcessChannelMode(QProcess::MergedChannels);
     if (procEnv) p.setProcessEnvironment(*procEnv);
+    ProcessGroup::startsOwnGroup(p);
     HostExec::start(p, command.first(), command.mid(1));
     RunOut o{true, false, -1, QString()};
     if (!p.waitForStarted(5000)) {
@@ -3037,10 +3075,17 @@ MutationBatch::RunOut MutationBatch::runCommand(const QStringList &command) cons
         o.ms = runClock.elapsed();
         return o;
     }
+    const qint64 group = p.processId();
     // ANTS-6497 — read while the child runs, so QProcess never holds
     // more than one read of a long build or test log.
     const ProcessDrain::Result drained = ProcessDrain::run(
         p, timeoutSec * 1000, qsizetype{512} * 1024, ProcessDrain::Keep::Tail);
+    // The kill above reaches only the leader; a test runner's or build's own
+    // children must be gone before the source is restored.
+    if (drained.timedOut) {
+        ProcessGroup::signalGroup(group, SIGKILL);
+        ProcessGroup::waitGroupGone(group, ProcessDrain::kPostKillWaitMs);
+    }
     o.timedOut = drained.timedOut;
     o.exitCode = p.exitCode();
     o.output = QString::fromUtf8(drained.bytes);
@@ -3094,6 +3139,7 @@ bool MutationBatch::writeBaselineBack(Target &t, const QByteArray &written) {
 // (clearJournalsAndReply).
 bool MutationBatch::restoreAndRecordFailure(Target &t, const QByteArray &written) {
     const bool ok = writeBaselineBack(t, written);
+    MutationJournal::dropBytecode(t.resolved);
     if (!ok) t.restoreFailed = true;
     return ok;
 }
@@ -3286,6 +3332,15 @@ void MutationBatch::probeOne(qsizetype mi) {
         return;
     }
 
+    // Writing again would replace the journal of a file that still needs it.
+    if (target.restoreFailed) {
+        ++notRun;
+        notApplied(r, QStringLiteral("not_run"), QStringLiteral(
+            "the file could not be restored after an earlier run, so this "
+            "mutation was NOT applied and no test was run."));
+        return;
+    }
+
     // ANTS-4736 — spend the deadline before applying anything. The gate
     // needs one completed run to estimate from, so the first is always
     // taken; a batch of one therefore behaves exactly as before.
@@ -3409,6 +3464,23 @@ bool MutationBatch::refuseOccurrenceMismatch(const QJsonObject &mo,
 // is then recorded as write_failed.
 bool MutationBatch::writeMutant(Target &target, const QByteArray &patched,
                                 const QJsonObject &r) {
+    // The baseline was read before the baseline run and any earlier mutant's;
+    // a file changed since is someone's edit and is not written over.
+    QFile cur(target.resolved);
+    if (!cur.open(QIODevice::ReadOnly)) {
+        notApplied(r, QStringLiteral("write_failed"));
+        return false;
+    }
+    if (cur.readAll() != target.baselineBytes) {
+        target.concurrentEdit = concurrentEdit = true;
+        restoredClean = false;
+        ++notRun;
+        notApplied(r, QStringLiteral("not_run"), QStringLiteral(
+            "the file was edited by someone else after its baseline was read, "
+            "so the mutant was not written and no test was run."));
+        return false;
+    }
+    cur.close();
     // ANTS-5096 — no mutant goes on disk without a journal to undo it.
     if (!MutationJournal::write(journalDir, target.resolved, target.baselineBytes,
                                 patched)) {
@@ -3428,6 +3500,7 @@ bool MutationBatch::writeMutant(Target &target, const QByteArray &patched,
         notApplied(r, QStringLiteral("write_failed"));
         return false;
     }
+    MutationJournal::dropBytecode(target.resolved);
     return true;
 }
 
@@ -3473,6 +3546,10 @@ void MutationBatch::recordRunOutcome(QJsonObject &r, const RunOut &build,
                 "the mutation applied (%1 occurrence(s)) and the tests "
                 "still passed — the suite does not measure this.")
                     .arg(ap.occurrences);
+        } else if (v == MV::Broken && run.exitCode == 0) {
+            r[QStringLiteral("summary")] = QStringLiteral(
+                "the run exited 0 but no test passed or failed, so nothing "
+                "measured the mutant. Check the filter in test_command.");
         } else if (v == MV::Broken) {
             r[QStringLiteral("summary")] = QStringLiteral(
                 "the run exited %1 with no failed test counted, so no "
@@ -3570,10 +3647,10 @@ QJsonObject MutationBatch::clearJournalsAndReply() {
     if (concurrentEdit) {
         out[QStringLiteral("concurrent_edit")] = true;
         out[QStringLiteral("restore_hint")] = QStringLiteral(
-            "\"%1\" changed during a test run to bytes that are neither the "
-            "mutant nor the baseline, so it was NOT restored — that would have "
-            "destroyed the other edit. Check it with git: it may still hold "
-            "the mutation as well as the edit.")
+            "\"%1\" changed during the batch to bytes that are neither the "
+            "mutant nor the baseline, so nothing was written over it — that "
+            "would have destroyed the other edit. Check it with git: it may "
+            "still hold a mutation as well as the edit.")
                 .arg(editedPaths.join(QStringLiteral("\", \"")));
         if (!unrestoredPaths.isEmpty())
             out[QStringLiteral("restore_hint")] =

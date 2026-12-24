@@ -1194,7 +1194,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                         "as a weak test, which is the false conclusion this verb "
                         "exists to prevent. Outcomes: killed (the suite noticed) "
                         "| survived (it did not) | broken (ANTS-5360: a "
-                        "non-zero exit with no readable pass/fail counts, "
+                        "non-zero exit with no readable pass/fail counts, or exit 0 with no test passed or failed, "
                         "such as a syntax or collection error — no test is "
                         "known to have run, so it is not a kill) | inert | "
                         "timed_out | command_not_found | write_failed. "

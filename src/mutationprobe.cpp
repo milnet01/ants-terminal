@@ -94,14 +94,15 @@ Counts parseCounts(const QString &output) {
         return c;
     }
 
-    // ANTS-7402 — pytest, jest and vitest are read by TestRunners, so this verb
+    // ANTS-7402 — pytest, jest, vitest and cargo are read by TestRunners, so this verb
     // and the test-result verbs count one summary alike. ANTS-6655 — a pytest
     // error is a test that could not run, not a kill, so it is not `failed`.
     // A run naming no test ("no tests ran") stays -1 for judgeBaseline's
     // did-not-run case (ANTS-4852).
     using TestRunners::Runner;
     if (const auto r = TestRunners::sniff(output);
-        r == Runner::Pytest || r == Runner::Jest || r == Runner::Vitest) {
+        r == Runner::Pytest || r == Runner::Jest || r == Runner::Vitest
+        || r == Runner::Cargo) {
         const auto t = TestRunners::parse(*r, output);
         if (t.recognised && t.passed + t.failed + t.skipped > 0) {
             c.passed  = t.passed;
@@ -111,8 +112,7 @@ Counts parseCounts(const QString &output) {
         }
     }
 
-    // Another runner printing "N passed" or "N failed", such as cargo's "test
-    // result: ok. 3 passed; 0 failed; 1 ignored". Each line names its non-zero
+    // Another runner printing "N passed" or "N failed". Each line names its non-zero
     // buckets, so an absent half is 0. "skipped" alone is common prose, so it
     // is read only beside a pass or fail count.
     static const QRegularExpression anyPassed(QStringLiteral(R"((\d+) passed)"));
@@ -195,7 +195,10 @@ BaselineVerdict judgeBaseline(bool timedOut, int exitCode, const Counts &c) {
 }
 
 MutantVerdict judgeMutant(int exitCode, const Counts &c) {
-    if (exitCode == 0) return MutantVerdict::Survived;
+    // A run that parsed and executed nothing did not measure the mutant.
+    if (exitCode == 0)
+        return c.passed == 0 && c.failed == 0 ? MutantVerdict::Broken
+                                              : MutantVerdict::Survived;
     // ANTS-6655 — a test must have failed: pytest's "5 passed, 1 error" (a
     // collection error) exits 1 with failed=0, and measured no kill.
     if (c.failed > 0) return MutantVerdict::Killed;

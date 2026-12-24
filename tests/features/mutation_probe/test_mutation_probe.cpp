@@ -895,6 +895,7 @@ TEST(MutationProbe, Ants5512UnrestoredFileIsNotRebuilt) {
 // ANTS-5096 — the crash-recovery journal. ants-mcpd runs one process per
 // session, so a session that ends mid-probe kills it with a mutant on disk.
 #include "mutationjournal.h"
+#include "processgroup.h"
 #include "../../_support/xdg_guard.h"
 
 #include <QCryptographicHash>
@@ -1013,9 +1014,22 @@ TEST(MutationProbe, Ants5096JournalSkipsALiveWriter) {
     spit(src, "mutant\n");
     ASSERT_TRUE(MutationJournal::write(dir, src, "original\n", "mutant\n"));
 
+    bool held = false;
+    auto claim = MutationJournal::claim(dir, src, &held);
+    ASSERT_TRUE(claim);
+    EXPECT_FALSE(MutationJournal::claim(dir, src, &held));
+    EXPECT_TRUE(held);
     EXPECT_TRUE(MutationJournal::recover(dir).isEmpty());
     EXPECT_EQ(slurp(src), QByteArray("mutant\n"));
     EXPECT_EQ(journalCount(dir), 1);
+
+    // ANTS-8095 — once unclaimed, this process's own journal is a restore that
+    // failed, and is settled.
+    claim.reset();
+    const auto rec = MutationJournal::recover(dir);
+    ASSERT_EQ(rec.size(), 1);
+    EXPECT_EQ(rec.first().outcome.toStdString(), "restored");
+    EXPECT_EQ(slurp(src), QByteArray("original\n"));
 }
 
 // ANTS-6975 — a crash mid-write() leaves <sha>.json.tmp behind. Recovery
@@ -1034,6 +1048,8 @@ TEST(MutationProbe, Ants6975RecoverDeletesOnlyItsOwnStaleTemp) {
     };
     // The name this test builds is the one write() makes.
     ASSERT_TRUE(MutationJournal::write(dir, QStringLiteral("/src/live.py"), "o\n", "m\n"));
+    const auto claim = MutationJournal::claim(dir, QStringLiteral("/src/live.py"), nullptr);
+    ASSERT_TRUE(claim);
     ASSERT_TRUE(QFileInfo::exists(journalFor("/src/live.py")));
 
     const QString stale   = journalFor("/src/a.py") + QStringLiteral(".tmp");
@@ -1699,4 +1715,140 @@ TEST(MutationProbe, Ants6642FifoTargetRefusesWithoutOpening) {
     });
     EXPECT_EQ(code, 0) << "-1: mutation_probe blocked opening a FIFO; "
                           "1: it did not refuse bad_path";
+}
+
+namespace {
+
+// A probe of palettes.py whose test command is `sh -c script`, sandboxed by
+// the caller's XDG_DATA_HOME.
+QJsonObject shProbe(const QTemporaryDir &tmp, const QString &script,
+                    const QJsonObject &extra = {}) {
+    RemoteControl rc(nullptr);
+    QJsonObject req = extra;
+    req[QStringLiteral("caller_cwd")]   = tmp.path();
+    req[QStringLiteral("path")]         = QStringLiteral("palettes.py");
+    req[QStringLiteral("test_command")] = shArgv(script);
+    req[QStringLiteral("mutations")]    = QJsonArray{mutation(0)};
+    return rc.cmdMutationProbe(req).object();
+}
+
+}  // namespace
+
+// ANTS-8095 — a journal another process wrote and still holds, or one whose
+// restore fails, stops the probe before it writes anything.
+TEST(MutationProbe, Ants8095LeftoverJournalRefusesTheProbe) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    const QString dir = MutationJournal::defaultDir();
+    const QString src = seedProject(tmp);
+    const QString canonical = QFileInfo(src).canonicalFilePath();
+    const QByteArray mutant("mutant\n");
+    spit(src, mutant);
+    ASSERT_TRUE(MutationJournal::write(dir, canonical, kTwoSiteSource, mutant));
+    QProcess child;
+    child.start(QStandardPaths::findExecutable(QStringLiteral("sleep")),
+                {QStringLiteral("60")});
+    ASSERT_TRUE(child.waitForStarted());
+    const QString j = QDir(dir).filePath(
+        QDir(dir).entryList({QStringLiteral("*.json")}, QDir::Files).first());
+    QJsonObject o = QJsonDocument::fromJson(slurp(j)).object();
+    o[QStringLiteral("pid")] = child.processId();
+    const QByteArray held = QJsonDocument(o).toJson(QJsonDocument::Compact);
+    spit(j, held);
+
+    const QJsonObject env = shProbe(tmp, QStringLiteral("true"));
+    child.kill();
+    child.waitForFinished();
+    EXPECT_EQ(codeOf(env).rfind("file_busy", 0), 0u)
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(slurp(src), mutant);
+    EXPECT_EQ(slurp(j), held);
+}
+
+// ANTS-8095 — an edit saved while the baseline ran survives.
+TEST(MutationProbe, Ants8095EditAfterBaselineIsNotWrittenOver) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    const QString src = seedProject(tmp);
+    const QJsonObject env = shProbe(
+        tmp, QStringLiteral("echo '# edit' >> palettes.py"),
+        {{QStringLiteral("require_green_baseline"), true},
+         {QStringLiteral("allow_exit_code_baseline"), true}});
+    EXPECT_TRUE(env.value(QStringLiteral("concurrent_edit")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(slurp(src), QByteArray(kTwoSiteSource) + "# edit\n");
+}
+
+// ANTS-8095 — cached bytecode of the target does not outlive a write.
+TEST(MutationProbe, Ants8095PythonBytecodeIsDropped) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    seedProject(tmp);
+    ASSERT_TRUE(QDir(tmp.path()).mkdir(QStringLiteral("__pycache__")));
+    const QString own = tmp.filePath(QStringLiteral("__pycache__/palettes.cpython-313.pyc"));
+    const QString other = tmp.filePath(QStringLiteral("__pycache__/other.cpython-313.pyc"));
+    spit(own, "x");
+    spit(other, "x");
+    const QJsonObject env = shProbe(tmp, QStringLiteral("true"));
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_FALSE(QFileInfo::exists(own));
+    EXPECT_TRUE(QFileInfo::exists(other));
+}
+
+// ANTS-8095 — a timeout kills what the command started, not only the command.
+TEST(MutationProbe, Ants8095TimeoutKillsTheWholeGroup) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    seedProject(tmp);
+    const QJsonObject env = shProbe(
+        tmp, QStringLiteral("sleep 60 & echo $! > pid; wait"),
+        {{QStringLiteral("timeout_sec"), 5}});
+    EXPECT_EQ(onlyResult(env).value(QStringLiteral("outcome")).toString().toStdString(),
+              "timed_out");
+    const qint64 pid = slurp(tmp.filePath(QStringLiteral("pid"))).trimmed().toLongLong();
+    ASSERT_GT(pid, 0);
+    EXPECT_FALSE(ProcessGroup::pidAlive(pid));
+}
+
+// ANTS-8095 — a file that is not UTF-8 is refused, unchanged.
+TEST(MutationProbe, Ants8095NonUtf8TargetIsRefused) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    const QString src = seedProject(tmp);
+    const QByteArray latin1 = QByteArray("# caf\xE9\n") + kTwoSiteSource;
+    spit(src, latin1);
+    const QJsonObject env = shProbe(tmp, QStringLiteral("true"));
+    EXPECT_EQ(codeOf(env).rfind("not_utf8", 0), 0u)
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(slurp(src), latin1);
+}
+
+// ANTS-8095 — every cargo result line counts, and an empty exit-0 run is not
+// a surviving mutant.
+TEST(MutationProbe, Ants8095CargoSumsAndAnEmptyRunIsBroken) {
+    const auto c = MutationProbe::parseCounts(QStringLiteral(
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured\n"
+        "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured\n"));
+    EXPECT_EQ(c.passed, 7);
+    EXPECT_EQ(c.failed, 1);
+    MutationProbe::Counts none;
+    none.passed = 0;
+    none.failed = 0;
+    EXPECT_EQ(MutationProbe::judgeMutant(0, none), MutationProbe::MutantVerdict::Broken);
 }

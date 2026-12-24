@@ -214,3 +214,19 @@ filter in `test_command`. An `Unreadable` one (counts `-1`) keeps
 A target that is not a regular file, such as a FIFO, refuses `bad_path`
 before it is opened, as `read_log` does (ANTS-5110). *Test:*
 `MutationProbe.Ants6642FifoTargetRefusesWithoutOpening`.
+
+## ANTS-8095 — the restore holds under interruption and overlap
+
+- A probe claims each target with a lock file until it ends; a second probe of
+  that file refuses `file_busy`. A journal left after recovery refuses
+  `file_busy`, or `write_failed` when its restore failed; nothing is written.
+  Recovery settles this process's own unclaimed journal.
+- A file changed since its baseline was read is not written over
+  (`concurrent_edit`). After a failed restore no further mutant of that file is
+  written.
+- A `.py` target's cached bytecode in `__pycache__` is deleted after each write
+  and restore.
+- A timed-out command's whole process group is killed before the restore.
+- Cargo's result lines are summed. Exit 0 with `0` passed and `0` failed is
+  `broken`, not `survived`.
+- A target that is not valid UTF-8 refuses `not_utf8`; a leading BOM is kept.

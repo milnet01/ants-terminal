@@ -82,8 +82,9 @@ struct Counts {
     int skipped = 0;
 };
 
-// Recognises the pytest summary line ("3 failed, 5 passed in 1.2s") and
-// jest's and vitest's "Tests" line through TestRunners, where a pytest error
+// Recognises the pytest summary line ("3 failed, 5 passed in 1.2s"), cargo's
+// "test result:" lines, summed, and jest's and vitest's "Tests" line through
+// TestRunners, where a pytest error
 // is not a failed test; ctest's ("100% tests passed, 0 tests failed out of
 // 42"), gtest's ("[  PASSED  ] 5 tests." / "[  FAILED  ] 2
 // tests") and Catch2's ("All tests passed (...)" / "test cases: ...").
@@ -120,9 +121,10 @@ BaselineVerdict judgeBaseline(bool timedOut, int exitCode, const Counts &c);
 // `Broken`, never `Killed`. So is one whose counts read but name no failed
 // test (ANTS-6655): pytest's "5 passed, 1 error" exits 1 with failed=0.
 enum class MutantVerdict : std::uint8_t {
-    Survived,  // exit 0 — the suite did not notice
+    Survived,  // exit 0 and not an empty run — the suite did not notice
     Killed,    // non-zero exit, at least one test counted failed
-    Broken,    // non-zero exit, no failed test counted: nothing was measured
+    Broken,    // nothing was measured: a non-zero exit with no failed test
+               //   counted, or exit 0 with 0 passed and 0 failed
 };
 MutantVerdict judgeMutant(int exitCode, const Counts &c);
 

@@ -17,11 +17,28 @@
 #include <QList>
 #include <QString>
 
+#include <memory>
+
+class QLockFile;
+
 namespace MutationJournal {
 
 // GenericDataLocation/ants-terminal/mutation-journal — outside every project,
 // so a journal never shows in `git status`.
 QString defaultDir();
+
+// Claim `path` for one probe or one recovery, across processes and within this
+// one, until the returned lock is destroyed. Null with `held` set when another
+// holds it; null with `held` clear when the lock file cannot be made at all.
+std::shared_ptr<QLockFile> claim(const QString &dir, const QString &path, bool *held);
+
+// Whether a journal for `path` is on disk.
+bool exists(const QString &dir, const QString &path);
+
+// Delete the cached Python bytecode of `path`, if it is a .py file. Python
+// matches a cache on size and whole-second mtime, so two same-length writes in
+// one second would otherwise leave the earlier one running.
+void dropBytecode(const QString &path);
 
 // Record `original` for `path` and the mutant about to be written. Rewritten
 // before each mutant, so it always names the bytes on disk. False when it
@@ -43,9 +60,10 @@ struct Recovered {
     QString outcome;
 };
 
-// Settle every journal whose writer is no longer running. A journal whose pid
-// is alive belongs to a probe in progress and is skipped, since restoring its
-// file would revert a mutant its tests are running against. Also deletes a
+// Settle every journal no probe is working on. A journal that is claimed, or
+// written by another process still running, is skipped, since restoring its
+// file would revert a mutant its tests are running against. This process's own
+// unclaimed journal is a failed restore, and is settled. Also deletes a
 // temp file a crash left mid-write(): one whose name write() could have made,
 // directly in `dir`, untouched for a minute.
 QList<Recovered> recover(const QString &dir);
