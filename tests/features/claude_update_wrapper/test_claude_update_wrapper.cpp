@@ -161,6 +161,16 @@ void checkSessionNames(Sandbox &s) {
                   " must run as: " + expected, log);
     }
 
+    // INV-9 — the user's ~/.sqliterc does not reach the name.
+    QDir().mkpath(s.tmp.path() + "/rc-home");
+    QFile rc(s.tmp.path() + "/rc-home/.sqliterc");
+    if (rc.open(QIODevice::WriteOnly)) rc.write(".headers on\n.mode box\n");
+    rc.close();
+    const QByteArray rcLog = runCase(
+        s, "", "bashrc", "HOME='" + QFile::encodeName(s.tmp.path()) + "/rc-home'", {}, s.tmp.path() + "/it's proj");
+    check(rcLog.endsWith("update\nrun:-n demo|X=\n"), "ANTS-7877-INV-9",
+          "a .sqliterc must not change the session name", rcLog);
+
     // INV-10 — a name a live session holds goes to the next free suffix; a
     // dead session's record does not hold it.
     QDir().mkpath(s.tmp.path() + "/cc/sessions");
@@ -192,6 +202,12 @@ void checkOneUpdate(Sandbox &s) {
     log = runCase(s, "", "bashrc", {}, {}, {}, true);
     check(log.endsWith("update\nrun:|X=\n"), "ANTS-7876-INV-12",
           "a launch 11 minutes later must update", log);
+    // A clock set back leaves the stamp in the future.
+    struct utimbuf ahead{::time(nullptr) + 2 * 86400, ::time(nullptr) + 2 * 86400};
+    ::utime(updated.constData(), &ahead);
+    log = runCase(s, "", "bashrc", {}, {}, {}, true);
+    check(log.endsWith("update\nrun:|X=\n"), "ANTS-7876-INV-12",
+          "a stamp from the future must not stop the update", log);
     log = runCase(s, "", "bashrc", {}, "fail");
     check(!QFileInfo::exists(s.wrapDir + "/.updated"), "ANTS-7876-INV-12",
           "a failed update must not count as one", log);

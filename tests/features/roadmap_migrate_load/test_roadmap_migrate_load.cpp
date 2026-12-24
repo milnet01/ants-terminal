@@ -2464,3 +2464,45 @@ TEST(RoadmapMigrateLoad, Ants5867FailedEndpointReadKeepsTheRow) {
     EXPECT_FALSE(err.isEmpty());
     EXPECT_EQ(f.count(QStringLiteral("relationship")), 1);
 }
+
+// ANTS-8083 — a re-run carrying one extras key keeps the stored source_kind.
+TEST(RoadmapMigrateLoad, Ants8083ReRunKeepsTheStoredSourceKind) {
+    Fixture f;
+    ASSERT_TRUE(f.store.open());
+    PlannedItem it = item(QStringLiteral("A-1"), QStringLiteral("one"), QStringLiteral("s"), 0);
+    it.extras.insert(QStringLiteral("source_kind"), QStringLiteral("odd"));
+    ASSERT_TRUE(RoadmapMigrateLoad::load(f.store, planOf({it}), f.opts()).ok);
+    it.extras = QJsonObject{{QStringLiteral("unresolved_path"), QStringLiteral("x")}};
+    const auto again = RoadmapMigrateLoad::load(f.store, planOf({it}), f.opts());
+    ASSERT_TRUE(again.ok) << again.error.toStdString();
+    const QString extras = f.scalar(QStringLiteral("SELECT extras FROM item"));
+    EXPECT_TRUE(extras.contains(QStringLiteral("source_kind"))) << extras.toStdString();
+    EXPECT_TRUE(extras.contains(QStringLiteral("unresolved_path"))) << extras.toStdString();
+}
+
+// ANTS-8083 — an orphan with no element row is filed after the rows of a root
+// section the plan does not carry.
+TEST(RoadmapMigrateLoad, Ants8083OrphanFilesAfterAnOccupiedRoot) {
+    Fixture f;
+    ASSERT_TRUE(f.store.open());
+    const QVector<PlannedItem> both{
+        item(QStringLiteral("A-1"), QStringLiteral("one"), QStringLiteral("s"), 0),
+        item(QStringLiteral("A-2"), QStringLiteral("two"), QStringLiteral("s"), 1)};
+    MigrationPlan first = planOf(both, {section(QString::fromUtf8("")),
+                                        section(QStringLiteral("s"))});
+    PlannedElement note;
+    note.kind = QStringLiteral("narration");
+    note.payload = QStringLiteral("intro");
+    note.sectionSlug = QString::fromUtf8("");
+    note.position = 0;
+    first.elements.append(note);
+    const auto loaded = RoadmapMigrateLoad::load(f.store, first, f.opts());
+    ASSERT_TRUE(loaded.ok) << loaded.error.toStdString();
+    QSqlQuery q(RoadmapStoreTestAccess::db(f.store));
+    ASSERT_TRUE(q.exec(QStringLiteral(
+        "DELETE FROM element WHERE item_pk = (SELECT item_pk FROM item WHERE id = 'A-2')")));
+    auto accept = f.opts();
+    accept.keepAbsent = true;
+    const auto again = RoadmapMigrateLoad::load(f.store, planOf({both.first()}), accept);
+    EXPECT_TRUE(again.ok) << again.error.toStdString();
+}

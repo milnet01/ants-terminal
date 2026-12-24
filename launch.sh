@@ -93,5 +93,7 @@ fi
 if [ -f "$LOG_FILE" ] && [ "$(stat -c %s "$LOG_FILE" 2>/dev/null || echo 0)" -gt 1048576 ]; then
     mv -f "$LOG_FILE" "$LOG_FILE.1" 2>/dev/null || true
 fi
-printf '\n=== launch %s (pid %s) ===\n' "$(date -Iseconds)" "$$" >> "$LOG_FILE"
+# A log that cannot be written must not stop the terminal from starting.
+printf '\n=== launch %s (pid %s) ===\n' "$(date -Iseconds)" "$$" >> "$LOG_FILE" ||
+    LOG_FILE=/dev/null
 exec "$RUN_BIN" "$@" 2>>"$LOG_FILE"

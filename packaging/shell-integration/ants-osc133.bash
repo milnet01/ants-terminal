@@ -214,9 +214,22 @@ esac
 # prompt (starship does) drops PS1's B, so __ants_osc133_keep_b (below) runs
 # last and puts it back. A newline joins it, since a value ending in ; or &
 # would make "; " a syntax error.
-case "${PROMPT_COMMAND:-}" in
+# Bash 5.1 and later also runs every element of an array, so there "last" is
+# a new element rather than the end of the first.
+case "${PROMPT_COMMAND[*]:-}" in
     *__ants_osc133_keep_b*) ;;
-    *) PROMPT_COMMAND="${PROMPT_COMMAND}"$'\n'"__ants_osc133_keep_b" ;;
+    *)
+        case "$(declare -p PROMPT_COMMAND)" in
+            "declare -a"*)
+                if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
+                    PROMPT_COMMAND+=(__ants_osc133_keep_b)
+                else
+                    PROMPT_COMMAND="${PROMPT_COMMAND}"$'\n'"__ants_osc133_keep_b"
+                fi
+                ;;
+            *) PROMPT_COMMAND="${PROMPT_COMMAND}"$'\n'"__ants_osc133_keep_b" ;;
+        esac
+        ;;
 esac
 
 # Inject B (end-of-prompt) before the cursor and C (start-of-output) right

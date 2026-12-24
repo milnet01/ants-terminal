@@ -4,6 +4,7 @@
 
 #include "roadmapstore.h"
 #include "secretredact.h"
+#include "configbackup.h"
 #include "secureio.h"
 #include "utf8cut.h"
 
@@ -126,6 +127,7 @@ std::optional<qint64> scalar(QSqlDatabase &db, const QString &sql,
 
 // ANTS-6649 row 151 — see setAfterCreateHookForTest(). Never set outside a test.
 std::function<void()> g_afterCreateHook;
+std::function<void()> g_beforeRemoveHook;
 
 QStringList storeFiles(const QString &path) {
     return {path, path + QStringLiteral("-wal"), path + QStringLiteral("-shm")};
@@ -464,29 +466,51 @@ void KnowHowStore::setAfterCreateHookForTest(std::function<void()> hook) {
     g_afterCreateHook = std::move(hook);
 }
 
+void KnowHowStore::setBeforeRemoveHookForTest(std::function<void()> hook) {
+    g_beforeRemoveHook = std::move(hook);
+}
+
 QJsonObject KnowHowStore::session(Access access, const QJsonObject &whenEmpty, const Body &body,
                                   After after) {
     bool created = false;
+    // § 4.1 — secured empty, before SQLite writes to it. NewOnly loses a race
+    // to another creator harmlessly: that file is then simply opened.
+    const auto createSecured = [this, &created]() -> QJsonObject {
+        QFile fresh(m_path);
+        if (!fresh.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+            return {};
+        created = true;
+        if (setOwnerOnlyPerms(fresh))
+            return {};
+        fresh.close();
+        QFile::remove(m_path);
+        return refuse("io_error", QStringLiteral("cannot make %1 owner-only").arg(m_path));
+    };
     if (!QFileInfo::exists(m_path)) {
         if (!whenEmpty.isEmpty())
             return whenEmpty;
-        // § 4.1 — secured empty, before SQLite writes to it. NewOnly loses a race
-        // to another creator harmlessly: that file is then simply opened.
         if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
             return refuse("io_error", QStringLiteral("cannot create the folder of %1").arg(m_path));
-        QFile fresh(m_path);
-        if (fresh.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-            created = true;
-            if (!setOwnerOnlyPerms(fresh)) {
-                fresh.close();
-                QFile::remove(m_path);
-                return refuse("io_error", QStringLiteral("cannot make %1 owner-only").arg(m_path));
-            }
-        }
+        if (const QJsonObject r = createSecured(); !r.isEmpty())
+            return r;
     }
     if (created) {
         if (const auto hook = g_afterCreateHook)   // test only; may clear itself
             hook();
+    }
+    // Writers take turns from before they open the file, so none has it open
+    // while a failed creator below removes it.
+    std::optional<ConfigWriteLock> lock;
+    if (access == Access::Write) {
+        lock.emplace(m_path);
+        if (!lock->acquired())
+            return refuse("io_error",
+                          QStringLiteral("another writer holds the lock on %1").arg(m_path));
+        // Removed by a failed creator while this call waited.
+        if (!QFileInfo::exists(m_path)) {
+            if (const QJsonObject r = createSecured(); !r.isEmpty())
+                return r;
+        }
     }
     QJsonObject reply;
     {
@@ -494,6 +518,8 @@ QJsonObject KnowHowStore::session(Access access, const QJsonObject &whenEmpty, c
         reply = sessionOn(c.db(), access, whenEmpty, body, after);
     }
     if (created && !reply.value(QStringLiteral("ok")).toBool() && holdsNoRow(m_path)) {
+        if (const auto hook = g_beforeRemoveHook)   // test only; may clear itself
+            hook();
         for (const QString &f : storeFiles(m_path))
             QFile::remove(f);
     }

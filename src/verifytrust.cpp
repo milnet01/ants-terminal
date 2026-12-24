@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopedValueRollback>
 #include <QTemporaryFile>
 
 #include <optional>
@@ -172,6 +173,7 @@ bool FilePersistedTrustClient::addTrustedSha(const QString &shaHex,
     if (shaHex.isEmpty()) return false;
     std::optional<ConfigWriteLock> lock;
     if (!lockTrustFile(m_path, lock)) return false;
+    const QScopedValueRollback<bool> held(m_holdsLock, true);
     reloadIfChanged();   // build on the file as it is now, not as loaded
     // The entry must be in the map for saveToDisk() to write it, but it
     // must not outlive a failed save: outcomeForConfig() reads the map,
@@ -198,6 +200,7 @@ bool FilePersistedTrustClient::addTrustedRepo(
     }
     std::optional<ConfigWriteLock> lock;
     if (!lockTrustFile(m_path, lock)) return false;
+    const QScopedValueRollback<bool> held(m_holdsLock, true);
     reloadIfChanged();
     // Same rule as addTrustedSha: roll the map back if the save fails.
     const auto prior = m_trustedRepos.constFind(canonicalProjectPath);
@@ -284,6 +287,20 @@ bool FilePersistedTrustClient::loadFromDisk() {
         // <file>.corrupt-<ms>, retries and keeps the newest 5. A copy
         // would leave the unparseable file at m_path, disagreeing with the
         // empty set loaded here, until the next save rewrites it.
+        if (g_afterCorruptReadForTest) g_afterCorruptReadForTest();
+        // Moved only under the write lock, and only while the file is still
+        // the one read: another process may have saved a good one since.
+        std::optional<ConfigWriteLock> lock;
+        if (!m_holdsLock) {
+            if (!lockTrustFile(m_path, lock)) {
+                m_unreadable = true;   // read again, and save nothing over it
+                return false;
+            }
+            if (stampOf(m_path) != m_loadedStamp) {
+                const QScopedValueRollback<bool> held(m_holdsLock, true);
+                return loadFromDisk();
+            }
+        }
         const QString aside = m_path
             + QStringLiteral(".corrupt.%1").arg(QDateTime::currentSecsSinceEpoch());
         const bool moved = QFile::rename(m_path, aside);

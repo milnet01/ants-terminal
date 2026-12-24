@@ -155,6 +155,8 @@ function heredoc(s,   strip, w) {
         next
     }
     piped = 0
+    # Inside (( )), << is a shift. Counted per line.
+    arith = 0
     for (i = 1; i <= length($0); i++) {
         c = substr($0, i, 1)
         nx = substr($0, i + 1, 1)
@@ -164,7 +166,9 @@ function heredoc(s,   strip, w) {
         else if (c == "\\" && q != sq) esc = 1
         else if (q != "") { if (c == q) q = ""; else if (c == " " || c == "\t") c = "\001" }
         else if (c == "\"" || c == sq) q = c
-        else if (substr($0, i, 3) ~ /^<<[^<]/ && pv != "<") heredoc(substr($0, i + 2))
+        else if (substr($0, i, 2) == "((") { arith++; c = "\n\n"; i++ }
+        else if (arith && substr($0, i, 2) == "))") { arith--; c = "\n\n"; i++ }
+        else if (!arith && substr($0, i, 3) ~ /^<<[^<]/ && pv != "<") heredoc(substr($0, i + 2))
         else if (c == "|" && nx == "|") { c = "\n\002\n"; i++ }
         else if (c == "|") { c = "\n"; piped = 1; if (nx == "&") i++ }
         else if (c == "&" && (pv == ">" || pv == "<" || nx == ">")) { }

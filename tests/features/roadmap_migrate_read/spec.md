@@ -132,3 +132,7 @@ a heading, a fence block, a table or text. *Test:*
 
 **Would break this:** a reader inlined back into the loop, or a second fence
 check in the dispatch.
+
+## ANTS-8083 — a failed read is refused
+
+A roadmap or archive that cannot be read to its end refuses `io_error`.

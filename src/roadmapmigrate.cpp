@@ -1119,7 +1119,12 @@ std::optional<Discovery> findRoadmaps(const QString &projectRoot, QString *error
         if (!PathValidation::openInsideProject(f, projectRoot, hits.constFirst()))
             return fail("not_found");
         Source live;
-        if (!decodeUtf8(f.readAll(), &live.markdown)) return fail("not_utf8");
+        const QByteArray bytes = f.readAll();
+        // A short read must not be planned as a shorter roadmap.
+        if (f.error() != QFileDevice::NoError ||
+            (g_readFailsForTest && g_readFailsForTest()))
+            return fail("io_error");
+        if (!decodeUtf8(bytes, &live.markdown)) return fail("not_utf8");
         live.path = hits.constFirst();
         disc.sources.append(live);
     }
@@ -1140,7 +1145,9 @@ std::optional<Discovery> findRoadmaps(const QString &projectRoot, QString *error
         // Partial migration of a project is worse than none: the load
         // half is one transaction, and a plan silently missing one
         // archive would commit as though complete.
-        if (!decodeUtf8(f.readAll(), &arc.markdown)) return fail("not_utf8");
+        const QByteArray bytes = f.readAll();
+        if (f.error() != QFileDevice::NoError) return fail("io_error");
+        if (!decodeUtf8(bytes, &arc.markdown)) return fail("not_utf8");
         arc.path = entry.second;
         disc.sources.append(arc);
     }

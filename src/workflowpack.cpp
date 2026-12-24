@@ -91,10 +91,17 @@ void WorkflowPackSwitch::turnOn() {
             // Ours is re-copied each time, so a newer Ants brings its newer pack.
             if (!exists || isOurs(out)) {
                 const QString copy = userCopyDir();
-                QDir(copy).removeRecursively();
-                if (!copyTree(pack, copy))
+                // Built beside the live copy, which stays until the new one
+                // is whole.
+                const QString fresh = copy + QStringLiteral(".new");
+                QDir(fresh).removeRecursively();
+                const bool made = copyTree(pack, fresh) &&
+                                  (QDir(copy).removeRecursively() && QDir().rename(fresh, copy));
+                if (!made) {
+                    QDir(fresh).removeRecursively();
                     return finish(false, QStringLiteral("Off: could not copy the pack to %1.")
                                              .arg(copy));
+                }
             }
             const QStringList args = exists
                 ? QStringList{"plugin", "marketplace", "update", mkt}

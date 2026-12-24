@@ -50,3 +50,5 @@ on one the store serves. `test_priority_line.cpp` drives the parser.
 INV-8 holds on the code before ANTS-8039 too: it guards what must not change.
 
 Label: `features;fast`.
+
+ANTS-8083: `setItemPriority()` on an item that is gone says why.

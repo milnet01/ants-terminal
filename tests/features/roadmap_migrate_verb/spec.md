@@ -331,3 +331,8 @@ generated-file notice from its first commit. The reply carries
 ANTS-8072: absent items are kept when the stored project is store-served,
 whatever the file's dialect. `op:"init"` refuses a root the store holds and a
 symlinked `ROADMAP.md`. The reroot refusal names a remedy that works.
+
+ANTS-8083: a refused `op:"init"` removes the skeleton it wrote, and
+`roadmap_exists` names `project_settings` for a file outside the root.
+`/tmp` is a transient root whatever `TMPDIR` says, and `rename` reads the
+project row again once it holds the root.

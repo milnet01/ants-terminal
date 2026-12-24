@@ -2074,6 +2074,13 @@ if(ANTS_TESTS)
         LABELS "features;fast"
         TIMEOUT 30)
 
+    # ANTS-8082 — the launcher starts the terminal without a writable log.
+    add_test(NAME launch_script
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/launch_script/test_launch_script.sh")
+    set_tests_properties(launch_script PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60)
+
     # The OSC 133 shell integration still emits under set -u / nounset,
     # in bash and in zsh (audit TL-27).
     add_test(NAME osc133_nounset

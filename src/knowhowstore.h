@@ -54,6 +54,9 @@ public:
     // file and before it opens it: the window in which another session can
     // open the new file and commit to it. An empty function clears it.
     static void setAfterCreateHookForTest(std::function<void()> hook);
+    // Test only: runs after a failed creator found no row, before it removes
+    // the files.
+    static void setBeforeRemoveHookForTest(std::function<void()> hook);
 
 private:
     enum class Access { Read, Write };

@@ -162,6 +162,8 @@ __ants_osc133_newid() {
 # (ANTS-7325).
 __ants_osc133_precmd() {
     local last_exit=$?
+    # The signatures are read by position, counted from 1.
+    setopt localoptions noksharrays
     local old="$__ants_osc133_promptid"
     __ants_osc133_newid
     local new="$__ants_osc133_promptid"

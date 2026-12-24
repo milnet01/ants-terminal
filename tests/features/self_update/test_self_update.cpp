@@ -553,6 +553,35 @@ TEST(SelfUpdate, Ants6474FailedSyncKeepsTheOriginal) {
     EXPECT_FALSE(QFileInfo::exists(tempPath)) << tempPath.toStdString();
 }
 
+// ANTS-8082 — begin() clears the partial file a killed download left, and
+// leaves one still being written.
+TEST(SelfUpdate, Ants8082StalePartialIsRemoved) {
+    REQUIRE_VERIFIER();
+    Fixture f;
+    std::string skip;
+    if (!makeFixture(f, &skip)) GTEST_SKIP() << skip;
+    const QFileInfo target(f.target);
+    const QString base = target.absolutePath() + QLatin1String("/.") + target.fileName()
+                         + QLatin1String(".update-");
+    const QString stale = base + QStringLiteral("abc123");
+    const QString live = base + QStringLiteral("def456");
+    for (const QString &p : {stale, live}) {
+        QFile file(p);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("x");
+        ASSERT_TRUE(file.flush());
+        if (p == stale) {
+            ASSERT_TRUE(file.setFileTime(QDateTime::currentDateTime().addDays(-1),
+                                         QFileDevice::FileModificationTime));
+        }
+    }
+    SelfUpdate::Session s(f.kp.pubPem, f.target);
+    ASSERT_TRUE(accept(s, f, f.newBytes).ok());
+    ASSERT_TRUE(s.begin());
+    EXPECT_FALSE(QFileInfo::exists(stale));
+    EXPECT_TRUE(QFileInfo::exists(live));
+}
+
 // ANTS-7335 — the update dialog's three steps install as finish() does, with
 // the sync on another thread over a duplicate descriptor, and the dialog
 // takes that path rather than syncing on the GUI thread.

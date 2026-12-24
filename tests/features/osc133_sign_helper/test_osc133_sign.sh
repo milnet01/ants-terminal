@@ -120,7 +120,7 @@ prompt_in() {  # <shell> <script> <PATH>
     (cd "$tmp/plant" && TERM_PROGRAM=AntsTerminal ANTS_OSC133_KEY="$key" PATH="$3" \
         XDG_CONFIG_HOME="$tmp/no-config" CNT1="$tmp/helper-calls" CNT2="$tmp/python-calls" \
         "$(command -v "$1")" -c \
-        'source "$1"; __ants_osc133_precmd >/dev/null; : > "$CNT1"; : > "$CNT2"; false
+        'eval "${SHELL_SETUP:-}"; source "$1"; __ants_osc133_precmd >/dev/null; : > "$CNT1"; : > "$CNT2"; false
          __ants_osc133_precmd; __ants_osc133_emit B; __ants_osc133_emit C' _ "$2" 2>&1)
 }
 check_prompt() {  # <shell> <script> <PATH> <calls file> <label>
@@ -168,6 +168,9 @@ if command -v zsh >/dev/null 2>&1; then
     check_tab_id zsh "$dir/ants-osc133.zsh"
     check_prompt zsh "$dir/ants-osc133.zsh" "$tmp/countbin:$tmp/stubbin:$tmp/tools" "$tmp/helper-calls" "zsh helper"
     check_prompt zsh "$dir/ants-osc133.zsh" "$tmp/stubbin:$tmp/tools" "$tmp/python-calls" "zsh python3"
+    # INV-8 — a user's ksharrays does not shift which signature goes where.
+    SHELL_SETUP='setopt ksharrays' check_prompt zsh "$dir/ants-osc133.zsh" \
+        "$tmp/countbin:$tmp/stubbin:$tmp/tools" "$tmp/helper-calls" "zsh ksharrays"
 else
     echo "skip zsh: not installed"
 fi

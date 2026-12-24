@@ -19,6 +19,7 @@ INV-3 to INV-7 and INV-9 drive `ConfigMove` directly. INV-8 scrapes the
 | INV-4 | `Inv4BothMapsMoveByPath` | `/p/a` moves keys at and under it in both maps and leaves `/p/a-old` alone. |
 | INV-5 | `Inv5ApplyingTwiceEqualsOnce` | A second `apply` returns false and changes neither map. |
 | INV-6 | `Inv6OneTerminalAppliesARequestOnce` | A second claimer gets nothing; `settle(…, false)` keeps `.claimed-<pid>`; a dead pid's claim is adopted and a live one's is not; `settle(…, true)` deletes it. |
+| INV-6 | `Inv6AdoptsACrashedClaimWithOurPid` | A claim under this process's pid that it did not make is adopted once. |
 | INV-6 | `Inv6ClaimsOldestFirst` | Requests come back ordered by the number in their name, not its text. |
 | INV-7 | `Inv7UntrustedRequestsApplyNothing` | A symlink, a 5 KiB file, a wrong `format`, a relative `to`, `from` equal to `to`, `to` under `from` and an extra field are each deleted and none is returned; a symlink's target survives. |
 | — | `StaleTempFilesAreCleared` | `claim` deletes a `.json.tmp` older than a minute, left by a writer that died before its rename, and keeps a fresh one. |

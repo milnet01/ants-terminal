@@ -857,6 +857,22 @@ TEST(ClaudeSetup, DetectionIgnoresAFolderClaudeCodeDidNotCreate) {
     EXPECT_TRUE(claudeCodeDetected()) << "the installer's program must be found";
 }
 
+// ANTS-8082 — a reinstall that cannot write the key file keeps the old key.
+TEST(ClaudeSetup, Ants8082AFailedKeyWriteKeepsTheKey) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString fx = sb.path(QStringLiteral("fx"));
+    ASSERT_TRUE(writeFile(fx + QStringLiteral("/ants-osc133.bash"), "# v1\n"));
+    ASSERT_TRUE(installShellIntegration({fx}).ok);
+    const QString key = sb.home + QStringLiteral("/.config/ants-terminal/osc133.key");
+    const QByteArray before = readFile(key);
+    ASSERT_FALSE(before.isEmpty());
+    // A folder that is not empty, where the temporary file would go.
+    ASSERT_TRUE(writeFile(key + QStringLiteral(".tmp/blocker"), "x"));
+    EXPECT_FALSE(installShellIntegration({fx}).ok);
+    EXPECT_EQ(readFile(key), before);
+}
+
 // ANTS-6620 — a file holding one marker and not its partner is left alone.
 // withBlock found no pair, so it appended a second, whole block below the
 // orphan.

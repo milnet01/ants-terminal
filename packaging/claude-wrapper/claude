@@ -98,7 +98,8 @@ session_name() {
     store="${XDG_DATA_HOME:-$HOME/.local/share}/ants-terminal/roadmap.sqlite"
     [ -r "$store" ] && command -v sqlite3 >/dev/null 2>&1 || return 0
     here=$(pwd -P | sed "s/'/''/g")
-    slug=$(sqlite3 -readonly -cmd '.timeout 1000' "$store" \
+    # -init /dev/null keeps the user's ~/.sqliterc out of the answer.
+    slug=$(sqlite3 -init /dev/null -readonly -cmd '.timeout 1000' "$store" \
         "SELECT export_slug FROM project WHERE deregistered_at IS NULL
          AND ('$here' = root OR substr('$here', 1, length(root) + 1) = root || '/')
          ORDER BY length(root) DESC LIMIT 1;" 2>/dev/null)
@@ -114,7 +115,8 @@ session_name() {
 
 # ANTS-7876 — succeeds when an update finished in the last 10 minutes, in any tab.
 updated_lately() {
-    [ -n "$(find "$self_dir/.updated" -mmin -10 2>/dev/null)" ]
+    # A stamp from the future, left by a clock set back, does not count.
+    [ -n "$(find "$self_dir/.updated" -mmin -10 ! -newermt now 2>/dev/null)" ]
 }
 
 # Updates Claude Code, giving up after $secs.

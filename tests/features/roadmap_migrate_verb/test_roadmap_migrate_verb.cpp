@@ -37,6 +37,8 @@
 #include <QSqlQuery>
 #include <QString>
 #include <QStringList>
+#include "../../_support/xdg_guard.h"
+
 #include <QTemporaryDir>
 
 #include <sys/stat.h>
@@ -3027,4 +3029,35 @@ TEST(RoadmapMigrateVerb, Ants8072InitRefusesAHeldRootAndASymlink) {
     const QString guard = text.mid(at, write - at);
     EXPECT_TRUE(guard.contains(QStringLiteral("readProjectByRoot(root")));
     EXPECT_TRUE(guard.contains(QStringLiteral("QFileInfo(target).isSymLink()")));
+}
+
+// ANTS-8083 — /tmp stays a throwaway root when TMPDIR points elsewhere.
+TEST(RoadmapMigrateVerb, Ants8083TmpIsTransientWhateverTmpdirSays) {
+    QTemporaryDir scratch;
+    ASSERT_TRUE(scratch.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("TMPDIR", scratch.path().toLocal8Bit());
+    EXPECT_TRUE(RoadmapMigrateVerb::isTransientRoot(
+        QFileInfo(QStringLiteral("/tmp")).canonicalFilePath() + QStringLiteral("/elsewhere")));
+}
+
+// ANTS-8083 — a name set between rename's first read and its hold is kept.
+TEST(RoadmapMigrateVerb, Ants8083RenameKeepsANameSetWhileWaiting) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
+                    .value(QStringLiteral("ok")).toBool());
+    auto req = renameReq(root, QStringLiteral("renamed"));
+    req.holdRoot = [&](const QString &) {
+        auto store = openStore(storePath, RoadmapStore::Access::Interactive);
+        const auto row = store->readProjectByRoot(root);
+        return row && store->setProjectIdentity(row->projectId, row->exportSlug,
+                                                QStringLiteral("Theirs"));
+    };
+    const QJsonObject env = RoadmapMigrateVerb::rename(storePath, req);
+    ASSERT_TRUE(env.value(QStringLiteral("renamed")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("project_name")).toString(), QStringLiteral("Theirs"));
 }

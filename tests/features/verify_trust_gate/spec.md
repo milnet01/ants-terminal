@@ -69,6 +69,9 @@ callers (nullptr client) see no behavior change. Phase 2 wires
   write lock across reload, change and save, and refuse when it cannot be
   taken. Each save writes through a temp file of its own, so another
   writer's temp file is never truncated or renamed into place.
+- **TF-14** (ANTS-8082) A corrupt file is moved aside only under the write
+  lock, and only if it is still the file that was read, so another process's
+  newer save is kept.
 - **TF-13** (ANTS-5846) A trust file that is there but cannot be opened is
   not replaced: `addTrustedSha` and `addTrustedRepo` fail until it can be
   read, and its entries are then kept.

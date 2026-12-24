@@ -29,6 +29,9 @@ sourced (ANTS-7310).
 - **INV-4** (ANTS-8061) — in an interactive bash, `$!` still names the user's
   own background job after the next prompt.
 
+- **INV-5** — in bash 5.1 or later, where `PROMPT_COMMAND` is an array and a
+  later element replaces `PS1`, the prompt still carries B.
+
 ## How it is tested
 
 `test_osc133_prompt_rebuild.sh` runs each shell interactively on piped

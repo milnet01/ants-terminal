@@ -206,7 +206,9 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
             e[QStringLiteral("error")] =
                 QStringLiteral("roadmap_migrate op:\"init\": \"%1\" already has "
                                "a roadmap. Run roadmap_migrate with no op to "
-                               "register it; init only creates one from nothing.")
+                               "register it; init only creates one from nothing. "
+                               "A file that is not in the project's root must first "
+                               "be named as `roadmap` with project_settings.")
                     .arg(existing);
             e[QStringLiteral("path")]  = existing;
             return QJsonDocument(e);
@@ -314,6 +316,20 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     r.acceptDeletions   = req.value(QStringLiteral("accept_deletions")).toBool(false);
 
     QJsonObject out = RoadmapMigrateVerb::run(RoadmapStore::defaultPath(), r);
+    // A refused init takes its skeleton back, or the retry is refused as
+    // roadmap_exists. Kept where the store already holds the project.
+    if (initialised && !out.value(QStringLiteral("ok")).toBool()) {
+        bool held = false;
+        if (QFile::exists(RoadmapStore::defaultPath())) {
+            RoadmapStore store(RoadmapStore::defaultPath());
+            QString err;
+            held = !store.open(&err) || store.readProjectByRoot(root, &err) || !err.isEmpty();
+        }
+        if (!held) {
+            QFile::remove(root + QStringLiteral("/ROADMAP.md"));
+            initialised = false;
+        }
+    }
     // ANTS-4740 — say the file was created. Without it an init reply is
     // byte-identical to a migrate of a roadmap that happened to be there, and a
     // caller cannot tell whether it bootstrapped or adopted.
