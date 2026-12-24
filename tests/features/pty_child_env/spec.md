@@ -20,6 +20,10 @@ Flatpak, a configured shell with no `/`, such as `zsh`, is looked up on
 Flatpak, `Pty::start()` returns false when the shell is missing, is a folder or
 is not executable. The test tries each, and a bare name `PATH` does not hold.
 
+**INV-6 — the debug log holds no typed text (ANTS-8079).** With the PTY debug
+category on, a write is logged by its size only. A password arrives one key at
+a time, so no redaction rule could find it.
+
 ## Rationale
 
 `Pty::start` built the child's environment in a fixed-size table and stopped

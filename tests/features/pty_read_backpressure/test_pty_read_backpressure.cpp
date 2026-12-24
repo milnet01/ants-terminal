@@ -430,6 +430,48 @@ void checkReapGivesUpAfterItsWindow() {
            "the pid of a child not yet reaped was dropped");
 }
 
+// INV-6 (ANTS-8070) — the shell ends the tab though a program it started in
+// the background still holds the terminal. The trap keeps that program alive
+// through the hangup the kernel sends when the shell exits.
+void checkShellExitEndsTheTab(const QByteArray &background) {
+    const std::string label = "ANTS-8070-INV-6 (" + background.toStdString() + ")";
+    QTemporaryDir dir;
+    const QString script = writeExecutableScript(
+        dir, "leaves_a_job.sh",
+        "#!/bin/sh\ntrap '' HUP\n" + background + " &\necho last-words\nexit 7\n");
+    if (!dir.isValid() || script.isEmpty()) {
+        expect(false, label.c_str(), "setup: could not write the script");
+        return;
+    }
+    Pty pty;
+    int finishedCount = 0;
+    int exitCode = -2;
+    bool saidIt = false;
+    QByteArray head;
+    QObject::connect(&pty, &Pty::dataReceived, [&](const QByteArray &d) {
+        if (saidIt) return;
+        head += d;
+        saidIt = head.contains("last-words");
+    });
+    QObject::connect(&pty, &Pty::finished, [&](int code) {
+        ++finishedCount;
+        exitCode = code;
+    });
+    if (!pty.start(script)) {
+        expect(false, label.c_str(), "setup: Pty::start failed");
+        return;
+    }
+    QElapsedTimer clock;
+    clock.start();
+    while (finishedCount == 0 && clock.elapsed() < 5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    pumpFor(100);
+    expect(finishedCount == 1 && exitCode == 7, label.c_str(),
+           "want one finished(7) from the shell; got " + std::to_string(finishedCount) +
+               " with code " + std::to_string(exitCode));
+    expect(saidIt, label.c_str(), "the shell's last output was lost");
+}
+
 int runMain() {
     expect_reset();
     checkReapGivesUpAfterItsWindow();
@@ -438,6 +480,8 @@ int runMain() {
     checkNoZombieStealAfterEof();
     checkExitCodeKeptWhenReapLags();
     checkWakeYieldsAfterBudget();
+    checkShellExitEndsTheTab("sleep 8");
+    checkShellExitEndsTheTab("yes");
     return expect_finish();
 }
 

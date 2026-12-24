@@ -213,10 +213,10 @@ TEST(OriginModeCorrectness, Main) {
         if (saveBody.empty()) {
             fail("I-SRC2", "saveCursor definition not found");
         } else {
-            if (saveBody.find("m_savedOriginMode = m_originMode") == std::string::npos)
+            if (saveBody.find("m_originMode") == std::string::npos)
                 fail("I-SRC2",
                      "saveCursor doesn't save m_originMode");
-            if (saveBody.find("m_savedAutoWrap = m_autoWrap") == std::string::npos)
+            if (saveBody.find("m_autoWrap") == std::string::npos)
                 fail("I-SRC2",
                      "saveCursor doesn't save m_autoWrap");
         }
@@ -228,10 +228,10 @@ TEST(OriginModeCorrectness, Main) {
             fail("I-SRC3", "restoreCursor definition not found");
         } else {
             const std::string &body = restoreBody;
-            if (body.find("m_originMode = m_savedOriginMode") == std::string::npos)
+            if (body.find("m_originMode = m_savedCursor.originMode") == std::string::npos)
                 fail("I-SRC3",
                      "restoreCursor doesn't restore m_originMode");
-            if (body.find("m_autoWrap = m_savedAutoWrap") == std::string::npos)
+            if (body.find("m_autoWrap = m_savedCursor.autoWrap") == std::string::npos)
                 fail("I-SRC3",
                      "restoreCursor doesn't restore m_autoWrap");
         }

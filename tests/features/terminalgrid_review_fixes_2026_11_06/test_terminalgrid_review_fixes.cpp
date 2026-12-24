@@ -797,3 +797,125 @@ TEST(TerminalGridReviewFixes, Inv33KittyCommandsAnswerForWhatTheyDid) {
         EXPECT_EQ(reply(keys, there), reply(keys, gone)) << keys;
     EXPECT_NE(reply("a=q,i=3,t=f,f=100", gone).find(";EBADF"), std::string::npos);
 }
+
+// INV-34
+TEST(TerminalGridReviewFixes, Inv34AnUnreadableColourChangesNothing) {
+    for (const char *cut : {"\x1b[48;5m", "\x1b[48;2;9m", "\x1b[48;5;300m"}) {
+        Term t;
+        t.feed(std::string(cut) + "X");
+        EXPECT_EQ(QColor(t.grid.cellAt(0, 0).attrs.bg), t.grid.defaultBg()) << cut + 1;
+    }
+    Term t;
+    t.feed("\x1b[38;2;1;2;3m\x1b[38;5mX");
+    EXPECT_EQ(QColor(t.grid.cellAt(0, 0).attrs.fg), QColor(1, 2, 3));
+}
+
+// INV-35
+TEST(TerminalGridReviewFixes, Inv35RepeatRepeatsAWideCharacter) {
+    std::setlocale(LC_CTYPE, "");
+    Term t;
+    t.feed("\xe4\xbd\xa0\x1b[2b");
+    for (int col : {0, 2, 4})
+        EXPECT_EQ(t.grid.cellAt(0, col).codepoint, uint32_t{0x4f60}) << "column " << col;
+}
+
+// INV-36
+TEST(TerminalGridReviewFixes, Inv36AFullKittyKeyStackDropsItsOldest) {
+    Term t;
+    for (int i = 0; i < 256; ++i) t.feed("\x1b[>1u");
+    t.feed("\x1b[>8u");
+    EXPECT_EQ(t.grid.kittyKeyFlags(), 8) << "the push was refused";
+    t.feed("\x1b[<1u");
+    EXPECT_EQ(t.grid.kittyKeyFlags(), 1);
+}
+
+// INV-37
+TEST(TerminalGridReviewFixes, Inv37ResetKeepsCountersAndEndsProgress) {
+    Term t;
+    std::vector<ProgressState> seen;
+    t.grid.setProgressCallback([&seen](ProgressState s, int) { seen.push_back(s); });
+    t.feed("\x1b]9;4;1;50\x07");
+    ASSERT_EQ(seen.size(), 1u);
+    const uint64_t before = t.grid.contentRevision();
+    t.feed("\x1b" "c");
+    EXPECT_GT(t.grid.contentRevision(), before) << "an old value could be seen again";
+    ASSERT_EQ(seen.size(), 2u) << "the tab still shows progress";
+    EXPECT_EQ(seen.back(), ProgressState::None);
+    t.feed("\x1b" "c");
+    EXPECT_EQ(seen.size(), 2u) << "there was no progress to end";
+}
+
+// INV-38
+TEST(TerminalGridReviewFixes, Inv38TabStopsSurviveAResize) {
+    Term t(24, 80);
+    t.feed("\x1b[1;4H\x1bH\r");   // a stop at column 3
+    t.grid.resize(20, 100);
+    t.feed("\t");
+    EXPECT_EQ(t.grid.cursorCol(), 3);
+    t.feed("\x1b[1;81H\t");
+    EXPECT_EQ(t.grid.cursorCol(), 88) << "the new columns have the usual stops";
+}
+
+// INV-39
+TEST(TerminalGridReviewFixes, Inv39EachScreenHasItsOwnSavedCursor) {
+    Term t;
+    t.feed("\x1b[5;6H\x1b" "7\x1b[?1049h\x1b[10;11H\x1b" "7\x1b[?1049l\x1b" "8");
+    EXPECT_EQ(t.grid.cursorRow(), 4);
+    EXPECT_EQ(t.grid.cursorCol(), 5);
+}
+
+// INV-40
+TEST(TerminalGridReviewFixes, Inv40TheAttributeReportHasTheColours) {
+    Term t;
+    t.feed("\x1b[1;38;5;200;48;2;1;2;3m\x1bP$qm\x1b\\");
+    ASSERT_EQ(t.replies.size(), 1u);
+    EXPECT_EQ(t.replies[0], "\x1bP1$r0;1;38;5;200;48;2;1;2;3m\x1b\\");
+    t.feed("\x1b[0m\x1bP$qm\x1b\\");
+    EXPECT_EQ(t.replies.back(), "\x1bP1$r0m\x1b\\") << "the default colours are not listed";
+}
+
+// INV-41
+TEST(TerminalGridReviewFixes, Inv41TheDebugLogIsForItsOwnerOnly) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("XDG_DATA_HOME", dir.path().toLocal8Bit());
+    TerminalGrid grid(24, 80);
+    grid.setDebugLog(true);
+    const auto others = QFile::permissions(dir.filePath("ants-terminal/debug_sgr.log"))
+                        & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther);
+    EXPECT_EQ(int(others), 0);
+    EXPECT_TRUE(QFile::exists(dir.filePath("ants-terminal/debug_sgr.log")));
+}
+
+// INV-42
+TEST(TerminalGridReviewFixes, Inv42KittyCacheIdsAndSizes) {
+    Term t;
+    const std::string png = pngBase64(4, 4);
+    for (int id = 1; id <= 200; ++id) t.feed(apc("a=t,q=2,f=100,i=" + std::to_string(id), png));
+    ASSERT_NE(t.grid.kittyImage(1), nullptr) << "setup: 200 images fit";
+    t.feed(apc("a=t,q=2,f=100,i=200", png));
+    EXPECT_NE(t.grid.kittyImage(1), nullptr) << "sending an image again pushed another out";
+
+    t.feed(apc("a=t,q=2,f=100,i=3000000000", png));
+    t.feed(apc("a=d,d=R,x=3000000000,y=3000000001"));
+    EXPECT_EQ(t.grid.kittyImage(3000000000u), nullptr);
+
+    t.feed(apc("a=T,q=2,f=100,i=7,c=0,r=0", png));
+    ASSERT_EQ(t.grid.inlineImages().size(), 1u);
+    EXPECT_GT(t.grid.inlineImages()[0].cellWidth, 0);
+    EXPECT_GT(t.grid.inlineImages()[0].cellHeight, 0);
+}
+
+// INV-43
+TEST(TerminalGridReviewFixes, Inv43SixelHueAndLongRepeats) {
+    Term t;
+    t.feed("\x1bPq#20;1;120;50;100#20~\x1b\\");
+    ASSERT_EQ(t.grid.inlineImages().size(), 1u);
+    EXPECT_EQ(QColor(t.grid.inlineImages()[0].image.pixel(0, 0)), QColor(Qt::red))
+        << "Sixel's hue 120 is red";
+    // Enough repeats to pass an int's end; the sanitizer build sees it.
+    std::string wide;
+    for (int i = 0; i < 600000; ++i) wide += "!4096?";
+    EXPECT_GT(inlineimage::sixelSize(wide, 0).width(), 4096);
+}

@@ -941,13 +941,15 @@ private:
     CellColor paletteColour(int index) const {
         return index < 16 ? m_ansi[index] : CellColor::palette(s_palette256[index]);
     }
-    CellColor parse256Color(const std::vector<int> &params, size_t &i);
+    // Both return `current` for a colour that cannot be read, so a cut-off
+    // sequence changes nothing.
+    CellColor parse256Color(const std::vector<int> &params, size_t &i, CellColor current);
     // colonSep added so we can
     // detect the ITU/ECMA-48 colon-RGB form `38:2::r:g:b`. The empty
     // colorspace slot becomes a colon-separated zero param, shifting
     // R/G/B by 1 vs the legacy semicolon form `38;2;r;g;b`.
-    QColor parseRGBColor(const std::vector<int> &params,
-                         const std::vector<bool> &colonSep, size_t &i);
+    CellColor parseRGBColor(const std::vector<int> &params,
+                            const std::vector<bool> &colonSep, size_t &i, CellColor current);
 
     void newLine();
     void carriageReturn();
@@ -1037,12 +1039,18 @@ private:
     // save/restore patterns used by tmux/screen — without it, a program
     // that flips DECOM, scrolls, and DECRCs ends up with the wrong
     // coordinate space active. See tests/features/origin_mode_correctness.
-    int m_savedRow = 0, m_savedCol = 0;
-    CellAttrs m_savedAttrs;
-    bool m_savedOriginMode = false;
-    bool m_savedAutoWrap = true;
-    bool m_savedWrapNext = false;
-    uint8_t m_savedCharsets = 0;   // m_charsets
+    struct SavedCursor {
+        int row = 0, col = 0;
+        CellAttrs attrs;
+        bool originMode = false;
+        bool autoWrap = true;
+        bool wrapNext = false;
+        uint8_t charsets = 0;   // m_charsets
+    };
+    SavedCursor m_savedCursor;
+    // Each screen has its own: the main one waits here while the alternate
+    // screen is up.
+    SavedCursor m_mainSavedCursor;
 
     // Modes
     bool m_originMode = false;
@@ -1067,7 +1075,9 @@ private:
 
     // Tab stops (customizable via HTS/TBC)
     std::vector<bool> m_tabStops;
-    void initTabStops();
+    // The default stops, every eighth column, from column `from` on; those
+    // before it stay as they are.
+    void initTabStops(int from);
 
     // Last command exit code (OSC 133 D)
     int m_lastExitCode = 0;
