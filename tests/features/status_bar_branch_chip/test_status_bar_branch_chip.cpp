@@ -80,6 +80,20 @@ TEST(StatusBarBranchChip, Inv9WorktreeBranchIsRead) {
     EXPECT_TRUE(GitRepo::branchOf(odd).isEmpty());
 }
 
+// INV-9 (ANTS-8084) — a HEAD that names neither a branch nor a commit.
+TEST(StatusBarBranchChip, Inv9OtherHeadsShowNoBranch) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString head = tmp.filePath(QStringLiteral(".git/HEAD"));
+    for (const char *text : {"ref: refs/heads/.invalid\n", "ref: refs/bisect/x\n",
+                             "not a git repository\n", "abcdef0\n"}) {
+        writeFile(head, text);
+        EXPECT_TRUE(GitRepo::branchOf(tmp.path()).isEmpty()) << text;
+    }
+    writeFile(head, QByteArray(64, 'a') + "\n");
+    EXPECT_EQ(GitRepo::branchOf(tmp.path()), QStringLiteral("aaaaaaa"));
+}
+
 // INV-10 (ANTS-6187) — both status-bar sites use the one finder.
 TEST(StatusBarBranchChip, Inv10OneFinderForChipAndBadge) {
     const std::string mw = ants_test::slurpMainWindow();

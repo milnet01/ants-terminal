@@ -154,6 +154,18 @@ TEST(AuditRunIncompleteDetail, Inv7ParseFailureReasonCaptured) {
     EXPECT_LE(capped.size(), 200);
 }
 
+// INV-7 (ANTS-8084) — ESLint's reason names its tool, as the compilers' name
+// their check.
+TEST(AuditRunIncompleteDetail, Inv7EslintReasonNamesItsTool) {
+    const auto c = AuditRunner::internal::parseWithSuppression(
+        QStringLiteral("eslint"),
+        QStringLiteral(R"([{"filePath":"src/a.js","messages":[)"
+                       R"({"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error","line":1}]}])"),
+        10, {});
+    EXPECT_EQ(c.parseFailureReasons.value(QStringLiteral("src/a.js")),
+              QStringLiteral("eslint: Parsing error"));
+}
+
 // INV-8 (ANTS-3706) — parseFailureDetails(byTool) emits one {file, tool,
 // reason} row per (file, tool), sorted by file then tool. A file two tools
 // both failed on yields TWO rows (the reasons differ), unlike the deduped

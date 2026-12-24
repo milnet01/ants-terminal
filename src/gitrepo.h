@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QString>
 
 namespace GitRepo {
@@ -63,7 +64,9 @@ inline QString linkedMainCheckout(const QString &dir) {
 }
 
 // The branch checked out at or above `start`, or the first seven characters
-// of a detached HEAD's commit; empty outside a repository.
+// of a detached HEAD's commit; empty outside a repository, and where HEAD
+// holds neither. A reftable repository keeps no branch in this file: its HEAD
+// always reads `ref: refs/heads/.invalid`.
 inline QString branchOf(const QString &start) {
     const QString root = rootOf(start);
     if (root.isEmpty()) return {};
@@ -74,9 +77,14 @@ inline QString branchOf(const QString &start) {
     QFile head(gitDir + QStringLiteral("/HEAD"));
     if (!QFileInfo(head).isFile() || !head.open(QIODevice::ReadOnly)) return {};
     const QString ref = QString::fromUtf8(head.read(4096)).trimmed();
-    if (ref.startsWith(QLatin1String("ref: refs/heads/"))) return ref.mid(16);
-    if (ref.length() >= 7) return ref.left(7);   // detached HEAD
-    return {};
+    if (ref.startsWith(QLatin1String("ref: refs/heads/"))) {
+        const QString branch = ref.mid(16);
+        return branch == QLatin1String(".invalid") ? QString() : branch;
+    }
+    // A detached HEAD is a whole commit id, SHA-1 or SHA-256.
+    static const QRegularExpression kCommit(
+        QStringLiteral("\\A(?:[0-9a-f]{40}|[0-9a-f]{64})\\z"));
+    return kCommit.match(ref).hasMatch() ? ref.left(7) : QString();
 }
 
 }  // namespace GitRepo

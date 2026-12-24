@@ -265,6 +265,16 @@ TEST(McpDependencyInventory, Ants7963LanguageMinimumsAreFloors) {
     EXPECT_EQ(found["rust"], "1.80 Cargo.toml:2");
     EXPECT_TRUE(ofKind(env, "runtime").isEmpty()) << dump(env);
 
+    // ANTS-8084 — an excluded version leaves it a minimum.
+    for (const char *range : {">=3.8,!=3.9.0", ">=3.8, !=3.9.*, !=3.10.1", "!=3.9.0,>=3.8"}) {
+        Project excluding;
+        excluding.add("pyproject.toml",
+                      QByteArray("[project]\nrequires-python = \"") + range + "\"\n");
+        const auto floors = ofKind(excluding.run(), "floor");
+        ASSERT_EQ(floors.size(), 1) << range;
+        EXPECT_EQ(str(floors[0], "version"), range);
+    }
+
     Project exact;
     exact.add("pyproject.toml", "[project]\nrequires-python = \"==3.11.*\"\n");
     EXPECT_EQ(ofKind(exact.run(), "runtime").size(), 1) << dump(exact.run());

@@ -472,3 +472,5 @@ Amended: head is a 256-byte prefix beside head_rows; the long hint and rows_prev
 ### impl ANTS-7954 (2026-12-21)
 
 Doc-fix, not a review loop; no reviewer dispatched. Line citations past the ends of their files replaced by symbols (ClaudeIntegration::transformReply, registerRcForwards, src/testauditengine.cpp); the Layman line moved into the header; a Reload section added (ants-mcpd reads the offload keys once at start). check-doc.py reports no lineref; spec_lint clean.
+
+**Doc-fix (2026-12-24, ANTS-8084)**, not a review loop; no reviewer dispatched. Three passages promised a preview of any array left beside a packed table; they now say it must have more elements than the table has rows, as `dominantArrayKey` has done since ANTS-5363. `Ants5363PackedRowsAreNotPagedThroughAnEcho` covers it.

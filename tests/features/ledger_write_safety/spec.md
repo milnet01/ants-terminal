@@ -67,3 +67,5 @@ Two cross-cutting persistence bugs flagged by indie-review #7 (2026-06-04):
   `ModelNearMissLedger::appendRecord` return false and write nothing, so
   the records already in it survive. Test:
   `Ants6785UnreadableLedgerIsNotOverwritten`.
+  A read that fails part-way counts as unreadable (ANTS-8084,
+  `Ants8084AFailedReadIsNotOk`).

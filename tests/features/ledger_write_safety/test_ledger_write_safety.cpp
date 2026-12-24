@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 
 #include "configbackup.h"
+#include "jsonlfile.h"
 #include "modelswitchledger.h"
 #include "modelnearmissledger.h"
 
@@ -282,4 +283,15 @@ TEST(LedgerWriteSafety, Ants6785UnreadableLedgerIsNotOverwritten) {
         << "the model-switch ledger's records must survive";
     EXPECT_EQ(ModelNearMissLedger::readRecords(nm).size(), 2)
         << "the near-miss ledger's records must survive";
+}
+
+// INV-7 (ANTS-8084) — a read that fails part-way is not a complete read. This
+// file opens, and reading it at offset 0 is an I/O error.
+TEST(LedgerWriteSafety, Ants8084AFailedReadIsNotOk) {
+    const QString path = QStringLiteral("/proc/self/mem");
+    QFile probe(path);
+    if (!probe.open(QIODevice::ReadOnly)) GTEST_SKIP() << "/proc/self/mem does not open";
+    bool ok = true;
+    EXPECT_TRUE(JsonlFile::readLines(path, &ok).isEmpty());
+    EXPECT_FALSE(ok);
 }

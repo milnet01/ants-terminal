@@ -234,13 +234,15 @@ void scanPackageJson(const QString &root, const QString &rel, Inventory *inv) {
     addRuntime(inv, QStringLiteral("node"), node, rel, at);
 }
 
-// requires-python is a floor when it sets only a minimum (">=3.11"). With an
+// requires-python is a floor when it sets only a minimum (">=3.11"), exclusions
+// ("!=3.9.0") aside. With an
 // upper bound or an exact version it also says what to run.
 void scanPyproject(const QString &root, const QString &rel, Inventory *inv) {
     const QStringList lines = readLines(root, rel, inv);
     const QString python = QStringLiteral("python");
     const qsizetype before = inv->rows.size();
-    matchFirstLine(lines, rel, R"re(^\s*requires-python\s*=\s*"(>=?\s*[0-9.]+)\s*")re",
+    matchFirstLine(lines, rel, 
+                   R"re(^\s*requires-python\s*=\s*"\s*((?:!=\s*[0-9.*]+\s*,\s*)*>=?\s*[0-9.]+(?:\s*,\s*!=\s*[0-9.*]+)*)\s*")re",
                    python, inv, "floor");
     if (inv->rows.size() == before)
         matchFirstLine(lines, rel, R"re(^\s*requires-python\s*=\s*"([^"]+)")re", python, inv);

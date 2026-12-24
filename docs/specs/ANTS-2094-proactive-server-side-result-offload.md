@@ -558,8 +558,9 @@ paging) is a row-mode addition; byte-mode `read_spill` refusals carry no
   helper this also fixes the tabular (ANTS-2090) behaviour: a **fully**-tabular
   body (every array-of-objects packed into a nested `{__cols__,__rows__}`)
   exposes no root array → `not_array`, while a tabular body with a leftover
-  sibling scalar array (e.g. `find_sources`'s `unmatched_terms`) pages **that**
-  sibling — the same array its `head_rows_key` preview names.
+  sibling scalar array (e.g. `find_sources`'s `unmatched_terms`) that has more
+  elements than the packed table has rows (ANTS-5363) pages **that** sibling —
+  the same array its `head_rows_key` preview names.
 - **Slice.** Guard the past-end case **first** (`row_offset >= total_rows` →
   **empty** `rows`, `truncated:false` — past-end, mirroring byte mode's
   offset-past-end), then read `take = min(row_count, total_rows −
@@ -861,9 +862,11 @@ provides.
   open per ANTS-3540, covered by `Inv9BaseEnvelopeNeverExceedsBody`.) For the
   tabular (ANTS-2090)
   interaction, assert a body whose **only** root array member was packed
-  (all arrays-of-objects) emits the byte-prefix head only, while a tabular
-  body with a leftover sibling scalar array (e.g. `find_sources`'s
-  `unmatched_terms`) structured-previews that sibling. Finally, lock the
+  (all arrays-of-objects) emits the byte-prefix head only, and so does one whose
+  leftover sibling scalar array has no more elements than the packed table has
+  rows (ANTS-5363, `Ants5363PackedRowsAreNotPagedThroughAnEcho`), while a longer
+  leftover (e.g. `find_sources`'s `unmatched_terms`) is structured-previewed.
+  Finally, lock the
   tie-break: a body with two equal-length root arrays (keys e.g. `"aaa"` /
   `"zzz"`) asserts `head_rows_key=="aaa"` (the lexicographically-first key).
 - **INV-14** (ANTS-3545) — `read_spill` **row-paging**: a request carrying a
@@ -1033,8 +1036,8 @@ equal-length root arrays → lexicographically-first key), the omission edges
 over-`kStructuredParseMaxBytes`, single oversized row,
 tabular whose only root array was packed) that carry the INV-9-preserving
 all-four-or-none fallback, and the positive tabular-sibling case (a tabular
-body with a leftover scalar array — `find_sources`'s `unmatched_terms` —
-structured-previews that sibling).
+body with a leftover scalar array longer than its packed table —
+`find_sources`'s `unmatched_terms` — structured-previews that sibling).
 Label `features;fast`. Add the source to an existing feature bundle's
 `SOURCES` list (per `tests/features/README.md`; do NOT `add_executable`).
 Verify each invariant **fails against pre-feature code** before wiring

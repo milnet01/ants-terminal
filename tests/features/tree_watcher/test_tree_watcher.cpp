@@ -247,6 +247,25 @@ TEST(DirTreeWatcher, BurstCoalesces) {
     EXPECT_EQ(fired, 1) << "a burst was not coalesced";
 }
 
+// INV-3 (ANTS-8084) — a folder that never goes quiet still reports.
+TEST(DirTreeWatcher, SteadyWritesStillReport) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    DirTreeWatcher w;
+    ASSERT_TRUE(w.ok());
+    int fired = 0;
+    QObject::connect(&w, &DirTreeWatcher::changed, [&fired] { ++fired; });
+    ASSERT_EQ(w.addDirs({tmp.path()}), 1);
+    // A write in every turn of the loop, far closer together than the debounce.
+    QElapsedTimer t;
+    t.start();
+    while (fired == 0 && t.elapsed() < 10000) {
+        ASSERT_TRUE(writeFile(tmp.path() + QStringLiteral("/f"), "x\n"));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    EXPECT_GT(fired, 0) << "steady writes held the report back";
+}
+
 // INV-8 (ANTS-6650) — after a parent is renamed, re-seeding the new names
 // forgets the old ones, so a folder made again under an old name is watched.
 TEST(DirTreeWatcher, RenamedParentDoesNotBlockTheOldName) {

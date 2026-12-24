@@ -22,7 +22,8 @@ tracked path) both catches edits and uses ≈4× fewer watches.
 - **INV-2 (new file fires)** — creating a new file in a watched directory emits
   `changed()`.
 - **INV-3 (debounced + single signal)** — a burst of mutations coalesces into
-  one `changed()` (the watcher debounces; consumers re-probe once).
+  one `changed()` (the watcher debounces; consumers re-probe once). A burst that
+  does not end is reported all the same, within about two seconds (ANTS-8084).
 - **INV-4 (idempotent addDirs)** — re-adding an already-watched directory does
   not grow `watchCount()`; a non-existent path is skipped, not fatal.
 - **INV-5 (`directoriesContaining` purity)** — given `git ls-files -z` output

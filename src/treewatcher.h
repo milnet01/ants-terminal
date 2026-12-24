@@ -26,6 +26,7 @@
 #pragma once
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QSet>
 #include <QString>
@@ -92,6 +93,7 @@ private:
     int m_fd = -1;
     QSocketNotifier *m_notifier = nullptr;
     QTimer *m_debounce = nullptr;
+    QElapsedTimer m_burst;            // since the first event not yet reported
     QHash<int, QString> m_wdToPath;   // inotify watch-descriptor → dir path
     QHash<QString, int> m_pathToWd;   // reverse, for O(1) de-dup
     QSet<QString> m_rescanNames;

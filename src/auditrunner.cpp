@@ -1174,7 +1174,8 @@ ParsedOutput parseToolOutput(const QString &tool,
                 if (e.value(QStringLiteral("fatal")).toBool()
                     && !out.parseFailureFiles.contains(fileStr)) {
                     out.parseFailureFiles.append(fileStr);
-                    out.parseFailureReasons.insert(fileStr, msg.left(200));
+                    out.parseFailureReasons.insert(
+                        fileStr, (tool + QStringLiteral(": ") + msg).left(200));
                 }
                 // rawCount keeps the tool's raw total, suppressions included.
                 if (suppressed(ruleStr, fileStr, msg)) continue;

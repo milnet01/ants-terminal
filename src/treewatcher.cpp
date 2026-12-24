@@ -20,6 +20,7 @@ namespace {
 constexpr uint32_t kMask =
     IN_MODIFY | IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO |
     IN_DELETE_SELF | IN_MOVE_SELF;
+constexpr int kMaxBurstMs = 1500;   // the longest a steady burst delays changed()
 }  // namespace
 
 DirTreeWatcher::DirTreeWatcher(QObject *parent) : QObject(parent) {
@@ -108,7 +109,11 @@ void DirTreeWatcher::onActivated() {
             p += sizeof(struct inotify_event) + ev->len;
         }
     }
-    if (any) m_debounce->start();
+    if (!any) return;
+    // A folder that never goes quiet still reports: past the limit the timer
+    // is left to run out.
+    if (!m_debounce->isActive()) m_burst.start();
+    if (m_burst.elapsed() < kMaxBurstMs) m_debounce->start();
 }
 
 // ANTS-7141 — only a moved folder hears that it moved; the folders inside it

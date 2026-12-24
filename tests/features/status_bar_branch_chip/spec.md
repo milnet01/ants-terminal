@@ -79,7 +79,8 @@ Source-grep + behavioural drive of the pure helper.
   folder holding `HEAD`. A main checkout, a detached worktree (the
   short commit) and a folder outside any repository (empty) are
   checked too. A `HEAD` that is no regular file reads as no branch, so a pipe
-  cannot block the window. Behavioural drive on a hand-made layout.
+  cannot block the window. So does one naming neither a branch nor a whole
+  commit id, as a reftable repository's does (ANTS-8084). Behavioural drive on a hand-made layout.
 - **INV-10** (ANTS-6187) The chip and the repo-visibility badge use
   the one finder: the main window sources call `GitRepo::branchOf(`
   and `GitRepo::rootOf(`, and read no `.git/HEAD` path themselves.

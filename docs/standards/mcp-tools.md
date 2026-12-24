@@ -114,19 +114,16 @@ place when it saves a Claude session real tokens or round-trips
    schema massaging query — so keep it in sync, don't treat it as
    vestigial.
 
-   **Only `Required` is ENFORCED at dispatch.** `TabSpecific` and
-   `ProcessGlobal` buy no dispatch-time check (ANTS-1404 Phase 3a, and the
-   enum's own comments say so), so a tab-scoped verb gates itself in its
-   handler — `RcGate` is the shared helper for that, and step 3 notes it is
-   used well beyond the state store. An unclassified tool defaults to
-   `Optional`. Picking the word does not buy the check: the drift assert
-   above compares your two declarations of it, and only `Required` becomes
-   a call-time refusal.
+   **Dispatch enforces `Required` and `TabSpecific`.** A `TabSpecific` call
+   with neither `caller_cwd` nor a `tab` index is refused
+   `tab_or_cwd_required` (ANTS-1415). `tab` counts only on the verbs
+   `tabSpecificAcceptsTabIndex` lists, so add yours there if it reads `tab`.
+   `Optional` and `ProcessGlobal` buy no check. An unclassified tool counts
+   as `Required` (ANTS-1520).
 
-   **`TabSpecific` is not a free label, though.** It is classification-only
-   for *enforcement*, and step 2a reads it as a THREAD selector: a
-   `TabSpecific` verb runs on the GUI thread whichever registration form it
-   used. So the word you pick here decides what your handler may touch.
+   **`TabSpecific` also picks the THREAD** (step 2a): the verb runs on the
+   GUI thread whichever registration form it used. So the word you pick here
+   decides what your handler may touch.
 
 2a. **Know which thread your verb runs on (ANTS-2132).** Registration
    decides it, from two facts step 1 already carries. A handler passed as an
@@ -469,28 +466,18 @@ place when it saves a Claude session real tokens or round-trips
    `false` or empty field in your envelope carries meaning a caller
    branches on.
 
-   **No row at all is a fine answer**, and the common one: the verb then
-   takes `fields=` like every other and is never compacted — by anyone,
-   including a caller who passes `compact:true`, since the whole compaction
-   step is gated on membership.
+   **No row at all is a fine answer**, and the common one: the verb is then
+   compacted only for a caller who passes `compact:true`. A
+   `defaultCompact:false` row does the same and records why.
 
-   **A row does not protect a meaning-bearing `false`; `defaultCompact:false`
-   only spares the caller who did not ask.** An explicit `compact:true` on a
-   verb in the table still folds it, and `mcp::isCompactDroppable` folds
+   **Neither protects a meaning-bearing `false` from an explicit
+   `compact:true`**, and `mcp::isCompactDroppable` folds
    `null`, `false`, `""`, `[]` and `{}` alike — an empty array goes exactly
    as the boolean does. The one thing that survives regardless
    is `mcp::isProtectedCompactKey`: `ok`, `code`, `error`, `etag`, `found`,
    `unchanged`, and any key ending `_checked` (by suffix since ANTS-4677).
-   So *if you take a row at all*, a field a caller branches on needs BOTH,
-   not either: a `defaultCompact:false` row, which spares the caller who did
-   not ask, and a surviving shape — the `_checked` suffix, or a count — for
-   the caller who passes `compact:true` (step 5a).
-
-   **Where a meaning-bearing `false` is your only reason to consider a row,
-   take none.** The no-row verb above cannot be folded by anyone, which is
-   the stronger protection — and adding a row is the one act that exposes
-   the field to `compact:true`. Read the two paragraphs in that order, or
-   the requirement reads as a reason to add the row that causes the harm.
+   So a field a caller branches on needs a surviving shape — the `_checked`
+   suffix, or a count (step 5a) — as well as no compaction by default.
 
 9. **Follow the cache contract for any project-scoped cache.** If the
    tool reads/writes a per-project cache, key + relocate it per

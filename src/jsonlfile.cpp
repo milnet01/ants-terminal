@@ -19,6 +19,7 @@ QList<QByteArray> readLines(const QString &path, bool *readOk) {
         return out;
     }
     const QByteArray all = f.readAll();
+    if (readOk && f.error() != QFileDevice::NoError) *readOk = false;
     for (const QByteArray &ln : all.split('\n'))
         if (!ln.trimmed().isEmpty()) out.append(ln);
     return out;
