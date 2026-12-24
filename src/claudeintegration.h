@@ -526,8 +526,8 @@ public:
     // Cost shape: file reads + template assembly (no shell-out, no
     // subagent dispatch) — semantically closer to Cheap than Expensive,
     // but the per-call I/O justifies a tier below Cheap (60/min).
-    // ANTS-7306 — SharedLookup tier (480/min) for roadmap_query: parallel
-    // helpers share one caller_cwd and so one bucket, and seven of them hit
+    // ANTS-7306 — SharedLookup tier (480/min) for roadmap_query, and since
+    // ANTS-7815 for the code-reading verbs: parallel helpers share one caller_cwd and so one bucket, and seven of them hit
     // the 60/min Cheap cap. 480 lets eight each keep the Cheap rate.
     enum class RateLimitClass {
         Cheap, BriefAssembly, Expensive, ControlPlane, SharedLookup };

@@ -44,8 +44,8 @@ window. Five tiers:
 
 | Tier | Cap (calls/min) | Tools |
 |---|---|---|
-| SharedLookup | 480 | `roadmap_query` (ANTS-7306): parallel helpers share one `caller_cwd` bucket, and seven hit the Cheap cap |
-| Cheap | 60 | default — all read verbs not listed below, including `last_audit_summary`, `roadmap_log`, `tab_list`, `get_scrollback`, `get_text`, `get_cwd`, `get_environment`, `get_last_command`, `get_git_status`, `git_state`, `file_outline`, `workspace_search` (ANTS-7202), `subsystem`, `session_memory`, `project_layout`, `plan_template`, `debt_sweep_defer`, `debt_sweep_triage_prompt`, `indie_review_synthesis_prompt`, `test_audit_synthesis_prompt` |
+| SharedLookup | 480 | `roadmap_query` (ANTS-7306) and the code-reading verbs `workspace_search`, `read_region`, `read_regions`, `read_spill`, `file_outline`, `find_definition`, `find_caller`, `trace` (ANTS-7815): parallel helpers share one `caller_cwd` bucket, and seven hit the Cheap cap |
+| Cheap | 60 | default — all read verbs not listed below, including `last_audit_summary`, `roadmap_log`, `tab_list`, `get_scrollback`, `get_text`, `get_cwd`, `get_environment`, `get_last_command`, `get_git_status`, `git_state`, `subsystem`, `session_memory`, `project_layout`, `plan_template`, `debt_sweep_defer`, `debt_sweep_triage_prompt`, `indie_review_synthesis_prompt`, `test_audit_synthesis_prompt` |
 | BriefAssembly | 30 | `cold_eyes_brief`, `test_audit_brief` (ANTS-1629, ANTS-1643): verbs a review sweep fans out one per lane |
 | Expensive | 10 | `audit_run`, `verify_changes`, `cold_eyes_partition`, `cold_eyes_cross_doc_diff`, `cold_eyes_fold_in`, `indie_review_brief`, `indie_review_partition`, `indie_review_corroborate`, `indie_review_fold_in`, `test_audit_partition`, `test_audit_fold_in`, `debt_sweep_scan`, `debt_sweep_apply_fix` |
 | ControlPlane | uncapped | `get_session_info`, `token_usage`, `tool_info`, `mcp_trace`, `caller_cwd_info` |

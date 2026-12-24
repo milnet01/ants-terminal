@@ -761,6 +761,14 @@ ClaudeIntegration::rateLimitClassFor(const QString &toolName) {
     // ANTS-7306 — SharedLookup tier (480/min). Parallel helpers of one
     // session share its caller_cwd bucket; seven hit the Cheap cap.
     if (toolName == QStringLiteral("roadmap_query"))      return R::SharedLookup;
+    // ANTS-7815 — the code-reading verbs a review lane leans on: sixteen lanes
+    // on one project shared one Cheap budget and fell back to grep.
+    static const QSet<QString> kCodeLookups = {
+        QStringLiteral("workspace_search"), QStringLiteral("read_region"),
+        QStringLiteral("read_regions"),     QStringLiteral("read_spill"),
+        QStringLiteral("file_outline"),     QStringLiteral("find_definition"),
+        QStringLiteral("find_caller"),      QStringLiteral("trace")};
+    if (kCodeLookups.contains(toolName))                  return R::SharedLookup;
     // ANTS-1629 + ANTS-1643 — BriefAssembly tier (30/min). Brief-
     // generation verbs that fan out one-per-lane during a review sweep,
     // which the 10/min Expensive cap was blocking. Cost shape is

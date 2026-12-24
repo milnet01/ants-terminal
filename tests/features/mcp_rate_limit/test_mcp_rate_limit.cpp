@@ -576,14 +576,18 @@ TEST_F(RateLimitTestFixture, Inv22RoadmapQuerySevenHelpersWithinBudget) {
     EXPECT_GT(ci.rateLimitCheck(QStringLiteral("tab_list"), kCwdA, 1060), 0);
 }
 
-// INV-23 (ANTS-7202) — every helper of one project shares workspace_search's
-// bucket, so it has the read verbs' 60 calls a minute.
-TEST_F(RateLimitTestFixture, Inv23WorkspaceSearchHasTheReadVerbsCap) {
+// INV-23 (ANTS-7815) — sixteen review lanes of one project share each
+// code-reading verb's bucket, so those verbs have the SharedLookup cap.
+TEST_F(RateLimitTestFixture, Inv23CodeLookupsFitParallelLanes) {
+    for (const char *verb : {"workspace_search", "read_region", "read_regions", "read_spill",
+                             "file_outline", "find_definition", "find_caller", "trace"})
+        EXPECT_EQ(ClaudeIntegration::rateLimitClassFor(QLatin1String(verb)),
+                  ClaudeIntegration::RateLimitClass::SharedLookup) << verb;
     ClaudeIntegration ci;
-    for (int i = 0; i < 60; ++i)
+    for (int i = 0; i < 480; ++i)
         ASSERT_EQ(ci.rateLimitCheck(QStringLiteral("workspace_search"), kCwdA, 1000 + i), 0)
-            << "INV-23: call " << i << " of 60 must accept";
-    EXPECT_GT(ci.rateLimitCheck(QStringLiteral("workspace_search"), kCwdA, 1060), 0);
+            << "INV-23: call " << i << " of 480 must accept";
+    EXPECT_GT(ci.rateLimitCheck(QStringLiteral("workspace_search"), kCwdA, 1480), 0);
 }
 
 // ANTS-5090 INV-19 — the canonical bucket key is memoised per raw
