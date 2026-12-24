@@ -290,6 +290,14 @@ diff tip, a command with both git forms gives the status tip. With no
 `session_id` the key is the parent process. A `session_id` that fails the
 validator names no file.
 
+## ANTS-8082 — the preamble and the mail check under odd states
+
+With a long branch name, a long subject and stale hooks, the preamble still
+prints the `tools/install-hooks.sh` remedy. A branch with no upstream reads
+`upstream=none`, never `ahead=0`. A last-check time ahead of the clock does
+not silence the mid-session mail check. In the bash veto, `<<` inside
+`(( ))` opens no heredoc (case V43).
+
 ## Why shell, not C++
 
 The hooks are bash scripts; the install path is bash + jq; no

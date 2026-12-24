@@ -240,14 +240,27 @@ add_owned() { # <session> <name>
     flock "$fd"; printf '%s\n' "$2" >&"$fd"
     exec {fd}>&-
 }
-# Print a session's listed names once each and empty the list, under the lock
-# add_owned takes, so a job started meanwhile is not lost.
-take_owned() { # <session>
+# Print a session's list, under the lock add_owned takes. It stays as it is
+# until settle_owned, so an interrupted clean forgets no job.
+read_owned() { # <session>
     owner_ok "$1" || return 0
     local list fd; list=$(owned_list "$1")
     [[ -f $list ]] || return 0
     exec {fd}>>"$list"
-    flock "$fd"; sort -u "$list"; : >"$list"
+    flock "$fd"; cat "$list"
+    exec {fd}>&-
+}
+# Replace the first <count> lines of a session's list with the names kept;
+# lines added since it was read stay.
+settle_owned() { # <session> <count> [<name>...]
+    owner_ok "$1" || return 0
+    local list fd rest count=$2; list=$(owned_list "$1")
+    [[ -f $list ]] || return 0
+    exec {fd}>>"$list"
+    flock "$fd"
+    rest=$(tail -n "+$((count + 1))" "$list")
+    shift 2
+    { (($# == 0)) || printf '%s\n' "$@"; [[ -z $rest ]] || printf '%s\n' "$rest"; } >"$list"
     exec {fd}>&-
 }
 
@@ -295,7 +308,9 @@ clean_cmd() {
     local name removed=0 kept=()
     snapshot_running
     local mine relist=()
-    mine=$(take_owned "$me")
+    mine=$(read_owned "$me")
+    local count=0
+    [[ -z $mine ]] || count=$(wc -l <<<"$mine")
     while IFS= read -r name; do
         [[ $name =~ ^[A-Za-z0-9_.-]+$ ]] || continue   # checkname's rule
         [[ $(info_field "$name" owner) == "$me" ]] || continue
@@ -306,8 +321,8 @@ clean_cmd() {
             3) kept+=("$name (systemd did not answer)"); relist+=("$name") ;;
             *) kept+=("$name (unread; 'cc-job tail $name' or --force)"); relist+=("$name") ;;
         esac
-    done <<<"$mine"
-    for name in "${relist[@]}"; do add_owned "$me" "$name"; done
+    done < <(sort -u <<<"$mine")
+    settle_owned "$me" "$count" "${relist[@]}"
     echo "removed $removed of this session's jobs"
     local k
     for k in "${kept[@]}"; do echo "kept $k"; done

@@ -84,7 +84,9 @@ if [ "$event" = "PostToolUse" ]; then
     last=0
     [ -r "$state.checked" ] && read -r last < "$state.checked"
     case "$last" in ''|*[!0-9]*) last=0 ;; esac
-    [ $((EPOCHSECONDS - last)) -lt "$interval" ] && exit 0
+    # A negative age means the clock went back: check again.
+    age=$((EPOCHSECONDS - last))
+    [ "$age" -ge 0 ] && [ "$age" -lt "$interval" ] && exit 0
     printf '%s\n' "$EPOCHSECONDS" > "$state.checked" 2>/dev/null
     : > "$state.lock" 2>/dev/null   # in use: SessionStart's prune keeps it
 fi

@@ -65,6 +65,20 @@ else
     echo "FAIL bash INV-4: the prompt replaced \$!"; fail=1
 fi
 
+# INV-5 — bash 5.1+ runs an array PROMPT_COMMAND element by element, so B must
+# be put back after the element that rebuilds PS1.
+if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
+    out="$(bash -c 'PROMPT_COMMAND=(: '\''PS1="x "'\''); source "$1"
+        for c in "${PROMPT_COMMAND[@]}"; do eval "$c" >/dev/null; done
+        printf "%s" "$PS1"' _ "$dir/ants-osc133.bash" 2>&1)"
+    case "$out" in
+        *__ants_osc133_emit*) echo "ok   bash INV-5 (array PROMPT_COMMAND keeps B)" ;;
+        *) echo "FAIL bash INV-5: PS1 lost the B marker: $out"; fail=1 ;;
+    esac
+else
+    echo "skip bash INV-5: needs bash 5.1"
+fi
+
 # INV-2 — an earlier precmd hook runs a command that succeeds.
 if command -v zsh >/dev/null 2>&1; then
     mkdir -p "$tmp/z"

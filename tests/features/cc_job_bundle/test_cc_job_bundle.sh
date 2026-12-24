@@ -210,6 +210,31 @@ env CLAUDE_CODE_SESSION_ID=A CC_JOB_DIR="$mine" PATH="$fake:$PATH" "$bin" clean 
     { fail "INV-12: A's list after --force: $(tr '\n' ' ' <"$mine/owners/A.list")"; }
 case "$("$bin" --help)" in *"clean --mine"*) ;; *) fail "INV-12: --help omits clean --mine" ;; esac
 
+# INV-12 — an interrupted clean --mine keeps the list. The stand-in kills the
+# cleaner's process group as it closes the second job's watch window.
+cut="$prefix/cut"
+mkdir -p "$cut/owners" "$prefix/killbin"
+for j in cut1 cut2; do
+    echo out >"$cut/$j.log"; echo 0 >"$cut/$j.exit"; : >"$cut/$j.read"
+    printf 'started=2026-01-01\nowner=K\n' >"$cut/$j.info"
+    echo "$j" >>"$cut/owners/K.list"
+done
+cat >"$prefix/killbin/systemctl" <<EOF
+#!/bin/bash
+case "\$*" in
+    *cc-job-watch-*) echo x >>"$prefix/watched"
+        [ "\$(wc -l <"$prefix/watched")" -lt 2 ] || kill -9 0 ;;
+    *list-units*) ;;
+    *) exit 3 ;;
+esac
+EOF
+chmod +x "$prefix/killbin/systemctl"
+setsid -w env CLAUDE_CODE_SESSION_ID=K CC_JOB_DIR="$cut" PATH="$prefix/killbin:$PATH" \
+    "$bin" clean --mine >/dev/null 2>&1 || true
+[ -e "$cut/cut2.log" ] || { fail "INV-12: the interrupting stand-in did not interrupt"; }
+env CLAUDE_CODE_SESSION_ID=K CC_JOB_DIR="$cut" PATH="$fake:$PATH" "$bin" clean --mine >/dev/null 2>&1
+[ ! -e "$cut/cut2.log" ] || { fail "INV-12: an interrupted clean --mine forgot the remaining job"; }
+
 # INV-13 — wait --summary prints the status line and the last N lines; --grep
 # prints the matching lines instead. Both exit with the job's code and count as
 # reading the log. The stand-in systemctl reports this job as not running.

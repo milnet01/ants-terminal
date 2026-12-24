@@ -64,7 +64,8 @@ Claude Code names the session itself.
 
 **INV-12 — one update serves every tab for 10 minutes (ANTS-7876).** A
 launch within 10 minutes of a finished update, in any tab, starts at once
-with no update. A failed or cut-short update does not count.
+with no update. A failed or cut-short update does not count, nor does a
+record dated in the future.
 
 **INV-13 — tabs opened together update once (ANTS-7876).** While one tab
 updates, another waits for it, for at most `ANTS_CLAUDE_UPDATE_TIMEOUT`

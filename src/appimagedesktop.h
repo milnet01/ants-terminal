@@ -28,8 +28,13 @@ QByteArray rewriteEntry(const QByteArray &entry, const QString &appImage);
 bool integrate(const QString &appDir, const QString &appImage,
                const QString &dataHome);
 
+// Removes the entry integrate() wrote once its AppImage is gone, since it
+// would hide an installed package's entry.
+void removeStaleEntry(const QString &dataHome);
+
 // integrate() from $APPDIR, $APPIMAGE and $XDG_DATA_HOME (default
-// ~/.local/share). Does nothing outside an AppImage.
+// ~/.local/share; a relative value is ignored). Outside an AppImage it only
+// calls removeStaleEntry().
 void integrateFromEnvironment();
 
 }  // namespace AppImageDesktop

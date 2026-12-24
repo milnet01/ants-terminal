@@ -84,6 +84,10 @@ public:
     virtual void clearSessionCache() = 0;
 };
 
+// TEST ONLY. When set, runs after a trust file has been read and found
+// corrupt, before it is moved aside.
+inline void (*g_afterCorruptReadForTest)() = nullptr;
+
 // Production trust client — backed by `~/.config/ants-terminal/
 // verify-trust.json` (mode 0600, atomic write via tmpfile + rename
 // + fsyncParentDir). The path can be overridden at construction
@@ -155,6 +159,9 @@ private:
     static QString sha256Hex(const QByteArray &bytes);
 
     QString m_path;
+
+    // Set while this client holds the trust file's write lock.
+    bool m_holdsLock = false;
 
     // ANTS-1825 — set when loadFromDisk saw a `version` greater than
     // kSchemaVersion (a file written by a newer Ants whose schema this

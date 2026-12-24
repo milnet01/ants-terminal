@@ -399,6 +399,8 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V40 block "cd /tmp && grep x $rt_proj/ROADMAP.md"
     rt_check V41 block "cd /tmp && cd \"$rt_proj\" && grep x ROADMAP.md"
     rt_check V42 block 'cd docs && grep x ROADMAP.md'
+    # ANTS-8082 — a shift inside (( )) opens no heredoc.
+    rt_check V43 block "$(printf 'x=$((1<<n))\ngrep A ROADMAP.md')"
     rm -rf "$rt_work"
 
     # ANTS-8009 — a tip stamps the cache; these keep off the real one.
@@ -1727,6 +1729,60 @@ else
     fail "ANTS-8071 without jq a tool call printed '$out'"
 fi
 rm -rf "$nt"
+
+# ---------- ANTS-8082: preamble with no upstream and stale hooks; clock back ----------
+if command -v git >/dev/null 2>&1; then
+    pu="$(mktemp -d -t ants-pre8082.XXXXXX)"
+    mkdir -p "$pu/proj/hooks" "$pu/proj/tools" "$pu/home/.claude/hooks"
+    : > "$pu/proj/.ants-project"
+    : > "$pu/proj/hooks/_common.sh"
+    : > "$pu/proj/tools/install-hooks.sh"
+    for n in one two three four five six; do : > "$pu/proj/hooks/ants-a-long-hook-name-$n.sh"; done
+    (cd "$pu/proj" && export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+        && git init -q && git checkout -q -b "$(printf 'b%.0s' $(seq 40))" \
+        && git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty \
+               -m "$(printf 's%.0s' $(seq 80))") || fail "ANTS-8082 fixture repo setup failed"
+    pu_out="$(cd "$pu/proj" && printf '{}\n' | HOME="$pu/home" \
+        timeout 5 bash "$HOOKS_DIR/ants-session-preamble.sh" 2>/dev/null)"
+    case "$pu_out" in
+        *tools/install-hooks.sh*) pass "ANTS-8082 the drift remedy survives the cap" ;;
+        *) fail "ANTS-8082 the drift remedy was cut: $pu_out" ;;
+    esac
+    case "$pu_out" in
+        *ahead=*) fail "ANTS-8082 a branch with no upstream reads as counted: $pu_out" ;;
+        *upstream=none*) pass "ANTS-8082 a branch with no upstream says so" ;;
+        *) fail "ANTS-8082 no upstream state printed: $pu_out" ;;
+    esac
+    rm -rf "$pu"
+fi
+
+if command -v jq >/dev/null 2>&1; then
+    cb="$(mktemp -d -t ants-clock.XXXXXX)"
+    mkdir -p "$cb/run"
+    : > "$cb/.ants-project"
+    printf '#!/bin/sh\necho called >> "%s/calls"\nexit 0\n' "$cb" > "$cb/ants-mcpd"
+    chmod +x "$cb/ants-mcpd"
+    cb_post() {
+        (cd "$cb" && printf '%s\n' '{"hook_event_name":"PostToolUse","session_id":"s8082"}' \
+            | ANTS_MCPD="$cb/ants-mcpd" XDG_RUNTIME_DIR="$cb/run" HOME="$cb" \
+              timeout 5 bash "$HOOKS_DIR/ants-inbox-notice.sh" >/dev/null 2>&1)
+    }
+    cb_post
+    stamp="$(find "$cb" -name '*.checked' | head -n 1)"
+    if [ -z "$stamp" ]; then
+        fail "ANTS-8082 clock fixture: no .checked stamp written"
+    else
+        printf '%s\n' "$(($(date +%s) + 3600))" > "$stamp"
+        rm -f "$cb/calls"
+        cb_post
+        if [ -e "$cb/calls" ]; then
+            pass "ANTS-8082 a clock set back does not silence the mail check"
+        else
+            fail "ANTS-8082 a stamp ahead of the clock silenced the mail check"
+        fi
+    fi
+    rm -rf "$cb"
+fi
 
 if [ "$failures" -gt 0 ]; then
     printf '\n%d assertion(s) failed.\n' "$failures" >&2

@@ -43,7 +43,8 @@ source is `packaging/cc-job/cc-job`.
   skips a listed name whose record now names another owner; a record no list
   names is left to `prune`. A kept job stays listed. `--force` drops
   the shown condition, never the finished one. With no session id it exits
-  `2` and removes nothing. `--help` names it.
+  `2` and removes nothing. `--help` names it. An interrupted run forgets no
+  listed job.
   *Breaks when:* one session's tidy-up deletes another session's logs, as
   reported 2026-11-04 (ANTS-6370).
 - **INV-13** — `wait <name> --summary [N]` prints the status line, which

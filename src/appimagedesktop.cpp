@@ -76,14 +76,34 @@ bool integrate(const QString &appDir, const QString &appImage,
     return ok;
 }
 
+void removeStaleEntry(const QString &dataHome) {
+    const QString path = dataHome + QStringLiteral("/applications/")
+                         + QLatin1String(kEntryName);
+    QFile entry(path);
+    if (!entry.open(QIODevice::ReadOnly))
+        return;
+    bool quoted = false;  // integrate() quotes Exec; a package does not
+    QByteArray tryExec;
+    for (const QByteArray &line : entry.readAll().split('\n')) {
+        quoted = quoted || line.startsWith("Exec=\"");
+        if (line.startsWith("TryExec="))
+            tryExec = line.mid(8);
+    }
+    if (quoted && tryExec.startsWith('/') && !QFileInfo::exists(QString::fromUtf8(tryExec)))
+        QFile::remove(path);
+}
+
 void integrateFromEnvironment() {
     const QString appImage = qEnvironmentVariable("APPIMAGE");
     const QString appDir = qEnvironmentVariable("APPDIR");
-    if (appImage.isEmpty() || appDir.isEmpty() || !QFileInfo(appImage).isFile())
-        return;
+    // A relative XDG_DATA_HOME is ignored, as the XDG spec says.
     QString dataHome = qEnvironmentVariable("XDG_DATA_HOME");
-    if (dataHome.isEmpty())
+    if (!QDir::isAbsolutePath(dataHome))
         dataHome = QDir::homePath() + QStringLiteral("/.local/share");
+    if (appImage.isEmpty() || appDir.isEmpty() || !QFileInfo(appImage).isFile()) {
+        removeStaleEntry(dataHome);
+        return;
+    }
     integrate(appDir, QFileInfo(appImage).absoluteFilePath(), dataHome);
 }
 

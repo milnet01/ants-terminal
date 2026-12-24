@@ -25,6 +25,8 @@
 #include <QProcess>
 #include <QStandardPaths>
 
+#include <unistd.h>
+
 ANTS_TEST_SCOPE();
 
 using namespace ants::claude_setup;
@@ -97,6 +99,44 @@ TEST(HookPackInstall, Inv16CopiesPackAndMatchesInstallScript) {
     EXPECT_EQ(readJson(other).value("hooks").toObject(), root.value("hooks").toObject())
         << "C++: " << qPrintable(compact(root.value("hooks").toObject()))
         << "\nscript: " << qPrintable(compact(readJson(other).value("hooks").toObject()));
+}
+
+// ANTS-8082 — an unreadable pack script and a failed settings backup each stop
+// the install with the old file intact, and an AppImage install removes a
+// packaged install's ants-mcpd.path.
+TEST(HookPackInstall, Ants8082FailuresKeepTheOldFiles) {
+    if (::geteuid() == 0) GTEST_SKIP() << "root reads a mode-000 file";
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString pack = sb.path(QStringLiteral("pack"));
+    ASSERT_TRUE(QDir().mkpath(pack));
+    for (const QString &name : packScripts())
+        ASSERT_TRUE(QFile::copy(kPackDir + QLatin1Char('/') + name, pack + QLatin1Char('/') + name));
+    ASSERT_TRUE(installHookPack({pack}).ok);
+
+    const QString script = QStringLiteral("/ants-bash-veto.sh");
+    ASSERT_TRUE(writeFile(hooksDir(sb) + script, "mine\n"));
+    ASSERT_TRUE(QFile::setPermissions(pack + script, QFileDevice::Permissions()));
+    EXPECT_FALSE(installHookPack({pack}).ok);
+    EXPECT_EQ(readFile(hooksDir(sb) + script), QByteArray("mine\n"));
+    ASSERT_TRUE(QFile::setPermissions(pack + script, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+
+    const QString mcpdPath = hooksDir(sb) + QStringLiteral("/ants-mcpd.path");
+    ASSERT_TRUE(writeFile(mcpdPath, "/gone/ants-mcpd\n"));
+    sb.env.setEnv("APPIMAGE", QByteArrayLiteral("/opt/ants.AppImage"));
+    ASSERT_TRUE(installHookPack({pack}).ok);
+    EXPECT_FALSE(QFileInfo::exists(mcpdPath));
+
+    // An edited registration is backed up; a copy that fails keeps the last one.
+    QByteArray settings = readFile(settingsPath(sb));
+    ASSERT_TRUE(settings.contains("\"timeout\": "));
+    settings.replace("\"timeout\": ", "\"timeout\": 9");
+    ASSERT_TRUE(writeFile(settingsPath(sb), settings));
+    const QString backup = settingsPath(sb) + QStringLiteral(".ants-backup");
+    ASSERT_TRUE(writeFile(backup, "earlier\n"));
+    ASSERT_TRUE(writeFile(backup + QStringLiteral(".new/blocker"), "x"));
+    EXPECT_FALSE(installHookPack({pack}).ok);
+    EXPECT_EQ(readFile(backup), QByteArray("earlier\n"));
 }
 
 // ANTS-7113 — a HOME holding a space: each command is quoted for the shell,

@@ -38,5 +38,8 @@ process's argv.
   un-exports it, so no program the shell runs can record a shell signing with
   it (ANTS-8037).
 
-INV-1 to INV-4, INV-6 and INV-7 are checked by `test_osc133_sign.sh`; zsh is checked
+- **INV-8** — Under zsh's `ksharrays` the markers still carry their own
+  signatures.
+
+INV-1 to INV-4 and INV-6 to INV-8 are checked by `test_osc133_sign.sh`; zsh is checked
 where it is installed. INV-5 is a packaging line, read in review.

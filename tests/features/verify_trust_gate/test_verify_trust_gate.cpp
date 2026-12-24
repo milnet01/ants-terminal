@@ -807,8 +807,37 @@ void testMcpWiring() {
     }
 }
 
+// TF-14 (ANTS-8082) — a corrupt file replaced by a good one between the read
+// and the move is kept, and read.
+QString g_replacedPath;
+void testCorruptReplacedMidRead() {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    g_replacedPath = tmp.path() + QStringLiteral("/verify-trust.json");
+    {
+        QFile f(g_replacedPath);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("{ not json");
+    }
+    VerifyTrust::g_afterCorruptReadForTest = [] {
+        VerifyTrust::g_afterCorruptReadForTest = nullptr;
+        // A new file renamed into place, as a save by another process is.
+        QFile f(g_replacedPath + QStringLiteral(".next"));
+        if (!f.open(QIODevice::WriteOnly)) return;
+        f.write("{\"version\":1,\"trusted_shas\":{\"abc\":{}},\"trusted_repos\":{}}\n");
+        f.close();
+        std::rename(QFile::encodeName(f.fileName()).constData(),
+                    QFile::encodeName(g_replacedPath).constData());
+    };
+    VerifyTrust::FilePersistedTrustClient client(g_replacedPath);
+    VerifyTrust::g_afterCorruptReadForTest = nullptr;
+    QFile f(g_replacedPath);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly)) << "TF-14 the newer file stays in place";
+    expect(f.readAll().contains("abc"), "TF-14 the newer file is not moved aside");
+}
+
 int runMain() {
     expect_reset();
+    testCorruptReplacedMidRead();
     testEngine();
     testTrustFile();
     testDefaultLocation();

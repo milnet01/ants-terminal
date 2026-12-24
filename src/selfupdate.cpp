@@ -6,6 +6,7 @@
 #include "secureio.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -278,6 +279,15 @@ bool Session::begin() {
         return false;
     }
     const QFileInfo target(m_targetPath);
+    // A killed download leaves its partial file. One untouched for an hour is
+    // no download still running.
+    const QString prefix = QLatin1Char('.') + target.fileName() + QLatin1String(".update-");
+    const QDateTime stale = QDateTime::currentDateTimeUtc().addSecs(-3600);
+    const auto beside = QDir(target.absolutePath()).entryInfoList(QDir::Files | QDir::Hidden);
+    for (const QFileInfo &f : beside)
+        if (f.fileName().size() == prefix.size() + 6 && f.fileName().startsWith(prefix)
+            && f.lastModified() < stale)
+            QFile::remove(f.absoluteFilePath());
     // Same directory as the target, so the final rename cannot cross filesystems.
     m_file = std::make_unique<QTemporaryFile>(
         target.absolutePath() + QLatin1String("/.") + target.fileName()

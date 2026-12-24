@@ -21,9 +21,13 @@ command -v git >/dev/null 2>&1 || exit 0
 ants_safe_git
 
 branch="$(git symbolic-ref --short HEAD 2>/dev/null || echo '?')"
-upstream_state="$(git rev-list --left-right --count "@{u}...HEAD" 2>/dev/null || echo '0	0')"
-behind="$(printf '%s' "$upstream_state" | awk '{print $1}')"
-ahead="$(printf '%s' "$upstream_state" | awk '{print $2}')"
+# No upstream, or git failing, is not "in sync": say so instead of counting.
+if upstream_state="$(git rev-list --left-right --count "@{u}...HEAD" 2>/dev/null)"; then
+    read -r behind ahead <<<"$upstream_state"
+    sync="ahead=$ahead behind=$behind"
+else
+    sync="upstream=none"
+fi
 # ANTS-7899 — text from the repository (the commit subject) goes into
 # Claude's context, so it is printed as one quoted string: a quote inside it
 # cannot end the value or pose as another field.
@@ -40,8 +44,7 @@ last_log="$(git log -1 --format='%s' 2>/dev/null | head -c 80 | ants_quote)"
 # Compose under the 500 B cap. `head -c` on the final pipeline is the
 # enforcement, but each line is already pre-trimmed.
 {
-    printf '[ants:project] branch=%s ahead=%s behind=%s last=%s\n' \
-        "$branch" "${ahead:-0}" "${behind:-0}" "$last_log"
+    printf '[ants:project] branch=%s %s last=%s\n' "$branch" "$sync" "$last_log"
     # ANTS-5734 § 2.8 — the one-call symbol lookup, named early so the cap
     # never cuts it. ANTS-5739 — two verbs sessions hand-wrote scripts for.
     printf '[ants:verbs] trace: definition, callers, refs, tests in 1 call; include:[docs] for doc lines. apply_edits: replacements across files. file_outline paths:[...]: headings of many docs\n'

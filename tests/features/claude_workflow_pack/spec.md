@@ -24,6 +24,8 @@ demand.
   listed for a project only, on still installs it for the user; a disabled
   user install is enabled at user scope (ANTS-8023). *Test:*
   `Inv7OnCountsOnlyAUserInstall`.
+- **INV-8** — A copy of the pack that fails part-way leaves the earlier copy
+  whole.
 - **INV-2** — An install of Ants without the pack runs no `claude` command and
   stays off. *Test:* `Inv2NoPackRunsNothing`.
 - **INV-3** — A failing marketplace listing, marketplace add or install

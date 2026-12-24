@@ -28,6 +28,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <cstdio>
+
 #include <memory>
 #include <optional>
 #include <utility>
@@ -1075,13 +1077,18 @@ Outcome installHookPack(const QStringList &packDirs) {
         const QString src = pack + QLatin1Char('/') + f;
         const QString out = dst + QLatin1Char('/') + f;
         if (QFileInfo(out).isSymLink() || sameBytes(src, out)) continue;
-        Outcome wrote = writeScript(out, QString::fromUtf8(readBytes(src)));
+        const std::optional<QByteArray> script = readForRewrite(src);
+        if (!script || script->isEmpty()) return unreadable(src);
+        Outcome wrote = writeScript(out, QString::fromUtf8(*script));
         if (!wrote.ok) return wrote;
     }
     // ants-inbox-notice.sh finds ants-mcpd through this file when it is not
-    // on PATH. An AppImage's mount path changes every launch, so it gets none.
+    // on PATH. An AppImage's mount path changes every launch, so it gets none,
+    // and one left by a packaged install is removed.
     const QString mcpd = QCoreApplication::applicationDirPath() + QStringLiteral("/ants-mcpd");
-    if (qEnvironmentVariableIsEmpty("APPIMAGE") && QFileInfo(mcpd).isExecutable())
+    if (!qEnvironmentVariableIsEmpty("APPIMAGE"))
+        QFile::remove(dst + QStringLiteral("/ants-mcpd.path"));
+    else if (QFileInfo(mcpd).isExecutable())
         writeBytes(dst + QStringLiteral("/ants-mcpd.path"), mcpd.toUtf8() + '\n');
 
     // Settings first stop naming a retired script, then it goes.
@@ -1107,8 +1114,12 @@ Outcome installHookPack(const QStringList &packDirs) {
     // A replaced registration may be the user's own edit: keep the old file.
     const QString backup = settingsPath + QStringLiteral(".ants-backup");
     if (!replaced.isEmpty()) {
-        QFile::remove(backup);
-        if (!QFile::copy(settingsPath, backup))
+        // Copied aside first, so a failed copy keeps the earlier backup.
+        const QString fresh = backup + QStringLiteral(".new");
+        QFile::remove(fresh);
+        if (!QFile::copy(settingsPath, fresh) ||
+            std::rename(QFile::encodeName(fresh).constData(),
+                        QFile::encodeName(backup).constData()) != 0)
             return fail(QStringLiteral("Could not back up %1, so it was left alone")
                             .arg(settingsPath));
     }
@@ -1386,11 +1397,12 @@ QByteArray existingKey(const ShellPlan &p) {
 // The key file at mode 0600 from the moment it exists.
 bool writeKeyFile(const QString &path, const QByteArray &key) {
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f;
-    if (!openOwnerOnlyForWrite(f, path)) return false;
-    const bool ok = f.write(key + '\n') == key.size() + 1 && setOwnerOnlyPerms(f);
-    f.close();
-    return ok;
+    // Replaced whole, so a failed write keeps the old key. A linked key file
+    // stays a link.
+    const QFileInfo info(path);
+    const QString target = info.isSymLink() ? info.symLinkTarget() : path;
+    return writeFileAtomicOwnerOnly(target, target + QStringLiteral(".tmp"), key + '\n',
+                                    "OSC 133 key", TempPerms::Refuse);
 }
 
 QByteArray newKey() {

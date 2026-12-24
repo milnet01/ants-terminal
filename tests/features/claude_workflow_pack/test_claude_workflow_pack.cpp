@@ -17,6 +17,8 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
+#include <unistd.h>
+
 #include <functional>
 #include <tuple>
 #include <utility>
@@ -128,6 +130,22 @@ TEST(ClaudeWorkflowPack, Inv1OnCopiesAddsAndInstalls) {
     EXPECT_TRUE(QFileInfo::exists(copy + "/plugins/ants-workflow/skeleton/.gitignore"));
     EXPECT_TRUE(QFileInfo(copy + "/plugins/ants-workflow/tools/run.sh").isExecutable());
     EXPECT_TRUE(config.claudeWorkflowPackEnabled());
+}
+
+TEST(ClaudeWorkflowPack, Inv8AFailedCopyKeepsTheLiveOne) {
+    if (::geteuid() == 0) GTEST_SKIP() << "root reads a mode-000 file";
+    Box box;
+    Config config;
+    ASSERT_TRUE(flip(config, {box.pack}, true).first);
+    const QString copy = WorkflowPackSwitch::userCopyDir();
+    box.listMarketplaceAt(copy);
+    const QString script = box.pack + "/plugins/ants-workflow/tools/run.sh";
+    ASSERT_TRUE(QFile::setPermissions(script, QFileDevice::Permissions()));
+    const auto [on, status] = flip(config, {box.pack}, true);
+    QFile::setPermissions(script, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    EXPECT_TRUE(status.startsWith("Off")) << status.toStdString();
+    EXPECT_TRUE(QFileInfo::exists(copy + "/plugins/ants-workflow/tools/run.sh"));
+    EXPECT_FALSE(QFileInfo::exists(copy + ".new"));
 }
 
 TEST(ClaudeWorkflowPack, Inv2NoPackRunsNothing) {
