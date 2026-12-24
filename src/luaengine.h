@@ -92,6 +92,10 @@ public:
     // before the engine is threaded.
     qint64 pcallBudgetMs() const { return m_pcallBudgetMs; }
 
+    // ANTS-8075 — how long the current handler has waited on the GUI thread,
+    // a wait still in progress included. Any thread.
+    qint64 guiWaitedMs() const;
+
     // Per-pcall wall-clock budget (default at m_pcallBudgetMs). Plugins
     // keep the default. runQuery sets it as the project_query per-call
     // timeout, and timeout-enforcement tests drop it to a small value to
@@ -109,6 +113,11 @@ public:
     // ANTS-6506 — distinct ants.palette.register entries one plugin may hold;
     // the next distinct one raises a Lua error.
     static constexpr int kMaxPaletteEntries = 64;
+    // ANTS-8075 — the longest title, action and hotkey, in bytes, of one
+    // palette entry: each is part of a one-line menu row.
+    static constexpr int kMaxPaletteTitleBytes = 200;
+    static constexpr int kMaxPaletteActionBytes = 200;
+    static constexpr int kMaxPaletteHotkeyBytes = 64;
     // ANTS-6507 — ants.send: one message over kMaxSendBytes raises a Lua
     // error; past kMaxSendBytesPerSecond sends are dropped and counted.
     static constexpr int kMaxSendBytes = 64 * 1024;
@@ -203,8 +212,8 @@ public:
     // caller's thread resumes; the worker is kept as a zombie while it runs
     // (its lua_State is owned by the stuck C frame). Each call first deletes
     // zombies that have finished, and refuses while kMaxQueryZombies are
-    // still running. Called on the MCP dispatch worker (ANTS-4682); the
-    // zombie list assumes one calling thread.
+    // still running. Called on the MCP dispatch worker (ANTS-4682), one
+    // per window, so a mutex guards the zombie list.
     static QueryResult runQueryThreaded(const QString &code,
                                         const QString &root,
                                         qint64 timeoutMs, int resultCapBytes);
@@ -364,9 +373,14 @@ private:
     // budget kill spuriously. Started in startPcallBudget(); !isValid() == unarmed.
     QElapsedTimer m_pcallTimer;
     // ANTS-5107 — time this pcall spent blocked in settings.get / set,
-    // waiting on the GUI thread. It is not the plugin's time, so the hook
-    // subtracts it from the budget. Worker-only; reset in startPcallBudget().
-    qint64 m_pcallWaitedMs = 0;
+    // waiting on the GUI thread. It is not the plugin's time, so the hook and
+    // the health tick subtract it. Written by the worker, atomic because
+    // guiWaitedMs() reads both from the GUI thread; reset in
+    // startPcallBudget().
+    std::atomic<qint64> m_pcallWaitedMs{0};
+    std::atomic<qint64> m_waitSinceMs{-1};   // -1 when not waiting
+    void beginGuiWait();
+    void endGuiWait();
     // Default budget: big enough to let a normal plugin finish (most
     // fire-and-forget handlers complete in single-digit ms), small enough
     // that the user notices a stall as "snappy still" rather than "frozen."

@@ -1171,11 +1171,17 @@ ParsedOutput parseToolOutput(const QString &tool,
                     ++outOfScopeEntries;
                     continue;
                 }
-                if (e.value(QStringLiteral("fatal")).toBool()
+                // ANTS-8076 — a file ESLint ignored got no coverage either.
+                const bool ignored = e.value(QStringLiteral("ignored")).toBool();
+                if ((ignored || e.value(QStringLiteral("fatal")).toBool())
                     && !out.parseFailureFiles.contains(fileStr)) {
                     out.parseFailureFiles.append(fileStr);
                     out.parseFailureReasons.insert(
                         fileStr, (tool + QStringLiteral(": ") + msg).left(200));
+                }
+                if (ignored) {
+                    ++emptyEntries;   // not a finding
+                    continue;
                 }
                 // rawCount keeps the tool's raw total, suppressions included.
                 if (suppressed(ruleStr, fileStr, msg)) continue;
@@ -2093,23 +2099,69 @@ QString flagSafeScopedPath(const QString &p) {
     return flagSafeScopedPathImpl(p);
 }
 
-QString eslintSkipReason(const QString &projectRoot, bool named) {
-    // ESLint looks in the folder it runs in, then in each one above it.
-    bool configured = false;
-    QDir dir(projectRoot);
+namespace {
+
+bool holdsEslintConfig(const QDir &dir) {
+    const QStringList configs = dir.entryList(
+        {QStringLiteral("eslint.config.*"), QStringLiteral(".eslintrc"),
+         QStringLiteral(".eslintrc.*")}, QDir::Files | QDir::Hidden);
+    if (!configs.isEmpty()) return true;
+    QFile manifest(dir.filePath(QStringLiteral("package.json")));
+    return manifest.open(QIODevice::ReadOnly)
+        && QJsonDocument::fromJson(manifest.readAll()).object()
+               .contains(QStringLiteral("eslintConfig"));
+}
+
+// ESLint looks in a folder, then in each one above it.
+bool eslintConfigAtOrAbove(QDir dir) {
     do {
-        const QStringList configs = dir.entryList(
-            {QStringLiteral("eslint.config.*"), QStringLiteral(".eslintrc"),
-             QStringLiteral(".eslintrc.*")}, QDir::Files | QDir::Hidden);
-        QFile manifest(dir.filePath(QStringLiteral("package.json")));
-        configured = !configs.isEmpty()
-            || (manifest.open(QIODevice::ReadOnly)
-                && QJsonDocument::fromJson(manifest.readAll()).object()
-                       .contains(QStringLiteral("eslintConfig")));
-    } while (!configured && dir.cdUp());
-    if (named) return configured ? QString() : QStringLiteral("no_eslint_config");
-    return configured ? QStringLiteral("runs_project_code: name eslint in tools to run it")
-                      : QString();
+        if (holdsEslintConfig(dir)) return true;
+    } while (dir.cdUp());
+    return false;
+}
+
+// Is there a config below `projectRoot`? Looks past the folders a whole-tree
+// run leaves out, and gives up after kFolderLimit folders.
+bool eslintConfigBelow(const QString &projectRoot) {
+    constexpr int kFolderLimit = 5000;
+    QStringList queue{projectRoot};
+    for (int i = 0; i < queue.size() && i < kFolderLimit; ++i) {
+        const QDir dir(queue.at(i));
+        if (i > 0 && holdsEslintConfig(dir)) return true;
+        const QStringList subs =
+            dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+        for (const QString &sub : subs) {
+            if (sub.startsWith(QLatin1String("build"))
+                || AuditEngine::excludedDirNames().contains(sub))
+                continue;
+            queue << dir.filePath(sub);
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+QString eslintSkipReason(const QString &projectRoot, bool named,
+                         const QStringList &scopedPaths) {
+    const QDir root(projectRoot);
+    const bool configured = eslintConfigAtOrAbove(root);
+    if (!named)
+        return configured
+            ? QStringLiteral("runs_project_code: name eslint in tools to run it")
+            : QString();
+    if (configured) return QString();
+    // ANTS-8076 — a monorepo keeps one config per package.
+    for (const QString &path : scopedPaths) {
+        const QFileInfo target(root.absoluteFilePath(path));
+        if (eslintConfigAtOrAbove(QDir(target.isDir() ? target.absoluteFilePath()
+                                                      : target.absolutePath())))
+            return QString();
+    }
+    return eslintConfigBelow(projectRoot)
+        ? QStringLiteral("no_eslint_config at the project root; configs sit in "
+                         "subfolders, so give paths under one")
+        : QStringLiteral("no_eslint_config");
 }
 
 // ANTS-3394 — test hook delegating to the anonymous-namespace argv builder.
@@ -2637,11 +2689,13 @@ void listShellScripts(const RunRequest &req, const QString &canonProject,
 // ANTS-7860 — drops eslint when it has no config to run, and tells a default
 // sweep of a project with one that eslint was left out.
 void checkEslint(const RunRequest &req, const QString &canonProject,
+                 const ScopePlan &scope,
                  QHash<QString, QString> &toolAbsPath, RunResult &r) {
     const QString tool = QStringLiteral("eslint");
     const bool named = toolAbsPath.contains(tool);
     if (!named && !req.tools.isEmpty()) return;
-    const QString reason = internal::eslintSkipReason(canonProject, named);
+    const QString reason = internal::eslintSkipReason(
+        canonProject, named, scope.perToolPaths.value(tool));
     if (reason.isEmpty()) return;
     toolAbsPath.remove(tool);
     r.toolsSkipped.append({tool, reason});
@@ -3362,7 +3416,7 @@ RunResult runAudit(const RunRequest &req) {
     if (!resolveScope(req, canonProject, toolAbsPath, scope, r)) return r;
     applyExcludePaths(req, toolAbsPath, scope.perToolPaths, r);
     listShellScripts(req, canonProject, filters.gitIgnored, toolAbsPath, scope, r);
-    checkEslint(req, canonProject, toolAbsPath, r);
+    checkEslint(req, canonProject, scope, toolAbsPath, r);
 
     // ── ANTS-1446 — compile_commands.json include-path validation.
     // Only relevant when clazy or clang-tidy is in the resolved tool

@@ -27,6 +27,9 @@ struct PluginInfo {
     QJsonObject settingsSchema; // Manifest v2 "settings_schema" (JSON Schema subset)
     QJsonObject keybindings; // Manifest v2 "keybindings" { "action-id": "Ctrl+Shift+X", ... }
     bool enabled = true;
+    // ANTS-8075 — filled only for the permission prompt: requested
+    // permissions the user has already refused.
+    QStringList refusedPermissions;
 };
 
 // Discovers, loads, and manages Lua plugins
@@ -110,6 +113,13 @@ public:
         m_grantLoad = std::move(load);
         m_grantSave = std::move(save);
     }
+    // ANTS-8075 — the permissions the user has already been asked about,
+    // refused ones included. `add` adds to the plugin's list. Unset, only
+    // granted permissions count as asked.
+    void setAskedStore(GrantStore load, GrantSave add) {
+        m_askedLoad = std::move(load);
+        m_askedAdd = std::move(add);
+    }
 
 signals:
     void sendToTerminal(const QString &text);
@@ -142,6 +152,7 @@ private slots:
     void healthTick();
 
 private:
+    void scanOnce(const QStringList &enabledList, const QStringList &disabledList);
     void loadPlugin(const PluginInfo &info);
     void unloadAll();
     void wireEngine(LuaEngine *engine);
@@ -204,4 +215,9 @@ private:
     PermissionPrompt m_permissionPrompt;
     GrantStore m_grantLoad;
     GrantSave m_grantSave;
+    GrantStore m_askedLoad;
+    GrantSave m_askedAdd;
+
+    bool m_scanning = false;      // ANTS-8075 — see scanAndLoad()
+    bool m_rescanWanted = false;
 };

@@ -482,6 +482,10 @@ public:
     // Manifest v2: per-plugin permission grants, persisted across runs.
     QStringList pluginGrants(const QString &pluginName) const;
     void setPluginGrants(const QString &pluginName, const QStringList &grants);
+    // ANTS-8075 — permissions already put to the user, refused or revoked
+    // ones included, so they are not prompted for again.
+    QStringList pluginAskedPermissions(const QString &pluginName) const;
+    void addPluginAskedPermissions(const QString &pluginName, const QStringList &perms);
     // Plugin-owned key/value settings (backing store for ants.settings.get/set)
     QString pluginSetting(const QString &pluginName, const QString &key) const;
     // ANTS-5419 — limits in UTF-8 bytes. The total is every key and value one

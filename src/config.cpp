@@ -289,7 +289,8 @@ void Config::mergeFileChanges(const QString &path) {
 // rationale lives at MainWindow::onConfigFileChanged — short-circuiting a
 // no-op save() at the setter is the primary defense against the
 // inotify-fileChanged-loop class of bug. The setters that edit one entry of a
-// nested object (setKeybinding, setPluginGrants, setPluginSetting,
+// nested object (setKeybinding, setPluginGrants, addPluginAskedPermissions,
+// setPluginSetting,
 // trustAuditRulePack, untrustAuditRulePack) assign m_data directly and carry
 // their own equal-value early return; setRawData compares the whole object.
 bool Config::storeIfChanged(const QString &key, const QJsonValue &value) {
@@ -1356,6 +1357,7 @@ void Config::setPluginEnabled(const QString &folder, bool enabled) {
 // --- Manifest v2 per-plugin grants + settings ---
 // Config shape (JSON):
 //   "plugin_grants": { "<pluginName>": ["perm1", "perm2"], ... }
+//   "plugin_asked":  { "<pluginName>": ["perm1", "perm2"], ... }
 //   "plugin_settings": { "<pluginName>": { "key": "value", ... }, ... }
 
 QStringList Config::pluginGrants(const QString &pluginName) const {
@@ -1368,8 +1370,30 @@ void Config::setPluginGrants(const QString &pluginName, const QStringList &grant
     QJsonArray arr;
     for (const QString &g : grants) arr.append(g);
     if (all.value(pluginName).toArray() == arr) return;
+    // ANTS-8075 — a revoked grant was asked about, so it stays remembered.
+    addPluginAskedPermissions(pluginName, pluginGrants(pluginName));
     all[pluginName] = arr;
     m_data["plugin_grants"] = all;
+    save();
+}
+
+QStringList Config::pluginAskedPermissions(const QString &pluginName) const {
+    const QJsonObject asked = m_data.value("plugin_asked").toObject();
+    return readStringList(asked.value(pluginName).toArray());
+}
+
+void Config::addPluginAskedPermissions(const QString &pluginName, const QStringList &perms) {
+    QStringList merged = pluginAskedPermissions(pluginName);
+    bool changed = false;
+    for (const QString &p : perms) {
+        if (merged.contains(p)) continue;
+        merged << p;
+        changed = true;
+    }
+    if (!changed) return;
+    QJsonObject all = m_data.value("plugin_asked").toObject();
+    all[pluginName] = QJsonArray::fromStringList(merged);
+    m_data["plugin_asked"] = all;
     save();
 }
 

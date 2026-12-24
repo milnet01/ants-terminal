@@ -117,7 +117,9 @@ Un-granted permissions result in the corresponding `ants.*` table being
 `if ants.clipboard then ... end`. An event whose permission is not
 granted still registers without error; its handler simply never runs. Grants persist in `config.json`
 (`plugin_grants: {"<name>": [...]}`); subsequent loads don't re-prompt unless
-the manifest requests a new permission the user hasn't yet granted.
+the manifest requests a permission the user has not been asked about. A
+refused or revoked permission is remembered (`plugin_asked`), shows unticked
+in any later prompt, and can be granted in Settings.
 
 ## Entry Point (`init.lua`)
 
@@ -334,7 +336,8 @@ opening the palette. Registering the same `title` and `action` again
 replaces the entry; if that happens faster than the terminal applies it,
 only the latest is applied. A plugin may hold 64 entries; registering a
 new `title` and `action` past that raises an error, while replacing one it
-holds still works.
+holds still works. A `title` or `action` over 200 bytes, or a `hotkey` over 64
+bytes, raises an error and stores nothing.
 
 ```lua
 ants.palette.register({

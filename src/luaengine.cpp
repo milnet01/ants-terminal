@@ -13,6 +13,7 @@
 #include <climits>
 #include <lua.hpp>
 #include <atomic>
+#include <chrono>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -22,6 +23,8 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QThread>
 #include <QVector>
 #include <algorithm>
@@ -296,7 +299,7 @@ void LuaEngine::instructionHook(lua_State *L, lua_Debug * /*ar*/) {
     // !isValid() == unarmed (startPcallBudget not yet called).
     const bool wallExpired =
         eng->m_pcallBudgetMs > 0 && eng->m_pcallTimer.isValid()
-        && eng->m_pcallTimer.elapsed() - eng->m_pcallWaitedMs > eng->m_pcallBudgetMs;
+        && eng->m_pcallTimer.elapsed() - eng->m_pcallWaitedMs.load() > eng->m_pcallBudgetMs;
     if (wallExpired) {
         eng->m_timedOut = true;
         eng->m_killed = true;
@@ -327,6 +330,29 @@ void LuaEngine::startPcallBudget() {
     // The default budget and why it is that size: see m_pcallBudgetMs.
     m_pcallTimer.start();  // ANTS-2205 — monotonic budget clock
     m_pcallWaitedMs = 0;
+}
+
+namespace {
+qint64 steadyMs() {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+}  // namespace
+
+void LuaEngine::beginGuiWait() {
+    m_waitSinceMs = steadyMs();
+}
+
+void LuaEngine::endGuiWait() {
+    // Added before the start is cleared, so a reader never misses the wait.
+    m_pcallWaitedMs += steadyMs() - m_waitSinceMs.load();
+    m_waitSinceMs = -1;
+}
+
+qint64 LuaEngine::guiWaitedMs() const {
+    const qint64 since = m_waitSinceMs.load();   // first: see endGuiWait()
+    const qint64 done = m_pcallWaitedMs.load();
+    return since < 0 ? done : done + steadyMs() - since;
 }
 
 int LuaEngine::timedPcall(int nargs, int nresults) {
@@ -707,6 +733,8 @@ int LuaEngine::lua_ants_send(lua_State *L) {
     if (len > static_cast<size_t>(kMaxSendBytes))
         return luaL_error(L, "ants.send: text is %d bytes; the limit is %d",
                           static_cast<int>(qMin<size_t>(len, INT_MAX)), kMaxSendBytes);
+    // ANTS-8075 — nothing to write, and no cost for the rate cap to count.
+    if (len == 0) return 0;
     if (engine && engine->admitMessage(engine->m_sendBytesInWindow, kMaxSendBytesPerSecond,
                                        engine->m_droppedSends, static_cast<int>(len))) {
         // ANTS-7291 — the length, so a zero byte does not end the text.
@@ -916,11 +944,10 @@ int LuaEngine::lua_ants_settings_get(lua_State *L) {
         bool pushed = false;
         {
             QString out;
-            QElapsedTimer waited;
-            waited.start();
+            engine->beginGuiWait();   // ANTS-5107
             emit engine->settingsGetRequested(engine->pluginName(),
                                                QString::fromUtf8(key), out);
-            engine->m_pcallWaitedMs += waited.elapsed();  // ANTS-5107
+            engine->endGuiWait();
             isNull = out.isNull();
             if (!isNull) {
                 // ANTS-1802 — NUL-safe length-counted push
@@ -962,13 +989,12 @@ int LuaEngine::lua_ants_settings_set(lua_State *L) {
     char refusal[256] = {};
     {
         QString error;
-        QElapsedTimer waited;
-        waited.start();
+        engine->beginGuiWait();   // ANTS-5107
         emit engine->settingsSetRequested(
             engine->pluginName(),
             QString::fromUtf8(key, static_cast<qsizetype>(keyLen)),
             QString::fromUtf8(value, static_cast<qsizetype>(valueLen)), error);
-        engine->m_pcallWaitedMs += waited.elapsed();  // ANTS-5107
+        engine->endGuiWait();
         if (!error.isEmpty())
             qstrncpy(refusal, error.toUtf8().constData(), sizeof refusal);
     }
@@ -984,16 +1010,34 @@ int LuaEngine::lua_ants_palette_register(lua_State *L) {
     // Pull title / action / hotkey out of the table — all strings, hotkey
     // optional. action is the payload echoed back via PaletteAction event;
     // title is the visible label; hotkey is a Qt key sequence string.
+    size_t titleLen = 0;
+    size_t actionLen = 0;
+    size_t hotkeyLen = 0;
     lua_getfield(L, 1, "title");
-    const char *title = lua_tostring(L, -1);
+    const char *title = lua_tolstring(L, -1, &titleLen);
     lua_getfield(L, 1, "action");
-    const char *action = lua_tostring(L, -1);
+    const char *action = lua_tolstring(L, -1, &actionLen);
     lua_getfield(L, 1, "hotkey");
-    const char *hotkey = lua_tostring(L, -1);
+    const char *hotkey = lua_tolstring(L, -1, &hotkeyLen);
 
     if (!title || !title[0] || !action || !action[0]) {
         lua_pop(L, 3);
         return luaL_error(L, "ants.palette.register requires non-empty 'title' and 'action'");
+    }
+
+    // ANTS-8075 — the entry is held outside the Lua heap cap, so each field
+    // is bounded before anything is copied.
+    const struct { const char *name; size_t len; int limit; } fields[] = {
+        {"title", titleLen, kMaxPaletteTitleBytes},
+        {"action", actionLen, kMaxPaletteActionBytes},
+        {"hotkey", hotkeyLen, kMaxPaletteHotkeyBytes},
+    };
+    for (const auto &field : fields) {
+        if (field.len <= static_cast<size_t>(field.limit)) continue;
+        lua_pop(L, 3);
+        return luaL_error(L, "ants.palette.register: '%s' is %d bytes; the limit is %d",
+                          field.name, static_cast<int>(qMin<size_t>(field.len, INT_MAX)),
+                          field.limit);
     }
 
     // ANTS-6506 — a new title and action past the cap is refused; one the
@@ -1225,16 +1269,15 @@ QByteArray serializeJsonValue(const QJsonValue &v) {
 // §2.4 — detached query workers. A worker stuck in an uninterruptible C call
 // owns its lua_State frame and can't be safely joined or freed while it runs;
 // runQueryThreaded deletes it once its thread has finished (ANTS-5107). RAM
-// consequence in spec §4. Read and written ONLY from the
-// single-threaded MCP dispatch thread, so no lock is needed — the only
-// theoretical race is re-entrancy via a nested-loop dispatch, which this path
-// never triggers (ANTS-2194).
+// consequence in spec §4. ANTS-8075 — each window has its own dispatch
+// worker, so every access holds g_queryZombiesMutex, never across a join.
 // ANTS-5632 — each zombie keeps the heap result slot its worker writes, so
 // reaping frees both; the slot can hold a result up to result_cap_bytes.
 struct QueryZombie {
     QThread *worker;
     LuaEngine::QueryResult *slot;
 };
+QMutex g_queryZombiesMutex;
 QVector<QueryZombie> g_queryZombies;
 // ANTS-2194 — hard ceiling on wedged query workers. A worker can't be reaped
 // while it is wedged, so an unbounded wedge-loop would leak, per wedged
@@ -1524,26 +1567,35 @@ LuaEngine::QueryResult LuaEngine::runQueryThreaded(const QString &code, const QS
     // ANTS-5107 — a detached worker that has since finished is no longer
     // wedged. Never removed, finished workers filled the cap and every later
     // query was refused for the life of the process.
-    for (auto it = g_queryZombies.begin(); it != g_queryZombies.end();) {
-        if (it->worker->isFinished()) {
-            delete it->worker;
-            delete it->slot;
-            it = g_queryZombies.erase(it);
-        } else {
-            ++it;
+    QVector<QueryZombie> finished;
+    qsizetype wedged = 0;
+    {
+        QMutexLocker lock(&g_queryZombiesMutex);
+        for (auto it = g_queryZombies.begin(); it != g_queryZombies.end();) {
+            if (it->worker->isFinished()) {
+                finished.append(*it);
+                it = g_queryZombies.erase(it);
+            } else {
+                ++it;
+            }
         }
+        wedged = g_queryZombies.size();
+    }
+    // Deleted unlocked: ~QThread can wait for a thread still winding down.
+    for (const QueryZombie &done : std::as_const(finished)) {
+        delete done.worker;
+        delete done.slot;
     }
     // ANTS-2194 — back-pressure: if too many prior workers are already wedged,
     // refuse rather than spawn yet another doomed (unreapable) thread. Bounds the
-    // leak under a pathological wedge-loop. Only ever read/written on the single
-    // dispatch thread (same precondition as g_queryZombies.append below).
-    if (g_queryZombies.size() >= kMaxQueryZombies) {
+    // leak under a pathological wedge-loop.
+    if (wedged >= kMaxQueryZombies) {
         QueryResult out;
         out.ok    = false;
         out.code  = QStringLiteral("query_error");
         out.error = QStringLiteral("project_query: %1 query workers already wedged "
                                    "(cap %2) — refusing new threaded query")
-                        .arg(g_queryZombies.size()).arg(kMaxQueryZombies);
+                        .arg(wedged).arg(kMaxQueryZombies);
         return out;
     }
 
@@ -1569,11 +1621,15 @@ LuaEngine::QueryResult LuaEngine::runQueryThreaded(const QString &code, const QS
     // Detached — the snippet is stuck in an uninterruptible C call past the
     // join deadline. Keep worker + slot alive (the worker still writes the
     // slot); the dispatch worker resumes now with query_timeout.
-    g_queryZombies.append({worker, slot});
+    {
+        QMutexLocker lock(&g_queryZombiesMutex);
+        g_queryZombies.append({worker, slot});
+        wedged = g_queryZombies.size();
+    }
     // ANTS-2194 — log the running zombie count so a wedge-loop is observable
     // (a steadily climbing number is the signal a snippet class reliably hangs).
     qWarning("project_query: detached wedged worker; %d now leaked (cap %d)",
-             static_cast<int>(g_queryZombies.size()), kMaxQueryZombies);
+             static_cast<int>(wedged), kMaxQueryZombies);
     QueryResult out;
     out.ok    = false;
     out.code  = QStringLiteral("query_timeout");

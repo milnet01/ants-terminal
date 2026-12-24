@@ -102,6 +102,20 @@ fails on pre-fix source (none of the symbols exist yet).
   `m_statusMessage` is null; `setupStatusWidgets` shows it once the label
   is on the bar. `Ants6849PluginStatusBeforeTheLabelIsHeld`.
 
+- **INV-13 (ANTS-8075) — an empty `ants.send` posts nothing.**
+  `Ants8075EmptySendsAreNotPosted`.
+- **INV-14 (ANTS-8075) — palette fields are bounded in size.** A title, action
+  or hotkey over its byte limit raises a Lua error and stores nothing.
+  `Ants8075PaletteFieldsAreBoundedInSize`.
+- **INV-15 (ANTS-8075) — the health check does not count time waiting on the
+  GUI thread.** `Ants8075HealthIgnoresTimeWaitingOnTheGui`.
+- **INV-16 (ANTS-8075) — a reload asked for during a permission prompt runs
+  after the scan.** `Ants8075ReloadDuringThePromptRunsAfterTheScan`.
+- **INV-17 (ANTS-8075) — a refused or revoked permission is not asked for
+  again**; a later prompt for a new one shows it refused.
+  `Ants8075ARefusedPermissionIsNotAskedAgain`,
+  `Ants8075ARevokedGrantStaysAsked`.
+
 ## Out of scope
 
 - Wiring the dormant `keypress`/`output`/`line`/`prompt` events and their

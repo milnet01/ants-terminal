@@ -140,7 +140,8 @@ struct ToolResult {
     // ANTS-3585 — source files this tool failed to PARSE (cppcheck syntaxError
     // / internalError / … on a TU its frontend can't handle, e.g. C++23). A
     // file here got ZERO coverage. An eslint parse error counts too
-    // (ANTS-7860). Empty for other tools and clean runs.
+    // (ANTS-7860), and so does a file ESLint ignored (ANTS-8076). Empty for
+    // other tools and clean runs.
     QStringList parseFailureFiles;
     // ANTS-3706 — file → "<checkId>: <first diagnostic>", the reason that file
     // failed to parse. Same key set as parseFailureFiles. Distinguishes a
@@ -482,9 +483,11 @@ QHash<QString, QJsonArray> applyConfidenceFloor(
 
 // ANTS-7860 — why eslint does not run in `projectRoot`, as a tools_skipped
 // reason; empty when it runs, or when there is nothing to say. `named`: the
-// caller asked for eslint. A named run with no ESLint config is skipped. An
-// unnamed one is reported only where a config exists.
-QString eslintSkipReason(const QString &projectRoot, bool named);
+// caller asked for eslint. A named run is skipped unless a config sits in the
+// root or above it, or in the folder of one of `scopedPaths` or above it. An
+// unnamed one is reported only where the root has a config.
+QString eslintSkipReason(const QString &projectRoot, bool named,
+                         const QStringList &scopedPaths = {});
 
 // ANTS-3394 — test hook exposing the per-tool argv builder so the default
 // exclusion-set wiring can be asserted without spawning a real tool.

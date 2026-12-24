@@ -351,7 +351,9 @@ void PluginManager::healthTick() {
         // re-arms eventStarted per handler so each stays short; a worker stuck
         // in one C call emits eventStarted then never eventCompleted, so its
         // execution time ages past the deadline. INV-3.
-        if (now - it.value() > engine->pcallBudgetMs() + m_healthGraceMs)
+        // ANTS-8075 — time spent waiting on this thread is not the plugin's.
+        const qint64 ran = now - it.value() - engine->guiWaitedMs();
+        if (ran > engine->pcallBudgetMs() + m_healthGraceMs)
             toDemote << engine;
     }
     for (LuaEngine *engine : toDemote) {
@@ -428,11 +430,29 @@ static void readManifestInto(PluginInfo &info, const QString &manifestPath) {
 }
 
 void PluginManager::scanAndLoad(const QStringList &enabledList, const QStringList &disabledList) {
+    m_watchedEnabled = enabledList;  // the newest request, for hot-reload too
+    m_watchedDisabled = disabledList;
+    // ANTS-8075 — a permission prompt runs a nested event loop, so a reload
+    // can be asked for inside a scan. It runs once that scan has ended.
+    if (m_scanning) {
+        m_rescanWanted = true;
+        return;
+    }
+    m_scanning = true;
+    do {
+        m_rescanWanted = false;
+        // Copies: a request made during the scan overwrites the members.
+        const QStringList enabled = m_watchedEnabled;
+        const QStringList disabled = m_watchedDisabled;
+        scanOnce(enabled, disabled);
+    } while (m_rescanWanted);
+    m_scanning = false;
+}
+
+void PluginManager::scanOnce(const QStringList &enabledList, const QStringList &disabledList) {
     emit pluginsAboutToLoad();   // ANTS-6846 — before any plugin can run
     unloadAll();
     m_plugins.clear();
-    m_watchedEnabled = enabledList;  // remembered for hot-reload
-    m_watchedDisabled = disabledList;
 
     if (m_pluginDir.isEmpty()) return;
 
@@ -575,10 +595,13 @@ void PluginManager::loadPlugin(const PluginInfo &info) {
     QStringList granted;
     if (!info.permissions.isEmpty()) {
         QStringList saved = m_grantLoad ? m_grantLoad(info.name) : QStringList{};
-        // If any requested permission isn't already granted, re-prompt the user.
+        // ANTS-8075 — prompt only for a permission the user has not been
+        // asked about; a saved grant counts as asked.
+        QStringList asked = saved;
+        if (m_askedLoad) asked += m_askedLoad(info.name);
         bool needsPrompt = false;
         for (const auto &p : info.permissions) {
-            if (!saved.contains(p)) { needsPrompt = true; break; }
+            if (!asked.contains(p)) { needsPrompt = true; break; }
         }
         if (needsPrompt && m_permissionPrompt) {
             // Intersect the
@@ -592,13 +615,18 @@ void PluginManager::loadPlugin(const PluginInfo &info) {
             // intersection here is automatically also filtered
             // against the canonical list — no path lets unknown
             // permission strings reach engine->setPermissions.
-            QStringList raw = m_permissionPrompt(info, info.permissions);
+            PluginInfo shown = info;
+            for (const QString &p : info.permissions) {
+                if (asked.contains(p) && !saved.contains(p)) shown.refusedPermissions << p;
+            }
+            QStringList raw = m_permissionPrompt(shown, info.permissions);
             for (const QString &p : raw) {
                 if (info.permissions.contains(p)) granted << p;
             }
             if (m_grantSave) m_grantSave(info.name, granted);
+            if (m_askedAdd) m_askedAdd(info.name, info.permissions);
         } else {
-            // Reached when the saved grants cover the request, or when a
+            // Reached when nothing requested is new to the user, or when a
             // prompt is needed but none is wired.
             // Indie-review-2026-05-14 lane-6 M-2: filter the saved
             // grant list against the manifest's CURRENT permissions
