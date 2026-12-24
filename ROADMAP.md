@@ -128246,6 +128246,7 @@ reader before it was filed.
   Lanes: workspace, readregion.
 
 - 📋 [ANTS-8097] **Low faults in mutation_probe, read_regions and file_outline.**
+  C333 also holds for a `new` that is not text: refuse both.
   From the full review; each is checked against the code before it is
   fixed:
   - C324, readregion.cpp: read_regions attaches an etag to failed items.
