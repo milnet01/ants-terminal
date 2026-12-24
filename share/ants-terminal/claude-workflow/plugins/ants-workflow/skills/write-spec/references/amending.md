@@ -6,8 +6,7 @@ An amendment edits a spec that already exists. It needs a few of
 
 Each line names the step that owns it. **Where a line and its owner
 differ, the owner governs.** Open the owner when a line does not settle
-your case. *(Declared housekeeping, with the paragraph above: reading cost
-and this skill's integrity.)* Steps 1 to 7 are in
+your case. Steps 1 to 7 are in
 `references/writing-the-spec.md`, Step 8 in `references/fold-back.md`, and
 § Rules in `SKILL.md`.
 

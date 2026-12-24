@@ -4,7 +4,7 @@
 `skills/_shared/rationale-file.md`.** It carries the run-path rule, its scope,
 and what a dated figure keeps by staying here.
 
-Loaded on demand. **Declared housekeeping, with a row in § Run housekeeping** —
+Loaded on demand. **Declared housekeeping, with a row in `design.md` § Run housekeeping** —
 remove it and a run detects, invokes, calibrates and reports identically. What
 it buys is a later editor's ability to tell a rule that earned its place from
 one that merely sounds right.

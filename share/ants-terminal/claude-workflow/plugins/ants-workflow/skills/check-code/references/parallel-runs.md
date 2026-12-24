@@ -1,7 +1,7 @@
 # Parallel tool runs — orchestration notes
 
-Loaded by `check-code` step 5 when running multiple tools concurrently via
-background Bash. Captures the non-obvious gotchas around output capture,
+Loaded by `check-code` step 5 when running multiple tools concurrently under
+`cc-job`. Captures the non-obvious gotchas around output capture,
 session IDs, completion waits, and runaway-scan detection.
 
 **The whole-file housekeeping label is NARROWED, because it was false for
@@ -25,10 +25,13 @@ fire where it should not, and two below did.
 **This is a PURPOSE rule, not housekeeping.** An uncaptured tool's findings
 reach nobody, so what the tool decided is found by no one.
 
-`> file 2>&1` redirection does **not** reliably capture output from
-background Bash tasks. Files often end up 0 bytes. Use one of:
+`cc-job` logs stdout and stderr together, so a machine-readable report needs
+its own file. Put it in the run's scratch folder,
+`<scratch>/<repo folder name>/check-code/<sessionid>/`
+(never `/tmp`). Use one of:
 
-- Pipe through `tee`: `semgrep ... 2>&1 | tee /tmp/audit-semgrep-<sessionid>.txt`.
+- Pipe through `tee` inside a shell: `bash -c 'semgrep ... 2>&1 | tee
+  <scratch>/audit-semgrep.txt'`.
 - The tool's own output flag (preferred): semgrep `--output`, gitleaks
   `--report-path`, ruff `--output-file`.
 
@@ -57,22 +60,21 @@ output file before it finishes yields a non-empty, incomplete report. No
 0-byte stop condition catches that, so findings the tool decided never reach
 the report.
 
-Don't use `pgrep -f "a\|b\|c"` escaped-pipe wait loops — they race and
-exit early. Pick one:
+Start each tool as its own job, named `audit-<tool>-<sessionid>`:
 
-- Submit each tool as a separate `run_in_background: true` Bash and rely
-  on the per-task completion notification.
-- Poll each tool's output file until a known sentinel line appears.
-  **Unavailable for most of step 2's tools, and nothing decides which** — a
-  tool that writes JSON in one flush at exit emits no sentinel to poll for.
-  Recorded rather than dropped: where you cannot name the sentinel, this option
-  is not open and the choice falls to the other two.
-- Run serially via `wait` after each `&`.
+```bash
+cc-job start audit-<tool>-<sessionid> -- quiet-machine run check-code -- <cmd>
+cc-job wait audit-<tool>-<sessionid>
+```
+
+`cc-job wait` returns when the job ends, with the tool's exit code. Read the
+output only after it returns. Don't use `pgrep` wait loops: they race and exit
+early.
 
 ## Runaway scans
 
-If a background tool's CPU sits at >500% for more than 60 seconds, it's
-almost certainly scanning the wrong tree — kill it, narrow scope, restart.
+If a tool's CPU sits at >500% for more than 60 seconds, it's
+almost certainly scanning the wrong tree — `cc-job stop` it, narrow scope, restart.
 **What to narrow to is a JUDGEMENT and stays one** — nothing checks it. The
 `timed out` line below names the narrowed scope, which is what discloses it.
 

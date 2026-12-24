@@ -41,7 +41,8 @@ re-dispatched. Log escalated-vs-accepted-clean units so coverage is visible —
 never silently drop a unit.
 
 **Pass C — depth (strong model, escalated units only).** Re-dispatch only the
-escalation set to the strong model for the full cold-read: the complete base
+escalation set to the strong model (`--model opus`; `review-lane` pins
+Sonnet) for the full cold-read: the complete base
 brief, no severity floor. This is where the authoritative verdicts come from;
 Pass A only routes attention. Corroborated findings get the deepest scrutiny.
 

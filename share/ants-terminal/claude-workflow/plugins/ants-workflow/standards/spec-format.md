@@ -301,7 +301,7 @@ Bold key-values immediately under the H1:
   carrying history is a field with two jobs.
 - **Kind** (required, parsed) — same taxonomy as the roadmap `Kind:` field.
 - **Source** (required) — provenance: the roadmap id plus where the ask came
-  from (`user-request-DATE`, `code-quality-review-DATE lane-N`, an incident, a
+  from (`user-request-DATE`, `review-code-DATE`, an incident, a
   dependency surfaced while sizing another item).
 - **Relationship lines** where they apply: `**Blocker for:**`,
   `**Blocked by:**`, `**Pairs with:**`, `**Supersedes:** /

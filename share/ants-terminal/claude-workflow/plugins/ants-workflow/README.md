@@ -10,12 +10,12 @@ skill's main file, before any work.
 
 | Skill | Tokens to load |
 |---|---|
-| `ants-workflow:check-code` | ~16,602 |
-| `ants-workflow:locate-defect` | ~2,936 |
+| `ants-workflow:check-code` | ~15,129 |
+| `ants-workflow:locate-defect` | ~2,118 |
 | `ants-workflow:start-project` | ~6,418 |
-| `ants-workflow:write-code` | ~11,460 |
-| `ants-workflow:write-doc` | ~2,590 |
-| `ants-workflow:write-test` | ~9,361 |
+| `ants-workflow:write-code` | ~10,359 |
+| `ants-workflow:write-doc` | ~2,548 |
+| `ants-workflow:write-test` | ~7,939 |
 
 **No warranty.** The pack is shared as is. It is one person's working
 method, built for their own projects; check what it does before relying on

@@ -90,7 +90,7 @@ turn counts.
 loads the project's `CLAUDE.md` files, its memory index and a git snapshot.
 The tool runs the lane as its own `claude -p` session from a neutral
 directory, where only `<author-machine>/CLAUDE.md` loads; it reads the project by
-absolute path with `review-lane`'s grant. Measured on Rolodex: about 7k
+absolute path with `review-lane`'s grant. Measured on a project: about 7k
 tokens less on every turn of every lane, more where a project's `CLAUDE.md`
 is larger. It also removes a contamination channel (§ 6). **It also hides
 the project's limits, so the brief quotes any project rule that puts named
@@ -107,7 +107,7 @@ the `Agent` tool where it exits non-zero, or where its stderr line shows
 say so in the report. **Scope: a lane
 dispatch.** Not a `claude -p` of anything else, and not a subject that is
 `<author-machine>/CLAUDE.md` itself, which loads everywhere. *(Whether a headless
-lane judges as well as an in-session one: compared once, on Rolodex
+lane judges as well as an in-session one: compared once, on a project
 2026-10-19 (CFG-0652). On one brief, both lanes found the same central
 finding, and every other finding either raised held on checking. One run
 does not settle it. Each lane is a
@@ -223,7 +223,7 @@ Two independent runs measured the model version:
 used, the escalation bar is *a quoted line plus a concrete failure path*, never
 *any medium-or-above suspect*. Single-tier with few turns is the better lever.
 
-## 2a. A cheaper MODEL is not a cheaper lane
+## 2a. A cheaper model: what it costs and what it finds
 
 **Measured on one subject, same brief shape, 2026-09-26.** Two Opus lanes cost
 109,650 and 89,404 final-turn tokens over 15 and 14 tool calls. A Sonnet lane on
@@ -232,7 +232,8 @@ in § 2 say the same from the other end: 91–130k per lane for the cheap pass.
 
 **Why: the fixed read dominates.** A lane's cost is mostly reading its subject and
 its cross-references, which every model pays identically. The model changes what is
-FOUND, not what is spent.
+FOUND, not what is spent. The 2026-12-21 run below measured otherwise, so this holds
+for the 2026-09-26 subject only.
 
 **A note claiming the 36-lane saving came almost entirely from the DEPTH MODEL is
 withdrawn as unmeasured** — that run had no strong-model baseline to compare
@@ -240,13 +241,39 @@ against, so the claim had nothing behind it (withdrawn 2026-09-26 by its own
 author). Its depth lanes ran ~175–340k final-turn. It neither supports nor
 refutes this section.
 
-**Honest confound, since it cuts against the yield half of this:** the subject had
-been repaired between the Opus lanes and the Sonnet one, so their finding counts
-(6, 6 and 2) are not comparable and no conclusion about Sonnet's yield is drawn
-here. The COST comparison is sound — same subject, same brief, same section list.
-The one finding Sonnet did return was real, and it was a contradiction introduced
-by the Opus lanes' own fix pass ninety minutes earlier. **Refute by running both
-models against one UNREPAIRED subject and comparing verified findings per token.**
+**Yield and price, measured on an unrepaired subject, 2026-12-21 (CFG-1011).**
+Two Opus and two Sonnet `review-lane` lanes ran one brief on
+`tools/ci-gate-time.py` through `neutral-lane`. `finding-checker` settled every
+finding without knowing which model wrote it. All four lanes found both
+medium-severity defects. Opus lanes found 11 and 10 distinct confirmed defects;
+Sonnet lanes found 10 and 8, and one Sonnet finding was false. Opus alone found
+four low-severity defects; Sonnet alone found two. Opus cost $0.46 and $0.32 at
+about 94k tokens each; Sonnet cost $0.23 and $0.11 at about 59k. So on this
+subject Sonnet found what mattered at under half the price, and the fixed read
+was not the whole cost.
+
+**The second subject, 2026-12-21: a project's `services/media_cleanup.py`**, which
+deletes files. Same brief shape, same blind check. All four lanes found one
+medium-severity defect. The other medium one was found by one Opus lane only.
+Opus lanes found 9 and 6 distinct confirmed defects; Sonnet lanes found 7 and 6,
+each with one false finding. Opus cost $0.79 and $0.74 at about 495k tokens each;
+Sonnet $0.28 and $0.18 at 216k and 250k.
+
+**The third subject, 2026-12-22: a new a project spec** (MAME-CURATOR-1292),
+`review-contract`, two loops, one Opus and one Sonnet lane in each. The
+orchestrator knew the models, so this check was not blind. Every finding held.
+Opus found 7 and Sonnet 5; 3 were the same, 4 came from Opus alone and 2 from
+Sonnet alone. Opus cost $1.50 and Sonnet $0.68.
+
+**The default, decided 2026-12-21 (CFG-1011).** `review-lane` pins Sonnet. A
+run of two or more lanes dispatches one of them on Opus: `neutral-lane --model
+opus`, or the `Agent` tool's `model: opus`. A one-lane run stays on Sonnet.
+Nothing checks it.
+
+**Across the three subjects:** Sonnet costs a third to a half as much and finds most
+of what Opus finds. Each model found real defects the other missed on the first
+and third, which supports mixing them. A defect only one lane finds is found by chance, whatever the
+model, so lane count and lane variety matter as much as the model.
 
 ## 3. Sizing and structure
 

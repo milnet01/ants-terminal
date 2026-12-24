@@ -87,6 +87,12 @@ Python.
     `ThreadPoolExecutor` and `multiprocessing.Pool` take the same cap.
   - `for line in f` or `f.read(1 << 20)` in a loop, not `f.read()`
     on a file that can be large.
+  - Set `tmp_path_retention_count = 1` under `[tool.pytest.ini_options]`.
+    pytest otherwise keeps the `tmp_path` folders of several runs under the
+    system temp directory, which can be RAM. Do not set
+    `tmp_path_retention_policy = "failed"`: it deletes a passing test's folder
+    at that test's teardown, while a `monkeypatch` of `os` may still be
+    active. Nothing checks either setting.
   - In a helper with several commands, import a heavy library such as
     `numpy`, `torch` or `PIL` inside the function that needs it.
   - A script you may not edit: on Python 3.13 or later,

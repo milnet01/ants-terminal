@@ -55,8 +55,9 @@ project set where every repo has workflows, this is the largest gap.
 | `pinact` | 4.1.1 | Action **version drift** — the one tool that automates `standards/dependencies.md` § 5's check-don't-wait sweep for `uses:` pins. (This cited "global rule 5a" until 2026-08-14; rules 1-5 were retired on 2026-08-12 and there was never a 5a.) `-check` reports every `uses:` pinned to a mutable tag or behind its latest release. |
 
 ```bash
-actionlint -format '{{json .}}' > /tmp/audit-actionlint-$SID.json
-zizmor --format json --no-progress .github/workflows/ > /tmp/audit-zizmor-$SID.json
+# $scratch: the run's scratch folder (parallel-runs.md § Output capture).
+actionlint -format '{{json .}}' > "$scratch/audit-actionlint.json"
+zizmor --format json --no-progress .github/workflows/ > "$scratch/audit-zizmor.json"
 pinact run -check                      # network: GitHub API, rate-limited without a token
 ```
 

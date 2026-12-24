@@ -16,8 +16,17 @@ a link target, a path, a symbol, a line, a quoted fragment, a count, a
 pinned version, a heading, an id. Nothing here judges meaning.
 
 Usage:
-    check-doc.py [--json] FILE [FILE ...]
-    check-doc.py [--json] --staged
+    check-doc.py [--json] [--report FILE] FILE [FILE ...]
+    check-doc.py [--json] [--report FILE] --staged
+    check-doc.py [--json] [--report FILE] --all
+
+--all checks every markdown file git tracks in the repository.
+
+A report longer than REPORT_LINES lines of findings and notes, or any run given
+--report, is written whole to a file: --report's, else
+<git-common-dir>/check-doc/report.txt. Stdout then carries a summary --
+the counts by class, the files with the most findings, and the file's
+path -- so a whole-project run stays readable. --json is never cut.
 
 Output: one finding per line, `path:line: class: message`, with the notes on
 stderr. `--json` prints one object on stdout instead --
@@ -88,6 +97,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 # ---------------------------------------------------------------- genres
@@ -115,6 +125,11 @@ ALL = {"structure", "ids", "link", "path", "symbol", "lineref",
 # at 27 of 27 on one project, none of them a defect in any document.
 # That is a migration list, not a gate.
 ADVISORY = {"uncited", "history", "sentence", "purpose", "path-advice"}
+# A report longer than this many lines goes to a file, with a summary on
+# stdout: a whole-project run printed more than a reader could take in.
+REPORT_LINES = 40
+SUMMARY_FILES = 10   # the files with the most findings, named in the summary
+SUMMARY_NOTES = 5    # more notes than this go only to the report
 
 GENRE_CHECKS = {
     # `path` and `symbol` on a spec or a plan are decided per document, not
@@ -194,6 +209,10 @@ def id_patterns(prefix, width=2):
             re.compile(r"^[-*]\s+\S*\s*\[(" + p + d + r")\]"))
 CHANGELOG_CATS = ["Added", "Changed", "Deprecated", "Removed",
                   "Fixed", "Security"]
+
+
+class Unrun(str):
+    """A note saying something was not checked, so the run is degraded."""
 
 
 def norm(s: str) -> str:
@@ -476,9 +495,9 @@ def check_milestones(doc, ctx, add):
         # is every unadopted project -- got no milestone line at all and a
         # roadmap that read as checked. Two sessions found the same silence
         # on this path, on the same afternoon it was fixed on another.
-        ctx["note"]("milestone: did not run -- no `check_doc.id_prefix` is "
+        ctx["note"](Unrun("milestone: did not run -- no `check_doc.id_prefix` is "
                     "declared, so no roadmap item can be recognised. "
-                    "Nothing was checked about where this work is scheduled")
+                    "Nothing was checked about where this work is scheduled"))
         return
     # `version_files` decides which shape this roadmap takes, and the same
     # declaration decides it for the releases standard -- one fact, two
@@ -519,9 +538,9 @@ def check_milestones(doc, ctx, add):
         # examined at all. Reported 2026-09-26 by a project whose ids are
         # pass-headings ("Pass 59.64"), where the check reported clean over
         # nothing.
-        ctx["note"]("milestone: DEGRADED -- 0 items matched, so nothing was "
+        ctx["note"](Unrun("milestone: DEGRADED -- 0 items matched, so nothing was "
                     "checked. Either this roadmap has no actionable items, or "
-                    "its id dialect is one this check cannot read")
+                    "its id dialect is one this check cannot read"))
         return
     if not unplaced:
         plural = "" if actionable == 1 else "s"
@@ -669,14 +688,14 @@ def is_the_roadmap(doc, ctx):
 def check_ids(doc, ctx, add):
     prefix = ctx["cfg"].get("id_prefix")
     if not prefix:
-        ctx["note"]("ids: no check_doc.id_prefix declared; id checks "
+        ctx["note"](Unrun("ids: no check_doc.id_prefix declared; id checks "
                     "skipped -- without it a generic pattern matches "
-                    "version numbers and part numbers")
+                    "version numbers and part numbers"))
         return
     ID_RE, DEFINITION_RE = id_patterns(prefix, ctx["cfg"].get("id_digits", 2))
     universe = ctx.get("ids")
     if universe is None:
-        ctx["note"]("ids: no ROADMAP.md found; id resolution skipped")
+        ctx["note"](Unrun("ids: no ROADMAP.md found; id resolution skipped"))
         return
     if is_the_roadmap(doc, ctx):
         counts = {}
@@ -692,9 +711,9 @@ def check_ids(doc, ctx, add):
             # uses another dialect. Saying nothing here would leave every
             # id citation in every other document reporting "appears in no
             # roadmap item" against an empty universe.
-            ctx["note"]("ids: no item heads matched the bracketed "
+            ctx["note"](Unrun("ids: no item heads matched the bracketed "
                         "definition form; duplicate detection skipped for "
-                        "this roadmap's dialect")
+                        "this roadmap's dialect"))
             return
         for ident, at in counts.items():
             if len(at) > 1:
@@ -988,6 +1007,9 @@ def check_symbol(doc, ctx, add):
             if not re.search(r"\b" + re.escape(name) + r"\b", body):
                 add(n, "symbol", f"{name} not found in {where}"
                     + ("" if code is None else " (a comment does not count)"))
+            elif f.suffix.lower() == ".py" and code is None:
+                ctx["note"](Unrun(f"symbol: {where} could not be tokenized; "
+                                  f"whether it defines {name} was not checked"))
             elif f.suffix.lower() == ".py" and not _defines_python(code, name):
                 # Weaker claim, weaker words. The name is really there; what
                 # is missing is a binding. Say only that, so a false positive
@@ -1173,7 +1195,8 @@ def _resolve(rel, doc, ctx):
     # file carries that name. Ambiguity is not guessed at: two matches
     # resolve to nothing, and the citation goes unchecked rather than
     # judged against the wrong file.
-    hits = ctx["by_name"].get(Path(rel).name)
+    # git still lists a file removed with a plain rm.
+    hits = [h for h in ctx["by_name"].get(Path(rel).name, []) if h.is_file()]
     if hits and len(hits) == 1 and Path(rel).name == rel:
         return hits[0]
     return None
@@ -1309,8 +1332,8 @@ def check_version(doc, ctx, add):
     # Skipped only when the document pins something to compare; a project
     # with no requirements*.txt (npm, cargo) otherwise degraded every run.
     if written and not pins:
-        ctx["note"]("version: no pinned manifest this check understands; "
-                    "pin comparison skipped")
+        ctx["note"](Unrun("version: no pinned manifest this check understands; "
+                    "pin comparison skipped"))
         return
     for n, m in written:
         name, want = m.group(1).lower(), m.group(3)
@@ -1336,7 +1359,7 @@ def check_gate(doc, ctx, add):
         return                      # not yet gated; the commit hook decides that
     index = ctx["root"] / ctx["cfg"].get("gate_log", "docs/reviews/gate-log.md")
     if not index.is_file():
-        ctx["note"](f"gate: no trace index at {index}; Gate-run not resolved")
+        ctx["note"](Unrun(f"gate: no trace index at {index}; Gate-run not resolved"))
         return
     run = m.group(1)
     row = re.compile(r"^\|?\s*`?" + re.escape(run) + r"`?\s*\|", re.MULTILINE)
@@ -1368,11 +1391,11 @@ def check_deadnames(doc, ctx, add):
         # script exists to avoid. An EMPTY map is an answer ("this project
         # has retired nothing") and stays silent: a note printed on every
         # commit forever teaches a reader to skip the whole channel.
-        ctx["note"]("deadnames: no dead_names map declared, so this "
+        ctx["note"](Unrun("deadnames: no dead_names map declared, so this "
                     "project's own retired names are unchecked (the global "
                     "skill renames still are). Declare the map, or declare "
                     'it empty -- `"dead_names": {}` says this project has '
-                    "retired nothing, and stops this note")
+                    "retired nothing, and stops this note"))
     # The global skill renames apply to what an agent reads as its
     # instructions; a project's map wins on a clash (CFG-0931). Not to
     # roadmaps, changelogs or specs: measured 2026-12-03 over four
@@ -1419,13 +1442,13 @@ def global_dead_names(note):
     try:
         text = GLOBAL_TABLE.read_text(errors="replace")
     except OSError:
-        note(f"deadnames: {GLOBAL_TABLE} unreadable; global renames unchecked")
+        note(Unrun(f"deadnames: {GLOBAL_TABLE} unreadable; global renames unchecked"))
         return _global_dead
     rows = re.search(r"^\| Dead name \| Successor \|\n\|[-| ]+\|\n((?:\|.*\n?)*)",
                      text, re.MULTILINE)
     if not rows:
-        note(f"deadnames: no 'Dead name | Successor' table in {GLOBAL_TABLE}; "
-             "global renames unchecked")
+        note(Unrun(f"deadnames: no 'Dead name | Successor' table in {GLOBAL_TABLE}; "
+             "global renames unchecked"))
         return _global_dead
     for line in rows.group(1).splitlines():
         cells = line.strip().strip("|").split("|")
@@ -1667,8 +1690,8 @@ def check_sections(doc, ctx, add):
     # An empty list is an answer, "this genre requires none"; only an
     # absent key is a skip.
     if req is None:
-        ctx["note"](f"sections: no required_sections for genre "
-                    f"{doc.genre!r} in .claude/workflow.json; skipped")
+        ctx["note"](Unrun(f"sections: no required_sections for genre "
+                    f"{doc.genre!r} in .claude/workflow.json; skipped"))
         return
     have = {slug(h) for h in doc.headings()}
     for want in req:
@@ -1721,17 +1744,20 @@ def build_context(root, note):
             # it rather than deciding the same fact twice.
             cfg["version_files"] = whole.get("version_files", [])
         except json.JSONDecodeError:
-            note(f"config: {dev} is not valid JSON; project checks skipped")
+            note(Unrun(f"config: {dev} is not valid JSON; project checks skipped"))
     else:
-        note("config: no .claude/workflow.json; "
-             "required-section and ignore-path checks skipped")
+        note(Unrun("config: no .claude/workflow.json; "
+             "required-section and ignore-path checks skipped"))
 
     ids, shipped = None, set()
     roadmap = root / (cfg.get("roadmap") or "ROADMAP.md")
     prefix = cfg.get("id_prefix")
     if roadmap.is_file() and prefix:
         pat, _ = id_patterns(prefix)
-        body = roadmap.read_text(errors="replace")
+        # Closed phases move to docs/roadmap/, and their ids stay citable.
+        body = "\n".join(
+            p.read_text(errors="replace") for p in
+            [roadmap, *sorted((root / "docs" / "roadmap").glob("*.md"))])
         ids = {m.group(1) for m in pat.finditer(body)}
         # An item is shipped when the line DEFINING it says so. A body
         # sentence mentioning an id is not that line: one roadmap's
@@ -1772,16 +1798,17 @@ def build_context(root, note):
         by_name.setdefault(Path(rel).name, []).append(root / rel)
 
     if saw_manifest and not pins:
-        note("version: a manifest was read and pinned nothing this check "
-             "understands; pin comparison skipped (the file is present)")
+        note(Unrun("version: a manifest was read and pinned nothing this check "
+             "understands; pin comparison skipped (the file is present)"))
     return {"root": root, "cfg": cfg, "ids": ids, "pins": pins,
             "shipped_ids": shipped, "slugs": slugs, "by_name": by_name,
             "roadmap_path": roadmap.resolve(), "note": note}
 
 
 def staged_docs(root):
-    listing = git("diff", "--cached", "--name-only", "--diff-filter=ACM",
-                  cwd=root)
+    # --no-renames: a moved document is an addition, so its links are checked.
+    listing = git("diff", "--cached", "--name-only", "--no-renames",
+                  "--diff-filter=ACM", cwd=root)
     if listing is None:
         print("check-doc: --staged needs git", file=sys.stderr)
         sys.exit(2)
@@ -1797,6 +1824,20 @@ def staged_docs(root):
 
 # ---------------------------------------------------------------- main
 
+def tracked_docs(root):
+    """Every markdown file git tracks under root, as staged_docs() returns."""
+    out = git("ls-files", "-z", "--", "*.md", cwd=root)
+    if out is None:
+        print("check-doc: --all needs git", file=sys.stderr)
+        sys.exit(2)
+    targets = []
+    for rel in filter(None, (out or "").split("\0")):
+        p = root / rel
+        if p.is_file():
+            targets.append((p, p.read_text(errors="replace"), rel))
+    return targets
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Check documents for absent tokens.")
     ap.add_argument("files", nargs="*", type=Path)
@@ -1804,9 +1845,13 @@ def main(argv=None):
                     help="check the markdown files git has staged")
     ap.add_argument("--json", action="store_true",
                     help="print one JSON object on stdout instead of lines")
+    ap.add_argument("--all", action="store_true",
+                    help="check every markdown file git tracks")
+    ap.add_argument("--report", type=Path,
+                    help="write the whole report to this file; print a summary")
     args = ap.parse_args(argv)
-    if bool(args.files) == args.staged:
-        ap.error("give file paths or --staged, not both")
+    if bool(args.files) + args.staged + args.all != 1:
+        ap.error("give file paths, --staged or --all, one of them")
 
     top = git("rev-parse", "--show-toplevel")
     root = Path(top.strip()) if top else Path.cwd()
@@ -1820,6 +1865,8 @@ def main(argv=None):
 
     if args.staged:
         targets = staged_docs(root)
+    elif args.all:
+        targets = tracked_docs(root)
     else:
         targets = []
         for p in args.files:
@@ -1894,15 +1941,19 @@ def main(argv=None):
             notes.append(f"{display}: read as prose by its name, "
                          "without purpose -- declare `Genre: prose` "
                          "to run it too")
-        # An agent's instruction file (CLAUDE.md, .claude/rules/) has
+        # An agent's instruction file (CLAUDE.md, .claude/rules/,
+        # .claude/agents/, agent-notes.md) has
         # nowhere to declare a genre, and a stale path there sends every
         # session to the wrong file (CFG-0925; a project found one by hand).
         # Path runs there as advice only: on 90 such files (2026-11-26) one
         # hit in eight was stale; the rest named a file on purpose -- a
         # retired one, a "not at" one, a runtime marker, another tree's.
+        # A project's agent-notes.md and an agent file are the same kind
+        # (CFG-1005; a project found the gap).
         instructions = not doc.genre and (
             re.fullmatch(r"CLAUDE(\.local)?\.md", doc.path.name)
-            or any(parts[i] == ".claude" and parts[i + 1] == "rules"
+            or doc.path.name == "agent-notes.md"
+            or any(parts[i] == ".claude" and parts[i + 1] in ("rules", "agents")
                    for i in range(len(parts) - 2)))
         if instructions:
             wanted = wanted | {"path"}
@@ -1917,13 +1968,13 @@ def main(argv=None):
                          "without purpose and uncited -- declare "
                          "`Genre: spec` to run those too")
         if doc.genre and wanted is None:
-            notes.append(f"{display}: unknown genre {doc.genre!r}; "
-                         "ran genre-agnostic checks only")
+            notes.append(Unrun(f"{display}: unknown genre {doc.genre!r}; "
+                         "ran genre-agnostic checks only"))
             wanted = NO_GENRE
         if not doc.genre:
             missing = ", ".join(sorted(ALL - wanted))
-            notes.append(f"{display}: no Genre: line, so these did not "
-                         f"run: {missing}")
+            notes.append(Unrun(f"{display}: no Genre: line, so these did not "
+                         f"run: {missing}"))
 
         def add(line, cls, msg, _d=display, _advise=instructions):
             if _advise and cls == "path":
@@ -1935,13 +1986,11 @@ def main(argv=None):
             wanted = wanted - {"path", "symbol"}
             fix = "" if "planned" in why else \
                 "; if it describes the tree as built, add `Describes: current`"
-            notes.append(f"{display}: {why}, so path and symbol did not "
-                         f"run -- they would assert the absence of the work{fix}")
+            notes.append(Unrun(f"{display}: {why}, so path and symbol did not "
+                         f"run -- they would assert the absence of the work{fix}"))
 
         for name in sorted(wanted):
             CHECKS[name](doc, ctx, add)
-
-    degraded = any("skipped" in n or "did not run" in n for n in notes)
 
     # One line per file saying the same thing buries the findings beneath
     # it. When the reason is uniform, say it once.
@@ -1949,17 +1998,20 @@ def main(argv=None):
     if len(no_genre) > 1:
         rest = [n for n in notes if n not in no_genre]
         missing = no_genre[0].split("did not run: ")[-1]
-        notes = rest + [(f"{len(no_genre)} files carry no Genre: line, so "
-                        f"these did not run on them: {missing}")]
+        notes = rest + [Unrun(f"{len(no_genre)} files carry no Genre: line, so "
+                              f"these did not run on them: {missing}")]
     if excluded_skipped:
         shown = ", ".join(excluded_skipped[:3])
         more = ", ..." if len(excluded_skipped) > 3 else ""
-        notes.append(f"{len(excluded_skipped)} file(s) not checked: not_documents "
+        notes.append(Unrun(f"{len(excluded_skipped)} file(s) not checked: not_documents "
                      f"excludes them ({shown}{more}). Nothing was read, so a "
-                     "clean report here is a report about nothing.")
+                     "clean report here is a report about nothing."))
     if vendored_skipped:
-        notes.append(f"{len(vendored_skipped)} vendored file(s) skipped "
-                     "entirely; declare check_doc.vendored to change that")
+        notes.append(Unrun(f"{len(vendored_skipped)} vendored file(s) skipped "
+                     "entirely; declare check_doc.vendored to change that"))
+
+    # Read after the last note: the excluded and vendored ones count too.
+    degraded = any(isinstance(n, Unrun) for n in notes)
 
     ordered = sorted(set(findings), key=lambda f: (f[0], f[1], f[2]))
     gating = [f for f in ordered if f[2] not in ADVISORY]
@@ -1983,15 +2035,48 @@ def main(argv=None):
     # The degraded signal goes to STDOUT, where the findings go. It used
     # to live only in the exit code, which findings then won -- so a run
     # with most checks skipped was indistinguishable from a full one.
+    lines = ([f"{d}:{ln}: {c}: {m}" for d, ln, c, m in gating]
+             + [f"{d}:{ln}: advisory: {c}: {m}" for d, ln, c, m in advice])
+    notes = list(dict.fromkeys(notes))
+    report = args.report
+    if report is None and len(lines) + len(notes) > REPORT_LINES:
+        common = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=root)
+        if common:
+            report = Path(common.strip()) / "check-doc" / "report.txt"
     if degraded:
-        print("degraded: some checks did not run; see the notes on stderr")
-    for n in dict.fromkeys(notes):
-        print(f"check-doc: {n}", file=sys.stderr)
-    for display, line, cls, msg in gating:
-        print(f"{display}:{line}: {cls}: {msg}")
-    for display, line, cls, msg in advice:
-        print(f"{display}:{line}: advisory: {cls}: {msg}")
+        print("degraded: some checks did not run; see the notes "
+              + ("in the report" if report and len(notes) > SUMMARY_NOTES else "on stderr"))
+    if report is None or len(notes) <= SUMMARY_NOTES:
+        for n in notes:
+            print(f"check-doc: {n}", file=sys.stderr)
+    else:
+        print(f"check-doc: {len(notes)} notes on what did not run; see the report", file=sys.stderr)
+    if report is None:
+        for ln in lines:
+            print(ln)
+        return code
+    report.parent.mkdir(parents=True, exist_ok=True)
+    head = ["degraded: some checks did not run"] if degraded else []
+    head += [f"note: {n}" for n in notes]
+    report.write_text("\n".join(head + lines) + "\n")
+    print(summary(gating, advice, len(targets), report))
     return code
+
+
+def summary(gating, advice, checked, report):
+    """A few lines a reader can take in, in place of a long report."""
+    files = len({f[0] for f in gating + advice})
+    out = [f"{len(gating)} finding(s) and {len(advice)} advisory in {files} of {checked} file(s)"]
+    for label, fs in (("findings", gating), ("advisory", advice)):
+        by_class = Counter(f[2] for f in fs)
+        if by_class:
+            out.append(f"{label} by class: " + ", ".join(
+                f"{c} {n}" for c, n in by_class.most_common()))
+    by_file = Counter(f[0] for f in gating + advice)
+    if by_file:
+        out.append("most: " + ", ".join(f"{d} {n}" for d, n in by_file.most_common(SUMMARY_FILES)))
+    out.append(f"full report: {report}")
+    return "\n".join(out)
 
 
 if __name__ == "__main__":

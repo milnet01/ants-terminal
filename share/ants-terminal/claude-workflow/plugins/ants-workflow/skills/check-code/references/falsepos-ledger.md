@@ -74,14 +74,14 @@ not a rationale**; self-containedness itself is a judgement about prose that
 nothing checks, and two writers would answer differently on one record.
 Recorded rather than dressed up as a test.
 
-**Declared housekeeping, with a row in § Run housekeeping.** Step 7 matches on
+**Declared housekeeping, with a row in `design.md` § Run housekeeping.** Step 7 matches on
 `tool` + `rule` (+ `path_glob`) and on nothing else, so no run of this skill
 ever reads `rationale`. The rule binds whoever WRITES a record, which is
 `close-findings`'. It is kept here pending that move.
 
 ## No-MCP fallback (atomic, append-only) — `close-findings`', not this skill's
 
-**Declared housekeeping, with a row in § Run housekeeping.** An append recipe
+**Declared housekeeping, with a row in `design.md` § Run housekeeping.** An append recipe
 fires on no run of this skill and finds no defect. It is the one non-tracing
 rule this skill *could* execute, since `Bash` is granted — which is why it is
 labelled rather than left to read as a rule a run might follow.

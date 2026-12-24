@@ -32,7 +32,7 @@ history.
 
 **The baseline apparatus is declared housekeeping** — developing a baseline and
 storing it finds no defect on this run; it serves comparison across runs.
-`SKILL.md` § Run housekeeping's `calibration_anchor` row names this file
+`design.md` § Run housekeeping's `calibration_anchor` row names this file
 alongside `config-fields.md`.
 
 ## Ants Terminal
@@ -169,5 +169,5 @@ partition for `review-code` at
 
 **Use as the reference template when authoring a project-side config for any
 other project — see `authoring-config.md` (sibling).** *(Declared housekeeping,
-service the next run's setup — the same footing `check-code` § Run housekeeping
+service the next run's setup — the same footing `check-code` `design.md` § Run housekeeping
 gives that whole sibling file. Authoring a config finds no defect on this run.)*

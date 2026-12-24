@@ -10,7 +10,11 @@ bind these entries: `SKILL.md` step 4. Step, § and row names refer to
 `check-code`.
 
 - **cppcheck** — `--enable=all --suppress=missingIncludeSystem
-  --suppress=unusedFunction --suppress=unknownMacro`. **Add `--language=c++`
+  --suppress=unusedFunction --suppress=unknownMacro`. **Under `--tree`, drop
+  `--suppress=unusedFunction`.** The check needs the whole program: in a
+  narrower scope, a function called only from outside it reads as never
+  used. With `-j`, it also needs `--cppcheck-build-dir` (cppcheck 2.23.0,
+  2026-12-21). **Add `--language=c++`
   where the resolved scope holds a `.cpp`, `.cc`, `.cxx` or `.hpp` file**, and
   omit it on a scope holding only `.c` and `.h`. A named artefact, because
   *a C++ project* is not one and step 2's row matches a C tree with headers.
@@ -21,8 +25,8 @@ bind these entries: `SKILL.md` step 4. Step, § and row names refer to
   errors and IS NEVER ANALYSED — measured 2026-09-01 at 448 such errors, the
   entire header half of a project silently uncovered. A syntax-error wall is
   not a finding list; it is the tool refusing to read the
-  file. **The three suppressions
-  fire on every C++ run regardless of project shape, and the tool line names
+  file. **The suppressions
+  fire regardless of project shape, and the tool line names
   them** — same treatment as this entry's `--library=qt` and `--std` flags. Saying so matters most for
   `unusedFunction`, which is a real signal in a leaf library or a single-binary
   project; a reader who is not told it was switched off cannot ask for it back.
@@ -78,6 +82,14 @@ bind these entries: `SKILL.md` step 4. Step, § and row names refer to
   unit re-reports the headers it includes: Ants Terminal's run wrote 720 MB
   over 747 files (2026-12-03).
 - **clazy** — needs `compile_commands.json`. Missing → skip with a named line.
+  **Regenerating it can build the whole tree**: `bear -- make` does, and so
+  can a Makefile target like `make compile_commands.json` (a project,
+  2026-12-17, while a test job used that tree). Read the target before
+  running it. CMake writes the file at configure time, with no build, given
+  `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` (cmake 4.5.1, 2026-12-21). A route
+  that builds is heavy work (`CLAUDE.md` rule 17c): run it only when no
+  other job uses that tree, and say so in the tool line. Otherwise use the
+  existing file and name its age. Nothing checks this.
   Its findings can print as `error:` lines with a non-zero exit (Groundwork
   saw 123, 2026-10-29). An `error:` line tagged `[-Wclazy-…]` is a finding,
   not a crash (§ A crashed tool is not a clean tool). An untagged `error:` or

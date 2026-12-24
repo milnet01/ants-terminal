@@ -1,6 +1,6 @@
 # Authoring a project-side audit config (for a new project)
 
-**This whole file is declared housekeeping — it is § Run housekeeping's *Config
+**This whole file is declared housekeeping — it is `design.md` § Run housekeeping's *Config
 recommendations* row expanded, and it has a row of its own.** Nothing in it
 finds a defect. It serves the *next* run's setup, and every rule in it is
 judged on that footing rather than against the Purpose sentence. **It stays in

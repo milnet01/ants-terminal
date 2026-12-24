@@ -121,7 +121,7 @@ the actionable list and counted; one that does not is reported as-is.
 If a `aggregate.py` exists at `<config-dir>/aggregate.py`, pipe each tool's
 structured output through it. **It replaces step 6's inline aggregation and
 fires at step 6, which is before step 7's calibration match.** *(The
-substitution is declared housekeeping — `check-code` § Run housekeeping's
+substitution is declared housekeeping — `check-code` `design.md` § Run housekeeping's
 *Aggregation* row covers the grouping-and-presentation half, and that row names
 this file as one of its homes. The never-remove rail below is not: it is a
 purpose rule.)*

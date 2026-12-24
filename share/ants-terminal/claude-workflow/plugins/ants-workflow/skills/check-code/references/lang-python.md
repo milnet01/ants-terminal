@@ -9,15 +9,16 @@ rules bind these entries: `SKILL.md` step 4. Step, § and row names refer to
 `check-code`.
 
 - **ruff** — `ruff check --output-format=json`. **With no project config, add
-  `--select E,F,B,S`.** Measured (inherited from `/audit`, undated): an
-  unconfigured run returned 162 findings of which 6 were bugs.
+  `--select E,F,B,S --ignore E501`.** `E501` is line length, a style rule.
+  Measured (inherited from `/audit`, undated): an unconfigured run returned
+  162 findings of which 6 were bugs.
 
   **"Project config" in this `ruff` entry means RUFF's own — a `[tool.ruff]` table or a
   `ruff.toml` — not step 1's `audit-config.json`.** They answer differently and
   the difference is not academic: measured 2026-09-01 on a project carrying a
   `[tool.ruff]` section that sets no `select`, the configured run returned **0**
   and a supplementary `--select E,F,B,S` run found real security sites. **A
-  config that exists but selects nothing is not a selection**, so add the flag
+  config that exists but selects nothing is not a selection**, so add the flags
   there too and label both runs in the report.
 
   **Pass `--force-exclude` whenever ruff gets an explicit file list.**

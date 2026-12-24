@@ -12,7 +12,7 @@ allowed-tools: [Read, Grep, Glob, Bash, Write, Edit, mcp__ants__workspace_search
 > **Purpose — so that an edit leaves a document true, short, and with each
 > fact in one home.**
 
-**Promotion record: `<author-machine>/docs/write-doc-promotion-2026-09-27.md`.**
+**History and provenance: `references/rationale.md`.**
 
 **The writing rules are `skills/_shared/writing-documents.md`'s five**, and
 each names its owner. **This skill states no rule of its own**: it is the
@@ -67,8 +67,7 @@ few sentences, list items or table cells: Phase 0 steps 0 and 1, then Phase
 standard and on a changed rule, and this edit is neither. **So does an
 `INV` row added to a test's own contract**, plus the *adds a rule* row,
 which its test answers. That contract is the row's home, so step 3
-cannot find another. Reported 2026-10-01 to 2026-10-08 by
-a project and Ants Terminal.
+cannot find another.
 
 0. **Read `skills/_shared/writing-documents.md`.**
 1. **Read the purpose sentence**, and the design or question list the change
@@ -81,8 +80,7 @@ a project and Ants Terminal.
    **An edit adding a rule for a reported case asks first: would a session
    thinking from that purpose have got the case right?** If yes, add no
    rule: reply to whoever reported it, or propose a sharper purpose sentence to
-   its owner. The
-   user, 2026-10-23: peer notes were turning back into piles of rules.
+   its owner.
 2. **Is it a mirror?** For a standard in a project, run
    `${CLAUDE_PLUGIN_ROOT}/.githooks/check-copied-standards <project-dir>`. It reports the
    whole project; only what it says of this document matters. Listed under

@@ -17,18 +17,13 @@ Every rule below traces to that sentence, or is labelled in
 
 **Rule history: [`docs/history/write-code.md`](../../docs/history/write-code.md).**
 
-**Scope: the admission test (`references/rationale.md`
-§ The admission test) governs what is ADMITTED here, not what a run may
-skip.** It is the bar a proposed rule clears to be written down at all. Once a
-row is in the table and the edit selected it, the run does it — arguing a
-selected row away at run time is the first line of the red-flag table, not an
-application of this rule. **Forbidden from firing on a row that declines itself
-under a carve-out that row states** — the distinctiveness floors, and every
-other branch saying outright that it does not fire and that the run says so.
-Declining there is the row working, and reporting it is the check.
-
 **Why a rule here reads as it does: `references/rationale.md`.** Loaded on
 demand; no rule lives only there.
+
+**Most steps below are judgement no tool decides, and nothing outside the run
+shows they ran.** Each says what to name: name it in the report, and never
+report a step clean that you did not do. A skipped step and an unread one
+otherwise make the same report.
 
 ## What it must answer
 
@@ -99,8 +94,6 @@ it is the one that keeps the skill cheap enough to run every time.
 
 ## When to run
 
-**These triggers are a forecast, and nothing outside the run checks them.**
-
 - Before starting any implementation task that will touch more than one file.
 - Before writing a new source file, changing a signature, renaming anything, or
   editing a file a spec names.
@@ -109,8 +102,7 @@ it is the one that keeps the skill cheap enough to run every time.
   for those edits, so no row was selected, and Phase 2 step 1's *"if none of
   the three fired"* is a determination this run never made. **Phase 0 is skipped
   too** — its four lookups never ran, so Q4 has no answer on a `--resume` run.
-  Say both. A report that does
-  not say so is indistinguishable from a full one.
+  Say both.
 - **Already invoked this session? Do not invoke it again** — that reloads the
   whole file. Carry on from where you are.
   **Scope: the same task.** A new task in the same session still owes Phase 0.
@@ -153,12 +145,16 @@ phases govern on any difference.
 
 1. **Before the first edit, four lookups** — contract (`invariant_check`, then
    `spec_query` on the spec it names), priors (`task_priors`), reuse (`similar_code`), convention
-   (`project_conventions`) (Phase 0). Before them, read
+   (`project_conventions`) (Phase 0). **Send the first `invariant_check`,
+   `task_priors`, `similar_code` and `project_conventions` (where lookup 4's
+   `ls` finds `docs/standards/`) in one parallel batch, then `spec_query` and `trace` together on what they return.** Before
+   them, read
    `references/phase-0-held-contract.md` if you hold a verified contract for
    this task; `references/phase-0-conditional.md` if the edit creates or
    renames a file, works a roadmap item, or writes against an external
    library; and `references/rows/version-pin.md` if it will write a version
-   pin, tag or release-download URL. On an empty lookup 1, or a zero count
+   pin, tag or release-download URL. On an empty lookup 1 (a zero,
+   `scanned_nothing`, or no specs directory), or a zero count
    from `task_priors`, read `references/phase-0-empty-contract.md`.
 2. **Per edit** — scan the trigger table's left column, read only the rows
    your edit matches, and say which fired, or that none did (Phase 1). Before
@@ -184,8 +180,6 @@ phases govern on any difference.
 Four lookups, once per task — with one exception, stated below. Each replaces
 a class of rewrite.
 
-**Nothing records whether they preceded the first edit.**
-
 **Scope, and it splits the way the bypass already splits.** *Once per task*
 closes lookups 2, 3 and 4 — priors, reuse and convention are properties of the
 task, and a file discovered later does not make them stale. **Lookup 1 re-fires
@@ -198,11 +192,6 @@ A long task does not stale its lookups.
 **The one thing that DOES stale a held contract is somebody else changing
 it** — a spec edited by the user or another session mid-task — and nothing here
 detects that; you would have to have seen it. 
-
-**If you already hold a verified contract for this task, read
-`references/phase-0-held-contract.md` before the lookups.** It says which
-forms count and which lookups the contract replaces. Without one, it does not
-apply.
 
 1. **Contract, and it is two calls by design — not one.** `invariant_check`
    over the files you are about to touch answers *which specs govern this
@@ -229,14 +218,9 @@ apply.
      widen only if the first call is empty. **Each file the edit touches still
      gets its own call** — *stop* and *widen* never withhold one.
 
-   **A new file or a rename: read `references/phase-0-conditional.md` at
-   this lookup.**
-
    **Read it now: writing to a contract is free, reconciling to it afterwards
    is a rewrite.**
 
-   **On an empty lookup 1 — a zero, `scanned_nothing`, or no specs
-   directory — read `references/phase-0-empty-contract.md` and run it.**
    **`basename_matches` is reported and never
    merged into `matched_count`**, so a non-empty `matched_specs` is still not the
    whole contract.
@@ -250,32 +234,23 @@ apply.
    whether it matched.** Where it does not, you are on the empty branch:
    read `references/phase-0-empty-contract.md` and run it. **Scope: the specs
    lookup 1 returned, and nothing else** — auditing
-   every spec in the project is a sweep. **Whether a match is incidental is
-   judgement and no tool decides it**, so name the specs you dismissed and why.
+   every spec in the project is a sweep. Name the specs you
+   dismissed as incidental, and why.
    **That say-so reaches the specs lookup 1 returned and no further.** A spec
    assigning work by subject is outside what any record here can show — a run
    that never considered one files the same report as a run that did.
    
 2. **Priors — read as claims, not as context.** `task_priors` surfaces the
-   spec, roadmap item and prior art in one call. **The argument is
-   `description`, and you must write the task out into it; this skill's own
-   arguments do not carry into the verb**, and an empty one refuses with
-   `bad_args`. Then **verify
+   spec, roadmap item and prior art in one call. **Write the task out into its
+   `description` argument** (§ Verb and command traps). Then **verify
    the item before designing to it — every technical claim this edit builds
-   on, not every claim in the bullet**. **Nothing verifies this, and which
-   claims the edit rests on is judgement** — name the ones you checked and what
+   on, not every claim in the bullet**. Name the claims you checked and what
    you found. **The held-contract bypass does not
    reach this half.** The same bound reaches the spec and prior art the one
    call returned, since all three arrive as claims. A roadmap bullet is a past session's recall written down, and it
    ages (measured 2026-07-30; `references/rationale.md`). This is the most
    expensive premise to get wrong, because
    everything downstream is built to it.
-
-   **On a roadmap item, read `references/phase-0-conditional.md` before
-   designing to it.**
-
-   **A zero count from `task_priors`: read
-   `references/phase-0-empty-contract.md`.**
 
 3. **Reuse — this is Q1's mechanical half.** `similar_code`, phrased like the
    *signature you are about to write* (`class FooDialog : public QDialog`), not
@@ -291,34 +266,18 @@ apply.
    finding is nearly always in the sibling the defect lives beside: the
    function above it, the other member of the same class, the path that
    already does the thing correctly. **Read the sibling instead, and say you
-   did.** Whether it holds reuse is judgement and no tool decides it.
+   did.**
    **Scope: an edit changing behaviour that already exists.** A new file,
    class, dialog or command is the search's case and fires the verb exactly as
    written above.
 4. **Convention.** `project_conventions` with the kind of work. Its argument
-   name and value set are traps: § Verb and command traps. Then `file_outline` on one sibling file, so
-   the new code reads like its neighbours rather than like you
-   (`coding.md` § 1.4 — the six-month test). **The comparison is judgement with
-   no determinate output** — the call is on the transcript and the reading is
-   not, so name the conventions you took from the sibling. **What makes this trace is Phase
-   0's own line — it replaces a class of rewrite**: code written against the
-   wrong conventions is rewritten in review, so the shortest correct
-   implementation is the one that did not have to be written twice.  **Read `sources[].exists` before believing
-   `conventions[]`** — see Verb and command traps. It fires where a project is
-   not laid out like this machine's skeleton, which is the common case off this
-   machine. **The verb is a fixed table naming standards files**; a project
+   name, value set and `sources[]` are traps: § Verb and command traps.
+   **The verb is a fixed table naming standards files**; a project
    with no `docs/standards/` (one `ls` settles it) gets none of its rules, so
-   skip the call there and read the sibling alone. Where the call ran and every
-   `sources[].exists` came back false, discard its `conventions[]` the same way.
-
-**If this edit writes against an external library, read
-`references/phase-0-conditional.md` before the first edit.**
-
-**A test comparing a library's output exactly: `references/gate.md`, at the
-gate.**
-
-**If this edit will write a version pin, tag or release-download URL, read
-`references/rows/version-pin.md` before the first edit.**
+   skip the call there and read the sibling alone. Then `file_outline` on one
+   sibling file, so the new code reads like its neighbours rather than like you
+   (`coding.md` § 1.4 — the six-month test). Name the conventions you took
+   from the sibling.
 
 ## Phase 1 — per-edit triggers
 
@@ -326,10 +285,8 @@ gate.**
 edits fire one or two rows; a truly tiny edit fires none. **That is calibration,
 not a check: it selects nothing and excuses nothing.**
 
-**The selection is judgement with no determinate output, and nothing verifies
-it happened.** *The table fired zero rows* is a legitimate outcome, and from
-outside the run it is identical to a table nobody opened. **So say which rows
-you selected, and say when none fired** — rather than reporting Phase 1 clean.
+*The table fired zero rows* is a legitimate outcome. **Say which rows you
+selected, or that none fired.**
 
 **Scan the left column, pick the rows your edit matches, and read only those
 rows' files.** The middle column says what goes wrong if you skip a row, so a
@@ -376,18 +333,8 @@ edit can be one without looking like one.
 | implemented a fix, a behaviour-preserving change or a diagnostic, or routed any edit through a path whose existing output must stay the same | the fix is never seen to fail first, or the change is never seen to preserve output | `references/red-first.md` — **read it before the fix edit** |
 | added a declaration inside a region another file extracts | the hand-written re-export a level up never sees it | `references/rows/extracted-region.md` |
 
-**Red-first on a fix is owned here, inline: read `references/red-first.md`
-before the fix edit.** It also holds the red runs for a behaviour-preserving
-change and a diagnostic.
-
-**A red on rows or code this edit did not write, or a scrape-test anchor
-this edit writes: read `references/gate-reds.md`.**
-
-**A declaration inside an extracted region: `references/rows/extracted-region.md`.**
-
 **Three call sites to update? Use `apply_edits`** — one atomic batch beats N
 `Edit` calls, and a partial sweep is worse than none.
-Its keys and its JSON fallback: `references/traps.md`, read before the call.
 
 Detail per language and file type, plus the classes no checker sees:
 `references/triggers.md`. It is organised by language and is not addressed by
@@ -419,12 +366,10 @@ which you invoked.
    must change together where nothing leads from one side to the other
    (`references/code-pairs.md` defines it). **Absent → skip the
    step**; most projects have no pair list, and building one mid-task is its
-   own piece of work. **Say the list was absent** — a skipped step and an
-   unopened one are otherwise the same report. **The whole walk and the match are a read with no determinate output, and
-   nothing verifies either happened.** A pair's two sites often encode the same
-   decision in different words, so recognising your edit in one of them is
-   judgement rather than a search. Say which pairs you read and which fired,
-   rather than reporting the step clean.
+   own piece of work. **Say the list was absent.** A pair's two sites often
+   encode the same decision in different words, so recognising your edit in
+   one of them is judgement rather than a search. Say which pairs you read and
+   which fired.
 
    **Read the list whole — that is what finds a pair with no
    shared token — but fire only on a pair one of whose sites this edit
@@ -440,9 +385,8 @@ which you invoked.
    paths. **Where `ruff.toml`, `.ruff.toml` or `[tool.ruff]` exists, also run
    plain `ruff check <paths>`**: the selected rules passed where the
    project's own config then failed on B023. Act only on its findings on
-   lines this edit wrote. **Outside Python this step names no linter: it is a read of your own
-   diff, and nothing verifies it happened.** Say so rather than reporting the
-   step clean. A module-level function this edit orphaned is still yours:
+   lines this edit wrote. **Outside Python this step names no linter: it is a
+   read of your own diff.** Say so. A module-level function this edit orphaned is still yours:
    `find_caller` on any function whose call you removed. Only dead code
    that was already there is `check-code`'s.
 4. **Diff read — over the paths this session edited, not the whole tree.**
@@ -450,48 +394,51 @@ which you invoked.
    traces to the request. A line you cannot trace is either a drive-by or a
    bug. **Scope it explicitly**: an unqualified `git_state` diff is
    repo-scoped, so on a tree with any pre-existing uncommitted change — the
-   normal case — it fires on lines this edit never touched. **The trace test
-   itself is judgement**; `coding.md` § 1.7 owns the rule and its own
-   What-checks-this table records that nothing automates it.
+   normal case — it fires on lines this edit never touched. `coding.md` § 1.7
+   owns the trace test.
    **The trace test covers hunks this edit wrote.** It is forbidden on
    pre-existing uncommitted changes in a touched path.
 
    **Do not skim a small diff.**
 
    **First run `function_sizes`, `duplicate_blocks` and `comment_claims`
-   with `paths:` set to the source files the edit touched.** Keep only rows
+   in one parallel batch, with `paths:` set to the source files the edit
+   touched.** Keep only rows
+   inside lines this edit wrote. A `comment_claims` finding is decided by
    inside lines this edit wrote. A `comment_claims` finding is decided by
    lookup: fix it. The other rows are leads for the read below. A row on
    code the edit did not write was walked past (§ Scope). Name any language
-   a verb's `not_covered` says it skipped. Nothing checks that they ran.
+   a verb's `not_covered` says it skipped.
 
    **In the same read, ask Q5 of each hunk you wrote**: a third copy, or a
    copy that differs from its twin (`coding.md` § 1.3); a function now too
    long to follow (§ 1.4); a name that misleads (§ 4); a comment that is
    false, or missing where the reason is not in the code (§ 3); a special
    case whose reason is written nowhere (§ 1.4). Fix what you find before
-   the gate. **Nothing checks this read**, and it is not a review: an author
+   the gate. It is not a review: an author
    cannot see what a stranger would miss. Say which of the five fired.
 
 5. **Then the gate.** The project's own command, as this step's rule below says;
    `verify_changes` runs it where `.ants/verify.json` or a build file it
-   detects names it. On
+   detects names it. **Where the push hook runs the gate, run it as
+   `<author-machine>/githooks/pre-push --run-gate`**: a full pass is recorded, and the
+   push of exactly those files skips the gate (`local-gate.md` § 7.1). **Run a
+   build or suite gate as `cc-job start <project>-<name> -- quiet-machine run <reason> --
+   <cmd>`**, then `cc-job wait <project>-<name>`, which exits with its code.
+   Every project shares the job names: if `start` says the name is already
+   running, nothing of yours started, so pick another and do not wait on it. On
    failure, `recent_errors` beats scrolling. **A red gate stops the run** — fix and
    re-enter Phase 1 for the rows the fix selects, or report and stop. The run
    ends green or it stops. **Read the gate's own exit code, not
-   its last twenty lines** — piping it through `tail`, `head` or `grep` replaces
-   its status with the pipe's, and § Verb and command traps holds that shape.
+   its last twenty lines** (§ Verb and command traps, the pipe bullet).
 
    **And read the output, not only the exit code.** The two are one pair, not
    two rules in tension: the sentence above stops a pipe replacing the status,
    this one stops a zero status standing in for the run. A runner can exit zero
    with a crash inside it, and a suite that collected nothing exits zero too.
 
-   **Nothing outside the run tells a gate whose output was read from one where
-   only the status was — so say what it showed**: that the runner terminated
-   normally, and how many tests it collected. A collected count is a number the
-   output prints; abnormal termination is a read with no determinate output.
-   Report both rather than reporting the gate green.
+   **Say what it showed**: that the runner terminated normally, and how many
+   tests it collected. Report both rather than reporting the gate green.
 
    **Scope: the gate invocation this step just ran, and one question — whether
    a zero status reflects a run that actually executed.** Forbidden from firing
@@ -509,7 +456,6 @@ which you invoked.
 
    On pytest, `pytest --collect-only -q -k <name>` shows it.
    **Name the test and say it appeared** — or say no listing could be produced.
-   A listing performed and a listing assumed are otherwise the same report.
 
    **Scope: a test the runner enumerates under a NEW NAME.** A new assertion
    inside an existing case, a new row of a table-driven test, a parametrised
@@ -542,22 +488,14 @@ which you invoked.
    A recalled rule set is not the project's rule set.  **Scope: run the project's
    command first; the list stands in only where there is none.**
 
-   **No project command: read `references/gate.md`** for the per-language
-   fallback gates.
-
-   **A script or a generator: `references/gate.md`**, before the first edit.
-
    **C++ touching memory or threading — build the gate with sanitizers.**
    **Scope: the edit changes what is allocated, who owns it, how long it
    lives, or what runs concurrently**; not where that is incidental. Then read
    `references/sanitizers.md` for which build, and what a custom allocator
    hides. Say which build you took and why.
 
-   **The target only exists in CI: `references/gate.md`.**
-
-6. **Then tests — the tests covering what this edit changed.** **Where neither
-   `focused_test` nor `trace` reaches, which tests those are is judgement
-   with no determinate output** — name the ones you ran. `focused_test`
+6. **Then tests — the tests covering what this edit changed.** Where neither
+   `focused_test` nor `trace` reaches, name the tests you ran. `focused_test`
    runs ctest, pytest, jest, vitest, cargo test or go test, detected or
    named by `runner`. Under ctest, **build first, it does not rebuild**;
    cargo and go compile what they test. It refuses `no_runner` when it finds
@@ -565,8 +503,6 @@ which you invoked.
    nothing ran → **run the project's own selector instead**, scoped to what
    this edit changed.
 
-   **Whether a test would CATCH the change: `references/gate.md`**
-   (`mutation_probe`).
    **Forbidden from firing on failures
    in tests this edit's changes cannot reach**: those are reported and handed
    on, like the gate's. A
@@ -579,14 +515,13 @@ which you invoked.
    fires on work that adds behaviour, and on a fix beyond a small edit. A
    refactor or a small edit does not fire it. § 3a says when the lane runs
    cold or `review-code` runs instead. Step 4's self-read cannot see what a
-   stranger would miss; this lane can. Nothing checks that the review ran;
-   the commit line below names it or says why not. It also counts the lane's
+   stranger would miss; this lane can. The commit line below names it or says why not. It also counts the lane's
    findings as fixed and rejected, so `git log` shows what reviews catch.
 8. **Name this run's checks in the commit body, on a line opening
    `write-code:`** — the gate and tests that ran, and any step said not to
    run. Write it before the commit, since a pushed commit should not be amended.
    `hooks/skill-trace.sh` stops a commit changing code, once, when it has no
-   such line; nothing checks that the line names what ran. **A run that
+   such line. **A run that
    ends without a commit** puts the same line in its
    closing reply to the user.
 
@@ -610,9 +545,6 @@ which you invoked.
 exceptions: the argument-name traps and the `task_type` value trap refuse with
 `bad_args`; `apply_edits`' JSON failure refuses loudly; and `find_sources`
 returns a `hint` naming its limit.
-
-**Before calling `find_sources`, `ctest`, `build_target_for` or
-`apply_edits`, read `references/traps.md`.**
 
 - **A build piped into `tail`, `head` or `grep` reports the *pipe's* exit status,
   not the build's.** **Those three are examples, not a closed set** — a
@@ -645,26 +577,18 @@ returns a `hint` naming its limit.
   default, not a convention. Where SOME exist, take only the conventions the
   existing sources support and say which you dropped** — a partial result is the
   common case and the verb hedges it no more than the all-false one. **Forbidden
-  from firing where every source exists.** **Deciding which conventions the
-  existing sources support is judgement with no determinate output**, so the
-  say-so above is what stands in for a check. The real
-  answer is `file_outline` on a sibling. This is the three-silences shape one
-  layer up: the verb did not fail, it answered.
+  from firing where every source exists.** The real
+  answer is `file_outline` on a sibling.
 - **`project_conventions`' `task_type` takes a closed set, and the word this
   machine uses for the work is not in it.** The accepted values are exactly
   `feature`, `bugfix`, `refactor`, `docs`, `test`. **`"fix"` refuses with
-  `bad_args`** — and *fix* is what this skill's own trigger table, `CLAUDE.md`
-  and a roadmap bullet's `Kind:` field all call that work, so the natural
-  argument is the wrong one. `documentation` and `tests` fail the same way;
-  the accepted spellings are `docs` and `test`. **This is a *value* trap, not
-  a *name* trap**, and it is listed first because the name traps are the ones
-  a reader is scanning for: the name traps below refuse an argument's spelling,
-  this one refuses its content, and both cost the same cycle. 
+  `bad_args`**. `documentation` and `tests` fail the same way;
+  the accepted spellings are `docs` and `test`.
 - **Some verbs take an argument name other than the obvious one**, and each
   refuses with `bad_args` rather than guessing: `project_conventions` wants
   `task_type`, not `kind`; `task_priors` wants `description`, and this skill's
-  own arguments do not carry into it.
-- **`apply_edits` failing on its JSON:** `references/traps.md`.
+  own arguments do not carry into it, so write the task out; an empty one
+  refuses too.
 
 ## Red flags — the check is being skipped
 

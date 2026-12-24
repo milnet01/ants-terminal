@@ -108,7 +108,8 @@ permitted reasons are: not installed, crashed, timed out, skipped by
 config to run against, analysed zero files, **skipped for cost** (§ Not a
 coverage claim), **refused by the permission system** (quote the refusal),
 **deferred because the machine was busy** (`CLAUDE.md` rule 17c: heavy work
-waits until the machine frees; name what held it).
+waits until the machine frees; name what held it), **repository script not
+approved** (step 2: the repository is not the user's own).
 
 **The list is closed, and adding to it is how a silent skip is prevented.** A
 tool that did not run for a reason not on this list has no honest line, and a
@@ -143,7 +144,7 @@ those**, and the collision is not hypothetical — step 2's own dated measuremen
 reads *"a global `mypy` returned 26 errors in 22 files"*, which the unqualified
 rule classifies as *did not run*. The channel to read is the one `semgrep`
 reports separately from `results`, and the one a parse failure lands in. That
-sentence is the honest output, and it is § The method item 3's recorded
+sentence is the honest output, and it is `references/design.md` § The method item 3's recorded
 unverifiability.
 
 ## Not a coverage claim
@@ -222,58 +223,9 @@ session deciding whether it may edit. **Adding `Write` or `Agent` to that list
 silently breaks three prose rules**, and nothing else in the file says so.
 *(That sentence binds whoever EDITS the frontmatter. It fires on no run.)*
 
-## The method, applied to this skill
-
-**This section binds whoever EDITS this file. It never fires on a run.** A run
-cannot check that a rule helps the Purpose, and has no use for the admissible
-categories — read as run instructions the section reads as a fifth procedure
-nobody can execute. The opening line *"Every rule below traces to that
-sentence, or is labelled as not tracing"* is the same class and has the same
-scope. Neither takes a § Run housekeeping row: that table's members are rules a
-*run* obeys that serve something other than the Purpose, and these are not
-addressed to a run at all.
-
-**A rule joins that third class by saying so where it is written** — *binds
-whoever edits this / provisions this machine / gates this skill; fires on no
-run*. There is no other route in, and an unmarked rule is not a member. Said
-because the class was named by its founding members and by nothing else, so
-every later edit-time rule sat between it and § Run housekeeping with nothing
-deciding which side it was on.
-
-**1. What is it for?** The Purpose above.
-
-**2. Does each rule help?** The five answers are the deliverable. Everything
-else is detection, invocation, the calibration match, and the report. **Those
-four are the admissible categories** — a rule that is none of them either
-traces some other way and says how, or takes a row in § Run housekeeping.
-
-**3. Is each rule needed?** Each falls in one of the four categories above.
-Two leave a gap a reader would assume is checked, so the report says so.
-
-**Whether a tool ran to completion is not decidable from exit status.** § A
-crashed tool says what stands in: files-analysed and error counts where the
-tool reports them, and an explicit *"completion not confirmed"* line where it
-does not.
-
-**Whether the tool set is the right set is not decidable, and the mitigation
-is narrower than it looks.** Step 2's table is a **closed list**. It has no row
-for Go, Java, C#, Ruby, PHP, Kotlin or Swift, so a Go repository produces a
-report naming only absent C++, Python and shell tools, and nothing says Go was
-never probed for. **So § 8 names the language signals found in the tree and
-which of them matched no row.** That makes the gap visible without making it
-decidable.
-
-**The mitigation needs an input, and it is the resolved scope's own extension
-census.** It was a second closed list of manifests until 2026-09-01
-(CFG-0286) — a closed list checking a closed list, so a language named in
-neither stayed invisible however present it was. A census of the files the run
-resolved cannot omit a language that is in the tree, because the tree is what
-it reads. **The residue is smaller and has changed shape: it is a judgement
-now rather than a list.** § 8 scopes the gap to extensions carrying source, so
-deciding that `.md` is not a gap and an unfamiliar extension is remains a call
-nothing checks.
-
-**4. Could a careful reader apply it where it should not?** § Not its job above says where it stops.
+**Which rules do not trace to the Purpose, and the method applied to this
+skill: `references/design.md`.** For whoever edits it, and for `review-skill`;
+a run does not read it.
 
 ## Arguments
 
@@ -404,7 +356,12 @@ other signal is searched in the diff alone.
 | Always | `semgrep`, `gitleaks`, `typos` |
 | Project's own analyser | `tools/audit/audit.py`, `scripts/audit.sh`, `Makefile audit:` |
 
-**The table is a closed list** — § The method item 3 records what that costs.
+**The project's own analyser is repository code: running it runs whatever it
+says.** Where the repository is not the user's own — a cloned upstream,
+vendored code, no commit by the user's git identity — name the script and ask
+before running it. Not approved → report it as not run, on the reason below.
+
+**The table is a closed list** — `references/design.md` § The method item 3 records what that costs.
 
 **Read the language files now, before probing** — `references/lang-cpp.md`
 where the `CMakeLists.txt` + `*.cpp`/`*.h` row (C trees with headers included) is selected, `references/lang-python.md` where the Python
@@ -490,7 +447,7 @@ its line, with `not installed` as the reason.
 
 **It also gets a one-line install hint, and THAT half is housekeeping** — it
 serves the next run's setup rather than this run's answer, which is word for
-word what § Run housekeeping says of *Config recommendations*. It has its own
+word what `references/design.md` § Run housekeeping says of *Config recommendations*. It has its own
 row there.
 
 **Scope: any tool step 2 probed for — the ones a language signal selected, AND
@@ -548,7 +505,8 @@ Add an extension rule beside it: no text-scanning tool (`typos`, `gitleaks`,
 `.zip`, `.woff`, `.woff2`, `.ttf`, `.mp4` or `.wasm`, wherever they sit.
 **`typos` also skips data files: `.jsonl`, `.csv`, `.tsv`.** Its line names
 them. On one project they gave about 1,330 of 1,451 hits (a project,
-2026-12-04).
+2026-12-04). It skips a `.json` file too where it is large and holds data, not
+configuration.
 Measured 2026-09-01: a project keeping images under `screenshots/` — a
 directory this list does not name and never could, since the list can only
 name the ones somebody already met — put two PNGs into the `typos` scan, and
@@ -644,7 +602,7 @@ protects is one the run was handed some other way, not one the diff produced.
 Stated because *"tracked or not"* described a set the diff cannot yield.
 
 **That case is also a privacy question, not only a noise one** — and it is
-housekeeping rather than a defect-finding rule, with its own row in § Run
+housekeeping rather than a defect-finding rule, with its own row in `references/design.md` § Run
 housekeeping. It would still bind if the noise were zero. Transcripts and
 session state are the user's own conversations, and a secrets scanner pointed
 at them reports their contents back, which is not what anyone asked for.
@@ -690,11 +648,11 @@ calibrations or floors reaches them, and every rule in this step binds them.
   mapping from a step 2 language signal to a semgrep pack exists anywhere in
   this skill. Nothing checks the choice, so it is recorded rather than
   papered over: **semgrep's tool line names the pack that was used.** That is
-  what lets two runs on one tree be compared. § The method item 3 carries the
+  what lets two runs on one tree be compared. `references/design.md` § The method item 3 carries the
   other recorded unverifiabilities.
 
   **`--timeout 60` and `--metrics=off` are not calibrations** — wall-clock and
-  telemetry, with their own § Run housekeeping row. The timeout fires on
+  telemetry, with their own `references/design.md` § Run housekeeping row. The timeout fires on
   **every** run, a full `--tree` sweep included, which is stronger than
   `--quick`'s cap. **So a rule that timed out is named on semgrep's tool
   line**: `--timeout` abandons individual rule/file pairs and still exits 0, so
@@ -765,15 +723,16 @@ them.
 
 ### 5. Run independent tools in parallel
 
-`Bash` with `run_in_background: true`, one literal session id per run.
-Mechanics, output capture and id minting:
+One `cc-job` per tool, never a background `Bash` (the `cc-job` guard refuses
+it): `cc-job start <name> -- quiet-machine run check-code -- <cmd>`, then
+`cc-job wait <name>`. One literal session id per run. Mechanics, output capture and id minting:
 `references/parallel-runs.md`.
 
 **"Independent" means read-only.** Anything that builds, writes into the tree,
 or regenerates a file another tool reads runs **serially** — a `Makefile
 audit:` target that rewrites `compile_commands.json` under a concurrent
 `clazy` is the case this exists for. **That constraint is a PURPOSE rule and
-sits outside § Run housekeeping's *Parallel dispatch* row**, which covers the
+sits outside `references/design.md` § Run housekeeping's *Parallel dispatch* row**, which covers the
 dispatch itself: remove the serial requirement and a tool analyses a file
 another tool is rewriting, so defects it could have decided go unfound. Stop condition 3's re-run is always
 foreground.
@@ -797,7 +756,7 @@ declaration nothing parses would be the undecidable escape hatch this paragraph
 was written to close.
 Serial is the safe direction, and the parallel dispatch keeps its value for
 every tool that is decidably read-only. Recorded here as a third
-unverifiability rather than left silent; § The method item 3 carries two more.
+unverifiability rather than left silent; `references/design.md` § The method item 3 carries two more.
 
 **`mcp__ants__audit_run` runs steps 2 to 5 server-side** and returns one
 envelope plus a SARIF path, instead of N raw tool outputs. **Prefer it only
@@ -835,7 +794,7 @@ the report; grouping changes how it is presented, not whether it is there. A
 `top-K` that drops the tail would fail the Purpose sentence's own clause —
 *found by the tool* — by discarding what the tool decided.
 
-**That rail is a PURPOSE rule and sits outside § Run housekeeping's
+**That rail is a PURPOSE rule and sits outside `references/design.md` § Run housekeeping's
 *Aggregation* row**, which covers grouping and presentation only. Without it a
 finding the tool decided never reaches the report. `config-fields.md` § sibling
 `aggregate.py`'s raw-count-in-equals-count-out check is the same rail enforced
@@ -892,7 +851,11 @@ one on the narrower key the next bullet states.)*
   `audit_run`**. Matchable only where a record carries `tool` + `rule`.
   **A record without them still annotates**: where its `claim` holds a
   finding's rule id and file path, the finding stays actionable and carries
-  *"recorded false: <claim>"*. Line numbers drift, so they are not matched.
+  *"recorded false (ledger line N): <claim>"*. N is the record's line as
+  `grep -n` numbers it, which an append-only file keeps; the claim is quoted
+  whole. A bare *"recorded false"* cannot be mapped back: a project,
+  2026-12-17, matched 0 of 27. Source line numbers drift, so they are not
+  matched.
   On Ants Terminal, 2026-12-03, eight findings were re-verified by hand that
   such records had settled.
 
@@ -905,6 +868,12 @@ A finding that matches is moved out of the actionable list and counted. **On
 the `audit_run` route the run did not perform the match**, so the count is
 whatever the envelope reports; where it reports none, the calibration line says
 the count is unavailable rather than giving a zero.
+
+**With no project config, findings in vendored code are moved out too.** A
+finding whose path has a `third_party/`, `3rdparty/` or `vendor/`
+directory is counted per tool on a line of its own, and not listed. A project
+config replaces this default. On a project' first run (2026-12-13), 500 of
+about 1,600 findings sat in `third_party/`.
 
 **A finding that does not match is reported as-is.** Do not rank it, grade it,
 or decide whether it is worth fixing. That is `review-code`'s.
@@ -951,7 +920,7 @@ decided, which the Purpose sentence puts in the report by construction.
   switched off by it. Said once here because the exemption had been acquired
   section by section, so a section nobody thought about had none.
 - **The language signals found in the tree, and any language that matched no
-  table row** — § The method item 3's mitigation, and the only place a closed
+  table row** — `references/design.md` § The method item 3's mitigation, and the only place a closed
   table's gap becomes visible. **Build the gap list from the extensions
   actually present in the resolved scope, not from a second list of
   manifests.** A manifest list is a closed list checking a closed list, so a
@@ -970,7 +939,7 @@ decided, which the Purpose sentence puts in the report by construction.
   so reading it back recovers what the tool decided rather than adding
   anything. **The general three-lines-of-context habit does not trace** — it
   serves the next reader's ability to judge, which is `review-code`'s and
-  `close-findings`' work, and it has its own § Run housekeeping row.
+  `close-findings`' work, and it has its own `references/design.md` § Run housekeeping row.
 - **The calibration**: how many findings it moved out, and against what.
 - **Config recommendations**: tools worth installing, and **path or directory**
   exclusions worth making permanent, on this run's own noise counts. *(Deciding
@@ -984,55 +953,6 @@ decided, which the Purpose sentence puts in the report by construction.
   owes its scope, and this one is a short step from the merit call the whole
   skill refuses. **When to recommend authoring a project config at all, and
   where to put it**: `references/authoring-config.md`.
-
-## Run housekeeping — useful, and NOT purpose rules
-
-**Labelled as a group** because they do not trace to the Purpose sentence.
-Remove any of them and every defect a tool can decide is still found by a tool.
-
-| Rule | Where it lives | What it actually serves |
-|---|---|---|
-| `--quick` and its 60 s caps | § Arguments | Wall-clock on a routine sweep |
-| `--dry-run` | § Arguments | Checking the plan before spending a run |
-| `argument-hint` | Frontmatter | Caller discoverability at the prompt. `name` and `description` are not in this row — without them the skill is never invoked |
-| The install hint on a missing tool, and the install command § Stop conditions' *no tools detected* case suggests | Step 2, and § Stop conditions | The *next* run's setup, not this one's answer |
-| Not scanning transcripts and session state | Step 3 | The user's privacy — it binds even where the noise is zero |
-| semgrep `--timeout 60` and `--metrics=off` | Step 4 | Wall-clock, and telemetry |
-| Parallel dispatch | Step 5 | Wall-clock |
-| Preferring `audit_run` to N raw outputs — **the preference itself, not the calibration condition on it, the still-owed-a-line rule, or the say-which-route line** | Step 5 | This run's own token cost |
-| Aggregation — the grouping and presentation half only, **including a project's own `aggregate.py` substitution**. Not the never-remove rail | Step 6, and `references/config-fields.md` | The reader's attention, and this run's token cost |
-| Source context on a finding — the general habit, not the semgrep read-around | Step 8 | The next reader's ability to judge a finding |
-| Config recommendations | Step 8 | The *next* run's setup, not this one's answer |
-| The whole of `references/authoring-config.md` | That file | The *next* run's setup — it is this table's *Config recommendations* row expanded |
-| `calibration_anchor` printing, and the baseline apparatus that produces one — developing it over 2–3 runs and storing it | `references/config-fields.md` and `references/calibration-anchors.md` | Comparison across runs |
-| The `vulture` whitelist, generated and committed | `references/extra-tools.md` | The *next* run's noise floor |
-| Dropping `pip-audit` when runtime is tight | `references/extra-tools.md` | Wall-clock |
-| § Investigated and rejected, **the verified-version note, and the `typos`-over-`codespell` justification** | `references/extra-tools.md` | The tool set's provenance |
-| Killing a runaway scan — the kill itself, not the line it owes | `references/parallel-runs.md` | Wall-clock |
-| The no-MCP `Bash` append recipe, the `rationale` field rule, **the record-shape fields no run reads (`lane`, `logged_by`, the project-document precedence), and the read-the-language-standard rule before a dismissal** — the write-side half of the ledger | `references/falsepos-ledger.md` | `close-findings`' record, pending the move to that skill; the one non-tracing rule this skill *could* execute, since `Bash` is granted |
-| The `git check-ignore` step before writing a config | `references/config-fields.md` | The *next* run's setup |
-| The reference-template sentence | `references/calibration-anchors.md` | The *next* run's setup, the same service as the row above |
-| The whole file | `references/rationale.md` | A later editor's ability to tell a rule that earned its place from one that sounds right |
-
-**Session id minting was in this table and is not any more; it traces.** Each
-`Bash` call is its own shell, so `$$` differs per call — without one hardcoded
-id the file a tool writes is not the file the orchestrator reads, and what the
-tool decided reaches nobody. `references/parallel-runs.md` states the same
-conclusion at its own copy of the label.
-
-**A new rule of this kind needs its own justification and does not inherit
-theirs.** **This binds whoever EDITS the skill and never fires on a run.**
-**Scope: any rule in this SKILL, reference files included, that does not trace
-to the Purpose sentence, wherever it is written.** Adding one means
-adding its row here, with where it lives and what it serves. Not one of the
-rows above lives in this table — a scope of *additions to this table* would
-have excluded every member of it.
-
-**It read *"any rule in this file"* until 2026-08-15. That was the run's
-strongest finding: all three lanes hit it independently.** The seven
-`references/` files hold non-tracing rules of exactly these kinds. The scope
-stopped at this file's boundary. So none of them could be labelled. Every one
-of them read as an unlabelled rule that traces to nothing.
 
 ## Stop conditions
 
@@ -1064,7 +984,7 @@ of them read as an unlabelled rule that traces to nothing.
 - **Every tool clean** — report clean, with each tool's line carrying its
   files-analysed and error counts, and **naming any tool whose completion could
   not be confirmed**. *"Lines that prove each one ran"* was the wording, and it
-  asserted as decidable exactly what § The method item 3 records as not. **A run
+  asserted as decidable exactly what `references/design.md` § The method item 3 records as not. **A run
   with any unconfirmed tool is reported as clean-with-unconfirmed-tools, never
   as clean** — this is the one place the skill states a verdict for the RUN, so
   it is the one place the hedge cannot be dropped. **Scope: the run's own

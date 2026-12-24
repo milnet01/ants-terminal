@@ -177,7 +177,7 @@ step 'documentation'
 # e.g. check-doc-facts, link checking, spelling
 # SET THIS TO 1 once the documentation step runs a real check. CONFIGURED
 # covers the script as a whole, so a project with lint and tests filled in
-# still had --docs report a pass that checked nothing (Deedbox, 2026-09-28).
+# still had --docs report a pass that checked nothing.
 DOCS_CONFIGURED=0
 
 # Every exit below goes through finish(), so a need() skip is declared even

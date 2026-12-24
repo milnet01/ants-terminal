@@ -782,3 +782,163 @@ land the same code. They are kept because a boundary a reader meets at the end
 of the file is where a run actually checks itself, and § Scope's own defence of
 them is a cost argument (*"it is the one that keeps the skill cheap enough to run
 every time"*), which `SKILL.md` is explicit is not the Purpose sentence.
+
+## Moved from `SKILL.md` on 2026-12-22
+
+Moved verbatim. Each entry names the rule it came from. The
+judgement disclaimers below became one rule at the top of `SKILL.md`,
+*Most steps below are judgement no tool decides*; each step still says
+what to name.
+
+**Top of `SKILL.md`, the admission-test scope note (moved whole; *Why a rule here reads as it does* is its pointer):**
+
+**Scope: the admission test (`references/rationale.md`
+§ The admission test) governs what is ADMITTED here, not what a run may
+skip.** It is the bar a proposed rule clears to be written down at all. Once a
+row is in the table and the edit selected it, the run does it — arguing a
+selected row away at run time is the first line of the red-flag table, not an
+application of this rule. **Forbidden from firing on a row that declines itself
+under a carve-out that row states** — the distinctiveness floors, and every
+other branch saying outright that it does not fire and that the run says so.
+Declining there is the row working, and reporting it is the check.
+
+**§ When to run, its opening:**
+
+**These triggers are a forecast, and nothing outside the run checks them.**
+
+**§ When to run, the `--resume` bullet, after *Say both*:**
+
+A report that does
+  not say so is indistinguishable from a full one.
+
+**Phase 0, its opening:**
+
+**Nothing records whether they preceded the first edit.**
+
+**Phase 0 lookup 1, before *name the specs you dismissed*:**
+
+**Whether a match is incidental is
+   judgement and no tool decides it**
+
+**Phase 0 lookup 2, before *name the ones you checked*:**
+
+**Nothing verifies this, and which
+   claims the edit rests on is judgement**
+
+**Phase 0 lookup 3, after *Read the sibling instead, and say you did*:**
+
+Whether it holds reuse is judgement and no tool decides it.
+
+**Phase 0 lookup 4, after the `file_outline` call:**
+
+**The comparison is judgement with
+   no determinate output** — the call is on the transcript and the reading is
+   not
+
+**Phase 0 lookup 4, why the lookup traces:**
+
+**What makes this trace is Phase
+   0's own line — it replaces a class of rewrite**: code written against the
+   wrong conventions is rewritten in review, so the shortest correct
+   implementation is the one that did not have to be written twice.
+
+**Phase 0 lookup 4, the `sources[].exists` pointer:**
+
+It fires where a project is
+   not laid out like this machine's skeleton, which is the common case off this
+   machine.
+
+**Phase 1, its second paragraph (moved whole; the say-so stays in `SKILL.md`, shortened):**
+
+**The selection is judgement with no determinate output, and nothing verifies
+it happened.** *The table fired zero rows* is a legitimate outcome, and from
+outside the run it is identical to a table nobody opened. **So say which rows
+you selected, and say when none fired** — rather than reporting Phase 1 clean.
+
+**Phase 2 step 2, after *Say the list was absent*:**
+
+— a skipped step and an
+   unopened one are otherwise the same report.
+
+**Phase 2 step 2, the pair walk:**
+
+**The whole walk and the match are a read with no determinate output, and
+   nothing verifies either happened.**
+
+**Phase 2 step 3, *Outside Python this step names no linter*:**
+
+and nothing verifies it happened.
+
+**Phase 2 step 4, the trace test:**
+
+**The trace test
+   itself is judgement**
+
+**Phase 2 step 4, the trace test:**
+
+and its own
+   What-checks-this table records that nothing automates it.
+
+**Phase 2 step 4, its verbs paragraph, last sentence:**
+
+Nothing checks that they ran.
+
+**Phase 2 step 4, the Q5 read:**
+
+**Nothing checks this read**
+
+**Phase 2 step 5, *Say what it showed*:**
+
+**Nothing outside the run tells a gate whose output was read from one where
+   only the status was — so
+
+**Phase 2 step 5, *Say what it showed*:**
+
+A collected count is a number the
+   output prints; abnormal termination is a read with no determinate output.
+
+**Phase 2 step 5, *Name the test and say it appeared*:**
+
+A listing performed and a listing assumed are otherwise the same report.
+
+**Phase 2 step 6, *name the tests you ran*:**
+
+which tests those are is judgement
+   with no determinate output
+
+**Phase 2 step 7:**
+
+Nothing checks that the review ran;
+
+**Phase 2 step 8:**
+
+nothing checks that the line names what ran.
+
+**§ Verb and command traps, `project_conventions`' `sources[]` bullet:**
+
+**Deciding which conventions the
+  existing sources support is judgement with no determinate output**, so the
+  say-so above is what stands in for a check.
+
+**§ Verb and command traps, `project_conventions`' `sources[]` bullet:**
+
+This is the three-silences shape one
+  layer up: the verb did not fail, it answered.
+
+**§ Verb and command traps, the `task_type` value bullet:**
+
+— and *fix* is what this skill's own trigger table, `CLAUDE.md`
+  and a roadmap bullet's `Kind:` field all call that work, so the natural
+  argument is the wrong one.
+
+**§ Verb and command traps, the `task_type` value bullet:**
+
+**This is a *value* trap, not
+  a *name* trap**, and it is listed first because the name traps are the ones
+  a reader is scanning for: the name traps below refuse an argument's spelling,
+  this one refuses its content, and both cost the same cycle. 
+
+**§ Red flags, its opening:**
+
+**Every row fires on a thought the runner had, so nobody outside the run can
+check the table was consulted.**

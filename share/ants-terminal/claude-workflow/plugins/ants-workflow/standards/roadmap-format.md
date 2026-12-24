@@ -440,11 +440,14 @@ Optional pieces:
   **A cross-project target has no trailer syntax.** A bare foreign id would
   resolve against the local project. Record it in the body and say so.
 
-- **`Priority: <1-5> — <reason>`** — optional priority band, `1` highest.
-  §3.5.2 owns the bands. **A CRITICAL / HIGH / MEDIUM / LOW word in the
-  headline is not read** — `roadmap-data-model.md` § 7.5 makes the `Priority:`
-  line the only carrier, so there is no contest between the two to resolve.
-  Listed here so an author knows the label and its shape.
+- **`Priority: <1-5> — <reason>`** — priority band, `1` highest.
+  Required on a review finding (§ 3.8), optional elsewhere. §3.5.2 owns the
+  bands. **A CRITICAL / HIGH / MEDIUM / LOW word in the
+  headline is not read.** The line stands on its own: the label, a digit, then
+  the end of the line, a full stop, or a dash and a one-line reason.
+  **Write it through `roadmap_log`'s `priority` and `priority_reason`**, not in
+  the body; `op:"amend_field" field:"priority"` changes it. `roadmap_query`
+  filters on the band. `roadmap-data-model.md` § 7.5 says where the store keeps it.
 
   **This list is not the harvest set, and must not be read as one.**
   `roadmap-data-model.md` § 6 owns that set, and it harvests two labels this
@@ -731,18 +734,27 @@ inserted (e.g. a `check-code` finding):
    CRITICAL audit finding goes near the top of the active
    release block (under the Tier-1 heading if one exists). A LOW
    finding goes lower. The author *chooses* the position based
-   on priority. **§ 3.5.4 step 1 is the one exception**: an open
-   `review-fix`, `audit-fix` or `doc-fix` item is worked before every
-   other kind, on that step's terms, so position ranks each tier
-   separately.
+   on priority. **§ 3.5.4 step 1 is the one exception**: open review
+   findings are worked before everything else, in `Priority:` order, and
+   position only breaks a tie among them.
 2. **Assign the next free ID.** Don't shuffle existing IDs to
    keep the section monotonic — that's the anti-pattern this
    sub-spec prevents.
 3. **Document the priority in the bullet body.** A line like
    `Priority: 1 — security blocker` makes the position choice
    auditable. The field is a band `1`–`5`; the prose after the
-   dash is the reason, not the value. The line is for a reader:
-   nothing parses it (`roadmap-data-model.md` § 7.5). An older
+   dash is the reason, not the value. **The band says how much harm the
+   problem does, whatever word its reviewer used**:
+   - `1` critical — a shipped feature is broken, data can be lost, or a
+     security hole is open by default;
+   - `2` high — a real fault on a path many users take;
+   - `3` medium — a fault on an uncommon path, or code or text that would
+     mislead the next change;
+   - `4` low — a real problem with little effect;
+   - `5` — unused by reviews, free for the author.
+
+   So a readability finding is rarely above `3`. An open review finding
+   with no line counts as `3`. An older
    bullet carrying a severity word instead (`Priority: CRITICAL`)
    is not rewritten.
 
@@ -771,8 +783,8 @@ of v1.1 and `Source:` as of v1.2 (§ 3.5).
 | `feature` | User-visible capability addition (alias for implement; preferred in UX-facing bullets) | tests + changelog + docs |
 | `enhancement` | Incremental improvement to an existing feature | tests + changelog |
 | `fix` | Code change to repair a bug | regression test + changelog |
-| `audit-fix` | Code change in response to an audit finding | regression test + changelog (cite finding source) |
-| `review-fix` | Code change in response to a code-quality-review or peer review | regression test + changelog (cite reviewer source) |
+| `audit-fix` | **Old items only.** A fix from an audit; write the natural kind instead | regression test + changelog |
+| `review-fix` | **Old items only.** A fix from a review; write the natural kind instead | regression test + changelog |
 | `doc` | New / updated documentation, no code | changelog if user-facing |
 | `doc-fix` | Documentation correction (typo, stale ref, drift) | no test, changelog optional |
 | `refactor` | Code reshape with no behavior change | tests must still pass; usually no changelog |
@@ -794,12 +806,14 @@ the other.** `Kind:` says what sort of work an item is; `Source:` says
 where it came from. A review, an audit or a user report can produce work
 of any kind, so provenance cannot be expressed by choosing a kind.
 
-**Where a review produces a FIX, use `review-fix` (or `audit-fix`), not
-`fix`.** This rule reaches only items that would otherwise be `Kind: fix`;
-an item of any other kind keeps its natural kind and records the review in
-`Source:` alone. `roadmap_log` `op:"append"` and `op:"append_batch"` emit a
-`kind_ignores_review_provenance` advisory when the pairing occurs
-(ANTS-4989). It is an advisory on a successful write, never a refusal.
+**A review finding takes the kind of work it is, and names the review in
+`Source:`** (user, 2026-12-23). A bug is `fix`, a security hole `security`, a
+suspected bug nobody has confirmed `investigate`. No new item is written as
+`review-fix` or `audit-fix`; old ones stay valid and are not rewritten. The
+changelog line of a finding's fix cites its source. `roadmap_log` warns
+`kind_ignores_review_provenance` when a new item takes either kind, corrects an
+old source name to the current one, and warns `unknown_review_source` on a
+review name it does not know.
 
 **Required as of v1.1** — every actionable bullet declares its
 `Kind:` explicitly, even when the surrounding section makes the
@@ -816,16 +830,22 @@ item.
 |--------|---------|
 | `planned` | On the roadmap from project design. The default value, and **written explicitly as of v1.2** — it is assumed only for bullets predating that version. |
 | `user-YYYY-MM-DD` | User report on date YYYY-MM-DD |
-| `audit-YYYY-MM-DD` | `check-code` skill output on date YYYY-MM-DD. `check-code-YYYY-MM-DD` is also live in the corpus — query both prefixes. |
-| `code-quality-review-YYYY-MM-DD` | `review-code` skill output on date YYYY-MM-DD. **The token keeps the predecessor's name by decision (2026-08-18):** it is provenance data already written into shipped bullets, and renaming it would strand every one of them. The old spelling is `indie-review-YYYY-MM-DD`: it still parses and existing bullets keep it, **and anything new is written with the new one.** Named here 2026-08-26 (CFG-0241) — the row resolved an old spelling it never wrote down, and *"may use either"* left a checker author guessing which values to accept. |
-| `debt-sweep-YYYY-MM-DD` | `/debt-sweep` skill output on date YYYY-MM-DD |
-| `test-review-YYYY-MM-DD` | `review-tests` skill output on date YYYY-MM-DD |
-| `readability-review-YYYY-MM-DD` | `review-readability` skill output on date YYYY-MM-DD |
-| `doc-review-YYYY-MM-DD` | Documentation review on date YYYY-MM-DD |
+| `<skill>-YYYY-MM-DD` | **Every review finding**: the skill that found it, then the date the review ran. The skills: `review-code`, `review-readability`, `review-tests`, `review-contract`, `review-contract-set`, `review-skill`, `review-agent-rules`, `review-readme`, `review-ledger`, `check-code`, `check-doc-facts`, `check-dependencies`, `verify-delivery`, `verify-instructions`, `debt-sweep`, and Claude Code's own `code-review` and `security-review`. |
+| `review-external-<who>-YYYY-MM-DD` | A review by another project, tool or person outside those skills |
 | `static-analysis` | cppcheck / clazy / semgrep / ruff / bandit ad-hoc |
 | `regression` | Item was previously ✅ but a later change broke it |
 | `external-CVE-NNNN-NNNN` | Public CVE / advisory triggering this work |
 | `upstream-<dep>` | Driven by a dep / library upstream change |
+
+**An umbrella review is not a source.** A "full review" runs several skills:
+its name goes in the section heading (§ 3.8), and each item names the skill
+that found it.
+
+**Old spellings are read as reviews and never rewritten**: `full-review`,
+`indie-review`, `code-quality-review`, `codebase-review`, `review-codebase`,
+`code-audit`, `audit`, `test-review`, `test-audit`, `readability-review`,
+`doc-review`, `cold-eyes` and their like, each with its date. Do not write one
+on a new item.
 
 Most `/debt-sweep` findings get fixed inline during the sweep
 itself (the skill's "trivial" bucket goes straight into a
@@ -864,16 +884,15 @@ every older bullet, which § 3.5 calls back-fill debt rather than a breach.
 When an LLM agent (Claude Code, Codex, etc.) is told *"work the
 roadmap"*, it MUST:
 
-1. Read the file top-to-bottom. **Then take review fixes first**: the
-   first 🚧, else the first 📋, whose declared `Kind:` is `review-fix`,
-   `audit-fix` or `doc-fix` — § 3.5.3's read rule, never a Kind inherited
-   from a section — in document order, in any version, phase or hoisted
-   fold-in `##` block whose heading does not read `shipped`. Skip it on step 3's terms (💭, parked,
-   blocked). Only when none is workable, go on to step 2. **This outranks
-   position** (§ 3.5.2): position orders the fixes among themselves, and
-   the other kinds among themselves. **It reads the Kind alone**, so a
-   review finding meant for this tier declares one of those three on its
-   own bullet; one filed as `fix` or `security` waits in the second tier.
+1. Read the file top-to-bottom. **Then take review findings first, whatever
+   their kind** (user, 2026-12-23): a 🚧, else a 📋, whose `Source:` names a
+   review (§ 3.5.3), or whose `Kind:` is `review-fix`, `audit-fix` or
+   `doc-fix`, in any version, phase or hoisted fold-in `##` block whose
+   heading does not read `shipped`. **Take the lowest `Priority:` number
+   first** (§ 3.5.2), and document order within one band. Skip an item on
+   step 3's terms (💭, parked, blocked). Only when none is workable, go on to
+   step 2. **This outranks position**, which orders the other items among
+   themselves. It reads the bullet's own fields, never the section heading.
    **`workflow.md` § 1 decides which 🚧 a session may resume, and that it
    holds one item at a time** — a session holding its own 🚧 does not
    start a fix beside it. Both outrank the order in this step and step 3.
@@ -1031,16 +1050,16 @@ and heading wording change.
 ```markdown
 ### 🐛 Regressions reported post-0.7.55 (user, 2026-04-28)
 
-- 📋 [ANTS-0512] **HIGH — Background-tasks button no longer shows up.**
+- 📋 [ANTS-0512] **Background-tasks button no longer shows up.**
   …
 
 ### 🔍 Audit fold-in (2026-04-28)
 
-- 📋 [ANTS-0518] **CRITICAL — SARIF export not atomic.** …
+- 📋 [ANTS-0518] **SARIF export not atomic.** …
 
-### 🔍 Code-quality-review fold-in (2026-04-23)
+### 🔍 Code review fold-in (2026-04-23)
 
-- 📋 [ANTS-0521] **HIGH — TerminalGrid / TerminalWidget cohesion smell.**
+- 📋 [ANTS-0521] **TerminalGrid / TerminalWidget cohesion smell.**
   …
 
 ### 📚 Documentation review fold-in (2026-04-15)
@@ -1048,12 +1067,13 @@ and heading wording change.
 - 📋 [ANTS-0530] **PLUGINS.md OSC 8 surface mismatches code.**
   Doc says `osc-8-handler`, code uses `osc8-handler`.
   Kind: doc-fix.
-  Source: doc-review-2026-04-15.
+  Source: review-contract-2026-04-15.
+  Priority: 3 — a plugin author copies the wrong name.
   Lanes: docs.
 
 ### 🐛 Static-analysis fold-in (2026-04-12)
 
-- 📋 [ANTS-0535] **MEDIUM — cppcheck `nullPointerArithmetic`.** …
+- 📋 [ANTS-0535] **cppcheck `nullPointerArithmetic`.** …
 
 ### 🧹 Debt-sweep fold-in (2026-04-28)
 
@@ -1093,12 +1113,16 @@ Conventions for any findings fold-in:
   reviews, 🔒 if security-only, 📦 if packaging.
 - **Date-stamp the heading** — `(YYYY-MM-DD)`.
 - **Source-stamp the heading** — `(user, …)`, `(audit, …)`,
-  `(code-quality-review, …)`, `(static-analysis, …)`,
-  `(doc-review, …)`, `(cppcheck, …)`, etc.
-- **Severity in the headline** — `**CRITICAL — …**`,
-  `**HIGH — …**`, `**MEDIUM — …**`, `**LOW — …**`.
-- **Position by priority** — Tier-1 / CRITICAL items go above
-  existing Tier-2 / HIGH items.
+  `(review-code, …)`, `(static-analysis, …)`,
+  `(cppcheck, …)`, etc.
+- **Severity in `Priority:`, not in the headline** — § 3.5.2 step 3 says
+  what each band means. An older headline that opens with a severity word is
+  not rewritten.
+- **Position by priority** — a lower `Priority:` number goes above a higher
+  one.
+- **One section per review run.** A finding fixed on the spot gets no item of
+  its own: the section's opening line says how many were found, fixed,
+  queued and dismissed. A run that queues nothing needs no section.
 - **A fold-in worked in batches takes a `##` heading, and each batch a
   `###` under it holding its items**: `## 🔍 Full review fixes
   (2026-12-09)`, then `### Batch 1 — security (2026-12-09)`. Two levels
@@ -1709,7 +1733,7 @@ the full set from the first commit makes migration a straight import.
 | `Layman:` | Required (§ 3.5). It is what a reader sees first, so a missing one is a card written for the wrong audience. **Pass-headings projects are the exception here too** (§ 3.10.5): a pass block has no slot for it and the writer drops it silently, so its absence is not migration debt |
 | `Kind:` | Canonical enum only (§ 3.5.3); a non-canonical value needs a mapping decision. **Pass-headings: as `Layman:` above** |
 | `Source:` | Where the item came from something datable, the **dated** value survives archive rotation and beats a git-derived date. `planned` has no dated form and omitting it is correct per § 3.5.3 — migration reads an absent `Source:` as `planned`, so a terse planned bullet is not migration debt |
-| `Priority:` | `1`–`5`. Nothing parses it: upstream dropped the harvest (`roadmap-data-model.md` § 7.5, ANTS-4440). A CRITICAL/HIGH/MEDIUM/LOW word in the headline does not set `priority` either — reading it would be an inference from prose, which § 10 names an anti-pattern. |
+| `Priority:` | `1`–`5`. Imported when the line sits among the bullet's closing trailer lines (`roadmap-data-model.md` § 7.5); higher in the body it stays prose. A CRITICAL/HIGH/MEDIUM/LOW word in the headline does not set `priority` either — reading it would be an inference from prose, which § 10 names an anti-pattern. |
 | `Lanes:` | Optional, already first-class |
 | `Evidence:` | Optional, and migrated — `roadmapmigrate.cpp` carries the parsed list onto the item and the render re-emits it. Listed because its absence from this table read as "not migrated", which is the one thing it is not. `Waiting-on:` really is absent: nothing harvests it, so it stays body prose. `Blocked-by:` is a Link line, carried as a relationship row (§ 3.5) |
 
@@ -1865,7 +1889,8 @@ straight down the middle of this document.
 | §3.5 `Layman:` is present on a new bullet | **nothing.** The writer takes it as optional and the importer cannot miss what was never there. Unlike `Kind:` there is no path that catches it at all |
 | §3.5.1 an ID is append-only; §3.5.2 position carries priority and numbering does not | **`Partial:`** the allocator, on the path it owns — every allocation floors to its carrier's high-water (§3.5.1), so it cannot reissue an id that carrier holds. **Nothing** catches a hand renumber, which is where append-only actually breaks. Both rules are properties of the file's history rather than of any one state of it, and no tool holds the previous version to compare against |
 | §3.5 trailer labels are cased as written | **nothing, and a breach is silent.** The three case-sensitive labels simply do not match, so the bullet declares nothing and is defaulted — indistinguishable from a bullet that never had the field. This is the most easily made breach in the document |
-| §3.8 findings fold-in heading conventions — theme emoji, date-stamp, source-stamp, severity word | **nothing** — the heading is prose to the parser, so an undated, unsourced or severity-less fold-in imports cleanly. The conventions are for the reader; §3.5.4 reads none of them |
+| §3.8 findings fold-in heading conventions — theme emoji, date-stamp, source-stamp, opening counts | **nothing** — the heading is prose to the parser, so an undated or unsourced fold-in imports cleanly. The conventions are for the reader; §3.5.4 reads none of them |
+| §3.5.3 a review finding's `Source:` and natural `Kind:`; §3.8 its `Priority:` | **`Partial:`** `roadmap_log` corrects a known old source name and warns on an unknown one and on a review kind (§3.5.3). **Nothing** refuses a finding with no `Priority:` |
 | §3.5 `Blocked-by:` names an item that exists, with no cycle | **`Partial:`** on a store-backed project, `roadmap_log op:"link"` refuses an unknown target in the project (`link_target_not_found`) and a same-type cycle (`link_cycle`). A hand-written line on a markdown-backed project is checked by nothing |
 | §3.5 `Blocked-by:` is not conflated with `Dependencies:` | **`Partial:`** the parser reads the two labels as different fields (`Dependencies:` to `relates-to`, a Link line to `blocked-by`). Nothing stops an author writing the wrong one |
 | §3.5 a 🚧 item whose next move is external carries `Waiting-on:` | **nothing.** The field is new and authored-only: no importer field reads it, and `roadmap_log` has no parameter for it, so it is written into the bullet body. A 🚧 item that is stalled and silent parses exactly as well as an honest one |

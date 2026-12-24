@@ -12,6 +12,7 @@ allowed-tools: [Read, Grep, Glob, Bash, Write, Edit, Agent, mcp__ants__mutation_
 > **Purpose — so that a test exists which fails for the right reason.**
 
 Every rule below traces to that sentence, or is labelled as not tracing.
+The labels are listed in `references/rationale.md` § Run housekeeping.
 **"For the right reason" is the half
 that costs something.** A test that exists is cheap. A test that goes red is
 nearly as cheap. A test that goes red *because the behaviour under test is
@@ -21,16 +22,8 @@ the only one that will still be doing its job in a year.
 `workflow.md` § 6 condition 1, and nothing else in the item-building family
 owns it.
 
-**First run: `<author-machine>/docs/write-test-first-run-2026-08-14.md`.**
-
-**Why a rule here reads as it does: `references/rationale.md`.** Loaded on
-demand; it covers this file and `agents/test-writer.md`. *(Declared
-housekeeping: it points a reader at the history, and no run differs without
-it.)*
-
-**Live run under the derivation method, with the tool envelopes:
-`<author-machine>/docs/write-test-live-run-2026-08-22.md`.** Five mutants against a
-real suite, and the run that found Q3 is no longer unverifiable.
+**Why a rule reads as it does, the first and live runs, and which rules do not
+trace: `references/rationale.md`.** No run needs it.
 
 ## What it must answer
 
@@ -49,28 +42,7 @@ against the same defect arriving by another route. **A "flag is false"
 assertion over JSON or a dict passes on an ABSENT key too**, so assert the
 key's type first (Ants Terminal, 2026-09-28).
 
-**Q2 is judgement and nothing mechanical decides it.** Said plainly rather
-than left implied. `testing.md`'s own *What checks this* table records the
-hole — § 3 has a row reading *nothing mechanical*. A rule nobody can be caught
-breaking has to be understood to survive.
-
-**Q3 has a machine behind it, and this paragraph said the opposite until
-2026-08-22.** It read *"Q2 and Q3 are judgement, and nothing mechanical decides
-either"*, and called Q3 **the less guarded of the two** because `testing.md`
-has no row for it. `mcp__ants__mutation_probe` decides it: change the source
-the test covers, run the test, and read whether the test noticed. Its own
-description names this skill's question — *"`focused_test` answers 'do the
-tests pass?'; this answers the other half, 'would they CATCH the defect?'"* —
-and adds *"it is deferred, so nothing surfaces it at session start"*, which is
-why a skill that never named it never found it.
-
-Measured the same day against a real suite (36 tests, green baseline): four
-mutations killed, one survived, each with its own verdict, the file restored
-and `restored_clean` verified. **The surviving one is the point** — changing a
-warning string changed nothing the suite measures, which is Q3's *desired*
-answer and the exact case Step 4 asks a human to spot by reading.
-
-So the standing claim is now the narrower one:
+**Q3 has a machine behind it: `mcp__ants__mutation_probe`** (Step 4).
 
 - **Q1:** the red run decides whether the test fails. Whether it fails *for
   the reason claimed* is decided by reading Step 4's table, and no machine
@@ -81,20 +53,14 @@ So the standing claim is now the narrower one:
 
 ## This skill has no `check-` counterpart, and the run is why
 
-Every other `write-` skill pairs with a mechanical half — `write-spec` runs
-`check-doc-facts`, and `write-code`'s counterpart is `check-code`, **live since
-2026-08-15**. This one is the rule's
-single exemption (`charters.md` § Building an item). Stated carefully because
-the pairing is charter language, and both halves of it are live today. **Its deliverable
-is a run, not an artefact**, and the run *is* the check: a test that does not
-go red before the fix has failed the only mechanical test there is.
+**Its deliverable is a run, not an artefact**, and the run *is* the check: a
+test that does not go red before the fix has failed.
 
 **The consequence is the one design decision in this file.** A `write-` skill
 may delegate the authoring; it may not delegate its own check. So the subagent
 writes the contract, the test and the build wiring, and **the red run is
 performed here, by this skill, on the real tree** — never accepted from a
-report. The predecessor read the red run out of its subagent's summary, which
-is the same act as taking a check's word for having run.
+report.
 
 **On this machine the author may not BUILD either, and that is a machine fact
 rather than a preference.** A compile inside a subagent has crashed `cc1plus`
@@ -135,18 +101,10 @@ read as a check.
   exist yet, the observed-result half does not fire** — there is no observed
   result. The bar there is one input and the result it should produce.
 
-**The predecessor was narrower than this and the widening is deliberate.**
-`/feature-test` scaffolded feature-conformance tests only, in the
-`tests/features/<name>/` shape. Condition 1 is not that narrow, and nothing
-else in the family covers the rest — so a unit-level regression test for a
-one-function fix had no owner and arrived, if at all, as a side effect of
-writing the code.
-
 ## Explicitly not its job
 
 Each exclusion names the owner. An unowned exclusion is how the work comes
-back. (**Named in Run housekeeping.** It binds whoever edits this file, not a
-run.)
+back.
 
 - **Judging tests that already exist** — `review-tests`, live since
   2026-08-18. Whether the suite is valid and fast is a different
@@ -159,8 +117,7 @@ run.)
   so and go to Step 5. Do not reach for the code.
 - **Deciding which kind of test this is, on any ground of its own** —
   `testing.md` § 5 for the kinds and § 8 for which one this change owes. Read
-  those; do not restate them here. (**Named in Run housekeeping**, with the
-  § Rules bullet that states the same prohibition.)
+  those; do not restate them here.
 - **Deciding whether the item needed a spec** — `spec-format.md` § 1, via
   `write-spec`. The contract beside a test is not that document.
 - **Putting the test's contract through the contract gate.** Global rule 14
@@ -169,8 +126,7 @@ run.)
   full spec is not excluded: say in Step 5's report that the spec was
   amended.
   **This one is here to save a cold read, not to make a test fail for the right
-  reason** — it is listed with the exclusions because that is where a reader
-  looks for it, and it is named in Run housekeeping as not tracing.
+  reason**.
 
 **The grant is for reading the tree, authoring the test, and running it.**
 `Write` and `Edit` serve inline authoring (Step 2) and nothing else. They may
@@ -445,11 +401,14 @@ a count the probe parses:
 ```
 ["sh", "-c", "out=$(<run> 2>&1); rc=$?; printf '%s\n' \"$out\";
   if [ $rc -eq 0 ]; then echo '1 passed';
-  elif printf '%s' \"$out\" | grep -qF '<the assertion's failure text>'; then echo '1 failed'; fi;
-  exit $rc"]
+  elif printf '%s' \"$out\" | grep -qF -- \"$1\"; then echo '1 failed'; fi;
+  exit $rc",
+  "sh", "<the assertion's failure text>"]
 ```
 
-The third element is one string; its line breaks are for reading. **Key the
+The third element is one string; its line breaks are for reading. The failure
+text is the last argument, never pasted into the script: a quote in it would
+break the script or run as code. **Key the
 failure count to the assertion's own text, never to the exit code.** A crash then prints no count and the probe reports it `broken`, not
 `killed`.
 
@@ -493,7 +452,7 @@ platform, and the report says so.
 
 **A refuse-before-writing invariant needs an unchanged-state assertion.** A
 mutant that moves the refusal later still raises, so only a check that
-nothing was written or removed kills it. Measured on Deedbox, 2026-09-28.
+nothing was written or removed kills it. Measured on a project, 2026-09-28.
 
 **Scope, and what this probe may not fire on.** It probes *this test's* Q3, on
 the source *this test covers*. It is not a coverage survey of the project, not
@@ -579,56 +538,7 @@ sentence above governs. There is nothing to pair with. **A test that
 arrived late is § 2, not § 1** — § 1's exceptions are *no test at all* cases
 (generated code, a marked spike), as are the two it places outside itself
 rather than excepting (a pure refactor, a docs-only change, neither owing a
-commit-body line). None covers a late test, so there is no note owed for one. Recorded
-because this file claimed there was. (**Named in Run housekeeping**, this
-paragraph and its note clause both: commit pairing is workflow discipline, and
-the red run has already happened either way.)
-
-## Run housekeeping — useful, and NOT purpose rules
-
-Named as a group so they are not defended as though they traced. Remove any of
-these and a test still exists that fails for the right reason.
-
-**Membership is judgement and nothing decides it.** A row is re-tested against
-that sentence whenever its rule is edited — one sat here wrongly, and
-`references/rationale.md` records which. Nothing shows the re-test happened.
-
-| Rule | What it actually serves |
-|---|---|
-| Not re-summarising the agent's report | Token cost, and not laundering its claims through your voice |
-| Trapping the worktree cleanup | Not leaking `/tmp/pre-fix-*` directories |
-| Copying each file a probe will mutate, and comparing afterwards (Step 1) | The user's uncommitted work. The red run is the same either way |
-| Not gating the test's contract | A cold read this skill would otherwise buy on a page of invariants |
-| Committing the test with the fix (Step 5) | Commit discipline. The red run has already happened |
-| Naming an owner on every exclusion (§ Explicitly not its job) | The next edit of this file, not a run |
-| Never restating a rule this skill does not own — the § Rules bullet, and the *do not restate them here* clause in § Explicitly not its job | The next edit of this file, not a run |
-| Invariant-id discipline being the agent's (§ Rules) | The next edit of this file, not a run |
-| Keeping tool-decidable defects out of this file's prose (§ Rules) | The next edit of this file, not a run |
-
-## Rules
-
-- **Never restate a rule this skill does not own.** Which kind of test, what
-  each costs, the anti-patterns and the test-first order are `testing.md`'s.
-  The per-language spelling is `languages/<name>.md`'s. **Two copies of a rule
-  become two different rules** (`documentation.md` § 2.1) — point at the owner.
-  **It fires on reproducing the content as instruction, not on citing the
-  owner or naming which section applies** — a run has to be told where to
-  look.
-  (**Named in Run housekeeping.** It fires on whoever edits this file, not on
-  a run.)
-- **Invariant-id discipline is the agent's, and is not restated here.**
-  `testing.md` § 4 owns the rule; `agents/test-writer.md` owns carrying it out,
-  because this skill never writes a `spec.md`.
-  (**Named in Run housekeeping.** It governs future edits of this file, not a
-  run.)
-- **A defect a tool could decide does not belong in this file's prose** —
-  it belongs in the tool. **It fires against tools that exist and are reachable
-  from this skill's grant**, checked at the time rather than recalled: the
-  answer moves, and `mutation_probe` moving Q3 out of *unverifiable* on
-  2026-08-22 is this file's own record of it. Nothing records the check; it
-  rests on the editor.
-  (**Named in Run housekeeping.** It governs future edits of this file, not a
-  run.)
+commit-body line). None covers a late test, so there is no note owed for one.
 
 ## What this skill is NOT
 

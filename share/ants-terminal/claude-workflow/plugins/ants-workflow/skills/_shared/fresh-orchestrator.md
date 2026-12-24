@@ -14,8 +14,9 @@ and `verify-delivery`, which dispatches no `review-lane` and often no lane
 at all, but takes as many turns (a project, 2026-11-24: 81 tool calls;
 CFG-0923).
 The list governs: a skill joins by being added here and to the test
-(§ What checks this). Each points here at
-the top of its procedure. Their phases run unchanged, inside the orchestrator.
+(§ What checks this). Each one's `SKILL.md` is a short hand-off that points
+here. Its phases are in its `references/procedure.md`, which only the
+orchestrator reads, and they run unchanged there.
 
 ## The guard
 
@@ -94,7 +95,9 @@ ORCHESTRATOR BRIEF — CFG-0812
 Read first:       <pack>/skills/_shared/fresh-orchestrator.md — your limits,
                    scratch path and RETURN shape are there; then
                    <pack>/skills/_shared/review-cost.md, and apply every
-                   saving the skill allows, with no correctness traded away.
+                   saving the skill allows, with no correctness traded away;
+                   then <pack>/skills/<skill>/SKILL.md and its
+                   references/procedure.md, which hold the run.
                    Read each with the Read tool: one `cat` of both overflows
                    to a file you must then read again
 Skill:            <skill name> <arguments as the user gave them>
@@ -172,8 +175,10 @@ Everything the skill already does, with three limits:
   keeps 4 GB free for the desktop. A lane that drives a browser needs about
   2048 MB, not 512 (measured 2026-12-07: 1.3–2.5 GB each).
   **Size each launch to the memory free now, not to the Lane cap**: lanes
-  at once = the smaller of the cap and (MemAvailable MB − 4096) ÷ the
-  per-lane MB, at least 1. Read MemAvailable from `/proc/meminfo`, as
+  at once = the smallest of the cap, 8, and (MemAvailable MB − 4096) ÷ the
+  per-lane MB, at least 1. The 8 is `tools/lanes`' own ceiling: other
+  sessions share the machine, and free memory at launch does not foresee
+  them. Read MemAvailable from `/proc/meminfo`, as
   `quiet-machine` does. Pass that number to `--max-parallel`, and that number
   times the per-lane MB to `--mem-mb`. A batch sized to the cap can wait for
   memory that never frees (a project, 2026-12-07: 19 × 512 MB waited 9 minutes;
@@ -191,7 +196,6 @@ Everything the skill already does, with three limits:
   call moves to the background at about 180 s whatever its `timeout`
   parameter says**: a 600000 parameter did not hold in a project's
   orchestrator (2026-11-16), though it holds in a main session.
-  To keep the brief's Lane cap, pass `tools/lanes --max-parallel <cap>`.
 - **In Code Mode's REPL, where a script calls `tools.*`**, three things
   differ (Ants Terminal and a project, 2026-12-03):
   - Build the `cc-job` name as a JS string before the command. Inside a JS
@@ -221,6 +225,11 @@ Everything the skill already does, with three limits:
   toward that cap is unmeasured.
 
 ## The return
+
+**The orchestrator writes the whole return below to `$R/return.md`, and its
+reply is under 500 words**: the path, the `Run:` line, the questions, and the
+gravest findings in a line each. Wherever this file says the return, it means
+that file; the main chat reads it from there. Nothing checks the reply's length.
 
 ```
 RETURN — <skill> on <subject>

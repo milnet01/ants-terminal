@@ -2,7 +2,7 @@
 name: locate-defect
 description: "Turn a vague bug report into one subsystem, one file:line and one testable hypothesis. Use for \"X doesn't work\", \"clicking Y does nothing\", \"where does this live?\". Locates only. Fix: write-code. Test: write-test. Static-analysis output: check-code."
 argument-hint: <bug description / user report>
-allowed-tools: [Read, Grep, Glob, Bash, mcp__ants__workspace_search, mcp__ants__codebase_index, mcp__ants__find_definition, mcp__ants__find_caller, mcp__ants__find_sources, mcp__ants__trace, mcp__ants__file_outline, mcp__ants__read_region, mcp__ants__spec_query, mcp__ants__git_state]
+allowed-tools: [Read, Grep, Glob, "Bash(git log:*)", "Bash(git blame:*)", mcp__ants__workspace_search, mcp__ants__codebase_index, mcp__ants__find_definition, mcp__ants__find_caller, mcp__ants__find_sources, mcp__ants__trace, mcp__ants__file_outline, mcp__ants__read_region, mcp__ants__spec_query, mcp__ants__git_state]
 ---
 
 > Pack root: `${CLAUDE_PLUGIN_ROOT}`. In this pack's other files, `<pack>/` means that folder. `<scratch>/` means a working folder of your choice, outside the project.
@@ -12,18 +12,8 @@ allowed-tools: [Read, Grep, Glob, Bash, mcp__ants__workspace_search, mcp__ants__
 > **Purpose — so that a vague bug report becomes one subsystem and one
 > testable hypothesis, fast.**
 
-Every rule below traces to that sentence, except those § Run housekeeping
-names.
-
-**First runs: `<author-machine>/docs/locate-defect-first-run-2026-08-13.md`** — two
-real reports, 0 and 2 files read, half of one closed by an already-shipped fix.
-**Both targets were C++, and that is why neither run reached what the third
-did.**
-
-**Third run: `<author-machine>/docs/locate-defect-live-run-<project>-2026-08-21.md`** —
-one report on a Python and shell project, one file read, and the located answer
-corrected a premise in the report itself. It carries the tool envelopes behind
-steps 2, 4 and 6.
+Every rule below traces to that sentence, except those
+`references/rationale.md` § Run housekeeping names.
 
 **A bug report comes here before `superpowers:systematic-debugging`** —
 `CLAUDE.md` § 20a owns that routing. Take that skill's hypothesis *inside*
@@ -43,20 +33,10 @@ confirm a cause; this skill stops at a testable one. Proving the bug is
 An answer to 1 through 4 is a finished run. 5 is asked throughout and may end a
 run before the others are answered.
 
-**1 and 5 were added 2026-08-21, and the list previously closed itself** — *"an
-answer to all three is a finished run; there is no fourth question."* The
-purpose names four jobs and the three questions covered two: step 1 answers the
-vague-to-searchable job and § The file budget with § Stop conditions answer
-*fast*, and neither keyed to any question on the list. Both plainly trace, so
-the defect was the list's length rather than the checks
-(`<author-machine>/docs/locate-defect-live-run-<project>-2026-08-21.md`, finding 4).
-
 ## Not its job
 
-- **Writing the fix — `write-code`.** This skill has no `Edit`, so a diff it
-  proposes is an offer it cannot keep. The predecessor showed one "if it's
-  truly a one-liner" with the same tool list; that is the defect this skill was
-  rebuilt to remove. **Name the `file:line` and stop.**
+- **Writing the fix — `write-code`.** This skill does not edit files, so a diff it
+  proposes is an offer it cannot keep. **Name the `file:line` and stop.**
 - **Writing the test — `write-test`.**
 - **Static-analysis output — `check-code`.** A user-reported bug and a tool's
   finding are different shapes and must not share a path.
@@ -121,20 +101,11 @@ the defect was the list's length rather than the checks
    UnrealScript (`.uc`) is one it does not (a project, 2026-09-30).
    `read_region` still works there.
 
-   **This step named `find_sources` until 2026-08-21 and that was wrong twice
-   over.** That verb maps a topic to files, never a call graph — its own
-   description ends *"to list the call-sites of a known symbol, prefer
-   find_caller"* — and it ranks C/C++ only, so on a Python or shell project the
-   step returned an empty success. `find_definition` resolves a hop *down*, to
-   where a symbol is defined; the hop this step describes is *up*, to callers,
-   and neither named verb performed it. Both of this skill's 2026-08-13 first
-   runs were C++, which is why two runs did not see it
-   (`<author-machine>/docs/locate-defect-live-run-<project>-2026-08-21.md`, findings 1 and 2).
-
 5. **Check the history.** `git log --oneline -5 -- <file>` says whether this
    area moved recently. `git blame -L <range> <file>` says why the line is
    there.
-   `Bash` is granted for these git reads only.
+   Use `Bash` for these git reads only. `allowed-tools` pre-approves them; it does
+   not block other commands.
 
 6. **Read the contract, if there is one.** A matching spec or
    `tests/features/<name>/spec.md` usually names the invariant being broken.
@@ -143,10 +114,7 @@ the defect was the list's length rather than the checks
    **Ask `spec_query` rather than hunting the directory.** With no `id` and no
    `path` it lists every spec the project has — id, title, status, path — and
    with an `id` it returns `invariants:[{id, body, test_surface}]`, which is
-   this question's answer in the form the question asks for. Named here
-   2026-08-21: the verb was already in `allowed-tools` and appeared nowhere in
-   the procedure, so the step was hand-rolled. It was not wrong, which is why
-   nothing downstream ever flagged it.
+   this question's answer in the form the question asks for.
 
 7. **State the hypothesis** — where, why in one sentence, and the smallest
    thing that would prove it.
@@ -204,26 +172,4 @@ a read of their file.
 ## Never chain
 
 This skill suggests the next step; the user invokes it. Auto-chaining spends
-tokens on work nobody asked for yet. (Not a purpose rule — see § Run
-housekeeping.)
-
-## Run housekeeping — useful, and NOT purpose rules
-
-**Named as a group because they do not trace to the Purpose sentence.** Remove
-it and a vague bug report still becomes one subsystem and one testable
-hypothesis, just as fast. An unlabelled rule that does not trace gets defended
-as though it did.
-
-| Rule | What it actually serves |
-|---|---|
-| § Never chain | Token cost, by its own account. § Not its job already stops the fix, the test and the triage, so the located answer is the same either way |
-| § Output's **Next:** field | § Never chain in output form. Remove it and Where, Why and Confirm by are unchanged |
-| The routing line, *A bug report comes here before `superpowers:systematic-debugging`* | Routing, which `CLAUDE.md` § 20a owns. No run's output changes for it |
-| This section's group label, *A new rule of this kind needs its own justification* and *An absence is not a completeness claim* | How this file is written. They address an editor |
-
-**It stays, because it is worth its cost.** A new rule of this kind needs its
-own justification rather than inheriting theirs. **Scope: additions to this
-table.**
-
-**An absence is not a completeness claim.** A rule not in this table may trace,
-or may never have been assessed — nothing here tells them apart.
+tokens on work nobody asked for yet.
