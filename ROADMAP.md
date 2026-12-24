@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8097 -->
+<!-- ants-roadmap-id-high-water: ANTS=8098 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -128278,6 +128278,17 @@ reader before it was filed.
   Source: review-code 2026-12-23.
   Priority: 4 — rare or cosmetic.
   Lanes: workspace, readregion.
+
+- 📋 [ANTS-8098] **audit_run lets a project hide its own findings, and cppcheck reads its build file unchecked.**
+  Seen while ANTS-8085 was fixed:
+  - trivy still reads the project's ignore file and secret-scan config.
+  - cppcheck --project reads compile_commands.json without the include
+    check, which runs only for clazy and clang-tidy (ANTS-1446).
+  **Layman:** A downloaded project cannot quietly switch off the checks run on it.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 3 — hides findings; writes and runs nothing.
+  Lanes: auditrunner.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
