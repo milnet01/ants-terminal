@@ -1600,24 +1600,49 @@ const QStringList &kSystemIncludePrefixes() {
     return v;
 }
 
+// The arguments with their pass-through marks (-Xclang, -Xpreprocessor,
+// -mllvm) dropped and -Wp, lists split, so a flag handed on to the compiler is
+// read like any other.
+QStringList unwrapPassedArgs(const QStringList &rawArgs) {
+    QStringList args;
+    for (const QString &a : rawArgs) {
+        if (a == QLatin1String("-Xclang") || a == QLatin1String("-Xpreprocessor")
+            || a == QLatin1String("-mllvm"))
+            continue;
+        if (a.startsWith(QLatin1String("-Wp,")))
+            args += a.mid(4).split(QLatin1Char(','), Qt::SkipEmptyParts);
+        else if (a.startsWith(QLatin1String("-Xclang=")))
+            args << a.mid(8);
+        else if (a.startsWith(QLatin1String("-mllvm=")))
+            args << a.mid(7);
+        else
+            args << a;
+    }
+    return args;
+}
+
+// The first argument that makes the compiler load a plugin, which is code, or
+// a config file of further arguments; empty when there is none.
+QString codeOrConfigArg(const QStringList &rawArgs) {
+    const QStringList args = unwrapPassedArgs(rawArgs);
+    for (const QString &a : args) {
+        if (a == QLatin1String("-load") || a.startsWith(QLatin1String("-load="))
+            || a.startsWith(QLatin1String("-fplugin"))
+            || a.startsWith(QLatin1String("-fpass-plugin"))
+            || a == QLatin1String("--config") || a.startsWith(QLatin1String("--config=")))
+            return a;
+    }
+    return {};
+}
+
 // Extract the paths a clang/gcc argument list makes the compiler read:
 // include and macro files, include directories and sysroots. A `-x` flag
 // takes its path split (`-I /p`) or glued (`-I/p`, `-I=/p`); a `--x` flag
 // split (`--sysroot /p`) or after `=` (`--sysroot=/p`). ANTS-6448 widened
 // the set beyond -I/-isystem/-iquote/-include. Returns the path strings,
 // less a leading `=`, which GCC reads as sysroot-relative.
-// The -Xclang and -Xpreprocessor marks are dropped and -Wp, lists split, so a
-// flag they hand on to the compiler is read like any other.
 QStringList extractIncludeArgsImpl(const QStringList &rawArgs) {
-    QStringList args;
-    for (const QString &a : rawArgs) {
-        if (a == QLatin1String("-Xclang") || a == QLatin1String("-Xpreprocessor"))
-            continue;
-        if (a.startsWith(QLatin1String("-Wp,")))
-            args += a.mid(4).split(QLatin1Char(','), Qt::SkipEmptyParts);
-        else
-            args << a;
-    }
+    const QStringList args = unwrapPassedArgs(rawArgs);
     // Longest first, so -iwithprefixbefore is not read as -iwithprefix
     // with a glued path "before…".
     static const QStringList kFlags = [] {
@@ -1905,6 +1930,12 @@ bool validateCompileCommandsImpl(const QString &canonProject,
         if (!expandResponseFiles(args, entryDir, canonProject, 0, expanded, &why)) {
             if (errReason) *errReason = QStringLiteral("entry %1: %2")
                 .arg(e.value(QStringLiteral("file")).toString(), why);
+            return false;
+        }
+        if (const QString bad = codeOrConfigArg(expanded); !bad.isEmpty()) {
+            if (errReason) *errReason = QStringLiteral(
+                "entry %1: %2 loads a compiler plugin or config file")
+                    .arg(e.value(QStringLiteral("file")).toString(), bad);
             return false;
         }
         const QStringList incl = extractIncludeArgsImpl(expanded);
@@ -3579,7 +3610,9 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
             }
         }
     } else {
-        // A run that did not look everywhere keeps what it did not re-check.
+        // A run that did not look everywhere keeps what it did not re-check. A
+        // narrow one keeps every earlier finding: which of them it re-checked
+        // is not known here.
         const AuditCache::SidecarLoad prior = AuditCache::readFindingsSidecar(
             canonProject,
             priorLastRun.value(QStringLiteral("findings_file")).toString());

@@ -94,3 +94,5 @@ prefix (`/usr/include`, `/usr/lib`, `/opt`, …).
   refused unread.
 - INV-19 (ANTS-8085): clang-tidy is skipped (`config_adds_compiler_args`) when
   a `.clang-tidy` that applies to its files sets `ExtraArgs`.
+- INV-20 (ANTS-8085): an argument that loads a compiler plugin or a compiler
+  config file is refused.

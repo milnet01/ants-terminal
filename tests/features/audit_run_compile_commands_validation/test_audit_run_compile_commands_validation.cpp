@@ -19,7 +19,6 @@
 namespace {
 
 
-
 bool contains(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
 }
@@ -508,6 +507,29 @@ TEST(AuditRunCompileCommandsValidation, Inv18DeviceDbIsRefusedUnread) {
     ASSERT_TRUE(QFile::link("/dev/zero", tmp.filePath("build/compile_commands.json")));
     QString reason;
     EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(tmp.path(), &reason));
+}
+
+TEST(AuditRunCompileCommandsValidation, Inv20PluginsAndConfigFilesAreRefused) {
+    for (const QByteArray &args :
+         {QByteArray(R"("-fplugin=./evil.so")"),
+          QByteArray(R"("-Xclang","-load","-Xclang","./evil.so")"),
+          QByteArray(R"("-Xclang=-load","-Xclang=./evil.so")"),
+          QByteArray(R"("-mllvm","-load=./evil.so")"),
+          QByteArray(R"("-fpass-plugin=./evil.so")"),
+          QByteArray(R"("--config=./extra.cfg")")}) {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ASSERT_TRUE(writeDb(tmp.path(), args));
+        QString reason;
+        EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(tmp.path(), &reason))
+            << args.constData();
+    }
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeDb(tmp.path(), R"("-Xclang","-fno-pch-timestamp","-fPIC")"));
+    QString reason;
+    EXPECT_TRUE(AuditRunner::internal::validateCompileCommands(tmp.path(), &reason))
+        << reason.toStdString();
 }
 
 TEST(AuditRunCompileCommandsValidation, Inv19TidyExtraArgsSkipsClangTidy) {
