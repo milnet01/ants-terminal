@@ -86,3 +86,11 @@ prefix (`/usr/include`, `/usr/lib`, `/opt`, …).
   INV-15b pins the other direction: a project with no DB anywhere
   still returns true, so the swap cannot turn "nothing to validate"
   into a refusal for every non-C/C++ project.
+- INV-16 (ANTS-8085): a path handed on through `-Xclang`, `-Xpreprocessor` or
+  `-Wp,` is checked like any other.
+- INV-17 (ANTS-8085): an `@file` argument is held to the same policy, and so
+  is what the file holds.
+- INV-18 (ANTS-8085): a `compile_commands.json` that is not a regular file is
+  refused unread.
+- INV-19 (ANTS-8085): clang-tidy is skipped (`config_adds_compiler_args`) when
+  a `.clang-tidy` that applies to its files sets `ExtraArgs`.

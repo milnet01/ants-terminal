@@ -2162,6 +2162,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "a full-sweep mypy is import-not-found noise — CI "
                         "/ pre-commit run the real deps-installed mypy "
                         "(ANTS-3418); request it explicitly to run it. "
+                        "A named mypy also runs project code: the plugins and "
+                        "python_executable its config names. "
                         "clang-tidy resolves its compile DB automatically "
                         "(ANTS-2182); pair it with `paths` + `checks` for "
                         "a scoped sweep (ANTS-1512).")

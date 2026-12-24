@@ -81,6 +81,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace AuditRunner {
@@ -325,7 +326,8 @@ const QStringList &kKnownTools() {
 // libraries (the project's REAL deps-installed `uv run mypy`, run in CI and
 // pre-commit, is clean). A deps-less mypy adds no signal, only noise that
 // dominates every sweep's raw count. mypy stays a KNOWN tool — an explicit
-// `tools:["mypy"]` still runs — it is just no longer auto-detected.
+// `tools:["mypy"]` still runs — it is just no longer auto-detected. Like
+// ESLint, a named mypy runs code the project's config points it at.
 const QStringList &kAutoDetectTools() {
     static const QStringList v = [] {
         QStringList t = kKnownTools();
@@ -584,7 +586,9 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
     // ANTS-1504 — the file-oriented tools below take the narrowed file set
     // (when non-empty) in place of their default whole-tree target.
     if (tool == QLatin1String("ruff")) {
-        QStringList args = {QStringLiteral("check")};
+        // A project config may ask for fixes, which rewrite the source.
+        QStringList args = {QStringLiteral("check"), QStringLiteral("--no-fix"),
+                            QStringLiteral("--no-fix-only")};
         if (!scoped.isEmpty()) args += scoped;
         else { args += QStringLiteral("."); args += toolExclusionArgs(tool, excludePaths); }
         args += QStringLiteral("--output-format=json");
@@ -635,7 +639,11 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
         // trivy fs is never file-scoped (it skips under narrowing), so it
         // always scans the whole tree — the exclusion set keeps it off the
         // build-output / media dirs that make it choke (ANTS-3394).
+        // --config "" loads no config file: trivy reads the project's
+        // trivy.yaml otherwise, whose `output` key names a file to overwrite.
         QStringList args = {QStringLiteral("fs"),
+                            QStringLiteral("--config"),
+                            QString(),
                             QStringLiteral("--scanners"),
                             QStringLiteral("vuln,secret"),
                             QStringLiteral("--severity"),
@@ -1583,7 +1591,18 @@ const QStringList &kSystemIncludePrefixes() {
 // split (`--sysroot /p`) or after `=` (`--sysroot=/p`). ANTS-6448 widened
 // the set beyond -I/-isystem/-iquote/-include. Returns the path strings,
 // less a leading `=`, which GCC reads as sysroot-relative.
-QStringList extractIncludeArgsImpl(const QStringList &args) {
+// The -Xclang and -Xpreprocessor marks are dropped and -Wp, lists split, so a
+// flag they hand on to the compiler is read like any other.
+QStringList extractIncludeArgsImpl(const QStringList &rawArgs) {
+    QStringList args;
+    for (const QString &a : rawArgs) {
+        if (a == QLatin1String("-Xclang") || a == QLatin1String("-Xpreprocessor"))
+            continue;
+        if (a.startsWith(QLatin1String("-Wp,")))
+            args += a.mid(4).split(QLatin1Char(','), Qt::SkipEmptyParts);
+        else
+            args << a;
+    }
     // Longest first, so -iwithprefixbefore is not read as -iwithprefix
     // with a glued path "before…".
     static const QStringList kFlags = [] {
@@ -1738,6 +1757,52 @@ bool isIncludePathAllowedImpl(const QString &includePath,
 
 constexpr qint64 kCompileCommandsMaxBytes = 32LL * 1024 * 1024;  // 32 MiB
 constexpr int    kCompileCommandsMaxEntries = 50000;
+constexpr qint64 kProjectConfigMaxBytes = 1024 * 1024;
+constexpr int    kResponseFileMaxDepth = 4;
+
+// A file from the audited tree, only if it is a regular file of at most
+// kProjectConfigMaxBytes: a link to a device or a FIFO is never opened.
+std::optional<QByteArray> readProjectFile(const QString &path) {
+    if (!QFileInfo(path).isFile()) return std::nullopt;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+    QByteArray raw = f.read(kProjectConfigMaxBytes + 1);
+    if (raw.size() > kProjectConfigMaxBytes) return std::nullopt;
+    return raw;
+}
+
+// Replaces each `@file` argument with what the file holds, as the compiler
+// does (CMake names C++ module maps this way). The file is held to the include
+// policy; false, with `why` set, when it may not be read.
+bool expandResponseFiles(const QStringList &args, const QString &entryDir,
+                         const QString &projectRoot, int depth,
+                         QStringList &out, QString *why) {
+    for (const QString &a : args) {
+        if (a.size() < 2 || !a.startsWith(QLatin1Char('@'))) {
+            out << a;
+            continue;
+        }
+        const QString name = a.mid(1);
+        const QString path = QDir(entryDir.isEmpty() ? projectRoot : entryDir)
+                                 .absoluteFilePath(name);
+        // A missing file is read by nobody: the compiler keeps the argument.
+        if (!QFileInfo::exists(path)) {
+            out << a;
+            continue;
+        }
+        if (!isIncludePathAllowedImpl(name, entryDir, projectRoot, why))
+            return false;
+        const auto raw = readProjectFile(path);
+        if (!raw || depth >= kResponseFileMaxDepth) {
+            if (why) *why = QStringLiteral("response file %1 cannot be checked").arg(name);
+            return false;
+        }
+        if (!expandResponseFiles(splitCommandStringImpl(QString::fromUtf8(*raw)),
+                                 entryDir, projectRoot, depth + 1, out, why))
+            return false;
+    }
+    return true;
+}
 
 // Validate every include-style path across every entry. Returns true
 // on success. On failure it stops at the first problem and `*errReason`
@@ -1772,6 +1837,12 @@ bool validateCompileCommandsImpl(const QString &canonProject,
         return true;
     }
 
+    // A device or a FIFO reports no size, and reading it may never end.
+    if (QFileInfo::exists(chosen) && !QFileInfo(chosen).isFile()) {
+        if (errReason) *errReason = QStringLiteral(
+            "compile_commands.json is not a regular file");
+        return false;
+    }
     QFile f(chosen);
     if (!f.open(QIODevice::ReadOnly)) return true;  // unreadable → skip
     if (f.size() > kCompileCommandsMaxBytes) {
@@ -1814,7 +1885,14 @@ bool validateCompileCommandsImpl(const QString &canonProject,
             args = splitCommandStringImpl(
                 e.value(QStringLiteral("command")).toString());
         }
-        const QStringList incl = extractIncludeArgsImpl(args);
+        QStringList expanded;
+        QString why;
+        if (!expandResponseFiles(args, entryDir, canonProject, 0, expanded, &why)) {
+            if (errReason) *errReason = QStringLiteral("entry %1: %2")
+                .arg(e.value(QStringLiteral("file")).toString(), why);
+            return false;
+        }
+        const QStringList incl = extractIncludeArgsImpl(expanded);
         for (const QString &p : incl) {
             const QString key = entryDir + QLatin1Char('\0') + p;
             if (checkedOk.contains(key)) continue;
@@ -2106,10 +2184,9 @@ bool holdsEslintConfig(const QDir &dir) {
         {QStringLiteral("eslint.config.*"), QStringLiteral(".eslintrc"),
          QStringLiteral(".eslintrc.*")}, QDir::Files | QDir::Hidden);
     if (!configs.isEmpty()) return true;
-    QFile manifest(dir.filePath(QStringLiteral("package.json")));
-    return manifest.open(QIODevice::ReadOnly)
-        && QJsonDocument::fromJson(manifest.readAll()).object()
-               .contains(QStringLiteral("eslintConfig"));
+    const auto manifest = readProjectFile(dir.filePath(QStringLiteral("package.json")));
+    return manifest && QJsonDocument::fromJson(*manifest).object()
+                           .contains(QStringLiteral("eslintConfig"));
 }
 
 // ESLint looks in a folder, then in each one above it.
@@ -2699,6 +2776,41 @@ void checkEslint(const RunRequest &req, const QString &canonProject,
     if (reason.isEmpty()) return;
     toolAbsPath.remove(tool);
     r.toolsSkipped.append({tool, reason});
+}
+
+// True when a .clang-tidy that would apply to one of `paths` adds compiler
+// arguments. clang-tidy takes them from the file, where the include check
+// never sees them. An escaped or unreadable file counts, as it cannot be read.
+bool tidyConfigAddsArgs(const QString &canonProject, const QStringList &paths) {
+    static const QRegularExpression rxAddsArgs(
+        QStringLiteral(R"(ExtraArgs|\\[xuU][0-9A-Fa-f])"));
+    QStringList dirs{canonProject};
+    for (const QString &p : paths) {
+        const QFileInfo fi(QDir(canonProject).absoluteFilePath(p));
+        QString dir = QDir::cleanPath(fi.isDir() ? fi.absoluteFilePath()
+                                                 : fi.absolutePath());
+        while (dir.startsWith(canonProject + QLatin1Char('/')) && !dirs.contains(dir)) {
+            dirs << dir;
+            dir = QFileInfo(dir).absolutePath();
+        }
+    }
+    for (const QString &dir : std::as_const(dirs)) {
+        const QString config = dir + QLatin1String("/.clang-tidy");
+        if (!QFileInfo::exists(config)) continue;
+        const auto raw = readProjectFile(config);
+        if (!raw || rxAddsArgs.match(QString::fromUtf8(*raw)).hasMatch()) return true;
+    }
+    return false;
+}
+
+void checkTidyConfig(const QString &canonProject, const ScopePlan &scope,
+                     QHash<QString, QString> &toolAbsPath, RunResult &r) {
+    const QString tool = QStringLiteral("clang-tidy");
+    if (!toolAbsPath.contains(tool)
+        || !tidyConfigAddsArgs(canonProject, scope.perToolPaths.value(tool)))
+        return;
+    toolAbsPath.remove(tool);
+    r.toolsSkipped.append({tool, QStringLiteral("config_adds_compiler_args")});
 }
 
 // The findings a run records on disk, as against the ones its reply shows.
@@ -3417,6 +3529,7 @@ RunResult runAudit(const RunRequest &req) {
     applyExcludePaths(req, toolAbsPath, scope.perToolPaths, r);
     listShellScripts(req, canonProject, filters.gitIgnored, toolAbsPath, scope, r);
     checkEslint(req, canonProject, scope, toolAbsPath, r);
+    checkTidyConfig(canonProject, scope, toolAbsPath, r);
 
     // ── ANTS-1446 — compile_commands.json include-path validation.
     // Only relevant when clazy or clang-tidy is in the resolved tool

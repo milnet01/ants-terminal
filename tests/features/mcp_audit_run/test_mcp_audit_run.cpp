@@ -1403,4 +1403,33 @@ TEST(mcp_audit_run, Ants8076WireToolListMatchesTheRunner) {
         EXPECT_EQ(excluded.contains(tool), !AuditRunner::kAutoDetectTools().contains(tool))
             << tool.toStdString() << ": " << text.toStdString();
     }
+    // INV-27 — naming either one runs the project's own code, and it says so.
+    EXPECT_TRUE(excluded.contains(QStringLiteral("run project code"))) << text.toStdString();
+}
+
+// INV-28 (ANTS-8085) — no tool takes a write from the audited project's config.
+TEST(mcp_audit_run, Ants8085ProjectConfigCannotMakeAToolWrite) {
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    for (const QStringList &scoped : {QStringList{}, QStringList{QStringLiteral("a.py")}}) {
+        const QStringList ruff = AuditRunner::internal::toolArgv(
+            QStringLiteral("ruff"), project.path(), scoped);
+        EXPECT_TRUE(ruff.contains(QStringLiteral("--no-fix")));
+        EXPECT_TRUE(ruff.contains(QStringLiteral("--no-fix-only")));
+    }
+    const QStringList trivy = AuditRunner::internal::toolArgv(
+        QStringLiteral("trivy"), project.path());
+    const qsizetype at = trivy.indexOf(QStringLiteral("--config"));
+    ASSERT_GE(at, 0);
+    ASSERT_LT(at + 1, trivy.size());
+    EXPECT_TRUE(trivy.at(at + 1).isEmpty()) << trivy.at(at + 1).toStdString();
+}
+
+// INV-29 (ANTS-8085) — a package.json that is no regular file is not read.
+TEST(mcp_audit_run, Ants8085DevicePackageJsonIsNotRead) {
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    ASSERT_TRUE(QFile::link(QStringLiteral("/dev/zero"),
+                            project.filePath(QStringLiteral("package.json"))));
+    EXPECT_EQ(AuditRunner::internal::eslintSkipReason(project.path(), false), QString());
 }

@@ -131,6 +131,12 @@ in v2 (roadmap follow-up).
   `Ants8076EslintConfigInASubfolder`.
 - **INV-26 (ANTS-8076) — the wire text for `tools` names every tool** and each
   one a default run leaves out. `Ants8076WireToolListMatchesTheRunner`.
+- **INV-27 (ANTS-8085) — the wire text for `tools` says that naming `eslint`
+  or `mypy` runs project code.** `Ants8076WireToolListMatchesTheRunner`.
+- **INV-28 (ANTS-8085) — ruff is told not to fix, and trivy to load no config
+  file.** `Ants8085ProjectConfigCannotMakeAToolWrite`.
+- **INV-29 (ANTS-8085) — a `package.json` that is no regular file is not
+  read.** `Ants8085DevicePackageJsonIsNotRead`.
 - **trivy's nested findings are flattened (2026-09-26 audit).** trivy's
   `Results[]` are per-target containers; `AuditEngine::flattenTrivyResults`
   turns each vulnerability, secret and misconfiguration into one entry with

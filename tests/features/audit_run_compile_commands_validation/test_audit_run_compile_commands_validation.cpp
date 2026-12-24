@@ -14,8 +14,10 @@
 #include <QTemporaryDir>
 
 #include "auditrunner.h"
+#include "../../_support/xdg_guard.h"
 
 namespace {
+
 
 
 bool contains(const std::string &hay, const char *needle) {
@@ -32,6 +34,14 @@ bool writeFile(const QString &dir, const QString &rel,
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
     f.write(body);
     return true;
+}
+
+// A one-entry DB whose compile line carries `args`, a JSON array tail.
+bool writeDb(const QString &root, const QByteArray &args) {
+    const QByteArray dir = root.toUtf8() + "/build";
+    return writeFile(root, "build/compile_commands.json",
+                     "[{\"directory\":\"" + dir + "\",\"file\":\"x.cpp\","
+                     "\"arguments\":[\"c++\"," + args + "]}]");
 }
 
 }  // namespace
@@ -459,4 +469,65 @@ TEST(AuditRunCompileCommandsValidation, Inv15bNoDbAnywhereStillOk) {
     EXPECT_TRUE(AuditRunner::internal::validateCompileCommands(
         tmp.path(), &reason));
     EXPECT_TRUE(reason.isEmpty());
+}
+
+// ── INV-16 (ANTS-8085) — the ways round the include check.
+TEST(AuditRunCompileCommandsValidation, Inv16PassThroughFlagsAreChecked) {
+    for (const QByteArray &args :
+         {QByteArray(R"("-Xclang","-include","-Xclang","/outside/secret")"),
+          QByteArray(R"("-Xpreprocessor","-include","-Xpreprocessor","/outside/secret")"),
+          QByteArray(R"("-Wp,-include,/outside/secret")")}) {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ASSERT_TRUE(writeDb(tmp.path(), args));
+        QString reason;
+        EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(tmp.path(), &reason))
+            << args.constData();
+    }
+}
+
+TEST(AuditRunCompileCommandsValidation, Inv17ResponseFileContentsAreChecked) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QDir(tmp.path()).canonicalPath();
+    ASSERT_TRUE(writeDb(root, R"("@flags.rsp")"));
+    ASSERT_TRUE(writeFile(root, "build/flags.rsp", "-I/usr/include -DX=1\n"));
+    QString reason;
+    EXPECT_TRUE(AuditRunner::internal::validateCompileCommands(root, &reason))
+        << reason.toStdString();
+    ASSERT_TRUE(writeFile(root, "build/flags.rsp", "-include /outside/secret\n"));
+    EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(root, &reason));
+    ASSERT_TRUE(writeDb(root, R"("@/etc/hostname")"));
+    EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(root, &reason));
+}
+
+TEST(AuditRunCompileCommandsValidation, Inv18DeviceDbIsRefusedUnread) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir(tmp.path()).mkpath("build"));
+    ASSERT_TRUE(QFile::link("/dev/zero", tmp.filePath("build/compile_commands.json")));
+    QString reason;
+    EXPECT_FALSE(AuditRunner::internal::validateCompileCommands(tmp.path(), &reason));
+}
+
+TEST(AuditRunCompileCommandsValidation, Inv19TidyExtraArgsSkipsClangTidy) {
+    QTemporaryDir project, tools;
+    ASSERT_TRUE(project.isValid() && tools.isValid());
+    ASSERT_TRUE(writeFile(tools.path(), "clang-tidy", "#!/bin/sh\n"));
+    ASSERT_TRUE(QFile::setPermissions(tools.filePath("clang-tidy"),
+        QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    ASSERT_TRUE(writeFile(project.path(), "src/.clang-tidy",
+                          "ExtraArgs: ['-include', '/outside/secret']\n"));
+    ASSERT_TRUE(writeFile(project.path(), "src/x.cpp", "int x;\n"));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", tools.path().toUtf8() + ":" + qgetenv("PATH"));
+    AuditRunner::RunRequest req;
+    req.projectRoot = project.path();
+    req.tools       = {QStringLiteral("clang-tidy")};
+    req.paths       = {QStringLiteral("src/x.cpp")};
+    const AuditRunner::RunResult r = AuditRunner::runAudit(req);
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << " " << r.error.toStdString();
+    EXPECT_FALSE(r.byTool.contains(QStringLiteral("clang-tidy")));
+    ASSERT_EQ(r.toolsSkipped.size(), 1);
+    EXPECT_EQ(r.toolsSkipped.at(0).reason, QStringLiteral("config_adds_compiler_args"));
 }
