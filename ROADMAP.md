@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8094 -->
+<!-- ants-roadmap-id-high-water: ANTS=8097 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -128024,9 +128024,13 @@ reader before it was filed.
   Lanes: tools, packaging.
 
 - 📋 [ANTS-8089] **Two copies of Ants share and overwrite the same saved tabs.**
-  From the full review; each is checked against the code before it is
-  fixed:
-  - C229, sessionmanager.cpp: two Ants processes share and overwrite the
+  Waiting-on: user (may a second copy of Ants open without your saved tabs?,
+  2026-12-24). Recommended: yes. The first copy takes a lock and owns the
+  saved tabs; a later copy neither restores, saves nor deletes them, so its
+  own tabs are not kept after it closes. The claim was confirmed in the code.
+  ANTS-1159 puts a lock between copies out of scope, so it needs your yes.
+
+  From the full review:- C229, sessionmanager.cpp: two Ants processes share and overwrite the
     same session files and tab order.
   **Layman:** Running Ants twice does not lose tabs or their history.
   Kind: fix.
@@ -128198,6 +128202,82 @@ reader before it was filed.
   Source: review-code 2026-12-23.
   Priority: 4 — rare or cosmetic.
   Lanes: config, tools, gitstate, auditrunner.
+
+- 📋 [ANTS-8095] **mutation_probe can lose edits or leave a deliberate fault in a source file.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C312, mutationjournal.cpp: recover() skips journals written by its
+    own still-running process.
+  - C313, remotecontrol_workspace.cpp: A restore_failed recovery is
+    ignored and its journal is overwritten or deleted.
+  - C314, remotecontrol_workspace.cpp: Two sessions probing one file can
+    leave a mutant in place as the restored source.
+  - C315, remotecontrol_workspace.cpp: The mutant is written without
+    re-checking the baseline, losing edits made meanwhile.
+  - C316, remotecontrol_workspace.cpp: Same-second, same-length mutants
+    leave valid mutant bytecode in Python's cache.
+  - C317, remotecontrol_workspace.cpp: A timed-out command's child
+    processes are never killed.
+  - C318, mutationprobe.cpp: Only the first cargo result line is
+    counted.
+  - C319, mutationprobe.cpp: Exit 0 with no test run is reported as
+    survived.
+  - C320, remotecontrol_workspace.cpp: mutation_probe decodes non-UTF-8
+    files lossily where apply_edits refuses them.
+  **Layman:** The tool that breaks code on purpose to test the tests always puts the file back.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1 — it can lose uncommitted work.
+  Lanes: mutationprobe, workspace.
+
+- 📋 [ANTS-8096] **apply_edits and read_regions act on arguments of the wrong type.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C321, readregion.cpp: read_regions lacks read_region's regular-file
+    check.
+  - C322, remotecontrol_workspace.cpp: A non-string new value deletes
+    the matched text.
+  - C323, remotecontrol_workspace.cpp: A non-boolean dry_run performs a
+    real write.
+  **Layman:** A slip in a request is refused instead of deleting text or writing for real.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — a wrong write, but only on a malformed call.
+  Lanes: workspace, readregion.
+
+- 📋 [ANTS-8097] **Low faults in mutation_probe, read_regions and file_outline.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C324, readregion.cpp: read_regions attaches an etag to failed items.
+  - C325, remotecontrol_workspace.cpp: file_outline's paths form
+    attaches an etag to failed files.
+  - C326, remotecontrol_workspace.cpp: The wrapped-match hint repeats a
+    flag the caller already sent.
+  - C327, remotecontrol_workspace.cpp: symbols_filtered_out also counts
+    matches dropped by the budget.
+  - C328, remotecontrol_workspace.cpp: The final rebuild is not reserved
+    in the transport budget.
+  - C329, remotecontrol_workspace.cpp: A file deleted or unreadable
+    during a run is overwritten by the restore.
+  - C330, remotecontrol_workspace.cpp: A crashed command is reported as
+    an ordinary exit code.
+  - C331, remotecontrol_workspace.cpp: A missing host command inside a
+    Flatpak is not reported as command_not_found.
+  - C332, readregion.cpp: Shell function bodies are scanned with C
+    rules.
+  - C333, remotecontrol_workspace.cpp: A mutation with a missing new
+    silently becomes a deletion.
+  - C334, remotecontrol_workspace.cpp: mutation_probe has no size limit
+    on the file it mutates.
+  - C335, remotecontrol_workspace.cpp: ANTS-2022's closed list of skip
+    reasons omits two that the code emits (document wrong).
+  - C336, remotecontrol_workspace.cpp: The apply_edits schema says
+    canonical old/new win, but the code refuses (document wrong).
+  **Layman:** Small faults that rarely show.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: workspace, readregion.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
