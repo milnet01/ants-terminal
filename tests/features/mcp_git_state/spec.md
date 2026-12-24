@@ -69,3 +69,8 @@ the acceptance signal for the implementation.
 `git stash`-revert the four source changes; the harness emits 13+
 INV failures. Restore and the harness passes. (Same pattern as
 ANTS-1248/1249 — proves the test catches absence of the wiring.)
+
+## ANTS-8087 — status paths
+
+`op:"status"` paths are the names on disk, unquoted; a renamed or copied entry
+also carries `orig_path`. *Test:* `McpGitState.Ants8087StatusPathsAreTheNamesOnDisk`.

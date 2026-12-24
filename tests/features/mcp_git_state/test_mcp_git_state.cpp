@@ -5,6 +5,15 @@
 // Exit 0 = all 13 invariants hold.
 
 #include "../../_support/expect.h"
+#include "remotecontrol.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QTemporaryDir>
 
 #include <cstdio>
 #include <regex>
@@ -263,4 +272,55 @@ TEST(McpGitState, WiringContract) {
            "ants_core_lib SOURCES");
 
     EXPECT_EQ(0, expect_failures()) << expect_failures() << " ANTS-1250 invariant(s) failed";
+}
+
+// ANTS-8087 — status paths are the names on disk: unquoted, and a rename
+// gives its new name with the old one beside it.
+TEST(McpGitState, Ants8087StatusPathsAreTheNamesOnDisk) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    const auto git = [&root](const QStringList &args) {
+        QProcess p;
+        p.setWorkingDirectory(root);
+        p.start(QStringLiteral("git"), QStringList{
+            QStringLiteral("-c"), QStringLiteral("user.name=t"),
+            QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
+            QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false"),
+            QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null")} + args);
+        return p.waitForFinished(60000) && p.exitCode() == 0;
+    };
+    const auto put = [&root](const QString &name) {
+        QFile f(root + QLatin1Char('/') + name);
+        return f.open(QIODevice::WriteOnly) && f.write("x\n") == 2;
+    };
+    ASSERT_TRUE(git({QStringLiteral("init"), QStringLiteral("-q")}));
+    ASSERT_TRUE(put(QStringLiteral("old name.txt")));
+    ASSERT_TRUE(git({QStringLiteral("add"), QStringLiteral("-A")}));
+    ASSERT_TRUE(git({QStringLiteral("commit"), QStringLiteral("-q"),
+                     QStringLiteral("-m"), QStringLiteral("init")}));
+    ASSERT_TRUE(git({QStringLiteral("mv"), QStringLiteral("old name.txt"),
+                     QStringLiteral("new name.txt")}));
+    const QString accented = QString::fromUtf8("\xc3\xa9.txt");
+    ASSERT_TRUE(put(QStringLiteral("my file.txt")));
+    ASSERT_TRUE(put(accented));
+
+    RemoteControl rc(nullptr);
+    const QJsonObject o = rc.cmdGitState(QJsonObject{
+        {QStringLiteral("caller_cwd"), root},
+        {QStringLiteral("op"), QStringLiteral("status")}}).object();
+    QStringList paths;
+    for (const auto &v : o.value(QStringLiteral("files")).toArray()) {
+        const QJsonObject f = v.toObject();
+        paths << f.value(QStringLiteral("path")).toString();
+        if (f.value(QStringLiteral("index")).toString() == QLatin1String("R")) {
+            EXPECT_EQ(f.value(QStringLiteral("orig_path")).toString(),
+                      QStringLiteral("old name.txt"));
+        }
+    }
+    paths.sort();
+    QStringList expected{QStringLiteral("my file.txt"), QStringLiteral("new name.txt"),
+                         accented};
+    expected.sort();
+    EXPECT_EQ(paths, expected);
 }

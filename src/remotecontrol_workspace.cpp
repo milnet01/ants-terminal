@@ -442,6 +442,13 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
     out.exitCode    = rg.exitCode();
     out.crashed     = (rg.exitStatus() != QProcess::NormalExit)
                       && !out.hardKilled && !out.outputCapped && !out.stoppedEarly;
+    // Inside a Flatpak a host with no rg exits 1, rg's own "no match".
+    if (HostExec::hostStartFailed(HostExec::inFlatpak(), out.exitCode,
+                                  out.stderrTail)) {
+        out.startFailed = true;
+        out.startDiagnosis = QStringLiteral("rg did not start on the host: %1")
+            .arg(QString::fromUtf8(out.stderrTail).trimmed());
+    }
     return out;
 }
 
@@ -991,6 +998,10 @@ QStringList WsSearch::buildRgArgv(const QJsonObject &req) {
     static const QRegularExpression needsPcre2(QStringLiteral(R"(\(\?<?[=!]|\\[1-9])"));
     if (isRegex && !matchWrapped && needsPcre2.match(pattern).hasMatch())
         argv << QStringLiteral("--pcre2");
+    // Rows are paged by `offset`, so each call must list them in one order.
+    // Several rg threads report files as they finish.
+    if (!countOnly && !filesOnly && !matchesOnly && lastPerFile == 0)
+        argv << QStringLiteral("--sort") << QStringLiteral("path");
     if (context > 0) {
         if (ctxBefore == ctxAfter)
             argv << QStringLiteral("--context") << QString::number(context);
@@ -1070,6 +1081,8 @@ QJsonObject wsRow(const QString &file, const RowDraft &d, bool withContext) {
 }
 struct ScanState {
     QJsonArray matches;
+    // Each deduped row's index in the page before the dedup; empty without one.
+    QList<int> firstRows;
     int seenMatchEvents = 0;
     // ANTS-3537 — distinct files that contained a match. rg --json emits
     // exactly one `begin` event per matched file, so counting begins
@@ -1747,18 +1760,20 @@ QJsonDocument WsSearch::filesOnlyReply(const ScanState &scan) const {
 // whitespace-normalised excerpt; emit the first verbatim with
 // `also_at: [{file, line}, …]` carrying the rest. Default on; pass
 // dedup:false to preserve per-match verbatim output.
-// Returns how many rows it folded into another row's also_at.
-int dedupMatches(QJsonArray &matches) {
+// Returns how many rows it folded into another row's also_at. `firstRows`
+// gets, for each row kept, its index among the rows handed in.
+int dedupMatches(QJsonArray &matches, QList<int> &firstRows) {
     int dedupCollapsed = 0;
     QHash<QString, int> firstByKey;  // normalised text → matches index
     QJsonArray collapsed;
-    for (const auto &v : std::as_const(matches)) {
-        const QJsonObject m = v.toObject();
+    for (qsizetype row = 0; row < matches.size(); ++row) {
+        const QJsonObject m = matches.at(row).toObject();
         QString key = m.value("text").toString().simplified();
         const auto it = firstByKey.find(key);
         if (it == firstByKey.end()) {
             firstByKey.insert(key, collapsed.size());
             collapsed.append(m);
+            firstRows.append(static_cast<int>(row));
         } else {
             QJsonObject prim = collapsed.at(*it).toObject();
             QJsonArray alsoAt = prim.value("also_at").toArray();
@@ -1932,7 +1947,7 @@ QJsonObject WsSearch::rowsEnvelope(const QJsonObject &req, ScanState &scan) cons
     const bool dedupOn =
         req.value(QStringLiteral("dedup")).toBool(true);
     int dedupCollapsed = 0;
-    if (dedupOn && matches.size() > 1) dedupCollapsed = dedupMatches(matches);
+    if (dedupOn && matches.size() > 1) dedupCollapsed = dedupMatches(matches, scan.firstRows);
 
     // ANTS-1876 — pipeline step 3: max_match_bytes clip (post-dedup
     // so the dedup key sees the unclipped text, INV-4). The clip
@@ -2169,6 +2184,16 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         RemoteControl::downshiftMatches(out, s.headlineOnly, scanTruncated,
                                         req.value("max_bytes").toInt(0),
                                         rcApplyHeadlineOnly);
+    }
+    // Rows the byte cap dropped are still to come: the cursor goes back to
+    // the first of them. With no row kept there is nowhere to page on to.
+    if (s.lastPerFile == 0 && out.contains("results_dropped")) {
+        const qsizetype kept = out.value("matches").toArray().size();
+        if (kept > 0)
+            out["next_offset"] = s.offset + (scan.firstRows.isEmpty()
+                ? static_cast<int>(kept) : scan.firstRows.at(kept));
+        else
+            out.remove("next_offset");
     }
     s.finishRowsReply(out, req, scan.matches);
     // ANTS-1248-INV-6: stateless — no cache, no member-state mutation.

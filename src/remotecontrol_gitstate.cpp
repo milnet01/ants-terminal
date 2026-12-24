@@ -175,6 +175,7 @@ QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req)
     QStringList argv;
     argv << QStringLiteral("status")
          << QStringLiteral("--porcelain=v1")
+         << QStringLiteral("-z")
          << QStringLiteral("-b");
     GitWrap::Result g = GitWrap::run(rootCanonical, argv);
     if (const QJsonObject e = gitFailure(g, QStringLiteral("status"));
@@ -186,16 +187,17 @@ QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req)
     out["op"]   = QStringLiteral("status");
     QJsonArray files;
     QJsonArray untracked;
-    QList<QByteArray> lines = g.stdoutBytes.split('\n');
+    // -z: paths come as they are, unquoted, each entry ended by a NUL.
+    QList<QByteArray> lines = g.stdoutBytes.split('\0');
     // ANTS-5098 — past GitWrap's stdout cap the last line can be a path cut
     // mid-name: drop it, and say the list is incomplete.
     if (g.stdoutTruncated && !lines.isEmpty()) {
         lines.removeLast();
         out["truncated"] = true;
     }
-    for (const QByteArray &lineBytes : lines) {
-        if (lineBytes.isEmpty()) continue;
-        const QString line = QString::fromUtf8(lineBytes);
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        if (lines.at(i).isEmpty()) continue;
+        const QString line = QString::fromUtf8(lines.at(i));
         if (line.startsWith(QStringLiteral("## "))) {
             parseStatusHeader(line, out);
             continue;
@@ -222,6 +224,10 @@ QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req)
         f["path"]     = path;
         f["index"]    = QString(xy.at(0));
         f["worktree"] = QString(xy.at(1));
+        // A rename or copy is followed by the name it came from.
+        if ((xy.contains(QLatin1Char('R')) || xy.contains(QLatin1Char('C')))
+            && i + 1 < lines.size() && !lines.at(i + 1).isEmpty())
+            f["orig_path"] = QString::fromUtf8(lines.at(++i));
         files.append(f);
     }
     // Backstop fields if header missing (e.g. detached HEAD without

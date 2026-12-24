@@ -141,3 +141,10 @@ and the reply carries `generated_skipped`, the globs applied. With
 `include_generated: true` those files are searched and the field is absent.
 A `glob` equal to one of the globs searches that file; a wider `glob` does
 not. *Test:* `McpWorkspaceSearch.Ants5705GeneratedFilesAreSkipped`.
+
+## ANTS-8087 — paging meets every row
+
+Rows are listed in path order, so `offset` pages neither repeat nor miss one.
+Where the byte cap drops rows, `next_offset` points at the first one dropped.
+Inside a Flatpak, a host with no `rg` answers `rg_failed`. *Tests:* the
+`McpWorkspaceSearch.Ants8087*` cases.

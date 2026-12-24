@@ -5,6 +5,7 @@
 
 #include "../../_support/expect.h"
 #include "rgdiagnosis.h"
+#include "hostexec.h"
 #include "remotecontrol.h"
 #include "mcpspill.h"   // ANTS-4892
 
@@ -17,11 +18,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 
 #include <QString>
 #include <QStringList>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -1216,4 +1219,86 @@ TEST(McpWorkspaceSearch, Ants5705GeneratedFilesAreSkipped) {
     QJsonObject wide = pattern;
     wide[QStringLiteral("glob")] = QStringLiteral("*.md");
     EXPECT_EQ(files(search6188(root, wide)), QStringList{QStringLiteral("notes.md")});
+}
+
+// ──────────────────────────────────────── ANTS-8087 ──
+namespace {
+// Forty files of three long matching lines, each line its own text.
+QString pagedFixture(QTemporaryDir &tmp) {
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    for (int i = 0; i < 40; ++i) {
+        QFile f(root + QStringLiteral("/f%1.txt").arg(i, 2, 10, QLatin1Char('0')));
+        EXPECT_TRUE(f.open(QIODevice::WriteOnly));
+        for (int line = 0; line < 3; ++line)
+            f.write(QStringLiteral("paged_8087 %1-%2 %3\n").arg(i).arg(line)
+                        .arg(QString(120, QLatin1Char('x'))).toUtf8());
+    }
+    return root;
+}
+
+// Every "file:line" met by following next_offset from the first page.
+QStringList pagedRows(const QString &root, QJsonObject req) {
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("pattern")] = QStringLiteral("paged_8087");
+    QStringList rows;
+    for (int pages = 0; pages < 200; ++pages) {
+        RemoteControl rc(nullptr);
+        const QJsonObject o = rc.cmdWorkspaceSearch(req).object();
+        EXPECT_TRUE(o.value(QStringLiteral("ok")).toBool());
+        for (const auto &v : o.value(QStringLiteral("matches")).toArray())
+            rows << v.toObject().value(QStringLiteral("file")).toString()
+                    + QLatin1Char(':')
+                    + QString::number(v.toObject().value(QStringLiteral("line")).toInt());
+        if (!o.contains(QStringLiteral("next_offset"))) break;
+        req[QStringLiteral("offset")] = o.value(QStringLiteral("next_offset")).toInt();
+    }
+    return rows;
+}
+}  // namespace
+
+TEST(McpWorkspaceSearch, Ants8087PagesMeetEveryRowOnce) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir tmp;
+    const QString root = pagedFixture(tmp);
+    QStringList rows = pagedRows(root, {{QStringLiteral("max_results"), 7}});
+    EXPECT_TRUE(std::is_sorted(rows.cbegin(), rows.cend()));
+    EXPECT_EQ(rows.size(), 120);
+    rows.removeDuplicates();
+    EXPECT_EQ(rows.size(), 120);
+}
+
+TEST(McpWorkspaceSearch, Ants8087RowsTheByteCapDroppedComeOnTheNextPage) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir tmp;
+    const QString root = pagedFixture(tmp);
+    QStringList rows = pagedRows(root, {{QStringLiteral("max_results"), 100},
+                                        {QStringLiteral("max_bytes"), 3000}});
+    rows.removeDuplicates();
+    EXPECT_EQ(rows.size(), 120);
+}
+
+// A stand-in flatpak-spawn answers as the portal does for a host with no rg.
+TEST(McpWorkspaceSearch, Ants8087FlatpakHostWithoutRgIsNotAZero) {
+    QTemporaryDir bin, project;
+    ASSERT_TRUE(bin.isValid() && project.isValid());
+    QFile spawn(bin.filePath(QStringLiteral("flatpak-spawn")));
+    ASSERT_TRUE(spawn.open(QIODevice::WriteOnly));
+    spawn.write("#!/bin/sh\necho 'Portal call failed: Failed to start command: "
+                "no rg' >&2\nexit 1\n");
+    spawn.close();
+    ASSERT_TRUE(spawn.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                     | QFileDevice::ExeOwner));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    env.setEnv("FLATPAK_ID", "org.example.Test");
+    if (!HostExec::inFlatpak())
+        GTEST_SKIP() << "this process already read itself as unsandboxed";
+    RemoteControl rc(nullptr);
+    const QJsonObject o = rc.cmdWorkspaceSearch(QJsonObject{
+        {QStringLiteral("caller_cwd"), project.path()},
+        {QStringLiteral("pattern"), QStringLiteral("x")}}).object();
+    EXPECT_EQ(o.value(QStringLiteral("code")).toString(), QStringLiteral("rg_failed"))
+        << QJsonDocument(o).toJson().constData();
 }
