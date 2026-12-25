@@ -5,6 +5,7 @@
 #include "workerthread.h"
 
 #include <QVBoxLayout>
+#include <QCollator>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QSplitter>
@@ -16,9 +17,22 @@
 #include <QInputDialog>
 #include <QFont>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include <QThread>
 
+#include <algorithm>
 #include <memory>
+#include <numeric>
+
+namespace {
+
+// A project's name in the list: its folder's own name.
+QString displayName(const ClaudeProject &project) {
+    const QString name = project.path.section('/', -1);
+    return name.isEmpty() ? project.path : name;
+}
+
+}  // namespace
 
 ClaudeProjectsDialog::ClaudeProjectsDialog(ClaudeIntegration *integration,
                                              Config *config,
@@ -73,7 +87,22 @@ ClaudeProjectsDialog::ClaudeProjectsDialog(ClaudeIntegration *integration,
 
     auto *projLabel = new QLabel("<b>Projects</b> (from Claude Code history)", this);
     projLabel->setStyleSheet("color: #7F849C; font-size: 11px; padding: 2px 0;");
-    leftLayout->addWidget(projLabel);
+    auto *projHeader = new QHBoxLayout();
+    projHeader->addWidget(projLabel, 1);
+    // ANTS-7884 — the items' data is what config.json stores.
+    m_projectSortCombo = new QComboBox(this);
+    m_projectSortCombo->addItem("Sort: A to Z", QStringLiteral("name"));
+    m_projectSortCombo->addItem("Sort: Most recently used", QStringLiteral("recent"));
+    m_projectSortCombo->setAccessibleName("Sort projects");
+    m_projectSortCombo->setToolTip("The order of the project list");
+    m_projectSortCombo->setCurrentIndex(
+        qMax(0, m_projectSortCombo->findData(m_config->claudeProjectSort())));
+    connect(m_projectSortCombo, &QComboBox::activated, this, [this](int index) {
+        m_config->setClaudeProjectSort(m_projectSortCombo->itemData(index).toString());
+        if (!m_projects.isEmpty()) populateProjects();   // else still loading
+    });
+    projHeader->addWidget(m_projectSortCombo);
+    leftLayout->addLayout(projHeader);
 
     m_projectTree = new QTreeWidget(this);
     m_projectTree->setHeaderLabels({"Project", "Sessions", "Last Active"});
@@ -223,16 +252,33 @@ void ClaudeProjectsDialog::refreshProjectDirCombo() {
         m_projectDirCombo->addItem(dir);
 }
 
+QList<int> ClaudeProjectsDialog::projectOrder() const {
+    QList<int> order(m_projects.size());
+    std::iota(order.begin(), order.end(), 0);
+    const bool recent = m_projectSortCombo->currentData().toString() == QLatin1String("recent");
+    QCollator byName;
+    byName.setCaseSensitivity(Qt::CaseInsensitive);
+    byName.setNumericMode(true);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        const ClaudeProject &pa = m_projects.at(a), &pb = m_projects.at(b);
+        if (recent && pa.lastActivity != pb.lastActivity) return pa.lastActivity > pb.lastActivity;
+        const int c = byName.compare(displayName(pa), displayName(pb));
+        return c != 0 ? c < 0 : pa.path < pb.path;
+    });
+    return order;
+}
+
 void ClaudeProjectsDialog::populateProjects() {
+    const int selected = selectedProjectIndex();
+    // The same project stays selected, so its sessions need no second load.
+    const QSignalBlocker quiet(m_projectTree);
     m_projectTree->clear();
-    for (int i = 0; i < m_projects.size(); ++i) {
+    for (int i : projectOrder()) {
         const auto &proj = m_projects[i];
         auto *item = new QTreeWidgetItem(m_projectTree);
 
-        // Show the last path component as the display name, full path as tooltip
-        QString displayName = proj.path.section('/', -1);
-        if (displayName.isEmpty()) displayName = proj.path;
-        item->setText(0, displayName);
+        // The full path is the tooltip.
+        item->setText(0, displayName(proj));
         item->setToolTip(0, proj.path);
 
         item->setText(1, QString::number(proj.sessions.size()));
@@ -250,6 +296,7 @@ void ClaudeProjectsDialog::populateProjects() {
             item->setFont(0, f);
             item->setForeground(0, QColor(0xA6, 0xE3, 0xA1)); // green
         }
+        if (i == selected) m_projectTree->setCurrentItem(item);
     }
 }
 

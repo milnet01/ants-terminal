@@ -47,7 +47,10 @@ private slots:
     void onRemoveProjectDir();
 
 private:
+    // Fills the project list in the chosen order, keeping the selection.
     void populateProjects();
+    // Indexes into m_projects in the order the list shows them (ANTS-7884).
+    QList<int> projectOrder() const;
     void populateSessions(int projectIndex);
     // ANTS-7343 — reads the project's unread summaries on a worker and shows
     // them when they land.
@@ -73,6 +76,7 @@ private:
     QSet<int> m_summaryLoads;
 
     // UI
+    QComboBox *m_projectSortCombo = nullptr;
     QTreeWidget *m_projectTree = nullptr;
     QTreeWidget *m_sessionTree = nullptr;
     QTextEdit *m_previewPane = nullptr;

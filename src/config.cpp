@@ -1518,6 +1518,17 @@ void Config::setClaudeProjectDirs(const QStringList &dirs) {
     save();
 }
 
+QString Config::claudeProjectSort() const {
+    return m_data.value("claude_project_sort").toString() == QLatin1String("recent")
+               ? QStringLiteral("recent") : QStringLiteral("name");
+}
+
+void Config::setClaudeProjectSort(const QString &order) {
+    if (order != QLatin1String("name") && order != QLatin1String("recent")) return;
+    if (!storeIfChanged("claude_project_sort", order)) return;
+    save();
+}
+
 // Highlight rules
 QJsonArray Config::highlightRules() const {
     return m_data.value("highlight_rules").toArray();

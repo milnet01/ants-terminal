@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QScopeGuard>
@@ -157,4 +158,66 @@ TEST(ClaudeProjectsSummaryCache, Inv2PreloadedEmptySummaryIsKept) {
     waitFor([] { return false; });   // let any summary load land
     EXPECT_EQ(sessions->topLevelItem(0)->text(0), QStringLiteral("(empty session)"))
         << "INV-2: the preloaded empty summary was read again";
+}
+
+// INV-3 (ANTS-7884)
+TEST(ClaudeProjectsSummaryCache, Inv3ListIsSortedAsChosen) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard envGuard;
+    envGuard.setEnv("HOME", home.path().toLocal8Bit());
+    envGuard.setEnv("XDG_CONFIG_HOME", (home.path() + QStringLiteral("/config")).toLocal8Bit());
+
+    // Name order: Alpha, beta, gamma 2, gamma 10. Newest first: beta,
+    // gamma 10, Alpha, gamma 2.
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const QList<std::pair<QString, int>> ages{{QStringLiteral("gamma 2"), 400},
+                                              {QStringLiteral("beta"), 100},
+                                              {QStringLiteral("gamma 10"), 200},
+                                              {QStringLiteral("Alpha"), 300}};
+    for (const auto &[name, age] : ages) {
+        const QString cwd = home.path() + QLatin1Char('/') + name;
+        ASSERT_TRUE(QDir().mkpath(cwd));
+        const QString dir = home.path() + QStringLiteral("/.claude/projects/") +
+                            ClaudeIntegration::encodeProjectPath(cwd);
+        ASSERT_TRUE(QDir().mkpath(dir));
+        ASSERT_TRUE(writeSession(dir + QStringLiteral("/s1.jsonl"), cwd, name, now - age));
+    }
+    const auto names = [](const QTreeWidget *tree) {
+        QStringList out;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i) out << tree->topLevelItem(i)->text(0);
+        return out;
+    };
+    const QStringList byName{QStringLiteral("Alpha"), QStringLiteral("beta"),
+                             QStringLiteral("gamma 2"), QStringLiteral("gamma 10")};
+    const QStringList byUse{QStringLiteral("beta"), QStringLiteral("gamma 10"),
+                            QStringLiteral("Alpha"), QStringLiteral("gamma 2")};
+    ClaudeIntegration ci;
+    {
+        Config cfg;
+        ClaudeProjectsDialog dlg(&ci, &cfg);
+        const Trees t = treesOf(dlg);
+        ASSERT_TRUE(t.projects);
+        EXPECT_EQ(names(t.projects), byName) << "the default order";
+
+        selectOnly(t.projects, t.projects->topLevelItem(2));
+        QComboBox *sort = nullptr;
+        for (QComboBox *c : dlg.findChildren<QComboBox *>())
+            if (c->findData(QStringLiteral("recent")) >= 0) sort = c;
+        ASSERT_TRUE(sort);
+        const int recent = sort->findData(QStringLiteral("recent"));
+        sort->setCurrentIndex(recent);
+        emit sort->activated(recent);
+        EXPECT_EQ(names(t.projects), byUse);
+        ASSERT_EQ(t.projects->selectedItems().size(), 1) << "the selection was lost";
+        EXPECT_EQ(t.projects->selectedItems().first()->text(0), QStringLiteral("gamma 2"));
+    }
+    Config cfg;
+    EXPECT_EQ(cfg.claudeProjectSort(), QStringLiteral("recent"));
+    cfg.setClaudeProjectSort(QStringLiteral("size"));
+    EXPECT_EQ(cfg.claudeProjectSort(), QStringLiteral("recent")) << "an unknown order was stored";
+    ClaudeProjectsDialog again(&ci, &cfg);
+    const Trees t = treesOf(again);
+    ASSERT_TRUE(t.projects);
+    EXPECT_EQ(names(t.projects), byUse) << "the choice was not kept";
 }

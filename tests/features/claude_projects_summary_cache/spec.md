@@ -26,3 +26,9 @@ still shows that message, not "(empty session)".
 session has no user message when the projects are discovered. A user
 message is then written to it, and the project is selected. The session
 shows "(empty session)".
+
+**INV-3 — the project list keeps the chosen order (ANTS-7884).** It opens
+sorted by folder name, letter case ignored and numbers by value. "Most
+recently used" puts the newest session's project first. Changing the order
+keeps the selected project, and the choice is stored as
+`claude_project_sort` for the next opening.

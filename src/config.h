@@ -499,6 +499,10 @@ public:
     // Claude Code project directories (where to look for / create projects)
     QStringList claudeProjectDirs() const;
     void setClaudeProjectDirs(const QStringList &dirs);
+    // ANTS-7884 — the Claude Projects list's order: "name" (the default) or
+    // "recent". Any other value reads as "name" and is not stored.
+    QString claudeProjectSort() const;
+    void setClaudeProjectSort(const QString &order);
 
     // Highlight rules: [{pattern, fg, bg, enabled}]
     QJsonArray highlightRules() const;
