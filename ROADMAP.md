@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8100 -->
+<!-- ants-roadmap-id-high-water: ANTS=8101 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -68251,7 +68251,7 @@ the next run.
   Source: peer-hearth-2026-12-18.
   Lanes: auditdialog.
 
-- 📋 [ANTS-7977] **.ants/project.json records audit_skip folders and language overrides, and project_settings op:"detect" reports a project's languages.**
+- ✅ [ANTS-7977] **.ants/project.json records audit_skip folders and language overrides, and project_settings op:"detect" reports a project's languages.**
   Agreed with Hearth's session 2026-12-18; detection rules per ANTS-7974's
   shared mapping.
   - "audit_skip": folders added to the shared third-party skip list.
@@ -68277,6 +68277,10 @@ the next run.
   removing an entry undoes it; written only through project_settings
   op:"set". Open with the owner (Hearth asks): does a Claude-added skip
   apply at once with Undo, or wait for the owner's OK?
+  Shipped 2026-12-25: audit_skip, audit_quiet_rules and languages in
+  .ants/project.json, and the audit block of project_settings
+  op:"detect". Ants' own audit window does not apply audit_quiet_rules
+  yet; that is its own item.
   **Layman:** One place in a project lists which languages it uses and which folders are third-party, so the audit tools here and in Hearth agree.
   Kind: feature.
   Source: peer-hearth-2026-12-18 (owner idea).
@@ -68300,6 +68304,13 @@ the next run.
   Kind: fix.
   Source: peer-hearth-2026-12-18 (HRTH-0289).
   Lanes: auditrunner, auditdialog.
+
+- 📋 [ANTS-8101] **The Project Audit window applies a project's `audit_quiet_rules`.**
+  ANTS-7977 added audit_quiet_rules to .ants/project.json and project_settings checks it. The window applies audit_skip and languages but not these, and mcp-config-keys.md says so. Apply them where the window drops findings by path rule, show how many were quieted, and correct the document.
+  **Layman:** If you tell a project to stop reporting a certain kind of finding, the audit window will respect that too.
+  Kind: feature.
+  Source: ANTS-7977 follow-up 2026-12-25.
+  Lanes: audit.
 
 ## hardening pass — shipped 2026-04-15 (0.7.7 wave)
 
@@ -131348,8 +131359,11 @@ filed where they fit a terminal. Not filed: HRTH-0176/0177's after-each-turn
 duplication check, which the duplicate_blocks and function_sizes verbs and the
 write-code skill already run on every edit.
 
-- 📋 [ANTS-7882] **Ctrl+click a commit hash or roadmap id in terminal output to open it.**
+- ✅ [ANTS-7882] **Ctrl+click a commit hash or roadmap id in terminal output to open it.**
   URLs and file paths are already clickable (detectUrls); commit hashes are only in URL quick-select. Add a hash that resolves in the tab's repository (opens the diff viewer) and an id the roadmap store knows (opens the Roadmap dialog at it). Clickable, not recoloured: output colours belong to the program and the theme. Adapted from HRTH-0173. Hot reload: terminal widget code, so a new build reaches a running terminal only on relaunch; no own process and no running state to stop.
+  Shipped 2026-12-25: Ctrl+click and the right-click menu open a commit
+  or a roadmap item. An id search in the roadmap opens the section
+  holding the item.
   **Layman:** Click a commit code or an item number like ANTS-1234 in Claude's reply to open that change or that roadmap item.
   Kind: feature.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
@@ -131380,13 +131394,15 @@ write-code skill already run on every edit.
   Kind: accessibility.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
 
-- 📋 [ANTS-7900] **A button opens a project file map: the project's files as a folder tree with line counts, folder totals, and sorting by name or size.**
+- ✅ [ANTS-7900] **A button opens a project file map: the project's files as a folder tree with line counts, folder totals, and sorting by name or size.**
   Binary files show their size only. No tokens: it reads git's file list and the files directly.
   Hearth's notes (HRTH-0181, shipped there 2026-12-09):
   - List: git ls-files --cached --others --exclude-standard -z, run in the project folder; dedupe paths (merge stages); strip a trailing "/" (nested repo). Cut over-long -z output at the last NUL, not the last newline, or a big listing comes back empty.
   - Per file: open O_NOFOLLOW|O_NONBLOCK (a link is "not counted", a FIFO cannot hang); fstat is a file; a NUL in the first 8000 bytes = binary (size only); text over 64 MiB = size only (ANTS-3632); else count newlines in 64 KiB chunks, +1 for an unterminated last line.
   - Measured by Hearth 2026-12-09 on this repo: 3,478 files, 8.9M lines, about 4 s in Node at 64 reads at a time. Caps: 50,000 files, 20 s, with an on-screen notice.
   - UI: folders first, each with total lines and file count; sort by name or size (lines, then bytes for files with no count); closed folders draw no rows.
+  Shipped 2026-12-25: File Map button and Tools > Project File Map, with
+  lines, size and folder totals.
   **Layman:** See how big each file and folder in a project is, without asking Claude.
   Kind: implement.
   Source: user request 2026-12-08 (via Hearth HRTH-0181), confirmed by the user 2026-12-09.

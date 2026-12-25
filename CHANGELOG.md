@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **Ctrl+click a commit hash or a roadmap id in the terminal to open that commit's changes or that roadmap item. The right-click menu has both too.** (ANTS-7882)
+
+- **A File Map button, also under Tools, opens every file and folder of the tab's git repository with line counts, sizes and folder totals.** (ANTS-7900)
+
+- **A project's settings can name paths the audit skips, rules to keep quiet, and languages to add or leave out. The Project Audit window applies the paths and languages, and `project_settings op:"detect"` reports the languages it found.** (ANTS-7977)
+
 - **The `trace` tool reads NASM assembly: functions, data, constants, macros and structures, and what calls or jumps to them. `find_definition` finds `%define`, `%assign`, `struc` and named data too.** (ANTS-6779)
 
 - **Select a prompt in a tab running Claude Code, right-click and choose **Start Fresh Claude Session With Selection**: Ants clears the session, waits for the new one, and sends the text.** (ANTS-7883)
