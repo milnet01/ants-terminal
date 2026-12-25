@@ -240,6 +240,28 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Settings keep changes another window or program makes** (ANTS-8090)
+  Apply saves only what you changed, and the Settings window stays open when
+  config.json changes. A config.json with a mistake in it is not applied, and a
+  message says so.
+
+- **A settings change that could not be saved is tried again** (ANTS-8094)
+  For example when the disk is full. Ants also tries once more when it closes.
+  Also tidied: the git status answers, the audit's handling of excluded files and
+  accented file names, and the build scripts' error reports.
+
+- **Audits of part of a project stay inside it and say what they left out** (ANTS-8093)
+  `paths` outside the project are refused, a project in a subfolder of its
+  repository is scanned properly, and a run that could not be recorded says so.
+
+- **Code search and git answers handle renamed files, accents and long lines** (ANTS-8092)
+
+- **mutation_probe, read_regions and file_outline say what went wrong** (ANTS-8097)
+  A crashed test run, an unwritable file and a failed read each have their own
+  answer, and shell functions end where the shell ends them.
+
+- **A push check that could not run stops the push** (ANTS-8091)
+
 - **Text, links, prompts and pictures stay in place through resizes, erases and long history** (ANTS-8067)
   Wide characters gain no spaces when a line re-wraps, a narrower window never
   leaves half a character, and a picture moves with the text it was printed on.
@@ -534,6 +556,10 @@ for security-relevant changes.
   one list, so a new setting cannot be left out of either.
 
 ### Security
+
+- **An audit names the project's own ignore files** (ANTS-8098)
+  `project_ignore_files` lists each file that makes a tool leave findings out, and
+  cppcheck's build file is checked before it is read.
 
 - **More passwords and keys are hidden from text sent to an AI** (ANTS-8065)
   This covers AWS secret keys, keys split over rows, private keys cut at either

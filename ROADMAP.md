@@ -128155,7 +128155,7 @@ reader before it was filed.
   Priority: 2 — data loss, but only with two copies.
   Lanes: sessionmanager.
 
-- 📋 [ANTS-8090] **Settings edits are lost or overridden when files change underneath.**
+- ✅ [ANTS-8090] **Settings edits are lost or overridden when files change underneath.**
   From the full review; each is checked against the code before it is
   fixed:
   - C230, config.cpp: save() overwrites a config.json that became
@@ -128168,13 +128168,14 @@ reader before it was filed.
   - C234, mainwindow.cpp: a bad hand-edit resets live settings to
     defaults and silently stops saving.
   - C235, config.cpp: clearing a default shortcut is not saved.
+  Shipped 2026-12-25 (3abe1105a).
   **Layman:** A setting you change, or a file you edit by hand, is not silently undone.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — needs two windows or a hand edit.
   Lanes: config, mainwindow.
 
-- 📋 [ANTS-8091] **Medium faults in the push guard and CI scripts.**
+- ✅ [ANTS-8091] **Medium faults in the push guard and CI scripts.**
   From the full review; each is checked against the code before it is
   fixed:
   - C246, qt62-guard.sh: Qt 6.2 guard skipped on a held lock exits 0 and
@@ -128189,13 +128190,14 @@ reader before it was filed.
     lock and interrupted marker.
   - C251, ci_workflow.py: Runner turns a signal-killed build step into
     exit 1, so the interrupted marker is cleared.
+  Shipped 2026-12-25 (ddca5d792).
   **Layman:** The checks before a push say so when they could not run.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — mostly unusual set-ups.
   Lanes: tools.
 
-- 📋 [ANTS-8092] **Medium faults in code search, git state and the remote client.**
+- ✅ [ANTS-8092] **Medium faults in code search, git state and the remote client.**
   From the full review; each is checked against the code before it is
   fixed:
   - C266, remotecontrol_gitstate.cpp: git_state diff numstat returns
@@ -128224,13 +128226,15 @@ reader before it was filed.
     invisible to host git in a Flatpak.
   - C278, remotecontrol_workspace.cpp: rg errors are hidden whenever at
     least one match was found.
+  Shipped 2026-12-25 (70d81610c). The Flatpak needle file is untested: it needs a
+  real sandbox.
   **Layman:** Search and git answers are right with odd file names and very long lines.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — wrong only on unusual input.
   Lanes: workspace, gitstate, remotecontrol.
 
-- 📋 [ANTS-8093] **Medium faults in audit scope, baseline and recording.**
+- ✅ [ANTS-8093] **Medium faults in audit scope, baseline and recording.**
   From the full review; each is checked against the code before it is
   fixed:
   - C296, auditrunner.cpp: exclude_paths emptying a narrowed list turns
@@ -128250,13 +128254,14 @@ reader before it was filed.
     an empty project.
   - C304, auditrunner.cpp: stderr appended to JSON output can break the
     parse and drop all findings.
+  Shipped 2026-12-25 (4cbd99141).
   **Layman:** An audit limited to some files checks those files and records what it found.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — narrowed runs only.
   Lanes: auditrunner, auditscope, auditdelta.
 
-- 📋 [ANTS-8094] **Low faults in settings storage, scripts, git state and audit runs.**
+- ✅ [ANTS-8094] **Low faults in settings storage, scripts, git state and audit runs.**
   From the full review; each is checked against the code before it is
   fixed:
   - C236, config.cpp: a failed write is never retried and leaves the
@@ -128314,6 +128319,9 @@ reader before it was filed.
     false skip reason.
   - C311, auditrunner.cpp: envelope cap ignores unbounded parse_failures
     fields.
+  Shipped 2026-12-25 (2d9a278b7). C237 was already fixed by ANTS-8066 and C283 by
+  ANTS-8080. No test covers C284 (the remote client's deadline), C306 (steady
+  clock) or C307 (forgotten process group).
   **Layman:** Small faults that rarely show.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -128364,7 +128372,7 @@ reader before it was filed.
   Priority: 2 — a wrong write, but only on a malformed call.
   Lanes: workspace, readregion.
 
-- 📋 [ANTS-8097] **Low faults in mutation_probe, read_regions and file_outline.**
+- ✅ [ANTS-8097] **Low faults in mutation_probe, read_regions and file_outline.**
   C333 also holds for a `new` that is not text: refuse both.
   From the full review; each is checked against the code before it is
   fixed:
@@ -128393,17 +128401,21 @@ reader before it was filed.
     reasons omits two that the code emits (document wrong).
   - C336, remotecontrol_workspace.cpp: The apply_edits schema says
     canonical old/new win, but the code refuses (document wrong).
+  Shipped 2026-12-25 (fb7aeb70f). Refuted: the half of C329 that said a deleted
+  file should not be written back.
   **Layman:** Small faults that rarely show.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 4 — rare or cosmetic.
   Lanes: workspace, readregion.
 
-- 📋 [ANTS-8098] **audit_run lets a project hide its own findings, and cppcheck reads its build file unchecked.**
+- ✅ [ANTS-8098] **audit_run lets a project hide its own findings, and cppcheck reads its build file unchecked.**
   Seen while ANTS-8085 was fixed:
   - trivy still reads the project's ignore file and secret-scan config.
   - cppcheck --project reads compile_commands.json without the include
     check, which runs only for clazy and clang-tidy (ANTS-1446).
+  Shipped 2026-12-25 (a0d1e491c). The ignore files are named in the reply, not
+  disabled.
   **Layman:** A downloaded project cannot quietly switch off the checks run on it.
   Kind: security.
   Source: review-code 2026-12-23.
