@@ -1203,6 +1203,8 @@ add_library(ants_dialogs_lib STATIC
     # ANTS-7912 — the session socket and the Settings switch of Ants' copy of
     # Intelligent UI (claude-plugins/ants-intelligent-ui/).
     src/claudesessionrequest.cpp
+    # ANTS-7883 — /clear, then the selected text as the first prompt.
+    src/claudefreshstart.cpp
     # The claude plugin commands both Settings switches run.
     src/claudeplugincli.cpp
     # ANTS-5570 — the Settings switch for the bundled workflow pack.
@@ -3159,6 +3161,7 @@ if(ANTS_TESTS)
                 tests/features/shared_socket_listener/test_shared_socket_listener.cpp
                 # ANTS-7912 — the session socket and the reply-pages switch.
                 tests/features/claude_session_request/test_claude_session_request.cpp
+                tests/features/claude_fresh_start/test_claude_fresh_start.cpp
                 # ANTS-5570 — the workflow-pack switch.
                 tests/features/claude_workflow_pack/test_claude_workflow_pack.cpp
                 # ANTS-7307 — inject-key reaches window shortcuts.

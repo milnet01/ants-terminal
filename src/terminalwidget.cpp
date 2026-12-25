@@ -6489,6 +6489,8 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
         }
     }
 
+    emit contextMenuOpening(&menu);
+
     // Open URL (if cursor is on a link)
     CellPos cell = pixelToCell(event->pos());
     const auto &spans = urlSpansForLine(cell.line);

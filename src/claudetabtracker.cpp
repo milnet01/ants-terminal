@@ -114,6 +114,11 @@ QString ClaudeTabTracker::transcriptPath(pid_t shellPid) const {
     return it == m_shells.constEnd() ? QString() : it->transcriptPath;
 }
 
+pid_t ClaudeTabTracker::claudePid(pid_t shellPid) const {
+    auto it = m_shells.constFind(shellPid);
+    return it == m_shells.constEnd() ? 0 : std::max<pid_t>(it->claudePid, 0);
+}
+
 ClaudeTabTracker::ShellState ClaudeTabTracker::shellState(pid_t shellPid) const {
     auto it = m_shells.constFind(shellPid);
     return it == m_shells.constEnd() ? ShellState{} : it->state;

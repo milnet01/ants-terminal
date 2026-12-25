@@ -11,10 +11,12 @@
 #include "resolvedroot.h"      // ANTS-1401 — terminalForCaller helper
 #include "rootprovider.h"      // ANTS-4932 § 2.4
 #include "claudeallowlist.h"
+#include "claudefreshstart.h"
 #include "claudeintegration.h"
 #include "claudestateresolver.h"
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
+#include "configpaths.h"
 #include "sessionmanager.h"
 #include "colonyspawn.h"
 #include "ptyhandler.h"        // resolveShell
@@ -22,6 +24,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QMessageBox>
+#include <QMenu>
 #include <QPointer>
 #include <QPushButton>
 #include <QStatusBar>
@@ -384,6 +387,9 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     // at it when they switch capture on.
     connect(terminal, &TerminalWidget::captureFailed, this,
             [this](const QString &message) { showStatusMessage(message, 8000); });
+
+    connect(terminal, &TerminalWidget::contextMenuOpening, this,
+            [this, terminal](QMenu *menu) { offerFreshClaudeStart(terminal, menu); });
 
     // Apply highlight and trigger rules from config
     terminal->setHighlightRules(m_config.highlightRules());
@@ -1402,4 +1408,41 @@ QJsonArray MainWindow::tabsAsJson() const {
 
 const QString &MainWindow::roadmapPathForRemote() const {
     return m_roadmapPath;
+}
+
+void MainWindow::offerFreshClaudeStart(TerminalWidget *terminal, QMenu *menu) {
+    const pid_t shell = terminal->shellPid();
+    const pid_t claude = m_claudeTabTracker ? m_claudeTabTracker->claudePid(shell) : 0;
+    if (claude <= 0) return;
+    int linesSkipped = 0;
+    const QString prompt = ClaudeFreshStart::promptFrom(
+        terminal->selectedText(ClaudeFreshStart::kMaxPromptChars, &linesSkipped, true));
+    if (prompt.isEmpty() || linesSkipped > 0) return;
+
+    const ClaudeTabTracker::ShellState state = m_claudeTabTracker->shellState(shell);
+    QString label = QStringLiteral("Start Fresh Claude Session With Selection");
+    // /clear typed after a draft would be sent as part of it.
+    const bool busy = state.state != ClaudeState::Idle || state.awaitingInput;
+    const bool draft = terminal->lastUserKeystrokeMs() >= state.idleSinceMs;
+    if (busy) label += QStringLiteral(" (Claude is busy)");
+    else if (draft) label += QStringLiteral(" (you have typed since Claude's last reply)");
+    QAction *action = menu->addAction(label);
+    action->setEnabled(!busy && !draft);
+
+    const QPointer<TerminalWidget> tab(terminal);
+    connect(action, &QAction::triggered, this, [this, tab, claude, prompt]() {
+        if (!tab) return;
+        ClaudeFreshStart::run(tab, {
+            .type = [tab](const QByteArray &keys) { if (tab) tab->sendToPty(keys); },
+            .submit = [tab](const QString &text) {
+                if (tab) tab->pasteToTerminal(text.toUtf8(), /*submitAfter=*/true);
+            },
+            .session = [claude]() -> ClaudeFreshStart::Session {
+                const auto now = ClaudeIntegration::recordedSession(
+                    claude, ConfigPaths::claudeSessionsDir());
+                return {now.id, now.idle};
+            },
+            .failed = [this](const QString &why) { showStatusMessage(why, 8000); },
+        }, prompt);
+    });
 }

@@ -35,6 +35,7 @@ class QHBoxLayout;
 class QPushButton;
 class QPlainTextEdit;
 class QThread;
+class QMenu;
 class QMimeData;
 class QUrl;
 struct Theme;
@@ -448,6 +449,10 @@ signals:
     // owner-only; ANTS-5078, an export that failed. `message` is ready to
     // show the user.
     void captureFailed(const QString &message);
+    // ANTS-7883 — the context menu is about to open: MainWindow adds the
+    // actions that need to know what runs in the tab. The menu lives only for
+    // the call, so connect directly.
+    void contextMenuOpening(QMenu *menu);
     // ANTS-5078 — an export started by startExport has ended, written or not.
     void exportFinished(const QString &path, bool ok);
     void progressChanged(int state, int percent);  // OSC 9;4: state = ProgressState enum, percent = 0-100
@@ -799,6 +804,7 @@ private:
     // goes through this: a clipboard image is saved and its path pasted, a
     // copied image file pastes its path, anything else pastes its text.
     void pasteFromClipboard(QClipboard::Mode mode);
+public:
     // `onSent` runs once the paste is sent, and not when the user cancels it.
     void pasteToTerminal(const QByteArray &data, bool submitAfter = false,
                          std::function<void()> onSent = {});

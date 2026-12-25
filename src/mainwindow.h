@@ -20,6 +20,7 @@
 #include <QHash>
 #include <QPointer>
 
+class QMenu;
 class QNetworkAccessManager;
 class TitleBar;
 class OpaqueMenuBar;
@@ -693,6 +694,9 @@ private:
     QString mcpGetEnvironment(const QJsonObject &args);
     QString mcpGetText(const QJsonObject &args);
     void showDiffViewer();
+    // ANTS-7883 — adds "Start Fresh Claude Session With Selection" to a tab's
+    // context menu when Claude Code runs in it and text is selected.
+    void offerFreshClaudeStart(TerminalWidget *terminal, QMenu *menu);
     // Re-check git diff state and enable/disable the Review Changes
     // button accordingly. Async (QProcess) so it never blocks the UI
     // thread. Called on fileChanged events, tab switches, and after

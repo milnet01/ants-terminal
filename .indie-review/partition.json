@@ -666,6 +666,8 @@
         "src/antshelpermain.cpp",
         "src/claudeplugincli.cpp",
         "src/claudeplugincli.h",
+        "src/claudefreshstart.cpp",
+        "src/claudefreshstart.h",
         "src/claudesessionrequest.cpp",
         "src/claudesessionrequest.h",
         "src/claudesetup.cpp",

@@ -288,6 +288,9 @@ Listed only where behavior isn't obvious from the name.
   for a "Resume in new session" click and the `--claude-session` client;
   `ReplyPagesSwitch`, the Settings switch that installs the plugin. Spec
   ANTS-7912.
+- `claudefreshstart` (`ants_dialogs_lib`) — types `/clear` into a Claude
+  tab, waits for Claude Code to record a new idle session, then sends the
+  selected text as its first prompt. ANTS-7883.
 - `claudeplugincli` (`ants_dialogs_lib`) — the `claude plugin` commands the
   two Settings switches run in the background, and the readers for their
   `--json` listings.

@@ -208,6 +208,12 @@ public:
     // process's start time (a file left behind under a reused PID).
     static std::optional<bool> sessionWaiting(pid_t claudePid, const QString &sessionsDir);
 
+    // ANTS-7883 — the session `claudePid` is in now and whether it is idle,
+    // from the same file and with the same checks. An empty id when it
+    // records none.
+    struct RecordedSession { QString id; bool idle = false; };
+    static RecordedSession recordedSession(pid_t claudePid, const QString &sessionsDir);
+
     // ANTS-4457 — whether Claude Code's own records place `sessionId` in
     // another tab of this Ants: a process recording that id in `sessionsDir`
     // descends from Ants but from none of `tabShells`, the shells of the

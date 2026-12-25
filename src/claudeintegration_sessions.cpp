@@ -520,6 +520,13 @@ std::optional<bool> ClaudeIntegration::sessionWaiting(pid_t claudePid,
     return std::nullopt;
 }
 
+ClaudeIntegration::RecordedSession ClaudeIntegration::recordedSession(
+    pid_t claudePid, const QString &sessionsDir) {
+    const QJsonObject session = sessionRecord(claudePid, sessionsDir);
+    return {session.value(QLatin1String("sessionId")).toString(),
+            session.value(QLatin1String("status")).toString() == QLatin1String("idle")};
+}
+
 std::optional<qulonglong> ClaudeIntegration::processStartTicks(pid_t pid) {
     QFile stat(QStringLiteral("/proc/%1/stat").arg(static_cast<int>(pid)));
     if (!stat.open(QIODevice::ReadOnly)) return std::nullopt;

@@ -108,6 +108,10 @@ public:
     // or untracked (ANTS-5773 § 2.3).
     QString transcriptPath(pid_t shellPid) const;
 
+    // The Claude Code process under this shell; 0 when none or untracked
+    // (ANTS-7883).
+    pid_t claudePid(pid_t shellPid) const;
+
     // ANTS-7918 — record Claude Code's own "waiting" status for this shell
     // (ClaudeIntegration::sessionWaiting); emits claudeWaitingChanged when it
     // changes. An unreadable status (nullopt) changes nothing. Called by the
