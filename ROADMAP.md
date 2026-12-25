@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8098 -->
+<!-- ants-roadmap-id-high-water: ANTS=8100 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -69925,12 +69925,16 @@ remainder, captured so they don't drop on the floor.
   Kind: fix.
   Source: user-report-2026-10-31.
 
-- 📋 [ANTS-6324] **Run each tab's Claude state reading in its own process, and check it against real sessions.**
+- ✅ [ANTS-6324] **Run each tab's Claude state reading in its own process, and check it against real sessions.**
   User asked 2026-10-31 whether the helper behind the context gauge can keep each tab's state accurate. No separate gauge helper exists: ClaudeTabTracker reads each tab's context and state from one parse (reparseTranscript), every tab, so the wrong states came from misreading records, not from a missing reader.
   Two things would help. (1) Move the parsing into a restartable process, as ants-mcpd does, because every state fix today needs a relaunch, which closes the Claude sessions in its tabs. (2) A replay tool: run parseTranscriptTail and ClaudeBgTaskTracker over recent real transcripts and report sessions whose final state looks wrong or whose records are of an unknown type. A one-off of this on 2026-10-31, after ANTS-6321, 6322 and 6323, covered 456 sessions: all 36 ending on a compact read Idle, and no helper task was stuck. The 7 sessions not reading Idle were not examined. Needs a spec if built. Decision for the user.
   User decision 2026-11-01: build the replay checker only. No change to
   the terminal. Moving state reading into its own process stays parked
   until the checker's results show it is needed.
+  2026-12-25: built as the user decided on 2026-11-01, the replay check
+  only: tools/replay-claude-sessions.sh. First run over 3 days, 243
+  sessions: all 1,220 ended turns read Idle and no record type was
+  unknown.
   **Layman:** State-reading fixes would reach open tabs without a terminal relaunch, and a check over real sessions would catch a wrong state before you see it.
   Kind: investigate.
   Source: user-request-2026-10-31.
@@ -70217,7 +70221,7 @@ remainder, captured so they don't drop on the floor.
   `QProcess::startDetached`).
   Kind: implement.
 
-- 📋 [ANTS-6295] **Show the focused tab's project's open pull requests and open issues on the status bar.**
+- ✅ [ANTS-6295] **Show the focused tab's project's open pull requests and open issues on the status bar.**
   User, 2026-10-29: "Have Ants Terminal show if a project has any
   open PRs or open issues (perhaps in the status bar)."
   Sits beside the public/private repo badge (ANTS-4257), which already
@@ -70229,6 +70233,10 @@ remainder, captured so they don't drop on the floor.
   picking a colour.
   Hot reload: to be stated in the design; a refresh timer and a
   re-read on tab focus need no relaunch.
+  2026-12-25: a count, not a dot; each count opens its own list in the
+  browser; it shares the badge query and its 10-minute cache; hidden
+  with the badge and at zero; plain text colour, since the state colours
+  carry meaning.
   **Layman:** The status bar tells you when the project you are working in has open pull requests or open issues on GitHub.
   Kind: feature.
   Source: user-request-2026-10-29.
@@ -70431,35 +70439,43 @@ interpretation. Closes the self-graded-homework loop.
 > sweep (ANTS-1115) likely lands first, then this bundle as the
 > regression-detection backbone.
 
-- 📋 [ANTS-1003] **vttest as a CI lane.**
+- ✅ [ANTS-1003] **vttest as a CI lane.**
   Thomas Dickey's public xterm test
   program. Highest signal-per-effort for VT conformance drift.
   Runs a canonical xterm-compliance corpus against our parser; any
   divergence is a finding anchored to a published spec.
   Serves SIGN-4 (docs/discovery.md, 2026-09-28): automates ANTS-5550's
   vttest groups in CI.
+  2026-12-25: nightly CI job compare-terminals.
   **Layman:** Run the standard terminal-compatibility test suite automatically, so we find out straight away if our behaviour drifts from what terminals are supposed to do.
   Kind: implement.
 
-- 📋 [ANTS-1004] **Differential screen-dump harness vs xterm/kitty.**
+- ✅ [ANTS-1004] **Differential screen-dump harness vs xterm/kitty.**
   Send a
   canonical byte-stream corpus to each, capture final screen state,
   diff. Divergences are findings regardless of what our unit tests
   say.
+  2026-12-25: tools/compare-terminals.sh, cases in
+  tests/screens/cases.json. Text only: colours and styles are not
+  compared.
   **Layman:** Feed identical input to us and to other terminals and compare the results, to catch differences our own tests would miss.
   Kind: implement.
 
-- 📋 [ANTS-1005] **libFuzzer target against `VtParser`.**
+- ✅ [ANTS-1005] **libFuzzer target against `VtParser`.**
   Feed random bytes,
   assert invariants (no crash, cursor bounded, scrollback bounded,
   combining side-table aligned). Mechanical — surfaces cases the
   author can't imagine.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Throw random junk at the part that interprets terminal output, to find crashes nobody would think to test for.
   Kind: implement.
 
-- 📋 [ANTS-1006] **Real-TUI smoke lane.**
+- ✅ [ANTS-1006] **Real-TUI smoke lane.**
   `vim`, `tmux`, `htop`, `neovim` in a
   headless session, snapshot screen, compare across releases.
+  2026-12-25: vim, htop, tmux, neovim and less run in the same job.
+  Compared with xterm and kitty on the same bytes instead of a saved
+  snapshot, which every new version of a program would break.
   **Layman:** Automatically check that real programs like vim and htop still display correctly in every release.
   Kind: implement.
 
@@ -74201,13 +74217,14 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: enhancement.
   Source: in-session-2026-09-07, ANTS-3663 § 7.
 
-- 📋 [ANTS-4917] **Decide the symbol budget a corpus-wide `doc_lint` run should use.**
+- ✅ [ANTS-4917] **Decide the symbol budget a corpus-wide `doc_lint` run should use.**
   Measured by DocLint.DISABLED_CorpusCalibration over this project's docs tree on 2026-09-07: the great majority of symbol occurrences came back not_checked, because doc_lint decrements DocSymbols::Options::maxSymbolsPerRun across every document and that default is sized for a single-document call. The run is honest about it — the state is a third one, not a flavour of unresolved, and check_stats carries the truncated flag — so nothing is falsely reported. But doc_lint's primary caller is a whole-corpus pre-pass, and at that scale the highest-yield checker in the pre-pass resolves only a small share of what it harvested. Re-measure before choosing: the figure above is one run of one corpus and the calibration case reprints it on demand. Options are to raise the budget for doc_lint specifically, expose it as a request argument alongside max_findings, or leave it and document the ceiling so a caller reads a thin doc_symbols result correctly. Note the cost side before raising it: DocSymbols walks the SOURCE tree per needle and carries its own wall-clock deadline, so a larger budget buys coverage with latency, and ANTS-3663 section 4 is where the RAM and time budget for this verb is stated.
   2026-12-14 ExperiRays feedback: in its full review, doc_lint's
   doc_symbols over docs/ returned truncated:true, so the report could
   only give its counts as a floor and 16 unresolved symbols were
   dismissed by hand. Asked for paging or a higher cap, plus the total
   and checked counts.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The one-call document checker only manages to look up a small fraction of the code names in a whole-project run, because the budget it inherits was sized for one document.
   Kind: investigate.
   Source: in-session-2026-09-07, ANTS-3663 corpus calibration.
@@ -74928,7 +74945,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: self: ANTS-7195 measurement 2026-12-03.
   Lanes: code-index-search.
 
-- 📋 [ANTS-7860] **audit_run runs eslint on a JavaScript tree, from node_modules/.bin or PATH, with the project's own config.**
+- ✅ [ANTS-7860] **audit_run runs eslint on a JavaScript tree, from node_modules/.bin or PATH, with the project's own config.**
   audit_run's tool list (kKnownTools, src/auditrunner.cpp) has no eslint, so
   tools:["eslint"] refuses bad_tool and a JS-only project gets semgrep alone.
   Only the GUI dialog has an eslint check: off by default, needs package.json,
@@ -74938,6 +74955,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   --format json; report skipped when neither binary exists. Check whether
   the dialog's stylish output parses into file:line findings at all (not yet
   run). Asked by the RetroDB session 2026-12-07.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The code check tool skips JavaScript linting entirely; make it run the project's own eslint.
   Kind: feature.
   Source: retrodb-request-2026-12-07.
@@ -74989,7 +75007,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: implement.
   Source: Hearth session request 2026-12-09 (HRTH-0203).
 
-- 📋 [ANTS-8041] **The audit window's ESLint check shows findings with no file or line.**
+- ✅ [ANTS-8041] **The audit window's ESLint check shows findings with no file or line.**
   Found while building ANTS-7860 (2026-12-23). The dialog's eslint check
   (src/auditdialog_catalogue.cpp) runs ESLint in its default stylish format,
   which prints the path on one line and `1:5  warning  ...` rows under it.
@@ -74997,6 +75015,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   finding of its own and each row a finding with no file: no jump to source,
   no dedup or suppression by file. Fix: run `--format json` and read it
   through AuditEngine::flattenEslintResults, as audit_run does.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The audit window lists JavaScript problems without saying which file each is in; make each one point at its file and line.
   Kind: fix.
   Source: session-485-2026-12-23.
@@ -75930,13 +75949,14 @@ indie-review finding.
   Source: in-session-2026-09-13 (ANTS-2132 amendment gate, loop 2 lane question).
   Lanes: roadmap, threading.
 
-- 📋 [ANTS-5625] **Try Lua 5.5 for the plugin engine and the bundled Flatpak Lua.**
+- ✅ [ANTS-5625] **Try Lua 5.5 for the plugin engine and the bundled Flatpak Lua.**
   Lua 5.5.1 is on lua.org/ftp (checked 2026-10-05). The Flatpak bundles
   5.4.9, the newest 5.4, and CMakeLists.txt looks for lua5.4 only.
   dependencies.md section 4 calls 5.4 the current stable line, which is no
   longer true. Build LuaEngine against 5.5, run the Lua bundle (test_lua)
   and PLUGINS.md's examples, then either move the floor and the Flatpak
   source to 5.5 or add a Downgrade Ledger row naming what 5.5 breaks.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A newer Lua (5.5) is out; check whether plugins still work on it, then move to it or record what breaks.
   Kind: investigate.
   Source: check-dependencies-2026-10-05.
@@ -85954,7 +85974,7 @@ filed below.
   Source: finbreak_Ants_MCP_Feedback.md 2026-08-20.
   Lanes: remotecontrol.
 
-- 📋 [ANTS-4581] **A bad_path refusal on a feedback-file path names no verb that would have worked.**
+- ✅ [ANTS-4581] **A bad_path refusal on a feedback-file path names no verb that would have worked.**
   The *_Ants_MCP_Feedback.md convention puts the file at the PARENT of
   the project root. feedback_query resolves it by derivation and
   read_region reads it fine by absolute path; workspace_search refuses.
@@ -86015,6 +86035,7 @@ filed below.
   refusal whose path matches *_Ants_MCP_Feedback.md is still a real
   improvement, it is still cheap, and ANTS-4565 is the same family. What has
   gone is the urgency -- there is no longer a dead end behind it.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Three tools give three different answers about whether the shared feedback folder is reachable, and the refusal doesn't point at the one that works.
   Kind: enhancement.
   Source: Snatch_Ants_MCP_Feedback.md 2026-08-20.
@@ -86494,7 +86515,7 @@ than filed. No intro count here on purpose — a section intro cannot be amended
 (ANTS-4539), so a number written here would go stale with no route to correct
 it.
 
-- 📋 [ANTS-4670] **doc_citations cannot check a quotation attributed to a SOURCE file, which is the citation style the documentation standard prefers.**
+- ✅ [ANTS-4670] **doc_citations cannot check a quotation attributed to a SOURCE file, which is the citation style the documentation standard prefers.**
   Filed as CONSIDERED because the reporter offered it as a scope
   observation rather than a defect, and the current boundary was chosen
   deliberately.
@@ -86526,6 +86547,7 @@ it.
   one good case.
   Considered review 2026-12-16 (user asked): moved to planned — its
   first step, measuring new false targets against the corpus, runs now.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Quotes that point at code comments instead of documents are skipped, and those are the ones most likely to go stale.
   Kind: enhancement.
   Source: OneUp-feedback-2026-08-25.
@@ -87769,7 +87791,7 @@ rather than refiled.
   Source: Pressless-feedback-2026-09-06.
   Lanes: mcp, specs.
 
-- 📋 [ANTS-4891] **read_region and read_regions have no text encoding, so a routine multi-region read spills and costs more calls than the raw tool.**
+- ✅ [ANTS-4891] **read_region and read_regions have no text encoding, so a routine multi-region read spills and costs more calls than the raw tool.**
   Both verbs return content as `lines`, a JSON array of one string per
   line. For source that roughly doubles the payload against the same bytes
   as text — every line pays two quotes, a comma, a space and escaping — and
@@ -87841,6 +87863,8 @@ rather than refiled.
   Considered review 2026-12-16 (user asked): moved to planned — repeat
   measured cost (2026-09-06 and 2026-09-28); file_outline already has
   encoding.
+  2026-12-25: no code needed. ANTS-4954 keeps read_region replies inline
+  up to 64 KB.
   **Layman:** Reading several slices of a file returns them in a bulky format that trips the size limit, so a plain shell command wins.
   Kind: enhancement.
   Source: Pressless-feedback-2026-09-06.
@@ -89940,12 +89964,16 @@ names the sign it claims (SIGN-1 to SIGN-5).
   Source: docs/design.md SIGN-3 (2026-09-28).
   Lanes: mcp, claude.
 
-- 📋 [ANTS-5550] **Pass SIGN-4's vttest groups: install vttest and run cursor movement, screen features, terminal reports and VT102 insert/delete.**
+- ✅ [ANTS-5550] **Pass SIGN-4's vttest groups: install vttest and run cursor movement, screen features, terminal reports and VT102 insert/delete.**
   Claims SIGN-4 (vttest half). vttest is not installed on the
   development machine yet. Pass: every screen in those four groups
   passes. vttest judges many screens by eye, so write down how each
   screen is judged before the first run.
   Overlap: ANTS-1003 (vttest as a CI lane) automates the same run.
+  2026-12-25: the four groups pass. Each screen is judged by xterm and
+  kitty showing the same text for the same bytes, and the reports by
+  vttest itself. One screen needs a 132-column window, which a tab does
+  not become. vttest is built outside the system; nothing was installed.
   **Layman:** Run the standard terminal test and fix what fails in the groups everyday programs use.
   Kind: test.
   Source: docs/design.md SIGN-4 (2026-09-28).
@@ -90984,7 +91012,7 @@ project. Reported causes are claims until checked in source.
   Kind: fix.
   Source: perch feedback 2026-09-25.
 
-- 📋 [ANTS-5389] **roadmap_log append says when its duplicate check found nothing, instead of omitting possible_duplicates.**
+- ✅ [ANTS-5389] **roadmap_log append says when its duplicate check found nothing, instead of omitting possible_duplicates.**
   Corrected 2026-09-26: the check DOES run on the store path. A dry run
   whose headline copies ANTS-5327 returned it at score 100, on append and
   append_batch. The field is omitted when no candidate clears the
@@ -91004,6 +91032,7 @@ project. Reported causes are claims until checked in source.
   Moved to planned 2026-12-23 (considered-items review), narrowed to the option
   this item named: the tool text says that an absent possible_duplicates means
   none were found. The reply keeps its shape, so the lean-reply decision stands.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
 
 - ✅ [ANTS-5400] **session_orient reports pending feedback but not unread cross-session mail.**
   A handoff note asked for session_orient fields ["feedback_pending","mail_pending"];
@@ -92269,12 +92298,15 @@ measured Ants adding about 5,250 tokens to every request.
   Source: token-survey-2026-10-15.
   Lanes: mcp, claude-hooks.
 
-- 📋 [ANTS-5710] **The six ants-*.sh hooks in this repo's hooks/ duplicate ~/.claude/hooks; keep one home.**
+- ✅ [ANTS-5710] **The six ants-*.sh hooks in this repo's hooks/ duplicate ~/.claude/hooks; keep one home.**
   claude-config (CFG-0794, 2026-10-15): all six ants-*.sh hooks both
   repos carry are byte-identical today. The ~/.claude/hooks copies are
   the ones settings.json runs, so claude-config treats them as canonical.
   Decide whether this repo drops its copies (pointing at claude-config) or
   becomes the source that installs them, and record it.
+  2026-12-25: this repo is the source; tools/install-hooks.sh installs
+  the hooks into ~/.claude/hooks, and the session preamble names stale
+  copies.
   **Layman:** Two copies of the same helper scripts will drift apart; keep just one.
   Kind: chore.
   Source: claude-config-CFG-0794-2026-10-15.
@@ -92769,33 +92801,36 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config-request-2026-10-16 (demoreel, oneup, census).
   Lanes: mcp-tools.
 
-- 📋 [ANTS-5737] **`cc-job summary <job>` reports passed, failed and the failing lines of a finished build or test job.**
+- ✅ [ANTS-5737] **`cc-job summary <job>` reports passed, failed and the failing lines of a finished build or test job.**
   oneup (twice) and demoreel 2026-10-16 read whole job logs by hand.
   Return {passed, failed, fail_lines} using a per-project parser (ctest,
   pytest, cargo, gtest first; demoreel's ./ci.sh --summary is the model),
   and a log-triage mode: error-shaped lines minus a known-noise list.
   packaging/cc-job is this repo's. Reload: a script, re-read per call.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** After a long build or test run, one short command says how many passed and failed and shows only the failures.
   Kind: feature.
   Source: claude-config-request-2026-10-16 (oneup, demoreel).
   Lanes: packaging.
 
-- 📋 [ANTS-5738] **changelog_query answers whether a claim shipped in a given release, quoting the matching CHANGELOG lines.**
+- ✅ [ANTS-5738] **changelog_query answers whether a claim shipped in a given release, quoting the matching CHANGELOG lines.**
   The website session checks 2-3 claims a session by hand. Given
   {repo or project, tag/version, text}, return the CHANGELOG lines at that
   release that match, or not_found. Likely a changelog_query mode rather
   than a new verb. Reload: runs in ants-mcpd; next reconnect.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** One question tells the website whether a feature it wants to mention really shipped in a given version.
   Kind: feature.
   Source: claude-config-request-2026-10-16 (ants-projects-hub-website).
   Lanes: mcp-tools.
 
-- 📋 [ANTS-5739] **The session preamble names apply_edits for multi-file replacements and file_outline paths:[...] for headings across files.**
+- ✅ [ANTS-5739] **The session preamble names apply_edits for multi-file replacements and file_outline paths:[...] for headings across files.**
   pressless 2026-10-16 hand-wrote a Python multi-replace and grep '^### '
   across specs; apply_edits and file_outline paths:[...] already do both.
   Name them in hooks/ants-session-preamble.sh (ours), and consider a
   workspace_search reply hint when the pattern is a heading anchor.
   Reload: the hook is re-read at each session start.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Claude is told up front about two existing Ants tools that replace hand-written scripts.
   Kind: enhancement.
   Source: claude-config-request-2026-10-16 (pressless).
@@ -92877,7 +92912,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: in-session-2026-10-16 (first live trace call).
   Lanes: code-index-search.
 
-- 📋 [ANTS-5751] **trace vendors tree-sitter-php, whose scanner needs its own common/scanner.h beside typescript's.**
+- ✅ [ANTS-5751] **trace vendors tree-sitter-php, whose scanner needs its own common/scanner.h beside typescript's.**
   php/src/scanner.c includes ../../common/scanner.h, the path
   typescript's `extra` already fills with a different file (spec § 2.3,
   § 12 first open question). Recommended route: vendor the repository
@@ -92892,6 +92927,7 @@ measured Ants adding about 5,250 tokens to every request.
   third_party/tree-sitter-grammars/ocaml/src/ resolves outside the
   grammars folder; vendored as an `extra` it would take typescript's
   common/scanner.h path. Settle both together.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Claude's code lookup learns PHP once a file-placement clash between two grammars is solved.
   Kind: feature.
   Source: review-contract-ANTS-5734-2026-10-16.
@@ -93135,7 +93171,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: token-survey-2026-11-13.
   Lanes: claude-hooks.
 
-- 📋 [ANTS-6774] **cc-job status lists only the jobs started in the current project folder when asked, and shows each job's folder.**
+- ✅ [ANTS-6774] **cc-job status lists only the jobs started in the current project folder when asked, and shows each job's folder.**
   demoreel's token survey: `cc-job status --all` lists every
   project's jobs with no project field, so a session greps it.
   start_job already writes `cwd=$PWD` into each job's record. Add
@@ -93143,6 +93179,7 @@ measured Ants adding about 5,250 tokens to every request.
   or $PWD outside a repo) to status and status --all, and print
   the folder on each line. Test in the cc_job bundle.
   Hot reload: none needed; cc-job is a script read on each run.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The background-job list mixes every project's jobs, so a session has to search it to find its own.
   Kind: enhancement.
   Source: claude-config-request-2026-11-15 (demoreel token survey 2026-11-14).
@@ -94073,12 +94110,13 @@ measured Ants adding about 5,250 tokens to every request.
   Source: DOOM_Ants_MCP_Feedback.md 2026-11-04.
   Lanes: mcp.
 
-- 📋 [ANTS-6777] **source_scrapes reports how many path expressions in the test files it could not resolve.**
+- ✅ [ANTS-6777] **source_scrapes reports how many path expressions in the test files it could not resolve.**
   ANTS-6374's third part. A literal naming several files, or a path
   built in a variable, still leaves readers_total at 0 with nothing
   said. Count such reads in scanned{} (e.g. unresolved_reads) and name
   one example, so a 0 can be told from "could not tell".
   Hot reload: ants-mcpd rebuild + /mcp reconnect.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** When the tool cannot tell which file a test reads, it should say so instead of reporting no readers.
   Kind: enhancement.
   Source: split-from-ANTS-6374-2026-11-15.
@@ -94111,12 +94149,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: Snatch_Ants_MCP_Feedback.md (snatch full review 2026-11-23).
 
-- 📋 [ANTS-6902] **indie_review_partition without a module map groups a flat package by imports or co-change, and names the files its suffix filter dropped.**
+- ✅ [ANTS-6902] **indie_review_partition without a module map groups a flat package by imports or co-change, and names the files its suffix filter dropped.**
   Snatch, 2026-11-23: with no module map it paired downloader.py with
   logging_setup.py, and its suffix_filter left .ps1, .spec and _service
   files unassigned. Both review-code and review-readability built
   partitions by hand. Related: ANTS-5409 (tracked source outside every
   lane). Hot reload: ants-mcpd; next reconnect.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Splitting a project for review without a map gives lanes of related files instead of alphabetical neighbours.
   Kind: enhancement.
   Source: Snatch_Ants_MCP_Feedback.md (snatch full review 2026-11-23).
@@ -94161,13 +94200,14 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Pressless_Ants_MCP_Feedback.md (pressless review 2026-11-23).
   Lanes: claude-integration.
 
-- 📋 [ANTS-6938] **source_scrapes resolves a path a C++ test builds from its own __FILE__ plus a literal, such as "/../../../src/verifytrust.cpp".**
+- ✅ [ANTS-6938] **source_scrapes resolves a path a C++ test builds from its own __FILE__ plus a literal, such as "/../../../src/verifytrust.cpp".**
   Seen 2026-11-26 on ANTS-6597: source_scrapes on src/verifytrust.cpp
   reported readers_total 0, but test_verify_trust_gate.cpp TF-5 reads it
   through QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() +
   "/../../../src/verifytrust.cpp" and anchors on "::saveToDisk(". The
   test file's own path is known, so the read resolves statically.
   Hot reload: ants-mcpd rebuild + /mcp reconnect.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The tool that lists which tests read a file misses tests that find the file relative to where they live.
   Kind: enhancement.
   Source: ANTS-6597 fix, 2026-11-26.
@@ -94209,19 +94249,21 @@ measured Ants adding about 5,250 tokens to every request.
   Source: cold read by the contact-list session 2026-11-05 of 19ace154 (ANTS-2216).
   Lanes: claudeintegration.
 
-- 📋 [ANTS-6425] **`ci_report` reports per-workflow run durations (median, p90, max, queue wait), on a clean report too.**
+- ✅ [ANTS-6425] **`ci_report` reports per-workflow run durations (median, p90, max, queue wait), on a clean report too.**
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The CI report says how long builds take, so nobody needs a second command to find out.
   Kind: enhancement.
   Source: LottoTracker_Ants_MCP_Feedback.md 2026-11-06.
   Lanes: mcp.
 
-- 📋 [ANTS-6426] **`ci_report` static findings such as `runner_latest` carry the workflow file, line and matrix entry they mean.**
+- ✅ [ANTS-6426] **`ci_report` static findings such as `runner_latest` carry the workflow file, line and matrix entry they mean.**
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A CI warning points at the exact line it is about.
   Kind: enhancement.
   Source: LottoTracker_Ants_MCP_Feedback.md 2026-11-06.
   Lanes: mcp.
 
-- 📋 [ANTS-6704] **ci_report's runner_latest can be declined per project, so a project that tracks *-latest on purpose stops seeing it.**
+- ✅ [ANTS-6704] **ci_report's runner_latest can be declined per project, so a project that tracks *-latest on purpose stops seeing it.**
   Contact_List tracks the latest runner image on purpose (DESIGN.md
   § 3) and has no container parity leg, yet runner_latest fires on all
   7 jobs every run. ci-gate's cache row honours a 'declined' comment;
@@ -94229,6 +94271,7 @@ measured Ants adding about 5,250 tokens to every request.
   raise runner_latest only where a container parity leg exists.
   Hot reload: ci_report is served by ants-mcpd; a rebuild reaches
   clients on their next /mcp reconnect.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A CI check keeps repeating advice that a project has already decided not to follow.
   Kind: enhancement.
   Source: contact-list feedback 2026-11-06.
@@ -94253,13 +94296,14 @@ measured Ants adding about 5,250 tokens to every request.
 
 ### Ants MCP feedback from CC sessions — 2026-11-06 triage
 
-- 📋 [ANTS-6698] **workspace_search: accept an array `glob`, as exclude_glob does.**
+- ✅ [ANTS-6698] **workspace_search: accept an array `glob`, as exclude_glob does.**
   `glob` takes one string capped at 256 bytes (re-checked by
   claude-config, 2026-11-06). review-contract-set's allowlist over a
   28-document set exceeded it, so every lane's cross-set search was
   refused (OneUp, 2026-11-06). An array glob, OR-ed like exclude_glob,
   removes the need to split patterns. The review skill now tells lanes to
   split meanwhile.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Let the project search take a list of file patterns, so a review over many documents can search all of them at once.
   Kind: enhancement.
   Source: claude-config session message 2026-11-06.
@@ -94732,13 +94776,14 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude_config_Ants_MCP_Feedback.md 2026-11-13.
   Lanes: mcp, docs.
 
-- 📋 [ANTS-6757] **doc_dedup and doc_lint take a kinds filter, and report counts by kind.**
+- ✅ [ANTS-6757] **doc_dedup and doc_lint take a kinds filter, and report counts by kind.**
   Measured by claude-config: doc_dedup {path:"skills",
   fields:["findings","ok"]} in ~/.claude returned 208,353 characters,
   989 near_duplicate, 0 figure_mismatch; about 50k tokens to learn zero.
   Wanted: kinds:["figure_mismatch"] on doc_dedup and doc_lint, and a
   counts-by-kind field that survives the filter. Reload: ants-mcpd
   rebuild and reconnect.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Let a caller ask only for one sort of finding, so checking for mismatched numbers does not mean receiving every near-duplicate too.
   Kind: enhancement.
   Source: claude_config_Ants_MCP_Feedback.md 2026-11-13.
@@ -94850,7 +94895,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: album-builder-via-claude-config-2026-11-20.
   Lanes: shell-surface.
 
-- 📋 [ANTS-7202] **workspace_search takes `query` for `pattern`, git_state takes `limit` for `n`, and a script can search several names without hitting the 30-a-minute cap.**
+- ✅ [ANTS-7202] **workspace_search takes `query` for `pattern`, git_state takes `limit` for `n`, and a script can search several names without hitting the 30-a-minute cap.**
   claude-config mined 45 days of transcripts (2026-12-02): workspace_search
   called with `query` in 34 Code Mode transcripts (526 raw hits), git_state
   with `limit` (178), and workspace_search rate_limited at 30 calls a minute
@@ -94862,6 +94907,7 @@ measured Ants adding about 5,250 tokens to every request.
   workspace_search, `limit` on git_state log; then decide between a higher
   cap for scripts and a multi-pattern call. claude-config e33dca4 already
   tells Code Mode helpers the names and to join names into one regex.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Scripts keep guessing the wrong argument names and hitting a search speed limit, and each miss costs a full round trip.
   Kind: feature.
   Source: claude_config_Ants_MCP_Feedback.md 2026-12-02 (CFG-0927 repeated failed calls).
@@ -95440,10 +95486,11 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7815] **workspace_search gives parallel review lanes their own rate budget.**
+- ✅ [ANTS-7815] **workspace_search gives parallel review lanes their own rate budget.**
   Vestige: the 30 calls/60 s cap is per project, so 6 of 16 parallel review
   lanes hit it and fell back to Grep. Suggested: a per-caller budget, or a
   higher cap for read-only searches. Related: ANTS-7306 MCP-5.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Code search should not run out when many review helpers search at once.
   Kind: enhancement.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
@@ -95479,9 +95526,10 @@ measured Ants adding about 5,250 tokens to every request.
   Source: finbreak session message 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7818] **source_scrapes says whether each reader walks a tree or reads one file.**
+- ✅ [ANTS-7818] **source_scrapes says whether each reader walks a tree or reads one file.**
   finbreak: readers rows carry no flag separating a tree walk (rglob) from
   a one-file read; 280 rows had to be classified by their via text.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The scrape report should say which tests read a whole folder and which read one file.
   Kind: enhancement.
   Source: finbreak session message 2026-12-03.
@@ -95787,7 +95835,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-12-16 (considered review).
   Lanes: mcp, roadmap.
 
-- 📋 [ANTS-7963] **dependency_inventory reports rust-version, requires-python and go.mod's go line as floors too.**
+- ✅ [ANTS-7963] **dependency_inventory reports rust-version, requires-python and go.mod's go line as floors too.**
   Found 2026-12-17 shipping ANTS-7807, which made cmake_minimum_required a
   `floor` row. rust-version (an MSRV), requires-python (">=3.11") and go.mod's
   `go` directive are also the oldest version a build accepts, yet stay
@@ -95800,6 +95848,7 @@ measured Ants adding about 5,250 tokens to every request.
   `floor` row, so nothing blocks this. Call made: a requirement that only sets
   a minimum (">=3.11", rust-version, go.mod's go line) is a floor; one with an
   upper bound or an exact pin stays a runtime row.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   Kind: fix.
   Source: self-found-2026-12-17 (ANTS-7807).
 
@@ -95926,18 +95975,20 @@ measured Ants adding about 5,250 tokens to every request.
   Source: DOOM_Ants feedback 2026-11-28.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-7012] **indie_review_partition splits unassigned source files from files the suffix filter dropped.**
+- ✅ [ANTS-7012] **indie_review_partition splits unassigned source files from files the suffix filter dropped.**
   DOOM_Ants: 52 "unassigned" files were all non-source (suffix_filter).
   Suggested: unassigned_source beside a filtered count.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A review tool reports files it ignored on purpose as if they were missing from the review.
   Kind: enhancement.
   Source: DOOM_Ants feedback 2026-11-28.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-7013] **source_scrapes resolves anchors through a project-declared list of scrape helper functions.**
+- ✅ [ANTS-7013] **source_scrapes resolves anchors through a project-declared list of scrape helper functions.**
   DOOM_Ants: 14 anchors stayed unresolved because the tests read through
   project helpers (get_body, body_of, assign_stmt, call_pos). Suggested:
   let .ants/project.json declare them.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A tool that finds tests reading a file misses tests that use the project's own reading helpers.
   Kind: enhancement.
   Source: DOOM_Ants feedback 2026-11-28.
@@ -95953,7 +96004,8 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: hearth session message 2894, 2026-12-05.
 
-- 📋 [ANTS-7848] **doc_lint lists each unresolved symbol, not only their count.**
+- ✅ [ANTS-7848] **doc_lint lists each unresolved symbol, not only their count.**
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The document checker names the code names it could not find, so you can fix them.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
@@ -95965,8 +96017,9 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
 
-- 📋 [ANTS-7850] **source_scrapes with no path or paths sweeps the whole project.**
+- ✅ [ANTS-7850] **source_scrapes with no path or paths sweeps the whole project.**
   Hearth, 2026-12-05: a call with neither refuses today.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Checking which tests read source files works on the whole project by default.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
@@ -96014,11 +96067,12 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: demoreel feedback file 2026-12-06 (full review).
 
-- 📋 [ANTS-7859] **source_scrapes finds source-text checks in a root-level gate script such as ci.sh.**
+- ✅ [ANTS-7859] **source_scrapes finds source-text checks in a root-level gate script such as ci.sh.**
   demoreel, 2026-12-06: its suite is ci.sh at the repo root, and
   source_scrapes reported no tests, so the readability run found the
   source-text checks by hand. Look at root gate scripts (ci.sh,
   scripts/local-ci.sh) or take a tests path.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The tool that finds tests reading source files also looks in a project's main check script.
   Kind: enhancement.
   Source: demoreel feedback file 2026-12-06 (full review).
@@ -96041,8 +96095,9 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7867] **doc_lint takes an exclude glob list and a kinds filter, and states its citation cap; doc_dedup skips roadmap boilerplate.**
+- ✅ [ANTS-7867] **doc_lint takes an exclude glob list and a kinds filter, and states its citation cap; doc_dedup skips roadmap boilerplate.**
   RetroDB 2026-12-07: path:"docs" returns 8-14 head rows plus a spill and walks docs/reviews and docs/history with no way out. On a 6,498-line roadmap.md citations_truncated is set with the cap unstated, so counts are a floor of unknown size. doc_dedup near_duplicate flags 204 repeated Layman/Verify trailer lines on roadmap files.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The document checker should let you skip folders, pick which problems to see, and say when it stopped counting.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
@@ -96058,10 +96113,11 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7869] **duplicate_blocks and comment_claims read HTML script blocks and CSS, and take exclude globs.**
+- ✅ [ANTS-7869] **duplicate_blocks and comment_claims read HTML script blocks and CSS, and take exclude globs.**
   RetroDB 2026-12-07: duplicate_blocks' top group was help.html against its 21 translations (52 of 446 groups only in translated files) with no exclude; it has no CSS support though lanes found real duplicated CSS. comment_claims skips HTML/CSS (unread_files 124), so inline <script> in templates (settings.html, about 3,200 lines) gets no shortlist.
   contact-list 2026-12-12: comment_claims also skipped 15 template and
   CSS files with no opt-in.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Two code-checking tools should read web pages and style sheets, and let you skip translated copies.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
@@ -96078,8 +96134,9 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7872] **source_scrapes resolves import and AST-parser readers and pins made through a helper; function_sizes takes min_lines.**
+- ✅ [ANTS-7872] **source_scrapes resolves import and AST-parser readers and pins made through a helper; function_sizes takes min_lines.**
   RetroDB 2026-12-07: 11 of 28 source_scrapes readers had no scrape row and needed reading by hand (imports, ast parsers), and text pins made through a helper were not resolved. function_sizes has no min_lines parameter to ask for every function of 50+ lines.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Two small upgrades to code-inspection tools that reviewers asked for.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
@@ -96102,7 +96159,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: OneUp-feedback-2026-12-07.
   Lanes: mcp-roadmap-verbs.
 
-- 📋 [ANTS-7875] **doc_lint names the fix when doc_facts reports version_unavailable.**
+- ✅ [ANTS-7875] **doc_lint names the fix when doc_facts reports version_unavailable.**
   Reported by OneUp 2026-12-07 (inbox 2998): version_unavailable on
   every path. Working as designed: OneUp's version lives in
   oneup/__init__.py (APP_VERSION), with no .claude/bump.json, no
@@ -96113,6 +96170,7 @@ measured Ants adding about 5,250 tokens to every request.
   naming .claude/bump.json's version_source and version_pattern.
   Hot reload: a verb reply field; reaches clients on the next
   ants-mcpd rebuild and reconnect, no relaunch.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** When the document checker cannot find a project's version, it should say which settings file to add, instead of only saying it could not.
   Kind: enhancement.
   Source: OneUp-feedback-2026-12-07.
@@ -96129,35 +96187,39 @@ measured Ants adding about 5,250 tokens to every request.
   Source: contact-list session message 2026-12-12.
   Lanes: mcp.
 
-- 📋 [ANTS-7920] **doc_lint takes several paths in one call.**
+- ✅ [ANTS-7920] **doc_lint takes several paths in one call.**
   contact-list 2026-12-12: 9 docs took 9 calls (~46 s); a multi-check run on
   docs/specs spilled 36 KB. Related: ANTS-7359, ANTS-7362.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Checking nine documents should take one request, not nine.
   Kind: enhancement.
   Source: contact-list session message 2026-12-12.
   Lanes: mcp.
 
-- 📋 [ANTS-7921] **spec_lint can mark specs that predate the spec format, so they stop reporting missing sections.**
+- ✅ [ANTS-7921] **spec_lint can mark specs that predate the spec format, so they stop reporting missing sections.**
   contact-list 2026-12-12: only since: excludes old specs; without it, old
   specs gave 121 missing_section rows. Related: ANTS-7819.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Old design documents written before the current format should not flood the checker with complaints.
   Kind: enhancement.
   Source: contact-list session message 2026-12-12.
   Lanes: mcp.
 
-- 📋 [ANTS-7922] **duplicate_blocks skips import lists and template table heads, and takes an ignore option.**
+- ✅ [ANTS-7922] **duplicate_blocks skips import lists and template table heads, and takes an ignore option.**
   contact-list 2026-12-12: import lists and Jinja table heads came back as
   duplicate groups. Exclude globs are ANTS-7869; this is about the kind of
   block.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The duplicate-code finder should stop reporting lists of imports as copied code.
   Kind: enhancement.
   Source: contact-list session message 2026-12-12.
   Lanes: mcp.
 
-- 📋 [ANTS-7923] **audit_dismiss accepts a rule and file without the tool's exact message.**
+- ✅ [ANTS-7923] **audit_dismiss accepts a rule and file without the tool's exact message.**
   contact-list 2026-12-12: a check-code report keeps tool, rule and
   file:line only, so its false positives could not be dismissed and went to
   audit_falsepos_log instead.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Marking a code-check warning as wrong should not need its exact wording.
   Kind: enhancement.
   Source: contact-list session message 2026-12-12.
@@ -96175,9 +96237,10 @@ measured Ants adding about 5,250 tokens to every request.
   Source: contact-list session message 2026-12-12.
   Lanes: mcp.
 
-- 📋 [ANTS-7927] **audit_falsepos_log removes or replaces a stale false-positive record, atomically like its append.**
+- ✅ [ANTS-7927] **audit_falsepos_log removes or replaces a stale false-positive record, atomically like its append.**
   audit_falsepos_log only appends, and says not to hand-write .ants_review_falsepos.jsonl. A record whose cited code was deleted stays stale and review-code still feeds it to lanes. doom-ants: DOOM-0364 removed code behind three records; they were hand-corrected in DOOM-0690 (2026-12-12). close-findings now tells sessions to hand-delete such records (CFG-0993), against the verb's own advice. Add an op that removes or replaces a record by its claim or line.
   Lanes: mcp.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** When a fix deletes the code a dismissed warning pointed at, the old dismissal can be removed without hand-editing the file.
   Kind: enhancement.
   Source: claude_config feedback 2026-12-14.
@@ -96207,16 +96270,18 @@ measured Ants adding about 5,250 tokens to every request.
   Source: hearth-feedback-2026-12-22.
   Lanes: mcp.
 
-- 📋 [ANTS-8011] **roadmap_query returns a long id-and-headline list in fewer pages, or states its page size.**
+- ✅ [ANTS-8011] **roadmap_query returns a long id-and-headline list in fewer pages, or states its page size.**
   From Hearth: a headline list of shipped items with limit 500 came back 85 rows
   a page, so it took three calls.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Listing every finished roadmap item takes one call instead of three.
   Kind: enhancement.
   Source: hearth-feedback-2026-12-22.
   Lanes: mcp.
 
-- 📋 [ANTS-8012] **changelog_query lint takes an ids-only option for shipped items no entry cites.**
+- ✅ [ANTS-8012] **changelog_query lint takes an ids-only option for shipped items no entry cites.**
   From Hearth: the release check's reply is too large to read directly.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The release check gives a short list instead of a very long one.
   Kind: enhancement.
   Source: hearth-feedback-2026-12-22.
@@ -96233,10 +96298,11 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config-2026-12-22.
   Lanes: packaging.
 
-- 📋 [ANTS-8018] **changelog_query lint leaves out shipped items the CHANGELOG describes without their id.**
+- ✅ [ANTS-8018] **changelog_query lint leaves out shipped items the CHANGELOG describes without their id.**
   From Groundwork: 25 shipped_not_cited rows, most of them items the CHANGELOG
   describes in plain words. Match by headline words as well as by id, or report
   only items with no likely match. Related: ANTS-8012.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The release check stops listing finished work the change log already mentions in plain words.
   Kind: enhancement.
   Source: groundwork-feedback-2026-12-22.
@@ -96264,28 +96330,31 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found 2026-11-06 codebase review run.
   Lanes: mcp.
 
-- 📋 [ANTS-6428] **Give `source_scrapes` a multi-file or directory mode, so a whole-tree sweep is one call, not one call per file under the rate limit.**
+- ✅ [ANTS-6428] **Give `source_scrapes` a multi-file or directory mode, so a whole-tree sweep is one call, not one call per file under the rate limit.**
   The 2026-11-06 readability run called source_scrapes once per file and had to
   pace itself under the 60-calls-per-minute limit.
   full-review-2026-12-03: MCP-12 — source_scrapes — 5,000-row cap with no
   offset forced 41+ calls for 67,333 rows in review-readability (still
   holds at 6e46ef65).
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Checking which tests read source files takes one call for the whole project.
   Kind: enhancement.
   Source: self-found 2026-11-06 codebase review run.
   Lanes: mcp.
 
-- 📋 [ANTS-6429] **`function_sizes` reports which symbols it could not measure, by name, and lets a caller page past its top-500 cap.**
+- ✅ [ANTS-6429] **`function_sizes` reports which symbols it could not measure, by name, and lets a caller page past its top-500 cap.**
   The 2026-11-06 run got the top 500 of 5,059 functions and a count of 72
   unmeasured symbols, with no way to list them.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The function-size report can list every function, including the ones it could not measure.
   Kind: enhancement.
   Source: self-found 2026-11-06 codebase review run.
   Lanes: mcp.
 
-- 📋 [ANTS-6430] **`comment_claims` reads comments in PKGBUILD, debian/rules, RPM .spec and CMake `.in` templates.**
+- ✅ [ANTS-6430] **`comment_claims` reads comments in PKGBUILD, debian/rules, RPM .spec and CMake `.in` templates.**
   The 2026-11-06 run reported four files with no readable comment syntax:
   cmake/build_info_values.cpp.in, PKGBUILD, debian/rules and the openSUSE .spec.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Comment checks also cover the packaging files.
   Kind: enhancement.
   Source: self-found 2026-11-06 codebase review run.
@@ -127148,12 +127217,13 @@ Worked together from the fix sections above; pushed as one batch.
   Source: user-request-2026-12-14.
   Lanes: claude.
 
-- 📋 [ANTS-7985] **The ants-intelligent-ui "Resume in new session" button shows only on resume-prompt code blocks, as Hearth's HRTH-0294 does, not on every block.**
+- ✅ [ANTS-7985] **The ants-intelligent-ui "Resume in new session" button shows only on resume-prompt code blocks, as Hearth's HRTH-0294 does, not on every block.**
   Hearth session request (2026-12-19). ANTS-7912 copied HRTH-0174, which put the button on every fenced block (render/md.typ, template input `resume`). Hearth's HRTH-0294 narrows it, in two parts:
   1. Ask Claude to mark it: an appended system-prompt line saying a resume prompt goes in one fenced block whose language is `resume`, and no other block uses that language.
   2. A fallback guess when Claude forgets: a block is a resume prompt when its language is `resume`; or the paragraph just before its opening fence matches /\bresume\W+prompt\b/i; or its language is prose ("", text, txt, plaintext, markdown, md) and that paragraph matches /\b(fresh|new|next)\W+(claude\W+)?(code\W+)?(session|chat|conversation)\b|(^|\s)\/clear\b|\bstart(ing)?\W+fresh\b/i. "Paragraph just before" skips blank lines (also inside > quotes), is empty when the line above is another fence, and otherwise joins the lines back to the previous blank line or fence.
   Hearth measured 5 of 57 blocks matched over 60 real sessions, all genuine. Copy stays on every block. Hearth's code is in /mnt/Games/Scripts/Linux/Hearth, commits c8e0c74 and 0a9806d (src/engine/system-append.ts RESUME_PROMPT, src/ui/resume-prompt.ts isResumePrompt, tests/unit/resume-prompt.test.ts).
   Open question for the build: where Ants appends the system-prompt line, and whether the guess runs in the TypeScript hooks (hooks/lib) before the Typst template, which cannot see the paragraph before a block.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The button that starts a new Claude session appears only on the block meant for that, not on every piece of code in an answer.
   Kind: enhancement.
   Source: hearth-session-request-2026-12-19.
@@ -127220,57 +127290,62 @@ reader before it was filed.
 
 ### Batch 1 — inline images (2026-12-24)
 
-- 📋 [ANTS-8042] **A page of small images can exhaust memory before the image budget runs.**
+- ✅ [ANTS-8042] **A page of small images can exhaust memory before the image budget runs.**
   src/vtstream.cpp decodes every image of a read on the parse thread with no byte
   count; the 256 MB budget runs later on the GUI thread. A 19-byte Sixel costs
   64 MiB. Fix: one shared count of bytes held by live decoded images, checked
   before each of the four decode paths allocates; over it, leave the decode to
   the grid, behind its own budget.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Showing a hostile file could crash the terminal and close every tab.
   Kind: security.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: terminal.
 
-- 📋 [ANTS-8043] **Inline images do not scroll, move or clear with their text.**
+- ✅ [ANTS-8043] **Inline images do not scroll, move or clear with their text.**
   src/terminalgrid_images.cpp sets an image's row once; no scroll, line or erase
   function in src/terminalgrid.cpp changes it.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A picture shown in the terminal stays in place while the text moves away under it.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: terminal.
 
-- 📋 [ANTS-8044] **The cursor does not move past a Sixel or Kitty image, and iTerm2 images do not scroll the screen.**
+- ✅ [ANTS-8044] **The cursor does not move past a Sixel or Kitty image, and iTerm2 images do not scroll the screen.**
   Only the iTerm2 path moves the cursor, and it stops at the last row instead of
   scrolling. Kitty: also move right, and stay put when C=1.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The next prompt prints on top of the picture.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: terminal.
 
-- 📋 [ANTS-8045] **Every Kitty graphics query is answered OK.**
+- ✅ [ANTS-8045] **Every Kitty graphics query is answered OK.**
   src/terminalgrid_images.cpp replies OK to a=q before looking at the medium or the
   data, so a client is told shared memory and missing files work. Run a query
   through the same checks as a transmission, without storing. The test
   Inv3KittyRepliesFollowIAndQ pins the wrong answer.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Picture tools are told a method works when it does not, and then show nothing.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: terminal.
 
-- 📋 [ANTS-8046] **Scaled copies of Kitty images can reach about 2 GB in one tab.**
+- ✅ [ANTS-8046] **Scaled copies of Kitty images can reach about 2 GB in one tab.**
   scaledKittyImage in src/terminalwidget.cpp checks its byte limit only once eight
   copies are held, and each may be 256 MiB.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Large pictures can use far more memory than the limit says.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3.
   Lanes: terminal.
 
-- 📋 [ANTS-8068] **Kitty and Sixel picture requests answered or stored wrongly.**
+- ✅ [ANTS-8068] **Kitty and Sixel picture requests answered or stored wrongly.**
   Medium findings from the full review, each confirmed against the code:
   - terminalgrid_images.cpp: A=p for a missing image replies OK.
   - terminalgrid_images.cpp: Kitty default action is T instead of t.
@@ -127285,6 +127360,7 @@ reader before it was filed.
     placements.
   - terminalgrid_images.cpp: Over-budget Sixel is rendered again on the
     GUI thread.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Programs that show pictures in the terminal get correct answers, and a broken upload no longer spoils the next picture.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -127293,34 +127369,37 @@ reader before it was filed.
 
 ### Batch 2 — terminal grid (2026-12-24)
 
-- 📋 [ANTS-8047] **Any control sequence cancels the pending wrap, so text at the right edge is overwritten.**
+- ✅ [ANTS-8047] **Any control sequence cancels the pending wrap, so text at the right edge is overwritten.**
   handleCsi, handleEsc and handleExecute in src/terminalgrid.cpp clear m_wrapNext
   for every sequence, colour and charset ones included. xterm clears it only when
   the cursor moves or text is erased or edited. DECSC and DECRC save it.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Coloured text that ends exactly at the right edge loses a letter and copies with a wrong line break.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: terminal.
 
-- 📋 [ANTS-8048] **Output right after `clear` is missing from the scrollback.**
+- ✅ [ANTS-8048] **Output right after `clear` is missing from the scrollback.**
   In eraseInDisplay the 2J of `clear` opens the redraw-suppression window and the 3J
   leaves it open, against the comment above it and tests/features/scrollback_redraw.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** After running clear and then a long command, the first part of its output cannot be scrolled back to.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: terminal.
 
-- 📋 [ANTS-8049] **The DEC line-drawing character set is ignored.**
+- ✅ [ANTS-8049] **The DEC line-drawing character set is ignored.**
   ESC ( 0 and SO/SI do nothing, while TERM is xterm-256color.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Older programs draw boxes as letters such as lqqk.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3.
   Lanes: terminal.
 
-- 📋 [ANTS-8067] **Terminal text and link details after a resize, a clear or a full history.**
+- ✅ [ANTS-8067] **Terminal text and link details after a resize, a clear or a full history.**
   Medium findings from the full review, each confirmed against the code:
   - terminalgrid.cpp: CSI 3 J also wipes the visible screen.
   - terminalgrid.cpp: Repeated resizes insert spaces into wrapped CJK
@@ -127342,13 +127421,14 @@ reader before it was filed.
   - terminalgrid.h: Rate windows stall when the clock steps backwards.
   - terminalgrid.cpp: A link ending at the right edge loses its last
     column.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Fixes for text, links and colours that go slightly wrong after resizing, clearing or a long history.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2 — copied or shown text can be wrong.
   Lanes: terminalgrid.
 
-- 📋 [ANTS-8077] **Small terminal-grid and picture details that differ from what programs expect.**
+- ✅ [ANTS-8077] **Small terminal-grid and picture details that differ from what programs expect.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - inlineimagedecode.cpp: Sixel HLS colour definitions are ignored.
@@ -127368,6 +127448,7 @@ reader before it was filed.
   - terminalgrid.cpp: Both screens share one saved cursor.
   - terminalgrid.cpp: DECRQSS SGR reply leaves out colours.
   - terminalgrid.cpp: SGR debug log is not created owner-only.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A few rarely used screen, colour and picture commands now do what programs expect.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -127376,55 +127457,60 @@ reader before it was filed.
 
 ### Batch 3 — shutdown and secrets (2026-12-24)
 
-- 📋 [ANTS-8050] **Closing the terminal by a signal can loop on the close question and never quit.**
+- ✅ [ANTS-8050] **Closing the terminal by a signal can loop on the close question and never quit.**
   The handler in src/main.cpp never reads its pipe, so it fires on every event-loop
   pass; each pass saves the session and opens another dialog. A signal is a
   decision already made: skip the question and quit once.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Logging out or stopping Ants from outside can open the "really close?" question over and over.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: app.
 
-- 📋 [ANTS-8051] **A secret that wraps over two terminal rows is sent to Claude unredacted.**
+- ✅ [ANTS-8051] **A secret that wraps over two terminal rows is sent to Claude unredacted.**
   get-text, get_scrollback, get_last_command, last_selection and the AI dialog redact
   physical rows joined by newlines, so a wrapped token matches no rule.
   recentLogicalOutput already joins wrapped rows; only recent_errors uses it.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A password that runs over the edge of the window is not hidden.
   Kind: security.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: mcp, terminal.
 
-- 📋 [ANTS-8052] **AWS_SECRET_ACCESS_KEY and SECRET_KEY assignments are not redacted.**
+- ✅ [ANTS-8052] **AWS_SECRET_ACCESS_KEY and SECRET_KEY assignments are not redacted.**
   The generic rule in src/secretredact.h wants the keyword right before the
   separator. tests/features/ai_context_redaction/spec.md says this value is replaced.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A cloud password printed in a terminal is not hidden from Claude.
   Kind: security.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: mcp.
 
-- 📋 [ANTS-8053] **An owner-only write follows a link planted at its temporary name.**
+- ✅ [ANTS-8053] **An owner-only write follows a link planted at its temporary name.**
   writeFileAtomicOwnerOnly in src/secureio.h opens a fixed name with no O_EXCL or
   O_NOFOLLOW. Fix it there and not in openOwnerOnlyForWrite, whose callers write real
   destinations. PrivateJsonCache must also refuse a linked .audit_cache folder.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A hostile project folder could make Ants overwrite one of your own files.
   Kind: security.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: mcp, security.
 
-- 📋 [ANTS-8064] **Terminal text that starts inside a private key is sent without its key redacted.**
+- ✅ [ANTS-8064] **Terminal text that starts inside a private key is sent without its key redacted.**
   Only last_selection handled a cut key head. The other readers and the AI dialog are
   windows on the same text; redactForClaude should do it for all of them.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The end of a private key shown on screen could reach Claude.
   Kind: security.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: mcp, security.
 
-- 📋 [ANTS-8065] **Passwords and keys that the hiding rules miss.**
+- ✅ [ANTS-8065] **Passwords and keys that the hiding rules miss.**
   Medium findings from the full review, each confirmed against the code:
   - secretredact.h: A Google API key ending in a dash is never redacted.
   - secretredact.h: Scrub() fails open on text holding an unpaired
@@ -127434,13 +127520,14 @@ reader before it was filed.
   - secretredact.h: A private key with BEGIN but no END is not redacted.
   - secretredact.h: Passwords containing punctuation are missed or only
     partly redacted.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Passwords with punctuation, a private key cut short and a few other secrets are now hidden before text goes to an AI.
   Kind: security.
   Source: review-code 2026-12-23.
   Priority: 2 — a secret could reach an AI service.
   Lanes: secretredact.
 
-- 📋 [ANTS-8083] **Roadmap and know-how stores handle rare failures wrongly.**
+- ✅ [ANTS-8083] **Roadmap and know-how stores handle rare failures wrongly.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - knowhowstore.cpp: Know-how store file is deleted after the
@@ -127462,6 +127549,7 @@ reader before it was filed.
     0 of a stored root section.
   - roadmapmigrateverb.cpp: Rename writes values read before the lock
     was taken.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Roadmap imports and shared notes survive rare mix-ups.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -127470,33 +127558,36 @@ reader before it was filed.
 
 ### Batch 4 — recording, alerts and broadcast (2026-12-24)
 
-- 📋 [ANTS-8054] **A new recording starts with a silence as long as the tab has been open.**
+- ✅ [ANTS-8054] **A new recording starts with a silence as long as the tab has been open.**
   src/terminalwidget.cpp stamps recordings with the tab clock; m_recordTimer is
   started and never read.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Playing a recording back begins with a long wait.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3.
   Lanes: terminal.
 
-- 📋 [ANTS-8055] **An unfocused running command raises "Command Failed" because the one before it failed.**
+- ✅ [ANTS-8055] **An unfocused running command raises "Command Failed" because the one before it failed.**
   The idle notification in src/terminalwidget.cpp reads the last exit code, which only
   changes when a command ends. Say nothing while a command runs.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** False failure alerts while a Claude session is working.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: terminal.
 
-- 📋 [ANTS-8056] **In broadcast mode an accepted suggestion reaches the other panes as a Right arrow.**
+- ✅ [ANTS-8056] **In broadcast mode an accepted suggestion reaches the other panes as a Right arrow.**
   Send it as text with no key event, as input-method text is.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Typing into several panes at once sends the others a cut-off command.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3.
   Lanes: terminal.
 
-- 📋 [ANTS-8069] **Selection, scrolling, links and mouse details in the terminal view.**
+- ✅ [ANTS-8069] **Selection, scrolling, links and mouse details in the terminal view.**
   Medium findings from the full review, each confirmed against the code:
   - terminalwidget.cpp: Smooth-scroll timer never stops after a wheel
     notch.
@@ -127532,23 +127623,25 @@ reader before it was filed.
     is padded with spaces.
   - terminalwidget.cpp: Reopened search bar shows the old query and
     counter but Enter does nothing.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Fixes for selecting, scrolling, clicking links and triggers in the terminal window.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2 — a copy can take the wrong text, and a tab keeps the processor busy.
   Lanes: terminalwidget.
 
-- 📋 [ANTS-8070] **A shell that ends while a background job runs leaves its tab open.**
+- ✅ [ANTS-8070] **A shell that ends while a background job runs leaves its tab open.**
   Medium findings from the full review, each confirmed against the code:
   - ptyhandler.cpp: Shell exit is missed while a background job holds the
     PTY.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A tab closes when you leave the shell, even if something it started is still running.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2 — an ordinary case leaves a dead tab.
   Lanes: ptyhandler.
 
-- 📋 [ANTS-8078] **Small faults in the terminal window: search, paste, middle-click and history.**
+- ✅ [ANTS-8078] **Small faults in the terminal window: search, paste, middle-click and history.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - terminalwidget.cpp: Kitty key code uses the shifted character or
@@ -127575,18 +127668,20 @@ reader before it was filed.
     after a resize.
   - shellhistory.cpp: Zsh history escaping and continued lines are not
     decoded.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Tidier search, pasting and suggestions in the terminal window.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 4 — rare or cosmetic.
   Lanes: terminalwidget.
 
-- 📋 [ANTS-8079] **The shell-process log can hold typed passwords, and a wrong Ants path can be passed on.**
+- ✅ [ANTS-8079] **The shell-process log can hold typed passwords, and a wrong Ants path can be passed on.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - ptyhandler.cpp: PTY debug log records typed passwords key by key.
   - ptyhandler.cpp: Inherited APPIMAGE gives a wrong
     ANTS_TERMINAL_BIN.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** With the shell log switched on, typed passwords stay out of it.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -127595,35 +127690,38 @@ reader before it was filed.
 
 ### Batch 5 — plugins and update (2026-12-24)
 
-- 📋 [ANTS-8057] **Plugin log, notify and clipboard text has no size limit before it is queued.**
+- ✅ [ANTS-8057] **Plugin log, notify and clipboard text has no size limit before it is queued.**
   src/luaengine.cpp limits how many messages, not how large. Cut or refuse the text
   before the emit, as ants.send does.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A broken plugin could use up the terminal's memory.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3.
   Lanes: plugins.
 
-- 📋 [ANTS-8058] **Settings has no switch to turn a plugin on or off, though the guide describes one.**
+- ✅ [ANTS-8058] **Settings has no switch to turn a plugin on or off, though the guide describes one.**
   setEnabledPlugins has no caller; PLUGINS.md and the --new-plugin text name the
   switch. An empty enabled_plugins list means all, so "none" needs another form.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** You cannot turn a plugin off from the Settings window.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3.
   Lanes: plugins, settings.
 
-- 📋 [ANTS-8059] **A build that is not an AppImage can offer to update over another program's AppImage.**
+- ✅ [ANTS-8059] **A build that is not an AppImage can offer to update over another program's AppImage.**
   src/selfupdate.cpp trusts an inherited APPIMAGE. One helper should accept it only
   when APPDIR holds this program, at every place that reads it: installKind,
   updatedialog, relaunch, the menu entry, claudesetup, ptyhandler and reportissue.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Pressing Update now could replace a different program's file.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: app, update.
 
-- 📋 [ANTS-8073] **Set-up and update steps that go stale or say more than they do.**
+- ✅ [ANTS-8073] **Set-up and update steps that go stale or say more than they do.**
   Medium findings from the full review, each confirmed against the code:
   - claudesetup.cpp: A moved hook copy beside the installed entry is
     neither refreshed nor reported.
@@ -127638,13 +127736,14 @@ reader before it was filed.
   - claudesetup.cpp: Zsh integration ignores ZDOTDIR.
   - claudesetup.cpp: Git-context hook reports a merge-conflicted tree as
     clean.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The set-up pages say exactly what is sent and installed, and installed helper files stay up to date.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — a user acts on a wrong status.
   Lanes: claudesetup.
 
-- 📋 [ANTS-8075] **Plugin limits and permission prompts that can be passed by or repeated.**
+- ✅ [ANTS-8075] **Plugin limits and permission prompts that can be passed by or repeated.**
   Medium findings from the full review, each confirmed against the code:
   - luaengine.cpp: Empty ants.send calls cost nothing and bypass the rate
     cap.
@@ -127657,13 +127756,14 @@ reader before it was filed.
     scanAndLoad and leaks a running engine.
   - pluginmanager.cpp: Denied or revoked permissions are asked for again
     on every load, pre-ticked.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Ants remembers a permission you refused a plugin, and a plugin cannot get round its limits.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — a refused permission is offered again, ticked.
   Lanes: luaengine, pluginmanager.
 
-- 📋 [ANTS-8081] **Small plugin faults: printing, hot reload and one time limit.**
+- ✅ [ANTS-8081] **Small plugin faults: printing, hot reload and one time limit.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - luaengine.cpp: Print raises on nil, booleans, tables or no
@@ -127674,13 +127774,14 @@ reader before it was filed.
     walked.
   - PLUGINS.md: Doc cites a stale line number for the init.lua symlink
     check.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Plugin authors can print anything, and hot reload keeps working.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 4 — rare or cosmetic.
   Lanes: luaengine, pluginmanager.
 
-- 📋 [ANTS-8082] **Set-up, update and helper scripts handle rare failures wrongly.**
+- ✅ [ANTS-8082] **Set-up, update and helper scripts handle rare failures wrongly.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - claude: A stamp in the future suppresses updates until the clock
@@ -127720,6 +127821,7 @@ reader before it was filed.
   - launch.sh: An unwritable log stops the terminal from starting.
   - ants-bash-veto.sh: An arithmetic shift by a variable is parsed as
     a heredoc.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Setting up and updating Ants survives a full disk, an interrupted copy or a wrong clock.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -127728,42 +127830,46 @@ reader before it was filed.
 
 ### Batch 6 — what Claude reads, and the helper scripts (2026-12-24)
 
-- 📋 [ANTS-8060] **An unclosed frame tag in a file hides the lines after it from Claude.**
+- ✅ [ANTS-8060] **An unclosed frame tag in a file hides the lines after it from Claude.**
   wrapMcpData in src/claudeintegration_callpolicy.cpp takes everything up to the next
   `>`, which may be many lines later. src/doccitations.cpp mirrors the pattern.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Part of a file could silently go missing when Claude reads it.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: mcp.
 
-- 📋 [ANTS-8061] **The bash prompt hook replaces the user's `$!` at every prompt.**
+- ✅ [ANTS-8061] **The bash prompt hook replaces the user's `$!` at every prompt.**
   A process substitution in packaging/shell-integration/ants-osc133.bash becomes the
   shell's last background job.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** In bash, `kill $!` could act on the wrong program.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1.
   Lanes: shell.
 
-- 📋 [ANTS-8062] **The version-drift warning after a CMakeLists.txt edit never reaches Claude.**
+- ✅ [ANTS-8062] **The version-drift warning after a CMakeLists.txt edit never reaches Claude.**
   packaging/hook-on-cmakelists-edit.sh sends only systemMessage, which the user sees.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Claude was meant to be told when version numbers disagree, and was not.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3.
   Lanes: packaging.
 
-- 📋 [ANTS-8063] **Reading a running job with `cc-job tail` lets `clean` delete the rest unread.**
+- ✅ [ANTS-8063] **Reading a running job with `cc-job tail` lets `clean` delete the rest unread.**
   tail and summary in packaging/cc-job/cc-job mark the log as read while the job may
   still write to it.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The end of a long job's log could be deleted before anyone saw it.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2.
   Lanes: packaging.
 
-- 📋 [ANTS-8066] **Folder, quoting and search details that go wrong in rare set-ups.**
+- ✅ [ANTS-8066] **Folder, quoting and search details that go wrong in rare set-ups.**
   Medium findings from the full review, each confirmed against the code:
   - shellutils.h: Single-quoting is unsafe in fish, which the helper lists
     as supported.
@@ -127779,13 +127885,14 @@ reader before it was filed.
     caller's named fields.
   - mcpquerymatch.cpp: Whole_word misses needles that start or end with a
     non-word character.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Small fixes for people who use the fish shell, a linked settings file or their own Claude folder.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — wrong result in uncommon set-ups.
   Lanes: shellutils, config.
 
-- 📋 [ANTS-8071] **Details in the job runner, the Claude hooks and the claude wrapper.**
+- ✅ [ANTS-8071] **Details in the job runner, the Claude hooks and the claude wrapper.**
   Medium findings from the full review, each confirmed against the code:
   - resume.ts: Fence-closing rule diverges from blocksOf and can rewrite a
     closing fence as ```resume.
@@ -127810,13 +127917,14 @@ reader before it was filed.
     and ants-mcpd runs on every tool call.
   - claude: Unlisted subcommands such as remote-control get -n slug
     inserted before them.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The background-job helper and the Claude hooks report more reliably and no longer stall on long commands.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 2 — one hook can stall a long command for seconds.
   Lanes: cc-job, hooks.
 
-- 📋 [ANTS-8072] **Roadmap store and import cases that lose or repeat a detail.**
+- ✅ [ANTS-8072] **Roadmap store and import cases that lose or repeat a detail.**
   Medium findings from the full review, each confirmed against the code:
   - remotecontrol.cpp: Roadmap finder follows a symlink out of the
     project, unlike the changelog finder.
@@ -127836,13 +127944,14 @@ reader before it was filed.
     dangling ROADMAP.md symlink.
   - roadmapmigrateverb.cpp: Reroot onto a deregistered project's root is
     refused with advice that cannot work.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Rare cases where the roadmap store could repeat, miss or overwrite something are closed.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — rare, but the store is the only copy.
   Lanes: roadmapstore.
 
-- 📋 [ANTS-8074] **MCP server replies and shutdown in unusual cases.**
+- ✅ [ANTS-8074] **MCP server replies and shutdown in unusual cases.**
   Medium findings from the full review, each confirmed against the code:
   - mcpdmain.cpp: Stdin-EOF grace and SIGTERM cannot end ants-mcpd while a
     verb is stuck.
@@ -127861,13 +127970,14 @@ reader before it was filed.
     buffered without limit.
   - claudeintegration_callpolicy.cpp: Frame scrub is quadratic on repeated
     unclosed openers and runs on the GUI thread for get_text.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The tool server that Claude talks to answers and shuts down properly in some unusual cases.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — wrong or missing answers in rare cases.
   Lanes: claudeintegration, mcpdmain.
 
-- 📋 [ANTS-8076] **audit_run says too little about what ESLint did and did not check.**
+- ✅ [ANTS-8076] **audit_run says too little about what ESLint did and did not check.**
   Medium findings from the full review, each confirmed against the code:
   - claudeintegration.cpp: Audit_run's wire summary for tools omits eslint
     and misstates the default set.
@@ -127875,13 +127985,14 @@ reader before it was filed.
     unchecked file reads as clean.
   - auditrunner.cpp: A named eslint run is skipped as no_eslint_config
     when configs live only in subfolders.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Claude is told when the JavaScript checker skipped a file or could not find its settings.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 3 — an unchecked file reads as clean.
   Lanes: auditrunner.
 
-- 📋 [ANTS-8080] **The MCP server and its socket handle rare failures wrongly.**
+- ✅ [ANTS-8080] **The MCP server and its socket handle rare failures wrongly.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - localsockethub.cpp: Any probe failure is read as a dead server and
@@ -127916,13 +128027,14 @@ reader before it was filed.
     runs.
   - secretredact.h: Exact-length token rules miss longer tokens of the
     same family.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The link between Ants and Claude copes better with rare errors.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 4 — rare or cosmetic.
   Lanes: mcpdmain, remotecontrol, mcpspill.
 
-- 📋 [ANTS-8084] **Small faults in the branch label, change watcher, ledgers and project checks, and four wrong document lines.**
+- ✅ [ANTS-8084] **Small faults in the branch label, change watcher, ledgers and project checks, and four wrong document lines.**
   Low findings from the full review. Each is checked against the code
   as it is fixed:
   - gitrepo.h: Branch chip shows .invalid in a reftable repository.
@@ -127941,6 +128053,7 @@ reader before it was filed.
     compacted (document wrong).
   - ANTS-2094-proactive-server-side-result-offload.md: INV-13 still
     promises a preview of a tabular body's leftover array.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The branch name and change list are right in unusual projects.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -127949,7 +128062,7 @@ reader before it was filed.
 
 ### Batch 7 — audit runs, searches and push checks (2026-12-24)
 
-- 📋 [ANTS-8085] **An audit run on an untrusted project can write, run or read things outside it.**
+- ✅ [ANTS-8085] **An audit run on an untrusted project can write, run or read things outside it.**
   From the full review; each is checked against the code before it is
   fixed:
   - C285, auditrunner.cpp: trivy auto-loads the audited project's
@@ -127962,13 +128075,14 @@ reader before it was filed.
     compile_commands.json follows symlinks to devices.
   - C291, auditrunner.cpp: compile-DB include validation is bypassed by
     -Xclang pairs, response files and .clang-tidy ExtraArgs.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Checking a downloaded project must never change your files or run that project's code.
   Kind: security.
   Source: review-code 2026-12-23.
   Priority: 1 — a hostile project could overwrite files.
   Lanes: auditrunner.
 
-- 📋 [ANTS-8086] **Audit runs report a clean result when a tool failed or checked nothing.**
+- ✅ [ANTS-8086] **Audit runs report a clean result when a tool failed or checked nothing.**
   From the full review; each is checked against the code before it is
   fixed:
   - C286, auditrunner.cpp: runner spawns the clazy compiler wrapper with
@@ -127983,13 +128097,14 @@ reader before it was filed.
     baseline and anchor.
   - C295, auditrunner.cpp: anchor commit advances even when a tool timed
     out or crashed.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A clean audit result has to mean the checks really ran.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1 — a false clean result hides real problems.
   Lanes: auditrunner, auditdelta.
 
-- 📋 [ANTS-8087] **Code search and git status return pages, zeros and names that are wrong.**
+- ✅ [ANTS-8087] **Code search and git status return pages, zeros and names that are wrong.**
   From the full review; each is checked against the code before it is
   fixed:
   - C262, remotecontrol_workspace.cpp: offset paging relies on rg's
@@ -128000,13 +128115,14 @@ reader before it was filed.
     searches report a clean zero.
   - C265, remotecontrol_gitstate.cpp: git_state status returns quoted
     names and 'old -> new' as paths.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Search results no longer skip matches from one page to the next.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1 — callers miss code without knowing.
   Lanes: workspace, gitstate.
 
-- 📋 [ANTS-8088] **Push checks and build scripts can pass or publish the wrong thing.**
+- ✅ [ANTS-8088] **Push checks and build scripts can pass or publish the wrong thing.**
   From the full review; each is checked against the code before it is
   fixed:
   - C242, RefreshRunCopy.cmake: Any build tree, including ASan nightly,
@@ -128017,6 +128133,7 @@ reader before it was filed.
     re-pushed and the next run records success.
   - C245, local-ci.sh: Skipped ASan legs and opt-outs are not declared
     in ANTS_GATE_SKIPPED.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A push is only let through when every check really ran.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -128203,7 +128320,7 @@ reader before it was filed.
   Priority: 4 — rare or cosmetic.
   Lanes: config, tools, gitstate, auditrunner.
 
-- 📋 [ANTS-8095] **mutation_probe can lose edits or leave a deliberate fault in a source file.**
+- ✅ [ANTS-8095] **mutation_probe can lose edits or leave a deliberate fault in a source file.**
   From the full review; each is checked against the code before it is
   fixed:
   - C312, mutationjournal.cpp: recover() skips journals written by its
@@ -128224,13 +128341,14 @@ reader before it was filed.
     survived.
   - C320, remotecontrol_workspace.cpp: mutation_probe decodes non-UTF-8
     files lossily where apply_edits refuses them.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The tool that breaks code on purpose to test the tests always puts the file back.
   Kind: fix.
   Source: review-code 2026-12-23.
   Priority: 1 — it can lose uncommitted work.
   Lanes: mutationprobe, workspace.
 
-- 📋 [ANTS-8096] **apply_edits and read_regions act on arguments of the wrong type.**
+- ✅ [ANTS-8096] **apply_edits and read_regions act on arguments of the wrong type.**
   From the full review; each is checked against the code before it is
   fixed:
   - C321, readregion.cpp: read_regions lacks read_region's regular-file
@@ -128239,6 +128357,7 @@ reader before it was filed.
     the matched text.
   - C323, remotecontrol_workspace.cpp: A non-boolean dry_run performs a
     real write.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A slip in a request is refused instead of deleting text or writing for real.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -128290,6 +128409,18 @@ reader before it was filed.
   Source: review-code 2026-12-23.
   Priority: 3 — hides findings; writes and runs nothing.
   Lanes: auditrunner.
+
+- ✅ [ANTS-8099] **A config.json that links to a file not there yet turns saving off for the whole session.**
+  Config::load took the dangling link for an unreadable file. It now reads as "no settings yet", and the first save creates the linked file.
+  **Layman:** Settings kept in a dotfiles folder are saved even before that file exists.
+  Kind: fix.
+  Source: suite-run-2026-12-25.
+
+- ✅ [ANTS-8100] **A closing window still reacts to focus changes and touches members already gone.**
+  The focusChanged connection reached MainWindow during its destructor. UBSan failed two scheduled CI runs on it (ColonySpawnTab, 2026-12-24 and 2026-12-25). The destructor now disconnects first.
+  **Layman:** Closing a window can no longer trip over a last-moment focus change.
+  Kind: fix.
+  Source: suite-run-2026-12-25.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
@@ -130240,7 +130371,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Kind: implement.
   Source: user request 2026-12-05.
 
-- 📋 [ANTS-7876] **The claude update wrapper runs one update when several sessions start together, and skips one that ran minutes ago.**
+- ✅ [ANTS-7876] **The claude update wrapper runs one update when several sessions start together, and skips one that ran minutes ago.**
   From Hearth's ANTS-7844 port (HRTH-0152, 2026-12-07). Ants's wrapper
   (packaging/claude-wrapper/claude) runs `claude update` in every tab
   that starts a session, with no lock and no cooldown, so N tabs starting
@@ -130255,6 +130386,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Hot reload: the wrapper re-reads itself each launch; no restart.
   Considered review 2026-12-16 (user asked): moved to planned — a flock
   plus a stamp file in the wrapper; no blocker.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Opening several Claude Code tabs at once should check for an update once, not once per tab.
   Kind: enhancement.
   Source: Hearth-peer-2026-12-07.
@@ -139528,7 +139660,7 @@ worked after these.
   Source: review-readability-2026-10-22 L25.
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6273] **send-text and set-title pick their default tab differently from the read verbs.**
+- ✅ [ANTS-6273] **send-text and set-title pick their default tab differently from the read verbs.**
   L25-F11. With no `tab`, get-text, recent_errors and last_selection use
   the caller_cwd tab (terminalForCaller); send-text uses the focused tab
   and set-title currentTabIndexForRemote(). Decide whether the two write
@@ -139537,6 +139669,7 @@ worked after these.
   flags a free function that reads MainWindow (seen 2026-10-24).
   2026-12-23, user decision: send-text and set-title default to the
   caller_cwd tab when one is given, as the read verbs do.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Some terminal commands pick a different default tab than others when you don't name one.
   Kind: ux.
   Source: review-readability-2026-10-22 L25.
@@ -139696,7 +139829,7 @@ worked after these.
   Source: self-found 2026-10-24 (ANTS-6137 lane).
   Lanes: mcp.
 
-- 📋 [ANTS-6291] **Hook scripts ignore XDG_CONFIG_HOME while config.json honours it.**
+- ✅ [ANTS-6291] **Hook scripts ignore XDG_CONFIG_HOME while config.json honours it.**
   From L34-F10. ConfigPaths::antsConfigHome() hard-codes
   ~/.config/ants-terminal; Config::configPath() uses
   QStandardPaths::ConfigLocation, which follows XDG_CONFIG_HOME.
@@ -139709,6 +139842,7 @@ worked after these.
   2026-12-23, user decision: the hook scripts follow the same folder as
   config.json, so XDG_CONFIG_HOME moves both. An existing settings.json
   must keep working after a move.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** With a custom config folder set, the terminal's settings and its Claude hook scripts end up in two different places.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -139788,7 +139922,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: diagnostics-logging, audit.
 
-- 📋 [ANTS-6300] **Decide whether TerminalWidget::writeCommand should submit with CR, as Enter does, instead of LF (L03-F21).**
+- ✅ [ANTS-6300] **Decide whether TerminalWidget::writeCommand should submit with CR, as Enter does, instead of LF (L03-F21).**
   writeCommand ends a command with "\n"; Enter, re-run and paste-submit
   send "\r". Nothing records why. Not changed in the readability pass:
   at a shell prompt both submit, but a raw-mode program (an editor, a
@@ -139797,6 +139931,7 @@ worked after these.
   reason, then either state it at writeCommand or switch to CR.
   2026-12-23, user decision: writeCommand submits with CR, as Enter
   does.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** Commands the app types for you end with a different key code than the Enter key; find out whether that matters and make it one rule.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140347,11 +140482,12 @@ worked after these.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7176 pass).
 
-- 📋 [ANTS-8040] **send-text, set-title and get_text act on another tab when the tab number is text or a fraction.**
+- ✅ [ANTS-8040] **send-text, set-title and get_text act on another tab when the tab number is text or a fraction.**
   send-text and set-title took a tab sent as text ("2") for no tab at all
   and used the default one. The MCP get_text bridge turned tab 1.5 into 0
   before cmdGetText could refuse it. Every terminal verb should refuse a
   given tab, lines or size that is not a whole number.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A command that names a tab wrongly now says so, instead of quietly using a different tab.
   Kind: fix.
   Source: in-session-2026-12-23 (found while building ANTS-6273).
@@ -142001,7 +142137,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-c.
 
-- 📋 [ANTS-5906] **src/claudestatuswidgets.cpp:724-733: The Allow and Deny buttons send nothing to Claude Code; they only dismiss the bar.**
+- ✅ [ANTS-5906] **src/claudestatuswidgets.cpp:724-733: The Allow and Deny buttons send nothing to Claude Code; they only dismiss the bar.**
   Lead L17-C1 from the readability review of 2026-10-22, lane claude-session-widgets.
   Location: src/claudestatuswidgets.cpp:724-733
   The Allow and Deny buttons send nothing to Claude Code; they only dismiss the bar. If they are meant to answer the prompt, they don't. — Searched: no other connections to `allowBtn`/`denyBtn` in the function.
@@ -142010,6 +142146,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   2026-12-23, user decision: replace Allow and Deny with one Dismiss
   button. Buttons that answer Claude would be a separate feature.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A possible bug in the Claude status bar and task list, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -143890,7 +144027,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: model-switching.
 
-- 📋 [ANTS-6013] **src/modelnearmissledger.cpp:248: / remotecontrol_state.cpp:1337 — statsFull's 24 h total includes idle-only records and statsSlim's does not, so the comment's "agree at the same moment" claim ….**
+- ✅ [ANTS-6013] **src/modelnearmissledger.cpp:248: / remotecontrol_state.cpp:1337 — statsFull's 24 h total includes idle-only records and statsSlim's does not, so the comment's "agree at the same moment" claim ….**
   Lead L33-C3 from the readability review of 2026-10-22, lane model-switching.
   Location: src/modelnearmissledger.cpp:248
   / `remotecontrol_state.cpp:1337` — `statsFull`'s 24 h total includes idle-only records and `statsSlim`'s does not, so the comment's "agree at the same moment" claim is false. Searched: `ANTS-1960`.
@@ -143902,6 +144039,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   as statsSlim does?
   2026-12-23, user decision: statsFull drops idle_end_of_session-only
   records, as statsSlim does.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A possible bug in the automatic Claude model switching, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -144071,7 +144209,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6022] **src/configpaths.h:50 src/config.cpp:64: the two folder derivations split apart when XDG_CONFIG_HOME is set.**
+- ✅ [ANTS-6022] **src/configpaths.h:50 src/config.cpp:64: the two folder derivations split apart when XDG_CONFIG_HOME is set.**
   Lead L34-C6 from the readability review of 2026-10-22, lane config-session-project.
   Location: src/configpaths.h:50 src/config.cpp:64
   the two folder derivations split apart when `XDG_CONFIG_HOME` is set. Searched: `antsConfigHome|configPath()`.
@@ -144080,6 +144218,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   2026-12-23, user decision: the hook scripts follow the same folder as
   config.json, so XDG_CONFIG_HOME moves both. Done with ANTS-6291.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A possible bug in settings, saved sessions and project settings, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -144101,7 +144240,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6024] **src/pluginmanager.cpp:157: settingsGetRequested is disconnected before Unload, so an Unload handler (documented as "save state") always gets nil from ants.settings.get, even though ….**
+- ✅ [ANTS-6024] **src/pluginmanager.cpp:157: settingsGetRequested is disconnected before Unload, so an Unload handler (documented as "save state") always gets nil from ants.settings.get, even though ….**
   Lead L35-C1 from the readability review of 2026-10-22, lane plugins-lua.
   Location: src/pluginmanager.cpp:157
   `settingsGetRequested` is disconnected before Unload, so an Unload handler (documented as "save state") always gets `nil` from `ants.settings.get`, even though `waitServicingCalls` would now service the call. Meanwhile `settings.set` stays connected. The disconnect may now be unnecessary and lossy. — Searched: read `waitServicingCalls` and `finishTeardown` in this file only.
@@ -144110,6 +144249,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   readability fixes land (user, 2026-10-22).
   2026-12-23, user decision: settings.get works during Unload, as
   settings.set does; amend lua_threading spec S5b.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** A possible bug in the plugin system, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -145628,7 +145768,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Kind: test.
   Source: ctest-run-2026-10-22.
 
-- 📋 [ANTS-6162] **ruleSubsumes may call `Bash(P|P x)` covered by `Bash(P *)` because its splitter needs no space after `|`.**
+- ✅ [ANTS-6162] **ruleSubsumes may call `Bash(P|P x)` covered by `Bash(P *)` because its splitter needs no space after `|`.**
   Found 2026-10-22 while fixing L17-F2 (ANTS-6126). ruleSubsumes()
   (src/claudeallowlist.cpp) splits the narrow rule on `\s*(?:&&|\|\||;|\|)\s*`
   and requires every piece to equal the prefix or start with it plus a space.
@@ -145637,6 +145777,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   then decide whether the splitter should match generalizeRule()'s opRe.
   2026-12-23, user decision: settle it by one short run of Claude Code
   itself, then match what it does.
+  2026-12-25: shipped on main; see CHANGELOG [Unreleased].
   **Layman:** The allow-list dialog may tell you a rule is already covered when it is not, for commands joined by a bare pipe.
   Kind: investigate.
   Source: review-readability-2026-10-22.

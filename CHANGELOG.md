@@ -14,6 +14,22 @@ for security-relevant changes.
 
 ### Added
 
+- **The status bar shows how many pull requests and issues are open on GitHub** (ANTS-6295)
+  It sits beside the Public or Private badge, for example "2 PRs · 5 issues".
+  Click a count to open its list. It hides when nothing is open, and is checked
+  every 10 minutes.
+
+- **Ants' screen is compared with xterm's and kitty's every night** (ANTS-1004)
+  `tools/compare-terminals.sh` runs vttest, vim, htop, tmux, neovim and less, and
+  reports any screen that matches neither. Also ANTS-1003 and ANTS-1006.
+
+- **`tools/replay-claude-sessions.sh` checks the Claude status reading against your real sessions** (ANTS-6324)
+  It prints file names, record types and counts, never what a session said.
+
+- **Insert mode, newline mode and the other features vttest's core screens use** (ANTS-5550)
+  Also the screen alignment pattern and two terminal reports. Cursor up and down
+  stop at the scroll region's edge.
+
 - **The terminal is tested with random output every night** (ANTS-1005)
   `tools/fuzz-terminal.sh` throws random bytes and window resizes at the parser
   and the screen, and every input it finds joins the normal test suite.
