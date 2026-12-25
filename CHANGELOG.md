@@ -130,7 +130,9 @@ for security-relevant changes.
 
 ### Changed
 
-- **Installing the Claude Code hooks changes only the lines it needs in `settings.json`, and keeps your key order and indentation.** (ANTS-5561)
+- **The daily roadmap backup keeps each project's edit history in one file a month, so no backup file nears GitHub's size limit. `--import-roadmap` restores from both the new and the old layout.** (ANTS-5622)
+
+- **Installing the Claude Code hooks, or saving the allowlist window, changes only the lines it needs in `settings.json`, and keeps your key order and indentation.** (ANTS-5561)
 
 - **Plugins run on Lua 5.5 where the system has it, and 5.4 elsewhere** (ANTS-5625)
   The Flatpak bundles Lua 5.5.1. PLUGINS.md lists the two language changes a

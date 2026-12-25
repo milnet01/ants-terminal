@@ -70952,6 +70952,11 @@ minor tag (next: pre-0.8.0).
   `/write-spec` or skill guidance that treats it as optional, and
   docs/standards/roadmap-format.md, which describes Layman as a field but
   does not say it is required.
+  Checked 2026-12-25: every write that leaves an open item without a
+  Layman line is refused (render_gate_unmet), and no open item here
+  lacks one. What is left is the NOT NULL column, which needs a
+  kSchemaVersion bump and so locks older builds out. Waits on the user:
+  close as it stands (recommended), or bump.
   **Layman:** Every roadmap entry will have to carry its plain-English one-liner; right now that line is optional and often missing.
   Kind: implement.
   Source: user-request-2026-08-06.
@@ -74809,11 +74814,13 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: ANTS-5315-spec-research-2026-10-19.
   Lanes: roadmap.
 
-- 📋 [ANTS-5778] **Re-archive the old minors after the release migration moves their shipped items into live release sections.**
+- ✅ [ANTS-5778] **Re-archive the old minors after the release migration moves their shipped items into live release sections.**
   Follow-up to docs/specs/ANTS-5315-release-sections-migration.md § 10:
   place_by_release creates release sections for 0.1 to 0.6 in the live
   file. Run rotate_minor for each closed minor after the first apply, and
   check the archive files render the moved items.
+  Checked 2026-12-25: no 0.1 to 0.6 release section is in the live
+  roadmap; 0.5 and 0.6 render to docs/roadmap/. Nothing left to rotate.
   **Layman:** After the roadmap is sorted by release, moves the old 0.1 to 0.6 releases back out of the main roadmap file so it stays short.
   Kind: chore.
   Source: ANTS-5315-spec-research-2026-10-19.
@@ -84211,7 +84218,7 @@ are closed inline in the feedback files rather than filed here.
   Source: user-request-2026-08-19.
   Lanes: roadmap-store, mcp.
 
-- 📋 [ANTS-4514] **Consider centralising the per-project audit suppression and false-positive ledgers into the store.**
+- 💭 [ANTS-4514] **Consider centralising the per-project audit suppression and false-positive ledgers into the store.**
   CONSIDERED, not planned -- the win is real but modest, and it is filed so
   the reasoning is on record rather than re-derived.
 
@@ -84239,6 +84246,11 @@ are closed inline in the feedback files rather than filed here.
   Considered review 2026-12-16 (user asked): moved to planned — its
   first step, counting shared (rule, message) dismissals, is cheap and
   runs now.
+  Measured 2026-12-25, the first step this item asked for: 987
+  dismissals across 21 projects, and about five kinds recur in more than
+  one project (ruff B905, clang-tidy incorrect-roundings, clazy
+  lambda-in-connect, contract_doc_drift, a gitleaks key hit). Too few
+  for a shared table.
   **Layman:** Each project separately remembers which code warnings it has dismissed; one shared memory would let all of them benefit.
   Kind: feature.
   Source: user-request-2026-08-19.
@@ -85626,7 +85638,7 @@ are closed inline in the feedback files rather than filed here.
   Source: in-session-2026-10-02 (ANTS-4438 re-measure).
   Lanes: roadmap-store, mcp.
 
-- 📋 [ANTS-5622] **Split a project's roadmap export history into its own file before the export reaches 35 MB.**
+- ✅ [ANTS-5622] **Split a project's roadmap export history into its own file before the export reaches 35 MB.**
   ANTS-5245 measured roadmap-export/ants-terminal.jsonl at 20.5 MB on
   2026-09-28, growing 1.29 MB a week. GitHub warns at 50 MB and refuses
   100 MB. Recommended route: write history rows to a second file per
@@ -85639,6 +85651,9 @@ are closed inline in the feedback files rather than filed here.
   Re-measured 2026-11-03: ~/.claude/roadmap-export/ants-terminal.jsonl is
   26.9 MB (export of 2026-11-02). 6.4 MB in five weeks, about 1.3 MB a
   week, so the rate held. 35 MB falls around mid-December 2026. Not due.
+  Shipped 2026-12-25. The export was 38.9 MB, 25 MB of it history.
+  History goes to one file a month beside the main file, not to a second
+  file that would grow past the limit itself; ANTS-3761 § 2.8.
   **Layman:** Keep the weekly roadmap backup under GitHub's size limit by storing its edit history in a separate file.
   Kind: implement.
   Source: ANTS-5245 measurement (in-session-2026-10-02).
@@ -150413,6 +150428,10 @@ reports are asked for separately, each time.
   older build out of every project, so the design must say how the columns
   arrive (additive migration, or derived) and what an older build sees.
   Hot reload: a store read, no relaunch beyond the dialog's own rebuild.
+  2026-12-25: the fields need a kSchemaVersion bump, which locks older
+  builds out of every project, while the dialog already derives them
+  with splitHeadingDate. Waits on the user: keep deriving them
+  (recommended), or bump, together with ANTS-3843.
   **Layman:** The roadmap database stores each section's version, title and date separately, so the roadmap window shows them without guessing.
   Kind: feature.
   Source: user-request-2026-10-01.
