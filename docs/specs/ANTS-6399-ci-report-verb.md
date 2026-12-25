@@ -184,6 +184,22 @@ outside check runs, and check runs past the first page.
 `CiReport::checkSummary()` holds the classification. Locked by
 `tests/features/mcp_ci_report` (its `spec.md` names the test).
 
+### 4.2b `op:"gate"` (ANTS-6701)
+
+```
+ci_report {caller_cwd, op: "gate"}
+```
+
+`op:"gate"` reads `<git-common-dir>/ci-gate/history.jsonl`, the timing
+records the shared pre-push hook appends, one JSON object per line. It
+replies `runs[]`, the records unchanged and newest first, `skipped_lines`
+(lines that are not a JSON object; blank lines are not counted) and
+`truncated`, true when older records past § 4.5's `gh run list` limit were
+dropped. With no file, an unreadable one or no git repository, `runs` is
+empty and `note` says why. It starts no process, needs no remote and no
+workflow file, and reads no other argument. Locked by
+`tests/features/mcp_ci_report` (its `spec.md` names the tests).
+
 ### 4.3 The checks
 
 Severity `problem` is a check that predicts a red run. `advice` is a speed
@@ -471,6 +487,7 @@ removed and seen to fail before it lands.
 | fake-`gh` verb tests | INV-6, INV-8, INV-9, INV-10 |
 | `McpCiReport.Ants6700MatrixExpressionNameMatchesItsLegs` | § 4.4's matrix-expression job names |
 | `McpCiReport.Ants8000LocalActionCacheStepsAreRead` | § 4.4's local composite actions |
+| `McpCiReport.Ants6701*` | § 4.2b |
 | `McpCiReport.Ants6722ForkReadsTheBranchRemote` | § 4.2's choice of repository; § 4.3's `repo_ambiguous` |
 | `session_orient` block test | INV-7 |
 | source checks, with `tests/features/standalone_mcp_server` | INV-11 |

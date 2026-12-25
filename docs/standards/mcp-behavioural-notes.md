@@ -1156,6 +1156,8 @@ The contract is `docs/specs/ANTS-6399-ci-report-verb.md`.
 - **`op:"checks"` is a separate, small read** (ANTS-5706): one pull
   request's or ref's check counts and failing names, beside its base
   branch's. It saves nothing and does not touch the saved report.
+- **`op:"gate"` reads this machine's push-gate timings** (ANTS-6701), from
+  `ci-gate/history.jsonl` in the git common dir, with no `gh` call.
 - **Only a whole default report is saved:** no `workflow`, the default
   `days`, and an empty `fetch_errors`. A narrower or partly failed run never
   replaces the warning `session_orient` shows.

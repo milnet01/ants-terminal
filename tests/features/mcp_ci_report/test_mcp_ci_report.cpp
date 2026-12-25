@@ -591,6 +591,60 @@ TEST(McpCiReport, Ants7357CompletedJobsAreFetchedOnce) {
     EXPECT_EQ(QFile(kept).permissions().toInt() & 0x0077, 0) << "the kept jobs are owner-only";
 }
 
+// ANTS-6701 — op:"gate": the pre-push hook's timing records.
+TEST(McpCiReport, Ants6701GateHistoryNewestFirst) {
+    Env env;
+    FakeGh gh;
+    gh.install(env);
+    const Project p;
+    const QJsonObject gate{{"op", "gate"}};
+
+    // No file yet: empty, and the reply says why.
+    const QJsonObject none = p.call(gate);
+    EXPECT_TRUE(none.value("ok").toBool()) << dump(none);
+    EXPECT_TRUE(none.value("runs").isArray()) << dump(none);
+    EXPECT_TRUE(none.value("runs").toArray().isEmpty()) << dump(none);
+    EXPECT_FALSE(none.value("note").toString().isEmpty()) << dump(none);
+
+    p.write(QStringLiteral(".git/ci-gate/history.jsonl"),
+            "{\"sha\":\"old\",\"exit\":1}\n"
+            "not json\n"
+            "[1]\n"
+            "\n"
+            "{\"sha\":\"new\",\"exit\":0}\n");
+    const QJsonObject got = p.call(gate);
+    const QJsonArray runs = got.value("runs").toArray();
+    ASSERT_EQ(runs.size(), 2) << dump(got);
+    EXPECT_EQ(runs.at(0).toObject().value("sha").toString(), QStringLiteral("new"));
+    EXPECT_EQ(runs.at(1).toObject().value("exit").toInt(-1), 1);
+    EXPECT_EQ(got.value("skipped_lines").toInt(-1), 2) << dump(got);
+    EXPECT_FALSE(got.value("truncated").toBool(true)) << dump(got);
+    EXPECT_FALSE(gh.called()) << "op:gate runs no gh";
+
+    // More records than the run limit: the newest are kept.
+    QByteArray many;
+    for (int i = 0; i <= CiHistory::Options().runLimit; ++i)
+        many += "{\"n\":" + QByteArray::number(i) + "}\n";
+    p.write(QStringLiteral(".git/ci-gate/history.jsonl"), many);
+    const QJsonObject capped = p.call(gate);
+    EXPECT_EQ(capped.value("runs").toArray().size(), CiHistory::Options().runLimit);
+    EXPECT_EQ(capped.value("runs").toArray().at(0).toObject().value("n").toInt(),
+              CiHistory::Options().runLimit);
+    EXPECT_TRUE(capped.value("truncated").toBool()) << "the oldest record was dropped";
+}
+
+// A linked worktree reads the history in the repository's common git dir.
+TEST(McpCiReport, Ants6701GateHistoryFromAWorktree) {
+    const Project p(false, false);
+    p.write(QStringLiteral("main/.git/ci-gate/history.jsonl"), "{\"sha\":\"main\"}\n");
+    p.write(QStringLiteral("main/.git/worktrees/wt/commondir"), "../..\n");
+    p.write(QStringLiteral(".git"), "gitdir: main/.git/worktrees/wt\n");
+    const QJsonObject got = p.call({{"op", "gate"}});
+    const QJsonArray runs = got.value("runs").toArray();
+    ASSERT_EQ(runs.size(), 1) << dump(got);
+    EXPECT_EQ(runs.at(0).toObject().value("sha").toString(), QStringLiteral("main"));
+}
+
 TEST(McpCiReport, Ants6399ServedByMcpdWithoutMainWindow) {
     const std::string reg = ants_test::slurpFile(ANTS_MCP_REGISTRY_SOURCE);
     // ANTS-7425 — a plain forward, so registerProjectScopedVerbs registers it

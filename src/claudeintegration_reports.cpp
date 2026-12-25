@@ -82,7 +82,10 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "median_secs, p90_secs, max_secs and queue_wait_median_secs. "
                         "runner_latest carries file, line and matrix[] {label, line}, "
                         "and stays quiet where a comment line in that file names a "
-                        "-latest label with declined, by measurement or not worth.");
+                        "-latest label with declined, by measurement or not worth. "
+                        "op:\"gate\" (ANTS-6701) returns the pre-push hook's "
+                        "<git-common-dir>/ci-gate/history.jsonl records as runs[], "
+                        "newest first, with no gh call.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -103,11 +106,12 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     // ANTS-5706 — op:"checks" and its three arguments.
                     props["op"] = QJsonObject{
                         {"type", "string"},
-                        {"enum", QJsonArray{QStringLiteral("report"), QStringLiteral("checks")}},
+                        {"enum", QJsonArray{QStringLiteral("report"), QStringLiteral("checks"),
+                                            QStringLiteral("gate")}},
                         {"default", "report"},
                         {"description", QStringLiteral(
-                             "report (default): the history findings. checks: one commit's "
-                             "check counts; needs pr or ref.")}};
+                             "report (default): history findings. checks: a commit's check "
+                             "counts (pr or ref). gate: local push-gate runs.")}};
                     props["pr"] = QJsonObject{
                         {"type", "integer"}, {"minimum", 1},
                         {"description", QStringLiteral(

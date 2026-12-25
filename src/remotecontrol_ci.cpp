@@ -17,6 +17,7 @@
 #include "ciworkflows.h"
 #include "fileturn.h"
 #include "gitorigin.h"
+#include "gitrepo.h"
 #include "mcprefusal.h"
 #include "resolvedroot.h"
 #include "secureio.h"
@@ -86,24 +87,29 @@ struct GithubRemotes {
     QString branchRemote;
 };
 
+// The git dir of the checkout at or above `root`; empty outside a repository.
+QString gitDirAbove(const QString &root) {
+    const QString top = GitRepo::rootOf(root);
+    if (top.isEmpty()) return {};
+    return rcGitDirOf(top + QStringLiteral("/.git"));   // a worktree's .git is a file
+}
+
+// The repository's common git dir: `gitDir` itself, or what a linked
+// worktree's `commondir` names.
+QString commonGitDir(const QString &gitDir) {
+    QFile f(gitDir + QStringLiteral("/commondir"));
+    if (!f.open(QIODevice::ReadOnly)) return gitDir;
+    return QDir::cleanPath(
+        QDir(gitDir).absoluteFilePath(QString::fromUtf8(f.readAll()).trimmed()));
+}
+
 GithubRemotes githubRemotes(const QString &root) {
     GithubRemotes found;
-    QDir dir(root);
-    QString gitPath;
-    for (;;) {
-        if (QFileInfo::exists(dir.filePath(QStringLiteral(".git")))) {
-            gitPath = dir.filePath(QStringLiteral(".git"));
-            break;
-        }
-        if (!dir.cdUp()) return found;
-    }
-    const QString gitDir = rcGitDirOf(gitPath);   // a worktree's .git is a file
+    const QString gitDir = gitDirAbove(root);
     if (gitDir.isEmpty()) return found;
     QStringList configs{gitDir + QStringLiteral("/config")};
-    QFile common(gitDir + QStringLiteral("/commondir"));
-    if (common.open(QIODevice::ReadOnly))
-        configs << QDir(gitDir).absoluteFilePath(QString::fromUtf8(common.readAll()).trimmed())
-                       + QStringLiteral("/config");
+    if (const QString common = commonGitDir(gitDir); common != gitDir)
+        configs << common + QStringLiteral("/config");
     // A worktree's HEAD is its own, in its own git dir.
     QString branch;
     QFile head(gitDir + QStringLiteral("/HEAD"));
@@ -247,6 +253,49 @@ QJsonDocument checksReply(const QString &root, const QJsonObject &req) {
     return QJsonDocument(reply);
 }
 
+// ANTS-6701 — op:"gate": the timing records the shared pre-push hook appends
+// to <git-common-dir>/ci-gate/history.jsonl, one JSON object per line, oldest
+// first. Returned newest first, at most as many as a live report lists runs.
+// Starts no process.
+QJsonDocument gateReply(const QString &root) {
+    QJsonObject reply{{QStringLiteral("ok"), true}, {QStringLiteral("op"), QStringLiteral("gate")}};
+    QJsonArray runs;
+    int skipped = 0;
+    bool truncated = false;
+    QString note;
+    const QString gitDir = gitDirAbove(root);
+    if (gitDir.isEmpty()) {
+        note = QStringLiteral("not a git repository, so it has no gate history");
+    } else {
+        QFile f(commonGitDir(gitDir) + QStringLiteral("/ci-gate/history.jsonl"));
+        if (!f.exists()) {
+            note = QStringLiteral("no ci-gate/history.jsonl in the git dir: the shared "
+                                  "pre-push hook writes it when it runs a gate");
+        } else if (!f.open(QIODevice::ReadOnly)) {
+            note = QStringLiteral("cannot read ci-gate/history.jsonl: ") + f.errorString();
+        } else {
+            const int limit = CiHistory::Options().runLimit;
+            const QList<QByteArray> lines = f.readAll().split('\n');
+            for (auto it = lines.crbegin(); it != lines.crend(); ++it) {
+                if (it->trimmed().isEmpty()) continue;
+                const QJsonDocument record = QJsonDocument::fromJson(*it);
+                if (!record.isObject()) {
+                    ++skipped;
+                } else if (runs.size() < limit) {
+                    runs.append(record.object());
+                } else {
+                    truncated = true;
+                }
+            }
+        }
+    }
+    reply[QStringLiteral("runs")] = runs;
+    reply[QStringLiteral("skipped_lines")] = skipped;
+    reply[QStringLiteral("truncated")] = truncated;
+    if (!note.isEmpty()) reply[QStringLiteral("note")] = note;
+    return QJsonDocument(reply);
+}
+
 }  // namespace
 
 QJsonDocument RemoteControl::cmdCiReport(const QJsonObject &req) {
@@ -258,8 +307,9 @@ QJsonDocument RemoteControl::cmdCiReport(const QJsonObject &req) {
     const QJsonValue opV = req.value(QStringLiteral("op"));
     const QString op = opV.isUndefined() ? QStringLiteral("report") : opV.toString();
     if (op == QLatin1String("checks")) return checksReply(root, req);
+    if (op == QLatin1String("gate")) return gateReply(root);
     if (op != QLatin1String("report"))
-        return refuse("bad_mode", QStringLiteral("op must be \"report\" or \"checks\""));
+        return refuse("bad_mode", QStringLiteral("op must be \"report\", \"checks\" or \"gate\""));
 
     const QJsonValue sourceV = req.value(QStringLiteral("source"));
     const QString source = sourceV.isUndefined() ? QStringLiteral("live") : sourceV.toString();

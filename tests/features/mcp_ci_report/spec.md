@@ -71,6 +71,15 @@ does a shared key with no path. Test: `McpCiReport.Ants6739IdenticalDownloadCach
   `-latest` label with `declined`, `by measurement` or `not worth` keeps the
   check quiet for that file; a step printing the words does not.
 
+## ANTS-6701 — `op:"gate"`
+
+- `McpCiReport.Ants6701GateHistoryNewestFirst` — the pre-push hook's records
+  come back newest first; a line that is no JSON object is skipped and
+  counted; a missing file is an empty answer with a `note`; past the run
+  limit the newest are kept and `truncated` is set; no `gh` call.
+- `McpCiReport.Ants6701GateHistoryFromAWorktree` — a linked worktree reads
+  the common git dir's history.
+
 ## ANTS-5706 — `op:"checks"`
 
 `op:"checks"` with `pr` replies the head commit's check counts, the sorted
