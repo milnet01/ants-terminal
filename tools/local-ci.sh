@@ -148,7 +148,7 @@ if [[ "$mode" == docs ]]; then
     # they read the file at run time, so no rebuild is needed.
     if grep -qx 'CLAUDE.md' <<<"$changed"; then
         if [[ -f build/CTestTestfile.cmake ]]; then
-            if ! ctest_out="$(ctest --test-dir build --output-on-failure \
+            if ! ctest_out="$(ctest --test-dir build --output-on-failure --no-tests=error \
                 -R '^(McpSubsystem\.WiringContract|McpOutputSanitisationWiring\.ConventionDocumentedInClaudeMd)$' 2>&1)"; then
                 doc_rc=1
             fi

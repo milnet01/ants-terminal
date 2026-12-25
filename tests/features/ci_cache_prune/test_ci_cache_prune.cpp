@@ -192,7 +192,7 @@ TEST(CiCachePrune, Inv1EverySaveIsFollowedByAPrune) {
 
 // INV-2 — a kept key missing from the listing (a failed save) deletes nothing.
 TEST(CiCachePrune, Inv2NeverDeletesTheOnlyCache) {
-    const PruneRun r = runPrune("1 P-a\n2 P-b\n", "P-c");
+    const PruneRun r = runPrune("1 2026-01-01T00:00:00Z P-a\n2 2026-01-02T00:00:00Z P-b\n", "P-c");
     EXPECT_EQ(r.exitCode, 0) << r.out;
     EXPECT_TRUE(r.deletes.empty())
         << "deleted with the kept key unsaved:\n" << r.deletes;
@@ -201,11 +201,21 @@ TEST(CiCachePrune, Inv2NeverDeletesTheOnlyCache) {
 
 // INV-3 — with the kept key present, every other entry is deleted by id.
 TEST(CiCachePrune, Inv3DeletesEveryOtherEntry) {
-    const PruneRun r = runPrune("1 P-a\n2 P-b\n3 P-c\n", "P-c");
+    const PruneRun r = runPrune("1 2026-01-01T00:00:00Z P-a\n2 2026-01-02T00:00:00Z P-b\n"
+                                "3 2026-01-03T00:00:00Z P-c\n", "P-c");
     EXPECT_EQ(r.exitCode, 0) << r.out;
     EXPECT_EQ(r.deletes,
               "repos/o/r/actions/caches/1\nrepos/o/r/actions/caches/2\n")
         << r.out;
+}
+
+// INV-3 (ANTS-8094) — an entry saved after the kept one is a later push's, whose
+// run finished first; it stays.
+TEST(CiCachePrune, Ants8094NewerEntryStays) {
+    const PruneRun r = runPrune("1 2026-01-01T00:00:00Z P-a\n2 2026-01-02T00:00:00Z P-c\n"
+                                "3 2026-01-02T00:00:01Z P-later\n", "P-c");
+    EXPECT_EQ(r.exitCode, 0) << r.out;
+    EXPECT_EQ(r.deletes, "repos/o/r/actions/caches/1\n") << r.out;
 }
 
 // ANTS-6753 — the kept key is found in a listing longer than a pipe holds.
@@ -213,9 +223,9 @@ TEST(CiCachePrune, Inv3DeletesEveryOtherEntry) {
 // of SIGPIPE; under pipefail that read as "not saved". Deletes fail here so
 // the run stops at the first one instead of making thousands.
 TEST(CiCachePrune, Ants6753KeptKeyFoundInALongListing) {
-    std::string listing = "1 P-c\n";
+    std::string listing = "1 2026-01-03T00:00:00Z P-c\n";
     for (int i = 2; listing.size() < std::size_t{100} * 1024; ++i)
-        listing += std::to_string(i) + " P-entry-" + std::to_string(i) + "\n";
+        listing += std::to_string(i) + " 2026-01-01T00:00:00Z P-entry-" + std::to_string(i) + "\n";
     const PruneRun r = runPrune(listing, "P-c", "delete");
     EXPECT_EQ(r.exitCode, 0) << r.out;
     EXPECT_FALSE(has(r.out, "deleting nothing")) << r.out;
@@ -225,7 +235,7 @@ TEST(CiCachePrune, Ants6753KeptKeyFoundInALongListing) {
 // INV-4 — a listing or delete failure warns and exits 0.
 TEST(CiCachePrune, Inv4FailureWarnsAndDoesNotFail) {
     for (const char *fail : {"list", "delete"}) {
-        const PruneRun r = runPrune("1 P-a\n2 P-c\n", "P-c", fail);
+        const PruneRun r = runPrune("1 2026-01-01T00:00:00Z P-a\n2 2026-01-02T00:00:00Z P-c\n", "P-c", fail);
         EXPECT_EQ(r.exitCode, 0) << fail << ": " << r.out;
         EXPECT_TRUE(has(r.out, "::warning::")) << fail << ": " << r.out;
     }

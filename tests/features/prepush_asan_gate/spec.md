@@ -196,3 +196,6 @@ Label: `features;fast`.
 
 **INV-19 (ANTS-8088)** — every gate leg that does not run, opted out of or not,
 is named in the file `ANTS_GATE_SKIPPED` points at.
+
+**INV-20 (ANTS-8094)** — `tools/asan-nightly.sh --install` writes a unit whose
+`ExecStart` runs the script from a checkout path holding a space or a `%`.

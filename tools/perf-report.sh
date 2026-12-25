@@ -186,6 +186,17 @@ if [[ "$SAVE" == 1 ]]; then
             [[ -n "${VALUE[$n]:-}" ]] || KEEP[$n]="$line"
         done < "$BASELINE"
     fi
+    # The header names one machine for every row, so rows measured on another
+    # one cannot be kept under it.
+    if [[ ${#KEEP[@]} -gt 0 ]]; then
+        base_machine="$(awk -F'\t' '$1=="# machine"{print $2}' "$BASELINE")"
+        if [[ "$base_machine" != "$MACHINE" ]]; then
+            echo "perf-report: baseline NOT saved. It would keep ${#KEEP[@]} row(s) measured on" >&2
+            echo "  another machine: ${base_machine:-unknown}" >&2
+            echo "  Save a whole baseline here: no -R, with every benchmark built and passing." >&2
+            exit 2
+        fi
+    fi
     now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     head_now="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     head_date="$now" head_commit="$head_now" row_stamp=""

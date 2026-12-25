@@ -596,6 +596,26 @@ TEST(ProjectSettingsVerb, Inv22GitignoredDirsExcluded) {
     EXPECT_EQ(s.totalSourceCount, 2);
 }
 
+// INV-22 (ANTS-8094) — an ignored folder is recognised whatever its name.
+// Without -z git prints a non-ASCII name quoted, and it matched no folder.
+TEST(ProjectSettingsVerb, Ants8094IgnoredFolderWithAnAccentIsExcluded) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    const QString odd = QString::fromUtf8("donn\303\251es");
+    writeFile(root + "/engine/a.c", cFile("a"));
+    writeFile(root + "/" + odd + "/x.c", cFile("x"));
+    writeFile(root + "/" + odd + "/y.c", cFile("y"));
+    writeFile(root + "/.gitignore", odd + QStringLiteral("/\n"));
+    QProcess git;
+    git.setWorkingDirectory(root);
+    git.start(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-q")});
+    if (!git.waitForFinished(10000) || git.exitCode() != 0) GTEST_SKIP() << "git unavailable";
+    const ProjectSettings::Suggestion s = ProjectSettings::detect(root);
+    ASSERT_TRUE(s.sourceRoots.has_value());
+    EXPECT_FALSE(s.sourceRoots->contains(odd));
+    EXPECT_TRUE(s.excluded.contains(odd));
+}
+
 // INV-5 / INV-6 / INV-10 / INV-13 — verb-layer + registration wiring
 // (source-grep; the verb glue isn't unit-testable without RemoteControl).
 // INV-20 (ANTS-3705) — op:detect echoes the CURRENT declaration, so the six

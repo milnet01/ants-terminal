@@ -331,6 +331,15 @@ std::shared_ptr<InProcessLaneRun> startInProcessLanes(const QList<InProcessLane>
                                                       qint64 budgetMs);
 QList<InProcessLaneOutcome> collectInProcessLanes(const std::shared_ptr<InProcessLaneRun> &run);
 
+// ANTS-8094 — waits up to `ms` for every lane worker to end, an abandoned one
+// included; false when one still runs. Quitting calls it: a lane running while
+// the program exits uses what the exit is destroying.
+bool waitForLaneWorkers(int ms);
+
+// ANTS-3614 — deletes the week-old reports allocFallbackPath left in
+// `dirPath`, known by its own name pattern.
+void reapStaleFallbackArtifacts(const QString &dirPath);
+
 // ANTS-3585 — per-tool incompleteness detail: one {tool, status, elapsed_ms,
 // truncated} object for every tool whose status is not "ok", sorted by tool
 // name (truncated == status is "timed_out" or "output_too_large"). Empty when

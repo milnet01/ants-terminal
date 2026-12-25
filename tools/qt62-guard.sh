@@ -200,12 +200,36 @@ if [[ "$mode" == "clean" ]]; then
     # shellcheck disable=SC2033
     podman image ls --format '{{.Repository}}:{{.Tag}}' \
         | grep "^localhost/$guard_prefix-baseline:" | xargs -r podman image rm -f
-    # shellcheck disable=SC2033
-    podman volume ls --format '{{.Name}}' \
-        | grep -E "^$guard_prefix-(build|job)-" | xargs -r podman volume rm -f
-    # This job's markers only: the other job's volume may be marked interrupted.
-    rm -f "$guard_state_dir/$guard_prefix-build-"*.interrupted \
-          "$guard_state_dir/$guard_prefix-job-"*.{interrupted,unfinished}
+    # A volume goes under the lock a run holds on it, because `rm -f` would
+    # stop that run's container. Its markers go only once it is gone: they say
+    # its build tree cannot be trusted. This job's volumes and markers only.
+    clean_volume() {
+        local vol="$1"
+        (
+            if command -v flock >/dev/null 2>&1; then
+                { exec 9>"$guard_state_dir/$vol.lock"; } 2>/dev/null && flock -n 9 || {
+                    echo "qt62-guard: $vol is in use by a running guard; left as it is" >&2
+                    exit 1; }
+            fi
+            if podman volume exists "$vol"; then
+                podman volume rm -f "$vol" || exit 1
+            fi
+            rm -f "$guard_state_dir/$vol".{interrupted,unfinished}
+        )
+    }
+    mkdir -p "$guard_state_dir"
+    clean_rc=0
+    while IFS= read -r vol; do
+        clean_volume "$vol" || clean_rc=4
+    done < <({ podman volume ls --format '{{.Name}}'
+               find "$guard_state_dir" -maxdepth 1 -type f \
+                   \( -name '*.interrupted' -o -name '*.unfinished' \) -printf '%f\n' \
+                   | sed -E 's/\.(interrupted|unfinished)$//'; } \
+             | grep -E "^$guard_prefix-(build|job)-" | sort -u)
+    if (( clean_rc != 0 )); then
+        echo "qt62-guard: not everything could be removed; see above." >&2
+        exit "$clean_rc"
+    fi
     echo "qt62-guard: cache cleared."
     exit 0
 fi

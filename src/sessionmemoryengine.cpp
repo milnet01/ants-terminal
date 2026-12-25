@@ -78,12 +78,19 @@ bool isValidKey(const QString &key) {
     return true;
 }
 
-QJsonObject loadStore(const QString &path, bool *corruptOut) {
+QJsonObject loadStore(const QString &path, bool *corruptOut, bool *unreadableOut) {
     if (corruptOut) *corruptOut = false;
+    if (unreadableOut) *unreadableOut = false;
+    const auto unreadable = [&] {
+        qWarning() << "[SessionMemoryEngine] cannot read store at" << path;
+        if (unreadableOut) *unreadableOut = true;
+        return QJsonObject();
+    };
     QFile f(path);
     if (!f.exists()) return QJsonObject();
-    if (!f.open(QIODevice::ReadOnly)) return QJsonObject();
+    if (!f.open(QIODevice::ReadOnly)) return unreadable();
     const QByteArray body = f.readAll();
+    if (f.error() != QFileDevice::NoError) return unreadable();
     f.close();
     if (body.isEmpty()) return QJsonObject();
 
@@ -139,6 +146,11 @@ qint64 serializedSize(const QJsonValue &value) {
     return total > 6 ? total - 6 : 0;
 }
 
+static QString unreadableStore(const QString &path) {
+    return QStringLiteral("session_memory: the store is there but could not be "
+                          "read, so nothing was changed: ") + path;
+}
+
 OpResult mutateLocked(const QString &path,
                       const std::function<bool(QJsonObject &)> &mutator) {
     OpResult r;
@@ -161,7 +173,15 @@ OpResult mutateLocked(const QString &path,
     // ignore the result.
     (void)lock.tryLock(ConfigWriteLock::kGuiTimeoutMs);
 
-    QJsonObject store = loadStore(path);
+    bool unreadable = false;
+    QJsonObject store = loadStore(path, nullptr, &unreadable);
+    if (unreadable) {
+        // Saving now would replace every stored key with this one.
+        r.ok    = false;
+        r.code  = QStringLiteral("io_error");
+        r.error = unreadableStore(path);
+        return r;
+    }
     const bool needWrite = mutator(store);
     if (!needWrite) {
         r.totalBytes = serializedSize(store);
@@ -259,7 +279,10 @@ OpResult execute(const QString &cwd, Op op,
         case Op::Get: {
             // Read op — no lock; saveStore's atomic rename means a
             // concurrent write is seen whole or not at all (ANTS-1823).
-            const QJsonObject store = loadStore(path);
+            bool unreadable = false;
+            const QJsonObject store = loadStore(path, nullptr, &unreadable);
+            if (unreadable)
+                return makeErr(op, key, QStringLiteral("io_error"), unreadableStore(path), path);
             if (store.contains(key)) {
                 r.found = true;
                 r.value = store.value(key);
@@ -309,7 +332,10 @@ OpResult execute(const QString &cwd, Op op,
             return r;
         }
         case Op::List: {
-            const QJsonObject store = loadStore(path);
+            bool unreadable = false;
+            const QJsonObject store = loadStore(path, nullptr, &unreadable);
+            if (unreadable)
+                return makeErr(op, key, QStringLiteral("io_error"), unreadableStore(path), path);
             // INV-5 — keys + per-key bytes, no inline values.
             QList<QPair<QString, qint64>> rows;
             rows.reserve(store.size());

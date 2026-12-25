@@ -341,6 +341,23 @@ TEST(ProjectLayoutEngine, IsStaleOnTtlExpiry) {
     EXPECT_TRUE (PLE::isStale(env, env.scannedAtMs + ttlMs + 1));
 }
 
+// INV-9 (ANTS-8094) — a scan from the future (the clock moved back) and a
+// deleted settings file both make the cached answer stale.
+TEST(ProjectLayoutEngine, Ants8094IsStaleOnClockBackAndDeletedSettings) {
+    QTemporaryDir td;
+    writeFile(td.path() + "/ROADMAP.md", "# Roadmap\n");
+    writeFile(td.path() + "/PLAN.md", "# Plan\n");
+    writeFile(td.path() + "/.ants/project.json", R"({"roadmap": "PLAN.md"})");
+    for (const char *f : {"/ROADMAP.md", "/PLAN.md", "/.ants/project.json"})
+        makeOld(td.path() + QLatin1String(f));
+    const auto env = PLE::scanLayout(td.path());
+    ASSERT_EQ(env.roadmap.path, QStringLiteral("PLAN.md"));
+    EXPECT_FALSE(PLE::isStale(env, env.scannedAtMs + 5));
+    EXPECT_TRUE(PLE::isStale(env, env.scannedAtMs - 60000));
+    ASSERT_TRUE(QFile::remove(td.path() + "/.ants/project.json"));
+    EXPECT_TRUE(PLE::isStale(env, env.scannedAtMs + 5));
+}
+
 // INV-4b — scannedAtMs <= 0 (uninitialised cache) is always stale.
 TEST(ProjectLayoutEngine, IsStaleOnUninitialised) {
     PLE::LayoutEnvelope env;

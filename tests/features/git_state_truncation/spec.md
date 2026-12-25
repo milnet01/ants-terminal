@@ -29,6 +29,11 @@ already set `truncated` (ANTS-1839).
   disk.
 - **INV-7** (ANTS-8092) — `op:"log"` without `stat` cut at the cap sets
   `truncated:true` and leaves out the commit it was cut in.
+- **INV-8** (ANTS-8094) — `op:"status"` names the branch of a repository with no
+  commits, counts `ahead` and `behind` whatever `status.aheadBehind` says, and
+  sets `upstream_gone:true` when the branch's upstream no longer exists.
+- **INV-9** (ANTS-8094) — a `path` that is not text, a `paths` that is not an
+  array, or an entry of it that is empty or not text refuses `bad_args`.
 
 ## Test
 

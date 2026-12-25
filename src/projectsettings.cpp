@@ -398,9 +398,12 @@ QSet<QString> gitIgnoredPaths(const QString &rootCanonical,
     QProcess git;
     git.setWorkingDirectory(rootCanonical);
     HostExec::start(git, QStringLiteral("git"),
-                    {QStringLiteral("check-ignore"), QStringLiteral("--stdin")});
+                    {QStringLiteral("check-ignore"), QStringLiteral("-z"),
+                     QStringLiteral("--stdin")});
     if (!git.waitForStarted(2000)) return out;
-    git.write(names.join(QChar('\n')).toUtf8() + '\n');
+    // -z: names come back as they were sent. Without it git quotes one that is
+    // not plain ASCII, and the quoted form matches no folder.
+    git.write(names.join(QChar('\0')).toUtf8() + '\0');
     git.closeWriteChannel();
     if (!git.waitForFinished(5000)) {
         git.kill();
@@ -411,11 +414,10 @@ QSet<QString> gitIgnoredPaths(const QString &rootCanonical,
     if (git.exitStatus() != QProcess::NormalExit || git.exitCode() > 1)
         return out;
     const QString stdOut = QString::fromUtf8(git.readAllStandardOutput());
-    const auto lines = stdOut.split(QChar('\n'), Qt::SkipEmptyParts);
-    for (const QString &line : lines) {
+    const auto echoed = stdOut.split(QChar('\0'), Qt::SkipEmptyParts);
+    for (QString name : echoed) {
         // check-ignore echoes the path as given; strip any trailing slash
         // git may normalise onto a directory name.
-        QString name = line.trimmed();
         while (name.endsWith(QLatin1Char('/'))) name.chop(1);
         if (!name.isEmpty()) out.insert(name);
     }

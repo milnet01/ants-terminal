@@ -725,3 +725,29 @@ TEST(AuditScopeSinceLastRun, Inv21FullWithoutAFileListSaysSo) {
     EXPECT_EQ(r.scopeDemoted, QStringLiteral("auto"));
     EXPECT_EQ(r.scopeDemotedReason, QStringLiteral("git_failed"));
 }
+
+// INV-22 (ANTS-8094) — git quotes a name with a space or an accent; every list
+// of files carries the name the file has on disk.
+TEST(AuditScopeSinceLastRun, Inv22QuotedNamesAreRead) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo;
+    ASSERT_TRUE(repo.isValid());
+    ASSERT_TRUE(initRepo(repo.path()));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("x=1\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("A")));
+    const QString anchor = gitOut(repo.path(),
+        {QStringLiteral("rev-parse"), QStringLiteral("--short"), QStringLiteral("HEAD")});
+    const QString committed = QString::fromUtf8("d\303\251j\303\240.py");
+    const QString untracked = QString::fromUtf8("\303\251t\303\251 un.py");
+    ASSERT_TRUE(writeFile(repo.path(), committed, QStringLiteral("y=1\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("B")));
+    ASSERT_TRUE(writeFile(repo.path(), untracked, QStringLiteral("z=1\n")));
+
+    const auto r = AuditScope::resolveChangedFiles(repo.path(),
+        QStringLiteral("since-last-run"), anchor);
+    EXPECT_EQ(QSet<QString>(r.files.begin(), r.files.end()),
+              (QSet<QString>{committed, untracked})) << describe(r);
+    bool ok = false;
+    EXPECT_TRUE(AuditScope::enumerateSourceFiles(repo.path(), &ok).contains(committed));
+    EXPECT_TRUE(ok);
+}

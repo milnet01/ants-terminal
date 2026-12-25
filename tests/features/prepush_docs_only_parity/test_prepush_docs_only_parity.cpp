@@ -111,6 +111,9 @@ TEST(PrepushDocsOnlyParity, Inv1HookAsksTheWorkflowAndKeepsNoList) {
            "5542/hook-asks-the-runner", QString());
     expect(conf.find("docsGlob") == std::string::npos,
            "5542/no-glob-twin", QString());
+    // ANTS-8094 — a filter that matches no test is not a pass.
+    expect(sh.find("--no-tests=error") != std::string::npos,
+           "8094/no-tests-is-an-error", QString());
     ASSERT_EQ(0, expect_finish());
 }
 

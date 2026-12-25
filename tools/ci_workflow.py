@@ -336,21 +336,37 @@ def run(job_id):
 
 
 def glob_rx(pattern):
-    """GitHub's path-filter glob: `**` crosses `/`, `*` and `?` do not."""
+    """GitHub's path-filter glob: `**` crosses `/` and `*` does not. `?` and
+    `+` repeat what is before them, zero or one time and one or more; `[a-z]`
+    is one character of a set of letters and digits."""
     out, i = "", 0
+    single = False  # the last thing written was one character, so `?` may follow
     while i < len(pattern):
         if pattern.startswith("**", i):
             out += ".*"
             i += 2
+            single = False
         elif pattern[i] == "*":
             out += "[^/]*"
             i += 1
-        elif pattern[i] == "?":
-            out += "[^/]"
+            single = False
+        elif pattern[i] in "?+":
+            if not single:
+                raise Refused(f"no local meaning for '{pattern[i]}' in path filter {pattern}")
+            out += pattern[i]
             i += 1
+            single = False
+        elif pattern[i] == "[":
+            chars = re.compile(r"\[[A-Za-z0-9-]+\]").match(pattern, i)
+            if not chars:
+                raise Refused(f"no local meaning for the [set] in path filter {pattern}")
+            out += chars.group(0)
+            i = chars.end()
+            single = True
         else:
             out += re.escape(pattern[i])
             i += 1
+            single = True
     return re.compile(out + r"\Z")
 
 

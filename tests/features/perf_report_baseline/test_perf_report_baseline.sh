@@ -18,13 +18,23 @@ save() { bash "$root/tools/perf-report.sh" --build-dir "$tmp" --baseline "$base"
 save
 grep -qx $'fake.ms\t2\tms\tlower_is_better' "$base"; check "INV-1 a fresh save stamps no row" $?
 
-printf '# date\t2001-02-03T04:05:06Z\n# commit\tOLDC\nfake.ms\t9\tms\tlower_is_better\nkept.ms\t7\tms\tlower_is_better\n' > "$base"
+machine="$(grep '^# machine' "$base")"
+old_rows() { printf '# date\t2001-02-03T04:05:06Z\n%s\n# commit\tOLDC\nfake.ms\t9\tms\tlower_is_better\nkept.ms\t7\tms\tlower_is_better\n' "$1" > "$base"; }
+old_rows "$machine"
 save
 grep -qx $'# date\t2001-02-03T04:05:06Z' "$base"; check "INV-2 the header date stays" $?
 grep -qx $'# commit\tOLDC' "$base"; check "INV-2 the header commit stays" $?
 grep -qx $'kept.ms\t7\tms\tlower_is_better' "$base"; check "INV-2 the kept row is unchanged" $?
 grep -qE $'^fake\\.ms\t2\tms\tlower_is_better\t20[0-9-]+T[0-9:]+Z\t[0-9a-z]+$' "$base"
 check "INV-2 the measured row carries its own date and commit" $?
+
+# INV-5 — rows measured on another machine are not kept under this one's name.
+old_rows $'# machine\tSome other machine'
+cp "$base" "$tmp/before.tsv"
+save
+[[ $? == 2 ]]; check "INV-5 a partial save over another machine's rows is refused" $?
+cmp -s "$base" "$tmp/before.tsv"; check "INV-5 and the baseline is untouched" $?
+rm -f "$base"
 
 for flag in --build-dir --baseline --threshold --repeat -R; do
     bash "$root/tools/perf-report.sh" "$flag" >/dev/null 2>&1

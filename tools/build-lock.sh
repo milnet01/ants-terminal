@@ -35,7 +35,7 @@ mkdir -p "$(dirname "$lock")" 2>/dev/null || fail "cannot create $(dirname "$loc
 { exec 9>>"$lock"; } 2>/dev/null || fail "cannot open $lock"
 if ! flock -n 9; then
     echo "build-lock: waiting for the build that holds $lock: $(head -c 300 "$lock")" >&2
-    flock 9
+    flock 9 || fail "cannot take $lock"
 fi
 # Who holds it, for the next waiter's message.
 printf '%s %s\n' "$(date '+%H:%M')" "${ANTS_BUILD_LOCK_LABEL:-$PWD: $*}" > "$lock"

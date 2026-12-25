@@ -347,6 +347,16 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 check "a held tree: exit 0 and nothing built" \
       "$([[ $rc -eq 0 && -z "$calls" ]] && echo 0 || echo 1)"
 
+echo "INV-20 — the installed unit names the script, whatever its path holds (ANTS-8094)"
+odd="$tmp/a b 50%"
+mkdir -p "$odd/tools" "$tmp/unitbin"
+cp "$nightly" "$odd/tools/"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/unitbin/systemctl"; chmod +x "$tmp/unitbin/systemctl"
+PATH="$tmp/unitbin:$PATH" XDG_CONFIG_HOME="$tmp/unitcfg" bash "$odd/tools/asan-nightly.sh" --install >/dev/null 2>&1
+unit_line=$(grep '^ExecStart=' "$tmp/unitcfg/systemd/user/ants-asan-nightly.service")
+check "the path is one quoted word with % doubled ($unit_line)" \
+      "$([[ "$unit_line" == "ExecStart=\"$tmp/a b 50%%/tools/asan-nightly.sh\"" ]] && echo 0 || echo 1)"
+
 echo "INV-16 — asan-nightly waits for the build lock before it takes the tree (ANTS-7932, ANTS-7933)"
 marker="$repo/build-asan/.ants-prepush-interrupted"
 rm -f "$marker"

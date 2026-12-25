@@ -94,6 +94,10 @@ one the push gate may hold.
 **INV-14 — a requested job that did not run is not a pass (ANTS-8091).** With no
 podman, `ci-parity.sh` lists the container job as skipped and exits 3.
 
+**INV-15 — a path filter means what it means to GitHub (ANTS-8094).** `*` stops
+at `/` and `**` does not; `?` and `+` repeat the character or `[set]` before
+them. A form with no local meaning refuses.
+
 ## Not covered
 
 The podman legs (`tools/qt62-guard.sh`) run their own two-line compile inside

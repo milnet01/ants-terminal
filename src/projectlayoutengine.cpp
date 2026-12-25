@@ -552,7 +552,11 @@ LayoutEnvelope scanLayout(const QString &absoluteCwd) {
     env.ttlDays     = kDefaultTtlDays;
     // ANTS-7049 — the settings file the declared paths below come from, so
     // pointing the project at another roadmap or changelog is a change.
-    env.probedPaths.append(QStringLiteral(".ants/project.json"));
+    const QString settingsRel = QStringLiteral(".ants/project.json");
+    env.probedPaths.append(settingsRel);
+    // Discovered too, so isStale() sees it deleted.
+    if (QFileInfo(absoluteCwd + QLatin1Char('/') + settingsRel).isFile())
+        env.discovered.append(settingsRel);
     scanRoadmap(absoluteCwd, env.roadmap, env.probedPaths,
                 env.discovered);
     scanChangelog(absoluteCwd, env.changelog, env.probedPaths,
@@ -747,6 +751,9 @@ LayoutEnvelope fromJson(const QJsonObject &obj) {
 
 bool isStale(const LayoutEnvelope &cached, qint64 nowMs) {
     if (cached.scannedAtMs <= 0) return true;
+    // The clock moved back: until it catches up, neither the TTL nor a file's
+    // mtime says anything about this scan.
+    if (nowMs < cached.scannedAtMs) return true;
     // ANTS-1620 — probe-set version mismatch invalidates the cache.
     // A cache that was scanned with a narrower candidate set would
     // otherwise return a stale `probed_paths[]` echo until TTL

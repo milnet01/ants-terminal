@@ -149,6 +149,10 @@ in v2 (roadmap follow-up).
 - **INV-34 (ANTS-8098) — the reply names the project's own ignore files that a
   tool of this run reads** (`project_ignore_files`). They stay in force: a
   project may use them properly. `Ants8098NamesTheProjectsIgnoreFiles`.
+- **INV-35 (ANTS-8094) — mypy and trivy honour an `exclude_paths` entry that
+  names a file.** `Ants8094AnExcludedFileIsPassedToMypyAndTrivy`.
+- **INV-36 (ANTS-8094) — the sweep of week-old fallback reports deletes only
+  names audit_run makes.** `Ants8094OnlyItsOwnOldReportsAreSwept`.
 - **trivy's nested findings are flattened (2026-09-26 audit).** trivy's
   `Results[]` are per-target containers; `AuditEngine::flattenTrivyResults`
   turns each vulnerability, secret and misconfiguration into one entry with

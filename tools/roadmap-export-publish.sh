@@ -39,11 +39,15 @@ fail() {
 # notification, no repository touched.
 mkdir -p "$STATE" || fail "cannot create $STATE"
 command -v flock >/dev/null || fail "flock is not installed"
-exec 9>"$STATE/roadmap-backup-export.lock"
-if ! flock -n 9; then
+lock=$STATE/roadmap-backup-export.lock
+{ exec 9>"$lock"; } 2>/dev/null || fail "cannot open $lock"
+lock_rc=0
+flock -n 9 || lock_rc=$?
+if [ "$lock_rc" -eq 1 ]; then   # 1 is "held"; anything else is flock failing
     echo "roadmap-export-publish: another run is in progress" >&2
     exit 3
 fi
+[ "$lock_rc" -eq 0 ] || fail "cannot take $lock"
 
 # Step 2 — a work tree on a branch with an upstream, and nothing in progress.
 command -v git >/dev/null || fail "git is not installed"

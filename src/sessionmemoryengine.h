@@ -44,7 +44,10 @@ QString storePathFor(const QString &cwd, const QString &baseDirOverride = {});
 
 bool        parseOp(const QString &raw, Op *out);
 bool        isValidKey(const QString &key);
-QJsonObject loadStore(const QString &path, bool *corruptOut = nullptr);
+// `*unreadableOut` is true when the file is there but could not be read: the
+// empty result then says nothing about what is stored (ANTS-8094).
+QJsonObject loadStore(const QString &path, bool *corruptOut = nullptr,
+                      bool *unreadableOut = nullptr);
 // ANTS-1364 — accepts pre-serialized bytes so callers that already
 // hold them (cap-check call sites) avoid a redundant
 // QJsonDocument(store).toJson(Compact). Pre-fix signature took a

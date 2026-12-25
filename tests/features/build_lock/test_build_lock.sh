@@ -57,6 +57,12 @@ if [ "$(id -u)" -ne 0 ]; then
     check "INV-4 an unwritable lock file exits 4 (got $rc)" test "$rc" -eq 4 -a ! -e "$T/unlocked"
 fi
 
+# INV-4 (ANTS-8094) — flock itself failing after the wait is no lock either.
+mkdir -p "$T/noflock"
+printf '#!/bin/sh\nexit 1\n' > "$T/noflock/flock"; chmod +x "$T/noflock/flock"
+PATH="$T/noflock:$PATH" "$LOCK" touch "$T/unlocked" 2>/dev/null; rc=$?
+check "INV-4 a lock that cannot be taken exits 4 (got $rc)" test "$rc" -eq 4 -a ! -e "$T/unlocked"
+
 # INV-5 — kill the command; its child, still building, keeps the lock.
 "$LOCK" sh -c "sleep 30 & echo \$! > '$T/child'; wait" &
 cmd=$!

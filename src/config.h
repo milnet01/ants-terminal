@@ -17,7 +17,7 @@ struct SshBookmark;
 class Config {
 public:
     Config();
-    ~Config();   // ANTS-5106 — writes a save still deferred by a held lock
+    ~Config();   // ANTS-5106 — writes a save that has not landed yet
     Config(const Config &) = default;
     Config &operator=(const Config &) = default;
 

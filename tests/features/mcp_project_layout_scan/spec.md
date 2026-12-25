@@ -57,6 +57,9 @@ The `ProjectLayoutEngine` surface:
 - **INV-8 / One roadmap folder list (ANTS-7271).** `scanLayout` finds a
   roadmap in `docs/` and `.github/`, the folders the roadmap verbs
   probe; both read the same exported `kRoadmapCandidates`.
+- **INV-9 / Clock and settings (ANTS-8094).** A cached scan is stale when the
+  clock reads earlier than the scan, or when the `.ants/project.json` it read
+  is gone.
 
 ## Bundle
 

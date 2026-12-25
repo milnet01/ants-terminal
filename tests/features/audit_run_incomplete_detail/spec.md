@@ -89,6 +89,9 @@ and the two envelope surfaces (mirrors the `audit_run_partial_envelope` /
   text, both channels merged. A capped tool is `output_too_large` with empty
   text. A timed-out one is `timed_out`; with `lineOutput` it keeps the whole
   lines it printed, else its text is empty (ANTS-8024).
+- **INV-13** (ANTS-8094) — the reply carries the leading part of a long
+  `parse_failures` and `parse_failures_detail`, and then
+  `parse_failures_total` counts every file.
 
 ## Pre-fix check
 

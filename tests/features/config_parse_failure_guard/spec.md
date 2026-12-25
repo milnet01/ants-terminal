@@ -129,6 +129,10 @@ After a `save()` that merged another writer's change, `isAppliedOwnWrite()` is
 false until `reload()`, so the window's file watcher applies that change. Test:
 `Ants8090ATakenInChangeStillNeedsApplying`.
 
+**ANTS-8094 — a failed write is tried again.** A save whose write fails is
+retried like one deferred by a held lock, and `~Config` writes it if no retry
+has. Test: `Ants8094AFailedWriteIsTriedAgain`.
+
 ## How this test anchors to reality
 
 The test constructs a `Config` against an isolated `XDG_CONFIG_HOME`,

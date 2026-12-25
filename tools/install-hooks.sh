@@ -68,8 +68,10 @@ if [ -f "$target" ] && ! jq -e 'type == "object"' "$target" >/dev/null 2>&1; the
     exit 1
 fi
 
-mkdir -p "$(dirname "$target")"
-mkdir -p "$hooks_dir"
+if [ "$dry_run" -eq 0 ]; then
+    mkdir -p "$(dirname "$target")"
+    mkdir -p "$hooks_dir"
+fi
 
 # Claude Code runs a command through a shell, so a path holding a space or a
 # shell character is single-quoted. claudesetup.cpp's shellWord() matches.
@@ -301,10 +303,9 @@ if [ -f "$target" ]; then
     cp --no-dereference -- "$target" "${target}.ants-backup"
 fi
 
-atomic_write_settings "$new_content"
-
-# Copy hook scripts: skip if target is a symlink (don't follow the
-# link to write through it) or contents already match.
+# Copy the scripts before the settings name them, so a failed copy never leaves
+# Claude Code running a hook that is not there. Skip if target is a symlink
+# (don't follow the link to write through it) or contents already match.
 for f in "${pack_files[@]}"; do
     base="${f##*/}"
     dst="$hooks_dir/$base"
@@ -318,6 +319,10 @@ for f in "${pack_files[@]}"; do
     cp -f -- "$f" "$dst"
     chmod 0755 "$dst"
 done
+
+atomic_write_settings "$new_content"
+
+# Retired scripts go last: until then the old settings still named them.
 for f in "${retired_scripts[@]}"; do
     rm -f "$hooks_dir/$f"
 done

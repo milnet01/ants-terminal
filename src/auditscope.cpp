@@ -91,6 +91,33 @@ QString runGit(const QString &root, const QStringList &args, bool *ok) {
     return out.trimmed();
 }
 
+namespace {
+
+// `git status` for the project's own folder. `prefix` is that folder as seen
+// from the repository root: "", or "sub/dir/".
+QString projectStatus(const QString &canonProject, QString *prefix, bool *ok) {
+    *prefix = runGit(canonProject, {QStringLiteral("rev-parse"),
+                                    QStringLiteral("--show-prefix")}, ok);
+    if (!*ok) return {};
+    return runGitRaw(canonProject, {QStringLiteral("status"),
+                                    QStringLiteral("--porcelain"),
+                                    // ANTS-6622 — list each file in a new
+                                    // directory, not just "newdir/".
+                                    QStringLiteral("--untracked-files=all"),
+                                    QStringLiteral("--"), QStringLiteral(".")},
+                     ok);
+}
+
+}  // namespace
+
+QStringList uncommittedFiles(const QString &canonProject, bool *ok) {
+    bool good = false;
+    QString prefix;
+    const QString status = projectStatus(canonProject, &prefix, &good);
+    if (ok) *ok = good;
+    return parseChangedFiles(QString(), status, true, prefix);
+}
+
 bool isFileScopedTool(const QString &tool) {
     return tool != QLatin1String("gitleaks") && tool != QLatin1String("trivy");
 }
@@ -133,7 +160,8 @@ QStringList parseChangedFiles(const QString &diffNameOnly,
     // `git diff --name-only` output: one project-relative path per line
     // (callers pass --diff-filter=ACMR, so deletions are already excluded).
     const auto diffLines = diffNameOnly.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const QString &raw : diffLines) add(raw.trimmed());
+    // git quotes a name holding a space or a non-ASCII letter (ANTS-8094).
+    for (const QString &raw : diffLines) add(GitWrap::unquotePath(raw.trimmed()));
 
     if (!includeWorkingTree) return out;
 
@@ -149,37 +177,11 @@ QStringList parseChangedFiles(const QString &diffNameOnly,
         QString path = line.mid(3).trimmed();
         const int arrow = path.indexOf(QStringLiteral(" -> "));
         if (arrow >= 0) path = path.mid(arrow + 4).trimmed();  // rename → new name
+        path = GitWrap::unquotePath(path);
         if (!path.startsWith(statusPrefix)) continue;   // outside the project
         add(path.mid(statusPrefix.size()));
     }
     return out;
-}
-
-namespace {
-
-// `git status` for the project's own folder. `prefix` is that folder as seen
-// from the repository root: "", or "sub/dir/".
-QString projectStatus(const QString &canonProject, QString *prefix, bool *ok) {
-    *prefix = runGit(canonProject, {QStringLiteral("rev-parse"),
-                                    QStringLiteral("--show-prefix")}, ok);
-    if (!*ok) return {};
-    return runGitRaw(canonProject, {QStringLiteral("status"),
-                                    QStringLiteral("--porcelain"),
-                                    // ANTS-6622 — list each file in a new
-                                    // directory, not just "newdir/".
-                                    QStringLiteral("--untracked-files=all"),
-                                    QStringLiteral("--"), QStringLiteral(".")},
-                     ok);
-}
-
-}  // namespace
-
-QStringList uncommittedFiles(const QString &canonProject, bool *ok) {
-    bool good = false;
-    QString prefix;
-    const QString status = projectStatus(canonProject, &prefix, &good);
-    if (ok) *ok = good;
-    return parseChangedFiles(QString(), status, true, prefix);
 }
 
 Resolution resolveChangedFiles(const QString &canonProject,
@@ -308,8 +310,10 @@ QStringList enumerateSourceFiles(const QString &canonProject, bool *ok) {
         QFileInfo(canonProject + QLatin1String("/src")).isDir();
     QStringList args{QStringLiteral("ls-files")};
     if (hasSrcDir) args << QStringLiteral("src/");
-    const QString out = runGit(canonProject, args, ok);
-    return out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QStringList files = runGit(canonProject, args, ok)
+                            .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (QString &f : files) f = GitWrap::unquotePath(f);
+    return files;
 }
 
 }  // namespace AuditScope

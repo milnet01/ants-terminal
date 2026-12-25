@@ -24,8 +24,8 @@ is released, it runs COMMAND.
 **INV-3 — the command's status is the script's.** A command exiting 7 makes
 the script exit 7.
 
-**INV-4 — no unlocked build.** When the lock file cannot be created or
-opened, the script exits 4 and does not run COMMAND.
+**INV-4 — no unlocked build.** When the lock file cannot be created, opened
+or locked, the script exits 4 and does not run COMMAND.
 
 **INV-5 — the lock lasts as long as the build.** COMMAND and its children
 hold the lock. Killing COMMAND leaves it held while a child still runs, and

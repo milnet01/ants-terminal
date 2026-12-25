@@ -393,5 +393,20 @@ with tempfile.TemporaryDirectory() as tmp:
     check(p.returncode == 3 and "every requested job passed" not in p.stdout,
           f"INV-14 a skipped job exits 3 (got {p.returncode}: {(p.stdout + p.stderr)[-300:]})")
 
+# INV-15 (ANTS-8094) — path filters mean what GitHub's do.
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import ci_workflow  # noqa: E402
+for glob, path, want in (("*.jsx?", "a.js", True), ("*.jsx?", "a.jsx", True),
+                         ("*.jsx?", "a.jsxy", False), ("v[12].[0-9]+", "v1.20", True),
+                         ("v[12].[0-9]+", "v3.2", False), ("docs/*", "docs/a/b", False)):
+    got = bool(ci_workflow.glob_rx(glob).match(path))
+    check(got == want, f"INV-15 {glob} on {path} is {want}")
+for glob in ("?a", "a[!b]"):
+    try:
+        ci_workflow.glob_rx(glob)
+        check(False, f"INV-15 {glob} is refused")
+    except ci_workflow.Refused:
+        check(True, f"INV-15 {glob} is refused")
+
 print(f"\n{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

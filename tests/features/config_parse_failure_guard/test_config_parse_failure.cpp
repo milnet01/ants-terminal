@@ -567,3 +567,30 @@ TEST(ConfigParseFailureGuard, Ants8090AScratchConfigNeverWrites) {
     EXPECT_EQ(c.rawData().value(QStringLiteral("font_size")).toInt(), 21);
     EXPECT_EQ(fontSizeOnDisk(path), 14);
 }
+
+// ANTS-8094 — a change whose write failed (a full disk) is written later: at
+// the next retry, or when the Config goes.
+TEST(ConfigParseFailureGuard, Ants8094AFailedWriteIsTriedAgain) {
+    for (const bool waitForRetry : {true, false}) {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ants_test::XdgGuard envGuard;
+        const QString cfgPath =
+            setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
+        auto cfg = std::make_unique<Config>();
+        cfg->setSaveRetryDelayForTest(20);
+        g_fsyncTempForTest = [](int) { return -1; };
+        cfg->setFontSize(15);
+        g_fsyncTempForTest = nullptr;
+        EXPECT_EQ(fontSizeOnDisk(cfgPath), 14) << "premise: the write failed";
+        if (waitForRetry) {
+            QElapsedTimer t;
+            t.start();
+            while (fontSizeOnDisk(cfgPath) != 15 && t.elapsed() < 5000)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        } else {
+            cfg.reset();
+        }
+        EXPECT_EQ(fontSizeOnDisk(cfgPath), 15) << "retry " << waitForRetry;
+    }
+}

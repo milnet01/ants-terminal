@@ -27,6 +27,8 @@ locks its invariants; the numbering below is that spec's.
   runs, `runAudit` skips the in-process lanes and lists each in
   `toolsSkipped`; once the worker ends, the next run runs them. Fails before
   the fix: the busy run starts a second worker and reports `spec_code_drift`.
+- **INV-10** (ANTS-8094) — `waitForLaneWorkers` ends only when no lane worker
+  runs, an abandoned one included, or its time is up. Quitting calls it.
 
 ## Red proof
 

@@ -343,5 +343,11 @@ check "INV-18 the next run succeeds" test $? -eq 0
 check "INV-18 the commit reaches the remote" \
     test "$(git -C "$T/inv18" rev-parse HEAD)" = "$(git -C "$T/inv18.git" rev-parse main)"
 
+# --- INV-10 (ANTS-8094): a lock file that cannot be opened is a failure ---
+mkdir -p "$T/lockdir/ants-terminal/roadmap-backup-export.lock"
+out=$(XDG_STATE_HOME="$T/lockdir" "$PUBLISH" "$T/a" 2>&1); rc=$?
+check "INV-10 an unopenable lock is not another run (got $rc)" test "$rc" -ne 0 -a "$rc" -ne 3
+check "INV-10 and the message names the lock" grep -q "cannot open .*roadmap-backup-export.lock" <<<"$out"
+
 echo "$fails failure(s)"
 [ "$fails" -eq 0 ]

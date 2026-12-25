@@ -88,9 +88,8 @@ script with a stub `podman` first on `PATH`, registered as the ctest
 - It does not prove the marker's path is a real, writable host directory —
   only that the text between the trap and the compile names "interrupted"
   and that `--warm-only` checks for it.
-- It does not cover `--clean`, `--print`, or the image-build step
-  (`guard_ensure_image`) — those are unaffected by this fix and untouched by
-  this spec.
+- It does not cover `--print` or the image-build step (`guard_ensure_image`),
+  nor that `--clean` removes the images; INV-14 covers its volumes.
 
 ## Build
 
@@ -114,3 +113,7 @@ passed: a first run that failed leaves it part-built.
 
 **INV-13 (ANTS-8091)** — in a linked worktree the container also gets the main
 checkout's git folder, read-only, at the path the worktree names.
+
+**INV-14 (ANTS-8094)** — `--clean` removes a volume under the lock a run holds
+on it, leaves a held one alone, and drops a volume's markers only once it is
+gone. When anything is left it exits 4.

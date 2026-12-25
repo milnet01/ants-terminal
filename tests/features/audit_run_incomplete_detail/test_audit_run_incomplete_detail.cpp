@@ -216,6 +216,25 @@ TEST(AuditRunIncompleteDetail, Inv9BothProvidersEmitDetail) {
         << "INV-9: parse_failures[] stays a list of bare paths";
 }
 
+// INV-13 (ANTS-8094) — thousands of unparsable files do not take the reply past
+// its size cap, and it says how many there were.
+TEST(AuditRunIncompleteDetail, Inv13ParseFailureListsAreBounded) {
+    AuditRunner::RunResult r;
+    for (int i = 0; i < 2000; ++i) {
+        const QString f = QStringLiteral("src/file%1.cpp").arg(i);
+        r.parseFailures.append(f);
+        r.parseFailuresDetail.append(QJsonObject{
+            {QStringLiteral("file"), f}, {QStringLiteral("reason"), QString(200, QLatin1Char('r'))}});
+    }
+    const QJsonObject env = AuditRunner::doneEnvelope(r);
+    EXPECT_LT(QJsonDocument(env).toJson(QJsonDocument::Compact).size(), 10 * 1024);
+    EXPECT_GT(env.value(QStringLiteral("parse_failures")).toArray().size(), 50);
+    EXPECT_GT(env.value(QStringLiteral("parse_failures_detail")).toArray().size(), 5);
+    EXPECT_EQ(env.value(QStringLiteral("parse_failures_total")).toInt(), 2000);
+    r.parseFailures = {QStringLiteral("src/a.cpp")};
+    EXPECT_FALSE(AuditRunner::doneEnvelope(r).contains(QStringLiteral("parse_failures_total")));
+}
+
 // INV-4 — extraction is cppcheck-gated: the same [syntaxError] line under a
 // non-cppcheck tool yields no parse failures (different id namespace).
 TEST(AuditRunIncompleteDetail, Inv4NonCppcheckToolGated) {

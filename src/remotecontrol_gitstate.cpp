@@ -123,11 +123,14 @@ QJsonObject gitRangeRefusal(const QString &range) {
 // the central PathValidation chokepoint. See src/pathvalidation.{h,cpp}.
 
 // Status header line: `## branch...origin/branch [ahead 1, behind 2]`
-// or `## branch` for an untracked branch.
+// or `## branch` for an untracked branch. A repository with no commits says
+// `## No commits yet on branch`, and a deleted upstream reads `[gone]`.
 void parseStatusHeader(const QString &headerLine, QJsonObject &out) {
     // Strip leading "## ".
     QString rest = headerLine;
     if (rest.startsWith(QStringLiteral("## "))) rest = rest.mid(3);
+    const QString unborn = QStringLiteral("No commits yet on ");
+    if (rest.startsWith(unborn)) rest = rest.mid(unborn.size());
     // Split off the bracketed ahead/behind suffix if present.
     int aheadN = 0;
     int behindN = 0;
@@ -145,6 +148,8 @@ void parseStatusHeader(const QString &headerLine, QJsonObject &out) {
                     aheadN = QStringView{t}.mid(6).toInt();
                 } else if (t.startsWith(QStringLiteral("behind "))) {
                     behindN = QStringView{t}.mid(7).toInt();
+                } else if (t == QStringLiteral("gone")) {
+                    out["upstream_gone"] = true;   // 0/0 below is not "in sync"
                 }
             }
             rest.truncate(bracket);
@@ -176,7 +181,10 @@ QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req)
     argv << QStringLiteral("status")
          << QStringLiteral("--porcelain=v1")
          << QStringLiteral("-z")
-         << QStringLiteral("-b");
+         << QStringLiteral("-b")
+         // Counts, whatever status.aheadBehind says: off, it prints only
+         // "different".
+         << QStringLiteral("--ahead-behind");
     GitWrap::Result g = GitWrap::run(rootCanonical, argv);
     if (const QJsonObject e = gitFailure(g, QStringLiteral("status"));
         !e.isEmpty())
@@ -246,9 +254,22 @@ QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req)
 // refusal.
 static bool gitPathArgv(const QJsonObject &req, const QString &rootCanonical,
                         QStringList &argv, QJsonObject &err) {
+    // Dropping a value that names no path would answer for the whole
+    // repository, so it refuses.
+    const auto refuse = [&err](const QString &what) {
+        err = gitErr("bad_args", QStringLiteral("git_state: ") + what);
+        return false;
+    };
     const QJsonValue pathsVal = req.value("paths");
+    if (!pathsVal.isUndefined() && !pathsVal.isNull() && !pathsVal.isArray())
+        return refuse(QStringLiteral("`paths` must be an array of paths"));
+    const QJsonValue pathVal = req.value("path");
+    if (!pathVal.isUndefined() && !pathVal.isNull() && !pathVal.isString())
+        return refuse(QStringLiteral("`path` must be text"));
     if (pathsVal.isArray()) {
         for (const auto elems = pathsVal.toArray(); const QJsonValue &pv : elems) {
+            if (pv.toString().trimmed().isEmpty())
+                return refuse(QStringLiteral("each entry of `paths` must be a path"));
             const auto pcp = PathValidation::validatePath(
                 pv.toString(), rootCanonical,
                 QStringLiteral("git_state"), QStringLiteral("paths"));

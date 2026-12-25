@@ -1547,3 +1547,49 @@ TEST(mcp_audit_run, Ants8098CppcheckRunChecksTheBuildFile) {
     const AuditRunner::RunResult scoped = AuditRunner::runAudit(req);
     EXPECT_TRUE(scoped.ok) << scoped.code.toStdString();
 }
+
+// INV-35 (ANTS-8094) — mypy and trivy honour an excluded file, not only an
+// excluded folder.
+TEST(mcp_audit_run, Ants8094AnExcludedFileIsPassedToMypyAndTrivy) {
+    const QString root = QStringLiteral("/nonexistent-proj");
+    const QStringList excluded = {QStringLiteral("a/b.py"), QStringLiteral("legacy")};
+    const QStringList mypy = AuditRunner::internal::toolArgv("mypy", root, {}, excluded);
+    const QRegularExpression rx(mypy.value(mypy.indexOf(QStringLiteral("--exclude")) + 1));
+    ASSERT_TRUE(rx.isValid()) << rx.pattern().toStdString();
+    const auto skips = [&rx](const char *p) {
+        return rx.match(QLatin1String(p)).hasMatch();
+    };
+    EXPECT_TRUE(skips("a/b.py"));
+    EXPECT_TRUE(skips("legacy/x.py"));
+    EXPECT_TRUE(skips("dist/x.py"));
+    EXPECT_FALSE(skips("a/b.pyi"));
+    EXPECT_FALSE(skips("a/bc.py"));
+    EXPECT_FALSE(skips("build-tools.py")) << "build-* names folders only";
+
+    const QStringList trivy = AuditRunner::internal::toolArgv("trivy", root, {}, excluded);
+    const auto at = trivy.indexOf(QStringLiteral("--skip-files"));
+    ASSERT_GE(at, 0);
+    EXPECT_EQ(trivy.value(at + 1), QStringLiteral("**/a/b.py"));
+}
+
+// INV-36 (ANTS-8094) — the sweep of old fallback reports takes only the names
+// audit_run makes. A report of the user's own in /tmp stays.
+TEST(mcp_audit_run, Ants8094OnlyItsOwnOldReportsAreSwept) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString ours = dir.filePath(QStringLiteral("audit-12-1700000000-1-0123456789abcdef.sarif"));
+    const QString fresh = dir.filePath(QStringLiteral("audit-12-1700000000-2-0123456789abcdef.html"));
+    const QString theirs = dir.filePath(QStringLiteral("audit-notes.html"));
+    for (const QString &p : {ours, fresh, theirs}) {
+        QFile f(p);
+        ASSERT_TRUE(f.open(QIODevice::ReadWrite));
+        if (p != fresh) {
+            ASSERT_TRUE(f.setFileTime(QDateTime::currentDateTime().addDays(-30),
+                                      QFileDevice::FileModificationTime));
+        }
+    }
+    AuditRunner::internal::reapStaleFallbackArtifacts(dir.path());
+    EXPECT_FALSE(QFile::exists(ours));
+    EXPECT_TRUE(QFile::exists(fresh));
+    EXPECT_TRUE(QFile::exists(theirs));
+}

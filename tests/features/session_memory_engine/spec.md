@@ -24,6 +24,7 @@ engine's compile units through `ants_core_lib`.
 | ENG-10 | Corrupt store treated as empty (INV-11) | mangled JSON on disk → load returns `{}`, set succeeds |
 | ENG-11 | Save temp file owner-only (INV-10, ANTS-7290) | under umask 000 the temp file is 0600 when flushed; the store ends 0600 |
 | ENG-12 | Failed save reported (INV-3, ANTS-7290) | a failed flush → `io_error`, previous value kept, no temp file left |
+| ENG-13 | Unreadable store refused (ANTS-8094) | every op → `io_error`; the file keeps its keys |
 
 ## Build wiring
 

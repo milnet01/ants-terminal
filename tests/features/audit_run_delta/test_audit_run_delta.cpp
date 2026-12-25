@@ -119,7 +119,7 @@ TEST(AuditRunDelta, Inv11RunnerCapsBeforeRecording) {
     const std::string src = ants_test::slurpFile(SRC_AUDITRUNNER_CPP_PATH);
     const std::string writer =
         ants_test::slurpFunctionBody(src, "void writeArtifacts(");
-    EXPECT_NE(writer.find("AuditCache::recordRun(canonProject"),
+    EXPECT_NE(writer.find("AuditCache::recordRun("),
               std::string::npos) << "recordRun call not found";
     const std::string capper =
         ants_test::slurpFunctionBody(src, "RecordedFindings recordedFindings(");

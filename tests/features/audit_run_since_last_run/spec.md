@@ -108,6 +108,9 @@ no `cache_path`; `sarif_path` still names the report.
 **INV-21 (ANTS-8093)** — scope `full` where git gives no file list says
 `scope_demoted:"auto"`, reason `git_failed`.
 
+**INV-22 (ANTS-8094)** — a file whose name git quotes (a space, an accent) is
+listed under the name it has on disk.
+
 ## Out of scope
 
 - The precise `delta:{added,removed,carried_forward}` — deferred to the v2

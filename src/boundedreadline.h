@@ -25,6 +25,7 @@ inline QByteArray read(QIODevice &dev, qint64 keep, qint64 *fullBytes = nullptr)
         constexpr qint64 kDrainChunk = qint64(64) * 1024;
         while (!dev.atEnd()) {
             const QByteArray more = dev.readLine(kDrainChunk);
+            if (more.isEmpty()) break;   // a read error; atEnd() stays false
             total += more.size();
             if (more.endsWith('\n')) break;
         }

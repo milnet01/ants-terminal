@@ -4,7 +4,7 @@
 #include "remotecontrol.h"
 #include "localsockethub.h"  // ANTS-7307 — socketPathTooLong
 #include "mcpdsocket.h"  // ANTS-6222 — the server's peer-UID check
-#include <QDateTime>
+#include <QDeadlineTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
@@ -75,7 +75,7 @@ int RemoteControl::runClient(const QString &command,
     // byte cap. The byte cap bounds total data, not total time — so
     // bound the cumulative wait as well.
     constexpr qint64 kOverallTimeoutMs = 10 * 1000;
-    qint64 deadline = QDateTime::currentMSecsSinceEpoch() + s_clientFirstByteWaitMs;
+    QDeadlineTimer deadline(s_clientFirstByteWaitMs);
     QByteArray resp;
     // ANTS-5138 — the FIRST byte may take up to s_clientFirstByteWaitMs. A verb
     // that works before it answers (a search, a git fork, a call queued behind
@@ -84,7 +84,7 @@ int RemoteControl::runClient(const QString &command,
     // answering. Once bytes flow the chunk wait applies between chunks, so the
     // slow-drip bound above is unchanged.
     for (;;) {
-        const qint64 remaining = deadline - QDateTime::currentMSecsSinceEpoch();
+        const qint64 remaining = deadline.remainingTime();
         if (remaining <= 0) {
             if (!resp.isEmpty()) {
                 fprintf(stderr,
@@ -109,7 +109,7 @@ int RemoteControl::runClient(const QString &command,
             break;
         }
         // ANTS-8092 — the reply has started: it gets the overall time from here.
-        if (resp.isEmpty()) deadline = QDateTime::currentMSecsSinceEpoch() + kOverallTimeoutMs;
+        if (resp.isEmpty()) deadline.setRemainingTime(kOverallTimeoutMs);
         resp += socket.readAll();
         if (resp.contains('\n')) break;
         if (resp.size() > kMaxResponseBytes) {
@@ -119,7 +119,7 @@ int RemoteControl::runClient(const QString &command,
                     static_cast<long long>(kMaxResponseBytes));
             return 1;
         }
-        if (QDateTime::currentMSecsSinceEpoch() > deadline) {
+        if (deadline.hasExpired()) {
             fprintf(stderr,
                     "ants-terminal --remote: response timed out after %lld ms; "
                     "aborting (suspect slow-drip peer)\n",

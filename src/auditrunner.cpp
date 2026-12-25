@@ -51,9 +51,11 @@
 #include "secretredact.h"   // ANTS-2188 scrub secret shapes from raw output
 #include "processgroup.h"   // ANTS-5038 stop a tool's whole process tree
 #include "utf8cut.h"
+#include "workerthread.h"   // kQuitWaitMs
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -248,6 +250,9 @@ QStringList toolExclusionArgs(const QString &tool,
         QStringList a;
         for (const QString &d : dirs)
             a += {QStringLiteral("--skip-dirs"), QStringLiteral("**/") + d};
+        // ANTS-8094 — a caller's entry can name a file.
+        for (const QString &x : extra)
+            a += {QStringLiteral("--skip-files"), QStringLiteral("**/") + x};
         return a;
     }
     if (tool == QLatin1String("eslint")) {
@@ -260,13 +265,19 @@ QStringList toolExclusionArgs(const QString &tool,
     if (tool == QLatin1String("mypy")) {
         // mypy --exclude is one regex matched against each file path. A
         // glob's `*` (build-*) stays inside one path segment.
-        QStringList escaped;
-        for (const QString &d : dirs)
-            escaped += QRegularExpression::escape(d).replace(
-                QStringLiteral("\\*"), QStringLiteral("[^/]*"));
-        return {QStringLiteral("--exclude"),
-                QStringLiteral("(^|/)(") + escaped.join(QLatin1Char('|'))
-                    + QStringLiteral(")/")};
+        const auto anyOf = [](const QStringList &names) {
+            QStringList escaped;
+            for (const QString &d : names)
+                escaped += QRegularExpression::escape(d).replace(
+                    QStringLiteral("\\*"), QStringLiteral("[^/]*"));
+            return QStringLiteral("(^|/)(") + escaped.join(QLatin1Char('|'))
+                   + QLatin1Char(')');
+        };
+        QString rx = anyOf(kExclusions()) + QLatin1Char('/');
+        // ANTS-8094 — a caller's entry can name a file, which nothing follows.
+        if (!extra.isEmpty())
+            rx += QLatin1Char('|') + anyOf(extra) + QStringLiteral("(/|$)");
+        return {QStringLiteral("--exclude"), rx};
     }
     return {};
 }
@@ -680,22 +691,23 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
 }
 
 // ANTS-1351-INV-10 — TTL cache for QStandardPaths::findExecutable.
+// Its age is measured on a clock that never steps back (ANTS-8094).
 struct ToolResolveCacheEntry {
     QString absolutePath;
-    qint64  resolvedAtMs = 0;
+    std::chrono::steady_clock::time_point resolvedAt;
 };
 QHash<QString, ToolResolveCacheEntry> g_toolResolveCache;
 std::mutex                            g_toolResolveCacheMutex;
 
 QString resolveToolAbsolute(const QString &tool) {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const auto now = std::chrono::steady_clock::now();
     {
         std::lock_guard<std::mutex> lk(g_toolResolveCacheMutex);
         auto it = g_toolResolveCache.find(tool);
         // ANTS-7197 — a cached path that no longer runs (the tool moved or was
         // removed) is looked up again rather than served until the TTL ends.
         if (it != g_toolResolveCache.end() &&
-            now - it->resolvedAtMs < kToolResolveCacheTtlMs &&
+            now - it->resolvedAt < std::chrono::milliseconds(kToolResolveCacheTtlMs) &&
             (it->absolutePath.isEmpty() || QFileInfo(it->absolutePath).isExecutable())) {
             return it->absolutePath;
         }
@@ -798,13 +810,18 @@ std::mutex g_fallbackSeqMutex;
 // on the first fallback allocation — so the cleanup costs nothing on the
 // overwhelmingly common writable-root path.
 //
-// Only our own `audit-*.{sarif,html}` names are considered, symlinks are
+// Only names allocFallbackPath makes are considered (ANTS-8094: a report of the
+// user's own in /tmp stays), symlinks are
 // excluded (never follow a squatted link out of the directory), and in
 // /tmp another user's same-named file simply fails to unlink under the
 // sticky bit.
 constexpr qint64 kFallbackReapAgeSecs = 7LL * 24 * 60 * 60;  // one week
 
-void reapStaleFallbackArtifacts(const QString &dirPath) {
+}  // namespace
+
+void internal::reapStaleFallbackArtifacts(const QString &dirPath) {
+    static const QRegularExpression ours(
+        QStringLiteral("\\Aaudit-\\d+-\\d+-\\d+-[0-9a-f]{16}\\.(sarif|html)\\z"));
     QDir dir(dirPath);
     if (!dir.exists()) return;
     const QDateTime cutoff =
@@ -813,10 +830,12 @@ void reapStaleFallbackArtifacts(const QString &dirPath) {
         {QStringLiteral("audit-*.sarif"), QStringLiteral("audit-*.html")},
         QDir::Files | QDir::NoSymLinks);
     for (const QFileInfo &fi : stale) {
-        if (fi.lastModified() < cutoff)
+        if (fi.lastModified() < cutoff && ours.match(fi.fileName()).hasMatch())
             QFile::remove(fi.absoluteFilePath());
     }
 }
+
+namespace {
 
 // Where a fallback artifact goes, in order of preference: the XDG cache
 // (`~/.cache/Ants Terminal/audit/`, a 0700-eligible per-user directory),
@@ -834,7 +853,7 @@ void reapFallbackArtifactsOnce() {
     static std::once_flag once;
     std::call_once(once, [] {
         for (const QString &dir : fallbackArtifactDirs())
-            reapStaleFallbackArtifacts(dir);
+            internal::reapStaleFallbackArtifacts(dir);
     });
 }
 
@@ -1990,6 +2009,8 @@ bool validateCompileCommandsImpl(const QString &canonProject,
 // ANTS-6981 — in-process lane workers abandoned at a deadline and still
 // running. While one runs, runAudit skips the lanes (ANTS-5067 allows one).
 std::atomic<int> g_abandonedLaneWorkers{0};
+// Every lane worker still running, abandoned or not (ANTS-8094).
+std::atomic<int> g_runningLaneWorkers{0};
 
 }  // namespace
 
@@ -2043,6 +2064,15 @@ struct InProcessLaneRun {
     bool abandoned = false;
 };
 
+bool waitForLaneWorkers(int ms) {
+    const QDeadlineTimer deadline(ms);
+    while (g_runningLaneWorkers.load() > 0) {
+        if (deadline.hasExpired()) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return true;
+}
+
 std::shared_ptr<InProcessLaneRun> startInProcessLanes(const QList<InProcessLane> &lanes,
                                                       const QString &projectRoot,
                                                       qint64 budgetMs) {
@@ -2053,6 +2083,11 @@ std::shared_ptr<InProcessLaneRun> startInProcessLanes(const QList<InProcessLane>
                     + std::chrono::milliseconds(std::max<qint64>(budgetMs, 0));
     if (lanes.isEmpty() || budgetMs <= 0) return run;
     run->workerStarted = true;
+    ++g_runningLaneWorkers;
+    static std::once_flag hooked;
+    std::call_once(hooked, [] {
+        qAddPostRoutine([] { waitForLaneWorkers(kQuitWaitMs); });
+    });
     std::thread([run, lanes, projectRoot]() {
         for (const InProcessLane &lane : lanes) {
             {
@@ -2070,6 +2105,7 @@ std::shared_ptr<InProcessLaneRun> startInProcessLanes(const QList<InProcessLane>
         run->finished = true;
         if (run->abandoned) --g_abandonedLaneWorkers;  // ANTS-6981
         run->cv.notify_all();
+        --g_runningLaneWorkers;
     }).detach();
     return run;
 }
@@ -3497,8 +3533,11 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         // before finished on a crash, so the first call is the one finish()
         // keeps (ANTS-6198).
         const auto settle = [tool, drain, &finish, &perToolTimer, &timedOut, &outBuf,
-                             &errBuf, &outputCapped](bool crashExit, int exitCode) {
+                             &errBuf, &outputCapped, &groupIds](bool crashExit, int exitCode) {
             const qint64 ms = perToolTimer.value(tool).elapsed();
+            // ANTS-8094 — a group with nobody left is forgotten: its number can
+            // be given to another program before the reap below.
+            if (ProcessGroup::waitGroupGone(groupIds.value(tool), 0)) groupIds.remove(tool);
             drain();   // whatever arrived after the last readyRead
             const internal::ToolEnd end = internal::toolEnd(
                 outputCapped.contains(tool), timedOut.contains(tool), crashExit,
@@ -3517,15 +3556,15 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         // ANTS-5038 — both reach the tool's process group, so a helper it
         // forked stops with it. The pid is taken while the tool runs.
         QTimer::singleShot(perToolMs, proc,
-                           [tool, proc, &cutOff, &timedOut]() {
+                           [tool, proc, &cutOff, &timedOut, &groupIds]() {
             if (proc->state() == QProcess::NotRunning) return;
             timedOut.insert(tool);
             const qint64 pgid = proc->processId();
             ProcessGroup::signalGroup(pgid, SIGTERM);
             proc->terminate();
             QTimer::singleShot(kKillGraceMs, proc,
-                [tool, proc, pgid, &cutOff]() {
-                ProcessGroup::signalGroup(pgid, SIGKILL);
+                [tool, proc, &cutOff, &groupIds]() {
+                ProcessGroup::signalGroup(groupIds.value(tool), SIGKILL);
                 if (proc->state() != QProcess::NotRunning) {
                     proc->kill();
                 }
@@ -3567,7 +3606,7 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
     // are alive. Disconnect so a late exit cannot call finish() again, then
     // kill and wait out anything still running. `procs` frees each process
     // on return, which cancels the timers it is the context of.
-    // ANTS-6622 — every recorded group is killed, not only a running
+    // ANTS-6622 — every group still recorded is killed, not only a running
     // leader's: a leader that exited on SIGTERM inside the grace period
     // leaves behind helpers that ignored it, and their grace timer dies
     // with `procs`.

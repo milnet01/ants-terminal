@@ -17,6 +17,7 @@
 
 #include <cerrno>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace SME = SessionMemoryEngine;
 
@@ -288,4 +289,23 @@ TEST(SessionMemoryEngine, FailedSaveIsReportedAndKeepsPreviousStore) {
     const QStringList left = QDir(QFileInfo(first.path).absolutePath())
         .entryList({QStringLiteral("*tmp*")}, QDir::Files | QDir::Hidden);
     EXPECT_TRUE(left.isEmpty()) << left.join(' ').toStdString();
+}
+
+// ENG-13 — a store that is there but cannot be read is not an empty one:
+// saving would replace every stored key.
+TEST(SessionMemoryEngine, Ants8094UnreadableStoreIsNotOverwritten) {
+    if (::geteuid() == 0) GTEST_SKIP() << "root reads a mode-000 file";
+    Workspace ws;
+    ASSERT_TRUE(ws.valid());
+    ASSERT_TRUE(SME::execute("/cwd", SME::Op::Set, "kept", QJsonValue("v"), ws.root()).ok);
+    const QString path = SME::storePathFor("/cwd", ws.root());
+    ASSERT_TRUE(QFile::setPermissions(path, QFileDevice::Permissions()));
+    for (const SME::Op op : {SME::Op::Set, SME::Op::Delete, SME::Op::Get, SME::Op::List}) {
+        const auto r = SME::execute("/cwd", op, "other", QJsonValue("w"), ws.root());
+        EXPECT_FALSE(r.ok);
+        EXPECT_EQ(r.code, QStringLiteral("io_error"));
+    }
+    ASSERT_TRUE(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+    const auto kept = SME::execute("/cwd", SME::Op::Get, "kept", QJsonValue(), ws.root());
+    EXPECT_TRUE(kept.found);
 }

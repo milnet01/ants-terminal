@@ -248,7 +248,7 @@ TEST(AuditInprocessLanesAsync, Inv7ToolLessSweepGivesTheLanesABudget) {
 // outcome's status to ToolRecorder::record, instead of a hard-coded "ok".
 TEST(AuditInprocessLanesAsync, Inv8OutcomeStatusReachesFinish) {
     const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
-        SRC_AUDITRUNNER_CPP_PATH, "RunResult runAudit(const RunRequest &req) {"));
+        SRC_AUDITRUNNER_CPP_PATH, "RunResult runAudit(const RunRequest &"));
     ASSERT_FALSE(body.empty()) << "setup: runAudit body not found";
 
     const std::string lanes = between(body, "collectInProcessLanes(", "applyMinConfidence(");
@@ -307,4 +307,18 @@ TEST(AuditInprocessLanesAsync, Inv9AbandonedWorkerSkipsTheNextRunsLanes) {
     EXPECT_EQ(after.byTool.value(QStringLiteral("spec_code_drift")).status,
               QStringLiteral("ok"))
         << "INV-9: the lanes stay skipped after the abandoned worker ended";
+}
+
+// INV-10 (ANTS-8094) — quitting can wait for a lane worker, abandoned or not.
+TEST(AuditInprocessLanesAsync, Inv10QuitWaitsForAnAbandonedWorker) {
+    auto latch = std::make_shared<Latch>();
+    const QList<InProcessLane> lanes{{QStringLiteral("slow"), [latch](const QString &) {
+        latch->wait();
+        return QString();
+    }}};
+    const auto out = AuditRunner::internal::runInProcessLanes(lanes, QString(), 50);
+    ASSERT_EQ(out.value(0).status, QStringLiteral("timed_out"));
+    EXPECT_FALSE(AuditRunner::internal::waitForLaneWorkers(50)) << "one still runs";
+    latch->release();
+    EXPECT_TRUE(AuditRunner::internal::waitForLaneWorkers(10000));
 }

@@ -300,3 +300,53 @@ TEST(GitStateTruncation, Ants8092PlainLogSaysItWasCut) {
     EXPECT_TRUE(o.value("truncated").toBool());
     EXPECT_EQ(o.value("commits").toArray().size(), 1);
 }
+
+// INV-8 (ANTS-8094) — status names the branch before the first commit, and a
+// deleted upstream does not read as "in sync".
+TEST(GitStateTruncation, Ants8094UnbornBranchAndGoneUpstream) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString remote = tmp.path() + QStringLiteral("/r.git");
+    const QString root = tmp.path() + QStringLiteral("/w");
+    ASSERT_TRUE(QDir().mkpath(root));
+    ASSERT_TRUE(git(tmp.path(), {"init", "-q", "--bare", remote}));
+    ASSERT_TRUE(git(root, {"init", "-q", "-b", "topic"}));
+    EXPECT_EQ(gitState(root, {{"op", "status"}}).value("branch").toString(), "topic");
+
+    const auto commit = [&root] {
+        return git(root, {"-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                          "commit", "-q", "--allow-empty", "-m", "s"});
+    };
+    ASSERT_TRUE(commit());
+    ASSERT_TRUE(git(root, {"remote", "add", "origin", remote}));
+    ASSERT_TRUE(git(root, {"push", "-q", "-u", "origin", "topic"}));
+    ASSERT_TRUE(commit());
+    // With this off, plain git prints "different" in place of the counts.
+    ASSERT_TRUE(git(root, {"config", "status.aheadBehind", "false"}));
+    QJsonObject o = gitState(root, {{"op", "status"}});
+    EXPECT_EQ(o.value("ahead").toInt(), 1);
+    EXPECT_FALSE(o.contains("upstream_gone"));
+
+    ASSERT_TRUE(git(root, {"update-ref", "-d", "refs/remotes/origin/topic"}));
+    o = gitState(root, {{"op", "status"}});
+    EXPECT_EQ(o.value("branch").toString(), "topic");
+    EXPECT_EQ(o.value("upstream").toString(), "origin/topic");
+    EXPECT_TRUE(o.value("upstream_gone").toBool());
+}
+
+// INV-9 (ANTS-8094) — a path argument that names no path refuses. Dropped, it
+// would answer for the whole repository.
+TEST(GitStateTruncation, Ants8094UnusablePathsRefuse) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(git(tmp.path(), {"init", "-q"}));
+    const QList<QJsonObject> bad = {
+        {{"paths", QJsonArray{QString()}}}, {{"paths", QJsonArray{7}}},
+        {{"paths", QStringLiteral("a.txt")}}, {{"path", 7}}};
+    for (QJsonObject args : bad) {
+        args["op"] = QStringLiteral("diff");
+        const QJsonObject o = gitState(tmp.path(), args);
+        EXPECT_FALSE(o.value("ok").toBool()) << QJsonDocument(args).toJson().toStdString();
+        EXPECT_EQ(o.value("code").toString(), "bad_args");
+    }
+}

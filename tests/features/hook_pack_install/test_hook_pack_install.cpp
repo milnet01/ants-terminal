@@ -376,3 +376,36 @@ TEST(HookPackInstall, Inv16PackShipsAndBothSurfacesOfferIt) {
     EXPECT_TRUE(read(SRC_WELCOMEDIALOG_PATH).contains("cs::installHookPack"));
     EXPECT_TRUE(read(SRC_SETTINGSDIALOG_CPP_PATH).contains("claude_setup::installHookPack"));
 }
+
+// ANTS-8094 — a dry run creates nothing, and a copy that fails leaves the
+// settings naming only scripts that are there.
+TEST(HookPackInstall, Ants8094ScriptWritesNothingEarly) {
+    if (::geteuid() == 0) GTEST_SKIP() << "root writes into a read-only folder";
+    if (QStandardPaths::findExecutable(QStringLiteral("jq")).isEmpty())
+        GTEST_SKIP() << "jq not installed";
+    Sandbox sb;
+    const QString settings = sb.path(QStringLiteral("new/settings.json"));
+    const QString hooks = sb.path(QStringLiteral("newhooks"));
+    const auto run = [&](const QStringList &extra) {
+        QProcess p;
+        p.start(QStringLiteral("bash"),
+                QStringList{QStringLiteral(SRC_INSTALL_HOOKS_SH), QStringLiteral("--target"),
+                            settings, QStringLiteral("--hooks-dir"), hooks} + extra);
+        EXPECT_TRUE(p.waitForFinished(30000));
+        return p.exitCode();
+    };
+    EXPECT_EQ(run({QStringLiteral("--dry-run")}), 0);
+    EXPECT_FALSE(QFileInfo::exists(QFileInfo(settings).absolutePath()));
+    EXPECT_FALSE(QFileInfo::exists(hooks));
+
+    // The folder takes no new file, so the first copy fails. ants-mcpd.path is
+    // there already: the script writes it before the copies.
+    ASSERT_TRUE(writeFile(settings, "{}\n"));
+    ASSERT_TRUE(writeFile(hooks + QStringLiteral("/ants-mcpd.path"), "x\n"));
+    ASSERT_TRUE(QFile::setPermissions(hooks, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+    const int rc = run({});
+    QFile::setPermissions(hooks, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                     | QFileDevice::ExeOwner);
+    EXPECT_NE(rc, 0);
+    EXPECT_EQ(readFile(settings), QByteArray("{}\n"));
+}

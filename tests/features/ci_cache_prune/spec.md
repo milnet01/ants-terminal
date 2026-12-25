@@ -27,9 +27,10 @@ delete call needs, and has a prefix no other job uses. No job keeps an
 among the listed entries, which is what a failed save looks like, the script
 deletes nothing and says so.
 
-**INV-3 — the prune deletes every other entry of the prefix on this ref.**
-When the kept key is listed, every other listed entry is deleted by id, and
-the kept one is not.
+**INV-3 — the prune deletes every older entry of the prefix on this ref.**
+When the kept key is listed, every entry created before it is deleted by id.
+The kept one stays, and so does one created after it (ANTS-8094): that is a
+later push whose run finished first.
 
 **INV-4 — a prune failure warns and does not fail the job.** A listing or
 delete error prints a `::warning::` annotation and the script exits 0. A

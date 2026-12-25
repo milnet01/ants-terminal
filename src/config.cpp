@@ -200,7 +200,7 @@ void Config::takeChanges(const QJsonObject &was, const QJsonObject &now) {
 }
 
 namespace {
-// ANTS-5106 — a deferred save is retried this long after, at most this many
+// ANTS-5106 — a save that did not land is retried this long after, at most this many
 // times in a row; after that the next save() or ~Config writes it.
 constexpr int kSaveRetryDelayMs = 1000;
 constexpr int kMaxSaveRetries = 5;
@@ -286,9 +286,13 @@ bool Config::save() {
         scheduleSaveRetry();
         return false;
     }
-    m_saveRetry.pending = false;
-    m_saveRetry.retries = 0;
-    if (!mergeFileChanges(path)) return false;
+    // ANTS-8094 — a write that fails (a full disk) is tried again too, or the
+    // change is lost when Ants closes.
+    m_saveRetry.pending = true;
+    if (!mergeFileChanges(path)) {
+        scheduleSaveRetry();
+        return false;
+    }
 
     // Stamp schema version on every save so the next load
     // can decide whether to migrate. Cheap; idempotent.
@@ -303,6 +307,7 @@ bool Config::save() {
     if (!writeFileAtomicOwnerOnly(target, tmpPath, json, "config", TempPerms::Warn,
                                   &why)) {
         ANTS_LOG(DebugLog::Config, "%s", qUtf8Printable(why));
+        scheduleSaveRetry();
         return false;
     } else {
         // Record exactly what we wrote so MainWindow's config watcher can
@@ -311,6 +316,8 @@ bool Config::save() {
         // Apply / tab-switch). ANTS-1981.
         m_lastWrittenBytes = json;
         m_base = m_data;
+        m_saveRetry.pending = false;
+        m_saveRetry.retries = 0;
     }
     return true;
 }

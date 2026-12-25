@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """tools/qt62-guard.sh run against a stub podman. See spec.md, INV-6 and INV-7."""
 import contextlib
+import fcntl
 import os
 import shutil
 import subprocess
@@ -187,6 +188,39 @@ with tempfile.TemporaryDirectory() as tmp:
                     if line.startswith("volume:")]
     check(len(volumes) == 2 and volumes[0] != volumes[1],
           f"INV-11 two checkouts name two build volumes (got {volumes})")
+
+# INV-14 (ANTS-8094) — --clean drops a volume's markers only once it is gone,
+# and leaves a volume whose lock a run holds. The stub's volumes are files.
+CLEAN_STUB = """#!/usr/bin/env bash
+case "$1 $2" in
+    "volume ls") ls "$STUB_VOLUMES" ;;
+    "volume exists") [[ -e "$STUB_VOLUMES/$3" ]] ;;
+    "volume rm") [[ "$4" != *stuck* ]] && rm "$STUB_VOLUMES/$4" ;;
+esac
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    b = Bench(tmp)
+    with open(os.path.join(tmp, "bin", "podman"), "w") as f:
+        f.write(CLEAN_STUB)
+    vols = os.path.join(tmp, "vols")
+    os.mkdir(vols)
+    os.makedirs(b.state)
+    names = {k: f"ants-qt62-build-{k}" for k in ("free", "stuck", "held", "gone")}
+    for k, v in names.items():
+        if k != "gone":
+            open(os.path.join(vols, v), "w").close()
+        open(os.path.join(b.state, v + ".interrupted"), "w").close()
+    env = dict(b.env("clean"), STUB_VOLUMES=vols)
+    held = os.path.join(b.state, names["held"] + ".lock")
+    with open(held, "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        r = subprocess.run([GUARD, "--clean"], env=env, capture_output=True, text=True, timeout=120)
+    left = sorted(os.listdir(vols))
+    marks = sorted(n.removesuffix(".interrupted") for n in b.markers())
+    want = sorted([names["stuck"], names["held"]])
+    check(left == want, f"INV-14 only the free volume goes (left: {left})")
+    check(marks == want, f"INV-14 a volume still there keeps its marker (left: {marks})")
+    check(r.returncode == 4, f"INV-14 an incomplete clean exits 4 (got {r.returncode})")
 
 if failures:
     print(f"\n{len(failures)} failure(s)")

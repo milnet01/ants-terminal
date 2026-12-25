@@ -30,13 +30,19 @@ unit=ants-asan-nightly
 case "${1:-}" in
     --install)
         mkdir -p "$unit_dir" || exit 1
+        # Quoted, because systemd splits ExecStart on spaces and reads % as the
+        # start of a specifier.
+        exec_path=$repo_root/tools/asan-nightly.sh
+        exec_path=${exec_path//\\/\\\\}
+        exec_path=${exec_path//\"/\\\"}
+        exec_path=${exec_path//%/%%}
         cat > "$unit_dir/$unit.service" <<EOF
 [Unit]
 Description=Ants Terminal: keep build-asan warm for the push gate
 
 [Service]
 Type=oneshot
-ExecStart=$repo_root/tools/asan-nightly.sh
+ExecStart="$exec_path"
 Nice=19
 IOSchedulingClass=idle
 EOF
