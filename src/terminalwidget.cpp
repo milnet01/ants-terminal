@@ -3528,7 +3528,7 @@ QByteArray TerminalWidget::encodeLegacyKey(const QKeyEvent *event) const {
         ? QByteArrayLiteral("\x1B") : QByteArray();
     switch (event->key()) {
     case Qt::Key_Return:
-    case Qt::Key_Enter:     return esc + "\r";
+    case Qt::Key_Enter:     return esc + (m_grid->newLineMode() ? "\r\n" : "\r");
     case Qt::Key_Backspace: return esc + "\x7F";
     case Qt::Key_Tab:       return esc + "\t";
     case Qt::Key_Backtab:   return QByteArrayLiteral("\x1B[Z");

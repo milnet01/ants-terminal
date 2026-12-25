@@ -1,0 +1,239 @@
+{
+  "sgr-and-tabs": {
+    "print": "\\x1b[1;31mred\\x1b[0m\\ttab\\x1b[38;5;200mpink\\x1b[m\\r\\n\\x1b[3g\\x1b[10G\\x1bH\\r\\tstop\\r\\n\\x1b[2Itwo"
+  },
+  "scroll-region": {
+    "print": "\\x1b[2J\\x1b[H1\\r\\n2\\r\\n3\\r\\n4\\r\\n5\\r\\n6\\x1b[2;5r\\x1b[5;1H\\n\\nnew\\x1b[2;1H\\x1bM\\x1bMtop\\x1b[r\\x1b[10;1Hafter"
+  },
+  "insert-delete": {
+    "print": "abcdefghij\\x1b[1;3H\\x1b[2@XY\\r\\nabcdefghij\\x1b[2;3H\\x1b[3P\\r\\nabcdefghij\\x1b[3;3H\\x1b[4X\\r\\nL4\\r\\nL5\\x1b[4;1H\\x1b[2L\\x1b[1M\\x1b[8;1H\\x1b[4hins\\x1b[8;1HAA\\x1b[4l"
+  },
+  "origin-mode": {
+    "print": "\\x1b[5;10r\\x1b[?6h\\x1b[HA\\x1b[99;1HB\\x1b[2;2HC\\x1b[?6l\\x1b[HD\\x1b[r"
+  },
+  "wide-characters": {
+    "print": "\\xe4\\xb8\\xad\\xe6\\x96\\x87x\\x1b[1;2Ho\\r\\n\\xe4\\xb8\\xad\\xe6\\x96\\x87\\x1b[2;2H\\x1b[P\\r\\n\\x1b[80G\\xe4\\xb8\\xad\\r\\ne\\xcc\\x81a"
+  },
+  "wrap": {
+    "print": "\\x1b[1;78Habcdef\\x1b[?7l\\x1b[4;78Habcdef\\x1b[?7h\\x1b[6;80HZ\\bY\\x1b[8;80HZ\\r\\nn"
+  },
+  "line-drawing": {
+    "print": "\\x1b(0lqqqk\\r\\nx\\x1b(B x \\x1b(0x\\r\\nmqqqj\\x1b(B\\r\\n\\x1b)0\\x0eaf\\x0faf"
+  },
+  "alternate-screen": {
+    "print": "main\\x1b[?1049hother\\x1b[5;5Hthere\\x1b[?1049lback"
+  },
+  "save-restore": {
+    "print": "\\x1b[3;3H\\x1b7\\x1b[1;5r\\x1b[?6h\\x1b[2;2H\\x1b8here\\x1b[r\\x1b[s\\x1b[9;9H\\x1b[uu\\x1b[5b"
+  },
+  "erase": {
+    "print": "\\x1b#8\\x1b[5;5H\\x1b[1K\\x1b[7;5H\\x1b[K\\x1b[9;5H\\x1b[2K\\x1b[12;40H\\x1b[J\\x1b[3;40H\\x1b[1J"
+  },
+  "vim": {
+    "run": [
+      "vim",
+      "-u",
+      "NONE",
+      "-i",
+      "NONE",
+      "-n"
+    ],
+    "env": {},
+    "keys": [
+      "ione two three\\e",
+      "yy40p",
+      "gg:set number\\r",
+      ":split\\r",
+      "\\x17j3dd",
+      "/three\\r",
+      "GVkkd",
+      "u",
+      "\\x06",
+      ":help\\r",
+      ":qa!\\r"
+    ]
+  },
+  "htop": {
+    "run": [
+      "htop",
+      "-d",
+      "100"
+    ],
+    "keys": [
+      "\\e[B\\e[B",
+      "t",
+      "h",
+      "q"
+    ]
+  },
+  "tmux": {
+    "run": [
+      "tmux",
+      "-L",
+      "ants-screens",
+      "-f",
+      "/dev/null",
+      "new-session",
+      "sh"
+    ],
+    "env": {
+      "PS1": "$ "
+    },
+    "keys": [
+      "echo one\\r",
+      "\\x02%",
+      "echo two\\r",
+      "\\x02\"",
+      "seq 1 60\\r",
+      "\\x02z",
+      "\\x02z",
+      "\\x02[\\e[5~",
+      "q",
+      "\\x02:kill-server\\r"
+    ]
+  },
+  "nvim": {
+    "run": [
+      "nvim",
+      "-u",
+      "NONE",
+      "-i",
+      "NONE",
+      "-n"
+    ],
+    "keys": [
+      "ione two three\\e",
+      "yy40p",
+      ":set number\\r",
+      ":vsplit\\r",
+      "/three\\r",
+      "GVkkd",
+      "u",
+      ":qa!\\r"
+    ]
+  },
+  "less": {
+    "run": [
+      "sh",
+      "-c",
+      "seq 1 500 | sed \"s/$/ line of text/\" | less"
+    ],
+    "env": {
+      "LESS": "",
+      "LESSHISTFILE": "-"
+    },
+    "keys": [
+      " ",
+      " ",
+      "b",
+      "/250\\r",
+      "G",
+      "k",
+      "q"
+    ]
+  },
+  "vttest-cursor": {
+    "run": [
+      "vttest",
+      "24x80.80"
+    ],
+    "keys": [
+      "1\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "0\\r"
+    ]
+  },
+  "vttest-screen": {
+    "run": [
+      "vttest",
+      "24x80.80"
+    ],
+    "keys": [
+      "2\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "0\\r"
+    ]
+  },
+  "vttest-insert-delete": {
+    "run": [
+      "vttest",
+      "24x80.80"
+    ],
+    "keys": [
+      "8\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "0\\r"
+    ]
+  },
+  "vttest-reports": {
+    "run": [
+      "vttest",
+      "24x80.80"
+    ],
+    "keys": [
+      "6\\r",
+      "3\\r",
+      "\\r",
+      "4\\r",
+      "\\r",
+      "5\\r",
+      "\\r",
+      "6\\r",
+      "\\r",
+      "7\\r",
+      "\\r",
+      "2\\r",
+      "\\r",
+      "\\r",
+      "\\r",
+      "0\\r"
+    ],
+    "expect": {
+      "2": [
+        "means \"TERMINAL OK\"",
+        "R  -- OK"
+      ],
+      "8": [
+        "  ok"
+      ],
+      "10": [
+        "-- OK"
+      ],
+      "14": [
+        "<13> <10>  -- OK",
+        "<13>  -- OK"
+      ]
+    }
+  }
+}

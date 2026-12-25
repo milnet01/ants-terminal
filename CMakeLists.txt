@@ -2605,6 +2605,7 @@ if(ANTS_TESTS)
                 # ANTS-5082 — mistyped theme colours fall back; oversized theme files are skipped.
                 tests/features/user_theme_loading/test_user_theme_loading.cpp
                 tests/features/origin_mode_correctness/test_origin_mode.cpp
+                tests/features/vt_modes_and_reports/test_vt_modes_and_reports.cpp
                 tests/features/osc_color_query/test_osc_color_query.cpp
                 # ANTS-4456 — OSC 0/2 title is bounded, both ways in.
                 tests/features/osc_title_cap/test_osc_title_cap.cpp

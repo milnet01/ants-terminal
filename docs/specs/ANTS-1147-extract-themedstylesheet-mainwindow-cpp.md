@@ -216,7 +216,7 @@ non-GUI test can call them directly and assert string contents).
   - `themedstylesheet::buildStatusProcessStylesheet(`
   - `themedstylesheet::buildGitSeparatorStylesheet(`
   - `themedstylesheet::buildChipStylesheet(`
-- **INV-5** `MainWindow::refreshRepoVisibility` body calls
+- **INV-5** `MainWindow::showRepoBadges` body calls
   `themedstylesheet::buildChipStylesheet(` — the chip helper
   is reused.
 - **INV-6** `MainWindow::updateStatusBar` body contains the

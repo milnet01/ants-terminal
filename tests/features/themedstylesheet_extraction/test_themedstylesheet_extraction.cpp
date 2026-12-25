@@ -173,17 +173,17 @@ TEST(ThemedstylesheetExtraction, Main) {
     if (!contains(applyTheme, "setTabTextColors(themedstylesheet::mutedText(theme),"))
         { fail("INV-9", "applyTheme gives the tab bar another resting text colour"); }
 
-    // INV-5 — refreshRepoVisibility reuses buildChipStylesheet. The
+    // INV-5 — showRepoBadges reuses buildChipStylesheet. The
     // function definition + a buildChipStylesheet call inside it.
     {
-        const auto sigPos = mw.find("void MainWindow::refreshRepoVisibility(");
+        const auto sigPos = mw.find("void MainWindow::showRepoBadges(");
         if (sigPos == std::string::npos)
-            { fail("INV-5", "mainwindow.cpp missing MainWindow::refreshRepoVisibility"); return; }
+            { fail("INV-5", "mainwindow.cpp missing MainWindow::showRepoBadges"); return; }
         const auto nextDef = mw.find("\nvoid MainWindow::", sigPos + 1);
         const std::string body = mw.substr(sigPos,
             nextDef == std::string::npos ? std::string::npos : nextDef - sigPos);
         if (!contains(body, "themedstylesheet::buildChipStylesheet("))
-            { fail("INV-5", "refreshRepoVisibility no longer reuses buildChipStylesheet"); }
+            { fail("INV-5", "showRepoBadges no longer reuses buildChipStylesheet"); }
     }
 
     // INV-6 — cache-and-compare guard locked in.

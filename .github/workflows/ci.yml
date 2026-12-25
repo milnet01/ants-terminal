@@ -389,6 +389,32 @@ jobs:
       - name: Fuzz
         run: timeout 20m tools/fuzz-terminal.sh 600
 
+  # ANTS-1003, ANTS-1004, ANTS-1006 — vttest, vim, htop, tmux, neovim and less on
+  # Ants' screen, compared with xterm's and kitty's for the same bytes.
+  compare-terminals:
+    name: Compare with xterm and kitty
+    runs-on: ubuntu-24.04
+    if: github.event_name != 'push'
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Qt6, the terminals and the programs (cached)
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899  # v2.1.0
+        with:
+          packages: >-
+            build-essential pkg-config
+            qt6-base-dev qt6-base-dev-tools
+            xterm xvfb xauth kitty
+            vttest vim htop tmux neovim less
+          version: 1.0
+
+      - name: Compare
+        run: SCREENS_NEED_ALL=1 timeout 20m tools/compare-terminals.sh
+
   # B1 (docs/standards/ci-build.md) — compile-guard on the RELEASE
   # baseline. release.yml builds the AppImage on ubuntu-22.04 / Qt 6.2.x
   # (qt6-base-dev unpinned from apt);

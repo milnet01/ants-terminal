@@ -426,6 +426,9 @@ public:
     // from GUI-thread paint and from the parse-worker, both pointer-
     // sized loads, no atomicity concern.
     bool originMode() const { return m_originMode; }
+    // LNM: a line feed also returns the cursor to column 1, and the Return key
+    // sends CR LF.
+    bool newLineMode() const { return m_newLineMode; }
     bool autoWrap() const { return m_autoWrap; }
     bool bracketedPaste() const { return m_bracketedPaste; }
     CursorShape cursorShape() const { return m_cursorShape; }
@@ -908,12 +911,15 @@ private:
 
     // CSI helpers
     void handleSGR(const std::vector<int> &params, const std::vector<bool> &colonSep = {});
+    void setAnsiModes(const std::vector<int> &params, bool on);
     void eraseInDisplay(int mode);
     void eraseInLine(int mode);
     void insertLines(int count);
     void deleteLines(int count);
     void deleteChars(int count);
     void insertBlanks(int count);
+    void screenAlignmentPattern();
+    void columnModeChanged();
     void scrollUp(int count);
     void scrollDown(int count);
     void setCursorPos(int row, int col);
@@ -1055,6 +1061,9 @@ private:
     // Modes
     bool m_originMode = false;
     bool m_autoWrap = true;
+    bool m_insertMode = false;  // IRM: a printed character pushes the rest along
+    bool m_newLineMode = false;  // LNM: see newLineMode()
+    bool m_allowColumnMode = false;  // CSI ? 40 h: see columnModeChanged()
     bool m_wrapNext = false;  // delayed wrap
     // ANTS-8049 — which character sets print ASCII as DEC line drawing
     // (ESC ( 0, ESC ) 0), and which of the two is in use (SO, SI).

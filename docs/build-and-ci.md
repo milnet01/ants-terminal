@@ -32,6 +32,20 @@ or Qt-major updates. **Cppcheck:** pass `--library=qt`, on Qt projects only.
 in `tests/fuzz/corpus/` and the normal suite replays it. Contract:
 `tests/features/terminal_fuzz_corpus/spec.md`.
 
+## Screens against other terminals
+
+`tools/compare-terminals.sh [case...]` runs vttest, vim, htop, tmux, neovim,
+less and short byte streams on Ants' own screen, gives xterm and kitty the same
+bytes, and compares the text row by row. CI runs it nightly. Nothing opens on
+your desktop.
+
+- A screen that matches neither terminal fails. One that matches either passes,
+  since the two then disagree with each other; it is printed as a note.
+- The cases are `tests/screens/cases.json`, one screen per line of `keys`. A
+  screen that should differ goes in `tests/screens/known-differences.json` with
+  its reason, and fails once it matches again.
+- Colours and text styles are not compared.
+
 ## One build at a time
 
 Every build the gate runs waits for one machine-wide lock, so two checkouts

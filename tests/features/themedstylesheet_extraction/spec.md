@@ -29,7 +29,7 @@ exercised without instantiating any QWidget).
   body (substring grep for distinctive markers must return zero).
 - **INV-4** `mainwindow.cpp::applyTheme` calls each of the six
   helpers (substring grep on each `themedstylesheet::build*(`).
-- **INV-5** `MainWindow::refreshRepoVisibility` calls
+- **INV-5** `MainWindow::showRepoBadges` calls
   `themedstylesheet::buildChipStylesheet` — the chip helper is
   reused across all three pre-1147 chip-style call sites.
 - **INV-6** `MainWindow::updateStatusBar` body contains the

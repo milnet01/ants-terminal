@@ -625,6 +625,7 @@ void TerminalGrid::handleAsciiPrintRun(const char *data, int len) {
         int span = remaining < available ? remaining : available;
         if (span <= 0) break;  // defensive
 
+        if (m_insertMode) insertBlanks(span);
         prepareCellWrite(row, startCol, startCol + span);
         auto &cells = line.cells;
         const CellAttrs attrs = m_currentAttrs;
@@ -720,6 +721,7 @@ void TerminalGrid::handlePrint(uint32_t cp) {
         }
     }
 
+    if (m_insertMode) insertBlanks(charWidth);
     // See tests/features/wide_char_overwrite_mate for the wide-pair contract.
     prepareCellWrite(m_cursorRow, m_cursorCol, m_cursorCol + charWidth);
 
@@ -760,6 +762,7 @@ void TerminalGrid::handleExecute(char ch) {
     case '\n':
     case '\x0B':
     case '\x0C':
+        if (m_newLineMode) carriageReturn();
         newLine();
         break;
     case '\r':
@@ -966,6 +969,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             m_scrollTop = 0;
             m_scrollBottom = m_rows - 1;
             m_originMode = false;
+            m_insertMode = false;   // newline mode stays, as in xterm
             m_autoWrap = true;
             m_cursorVisible = true;
             m_currentAttrs = defaultPen();
@@ -984,9 +988,11 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             for (int v : p) {
                 switch (v) {
                 case 1: m_applicationCursorKeys = true; break;
+                case 3: columnModeChanged(); break;
                 case 6: m_originMode = true; break;
                 case 7: m_autoWrap = true; m_wrapNext = false; break;
                 case 25: m_cursorVisible = true; break;
+                case 40: m_allowColumnMode = true; break;
                 case 1049:
                 case 47:
                 case 1047:
@@ -1003,6 +1009,8 @@ void TerminalGrid::handleCsi(const VtAction &a) {
                 default: break;  // unhandled: ignored, as xterm does
                 }
             }
+        } else if (a.intermediate.empty()) {
+            setAnsiModes(p, true);
         }
         break;
     case 'l':
@@ -1010,9 +1018,11 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             for (int v : p) {
                 switch (v) {
                 case 1: m_applicationCursorKeys = false; break;
+                case 3: columnModeChanged(); break;
                 case 6: m_originMode = false; break;
                 case 7: m_autoWrap = false; m_wrapNext = false; break;
                 case 25: m_cursorVisible = false; break;
+                case 40: m_allowColumnMode = false; break;
                 case 1049:
                 case 47:
                 case 1047:
@@ -1029,6 +1039,8 @@ void TerminalGrid::handleCsi(const VtAction &a) {
                 default: break;  // unhandled: ignored, as xterm does
                 }
             }
+        } else if (a.intermediate.empty()) {
+            setAnsiModes(p, false);
         }
         break;
     case 'X': {
@@ -1064,6 +1076,11 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             int da = p.empty() ? 0 : p[0];
             if (da == 0 && m_responseCallback)
                 sendQueryResponse("\x1B[>41;0;0c"); // xterm-like
+        } else if (a.intermediate == "=") {
+            // DA3: Tertiary Device Attributes, a unit id nobody reads. Answered
+            // because a program that asks waits for it.
+            if ((p.empty() || p[0] == 0) && m_responseCallback)
+                sendQueryResponse("\x1BP!|00000000\x1B\\");
         }
         break;
     case 'q':
@@ -1108,6 +1125,12 @@ void TerminalGrid::handleCsi(const VtAction &a) {
                                                                 : "\x1B[?997;2n");  // light
             }
         }
+        break;
+    case 'x':
+        // DECREQTPARM, with xterm's answer: no parity, eight bits, 38400 baud
+        // each way. 0 asks and allows unasked reports later, 1 only asks.
+        if (const int kind = p.empty() ? 0 : p[0]; kind <= 1 && m_responseCallback)
+            sendQueryResponse("\x1B[" + std::to_string(kind + 2) + ";1;1;128;128;1;0x");
         break;
     case 'u':
         if (a.intermediate.empty()) {
@@ -1168,6 +1191,10 @@ void TerminalGrid::handleEsc(const VtAction &a) {
         const uint8_t set = a.intermediate == "(" ? kG0Lines : kG1Lines;
         m_charsets = static_cast<uint8_t>(a.finalChar == '0' ? m_charsets | set
                                                              : m_charsets & ~set);
+        return;
+    }
+    if (a.intermediate == "#") {
+        if (a.finalChar == '8') screenAlignmentPattern();
         return;
     }
     if (a.intermediate.empty()) {
@@ -1913,6 +1940,14 @@ bool TerminalGrid::takeNotifyQuota() {
     return m_quotas.notify.takeMinute(QDateTime::currentMSecsSinceEpoch(), NOTIFY_MAX_PER_MIN);
 }
 
+// CSI Pm h and CSI Pm l without a "?". The other ANSI modes are ignored.
+void TerminalGrid::setAnsiModes(const std::vector<int> &params, bool on) {
+    for (const int mode : params) {
+        if (mode == 4) m_insertMode = on;     // IRM
+        if (mode == 20) m_newLineMode = on;   // LNM
+    }
+}
+
 void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<bool> &colonSep) {
     if (params.empty()) {
         m_currentAttrs = defaultPen();
@@ -2331,6 +2366,23 @@ void TerminalGrid::deleteChars(int count) {
     }
 }
 
+// DECALN: the whole screen becomes 'E' in plain colours, the scroll region
+// covers it all, and the cursor goes home. vttest draws its frames over it.
+void TerminalGrid::screenAlignmentPattern() {
+    m_scrollTop = 0;
+    m_scrollBottom = m_rows - 1;
+    m_wrapNext = false;
+    setCursorPos(0, 0);
+    dropErasedPromptRegions(0, m_rows - 1);
+    for (int r = 0; r < m_rows; ++r) {
+        clearRow(r);
+        for (Cell &c : screenRow(r)) {
+            c.codepoint = 'E';
+            c.attrs = defaultPen();
+        }
+    }
+}
+
 void TerminalGrid::insertBlanks(int count) {
     markScreenDirty(m_cursorRow);
     auto &row = screenRow(m_cursorRow);
@@ -2490,8 +2542,23 @@ void TerminalGrid::setCursorPos(int row, int col) {
     m_cursorCol = std::clamp(col, 0, m_cols - 1);
 }
 
+// CUU, CUD, CUF, CUB and their line variants. Moving up or down stops at the
+// scroll region's edge, unless the cursor started beyond it.
 void TerminalGrid::moveCursor(int dRow, int dCol) {
-    setCursorPos(m_cursorRow + dRow, m_cursorCol + dCol);
+    int row = m_cursorRow + dRow;
+    if (dRow < 0 && m_cursorRow >= m_scrollTop) row = std::max(row, m_scrollTop);
+    if (dRow > 0 && m_cursorRow <= m_scrollBottom) row = std::min(row, m_scrollBottom);
+    setCursorPos(row, m_cursorCol + dCol);
+}
+
+// DECCOLM asks for 132 columns or 80. The tab keeps its width, but the screen
+// is cleared as the program expects. Like xterm, only once the program has sent
+// CSI ? 40 h: `tput init` sends CSI ? 3 l, and must not clear the screen.
+void TerminalGrid::columnModeChanged() {
+    if (!m_allowColumnMode) return;
+    setScrollRegion(0, m_rows - 1);
+    eraseInDisplay(2);
+    m_wrapNext = false;
 }
 
 void TerminalGrid::setScrollRegion(int top, int bottom) {

@@ -78,3 +78,14 @@ TEST(LegacyKeyModifiers, UnmodifiedKeysUnchanged) {
     EXPECT_EQ(h.key(Qt::Key_F1, Qt::NoModifier), QByteArray("\x1BOP"));
     EXPECT_EQ(h.key(Qt::Key_A, Qt::ShiftModifier, QStringLiteral("A")), QByteArray("A"));
 }
+
+// INV-7
+TEST(LegacyKeyModifiers, ReturnFollowsNewlineMode) {
+    Harness h;
+    EXPECT_EQ(h.key(Qt::Key_Return, Qt::NoModifier), QByteArray("\r"));
+    h.feed("\x1B[20h");
+    EXPECT_EQ(h.key(Qt::Key_Return, Qt::NoModifier), QByteArray("\r\n"));
+    EXPECT_EQ(h.key(Qt::Key_Enter, Qt::AltModifier), QByteArray("\x1B\r\n"));
+    h.feed("\x1B[20l");
+    EXPECT_EQ(h.key(Qt::Key_Return, Qt::NoModifier), QByteArray("\r"));
+}

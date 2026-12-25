@@ -22,6 +22,9 @@ The test builds a real widget and passes `QKeyEvent`s to `encodeKey`.
 - **INV-6 — an unmodified key is unchanged.** `b` sends `b`, Up `CSI A`, F1
   `SS3 P`, Shift+a sends `A`.
 
+- **INV-7 — Return follows newline mode.** It sends `CR`, and `CR LF` after
+  `CSI 20 h`; Alt still puts `ESC` first.
+
 ## Not covered
 
 Alt+F, Alt+E, Alt+V, Alt+S and Alt+T open menus, and Alt+1..9 switch tabs.
