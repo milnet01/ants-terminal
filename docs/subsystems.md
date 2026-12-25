@@ -53,6 +53,9 @@ Listed only where behavior isn't obvious from the name.
   HarfBuzz ligatures. SGR mouse, focus reporting, sync output, undercurl,
   per-pixel bg alpha. (Was QOpenGLWidget pre-0.7.4; glyph-atlas
   `GlRenderer` retired in 0.7.44.)
+- `terminalref` (`ants_vt_lib`) — finds a commit hash or roadmap id in a
+  line of terminal text, and looks an id up in the roadmap files.
+  `MainWindow::openReference` opens what Ctrl+click picked. ANTS-7882.
 - `shellhistory` (`ants_core_lib`) — reads the tail of the shell's history
   file for autocomplete. `TerminalWidget` runs it on a worker. ANTS-5685.
 - `ptyhandler` — forkpty + QSocketNotifier.
@@ -288,6 +291,9 @@ Listed only where behavior isn't obvious from the name.
   for a "Resume in new session" click and the `--claude-session` client;
   `ReplyPagesSwitch`, the Settings switch that installs the plugin. Spec
   ANTS-7912.
+- `filemap` (`ants_dialogs_lib`) — lists a project's files from git with
+  their sizes and line counts, and builds the folder tree with totals.
+  `filemapdialog` is the window the File Map button opens. ANTS-7900.
 - `claudefreshstart` (`ants_dialogs_lib`) — types `/clear` into a Claude
   tab, waits for Claude Code to record a new idle session, then sends the
   selected text as its first prompt. ANTS-7883.

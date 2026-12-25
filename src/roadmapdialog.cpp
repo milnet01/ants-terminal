@@ -12,6 +12,7 @@
 // links the store PRIVATE.
 #include "roadmapsource.h"
 #include "roadmapstore.h"
+#include "terminalref.h"
 #include "roadmapshortcutsdialog.h"  // ANTS-1236 — `?` cheatsheet overlay
 #include "themes.h"
 #include "hostexec.h"   // ANTS-5598 — git and gh run on the host inside a Flatpak
@@ -1779,15 +1780,19 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
                 sectionExpanded = false;
                 continue;
             }
-            sectionExpanded = opts.expandedSections.contains(slug);
-            if (level == 2) parentExpanded = sectionExpanded;
             // ANTS-1693 — chips show the rolled-up (self + descendants)
             // tally to match the MCP.
             const SectionCounts rolled = rolledCounts.value(slug);
+            // ANTS-7882 — an id search opens the section holding the item, as
+            // it opens the item's card, and leaves the other sections out.
+            sectionExpanded = opts.expandedSections.contains(slug)
+                || (cards.idSearch() && rolled.visible > 0);
+            if (level == 2) parentExpanded = sectionExpanded;
             // INV-12: on non-Full, suppress sections with 0 visible
             // bullets. ANTS-5572 — a descendant's bullets count, so a
             // parent h2 always heads its visible sub-sections.
-            sectionVisible = (opts.activePreset == Preset::Full) || rolled.visible > 0;
+            sectionVisible = (opts.activePreset == Preset::Full && !cards.idSearch())
+                || rolled.visible > 0;
             if (sectionVisible) {
                 page.section(level, hText, slug, rolled, anchor, sectionExpanded);
                 // If expanded, emit its bullets as cards.
@@ -3174,6 +3179,22 @@ void RoadmapDialog::applyPreset(Preset p) {
     saveViewState();
     updateFilterSummaries();
     rebuild();
+}
+
+bool RoadmapDialog::hasItem(const QString &roadmapPath, const QString &id) {
+    return terminalref::roadmapHasItem(roadmapPath, archiveDirFor(roadmapPath), id);
+}
+
+void RoadmapDialog::showItem(const QString &id) {
+    applyPreset(Preset::Full);
+    // For this view only: the tab's own filters could hide the item. They are
+    // not changed in m_tabFilters, so they are back when the tab is next shown.
+    TabFilters all;
+    all.mask = filterFor(Preset::Full);
+    showTabFilters(all);
+    updateFilterSummaries();
+    if (m_searchBox)
+        m_searchBox->setText(QStringLiteral("id:") + id.section(QLatin1Char('-'), -1));
 }
 
 void RoadmapDialog::onCheckboxToggled() {

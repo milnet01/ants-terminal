@@ -508,6 +508,9 @@ void MainWindow::setupToolsMenu() {
         startWaitedForAtQuit(worker);
     });
 
+    QAction *fileMapAction = toolsMenu->addAction("Project File &Map...");
+    connect(fileMapAction, &QAction::triggered, this, &MainWindow::showFileMap);
+
     // ANTS-1721 / ANTS-1722 — native AI review dialogs (no Claude tokens).
     QMenu *reviewMenu = toolsMenu->addMenu("&Review");
     QAction *coldEyesAction = reviewMenu->addAction("&Cold-eyes Documentation Review...");

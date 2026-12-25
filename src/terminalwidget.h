@@ -6,6 +6,7 @@
 #include "shapedruncache.h"
 #include "pluginoutputcoalescer.h"
 #include "modelcommandtracker.h"   // ANTS-6437
+#include "terminalref.h"           // ANTS-7882
 
 #include <QWidget>
 #include <QClipboard>
@@ -453,6 +454,9 @@ signals:
     // actions that need to know what runs in the tab. The menu lives only for
     // the call, so connect directly.
     void contextMenuOpening(QMenu *menu);
+    // ANTS-7882 — the user opened a commit hash or a roadmap id. MainWindow
+    // checks that it names something and shows it.
+    void referenceActivated(const terminalref::Reference &reference);
     // ANTS-5078 — an export started by startExport has ended, written or not.
     void exportFinished(const QString &path, bool ok);
     void progressChanged(int state, int percent);  // OSC 9;4: state = ProgressState enum, percent = 0-100
@@ -695,6 +699,8 @@ private:
     // openFileAtPath, every other span through openHyperlink. Ctrl+Click, the
     // context menu's Open Link and URL quick-select all go through here.
     void openUrlSpan(UrlSpan span);
+    // ANTS-7882 — the commit hash or roadmap id at `cell`, if any.
+    std::optional<terminalref::Reference> referenceAtCell(const CellPos &cell) const;
 
 public:
     // Test-only probes (the *ForTest convention): the cell columns, inclusive,

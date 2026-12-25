@@ -192,6 +192,13 @@ public:
     // ANTS-6541 — Esc and the title-bar × close through here, not closeEvent.
     void done(int result) override;
 
+    // ANTS-7882 — show the one item `id`, opened: the Full tab, every status
+    // and kind on, searched by its number. Archived items are included.
+    void showItem(const QString &id);
+    // Whether the roadmap or its archives have an item `id`. Reads the files,
+    // so call it on a worker.
+    static bool hasItem(const QString &roadmapPath, const QString &id);
+
     // ANTS-7316 — what the renderer and the contents pane derive from the
     // source text and the sort order alone, never from a filter or the search
     // box: the line split and its masks, the walk-order slugs, the section

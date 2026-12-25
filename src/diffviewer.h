@@ -29,4 +29,11 @@ QDialog *show(QWidget *parent,
               const QString &themeName,
               const QString &roadmapPath = QString());
 
+// ANTS-7882 — show one commit of the repository at `cwd`: its message, the
+// files it changed and its diff. The caller has checked that `commit` exists.
+QDialog *showCommit(QWidget *parent,
+                    const QString &cwd,
+                    const QString &commit,
+                    const QString &themeName);
+
 }  // namespace diffviewer

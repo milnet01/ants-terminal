@@ -1632,6 +1632,7 @@ void MainWindow::setupStatusWidgets() {
     // which the same timer drives. Spec: docs/specs/
     // ANTS-1160-roadmap-dialog-redesign-format-spec.md §9. Test: tests/features/roadmap_status_bar_refresh/.
     connect(m_statusTimer, &QTimer::timeout, this, &MainWindow::refreshRoadmapButton);
+    connect(m_statusTimer, &QTimer::timeout, this, &MainWindow::refreshFileMapButton);
     connect(m_statusTimer, &QTimer::timeout, this, &MainWindow::refreshRepoVisibility);
     // 0.7.49 — also drive the background-tasks button refresh on the
     // status tick. Without this the liveness-sweep (mtime check on
@@ -1854,6 +1855,14 @@ void MainWindow::setupStatusBarChrome() {
     statusBar()->addPermanentWidget(m_roadmapBtn);
     connect(m_roadmapBtn, &QPushButton::clicked,
             this, &MainWindow::showRoadmapDialog);
+    m_fileMapBtn = new QPushButton(tr("File Map"), this);
+    m_fileMapBtn->setObjectName(QStringLiteral("fileMapButton"));
+    m_fileMapBtn->setToolTip(tr("The project's files as a tree, with line counts and sizes"));
+    m_fileMapBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    statusbarslot::setRetain(m_fileMapBtn, true);
+    m_fileMapBtn->hide();
+    statusBar()->addPermanentWidget(m_fileMapBtn);
+    connect(m_fileMapBtn, &QPushButton::clicked, this, &MainWindow::showFileMap);
 
     // ANTS-1323: compact build-badge chip on the right edge of the
     // status bar — surfaces the running version + build date + build
@@ -2541,6 +2550,7 @@ void MainWindow::refreshStatusBarForActiveTab() {
             m_claudeStatusBarController->resetForTabSwitch();
         if (m_roadmapBtn) m_roadmapBtn->hide();
         m_roadmapPath.clear();
+        if (m_fileMapBtn) m_fileMapBtn->hide();
         hideRepoBadges();
         if (m_claudeStatusBarController) {  // ANTS-3579 — no tab → hide the pill
             m_claudeStatusBarController->refreshTokensSavedChip();
@@ -2586,6 +2596,7 @@ void MainWindow::refreshStatusBarForActiveTab() {
     if (m_claudeStatusBarController)
         m_claudeStatusBarController->refreshBgTasksButton();
     refreshRoadmapButton();
+    refreshFileMapButton();
     refreshRepoVisibility();
     // ANTS-3579 (INV-7) — re-scope the tokens-saved pill to the new tab's
     // project, so a tab switch shows that project's savings with no MCP call.

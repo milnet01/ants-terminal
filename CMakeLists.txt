@@ -999,6 +999,7 @@ add_library(ants_vt_lib STATIC
     src/terminalgrid_images.cpp
     src/scrollbackexporter.cpp
     src/terminalwidget.cpp
+    src/terminalref.cpp       # ANTS-7882
     src/kittyplaceholder.cpp  # ANTS-7203
     src/terminalaccessible.cpp
     src/themes.cpp
@@ -1189,6 +1190,9 @@ add_library(ants_dialogs_lib STATIC
     src/roadmapdialog.cpp
     src/roadmapshortcutsdialog.cpp
     src/diffviewer.cpp
+    # ANTS-7900 — the project file map.
+    src/filemap.cpp
+    src/filemapdialog.cpp
     # ANTS-6806 — the "Work in progress" lines diffviewer renders.
     src/reviewwip.cpp
     src/sshdialog.cpp
@@ -4461,6 +4465,10 @@ if(ANTS_TESTS)
     ants_add_gui_bundle(test_dialogs
         LIBS    ${ANTS_FULL_STACK_LIBS}
         SOURCES tests/features/settings_dependency_gating/test_settings_dependency_gating.cpp
+                # ANTS-7900 — the project file map.
+                tests/features/project_file_map/test_project_file_map.cpp
+                # ANTS-7882 — a commit hash or roadmap id opened by Ctrl+click.
+                tests/features/terminal_references/test_terminal_references.cpp
                 # ANTS-5390 — the About dialog never clips its body.
                 tests/features/about_dialog_fits/test_about_dialog_fits.cpp
                 # ANTS-6911 — Help → Report an Issue's link and log warning.

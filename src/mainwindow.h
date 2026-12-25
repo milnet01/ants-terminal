@@ -26,6 +26,7 @@ class TitleBar;
 class OpaqueMenuBar;
 class OpaqueStatusBar;
 class TerminalWidget;
+namespace terminalref { struct Reference; }
 class CommandPalette;
 class AiDialog;
 class SshDialog;
@@ -613,6 +614,7 @@ private:
     // highlight from CHANGELOG [Unreleased] + recent commits).
     QPushButton *m_roadmapBtn = nullptr;
     QString m_roadmapPath;  // last canonical path the button was wired against
+    QPushButton *m_fileMapBtn = nullptr;
     // 0.7.45 — Repo visibility badge. Small Public/Private indicator
     // for the active tab's GitHub repo. Hidden when the cwd isn't a
     // GitHub repo or `gh` is unavailable.
@@ -694,6 +696,11 @@ private:
     QString mcpGetEnvironment(const QJsonObject &args);
     QString mcpGetText(const QJsonObject &args);
     void showDiffViewer();
+    // ANTS-7882 — opens the commit or roadmap item the user picked in
+    // `terminal`, or says in the status bar that there is none.
+    void openReference(TerminalWidget *terminal, const terminalref::Reference &reference);
+    void openCommit(const QString &cwd, const QString &hash);
+    void openRoadmapItem(const QString &cwd, const QString &id);
     // ANTS-7883 — adds "Start Fresh Claude Session With Selection" to a tab's
     // context menu when Claude Code runs in it and text is selected.
     void offerFreshClaudeStart(TerminalWidget *terminal, QMenu *menu);
@@ -714,6 +721,10 @@ private:
     // Open the Roadmap dialog against m_roadmapPath. Non-modal so the
     // user can keep typing in the terminal while reading.
     void showRoadmapDialog();
+    // ANTS-7900 — shows the File Map button when the active tab is in a git
+    // repository, and opens the map of that repository.
+    void refreshFileMapButton();
+    void showFileMap();
     // 0.7.45 — Probe the active tab's cwd for a `.git` ancestor,
     // parse `[remote "origin"]` from `.git/config` to extract
     // owner/repo, and show a "Public" / "Private" badge resolved via

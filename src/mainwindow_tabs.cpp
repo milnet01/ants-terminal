@@ -390,6 +390,10 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
 
     connect(terminal, &TerminalWidget::contextMenuOpening, this,
             [this, terminal](QMenu *menu) { offerFreshClaudeStart(terminal, menu); });
+    connect(terminal, &TerminalWidget::referenceActivated, this,
+            [this, terminal](const terminalref::Reference &reference) {
+        openReference(terminal, reference);
+    });
 
     // Apply highlight and trigger rules from config
     terminal->setHighlightRules(m_config.highlightRules());

@@ -3,6 +3,7 @@
 
 #include "clipboardguard.h"
 #include "dialogchrome.h"
+#include "filemap.h"      // countLines
 #include "futurecallback.h"  // ANTS-7956 — work off the GUI thread
 #include "themes.h"
 #include "treewatcher.h"
@@ -116,41 +117,13 @@ public:
 // ANTS-3632 — total line count of a working-tree file, for the "(N lines)"
 // suffix in the Status list. Returns -1 when the count would be absent or
 // meaningless, and the caller then renders no suffix: a deleted path, an
-// unreadable file, a binary, or a file past kMaxScanBytes. Failing soft
+// unreadable file, a binary, or one over countLines' size limit. Failing soft
 // matters more than completeness here — a wrong number next to a filename
 // is worse than no number.
-//
-// Read in fixed-size chunks rather than readAll(): the Status list routinely
-// includes multi-MiB files, such as this repo's own ROADMAP.md, and the
-// dialog should not hold a whole file in memory just to count newlines.
 int fileLineCountUncached(const QString &absPath) {
     QFile f(absPath);
     if (!f.open(QIODevice::ReadOnly)) return -1;
-    constexpr qint64 kMaxScanBytes = 64LL * 1024 * 1024;
-    if (f.size() > kMaxScanBytes) return -1;
-
-    constexpr int kChunk = 64 * 1024;
-    QByteArray buf(kChunk, Qt::Uninitialized);
-    qint64 lines = 0;
-    bool   sawAny = false;
-    char   last = '\n';
-    while (true) {
-        const qint64 n = f.read(buf.data(), kChunk);
-        if (n <= 0) break;
-        // Binary sniff on the first chunk only — same test the New-files
-        // renderer uses. A NUL anywhere later is vanishingly rare in a
-        // file whose head is clean, and re-checking every chunk would
-        // double the scan cost for no practical gain.
-        if (!sawAny && buf.left(static_cast<int>(n)).contains('\0')) return -1;
-        sawAny = true;
-        for (qint64 i = 0; i < n; ++i) {
-            if (buf.at(static_cast<int>(i)) == '\n') ++lines;
-        }
-        last = buf.at(static_cast<int>(n - 1));
-    }
-    if (!sawAny) return 0;              // empty file
-    if (last != '\n') ++lines;          // count a final unterminated line
-    return static_cast<int>(lines);
+    return static_cast<int>(FileMap::countLines(f));
 }
 
 // ANTS-5109 — every refresh re-read every Status file in full to count its
@@ -236,6 +209,10 @@ struct ProbeState {
     int pending = 6;
     quint64 generation = 0;      // ANTS-5059 — which refresh round
     bool diffTruncated = false;  // ANTS-5059 — diff cut at the cap
+    // What `diff` holds: its section's title and the command that prints it
+    // whole. showCommit() names its own.
+    QString diffTitle = QStringLiteral("Diff");
+    QString diffCommand = QStringLiteral("git diff");
 };
 
 // The Review Changes HTML for one finished round: the Work in progress,
@@ -473,7 +450,7 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
         html += "\n";
     }
     if (!state->diff.isEmpty()) {
-        section(QStringLiteral("Diff"));
+        section(state->diffTitle);
         // ANTS-1640 — normalise leading whitespace in the diffstat
         // region so the file-list block sits flush against the left
         // margin. git emits one leading space on every stat row +
@@ -542,8 +519,8 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
         if (state->diffTruncated)   // ANTS-5059
             html += QStringLiteral(
                 "<span style='color: %1;'>… diff truncated at %2 — run "
-                "git diff in a terminal for the rest.</span>\n")
-                .arg(lth.ansi[3].name(), kMaxProbeLabel);
+                "%3 in a terminal for the rest.</span>\n")
+                .arg(lth.ansi[3].name(), kMaxProbeLabel, state->diffCommand.toHtmlEscaped());
     }
     html += newFilesHtml;   // rendered above, before Status
 
@@ -583,7 +560,7 @@ void wireCopyButton(QPushButton *copyBtn,
             combined += "# Unpushed across all branches\n"
                       + state->crossUnpushed + "\n\n";
         if (!state->diff.isEmpty())
-            combined += "# Diff\n" + state->diff;
+            combined += "# " + state->diffTitle + "\n" + state->diff;
         if (state->diffTruncated)   // ANTS-5059
             combined += QStringLiteral("\n[diff truncated at %1]\n").arg(kMaxProbeLabel);
         clipboardguard::writeText(combined,
@@ -1235,6 +1212,57 @@ QDialog *show(QWidget *parent,
     // Initial arm.
     reseed();
 
+    return dialog;
+}
+
+QDialog *showCommit(QWidget *parent, const QString &cwd, const QString &commit,
+                    const QString &themeName) {
+    auto *dialog = new QDialog(parent);
+    auto *probeHost = new ProbeHost(dialog);
+    dialog->setObjectName(QStringLiteral("commitDialog"));
+    dialog->setWindowTitle(QStringLiteral("Commit %1").arg(commit.left(12)));
+    dialog->setMinimumSize(600, 400);
+    dialog->resize(800, 600);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto chrome = DialogChrome::install(dialog, themeName, /*resizable=*/true,
+                                        QStringLiteral("DiffViewer"));
+
+    auto *layout = new QVBoxLayout(chrome.contentArea);
+    auto *viewer = makeViewer(dialog, themeName);
+    installBackToTop(viewer, themeName);
+    auto *btnBox = new QHBoxLayout;
+    auto *copyBtn = new QPushButton("Copy Commit", dialog);
+    auto *closeBtn = new QPushButton("Close", dialog);
+    btnBox->addStretch();
+    btnBox->addWidget(copyBtn);
+    btnBox->addWidget(closeBtn);
+    QObject::connect(closeBtn, &QPushButton::clicked, dialog, &QDialog::close);
+    layout->addWidget(viewer);
+    layout->addLayout(btnBox);
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+
+    // One round of one probe through show()'s own renderer. A commit does not
+    // change, so there is no watcher and no refresh.
+    auto view = std::make_shared<ReviewView>();
+    view->dialog = dialog;
+    view->viewer = viewer;
+    view->copyBtn = copyBtn;
+    view->probeHost = probeHost;
+    view->cwd = cwd;
+    view->themeName = themeName;
+    view->gitEnv = QProcessEnvironment::systemEnvironment();
+    view->gitEnv.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
+    auto state = std::make_shared<ProbeState>();
+    state->cwd = cwd;
+    state->diffTitle = QStringLiteral("Commit %1").arg(commit);
+    state->diffCommand = QStringLiteral("git show %1").arg(commit);
+    const auto finalize = [view, state]() { renderRound(view, state); };
+    startProbe(dialog, probeHost, cwd, view->gitEnv, finalize, view->roundProcs,
+               {"-c", "core.quotePath=false", "show", "--no-color", "--stat", "--patch",
+                commit, "--"},
+               &ProbeState::diff, state.get(), &ProbeState::diffTruncated);
     return dialog;
 }
 

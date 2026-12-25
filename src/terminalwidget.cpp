@@ -4283,6 +4283,10 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
                     return;
                 }
             }
+            if (const auto reference = referenceAtCell(cell)) {
+                emit referenceActivated(*reference);
+                return;
+            }
         }
         // Alt+Click: rectangular selection mode start OR semantic output select
         if (event->modifiers() & Qt::AltModifier) {
@@ -4420,6 +4424,10 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent *event) {
             break;
         }
     }
+    // ANTS-7882 — a hash or an id is not underlined, as it may name nothing;
+    // the hand shows it can be opened while Ctrl is held.
+    if (!onLink && (event->modifiers() & Qt::ControlModifier))
+        onLink = referenceAtCell(cell).has_value();
     setCursor(onLink ? Qt::PointingHandCursor : restingCursor());
 
     // Repaint if hover state changed
@@ -5159,6 +5167,13 @@ bool TerminalWidget::confirmOpenLocalFile(const QString &path) {
     box.setStandardButtons(QMessageBox::Open | QMessageBox::Cancel);
     box.setDefaultButton(QMessageBox::Cancel);
     return box.exec() == QMessageBox::Open;
+}
+
+std::optional<terminalref::Reference>
+TerminalWidget::referenceAtCell(const CellPos &cell) const {
+    const QString text = lineText(cell.line);
+    if (text.isEmpty()) return std::nullopt;
+    return terminalref::referenceAt(text, lineColumns(cell.line).offsetAt(cell.col));
 }
 
 void TerminalWidget::openUrlSpan(UrlSpan span) {
@@ -6505,6 +6520,14 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
             });
             break;
         }
+    }
+    if (const auto reference = referenceAtCell(cell)) {
+        const bool commit = reference->kind == terminalref::Reference::Kind::Commit;
+        QAction *open = menu.addAction(
+            (commit ? QStringLiteral("Open Commit %1") : QStringLiteral("Open Roadmap Item %1"))
+                .arg(reference->text));
+        connect(open, &QAction::triggered, this,
+                [this, r = *reference]() { emit referenceActivated(r); });
     }
 
     // Command-block actions (0.7.0) — when the right-click lands inside an

@@ -255,15 +255,15 @@ QString buildAppStylesheet(const Theme &theme) {
         "QScrollArea > QWidget#qt_scrollarea_viewport,"
         "QScrollArea > QWidget#qt_scrollarea_viewport > QWidget"
         "  { background: transparent; }"
-        "QListWidget, QTreeWidget, QTableWidget { background-color: %1; color: %3;"
+        "QListWidget, QTreeView, QTableWidget { background-color: %1; color: %3;"
         "  border: 1px solid %4; selection-background-color: %5; selection-color: %7;"
         "  alternate-background-color: %2; outline: none; }"
-        "QListWidget::item:hover, QTreeWidget::item:hover, QTableWidget::item:hover"
+        "QListWidget::item:hover, QTreeView::item:hover, QTableWidget::item:hover"
         "  { background: %2; }"
         // ANTS-7301 — after the hover rule, so a selected row under the
         // pointer keeps the selection colours; the hover background is close
         // to the selection's text colour.
-        "QListWidget::item:selected, QTreeWidget::item:selected,"
+        "QListWidget::item:selected, QTreeView::item:selected,"
         "  QTableWidget::item:selected { background: %5; color: %7; }"
         "QHeaderView::section { background-color: %2; color: %3;"
         "  border: 1px solid %4; padding: 4px 8px; }"

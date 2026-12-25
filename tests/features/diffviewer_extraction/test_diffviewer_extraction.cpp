@@ -139,7 +139,7 @@ static int runMain() {
         "section(QStringLiteral(\"Unpushed commits (current branch)\"))",
         "section(QStringLiteral(\"Branches\"))",
         "section(QStringLiteral(\"Unpushed across all branches\"))",
-        "section(QStringLiteral(\"Diff\"))",
+        "diffTitle = QStringLiteral(\"Diff\")",   // ANTS-7882 — a commit has its own
         "No status, diff, or unpushed commits",
     };
     for (const char *s : kUserStrings) {

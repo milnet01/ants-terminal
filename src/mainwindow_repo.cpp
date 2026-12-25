@@ -6,6 +6,12 @@
 #include "repobadge.h"          // ANTS-6295 — the query, and the open-work text
 #include "mainwindow_internal.h"
 #include "terminalwidget.h"
+#include "diffviewer.h"
+#include "filemapdialog.h"
+#include "futurecallback.h"
+#include "gitwrap.h"
+#include "remotecontrol.h"
+#include "roadmapdialog.h"
 #include "themes.h"             // ANTS-1325: include directly where Themes:: is called
 #include "hostexec.h"          // ANTS-5598 — git and gh run on the host inside a Flatpak
 #include "themedstylesheet.h"
@@ -17,6 +23,7 @@
 #include <QPointer>
 #include <QStandardPaths>
 #include <QDir>
+#include <QFileInfo>
 #include <QProcess>
 #include <QFile>
 #include <QNetworkAccessManager>
@@ -189,6 +196,96 @@ void MainWindow::refreshRepoVisibility() {
     // kill() delivers finished, which caches the failure and clears the flag.
     QTimer::singleShot(15000, proc, [proc]() {
         if (proc->state() != QProcess::NotRunning) proc->kill();
+    });
+}
+
+void MainWindow::refreshFileMapButton() {
+    if (!m_fileMapBtn) return;
+    const TerminalWidget *t = focusedTerminal();
+    m_fileMapBtn->setVisible(t && !GitRepo::rootOf(t->shellCwd()).isEmpty());
+}
+
+void MainWindow::showFileMap() {
+    const TerminalWidget *t = focusedTerminal();
+    const QString root = t ? GitRepo::rootOf(t->shellCwd()) : QString();
+    if (root.isEmpty()) {
+        showStatusMessage(QStringLiteral("The file map needs a folder in a git repository"), 4000);
+        return;
+    }
+    auto *dlg = new FileMapDialog(root, m_currentTheme, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+}
+
+void MainWindow::openReference(TerminalWidget *terminal,
+                               const terminalref::Reference &reference) {
+    const QString cwd = terminal->shellCwd();
+    if (cwd.isEmpty()) {
+        showStatusMessage(QStringLiteral("Could not tell which folder %1 belongs to")
+                              .arg(reference.text), 4000);
+        return;
+    }
+    switch (reference.kind) {
+        case terminalref::Reference::Kind::Commit:
+            openCommit(cwd, reference.text);
+            break;
+        case terminalref::Reference::Kind::RoadmapItem:
+            openRoadmapItem(cwd, reference.text);
+            break;
+    }
+}
+
+void MainWindow::openCommit(const QString &cwd, const QString &hash) {
+    const QString none = QStringLiteral("No commit %1 in this repository").arg(hash);
+    auto *proc = new QProcess(this);
+    proc->setWorkingDirectory(cwd);
+    proc->setProcessEnvironment(GitWrap::readOnlyEnvironment());
+    proc->setProgram(QStringLiteral("git"));
+    proc->setArguments({QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                        QStringLiteral("--quiet"), hash + QStringLiteral("^{commit}")});
+    connect(proc, &QProcess::finished, this,
+            [this, proc, cwd, none](int code, QProcess::ExitStatus status) {
+        const QString full = QString::fromLatin1(proc->readAllStandardOutput()).trimmed();
+        proc->deleteLater();
+        if (status != QProcess::NormalExit || code != 0 || full.isEmpty())
+            showStatusMessage(none, 4000);
+        else
+            diffviewer::showCommit(this, cwd, full, m_currentTheme);
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;   // finished follows otherwise
+        proc->deleteLater();
+        showStatusMessage(QStringLiteral("Could not run git"), 4000);
+    });
+    HostExec::start(*proc);
+    QTimer::singleShot(10000, proc, [proc]() {
+        if (proc->state() != QProcess::NotRunning) proc->kill();
+    });
+}
+
+void MainWindow::openRoadmapItem(const QString &cwd, const QString &id) {
+    const QString canonical = QFileInfo(cwd).canonicalFilePath();
+    const QString path = canonical.isEmpty() ? QString() : RemoteControl::roadmapFileFor(canonical);
+    if (path.isEmpty()) {
+        showStatusMessage(QStringLiteral("This project has no roadmap"), 4000);
+        return;
+    }
+    const auto found = runOnGlobalPool([path, id]() {
+        return RoadmapDialog::hasItem(path, id);
+    });
+    onFutureFinished(found, this, [this, path, id](const QFuture<bool> &done) {
+        if (!done.result()) {
+            showStatusMessage(QStringLiteral("No item %1 in this project's roadmap").arg(id), 4000);
+            return;
+        }
+        auto *dlg = new RoadmapDialog(path, m_currentTheme, this, &m_config);
+        dlg->setAttribute(Qt::WA_DeleteOnClose);
+        dlg->showItem(id);
+        dlg->show();
+        dlg->raise();
+        dlg->activateWindow();
     });
 }
 
