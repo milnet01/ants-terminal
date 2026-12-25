@@ -631,6 +631,13 @@ TEST(McpCiReport, Ants6701GateHistoryNewestFirst) {
     EXPECT_EQ(capped.value("runs").toArray().at(0).toObject().value("n").toInt(),
               CiHistory::Options().runLimit);
     EXPECT_TRUE(capped.value("truncated").toBool()) << "the oldest record was dropped";
+
+    // A file the hook cannot have written is not read into memory.
+    p.write(QStringLiteral(".git/ci-gate/history.jsonl"),
+            "{\"sha\":\"big\"}\n" + QByteArray(4 * 1024 * 1024, ' '));
+    const QJsonObject huge = p.call(gate);
+    EXPECT_TRUE(huge.value("runs").toArray().isEmpty()) << "a file over 4 MiB was read";
+    EXPECT_FALSE(huge.value("note").toString().isEmpty());
 }
 
 // A linked worktree reads the history in the repository's common git dir.

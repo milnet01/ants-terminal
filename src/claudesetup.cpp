@@ -151,7 +151,7 @@ qsizetype jsonSpaceEnd(const QByteArray &t, qsizetype i) {
     return i;
 }
 
-// One past the value starting at \`i\`.
+// One past the value starting at `i`.
 qsizetype jsonValueEnd(const QByteArray &t, qsizetype i) {
     int depth = 0;
     bool inString = false;
@@ -182,7 +182,7 @@ QByteArray compactJson(const QJsonValue &v) {
     return wrapped.mid(1, wrapped.size() - 2);
 }
 
-// The items of an object's or array's text; \`closing\` gets the space before
+// The items of an object's or array's text; `closing` gets the space before
 // its closing bracket.
 QList<JsonItem> jsonItems(const QByteArray &t, QByteArray &closing) {
     QList<JsonItem> items;
@@ -226,8 +226,8 @@ bool repeatsKey(const QByteArray &t) {
     return false;
 }
 
-// A new value: on one line when \`lead\` holds no line break, else indented from
-// \`lead\`'s own depth in steps of \`unit\`.
+// A new value: on one line when `lead` holds no line break, else indented from
+// `lead`'s own depth in steps of `unit`.
 QByteArray newJson(const QJsonValue &v, const QByteArray &lead, const QByteArray &unit) {
     const qsizetype nl = lead.lastIndexOf('\n');
     const bool empty = v.isObject() ? v.toObject().isEmpty() : v.toArray().isEmpty();
@@ -249,7 +249,7 @@ QByteArray newJson(const QJsonValue &v, const QByteArray &lead, const QByteArray
            + (v.isObject() ? '}' : ']');
 }
 
-// For each element of \`now\`, the element of \`was\` whose text it takes over, or
+// For each element of `now`, the element of `was` whose text it takes over, or
 // -1: equal elements pair up, then the changed ones between them, in order.
 QList<qsizetype> pairElements(const QJsonArray &was, const QJsonArray &now) {
     const qsizetype n = was.size(), m = now.size();
@@ -283,7 +283,7 @@ QList<qsizetype> pairElements(const QJsonArray &was, const QJsonArray &now) {
     return from;
 }
 
-// \`text\`, the value \`was\`, edited to hold \`now\`.
+// `text`, the value `was`, edited to hold `now`.
 QByteArray patchJson(const QByteArray &text, const QJsonValue &was, const QJsonValue &now,
                      const QByteArray &lead, const QByteArray &unit) {
     if (was == now) return text;
@@ -327,7 +327,7 @@ QByteArray patchJson(const QByteArray &text, const QJsonValue &was, const QJsonV
     return text.left(1) + parts.join(',') + closing + text.right(1);
 }
 
-// \`original\` edited to hold \`root\`. Empty when it cannot be: not an object
+// `original` edited to hold `root`. Empty when it cannot be: not an object
 // with members, or one that writes a key twice.
 QByteArray editedSettings(const QByteArray &original, const QJsonObject &root) {
     const QJsonDocument doc = QJsonDocument::fromJson(original);

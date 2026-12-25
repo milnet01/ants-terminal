@@ -48,6 +48,7 @@ namespace {
 
 const int kDefaultDays = CiHistory::Options().days;
 constexpr int kMaxDays = 90;
+constexpr qint64 kMaxGateHistoryBytes = 4LL * 1024 * 1024;
 const qint64 kLiveBudgetMs = CiHistory::Options().deadlineMs;
 
 QJsonDocument refuse(const char *code, const QString &message, QJsonObject extra = {}) {
@@ -268,9 +269,14 @@ QJsonDocument gateReply(const QString &root) {
         note = QStringLiteral("not a git repository, so it has no gate history");
     } else {
         QFile f(commonGitDir(gitDir) + QStringLiteral("/ci-gate/history.jsonl"));
-        if (!f.exists()) {
+        const QFileInfo info(f.fileName());
+        if (!info.exists()) {
             note = QStringLiteral("no ci-gate/history.jsonl in the git dir: the shared "
                                   "pre-push hook writes it when it runs a gate");
+        } else if (!info.isFile() || info.size() > kMaxGateHistoryBytes) {
+            // The hook keeps 50 short records; a repository can hold anything.
+            note = QStringLiteral("ci-gate/history.jsonl was not read: it is over 4 MiB "
+                                  "or not a regular file");
         } else if (!f.open(QIODevice::ReadOnly)) {
             note = QStringLiteral("cannot read ci-gate/history.jsonl: ") + f.errorString();
         } else {

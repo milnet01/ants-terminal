@@ -76,7 +76,8 @@ does a shared key with no path. Test: `McpCiReport.Ants6739IdenticalDownloadCach
 - `McpCiReport.Ants6701GateHistoryNewestFirst` — the pre-push hook's records
   come back newest first; a line that is no JSON object is skipped and
   counted; a missing file is an empty answer with a `note`; past the run
-  limit the newest are kept and `truncated` is set; no `gh` call.
+  limit the newest are kept and `truncated` is set; a file over 4 MiB is not
+  read and `note` says so; no `gh` call.
 - `McpCiReport.Ants6701GateHistoryFromAWorktree` — a linked worktree reads
   the common git dir's history.
 

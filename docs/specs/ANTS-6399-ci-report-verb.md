@@ -195,8 +195,8 @@ records the shared pre-push hook appends, one JSON object per line. It
 replies `runs[]`, the records unchanged and newest first, `skipped_lines`
 (lines that are not a JSON object; blank lines are not counted) and
 `truncated`, true when older records past § 4.5's `gh run list` limit were
-dropped. With no file, an unreadable one or no git repository, `runs` is
-empty and `note` says why. It starts no process, needs no remote and no
+dropped. With no file, an unreadable one, one over 4 MiB or not a regular
+file, or no git repository, `runs` is empty and `note` says why. It starts no process, needs no remote and no
 workflow file, and reads no other argument. Locked by
 `tests/features/mcp_ci_report` (its `spec.md` names the tests).
 
