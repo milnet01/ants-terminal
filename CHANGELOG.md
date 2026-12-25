@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **The Project Audit window hides findings of the rules a project keeps quiet, and counts them as suppressed.** (ANTS-8101)
+
 - **Ctrl+click a commit hash or a roadmap id in the terminal to open that commit's changes or that roadmap item. The right-click menu has both too.** (ANTS-7882)
 
 - **A File Map button, also under Tools, opens every file and folder of the tab's git repository with line counts, sizes and folder totals.** (ANTS-7900)

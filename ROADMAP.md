@@ -68305,8 +68305,10 @@ the next run.
   Source: peer-hearth-2026-12-18 (HRTH-0289).
   Lanes: auditrunner, auditdialog.
 
-- 📋 [ANTS-8101] **The Project Audit window applies a project's `audit_quiet_rules`.**
+- ✅ [ANTS-8101] **The Project Audit window applies a project's `audit_quiet_rules`.**
   ANTS-7977 added audit_quiet_rules to .ants/project.json and project_settings checks it. The window applies audit_skip and languages but not these, and mcp-config-keys.md says so. Apply them where the window drops findings by path rule, show how many were quieted, and correct the document.
+  Shipped 2026-12-25: findings of a quiet rule are hidden, counted as
+  suppressed, and kept in the SARIF with the reason.
   **Layman:** If you tell a project to stop reporting a certain kind of finding, the audit window will respect that too.
   Kind: feature.
   Source: ANTS-7977 follow-up 2026-12-25.
