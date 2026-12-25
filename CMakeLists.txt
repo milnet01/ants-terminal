@@ -3116,6 +3116,8 @@ if(ANTS_TESTS)
                 tests/features/claude_plan_mode_detection/test_claude_plan_mode.cpp
                 tests/features/claude_tab_status_indicator/test_claude_tab_tracker.cpp
                 tests/features/claude_transcript_robustness/test_claude_transcript_robustness.cpp
+                # ANTS-6324 — the state readers against whole sessions.
+                tests/features/claude_transcript_replay/test_claude_transcript_replay.cpp
                 # ANTS-4457 — retry transcript resolution until it succeeds.
                 tests/features/transcript_resolution_retry/test_transcript_resolution_retry.cpp
                 # ANTS-4457 — every source of a project path is traversal-checked.
