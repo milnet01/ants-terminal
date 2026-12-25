@@ -230,3 +230,17 @@ before it is opened, as `read_log` does (ANTS-5110). *Test:*
 - Cargo's result lines are summed. Exit 0 with `0` passed and `0` failed is
   `broken`, not `survived`.
 - A target that is not valid UTF-8 refuses `not_utf8`; a leading BOM is kept.
+
+## ANTS-8097 — bad input, crashes and the final build
+
+- A mutation whose `new` is missing or not text refuses `bad_args` before
+  anything is written; `""` deletes the match.
+- A target over `kReadToolMaxBytesCeiling` refuses `too_large`.
+- A command ended by a signal reports `crashed:true` and the exit code
+  `128 + signal`.
+- A target that is there but cannot be read back is not written over, and its
+  journal is kept. A deleted target is written again.
+- The deadline keeps the slowest mutant build's time for the build after the
+  batch; a stopped batch reports it as `final_build_ms_kept`.
+
+*Test:* the `MutationProbe.Ants8097*` cases.

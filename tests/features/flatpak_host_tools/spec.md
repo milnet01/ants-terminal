@@ -45,7 +45,8 @@ with stderr starting `env: ` and naming `git` (INV-7's `env`). Any other
 exit code or stderr is the tool's own result. `GitWrap::runWithin` then
 reports `started = false`, which `git_state` refuses as `git_missing`.
 `focused_test`'s runner does the same, so it refuses `ctest_missing` or
-`runner_missing` (ANTS-7139).
+`runner_missing` (ANTS-7139), and `mutation_probe`'s answers
+`command_not_found` (ANTS-8097).
 
 **INV-7 — A git variable the caller removed is unset on the host**
 (ANTS-6043). The host's environment is not the sandbox's, so inside a sandbox,

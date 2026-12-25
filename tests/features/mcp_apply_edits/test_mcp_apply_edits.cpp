@@ -1308,3 +1308,27 @@ TEST(McpApplyEdits, Ants8096MistypedNewOrDryRunRefuses) {
     ASSERT_TRUE(f.open(QIODevice::ReadOnly));
     EXPECT_EQ(f.readAll(), QByteArray("alpha\nbeta\n"));
 }
+
+// ANTS-8097 — a span match_wrapped declines (here, a list item) is not
+// answered with "re-send with match_wrapped:true", which the caller just did.
+TEST(McpApplyEdits, Ants8097WrappedHintDoesNotRepeatTheFlag) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_FALSE(seedDoc(dir, "one two\n- three four\n").isEmpty());
+    const QJsonObject e{{QStringLiteral("path"), QStringLiteral("doc.txt")},
+                        {QStringLiteral("old"), QStringLiteral("one\ntwo - three")},
+                        {QStringLiteral("new"), QStringLiteral("x")}};
+    const auto hintOf = [&](bool flag) {
+        RemoteControl rc(nullptr);
+        const QJsonObject env = rc.cmdApplyEdits(
+            {{QStringLiteral("caller_cwd"), dir.path()},
+             {QStringLiteral("edits"), QJsonArray{e}},
+             {QStringLiteral("match_wrapped"), flag}}).object();
+        return env.value("skipped").toArray().at(0).toObject()
+            .value("hint").toString();
+    };
+    const QString resend = QStringLiteral("Re-send with match_wrapped:true");
+    EXPECT_TRUE(hintOf(false).contains(resend)) << hintOf(false).toStdString();
+    EXPECT_FALSE(hintOf(true).isEmpty());
+    EXPECT_FALSE(hintOf(true).contains(resend)) << hintOf(true).toStdString();
+}

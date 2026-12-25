@@ -123,6 +123,20 @@ TEST(FlatpakHostTools, Ants7139FocusedTestRunnerUsesHostStartFailed) {
         << "runFocused does not read a host start failure as a missing runner";
 }
 
+// INV-6 (ANTS-8097) — and mutation_probe's, which answers command_not_found.
+TEST(FlatpakHostTools, Ants8097MutationProbeRunnerUsesHostStartFailed) {
+    QFile f(QStringLiteral(ANTS_SOURCE_DIR "/src/remotecontrol_workspace.cpp"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(f.readAll());
+    const qsizetype begin = text.indexOf(QStringLiteral("RunOut MutationBatch::runCommand("));
+    ASSERT_GE(begin, 0) << "MutationBatch::runCommand not found";
+    const qsizetype end = text.indexOf(QStringLiteral("\n}\n"), begin);
+    ASSERT_GT(end, begin);
+    EXPECT_TRUE(text.mid(begin, end - begin)
+                    .contains(QStringLiteral("HostExec::hostStartFailed(")))
+        << "a command the host lacks reads as a run that exited 1";
+}
+
 // INV-4
 TEST(FlatpakHostTools, McpSitesUseTheHelper) {
     const char *files[] = {

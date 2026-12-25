@@ -2645,6 +2645,7 @@ QJsonObject outlineOneFile(const QString &rawPath,
         // matches, which is the "cap with no flag" failure. A budget of zero
         // or less means the default, as FileOutline::compute reads it.
         const int budget = maxSymbols > 0 ? maxSymbols : 200;
+        const qsizetype matched = kept.size();
         if (kept.size() > budget) {
             // ANTS-4469 — same rule as the engine's own cap: say how many.
             // Here the drop is against the FILTERED set, so it is not the same
@@ -2661,7 +2662,7 @@ QJsonObject outlineOneFile(const QString &rawPath,
         // as "nothing here" and stops looking.
         result[QStringLiteral("filter")]               = filter;
         result[QStringLiteral("symbols_considered")]   = all.size();
-        result[QStringLiteral("symbols_filtered_out")] = all.size() - kept.size();
+        result[QStringLiteral("symbols_filtered_out")] = all.size() - matched;
     }
 
     // Reframe the path back to project-relative so callers get stable
@@ -2768,7 +2769,8 @@ QJsonDocument RemoteControl::cmdFileOutline(const QJsonObject &req) {
                 stub["etag"]      = etag;
                 files.append(stub);
             } else {
-                fileObj["etag"] = etag;
+                // A refusal has nothing to match later.
+                if (fileObj.value("ok").toBool()) fileObj["etag"] = etag;
                 files.append(fileObj);
             }
         }
@@ -2828,7 +2830,14 @@ struct MutationBatch {
         bool       concurrentEdit = false;
         std::shared_ptr<QLockFile> claim;   // held until the batch ends
     };
-    struct RunOut { bool started = false; bool timedOut = false; int exitCode = 0; QString output; qint64 ms = 0; };
+    struct RunOut {
+        bool started = false;
+        bool timedOut = false;
+        bool crashed = false;   // ended by a signal; exitCode is then 128 + it
+        int exitCode = 0;
+        QString output;
+        qint64 ms = 0;
+    };
 
     QString rootCanonical;
     QString rawPath;
@@ -2845,6 +2854,7 @@ struct MutationBatch {
     int budgetSec = 0;
     QElapsedTimer batchClock;
     qint64 slowestRunMs = 0;
+    qint64 slowestBuildMs = 0;   // of the mutants' builds
     QString journalDir;
     QList<MutationJournal::Recovered> recovered;
     bool concurrentEdit = false;   // any file; stops the whole batch
@@ -2980,6 +2990,11 @@ std::optional<QJsonDocument> MutationBatch::parseTargets(const QJsonObject &req,
     targets = {Target{rawPath, resolved, {}, {}, false, false, {}}};
     for (qsizetype i = 0; i < muts.size(); ++i) {
         const QJsonObject mo = muts.at(i).toObject();
+        // Read as empty, either would turn the mutation into a deletion.
+        if (!mo.value(QStringLiteral("new")).isString())
+            return rlErr(QStringLiteral("bad_args"),
+                QStringLiteral("mutation_probe: `mutations[%1].new` must be text; "
+                               "send \"\" to delete `old`").arg(i));
         if (!mo.contains(QStringLiteral("path"))) { mutTarget << 0; continue; }
         const QString field = QStringLiteral("mutations[%1].path").arg(i);
         const QJsonValue pv = mo.value(QStringLiteral("path"));
@@ -3076,6 +3091,12 @@ std::optional<QJsonDocument> MutationBatch::recoverAndReadBaselines() {
     for (Target &t : targets) {
         if (rcNotRegularFile(t.resolved, RcMissingPath::CountsAsNotAFile))
             return QJsonDocument(rcNotRegularFileRefusal("mutation_probe", t.rawPath));
+        if (QFileInfo(t.resolved).size() > RemoteControl::kReadToolMaxBytesCeiling)
+            return rlErr(QStringLiteral("too_large"),
+                         QStringLiteral("mutation_probe: \"%1\" is over the %2 MiB a "
+                                        "mutated file may be")
+                             .arg(t.rawPath)
+                             .arg(RemoteControl::kReadToolMaxBytesCeiling / (1024 * 1024)));
         QFile bf(t.resolved);
         if (!bf.open(QIODevice::ReadOnly))
             return rlErr(QStringLiteral("read_failed"),
@@ -3105,7 +3126,9 @@ MutationBatch::RunOut MutationBatch::runCommand(const QStringList &command) cons
     if (procEnv) p.setProcessEnvironment(*procEnv);
     ProcessGroup::startsOwnGroup(p);
     HostExec::start(p, command.first(), command.mid(1));
-    RunOut o{true, false, -1, QString()};
+    RunOut o;
+    o.started = true;
+    o.exitCode = -1;
     if (!p.waitForStarted(5000)) {
         o.started = false;
         o.ms = runClock.elapsed();
@@ -3123,7 +3146,11 @@ MutationBatch::RunOut MutationBatch::runCommand(const QStringList &command) cons
         ProcessGroup::waitGroupGone(group, ProcessDrain::kPostKillWaitMs);
     }
     o.timedOut = drained.timedOut;
-    o.exitCode = p.exitCode();
+    o.crashed = !drained.timedOut && p.exitStatus() == QProcess::CrashExit;
+    o.exitCode = o.crashed ? 128 + p.exitCode() : p.exitCode();
+    // Inside a Flatpak a program the host lacks is reported by flatpak-spawn.
+    if (HostExec::hostStartFailed(HostExec::inFlatpak(), p.exitCode(), drained.bytes))
+        o.started = false;
     o.output = QString::fromUtf8(drained.bytes);
     o.ms = runClock.elapsed();
     return o;
@@ -3147,6 +3174,10 @@ bool MutationBatch::buildSucceeded(const RunOut &b) {
 // It is left alone, reported, and the batch stops: every later mutant was
 // built from the same stale baseline.
 //
+// A file that is there but cannot be read may hold someone's edit too, so it
+// is a failed restore. A deleted file is written again: the mutant or its test
+// run may have removed it, and there is nothing in its place to lose.
+//
 // It records nothing. Callers use restoreAndRecordFailure: a target whose
 // restoreFailed is unset has its crash journal cleared at the end.
 bool MutationBatch::writeBaselineBack(Target &t, const QByteArray &written) {
@@ -3159,6 +3190,8 @@ bool MutationBatch::writeBaselineBack(Target &t, const QByteArray &written) {
                 t.concurrentEdit = concurrentEdit = true;
                 return false;
             }
+        } else if (QFileInfo::exists(t.resolved)) {
+            return false;
         }
     }
     QSaveFile w(t.resolved);
@@ -3379,9 +3412,11 @@ void MutationBatch::probeOne(qsizetype mi) {
 
     // ANTS-4736 — spend the deadline before applying anything. The gate
     // needs one completed run to estimate from, so the first is always
-    // taken; a batch of one therefore behaves exactly as before.
+    // taken; a batch of one therefore behaves exactly as before. The restored
+    // source is built once more after the batch, so that build's time is kept.
     if (!budgetStopped &&
-        MutationProbe::budgetExhausted(batchClock.elapsed(), slowestRunMs,
+        MutationProbe::budgetExhausted(batchClock.elapsed(),
+                                       slowestRunMs + slowestBuildMs,
                                        budgetSec,
                                        RemoteControl::s_probeBudgetSecondMsForTest))
         budgetStopped = true;
@@ -3425,6 +3460,7 @@ void MutationBatch::probeOne(qsizetype mi) {
     if (!buildArgv.isEmpty()) {
         mutantBuilt = true;
         build = runCommand(buildArgv);
+        slowestBuildMs = qMax(slowestBuildMs, build.ms);
     }
     // No build_command means nothing to build, which is a pass.
     const bool built = buildArgv.isEmpty() || buildSucceeded(build);
@@ -3552,6 +3588,7 @@ void MutationBatch::recordRunOutcome(QJsonObject &r, const RunOut &build,
             : build.timedOut ? QStringLiteral("timed_out")
                              : QStringLiteral("broken");
         r[QStringLiteral("exit_code")] = build.exitCode;
+        if (build.crashed) r[QStringLiteral("crashed")] = true;
         r[QStringLiteral("build_output_tail")] = build.output.right(2048);
         r[QStringLiteral("summary")] = QStringLiteral(
             "build_command did not finish cleanly on this mutant, so no "
@@ -3568,6 +3605,7 @@ void MutationBatch::recordRunOutcome(QJsonObject &r, const RunOut &build,
         r[QStringLiteral("passed")]    = c.passed;
         r[QStringLiteral("failed")]    = c.failed;
         r[QStringLiteral("exit_code")] = run.exitCode;
+        if (run.crashed) r[QStringLiteral("crashed")] = true;
         // ANTS-5360 — a non-zero exit with no failed test counted measured
         // nothing: a syntax or collection error, a failed compile or a
         // crash. It is `broken`, never `killed` (ANTS-6655).
@@ -3627,10 +3665,13 @@ void MutationBatch::reportBudgetStop() {
         out[QStringLiteral("mutations_not_run")]    = notRun;
         out[QStringLiteral("elapsed_ms")]           = batchClock.elapsed();
         out[QStringLiteral("slowest_run_ms")]       = slowestRunMs;
+        if (slowestBuildMs > 0)
+            out[QStringLiteral("final_build_ms_kept")] = slowestBuildMs;
         out[QStringLiteral("transport_budget_sec")] = budgetSec;
         out[QStringLiteral("budget_hint")] = QStringLiteral(
             "stopped after %1 ms because the slowest run so far took %2 ms and "
-            "would not fit inside the %3 s transport budget. Continuing would "
+            "would not fit, with the final build, inside the %3 s transport "
+            "budget. Continuing would "
             "mutate \"%4\" after this reply had stopped being awaited — the "
             "leaked-mutant failure `restored_clean` cannot report, since you "
             "would never receive it. Split the batch, lower `timeout_sec`, or "
@@ -4276,7 +4317,14 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
             QJsonArray cands; cands.append(cand);
             s["candidates"]     = cands;
             s["near_miss_line"] = oc.nearMissLine;
-            s["hint"] = oc.nearMissKind == QStringLiteral("wrapped")
+            s["hint"] = oc.nearMissKind == QStringLiteral("wrapped") && matchWrapped
+                ? QStringLiteral(
+                      "`old` matches the file at line %1 except for where its "
+                      "line breaks fall, and match_wrapped cannot take that span: "
+                      "it holds an aligned line or a list item, or the edit has "
+                      "replace_all. Copy that span's text verbatim.")
+                      .arg(oc.nearMissLine)
+                : oc.nearMissKind == QStringLiteral("wrapped")
                 // ANTS-4723 — the multi-line case. Naming the flag is the
                 // whole value: a caller who did not know it exists cannot ask
                 // for it, and this is the one moment they are certain to read.

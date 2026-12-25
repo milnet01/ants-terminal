@@ -350,11 +350,11 @@ int braceBalancedEndLine(const QStringList &lines, int startLine, int *maxDepth,
 
 namespace {
 
-// braceBalancedEndLine over the file at `absPath`, the C-family scan.
+// braceBalancedEndLine over the file at `absPath`.
 // ANTS-6502 — read from the file one line at a time. A line over
 // kScanLineBytes, or a body over kBraceScanBytes, ends the scan with -1:
 // the end is unknown, and the body is far longer than read_region returns.
-int braceEndLineInFile(const QString &absPath, int startLine) {
+int braceEndLineInFile(const QString &absPath, int startLine, BraceLexis lexis) {
     QFile f(absPath);
     if (!f.open(QIODevice::ReadOnly)) return 0;
     QByteArray scratch;
@@ -371,7 +371,7 @@ int braceEndLineInFile(const QString &absPath, int startLine) {
         out = QString::fromUtf8(raw);
         return true;
     };
-    const int end = scanBraces(fromFile, startLine, nullptr, nullptr, BraceLexis::CFamily);
+    const int end = scanBraces(fromFile, startLine, nullptr, nullptr, lexis);
     return (end == 0 && gaveUp) ? -1 : end;
 }
 
@@ -497,8 +497,10 @@ SymRange resolveSymbol(const QString &absPath, const QString &name) {
     // it at the outline's next symbol (ANTS-4735: brace matching a Python
     // body stopped at the first `}` of a dict literal and reported
     // truncated:false).
-    const FileOutline::BodyEnd bodyEnd =
-        FileOutline::bodyEndFor(outline.value(QStringLiteral("language")).toString());
+    const QString language = outline.value(QStringLiteral("language")).toString();
+    const FileOutline::BodyEnd bodyEnd = FileOutline::bodyEndFor(language);
+    const BraceLexis lexis = language == QLatin1String("sh") ? BraceLexis::Shell
+                                                             : BraceLexis::CFamily;
     const bool braceDelimited = bodyEnd == FileOutline::BodyEnd::Brace;
     const bool isAggregate = braceDelimited && kind == QLatin1String("class") &&
         (sig.startsWith(QLatin1String("struct")) ||
@@ -508,7 +510,7 @@ SymRange resolveSymbol(const QString &absPath, const QString &name) {
         // The flat outline's "next entry" for a struct is its first member, so
         // the outline-derived end stops there. Brace-match to the real close.
         // An end the scan gave up on (-1) lies past what the byte cap returns.
-        const int braceEnd = braceEndLineInFile(absPath, r.start);
+        const int braceEnd = braceEndLineInFile(absPath, r.start, lexis);
         r.end = (braceEnd >= r.start) ? braceEnd : braceEnd < 0 ? INT_MAX : outlineEnd;
     } else if (braceDelimited && kind == QLatin1String("func")) {
         // ANTS-2224 — belt-and-braces cap on function bodies. When file_outline
@@ -519,7 +521,7 @@ SymRange resolveSymbol(const QString &absPath, const QString &name) {
         // TIGHTENS: a normal body's brace-end equals outlineEnd; a body-less
         // declaration brace-matches past the next symbol so min keeps
         // outlineEnd; the last symbol's INT_MAX (to-EOF) collapses to the close.
-        const int braceEnd = braceEndLineInFile(absPath, r.start);
+        const int braceEnd = braceEndLineInFile(absPath, r.start, lexis);
         r.end = (braceEnd >= r.start) ? std::min(braceEnd, outlineEnd) : outlineEnd;
     } else if (bodyEnd == FileOutline::BodyEnd::EndCommand) {
         const int close = endCommandLineInFile(absPath, r.start);
@@ -1224,14 +1226,14 @@ QJsonObject extractBatch(const QString &rootCanonical,
         const QString prior =
             item.value(QStringLiteral("etag_match")).toString();
         QJsonObject entry;
-        if (slice.value(QStringLiteral("ok")).toBool() && !prior.isEmpty() &&
-            prior == etag) {
+        const bool read = slice.value(QStringLiteral("ok")).toBool();
+        if (read && !prior.isEmpty() && prior == etag) {
             entry["path"]      = slice.value(QStringLiteral("path"));
             entry["ok"]        = true;
             entry["unchanged"] = true;
             entry["etag"]      = etag;
         } else {
-            slice["etag"] = etag;
+            if (read) slice["etag"] = etag;   // a refusal has nothing to match later
             if (slice.value(QStringLiteral("truncated")).toBool())
                 anyTruncated = true;
             entry = slice;

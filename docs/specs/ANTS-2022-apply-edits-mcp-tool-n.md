@@ -173,10 +173,16 @@ After the path gate, each edit is applied to its file's working content:
 - a range whose coordinates fall outside the file (`start_line < 1`,
   `end_line < start_line`, or `end_line` past the last line) →
   `skipped[]` reason `"range_out_of_bounds"` (ANTS-3711).
+- an edit whose `expect_count` differs from what it would replace →
+  `skipped[]` reason `"count_mismatch"`, with `match_count` and
+  `expect_count` (ANTS-4838).
+- a path that is not a regular file, such as a FIFO → `skipped[]` reason
+  `"not_regular_file"` (ANTS-6642).
 
 The closed set of `skipped[].reason` values is
 `{"not_found", "ambiguous", "too_large", "commit_failed",
-"range_mismatch", "range_out_of_bounds", "concurrent_edit", "not_utf8"}`
+"range_mismatch", "range_out_of_bounds", "concurrent_edit", "not_utf8",
+"count_mismatch", "not_regular_file"}`
 (§ 2.4 defines `commit_failed` and `concurrent_edit`; ANTS-3711 added the
 two `range_` reasons, ANTS-6467 `concurrent_edit`, ANTS-6534 `not_utf8`). These are **in-envelope field values**, not the top-level
 refusal `code` taxonomy — in particular `commit_failed` is deliberately

@@ -154,6 +154,9 @@ TEST(ReadRegions, PerItemFailureIsolation) {
     EXPECT_FALSE(r.at(1).toObject().value("ok").toBool());
     EXPECT_EQ(r.at(1).toObject().value("code").toString().toStdString(),
               "not_found");
+    // ANTS-8097 — a refusal has no content to match on a later call.
+    EXPECT_TRUE(r.at(0).toObject().contains("etag"));
+    EXPECT_FALSE(r.at(1).toObject().contains("etag"));
 }
 
 // RR-4 — arg validation: missing/empty items → bad_args; > 64 → too_many_items.

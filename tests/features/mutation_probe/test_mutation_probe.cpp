@@ -12,6 +12,7 @@
 #include "../../_support/srcgrep.h"
 
 #include <QString>
+#include <csignal>
 #include <string>
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
@@ -1884,4 +1885,122 @@ TEST(MutationProbe, Ants8095UnrestorableLeftoverRefusesTheProbe) {
         << QJsonDocument(env).toJson().toStdString();
     EXPECT_EQ(slurp(src), mutant);
     EXPECT_EQ(slurp(j), before);
+}
+
+// ANTS-8097 — a missing or non-text `new` reads as empty, which would delete
+// the match and call the deletion a mutant.
+TEST(MutationProbe, Ants8097MissingOrMistypedNewRefuses) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    const QString src = seedProject(tmp);
+    QJsonObject missing = mutation(0);
+    missing.remove(QStringLiteral("new"));
+    QJsonObject number = mutation(0);
+    number[QStringLiteral("new")] = 0;
+    const QString ran = tmp.filePath(QStringLiteral("ran"));
+    for (const QJsonObject &m : {missing, number}) {
+        const QJsonObject env = probe(tmp, ran, m);
+        EXPECT_EQ(codeOf(env).rfind("bad_args", 0), 0u)
+            << QJsonDocument(env).toJson().toStdString();
+        EXPECT_FALSE(QFile::exists(ran));
+        EXPECT_EQ(slurp(src), QByteArray(kTwoSiteSource));
+    }
+    // An empty string is a deletion the caller asked for.
+    QJsonObject empty = mutation(0);
+    empty[QStringLiteral("new")] = QString();
+    EXPECT_EQ(onlyResult(probe(tmp, ran, empty)).value("outcome").toString().toStdString(),
+              "survived");
+}
+
+// ANTS-8097 — the file is held in memory several times over, so it has the
+// read verbs' ceiling.
+TEST(MutationProbe, Ants8097OversizedTargetRefuses) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    const QString src = seedProject(tmp);
+    QFile f(src);
+    ASSERT_TRUE(f.open(QIODevice::Append));
+    f.write(QByteArray(RemoteControl::kReadToolMaxBytesCeiling, '#'));
+    f.close();
+    const QString ran = tmp.filePath(QStringLiteral("ran"));
+    const QJsonObject env = probe(tmp, ran, mutation(0));
+    EXPECT_EQ(codeOf(env).rfind("too_large", 0), 0u)
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_FALSE(QFile::exists(ran));
+}
+
+// ANTS-8097 — a command killed by a signal says so. The signal's bare number
+// reads as an exit code of the command's own.
+TEST(MutationProbe, Ants8097CrashedCommandIsNamed) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    seedProject(tmp);
+    const QJsonObject r = onlyResult(shProbe(tmp, QStringLiteral("kill -SEGV $$")));
+    EXPECT_EQ(r.value(QStringLiteral("exit_code")).toInt(), 128 + SIGSEGV);
+    EXPECT_TRUE(r.value(QStringLiteral("crashed")).toBool());
+    EXPECT_EQ(r.value(QStringLiteral("outcome")).toString().toStdString(), "broken");
+
+    const QJsonObject plain = onlyResult(shProbe(tmp, QStringLiteral("exit 11")));
+    EXPECT_EQ(plain.value(QStringLiteral("exit_code")).toInt(), 11);
+    EXPECT_FALSE(plain.contains(QStringLiteral("crashed")));
+}
+
+// ANTS-8097 — a file that cannot be read back is left alone and its journal
+// kept: it may hold someone's edit. A deleted file is written again.
+TEST(MutationProbe, Ants8097UnreadableFileIsNotOverwritten) {
+    if (::geteuid() == 0)
+        GTEST_SKIP() << "root reads a mode-000 file";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    const QString src = seedProject(tmp);
+    const QJsonObject env = shProbe(
+        tmp, QStringLiteral("echo edited > palettes.py; chmod 000 palettes.py"));
+    QFile::setPermissions(src, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    EXPECT_FALSE(env.value(QStringLiteral("restored_clean")).toBool(true));
+    EXPECT_EQ(slurp(src), QByteArray("edited\n"));
+    EXPECT_EQ(journalCount(MutationJournal::defaultDir()), 1);
+
+    QTemporaryDir gone;
+    ASSERT_TRUE(gone.isValid());
+    const QString other = seedProject(gone);
+    const QJsonObject env2 = shProbe(gone, QStringLiteral("rm palettes.py"));
+    EXPECT_TRUE(env2.value(QStringLiteral("restored_clean")).toBool());
+    EXPECT_EQ(slurp(other), QByteArray(kTwoSiteSource));
+}
+
+// ANTS-8097 — the restored source is built once more after the batch, so that
+// build must fit too. Each build takes 1 s: after the baseline's and the first
+// mutant's, a second mutant ends at 3 s and the final build at 4 s, against a
+// budget of 3.5 s.
+TEST(MutationProbe, Ants8097DeadlineKeepsTimeForTheFinalBuild) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard g;
+    g.setTestMode(false);
+    g.setEnv("XDG_DATA_HOME", tmp.filePath(QStringLiteral("data")).toUtf8());
+    seedProject(tmp);
+    RemoteControl::s_probeBudgetSecondMsForTest = 500;
+    const auto restore = qScopeGuard(
+        [] { RemoteControl::s_probeBudgetSecondMsForTest = 1000; });
+    const QJsonObject env = probeBuilt(
+        tmp, shArgv(QStringLiteral("sleep 1")), QStringLiteral("echo '1 passed'"),
+        QJsonArray{mutation(0), mutation(0)}, 7);
+    const QJsonArray rs = env.value(QStringLiteral("results")).toArray();
+    ASSERT_EQ(rs.size(), 2) << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(rs.at(1).toObject().value(QStringLiteral("outcome")).toString().toStdString(),
+              "not_run");
+    EXPECT_GE(env.value(QStringLiteral("final_build_ms_kept")).toInt(), 1000);
+    EXPECT_TRUE(env.value(QStringLiteral("rebuilt_clean")).toBool());
 }

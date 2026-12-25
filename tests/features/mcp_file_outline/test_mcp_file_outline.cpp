@@ -4,6 +4,7 @@
 // Exit 0 = all 10 invariants hold.
 
 #include "../../_support/expect.h"
+#include "boundedreadline.h"
 #include "fileoutline.h"
 #include <QStringList>
 #include <QIODevice>
@@ -16,6 +17,7 @@
 #include <string>
 
 #include <gtest/gtest.h>
+#include <cstring>
 #include "../../_support/srcgrep.h"
 #include <QDir>
 #include <QFile>
@@ -238,6 +240,8 @@ TEST(McpFileOutline, MultiPathWiring) {
     const QJsonObject a = files.at(0).toObject();
     const QString etag = a.value(QStringLiteral("etag")).toString();
     ASSERT_FALSE(etag.isEmpty());
+    // ANTS-8097 — a refusal has no content to match on a later call.
+    EXPECT_FALSE(files.at(1).toObject().contains(QStringLiteral("etag")));
 
     req[QStringLiteral("etags")] = QJsonObject{
         {a.value(QStringLiteral("path")).toString(), etag}};
@@ -1467,4 +1471,53 @@ TEST(McpFileOutline, Ants7285BraceAfterFourKiBStillCloses) {
     for (const auto &v : out.value("symbols").toArray())
         found = found || v.toObject().value("name").toString() == QLatin1String("secondFn");
     EXPECT_TRUE(found) << QJsonDocument(out).toJson().toStdString();
+}
+
+// ANTS-8097 — a match the budget dropped was not filtered out. `filter` keeps
+// two of the three symbols here and `max_symbols` drops one of them.
+TEST(McpFileOutline, Ants8097FilteredOutExcludesTheBudgetsDrops) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(QDir(tmp.path()).filePath(QStringLiteral("a.cpp")));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("void roadmapA() {\n}\nvoid roadmapB() {\n}\nvoid other() {\n}\n");
+    }
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdFileOutline(
+        {{QStringLiteral("caller_cwd"), tmp.path()},
+         {QStringLiteral("path"), QStringLiteral("a.cpp")},
+         {QStringLiteral("filter"), QStringLiteral("roadmap")},
+         {QStringLiteral("max_symbols"), 1}}).object();
+    EXPECT_EQ(out.value(QStringLiteral("symbols")).toArray().size(), 1);
+    EXPECT_EQ(out.value(QStringLiteral("symbols_dropped")).toInt(), 1);
+    EXPECT_EQ(out.value(QStringLiteral("symbols_filtered_out")).toInt(), 1);
+}
+
+// ANTS-8094 — a line read from a device that fails part-way ends. atEnd()
+// stays false after such an error, so the loop had nothing to stop it.
+namespace {
+class FailingDevice : public QIODevice {
+public:
+    bool atEnd() const override { return false; }
+protected:
+    qint64 readData(char *data, qint64 maxSize) override {
+        if (m_sent || maxSize < 3) return -1;
+        m_sent = true;
+        memcpy(data, "abc", 3);
+        return 3;
+    }
+    qint64 writeData(const char *, qint64) override { return -1; }
+private:
+    bool m_sent = false;
+};
+}  // namespace
+
+TEST(McpFileOutline, Ants8094BoundedReadEndsOnAReadError) {
+    const int code = ants_test::runInChildWithin(10000, [] {
+        FailingDevice d;
+        if (!d.open(QIODevice::ReadOnly)) return 2;
+        return BoundedReadLine::read(d, 64) == "abc" ? 0 : 1;
+    });
+    EXPECT_EQ(code, 0) << "-1: the read never ended";
 }

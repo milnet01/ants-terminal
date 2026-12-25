@@ -43,6 +43,9 @@ had to fall back to line mode and hand-compute the range (DOOM_Ants feedback S4)
 - **INV-7 the outline end is the next symbol by line (ANTS-6628)** — not the
   next in the outline's list, which lists a typedef-struct at its close.
   Test: `OutlineEndIsTheNextSymbolByLine`.
+- **INV-8 a shell body ends by shell rules (ANTS-8097)** — `/*` in a glob and a
+  brace after `#` do not move the end of a shell function. Test:
+  `ShellFunctionEndsByShellRules`.
 
 ## Out of scope
 

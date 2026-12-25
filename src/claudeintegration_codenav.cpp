@@ -2047,8 +2047,8 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                             "old_text/new_text, roadmap_log "
                             "op:\"amend_body\"'s spelling — and `path` may be "
                             "given ONCE at the top level instead of on every "
-                            "edit. Canonical old/new/per-edit path win when "
-                            "both are sent.");
+                            "edit, where a per-edit `path` wins. Two spellings of "
+                            "one field in an edit refuse.");
                     QJsonObject items; items["type"] = "object";
                         items["additionalProperties"] = false;
                         QJsonObject ip;

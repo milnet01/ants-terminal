@@ -321,3 +321,22 @@ TEST(ReadRegionAggregateBody, OutlineEndIsTheNextSymbolByLine) {
     EXPECT_EQ(env.value("start_line").toInt(), 1);
     EXPECT_EQ(env.value("end_line").toInt(), 2);
 }
+
+// INV-8 (ANTS-8097) — a shell function ends where shell syntax says. Read with
+// C's rules, the glob `/*` opened a comment that hid the closing brace, so the
+// body ran on to the end of the file.
+TEST(ReadRegionAggregateBody, ShellFunctionEndsByShellRules) {
+    QTemporaryDir dir;
+    const QString path = QFileInfo(dir.path()).canonicalFilePath() + "/t.sh";
+    const QJsonObject env = extractSym(path,
+        "#!/bin/sh\n"                               // 1
+        "fetch() {\n"                               // 2
+        "    ls \"$d\"/*.repo   # a brace: {\n"     // 3
+        "}\n"                                       // 4
+        "echo after\n"                              // 5
+        "fetch\n",                                  // 6
+        "fetch");
+    ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_EQ(env.value("start_line").toInt(), 2);
+    EXPECT_EQ(env.value("end_line").toInt(), 4);
+}
