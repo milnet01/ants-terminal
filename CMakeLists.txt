@@ -1753,11 +1753,19 @@ if(ANTS_TESTS)
     # killed build-asan's on a busy spinning disk: evicted from the page
     # cache, the 600 MB binary took 39s to list with 0.65s of CPU (ANTS-6331).
     # 300s matches ci.yml's per-test --timeout.
+    #
+    # Under ANTS_SANITIZERS the cap is 180s: on a busy machine 60s stopped
+    # DuplicateBlocks.Ants7371GroupsDoNotDependOnTheHashSeed, which takes 40s
+    # there on its own (2026-12-25).
+    set(ANTS_TEST_HANG_LIMIT 60)
+    if(ANTS_SANITIZERS)
+        set(ANTS_TEST_HANG_LIMIT 180)
+    endif()
     function(ants_discover_bundle_tests name)
         gtest_discover_tests(${name}
             DISCOVERY_MODE PRE_TEST
             DISCOVERY_TIMEOUT 300
-            PROPERTIES LABELS "features;fast" TIMEOUT 60)
+            PROPERTIES LABELS "features;fast" TIMEOUT ${ANTS_TEST_HANG_LIMIT})
         set_property(GLOBAL APPEND PROPERTY ANTS_TEST_BUNDLES ${name})
     endfunction()
 
@@ -1853,7 +1861,7 @@ if(ANTS_TESTS)
              COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/prepush_asan_gate/test_prepush_asan_gate.sh")
     set_tests_properties(prepush_asan_gate PROPERTIES
         LABELS "features;fast"
-        TIMEOUT 60
+        TIMEOUT ${ANTS_TEST_HANG_LIMIT}
         SKIP_RETURN_CODE 77
         ENVIRONMENT "PREPUSH_HOOK=${CMAKE_CURRENT_SOURCE_DIR}/tools/local-ci.sh")
 
