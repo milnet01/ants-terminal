@@ -29,6 +29,9 @@ case runs on literal fixtures: no git, no QProcess, no repository.
   `0x1e`, a record's fields on `0x1f`, and reads the numstat lines after
   the `0x1d` that ends the fields. A binary file's `-` counts read as `-1`.
   A commit touching no file has an empty file list.
+- **INV-6 (paths, ANTS-8092)** — `GitWrap::parseNumstatZ` reads `--numstat -z`:
+  a renamed file has its new path, and its old one in `oldPath`; a path is
+  whole whatever it holds; a row cut short is dropped.
 - **INV-4 (grep hits)** — `GitWrap::parseGrepZ` reads `git grep -n -z`
   output into `{path, line, text}`, dropping the `<rev>:` prefix git puts
   before each path when a revision was searched.

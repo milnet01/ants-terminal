@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <unistd.h>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -1301,4 +1302,102 @@ TEST(McpWorkspaceSearch, Ants8087FlatpakHostWithoutRgIsNotAZero) {
         {QStringLiteral("pattern"), QStringLiteral("x")}}).object();
     EXPECT_EQ(o.value(QStringLiteral("code")).toString(), QStringLiteral("rg_failed"))
         << QJsonDocument(o).toJson().constData();
+}
+
+// ──────────────────────────────────────── ANTS-8092 ──
+namespace {
+QJsonObject searchIn(const QString &root, QJsonObject req) {
+    RemoteControl rc(nullptr);
+    req[QStringLiteral("caller_cwd")] = root;
+    return rc.cmdWorkspaceSearch(req).object();
+}
+void put(const QString &root, const QString &rel, const QByteArray &body) {
+    ASSERT_TRUE(QDir(root).mkpath(QFileInfo(rel).path()));
+    QFile f(QDir(root).filePath(rel));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(body);
+}
+bool haveRg() { return !QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty(); }
+}  // namespace
+
+TEST(McpWorkspaceSearch, Ants8092ALaneNameIsNotAGlob) {
+    if (!haveRg()) GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir tmp;
+    put(tmp.path(), QStringLiteral("a[1]/sub/x.txt"), "needle\n");
+    for (const char *glob : {"sub/*.txt", "a[1]/sub/*.txt"}) {
+        const QJsonObject o = searchIn(tmp.path(), {{"pattern", "needle"}, {"lane", "a[1]"},
+                                                    {"glob", QString::fromLatin1(glob)}});
+        EXPECT_EQ(o.value("matches").toArray().size(), 1) << glob;
+    }
+}
+
+TEST(McpWorkspaceSearch, Ants8092TheUsersRipgreprcIsNotRead) {
+    if (!haveRg()) GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir tmp, conf;
+    put(tmp.path(), QStringLiteral("x.txt"), "needle\n");
+    put(conf.path(), QStringLiteral("rc"), "--glob=!*.txt\n");
+    ants_test::XdgGuard env;
+    env.setEnv("RIPGREP_CONFIG_PATH", conf.filePath(QStringLiteral("rc")).toLocal8Bit());
+    EXPECT_EQ(searchIn(tmp.path(), {{"pattern", "needle"}}).value("matches").toArray().size(), 1);
+}
+
+TEST(McpWorkspaceSearch, Ants8092NonUtf8LinesKeepTheirText) {
+    if (!haveRg()) GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir tmp;
+    put(tmp.path(), QStringLiteral("x.txt"), "needle caf\xe9 one\nneedle caf\xe9 two\n");
+    const QJsonArray rows = searchIn(tmp.path(), {{"pattern", "needle"}}).value("matches").toArray();
+    ASSERT_EQ(rows.size(), 2) << "two different lines were taken for repeats";
+    EXPECT_TRUE(rows.at(0).toObject().value("text").toString().startsWith("needle caf"));
+}
+
+TEST(McpWorkspaceSearch, Ants8092ContextAfterStartsWhereTheMatchEnds) {
+    if (!haveRg()) GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir tmp;
+    put(tmp.path(), QStringLiteral("x.txt"), "alpha\nbeta\ngamma\nafter one\nafter two\n");
+    for (const bool last : {false, true}) {
+        QJsonObject req{{"pattern", "alpha beta gamma"}, {"match_wrapped", true}, {"context_after", 1}};
+        if (last) req["last_per_file"] = 1;
+        const QJsonArray rows = searchIn(tmp.path(), req).value("matches").toArray();
+        ASSERT_EQ(rows.size(), 1);
+        const QJsonArray after = rows.at(0).toObject().value("context_after").toArray();
+        ASSERT_EQ(after.size(), 1) << "last_per_file " << last;
+        EXPECT_EQ(after.at(0).toObject().value("text").toString(), QStringLiteral("after one"));
+    }
+}
+
+TEST(McpWorkspaceSearch, Ants8092MatchesOnlyKeepsTheByteCaps) {
+    if (!haveRg()) GTEST_SKIP() << "rg not on PATH";
+    QTemporaryDir tmp;
+    QByteArray body;
+    for (int i = 0; i < 40; ++i)
+        body += "v" + QByteArray::number(100 + i) + QByteArray(300, 'x') + "\n";
+    put(tmp.path(), QStringLiteral("x.txt"), body);
+    const QJsonObject base{{"pattern", "v[0-9]+x+"}, {"regex", true}, {"matches_only", true}};
+    QJsonObject clip = base;
+    clip["max_match_bytes"] = 60;
+    const QJsonArray rows = searchIn(tmp.path(), clip).value("matches").toArray();
+    ASSERT_EQ(rows.size(), 40);
+    EXPECT_LE(rows.at(0).toObject().value("text").toString().toUtf8().size(), 64);
+    QJsonObject cap = base;
+    cap["max_bytes"] = 4000;
+    const QJsonObject o = searchIn(tmp.path(), cap);
+    EXPECT_LE(QJsonDocument(o).toJson(QJsonDocument::Compact).size(), 4600);
+    EXPECT_TRUE(o.value("truncated").toBool());
+    EXPECT_EQ(o.value("truncated_reason").toString(), QStringLiteral("bytes"));
+}
+
+TEST(McpWorkspaceSearch, Ants8092AnUnreadableFolderIsReported) {
+    if (!haveRg()) GTEST_SKIP() << "rg not on PATH";
+    if (::geteuid() == 0) GTEST_SKIP() << "root reads every folder";
+    QTemporaryDir tmp;
+    put(tmp.path(), QStringLiteral("x.txt"), "needle\n");
+    put(tmp.path(), QStringLiteral("shut/y.txt"), "needle\n");
+    const QString shut = tmp.filePath(QStringLiteral("shut"));
+    ASSERT_TRUE(QFile::setPermissions(shut, {}));
+    const QJsonObject o = searchIn(tmp.path(), {{"pattern", "needle"}});
+    QFile::setPermissions(shut, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                    | QFileDevice::ExeOwner);
+    EXPECT_EQ(o.value("matches").toArray().size(), 1);
+    EXPECT_EQ(o.value("scan_errors").toInt(), 1);
+    EXPECT_FALSE(QString::fromUtf8(QJsonDocument(o).toJson()).contains(QStringLiteral("shut")));
 }

@@ -240,3 +240,63 @@ TEST(GitStateTruncation, Ants7279LogBodyCapCountsTheEllipsis) {
     ASSERT_TRUE(got.endsWith(QChar(0x2026))) << "the body was not capped";
     EXPECT_LE(got.toUtf8().size(), 1024);
 }
+
+// INV-6 (ANTS-8092) — diff and log stat name a renamed file by its new path, and
+// an accented or quoted name as it is on disk.
+TEST(GitStateTruncation, Ants8092PathsAreTheFilesOwn) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = tmp.path();
+    const QString odd = QString::fromUtf8("caf\xc3\xa9 \"q\".txt");
+    const auto put = [&root](const QString &name, const QByteArray &body) {
+        QFile f(QDir(root).filePath(name));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(body);
+    };
+    const auto commit = [&root] {
+        return git(root, {"add", "-A"})
+            && git(root, {"-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                          "commit", "-q", "-m", "s"});
+    };
+    ASSERT_TRUE(git(root, {"init", "-q"}));
+    ASSERT_TRUE(QDir(root).mkdir(QStringLiteral("d")));
+    put(QStringLiteral("d/a.txt"), "one\ntwo\nthree\nfour\n");
+    ASSERT_TRUE(commit());
+    ASSERT_TRUE(QFile::rename(root + "/d/a.txt", root + "/d/b.txt"));
+    put(odd, "x\n");
+    ASSERT_TRUE(commit());
+
+    const QJsonArray diff =
+        gitState(root, {{"op", "diff"}, {"range", "HEAD~1..HEAD"}}).value("files").toArray();
+    const QJsonArray log = gitState(root, {{"op", "log"}, {"n", 1}, {"stat", true}})
+        .value("commits").toArray().at(0).toObject().value("files").toArray();
+    for (const QJsonArray &files : {diff, log}) {
+        QStringList paths, old;
+        for (const auto &v : files) {
+            paths << v.toObject().value("path").toString();
+            old << v.toObject().value("old_path").toString();
+        }
+        EXPECT_TRUE(paths.contains(odd)) << paths.join('|').toStdString();
+        EXPECT_TRUE(paths.contains(QStringLiteral("d/b.txt"))) << paths.join('|').toStdString();
+        EXPECT_TRUE(old.contains(QStringLiteral("d/a.txt"))) << old.join('|').toStdString();
+    }
+}
+
+// INV-7 (ANTS-8092) — a plain log past the cap says it was cut, and leaves out
+// the commit it was cut in.
+TEST(GitStateTruncation, Ants8092PlainLogSaysItWasCut) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = tmp.path();
+    ASSERT_TRUE(git(root, {"init", "-q"}));
+    QFile msg(root + QStringLiteral("/.git/m"));
+    ASSERT_TRUE(msg.open(QIODevice::WriteOnly));
+    msg.write("subject\n\n" + QByteArray(700 * 1024, 'b') + "\n");
+    msg.close();
+    for (int i = 0; i < 3; ++i)
+        ASSERT_TRUE(git(root, {"-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                               "commit", "-q", "--allow-empty", "-F", ".git/m"}));
+    const QJsonObject o = gitState(root, {{"op", "log"}, {"n", 10}, {"body", true}});
+    EXPECT_TRUE(o.value("truncated").toBool());
+    EXPECT_EQ(o.value("commits").toArray().size(), 1);
+}

@@ -72,11 +72,10 @@ TEST(GitStateFilters, AddedMatchIsCaseSensitive) {
 // INV-3 — records, fields, numstat rows, binary as -1, empty commit.
 TEST(GitStateFilters, LogNumstatParsesRecords) {
     const QByteArray out =
-        "\x1e" "abc1234\x1f" "First subject\x1f" "2026-10-22\x1d\n"
-        "3\t1\tsrc/a.cpp\n"
-        "-\t-\tdocs/pic.png\n"
-        "\n"
-        "\x1e" "def5678\x1f" "Empty commit\x1f" "2026-10-21\x1d\n";
+        z("\x1e" "abc1234\x1f" "First subject\x1f" "2026-10-22\x1d\n"
+          "3\t1\tsrc/a.cpp|"
+          "-\t-\tdocs/pic.png||"
+          "\x1e" "def5678\x1f" "Empty commit\x1f" "2026-10-21\x1d|");
     const QVector<LogRecord> r = GitWrap::parseLogNumstat(out);
     ASSERT_EQ(r.size(), 2);
     ASSERT_EQ(r.at(0).fields.size(), 3);
@@ -96,15 +95,31 @@ TEST(GitStateFilters, LogNumstatParsesRecords) {
 // INV-3 — a body field may hold newlines; they stay inside the field.
 TEST(GitStateFilters, LogNumstatKeepsMultiLineBody) {
     const QByteArray out =
-        "\x1e" "abc1234\x1f" "S\x1f" "2026-10-22\x1f" "line one\nline two\n"
-        "\x1d\n"
-        "1\t0\tREADME.md\n";
+        z("\x1e" "abc1234\x1f" "S\x1f" "2026-10-22\x1f" "line one\nline two\n"
+          "\x1d\n"
+          "1\t0\tREADME.md|");
     const QVector<LogRecord> r = GitWrap::parseLogNumstat(out);
     ASSERT_EQ(r.size(), 1);
     ASSERT_EQ(r.at(0).fields.size(), 4);
     EXPECT_EQ(r.at(0).fields.at(3), QStringLiteral("line one\nline two\n"));
     ASSERT_EQ(r.at(0).files.size(), 1);
     EXPECT_EQ(r.at(0).files.at(0).path, QStringLiteral("README.md"));
+}
+
+// INV-6 (ANTS-8092) — a rename's two names, a name holding a tab or an arrow,
+// and a row cut anywhere.
+TEST(GitStateFilters, NumstatZPaths) {
+    const QByteArray out = z("1\t0\t|d/a.txt|d/b.txt|2\t3\ta => b\tc.txt|");
+    const auto rows = GitWrap::parseNumstatZ(out);
+    ASSERT_EQ(rows.size(), 2);
+    EXPECT_EQ(rows.at(0).path, QStringLiteral("d/b.txt"));
+    EXPECT_EQ(rows.at(0).oldPath, QStringLiteral("d/a.txt"));
+    EXPECT_EQ(rows.at(1).path, QStringLiteral("a => b\tc.txt"));
+    EXPECT_TRUE(rows.at(1).oldPath.isEmpty());
+    EXPECT_EQ(rows.at(1).removed, 3);
+    for (qsizetype n = 0; n < out.size(); ++n)
+        for (const auto &r : GitWrap::parseNumstatZ(out.left(n)))
+            EXPECT_EQ(r.path, QStringLiteral("d/b.txt")) << "cut at " << n;
 }
 
 // INV-4 — worktree form and revision form, text keeping its own colons.

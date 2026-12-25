@@ -294,7 +294,8 @@ QStringList rcRgJsonArgv(RgNoHeading noHeading) {
     // ANTS-1248-INV-3: shell-less argv. Every flag is a separate QString in
     // the argv list; rcRunRg() starts rg with the two-argument start()
     // overload and no shell.
-    QStringList argv{QStringLiteral("--json")};
+    // ANTS-8092 — --no-config: a user's ripgreprc would change what is found.
+    QStringList argv{QStringLiteral("--no-config"), QStringLiteral("--json")};
     if (noHeading == RgNoHeading::Pass) argv << QStringLiteral("--no-heading");
     // ANTS-5530 — no --max-columns: rg ignores it under --json. A row is
     // bounded by its caller's own clip, and the scan by kRgStdoutCapBytes.
@@ -526,11 +527,20 @@ std::function<void(const QByteArray &line)> rcRgEventReader(
     };
 }
 
+// The text an rg --json field holds: `text`, or `bytes` in base64 where it is
+// not UTF-8, whose bad bytes read as U+FFFD (ANTS-8092).
+QString rcRgText(const QJsonValue &field) {
+    const QJsonObject o = field.toObject();
+    const QJsonValue text = o.value(QStringLiteral("text"));
+    if (text.isString()) return text.toString();
+    return QString::fromUtf8(QByteArray::fromBase64(
+        o.value(QStringLiteral("bytes")).toString().toLatin1()));
+}
+
 // The path an rg --json event's `data` names, made relative to `root` when it
 // lies under it: callers want stable, short paths.
 QString rcRgEventPath(const QJsonObject &data, const QString &root) {
-    QString path = data.value(QStringLiteral("path")).toObject()
-                       .value(QStringLiteral("text")).toString();
+    QString path = rcRgText(data.value(QStringLiteral("path")));
     if (path.startsWith(root + QLatin1Char('/'))) path = path.mid(root.size() + 1);
     return path;
 }
@@ -613,6 +623,7 @@ struct WsSearch {
     bool scanCutShort = false;
     QString scanCutReason;
     bool nothingFound = false;
+    int  scanErrors = 0;    // ANTS-8092 — files or folders rg could not search
     bool hiddenGlobZero = false;
     int pageMatchCount = 0;
 
@@ -628,7 +639,7 @@ struct WsSearch {
     std::optional<QJsonDocument> classifyRun(const RgRun &run, const ScanState &scan);
     void settleTruncation(ScanState &scan);
     void echoEffectiveArgs(QJsonObject &out, bool truncated) const;
-    QJsonDocument matchesOnlyReply(const ScanState &scan) const;
+    QJsonDocument matchesOnlyReply(const ScanState &scan, int maxBytes) const;
     QJsonDocument countOnlyReply(const ScanState &scan) const;
     QJsonDocument filesOnlyReply(const ScanState &scan) const;
     QJsonObject rowsEnvelope(const QJsonObject &req, ScanState &scan) const;
@@ -976,14 +987,17 @@ QStringList WsSearch::buildRgArgv(const QJsonObject &req) {
     // is resolved against the lane instead, unless it already names the lane
     // or floats (`**/`). A glob with no slash matches at any depth either way.
     laneRel = QDir(rootCanonical).relativeFilePath(laneAbs);
-    const auto laneGlob = [this](const QString &g) {
+    // ANTS-8092 — the lane is a folder's name, so its glob characters are escaped.
+    const QString laneEsc = SearchPrefilter::globEscape(laneRel);
+    const auto laneGlob = [this, laneEsc](const QString &g) {
         if (laneRel.isEmpty() || laneRel == QLatin1String(".")
             || !g.contains(QLatin1Char('/'))
             || g.startsWith(QLatin1String("**/"))
-            || g.startsWith(laneRel + QLatin1Char('/')))
+            || g.startsWith(laneEsc + QLatin1Char('/')))
             return g;
-        return g.startsWith(QLatin1Char('/')) ? laneRel + g
-                                              : laneRel + QLatin1Char('/') + g;
+        if (g.startsWith(laneRel + QLatin1Char('/'))) return laneEsc + g.mid(laneRel.size());
+        return g.startsWith(QLatin1Char('/')) ? laneEsc + g
+                                              : laneEsc + QLatin1Char('/') + g;
     };
 
     // A row is bounded by max_match_bytes (ANTS-5530).
@@ -1067,7 +1081,7 @@ QStringList WsSearch::buildRgArgv(const QJsonObject &req) {
 struct PendingCtx { int line = 0; QString text; };
 // ANTS-7318 — a row before it is built: last_per_file holds the current
 // file's newest ones and builds them at the file's end.
-struct RowDraft { int line = 0; QString text; QJsonArray before, after; };
+struct RowDraft { int line = 0; int endLine = 0; QString text; QJsonArray before, after; };
 
 QJsonObject wsRow(const QString &file, const RowDraft &d, bool withContext) {
     QJsonObject m;
@@ -1108,6 +1122,7 @@ struct ScanState {
     int lastMatchIdx = -1;  // ANTS-1304: index into matches[] for the
                             // most recent match in the current file
                             // (reset on each begin / end event).
+    int lastMatchEnd = 0;   // the line that match ends on
     QList<PendingCtx> pendingBefore;
     // ANTS-5348 — last_per_file state. rg emits a file's events between
     // its begin and end, so the current file's rows are
@@ -1187,9 +1202,7 @@ void ScanState::captureDistinct(const QString &rootCanonical, const QString &evT
     const QString mpath = rcRgEventPath(data, rootCanonical);
     const QJsonArray subs = data.value("submatches").toArray();
     for (const auto &sv : subs) {
-        const QString mtext =
-            sv.toObject().value("match").toObject()
-              .value("text").toString();
+        const QString mtext = rcRgText(sv.toObject().value("match"));
         if (mtext.isEmpty()) continue;
         int idx = distinctIndex.value(mtext, -1);
         if (idx < 0) {
@@ -1248,19 +1261,17 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
     // within +N of its line.
     if (evType == QLatin1String("context") && context > 0) {
         const int ctxLine = data.value("line_number").toInt();
-        QString ctxText = data.value("lines").toObject().value("text").toString();
+        QString ctxText = rcRgText(data.value("lines"));
         if (ctxText.endsWith(QLatin1Char('\n'))) ctxText.chop(1);
         if (lastPerFile > 0 && !fileRows.isEmpty()) {
             RowDraft &last = fileRows.last();
-            if (ctxLine > last.line && ctxLine - last.line <= ctxAfter) {
+            if (ctxLine > last.endLine && ctxLine - last.endLine <= ctxAfter) {
                 last.after.append(QJsonObject{{"line", ctxLine}, {"text", ctxText}});
                 return;
             }
         }
         if (lastMatchIdx >= 0) {
-            const int anchorLine =
-                matches.at(lastMatchIdx).toObject().value("line").toInt();
-            if (ctxLine > anchorLine && ctxLine - anchorLine <= ctxAfter) {
+            if (ctxLine > lastMatchEnd && ctxLine - lastMatchEnd <= ctxAfter) {
                 QJsonObject prim = matches.at(lastMatchIdx).toObject();
                 QJsonArray after = prim.value("context_after").toArray();
                 QJsonObject c;
@@ -1292,7 +1303,7 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
     }
 
     const int lineNo = data.value("line_number").toInt();
-    QString text = data.value("lines").toObject().value("text").toString();
+    QString text = rcRgText(data.value("lines"));
     // Strip a single trailing newline that rg includes in `lines.text`.
     if (text.endsWith(QLatin1Char('\n'))) text.chop(1);
     // ANTS-4547 — a --multiline hit's `text` is the WHOLE matched span,
@@ -1301,9 +1312,11 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
     // so fold it the same way the match itself was folded. `line` still
     // reports where the span STARTS, which is the question the caller
     // asked.
+    // ANTS-8092 — context after the match counts from the line it ends on.
+    const int endLine = lineNo + static_cast<int>(text.count(QLatin1Char('\n')));
     if (matchWrapped || multiline) text = text.simplified();
 
-    RowDraft row{lineNo, std::move(text), {}, {}};
+    RowDraft row{lineNo, endLine, std::move(text), {}, {}};
     // ANTS-1304: drain pending-before context — keep entries in
     // [lineNo-N, lineNo-1]; drop older ones (they belonged to
     // nothing reachable in this file).
@@ -1327,6 +1340,7 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
     }
     matches.append(wsRow(rcRgEventPath(data, rootCanonical), row, context > 0));
     lastMatchIdx = matches.size() - 1;
+    lastMatchEnd = row.endLine;
 }
 
 // ANTS-7318 — the current file's drafts, built into matches[]: at the file's
@@ -1409,7 +1423,12 @@ WsRescan WsSearch::timeoutFallback(const QStringList &argv, qint64 stdoutCap) co
     QElapsedTimer spent;
     spent.start();
     // The pattern reaches git as file content only, never as an argument.
-    QTemporaryFile needles;
+    // ANTS-8092 — in a Flatpak git runs on the host, which cannot see this
+    // app's /tmp but sees its cache folder at the same path.
+    const QString needleDir = HostExec::inFlatpak()
+        ? QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+        : QDir::tempPath();
+    QTemporaryFile needles(needleDir + QStringLiteral("/ants-needle-XXXXXX"));
     if (!needles.open()) return {QStringLiteral("git_failed"), {}};
     needles.write(SearchPrefilter::needleFile(needle));
     needles.close();
@@ -1522,6 +1541,10 @@ std::optional<QJsonDocument> WsSearch::classifyRun(const RgRun &run,
                 "is what ripgrep's `--multiline` above means on this verb");
         return QJsonDocument(o);
     }
+    // rg found something and also failed somewhere. Only the count is reported:
+    // its messages name paths (ANTS-1248-INV-8).
+    if (run.exitCode >= 2 && !scanCutShort)
+        scanErrors = qMax(1, static_cast<int>(stderrTail.count('\n')));
     // A REAL hard kill only: a run stopped at the output ceiling (ANTS-5052)
     // has output, just not all of it, and falls through to a truncated reply
     // — reporting it as a wall-budget timeout would name the wrong limit.
@@ -1605,6 +1628,13 @@ void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
     // ANTS-4547 — activation-gated: a caller reading zero matches needs
     // to know whether the wrapped rule was in force.
     if (matchWrapped) out["match_wrapped"] = true;
+    if (scanErrors > 0) {
+        out["scan_errors"] = scanErrors;
+        if (!out.contains("hint"))
+            out["hint"] = QStringLiteral(
+                "ripgrep could not search some files or folders (no permission, or "
+                "an unreadable file), so matches in them are missing");
+    }
     if (!presetGlobs.isEmpty())
         out["exclude_preset_globs"] = QJsonArray::fromStringList(presetGlobs);
     // ANTS-5705 — a reply that left files out says which.
@@ -1651,7 +1681,7 @@ void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
 
 // ANTS-4388 — matches_only: the DISTINCT matched substrings. Placed
 // beside count_only for the same reason (no rows to dedup, clip or cap).
-QJsonDocument WsSearch::matchesOnlyReply(const ScanState &scan) const {
+QJsonDocument WsSearch::matchesOnlyReply(const ScanState &scan, int maxBytes) const {
     const auto &distinctOrder = scan.distinctOrder;
     const auto &distinctHits = scan.distinctHits;
     const auto &distinctFiles = scan.distinctFiles;
@@ -1675,6 +1705,7 @@ QJsonDocument WsSearch::matchesOnlyReply(const ScanState &scan) const {
         m["files_count"] = static_cast<int>(distinctFiles.at(i).size());
         distinct.append(m);
     }
+    rcClipMatchTextFields(distinct, maxMatchBytes);   // ANTS-8092
     QJsonObject out;
     out["ok"]             = true;
     out["matches"]        = distinct;
@@ -1692,6 +1723,11 @@ QJsonDocument WsSearch::matchesOnlyReply(const ScanState &scan) const {
     else if (distinctOrder.size() > emitCount)
         rcStampTruncatedReason(out, QStringLiteral("max_results"), budgetSec);
     echoEffectiveArgs(out, scan.truncated);
+    // ANTS-8092 — the byte cap the rows have. The rows are already lean.
+    RemoteControl::downshiftMatches(out, true, out.value("truncated").toBool(), maxBytes,
+                                    rcApplyHeadlineOnly);
+    if (out.contains("results_dropped") && !out.contains("truncated_reason"))
+        rcStampTruncatedReason(out, QStringLiteral("bytes"), budgetSec);
     return QJsonDocument(out);
 }
 
@@ -2164,7 +2200,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     if (auto refusal = s.classifyRun(scanned.run, scan)) return *refusal;
     s.settleTruncation(scan);
 
-    if (s.matchesOnly) return s.matchesOnlyReply(scan);
+    if (s.matchesOnly) return s.matchesOnlyReply(scan, req.value("max_bytes").toInt(0));
     if (s.countOnly) return s.countOnlyReply(scan);
     if (s.filesOnly) return s.filesOnlyReply(scan);
 

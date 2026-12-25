@@ -450,11 +450,7 @@ TEST(wrapped_quote_match, Inv9MatchWrappedRefusesRegex) {
               QStringLiteral("bad_args"));
 }
 
-// ANTS-5103 — a guard, not a red test. The separator nests quantifiers
-// (`(?:(?:>+|/{2,}|#+|\*)[ \t]*)*`), and the review asked whether a failing
-// search over a long marker run backtracks exponentially. Measured
-// 2026-10-02: a 60-character run of `#`, `/` or `>` fails in well under the
-// bound, so the pattern was left as is; this pins that.
+// ANTS-5103 — a failing search over a long marker run ends quickly.
 TEST(WrappedQuoteMatch, Ants5103MarkerRunsDoNotBacktrack) {
     for (const QChar marker : {QLatin1Char('#'), QLatin1Char('/'), QLatin1Char('>')}) {
         const QString hay = QStringLiteral("alpha ") + QString(60, marker) +
@@ -464,10 +460,22 @@ TEST(WrappedQuoteMatch, Ants5103MarkerRunsDoNotBacktrack) {
         const auto hits = WrapMatch::find(hay, QStringLiteral("alpha beta"), 10);
         const qint64 ms = t.elapsed();
         EXPECT_TRUE(hits.isEmpty());
+        // ANTS-8092 — and it does not hide a match further on.
+        EXPECT_EQ(WrapMatch::find(hay + QStringLiteral("alpha\n// beta\n"),
+                                  QStringLiteral("alpha beta"), 10).size(), 1)
+            << "a run of '" << QString(marker).toStdString() << "' hid the match after it";
         EXPECT_LT(ms, 200) << "a failing search over a run of '"
                            << QString(marker).toStdString() << "' took " << ms << " ms";
     }
-    // The fold still works through a marker run.
+    // The fold still works through a marker run, of one kind or several.
+    for (const char *marks : {"// ", "/// ", "> > ", ">> # ", "** ", "//# ", "# // * ", "//"})
+        EXPECT_EQ(WrapMatch::find(QStringLiteral("alpha\n") + QLatin1String(marks)
+                                      + QStringLiteral("beta\n"),
+                                  QStringLiteral("alpha beta"), 10).size(), 1) << marks;
+    // A pasted quotation's own marker words are dropped, however long.
+    EXPECT_EQ(WrapMatch::find(QStringLiteral("alpha beta"),
+                              QStringLiteral("alpha\n") + QString(80, QLatin1Char('/'))
+                                  + QStringLiteral(" beta"), 10).size(), 1);
     EXPECT_EQ(WrapMatch::find(QStringLiteral("alpha\n## beta\n"),
                               QStringLiteral("alpha beta"), 10).size(), 1);
 }

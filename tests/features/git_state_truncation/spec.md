@@ -24,6 +24,11 @@ already set `truncated` (ANTS-1839).
   stopped; a hit cut mid-line is dropped.
 - **INV-5** (ANTS-7202) — `op:"log"` takes `limit` as another name for `n`;
   the two sent together refuse `bad_op_combo`, naming both in `supplied`.
+- **INV-6** (ANTS-8092) — `diff` and `log` with `stat` give a renamed file's new
+  path, with `old_path` beside it, and a name with accents or quotes as it is on
+  disk.
+- **INV-7** (ANTS-8092) — `op:"log"` without `stat` cut at the cap sets
+  `truncated:true` and leaves out the commit it was cut in.
 
 ## Test
 

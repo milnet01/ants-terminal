@@ -303,7 +303,7 @@ QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
 
     QStringList argv;
     argv << QStringLiteral("log")
-         << QStringLiteral("--no-color");
+         << QStringLiteral("--no-color") << QStringLiteral("-z");
     if (wantStat) {
         // ANTS-5508 — RS opens each record and 0x1d closes its fields, so the
         // numstat lines git prints after them stay with their commit.
@@ -313,8 +313,7 @@ QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
     } else {
         // -z emits NUL between commits. Override the inter-commit separator
         // by adding %x1e at end of format and splitting on RS.
-        argv << QStringLiteral("-z")
-             << QStringLiteral("--pretty=format:")
+        argv << QStringLiteral("--pretty=format:")
                     + (wantBody ? fmtWith : fmtNoBody) + QChar(0x1e);
     }
     if (!grep.isEmpty())
@@ -334,12 +333,8 @@ QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
 
     // Parse: split on 0x1e, then per record split on 0x1f.
     QVector<GitWrap::LogRecord> records;
-    bool cut = false;
     if (wantStat) {
         records = GitWrap::parseLogNumstat(g.stdoutBytes);
-        // Past GitWrap's stdout cap the last commit's file list may be cut.
-        cut = g.stdoutTruncated && !records.isEmpty();
-        if (cut) records.removeLast();
     } else {
         const QString stdoutAll = QString::fromUtf8(g.stdoutBytes);
         for (const QString &rec : stdoutAll.split(RS, Qt::SkipEmptyParts)) {
@@ -350,6 +345,9 @@ QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
             records.append({r.split(US), {}});
         }
     }
+    // Past GitWrap's stdout cap the last commit may be cut.
+    const bool cut = g.stdoutTruncated;
+    if (cut && !records.isEmpty()) records.removeLast();
     QJsonArray commits;
     for (const GitWrap::LogRecord &rec : std::as_const(records)) {
         const QStringList &fields = rec.fields;
@@ -378,6 +376,7 @@ QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
             for (const GitWrap::NumstatRow &f : rec.files) {
                 QJsonObject fo;
                 fo["path"]    = f.path;
+                if (!f.oldPath.isEmpty()) fo["old_path"] = f.oldPath;
                 // null for a binary file, as op:"diff" reports it
                 fo["added"]   = f.added   < 0 ? QJsonValue() : QJsonValue(f.added);
                 fo["removed"] = f.removed < 0 ? QJsonValue() : QJsonValue(f.removed);
@@ -455,7 +454,7 @@ QJsonObject runDiffOp(const ants::RootProvider *roots, const QJsonObject &req) {
          << QStringLiteral("--src-prefix=a/") << QStringLiteral("--dst-prefix=b/");
     if (addedOnly)  argv << QStringLiteral("--unified=0");
     else if (hunks) argv << QStringLiteral("--unified=%1").arg(context);
-    else            argv << QStringLiteral("--numstat");
+    else            argv << QStringLiteral("--numstat") << QStringLiteral("-z");
     if (staged)           argv << QStringLiteral("--cached");
     if (!range.isEmpty()) argv << range;
     argv << QStringLiteral("--");
@@ -553,35 +552,15 @@ QJsonObject runDiffOp(const ants::RootProvider *roots, const QJsonObject &req) {
     QJsonArray files;
     int totalAdded   = 0;
     int totalRemoved = 0;
-    QList<QByteArray> lines = g.stdoutBytes.split('\n');
-    // ANTS-5098 — as runStatusOp: drop a cut last line, flag the rest.
-    const bool cut = g.stdoutTruncated && !lines.isEmpty();
-    if (cut) lines.removeLast();
-    for (const QByteArray &lineBytes : lines) {
-        if (lineBytes.isEmpty()) continue;
-        const QString line = QString::fromUtf8(lineBytes);
-        // numstat format: "<added>\t<removed>\t<path>"
-        // Binary files appear as "-\t-\t<path>".
-        const QStringList parts = line.split(QLatin1Char('\t'));
-        if (parts.size() < 3) continue;
-        bool addOk = false;
-        bool remOk = false;
-        const int added   = parts.at(0).toInt(&addOk);
-        const int removed = parts.at(1).toInt(&remOk);
+    for (const GitWrap::NumstatRow &row : GitWrap::parseNumstatZ(g.stdoutBytes)) {
         QJsonObject f;
-        f["path"] = parts.mid(2).join(QLatin1Char('\t'));
-        if (addOk) {
-            f["added"]    = added;
-            totalAdded   += added;
-        } else {
-            f["added"]    = QJsonValue();  // null for binary
-        }
-        if (remOk) {
-            f["removed"]  = removed;
-            totalRemoved += removed;
-        } else {
-            f["removed"]  = QJsonValue();
-        }
+        f["path"] = row.path;
+        if (!row.oldPath.isEmpty()) f["old_path"] = row.oldPath;
+        // null for a binary file
+        f["added"]   = row.added   < 0 ? QJsonValue() : QJsonValue(row.added);
+        f["removed"] = row.removed < 0 ? QJsonValue() : QJsonValue(row.removed);
+        totalAdded   += qMax(0, row.added);
+        totalRemoved += qMax(0, row.removed);
         files.append(f);
     }
     QJsonObject totals;
@@ -598,7 +577,7 @@ QJsonObject runDiffOp(const ants::RootProvider *roots, const QJsonObject &req) {
     stampKind(out);
     out["files"]  = files;
     out["totals"] = totals;
-    if (cut) out["truncated"] = true;
+    if (g.stdoutTruncated) out["truncated"] = true;
     return out;
 }
 

@@ -69,3 +69,9 @@ lower the chunk wait to 100 ms. *Tests:*
 `LocalSocketHub::acquire` takes a path only when a connection to it is refused.
 A server too busy to accept in time keeps its socket. `runClient` exits 1 on a
 reply that is not a JSON object, and 2 only on a refusal the server sent.
+
+## ANTS-8092 — the client outwaits a slow verb
+
+`runClient` waits longer for a reply to start than the 30 s a search may be
+given. Once it has started, the overall 10 s limit counts from there. *Test:*
+`Ants8092ClientOutwaitsTheLongestSearch`.

@@ -215,31 +215,43 @@ QVector<AddedLine> addedLines(const DiffFile &file, const QString &match) {
     return out;
 }
 
+QVector<NumstatRow> parseNumstatZ(const QByteArray &gitOutput) {
+    // "<added>\t<removed>\t<path>\0", or for a rename
+    // "<added>\t<removed>\t\0<old>\0<new>\0"; a binary file shows "-\t-".
+    QVector<NumstatRow> rows;
+    QList<QByteArray> parts = gitOutput.split('\0');
+    parts.removeLast();   // what follows the last NUL is no whole entry
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        QByteArray head = parts.at(i);
+        while (head.startsWith('\n')) head.remove(0, 1);
+        const qsizetype t1 = head.indexOf('\t');
+        const qsizetype t2 = t1 < 0 ? -1 : head.indexOf('\t', t1 + 1);
+        if (t2 < 0) continue;   // the empty entry git puts between commits
+        NumstatRow row;
+        bool ok = false;
+        const int a = head.left(t1).toInt(&ok);
+        if (ok) row.added = a;
+        const int d = head.mid(t1 + 1, t2 - t1 - 1).toInt(&ok);
+        if (ok) row.removed = d;
+        row.path = QString::fromUtf8(head.mid(t2 + 1));
+        if (row.path.isEmpty()) {
+            if (i + 2 >= parts.size()) break;
+            row.oldPath = QString::fromUtf8(parts.at(i + 1));
+            row.path    = QString::fromUtf8(parts.at(i + 2));
+            i += 2;
+        }
+        rows.append(row);
+    }
+    return rows;
+}
+
 QVector<LogRecord> parseLogNumstat(const QByteArray &gitOutput) {
     QVector<LogRecord> records;
-    const QStringList raw =
-        QString::fromUtf8(gitOutput).split(QChar(0x1e), Qt::SkipEmptyParts);
-    for (const QString &rec : raw) {
-        const int end = rec.indexOf(QChar(0x1d));
+    for (const QByteArray &rec : gitOutput.split('\x1e')) {
+        const qsizetype end = rec.indexOf('\x1d');
         if (end < 0) continue;   // a record cut by the stdout cap
-        LogRecord r;
-        r.fields = rec.left(end).split(QChar(0x1f));
-        const QStringList lines =
-            rec.mid(end + 1).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        for (const QString &line : lines) {
-            // "<added>\t<removed>\t<path>"; a binary file shows "-\t-".
-            const QStringList parts = line.split(QLatin1Char('\t'));
-            if (parts.size() < 3) continue;
-            NumstatRow row;
-            bool ok = false;
-            const int a = parts.at(0).toInt(&ok);
-            if (ok) row.added = a;
-            const int d = parts.at(1).toInt(&ok);
-            if (ok) row.removed = d;
-            row.path = parts.mid(2).join(QLatin1Char('\t'));
-            r.files.append(row);
-        }
-        records.append(r);
+        records.append({QString::fromUtf8(rec.left(end)).split(QChar(0x1f)),
+                        parseNumstatZ(rec.mid(end + 1))});
     }
     return records;
 }

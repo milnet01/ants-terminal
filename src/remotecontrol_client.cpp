@@ -75,10 +75,9 @@ int RemoteControl::runClient(const QString &command,
     // byte cap. The byte cap bounds total data, not total time — so
     // bound the cumulative wait as well.
     constexpr qint64 kOverallTimeoutMs = 10 * 1000;
-    const qint64 deadline =
-        QDateTime::currentMSecsSinceEpoch() + kOverallTimeoutMs;
+    qint64 deadline = QDateTime::currentMSecsSinceEpoch() + s_clientFirstByteWaitMs;
     QByteArray resp;
-    // ANTS-5138 — the FIRST byte may take up to the whole deadline. A verb
+    // ANTS-5138 — the FIRST byte may take up to s_clientFirstByteWaitMs. A verb
     // that works before it answers (a search, a git fork, a call queued behind
     // the dispatch worker) outran the 2 s wait, and the loop exited with
     // nothing read, printing "no response" while the server was still
@@ -109,6 +108,8 @@ int RemoteControl::runClient(const QString &command,
             }
             break;
         }
+        // ANTS-8092 — the reply has started: it gets the overall time from here.
+        if (resp.isEmpty()) deadline = QDateTime::currentMSecsSinceEpoch() + kOverallTimeoutMs;
         resp += socket.readAll();
         if (resp.contains('\n')) break;
         if (resp.size() > kMaxResponseBytes) {

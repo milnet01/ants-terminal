@@ -635,6 +635,21 @@ TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {
            "read, not reported as \"no response\"";
 }
 
+// ANTS-8092 — a search may be given 30 s (timeout_sec), so the client waits longer.
+TEST(SharedSocketListener, Ants8092ClientOutwaitsTheLongestSearch) {
+    EXPECT_GT(RemoteControl::s_clientFirstByteWaitMs, 30 * 1000);
+    // The wait is the one runClient uses: a reply that starts after it is lost.
+    const auto restore = qScopeGuard([was = RemoteControl::s_clientFirstByteWaitMs] {
+        RemoteControl::s_clientFirstByteWaitMs = was;
+    });
+    RemoteControl::s_clientFirstByteWaitMs = 300;
+    EXPECT_EQ(runClientAgainst([](int cfd) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        static const char reply[] = "{\"ok\":true}\n";
+        (void)!::send(cfd, reply, sizeof(reply) - 1, MSG_NOSIGNAL);
+    }), 1);
+}
+
 // ANTS-5138 — a reply that starts and then stalls is not a success.
 TEST(SharedSocketListener, Ants5138StalledReplyExitsNonZero) {
     const ShortChunkWait shortWait;

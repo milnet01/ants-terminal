@@ -142,6 +142,9 @@ public:
     // How long runClient waits between chunks of a reply that has started.
     // Tests lower it; nothing else writes it.
     static inline int s_clientChunkWaitMs = 2000;
+    // How long it waits for a reply to start. Longer than the 30 s a search may
+    // be given (timeout_sec), or the client gives up on a verb still at work.
+    static inline int s_clientFirstByteWaitMs = 40 * 1000;
 
     // Strips C0 control bytes (0x00..0x1F minus HT/LF/CR), DEL (0x7F),
     // and the UTF-8 encoding of C1 control codepoints U+0080..U+009F

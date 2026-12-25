@@ -148,3 +148,17 @@ Rows are listed in path order, so `offset` pages neither repeat nor miss one.
 Where the byte cap drops rows, `next_offset` points at the first one dropped.
 Inside a Flatpak, a host with no `rg` answers `rg_failed`. *Tests:* the
 `McpWorkspaceSearch.Ants8087*` cases.
+
+## ANTS-8092 — odd names, odd bytes, and what was not searched
+
+- A `lane` is a folder's name: `[`, `*` and the like in it are not a pattern.
+- The user's own ripgrep config file is not read.
+- A line that is not UTF-8 keeps its text, each bad byte shown as U+FFFD.
+- `context_after` counts from the line a match ends on.
+- `matches_only` obeys `max_match_bytes` and `max_bytes`, like the rows.
+- A scan that found something but could not search every file or folder carries
+  `scan_errors`, how many failed. It names no path (ANTS-1248-INV-8).
+- In a Flatpak the timeout fallback's needle file sits where the host's git can
+  read it. Not covered: it needs a real sandbox.
+
+*Tests:* the `McpWorkspaceSearch.Ants8092*` cases.

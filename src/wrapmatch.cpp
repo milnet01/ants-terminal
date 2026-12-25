@@ -45,17 +45,24 @@ QString escapeLiteral(const QString &s) {
 // The one marker set both sides use: blockquote `>`, the line-comment
 // leaders `//` and `#`, and the javadoc/doxygen `*` continuation. The group
 // repeats, so `**` is skipped as two markers.
-const QLatin1String kMarker("(?:>+|/{2,}|#+|\\*)");
+//
+// ANTS-8092 — each run of markers has one reading only. Letting a `#+` repeat
+// inside a repeated group gave a ruler line (`#######`) more readings than
+// PCRE's match limit allows: the search stopped there and missed every match
+// after it. So a mark is one character, and a run of slashes is followed by
+// something that is not a slash.
+const QLatin1String kMark("[>#*][ \\t]*");
 const QString kSeparator =
-    QLatin1String("[ \\t\\r\\n]+(?:") + kMarker + QLatin1String("[ \\t]*)*");
+    QLatin1String("[ \\t\\r\\n]+(?:") + kMark + QLatin1String(")*(?:/{2,}(?:[ \\t]+|")
+    + kMark + QLatin1String(")(?:") + kMark + QLatin1String(")*)*(?:/{2,})?");
 
 // Split the needle into the literal runs the separator joins. A token that is
 // nothing but continuation markers is dropped rather than matched: it is the
 // marker of a wrapped line in the PASTED quotation, not text. ANTS-4607 —
-// built from kMarker, so the normalisation stays two-sided.
+// the markers kSeparator folds, so the normalisation stays two-sided.
 bool isMarkerOnly(const QString &tok) {
     static const QRegularExpression rx(
-        QLatin1String("\\A(?:") + kMarker + QLatin1String(")+\\z"));
+        QStringLiteral("\\A(?:[>#*]|/{2,}+)+\\z"));
     return rx.match(tok).hasMatch();
 }
 

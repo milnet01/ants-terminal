@@ -126,13 +126,19 @@ struct AddedLine {
 };
 QVector<AddedLine> addedLines(const DiffFile &file, const QString &match);
 
-// `git log --numstat` with a format of 0x1e, fields joined by 0x1f, then
-// 0x1d. A binary file's counts are -1.
+// `--numstat -z` output: paths come whole and unquoted, whatever they hold. A
+// binary file's counts are -1. A renamed file has its new path, and its old one
+// in `oldPath`. A row cut short at the end is dropped.
 struct NumstatRow {
     QString path;
+    QString oldPath;
     int     added   = -1;
     int     removed = -1;
 };
+QVector<NumstatRow> parseNumstatZ(const QByteArray &gitOutput);
+
+// `git log -z --numstat` with a format of 0x1e, fields joined by 0x1f, then
+// 0x1d.
 struct LogRecord {
     QStringList         fields;
     QVector<NumstatRow> files;
