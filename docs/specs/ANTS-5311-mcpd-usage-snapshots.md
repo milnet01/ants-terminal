@@ -58,6 +58,10 @@ Rejected: both processes writing one shared ledger. `JsonlFile::writeLinesAtomic
 
 `tools` is `TokenUsageEngine::ToolCounter` field for field. The total saved is not stored. The reader derives it **per snapshot**, with `Tracker::totalSaved()` over that one file's counters, and never over counters merged across files. `buildReport` floors each tool's saving at zero, so a merged total differs from the sum of per-file totals. The per-file total is the one that can be folded without moving the display (INV-4).
 
+Since ANTS-7802 a snapshot also carries `est_tokens_saved`, `parent_pid` and,
+when set, `client_tag`, for outside readers. [The reader
+contract](../mcpd-usage-snapshot.md) defines them. The terminal ignores them.
+
 ### 2.4 Writer (`ants-mcpd`)
 
 - At start, `main` creates the directory (mode 0700), opens `<stem>.lock` with `O_CLOEXEC`, and takes `flock(LOCK_EX)`. It keeps that descriptor open until exit. `O_CLOEXEC` stops a child process (`rg`, `git`) from inheriting the lock and making a dead helper look live. It then writes an empty snapshot at once, so a lock with no json exists only between two syscalls.

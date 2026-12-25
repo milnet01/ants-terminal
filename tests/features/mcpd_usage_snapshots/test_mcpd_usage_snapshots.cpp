@@ -7,6 +7,7 @@
 
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../standalone_mcp_server/mcpd_session.h"
 
 #include "claudeintegration.h"
 #include "mcpprojection.h"
@@ -856,4 +857,59 @@ TEST(McpdUsageSnapshots, Ants5776OverlayAddsRawSide) {
     refused["tools_called"] = 2;
     const QByteArray r = replyLine(refused);
     EXPECT_EQ(overlaySessionOnReply(r, localSession(), raw), r);
+}
+
+// ANTS-7802 — what an outside program reads, from a real ants-mcpd. The
+// contract is docs/mcpd-usage-snapshot.md.
+namespace {
+
+// Runs one call in a helper whose ANTS_CLIENT_TAG is `tag`, lets it exit, and
+// returns the snapshot it left.
+QJsonObject snapshotAfterOneCall(const QString &tag) {
+    QTemporaryDir project;
+    QTemporaryDir data;
+    writeRaw(project.filePath(QStringLiteral("a.cpp")), "int one() { return 1; }\n");
+    {
+        ants_test::McpdSession s(project.path(), project.filePath(QStringLiteral("no.sock")),
+                                 {{QStringLiteral("XDG_DATA_HOME"), data.path()},
+                                  {QStringLiteral("ANTS_CLIENT_TAG"), tag}});
+        EXPECT_TRUE(s.started());
+        s.call(QStringLiteral("file_outline"),
+               QJsonObject{{"path", "a.cpp"}, {"caller_cwd", project.path()}});
+        EXPECT_TRUE(s.closeInputAndDrain());
+    }
+    const QDir dir(data.path() + QStringLiteral("/ants-terminal/mcpd-usage"));
+    const QStringList names = dir.entryList({QStringLiteral("*.json")}, QDir::Files);
+    EXPECT_EQ(names.size(), 1);
+    if (names.size() != 1) return {};
+    QFile f(dir.filePath(names.first()));
+    EXPECT_TRUE(f.open(QIODevice::ReadOnly));
+    return QJsonDocument::fromJson(f.readAll()).object();
+}
+
+}  // namespace
+
+TEST(McpdUsageSnapshots, Ants7802SnapshotNamesItsClientAndSavings) {
+    const QString tag = QStringLiteral("  5f0c\n\x1b[31m-uuid\t") + QString(200, QLatin1Char('x'));
+    const QJsonObject o = snapshotAfterOneCall(tag);
+    ASSERT_FALSE(o.isEmpty());
+    EXPECT_EQ(o.value(QStringLiteral("format")).toInt(), 1);
+    EXPECT_EQ(o.value(QStringLiteral("parent_pid")).toInteger(),
+              QCoreApplication::applicationPid());
+    const QString expected = (QStringLiteral("  5f0c[31m-uuid") + QString(200, QLatin1Char('x')))
+                                 .trimmed().left(128);
+    EXPECT_EQ(o.value(QStringLiteral("client_tag")).toString(), expected);
+
+    QHash<QString, ToolCounter> tools;
+    QHash<QString, qint64> roots;
+    QString why;
+    ASSERT_TRUE(snapshotFromJson(o, &tools, &roots, &why)) << why.toStdString();
+    EXPECT_GT(o.value(QStringLiteral("est_tokens_saved")).toInteger(), 0);
+    EXPECT_EQ(o.value(QStringLiteral("est_tokens_saved")).toInteger(), totalSavedOf(tools));
+}
+
+TEST(McpdUsageSnapshots, Ants7802NoClientTagNoKey) {
+    const QJsonObject o = snapshotAfterOneCall(QString());
+    ASSERT_FALSE(o.isEmpty());
+    EXPECT_FALSE(o.contains(QStringLiteral("client_tag")));
 }

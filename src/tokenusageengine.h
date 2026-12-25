@@ -170,7 +170,13 @@ QString peerSnapshotDir();
 
 QJsonObject snapshotToJson(const QHash<QString, ToolCounter> &tools,
                            const QHash<QString, qint64> &savedBytesByProject,
-                           qint64 pid, qint64 startedMs, qint64 updatedMs);
+                           qint64 pid, qint64 startedMs, qint64 updatedMs,
+                           qint64 parentPid = 0, const QString &clientTag = {});
+// ANTS-7802 — a launcher's ANTS_CLIENT_TAG as the snapshot carries it: control
+// and other non-printing characters removed, ends trimmed, at most
+// kMaxClientTagChars characters.
+constexpr int kMaxClientTagChars = 128;
+QString cleanClientTag(const QString &raw);
 // The inverse, with § 2.6's checks. False and `why` set on any rejection.
 bool snapshotFromJson(const QJsonObject &o, QHash<QString, ToolCounter> *tools,
                       QHash<QString, qint64> *savedBytesByProject, QString *why);

@@ -451,9 +451,26 @@ QJsonObject rawSideFromTally(const QString &path, qint64 claudePid,
                        {QStringLiteral("by_tool"), byTool}};
 }
 
+QString cleanClientTag(const QString &raw) {
+    // By code point, so a character outside the BMP is neither taken for two
+    // non-printing halves nor cut in half by the cap.
+    QList<uint> kept;
+    for (const uint cp : raw.toUcs4()) {
+        if (QChar::isPrint(cp) && QChar::category(cp) != QChar::Separator_Line
+            && QChar::category(cp) != QChar::Separator_Paragraph)
+            kept.append(cp);
+    }
+    const QString s = QString::fromUcs4(reinterpret_cast<const char32_t *>(kept.constData()),
+                                        kept.size()).trimmed();
+    const QList<uint> points = s.toUcs4().mid(0, kMaxClientTagChars);
+    return QString::fromUcs4(reinterpret_cast<const char32_t *>(points.constData()),
+                             points.size());
+}
+
 QJsonObject snapshotToJson(const QHash<QString, ToolCounter> &tools,
                            const QHash<QString, qint64> &savedBytesByProject,
-                           qint64 pid, qint64 startedMs, qint64 updatedMs) {
+                           qint64 pid, qint64 startedMs, qint64 updatedMs,
+                           qint64 parentPid, const QString &clientTag) {
     QJsonObject t;
     for (auto it = tools.cbegin(); it != tools.cend(); ++it) {
         const ToolCounter &c = it.value();
@@ -473,6 +490,13 @@ QJsonObject snapshotToJson(const QHash<QString, ToolCounter> &tools,
     out[QStringLiteral("updated_unix_ms")]        = double(updatedMs);
     out[QStringLiteral("tools")]                  = t;
     out[QStringLiteral("saved_bytes_by_project")] = roots;
+    // ANTS-7802 — for outside readers (docs/mcpd-usage-snapshot.md). Added
+    // keys, so the format number stays; snapshotFromJson ignores them.
+    out[QStringLiteral("est_tokens_saved")] = double(totalSavedOf(tools));
+    if (parentPid > 0)
+        out[QStringLiteral("parent_pid")] = double(parentPid);
+    if (const QString tag = cleanClientTag(clientTag); !tag.isEmpty())
+        out[QStringLiteral("client_tag")] = tag;
     return out;
 }
 

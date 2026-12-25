@@ -241,7 +241,8 @@ private:
         if (!f.open(QIODevice::WriteOnly)) return;
         f.write(QJsonDocument(TokenUsageEngine::snapshotToJson(
                     tools, bytes, QCoreApplication::applicationPid(), m_startedMs,
-                    QDateTime::currentMSecsSinceEpoch())).toJson(QJsonDocument::Compact));
+                    QDateTime::currentMSecsSinceEpoch(), m_parentPid, m_clientTag))
+                    .toJson(QJsonDocument::Compact));
         f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         f.commit();
     }
@@ -251,6 +252,10 @@ private:
     const qint64 m_startedMs = QDateTime::currentMSecsSinceEpoch();
     const QString m_stem = QStringLiteral("%1-%2")
         .arg(QCoreApplication::applicationPid()).arg(m_startedMs);
+    // ANTS-7802 — read once at start: a helper whose parent exits is adopted
+    // by another process.
+    const qint64 m_parentPid = getppid();
+    const QString m_clientTag = qEnvironmentVariable("ANTS_CLIENT_TAG");
     int m_lock = -1;
     // Sessions ended by a second `initialize` in this process, so a reset of
     // the pipeline's tracker loses nothing.

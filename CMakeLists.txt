@@ -4058,6 +4058,8 @@ if(ANTS_TESTS)
                         tests/features/doc_lint_verb/test_doc_lint_verb.cpp
                         # ANTS-7912 INV-6 — runs ants-terminal --claude-session.
                         tests/features/claude_session_request/test_claude_session_request.cpp
+                        # ANTS-7802 — the snapshot a real ants-mcpd writes.
+                        tests/features/mcpd_usage_snapshots/test_mcpd_usage_snapshots.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         ANTS_MCPD_BIN="$<TARGET_FILE:ants-mcpd>"
         ANTS_TERMINAL_BIN="$<TARGET_FILE:ants-terminal>")

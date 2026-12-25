@@ -33,6 +33,10 @@ ANTS-7331 adds `Ants7331RenameBurstIsThrottled`, outside § 3: the peer
 watcher folds and refreshes the chip from a 250 ms throttle timer, so a
 burst of snapshot renames folds once.
 
+ANTS-7802 adds `Ants7802SnapshotNamesItsClientAndSavings` and
+`Ants7802NoClientTagNoKey`, outside § 3: a real `ants-mcpd` writes the fields
+`docs/mcpd-usage-snapshot.md` promises outside readers.
+
 INV-8 and INV-9 hold of the code before ANTS-5311 and are regression
 guards, proved red by mutation. Every case works in a temporary directory,
 never the real data dir. Built into `test_claude` (INV-6 drives
