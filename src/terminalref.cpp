@@ -21,7 +21,7 @@ std::optional<Reference> referenceAt(const QString &line, qsizetype at) {
         const auto m = it.next();
         if (at < m.capturedStart()) break;
         if (at >= m.capturedEnd()) continue;
-        return Reference{m.hasCaptured(1) ? Reference::Kind::Commit : Reference::Kind::RoadmapItem,
+        return Reference{m.capturedStart(1) >= 0 ? Reference::Kind::Commit : Reference::Kind::RoadmapItem,
                          m.captured()};
     }
     return std::nullopt;
