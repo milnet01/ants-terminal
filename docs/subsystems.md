@@ -308,6 +308,9 @@ Listed only where behavior isn't obvious from the name.
   and Settings share: the Claude Code hooks, registering `ants-mcpd` with
   `claude mcp add`, the optional CLAUDE.md note, shell integration. Spec
   ANTS-5558.
+- `jsonlayout` (`ants_mcpcore_lib`) — writes a changed JSON object over the
+  text it was read from, keeping its key order and indentation. Every writer
+  of Claude Code's settings files uses it. ANTS-5561.
 - `selfupdate` (`ants_dialogs_lib`) — the AppImage self-updater's pure
   parts: signed-manifest verification (libsodium, optional), install kind,
   the in-place download and swap (`Session`), the relaunch command, and

@@ -400,6 +400,24 @@ TEST(McpOrientation_Inv4, SettingsMergePreservesUnrelated) {
     EXPECT_EQ(countAntsEntries(root), 1);
 }
 
+// ANTS-5561 — the merge edits the file as text: key order, indentation and
+// every value it did not change stay as they were.
+TEST(McpOrientation_Inv4, SettingsMergeKeepsTheLayout) {
+    QTemporaryDir tmp;
+    const QString sp = settingsPathIn(tmp.path());
+    const QByteArray head =
+        "{\n  \"theme\": \"custom\",\n  \"env\": {\"B\": \"2\", \"A\": \"1\"}";
+    const QByteArray tail = "\n}\n";
+    ASSERT_TRUE(writeFileBytes(sp, head + tail));
+
+    ASSERT_TRUE(MO::installAt(tmp.path()).ok);
+    const QByteArray merged = readFileBytes(sp);
+    EXPECT_EQ(countAntsEntries(readSettings(tmp.path())), 1);
+    EXPECT_TRUE(merged.startsWith(head + ",\n  \"hooks\": {\n    \"SessionStart\": ["))
+        << merged.constData();
+    EXPECT_TRUE(merged.endsWith("\n  }\n}\n")) << merged.constData();
+}
+
 // INV-5 — disable removes the Ants entry (but not unrelated ones).
 TEST(McpOrientation_Inv5, DisableRemovesEntry) {
     QTemporaryDir tmp;

@@ -685,6 +685,8 @@
         "src/filemapdialog.cpp",
         "src/filemapdialog.h",
         "src/hookentry.h",
+        "src/jsonlayout.cpp",
+        "src/jsonlayout.h",
         "src/main.cpp",
         "src/quitsignals.h",
         "src/reviewwip.cpp",

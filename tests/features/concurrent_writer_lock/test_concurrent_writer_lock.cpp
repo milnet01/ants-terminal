@@ -138,7 +138,7 @@ void sourceGrepTests() {
         // I7 (ANTS-5109) — the lock is held from before the read, so a
         // writer landing between the read and the write is not overwritten.
         const size_t lockIdx = src.find("ConfigWriteLock writeLock(m_settingsPath)");
-        const size_t readIdx = src.find("const QByteArray raw = file.readAll();");
+        const size_t readIdx = src.find("raw = file.readAll();");
         expect(lockIdx != std::string::npos && readIdx != std::string::npos &&
                    lockIdx < readIdx,
                "I7/allowlist-lock-before-read");

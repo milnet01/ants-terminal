@@ -643,6 +643,34 @@ TEST(AllowlistAdd, SaveFailureSaysWhy) {
     }
 }
 
+// ANTS-5561 — a save changes only the rule lists: the file's key order,
+// indentation and every other value stay as they were.
+TEST(AllowlistAdd, SaveKeepsTheSettingsLayout) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("settings.local.json"));
+    const QByteArray head =
+        "{\n  \"model\": \"opus\",\n  \"env\": {\"B\": \"2\", \"A\": \"1\"},\n"
+        "  \"permissions\": {\n    \"defaultMode\": \"plan\",\n    \"allow\": [\n"
+        "      \"Bash(git *)\"";
+    const QByteArray tail = "\n    ]\n  },\n  \"alpha\": 30.0\n}\n";
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(head + tail);
+    }
+    ClaudeAllowlistDialog dlg;
+    dlg.setSettingsPath(path);
+    dlg.prefillRule(QStringLiteral("Bash(ls -la)"));
+    applyAndReadHint(dlg);
+
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const QByteArray saved = f.readAll();
+    EXPECT_TRUE(saved.startsWith(head + ",\n      \"Bash(ls ")) << saved.constData();
+    EXPECT_TRUE(saved.endsWith(tail)) << saved.constData();
+}
+
 TEST(AllowlistAdd, Main) {
     int failures = 0;
     // §A/B/C are GUI-independent; §D/E need a QApplication (provided

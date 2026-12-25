@@ -667,6 +667,7 @@ add_library(ants_mcpcore_lib STATIC
     src/remotecontrolgate.cpp
     src/localsockethub.cpp       # ANTS-5144
     src/appimageenv.cpp          # ANTS-5574, ANTS-8059: ants-mcpd calls it too
+    src/jsonlayout.cpp           # ANTS-5561
     src/fileoutline.cpp
     src/mutationprobe.cpp        # ANTS-4398
     src/processdrain.cpp         # ANTS-6497

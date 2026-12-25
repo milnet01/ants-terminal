@@ -3,6 +3,7 @@
 #include "configbackup.h"
 #include "debuglog.h"
 #include "dialogchrome.h"
+#include "jsonlayout.h"
 #include "secureio.h"
 
 #include <QDebug>
@@ -316,6 +317,7 @@ bool ClaudeAllowlistDialog::saveSettings() {
     // other key the user had. Copy the corrupt file aside first (the
     // original stays) so the user can hand-recover.
     QJsonObject root;
+    QByteArray raw;
     {
         QFile file(m_settingsPath);
         if (file.exists()) {
@@ -329,7 +331,7 @@ bool ClaudeAllowlistDialog::saveSettings() {
                                              "Check its permissions.").arg(m_settingsPath);
                 return false;
             }
-            const QByteArray raw = file.readAll();
+            raw = file.readAll();
             file.close();
             QJsonParseError err{};
             QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
@@ -400,7 +402,7 @@ bool ClaudeAllowlistDialog::saveSettings() {
         qWarning() << "ClaudeAllowlist: failed to set owner-only perms on the"
                    << "settings temp file (tokens may be world-readable):"
                    << m_settingsPath;
-    const QByteArray payload = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    const QByteArray payload = JsonLayout::write(raw, root);
     if (file.write(payload) != payload.size()) {
         file.cancelWriting();
         return false;

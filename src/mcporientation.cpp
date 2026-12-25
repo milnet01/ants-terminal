@@ -5,6 +5,7 @@
 #include "configbackup.h"  // ConfigWriteLock
 #include "configpaths.h"
 #include "hookentry.h"
+#include "jsonlayout.h"
 
 #include "secureio.h"
 #include "shellutils.h"
@@ -359,7 +360,7 @@ bool writeSettingsIfUnchanged(const QString &settingsPath,
         }
         return false;
     }
-    const QByteArray out = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    const QByteArray out = JsonLayout::write(raw, root);
     if (saver.write(out) != out.size()) {
         if (warn) *warn = QStringLiteral("short write to %1").arg(settingsPath);
         return false;

@@ -32,6 +32,8 @@ Cases:
   the SessionStart entry.
 - `NoOpInstallLeavesSettingsUntouched` — an install with nothing to
   change leaves settings.json byte-identical (ANTS-5104).
+- `SettingsMergeKeepsTheLayout` — the merge keeps the file's key order,
+  indentation and every value it did not change (ANTS-5561).
 - `SweepsExistingDuplicates` — pre-existing duplicate entries
   (capital-cased `Ants Terminal` path) are swept down to one
   canonical entry on install (ANTS-1902 self-healing).

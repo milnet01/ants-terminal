@@ -152,6 +152,12 @@ wildcard, never as the literal character.
   settings file shows no empty row. A load error reported after that
   still shows.
 
+### H. A save keeps the file's layout (ANTS-5561)
+
+A save changes only the rule lists. The settings file's key order, its
+indentation and every other value stay as they were
+(`AllowlistAdd.SaveKeepsTheSettingsLayout`).
+
 ## Rationale
 
 - The allowlist is security-sensitive user policy. A rule that looks
