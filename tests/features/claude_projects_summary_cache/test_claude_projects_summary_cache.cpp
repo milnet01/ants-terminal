@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDeadlineTimer>
+#include <QLocale>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
@@ -162,6 +163,11 @@ TEST(ClaudeProjectsSummaryCache, Inv2PreloadedEmptySummaryIsKept) {
 
 // INV-3 (ANTS-7884)
 TEST(ClaudeProjectsSummaryCache, Inv3ListIsSortedAsChosen) {
+    // The order must not depend on the machine's language: the C locale, as on
+    // a system with none set, compares letters and digits one by one.
+    const QLocale machine;
+    QLocale::setDefault(QLocale::c());
+    const auto restore = qScopeGuard([&machine] { QLocale::setDefault(machine); });
     QTemporaryDir home;
     ASSERT_TRUE(home.isValid());
     ants_test::XdgGuard envGuard;

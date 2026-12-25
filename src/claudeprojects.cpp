@@ -2,10 +2,10 @@
 #include "claudeintegration.h"
 #include "config.h"
 #include "dialogchrome.h"
+#include "naturalorder.h"
 #include "workerthread.h"
 
 #include <QVBoxLayout>
-#include <QCollator>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QSplitter>
@@ -256,13 +256,11 @@ QList<int> ClaudeProjectsDialog::projectOrder() const {
     QList<int> order(m_projects.size());
     std::iota(order.begin(), order.end(), 0);
     const bool recent = m_projectSortCombo->currentData().toString() == QLatin1String("recent");
-    QCollator byName;
-    byName.setCaseSensitivity(Qt::CaseInsensitive);
-    byName.setNumericMode(true);
+    const QCollator collator = naturalCollator();
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
         const ClaudeProject &pa = m_projects.at(a), &pb = m_projects.at(b);
         if (recent && pa.lastActivity != pb.lastActivity) return pa.lastActivity > pb.lastActivity;
-        const int c = byName.compare(displayName(pa), displayName(pb));
+        const int c = naturalCompare(displayName(pa), displayName(pb), collator);
         return c != 0 ? c < 0 : pa.path < pb.path;
     });
     return order;
