@@ -12,6 +12,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 class QIODevice;
 class QTextStream;
 class RoadmapStore;
@@ -35,6 +37,21 @@ namespace RoadmapExport {
 // idiom for a header constant with one identity.
 inline constexpr int kExportSchemaVersion = 1;
 
+// ANTS-5622 — an export whose `meta` lists `history` months, each held in a
+// file of its own (historyPath). A number of its own, so a build that would
+// restore the main file and miss the history refuses it instead. The reader
+// takes both.
+inline constexpr int kSplitExportSchemaVersion = 2;
+
+// The open stream for one month of history ("2026-12"), or null with *error
+// set. The stream stays the callee's, and stays open until the call that was
+// given this function returns.
+using HistoryStreams = std::function<QIODevice *(const QString &month, QString *error)>;
+
+// The file beside `exportPath` that holds one month of its history:
+// alpha.jsonl -> alpha.history-2026-12.jsonl.
+QString historyPath(const QString &exportPath, const QString &month);
+
 // Stream one project's records into `out`, in the order § 2.4 pins. Streaming
 // is INV-12: the peak RSS delta across this call stays under 4 MiB however
 // large the export, so the two unbounded tables — `item.body` and `history` —
@@ -49,17 +66,22 @@ inline constexpr int kExportSchemaVersion = 1;
 // queue behind a long transaction — but that is fixed when the store is
 // constructed, so this function documents the requirement rather than
 // enforcing it.
+//
+// ANTS-5622 — with `history`, each history record goes to its month's stream
+// and `meta` lists the months; without it, they follow the rest in `out`.
 bool writeProject(RoadmapStore &store, const QString &exportSlug, QIODevice *out,
-                  QString *error = nullptr);
+                  QString *error = nullptr, const HistoryStreams &history = {});
 
 // The full write path (§ 2.6): acquire ConfigWriteLock, write a temp file,
 // rename(2) into place, all inside the lock's scope. On a failed acquire this
 // ABORTS and reports — the model's § 9 makes a silent backup failure worse
 // than no backup, because it stops anyone checking (INV-9).
 // `lockTimeoutMs` below 0 waits ConfigWriteLock's default; a test shortens it.
+// ANTS-5622 — history goes to one file a month beside `destPath`, committed
+// before it, so a listed month is always there. `files` gets every path written.
 bool exportProject(RoadmapStore &store, const QString &exportSlug,
                    const QString &destPath, QString *error = nullptr,
-                   int lockTimeoutMs = -1);
+                   int lockTimeoutMs = -1, QStringList *files = nullptr);
 
 // The rebuild half of INV-1: read one project's export from `in` into `store`,
 // which must be open and must not already hold that project. Single pass — the
@@ -72,11 +94,14 @@ bool exportProject(RoadmapStore &store, const QString &exportSlug,
 // already holding this root and the export's slug. The rebuild writes into it
 // (clearing deregistered_at, taking the export's name and legend) instead of
 // inserting, so the project keeps its id and its mail.
+// ANTS-5622 — `history` opens the months `in` lists; a month it cannot open, or
+// a listed month with no `history` given, refuses the whole rebuild.
 bool rebuildProject(RoadmapStore &store, QIODevice *in, QString *error = nullptr,
-                    const QString &root = QString(), qint64 reviveProjectId = 0);
+                    const QString &root = QString(), qint64 reviveProjectId = 0,
+                    const HistoryStreams &history = {});
 
 // ANTS-3794 § 2.2 — export every project in the store into `dir`, one
-// `<export_slug>.jsonl` each. One project's failure does not stop the others.
+// `<export_slug>.jsonl` each with its history files. One project's failure does not stop the others.
 // Orphan `*.jsonl` files are deleted only when nothing failed, and an empty
 // project list is a fault rather than "every file is an orphan".
 struct ExportAllResult {

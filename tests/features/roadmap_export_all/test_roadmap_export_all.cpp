@@ -176,3 +176,37 @@ TEST(RoadmapExportAll, Inv6OrphansRemovedOnlyAfterACleanRun) {
     EXPECT_EQ(sorted(QDir(dir).entryList({QStringLiteral("*.jsonl")}, QDir::Files)),
               (QStringList{QStringLiteral("alpha.jsonl"), QStringLiteral("beta.jsonl")}));
 }
+
+// INV-6 (ANTS-5622) — a project's history files belong to it; one for a month
+// it has no history in is an orphan.
+TEST(RoadmapExportAll, Inv6CurrentHistoryFilesAreNotOrphans) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString storePath = tmp.path() + QStringLiteral("/roadmap.sqlite");
+    const QString root = tmp.path() + QStringLiteral("/root");
+    const QString dir = tmp.path() + QStringLiteral("/out");
+    ASSERT_TRUE(QDir().mkpath(root) && QDir().mkpath(dir));
+    QString printed;
+    QTextStream ts(&printed);
+    ASSERT_EQ(RoadmapExport::runImportCommand(
+                  storePath, QStringLiteral(ANTS_EXPORT_GOLDEN_DIR "/alpha.jsonl"), root, ts), 0)
+        << printed.toStdString();
+    const QString stale = QStringLiteral("alpha.history-2020-01.jsonl");
+    {
+        QFile f(dir + QLatin1Char('/') + stale);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("x\n");
+    }
+
+    RoadmapStore store(storePath, RoadmapStore::kDefaultHistoryCapBytes,
+                       RoadmapStore::Access::Bulk);
+    QString err;
+    ASSERT_TRUE(store.open(&err)) << err.toStdString();
+    const auto r = RoadmapExport::exportAllProjects(store, dir);
+    EXPECT_TRUE(r.failed.isEmpty()) << r.failed.join(QLatin1Char('\n')).toStdString();
+    EXPECT_EQ(r.written, QStringList{QStringLiteral("alpha")});
+    EXPECT_EQ(r.removed, QStringList{stale});
+    EXPECT_EQ(sorted(QDir(dir).entryList({QStringLiteral("*.jsonl")}, QDir::Files)),
+              (QStringList{QStringLiteral("alpha.history-2026-07.jsonl"),
+                           QStringLiteral("alpha.jsonl")}));
+}

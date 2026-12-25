@@ -8,6 +8,7 @@
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -45,6 +46,16 @@ int runImport(const QString &store, const QString &file, const QString &root,
     if (printed)
         *printed = std::move(text);  // a copy: `ts` still writes into `text`
     return rc;
+}
+
+// The project "alpha" as one stream, history included.
+QByteArray exportedInOne(RoadmapStore &store) {
+    QBuffer out;
+    QString err;
+    EXPECT_TRUE(out.open(QIODevice::WriteOnly)
+                && RoadmapExport::writeProject(store, QStringLiteral("alpha"), &out, &err))
+        << err.toStdString();
+    return out.data();
 }
 
 }  // namespace
@@ -103,10 +114,7 @@ TEST(RoadmapImportCommand, Inv2RestoreIsFaithfulAndFindable) {
     ASSERT_TRUE(bySlug.has_value());
     EXPECT_EQ(*byRoot, *bySlug);
 
-    const QString again = tmp.path() + QStringLiteral("/alpha-again.jsonl");
-    ASSERT_TRUE(RoadmapExport::exportProject(store, QStringLiteral("alpha"), again, &err))
-        << err.toStdString();
-    EXPECT_EQ(readAll(again), readAll(goldenAlpha()));
+    EXPECT_EQ(exportedInOne(store), readAll(goldenAlpha()));
 }
 
 // INV-3 — the export's project already present, or the root already held by
@@ -218,4 +226,89 @@ TEST(RoadmapImportCommand, Inv5FailedLookupStopsTheImport) {
     QString printed;
     EXPECT_EQ(runImport(storePath, goldenAlpha(), root, &printed), 2) << printed.toStdString();
     EXPECT_TRUE(printed.contains(QStringLiteral("cannot look up"))) << printed.toStdString();
+}
+
+// INV-6 (ANTS-5622) — history leaves the main file for one file a month, and a
+// restore from the set gives back the store the export was made from.
+TEST(RoadmapImportCommand, Inv6HistoryIsSplitByMonthAndRestored) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = tmp.path() + QStringLiteral("/root");
+    const QString dir = tmp.path() + QStringLiteral("/out");
+    ASSERT_TRUE(QDir().mkpath(root) && QDir().mkpath(dir));
+    const QString exported = dir + QStringLiteral("/alpha.jsonl");
+    const QString july = dir + QStringLiteral("/alpha.history-2026-07.jsonl");
+    const QString august = dir + QStringLiteral("/alpha.history-2026-08.jsonl");
+
+    // The golden export holds July's history; add one change in August.
+    const QByteArray change = "{\"at\":\"2026-08-01T00:00:00Z\",\"field\":\"status\","
+        "\"item\":\"ants-9\",\"new\":\"planned\",\"old\":\"shipped\",\"seq\":0,"
+        "\"t\":\"history\"}\n";
+    const QString single = tmp.path() + QStringLiteral("/single.jsonl");
+    {
+        QFile f(single);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(readAll(goldenAlpha()) + change);
+    }
+
+    QString err, printed;
+    const QString first = tmp.path() + QStringLiteral("/first.sqlite");
+    ASSERT_EQ(runImport(first, single, root, &printed), 0) << printed.toStdString();
+    QByteArray before;
+    {
+        RoadmapStore store(first, RoadmapStore::kDefaultHistoryCapBytes,
+                           RoadmapStore::Access::Bulk);
+        ASSERT_TRUE(store.open(&err)) << err.toStdString();
+        before = exportedInOne(store);
+        QStringList files;
+        ASSERT_TRUE(RoadmapExport::exportProject(store, QStringLiteral("alpha"), exported, &err,
+                                                 -1, &files))
+            << err.toStdString();
+        EXPECT_EQ(files, (QStringList{july, august, exported}));
+    }
+    const QByteArray main = readAll(exported);
+    EXPECT_FALSE(main.contains("\"t\":\"history\"")) << main.constData();
+    EXPECT_TRUE(main.contains("\"history\":[\"2026-07\",\"2026-08\"]")) << main.constData();
+    EXPECT_TRUE(main.contains("\"schema\":2")) << main.constData();
+    EXPECT_EQ(readAll(july).count('\n'), 2) << readAll(july).constData();
+    EXPECT_EQ(readAll(august), change);
+
+    const QString second = tmp.path() + QStringLiteral("/second.sqlite");
+    ASSERT_EQ(runImport(second, exported, root, &printed), 0) << printed.toStdString();
+    {
+        RoadmapStore store(second, RoadmapStore::kDefaultHistoryCapBytes,
+                           RoadmapStore::Access::Bulk);
+        ASSERT_TRUE(store.open(&err)) << err.toStdString();
+        EXPECT_EQ(exportedInOne(store), before);
+    }
+
+    const auto refused = [&](const char *what) {
+        const QString store = tmp.path() + QStringLiteral("/refused.sqlite");
+        EXPECT_EQ(runImport(store, exported, root, &printed), 1) << what;
+        RoadmapStore s(store, RoadmapStore::kDefaultHistoryCapBytes, RoadmapStore::Access::Bulk);
+        EXPECT_TRUE(s.open(&err)) << err.toStdString();
+        EXPECT_FALSE(s.projectIdForSlug(QStringLiteral("alpha"), &err).has_value())
+            << what << " left half a project behind";
+    };
+    // A record other than history in a history file.
+    {
+        QFile f(august);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("{\"prefix\":\"x\",\"high_water\":1,\"t\":\"id_prefix\"}\n");
+    }
+    refused("a foreign record");
+    // A listed month whose file is gone: refused by name, never restored short.
+    ASSERT_TRUE(QFile::remove(august));
+    refused("a missing month");
+    EXPECT_TRUE(printed.contains(august)) << printed.toStdString();
+    // A month that is not one never becomes part of a path.
+    {
+        QByteArray bad = main;
+        bad.replace("\"2026-08\"", "\"/../../x\"");
+        QFile f(exported);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(bad);
+    }
+    refused("a path for a month");
+    EXPECT_TRUE(printed.contains(QStringLiteral("is not a history month"))) << printed.toStdString();
 }

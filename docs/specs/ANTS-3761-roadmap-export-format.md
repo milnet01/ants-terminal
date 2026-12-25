@@ -12,6 +12,8 @@ substitution map, because the hand-written list could not catch the column
 ANTS-3797 found missing. Emission order, INV-1, INV-5 and INV-18 are untouched
 by design; the three goldens were regenerated as a reviewed diff (exactly two
 new keys on each of seven `section` records, no other byte).
+**Amended 2026-12-25 (ANTS-5622):** § 2.8 — history is written to one file a
+month beside the main file.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3761 (split out of ANTS-3756 at its cold-eyes cap).
 **Blocked by:** [ANTS-3756](ANTS-3756-roadmap-store-schema.md) — the store schema this serialises.
@@ -45,7 +47,7 @@ is what makes it tractable.
 
 ### 2.1 File, location, and shape
 
-One file per project, **JSON Lines**, in the private `claude-config` repo at
+One file per project, plus its history files (§ 2.8), **JSON Lines**, in the private `claude-config` repo at
 `roadmap-export/<export_slug>.jsonl`. JSON Lines rather than one JSON document
 because a changed item is then a one-line diff, which is the review granularity
 ANTS-3753 asked for.
@@ -297,6 +299,9 @@ because ANTS-3756 marks synthesised ids as such rather than quarantining them.
 - **On a failed acquire the export ABORTS and reports.** The guard is advisory and its header leaves the choice to the caller. Proceeding unprotected is not available here: the model's § 9 says a silent backup failure is worse than no backup, because it stops anyone checking.
 - **Written temp-then-`rename(2)`, inside the lock's scope.** A crash midway through an in-place write truncates the only durable copy of a primary store — the one outcome worse than not having written it. `QSaveFile` is the project's existing form of exactly that, so it is what the writer uses. (`JsonlFile::writeLinesAtomic` is the closer match by *shape* and is deliberately not reused: it takes every line in memory at once, which is what INV-12 forbids.)
 
+- **A month's history file is committed before the main file that lists it**
+  (§ 2.8), so an interrupted run never leaves a listed month missing.
+
 ### 2.7 The rebuild
 
 **This spec owes a reader as well as a writer, and an earlier draft named only
@@ -328,6 +333,26 @@ file this spec's own writer produced. Added at implementation (row 6-impl).
   *next* export fails, on a row nothing ever reported. Found by mutation
   (row 6-impl) — the first implementation silently wrote `''` into a `NOT NULL`
   JSON column when a key was missing.
+
+### 2.8 History files (ANTS-5622)
+
+`history` is most of an export and grows with every edit, and GitHub refuses a
+file over 100 MB. So `exportProject()` writes each month's records to a file of
+its own, named from the main file: `<export_slug>.history-<YYYY-MM>.jsonl`,
+the month being that of `at`, in UTC.
+
+- A history file holds only `history` records, in § 2.4's order.
+- The main file's `meta` then carries `"schema":2` and
+  `"history":["2026-11","2026-12"]`, the months in order. A project with no
+  history keeps `"schema":1` and no list.
+- `writeProject()` to a single stream still writes schema 1, history included.
+  The rebuild reads both. A build that knows only schema 1 refuses schema 2, so
+  it cannot restore a project and drop its history unnoticed.
+- The rebuild takes the months from `meta`, never from a directory listing. It
+  refuses the whole restore when a listed file cannot be read, holds another
+  record type, or is not named by a `YYYY-MM` month.
+
+*Test:* `tests/features/roadmap_import_command/` INV-6.
 
 ## 3. Invariants
 

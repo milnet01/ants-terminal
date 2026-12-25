@@ -100,7 +100,8 @@ project row ordered by `export_slug`.
 - Calls `exportProject(store, slug, dir + "/" + slug + ".jsonl")` for each
   project. A failure is recorded in `failed` and the next project runs.
 - **Only when `failed` is empty**, deletes each `*.jsonl` directly in
-  `dir` whose base name is not a listed `export_slug`. It touches no
+  `dir` that this run did not write, a project's history files included
+  (ANTS-3761 § 2.8). It touches no
   other file and no subdirectory. Git history keeps the deleted file.
 
 Each project's export is already its own deferred read transaction and

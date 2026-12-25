@@ -14,6 +14,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QSqlError>
@@ -23,7 +24,10 @@
 
 #include <algorithm>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <optional>
+#include <utility>
 
 // ANTS-3819 — the export's route to the store's private raw handle. The
 // export / import pair is the store's rebuild path, so it is the one
@@ -308,12 +312,27 @@ bool loadItems(QSqlDatabase &db, qint64 projectId, QList<ItemRef> *sortOrder,
     return true;
 }
 
+// The months ("2026-12") in which the project's items changed, oldest first.
+bool loadHistoryMonths(QSqlDatabase &db, qint64 projectId, QJsonArray *months, QString *error) {
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT DISTINCT substr(h.changed_at, 1, 7) FROM history h "
+                             "JOIN item i ON i.item_pk = h.item_pk "
+                             "WHERE i.project_id = ? ORDER BY 1"));
+    q.addBindValue(projectId);
+    if (!q.exec())
+        return failQuery(error, q);
+    while (q.next())
+        months->append(q.value(0).toString());
+    return true;
+}
+
 // ANTS-3758 INV-11 — refitted onto RoadmapStore::readProjectBySlug(). This is
 // the call site that made the slug-keyed overload necessary: it resolves by
 // export_slug and OBTAINS project_id, so a projectId-only reader could not have
 // served it.
-bool writeMeta(RoadmapStore &store, const QString &slug, QIODevice *out, qint64 *projectId,
-               QString *legendText, QString *error) {
+// `splitHistory` lists the months whose history is in files of their own.
+bool writeMeta(RoadmapStore &store, const QString &slug, bool splitHistory, QIODevice *out,
+               qint64 *projectId, QString *legendText, QString *error) {
     const auto p = store.readProjectBySlug(slug, error);
     if (!p) {
         // nullopt is both "absent row" and "query failed"; the reader sets
@@ -326,9 +345,18 @@ bool writeMeta(RoadmapStore &store, const QString &slug, QIODevice *out, qint64 
     *projectId = p->projectId;
     *legendText = p->legendText;
 
+    QJsonArray months;
+    if (splitHistory
+        && !loadHistoryMonths(RoadmapExport::StoreHandle::db(store), p->projectId, &months, error))
+        return false;
+
     QJsonObject o;
     o.insert(QStringLiteral("t"), QStringLiteral("meta"));
-    o.insert(QStringLiteral("schema"), RoadmapExport::kExportSchemaVersion);
+    o.insert(QStringLiteral("schema"), months.isEmpty()
+                                           ? RoadmapExport::kExportSchemaVersion
+                                           : RoadmapExport::kSplitExportSchemaVersion);
+    if (!months.isEmpty())
+        o.insert(QStringLiteral("history"), months);
     o.insert(QStringLiteral("project"), slug);
     o.insert(QStringLiteral("name"), p->name);
     // § 2.3 — no export timestamp. A date inside a byte-identity contract
@@ -662,8 +690,9 @@ bool writeFeedbackRefs(QSqlDatabase &db, qint64 projectId, QIODevice *out, QStri
     return true;
 }
 
+// Into `out`, or each record into its month's stream when `streams` is given.
 bool writeHistory(QSqlDatabase &db, const QList<ItemRef> &foldOrder, QIODevice *out,
-                  QString *error) {
+                  const RoadmapExport::HistoryStreams &streams, QString *error) {
     // The one unbounded table — ANTS-3756's INV-14 bounds it at 250 MiB, which
     // is far past INV-12's 4 MiB budget, so it streams: the outer loop walks
     // the (small) item list in fold order and SQLite orders within each item.
@@ -690,7 +719,8 @@ bool writeHistory(QSqlDatabase &db, const QList<ItemRef> &foldOrder, QIODevice *
             // — the commonest null in § 2.4's table, hence "omitted".
             insertIfPresent(&o, "old", q.value(3));
             insertIfPresent(&o, "new", q.value(4));
-            if (!emitLine(out, o, error))
+            QIODevice *to = streams ? streams(q.value(0).toString().left(7), error) : out;
+            if (!to || !emitLine(to, o, error))
                 return false;
         }
     }
@@ -700,11 +730,12 @@ bool writeHistory(QSqlDatabase &db, const QList<ItemRef> &foldOrder, QIODevice *
 // Takes the store rather than the bare connection since ANTS-3758: two of its
 // helpers now go through RoadmapStore's readers (INV-11). `db` is still bound
 // here so every other helper's call is unchanged.
-bool writeAll(RoadmapStore &store, const QString &slug, QIODevice *out, QString *error) {
+bool writeAll(RoadmapStore &store, const QString &slug, QIODevice *out,
+              const RoadmapExport::HistoryStreams &history, QString *error) {
     QSqlDatabase &db = RoadmapExport::StoreHandle::db(store);
     qint64 projectId = 0;
     QString legendText;
-    if (!writeMeta(store, slug, out, &projectId, &legendText, error))
+    if (!writeMeta(store, slug, bool(history), out, &projectId, &legendText, error))
         return false;
     if (!writeIdPrefixes(db, projectId, out, error))
         return false;
@@ -728,7 +759,7 @@ bool writeAll(RoadmapStore &store, const QString &slug, QIODevice *out, QString 
         && writeRelationships(db, projectId, out, error)
         && writeCitations(db, projectId, slug, out, error)
         && writeFeedbackRefs(db, projectId, out, error)
-        && writeHistory(db, itemsByFold, out, error);
+        && writeHistory(db, itemsByFold, out, history, error);
 }
 
 // ---------------------------------------------------------------------------
@@ -765,8 +796,14 @@ QVariant textOrNull(const QJsonObject &o, const char *key) {
 
 // ---------------------------------------------------------------------------
 
+QString RoadmapExport::historyPath(const QString &exportPath, const QString &month) {
+    const QLatin1String ext(".jsonl");
+    const QString base = exportPath.endsWith(ext) ? exportPath.chopped(ext.size()) : exportPath;
+    return base + QStringLiteral(".history-") + month + ext;
+}
+
 bool RoadmapExport::writeProject(RoadmapStore &store, const QString &exportSlug, QIODevice *out,
-                                 QString *error) {
+                                 QString *error, const HistoryStreams &history) {
     if (!store.isOpen())
         return fail(error, QStringLiteral("store is not open"));
     QSqlDatabase db = RoadmapExport::StoreHandle::db(store);
@@ -779,14 +816,14 @@ bool RoadmapExport::writeProject(RoadmapStore &store, const QString &exportSlug,
     if (!db.transaction())
         return fail(error, QStringLiteral("could not begin the export transaction: %1")
                                .arg(db.lastError().text()));
-    const bool ok = writeAll(store, exportSlug, out, error);
+    const bool ok = writeAll(store, exportSlug, out, history, error);
     db.rollback();   // read-only — there is nothing to commit
     return ok;
 }
 
 bool RoadmapExport::exportProject(RoadmapStore &store, const QString &exportSlug,
                                   const QString &destPath, QString *error,
-                                  int lockTimeoutMs) {
+                                  int lockTimeoutMs, QStringList *files) {
     // INV-9 — the lock comes FIRST, before any file exists. The guard is
     // advisory and its header leaves the choice to the caller; proceeding
     // unprotected is not available here, because the model's § 9 makes a
@@ -806,14 +843,39 @@ bool RoadmapExport::exportProject(RoadmapStore &store, const QString &exportSlug
     if (!f.open(QIODevice::WriteOnly))
         return fail(error, QStringLiteral("could not open %1 for writing: %2")
                                .arg(destPath, f.errorString()));
-    if (!writeProject(store, exportSlug, &f, error)) {
+    // ANTS-5622 — one file a month. One that is not committed below removes its
+    // own temp file when it goes out of scope.
+    std::map<QString, std::unique_ptr<QSaveFile>> months;
+    const HistoryStreams monthFile = [&](const QString &month, QString *why) -> QIODevice * {
+        std::unique_ptr<QSaveFile> &m = months[month];
+        if (m)
+            return m.get();
+        m = std::make_unique<QSaveFile>(historyPath(destPath, month));
+        if (m->open(QIODevice::WriteOnly))
+            return m.get();
+        fail(why, QStringLiteral("could not open %1 for writing: %2")
+                      .arg(m->fileName(), m->errorString()));
+        return nullptr;
+    };
+    if (!writeProject(store, exportSlug, &f, error, monthFile)) {
         // A crash midway through an in-place write truncates the only durable
         // copy of a primary store; cancelWriting() removes the temp instead.
         f.cancelWriting();
         return false;
     }
+    QStringList paths;
+    for (const auto &[month, m] : months) {
+        if (!m->commit()) {
+            f.cancelWriting();
+            return fail(error, QStringLiteral("could not commit %1: %2")
+                                   .arg(m->fileName(), m->errorString()));
+        }
+        paths << m->fileName();
+    }
     if (!f.commit())
         return fail(error, QStringLiteral("could not commit %1: %2").arg(destPath, f.errorString()));
+    if (files)
+        *files = paths << destPath;
     return true;
 }
 
@@ -836,6 +898,7 @@ struct Restore {
     QJsonObject legend{};
     QHash<QString, qint64> sectionIdOf{};   // slug   -> section_id
     QHash<QString, qint64> itemPkOf{};      // id_fold -> item_pk
+    QStringList historyMonths{};            // each in a file of its own
     // ANTS-7338 — one prepared statement per record type, reused for every
     // record of that type rather than prepared again per record.
     QHash<QString, QSqlQuery> statements{};
@@ -868,11 +931,21 @@ QString insertSql(const QString &table, const QStringList &cols) {
 }
 
 Refusal restoreMeta(Restore &r, const QJsonObject &o) {
-    if (o.value(QStringLiteral("schema")).toInt() != RoadmapExport::kExportSchemaVersion)
-        return QStringLiteral("line %1: export schema %2, this binary knows %3")
+    const int schema = o.value(QStringLiteral("schema")).toInt();
+    if (schema != RoadmapExport::kExportSchemaVersion
+        && schema != RoadmapExport::kSplitExportSchemaVersion)
+        return QStringLiteral("line %1: export schema %2, this binary knows %3 and %4")
             .arg(r.lineNo)
-            .arg(o.value(QStringLiteral("schema")).toInt())
-            .arg(RoadmapExport::kExportSchemaVersion);
+            .arg(schema)
+            .arg(RoadmapExport::kExportSchemaVersion)
+            .arg(RoadmapExport::kSplitExportSchemaVersion);
+    // A month becomes part of a file name, so nothing else is taken for one.
+    static const QRegularExpression kMonth(QStringLiteral("\\A[0-9]{4}-[0-9]{2}\\z"));
+    for (const auto months = o.value(QStringLiteral("history")).toArray(); const auto &m : months) {
+        if (!kMonth.match(m.toString()).hasMatch())
+            return r.atLine(QStringLiteral("'%1' is not a history month").arg(m.toString()));
+        r.historyMonths << m.toString();
+    }
     // root is NULL: it is store-local and deliberately unexported
     // (§ 2.3), which is why ANTS-3756 makes the column nullable.
     // ANTS-5244 — a restore binds the caller's root here, in the same
@@ -1146,10 +1219,61 @@ const QHash<QString, Reader> &readers() {
     return r;
 }
 
+// Restores every record of `in`, one line at a time for the same reason the
+// writer streams (§ 4). `only` names the one record type a history file holds.
+Refusal readRecords(Restore &r, QIODevice *in, const QString &only = QString()) {
+    r.lineNo = 0;
+    while (!in->atEnd()) {
+        const QByteArray raw = in->readLine();
+        ++r.lineNo;
+        if (raw.trimmed().isEmpty())
+            continue;
+
+        QJsonParseError pe{};
+        const QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);
+        if (pe.error != QJsonParseError::NoError || !doc.isObject())
+            return QStringLiteral("line %1 is not a JSON object: %2")
+                .arg(r.lineNo)
+                .arg(pe.errorString());
+        const QJsonObject o = doc.object();
+        const QString t = o.value(QStringLiteral("t")).toString();
+        if (!only.isEmpty() && t != only)
+            return r.atLine(QStringLiteral("a %1 record in a %2 file").arg(t, only));
+
+        // ANTS-7267 — every record binds to the project `meta` opens, so it
+        // comes first and once. A second one would open a second project.
+        if (t == QLatin1String("meta") && r.projectId)
+            return r.atLine(QStringLiteral("a second meta record"));
+        if (t != QLatin1String("meta") && !r.projectId)
+            return r.atLine(QStringLiteral("a %1 record before the meta record").arg(t));
+
+        const auto reader = readers().constFind(t);
+        if (reader == readers().cend())
+            return r.atLine(QStringLiteral("unknown record type '%1'").arg(t));
+        if (Refusal refused = (*reader)(r, o))
+            return refused;
+    }
+    return std::nullopt;
+}
+
+// ANTS-5622 — restores the months `meta` listed, each from its own file.
+Refusal readHistoryMonths(Restore &r, const RoadmapExport::HistoryStreams &history) {
+    for (const QString &month : std::as_const(r.historyMonths)) {
+        QString why = QStringLiteral("no history files were given");
+        QIODevice *in = history ? history(month, &why) : nullptr;
+        if (!in)
+            return QStringLiteral("cannot restore the history of %1: %2").arg(month, why);
+        if (const Refusal refused = readRecords(r, in, QStringLiteral("history")))
+            return QStringLiteral("history of %1, %2").arg(month, *refused);
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *error,
-                                   const QString &root, qint64 reviveProjectId) {
+                                   const QString &root, qint64 reviveProjectId,
+                                   const HistoryStreams &history) {
     if (!store.isOpen())
         return fail(error, QStringLiteral("store is not open"));
     QSqlDatabase db = RoadmapExport::StoreHandle::db(store);
@@ -1167,37 +1291,10 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
     };
 
     Restore r{store, db, root, reviveProjectId};
-    while (!in->atEnd()) {
-        // Line by line, for the same reason the writer streams (§ 4).
-        const QByteArray raw = in->readLine();
-        ++r.lineNo;
-        if (raw.trimmed().isEmpty())
-            continue;
-
-        QJsonParseError pe{};
-        const QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);
-        if (pe.error != QJsonParseError::NoError || !doc.isObject())
-            return abort(QStringLiteral("line %1 is not a JSON object: %2")
-                             .arg(r.lineNo)
-                             .arg(pe.errorString()));
-        const QJsonObject o = doc.object();
-        const QString t = o.value(QStringLiteral("t")).toString();
-
-        // ANTS-7267 — every record binds to the project `meta` opens, so it
-        // comes first and once. A second one would open a second project.
-        if (t == QLatin1String("meta") && r.projectId)
-            return abort(r.atLine(QStringLiteral("a second meta record")));
-        if (t != QLatin1String("meta") && !r.projectId)
-            return abort(QStringLiteral("line %1: a %2 record before the meta record")
-                             .arg(r.lineNo)
-                             .arg(t));
-
-        const auto reader = readers().constFind(t);
-        if (reader == readers().cend())
-            return abort(QStringLiteral("line %1: unknown record type '%2'").arg(r.lineNo).arg(t));
-        if (const Refusal refused = (*reader)(r, o))
-            return abort(*refused);
-    }
+    if (const Refusal refused = readRecords(r, in))
+        return abort(*refused);
+    if (const Refusal refused = readHistoryMonths(r, history))
+        return abort(*refused);
     const qint64 projectId = r.projectId;
     const QJsonObject &legend = r.legend;
 
@@ -1239,15 +1336,18 @@ RoadmapExport::ExportAllResult RoadmapExport::exportAllProjects(RoadmapStore &st
         return r;
     }
 
-    QSet<QString> slugs;
+    QSet<QString> current;   // the file names this run wrote
     for (const RoadmapStore::ProjectRow &p : projects) {
-        slugs.insert(p.exportSlug);
         QString e;
+        QStringList files;
         if (exportProject(store, p.exportSlug,
-                          dir + QLatin1Char('/') + p.exportSlug + QStringLiteral(".jsonl"), &e))
+                          dir + QLatin1Char('/') + p.exportSlug + QStringLiteral(".jsonl"), &e,
+                          -1, &files))
             r.written << p.exportSlug;
         else
             r.failed << QStringLiteral("%1: %2").arg(p.exportSlug, e);  // INV-3
+        for (const QString &f : std::as_const(files))
+            current.insert(QFileInfo(f).fileName());
     }
 
     // INV-6 — orphans only after a clean run, and only *.jsonl directly in dir.
@@ -1256,7 +1356,7 @@ RoadmapExport::ExportAllResult RoadmapExport::exportAllProjects(RoadmapStore &st
         return r;
     for (const QString &name :
          QDir(dir).entryList({QStringLiteral("*.jsonl")}, QDir::Files | QDir::Hidden)) {
-        if (slugs.contains(name.chopped(6)))
+        if (current.contains(name))
             continue;
         if (QFile::remove(dir + QLatin1Char('/') + name))
             r.removed << name;
@@ -1382,7 +1482,18 @@ int RoadmapExport::runImportCommand(const QString &storePath, const QString &fil
                                    .arg(slug, aliased->exportSlug, storePath));
     }
 
-    if (!rebuildProject(store, &in, &err, canonicalRoot, reviveId))
+    // ANTS-5622 — the history files lie beside the export.
+    QFile monthFile;
+    const HistoryStreams history = [&](const QString &month, QString *why) -> QIODevice * {
+        monthFile.close();
+        monthFile.setFileName(historyPath(file, month));
+        if (monthFile.open(QIODevice::ReadOnly))
+            return &monthFile;
+        fail(why, QStringLiteral("cannot read %1: %2")
+                      .arg(monthFile.fileName(), monthFile.errorString()));
+        return nullptr;
+    };
+    if (!rebuildProject(store, &in, &err, canonicalRoot, reviveId, history))
         return failWith(1, QStringLiteral("%1: %2").arg(file, err));
 
     out << "restored " << slug << " from " << file << " into " << storePath

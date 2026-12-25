@@ -35,6 +35,11 @@ so without one no session could find the project.
 - **INV-5** (ANTS-6648) — a project lookup whose query fails exits **2** and
   names the lookup; it is not read as an absent project, so the import never
   reaches `rebuildProject()`. *Test:* `Inv5FailedLookupStopsTheImport`.
+- **INV-6** (ANTS-5622) — `exportProject()` writes each month's history to a
+  file of its own, and importing the main file restores the same store. A
+  listed month that is missing, holds another record type or is not a month
+  exits **1** and leaves no project behind.
+  *Test:* `Inv6HistoryIsSplitByMonthAndRestored`.
 
 ## After a restore
 

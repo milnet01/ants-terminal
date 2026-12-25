@@ -20,7 +20,8 @@ Parent spec: [`docs/specs/ANTS-3794-roadmap-store-backup.md`](../../../docs/spec
 - **INV-5** — an empty project list sets `error` and neither writes nor
   deletes anything in `dir`.
 - **INV-6** — orphan `*.jsonl` files are deleted only after a run with no
-  failure; `notes.txt` and `sub/x.jsonl` are never touched.
+  failure; `notes.txt` and `sub/x.jsonl` are never touched. A project's current
+  history files are not orphans; one for a month with no history is.
 
 Each test is shown to fail against the red-first stubs before the
 implementation lands.

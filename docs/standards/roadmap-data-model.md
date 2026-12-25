@@ -58,7 +58,7 @@ records which governs.
 | Artifact | Role | Home |
 |---|---|---|
 | Store | Working store. All reads and writes go here. | Local, untracked |
-| Backup export | Durable record. One file per project. | The **private** `claude-config` repo |
+| Backup export | Durable record. One file per project, plus its history by month. | The **private** `claude-config` repo |
 | Published render | For human readers. Full detail per item; lossy in *membership*. | Each project's own repo, as `ROADMAP.md` |
 
 **The backup lives in a private repo, and that is a safety requirement rather
@@ -71,7 +71,7 @@ backed up.
 
 **The file's name and shape are ANTS-3761 § 2.1's, not this document's**:
 `roadmap-export/<export_slug>.jsonl`, one RFC 8785-canonical JSON object per
-line. `export_slug` is the project's slug column, carrying a `UNIQUE` constraint
+line, with the item history in one file a month beside it (ANTS-3761 § 2.8). `export_slug` is the project's slug column, carrying a `UNIQUE` constraint
 precisely so two projects cannot overwrite one another's backup. The one rule
 that belongs to neither document is that the backup repo's `.gitignore` is an
 **allowlist**: a `roadmap-export/` directory it does not name is written and
