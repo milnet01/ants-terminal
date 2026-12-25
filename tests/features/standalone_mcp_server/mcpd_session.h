@@ -129,7 +129,9 @@ public:
         bool exited = false;
         while (!exited && t.elapsed() < timeoutMs) {
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-            exited = m_proc.waitForFinished(20);
+            // waitForFinished() is false for a process whose exit the event
+            // loop above already handled.
+            exited = m_proc.state() == QProcess::NotRunning || m_proc.waitForFinished(20);
         }
         collectReplies();
         return exited;
