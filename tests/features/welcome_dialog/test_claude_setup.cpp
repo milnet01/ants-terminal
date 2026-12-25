@@ -1308,3 +1308,88 @@ TEST(ClaudeSetup, Ants8073ShellIntegrationFollowsZdotdirAndTheBundle) {
     ASSERT_TRUE(writeFile(script, "# v2\n"));
     EXPECT_EQ(shellIntegrationStatus({fx}).state, State::Partial);
 }
+
+// ANTS-5561 — an install edits settings.json as text: the user's key order,
+// indentation and untouched text stay as they were.
+TEST(ClaudeSetup, Ants5561InstallKeepsTheSettingsLayout) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    sb.env.unsetEnv("CLAUDE_CONFIG_DIR");
+    const QString settings = sb.home + QStringLiteral("/.claude/settings.json");
+    const QString script = ConfigPaths::antsClaudeGitContextScript();
+
+    const QByteArray head =
+        "{\n"
+        "  \"model\": \"opus\",\n"
+        "  \"env\": {\"B\": \"2\", \"A\": \"\\/a\"},\n"
+        "  \"hooks\": {\n"
+        "    \"Stop\": [\n"
+        "      {\"hooks\": [{\"type\": \"command\", \"command\": \"/x/stop.sh\"}]}\n"
+        "    ],\n"
+        "    \"UserPromptSubmit\": [\n"
+        "      {\n"
+        "        \"hooks\": [\n"
+        "          { \"type\": \"command\", \"command\": \"/x/foreign.sh\" }\n"
+        "        ]\n"
+        "      }";
+    const QByteArray tail =
+        "\n"
+        "    ]\n"
+        "  },\n"
+        "  \"cleanupPeriodDays\": 30.0\n"
+        "}\n";
+    ASSERT_TRUE(writeFile(settings, head + tail));
+    ASSERT_TRUE(installGitContextHook().ok);
+
+    const QByteArray added =
+        ",\n"
+        "      {\n"
+        "        \"hooks\": [\n"
+        "          {\n"
+        "            \"command\": \"" + script.toUtf8() + "\",\n"
+        "            \"timeout\": 2,\n"
+        "            \"type\": \"command\"\n"
+        "          }\n"
+        "        ],\n"
+        "        \"matcher\": \"\"\n"
+        "      }";
+    EXPECT_EQ(readFile(settings).toStdString(), (head + added + tail).toStdString());
+
+    // Keys an install adds go after the user's, at the file's indent.
+    ASSERT_TRUE(writeFile(settings,
+                          "{\n\t\"zeta\": 1,\n\t\"alpha\": []\n}\n"));
+    ASSERT_TRUE(installGitContextHook().ok);
+    const QByteArray tabbed = readFile(settings);
+    EXPECT_TRUE(tabbed.startsWith(
+        "{\n\t\"zeta\": 1,\n\t\"alpha\": [],\n\t\"hooks\": {\n"
+        "\t\t\"UserPromptSubmit\": [\n\t\t\t{\n")) << tabbed.constData();
+    EXPECT_TRUE(tabbed.endsWith("\n\t}\n}\n")) << tabbed.constData();
+
+    // A file on one line stays on one line.
+    ASSERT_TRUE(writeFile(settings, "{\"zeta\":1,\"alpha\":2}"));
+    ASSERT_TRUE(installGitContextHook().ok);
+    const QByteArray oneLine = readFile(settings);
+    EXPECT_TRUE(oneLine.startsWith("{\"zeta\":1,\"alpha\":2,\"hooks\":{"))
+        << oneLine.constData();
+    EXPECT_EQ(oneLine.count('\n'), 0) << oneLine.constData();
+
+    // A dropped array element takes only its own lines with it.
+    const QByteArray before = "{\n  \"hooks\": {\n    \"UserPromptSubmit\": [";
+    const QByteArray moved =
+        "\n      {\"hooks\": [{\"type\": \"command\", "
+        "\"command\": \"/old/ants-terminal/hooks/claude-git-context.sh\"}]},";
+    const QByteArray rest =
+        "\n      {\"hooks\": [{\"type\": \"command\",   \"command\": \"/x/foreign.sh\"}]},"
+        "\n      {\"hooks\": [{\"type\": \"command\", \"command\": \""
+        + script.toUtf8() + "\"}]}\n    ]\n  }\n}\n";
+    ASSERT_TRUE(writeFile(settings, before + moved + rest));
+    ASSERT_TRUE(installGitContextHook().ok);
+    EXPECT_EQ(readFile(settings).toStdString(), (before + rest).toStdString());
+
+    // A key written twice cannot be edited in place: today's writer.
+    ASSERT_TRUE(writeFile(settings, "{\"zeta\": 1, \"zeta\": 2}\n"));
+    ASSERT_TRUE(installGitContextHook().ok);
+    EXPECT_EQ(readFile(settings).toStdString(),
+              QJsonDocument(readJson(settings))
+                  .toJson(QJsonDocument::Indented).toStdString());
+}
