@@ -1493,6 +1493,7 @@ set_target_properties(ants_treesitter_lib PROPERTIES
     C_STANDARD 11 UNITY_BUILD OFF POSITION_INDEPENDENT_CODE ON)
 
 add_library(ants_trace_lib STATIC
+    src/trace/asmrows.cpp
     src/trace/languages.cpp
     src/trace/queries.cpp
     src/trace/extract.cpp

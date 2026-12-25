@@ -42,8 +42,9 @@ source tree spanning C++, Python, Lua, Shell):
     use; one used in code is `firstUse`.
 5b. (ANTS-6803) `*.asm`, `*.nasm` and `*.inc` are the `asm` family;
     `*.yml` and `*.yaml` the `yaml` family. `%macro NAME`, `NAME equ`
-    and a column-0 `NAME:` label define NAME; so does a column-0 YAML
-    `NAME:` key. A name in a `;` or `#` comment is no use. In `asm`,
+    and a column-0 `NAME:` label define NAME. So do `%define NAME`,
+    `%assign NAME`, `struc NAME` and a column-0 `NAME db`, `NAME resb`
+    or other data directive (ANTS-6779), and a column-0 YAML `NAME:` key. A name in a `;` or `#` comment is no use. In `asm`,
     `NAME.local` is not a use of NAME; in `yaml`, `NAME-x` is not.
 6. Emitted `file` paths are project-relative (root prefix stripped).
 7. `maxResults` caps the array; `*_count` carries the pre-cap total

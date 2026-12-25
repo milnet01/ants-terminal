@@ -132,6 +132,8 @@ The values in that example are illustrative, not measured. Rules on the shape:
 
   Ship 1 covers every language `SymbolQuery::Lang` names except its `Generic` brace family, plus the most used modern languages. A ship-3 grammar is added only after its upstream repository has been checked as maintained, MIT- or Apache-licensed, and buildable from vendored sources. One that fails stays `no_grammar` and gets a roadmap note. A language with files present but no grammar is reported, never dropped (INV-9).
 
+- **NASM assembly has no grammar** (ANTS-6779). `.asm`, `.nasm` and `.inc` files are `asm`, read by a line reader of ours, `readAsmRows` in `src/trace/asmrows.cpp`. NASM is one statement per line, so a grammar would add vendored code and find nothing more. There is no query file, no parse error and no timeout; the reader supplies the `limits` sentence. Definitions are labels, `equ`, `%assign`, the `%define` family, `%macro`, `struc`, and `extern` as a declaration. A label's lines run to the last statement before the next label, section or `global`. Callers are `call`, the jumps, `loop`, and a macro's use. A local label (`.name`) is neither. GNU assembler files (`.s`, `.S`) are not read.
+
 ### 2.4 Queries are data
 
 Each language has one query file, `trace-queries/<lang>.scm`, using these captures:
@@ -231,6 +233,8 @@ Fixtures live in `tests/features/trace/fixture/`, a small project with one file 
 - **INV-29** — A `max_bytes` above 4 MiB is clamped to 4 MiB (ANTS-6628). *Test:* `tests/features/trace/` writes `many.txt` naming `zq` on 70,000 lines, more than 4 MiB of rows, calls with a 64 MiB `max_bytes`, and expects a truncated reply of at most 4 MiB. *Breaks when:* `max_bytes` has no ceiling.
 - **INV-30** — A `symbol` call without `include` returns `definitions`, `callers`, `references` and `tests`, leaves out `docs`, `spec_invariants` and `roadmap_items`, and names them in `not_included`; a `path` call returns every section (ANTS-7368). *Test:* `tests/features/trace/` traces `docProbe` with no `include`, expecting the four sections, none of the three and `not_included` naming them, then traces the path `docs/guide.md`, expecting `docs` and no `not_included`. *Breaks when:* the default goes back to every section, or a path call loses its docs.
 - **INV-31** — A C++ file that uses Qt's keyword macros (`Q_OBJECT`, `Q_PROPERTY(…)`, `signals:`, `slots`, `emit` and their `Q_` spellings) parses without errors, and a call behind `emit` is a caller (ANTS-7846). *Test:* `tests/features/trace/` writes a Qt class and an `emit` under an `if`, expecting no `parse_error` row and one caller. *Breaks when:* the file reaches the parser with the macros in it.
+- **INV-32** — A NASM file's functions, data, constants, macros, structures and external names are definitions, each with its kind and its own lines (ANTS-6779). *Test:* `tests/features/trace/` traces ten names in the two assembly fixtures and compares file, kind, `line`, `end_line` and `is_declaration`. *Breaks when:* a label's range takes in the comment above the next label.
+- **INV-33** — In a NASM file a call, a jump and a macro's use are callers, under the label or macro around them; a comment, a string and any other use are references of that kind (ANTS-6779). *Test:* `tests/features/trace/` traces `asmProbe`, `asmHelper` and `ASM_SAVE` in the same fixtures. *Breaks when:* a `;` inside a string starts a comment, or `jmp short name` names `short`.
 
 ## 4. Failure modes
 
@@ -269,6 +273,7 @@ Feature test: `tests/features/trace/`, label `features`, its bundle taken from `
 - INV-29: one case, calling `trace::serve` directly.
 - INV-30: one case, calling `trace::serve` directly.
 - INV-31: one case, calling `trace::serve` directly.
+- INV-32 and INV-33: one case each, on `fixture/probe.asm` and `fixture/probe.inc`.
 - INV-13: builds two `ClaudeIntegration` pipelines and compares their `tools/list` replies.
 - INV-14: the query re-read case, with `XDG_DATA_HOME` set for the test process.
 - INV-17: the `nm` and `ldd` commands, run by the bundle against the built `ants-mcpd`.
@@ -310,7 +315,7 @@ The fixture's `.dart` file is never parsed; it exists to be reported.
 | INV-1 to INV-16, INV-18 | `tests/features/trace/` |
 | INV-17 | **Partial:** `tests/features/trace/` (the `nm` and `ldd` checks) catches a shared link; nothing catches a `dlopen` of a system grammar |
 | INV-21 | `tests/features/trace/` |
-| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30, INV-31 | `tests/features/trace/` |
+| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30, INV-31, INV-32, INV-33 | `tests/features/trace/` |
 | INV-19, INV-20 | `tests/features/trace/`, from ship 2 |
 | § 2.3 grammar pins match the vendored files | **nothing** — `tools/vendor-grammars.sh` checks hashes only when it runs; deferred; not yet queued |
 | § 2.8 preamble stays within 500 bytes | ANTS-1252 INV-3's test |

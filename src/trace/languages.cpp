@@ -131,6 +131,7 @@ const QHash<QString, QString> &extensionMap() {
         add("php", {"php"});
         add("ocaml", {"ml"});
         add("ocaml_interface", {"mli"});
+        add("asm", {"asm", "nasm", "inc"});   // ANTS-6779, as FileOutline::isAsmExt
         // Ship 3: known, not yet vendored, so reported as no_grammar.
         add("swift", {"swift"});
         add("dart", {"dart"});
@@ -143,6 +144,8 @@ const QHash<QString, QString> &extensionMap() {
 }
 
 }  // namespace
+
+bool hasLineReader(const QString &id) { return id == QLatin1String("asm"); }
 
 bool isKnownLanguage(const QString &id) {
     for (const QString &v : extensionMap())

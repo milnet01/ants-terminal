@@ -506,7 +506,7 @@ TEST_F(TraceServe, Inv10EmptyAnswerSaysWhatItScanned) {
         QStringLiteral("kotlin"),     QStringLiteral("cmake"), QStringLiteral("haskell"),
         QStringLiteral("r"),          QStringLiteral("nix"),
         QStringLiteral("php"),        QStringLiteral("ocaml"),
-        QStringLiteral("ocaml_interface")};
+        QStringLiteral("ocaml_interface"), QStringLiteral("asm")};
     EXPECT_EQ(langs, fixtureLangs) << dump(scanned);
 }
 
@@ -822,6 +822,73 @@ TEST_F(TraceServe, Ship3FourthBatchDefinitionsAndCallers) {
     EXPECT_EQ(declFiles, QSet<QString>{QStringLiteral("probe.mli")})
         << dump(arr(r, "definitions"));
     EXPECT_EQ(callerFiles, files) << dump(arr(r, "callers"));
+}
+
+// INV-32 (ANTS-6779) — a NASM file's functions, data, constants, macros,
+// structures and external names are definitions, each over its own lines.
+TEST_F(TraceServe, Inv32AsmDefinitions) {
+    struct Want { const char *name, *file, *kind; int line, endLine; bool declaration; };
+    const Want wanted[] = {
+        {"asmProbe", "probe.asm", "function", 13, 21, false},
+        {"asmUser", "probe.asm", "function", 24, 28, false},
+        {"asmText", "probe.asm", "variable", 7, 8, false},
+        {"asmLen", "probe.asm", "constant", 9, 9, false},
+        {"asmOther", "probe.asm", "function", 3, 3, true},
+        {"ASM_SAVE", "probe.inc", "macro", 1, 6, false},
+        {"ASM_WIDE", "probe.inc", "macro", 7, 8, false},
+        {"ASM_STEP", "probe.inc", "constant", 9, 9, false},
+        {"AsmBlock", "probe.inc", "type", 11, 13, false},
+        {"asmBuffer", "probe.inc", "variable", 15, 15, false}};
+    for (const Want &w : wanted) {
+        SCOPED_TRACE(w.name);
+        const QJsonArray defs = arr(traceSymbol(QString::fromLatin1(w.name)), "definitions");
+        EXPECT_EQ(defs.size(), 1) << dump(defs);
+        const QJsonObject d = defs.at(0).toObject();
+        EXPECT_EQ(d.value(QStringLiteral("file")).toString(), QLatin1String(w.file));
+        EXPECT_EQ(d.value(QStringLiteral("kind")).toString(), QLatin1String(w.kind));
+        EXPECT_EQ(d.value(QStringLiteral("line")).toInt(), w.line);
+        EXPECT_EQ(d.value(QStringLiteral("end_line")).toInt(), w.endLine);
+        EXPECT_EQ(d.value(QStringLiteral("is_declaration")).toBool(), w.declaration);
+        EXPECT_EQ(d.value(QStringLiteral("lang")).toString(), QStringLiteral("asm"));
+    }
+}
+
+// INV-33 (ANTS-6779) — a call, a jump and a macro's use are callers, named by
+// the label or macro around them. The rest are references by where they sit.
+TEST_F(TraceServe, Inv33AsmCallersAndReferences) {
+    const auto callers = [this](const char *name) {
+        QStringList out;
+        for (const QJsonValue &v : arr(traceSymbol(QString::fromLatin1(name)), "callers")) {
+            const QJsonObject o = v.toObject();
+            out << QStringLiteral("%1@%2").arg(
+                o.value(QStringLiteral("caller")).toObject().value(QStringLiteral("name")).toString(),
+                QString::number(o.value(QStringLiteral("call_line")).toInt()));
+        }
+        return out;
+    };
+    EXPECT_EQ(callers("asmProbe"), (QStringList{QStringLiteral("asmUser@25"),
+                                                QStringLiteral("asmUser@27"),
+                                                QStringLiteral("asmUser@28")}));
+    EXPECT_EQ(callers("asmHelper"), (QStringList{QStringLiteral("asmProbe@17"),
+                                                 QStringLiteral("ASM_SAVE@5")}));
+    EXPECT_EQ(callers("ASM_SAVE"), QStringList{QStringLiteral("asmProbe@15")});
+
+    const QJsonObject r = traceSymbol(QStringLiteral("asmProbe"));
+    QStringList refs;
+    for (const QJsonValue &v : arr(r, "references")) {
+        const QJsonObject o = v.toObject();
+        refs << QStringLiteral("%1@%2").arg(o.value(QStringLiteral("kind")).toString(),
+                                            QString::number(o.value(QStringLiteral("line")).toInt()));
+    }
+    EXPECT_EQ(refs, (QStringList{QStringLiteral("comment@1"), QStringLiteral("code@4"),
+                                 QStringLiteral("string_or_config@7"),
+                                 QStringLiteral("comment@21"), QStringLiteral("code@26")}));
+    for (const QJsonValue &v : arr(r, "not_covered"))
+        EXPECT_NE(v.toObject().value(QStringLiteral("reason")).toString(),
+                  QStringLiteral("parse_error")) << dump(v);
+    const std::optional<QJsonObject> limits = notCovered(r, QStringLiteral("limits"));
+    ASSERT_TRUE(limits.has_value());
+    EXPECT_EQ(limits->value(QStringLiteral("lang")).toString(), QStringLiteral("asm"));
 }
 
 // INV-22 — in a git checkout a git-ignored file is not walked, and a symlink

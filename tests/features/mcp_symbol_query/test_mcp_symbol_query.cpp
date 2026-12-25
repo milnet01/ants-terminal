@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QMap>
 #include <QSet>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -620,6 +621,35 @@ TEST(McpSymbolQuery, Ants5544CmakeFamily) {
                   .definitions.size(), 1);
     EXPECT_TRUE(SymbolQuery::findDefinition(root, QStringLiteral("ants_warn"), cpp)
                     .definitions.isEmpty());
+}
+
+// ANTS-6779 — spec 5b: a NASM %define, %assign, struc and data name with no
+// colon are definitions, and a name in their values is not.
+TEST(McpSymbolQuery, Ants6779AsmDefinesStructuresAndData) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    writeFile(root, QStringLiteral("defs.inc"),
+              QStringLiteral("%define PAGE_BYTES 4096\n"
+                             "%xdefine PAGE_TWICE (PAGE_BYTES * 2)\n"
+                             "%assign step_count 4\n"
+                             "struc Extent\n"
+                             ".start: resq 1\n"
+                             "endstruc\n"
+                             "banner db \"hi\", 0\n"
+                             "scratch resb PAGE_BYTES\n"));
+    const QMap<QString, int> lines{
+        {QStringLiteral("PAGE_BYTES"), 1}, {QStringLiteral("PAGE_TWICE"), 2},
+        {QStringLiteral("step_count"), 3}, {QStringLiteral("Extent"), 4},
+        {QStringLiteral("banner"), 7},     {QStringLiteral("scratch"), 8}};
+    const auto res = SymbolQuery::findDefinitions(root, lines.keys(), {});
+    for (auto it = lines.cbegin(); it != lines.cend(); ++it) {
+        SCOPED_TRACE(it.key().toStdString());
+        const auto r = res.value(it.key());
+        ASSERT_EQ(r.definitions.size(), 1);
+        EXPECT_EQ(r.definitions.front().line, it.value());
+        EXPECT_EQ(r.definitions.front().lang.toStdString(), "asm");
+    }
 }
 
 // ANTS-6803 — spec 5b: NASM and YAML files are walked, so a name file_outline

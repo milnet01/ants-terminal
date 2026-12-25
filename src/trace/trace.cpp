@@ -256,7 +256,7 @@ struct Gathered {
     QHash<QString, QString> fileLang;           // rel -> language id
     QMap<QString, int> noGrammarFiles;          // lang -> files present
     QMap<QString, QString> noGrammarDetail;     // lang -> why
-    QSet<QString> grammarLangs;                 // vendored languages with files
+    QSet<QString> grammarLangs;                 // languages read, with files
     QMap<QString, QString> limitsByLang;        // ... of those, the ones with a hit
     QStringList tooLarge, timedOut, parseErrors;
     int filesParsed = 0, filesWithErrors = 0;
@@ -936,15 +936,16 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
         }
 
         const QString lang = languageForFile(fi.fileName(), text.left(256));
-        const bool vendored = !lang.isEmpty() && languageFor(lang) != nullptr;
+        const bool readable = !lang.isEmpty() &&
+            (hasLineReader(lang) || languageFor(lang) != nullptr);
         if (!req.langFilter.isEmpty() && !lang.isEmpty() && lang != req.langFilter) continue;
 
         Query q;
-        if (vendored) {
+        if (readable) {
             auto cached = queries.constFind(lang);
             if (cached == queries.constEnd()) cached = queries.insert(lang, queryFor(lang));
             q = *cached;
-            if (q.query) {
+            if (q.canRead()) {
                 g.grammarLangs.insert(lang);
             } else {
                 ++g.noGrammarFiles[lang];
@@ -958,12 +959,12 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
                                            : wholeWordHits(text, req.needle);
         if (hits.isEmpty()) continue;
         // ANTS-5799 — a language's limits bear on the answer only where it matched.
-        if (q.query && !q.limits.isEmpty()) g.limitsByLang.insert(lang, q.limits);
+        if (q.canRead() && !q.limits.isEmpty()) g.limitsByLang.insert(lang, q.limits);
         const bool test = CodeWalk::isTestPath(rel, testRoots);
         const LineIndex lines(text);
 
         std::shared_ptr<const FileRows> rows;
-        if (vendored && q.query) {
+        if (q.canRead()) {
             rows = rowsFor(fi.absoluteFilePath(), fi.lastModified().toMSecsSinceEpoch(),
                            fi.size(), lang, q.query.get(), q.hash, text);
             if (rows->timedOut) {

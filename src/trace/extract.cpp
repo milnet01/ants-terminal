@@ -2,6 +2,7 @@
 
 #include "trace/extract.h"
 
+#include "trace/asmrows.h"
 #include "trace/languages.h"
 #include "utf8cut.h"
 
@@ -387,7 +388,8 @@ std::shared_ptr<const FileRows> rowsFor(const QString &absPath, qint64 mtimeMs, 
             g_cache.erase(it);
         }
     }
-    auto rows = extractRows(langId, query, text, kParseTimeoutMs);
+    auto rows = hasLineReader(langId) ? readAsmRows(text)
+                                      : extractRows(langId, query, text, kParseTimeoutMs);
     if (rows->timedOut) return rows;   // not cached: a retry may finish
     QMutexLocker lock(&g_cacheMutex);
     if (g_cache.contains(absPath)) return rows;   // another thread got there

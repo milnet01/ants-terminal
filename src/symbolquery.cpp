@@ -412,10 +412,16 @@ Anchors buildAnchors(Lang lang, const QString &s) {
             break;
         case Lang::Asm: {
             // ANTS-6803 — FileOutline's three NASM landmarks: `%macro NAME`,
-            // `NAME equ`, and a column-0 `NAME:` label. `.`, `$`, `?` and the
+            // `NAME equ`, and a column-0 `NAME:` label. ANTS-6779 — and
+            // `%define NAME`, `%assign NAME`, `struc NAME`, and data named
+            // with no colon (`NAME db 0`). `.`, `$`, `?` and the
             // rest are name characters, so `foo.loop` is not `foo`.
             const QString edge = QStringLiteral("(?![\\w$#@~?.])");
             add(QStringLiteral("^\\s*%(?i:i?macro)\\s+") + s + edge);
+            add(QStringLiteral("^\\s*%(?i:i?x?define|i?assign)\\s+") + s + edge);
+            add(QStringLiteral("^\\s*(?i:struc)\\s+") + s + edge);
+            add(QStringLiteral("^") + s
+                + QStringLiteral("\\s+(?i:d[bwdqtoyz]|res[bwdqtoyz]|incbin|times)\\b"));
             add(QStringLiteral("^") + s + QStringLiteral(":?\\s+(?i:equ)\\b"));
             add(QStringLiteral("^") + s + QStringLiteral(":"));
             a.call = QRegularExpression(QStringLiteral("(?<![\\w$#@~?.])") + s + edge);

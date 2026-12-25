@@ -542,6 +542,8 @@
         "src/similarcode.h",
         "src/symbolquery.cpp",
         "src/symbolquery.h",
+        "src/trace/asmrows.cpp",
+        "src/trace/asmrows.h",
         "src/trace/extract.cpp",
         "src/trace/extract.h",
         "src/trace/languages.cpp",

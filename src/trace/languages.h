@@ -25,6 +25,10 @@ const std::vector<Language> &languages();
 // The grammar for `id`, or nullptr when no vendored language has that id.
 const TSLanguage *languageFor(const QString &id);
 
+// True when `id` is read by a line reader of our own, not a grammar and a
+// query file: asm (asmrows.h, ANTS-6779).
+bool hasLineReader(const QString &id);
+
 // True when `id` names a § 2.3 language of any ship, vendored or not.
 bool isKnownLanguage(const QString &id);
 

@@ -2,6 +2,7 @@
 
 #include "trace/queries.h"
 
+#include "trace/asmrows.h"
 #include "trace/languages.h"
 
 #include <tree_sitter/api.h>
@@ -106,6 +107,13 @@ QByteArray builtinQueryText(const QString &langId) {
 
 Query queryFor(const QString &langId) {
     Query out;
+    if (hasLineReader(langId)) {
+        out.lineReader = true;
+        out.hash = kAsmReaderVersion;
+        out.limits = QStringLiteral("calls through a register or a table, names a macro builds, "
+                                    "and local labels (.name) are not followed.");
+        return out;
+    }
     const TSLanguage *lang = languageFor(langId);
     if (!lang) {
         out.error = QStringLiteral("no grammar");

@@ -15,9 +15,12 @@ struct TSQuery;
 namespace trace {
 
 struct Query {
-    // Null when it failed to compile. The query lives while any copy of this
-    // Query does, so a call may keep using it after a newer text replaces it.
+    // Null when it failed to compile, and for a line-reader language. The query
+    // lives while any copy of this Query does, so a call may keep using it
+    // after a newer text replaces it.
     std::shared_ptr<const TSQuery> query;
+    bool lineReader = false;         // hasLineReader(): read without a query
+    bool canRead() const { return query || lineReader; }
     QByteArray hash;                 // of the text compiled; part of the cache key
     QString limits;                  // the `;; limits:` sentence, if any
     QString error;                   // why `query` is null
