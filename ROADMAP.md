@@ -94351,7 +94351,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config session message 2026-11-06.
   Lanes: mcp-ci.
 
-- 📋 [ANTS-6701] **Consider a verb that reads the local pre-push gate's per-leg timings, as ci_report reads Actions.**
+- ✅ [ANTS-6701] **Consider a verb that reads the local pre-push gate's per-leg timings, as ci_report reads Actions.**
   claude-config, 2026-11-06: OneUp and LottoTracker found their real
   cost in the local pre-push gate, which ci_report cannot see. CFG-0891
   will record per-leg wall time, CPU and peak memory. Once those records
@@ -94370,6 +94370,7 @@ measured Ants adding about 5,250 tokens to every request.
   and ref; last 50 kept, rewritten atomically. A push the passed-tree
   cache skips writes no line. Records start at each project's next gated
   push.
+  Shipped 2026-12-25 as ci_report op:"gate".
   **Layman:** Maybe let the CI report also show how long the local checks before a push take.
   Kind: feature.
   Source: claude-config session message 2026-11-06.
@@ -128630,7 +128631,7 @@ volume classes, and the tooling/documentation gaps the run exposed.
 
 ### Ants MCP feedback from CC sessions — 2026-08-28 triage
 
-- 📋 [ANTS-4746] **A verb that reads this session's completed subagent returns, so a fan-out that outlives a compaction is recoverable.**
+- ✅ [ANTS-4746] **A verb that reads this session's completed subagent returns, so a fan-out that outlives a compaction is recoverable.**
   Reported against ~/.claude: a multi-lane review's whole product is its
   lanes' returns, and a compaction before the findings are applied drops
   them from context. They survive on disk in the session transcript, and
@@ -128669,6 +128670,7 @@ volume classes, and the tooling/documentation gaps the run exposed.
 
   Fallback if the verb is unwelcome: document that returns persist in
   the transcript. The knowledge is most of the value.
+  Shipped 2026-12-25 as the session_returns verb.
   **Layman:** When Claude sends out helper agents and then runs out of memory for the conversation, their reports vanish from view — but they are still saved on disk. Right now the only way back to them is a hand-written script. This adds a proper way to ask for them.
   Kind: feature.
   Source: claude_config_Ants_MCP_Feedback.md 2026-08-27.
@@ -130697,7 +130699,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Source: user-request-2026-09-25.
   Lanes: claudeintegration, mcp, tokenusage.
 
-- 📋 [ANTS-7802] **ants-mcpd's usage snapshot becomes a documented file outside programs can read: parent pid, a client tag and tokens saved.**
+- ✅ [ANTS-7802] **ants-mcpd's usage snapshot becomes a documented file outside programs can read: parent pid, a client tag and tokens saved.**
   Requested by the Hearth session (HRTH-0047), 2026-12-03. Hearth runs
   Claude Code through the Agent SDK and wants live "tokens saved by Ants
   verbs" per Claude Code session without reading config.json.
@@ -130717,6 +130719,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   per-project figure needed. Hearth reads live files only, never
   .claimed-*, and refuses an unknown format number. Message hearth-a7
   when this ships.
+  Shipped 2026-12-25; the contract is docs/mcpd-usage-snapshot.md.
   **Layman:** Lets another app, such as Hearth, show how many tokens the Ants tools saved in each Claude Code session.
   Kind: feature.
   Source: hearth-request-2026-12-03.
@@ -131532,7 +131535,7 @@ merit whether or not the rest is built.
   Source: user-request-2026-09-06, ADR-0005 D3.
   Lanes: mcp, remotecontrol, terminal.
 
-- 📋 [ANTS-4910] **Phase 3: the worker protocol -- claim, work, report, exit.**
+- 💭 [ANTS-4910] **Phase 3: the worker protocol -- claim, work, report, exit.**
   A skill, not code: claim the task named in the brief (or the next queued
   one), work only inside the lane it names, run the local gate, report the
   outcome to the store, exit.
@@ -131545,12 +131548,14 @@ merit whether or not the rest is built.
 
   The report is a routing hint for the orchestrator's checks, never a
   substitute for them.
+  Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
+  two workers no faster than one.
   **Layman:** The instructions a worker session follows, so it does one job and hands it back cleanly.
   Kind: implement.
   Source: user-request-2026-09-06, ADR-0005 D3, D7.
   Lanes: skills, mcp.
 
-- 📋 [ANTS-4911] **Phase 4: the orchestrator -- partition, deal, verify on evidence, merge serially.**
+- 💭 [ANTS-4911] **Phase 4: the orchestrator -- partition, deal, verify on evidence, merge serially.**
   Per task before merge: the branch builds, the suite is green, and the
   diff stays inside the lane the task named. The worker's report routes the
   checks; it never replaces them.
@@ -131566,12 +131571,14 @@ merit whether or not the rest is built.
   flight. indie_review_partition and docs/subsystems.md are the existing
   starting points, and the CLAUDE.md note that this project's own lane map
   is too coarse in places applies here too.
+  Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
+  two workers no faster than one.
   **Layman:** The coordinating session: hand out work that cannot collide, check it really works, and merge it one at a time.
   Kind: implement.
   Source: user-request-2026-09-06, ADR-0005 D5.
   Lanes: skills, mcp.
 
-- 📋 [ANTS-4912] **Phase 5: see the fleet -- worker state, spend and queue depth without reading four tabs.**
+- 💭 [ANTS-4912] **Phase 5: see the fleet -- worker state, spend and queue depth without reading four tabs.**
   tab_list already reports per-tab claude_state (idle / thinking /
   tool_use / compacting), awaiting_input and the active tool, and
   token_usage already reports spend. What is missing is one view that puts
@@ -131583,12 +131590,14 @@ merit whether or not the rest is built.
 
   Last on purpose. Nothing above it depends on this, and building it early
   would mean designing a dashboard for a workflow nobody has run yet.
+  Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
+  two workers no faster than one.
   **Layman:** One place to see what every session is doing, what it has cost, and what is waiting.
   Kind: feature.
   Source: user-request-2026-09-06, ADR-0005.
   Lanes: chrome, dialogs, mcp.
 
-- 📋 [ANTS-4913] **Measure whether parallel sessions actually finish work faster, before building phases 3 to 5.**
+- ✅ [ANTS-4913] **Measure whether parallel sessions actually finish work faster, before building phases 3 to 5.**
   The premise is that N sessions finish more work per hour than one. It is
   plausible and it is not measured, and three costs push against it: every
   worktree pays its own build, the orchestrator pays supervision overhead,
@@ -131603,6 +131612,8 @@ merit whether or not the rest is built.
   If the answer is that two workers are barely faster than one, the
   valuable half is still phases 0-2 (isolation, the queue, the lease) and
   phases 3-5 should not be built.
+  Measured 2026-12-25: two workers were no faster than one here, because
+  builds take turns. docs/journal/ANTS-4913-measurement.md.
   **Layman:** Check the idea really is quicker before investing in it.
   Kind: investigate.
   Source: user-request-2026-09-06.
@@ -131647,7 +131658,7 @@ merit whether or not the rest is built.
   Source: user-request-2026-09-06.
   Lanes: mcp, workspace, docs.
 
-- 📋 [ANTS-4915] **A Colony standard: what a worker must declare, what the orchestrator must verify, and who owns what.**
+- 💭 [ANTS-4915] **A Colony standard: what a worker must declare, what the orchestrator must verify, and who owns what.**
   Asked for directly by the project lead: the arrangement needs standards
   that manage it, not only an ADR recording the decisions. ADR-0005 decides;
   this is what a worker and an orchestrator CONFORM to, and it belongs where
@@ -131681,6 +131692,8 @@ merit whether or not the rest is built.
 
   Sequencing: before phase 3, since the worker skill is this standard
   executed. Not before phase 0-2, which are plumbing no worker reads.
+  Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
+  two workers no faster than one.
   **Layman:** Write down the rules the parallel sessions follow, so they cannot quietly break each other's work.
   Kind: doc.
   Source: user-request-2026-09-06.
@@ -146962,6 +146975,9 @@ contributors don't duplicate research.
   Sizing note for design time: a file map is unbounded in a large repo, so
   state the memory budget and the lazy-load/eviction policy up front rather
   than materialising every outline at open.
+  2026-12-25: ANTS-7900 shipped the File Map button and window, with
+  lines, sizes and folder totals. Left here: open a file in that window
+  to see its functions and classes with line numbers, from file_outline.
   **Layman:** A button on the status bar that pops open a list of the current project's files and what is in them, with line numbers, so you can see the shape of a codebase without opening anything.
   Kind: feature.
   Source: user-request-2026-08-06.
@@ -150463,7 +150479,7 @@ reports are asked for separately, each time.
 
 A first-run welcome dialog, and the one-click setup actions it offers.
 
-- 📋 [ANTS-5561] **The Claude settings writer keeps the file's existing layout instead of re-sorting it.**
+- ✅ [ANTS-5561] **The Claude settings writer keeps the file's existing layout instead of re-sorting it.**
   writeClaudeSettings (src/claudesetup.cpp) saves through
   QJsonDocument::Indented, which sorts keys and re-indents. On
   2026-09-29 one hooks install turned ~/.claude/settings.json into
@@ -150471,6 +150487,8 @@ A first-run welcome dialog, and the one-click setup actions it offers.
   claude-config session keeps that file in git and had to ask
   whether the change was intended. Fix: keep the original key order
   and indentation, e.g. edit only the "hooks" subtree in the text.
+  Shipped 2026-12-25: hook installs edit settings.json as text and keep
+  its key order and indentation.
   **Layman:** Installing the hooks should change only the lines it needs, not reformat the whole settings file.
   Kind: enhancement.
   Source: claude-config session 2026-09-29.

@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **`ci_report` with `op:"gate"` lists this machine's runs of the checks before a push, newest first, with how long each step took.** (ANTS-6701)
+
+- **Other programs can read how many tokens each `ants-mcpd` has saved, from a documented read-only file that names the client.** (ANTS-7802)
+
+- **New `session_returns` tool: after a chat is compacted, Claude can read its helpers' reports back instead of running them again.** (ANTS-4746)
+
 - **The Project Audit window hides findings of the rules a project keeps quiet, and counts them as suppressed.** (ANTS-8101)
 
 - **Ctrl+click a commit hash or a roadmap id in the terminal to open that commit's changes or that roadmap item. The right-click menu has both too.** (ANTS-7882)
@@ -123,6 +129,8 @@ for security-relevant changes.
   Claude Code sessions pick it up.
 
 ### Changed
+
+- **Installing the Claude Code hooks changes only the lines it needs in `settings.json`, and keeps your key order and indentation.** (ANTS-5561)
 
 - **Plugins run on Lua 5.5 where the system has it, and 5.4 elsewhere** (ANTS-5625)
   The Flatpak bundles Lua 5.5.1. PLUGINS.md lists the two language changes a
