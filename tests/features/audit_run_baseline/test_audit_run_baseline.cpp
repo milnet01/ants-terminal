@@ -429,3 +429,24 @@ TEST(AuditRunBaseline, Inv12FloorNeverShrinksTheBaseline) {
     EXPECT_EQ(floored.sinceBaseline.value("new_count").toInt(), 0)
         << "INV-12: since_baseline.new honours the floor";
 }
+
+// INV-13 (ANTS-8093) — a baseline that was not written says so, and one that is
+// not whole names what it lacks.
+TEST(AuditRunBaseline, Inv13AFailedOrPartialSaveSaysSo) {
+    FakeMypy mypy;
+    QTemporaryDir proj;
+    ASSERT_TRUE(proj.isValid());
+    mypy.prints(QStringLiteral("a.py:1: error: alpha\n"));
+    // A folder of the baseline's name cannot be replaced by a file.
+    ASSERT_TRUE(writeFile(baselinePath(proj.path()) + QStringLiteral("/x"), "x"));
+    const AuditRunner::RunResult r = run(proj.path(), true);
+    ASSERT_TRUE(r.ok);
+    EXPECT_TRUE(r.baselineSaved.isEmpty());
+    EXPECT_FALSE(r.baselineError.isEmpty());
+
+    ASSERT_TRUE(QDir(baselinePath(proj.path())).removeRecursively());
+    mypy.prints(QStringLiteral("usage: mypy [-h]\n"));   // it checked nothing
+    const AuditRunner::RunResult partial = run(proj.path(), true);
+    EXPECT_EQ(partial.baselineSaved.value("tools_left_out").toArray(),
+              QJsonArray{QStringLiteral("mypy")});
+}

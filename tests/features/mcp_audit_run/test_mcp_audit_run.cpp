@@ -904,6 +904,20 @@ TEST(mcp_audit_run, Ants3395BanditProgressBarNotParsedAsFinding) {
     EXPECT_FALSE(counts.aborted);
 }
 
+// ANTS-8093 — a log line with brackets of its own, before the report or after it,
+// does not lose the findings.
+TEST(mcp_audit_run, Ants8093BracketsInALogLineDoNotLoseTheReport) {
+    const QString report = QStringLiteral(
+        "{\"results\":[{\"filename\":\"a.py\",\"line_number\":1,\"issue_text\":\"a ] and a } in it\"}]}");
+    for (const QString &raw : {report + QStringLiteral("\n[warn] skipped {b.py}, see [docs]"),
+                               QStringLiteral("[main] INFO running {3}\n") + report}) {
+        const auto counts =
+            AuditRunner::internal::parseWithSuppression("bandit", raw, 10, {});
+        EXPECT_EQ(counts.rawCount, 1) << raw.toStdString();
+        EXPECT_FALSE(counts.aborted);
+    }
+}
+
 // A trivy FATAL run-error means the scan aborted: it must yield zero findings
 // (not a phantom finding minted from the timestamp-prefixed log line) and be
 // flagged aborted so the runner records it as crashed (incomplete_tools[]).

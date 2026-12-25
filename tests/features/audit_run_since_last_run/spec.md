@@ -85,6 +85,29 @@ findings it did not re-check and leaves the since-last-run anchor where it was.
 **INV-15 (failed tools, ANTS-8086)** — a run in which a tool with files to check
 did not finish `ok` leaves the anchor where it was.
 
+**INV-16 (ANTS-8093)** — a tool whose every path is excluded is skipped
+(`all_paths_excluded`), never run on the whole tree.
+
+**INV-17 (ANTS-8093)** — a `paths` entry that leads out of the project, a link
+included, refuses `bad_path`; an absolute one inside it is taken as
+project-relative. With several tools, each gets the folders and the files in its
+language, and one left with none is skipped (`no_paths_for_languages`). A single
+named tool gets the paths as given.
+
+**INV-18 (ANTS-8093)** — for a project in a subfolder of its repository, the
+changed files are the project's own, named from the project's folder.
+
+**INV-19 (ANTS-8093)** — a finding in a file that is gone, renamed or put back as
+committed is not carried forward. `last_run` keeps the files that had uncommitted
+changes (`uncommitted_files`), and since-last-run checks them again. Too many to
+list demotes the next one: `prior_changes_unknown`.
+
+**INV-20 (ANTS-8093)** — a run that could not be recorded gives `cache_error` and
+no `cache_path`; `sarif_path` still names the report.
+
+**INV-21 (ANTS-8093)** — scope `full` where git gives no file list says
+`scope_demoted:"auto"`, reason `git_failed`.
+
 ## Out of scope
 
 - The precise `delta:{added,removed,carried_forward}` — deferred to the v2

@@ -119,7 +119,8 @@ QStringList filterForTool(const QStringList &files, const QString &tool) {
 
 QStringList parseChangedFiles(const QString &diffNameOnly,
                               const QString &statusPorcelain,
-                              bool includeWorkingTree) {
+                              bool includeWorkingTree,
+                              const QString &statusPrefix) {
     QStringList out;
     QSet<QString> seen;
     auto add = [&](const QString &path) {
@@ -148,9 +149,37 @@ QStringList parseChangedFiles(const QString &diffNameOnly,
         QString path = line.mid(3).trimmed();
         const int arrow = path.indexOf(QStringLiteral(" -> "));
         if (arrow >= 0) path = path.mid(arrow + 4).trimmed();  // rename → new name
-        add(path);
+        if (!path.startsWith(statusPrefix)) continue;   // outside the project
+        add(path.mid(statusPrefix.size()));
     }
     return out;
+}
+
+namespace {
+
+// `git status` for the project's own folder. `prefix` is that folder as seen
+// from the repository root: "", or "sub/dir/".
+QString projectStatus(const QString &canonProject, QString *prefix, bool *ok) {
+    *prefix = runGit(canonProject, {QStringLiteral("rev-parse"),
+                                    QStringLiteral("--show-prefix")}, ok);
+    if (!*ok) return {};
+    return runGitRaw(canonProject, {QStringLiteral("status"),
+                                    QStringLiteral("--porcelain"),
+                                    // ANTS-6622 — list each file in a new
+                                    // directory, not just "newdir/".
+                                    QStringLiteral("--untracked-files=all"),
+                                    QStringLiteral("--"), QStringLiteral(".")},
+                     ok);
+}
+
+}  // namespace
+
+QStringList uncommittedFiles(const QString &canonProject, bool *ok) {
+    bool good = false;
+    QString prefix;
+    const QString status = projectStatus(canonProject, &prefix, &good);
+    if (ok) *ok = good;
+    return parseChangedFiles(QString(), status, true, prefix);
 }
 
 Resolution resolveChangedFiles(const QString &canonProject,
@@ -236,29 +265,25 @@ Resolution resolveChangedFiles(const QString &canonProject,
 
     bool diffOk = false;
     const QString diff = runGit(canonProject,
-        {QStringLiteral("diff"), QStringLiteral("--name-only"), diffFilter,
+        {QStringLiteral("diff"), QStringLiteral("--name-only"),
+         QStringLiteral("--relative"), diffFilter,   // ANTS-8093
          base + QStringLiteral("..HEAD")}, &diffOk);
     bool statusOk = !includeWorkTree;
+    QString prefix;
     const QString status = includeWorkTree
-        ? runGitRaw(canonProject, {QStringLiteral("status"),
-                                   QStringLiteral("--porcelain"),
-                                   // ANTS-6622 — list each file in a new
-                                   // directory, not just "newdir/".
-                                   QStringLiteral("--untracked-files=all")},
-                     &statusOk)
-        : QString();
+        ? projectStatus(canonProject, &prefix, &statusOk) : QString();
     if (!diffOk || !statusOk) {
         res.anchorCommit.clear();
         res.demotedReason = QStringLiteral("git_failed");
         return res;
     }
 
-    res.files = parseChangedFiles(diff, status, includeWorkTree);
+    res.files = parseChangedFiles(diff, status, includeWorkTree, prefix);
     res.noChanges = res.files.isEmpty();
     return res;
 }
 
-QStringList enumerateSourceFiles(const QString &canonProject) {
+QStringList enumerateSourceFiles(const QString &canonProject, bool *ok) {
     // Impure (shells git) — lives below resolveChangedFiles so the
     // pure-helpers region stays git-free (audit_run_since_last_run INV-9).
     // `git ls-files` returns one project-relative path per line with no
@@ -283,7 +308,7 @@ QStringList enumerateSourceFiles(const QString &canonProject) {
         QFileInfo(canonProject + QLatin1String("/src")).isDir();
     QStringList args{QStringLiteral("ls-files")};
     if (hasSrcDir) args << QStringLiteral("src/");
-    const QString out = runGit(canonProject, args);
+    const QString out = runGit(canonProject, args, ok);
     return out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
 }
 

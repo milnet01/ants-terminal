@@ -958,28 +958,55 @@ QString jsonText(const QJsonValue &v) {
     return v.toString();
 }
 
+// Just past the bracket closing the one at `start`, or -1 when none does.
+// Brackets inside a string do not count.
+qsizetype jsonEnd(const QString &raw, qsizetype start) {
+    int depth = 0;
+    bool inString = false;
+    for (qsizetype i = start; i < raw.size(); ++i) {
+        const QChar c = raw.at(i);
+        if (inString) {
+            if (c == QLatin1Char('\\')) ++i;
+            else if (c == QLatin1Char('"')) inString = false;
+        } else if (c == QLatin1Char('"')) {
+            inString = true;
+        } else if (c == QLatin1Char('{') || c == QLatin1Char('[')) {
+            ++depth;
+        } else if ((c == QLatin1Char('}') || c == QLatin1Char(']')) && --depth == 0) {
+            return i + 1;
+        }
+    }
+    return -1;
+}
+
 // ANTS-3395 — extract the single top-level JSON document embedded in a
-// (possibly progress-bar-prefixed / log-suffixed) tool stream: the slice from
-// the first '{'/'[' to the matching last '}'/']'. Returns empty when no JSON
+// (possibly progress-bar-prefixed / log-suffixed) tool stream: the first
+// bracketed run that is valid JSON. Returns empty when no JSON
 // is present (e.g. trivy aborted before emitting any). This is what lets a
 // trailing Rich progress bar or log line no longer break the JSON parse and
 // dump the whole tool into the line-based fallback.
 QString extractJsonDocument(const QString &raw) {
-    const int objStart = raw.indexOf(QLatin1Char('{'));
-    const int arrStart = raw.indexOf(QLatin1Char('['));
-    int   start = -1;
-    QChar close;
-    if (arrStart >= 0 && (objStart < 0 || arrStart < objStart)) {
-        start = arrStart;
-        close = QLatin1Char(']');
-    } else if (objStart >= 0) {
-        start = objStart;
-        close = QLatin1Char('}');
+    // ANTS-8093 — a log line may hold brackets too, before the document or
+    // after it, so each candidate runs to its own closing bracket and is taken
+    // only when it parses. The number tried is bounded, as each may be long.
+    constexpr int kMaxTries = 64;
+    qsizetype from = 0;
+    for (int tries = 0; tries < kMaxTries; ++tries) {
+        qsizetype start = from;
+        while (start < raw.size() && raw.at(start) != QLatin1Char('{')
+               && raw.at(start) != QLatin1Char('['))
+            ++start;
+        if (start >= raw.size()) return {};
+        const qsizetype end = jsonEnd(raw, start);
+        if (end > 0) {
+            const QString doc = raw.mid(start, end - start);
+            QJsonParseError err{};
+            (void)QJsonDocument::fromJson(doc.toUtf8(), &err);
+            if (err.error == QJsonParseError::NoError) return doc;
+        }
+        from = start + 1;
     }
-    if (start < 0) return {};
-    const int end = raw.lastIndexOf(close);
-    if (end <= start) return {};
-    return raw.mid(start, end - start + 1);
+    return {};
 }
 
 // ANTS-7860 — ESLint's report, which it prints as one line. A config or plugin
@@ -2476,11 +2503,14 @@ void applyBaseline(const QString &canonProject, const RunRequest &req,
     }
     if (!req.saveBaseline) return;
     // A tool that timed out or crashed reported part of its findings; pinning
-    // them would show the rest as new next time. Leave it out.
-    QStringList tools;
+    // them would show the rest as new next time. Leave it out, and name it.
+    QStringList tools, leftOut;
     QJsonArray findings;
     for (auto it = r.byTool.constBegin(); it != r.byTool.constEnd(); ++it) {
-        if (it->status != QLatin1String("ok")) continue;
+        if (it->status != QLatin1String("ok")) {
+            leftOut.append(it.key());
+            continue;
+        }
         tools.append(it.key());
         for (const auto elems = findingsByTool.value(it.key()); const QJsonValue &v : elems)
             findings.append(v);
@@ -2488,11 +2518,21 @@ void applyBaseline(const QString &canonProject, const RunRequest &req,
     tools.sort();
     const QString path = AuditCache::writeBaseline(
         canonProject, findings, tools, findingsTruncated);
-    if (path.isEmpty()) return;
+    if (path.isEmpty()) {
+        r.baselineError = QStringLiteral(
+            "the baseline could not be written in %1; the earlier one, if any, stands")
+                .arg(AuditCache::cacheDir(canonProject));
+        return;
+    }
+    leftOut.sort();
     QJsonObject saved;
     saved[QStringLiteral("path")]           = path;
     saved[QStringLiteral("findings_count")] = findings.size();
     saved[QStringLiteral("tools")]          = QJsonArray::fromStringList(tools);
+    // ANTS-8093 — a baseline that is not whole says so.
+    if (findingsTruncated) saved[QStringLiteral("findings_truncated")] = true;
+    if (!leftOut.isEmpty())
+        saved[QStringLiteral("tools_left_out")] = QJsonArray::fromStringList(leftOut);
     r.baselineSaved = std::move(saved);
 }
 
@@ -2658,6 +2698,28 @@ QString anchorCommitOf(const QJsonObject &lastRun) {
                              : QStringLiteral("commit")).toString();
 }
 
+// last_run: the files with uncommitted changes at that run, whose findings came
+// from text no commit holds. Null when there were too many to list, or git
+// could not say.
+constexpr QLatin1String kUncommittedKey("uncommitted_files");
+constexpr qsizetype kMaxUncommitted = 2000;
+
+// What this run records under that key. A run that did not move the anchor
+// re-checked only part, so it keeps the earlier names too.
+QJsonValue uncommittedForRecord(const QString &canonProject, const QJsonObject &priorLastRun,
+                                bool advanceAnchor) {
+    const QJsonValue before = priorLastRun.value(kUncommittedKey);
+    if (!advanceAnchor && before.isNull()) return QJsonValue::Null;
+    bool ok = false;
+    QStringList files = AuditScope::uncommittedFiles(canonProject, &ok);
+    if (!ok) return QJsonValue::Null;
+    if (!advanceAnchor)
+        for (const auto names = before.toArray(); const QJsonValue &v : names)
+            if (!files.contains(v.toString())) files << v.toString();
+    if (files.size() > kMaxUncommitted) return QJsonValue::Null;
+    return QJsonArray::fromStringList(files);
+}
+
 // The file-scoped tools that checked everything up to that commit.
 QStringList anchorToolsOf(const QJsonObject &lastRun) {
     QStringList tools;
@@ -2676,6 +2738,26 @@ QStringList anchorToolsOf(const QJsonObject &lastRun) {
     return tools;
 }
 
+// ANTS-8093 — the caller's `paths` that `tool` can read: its folders, and the
+// files in its language. A script with no extension goes by its first line.
+QStringList pathsForTool(const QString &canonProject, const QStringList &paths,
+                         const QString &tool) {
+    QStringList kept;
+    for (const QString &p : paths) {
+        const QString abs = QDir(canonProject).filePath(p);
+        const QFileInfo fi(abs);
+        bool reads = fi.isDir() || !AuditScope::filterForTool({p}, tool).isEmpty();
+        if (!reads && fi.isFile() && !fi.fileName().contains(QLatin1Char('.'))) {
+            QFile f(abs);
+            const QByteArray first = f.open(QIODevice::ReadOnly) ? f.readLine(256) : QByteArray();
+            reads = first.startsWith("#!") && first.contains("python")
+                && !AuditScope::filterForTool({QStringLiteral("x.py")}, tool).isEmpty();
+        }
+        if (reads) kept.append(p);
+    }
+    return kept;
+}
+
 // ── ANTS-1504 — narrowing-scope resolution. A narrowing scope
 // (since-last-run / files / branch-diff / since-tag) resolves the
 // changed-file set and runs each file-oriented tool against only its
@@ -2691,10 +2773,24 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
     // says, so they get none, and their coverage fields say so.
     const auto applyFullScan = [&](const QString &resolvedLabel) {
         r.scopeResolved = resolvedLabel;
+        // A single tool named by the caller gets the paths as they are.
+        const bool sort = !req.paths.isEmpty() && req.tools.size() != 1;
+        QStringList none;
         for (auto it = toolAbsPath.constBegin();
-             it != toolAbsPath.constEnd(); ++it)
-            perToolPaths[it.key()] =
-                AuditScope::isFileScopedTool(it.key()) ? req.paths : QStringList{};
+             it != toolAbsPath.constEnd(); ++it) {
+            const QString &tool = it.key();
+            QStringList given =
+                AuditScope::isFileScopedTool(tool) ? req.paths : QStringList{};
+            if (sort && !given.isEmpty()) {
+                given = pathsForTool(canonProject, given, tool);
+                if (given.isEmpty()) none << tool;
+            }
+            perToolPaths[tool] = given;
+        }
+        for (const QString &tool : std::as_const(none)) {
+            toolAbsPath.remove(tool);
+            r.toolsSkipped.append({tool, QStringLiteral("no_paths_for_languages")});
+        }
     };
 
     // ── ANTS-2015 — `full`: deterministic whole-tree sweep, independent
@@ -2706,8 +2802,15 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
     // via empty paths. No tool is skipped — full means full.
     if (req.scope == QLatin1String("full")) {
         r.scopeResolved = QStringLiteral("full");
+        bool listed = false;
         const QStringList sources =
-            AuditScope::enumerateSourceFiles(canonProject);
+            AuditScope::enumerateSourceFiles(canonProject, &listed);
+        // ANTS-8093 — with no list each tool walks the tree itself, as under
+        // `auto`, and clazy and clang-tidy check nothing.
+        if (!listed) {
+            r.scopeDemoted       = QStringLiteral("auto");
+            r.scopeDemotedReason = QStringLiteral("git_failed");
+        }
         r.changedFilesCount = static_cast<int>(sources.size());
         for (auto it = toolAbsPath.constBegin();
              it != toolAbsPath.constEnd(); ++it) {
@@ -2727,8 +2830,23 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
     const QJsonObject priorLastRun =
         AuditCache::loadManifest(canonProject).lastRun;
     const QString priorCommit = anchorCommitOf(priorLastRun);
-    const AuditScope::Resolution sr =
+    AuditScope::Resolution sr =
         AuditScope::resolveChangedFiles(canonProject, req.scope, priorCommit);
+    // ANTS-8093 — a file that had uncommitted changes when it was last checked
+    // may have been put back since, which no diff shows.
+    if (req.scope == QLatin1String("since-last-run") && sr.demotedReason.isEmpty()) {
+        const QJsonValue then = priorLastRun.value(kUncommittedKey);
+        if (then.isNull()) {
+            sr.demotedReason = QStringLiteral("prior_changes_unknown");
+        } else {
+            for (const auto files = then.toArray(); const QJsonValue &v : files) {
+                const QString f = v.toString();
+                if (!sr.files.contains(f) && QFileInfo(QDir(canonProject).filePath(f)).isFile())
+                    sr.files.append(f);
+            }
+            sr.noChanges = sr.files.isEmpty();
+        }
+    }
 
     if (!sr.narrowed) {
         applyFullScan(req.scope.isEmpty() ? QStringLiteral("auto")
@@ -2801,16 +2919,25 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
 // rides on each tool's native flag (toolExclusionArgs); this half is what
 // covers a project that HAS a positional list.
 void applyExcludePaths(const RunRequest &req,
-                       const QHash<QString, QString> &toolAbsPath,
-                       QHash<QString, QStringList> &perToolPaths,
-                       RunResult &r) {
+                       QHash<QString, QString> &toolAbsPath,
+                       ScopePlan &scope, RunResult &r) {
     if (req.excludePaths.isEmpty()) return;
-    for (auto it = perToolPaths.begin(); it != perToolPaths.end(); ++it) {
+    for (auto it = scope.perToolPaths.begin(); it != scope.perToolPaths.end(); ++it) {
         QStringList kept;
         for (const QString &p : it.value())
             if (!isExcludedPath(p, req.excludePaths)) kept.append(p);
+        // ANTS-8093 — an emptied list is not "no list", which means the whole
+        // tree.
+        if (kept.isEmpty() && !it.value().isEmpty()) {
+            toolAbsPath.remove(it.key());
+            r.toolsSkipped.append({it.key(), QStringLiteral("all_paths_excluded")});
+        }
         it.value() = kept;
     }
+    // A file left out was not re-checked, so its earlier findings stand.
+    scope.sinceLastRunChangedFiles.removeIf([&req](const QString &f) {
+        return isExcludedPath(f, req.excludePaths);
+    });
     r.excludePathsApplied = req.excludePaths;
     // Name the tools in THIS run that cannot honour it, so a partial
     // exclusion is visible rather than assumed complete.
@@ -2993,6 +3120,10 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
         recorded.advanceAnchor ? gitI.shortSha : recorded.heldAnchor;
     lastRunJson[QStringLiteral("anchor_tools")] =
         QJsonArray::fromStringList(recorded.anchorTools);
+    if (gitI.shortSha != QLatin1String("nogit"))
+        lastRunJson[kUncommittedKey] = uncommittedForRecord(
+            canonProject, AuditCache::loadManifest(canonProject).lastRun,
+            recorded.advanceAnchor);
     if (!gitI.branch.isEmpty()) {
         lastRunJson[QStringLiteral("branch")] = gitI.branch;
     }
@@ -3034,9 +3165,17 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
     // sidecar baseline, so the next since-last-run can diff (§ 2.3). A run
     // with no findings writes no sidecar, and the next since-last-run then
     // reports no_prior_findings.
-    AuditCache::recordRun(canonProject, lastRunJson, &prior,
-                          recorded.mergedForRecord);
+    const AuditCache::RecordedRun run = AuditCache::recordRun(
+        canonProject, lastRunJson, &prior, recorded.mergedForRecord);
     r.priorRun = std::move(prior);
+    // ANTS-8093 — the report is there (sarif_path), but nothing points to it.
+    if (!run.ok) {
+        r.cachePath.clear();
+        r.cacheError = QStringLiteral(
+            "this run could not be recorded in %1/index.json, so the next "
+            "since-last-run compares with the run before it")
+                .arg(AuditCache::cacheDir(canonProject));
+    }
 }
 
 // The suppression sources a run reads, from req.suppressionsMode.
@@ -3510,6 +3649,18 @@ void summarise(const RunRequest &req, RunResult &r) {
 }
 
 
+// ANTS-8093 — the files `findings` name that are no longer there.
+QSet<QString> goneFiles(const QJsonArray &findings, const QString &canonProject) {
+    QSet<QString> seen, gone;
+    for (const QJsonValue &v : findings) {
+        const QString file = AuditDelta::fileOf(v, canonProject);
+        if (file.isEmpty() || seen.contains(file)) continue;
+        seen.insert(file);
+        if (!QFileInfo::exists(QDir(canonProject).filePath(file))) gone.insert(file);
+    }
+    return gone;
+}
+
 // ── ANTS-1870 / since-last-run findings delta + carry-forward set.
 //
 // Build the flat whole-of-this-run finding set from the per-tool full
@@ -3578,7 +3729,8 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
             // or one that failed re-checked nothing; its prior findings stay.
             const AuditDelta::DeltaResult d = AuditDelta::computeDelta(
                 currentFindings, prior.findings,
-                scope.sinceLastRunChangedFiles, checked, canonProject);
+                scope.sinceLastRunChangedFiles, checked, canonProject,
+                goneFiles(prior.findings, canonProject));
             recorded.mergedForRecord = d.merged;
             // carriedForward ∖ current = priorOnUntouched ∖ current (the
             // current ∩ prior half is already emitted by the per-tool SARIF
@@ -3623,7 +3775,8 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
                 kept.append(v);
         if (!kept.isEmpty()) {
             recorded.mergedForRecord = AuditDelta::computeDelta(
-                currentFindings, kept, {}, {}, canonProject).merged;
+                currentFindings, kept, {}, {}, canonProject,
+                goneFiles(kept, canonProject)).merged;
             recorded.mergedTruncated = rec.anyFindingsTruncated || prior.truncated;
         }
     }
@@ -3655,14 +3808,44 @@ QStringList ignoreFilesPresent(const QString &canonProject,
 
 }  // namespace
 
-RunResult runAudit(const RunRequest &req) {
+namespace {
+
+// ANTS-8093 — `paths` and `exclude_paths` as project-relative names, since every
+// later step compares them with ones git printed. Refuses a `paths` entry that
+// leads out of the project, through a link included.
+bool makePathsRelative(RunRequest &req, const QString &canonProject, RunResult &r) {
+    const auto inside = [&canonProject](const QString &p) {
+        return p == canonProject || p.startsWith(canonProject + QLatin1Char('/'));
+    };
+    const QDir root(canonProject);
+    for (QString &p : req.paths) {
+        const QString abs = QDir::cleanPath(root.absoluteFilePath(p));
+        const QString found = QFileInfo(abs).canonicalFilePath();
+        const QString real = found.isEmpty() ? abs : found;
+        if (!inside(real))
+            return refuse(r, QStringLiteral("bad_path"), QStringLiteral(
+                "audit_run: paths entry \"%1\" is outside the project").arg(p));
+        p = root.relativeFilePath(inside(abs) ? abs : real);
+    }
+    for (QString &p : req.excludePaths) {
+        const QString abs = QDir::cleanPath(root.absoluteFilePath(p));
+        if (inside(abs)) p = root.relativeFilePath(abs);
+    }
+    return true;
+}
+
+}  // namespace
+
+RunResult runAudit(const RunRequest &given) {
+    RunRequest req = given;
     RunResult r;
     QElapsedTimer elapsed;
     elapsed.start();
 
     QFileInfo callerFi(req.projectRoot);
     const QString canonProject = callerFi.canonicalFilePath();
-    if (!validateRequest(req, canonProject, r)) return r;
+    if (!validateRequest(req, canonProject, r)
+        || !makePathsRelative(req, canonProject, r)) return r;
     Suppressions suppressions;
     if (!resolveSuppressions(req, canonProject, suppressions, r)) return r;
     QStringList wantedTools;
@@ -3687,7 +3870,7 @@ RunResult runAudit(const RunRequest &req) {
     if (!resolveToolPaths(req, canonProject, wantedTools, toolAbsPath, r)) return r;
     ScopePlan scope;
     if (!resolveScope(req, canonProject, toolAbsPath, scope, r)) return r;
-    applyExcludePaths(req, toolAbsPath, scope.perToolPaths, r);
+    applyExcludePaths(req, toolAbsPath, scope, r);
     listShellScripts(req, canonProject, filters.gitIgnored, toolAbsPath, scope, r);
     checkEslint(req, canonProject, scope, toolAbsPath, r);
     checkTidyConfig(canonProject, scope, toolAbsPath, r);

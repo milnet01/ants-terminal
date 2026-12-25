@@ -182,6 +182,7 @@ struct RunResult {
     // priorRun.commit as the diff anchor; the per-finding delta is
     // ANTS-1870's findings sidecar.
     QString                    cachePath;
+    QString                    cacheError;   // ANTS-8093 — why the run was not recorded
     QJsonObject                priorRun;
     // ANTS-1504 — narrowing-scope surface. `scopeResolved` is the
     // effective scope ("auto" / the requested narrowing scope / "full"
@@ -247,9 +248,11 @@ struct RunResult {
     // {new[], new_count, baseline_commit, baseline_saved_at,
     // tools_not_in_baseline[]?}, or {unavailable_reason} when it cannot be
     // compared. `baselineSaved` ({path, findings_count, tools[]}) is set when
-    // saveBaseline wrote a new one.
+    // saveBaseline wrote a new one, with findings_truncated and tools_left_out
+    // when it is not whole. `baselineError` says why none was written.
     QJsonObject                sinceBaseline;
     QJsonObject                baselineSaved;
+    QString                    baselineError;
     // ANTS-1706 — echo of the request's floor, and how many findings it hid.
     int                        minConfidence = 0;
     int                        belowConfidenceFloor = 0;

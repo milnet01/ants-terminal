@@ -52,6 +52,9 @@ line-insensitive `fp` over external tools.
 - **INV-12** — The floor filters `since_baseline.new`, but a baseline
   saved under a floor still holds every finding, so a later run with a
   lower floor does not report the hidden ones as new.
+- **INV-13** (ANTS-8093) — A save that fails gives `baseline_error`. A saved
+  baseline that is not whole carries `findings_truncated`, or `tools_left_out`
+  naming the tools that did not finish.
 
 ## Out of scope
 

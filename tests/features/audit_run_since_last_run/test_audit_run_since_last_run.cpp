@@ -549,3 +549,179 @@ TEST(AuditScopeSinceLastRun, Inv15FailedToolHoldsTheAnchor) {
         runRuff(repo.path(), QStringLiteral("since-last-run"));
     EXPECT_EQ(again.byTool.value(QStringLiteral("ruff")).pathsGiven, 1);
 }
+
+// ── INV-16 to INV-19 (ANTS-8093) — a narrowed run checks those files ─────
+namespace {
+
+// The stand-in tools' script: writes its arguments beside itself, then reports
+// one finding for each .py file it was given (or a.py and b.py for ".") that
+// holds "bad".
+const char *const kArgsAndBad =
+    "me=${0##*/}; printf '%s\\n' \"$@\" > \"${0%/*}/$me.args\"\n"
+    "sep=; printf '['\n"
+    "for a in \"$@\"; do case \"$a\" in .) set -- a.py b.py;; esac; done\n"
+    "for a in \"$@\"; do case \"$a\" in *.py)\n"
+    "  if grep -q bad \"$a\" 2>/dev/null; then\n"
+    "    printf '%s{\"filename\":\"%s\",\"code\":\"F1\",\"message\":\"m\"}' \"$sep\" \"$a\"; sep=,\n"
+    "  fi;; esac; done\n"
+    "echo ']'\n";
+
+QStringList argsOf(const QString &bin, const QString &tool) {
+    QFile f(bin + QLatin1Char('/') + tool + QStringLiteral(".args"));
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    return QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+}
+
+QString skipReason(const AuditRunner::RunResult &r, const QString &tool) {
+    for (const auto &s : r.toolsSkipped)
+        if (s.tool == tool) return s.reason;
+    return {};
+}
+
+// The files the last run's record holds findings for.
+QStringList recordedFiles(const QString &repo) {
+    const QJsonObject last = AuditCache::loadManifest(repo).lastRun;
+    const auto sidecar = AuditCache::readFindingsSidecar(
+        repo, last.value("findings_file").toString());
+    QStringList files;
+    for (const auto &v : sidecar.findings) files << v.toObject().value("file").toString();
+    files.sort();
+    return files;
+}
+
+}  // namespace
+
+TEST(AuditScopeSinceLastRun, Inv16ExcludingEveryPathSkipsTheTool) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin;
+    ASSERT_TRUE(setUpStandInRuff(repo.path(), bin.path(), QLatin1String(kArgsAndBad)));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    AuditRunner::RunRequest req;
+    req.projectRoot = repo.path();
+    req.tools = {QStringLiteral("ruff")};
+    req.paths = {QStringLiteral("a.py")};
+    req.excludePaths = {QStringLiteral("a.py")};
+    const auto r = AuditRunner::runAudit(req);
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(argsOf(bin.path(), QStringLiteral("ruff")), QStringList{})
+        << "the emptied list became a whole-tree scan";
+    EXPECT_EQ(skipReason(r, QStringLiteral("ruff")), QStringLiteral("all_paths_excluded"));
+}
+
+TEST(AuditScopeSinceLastRun, Inv17PathsStayInTheProjectAndGoToToolsThatReadThem) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin, outside;
+    ASSERT_TRUE(setUpStandInRuff(repo.path(), bin.path(), QLatin1String(kArgsAndBad)));
+    ASSERT_TRUE(writeFile(outside.path(), QStringLiteral("o.py"), QStringLiteral("bad\n")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("c.cpp"), QStringLiteral("int x;\n")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("d/e.py"), QStringLiteral("x = 1\n")));
+    ASSERT_TRUE(QFile::link(outside.path(), repo.filePath(QStringLiteral("link"))));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    const QString oneUp = QStringLiteral("../") + QFileInfo(outside.path()).fileName();
+    for (const QString &bad : {outside.filePath(QStringLiteral("o.py")),
+                               oneUp + QStringLiteral("/o.py"), QStringLiteral("link/o.py")}) {
+        const auto r = runRuff(repo.path(), QString(), {bad});
+        EXPECT_FALSE(r.ok) << bad.toStdString();
+        EXPECT_EQ(r.code, QStringLiteral("bad_path")) << bad.toStdString();
+    }
+    // An absolute path inside is the same file.
+    ASSERT_TRUE(runRuff(repo.path(), QString(), {repo.filePath(QStringLiteral("a.py"))}).ok);
+    EXPECT_TRUE(argsOf(bin.path(), QStringLiteral("ruff")).contains(QStringLiteral("a.py")));
+
+    // Two tools: each is given the files in its language, and folders.
+    ASSERT_TRUE(QFile::copy(bin.filePath(QStringLiteral("ruff")),
+                            bin.filePath(QStringLiteral("cppcheck"))));
+    AuditRunner::RunRequest req;
+    req.projectRoot = repo.path();
+    req.tools = {QStringLiteral("ruff"), QStringLiteral("cppcheck")};
+    req.paths = {QStringLiteral("a.py"), QStringLiteral("c.cpp"), QStringLiteral("d")};
+    ASSERT_TRUE(AuditRunner::runAudit(req).ok);
+    const QStringList ruff = argsOf(bin.path(), QStringLiteral("ruff"));
+    EXPECT_TRUE(ruff.contains(QStringLiteral("a.py")) && ruff.contains(QStringLiteral("d")));
+    EXPECT_FALSE(ruff.contains(QStringLiteral("c.cpp")));
+    const QStringList cpp = argsOf(bin.path(), QStringLiteral("cppcheck"));
+    EXPECT_TRUE(cpp.contains(QStringLiteral("c.cpp")) && !cpp.contains(QStringLiteral("a.py")));
+    req.paths = {QStringLiteral("a.py")};
+    const auto r = AuditRunner::runAudit(req);
+    EXPECT_EQ(skipReason(r, QStringLiteral("cppcheck")),
+              QStringLiteral("no_paths_for_languages"));
+    EXPECT_TRUE(r.byTool.contains(QStringLiteral("ruff")));
+}
+
+TEST(AuditScopeSinceLastRun, Inv18AProjectInASubfolder) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo;
+    ASSERT_TRUE(initRepo(repo.path()));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("app/a.py"), QStringLiteral("x = 1\n")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("other/o.py"), QStringLiteral("x = 1\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("one")));
+    ASSERT_TRUE(runGit(repo.path(), {QStringLiteral("tag"), QStringLiteral("v1")}));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("app/a.py"), QStringLiteral("x = 2\n")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("other/o.py"), QStringLiteral("x = 2\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("two")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("app/new.py"), QString()));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("other/new.py"), QString()));
+    const auto r = AuditScope::resolveChangedFiles(
+        repo.filePath(QStringLiteral("app")), QStringLiteral("since-tag:v1"), QString());
+    EXPECT_EQ(r.files, (QStringList{QStringLiteral("a.py"), QStringLiteral("new.py")}))
+        << describe(r);
+}
+
+TEST(AuditScopeSinceLastRun, Inv19FindingsThatAreGoneAreNotCarriedForward) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin;
+    ASSERT_TRUE(setUpStandInRuff(repo.path(), bin.path(), QLatin1String(kArgsAndBad)));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("b.py"), QStringLiteral("bad\n")));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("bad b")));
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral("a.py"), QStringLiteral("bad\n")));
+    ASSERT_TRUE(runRuff(repo.path(), QStringLiteral("auto")).ok);
+    ASSERT_EQ(recordedFiles(repo.path()),
+              (QStringList{QStringLiteral("a.py"), QStringLiteral("b.py")}));
+
+    // a.py is put back as committed, b.py is renamed.
+    ASSERT_TRUE(runGit(repo.path(), {QStringLiteral("checkout"), QStringLiteral("-q"),
+                                     QStringLiteral("a.py")}));
+    ASSERT_TRUE(runGit(repo.path(), {QStringLiteral("mv"), QStringLiteral("b.py"),
+                                     QStringLiteral("c.py")}));
+    ASSERT_TRUE(commitAll(repo.path(), QStringLiteral("rename")));
+    const auto r = runRuff(repo.path(), QStringLiteral("since-last-run"));
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(recordedFiles(repo.path()), QStringList{QStringLiteral("c.py")});
+    EXPECT_EQ(r.delta.value("removed_count").toInt(), 2);
+}
+
+// INV-20 — a run that could not be recorded says so.
+TEST(AuditScopeSinceLastRun, Inv20AnUnrecordedRunSaysSo) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not on PATH";
+    QTemporaryDir repo, bin;
+    ASSERT_TRUE(setUpStandInRuff(repo.path(), bin.path(), QLatin1String(kArgsAndBad)));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    // A manifest a newer Ants wrote is left alone, so this run is not recorded.
+    ASSERT_TRUE(writeFile(repo.path(), QStringLiteral(".audit_cache/index.json"),
+                          QStringLiteral("{\"version\":2}")));
+    const auto r = runRuff(repo.path(), QStringLiteral("auto"));
+    ASSERT_TRUE(r.ok);
+    EXPECT_TRUE(r.cachePath.isEmpty());
+    EXPECT_FALSE(r.cacheError.isEmpty());
+    EXPECT_TRUE(QFile::exists(r.sarifPath)) << "the report itself was written";
+}
+
+// INV-21 — scope full with no file list from git is not an empty project.
+TEST(AuditScopeSinceLastRun, Inv21FullWithoutAFileListSaysSo) {
+    QTemporaryDir plain, bin;
+    ASSERT_TRUE(writeFile(bin.path(), QStringLiteral("ruff"),
+                          QStringLiteral("#!/bin/sh\necho '[]'\n")));
+    ASSERT_TRUE(QFile::setPermissions(bin.filePath(QStringLiteral("ruff")),
+        QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    const auto r = runRuff(plain.path(), QStringLiteral("full"));
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.scopeDemoted, QStringLiteral("auto"));
+    EXPECT_EQ(r.scopeDemotedReason, QStringLiteral("git_failed"));
+}

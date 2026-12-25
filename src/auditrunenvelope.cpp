@@ -107,6 +107,7 @@ QJsonObject doneEnvelope(const RunResult &r) {
     // `<root>/.audit_cache/`; `prior_run` is the manifest's previous last_run
     // snapshot (absent on a project's first sweep).
     if (!r.cachePath.isEmpty()) env["cache_path"] = r.cachePath;
+    if (!r.cacheError.isEmpty()) env["cache_error"] = r.cacheError;
     if (!r.priorRun.isEmpty())  env["prior_run"]  = r.priorRun;
     // ANTS-1504 — narrowing-scope surface.
     if (!r.scopeResolved.isEmpty()) {
@@ -140,6 +141,7 @@ QJsonObject doneEnvelope(const RunResult &r) {
     // this run saved. Each absent when empty.
     if (!r.sinceBaseline.isEmpty()) env["since_baseline"] = r.sinceBaseline;
     if (!r.baselineSaved.isEmpty()) env["baseline_saved"] = r.baselineSaved;
+    if (!r.baselineError.isEmpty()) env["baseline_error"] = r.baselineError;
     if (r.minConfidence > 0)
         env["below_confidence_floor_count"] = r.belowConfidenceFloor;
     return env;

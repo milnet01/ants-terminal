@@ -31,9 +31,12 @@ QStringList filterForTool(const QStringList &files, const QString &tool);
 // porcelain `git status` output into a deduplicated, project-relative file
 // list (INV-1). Deleted entries are dropped — nothing to scan. Untracked
 // (`??`) entries are kept — a new source file is a change to re-check.
+// `statusPrefix` is cut from each `git status` path (ANTS-8093): git prints
+// those from the repository root, which may be above the project.
 QStringList parseChangedFiles(const QString &diffNameOnly,
                               const QString &statusPorcelain,
-                              bool includeWorkingTree);
+                              bool includeWorkingTree,
+                              const QString &statusPrefix = {});
 
 // Outcome of resolving a scope to a changed-file set.
 struct Resolution {
@@ -61,7 +64,12 @@ QString runGit(const QString &root, const QStringList &args,
 // `../src/*.cpp` clazy glob), else the whole tracked tree (ANTS-3741);
 // dir-default tools (ruff/bandit/semgrep/shellcheck) fall back to their own
 // full scan when this list has no file in their language.
-QStringList enumerateSourceFiles(const QString &canonProject);
+// `ok` is false when git failed, which an empty list alone cannot say.
+QStringList enumerateSourceFiles(const QString &canonProject, bool *ok = nullptr);
+
+// ANTS-8093 — impure: the project-relative files with uncommitted changes,
+// untracked ones included and deleted ones left out.
+QStringList uncommittedFiles(const QString &canonProject, bool *ok = nullptr);
 
 // Impure: run the git commands for `scope` and return the changed-file set.
 // `priorCommit` is the manifest's last_run.commit, used only by

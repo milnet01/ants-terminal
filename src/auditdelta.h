@@ -38,11 +38,18 @@ struct DeltaResult {
 //                  carried forward rather than counted as removed.
 // `projectRoot`  — ANTS-6622: a finding `file` under it is matched against
 //                  `changedFiles` project-relative.
+// `goneFiles`    — ANTS-8093: files that no longer exist. A finding in one is
+//                  removed, whichever tools ran.
 DeltaResult computeDelta(const QJsonArray &current,
                          const QJsonArray &prior,
                          const QSet<QString> &changedFiles,
                          const QSet<QString> &toolsRanOk,
-                         const QString &projectRoot = QString());
+                         const QString &projectRoot = QString(),
+                         const QSet<QString> &goneFiles = {});
+
+// ANTS-6622 — the project-relative path of a finding's `file`: some tools
+// (ruff) report an absolute one.
+QString fileOf(const QJsonValue &finding, const QString &projectRoot);
 
 // ANTS-5085 — bound the set the recorded sidecar persists to `maxEntries`,
 // keeping the head. `merged` lists current findings before carried-forward
