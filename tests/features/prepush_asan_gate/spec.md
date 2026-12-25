@@ -137,6 +137,8 @@ Red before ANTS-6631, which ran the regen first.
 **INV-14 (ANTS-6631)** — when `tools/qt62-guard.sh --warm-only` exits 4 (the
 guard itself could not run), the push is blocked with a message saying so,
 not as a Qt 6.2 floor violation; exit 1 is still reported as the violation.
+Exit 3 (another run holds the build tree) blocks it too, as a guard that did not
+run (ANTS-8091).
 The case puts a stub guard in the fixture repo and a stub `podman` on
 `PATH`. Red before ANTS-6631, which reported every failure as a violation.
 

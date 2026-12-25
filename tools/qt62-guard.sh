@@ -63,11 +63,15 @@
 # returns its own result, so a run killed by a signal no trap sees leaves it
 # too, and so does a container that was killed or never started (ANTS-5423). --warm-only skips a
 # marked tree; a normal run discards the volume and builds cold.
+# A second marker, .unfinished, is written when a run starts on a volume that
+# does not exist yet and removed by the first run that passes. Until then the
+# tree may be nearly empty, so it does not count as warm (ANTS-8091).
 #
 # ── Usage ────────────────────────────────────────────────────────────────────
 #
 #   tools/qt62-guard.sh              # run the guard; build the image if needed
-#   tools/qt62-guard.sh --warm-only  # run ONLY if both caches exist; else skip 0
+#   tools/qt62-guard.sh --warm-only  # run ONLY if both caches exist; else skip 0,
+#                                    # or 3 while another run holds the tree
 #   tools/qt62-guard.sh --clean      # drop this job's cached image + volumes
 #   tools/qt62-guard.sh --print      # show the resolved image/volume/packages
 #
@@ -92,7 +96,7 @@
 # holds the tree's lock (ANTS-5423).
 #
 # Exit: 0 pass (or skipped under --warm-only), 1 compile/job failure or
-# refusal, 3 not warm (--check-warm only), 4 the guard itself could not run
+# refusal, 3 not warm (--check-warm) or tree in use (--warm-only), 4 the guard itself could not run
 # (podman, the lock, the marker or the cache directory failed), 130
 # interrupted.
 set -uo pipefail
@@ -201,7 +205,7 @@ if [[ "$mode" == "clean" ]]; then
         | grep -E "^$guard_prefix-(build|job)-" | xargs -r podman volume rm -f
     # This job's markers only: the other job's volume may be marked interrupted.
     rm -f "$guard_state_dir/$guard_prefix-build-"*.interrupted \
-          "$guard_state_dir/$guard_prefix-job-"*.interrupted
+          "$guard_state_dir/$guard_prefix-job-"*.{interrupted,unfinished}
     echo "qt62-guard: cache cleared."
     exit 0
 fi
@@ -255,7 +259,7 @@ guard_ci_build_dir() {
 }
 
 guard_pkgs=""; guard_tag=""; guard_image=""; guard_volume=""; guard_build_dir=""
-guard_container=""; guard_interrupted_marker=""
+guard_container=""; guard_interrupted_marker=""; guard_unfinished_marker=""
 guard_resolve() {
     local list
     list="$(guard_ci_packages)" || return 1
@@ -272,6 +276,7 @@ guard_resolve() {
     guard_volume="$guard_prefix-job-$guard_tag-$tree"
     guard_container="$guard_volume"
     guard_interrupted_marker="$guard_state_dir/$guard_volume.interrupted"
+    guard_unfinished_marker="$guard_state_dir/$guard_volume.unfinished"
 }
 
 guard_resolve || exit 1
@@ -289,7 +294,8 @@ fi
 if [[ "$mode" == "check-warm" ]]; then
     need_podman && podman image exists "$guard_image" \
         && podman volume exists "$guard_volume" \
-        && [[ ! -e "$guard_interrupted_marker" ]] && exit 0
+        && [[ ! -e "$guard_interrupted_marker" && ! -e "$guard_unfinished_marker" ]] \
+        && exit 0
     exit 3
 fi
 
@@ -314,7 +320,7 @@ if command -v flock >/dev/null 2>&1; then
         echo "qt62-guard: ⊘ another $job run is still running on this build tree."
         echo "            Wait for it to finish, then run this again."
         declare_warm_skip "another run holds the build tree"
-        [[ "$mode" == "warm-only" ]] && exit 0
+        [[ "$mode" == "warm-only" ]] && exit 3
         exit 1
     fi
     podman() { command podman "$@" 9>&-; }
@@ -328,19 +334,20 @@ if [[ "$(podman container inspect -f '{{.State.Running}}' "$guard_container" \
     echo "            Wait for it (podman wait $guard_container), or stop it"
     echo "            (podman stop $guard_container); the next run then builds cold."
     declare_warm_skip "an earlier compile is still running"
-    [[ "$mode" == "warm-only" ]] && exit 0
+    [[ "$mode" == "warm-only" ]] && exit 3
     exit 1
 fi
 
 # --- warm-only precondition -------------------------------------------------
 # The hook must never pay a 10-minute cold build: that is how a hook gets
 # bypassed, and a caller timeout killing it mid-ninja leaves a tree this
-# project treats as untrustworthy. Both caches present == warm by construction,
-# because the run that created them also populated the tree.
+# project treats as untrustworthy. Warm means both caches are present and a run
+# has passed on this tree: a first run that failed leaves the tree part-built.
 if [[ "$mode" == "warm-only" ]]; then
     missing=""
     podman image exists "$guard_image"   || missing="image"
-    podman volume exists "$guard_volume" || missing="${missing:+$missing and }build tree"
+    podman volume exists "$guard_volume" && [[ ! -e "$guard_unfinished_marker" ]] \
+        || missing="${missing:+$missing and }finished build tree"
     if [[ -n "$missing" ]]; then
         echo "qt62-guard: ⊘ $job guard SKIPPED — no cached $missing for the"
         echo "            current ci.yml package set. Building it is a one-off"
@@ -412,6 +419,7 @@ trap 'echo "qt62-guard: interrupted — stopping $guard_container; the build tre
       exit 130' INT TERM HUP
 mkdir -p "$guard_state_dir" && : > "$guard_interrupted_marker" || {
     echo "qt62-guard: cannot write $guard_interrupted_marker" >&2; exit 4; }
+podman volume exists "$guard_volume" || : > "$guard_unfinished_marker"
 # ANTS-5192 — a compile cache that outlives the build volume, so a cold tree
 # (new package set, or a tree discarded after an interruption) still compiles
 # from cache. ccache is in both jobs' ci.yml package lists. The root is this
@@ -438,11 +446,20 @@ mkdir -p "$guard_lock_dir" || {
 # normal user, and root ignores file modes, so the tests that chmod a file
 # unreadable and expect a refusal failed here as root (measured 2026-09-27:
 # five of them). HOME must then be somewhere writable.
+# A linked worktree's .git is a file naming a folder in the main checkout, so
+# git in the container needs that folder at the same path. Read-only: from in
+# there every other worktree looks deleted, and git prunes those (ANTS-8091).
+guard_git_mount=()
+if [[ -f .git ]]; then
+    guard_git_dir=$(git rev-parse --path-format=absolute --git-common-dir) || {
+        echo "qt62-guard: cannot find the git folder of this checkout" >&2; exit 4; }
+    guard_git_mount=(-v "$guard_git_dir:$guard_git_dir:ro")
+fi
 echo "qt62-guard: running $guard_what ($guard_base, tag $guard_tag)…"
 podman run --rm --security-opt label=disable --init --name "$guard_container" \
     --userns=keep-id -e HOME=/tmp \
     -v "$PWD:/src" -v "$guard_volume:/src/$guard_build_dir" \
-    -v "$guard_ccache:/src/.ccache" \
+    -v "$guard_ccache:/src/.ccache" "${guard_git_mount[@]}" \
     -v "$guard_lock_dir:/ants-build-lock" -e ANTS_BUILD_LOCK="/ants-build-lock/$(basename "$guard_lock")" \
     -e ANTS_PUSH_GATE="${ANTS_PUSH_GATE:-}" \
     -w /src "$guard_image" \
@@ -462,6 +479,7 @@ if (( rc >= 125 )); then
     exit 4
 fi
 rm -f "$guard_interrupted_marker"
+(( rc != 0 )) || rm -f "$guard_unfinished_marker"
 tasks +1
 
 if [[ "$run_job" == 1 ]]; then

@@ -2,6 +2,7 @@
 """ANTS-5322 — the local CI run executes ci.yml. See spec.md beside this."""
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -315,7 +316,8 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write("jobs:\n" + "".join(
             f"  {j}:\n    steps:\n      - run: echo MARK-{j}\n" for j in HOST_JOBS))
     env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"],
-               XDG_CACHE_HOME=tmp, CI_WORKFLOW_FILE=wf)
+               XDG_CACHE_HOME=tmp, CI_WORKFLOW_FILE=wf,
+               ANTS_ASAN_DIR=os.path.join(tmp, "asan"))
     for flag, job in (("--asan", "build-asan"), ("--lints", "cppcheck")):
         p = subprocess.run(["bash", PARITY, "--qt62-clean", flag], env=env,
                            capture_output=True, text=True)
@@ -326,6 +328,70 @@ with tempfile.TemporaryDirectory() as tmp:
                        capture_output=True, text=True)
     check(p.returncode == 0 and "ci.yml job:" not in p.stdout,
           f"INV-11 --qt62-clean alone only cleans (got {p.returncode})")
+
+# INV-12 (ANTS-8091) — a build step a signal ended keeps that status; any other
+# failure is 1, whatever the step's own number was.
+with tempfile.TemporaryDirectory() as tmp:
+    wf = os.path.join(tmp, "ci.yml")
+    lock = {"ANTS_BUILD_LOCK": os.path.join(tmp, "build.lock")}
+    for script, want in (("kill -9 $$ # cmake --build x", 137),
+                         ("exit 143 # cmake --build x", 143),
+                         ("exit 2 # cmake --build x", 1), ("exit 139", 1)):
+        with open(wf, "w") as f:
+            yaml.safe_dump({"jobs": {"j": {"steps": [{"name": "s", "run": script}]}}}, f)
+        rc, out = runner("run", "j", workflow=wf, extra_env=lock)
+        check(rc == want, f"INV-12 '{script}' ends the run with {want} (got {rc}: {out[-200:]})")
+
+# INV-13 (ANTS-8091) — ci-parity.sh builds build-asan/ under its lock and
+# interrupted marker, as the push gate does.
+with tempfile.TemporaryDirectory() as tmp:
+    asan = os.path.join(tmp, "asan")
+    marker = os.path.join(asan, ".ants-prepush-interrupted")
+    os.mkdir(asan)
+    open(os.path.join(asan, "build.ninja"), "w").close()
+    calls = os.path.join(tmp, "calls")
+    stub = os.path.join(tmp, "ninja")
+    with open(stub, "w") as f:
+        f.write(f'#!/bin/sh\necho "ninja $*" >> "{calls}"\n')
+    os.chmod(stub, 0o755)
+    wf = os.path.join(tmp, "ci.yml")
+    env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], CI_WORKFLOW_FILE=wf,
+               ANTS_ASAN_DIR=asan, ANTS_BUILD_LOCK=os.path.join(tmp, "build.lock"))
+
+    def asan_run(script):
+        with open(wf, "w") as f:
+            yaml.safe_dump({"jobs": {
+                "build-test": {"steps": [{"name": "t", "run": "true"}]},
+                "build-asan": {"steps": [{"name": "s", "run": script}]}}}, f)
+        return subprocess.run(["bash", PARITY, "--asan"], env=env,
+                              capture_output=True, text=True)
+
+    held = f'flock -n "{asan}/.ants-build.lock" true && exit 9; test -e "{marker}"'
+    p = asan_run(held)
+    check(p.returncode == 0, f"INV-13 the job runs locked and marked (got {p.returncode}: "
+                             f"{(p.stdout + p.stderr)[-300:]})")
+    check(not os.path.exists(marker) and not os.path.exists(calls),
+          "INV-13 a finished run leaves no marker, and cleaned nothing")
+    p = asan_run("kill -9 $$ # cmake --build x")
+    check(p.returncode == 1 and os.path.exists(marker),
+          f"INV-13 a killed build leaves the tree marked (got {p.returncode})")
+    p = asan_run("true")
+    check(p.returncode == 0 and os.path.exists(calls) and not os.path.exists(marker),
+          f"INV-13 the next run cleans a marked tree first (got {p.returncode})")
+
+# INV-14 (ANTS-8091) — with no podman, a requested container job is no pass.
+with tempfile.TemporaryDirectory() as tmp:
+    for tool in ("bash", "dirname", "readlink", "mkdir", "flock", "date", "head"):
+        os.symlink(shutil.which(tool), os.path.join(tmp, tool))
+    os.symlink(sys.executable, os.path.join(tmp, "python3"))
+    wf = os.path.join(tmp, "ci.yml")
+    with open(wf, "w") as f:
+        f.write("jobs:\n  build-test:\n    steps:\n      - run: echo ok\n"
+                "  qt62-baseline:\n    steps:\n      - run: echo ok\n")
+    p = subprocess.run([shutil.which("bash"), PARITY, "--qt62"], capture_output=True, text=True,
+                       env=dict(os.environ, PATH=tmp, CI_WORKFLOW_FILE=wf))
+    check(p.returncode == 3 and "every requested job passed" not in p.stdout,
+          f"INV-14 a skipped job exits 3 (got {p.returncode}: {(p.stdout + p.stderr)[-300:]})")
 
 print(f"\n{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

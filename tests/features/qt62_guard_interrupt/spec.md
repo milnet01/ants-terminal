@@ -64,8 +64,8 @@ fix; INV-5 is a guard and passed throughout.
 
 - **INV-6** (ANTS-5423) — one run at a time per build tree. A run started
   while another holds the tree, before any container is visible to podman,
-  starts no container, says the other is still running, exits 1 (0 under
-  `--warm-only`) and leaves the other run's marker in place.
+  starts no container, says the other is still running, exits 1 (3 under
+  `--warm-only`, which blocks the push) and leaves the other run's marker in place.
 - **INV-7** (ANTS-5423) — the marker is removed when the container returns the
   job's own result, pass or failure, and kept when it exits 125 or above:
   podman could not run it, or a signal ended it (137 is an OOM kill). That
@@ -108,3 +108,9 @@ would pass on the commentary alone with the real fix absent.
 file `ANTS_GATE_SKIPPED` points at.
 
 **INV-11 (ANTS-8088)** — each checkout has a build volume of its own.
+
+**INV-12 (ANTS-8091)** — a build volume counts as warm only once a run on it has
+passed: a first run that failed leaves it part-built.
+
+**INV-13 (ANTS-8091)** — in a linked worktree the container also gets the main
+checkout's git folder, read-only, at the path the worktree names.

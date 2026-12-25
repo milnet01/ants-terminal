@@ -83,7 +83,10 @@ says who holds it, and waits. Contract: `tests/features/build_lock/spec.md`.
   INV-13); `rm build-asan/.ants-asan-passed` forces it. It runs the Qt 6.2 compile guard
   `tools/qt62-guard.sh --warm-only` beside the build-test job. On a push with compilable source or a changed
   `ci.yml`, a cold Qt 6.2 cache blocks the push: run `tools/qt62-guard.sh` (about
-  11 min, through `cc-job`), then push again.
+  11 min, through `cc-job`), then push again. A guard already running on this
+  checkout blocks it too: wait for that run.
+- `tools/ci-parity.sh` exits 3 when nothing failed but a requested job did not
+  run (no podman).
 - `tools/asan-nightly.sh` builds `build-asan/` each night, so its push leg
   stays warm enough to run. Install the 03:30 timer once per machine with
   `tools/asan-nightly.sh --install`; `--remove` takes it out. A night the

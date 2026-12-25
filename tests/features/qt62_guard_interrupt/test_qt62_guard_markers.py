@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/qt62-guard.sh run against a stub podman. See spec.md, INV-6 and INV-7."""
+import contextlib
 import os
-import shutil
 import shutil
 import subprocess
 import sys
@@ -27,8 +27,10 @@ STUB = """#!/usr/bin/env bash
 case "$1 $2" in
     "container inspect") echo false; exit 0 ;;
 esac
+if [[ "$1 $2" == "volume exists" && -n "${STUB_NO_VOLUME:-}" ]]; then exit 1; fi
 if [[ "$1" == "run" ]]; then
     echo run >> "$STUB_LOG"
+    printf '%s\\n' "$@" > "$STUB_LOG.args"
     while [[ -n "${STUB_RUN_WAIT:-}" && -e "$STUB_RUN_WAIT" ]]; do sleep 0.05; done
     exit "${STUB_RUN_RC:-0}"
 fi
@@ -118,18 +120,59 @@ with tempfile.TemporaryDirectory() as tmp:
     check("still running" in second.stdout + second.stderr,
           "INV-6 the second run says the first is still running")
     check(bool(b.markers()), "INV-6 the first run's marker survives the second run")
-    skipped = os.path.join(tmp, "skipped")
+    skipped, declared = os.path.join(tmp, "skipped"), ""
     warm = subprocess.run([GUARD, "--warm-only"],
                           env=dict(b.env("c"), ANTS_GATE_SKIPPED=skipped),
                           capture_output=True, text=True, timeout=120)
-    check(os.path.exists(skipped) and "guard" in open(skipped).read(),
+    with contextlib.suppress(FileNotFoundError), open(skipped) as f:
+        declared = f.read()
+    check("guard" in declared,
           "INV-10 a skipped --warm-only run is declared to the gate")
-    check(warm.returncode == 0 and b.runs("c") == 0,
-          f"INV-6 --warm-only skips with exit 0 (got {warm.returncode}, ran {b.runs('c')})")
+    check(warm.returncode == 3 and b.runs("c") == 0,
+          f"INV-6 --warm-only skips with exit 3 (got {warm.returncode}, ran {b.runs('c')})")
     os.remove(gate)
     out, err = first.communicate(timeout=60)
     check(first.returncode == 0, f"INV-6 the first run then passes (got {first.returncode})")
     check(not b.markers(), "INV-6 the first run removes its own marker")
+
+# INV-12 (ANTS-8091) — a tree whose first run failed is not warm; a pass makes it so.
+with tempfile.TemporaryDirectory() as tmp:
+    b = Bench(tmp)
+
+    def warm_check():
+        return subprocess.run([GUARD, "--check-warm"], env=b.env("w"), capture_output=True,
+                              text=True, timeout=120).returncode
+
+    guard(dict(b.env("a", rc=1), STUB_NO_VOLUME="1"))
+    check(warm_check() == 3, "INV-12 a failed first run leaves the tree not warm")
+    guard(b.env("b", rc=0))
+    check(warm_check() == 0, "INV-12 the first pass makes it warm")
+    guard(b.env("c", rc=1))
+    check(warm_check() == 0, "INV-12 a later failure leaves it warm")
+
+# INV-13 (ANTS-8091) — in a linked worktree the container gets the git folder.
+with tempfile.TemporaryDirectory() as tmp:
+    b = Bench(tmp)
+    main, linked = os.path.join(tmp, "main"), os.path.join(tmp, "linked")
+    for name in ("tools", ".github"):
+        shutil.copytree(os.path.join(ROOT, name), os.path.join(main, name))
+    env = b.env("a")
+    for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(k, None)
+    for cmd in (["init", "-q"], ["add", "-A"],
+                ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+                ["worktree", "add", "-q", linked]):
+        subprocess.run(["git", "-C", main, *cmd], env=env, check=True, capture_output=True)
+    for tree, name, want in ((main, "a", False), (linked, "b", True)):
+        env["STUB_LOG"] = os.path.join(tmp, name + ".log")
+        subprocess.run([os.path.join(tree, "tools", "qt62-guard.sh")], env=env,
+                       capture_output=True, text=True, timeout=120)
+        with open(env["STUB_LOG"] + ".args") as f:
+            args = f.read().splitlines()
+        git = os.path.join(os.path.realpath(main), ".git")
+        check((f"{git}:{git}:ro" in args) == want,
+              f"INV-13 {'a linked worktree mounts' if want else 'a plain checkout needs no'}"
+              " git folder")
 
 # INV-11 (ANTS-8088) — each checkout has a build volume of its own.
 with tempfile.TemporaryDirectory() as tmp:

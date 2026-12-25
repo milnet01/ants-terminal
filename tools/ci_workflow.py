@@ -304,6 +304,7 @@ def run(job_id):
     base = {k: v for k, v in os.environ.items() if k not in RUNNER_UNSET}
     base.update(RUNNER_ENV)
     failed = []
+    killed = 0
     for s in steps:
         print(f"── {job_id} / {s.name}", flush=True)
         if s.kind == "skip":
@@ -324,9 +325,14 @@ def run(job_id):
         else:
             print(f"   ✗ {s.name} (exit {rc}, {took})", flush=True)
             failed.append(s.name)
+            # A build a signal ended leaves a tree no later run may trust, so
+            # the callers that mark such a tree must see it (ANTS-8091).
+            signal = -rc if rc < 0 else rc - 128
+            if builds(s) and signal > 0:
+                killed = killed or 128 + signal
     for name in failed:
         print(f"FAILED: {job_id} / {name}")
-    return 1 if failed else 0
+    return killed or (1 if failed else 0)
 
 
 def glob_rx(pattern):

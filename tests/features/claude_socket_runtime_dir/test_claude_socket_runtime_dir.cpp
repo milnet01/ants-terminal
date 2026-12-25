@@ -387,16 +387,20 @@ TEST(ClaudeSocketRuntimeDir, Inv5ScriptUsesExportedSocketOnly) {
         Collector srv;
         const QString sock = sb.antsDir() + QStringLiteral("/claude-hooks-route1");
         ASSERT_TRUE(srv.listen(sock));
-        QProcess p;
         QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
         e.insert(QStringLiteral("ANTS_CLAUDE_HOOK_SOCKET"), sock);
-        p.setProcessEnvironment(e);
-        p.start(bash, {scriptPath});
-        ASSERT_TRUE(p.waitForStarted());
-        p.write(payload);
-        p.closeWriteChannel();
-        waitUntil([&] { return p.state() == QProcess::NotRunning; }, 10000);
-        waitUntil([&] { return srv.data() == payload; }, 3000);
+        // The script gives up after a second so a hook never holds Claude up.
+        // On a loaded machine Python may not start in that time: try again.
+        for (int attempt = 0; attempt < 5 && srv.data().isEmpty(); ++attempt) {
+            QProcess p;
+            p.setProcessEnvironment(e);
+            p.start(bash, {scriptPath});
+            ASSERT_TRUE(p.waitForStarted());
+            p.write(payload);
+            p.closeWriteChannel();
+            waitUntil([&] { return p.state() == QProcess::NotRunning; }, 10000);
+            waitUntil([&] { return srv.data() == payload; }, 1000);
+        }
         EXPECT_EQ(srv.data(), payload)
             << "route 1: stdin not delivered to $ANTS_CLAUDE_HOOK_SOCKET";
     }

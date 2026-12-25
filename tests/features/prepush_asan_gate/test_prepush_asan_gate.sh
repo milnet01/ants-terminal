@@ -461,6 +461,10 @@ check "and says the guard could not run" \
       "$(grep -q 'guard could not run' <<<"$out" && echo 0 || echo 1)"
 check "and does not call it a floor violation" \
       "$(grep -q 'FLOOR violation' <<<"$out" && echo 1 || echo 0)"
+export STUB_QT62_RC=3
+run_hook 0
+check "a guard that did not run blocks the push and says so (ANTS-8091)" \
+      "$([[ $rc -ne 0 ]] && grep -q 'guard did not run' <<<"$out" && echo 0 || echo 1)"
 export STUB_QT62_RC=1
 run_hook 0
 check "control: a compile failure is still a floor violation" \

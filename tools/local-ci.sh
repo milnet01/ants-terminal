@@ -558,6 +558,12 @@ else
         echo "pre-push: qt62-baseline leg skipped — no compilable source or ci.yml change in this push."
     elif (( qt62_rc == 0 )); then
         :
+    elif (( qt62_rc == 3 )); then
+        echo >&2
+        echo "pre-push: the Qt 6.2 floor guard did not run — push blocked." >&2
+        echo "          Another run holds its build tree. Wait for it, then push" >&2
+        echo "          again. ('git push --no-verify' to override.)" >&2
+        exit 1
     elif (( qt62_rc == 4 )); then
         echo >&2
         echo "pre-push: the Qt 6.2 floor guard could not run — push blocked." >&2

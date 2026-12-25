@@ -39,6 +39,8 @@
 #
 # Jobs accumulate: every requested job runs and all failures are listed at the
 # end. A container leg with no podman is SKIPPED loudly, never reported green.
+# Exit: 0 every requested job ran and passed; 1 a job failed, or a refusal;
+# 2 usage; 3 nothing failed, but a requested job did not run.
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.." || { echo "ci-parity: cannot cd to repo root" >&2; exit 1; }
 
@@ -66,7 +68,7 @@ done
 
 # --distro on its own runs no ci.yml job.
 do_build_test=1
-[[ "$do_distro$do_lints$do_asan$do_qt62$do_ubuntu24" == 10000 ]] && do_build_test=0
+[[ "$do_distro$do_lints$do_asan$do_qt62$do_ubuntu24$do_fuzz$do_screens" == 1000000 ]] && do_build_test=0
 
 # Which flag runs each job. A ci.yml job missing here stops the run below.
 declare -A wanted=([build-test]=$do_build_test [cppcheck]=$do_lints [build-asan]=$do_asan
@@ -88,7 +90,7 @@ done
 if [[ "$do_qt62_clean" == 1 ]]; then
     bash tools/qt62-guard.sh --clean
     bash tools/qt62-guard.sh --job build-test --clean
-    [[ "$do_qt62$do_ubuntu24$do_lints$do_asan$do_distro$stress" != 000000 ]] || exit 0
+    [[ "$do_qt62$do_ubuntu24$do_lints$do_asan$do_distro$do_fuzz$do_screens$stress" != 00000000 ]] || exit 0
 fi
 
 declare -a FAILED=() SKIPPED=()
@@ -111,6 +113,30 @@ host_job() {
     python3 tools/ci_workflow.py run "$1" || FAILED+=("$1")
 }
 
+# build-asan/ is also built by the push gate and tools/asan-nightly.sh, so this
+# takes the same lock and keeps the same interrupted marker (ANTS-8091).
+# ANTS_ASAN_DIR moves both, as in the nightly script: the suite runs this script
+# while the push gate holds the real tree's lock.
+asan_job() {
+    local dir="${ANTS_ASAN_DIR:-build-asan}"
+    local marker="$dir/.ants-prepush-interrupted"
+    mkdir -p "$dir" && exec 9>"$dir/.ants-build.lock" || { FAILED+=(build-asan); return; }
+    if ! flock -n 9; then
+        echo "ci-parity: waiting for the run that is building $dir"
+        flock 9
+    fi
+    if [[ -f "$marker" && -f "$dir/build.ninja" ]]; then
+        echo "ci-parity: $dir was interrupted mid-build — building it cold."
+        ninja -C "$dir" -t clean >/dev/null || {
+            echo "ci-parity: cannot clean $dir; delete it and run this again" >&2
+            FAILED+=(build-asan); return; }
+    fi
+    echo "══ ci.yml job: build-asan (this machine)"
+    marked_build "$marker" ci-parity python3 tools/ci_workflow.py run build-asan \
+        || FAILED+=(build-asan)
+    exec 9>&-
+}
+
 container_leg() {
     local label="$1"; shift
     echo "══ $label (podman)"
@@ -122,9 +148,13 @@ container_leg() {
     fi
 }
 
-tasks "$(( do_build_test + do_asan + do_lints + do_qt62 + do_ubuntu24 + do_distro ))"
+# shellcheck source=tools/build-marker-lib.sh
+. tools/build-marker-lib.sh
+tasks "$(( do_build_test + do_asan + do_lints + do_qt62 + do_ubuntu24 + do_distro + do_fuzz + do_screens ))"
 for j in "${host_jobs[@]}"; do
-    [[ "${wanted[$j]}" == 1 ]] && { host_job "$j"; tasks +1; }
+    [[ "${wanted[$j]}" == 1 ]] || continue
+    if [[ "$j" == build-asan ]]; then asan_job; else host_job "$j"; fi
+    tasks +1
 done
 [[ "${wanted[qt62-baseline]}" == 1 ]] && { container_leg "qt62-baseline: ubuntu:22.04 / Qt 6.2 build"; tasks +1; }
 [[ "$do_ubuntu24" == 1 ]] && {
@@ -148,4 +178,8 @@ if [[ ${#FAILED[@]} -gt 0 ]]; then
     printf '  ✗ %s\n' "${FAILED[@]}"
     exit 1
 fi
-echo "ci-parity: every requested ci.yml job passed."
+if [[ ${#SKIPPED[@]} -gt 0 ]]; then
+    echo "ci-parity: the jobs that ran passed; the ones above did not run."
+    exit 3
+fi
+echo "ci-parity: every requested job passed."

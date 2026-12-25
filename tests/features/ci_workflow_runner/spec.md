@@ -82,6 +82,18 @@ suite there. No ci.yml job does this, so `--full` leaves it out.
 **INV-11 — `--qt62-clean` does not swallow the other flags.** With another job
 flag it cleans, then runs that job. Alone, it only cleans.
 
+**INV-12 — a build a signal ended says so (ANTS-8091).** When a `cmake --build`
+step is killed, `run` exits 128 plus the signal, so a caller that marks an
+interrupted tree keeps the mark. Every other failure exits 1.
+
+**INV-13 — `ci-parity.sh --asan` shares `build-asan/` safely (ANTS-8091).** It
+waits for the tree's lock, marks the tree while it builds, and cleans a marked
+tree first. `ANTS_ASAN_DIR` names another tree, so the test never touches the
+one the push gate may hold.
+
+**INV-14 — a requested job that did not run is not a pass (ANTS-8091).** With no
+podman, `ci-parity.sh` lists the container job as skipped and exits 3.
+
 ## Not covered
 
 The podman legs (`tools/qt62-guard.sh`) run their own two-line compile inside
