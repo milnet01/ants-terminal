@@ -13,7 +13,7 @@
 // INV-5        — refreshStatusBarForActiveTab calls refreshRepoVisibility.
 // INV-6        — refreshRepoVisibility hides on every failure branch.
 // INV-7        — repo-visibility cache has a 10-minute TTL.
-// INV-8        — gh repo view invoked with the minimal field set.
+// INV-8        — one gh query, built by RepoBadge::queryArgs (ANTS-6295).
 // INV-9        — update timer is hourly + a 5 s singleShot first run.
 // INV-10       — checkForUpdates requests releases/latest with UA.
 // INV-11       — update action click routes to handleUpdateClicked.
@@ -164,14 +164,14 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
         if (body.empty())
             fail("INV-6", "refreshRepoVisibility body not found");
         size_t pos = 0, count = 0;
-        const std::string needle = "m_repoVisibilityLabel->hide()";
+        const std::string needle = "hideRepoBadges()";
         while ((pos = body.find(needle, pos)) != std::string::npos) {
             ++count;
             pos += needle.size();
         }
         if (count < 4)
             fail("INV-6",
-                "refreshRepoVisibility must hide() on every failure branch "
+                "refreshRepoVisibility must hide both chips on every failure branch "
                 "(gh missing / no cwd / no .git / non-GitHub origin)");
     }
 
@@ -193,14 +193,10 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
             fail("INV-18", "finished probes keep their in-flight entry");
     }
 
-    // INV-8: gh repo view invoked with --json visibility -q .visibility.
-    if (!contains(s, "\"--json\""))
-        fail("INV-8", "gh invocation must request only the visibility field");
-    if (!contains(s, "\"visibility\""))
-        fail("INV-8", "gh invocation must specify the visibility field");
-    if (!contains(s, "\".visibility\""))
-        fail("INV-8",
-            "gh invocation must use jq selector .visibility (-q .visibility)");
+    // INV-8: one query, built and read by RepoBadge (its values:
+    // tests/features/repo_open_work).
+    if (!contains(s, "setArguments(RepoBadge::queryArgs(slug))"))
+        fail("INV-8", "the gh arguments must come from RepoBadge::queryArgs");
 
     // INV-9 (revised in 0.7.47): startup-only update check via 5 s
     // singleShot, plus a manual "Help → Check for Updates" action.

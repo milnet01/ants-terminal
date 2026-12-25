@@ -1531,7 +1531,7 @@ void MainWindow::setupStatusWidgets() {
     // contract as the branch label: Fixed so it's never squeezed.
     // Hidden when the cwd isn't a GitHub-backed repo, when `gh` is
     // missing, or when authentication / network fails. Theme-coloured
-    // and chip-styled in refreshRepoVisibility(); the foreground colour
+    // and chip-styled in showRepoBadges(); the foreground colour
     // (green ansi[2] for public, red ansi[3] for private) is preserved
     // from 0.7.45 — only the chip frame is new.
     m_repoVisibilityLabel = new QLabel(this);
@@ -1542,6 +1542,17 @@ void MainWindow::setupStatusWidgets() {
     m_repoVisibilityLabel->hide();
     statusBar()->addWidget(m_repoVisibilityLabel);
     statusinfo::attach(m_repoVisibilityLabel, tr("Repository"));   // ANTS-5759
+
+    // ANTS-6295 — open pull requests and issues, beside the badge above.
+    // refreshRepoVisibility() fills it; each count opens its list on GitHub.
+    m_repoOpenWorkLabel = new QLabel(this);
+    m_repoOpenWorkLabel->setObjectName(QStringLiteral("repoOpenWorkLabel"));
+    m_repoOpenWorkLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    m_repoOpenWorkLabel->setAccessibleName(tr("Open pull requests and issues"));
+    m_repoOpenWorkLabel->setTextFormat(Qt::RichText);
+    m_repoOpenWorkLabel->setOpenExternalLinks(true);
+    m_repoOpenWorkLabel->hide();
+    statusBar()->addWidget(m_repoOpenWorkLabel);
 
     // ANTS-5223 — red chip while broadcast input is on, so a mode that copies
     // typing into other panes is never invisible. refreshBroadcastChip()
@@ -2530,7 +2541,7 @@ void MainWindow::refreshStatusBarForActiveTab() {
             m_claudeStatusBarController->resetForTabSwitch();
         if (m_roadmapBtn) m_roadmapBtn->hide();
         m_roadmapPath.clear();
-        if (m_repoVisibilityLabel) m_repoVisibilityLabel->hide();
+        hideRepoBadges();
         if (m_claudeStatusBarController) {  // ANTS-3579 — no tab → hide the pill
             m_claudeStatusBarController->refreshTokensSavedChip();
             m_claudeStatusBarController->refreshMailChip();   // ANTS-5620

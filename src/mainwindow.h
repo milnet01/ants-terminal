@@ -33,6 +33,7 @@ class ClaudeAllowlistDialog;
 class ClaudeProjectsDialog;
 class ClaudeTranscriptDialog;
 class ClaudeIntegration;
+#include "repobadge.h"      // ANTS-6295 — RepoVisibilityCache member
 #include "rootprovider.h"   // ANTS-4932 — complete type for m_rootProvider
 #include "tokenusageengine.h"   // ANTS-5311 — PeerUsage in tokenSavingsSummary()
 #include "updatedialog.h"       // ANTS-5560 — UpdateDialog::Release member
@@ -611,13 +612,16 @@ private:
     // for the active tab's GitHub repo. Hidden when the cwd isn't a
     // GitHub repo or `gh` is unavailable.
     QLabel *m_repoVisibilityLabel = nullptr;
+    // ANTS-6295 — its open pull requests and issues, each a link to the list
+    // on GitHub. Hidden with the badge above, and when nothing is open.
+    QLabel *m_repoOpenWorkLabel = nullptr;
     struct RepoVisibilityCache {
-        QString visibility;  // "PUBLIC" / "PRIVATE" / "" (negative cache)
+        RepoBadge::Stats stats;  // empty visibility = the query failed
         qint64 fetchedAt = 0;  // ms since epoch
     };
     QHash<QString /*repoRoot*/, RepoVisibilityCache> m_repoVisibilityCache;
     // ANTS-1137 — in-flight guard mirroring m_reviewProbeInFlight.
-    // Drops redundant `gh repo view` probes when a fast tab-switch
+    // Drops redundant `gh` probes when a fast tab-switch
     // would otherwise race two QProcesses against the same repoRoot.
     QHash<QString /*repoRoot*/, bool> m_repoVisibilityProbeInFlight;
     bool m_ghAvailable = false;        // probed once at startup
@@ -705,10 +709,13 @@ private:
     // 0.7.45 — Probe the active tab's cwd for a `.git` ancestor,
     // parse `[remote "origin"]` from `.git/config` to extract
     // owner/repo, and show a "Public" / "Private" badge resolved via
-    // `gh repo view`. Result cached by repoRoot for 10 minutes;
+    // `gh`. Result cached by repoRoot for 10 minutes;
     // failures (no .git, non-GitHub origin, gh missing, gh
     // unauthenticated, network) all hide the label.
+    // ANTS-6295 — the same query counts the open pull requests and issues.
     void refreshRepoVisibility();
+    void showRepoBadges(const RepoBadge::Stats &stats, const QString &slug);
+    void hideRepoBadges();
     // 0.7.45 — Hit GitHub's `releases/latest` endpoint via QNAM,
     // compare `tag_name` against ANTS_VERSION, and surface a
     // menu-bar action when newer. No-op silently on

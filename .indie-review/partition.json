@@ -391,6 +391,7 @@
         "src/remotecontrol_session_cost.cpp",
         "src/remotecontrol_session_message.cpp",
         "src/gitorigin.h",
+        "src/repobadge.h",
         "src/gitrepo.h",
         "src/utf8cut.h",
         "src/runtraceverb.cpp",

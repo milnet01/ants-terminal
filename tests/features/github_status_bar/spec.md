@@ -55,7 +55,7 @@ same per-tab lifecycle as the Roadmap button. Tab switch fires
    - **Hit, fresh** (≤ 10 minute TTL) → render synchronously, no
      shell-out.
    - **Hit, stale** OR **miss** → hide the label, kick a `QProcess`
-     running `gh repo view <owner/repo> --json visibility -q .visibility`,
+     running `gh` with `RepoBadge::queryArgs()` (`src/repobadge.h`),
      populate the cache + render in the `finished` signal.
 6. Negative results (gh authentication failure, network error, etc.)
    are cached as empty strings with the same `fetchedAt` so the
@@ -135,15 +135,15 @@ source-grep harness, plus a direct run of `SelfUpdate::compareSemver`.
   `githubSlugOf` reads.
 - **INV-5** `refreshStatusBarForActiveTab` calls `refreshRepoVisibility`
   alongside the existing `refresh*Button` calls.
-- **INV-6** `refreshRepoVisibility` early-returns + `hide()`s the label
+- **INV-6** `refreshRepoVisibility` early-returns + `hideRepoBadges()`
   on every failure branch: gh-unavailable, no `.git`, non-GitHub
-  origin, empty cwd. Source-grep for the `hide()` call counts.
+  origin, empty cwd. Source-grep for the call counts.
 - **INV-7** The repo-visibility cache is declared with a 10-minute
   TTL (source-grep for `kCacheTtlMs` or `10 * 60 * 1000` near the
   cache lookup).
-- **INV-8** `gh repo view` is invoked with `--json visibility -q
-  .visibility` (the minimal field set — avoids fetching unrelated
-  repo metadata).
+- **INV-8** The `gh` arguments come from `RepoBadge::queryArgs()`, one query
+  for the visibility and the open counts (ANTS-6295;
+  `tests/features/repo_open_work/spec.md`).
 - **INV-9** *(revised in 0.7.47)* No hourly timer:
   `m_updateCheckTimer` is **gone** from the header. Two trigger
   paths only:

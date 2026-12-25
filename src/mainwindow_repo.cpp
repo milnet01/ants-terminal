@@ -3,6 +3,7 @@
 #include "antsversion.h"
 #include "gitorigin.h"          // ANTS-6720 — shared with session_message
 #include "gitrepo.h"            // ANTS-6187 — shared with the branch chip
+#include "repobadge.h"          // ANTS-6295 — the query, and the open-work text
 #include "mainwindow_internal.h"
 #include "terminalwidget.h"
 #include "themes.h"             // ANTS-1325: include directly where Themes:: is called
@@ -27,8 +28,43 @@
 
 using namespace mainwindowdetail;
 
+void MainWindow::hideRepoBadges() {
+    if (m_repoVisibilityLabel) m_repoVisibilityLabel->hide();
+    if (m_repoOpenWorkLabel) m_repoOpenWorkLabel->hide();
+}
+
+void MainWindow::showRepoBadges(const RepoBadge::Stats &stats, const QString &slug) {
+    if (stats.visibility.isEmpty()) { hideRepoBadges(); return; }
+    const Theme &th = Themes::byName(m_currentTheme);
+    // Cache hits come here every 2 s tick; an unchanged sheet is not set
+    // again, as the branch chip does. No left margin: the chips sit flush
+    // against the branch chip before them.
+    const auto paint = [&th](QLabel *chip, const QColor &colour, const QString &text) {
+        const QString qss =
+            themedstylesheet::buildChipStylesheet(th, colour, /*leftMarginPx=*/0);
+        if (chip->styleSheet() != qss) chip->setStyleSheet(qss);
+        chip->setText(text);
+        chip->show();
+    };
+    const bool isPublic =
+        stats.visibility.compare(QStringLiteral("PUBLIC"), Qt::CaseInsensitive) == 0;
+    paint(m_repoVisibilityLabel, isPublic ? th.ansi[2] : th.ansi[3],
+          isPublic ? tr("Public") : tr("Private"));
+    m_repoVisibilityLabel->setToolTip(tr("%1 on GitHub").arg(slug));
+
+    // Plain text colour: open work is a fact, not a state, and the state
+    // colours beside it already mean something.
+    const QColor ink = Themes::readable(th.textPrimary, th.bgSecondary, 4.5);
+    const QString open = RepoBadge::openWorkHtml(stats, slug, ink.name());
+    if (open.isEmpty()) { m_repoOpenWorkLabel->hide(); return; }
+    paint(m_repoOpenWorkLabel, ink, open);
+    m_repoOpenWorkLabel->setToolTip(
+        tr("Open on %1. Click a count to see the list on GitHub.\n"
+           "Checked every 10 minutes.").arg(slug));
+}
+
 void MainWindow::refreshRepoVisibility() {
-    if (!m_repoVisibilityLabel) return;
+    if (!m_repoVisibilityLabel || !m_repoOpenWorkLabel) return;
 
     // Probe `gh` once per session — caching the result avoids a
     // shell-out on every tab switch when the binary is missing.
@@ -37,52 +73,27 @@ void MainWindow::refreshRepoVisibility() {
             QStringLiteral("gh")).isEmpty();
         m_ghAvailableProbed = true;
     }
-    if (!m_ghAvailable) { m_repoVisibilityLabel->hide(); return; }
+    if (!m_ghAvailable) { hideRepoBadges(); return; }
 
     QString cwd;
     if (auto *t = focusedTerminal()) cwd = t->shellCwd();
-    if (cwd.isEmpty()) { m_repoVisibilityLabel->hide(); return; }
+    if (cwd.isEmpty()) { hideRepoBadges(); return; }
 
     const QString repoRoot = GitRepo::rootOf(cwd);
-    if (repoRoot.isEmpty()) { m_repoVisibilityLabel->hide(); return; }
+    if (repoRoot.isEmpty()) { hideRepoBadges(); return; }
 
     const QString slug = GitOrigin::githubRepo(repoRoot);
-    if (slug.isEmpty()) { m_repoVisibilityLabel->hide(); return; }
+    if (slug.isEmpty()) { hideRepoBadges(); return; }
 
     // ANTS-1137 — in-flight guard mirroring m_reviewProbeInFlight.
-    // Without this, a fast tab-switch could race two `gh repo view`
+    // Without this, a fast tab-switch could race two `gh`
     // QProcesses against the same repoRoot, both writing into the
     // same cache slot — winner is order-dependent. Drop redundant
-    // probes; cached visibility is still rendered if available.
-    if (m_repoVisibilityProbeInFlight.value(repoRoot, false)) return;
-
-    auto applyVisibility = [this](const QString &visibility,
-                                  const QString &repoSlug) {
-        if (!m_repoVisibilityLabel) return;
-        if (visibility.isEmpty()) { m_repoVisibilityLabel->hide(); return; }
-        const bool isPublic =
-            visibility.compare(QStringLiteral("PUBLIC"),
-                               Qt::CaseInsensitive) == 0;
-        const QString label = isPublic ? tr("Public") : tr("Private");
-        const Theme &th = Themes::byName(m_currentTheme);
-        const QColor &col = isPublic ? th.ansi[2] : th.ansi[3];
-        m_repoVisibilityLabel->setText(label);
-        // ANTS-1147 — chip QSS shared with the git-branch label via
-        // themedstylesheet::buildChipStylesheet. The only delta from
-        // the branch chip is the left margin: 0 here so the badge sits
-        // flush against the branch chip before it on the status bar (which
-        // uses 4 px). Foreground colour stays
-        // public-green / private-red for the at-a-glance visibility
-        // cue from 0.7.45.
-        // Cache hits re-apply this every 2 s tick; an unchanged sheet is
-        // not set again, as the branch chip does.
-        const QString qss =
-            themedstylesheet::buildChipStylesheet(th, col, /*leftMarginPx=*/0);
-        if (m_repoVisibilityLabel->styleSheet() != qss)
-            m_repoVisibilityLabel->setStyleSheet(qss);
-        m_repoVisibilityLabel->setToolTip(tr("%1 on GitHub").arg(repoSlug));
-        m_repoVisibilityLabel->show();
-    };
+    // probes, and hide: the chips may still show the tab just left.
+    if (m_repoVisibilityProbeInFlight.value(repoRoot, false)) {
+        hideRepoBadges();
+        return;
+    }
 
     // Cache hit (10 min TTL) → render immediately, skip the shell-out.
     constexpr qint64 kCacheTtlMs = qint64(10 * 60 * 1000);
@@ -90,13 +101,13 @@ void MainWindow::refreshRepoVisibility() {
     auto it = m_repoVisibilityCache.find(repoRoot);
     if (it != m_repoVisibilityCache.end() &&
             (nowMs - it->fetchedAt) < kCacheTtlMs) {
-        applyVisibility(it->visibility, slug);
+        showRepoBadges(it->stats, slug);
         return;
     }
 
     // Miss → hide until the async query lands. Avoids flashing a
     // stale value from a different repo (the previous tab's).
-    m_repoVisibilityLabel->hide();
+    hideRepoBadges();
 
     // ANTS-6495 — both maps gain an entry per repo visited, and the TTL is
     // checked only on read: drop what has expired or finished before adding
@@ -113,18 +124,7 @@ void MainWindow::refreshRepoVisibility() {
 
     auto *proc = new QProcess(this);
     proc->setProgram(QStringLiteral("gh"));
-    // `slug` is read verbatim from the repo's .git/config origin URL, so a
-    // hostile clone with an origin like `https://github.com/-x/y` could hand
-    // `gh` a leading-dash arg parsed as a flag. Guard with a trailing `--`
-    // end-of-options sentinel AFTER the flags (gh/Cobra treats everything past
-    // `--` as positional, so the `--json`/`-q` flags must precede it; slug then
-    // parses as the positional repo even with a leading dash).
-    proc->setArguments({QStringLiteral("repo"), QStringLiteral("view"),
-                        QStringLiteral("--json"),
-                        QStringLiteral("visibility"),
-                        QStringLiteral("-q"),
-                        QStringLiteral(".visibility"),
-                        QStringLiteral("--"), slug});
+    proc->setArguments(RepoBadge::queryArgs(slug));
     QPointer<MainWindow> self(this);
     connect(proc,
             QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
@@ -132,18 +132,16 @@ void MainWindow::refreshRepoVisibility() {
                 int exitCode, QProcess::ExitStatus status) {
                 proc->deleteLater();
                 if (!self) return;
-                QString visibility;
-                if (status == QProcess::NormalExit && exitCode == 0) {
-                    visibility = QString::fromUtf8(
-                        proc->readAllStandardOutput()).trimmed();
-                }
+                RepoBadge::Stats stats;
+                if (status == QProcess::NormalExit && exitCode == 0)
+                    stats = RepoBadge::parse(proc->readAllStandardOutput());
                 // Cache both hits and negative results, so an
                 // unauthenticated `gh` is not re-run on every tab
                 // switch. Both share kCacheTtlMs; we encode "negative"
                 // by storing an empty visibility with the same fetchedAt
                 // so the hit-branch sees an empty string and hides.
                 self->m_repoVisibilityCache[repoRoot] = {
-                    visibility,
+                    stats,
                     QDateTime::currentMSecsSinceEpoch()};
                 // ANTS-1137 — clear in-flight on completion regardless
                 // of success/failure path. ANTS-1554: tightly-scoped
@@ -179,7 +177,7 @@ void MainWindow::refreshRepoVisibility() {
         proc->deleteLater();
         if (!self) return;
         self->m_repoVisibilityCache[repoRoot] = {
-            QString(), QDateTime::currentMSecsSinceEpoch()};
+            RepoBadge::Stats(), QDateTime::currentMSecsSinceEpoch()};
         self->m_repoVisibilityProbeInFlight[repoRoot] = false;
     });
     // ANTS-1137 — mark in-flight before start so a re-entry within

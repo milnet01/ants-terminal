@@ -374,8 +374,8 @@ directly (it's saved so only you can read it). Common things to change:
 - **When it opens, Ants asks GitHub whether a newer version exists** (you
   can also check any time from Help → Check for Updates). If GitHub's `gh`
   command-line tool is installed and your project lives on GitHub, Ants also
-  asks GitHub whether that project is public or private, to show it in the
-  bottom bar.
+  asks GitHub whether that project is public or private and how many pull
+  requests and issues are open, to show them in the bottom bar.
 - Nothing else goes online unless you set it up or ask for it: the optional
   AI features once you connect an AI service, SSH connections you open,
   updates you click, and links you follow.

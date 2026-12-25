@@ -398,6 +398,8 @@ Listed only where behavior isn't obvious from the name.
   `.git` entry names (worktrees included) and its branch, read without
   running git. The branch chip, the visibility badge and `rcGitDirOf`
   share it (ANTS-6187).
+- `repobadge` (header only) — the one GitHub query behind the visibility badge
+  and the open pull request and issue counts, and the counts' text (ANTS-6295).
 - `utf8cut` (header only) — cuts UTF-8 bytes to a byte budget on a character
   boundary. A new byte-budget clip calls it rather than adding a copy
   (ANTS-6269, ANTS-6592).
