@@ -194,7 +194,7 @@ while IFS= read -r _seg; do
             _to=${_words[1]:-$HOME}
             _to=${_to#[\"\']}; _to=${_to%[\"\']}
             _to=${_to//$'\001'/ }
-            case "$_to" in "~"|"~/"*) _to=$HOME${_to#"~"} ;; esac
+            case "$_to" in \~|\~/*) _to=$HOME${_to#\~} ;; esac
             case "$_to" in
                 "$ANTS_PROJECT_ROOT"|"$ANTS_PROJECT_ROOT"/*) _rel=ROADMAP.md ;;
                 /*|..|../*) _rel=$'\003' ;;   # matches no word
