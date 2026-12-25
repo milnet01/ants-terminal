@@ -94838,12 +94838,15 @@ measured Ants adding about 5,250 tokens to every request.
   Source: ants-projects-hub-website-message-2026-11-13.
   Lanes: cc-job.
 
-- 📋 [ANTS-6779] **trace, find_definition and find_caller read NASM x86-64 assembly.**
+- ✅ [ANTS-6779] **trace, find_definition and find_caller read NASM x86-64 assembly.**
   DeFragR writes its engine in NASM (.asm, .inc), and none of the
   code-navigation verbs name assembly. Suggested grammar: a label at line
   start (`name:`), `global` / `extern`, `%macro`, `%define`, `%include`;
   callers are `call name` and `jmp`/`jcc name`; `;` starts a comment.
   GAS (`.globl`, `#` comments) would be a second step.
+  trace reads .asm, .nasm and .inc through a line reader
+  (src/trace/asmrows.cpp); find_definition also finds %define, %assign,
+  struc and colon-less data. GNU assembler files are not read.
   **Layman:** The code-lookup tools can find functions and their callers in assembly-language projects such as DeFragR.
   Kind: feature.
   Source: claude-config feedback 2026-11-15.
@@ -131351,14 +131354,19 @@ write-code skill already run on every edit.
   Kind: feature.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
 
-- 📋 [ANTS-7883] **Start a fresh Claude Code session with the selected text as its first prompt.**
+- ✅ [ANTS-7883] **Start a fresh Claude Code session with the selected text as its first prompt.**
   A context-menu action on a selection in a tab running Claude Code: send /clear, wait until the session is idle again, then paste the text and press Enter. Offered only while Claude is idle, from the state Ants already tracks. From HRTH-0174. Hot reload: terminal widget code, so a new build reaches a running terminal only on relaunch; no own process and no running state to stop.
+  Context-menu entry in a tab running Claude Code; waits for Claude Code
+  to record a new idle session before sending. The menu entry itself and
+  a real Claude process are not covered by a test.
   **Layman:** Select a resume prompt Claude wrote, right-click, and Ants clears the session and sends the prompt for you: no copy, /clear and paste.
   Kind: feature.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
 
-- 📋 [ANTS-7884] **Sort the Claude Projects dialog: alphabetical (default) or most recently used.**
+- ✅ [ANTS-7884] **Sort the Claude Projects dialog: alphabetical (default) or most recently used.**
   ClaudeProjectsDialog has no sort today. Remember the choice in config.json. From HRTH-0175. Hot reload: the choice is a config value re-read when the dialog opens; the dialog code itself needs a relaunch.
+  A to Z by default, or most recently used; the choice is kept in
+  config.json as claude_project_sort.
   **Layman:** Choose how the project list is ordered; it starts alphabetical, as you prefer.
   Kind: feature.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).

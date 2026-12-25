@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **The `trace` tool reads NASM assembly: functions, data, constants, macros and structures, and what calls or jumps to them. `find_definition` finds `%define`, `%assign`, `struc` and named data too.** (ANTS-6779)
+
+- **Select a prompt in a tab running Claude Code, right-click and choose **Start Fresh Claude Session With Selection**: Ants clears the session, waits for the new one, and sends the text.** (ANTS-7883)
+
+- **The Claude Projects list can be sorted A to Z (the default) or by most recently used, and remembers the choice.** (ANTS-7884)
+
 - **The status bar shows how many pull requests and issues are open on GitHub** (ANTS-6295)
   It sits beside the Public or Private badge, for example "2 PRs · 5 issues".
   Click a count to open its list. It hides when nothing is open, and is checked
