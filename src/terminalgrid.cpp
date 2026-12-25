@@ -400,6 +400,20 @@ void TerminalGrid::applyPromptRegionShift() const {
         m_commandOutputStart = static_cast<int>(std::max<qint64>(m_commandOutputStart - n, 0));
 }
 
+// A shorter screen drops the rows below its cursor, and a region on one of them
+// moves to `lastLine`, as renumberLines() moves it when the width changes.
+void TerminalGrid::clampPromptRegions(int lastLine) {
+    for (auto *regions : {&m_promptRegions, &m_savedMainPromptRegions}) {
+        for (PromptRegion &r : *regions) {
+            const bool endSet = r.endLine >= r.startLine;  // set at OSC 133 B
+            r.startLine = std::min(r.startLine, lastLine);
+            r.endLine = std::min(r.endLine, endSet ? lastLine : r.startLine - 1);
+            r.outputStartLine = std::min(r.outputStartLine, lastLine);
+        }
+    }
+    m_commandOutputStart = std::min(m_commandOutputStart, lastLine);
+}
+
 // ANTS-8067 — an erase of screen rows `top` to `bottom` takes the prompts on
 // them too. The last region stays: its command may still be running, or its
 // prompt being redrawn.
@@ -3338,6 +3352,8 @@ void TerminalGrid::resize(int rows, int cols, std::vector<int> *lines) {
     if (lines)
         for (int &line : *lines)
             line = static_cast<int>(std::max<qint64>(-1, line - m_promptRegionShift));
+    applyPromptRegionShift();
+    clampPromptRegions(static_cast<int>(m_scrollback.size()) + rows - 1);
 
     m_rows = rows;
     m_cols = cols;
@@ -3576,7 +3592,8 @@ void TerminalGrid::reflowScreen(std::vector<TermLine> &lines, int &curRow, int &
 // alike: `copyRows` lines of `lines` from row `first` go into a fresh
 // rows x cols screen, each clipped to `copyCols`. 0.6.28 — combining
 // marks are kept, filtered to the columns that remain; link spans move
-// with their line, unclipped.
+// with their line, clipped like it. A wide character cut in half goes
+// (ANTS-1005).
 std::vector<TermLine> TerminalGrid::copyScreen(std::vector<TermLine> &lines, int first,
                                                int copyRows, int copyCols,
                                                int rows, int cols) const {
@@ -3593,7 +3610,13 @@ std::vector<TermLine> TerminalGrid::copyScreen(std::vector<TermLine> &lines, int
             if (kv.first < copyCols)
                 out[r].combining.emplace(kv.first, kv.second);
         }
+        if (n > 0 && n < static_cast<int>(src.cells.size()) && src.cells[n].isWideCont) {
+            out[r].cells[n - 1].codepoint = ' ';
+            out[r].cells[n - 1].isWideChar = false;
+            out[r].combining.erase(n - 1);
+        }
         out[r].hyperlinks = std::move(src.hyperlinks);
+        out[r].hyperlinks.shiftFrom(0, 0, cols);
     }
     return out;
 }

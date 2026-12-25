@@ -25,6 +25,13 @@ Each: `cmake --preset=X && cmake --build --preset=X && ctest --preset=X`.
 Wraps `cmake --build` in a memory-capped systemd scope. Use it after kernel
 or Qt-major updates. **Cppcheck:** pass `--library=qt`, on Qt projects only.
 
+## Fuzzing the terminal
+
+`tools/fuzz-terminal.sh [seconds]` throws random output at `VtParser` and
+`TerminalGrid` under ASan and UBSan. CI runs it nightly. Save an input it finds
+in `tests/fuzz/corpus/` and the normal suite replays it. Contract:
+`tests/features/terminal_fuzz_corpus/spec.md`.
+
 ## One build at a time
 
 Every build the gate runs waits for one machine-wide lock, so two checkouts

@@ -23,9 +23,11 @@
 #   tools/ci-parity.sh              # build-test (build, suite, shellcheck, packaging lints)
 #   tools/ci-parity.sh --lints      #  + cppcheck
 #   tools/ci-parity.sh --asan       #  + build-asan (sanitized build, suite, smoke)
+#   tools/ci-parity.sh --fuzz       #  + fuzz-terminal (ten minutes; not in --full,
+#                                   #    as it looks for new defects, not this change's)
 #   tools/ci-parity.sh --qt62       #  + qt62-baseline in an ubuntu:22.04 container
 #   tools/ci-parity.sh --ubuntu24   #  + build-test run whole in CI's ubuntu:24.04 image (its Qt too)
-#   tools/ci-parity.sh --full       #  every job above: all of ci.yml
+#   tools/ci-parity.sh --full       #  all of ci.yml but fuzz-terminal
 #   tools/ci-parity.sh --distro     # build and test with the openSUSE package flags
 #                                   #  (tools/distro-guard.sh). Alone, only that leg;
 #                                   #  not part of --full, since no ci.yml job does it
@@ -38,10 +40,10 @@
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.." || { echo "ci-parity: cannot cd to repo root" >&2; exit 1; }
 
-host_jobs=(build-test build-asan cppcheck)   # run in this order
+host_jobs=(build-test build-asan fuzz-terminal cppcheck)   # run in this order
 container_jobs=(qt62-baseline)
 
-stress=0 do_lints=0 do_asan=0 do_qt62=0 do_qt62_clean=0 do_ubuntu24=0 do_distro=0
+stress=0 do_lints=0 do_asan=0 do_qt62=0 do_qt62_clean=0 do_ubuntu24=0 do_distro=0 do_fuzz=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --stress)     stress=1 ;;
@@ -51,6 +53,7 @@ while [[ $# -gt 0 ]]; do
         --qt62-clean) do_qt62_clean=1 ;;
         --ubuntu24)   do_ubuntu24=1 ;;
         --distro)     do_distro=1 ;;
+        --fuzz)       do_fuzz=1 ;;
         --full)       do_lints=1; do_asan=1; do_qt62=1; do_ubuntu24=1 ;;
         *) echo "ci-parity: unknown argument '$1' (see the header for usage)" >&2
            exit 2 ;;
@@ -64,7 +67,7 @@ do_build_test=1
 
 # Which flag runs each job. A ci.yml job missing here stops the run below.
 declare -A wanted=([build-test]=$do_build_test [cppcheck]=$do_lints [build-asan]=$do_asan
-                   [qt62-baseline]=$do_qt62)
+                   [qt62-baseline]=$do_qt62 [fuzz-terminal]=$do_fuzz)
 
 # Every ci.yml job is claimed, or the run stops here.
 if ! ci_jobs="$(python3 tools/ci_workflow.py jobs)"; then

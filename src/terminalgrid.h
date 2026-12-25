@@ -1290,6 +1290,7 @@ private:
     mutable qint64 m_promptRegionShift = 0;
     void applyPromptRegionShift() const;
     void dropErasedPromptRegions(int top, int bottom);
+    void clampPromptRegions(int lastLine);
     // True from OSC 133 B until the prompt ends or a new width re-wraps it,
     // which leaves the region's commandStartCol pointing elsewhere.
     bool m_commandStartKnown = false;

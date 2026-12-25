@@ -2660,6 +2660,8 @@ if(ANTS_TESTS)
                 tests/features/terminalwidget_clear_names/test_terminalwidget_clear_names.cpp
                 # ANTS-7408 — onVtBatch's phases run in a stated order.
                 tests/features/vtbatch_phases/test_vtbatch_phases.cpp
+                # ANTS-1005 — the inputs tools/fuzz-terminal.sh found, replayed.
+                tests/features/terminal_fuzz_corpus/test_terminal_fuzz_corpus.cpp
                 # ANTS-7409 — main-window setup, focus and event-filter split.
                 tests/features/mainwindow_named_setups/test_mainwindow_named_setups.cpp
                 # ANTS-7410 — one tab lookup, pane teardown and peer fold.
@@ -2672,6 +2674,7 @@ if(ANTS_TESTS)
     # the path must be passed as a compile definition same as the standalone
     # had it.
     target_compile_definitions(test_vt PRIVATE
+        ANTS_FUZZ_CORPUS_DIR="${CMAKE_SOURCE_DIR}/tests/fuzz/corpus"
         SRC_TERMINALWIDGET_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         SRC_SHELLHISTORY_PATH="${CMAKE_SOURCE_DIR}/src/shellhistory.cpp"
         SRC_TERMINALGRID_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid.cpp"
