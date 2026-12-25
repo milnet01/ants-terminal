@@ -447,6 +447,8 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     if (toolName == QStringLiteral("duplicate_blocks"))   return C::Required;
     // ANTS-5698 — session_cost reads the transcript folder named by the cwd.
     if (toolName == QStringLiteral("session_cost"))       return C::Required;
+    // ANTS-4746 — session_returns reads the same transcript folder.
+    if (toolName == QStringLiteral("session_returns"))    return C::Required;
     // ANTS-5734 — trace walks and parses the caller's project.
     if (toolName == QStringLiteral("trace"))              return C::Required;
     // ANTS-1548 — changelog_log mutates CHANGELOG.md under the caller's

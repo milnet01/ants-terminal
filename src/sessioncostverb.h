@@ -41,6 +41,16 @@ QFileInfoList agentTranscripts(const QString &folder, const QString &glob);
 // not the file exists. session_cost and run_trace both resolve through it (ANTS-7435).
 QString transcriptPathFor(const QString &folder, const QString &id);
 
+// The most recently written of `files`, and how many of the others were written
+// within kActiveWindowMs of `nowMs`. `path` is empty when `files` is.
+struct Newest {
+    QString path;
+    int othersActive = 0;
+};
+Newest newestOf(QFileInfoList files, qint64 nowMs);
+// newestOf() over the main sessions of `folder` (no helper agents).
+Newest newestSession(const QString &folder, qint64 nowMs);
+
 // ANTS-6272 — which transcript lines carry a message's usage, for
 // session_cost and run_trace alike. The harness writes one assistant line per
 // content block, each with the whole message's usage, so a message counts

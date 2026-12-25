@@ -392,6 +392,8 @@
         "src/remotecontrol_quotation_check.cpp",
         "src/remotecontrol_readability.cpp",
         "src/remotecontrol_session_cost.cpp",
+        "src/sessionreturnsverb.cpp",
+        "src/sessionreturnsverb.h",
         "src/remotecontrol_session_message.cpp",
         "src/gitorigin.h",
         "src/repobadge.h",

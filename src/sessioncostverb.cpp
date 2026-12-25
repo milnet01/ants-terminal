@@ -279,6 +279,24 @@ QString transcriptPathFor(const QString &folder, const QString &id) {
     return QDir(folder).filePath(leaf);
 }
 
+Newest newestOf(QFileInfoList files, qint64 nowMs) {
+    Newest out;
+    if (files.isEmpty())
+        return out;
+    std::stable_sort(files.begin(), files.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified() > b.lastModified();
+    });
+    out.path = files.first().absoluteFilePath();
+    for (qsizetype i = 1; i < files.size(); ++i)
+        if (files.at(i).lastModified().toMSecsSinceEpoch() >= nowMs - kActiveWindowMs)
+            ++out.othersActive;
+    return out;
+}
+
+Newest newestSession(const QString &folder, qint64 nowMs) {
+    return newestOf(QDir(folder).entryInfoList({QStringLiteral("*.jsonl")}, QDir::Files), nowMs);
+}
+
 UsageLine messageUsage(const QJsonObject &entry, bool sidechainIsOwn,
                        QSet<QString> &seen, QJsonObject *usage) {
     if (!sidechainIsOwn && entry.value(QStringLiteral("isSidechain")).toBool())
@@ -672,17 +690,13 @@ QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
             {QStringLiteral("*.jsonl")}, QDir::Files);
         if (self)
             all += agentTranscripts(folder, QStringLiteral("agent-*.jsonl"));
-        std::stable_sort(all.begin(), all.end(), [](const QFileInfo &a, const QFileInfo &b) {
-            return a.lastModified() > b.lastModified();
-        });
-        if (all.isEmpty())
+        const Newest newest = newestOf(all, nowMs);
+        if (newest.path.isEmpty())
             return mcp::refusal("not_found",
                           QStringLiteral("session_cost: no transcript in %1").arg(folder));
-        path = all.first().absoluteFilePath();
+        path = newest.path;
         inferred = true;
-        for (qsizetype i = 1; i < all.size(); ++i)
-            if (all.at(i).lastModified().toMSecsSinceEpoch() >= nowMs - kActiveWindowMs)
-                ++othersActive;
+        othersActive = newest.othersActive;
     }
 
     QJsonObject r = analyse(path, top, prices);

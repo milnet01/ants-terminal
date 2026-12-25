@@ -796,6 +796,11 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
     sink.registerToolProvider("session_cost",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdSessionCost));
+    // ANTS-4746 — session_returns: the helper-agent returns in a session's
+    // transcript. Required: the caller's cwd names the transcript folder.
+    sink.registerToolProvider("session_returns",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdSessionReturns));
     // ANTS-5787 — function_sizes: the longest functions in given paths.
     // Required: paths resolve against the caller's project root.
     sink.registerToolProvider("function_sizes",

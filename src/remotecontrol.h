@@ -1268,6 +1268,9 @@ public:
     // ANTS-5698 — session_cost: a session's context rent from its transcript.
     // Seam: src/sessioncostverb.h.
     QJsonDocument cmdSessionCost(const QJsonObject &req);
+    // ANTS-4746 — session_returns: the helper-agent returns in a session's
+    // transcript.
+    QJsonDocument cmdSessionReturns(const QJsonObject &req);
 
     // ANTS-5787 — function_sizes: the longest functions in given paths.
     // Seam: src/functionsizes.h. Handler TU: remotecontrol_readability.cpp.

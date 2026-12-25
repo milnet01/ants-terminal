@@ -3575,6 +3575,47 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     setInputSchema(t, schema, {"caller_cwd", "op"});
                     tools.append(t);
                 }
+                // ANTS-4746 — session_returns. Every property below is read by
+                // cmdSessionReturns.
+                {
+                    QJsonObject t;
+                    t["name"] = "session_returns";
+                    t["selection_hint"] = QStringLiteral(
+                        "Use after a compaction to get helper agents' reports back "
+                        "instead of dispatching them again.");
+                    t["description"] = QStringLiteral(
+                        "List the helper-agent returns this session's transcript "
+                        "holds, or read one back. Without index: {index, label, "
+                        "bytes, first_line} per return, oldest first. With index: "
+                        "its text, at most max_bytes from offset; truncated and "
+                        "next_offset page a long one. Reads the newest transcript "
+                        "for caller_cwd (session_inferred; check "
+                        "other_active_sessions) unless session_id names one. Takes "
+                        "no path. Refusals: bad_args, not_found, no_project. "
+                        "caller_cwd Required.");
+                    QJsonObject schema;
+                    schema["type"] = "object";
+                    QJsonObject props;
+                    const auto prop = [&props](const char *name, const char *type,
+                                               const QString &description) {
+                        props[QLatin1String(name)] = QJsonObject{
+                            {"type", QLatin1String(type)}, {"description", description}};
+                    };
+                    prop("caller_cwd", "string",
+                         QStringLiteral("Your $PWD (required); picks the transcript folder."));
+                    prop("index", "integer",
+                         QStringLiteral("The return to read, from the list. Omit to list."));
+                    prop("max_bytes", "integer",
+                         QStringLiteral("Byte cap on text. Default 16000, at most 100000."));
+                    prop("offset", "integer",
+                         QStringLiteral("Byte to read from: a reply's next_offset."));
+                    prop("session_id", "string",
+                         QStringLiteral("Session to read: a transcript name, or "
+                                        "\"agent-<id>\". Default: the newest session."));
+                    schema["properties"] = props;
+                    setInputSchema(t, schema, {"caller_cwd"});
+                    tools.append(t);
+                }
                 // ANTS-5698 — session_cost: a session's context rent, read from
                 // its transcript. Every property below is read by cmdSessionCost
                 // (ANTS-4621).

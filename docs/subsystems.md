@@ -437,7 +437,9 @@ Listed only where behavior isn't obvious from the name.
   (ANTS-5502).
 - `remotecontrol_session_cost` — thin handler for `session_cost`, which
   reports a session's context rent from its transcript; the seam is
-  `sessioncostverb` (ANTS-5698).
+  `sessioncostverb` (ANTS-5698). It also handles `session_returns`, which
+  reads helper-agent returns back from the transcript; the seam is
+  `sessionreturnsverb` (ANTS-4746).
 - `remotecontrol_readability` — thin handlers for the readability verbs
   (`function_sizes`, `source_scrapes`, `comment_claims`, `duplicate_blocks`);
   the seams are `functionsizes`, `sourcescrapes`, `commentclaims`,
