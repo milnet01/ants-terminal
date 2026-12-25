@@ -132,6 +132,20 @@ the ANTS-2160 suite used for its consumer-wiring check.
   file over that size as it does one that is not a JSON object.
   *Test:* `Ants6509WriteOverTheSizeLimitIsRefused`.
 
+- **INV-28** (ANTS-7977) — `audit_skip`, `audit_quiet_rules` and
+  `languages` are written only in the shape Hearth's
+  `docs/audit-checks-by-language.md` § 6 gives; anything else refuses
+  `bad_args`. A skipped path is relative, cannot climb out, and holds no
+  quote or backslash. `load` drops an entry `op:"set"` would refuse.
+  *Test:* `Ants7977AuditKeysAreCheckedWhenWritten`,
+  `Ants7977LoadDropsAMalformedAuditEntry`.
+- **INV-29** (ANTS-7977) — `op:"detect"` returns `audit`: the languages
+  found with files, bytes and percent, the facets, the list after the owner's
+  `languages`, and as `drift` each override that changes nothing.
+  Skipped paths count for nothing. `get` has no `audit`; both echo the
+  keys and name a skipped path that is gone.
+  *Test:* `Ants7977DetectReportsTheLanguages`.
+
 - **INV-5/6/10/13 (wiring)** — `project_settings` registered
   `CallerCwdContract::Required` in `claudeintegration.cpp`'s
   `callerCwdContractFor()` + `registerToolProvider`; the handler writes

@@ -23,6 +23,7 @@
 #include <QProgressBar>
 #include <QLabel>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QTimer>
 #include <QTemporaryFile>
 #include <QRegularExpression>
@@ -513,6 +514,10 @@ private:
     QString m_projectPath;
     QString m_canonicalProjectPath;   // ANTS-7312 — resolved once, at construction
     AuditProject::Detection m_project;
+    // ANTS-7977 — the paths no check reports on: third-party and generated
+    // ones, and the project's own audit_skip.
+    QString m_skipEre = AuditEngine::skippedPathEre();
+    QRegularExpression m_reSkipped;
     QStringList m_detectedTypes;   // display names: "Git", "TypeScript", "Qt", …
     QStringList m_notOffered;
 

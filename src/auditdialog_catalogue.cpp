@@ -446,7 +446,7 @@ void AuditDialog::addProjectHygieneChecks() {
         QString("( git ls-files -z --cached --others --exclude-standard 2>/dev/null | tr '\\0' '\\n'"
                 " | grep -E '\\.(" + kDupExts.join(QLatin1Char('|')) + ")$'"
                 " || find ." + kFindExcl + " " + findNames(kDupExts) + " 2>/dev/null )"
-                " | grep -vE '" + AuditEngine::skippedPathEre() + "'"
+                " | grep -vE '" + m_skipEre + "'"
                 " | while read f; do [ -s \"$f\" ] && [ $(wc -c < \"$f\") -gt 100 ]"
                 " && md5sum \"$f\"; done"
                 " | sort | uniq -Dw32 | head -30"),
@@ -480,7 +480,7 @@ void AuditDialog::addProjectHygieneChecks() {
         "Non-text files tracked alongside source", "General",
         QString("( git ls-files --cached --others --exclude-standard 2>/dev/null"
                 " || find ." + kFindExcl + " -type f 2>/dev/null )"
-                " | grep -vE '" + AuditEngine::skippedPathEre() + "'"
+                " | grep -vE '" + m_skipEre + "'"
                 " | grep -E '\\.(exe|dll|dylib|bin|dat|db|sqlite|class|pyc|pyo)$'"
                 " | head -30"),
         CheckType::CodeSmell, Severity::Minor,
@@ -1424,7 +1424,7 @@ void AuditDialog::addScannerChecks() {
                          : "(jq not installed — needed to parse osv-scanner JSON)"),
         "Security",
         "osv-scanner scan source --recursive --format json . | jq -r --arg root \"$PWD/\""
-        " --arg skip '" + AuditEngine::skippedPathEre() + "' '.results[]?"
+        " --arg skip '" + m_skipEre + "' '.results[]?"
         " | (.source.path | ltrimstr($root)) as $f | select($f | test($skip) | not)"
         " | .packages[]? | \"\\($f):1: \\(.package.name) \\(.package.version): "
         "\\([.vulnerabilities[]?.id] | join(\", \"))\"'",
@@ -1540,7 +1540,7 @@ void AuditDialog::addLanguageChecks() {
         m_checks.append({
             "mypy", "mypy Type Check",
             hasMypy ? "Static type analysis" : "(mypy not installed)", "Python",
-            "mypy . --ignore-missing-imports --exclude '" + AuditEngine::skippedPathEre() +
+            "mypy . --ignore-missing-imports --exclude '" + m_skipEre +
             "' 2>&1 | tail -20",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 20 },
             /*autoSelect=*/false, /*available=*/hasMypy, /*toggle=*/nullptr

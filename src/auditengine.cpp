@@ -285,6 +285,20 @@ const QString &skippedPathEre() {
     return kEre;
 }
 
+QString skippedPathEre(const QStringList &projectPaths) {
+    if (projectPaths.isEmpty()) return skippedPathEre();
+    static const QRegularExpression special(QStringLiteral("([][.*+?^${}()|])"));
+    QStringList paths;
+    for (const QString &path : projectPaths) {
+        QString escaped = path;
+        escaped.replace(special, QStringLiteral("\\\\1"));
+        // A folder covers what is below it; a file is matched whole.
+        paths << escaped + (path.endsWith(QLatin1Char('/')) ? QString() : QStringLiteral("$"));
+    }
+    return skippedPathEre() + QStringLiteral("|^(\\./)?(") + paths.join(QLatin1Char('|'))
+           + QLatin1Char(')');
+}
+
 QString trivySkipDirsCsv() {
     return excludedDirGlobs().join(QLatin1Char(','));
 }

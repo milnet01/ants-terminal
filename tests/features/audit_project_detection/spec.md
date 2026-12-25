@@ -27,6 +27,11 @@ detection on a worker thread before it opens the window.
   per file it reads, the second capped at 15 minutes.
 - **INV-8.** (ANTS-8041) Each ESLint finding names its file, relative to the
   project, and its line. A line a config prints before the report is skipped.
+- **INV-9.** (ANTS-7977) The project's `audit_skip` paths, from
+  `.ants/project.json`, are left out like the shared list's: of detection, of
+  the checks that list files, and of every check's findings. Its `languages`
+  add to or drop from what was detected. The "Detected:" line says when either
+  applies, since a cloned project brings its own file.
 
 A tool that fits and is not installed stays listed, off, and says so.
 

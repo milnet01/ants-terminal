@@ -203,3 +203,51 @@ TEST(AuditProjectDetection, TimeLimitsGrowWithTheFiles) {
     EXPECT_EQ(cppcheck, 200 * 500);
     EXPECT_EQ(build, 20 * 60 * 1000) << "a longer limit of a check's own was cut";
 }
+
+// INV-9 — ANTS-7977
+TEST(AuditProjectDetection, TheProjectsOwnSettingsApply) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, "main.py", "print(1)\n"));
+    ASSERT_TRUE(writeFile(project, "web/a.js", "var a = 1;\n"));
+    ASSERT_TRUE(writeFile(project, "copied (v1+2)/big.js", "var a = 1;\n"));
+    ASSERT_TRUE(writeFile(project, "one.js", "var a = 1;\n"));
+    ASSERT_TRUE(writeFile(project, ".ants/project.json",
+        R"({"audit_skip":[{"path":"copied (v1+2)/","by":"owner","at":"2026-12-18"},)"
+        R"({"path":"one.js","by":"claude","at":"2026-12-18"}],)"
+        R"("languages":{"add":["c++"],"remove":["python"]}})"));
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    expectOffered(offeredIds(dlg), {"cppcheck", "eslint"}, {"pylint"});
+    const QString line = detectedIn(project.path());
+    EXPECT_TRUE(line.contains(QStringLiteral("added in project settings: C++"))) << line.toStdString();
+    EXPECT_TRUE(line.contains(QStringLiteral("left out in project settings: Python")));
+    EXPECT_TRUE(line.contains(QStringLiteral("project settings skip some paths")));
+
+    const auto keeps = [&dlg](const char *path) {
+        Finding f;
+        f.file = QString::fromUtf8(path);
+        return dlg.keepsFindingForTest(f);
+    };
+    EXPECT_FALSE(keeps("copied (v1+2)/big.js"));
+    EXPECT_FALSE(keeps("one.js"));
+    EXPECT_FALSE(keeps("node_modules/x.js")) << "the shared list still applies";
+    EXPECT_TRUE(keeps("web/a.js"));
+    EXPECT_TRUE(keeps("web/one.js")) << "a path is the project's, not any folder's";
+    EXPECT_TRUE(keeps("oneXjs")) << "the dot matched any letter";
+
+    // The checks that list files leave them out of the list itself.
+    for (const AuditCheck &c : dlg.checksForTest()) {
+        if (c.id != QLatin1String("dup_files")) continue;
+        QProcess sh;
+        sh.setWorkingDirectory(project.path());
+        sh.start(QStringLiteral("grep"), {QStringLiteral("-vE"),
+            c.command.section(QStringLiteral("grep -vE '"), 1).section(QLatin1Char('\''), 0, 0)});
+        sh.write("./copied (v1+2)/big.js\nweb/a.js\none.js\n");
+        sh.closeWriteChannel();
+        ASSERT_TRUE(sh.waitForFinished(10000));
+        EXPECT_EQ(sh.readAllStandardOutput().toStdString(), "web/a.js\n");
+        return;
+    }
+    FAIL() << "dup_files is not offered";
+}

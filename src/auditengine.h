@@ -404,6 +404,9 @@ QString astGrepGlobsExpr();
 // wrote (`moc_*.cpp`, `ui_*.h`, `qrc_*.cpp`). For a list of paths, and for
 // the findings of a tool that takes no skip list. Holds no quote.
 const QString &skippedPathEre();
+// ANTS-7977 — the same, with a project's own `audit_skip` paths added
+// (ProjectSettings::Settings::auditSkip, whose entries hold no quote).
+QString skippedPathEre(const QStringList &projectPaths);
 
 // trivy `--skip-dirs`: comma-joined dir list, build glob first. trivy's
 // skip-dirs honours shell-style globs, so `build-*` covers every preset.

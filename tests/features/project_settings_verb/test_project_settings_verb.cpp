@@ -1077,3 +1077,111 @@ TEST(ProjectSettingsVerb, Ants6509OversizedExistingFileIsNotRewritten) {
               QStringLiteral("unrecognised_format"));
     EXPECT_EQ(QFileInfo(path).size(), before);
 }
+
+namespace {
+
+QJsonValue parsed(const char *json) {
+    return QJsonDocument::fromJson(QByteArray("[") + json + "]").array().at(0);
+}
+
+// The refusal code of writing `key`: `json`, or "ok".
+std::string writeCode(const char *key, const char *json) {
+    QTemporaryDir dir;
+    QString code;
+    const auto merged = ProjectSettings::applyWrite(
+        QJsonObject{}, jobj({{QString::fromUtf8(key), parsed(json)}}), canon(dir), &code, nullptr,
+        nullptr);
+    return merged ? "ok" : code.toStdString();
+}
+
+}  // namespace
+
+// INV-28
+TEST(ProjectSettingsVerb, Ants7977AuditKeysAreCheckedWhenWritten) {
+    const char *skip = "audit_skip";
+    EXPECT_EQ(writeCode(skip, R"([{"path":"third/","by":"owner","at":"2026-12-18"}])"), "ok");
+    EXPECT_EQ(writeCode(skip, R"([{"path":"a/one file.js","by":"claude","at":"2026-12-18"}])"), "ok");
+    for (const char *path : {"/etc/", "../up/", "a/../../up/", "./a", "a//b", "", "it's/", "a\\\\b",
+                             "a\\nb"}) {
+        const std::string json =
+            std::string(R"([{"path":")") + path + R"(","by":"owner","at":"2026-12-18"}])";
+        EXPECT_EQ(writeCode(skip, json.c_str()), "bad_args") << path;
+    }
+    EXPECT_EQ(writeCode(skip, R"([{"path":"a/","by":"someone","at":"2026-12-18"}])"), "bad_args");
+    EXPECT_EQ(writeCode(skip, R"([{"path":"a/","by":"owner","at":"18-12-2026"}])"), "bad_args");
+    EXPECT_EQ(writeCode(skip, R"([{"path":"a/","by":"owner"}])"), "bad_args");
+    EXPECT_EQ(writeCode(skip, R"([{"path":"a/","by":"owner","at":"2026-12-18","x":1}])"), "bad_args");
+    EXPECT_EQ(writeCode(skip, R"(["third/"])"), "bad_args");
+    EXPECT_EQ(writeCode(skip, "[]"), "bad_args");
+
+    const char *quiet = "audit_quiet_rules";
+    EXPECT_EQ(writeCode(quiet, R"([{"checker":"ruff","rule":"UP031","by":"owner","at":"2026-12-18"}])"),
+              "ok");
+    EXPECT_EQ(writeCode(quiet, R"([{"checker":"ruff","rule":"UP031","by":"claude","at":"2026-12-18"}])"),
+              "bad_args") << "only the owner may silence a rule";
+    EXPECT_EQ(writeCode(quiet, R"([{"checker":"Ruff","rule":"UP031","by":"owner","at":"2026-12-18"}])"),
+              "bad_args");
+
+    EXPECT_EQ(writeCode("languages", R"({"add":["c++"],"remove":["lua"]})"), "ok");
+    EXPECT_EQ(writeCode("languages", R"({"add":["lua"],"remove":["lua"]})"), "bad_args");
+    EXPECT_EQ(writeCode("languages", R"({"add":["Lua"]})"), "bad_args");
+    EXPECT_EQ(writeCode("languages", R"({"only":["lua"]})"), "bad_args");
+    EXPECT_EQ(writeCode("languages", R"({"add":[]})"), "bad_args");
+}
+
+// INV-28 — a cloned repository supplies the file, so load() keeps only the
+// entries op:set would have written.
+TEST(ProjectSettingsVerb, Ants7977LoadDropsAMalformedAuditEntry) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    writeFile(root + "/.ants/project.json", QStringLiteral(
+        R"({"audit_skip":[{"path":"third/","by":"owner","at":"2026-12-18"},)"
+        R"({"path":"x'; touch hit; '","by":"owner","at":"2026-12-18"},"bare/"],)"
+        R"("languages":{"add":["java","B`d"],"remove":["lua"]}})"));
+    const ProjectSettings::Settings s = ProjectSettings::load(root);
+    EXPECT_EQ(s.auditSkip, QStringList{QStringLiteral("third/")});
+    EXPECT_EQ(s.languagesAdd, QStringList{QStringLiteral("java")});
+    EXPECT_EQ(s.languagesRemove, QStringList{QStringLiteral("lua")});
+}
+
+// INV-29
+TEST(ProjectSettingsVerb, Ants7977DetectReportsTheLanguages) {
+    QTemporaryDir dir;
+    const QString root = canon(dir);
+    writeFile(root + "/src/a.cpp", QStringLiteral("int a();\n"));
+    writeFile(root + "/third/big.js", QString(4000, QLatin1Char('x')));
+    writeFile(root + "/tool.py", QStringLiteral("a = 1111\n"));
+    writeFile(root + "/CMakeLists.txt", QStringLiteral("project(x)\n"));
+    writeFile(root + "/.ants/project.json", QStringLiteral(
+        R"({"audit_skip":[{"path":"third/","by":"owner","at":"2026-12-18"},)"
+        R"({"path":"gone/","by":"owner","at":"2026-12-18"}],)"
+        R"("languages":{"add":["lua"],"remove":["python","go"]}})"));
+
+    const QJsonObject env = settingsCall(root, QStringLiteral("detect"));
+    const std::string all = QJsonDocument(env).toJson().toStdString();
+    const QJsonObject audit = env.value(QStringLiteral("audit")).toObject();
+    const QJsonArray languages = audit.value(QStringLiteral("languages")).toArray();
+    ASSERT_EQ(languages.size(), 2) << all;
+    for (const QJsonValue &l : languages) {
+        EXPECT_NE(l.toObject().value(QStringLiteral("name")).toString(), QStringLiteral("javascript"));
+        EXPECT_EQ(l.toObject().value(QStringLiteral("percent")).toInt(), 50) << all;
+        EXPECT_EQ(l.toObject().value(QStringLiteral("files")).toInt(), 1);
+    }
+    EXPECT_EQ(audit.value(QStringLiteral("facets")).toArray(), QJsonArray{QStringLiteral("cmake")});
+    EXPECT_EQ(audit.value(QStringLiteral("effective_languages")).toArray(),
+              (QJsonArray{QStringLiteral("c++"), QStringLiteral("lua")})) << all;
+    EXPECT_EQ(audit.value(QStringLiteral("drift")).toArray(),
+              (QJsonArray{QStringLiteral("languages.add: no lua files"),
+                          QStringLiteral("languages.remove: no go files")})) << all;
+
+    // Both ops echo the keys as stored, and name a skipped path that is gone.
+    for (const char *op : {"detect", "get"}) {
+        const QJsonObject reply = settingsCall(root, QString::fromLatin1(op));
+        const QJsonObject declared = reply.value(QStringLiteral("declared")).toObject();
+        EXPECT_EQ(declared.value(QStringLiteral("audit_skip")).toArray().size(), 2) << op;
+        EXPECT_TRUE(declared.contains(QStringLiteral("languages"))) << op;
+        EXPECT_EQ(reply.value(QStringLiteral("declared_missing")).toArray(),
+                  QJsonArray{QStringLiteral("audit_skip: gone/")}) << op;
+    }
+    EXPECT_FALSE(settingsCall(root, QStringLiteral("get")).contains(QStringLiteral("audit")));
+}

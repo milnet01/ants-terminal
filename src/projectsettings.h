@@ -45,7 +45,17 @@ struct Settings {
     // ANTS-5705 — globs naming the project's machine-made files. An entry
     // that is not a usable glob is dropped. Read through generatedGlobs().
     std::optional<QStringList> generated;
+    // ANTS-7977 — what the project's owner tells every audit tool that reading
+    // the files cannot: more third-party or generated paths (relative, a
+    // folder ending in '/'), and languages to add to or drop from the detected
+    // ones. A malformed entry is dropped. Never null: empty means none.
+    QStringList auditSkip;
+    QStringList languagesAdd;
+    QStringList languagesRemove;
 };
+
+// ANTS-7977 — the most entries `audit_skip` and `audit_quiet_rules` may hold.
+inline constexpr int kMaxAuditEntries = 500;
 
 // Reads + parses <rootCanonical>/.ants/project.json on every call (no
 // cache — the file is tiny and read at points that already touch the FS).

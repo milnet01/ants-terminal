@@ -278,6 +278,23 @@ root's file, not the outer folder's (ANTS-5667).
 Full contract:
 [`../specs/ANTS-3771-id-format-declaration.md`](../specs/ANTS-3771-id-format-declaration.md).
 
+## Per-project audit keys (ANTS-7977)
+
+**Not config keys** — they live in `<root>/.ants/project.json`. Hearth's
+`docs/audit-checks-by-language.md` § 6 owns their shape; both programs' audit
+windows and the `~/.claude` tools read them.
+
+- `audit_skip` — paths treated as third-party or generated.
+- `audit_quiet_rules` — rules the owner does not want shown. Ants' audit
+  window does not read this one.
+- `languages` — `{"add": [...], "remove": [...]}`, the owner's correction to
+  the detected languages.
+
+Written with `project_settings op:"set"`, which refuses `bad_args` on a
+malformed entry; `ProjectSettings::load()` drops one. `op:"detect"` returns
+the detected languages, the list after `languages`, and any override that
+changes nothing, in `audit`. All are read on each call.
+
 ## Per-project `repo_root` (ANTS-5667)
 
 **Not a config key** — it lives in `<root>/.ants/project.json`, like

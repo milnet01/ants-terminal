@@ -1,6 +1,7 @@
 // ANTS-3833 TU 9/31 — Docs and project layout verbs.
 #include "remotecontrol.h"
 #include "remotecontrol_internal.h"
+#include "auditproject.h"        // ANTS-7977 — project_settings op:detect
 #include "codebaseindex.h"
 #include "docsindex.h"
 #include "jsonpresentkeys.h"
@@ -1941,6 +1942,51 @@ const QStringList &psLayoutKeys() {
     return k;
 }
 
+// ANTS-7977 — what the project's owner tells every audit tool: more paths to
+// skip, rules not to show, and languages to add or drop. Hearth's
+// docs/audit-checks-by-language.md § 6 owns their shape, which both programs
+// and the ~/.claude tools read.
+const QStringList &psAuditKeys() {
+    static const QStringList k = {QStringLiteral("audit_skip"),
+                                  QStringLiteral("audit_quiet_rules"),
+                                  QStringLiteral("languages")};
+    return k;
+}
+
+// ANTS-7977 — op:detect's `audit`: the languages found with their share, the
+// facets, and the list after the owner's override. `drift` names an override
+// that changes nothing: an added language with no files, a dropped one the
+// project does not hold.
+QJsonObject psAudit(const QString &rootCanonical) {
+    const AuditProject::Detection found = AuditProject::detect(rootCanonical);
+    QJsonArray languages;
+    for (const AuditProject::Language &l : found.languages)
+        languages.append(QJsonObject{{QStringLiteral("name"), l.name},
+                                     {QStringLiteral("files"), l.files},
+                                     {QStringLiteral("bytes"), l.bytes},
+                                     {QStringLiteral("percent"), l.percent}});
+    QJsonArray effective;
+    const AuditProject::Detection after = AuditProject::withOwnerLanguages(found);
+    for (const AuditProject::Language &l : after.languages) effective.append(l.name);
+    QJsonArray drift;
+    for (const QString &name : found.ownerAdds) {
+        if (!AuditProject::isLanguage(name))
+            drift.append(QStringLiteral("languages.add: %1 is not a known language").arg(name));
+        else if (found.filesIn({name}) == 0)
+            drift.append(QStringLiteral("languages.add: no %1 files").arg(name));
+    }
+    for (const QString &name : found.ownerRemoves)
+        if (!found.has(name))
+            drift.append(QStringLiteral("languages.remove: no %1 files").arg(name));
+    QJsonObject o{{QStringLiteral("languages"), languages},
+                  {QStringLiteral("facets"), QJsonArray::fromStringList(found.facets)},
+                  {QStringLiteral("effective_languages"), effective},
+                  {QStringLiteral("drift"), drift},
+                  {QStringLiteral("file_count"), found.fileCount}};
+    if (found.partial) o[QStringLiteral("partial")] = true;
+    return o;
+}
+
 // The set-only keys: a declaration, not a path detect can find, so detect and
 // init never propose them and `undeclared` never lists them. applyWrite()
 // validates each:
@@ -1949,12 +1995,14 @@ const QStringList &psLayoutKeys() {
 //   child repository; must be a directory;
 // - generated (ANTS-5705) — globs naming the project's machine-made files;
 // - spec_test_clause_coverage (ANTS-4890) — a project's spec convention; bool;
-// - claude_chrome (ANTS-5728) — whether the project uses Claude in Chrome; bool.
+// - claude_chrome (ANTS-5728) — whether the project uses Claude in Chrome; bool;
+// - the audit keys (ANTS-7977) — psAuditKeys().
 const QStringList &psSetOnlyKeys() {
-    static const QStringList k = {
+    static const QStringList k = QStringList{
         QStringLiteral("id_format"), QStringLiteral("repo_root"),
         QStringLiteral("generated"),
-        QStringLiteral("spec_test_clause_coverage"), QStringLiteral("claude_chrome")};
+        QStringLiteral("spec_test_clause_coverage"), QStringLiteral("claude_chrome")}
+        + psAuditKeys();
     return k;
 }
 
@@ -2035,6 +2083,15 @@ QJsonDocument psDescribe(const QString &rootCanonical, const QString &settingsPa
         // but stays out of kKeys so it never lands in `undeclared`.
         QStringList echoed = kKeys;
         echoed << QStringLiteral("repo_root");
+        // ANTS-7977 — as stored; a skipped path that is gone is named too.
+        for (const QString &k : psAuditKeys())
+            if (stored.contains(k)) declared[k] = stored.value(k);
+        const QJsonArray skips = stored.value(QStringLiteral("audit_skip")).toArray();
+        for (const QJsonValue &e : skips) {
+            const QString path = e.toObject().value(QStringLiteral("path")).toString();
+            if (!QFileInfo::exists(rootCanonical + QLatin1Char('/') + path))
+                declaredMissing.append(QStringLiteral("audit_skip: ") + path);
+        }
         for (const QString &k : echoed) {
             if (!stored.contains(k)) continue;
             const QJsonValue v = stored.value(k);
@@ -2085,7 +2142,10 @@ QJsonDocument psDescribe(const QString &rootCanonical, const QString &settingsPa
     // ANTS-4903 — name the op that answered, so a reply cannot be read as
     // the other one's; and withhold the proposal on the read.
     if (readOnlyGet) o[QStringLiteral("op")] = op;
-    else             o[QStringLiteral("suggestion")] = s;
+    else {
+        o[QStringLiteral("suggestion")] = s;
+        o[QStringLiteral("audit")]      = psAudit(rootCanonical);   // ANTS-7977
+    }
     if (!declared.isEmpty())
         o[QStringLiteral("declared")] = declared;
     if (!noteText.isEmpty()) o[QStringLiteral("note")] = noteText;

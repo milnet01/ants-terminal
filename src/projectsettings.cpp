@@ -9,6 +9,7 @@
 #include "roadmapfoldin.h"
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
 
+#include <QDate>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -148,6 +149,101 @@ std::optional<QStringList> parseGenerated(const QJsonValue &v) {
     return out;
 }
 
+// ANTS-7977 — a string that is safe inside the regular expressions and the
+// single-quoted shell words the audit builds, whoever wrote the file.
+bool plainText(const QString &s, int maxChars) {
+    if (s.isEmpty() || s.size() > maxChars || s != s.trimmed()) return false;
+    return std::none_of(s.cbegin(), s.cend(), [](QChar c) {
+        return !c.isPrint() || c == QLatin1Char('\'') || c == QLatin1Char('"')
+            || c == QLatin1Char('\\') || c == QLatin1Char('`');
+    });
+}
+
+// What is wrong with one audit entry, or empty: `{"path","by","at"}` for
+// audit_skip, `{"checker","rule","by","at"}` for audit_quiet_rules.
+QString auditEntryFault(const QString &key, const QJsonValue &v) {
+    if (!v.isObject()) return QStringLiteral("not an object");
+    const QJsonObject o = v.toObject();
+    const bool skip = key == QLatin1String("audit_skip");
+    const QStringList members = skip
+        ? QStringList{QStringLiteral("path"), QStringLiteral("by"), QStringLiteral("at")}
+        : QStringList{QStringLiteral("checker"), QStringLiteral("rule"), QStringLiteral("by"),
+                      QStringLiteral("at")};
+    for (const QString &m : members)
+        if (!o.value(m).isString()) return QStringLiteral("%1 is missing or not a string").arg(m);
+    for (auto it = o.begin(); it != o.end(); ++it)
+        if (!members.contains(it.key())) return QStringLiteral("unknown member %1").arg(it.key());
+
+    const QString by = o.value(QStringLiteral("by")).toString();
+    // Only the owner may silence a rule.
+    if (by != QLatin1String("owner") && !(skip && by == QLatin1String("claude")))
+        return skip ? QStringLiteral("by must be owner or claude")
+                    : QStringLiteral("by must be owner");
+    const QString at = o.value(QStringLiteral("at")).toString();
+    if (at.size() != 10 || !QDate::fromString(at, Qt::ISODate).isValid())
+        return QStringLiteral("at must be a date, YYYY-MM-DD");
+    if (skip) {
+        const QString path = o.value(QStringLiteral("path")).toString();
+        const QStringList parts = path.split(QLatin1Char('/'));
+        const bool climbs = parts.contains(QStringLiteral("..")) || parts.contains(QStringLiteral("."));
+        // "/" or "a//b" has an empty part before the last one.
+        const bool gap = parts.mid(0, parts.size() - 1).contains(QString());
+        if (!plainText(path, 512) || climbs || gap)
+            return QStringLiteral("path must be relative to the project, with no . or .. part");
+        return {};
+    }
+    static const QRegularExpression checker(QStringLiteral("^[a-z0-9][a-z0-9_.+-]{0,63}$"));
+    if (!checker.match(o.value(QStringLiteral("checker")).toString()).hasMatch())
+        return QStringLiteral("checker must be a program's name in lower case");
+    if (!plainText(o.value(QStringLiteral("rule")).toString(), 128))
+        return QStringLiteral("rule must be the checker's own name for the rule");
+    return {};
+}
+
+// A language name of `languages`; whether any tool knows it is not asked here.
+bool languageName(const QJsonValue &v) {
+    static const QRegularExpression re(QStringLiteral("^[a-z][a-z0-9+#. -]{0,39}$"));
+    return v.isString() && re.match(v.toString()).hasMatch();
+}
+
+QString languagesFault(const QJsonValue &v) {
+    if (!v.isObject()) return QStringLiteral("not an object");
+    const QJsonObject o = v.toObject();
+    QSet<QString> seen;
+    for (auto it = o.begin(); it != o.end(); ++it) {
+        if (it.key() != QLatin1String("add") && it.key() != QLatin1String("remove"))
+            return QStringLiteral("unknown member %1").arg(it.key());
+        if (!it.value().isArray()) return QStringLiteral("%1 is not an array").arg(it.key());
+        const QJsonArray names = it.value().toArray();
+        for (const QJsonValue &n : names) {
+            if (!languageName(n)) return QStringLiteral("not a lower-case language name");
+            if (seen.contains(n.toString()))
+                return QStringLiteral("%1 is listed twice").arg(n.toString());
+            seen.insert(n.toString());
+        }
+    }
+    return seen.isEmpty() ? QStringLiteral("names no language") : QString();
+}
+
+QStringList parseAuditSkip(const QJsonValue &v) {
+    QStringList out;
+    const QJsonArray arr = v.toArray();
+    for (const QJsonValue &e : arr) {
+        if (out.size() == kMaxAuditEntries) break;
+        if (auditEntryFault(QStringLiteral("audit_skip"), e).isEmpty())
+            out << e.toObject().value(QStringLiteral("path")).toString();
+    }
+    return out;
+}
+
+QStringList parseLanguages(const QJsonValue &languages, const QString &member) {
+    QStringList out;
+    const QJsonArray arr = languages.toObject().value(member).toArray();
+    for (const QJsonValue &n : arr)
+        if (languageName(n) && !out.contains(n.toString())) out << n.toString();
+    return out;
+}
+
 // The .gitattributes patterns whose line sets linguist-generated. A quoted
 // pattern (one holding spaces) is skipped. A file over kMaxGitattributesBytes
 // declares nothing.
@@ -240,6 +336,11 @@ Settings load(const QString &rootCanonical) {
     const QJsonValue chrome = o.value(QStringLiteral("claude_chrome"));
     if (chrome.isBool()) s.claudeChrome = chrome.toBool();             // ANTS-5728
     s.generated   = parseGenerated(o.value(QStringLiteral("generated")));  // ANTS-5705
+    // ANTS-7977
+    s.auditSkip   = parseAuditSkip(o.value(QStringLiteral("audit_skip")));
+    const QJsonValue languages = o.value(QStringLiteral("languages"));
+    s.languagesAdd    = parseLanguages(languages, QStringLiteral("add"));
+    s.languagesRemove = parseLanguages(languages, QStringLiteral("remove"));
     return s;
 }
 
@@ -756,6 +857,26 @@ std::optional<QJsonObject> applyWrite(const QJsonObject &existing,
                                 QStringLiteral("(not a root-relative glob: ")
                                     + e.toVariant().toString() + QLatin1Char(')'));
             out[key] = arr;
+        } else if (key == QLatin1String("audit_skip")                    // ANTS-7977
+                   || key == QLatin1String("audit_quiet_rules")) {
+            if (!v.isArray())
+                return fail(QStringLiteral("bad_args"), key, QStringLiteral("(not an array)"));
+            const QJsonArray arr = v.toArray();
+            if (arr.isEmpty() || arr.size() > kMaxAuditEntries)
+                return fail(QStringLiteral("bad_args"), key,
+                            QStringLiteral("(1 to %1 entries; null clears)").arg(kMaxAuditEntries));
+            for (int i = 0; i < arr.size(); ++i) {
+                const QString fault = auditEntryFault(key, arr.at(i));
+                if (!fault.isEmpty())
+                    return fail(QStringLiteral("bad_args"), key,
+                                QStringLiteral("(entry %1: %2)").arg(i).arg(fault));
+            }
+            out[key] = arr;
+        } else if (key == QLatin1String("languages")) {                  // ANTS-7977
+            const QString fault = languagesFault(v);
+            if (!fault.isEmpty())
+                return fail(QStringLiteral("bad_args"), key, QLatin1Char('(') + fault + QLatin1Char(')'));
+            out[key] = v;
         } else if (pathKey && pathKey->kind == PathKind::DirArray) {
             if (!v.isArray())
                 return fail(QStringLiteral("bad_args"), key, QStringLiteral("(not an array)"));

@@ -3,6 +3,7 @@
 #include "auditengine.h"  // skippedPathEre
 #include "codewalk.h"     // isGeneratedSource
 #include "gitwrap.h"
+#include "projectsettings.h"
 
 #include <QDir>
 #include <QFile>
@@ -50,11 +51,6 @@ const QList<Row> &rows() {
     return kRows;
 }
 
-bool isSkipped(const QString &relPath) {
-    static const QRegularExpression re(AuditEngine::skippedPathEre());
-    return re.match(relPath).hasMatch();
-}
-
 // Empty outside a repository, when git fails, or when git ignores the whole
 // folder: the caller then walks it.
 QStringList gitFiles(const QString &root, bool &partial) {
@@ -73,7 +69,7 @@ QStringList gitFiles(const QString &root, bool &partial) {
 }
 
 // Folder by folder from the top, so a cut walk has still seen the top levels.
-QStringList walkedFiles(const QString &root, bool &partial) {
+QStringList walkedFiles(const QString &root, const QRegularExpression &skipped, bool &partial) {
     QStringList files;
     QStringList folders{QString()};  // root-relative, each ending in '/'
     int seen = 0;
@@ -84,7 +80,7 @@ QStringList walkedFiles(const QString &root, bool &partial) {
         for (const QFileInfo &fi : entries) {
             QString rel = folder + fi.fileName();
             if (fi.isDir()) rel += QLatin1Char('/');
-            if (isSkipped(rel)) continue;
+            if (skipped.match(rel).hasMatch()) continue;
             if (++seen > kMaxFiles) {
                 partial = true;
                 return files;
@@ -140,8 +136,13 @@ Detection detect(const QString &projectPath) {
     Detection d;
     const QString root = QFileInfo(projectPath).canonicalFilePath();
     if (projectPath.isEmpty() || root.isEmpty()) return d;
+    const ProjectSettings::Settings settings = ProjectSettings::load(root);
+    d.skipEre = AuditEngine::skippedPathEre(settings.auditSkip);
+    d.ownerAdds = settings.languagesAdd;
+    d.ownerRemoves = settings.languagesRemove;
+    const QRegularExpression skipped(d.skipEre);
     QStringList files = gitFiles(root, d.partial);
-    if (files.isEmpty()) files = walkedFiles(root, d.partial);
+    if (files.isEmpty()) files = walkedFiles(root, skipped, d.partial);
 
     static const QHash<QString, QString> kLanguageOf = [] {
         QHash<QString, QString> h;
@@ -153,7 +154,7 @@ Detection detect(const QString &projectPath) {
     Language headers;  // ".h", C's or C++'s
     int shebangReads = 0;
     for (const QString &rel : std::as_const(files)) {
-        if (isSkipped(rel) || CodeWalk::isGeneratedSource(rel.section(QLatin1Char('/'), -1)))
+        if (skipped.match(rel).hasMatch() || CodeWalk::isGeneratedSource(rel.section(QLatin1Char('/'), -1)))
             continue;
         const QFileInfo fi(root + QLatin1Char('/') + rel);
         if (fi.isSymLink() || !fi.isFile()) continue;  // a submodule is a folder
@@ -193,6 +194,22 @@ Detection detect(const QString &projectPath) {
         return a.bytes != b.bytes ? a.bytes > b.bytes : a.name < b.name;
     });
     return d;
+}
+
+Detection withOwnerLanguages(Detection d) {
+    d.languages.removeIf([&d](const Language &l) { return d.ownerRemoves.contains(l.name); });
+    for (const QString &name : std::as_const(d.ownerAdds)) {
+        if (d.has(name) || !isLanguage(name)) continue;
+        Language added;
+        added.name = name;
+        d.languages << added;
+    }
+    return d;
+}
+
+bool isLanguage(const QString &name) {
+    return std::any_of(rows().cbegin(), rows().cend(),
+                       [&name](const Row &row) { return row.name == name; });
 }
 
 QStringList extensions(const QStringList &names) {

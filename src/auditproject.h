@@ -26,6 +26,11 @@ struct Detection {
     QStringList facets;
     int  fileCount = 0;
     bool partial = false;  // the project holds more files than were read
+    // ANTS-7977 — AuditEngine::skippedPathEre with the project's audit_skip,
+    // and the languages its owner adds or drops: .ants/project.json.
+    QString skipEre;
+    QStringList ownerAdds;
+    QStringList ownerRemoves;
 
     bool has(const QString &language) const;
     // The files in any of `names`.
@@ -36,6 +41,13 @@ struct Detection {
 // not ignored), else every file below it. Links are left out. Bounded, but it
 // waits on git and the disk, so a GUI caller runs it on a worker.
 Detection detect(const QString &projectPath);
+
+// ANTS-7977 — `d` with the owner's languages applied: what the checks go by.
+// An added language with no file has none and 0 bytes; percents stay as found.
+Detection withOwnerLanguages(Detection d);
+
+// True for a name in detect()'s table.
+bool isLanguage(const QString &name);
 
 // The extensions of `names`, or of every language when empty. ".h" counts
 // for both "c" and "c++".

@@ -1174,7 +1174,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "declared_missing[]}, arrays always present, empty when none. "
                     "op:\"detect\" also proposes keys in "
                     "`suggestion` (source_roots, test_roots, docs_dir, specs_dir, "
-                    "roadmap, changelog). op:\"init\" writes the detected keys. "
+                    "roadmap, changelog) and the project's languages in `audit`. op:\"init\" writes the detected keys. "
                     "op:\"set\" creates or updates keys (null clears), including "
                     "id_format {prefix?, pattern?} and repo_root. Refusals: bad_args, bad_path, "
                     "settings_exists, unrecognised_format, id_format_mismatch. "
@@ -1252,7 +1252,15 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "sentence. Both optional and independent; an invalid one "
                     "refuses bad_args at write time and is DROPPED at read time. "
                     "op:\"detect\" cannot suggest it — a grammar is not a path "
-                    "on disk. caller_cwd required.");
+                    "on disk. ANTS-7977 — op:\"detect\" also returns `audit`: "
+                    "{languages:[{name, files, bytes, percent}], facets[], "
+                    "effective_languages[], drift[], file_count, partial?}, read "
+                    "live from the files. effective_languages is the list after "
+                    "the owner's `languages` {add, remove}; drift names an "
+                    "override that changes nothing. `audit_skip` adds paths every "
+                    "audit tool treats as third-party, and `audit_quiet_rules` "
+                    "names rules the owner does not want shown; Ants' own audit "
+                    "window does not read the last one yet. caller_cwd required.");
                 psTool["selection_hint"] = QStringLiteral(
                     "Use op:get to read what this project declares; op:detect "
                     "when codebase_index comes back near-empty; op:init to "
@@ -1358,6 +1366,40 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "op:set only. Globs naming machine-made files; "
                             "workspace_search and codebase_index skip them.");
                     props["generated"] = genProp;
+                    // ANTS-7977 — set-only, for every audit tool.
+                    const auto auditEntries = [](const QStringList &members) {
+                        QJsonObject fields;
+                        for (const QString &m : members)
+                            fields[m] = QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}};
+                        return QJsonObject{
+                            {QStringLiteral("type"), QStringLiteral("array")},
+                            {QStringLiteral("items"), QJsonObject{
+                                {QStringLiteral("type"), QStringLiteral("object")},
+                                {QStringLiteral("additionalProperties"), false},
+                                {QStringLiteral("properties"), fields},
+                                {QStringLiteral("required"), QJsonArray::fromStringList(members)}}}};
+                    };
+                    QJsonObject skipProp = auditEntries({QStringLiteral("path"),
+                        QStringLiteral("by"), QStringLiteral("at")});
+                        skipProp["description"] = QStringLiteral(
+                            "op:set only. Third-party or generated paths; a folder ends "
+                            "in \"/\". by: owner|claude. at: YYYY-MM-DD.");
+                    props["audit_skip"] = skipProp;
+                    QJsonObject quietProp = auditEntries({QStringLiteral("checker"),
+                        QStringLiteral("rule"), QStringLiteral("by"), QStringLiteral("at")});
+                        quietProp["description"] = QStringLiteral(
+                            "op:set only. Rules not shown, e.g. ruff UP031. by: owner, "
+                            "with their OK only. at: YYYY-MM-DD.");
+                    props["audit_quiet_rules"] = quietProp;
+                    QJsonObject langProp; langProp["type"] = "object";
+                        langProp["additionalProperties"] = false;
+                        langProp["properties"] = QJsonObject{
+                            {QStringLiteral("add"), dirArrayProp()},
+                            {QStringLiteral("remove"), dirArrayProp()}};
+                        langProp["description"] = QStringLiteral(
+                            "op:set only. The owner's correction to the detected "
+                            "languages, lower case: \"c++\", \"shell\".");
+                    props["languages"] = langProp;
                     // ANTS-4978 — set-only, the reason behind the settings.
                     QJsonObject noteProp; noteProp["type"] = "string";
                         noteProp["description"] = QStringLiteral(

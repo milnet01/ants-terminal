@@ -354,7 +354,10 @@ bool AuditDialog::isPosixFilesystem() const {
 // ---------------------------------------------------------------------------
 
 void AuditDialog::detectProject(const AuditProject::Detection &project) {
-    m_project = project;
+    // ANTS-7977 — with what the project's own settings add and drop.
+    m_project = AuditProject::withOwnerLanguages(project);
+    if (!project.skipEre.isEmpty()) m_skipEre = project.skipEre;
+    m_reSkipped.setPattern(m_skipEre);
     if (hasPath(QStringLiteral(".git"))) m_detectedTypes << "Git";
     for (const AuditProject::Language &l : m_project.languages)
         m_detectedTypes << AuditProject::displayName(l.name);
@@ -386,6 +389,18 @@ QString AuditDialog::detectedText() const {
                                        : QStringLiteral(" <1%"));
     QStringList shown;
     for (const QString &t : m_detectedTypes) shown << t + share.value(t);
+    // A cloned project brings its own settings, so what they change is shown.
+    const auto named = [](const QStringList &names) {
+        QStringList out;
+        for (const QString &n : names) out << AuditProject::displayName(n);
+        return out.join(QStringLiteral(", "));
+    };
+    if (!m_project.ownerAdds.isEmpty())
+        shown << QStringLiteral("added in project settings: ") + named(m_project.ownerAdds);
+    if (!m_project.ownerRemoves.isEmpty())
+        shown << QStringLiteral("left out in project settings: ") + named(m_project.ownerRemoves);
+    if (m_skipEre != AuditEngine::skippedPathEre())
+        shown << QStringLiteral("project settings skip some paths");
     if (m_project.partial)
         shown << QStringLiteral("only the first %1 files read").arg(m_project.fileCount);
     return shown.join(QStringLiteral(", "));
@@ -763,8 +778,7 @@ bool AuditDialog::applyPathRules(Finding &f) const {
     if (AuditEngine::inIgnoredDir(relFile, m_gitIgnoredDirs.get())) return false;
     // ANTS-7975 — a whole-folder tool that takes no skip list (mypy, ruff,
     // clippy) still reports on third-party and generated files.
-    static const QRegularExpression reSkipped(AuditEngine::skippedPathEre());
-    if (reSkipped.match(relFile).hasMatch()) return false;
+    if (m_reSkipped.match(relFile).hasMatch()) return false;
 
     for (const PathRule &rule : m_pathRules) {
         if (!rule.compiled.match(relFile).hasMatch()) continue;
