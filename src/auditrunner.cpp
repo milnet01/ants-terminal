@@ -3636,6 +3636,23 @@ RecordedFindings recordedFindings(const RunRequest &req, const ScopePlan &scope,
     return recorded;
 }
 
+// ANTS-8098 — the files at the project root that make a tool of this run leave
+// findings out. trivy, gitleaks and semgrep each read theirs unasked.
+QStringList ignoreFilesPresent(const QString &canonProject,
+                               const QHash<QString, QString> &tools) {
+    static const QList<QPair<QString, QString>> kFiles = {
+        {QStringLiteral("gitleaks"), QStringLiteral(".gitleaksignore")},
+        {QStringLiteral("semgrep"),  QStringLiteral(".semgrepignore")},
+        {QStringLiteral("trivy"),    QStringLiteral(".trivyignore")},
+        {QStringLiteral("trivy"),    QStringLiteral("trivy-secret.yaml")},
+    };
+    QStringList present;
+    for (const auto &[tool, name] : kFiles)
+        if (tools.contains(tool) && QFileInfo::exists(canonProject + QLatin1Char('/') + name))
+            present << name;
+    return present;
+}
+
 }  // namespace
 
 RunResult runAudit(const RunRequest &req) {
@@ -3674,17 +3691,21 @@ RunResult runAudit(const RunRequest &req) {
     listShellScripts(req, canonProject, filters.gitIgnored, toolAbsPath, scope, r);
     checkEslint(req, canonProject, scope, toolAbsPath, r);
     checkTidyConfig(canonProject, scope, toolAbsPath, r);
+    r.projectIgnoreFiles = ignoreFilesPresent(canonProject, toolAbsPath);
 
     // ── ANTS-1446 — compile_commands.json include-path validation.
-    // Only relevant when clazy or clang-tidy is in the resolved tool
-    // list; both consume the JSON via `-p`. Cheap when absent (no
+    // Only relevant when a tool that reads the JSON is in the resolved tool
+    // list: clazy and clang-tidy via `-p`, and cppcheck via `--project` when
+    // it is given no file list (toolArgv). Cheap when absent (no
     // file, no parse, no refusal). Refusal short-circuits the whole
     // audit run with code:"compile_commands_escape" so the assistant
     // gets a clear error instead of an opaque "samples carry secrets"
     // outcome.
     const bool usesCompileCommands =
         toolAbsPath.contains(QStringLiteral("clazy"))
-     || toolAbsPath.contains(QStringLiteral("clang-tidy"));
+     || toolAbsPath.contains(QStringLiteral("clang-tidy"))
+     || (toolAbsPath.contains(QStringLiteral("cppcheck"))
+         && scope.argvPaths(QStringLiteral("cppcheck")).isEmpty());
     if (usesCompileCommands) {
         QString reason;
         if (!validateCompileCommandsImpl(canonProject, &reason)) {

@@ -112,7 +112,7 @@ The block above is the **v1 core envelope**. Later work extended it with
 additional top-level fields — `cache_path` / `prior_run` (ANTS-1555 per-project
 `.audit_cache/`), `scope_resolved` / `scope_anchor_commit` /
 `changed_files_count` / `scope_demoted` / `no_changes` (ANTS-1504 narrowing
-scope), `partial` / `incomplete_tools` / `incomplete_tools_detail` /
+scope), `project_ignore_files` (ANTS-8098), `partial` / `incomplete_tools` / `incomplete_tools_detail` /
 `parse_failures` (ANTS-2032 + ANTS-3585 partiality signal), and `delta` /
 `delta_unavailable_reason` / `findings_truncated` (ANTS-1870 since-last-run
 delta). The authoritative field set is the `RunResult` struct in § 2.3 /

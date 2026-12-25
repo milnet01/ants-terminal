@@ -127,6 +127,8 @@ QJsonObject doneEnvelope(const RunResult &r) {
         if (!r.excludePathsIgnoredBy.isEmpty())
             env["exclude_paths_ignored_by"] = toArray(r.excludePathsIgnoredBy);
     }
+    if (!r.projectIgnoreFiles.isEmpty())
+        env["project_ignore_files"] = toArray(r.projectIgnoreFiles);
     // ANTS-1870 — `delta` and `delta_unavailable_reason` are mutually
     // exclusive; `findings_truncated` flags a run that hit the per-tool
     // finding ceiling.

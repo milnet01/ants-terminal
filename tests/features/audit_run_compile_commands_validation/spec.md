@@ -96,3 +96,5 @@ prefix (`/usr/include`, `/usr/lib`, `/opt`, …).
   a `.clang-tidy` that applies to its files sets `ExtraArgs`.
 - INV-20 (ANTS-8085): an argument that loads a compiler plugin or a compiler
   config file is refused.
+- INV-21 (ANTS-8098): a cppcheck run given no files reads the same file, so it
+  is checked too. Test: `mcp_audit_run.Ants8098CppcheckRunChecksTheBuildFile`.

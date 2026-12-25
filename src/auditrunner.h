@@ -203,6 +203,9 @@ struct RunResult {
     // one tool ignored would misrepresent that tool's findings as filtered.
     QStringList                excludePathsApplied;
     QStringList                excludePathsIgnoredBy;
+    // ANTS-8098 — the project's own files that can hide findings from a tool in
+    // this run. They are still honoured; the reply names them.
+    QStringList                projectIgnoreFiles;
     // ANTS-2032 — explicit partiality signal. `partial` is true when a
     // spawned tool did NOT finish cleanly (status != "ok": timed_out /
     // crashed), e.g. one tool blew its per-tool cap or the aggregate cap

@@ -146,6 +146,9 @@ in v2 (roadmap follow-up).
 - **INV-33 (ANTS-8086) — a finding's fingerprint is the same whether the tool
   printed an absolute or a relative path.**
   `Ants8086FingerprintIsTheSameForBothPathForms`.
+- **INV-34 (ANTS-8098) — the reply names the project's own ignore files that a
+  tool of this run reads** (`project_ignore_files`). They stay in force: a
+  project may use them properly. `Ants8098NamesTheProjectsIgnoreFiles`.
 - **trivy's nested findings are flattened (2026-09-26 audit).** trivy's
   `Results[]` are per-target containers; `AuditEngine::flattenTrivyResults`
   turns each vulnerability, secret and misconfiguration into one entry with

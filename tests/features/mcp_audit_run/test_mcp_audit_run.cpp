@@ -1494,3 +1494,42 @@ TEST(mcp_audit_run, Ants8086FingerprintIsTheSameForBothPathForms) {
     ASSERT_EQ(fps(QStringLiteral("src/a.cpp")).size(), 1);
     EXPECT_EQ(fps(QStringLiteral("src/a.cpp")), fps(QStringLiteral("/p/src/a.cpp")));
 }
+
+// INV-34 (ANTS-8098).
+TEST(mcp_audit_run, Ants8098NamesTheProjectsIgnoreFiles) {
+    QTemporaryDir bin, project;
+    ASSERT_TRUE(bin.isValid() && project.isValid());
+    writeStandIn(bin.filePath("trivy"), "echo '{\"Results\":[]}'\n");
+    for (const char *name : {".trivyignore", "trivy-secret.yaml", ".semgrepignore"})
+        writeProjectFile(project.filePath(name), "x\n");
+    const AuditRunner::RunResult r =
+        runStandIn(bin.path(), project.path(), QStringLiteral("trivy"));
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << " " << r.error.toStdString();
+    // semgrep did not run, so its file hid nothing.
+    EXPECT_EQ(AuditRunner::doneEnvelope(r).value("project_ignore_files").toArray(),
+              (QJsonArray{".trivyignore", "trivy-secret.yaml"}));
+}
+
+// ANTS-8098 — cppcheck reads the build file too, so an escaping include path
+// refuses its run; a run given files reads no build file.
+TEST(mcp_audit_run, Ants8098CppcheckRunChecksTheBuildFile) {
+    QTemporaryDir bin, project;
+    ASSERT_TRUE(bin.isValid() && project.isValid());
+    writeStandIn(bin.filePath("cppcheck"), "exit 0\n");
+    ASSERT_TRUE(QDir(project.path()).mkpath("build"));
+    writeProjectFile(project.filePath("a.cpp"), "int a;\n");
+    writeProjectFile(project.filePath("build/compile_commands.json"),
+                     "[{\"directory\":\"\",\"file\":\"a.cpp\",\"arguments\":"
+                     "[\"c++\",\"-include\",\"/home/user/.ssh/id_rsa\"]}]");
+    EXPECT_EQ(runStandIn(bin.path(), project.path(), QStringLiteral("cppcheck")).code,
+              QStringLiteral("compile_commands_escape"));
+
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ':' + qgetenv("PATH"));
+    AuditRunner::RunRequest req;
+    req.projectRoot = project.path();
+    req.tools       = {QStringLiteral("cppcheck")};
+    req.paths       = {QStringLiteral("a.cpp")};
+    const AuditRunner::RunResult scoped = AuditRunner::runAudit(req);
+    EXPECT_TRUE(scoped.ok) << scoped.code.toStdString();
+}
