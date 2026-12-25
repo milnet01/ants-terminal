@@ -516,6 +516,8 @@ batch of independent backlog items, once serially and once with two
 workers, compared on wall-clock to merged, tokens spent, and defects
 found in the follow-up sweep. If two workers are barely faster than one,
 phases 3-5 are not built and the valuable half is still delivered.
+**Measured 2026-12-25: they were no faster**
+([result](../journal/ANTS-4913-measurement.md)).
 
 ## Consequences
 
