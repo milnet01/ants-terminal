@@ -407,9 +407,9 @@ QString MainWindow::mcpGetText(const QJsonObject &args) {
     // omitted", so only what was sent is passed on. Passed as sent:
     // cmdGetText refuses a number that is not whole.
     QJsonObject req;
-    for (const char *key : {"tab", "lines", "max_bytes"})
-        if (args.contains(QLatin1String(key)))
-            req[QLatin1String(key)] = args.value(QLatin1String(key));
+    if (args.contains("tab"))       req["tab"]       = args.value("tab");
+    if (args.contains("lines"))     req["lines"]     = args.value("lines");
+    if (args.contains("max_bytes")) req["max_bytes"] = args.value("max_bytes");
     // ANTS-1392 — forward caller_cwd so cmdGetText's
     // tab-resolution falls through to terminalForCaller when
     // `tab` is omitted.

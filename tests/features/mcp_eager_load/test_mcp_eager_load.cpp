@@ -420,7 +420,7 @@ TEST(McpEagerLoad, Ants6325HiddenArgumentSentAsTextIsHonoured) {
 
     // The dispatcher applies it to every call, from the saved full schema.
     const std::string ci = ants_test::slurpClaudeIntegration();
-    EXPECT_NE(ci.find("mcp::coerceArgTypes(params.value(\"arguments\").toObject(),"), std::string::npos);
+    EXPECT_NE(ci.find("return mcp::coerceArgTypes(args, m_toolParamSchemas.value(toolName));"), std::string::npos);
 }
 
 // ANTS-5725 — an always-loaded verb's wire schema drops the description of

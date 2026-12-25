@@ -2014,7 +2014,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "the Audit dialog filter on, so a finding stays suppressed. "
                         "Pass `rule` plus EITHER `fingerprint` OR `file`+`message` "
                         "(or `file`+`line` of a finding in the last audit_run), or "
-                        "`entries[]` for many. Re-dismissing changes nothing unless "
+                        "`entries[]` for many. Re-dismissing is a no-op unless "
                         "`replace_reason` is set. op:\"revoke\" lifts a wrong "
                         "dismissal, so the finding is reported again. Returns {ok, "
                         "path, fingerprint, rule, reason, outcome, hint?}; with "

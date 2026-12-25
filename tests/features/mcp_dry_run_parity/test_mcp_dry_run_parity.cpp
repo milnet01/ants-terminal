@@ -104,7 +104,8 @@ TEST(McpDryRunParity, HandlerGatesWired) {
     // apply_edits — reads dry_run and has a would-write branch before QSaveFile.
     const std::string apply = ants_test::stripComments(ants_test::slurpFunctionBody(
         rc, "QJsonDocument RemoteControl::cmdApplyEdits("));
-    EXPECT_TRUE(has(apply, "const bool dryRun = req.value(QStringLiteral(\"dry_run\")).toBool();"));
+    EXPECT_TRUE(has(apply, "const QJsonValue dryArg = req.value(QStringLiteral(\"dry_run\"));"));
+    EXPECT_TRUE(has(apply, "const bool dryRun = dryArg.toBool(false);"));
     EXPECT_TRUE(has(apply, "if (!dryRun && !concurrent) {"))
         << "apply_edits must skip its write on a dry run";
     EXPECT_TRUE(has(apply, "env[\"dry_run\"] = true;"))

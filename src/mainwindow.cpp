@@ -757,6 +757,9 @@ MainWindow::~MainWindow() {
     // ANTS-7331 — eventFilter reads members (m_shownDialogs, m_menuBar); the
     // app-wide install would otherwise outlive them during teardown.
     qApp->removeEventFilter(this);
+    // ~QWidget deactivates a window that has the focus, so focusChanged would
+    // call back into a MainWindow whose own part is already gone.
+    qApp->disconnect(this);
 
 #ifdef ANTS_LUA_PLUGINS
     // ANTS-6535 — unload plugins while m_config still lives. As a child it

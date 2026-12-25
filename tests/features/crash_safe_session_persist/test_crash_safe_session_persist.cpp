@@ -270,11 +270,16 @@ TEST(CrashSafeSessionPersist, Inv13_sigtermSavesEveryWindow) {
     expect_reset();
     const std::string main = readFile(SRC_MAIN_CPP_PATH);
     ASSERT_FALSE(main.empty()) << "ANTS-1159-INV-13: read src/main.cpp";
-    expect(contains(main, "sigaction(SIGTERM"),
-           "ANTS-1159-INV-13: main installs a SIGTERM handler");
+    expect(contains(main, "ants::onQuitSignal(&app,"),
+           "ANTS-1159-INV-13: main installs the quit-signal handler");
+    std::string helper = SRC_MAIN_CPP_PATH;
+    helper.replace(helper.rfind("main.cpp"), std::string::npos, "quitsignals.h");
+    helper = readFile(helper.c_str());
+    expect(contains(helper, "sigaction(SIGTERM"),
+           "ANTS-1159-INV-13: the handler covers SIGTERM");
     // ANTS-7308 — Ctrl+C in the launching terminal saves too, as in ants-mcpd.
-    expect(contains(main, "sigaction(SIGINT"),
-           "ANTS-7308: main installs the same handler for SIGINT");
+    expect(contains(helper, "sigaction(SIGINT"),
+           "ANTS-7308: the handler covers SIGINT");
     const size_t others = main.find("other->saveSessionsForShutdown()");
     const size_t first = main.find("window.saveSessionsForShutdown()");
     const size_t quit = main.find("QCoreApplication::quit()", first);

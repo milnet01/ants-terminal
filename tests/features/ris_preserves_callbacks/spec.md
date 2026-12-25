@@ -15,7 +15,8 @@ The following integration-layer handles MUST survive a RIS:
 3. `m_notifyCallback` — OSC 9 / OSC 777 desktop notifications.
 4. `m_lineCompletionCallback` — trigger-system grid-mutation hook fired
    at line completion.
-5. `m_progressCallback` — OSC 9;4 progress reports.
+5. `m_progressCallback` — OSC 9;4 progress reports. RIS calls it with
+   `None` when it clears a progress bar.
 6. `m_commandFinishedCallback` — OSC 133 D exit-code notifications.
 7. `m_userVarCallback` — OSC 1337 SetUserVar reports.
 8. `m_osc133ForgeryCallback` — OSC 133 HMAC-failure alarm.

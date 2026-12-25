@@ -400,9 +400,11 @@ TEST(RoadmapIdHighWaterMark, Inv5RefusedLoadLeavesNoRow) {
 
 namespace {
 
-// XDG_DATA_HOME moves the store into the fixture. TMPDIR moves the temp dir
-// AWAY from it: the rebuild, like roadmap_migrate, never registers a root
-// under the temp dir (ANTS-4600), and QTemporaryDir lives there.
+// The rebuild, like roadmap_migrate, never registers a root under the temp dir
+// or /tmp (ANTS-4600), so these fixtures live in the folder the tests run in.
+QString fixtureTemplate() { return QDir::currentPath() + QStringLiteral("/hwm-XXXXXX"); }
+
+// XDG_DATA_HOME moves the store into the fixture, and TMPDIR the temp dir.
 QString rebuildRoot(ants_test::XdgGuard &guard, const QTemporaryDir &tmp,
                     const QByteArray &body) {
     guard.setEnv("XDG_DATA_HOME", QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
@@ -455,7 +457,7 @@ std::string dump(const QJsonObject &o) { return QJsonDocument(o).toJson().toStdS
 
 TEST(RoadmapIdHighWaterMark, Inv6AppendRebuildsAndAllocatesAboveTheMark) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QString root = rebuildRoot(guard, tmp, renderedRoadmap(QString::fromLatin1(kMark40)));
     ASSERT_FALSE(root.isEmpty());
     // No storeHasRow() here: opening the store creates its file, and a fresh
@@ -483,7 +485,7 @@ TEST(RoadmapIdHighWaterMark, Inv6AppendRebuildsAndAllocatesAboveTheMark) {
 
 TEST(RoadmapIdHighWaterMark, Inv6AppendBatchRebuildsToo) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QString root = rebuildRoot(guard, tmp, renderedRoadmap(QString::fromLatin1(kMark40)));
     ASSERT_FALSE(root.isEmpty());
 
@@ -500,7 +502,7 @@ TEST(RoadmapIdHighWaterMark, Inv6AppendBatchRebuildsToo) {
 
 TEST(RoadmapIdHighWaterMark, Inv6UnparseableMarkIsIgnoredAndSaidSo) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QString root = rebuildRoot(
         guard, tmp,
         renderedRoadmap(QStringLiteral("<!-- ants-roadmap-id-high-water: DEMO=4x0 -->")));
@@ -518,7 +520,7 @@ TEST(RoadmapIdHighWaterMark, Inv6UnparseableMarkIsIgnoredAndSaidSo) {
 
 TEST(RoadmapIdHighWaterMark, Inv6DryRunRebuildsNothing) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QString root = rebuildRoot(guard, tmp, renderedRoadmap(QString::fromLatin1(kMark40)));
     ASSERT_FALSE(root.isEmpty());
 
@@ -551,7 +553,7 @@ TEST(RoadmapIdHighWaterMark, Inv6DryRunRebuildsNothing) {
 // takes too: ids above the mark, the rebuild previewed, nothing registered.
 TEST(RoadmapIdHighWaterMark, Inv6DryRunBatchPreviewsTheRebuild) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QString root = rebuildRoot(guard, tmp, renderedRoadmap(QString::fromLatin1(kMark40)));
     ASSERT_FALSE(root.isEmpty());
 
@@ -572,7 +574,7 @@ TEST(RoadmapIdHighWaterMark, Inv6DryRunBatchPreviewsTheRebuild) {
 
 TEST(RoadmapIdHighWaterMark, Inv6DryRunPreviewsTheRebuildsRefusal) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QByteArray body = renderedRoadmap(QString::fromLatin1(kMark40));
     const QString root = rebuildRoot(guard, tmp, body);
     ASSERT_FALSE(root.isEmpty());
@@ -596,7 +598,7 @@ TEST(RoadmapIdHighWaterMark, Inv6DryRunPreviewsTheRebuildsRefusal) {
 
 TEST(RoadmapIdHighWaterMark, Inv6SlugOwnedElsewhereNamesTheRemedy) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QByteArray body = renderedRoadmap(QString::fromLatin1(kMark40));
     const QString root = rebuildRoot(guard, tmp, body);
     ASSERT_FALSE(root.isEmpty());
@@ -622,7 +624,7 @@ TEST(RoadmapIdHighWaterMark, Inv6SlugOwnedElsewhereNamesTheRemedy) {
 
 TEST(RoadmapIdHighWaterMark, Inv6FileWithoutTheNoticeIsNotRebuilt) {
     ants_test::XdgGuard guard;
-    QTemporaryDir tmp;
+    QTemporaryDir tmp(fixtureTemplate());
     const QString root = rebuildRoot(guard, tmp, QByteArray(kSeed));
     ASSERT_FALSE(root.isEmpty());
     // A hand-written roadmap with no store row allocates from the counter,

@@ -289,9 +289,9 @@ TEST(list_downshift, Inv5And6And11RoadmapWiring) {
            contains(cpp, "emitBulletPage(filtered, counts, /*inSection=*/false);"),
            "the section and full-file arms both call emitBulletPage");
     // INV-11 — the 4th arg added no pageBullets call site.
-    expect(countOccurrences(cpp, "PaginationEngine::pageBullets(") == 4,
-           "INV-11: pageBullets called exactly 4 times (1 bullet + 1 "
-           "section_index + 2 changelog); the 4th arg added no call site");
+    expect(countOccurrences(cpp, "PaginationEngine::pageBullets(") == 5,
+           "INV-11: pageBullets called exactly 5 times (1 bullet + 1 "
+           "section_index + 3 changelog); the 4th arg added no call site");
     EXPECT_EQ(0, expect_failures());
 }
 

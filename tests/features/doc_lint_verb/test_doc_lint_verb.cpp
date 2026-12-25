@@ -164,9 +164,12 @@ TEST(DocLintVerb, Inv8VerbContractMinimums) {
     const QString handler = QString::fromStdString(
         ants_test::slurpFunctionBody(rc.toStdString(), "RemoteControl::cmdDocLint"));
     ASSERT_FALSE(handler.isEmpty()) << "cmdDocLint body not found";
-    EXPECT_TRUE(handler.contains(QStringLiteral("validatePath(")));
-    EXPECT_TRUE(handler.contains(QStringLiteral("check.err")));
-    const int validate  = handler.indexOf(QStringLiteral("validatePath("));
+    const QString pathArgs = QString::fromStdString(
+        ants_test::slurpFunctionBody(rc.toStdString(), "docLintPathArgs("));
+    EXPECT_TRUE(pathArgs.contains(QStringLiteral("validatePath(")));
+    EXPECT_TRUE(pathArgs.contains(QStringLiteral("check.err")));
+    const int validate  = handler.indexOf(QStringLiteral("docLintPathArgs("));
+    ASSERT_GE(validate, 0);
     const int enumerate = handler.indexOf(QStringLiteral("docIntegrityEnumerate("));
     ASSERT_GE(enumerate, 0);
     EXPECT_LT(validate, enumerate)

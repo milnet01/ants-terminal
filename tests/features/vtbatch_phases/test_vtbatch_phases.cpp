@@ -38,7 +38,7 @@ TEST(VtBatchPhases, PhasesRunInOrder) {
 // INV-2
 TEST(VtBatchPhases, EachPhaseOwnsItsStep) {
     const struct { const char *owner; const char *step; } rows[] = {
-        {"void TerminalWidget::applyBatchActions(", "processAction("},
+        {"bool TerminalWidget::applyBatchActions(", "processAction("},
         {"TerminalWidget::BatchStart TerminalWidget::beginBatch(", "captureScreenSnapshot()"},
         {"void TerminalWidget::releaseSyncOutput(", "harvestOutputDamage("},
     };

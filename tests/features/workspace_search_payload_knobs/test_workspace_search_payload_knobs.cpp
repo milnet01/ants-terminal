@@ -361,7 +361,7 @@ TEST(workspace_search_payload_knobs, Inv9CountOnlyEnvelopeShape) {
            "INV-9: the verb calls the rows pipeline");
     expect(contains(ants_test::slurpFunctionBody(
                         cpp, "QJsonObject WsSearch::rowsEnvelope("),
-                    "dedupMatches(matches)"),
+                    "dedupMatches(matches, "),
            "INV-9: the rows pipeline is where the dedup runs");
     if (branchPos != std::string::npos && dedupPos != std::string::npos) {
         expect(branchPos < dedupPos,

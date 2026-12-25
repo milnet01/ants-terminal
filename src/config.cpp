@@ -83,7 +83,9 @@ QString Config::configPath() {
 void Config::load() {
     const QString path = configPath();
     QFile file(path);
-    if (!file.exists()) return;  // first run — fall through to defaults
+    // First run: fall through to defaults. Not file.exists(), which is true for
+    // a link whose target is missing, and would latch a load failure below.
+    if (!QFileInfo::exists(path)) return;
 
     if (!file.open(QIODevice::ReadOnly)) {
         // File exists but we can't read it — treat as a load failure

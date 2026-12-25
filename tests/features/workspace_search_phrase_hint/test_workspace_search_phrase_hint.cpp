@@ -168,7 +168,7 @@ TEST(WorkspaceSearchPhraseHint, Ants4753HiddenGlobHint) {
     EXPECT_TRUE(has(src, "rcGlobNamesHiddenPath"))
         << "the hidden-path glob detector must exist";
     // Gated on include_hidden being off — with it on, nothing was skipped.
-    EXPECT_TRUE(has(src, "!include_hidden && rcGlobNamesHiddenPath(glob)"))
+    EXPECT_TRUE(has(src, "!include_hidden && std::any_of(globs.cbegin(), globs.cend(), rcGlobNamesHiddenPath)"))
         << "the advisory must gate on include_hidden:false + a dotted glob";
     EXPECT_TRUE(has(src, "out[\"hidden_paths_skipped\"] = true"))
         << "the flag must land on the envelope";

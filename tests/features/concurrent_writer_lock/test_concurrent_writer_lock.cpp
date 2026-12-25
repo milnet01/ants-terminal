@@ -119,7 +119,7 @@ void sourceGrepTests() {
         // lock covers the whole rename window. We anchor on the call to
         // the shared safe-write helper, which opens the temp file.
         const size_t lockIdx = src.find("ConfigWriteLock writeLock(path");
-        const size_t writeIdx = src.find("writeFileAtomicOwnerOnly(path, tmpPath");
+        const size_t writeIdx = src.find("writeFileAtomicOwnerOnly(target, tmpPath");
         expect(lockIdx != std::string::npos &&
                    writeIdx != std::string::npos &&
                    lockIdx < writeIdx,

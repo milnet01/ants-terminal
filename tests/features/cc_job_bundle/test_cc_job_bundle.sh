@@ -579,6 +579,7 @@ out="$(nj wait long)" || rc=$?
 # error line.
 es="$prefix/errs"
 mkdir -p "$es" "$prefix/noisy/.ants"
+git init -q "$prefix/noisy"   # its own project, not the repo this runs in
 printf '#!/bin/bash\nexit 3\n' >"$fake/systemctl"
 errsum() { env CC_JOB_DIR="$es" PATH="$fake:$PATH" "$bin" summary "$1" 2>&1; }
 errjob() { echo 1 >"$es/$1.exit"; echo "cwd=$prefix/noisy" >"$es/$1.info"; }

@@ -1170,8 +1170,7 @@ TEST(McpAsyncDispatch, Ants8074BytesAfterTheRequestAreDrained) {
     while ((client.bytesToWrite() > 0 || clock.elapsed() < 500) && clock.elapsed() < 10000)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
 
-    const auto served =
-        ants::LocalSocketHub::instance().findChildren<QLocalSocket *>();
+    const auto served = h.ci.findChildren<QLocalSocket *>();
     ASSERT_FALSE(served.isEmpty());
     for (const QLocalSocket *s : served) EXPECT_LT(s->bytesAvailable(), 1024 * 1024);
     pending(QStringLiteral("{\"ok\":true}"));

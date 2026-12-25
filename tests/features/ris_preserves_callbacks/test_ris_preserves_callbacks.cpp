@@ -149,7 +149,8 @@ TEST(RisPreservesCallbacks, Main) {
     CHECK_EQ(c.bell,             2, "INV-2 bell post-RIS");
     CHECK_EQ(c.notify,           2, "INV-2 notify post-RIS");
     CHECK_EQ(c.lineComp,         2, "INV-2 lineCompletion post-RIS");
-    CHECK_EQ(c.progress,         2, "INV-2 progress post-RIS");
+    // RIS itself reports the progress it cleared, then the trigger fires.
+    CHECK_EQ(c.progress,         3, "INV-2 progress post-RIS");
     // commandFinished expectation: RIS left osc133Key installed, so now
     // the plain `\x1b]133;D;0\x07` (no ahmac) FAILS verification and
     // fires the forgery callback instead of commandFinished. That

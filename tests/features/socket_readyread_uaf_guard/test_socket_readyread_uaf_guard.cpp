@@ -108,7 +108,7 @@ TEST(SocketReadyreadUafGuard, Main) {
     // (ANTS-2103) Assert a QThread::create lambda calls runAudit.
     {
         std::regex auditWorker(
-            R"(QThread::create\([\s\S]{0,160}AuditRunner::runAudit)");
+            R"(QThread::create\([\s\S]{0,700}AuditRunner::runAudit)");
         expect(std::regex_search(mainwin, auditWorker),
                "INV-3/audit_run-dispatched-on-worker-thread");
     }

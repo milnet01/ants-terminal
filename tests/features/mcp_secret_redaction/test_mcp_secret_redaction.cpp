@@ -322,7 +322,7 @@ TEST(McpSecretRedaction, Ants8051WrappedSecretIsReadWhole) {
     at(QEvent::MouseMove, {639, 239}, Qt::NoButton);
 
     int skipped = 0;
-    for (const QString &text : {w.recentLogicalOutput(3), w.lastCommandOutput(),
+    for (const QString &text : {w.recentLogicalOutput(5), w.lastCommandOutput(),
                                 w.selectedText(-1, &skipped, true)}) {
         EXPECT_TRUE(text.contains(token)) << text.toStdString();
         const auto clean = RemoteControl::redactForClaude(text, true);
@@ -338,6 +338,7 @@ TEST(McpSecretRedaction, Ants8051WrappedSecretIsReadWhole) {
     EXPECT_TRUE(tail.contains(QStringLiteral("end"))) << tail.toStdString();
 
     EXPECT_TRUE(has(verbBody("cmdGetText"), "recentLogicalOutput("));
-    EXPECT_TRUE(has(verbBody("cmdLastSelection"), "joinWrapped=*/true")
-                || has(verbBody("cmdLastSelection"), "selLinesSkipped, true"));
+    // verbBody() turns the argument's name comment into a space.
+    EXPECT_TRUE(has(verbBody("cmdLastSelection"),
+                    "selectedText(cap, &selLinesSkipped,  true)"));
 }
