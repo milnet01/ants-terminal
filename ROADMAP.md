@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8039 -->
+<!-- ants-roadmap-id-high-water: ANTS=8098 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74989,6 +74989,19 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: implement.
   Source: Hearth session request 2026-12-09 (HRTH-0203).
 
+- 📋 [ANTS-8041] **The audit window's ESLint check shows findings with no file or line.**
+  Found while building ANTS-7860 (2026-12-23). The dialog's eslint check
+  (src/auditdialog_catalogue.cpp) runs ESLint in its default stylish format,
+  which prints the path on one line and `1:5  warning  ...` rows under it.
+  AuditEngine::parseFindings reads `file:line:` lines, so the path becomes a
+  finding of its own and each row a finding with no file: no jump to source,
+  no dedup or suppression by file. Fix: run `--format json` and read it
+  through AuditEngine::flattenEslintResults, as audit_run does.
+  **Layman:** The audit window lists JavaScript problems without saying which file each is in; make each one point at its file and line.
+  Kind: fix.
+  Source: session-485-2026-12-23.
+  Lanes: audit-dialog.
+
 ### 🔬 Project Audit false-positive reduction (self-audit 2026-05-20)
 
 Ran the project's own `ants-audit` CLI against this repo (~300 findings,
@@ -90971,7 +90984,7 @@ project. Reported causes are claims until checked in source.
   Kind: fix.
   Source: perch feedback 2026-09-25.
 
-- 💭 [ANTS-5389] **roadmap_log append says when its duplicate check found nothing, instead of omitting possible_duplicates.**
+- 📋 [ANTS-5389] **roadmap_log append says when its duplicate check found nothing, instead of omitting possible_duplicates.**
   Corrected 2026-09-26: the check DOES run on the store path. A dry run
   whose headline copies ANTS-5327 returned it at score 100, on append and
   append_batch. The field is omitted when no candidate clears the
@@ -90988,6 +91001,9 @@ project. Reported causes are claims until checked in source.
   this reverses that decision, so weigh it against the lean-envelope
   rule first. The tool description could instead say that absence means
   none found.
+  Moved to planned 2026-12-23 (considered-items review), narrowed to the option
+  this item named: the tool text says that an absent possible_duplicates means
+  none were found. The reply keeps its shape, so the lean-reply decision stands.
 
 - ✅ [ANTS-5400] **session_orient reports pending feedback but not unread cross-session mail.**
   A handoff note asked for session_orient fields ["feedback_pending","mail_pending"];
@@ -95771,7 +95787,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-12-16 (considered review).
   Lanes: mcp, roadmap.
 
-- 💭 [ANTS-7963] **dependency_inventory reports rust-version, requires-python and go.mod's go line as floors too.**
+- 📋 [ANTS-7963] **dependency_inventory reports rust-version, requires-python and go.mod's go line as floors too.**
   Found 2026-12-17 shipping ANTS-7807, which made cmake_minimum_required a
   `floor` row. rust-version (an MSRV), requires-python (">=3.11") and go.mod's
   `go` directive are also the oldest version a build accepts, yet stay
@@ -95780,6 +95796,10 @@ measured Ants adding about 5,250 tokens to every request.
   range such as ">=3.11" is a floor.
   **Layman:** Minimum language versions would be listed as minimums, not as the version the project runs on.
   Lanes: mcp.
+  Moved to planned 2026-12-23 (considered-items review): ANTS-7807 shipped the
+  `floor` row, so nothing blocks this. Call made: a requirement that only sets
+  a minimum (">=3.11", rust-version, go.mod's go line) is a floor; one with an
+  upper bound or an exact pin stays a runtime row.
   Kind: fix.
   Source: self-found-2026-12-17 (ANTS-7807).
 
@@ -127193,6 +127213,1084 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
 
+## Full code review (2026-12-24)
+
+Findings of the review-code run started 2026-12-23, each confirmed by a second
+reader before it was filed.
+
+### Batch 1 — inline images (2026-12-24)
+
+- 📋 [ANTS-8042] **A page of small images can exhaust memory before the image budget runs.**
+  src/vtstream.cpp decodes every image of a read on the parse thread with no byte
+  count; the 256 MB budget runs later on the GUI thread. A 19-byte Sixel costs
+  64 MiB. Fix: one shared count of bytes held by live decoded images, checked
+  before each of the four decode paths allocates; over it, leave the decode to
+  the grid, behind its own budget.
+  **Layman:** Showing a hostile file could crash the terminal and close every tab.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: terminal.
+
+- 📋 [ANTS-8043] **Inline images do not scroll, move or clear with their text.**
+  src/terminalgrid_images.cpp sets an image's row once; no scroll, line or erase
+  function in src/terminalgrid.cpp changes it.
+  **Layman:** A picture shown in the terminal stays in place while the text moves away under it.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8044] **The cursor does not move past a Sixel or Kitty image, and iTerm2 images do not scroll the screen.**
+  Only the iTerm2 path moves the cursor, and it stops at the last row instead of
+  scrolling. Kitty: also move right, and stay put when C=1.
+  **Layman:** The next prompt prints on top of the picture.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8045] **Every Kitty graphics query is answered OK.**
+  src/terminalgrid_images.cpp replies OK to a=q before looking at the medium or the
+  data, so a client is told shared memory and missing files work. Run a query
+  through the same checks as a transmission, without storing. The test
+  Inv3KittyRepliesFollowIAndQ pins the wrong answer.
+  **Layman:** Picture tools are told a method works when it does not, and then show nothing.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8046] **Scaled copies of Kitty images can reach about 2 GB in one tab.**
+  scaledKittyImage in src/terminalwidget.cpp checks its byte limit only once eight
+  copies are held, and each may be 256 MiB.
+  **Layman:** Large pictures can use far more memory than the limit says.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+- 📋 [ANTS-8068] **Kitty and Sixel picture requests answered or stored wrongly.**
+  Medium findings from the full review, each confirmed against the code:
+  - terminalgrid_images.cpp: A=p for a missing image replies OK.
+  - terminalgrid_images.cpp: Kitty default action is T instead of t.
+  - terminalgrid_images.cpp: Unsupported a=f frame overwrites the stored
+    image.
+  - terminalgrid_images.cpp: Interrupted Kitty upload corrupts the next
+    image.
+  - terminalgrid_images.cpp: Kitty t=f replies reveal which local files
+    exist and their size.
+  - terminalgrid_images.cpp: Kitty o=z compression is ignored.
+  - terminalgrid_images.cpp: Kitty placement ids are ignored for on-screen
+    placements.
+  - terminalgrid_images.cpp: Over-budget Sixel is rendered again on the
+    GUI thread.
+  **Layman:** Programs that show pictures in the terminal get correct answers, and a broken upload no longer spoils the next picture.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — pictures from some programs.
+  Lanes: terminalgrid.
+
+### Batch 2 — terminal grid (2026-12-24)
+
+- 📋 [ANTS-8047] **Any control sequence cancels the pending wrap, so text at the right edge is overwritten.**
+  handleCsi, handleEsc and handleExecute in src/terminalgrid.cpp clear m_wrapNext
+  for every sequence, colour and charset ones included. xterm clears it only when
+  the cursor moves or text is erased or edited. DECSC and DECRC save it.
+  **Layman:** Coloured text that ends exactly at the right edge loses a letter and copies with a wrong line break.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: terminal.
+
+- 📋 [ANTS-8048] **Output right after `clear` is missing from the scrollback.**
+  In eraseInDisplay the 2J of `clear` opens the redraw-suppression window and the 3J
+  leaves it open, against the comment above it and tests/features/scrollback_redraw.
+  **Layman:** After running clear and then a long command, the first part of its output cannot be scrolled back to.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: terminal.
+
+- 📋 [ANTS-8049] **The DEC line-drawing character set is ignored.**
+  ESC ( 0 and SO/SI do nothing, while TERM is xterm-256color.
+  **Layman:** Older programs draw boxes as letters such as lqqk.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+- 📋 [ANTS-8067] **Terminal text and link details after a resize, a clear or a full history.**
+  Medium findings from the full review, each confirmed against the code:
+  - terminalgrid.cpp: CSI 3 J also wipes the visible screen.
+  - terminalgrid.cpp: Repeated resizes insert spaces into wrapped CJK
+    text.
+  - terminalgrid.cpp: Prompt regions survive a screen erase and break sort
+    order.
+  - terminalgrid.cpp: Command output start line is never renumbered.
+  - scrollbackexporter.cpp: Text and Cast exports add a space after every
+    wide character.
+  - terminalgrid.cpp: Colour-scheme query always answers dark, with the
+    wrong code.
+  - terminalgrid.cpp: DA1 does not advertise Sixel support.
+  - terminalgrid.cpp: Trigger hyperlinks pile up without limit on one row.
+  - terminalgrid.cpp: Reflow is quadratic on long lines with combining
+    marks.
+  - terminalgrid.cpp: Unsigned prompt ids are stored with no length limit.
+  - terminalgrid.cpp: A link left open on the alternate screen spreads
+    over main-screen text.
+  - terminalgrid.h: Rate windows stall when the clock steps backwards.
+  - terminalgrid.cpp: A link ending at the right edge loses its last
+    column.
+  **Layman:** Fixes for text, links and colours that go slightly wrong after resizing, clearing or a long history.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — copied or shown text can be wrong.
+  Lanes: terminalgrid.
+
+- 📋 [ANTS-8077] **Small terminal-grid and picture details that differ from what programs expect.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - inlineimagedecode.cpp: Sixel HLS colour definitions are ignored.
+  - inlineimagedecode.cpp: Signed overflow in the Sixel size pass.
+  - terminalgrid_images.cpp: Replacing an image in a full cache evicts
+    another one.
+  - terminalgrid_images.cpp: Kitty c=0,r=0 makes an invisible image.
+  - terminalgrid_images.cpp: Kitty range delete ignores ids above
+    INT_MAX.
+  - terminalgrid.cpp: Malformed background colour paints the
+    background in the text colour.
+  - terminalgrid.cpp: REP after a wide character repeats nothing.
+  - terminalgrid.cpp: A full Kitty keyboard stack refuses the push.
+  - terminalgrid.cpp: RIS resets counters documented as monotonic.
+  - terminalgrid.cpp: RIS clears progress without telling the tab.
+  - terminalgrid.cpp: Any resize discards custom tab stops.
+  - terminalgrid.cpp: Both screens share one saved cursor.
+  - terminalgrid.cpp: DECRQSS SGR reply leaves out colours.
+  - terminalgrid.cpp: SGR debug log is not created owner-only.
+  **Layman:** A few rarely used screen, colour and picture commands now do what programs expect.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: terminalgrid.
+
+### Batch 3 — shutdown and secrets (2026-12-24)
+
+- 📋 [ANTS-8050] **Closing the terminal by a signal can loop on the close question and never quit.**
+  The handler in src/main.cpp never reads its pipe, so it fires on every event-loop
+  pass; each pass saves the session and opens another dialog. A signal is a
+  decision already made: skip the question and quit once.
+  **Layman:** Logging out or stopping Ants from outside can open the "really close?" question over and over.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: app.
+
+- 📋 [ANTS-8051] **A secret that wraps over two terminal rows is sent to Claude unredacted.**
+  get-text, get_scrollback, get_last_command, last_selection and the AI dialog redact
+  physical rows joined by newlines, so a wrapped token matches no rule.
+  recentLogicalOutput already joins wrapped rows; only recent_errors uses it.
+  **Layman:** A password that runs over the edge of the window is not hidden.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp, terminal.
+
+- 📋 [ANTS-8052] **AWS_SECRET_ACCESS_KEY and SECRET_KEY assignments are not redacted.**
+  The generic rule in src/secretredact.h wants the keyword right before the
+  separator. tests/features/ai_context_redaction/spec.md says this value is replaced.
+  **Layman:** A cloud password printed in a terminal is not hidden from Claude.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp.
+
+- 📋 [ANTS-8053] **An owner-only write follows a link planted at its temporary name.**
+  writeFileAtomicOwnerOnly in src/secureio.h opens a fixed name with no O_EXCL or
+  O_NOFOLLOW. Fix it there and not in openOwnerOnlyForWrite, whose callers write real
+  destinations. PrivateJsonCache must also refuse a linked .audit_cache folder.
+  **Layman:** A hostile project folder could make Ants overwrite one of your own files.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: mcp, security.
+
+- 📋 [ANTS-8064] **Terminal text that starts inside a private key is sent without its key redacted.**
+  Only last_selection handled a cut key head. The other readers and the AI dialog are
+  windows on the same text; redactForClaude should do it for all of them.
+  **Layman:** The end of a private key shown on screen could reach Claude.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp, security.
+
+- 📋 [ANTS-8065] **Passwords and keys that the hiding rules miss.**
+  Medium findings from the full review, each confirmed against the code:
+  - secretredact.h: A Google API key ending in a dash is never redacted.
+  - secretredact.h: Scrub() fails open on text holding an unpaired
+    surrogate.
+  - ptyhandler.cpp: Pty debug preview cuts to 60 bytes before scrubbing,
+    so long keys never match.
+  - secretredact.h: A private key with BEGIN but no END is not redacted.
+  - secretredact.h: Passwords containing punctuation are missed or only
+    partly redacted.
+  **Layman:** Passwords with punctuation, a private key cut short and a few other secrets are now hidden before text goes to an AI.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 2 — a secret could reach an AI service.
+  Lanes: secretredact.
+
+- 📋 [ANTS-8083] **Roadmap and know-how stores handle rare failures wrongly.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - knowhowstore.cpp: Know-how store file is deleted after the
+    emptiness check has released its lock.
+  - roadmapstore.cpp: SetItemPriority fails with an empty error for a
+    missing item.
+  - roadmapmigrateload.cpp: Non-empty plan extras replace the stored
+    extras object and drop other keys.
+  - remotecontrol_roadmap_migrate.cpp: A refused op:init leaves its
+    skeleton file behind.
+  - remotecontrol_roadmap_migrate.cpp: Roadmap_exists advises a
+    migrate that answers no_roadmap.
+  - configmove.cpp: A stale claim with the terminal's own pid is never
+    adopted.
+  - roadmapmigrateverb.cpp: The temp-root guard misses /tmp when
+    TMPDIR points elsewhere.
+  - roadmapmigrate.cpp: A read error is planned as a shorter roadmap.
+  - roadmapmigrateload.cpp: An unfiled orphan can collide at position
+    0 of a stored root section.
+  - roadmapmigrateverb.cpp: Rename writes values read before the lock
+    was taken.
+  **Layman:** Roadmap imports and shared notes survive rare mix-ups.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: roadmapstore, knowhowstore.
+
+### Batch 4 — recording, alerts and broadcast (2026-12-24)
+
+- 📋 [ANTS-8054] **A new recording starts with a silence as long as the tab has been open.**
+  src/terminalwidget.cpp stamps recordings with the tab clock; m_recordTimer is
+  started and never read.
+  **Layman:** Playing a recording back begins with a long wait.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+- 📋 [ANTS-8055] **An unfocused running command raises "Command Failed" because the one before it failed.**
+  The idle notification in src/terminalwidget.cpp reads the last exit code, which only
+  changes when a command ends. Say nothing while a command runs.
+  **Layman:** False failure alerts while a Claude session is working.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: terminal.
+
+- 📋 [ANTS-8056] **In broadcast mode an accepted suggestion reaches the other panes as a Right arrow.**
+  Send it as text with no key event, as input-method text is.
+  **Layman:** Typing into several panes at once sends the others a cut-off command.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: terminal.
+
+- 📋 [ANTS-8069] **Selection, scrolling, links and mouse details in the terminal view.**
+  Medium findings from the full review, each confirmed against the code:
+  - terminalwidget.cpp: Smooth-scroll timer never stops after a wheel
+    notch.
+  - terminalwidget.cpp: GoToBottom leaves the wheel animation running.
+  - terminalwidget.cpp: Back-to-back sync blocks hide finished frames and
+    trip the safety timer.
+  - terminalwidget.cpp: Selection is not renumbered at the scrollback cap.
+  - terminalwidget.cpp: Failed session log still reports logging as
+    enabled.
+  - terminalwidget.cpp: Kitty flag 1 drops modifiers on Enter, Tab and
+    Backspace.
+  - terminalwidget.cpp: Kitty flags 2, 4 and 16 are reported as active but
+    never encoded.
+  - terminalwidget.cpp: Width reflow leaves bookmarks, selection and
+    search matches on old line numbers.
+  - terminalwidget.cpp: Releasing Shift before the mouse button strands a
+    selection drag in mouse-reporting apps.
+  - terminalwidget.cpp: Context menu opens even while the program takes
+    the mouse.
+  - terminalwidget.cpp: Cancelling the paste confirmation loses the
+    scratchpad text.
+  - terminalwidget.cpp: Phishing check re-reads a link label that output
+    can change while the menu is open.
+  - terminalwidget.cpp: Splitting a link label across adjacent OSC 8 spans
+    bypasses the homograph warning.
+  - terminalwidget.cpp: OSC 8 link spans come from the live row while the
+    frozen row is shown.
+  - terminalwidget.cpp: Bare file paths reach xdg-open without the
+    confirmation file:// links get.
+  - terminalwidget.cpp: Recording write failures are silent after the
+    header.
+  - terminalwidget.cpp: End-anchored triggers never match because the line
+    is padded with spaces.
+  - terminalwidget.cpp: Reopened search bar shows the old query and
+    counter but Enter does nothing.
+  **Layman:** Fixes for selecting, scrolling, clicking links and triggers in the terminal window.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — a copy can take the wrong text, and a tab keeps the processor busy.
+  Lanes: terminalwidget.
+
+- 📋 [ANTS-8070] **A shell that ends while a background job runs leaves its tab open.**
+  Medium findings from the full review, each confirmed against the code:
+  - ptyhandler.cpp: Shell exit is missed while a background job holds the
+    PTY.
+  **Layman:** A tab closes when you leave the shell, even if something it started is still running.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — an ordinary case leaves a dead tab.
+  Lanes: ptyhandler.
+
+- 📋 [ANTS-8078] **Small faults in the terminal window: search, paste, middle-click and history.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - terminalwidget.cpp: Kitty key code uses the shifted character or
+    half a surrogate pair.
+  - terminalwidget.cpp: Alt+Right accepts the suggestion instead of
+    reaching the shell.
+  - terminalwidget.cpp: Pipe-to-shell check misses /bin/sh, env bash
+    and |&.
+  - terminalwidget.cpp: C1 control characters are not flagged as
+    risky.
+  - terminalwidget.cpp: Applying settings restarts a log stopped at
+    the 1 GB cap.
+  - terminalwidget.cpp: Image folder with a missing parent is treated
+    as outside home.
+  - terminalwidget.cpp: Pending search debounce fires after the search
+    bar is hidden.
+  - terminalwidget.cpp: Enter right after typing does not search at
+    once as documented.
+  - terminalwidget.cpp: Second of two fast middle-clicks does not
+    paste.
+  - terminalwidget.cpp: Unknown $N references in link templates are
+    dropped instead of kept.
+  - terminalwidget.cpp: Scratchpad and search bar keep stale geometry
+    after a resize.
+  - shellhistory.cpp: Zsh history escaping and continued lines are not
+    decoded.
+  **Layman:** Tidier search, pasting and suggestions in the terminal window.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: terminalwidget.
+
+- 📋 [ANTS-8079] **The shell-process log can hold typed passwords, and a wrong Ants path can be passed on.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - ptyhandler.cpp: PTY debug log records typed passwords key by key.
+  - ptyhandler.cpp: Inherited APPIMAGE gives a wrong
+    ANTS_TERMINAL_BIN.
+  **Layman:** With the shell log switched on, typed passwords stay out of it.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — a password can be written to a log, though only with that log switched on.
+  Lanes: ptyhandler.
+
+### Batch 5 — plugins and update (2026-12-24)
+
+- 📋 [ANTS-8057] **Plugin log, notify and clipboard text has no size limit before it is queued.**
+  src/luaengine.cpp limits how many messages, not how large. Cut or refuse the text
+  before the emit, as ants.send does.
+  **Layman:** A broken plugin could use up the terminal's memory.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: plugins.
+
+- 📋 [ANTS-8058] **Settings has no switch to turn a plugin on or off, though the guide describes one.**
+  setEnabledPlugins has no caller; PLUGINS.md and the --new-plugin text name the
+  switch. An empty enabled_plugins list means all, so "none" needs another form.
+  **Layman:** You cannot turn a plugin off from the Settings window.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: plugins, settings.
+
+- 📋 [ANTS-8059] **A build that is not an AppImage can offer to update over another program's AppImage.**
+  src/selfupdate.cpp trusts an inherited APPIMAGE. One helper should accept it only
+  when APPDIR holds this program, at every place that reads it: installKind,
+  updatedialog, relaunch, the menu entry, claudesetup, ptyhandler and reportissue.
+  **Layman:** Pressing Update now could replace a different program's file.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: app, update.
+
+- 📋 [ANTS-8073] **Set-up and update steps that go stale or say more than they do.**
+  Medium findings from the full review, each confirmed against the code:
+  - claudesetup.cpp: A moved hook copy beside the installed entry is
+    neither refreshed nor reported.
+  - reportissue.cpp: Dialog promises nothing is sent before Create, but
+    the link sends title and system details on page load.
+  - claudesetup.cpp: MCP re-registration removes the old entry before add,
+    with no recovery if add fails.
+  - claudesetup.cpp: AppImage shell-integration copy goes stale after an
+    update while status says Installed.
+  - workflowpack.cpp: Installed workflow pack is never updated when Ants
+    brings a newer one.
+  - claudesetup.cpp: Zsh integration ignores ZDOTDIR.
+  - claudesetup.cpp: Git-context hook reports a merge-conflicted tree as
+    clean.
+  **Layman:** The set-up pages say exactly what is sent and installed, and installed helper files stay up to date.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — a user acts on a wrong status.
+  Lanes: claudesetup.
+
+- 📋 [ANTS-8075] **Plugin limits and permission prompts that can be passed by or repeated.**
+  Medium findings from the full review, each confirmed against the code:
+  - luaengine.cpp: Empty ants.send calls cost nothing and bypass the rate
+    cap.
+  - luaengine.cpp: Palette entries are capped by count but not by size.
+  - pluginmanager.cpp: Health tick counts time blocked in settings calls
+    and can demote a healthy plugin.
+  - luaengine.cpp: Process-wide query zombie list is unlocked but each
+    window has its own dispatch worker.
+  - pluginmanager.cpp: Hot reload during the permission prompt re-enters
+    scanAndLoad and leaks a running engine.
+  - pluginmanager.cpp: Denied or revoked permissions are asked for again
+    on every load, pre-ticked.
+  **Layman:** Ants remembers a permission you refused a plugin, and a plugin cannot get round its limits.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — a refused permission is offered again, ticked.
+  Lanes: luaengine, pluginmanager.
+
+- 📋 [ANTS-8081] **Small plugin faults: printing, hot reload and one time limit.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - luaengine.cpp: Print raises on nil, booleans, tables or no
+    arguments and drops extra arguments.
+  - pluginmanager.cpp: Hot reload stops watching a plugin whose
+    init.lua is briefly missing.
+  - luaengine.cpp: Marshal budget does not charge for empty hash slots
+    walked.
+  - PLUGINS.md: Doc cites a stale line number for the init.lua symlink
+    check.
+  **Layman:** Plugin authors can print anything, and hot reload keeps working.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: luaengine, pluginmanager.
+
+- 📋 [ANTS-8082] **Set-up, update and helper scripts handle rare failures wrongly.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - claude: A stamp in the future suppresses updates until the clock
+    catches up.
+  - ants-session-preamble.sh: The longer verbs line can push the drift
+    remedy past the 500-byte cap.
+  - claudesetup.cpp: Unreadable pack file overwrites a working hook
+    with an empty script.
+  - claudesetup.cpp: Previous settings backup is deleted before the
+    new copy succeeds.
+  - claudesetup.cpp: Reinstall truncates the live OSC 133 key file in
+    place.
+  - claudesetup.cpp: Stale ants-mcpd.path is kept when moving from a
+    package to the AppImage.
+  - workflowpack.cpp: Live marketplace copy is deleted before the
+    replacement is made.
+  - verifytrust.cpp: Corrupt trust file is moved aside without the
+    lock, so a newer good file can be moved instead.
+  - selfupdate.cpp: Killed download leaves a hidden partial AppImage
+    that is not cleaned up.
+  - appimagedesktop.cpp: Leftover AppImage menu entry hides an
+    installed package's entry.
+  - appimagedesktop.cpp: Relative XDG_DATA_HOME is used instead of
+    ignored.
+  - ants-osc133.bash: Keep_b is not last when PROMPT_COMMAND is an
+    array.
+  - ants-session-preamble.sh: A branch without an upstream is reported
+    as ahead=0 behind=0.
+  - ants-inbox-notice.sh: A clock moved backwards silences mid-session
+    mail checks.
+  - claude: The user's ~/.sqliterc can corrupt the session name.
+  - cc-job: An invalid job-noise regex hides every error line.
+  - cc-job: An interrupted clean --mine forgets the session's
+    remaining jobs.
+  - ants-osc133.zsh: Ksharrays shifts the signatures so every marker
+    is rejected.
+  - launch.sh: An unwritable log stops the terminal from starting.
+  - ants-bash-veto.sh: An arithmetic shift by a variable is parsed as
+    a heredoc.
+  **Layman:** Setting up and updating Ants survives a full disk, an interrupted copy or a wrong clock.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: claudesetup, packaging, hooks.
+
+### Batch 6 — what Claude reads, and the helper scripts (2026-12-24)
+
+- 📋 [ANTS-8060] **An unclosed frame tag in a file hides the lines after it from Claude.**
+  wrapMcpData in src/claudeintegration_callpolicy.cpp takes everything up to the next
+  `>`, which may be many lines later. src/doccitations.cpp mirrors the pattern.
+  **Layman:** Part of a file could silently go missing when Claude reads it.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: mcp.
+
+- 📋 [ANTS-8061] **The bash prompt hook replaces the user's `$!` at every prompt.**
+  A process substitution in packaging/shell-integration/ants-osc133.bash becomes the
+  shell's last background job.
+  **Layman:** In bash, `kill $!` could act on the wrong program.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1.
+  Lanes: shell.
+
+- 📋 [ANTS-8062] **The version-drift warning after a CMakeLists.txt edit never reaches Claude.**
+  packaging/hook-on-cmakelists-edit.sh sends only systemMessage, which the user sees.
+  **Layman:** Claude was meant to be told when version numbers disagree, and was not.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3.
+  Lanes: packaging.
+
+- 📋 [ANTS-8063] **Reading a running job with `cc-job tail` lets `clean` delete the rest unread.**
+  tail and summary in packaging/cc-job/cc-job mark the log as read while the job may
+  still write to it.
+  **Layman:** The end of a long job's log could be deleted before anyone saw it.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2.
+  Lanes: packaging.
+
+- 📋 [ANTS-8066] **Folder, quoting and search details that go wrong in rare set-ups.**
+  Medium findings from the full review, each confirmed against the code:
+  - shellutils.h: Single-quoting is unsafe in fish, which the helper lists
+    as supported.
+  - gitrepo.h: Branch lookup can block or exhaust memory on the GUI
+    thread.
+  - remotecontrol_terminal.cpp: Launch and new-tab validate a relative cwd
+    against the project but chdir from the process folder.
+  - configpaths.h: Sessions and settings paths ignore CLAUDE_CONFIG_DIR
+    while the projects path honours it.
+  - secureio.h: Atomic save replaces a symlinked config file with a plain
+    file.
+  - tokenusageengine.cpp: NarrowForCaller compacts without keeping the
+    caller's named fields.
+  - mcpquerymatch.cpp: Whole_word misses needles that start or end with a
+    non-word character.
+  **Layman:** Small fixes for people who use the fish shell, a linked settings file or their own Claude folder.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — wrong result in uncommon set-ups.
+  Lanes: shellutils, config.
+
+- 📋 [ANTS-8071] **Details in the job runner, the Claude hooks and the claude wrapper.**
+  Medium findings from the full review, each confirmed against the code:
+  - resume.ts: Fence-closing rule diverges from blocksOf and can rewrite a
+    closing fence as ```resume.
+  - cc-job: An invalid job-noise regex hides every error line in summary.
+  - cc-job: Summary loses error lines when the log has binary bytes, then
+    marks the log read.
+  - cc-job: Summary never matches TypeError, AssertionError and other
+    named exceptions.
+  - cc-job: Status --here misses jobs when the project is reached through
+    a symlink.
+  - _common.sh: Quote-stripping regex loop runs on every Bash command and
+    grows with quotes times length.
+  - ants-inbox-notice.sh: New mail is missed when an ack and an arrival
+    leave the count unchanged.
+  - cc-job: Exported log, rec or vars variables override the job runner's
+    own paths.
+  - cc-job: Simultaneous starts under one name destroy the winning job's
+    environment and records.
+  - ants-bash-veto.sh: Grep of another project's ROADMAP.md after cd is
+    denied.
+  - ants-inbox-notice.sh: Without jq the PostToolUse throttle is skipped
+    and ants-mcpd runs on every tool call.
+  - claude: Unlisted subcommands such as remote-control get -n slug
+    inserted before them.
+  **Layman:** The background-job helper and the Claude hooks report more reliably and no longer stall on long commands.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — one hook can stall a long command for seconds.
+  Lanes: cc-job, hooks.
+
+- 📋 [ANTS-8072] **Roadmap store and import cases that lose or repeat a detail.**
+  Medium findings from the full review, each confirmed against the code:
+  - remotecontrol.cpp: Roadmap finder follows a symlink out of the
+    project, unlike the changelog finder.
+  - roadmapstore.cpp: Concurrent snapshots share one .partial file, so a
+    partial snapshot can be published as good.
+  - roadmapstore.cpp: Row-walking readers treat a failed step as end of
+    rows and return a short list as success.
+  - roadmapstore.cpp: ContentDigest omits relationship rows that the
+    render reads.
+  - roadmapmigrateload.cpp: A link id is kept as both a row and an
+    unresolved link, so it renders twice.
+  - roadmapmigrateverb.cpp: Absent-item protection tests the incoming
+    file's dialect, not the stored project's.
+  - remotecontrol_roadmap_migrate.cpp: Op:init overwrites stored narration
+    when a registered project has lost its file.
+  - remotecontrol_roadmap_migrate.cpp: Op:init may write through a
+    dangling ROADMAP.md symlink.
+  - roadmapmigrateverb.cpp: Reroot onto a deregistered project's root is
+    refused with advice that cannot work.
+  **Layman:** Rare cases where the roadmap store could repeat, miss or overwrite something are closed.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — rare, but the store is the only copy.
+  Lanes: roadmapstore.
+
+- 📋 [ANTS-8074] **MCP server replies and shutdown in unusual cases.**
+  Medium findings from the full review, each confirmed against the code:
+  - mcpdmain.cpp: Stdin-EOF grace and SIGTERM cannot end ants-mcpd while a
+    verb is stuck.
+  - mainwindow_mcp.cpp: Get_cwd returns the terminal process's own folder
+    when no tab matches.
+  - mainwindow_mcp.cpp: ANTS_MCP_SOCKET exported after a failed bind and
+    never cleared when MCP is off.
+  - localsockethub.cpp: Two processes starting together can replace each
+    other's live socket.
+  - remotecontrol_client.cpp: --remote client rejects legitimate replies
+    over 1 MiB as a socket hijack.
+  - mcptoolregistry.cpp: Audit and indie-review worker threads have no
+    exception boundary.
+  - claudeintegration.cpp: MCP ping is answered with Method not found.
+  - claudeintegration.cpp: Bytes sent after the first MCP request line are
+    buffered without limit.
+  - claudeintegration_callpolicy.cpp: Frame scrub is quadratic on repeated
+    unclosed openers and runs on the GUI thread for get_text.
+  **Layman:** The tool server that Claude talks to answers and shuts down properly in some unusual cases.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — wrong or missing answers in rare cases.
+  Lanes: claudeintegration, mcpdmain.
+
+- 📋 [ANTS-8076] **audit_run says too little about what ESLint did and did not check.**
+  Medium findings from the full review, each confirmed against the code:
+  - claudeintegration.cpp: Audit_run's wire summary for tools omits eslint
+    and misstates the default set.
+  - auditengine.cpp: Files ESLint did not lint are dropped silently, so an
+    unchecked file reads as clean.
+  - auditrunner.cpp: A named eslint run is skipped as no_eslint_config
+    when configs live only in subfolders.
+  **Layman:** Claude is told when the JavaScript checker skipped a file or could not find its settings.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — an unchecked file reads as clean.
+  Lanes: auditrunner.
+
+- 📋 [ANTS-8080] **The MCP server and its socket handle rare failures wrongly.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - localsockethub.cpp: Any probe failure is read as a dead server and
+    its socket is unlinked.
+  - mcpdmain.cpp: Token_usage reset clears counters even when the
+    terminal refused the call.
+  - remotecontrol_client.cpp: Truncated or non-JSON reply exits 2
+    where the header promises 1.
+  - mcpdmain.cpp: Transient stdin read error treated as end of input.
+  - remotecontrol.h: Get-text hard cut can split a UTF-8 character.
+  - localsockethub.h: QObject subclasses LocalSocketHub and Forwarder
+    lack Q_OBJECT.
+  - claudeintegration.cpp: No deadline on draining an MCP reply to a
+    client that does not read.
+  - mcptoolregistry.cpp: Async audit error drops retry_after_ms for
+    server_busy.
+  - mcptoolregistry.cpp: Running_since_ms is computed from the wall
+    clock.
+  - tokenusageengine.cpp: Display reads leave out returned claimed
+    snapshots.
+  - mainwindow_mcp.cpp: Ants-mcpd never sweeps old spill files.
+  - mcpspill.cpp: Orphaned QSaveFile temporaries are never swept or
+    counted.
+  - mcpspill.cpp: ReadSpill reports success with one phantom byte when
+    the read fails.
+  - mcpspill.cpp: Rows_preview head can split a surrogate pair.
+  - tokenusageengine.cpp: Unbounded snapshot counters can overflow the
+    savings sum.
+  - mcpdmain.cpp: Forwarded token_usage reads arguments without type
+    coercion.
+  - secretredact.h: Url_credentials rule is quadratic on long dotted
+    runs.
+  - secretredact.h: Exact-length token rules miss longer tokens of the
+    same family.
+  **Layman:** The link between Ants and Claude copes better with rare errors.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: mcpdmain, remotecontrol, mcpspill.
+
+- 📋 [ANTS-8084] **Small faults in the branch label, change watcher, ledgers and project checks, and four wrong document lines.**
+  Low findings from the full review. Each is checked against the code
+  as it is fixed:
+  - gitrepo.h: Branch chip shows .invalid in a reftable repository.
+  - gitrepo.h: Arbitrary HEAD text is treated as a commit and shown in
+    the status bar.
+  - jsonlfile.cpp: A mid-read error is treated as a complete read
+    before the ledger is rewritten.
+  - treewatcher.cpp: Continuous events starve the change signal.
+  - auditrunner.cpp: ESLint parse-failure reason lacks the promised
+    check id prefix.
+  - dependencyinventory.cpp: Requires-python with a minimum plus an
+    exclusion is reported as a runtime, not a floor.
+  - mcp-tools.md: Standard says only Required is enforced and
+    unclassified tools default to Optional (document wrong).
+  - mcp-tools.md: Standard says a verb with no compaction row is never
+    compacted (document wrong).
+  - ANTS-2094-proactive-server-side-result-offload.md: INV-13 still
+    promises a preview of a tabular body's leftover array.
+  **Layman:** The branch name and change list are right in unusual projects.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: gitrepo, treewatcher, docs.
+
+### Batch 7 — audit runs, searches and push checks (2026-12-24)
+
+- 📋 [ANTS-8085] **An audit run on an untrusted project can write, run or read things outside it.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C285, auditrunner.cpp: trivy auto-loads the audited project's
+    trivy.yaml, whose output key can overwrite any user file.
+  - C288, auditrunner.cpp: ruff check without --no-fix rewrites source
+    when the project sets fix = true.
+  - C289, auditrunner.cpp: mypy loads project-configured plugins,
+    running project code without disclosure.
+  - C290, auditrunner.cpp: unbounded read of package.json and
+    compile_commands.json follows symlinks to devices.
+  - C291, auditrunner.cpp: compile-DB include validation is bypassed by
+    -Xclang pairs, response files and .clang-tidy ExtraArgs.
+  **Layman:** Checking a downloaded project must never change your files or run that project's code.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 1 — a hostile project could overwrite files.
+  Lanes: auditrunner.
+
+- 📋 [ANTS-8086] **Audit runs report a clean result when a tool failed or checked nothing.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C286, auditrunner.cpp: runner spawns the clazy compiler wrapper with
+    clazy-standalone arguments.
+  - C287, auditrunner.cpp: tool exit codes are discarded, so failed
+    tools report ok with zero findings.
+  - C292, auditrunner.cpp: fingerprint hashes the path as printed, so
+    absolute and relative runs never match.
+  - C293, auditrunner.cpp: no_files can never be emitted and tools that
+    scanned nothing claim the whole project.
+  - C294, auditrunner.cpp: narrow runs replace the whole-tree findings
+    baseline and anchor.
+  - C295, auditrunner.cpp: anchor commit advances even when a tool timed
+    out or crashed.
+  **Layman:** A clean audit result has to mean the checks really ran.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1 — a false clean result hides real problems.
+  Lanes: auditrunner, auditdelta.
+
+- 📋 [ANTS-8087] **Code search and git status return pages, zeros and names that are wrong.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C262, remotecontrol_workspace.cpp: offset paging relies on rg's
+    unstable multi-thread order, so pages repeat and miss rows.
+  - C263, remotecontrol_workspace.cpp: next_offset skips the rows the
+    byte cap dropped.
+  - C264, remotecontrol_workspace.cpp: In a Flatpak with no host rg,
+    searches report a clean zero.
+  - C265, remotecontrol_gitstate.cpp: git_state status returns quoted
+    names and 'old -> new' as paths.
+  **Layman:** Search results no longer skip matches from one page to the next.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1 — callers miss code without knowing.
+  Lanes: workspace, gitstate.
+
+- 📋 [ANTS-8088] **Push checks and build scripts can pass or publish the wrong thing.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C242, RefreshRunCopy.cmake: Any build tree, including ASan nightly,
+    overwrites the user's installed ants-mcpd.
+  - C243, qt62-guard.sh: Container build volume is shared across
+    checkouts, so one checkout's objects can pass another's code.
+  - C244, roadmap-export-publish.sh: A commit whose push failed is never
+    re-pushed and the next run records success.
+  - C245, local-ci.sh: Skipped ASan legs and opt-outs are not declared
+    in ANTS_GATE_SKIPPED.
+  **Layman:** A push is only let through when every check really ran.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — a broken build could be pushed.
+  Lanes: tools, packaging.
+
+- 📋 [ANTS-8089] **Two copies of Ants share and overwrite the same saved tabs.**
+  Waiting-on: user (may a second copy of Ants open without your saved tabs?,
+  2026-12-24). Recommended: yes. The first copy takes a lock and owns the
+  saved tabs; a later copy neither restores, saves nor deletes them, so its
+  own tabs are not kept after it closes. The claim was confirmed in the code.
+  ANTS-1159 puts a lock between copies out of scope, so it needs your yes.
+
+  From the full review:- C229, sessionmanager.cpp: two Ants processes share and overwrite the
+    same session files and tab order.
+  **Layman:** Running Ants twice does not lose tabs or their history.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — data loss, but only with two copies.
+  Lanes: sessionmanager.
+
+- 📋 [ANTS-8090] **Settings edits are lost or overridden when files change underneath.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C230, config.cpp: save() overwrites a config.json that became
+    invalid after load, with no backup.
+  - C231, config.cpp: hot reload drops a save deferred by a busy lock.
+  - C232, config.cpp: a merged external change is recorded as our own
+    write and never applied.
+  - C233, mainwindow.cpp: a save in one window closes the Settings
+    dialog in another.
+  - C234, mainwindow.cpp: a bad hand-edit resets live settings to
+    defaults and silently stops saving.
+  - C235, config.cpp: clearing a default shortcut is not saved.
+  **Layman:** A setting you change, or a file you edit by hand, is not silently undone.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — needs two windows or a hand edit.
+  Lanes: config, mainwindow.
+
+- 📋 [ANTS-8091] **Medium faults in the push guard and CI scripts.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C246, qt62-guard.sh: Qt 6.2 guard skipped on a held lock exits 0 and
+    the gate reads it as a pass.
+  - C247, qt62-guard.sh: A failed first cold run leaves a near-empty
+    volume that --check-warm calls warm.
+  - C248, qt62-guard.sh: Container job cannot use git from a linked
+    worktree, so the push is blocked.
+  - C249, ci-parity.sh: ci-parity exits 0 and says every requested job
+    passed when container legs were skipped.
+  - C250, ci-parity.sh: ci-parity --asan ignores the build-asan tree
+    lock and interrupted marker.
+  - C251, ci_workflow.py: Runner turns a signal-killed build step into
+    exit 1, so the interrupted marker is cleared.
+  **Layman:** The checks before a push say so when they could not run.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — mostly unusual set-ups.
+  Lanes: tools.
+
+- 📋 [ANTS-8092] **Medium faults in code search, git state and the remote client.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C266, remotecontrol_gitstate.cpp: git_state diff numstat returns
+    rename notation as the path.
+  - C267, remotecontrol_gitstate.cpp: log stat lacks the diff op's
+    quotePath setting.
+  - C268, remotecontrol_gitstate.cpp: log without stat ignores the 1 MiB
+    output cut.
+  - C269, remotecontrol_workspace.cpp: Lane name is not glob-escaped
+    when prefixed to a glob.
+  - C270, remotecontrol_workspace.cpp: rg runs without --no-config, so a
+    user's ripgreprc changes results.
+  - C271, remotecontrol_workspace.cpp: Non-UTF-8 matching lines come
+    back empty and are deduped together.
+  - C272, remotecontrol_workspace.cpp: context_after is lost for matches
+    spanning several lines.
+  - C273, remotecontrol_workspace.cpp: matches_only ignores
+    max_match_bytes and max_bytes.
+  - C274, wrapmatch.cpp: Wrapped-match separator regex backtracks
+    exponentially on ruler lines.
+  - C275, remotecontrol_client.cpp: Client's 1 MiB reply cap is below
+    the server's own reply sizes.
+  - C276, remotecontrol_client.cpp: Client gives up at 10 s while verbs
+    may run for 30 s.
+  - C277, remotecontrol_workspace.cpp: Timeout fallback's needle file is
+    invisible to host git in a Flatpak.
+  - C278, remotecontrol_workspace.cpp: rg errors are hidden whenever at
+    least one match was found.
+  **Layman:** Search and git answers are right with odd file names and very long lines.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — wrong only on unusual input.
+  Lanes: workspace, gitstate, remotecontrol.
+
+- 📋 [ANTS-8093] **Medium faults in audit scope, baseline and recording.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C296, auditrunner.cpp: exclude_paths emptying a narrowed list turns
+    it into a whole-tree scan.
+  - C297, auditrunner.cpp: paths entries may be absolute or escape the
+    project root.
+  - C298, auditrunner.cpp: caller paths are passed to every tool
+    regardless of language.
+  - C299, auditscope.cpp: changed files are repository-root-relative,
+    wrong when the project is a subfolder.
+  - C300, auditdelta.cpp: findings in deleted, renamed or reverted files
+    are carried forward as still present.
+  - C301, auditrunner.cpp: recordRun failure is ignored and the reply
+    still claims cache_path.
+  - C302, auditrunner.cpp: failed or truncated save_baseline is silent.
+  - C303, auditscope.cpp: git failure in enumerateSourceFiles looks like
+    an empty project.
+  - C304, auditrunner.cpp: stderr appended to JSON output can break the
+    parse and drop all findings.
+  **Layman:** An audit limited to some files checks those files and records what it found.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 3 — narrowed runs only.
+  Lanes: auditrunner, auditscope, auditdelta.
+
+- 📋 [ANTS-8094] **Low faults in settings storage, scripts, git state and audit runs.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C236, config.cpp: a failed write is never retried and leaves the
+    merge base stale.
+  - C237, secureio.h: atomic save replaces a symlinked config with a
+    regular file.
+  - C238, sessionmemoryengine.cpp: an unreadable session-memory store is
+    treated as empty and overwritten.
+  - C239, projectlayoutengine.cpp: deleting .ants/project.json does not
+    invalidate the layout cache.
+  - C240, projectlayoutengine.cpp: a clock moved backwards keeps a stale
+    layout cache fresh.
+  - C241, projectsettings.cpp: git-ignored folders with non-ASCII names
+    are not recognised.
+  - C252, build-lock.sh: Blocking flock failure is ignored and the build
+    runs unlocked.
+  - C253, roadmap-export-publish.sh: An unopenable lock file is reported
+    as another run in progress.
+  - C254, qt62-guard.sh: --clean drops interrupted markers even when
+    volume removal failed, and takes no lock.
+  - C255, perf-report.sh: A partial baseline save on another machine
+    relabels the old machine's rows.
+  - C256, local-ci.sh: Docs-mode CLAUDE.md check passes when ctest
+    matches no tests.
+  - C257, install-hooks.sh: --dry-run creates directories.
+  - C258, install-hooks.sh: Settings are switched before hook scripts
+    are copied.
+  - C259, asan-nightly.sh: Unquoted ExecStart path breaks the unit for
+    paths with a space or percent sign.
+  - C260, ci-prune-caches.sh: Cache prune deletes newer entries as well
+    as older ones.
+  - C261, ci_workflow.py: The ? path-filter glob is given a different
+    meaning from GitHub's.
+  - C279, remotecontrol_gitstate.cpp: Branch name is wrong in a
+    repository with no commits.
+  - C280, remotecontrol_gitstate.cpp: A gone or different upstream reads
+    as in sync.
+  - C281, remotecontrol_gitstate.cpp: Invalid paths entries silently
+    widen the call to the whole repository.
+  - C282, boundedreadline.h: read() can loop forever on a read error,
+    unlike readKeep().
+  - C283, remotecontrol_client.cpp: A reply cut by a disconnect is
+    printed as whole and exits 2.
+  - C284, remotecontrol_client.cpp: Client deadline uses the wall clock.
+  - C305, auditrunner.cpp: mypy and trivy silently ignore file or
+    trailing-slash exclude_paths.
+  - C306, auditrunner.cpp: tool-path cache TTL uses the wall clock.
+  - C307, auditrunner.cpp: final reap signals process groups of tools
+    that exited long ago.
+  - C308, auditrunner.cpp: abandoned lane worker is detached and not
+    waited for at quit.
+  - C309, auditrunner.cpp: fallback reaper deletes any week-old
+    audit-*.html or .sarif in /tmp.
+  - C310, auditscope.cpp: git-quoted non-ASCII names are dropped with a
+    false skip reason.
+  - C311, auditrunner.cpp: envelope cap ignores unbounded parse_failures
+    fields.
+  **Layman:** Small faults that rarely show.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: config, tools, gitstate, auditrunner.
+
+- 📋 [ANTS-8095] **mutation_probe can lose edits or leave a deliberate fault in a source file.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C312, mutationjournal.cpp: recover() skips journals written by its
+    own still-running process.
+  - C313, remotecontrol_workspace.cpp: A restore_failed recovery is
+    ignored and its journal is overwritten or deleted.
+  - C314, remotecontrol_workspace.cpp: Two sessions probing one file can
+    leave a mutant in place as the restored source.
+  - C315, remotecontrol_workspace.cpp: The mutant is written without
+    re-checking the baseline, losing edits made meanwhile.
+  - C316, remotecontrol_workspace.cpp: Same-second, same-length mutants
+    leave valid mutant bytecode in Python's cache.
+  - C317, remotecontrol_workspace.cpp: A timed-out command's child
+    processes are never killed.
+  - C318, mutationprobe.cpp: Only the first cargo result line is
+    counted.
+  - C319, mutationprobe.cpp: Exit 0 with no test run is reported as
+    survived.
+  - C320, remotecontrol_workspace.cpp: mutation_probe decodes non-UTF-8
+    files lossily where apply_edits refuses them.
+  **Layman:** The tool that breaks code on purpose to test the tests always puts the file back.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 1 — it can lose uncommitted work.
+  Lanes: mutationprobe, workspace.
+
+- 📋 [ANTS-8096] **apply_edits and read_regions act on arguments of the wrong type.**
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C321, readregion.cpp: read_regions lacks read_region's regular-file
+    check.
+  - C322, remotecontrol_workspace.cpp: A non-string new value deletes
+    the matched text.
+  - C323, remotecontrol_workspace.cpp: A non-boolean dry_run performs a
+    real write.
+  **Layman:** A slip in a request is refused instead of deleting text or writing for real.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 2 — a wrong write, but only on a malformed call.
+  Lanes: workspace, readregion.
+
+- 📋 [ANTS-8097] **Low faults in mutation_probe, read_regions and file_outline.**
+  C333 also holds for a `new` that is not text: refuse both.
+  From the full review; each is checked against the code before it is
+  fixed:
+  - C324, readregion.cpp: read_regions attaches an etag to failed items.
+  - C325, remotecontrol_workspace.cpp: file_outline's paths form
+    attaches an etag to failed files.
+  - C326, remotecontrol_workspace.cpp: The wrapped-match hint repeats a
+    flag the caller already sent.
+  - C327, remotecontrol_workspace.cpp: symbols_filtered_out also counts
+    matches dropped by the budget.
+  - C328, remotecontrol_workspace.cpp: The final rebuild is not reserved
+    in the transport budget.
+  - C329, remotecontrol_workspace.cpp: A file deleted or unreadable
+    during a run is overwritten by the restore.
+  - C330, remotecontrol_workspace.cpp: A crashed command is reported as
+    an ordinary exit code.
+  - C331, remotecontrol_workspace.cpp: A missing host command inside a
+    Flatpak is not reported as command_not_found.
+  - C332, readregion.cpp: Shell function bodies are scanned with C
+    rules.
+  - C333, remotecontrol_workspace.cpp: A mutation with a missing new
+    silently becomes a deletion.
+  - C334, remotecontrol_workspace.cpp: mutation_probe has no size limit
+    on the file it mutates.
+  - C335, remotecontrol_workspace.cpp: ANTS-2022's closed list of skip
+    reasons omits two that the code emits (document wrong).
+  - C336, remotecontrol_workspace.cpp: The apply_edits schema says
+    canonical old/new win, but the code refuses (document wrong).
+  **Layman:** Small faults that rarely show.
+  Kind: fix.
+  Source: review-code 2026-12-23.
+  Priority: 4 — rare or cosmetic.
+  Lanes: workspace, readregion.
+
+- 📋 [ANTS-8098] **audit_run lets a project hide its own findings, and cppcheck reads its build file unchecked.**
+  Seen while ANTS-8085 was fixed:
+  - trivy still reads the project's ignore file and secret-scan config.
+  - cppcheck --project reads compile_commands.json without the include
+    check, which runs only for clazy and clang-tidy (ANTS-1446).
+  **Layman:** A downloaded project cannot quietly switch off the checks run on it.
+  Kind: security.
+  Source: review-code 2026-12-23.
+  Priority: 3 — hides findings; writes and runs nothing.
+  Lanes: auditrunner.
+
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
 Whole-tree static-analysis sweep: 13 tools ran, 5 were correctly skipped (no
@@ -139248,6 +140346,17 @@ worked after these.
   **Layman:** Two parts of the audit feature each know how to tell semgrep and bandit which folders to skip.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7176 pass).
+
+- 📋 [ANTS-8040] **send-text, set-title and get_text act on another tab when the tab number is text or a fraction.**
+  send-text and set-title took a tab sent as text ("2") for no tab at all
+  and used the default one. The MCP get_text bridge turned tab 1.5 into 0
+  before cmdGetText could refuse it. Every terminal verb should refuse a
+  given tab, lines or size that is not a whole number.
+  **Layman:** A command that names a tab wrongly now says so, instead of quietly using a different tab.
+  Kind: fix.
+  Source: in-session-2026-12-23 (found while building ANTS-6273).
+  Priority: 3 — Text can land in, or be read from, the wrong tab.
+  Lanes: mcp-content-verbs.
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
