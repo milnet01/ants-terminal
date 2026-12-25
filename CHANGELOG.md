@@ -14,6 +14,37 @@ for security-relevant changes.
 
 ### Added
 
+- **The terminal is tested with random output every night** (ANTS-1005)
+  `tools/fuzz-terminal.sh` throws random bytes and window resizes at the parser
+  and the screen, and every input it finds joins the normal test suite.
+
+- **`trace` reads PHP and OCaml** (ANTS-5751)
+
+- **`cc-job summary` names the tests that passed and failed, and `cc-job status --here` lists one project's jobs** (ANTS-5737)
+  Known noise can be hidden with a pattern per line in `.ants/job-noise`.
+  Also ANTS-6774.
+
+- **`audit_run` can run the project's own ESLint** (ANTS-7860)
+  It runs only when named in `tools`, because ESLint runs the project's
+  configuration as code. The reply says which files ESLint skipped. The Audit
+  window's ESLint rows name their file and line (ANTS-8041, ANTS-8076).
+
+- **`changelog_query mode:"claim"` answers whether something shipped by a given release** (ANTS-5738)
+  It quotes the entries that hold most of the claim's words, and names the words
+  each entry lacks.
+
+- **`ci_report` times each workflow and says where a runner is pinned to `latest`** (ANTS-6425)
+  It gives the median, 90th-percentile and longest run, and the queue wait. Also
+  ANTS-6426 and ANTS-6704.
+
+- **`doc_citations` checks a quotation against the source file it names** (ANTS-4670)
+
+- **`audit_falsepos_log` can remove or replace a record, and `audit_dismiss` finds the message by rule and file** (ANTS-7927)
+  Also ANTS-7923.
+
+- **Settings → Plugins turns each plugin on or off** (ANTS-8058)
+  Apply reloads them, with no relaunch.
+
 - **`audit_dismiss op:"revoke"` lifts a dismissal that proved wrong, so the finding is reported again** (ANTS-5410)
   It works by fingerprint or by rule, file and message, one or many at a time.
   The ledger keeps both rows. A finding suppressed in the Audit dialog stays
@@ -62,6 +93,44 @@ for security-relevant changes.
   Claude Code sessions pick it up.
 
 ### Changed
+
+- **Plugins run on Lua 5.5 where the system has it, and 5.4 elsewhere** (ANTS-5625)
+  The Flatpak bundles Lua 5.5.1. PLUGINS.md lists the two language changes a
+  plugin author can meet.
+
+- **`ants.send` sends exactly the text given, with no line ending added** (ANTS-6300)
+  A plugin that relied on the added line ending must now send it itself. The
+  remote `send-text` and `set-title` commands act on the tab `caller_cwd` names.
+
+- **Tabs opened together update Claude Code once** (ANTS-7876)
+  The first tab updates and the others wait for it.
+
+- **The Resume in new session button appears on resume prompts only** (ANTS-7985)
+
+- **A long roadmap or changelog list comes back in one call** (ANTS-8011)
+  With `limit` and `offload:false` a page runs to 64 KB.
+
+- **`workspace_search` takes a list of globs, and the code-reading tools allow more calls a minute** (ANTS-6698)
+  Pages neither repeat nor miss rows. A search aimed at a feedback file names the
+  tool that reads it. Also ANTS-4581, ANTS-7202, ANTS-7815 and ANTS-8087.
+
+- **`source_scrapes` covers the whole project and follows more ways a test reads source** (ANTS-7850)
+  Also ANTS-6428, ANTS-6777, ANTS-6938, ANTS-7013, ANTS-7818, ANTS-7859 and
+  ANTS-7872.
+
+- **`function_sizes`, `duplicate_blocks` and `comment_claims` take `exclude`, and read stylesheets, web pages and packaging files** (ANTS-7922)
+  `function_sizes` also takes `min_lines` and `offset`. Import lists no longer
+  count as duplicate code. Also ANTS-6429, ANTS-6430 and ANTS-7869.
+
+- **`doc_lint` takes several paths and a list of finding kinds, and checks every name in a large set of documents** (ANTS-7920)
+  It says when a limit cut a check short. Also ANTS-4917, ANTS-6757, ANTS-7848,
+  ANTS-7867, ANTS-7875 and ANTS-7921.
+
+- **`changelog_query`'s release check can fold its findings, and accepts an entry that describes an item without its id** (ANTS-8012)
+  Also ANTS-8018.
+
+- **`indie_review_partition` keeps files that import each other in one lane, and counts source files no lane covers** (ANTS-6902)
+  Also ANTS-7012.
 
 - **Switched-off buttons and the status bar's badges are easier to read in every built-in theme** (ANTS-7885)
   Switched-off text stands at least 3:1 from its background and the branch,
@@ -154,6 +223,58 @@ for security-relevant changes.
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
 
 ### Fixed
+
+- **Text, links, prompts and pictures stay in place through resizes, erases and long history** (ANTS-8067)
+  Wide characters gain no spaces when a line re-wraps, a narrower window never
+  leaves half a character, and a picture moves with the text it was printed on.
+  Also ANTS-8043 to ANTS-8049 and ANTS-8077.
+
+- **Kitty and Sixel picture requests get true answers** (ANTS-8068)
+  An unsupported request says so, and placements have ids. Compressed Kitty
+  uploads are refused.
+
+- **Selection, scrolling, links and the mouse follow what is on screen** (ANTS-8069)
+  A selection follows its lines when old ones leave the history, and a new width
+  moves bookmarks and runs the search again. Also ANTS-8054 to ANTS-8056 and
+  ANTS-8078.
+
+- **A tab closes when its shell exits, even with a background program still running** (ANTS-8070)
+
+- **A `config.json` linked into a dotfiles folder keeps its link and is saved** (ANTS-8066)
+  This holds before the linked file exists too. Fish command lines are quoted
+  right, and `CLAUDE_CONFIG_DIR` is followed throughout.
+
+- **A shutdown signal during an open dialog saves and quits as usual** (ANTS-8050)
+
+- **Claude Code set-up and updates do what their status rows say** (ANTS-8073)
+  A failed step keeps the old file. Hook commands work from folders with spaces,
+  and a moved hook is replaced. Also ANTS-6022, ANTS-6291 and ANTS-8082.
+
+- **The roadmap store and migration refuse instead of losing data** (ANTS-8072)
+  Also ANTS-8083.
+
+- **The Claude tool server ends on time, answers `ping`, and takes long replies** (ANTS-8074)
+  Also ANTS-8080.
+
+- **`audit_run` reports a failed or partial run as one** (ANTS-8086)
+  A saved baseline that holds absolute paths shows one round of added and removed
+  findings.
+
+- **`mutation_probe` always restores the file it changed, also when killed or run twice at once** (ANTS-8095)
+
+- **`read_regions` and `apply_edits` refuse input they cannot handle safely** (ANTS-8096)
+
+- **The shell integration leaves `$!` alone, so it still names your last background command** (ANTS-8061)
+
+- **cc-job, the Claude hooks and the resume button handle odd names, links and patterns** (ANTS-8071)
+  Two starts of one job name start one job. Also ANTS-8062 and ANTS-8063.
+
+- **A Claude prompt's buttons go away when the prompt does, and the status bar follows the focused tab only** (ANTS-6013)
+  Also ANTS-5906, ANTS-6024, ANTS-6273 and ANTS-8040.
+
+- **Small corrections to the branch chip, folder watching and saved ledgers** (ANTS-8084)
+
+- **The project's own build and publishing scripts leave other checkouts alone** (ANTS-8088)
 
 - **Hiding login tokens stays fast on a line packed with unfinished ones** (ANTS-7149)
   A 256 KB line made of token beginnings that never finish is now checked in
@@ -397,6 +518,26 @@ for security-relevant changes.
   one list, so a new setting cannot be left out of either.
 
 ### Security
+
+- **More passwords and keys are hidden from text sent to an AI** (ANTS-8065)
+  This covers AWS secret keys, keys split over rows, private keys cut at either
+  end, and passwords with punctuation. Also ANTS-8051, ANTS-8052 and ANTS-8064.
+
+- **Private files are created private and never opened through a planted link** (ANTS-8053)
+
+- **Inline pictures are bounded in memory** (ANTS-8042)
+
+- **A plugin cannot stall the window, fill memory or keep asking for a refused permission** (ANTS-8075)
+  Also ANTS-8057 and ANTS-8081.
+
+- **A project being audited cannot steer `audit_run` or have its own code run by it** (ANTS-8085)
+  A tool that would run the project's code runs only when named.
+
+- **The terminal debug log records the size of what is typed, not the text** (ANTS-8079)
+
+- **A program started from another AppImage no longer passes that AppImage off as Ants** (ANTS-8059)
+
+- **Text inside a tool result cannot imitate the frame Ants puts around it** (ANTS-8060)
 
 - **Re-run types a command without asking only when the tab's own shell supplied its text** (ANTS-8037)
   Bash now sends the exact command with its prompt markers, as zsh does, and
