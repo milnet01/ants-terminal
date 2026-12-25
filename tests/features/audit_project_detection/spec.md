@@ -32,6 +32,11 @@ detection on a worker thread before it opens the window.
   the checks that list files, and of every check's findings. Its `languages`
   add to or drop from what was detected. The "Detected:" line says when either
   applies, since a cloned project brings its own file.
+- **INV-10.** (ANTS-8101) A finding of a rule in the project's
+  `audit_quiet_rules` is not shown and counts as suppressed; the exported
+  SARIF keeps it with the reason. The same rule of another checker, and a
+  message that only mentions the rule, are shown. The "Detected:" line says
+  when some rules are quiet.
 
 A tool that fits and is not installed stays listed, off, and says so.
 

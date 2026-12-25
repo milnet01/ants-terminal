@@ -401,6 +401,8 @@ QString AuditDialog::detectedText() const {
         shown << QStringLiteral("left out in project settings: ") + named(m_project.ownerRemoves);
     if (m_skipEre != AuditEngine::skippedPathEre())
         shown << QStringLiteral("project settings skip some paths");
+    if (!m_project.quietRules.isEmpty())
+        shown << QStringLiteral("project settings keep some rules quiet");
     if (m_project.partial)
         shown << QStringLiteral("only the first %1 files read").arg(m_project.fileCount);
     return shown.join(QStringLiteral(", "));
@@ -1559,7 +1561,7 @@ void AuditDialog::loadSuppressions() {
 // re-run, which the cached `f.suppressed` flag cannot express. The empty
 // check keeps the common case free of a SHA-256 per finding per render.
 bool AuditDialog::isSuppressed(const Finding &f) const {
-    if (isSuppressed(f.dedupKey)) return true;
+    if (isSuppressed(f.dedupKey) || AuditProject::isQuiet(f, m_project.quietRules)) return true;
     if (m_learnedFpFingerprints.isEmpty()) return false;
     return m_learnedFpFingerprints.contains(
         ants::auditfp::computeFingerprint(f.file, f.checkId, f.message));
@@ -3225,8 +3227,13 @@ void AuditDialog::handleCheckOutput(int index, const QString &output,
     // them via result.suppressions[] (SARIF §3.34). All user-facing render
     // paths (results pane, HTML export, summary) continue to filter on
     // isSuppressed and never display them.
-    for (Finding &f : parsed)
+    for (Finding &f : parsed) {
         f.suppressed = isSuppressed(f.dedupKey);
+        if (!f.suppressed && AuditProject::isQuiet(f, m_project.quietRules)) {
+            f.suppressed = true;
+            f.aiReasoning = QStringLiteral("kept quiet in the project's settings");
+        }
+    }
     // ANTS-1708 / ANTS-1820 — also honour the drift-resilient learned-FP
     // ledger, keyed by line-independent content fingerprint. Route through
     // the shared AuditEngine filter rather than inlining its body so the

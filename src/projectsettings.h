@@ -10,11 +10,19 @@
 #include "roadmapparse.h"
 
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 #include <QStringList>
 #include <optional>
 
 namespace ProjectSettings {
+
+// ANTS-8101 — one `audit_quiet_rules` entry: the checker's name in lower case,
+// such as "ruff", and its own name for the rule, such as "UP031".
+struct QuietRule {
+    QString checker;
+    QString rule;
+};
 
 // All keys optional. A nullopt field means "no override" → the consumer
 // uses its existing heuristic (so an absent / partial file is zero-change
@@ -47,9 +55,10 @@ struct Settings {
     std::optional<QStringList> generated;
     // ANTS-7977 — what the project's owner tells every audit tool that reading
     // the files cannot: more third-party or generated paths (relative, a
-    // folder ending in '/'), and languages to add to or drop from the detected
-    // ones. A malformed entry is dropped. Never null: empty means none.
+    // folder ending in '/'), rules not to show, and languages to add to or
+    // drop from the detected ones. A malformed entry is dropped.
     QStringList auditSkip;
+    QList<QuietRule> auditQuietRules;
     QStringList languagesAdd;
     QStringList languagesRemove;
 };

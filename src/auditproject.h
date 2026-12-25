@@ -6,9 +6,13 @@
 
 #pragma once
 
+#include "projectsettings.h"  // QuietRule
+
 #include <QList>
 #include <QString>
 #include <QStringList>
+
+struct Finding;
 
 namespace AuditProject {
 
@@ -27,8 +31,10 @@ struct Detection {
     int  fileCount = 0;
     bool partial = false;  // the project holds more files than were read
     // ANTS-7977 — AuditEngine::skippedPathEre with the project's audit_skip,
-    // and the languages its owner adds or drops: .ants/project.json.
+    // the rules its owner does not want shown, and the languages the owner
+    // adds or drops: .ants/project.json.
     QString skipEre;
+    QList<ProjectSettings::QuietRule> quietRules;
     QStringList ownerAdds;
     QStringList ownerRemoves;
 
@@ -45,6 +51,11 @@ Detection detect(const QString &projectPath);
 // ANTS-7977 — `d` with the owner's languages applied: what the checks go by.
 // An added language with no file has none and 0 bytes; percents stay as found.
 Detection withOwnerLanguages(Detection d);
+
+// ANTS-8101 — whether one of `rules` names the finding's check, by its id or
+// its tool, and the rule. A tool's rule is read where the tool prints it: the
+// message's first word, or in brackets at its end.
+bool isQuiet(const Finding &f, const QList<ProjectSettings::QuietRule> &rules);
 
 // True for a name in detect()'s table.
 bool isLanguage(const QString &name);

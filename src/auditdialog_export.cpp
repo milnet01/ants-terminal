@@ -193,9 +193,9 @@ QString AuditDialog::exportSarif() const {
                 sup["kind"]  = "external";
                 sup["status"] = "accepted";
                 // A learned false positive has no entry in the reason map —
-                // it was never suppressed by key — so fall back to the
-                // ledger's note, which applyLearnedFpSuppressions puts in
-                // aiReasoning. ANTS-6621 — only when no verdict says
+                // it was never suppressed by key — nor has a rule the project
+                // keeps quiet, so fall back to the note put in aiReasoning
+                // when the finding was parsed. ANTS-6621 — only when no verdict says
                 // otherwise: a TRUE_POSITIVE or NEEDS_REVIEW rationale is no
                 // justification for a suppression.
                 QString reason =

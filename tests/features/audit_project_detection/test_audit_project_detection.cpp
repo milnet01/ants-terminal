@@ -3,12 +3,15 @@
 
 #include "auditdialog.h"
 #include "auditengine.h"
+#include "auditproject.h"
 #include "config.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/xdg_guard.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
@@ -250,4 +253,50 @@ TEST(AuditProjectDetection, TheProjectsOwnSettingsApply) {
         return;
     }
     FAIL() << "dup_files is not offered";
+}
+
+// INV-10
+TEST(AuditProjectDetection, ARuleKeptQuietIsNotShown) {
+    const auto quiet = [](const char *checkId, const char *message, const char *checker,
+                          const char *rule) {
+        Finding f;
+        f.checkId = QLatin1String(checkId);
+        f.source = AuditEngine::sourceForCheck(f.checkId);
+        f.message = QString::fromUtf8(message);
+        return AuditProject::isQuiet(f, {{QLatin1String(checker), QLatin1String(rule)}});
+    };
+    EXPECT_TRUE(quiet("ruff", "UP031 Use format specifiers", "ruff", "UP031"));
+    EXPECT_TRUE(quiet("shellcheck", "note: Double quote this. [SC2086]", "shellcheck", "SC2086"));
+    EXPECT_TRUE(quiet("clang_tidy", "warning: x [bugprone-a,cert-b]", "clang-tidy", "cert-b"));
+    EXPECT_TRUE(quiet("clazy", "warning: x [-Wclazy-old-style]", "clazy", "clazy-old-style"));
+    EXPECT_TRUE(quiet("luacheck", "(W211) unused variable a", "luacheck", "W211"));
+    EXPECT_TRUE(quiet("trivy", "HIGH: vuln/CVE-2024-1: bad", "trivy", "CVE-2024-1"));
+    EXPECT_TRUE(quiet("cargo_clippy", "warning: x [needless_return]", "clippy", "needless_return"));
+    EXPECT_TRUE(quiet("env_files", ".env", "env_files", "env_files"));
+    EXPECT_FALSE(quiet("ruff", "UP031 Use format specifiers", "pylint", "UP031"));
+    EXPECT_FALSE(quiet("ruff", "UP0311 Something else", "ruff", "UP031"));
+    EXPECT_FALSE(quiet("eslint", "Use (semi) here [quotes]", "eslint", "semi"));
+
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(writeFile(project, "a.sh", "#!/bin/sh\n"));
+    ASSERT_TRUE(writeFile(project, ".ants/project.json",
+        R"({"audit_quiet_rules":[{"checker":"ruff","rule":"UP031","by":"owner","at":"2026-12-25"},)"
+        R"({"checker":"ruff","rule":"F401","by":"claude","at":"2026-12-25"}]})"));
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    EXPECT_TRUE(detectedIn(project.path()).contains(QStringLiteral("keep some rules quiet")));
+    AuditCheck check;
+    check.id = QStringLiteral("ruff");
+    check.name = QStringLiteral("Ruff");
+    check.command = QStringLiteral("printf '%s\\n' 'a.sh:1: UP031 quieted' 'a.sh:1: F401 still here'");
+    dlg.runChecksForTest({check});
+    QElapsedTimer t;
+    t.start();
+    while (!dlg.runFinishedForTest() && t.elapsed() < 30000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    const QString html = dlg.htmlForTest();
+    EXPECT_FALSE(html.contains(QStringLiteral("quieted")));
+    EXPECT_TRUE(html.contains(QStringLiteral("still here"))) << "Claude may not silence a rule";
+    EXPECT_TRUE(dlg.sarifForTest().contains(QStringLiteral("kept quiet in the project's settings")));
 }

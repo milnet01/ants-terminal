@@ -1259,8 +1259,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "the owner's `languages` {add, remove}; drift names an "
                     "override that changes nothing. `audit_skip` adds paths every "
                     "audit tool treats as third-party, and `audit_quiet_rules` "
-                    "names rules the owner does not want shown; Ants' own audit "
-                    "window does not read the last one yet. caller_cwd required.");
+                    "names rules the owner does not want shown. "
+                    "caller_cwd required.");
                 psTool["selection_hint"] = QStringLiteral(
                     "Use op:get to read what this project declares; op:detect "
                     "when codebase_index comes back near-empty; op:init to "

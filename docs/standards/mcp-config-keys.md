@@ -286,7 +286,7 @@ windows and the `~/.claude` tools read them.
 
 - `audit_skip` — paths treated as third-party or generated.
 - `audit_quiet_rules` — rules the owner does not want shown. Ants' audit
-  window does not read this one.
+  window counts their findings as suppressed.
 - `languages` — `{"add": [...], "remove": [...]}`, the owner's correction to
   the detected languages.
 

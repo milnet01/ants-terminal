@@ -236,6 +236,19 @@ QStringList parseAuditSkip(const QJsonValue &v) {
     return out;
 }
 
+QList<QuietRule> parseQuietRules(const QJsonValue &v) {
+    QList<QuietRule> out;
+    const QJsonArray arr = v.toArray();
+    for (const QJsonValue &e : arr) {
+        if (out.size() == kMaxAuditEntries) break;
+        if (!auditEntryFault(QStringLiteral("audit_quiet_rules"), e).isEmpty()) continue;
+        const QJsonObject o = e.toObject();
+        out.append({o.value(QStringLiteral("checker")).toString(),
+                    o.value(QStringLiteral("rule")).toString()});
+    }
+    return out;
+}
+
 QStringList parseLanguages(const QJsonValue &languages, const QString &member) {
     QStringList out;
     const QJsonArray arr = languages.toObject().value(member).toArray();
@@ -338,6 +351,7 @@ Settings load(const QString &rootCanonical) {
     s.generated   = parseGenerated(o.value(QStringLiteral("generated")));  // ANTS-5705
     // ANTS-7977
     s.auditSkip   = parseAuditSkip(o.value(QStringLiteral("audit_skip")));
+    s.auditQuietRules = parseQuietRules(o.value(QStringLiteral("audit_quiet_rules")));
     const QJsonValue languages = o.value(QStringLiteral("languages"));
     s.languagesAdd    = parseLanguages(languages, QStringLiteral("add"));
     s.languagesRemove = parseLanguages(languages, QStringLiteral("remove"));

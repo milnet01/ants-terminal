@@ -1,6 +1,6 @@
 #include "auditproject.h"
 
-#include "auditengine.h"  // skippedPathEre
+#include "auditengine.h"  // skippedPathEre, Finding
 #include "codewalk.h"     // isGeneratedSource
 #include "gitwrap.h"
 #include "projectsettings.h"
@@ -138,6 +138,7 @@ Detection detect(const QString &projectPath) {
     if (projectPath.isEmpty() || root.isEmpty()) return d;
     const ProjectSettings::Settings settings = ProjectSettings::load(root);
     d.skipEre = AuditEngine::skippedPathEre(settings.auditSkip);
+    d.quietRules = settings.auditQuietRules;
     d.ownerAdds = settings.languagesAdd;
     d.ownerRemoves = settings.languagesRemove;
     const QRegularExpression skipped(d.skipEre);
@@ -205,6 +206,27 @@ Detection withOwnerLanguages(Detection d) {
         d.languages << added;
     }
     return d;
+}
+
+bool isQuiet(const Finding &f, const QList<ProjectSettings::QuietRule> &rules) {
+    if (rules.isEmpty()) return false;
+    // "go vet" is written go-vet, and a cargo command by its own name: clippy.
+    const QString tool = QString(f.source).replace(QLatin1Char(' '), QLatin1Char('-'));
+    // Trivy's rules carry a kind, as in "vuln/CVE-2024-1234".
+    static const QRegularExpression first(QStringLiteral(
+        "^(?:(?:fatal error|error|warning|note|info|style|[A-Z]+):\\s+)*\\(?(?:[a-z]+/)?([^\\s:()]+)"));
+    static const QRegularExpression last(QStringLiteral("[\\[(]([^\\[\\]()]+)[\\])]\\s*$"));
+    QStringList printed{first.match(f.message).captured(1)};
+    const QStringList ending = last.match(f.message).captured(1).split(QLatin1Char(','));
+    for (const QString &name : ending) {
+        const QString rule = name.trimmed();
+        printed << rule << (rule.startsWith(QLatin1String("-W")) ? rule.mid(2) : rule);
+    }
+    return std::any_of(rules.cbegin(), rules.cend(), [&](const ProjectSettings::QuietRule &q) {
+        const bool check = q.checker == f.checkId || q.checker == tool
+            || QLatin1String("cargo-") + q.checker == tool;
+        return check && (q.rule == f.checkId || printed.contains(q.rule));
+    });
 }
 
 bool isLanguage(const QString &name) {
