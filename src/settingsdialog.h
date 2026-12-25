@@ -81,6 +81,11 @@ private:
     // pattern would not be saved; OK and Apply then save nothing.
     bool patternsSaveable();
     void applySettings();
+    // The settings as the dialog's widgets show them, over the ones it was
+    // loaded with. Plugin rows are not in it.
+    QJsonObject formValues() const;
+    QJsonObject m_loadedConfig;   // the settings loadSettings() read
+    QJsonObject m_loadedForm;     // formValues() then, or at the last Apply
     void addHighlightRow(const QString &pattern = {}, const QString &fg = "#FF0000",
                          const QString &bg = {}, bool enabled = true);
     void addTriggerRow(const QString &pattern = {}, const QString &actionType = "notify",

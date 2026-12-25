@@ -67,8 +67,11 @@ Source-grep:
 
 At runtime, General: the test changes every General-tab control
 but the two add-on switches, presses Restore Defaults then Apply,
-and checks the saved config equals the one an untouched dialog
-saves.
+and checks that nothing was saved, as from an untouched dialog.
+
+Apply saves only the settings changed in the dialog (ANTS-8090). One changed in
+another window or by hand while it was open keeps that value. A cleared default
+shortcut stays cleared.
 
 At runtime, Plugins: the tab's switch saves a plugin turned off to
 `disabled_plugins`, so a plugin added later still loads, and turning it back on

@@ -52,7 +52,7 @@ TEST(AutoProfileThemeUnsaved, Inv3ReloadComparesTheSavedTheme) {
     const std::string body = bodyOf("void MainWindow::onConfigFileChanged(");
     ASSERT_FALSE(body.empty()) << "onConfigFileChanged body not found";
     const auto saved = body.find("const QString savedTheme = m_config.theme();");
-    const auto reload = body.find("m_config = Config();");
+    const auto reload = body.find("m_config.reload()");
     ASSERT_NE(saved, std::string::npos)
         << "the theme saved before the reload must be kept";
     ASSERT_NE(reload, std::string::npos);

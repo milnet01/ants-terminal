@@ -121,6 +121,6 @@ TEST(ScrollbackMemoryCap, Inv6WiredThroughConfigAndSettings) {
     const std::string dlg = ants_test::slurpFile(ANTS_SRC_DIR "/settingsdialog.cpp");
     EXPECT_NE(dlg.find("m_scrollbackMaxMib->setValue(m_config->scrollbackMaxMib());"),
               std::string::npos);
-    EXPECT_NE(dlg.find("m_config->setScrollbackMaxMib(m_scrollbackMaxMib->value());"),
+    EXPECT_NE(dlg.find("to.setScrollbackMaxMib(m_scrollbackMaxMib->value());"),
               std::string::npos);
 }

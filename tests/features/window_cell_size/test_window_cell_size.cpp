@@ -139,7 +139,7 @@ TEST(WindowCellSize, Inv6MenuAndSettingsControls) {
         ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     ASSERT_FALSE(dialog.empty());
     const std::string load = body(dialog, "void SettingsDialog::loadSettings(");
-    const std::string save = body(dialog, "void SettingsDialog::applySettings(");
+    const std::string save = body(dialog, "QJsonObject SettingsDialog::formValues(");
     EXPECT_NE(load.find("windowFixedSize()"), std::string::npos);
     EXPECT_NE(load.find("windowColumns()"), std::string::npos);
     EXPECT_NE(load.find("windowRows()"), std::string::npos);

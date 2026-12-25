@@ -345,7 +345,8 @@ TEST(ConfigParseFailureGuard, Ants6473SaveKeepsAnotherProcessChange) {
     second.setRawData(data);
     EXPECT_FALSE(onDisk().contains(QStringLiteral("theme")));
 
-    // A file that is not an object, then no file: written from memory.
+    // A file that is not an object, then no file: written from memory. The
+    // first is copied aside, since it is someone's hand edit (ANTS-8090).
     {
         QFile out(antsDir + "/config.json");
         ASSERT_TRUE(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -354,6 +355,11 @@ TEST(ConfigParseFailureGuard, Ants6473SaveKeepsAnotherProcessChange) {
     second.setFontSize(17);
     EXPECT_EQ(onDisk().value(QStringLiteral("font_size")).toInt(), 17);
     EXPECT_TRUE(onDisk().contains(QStringLiteral("_schema")));
+    const QStringList kept = QDir(antsDir).entryList({QStringLiteral("config.json.corrupt-*")});
+    ASSERT_EQ(kept.size(), 1) << "the hand edit was overwritten with no copy";
+    QFile keptFile(antsDir + '/' + kept.at(0));
+    ASSERT_TRUE(keptFile.open(QIODevice::ReadOnly));
+    EXPECT_EQ(keptFile.readAll(), QByteArray("[1]"));
     ASSERT_TRUE(QFile::remove(antsDir + "/config.json"));
     second.setFontSize(18);
     EXPECT_EQ(onDisk().value(QStringLiteral("font_size")).toInt(), 18);
@@ -469,4 +475,95 @@ TEST(ConfigParseFailureGuard, Ants7015SaveReportsWhetherItWrote) {
         EXPECT_FALSE(QFile::exists(cfgPath + ".tmp")) << "the tmp file was left";
         EXPECT_TRUE(QDir(cfgPath + "/keep").exists());
     }
+}
+
+// ANTS-8090 — Invariant 10: reload().
+namespace {
+void putConfig(const QString &path, const QByteArray &json) {
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(json);
+}
+QByteArray configBytes(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+}  // namespace
+
+TEST(ConfigParseFailureGuard, Ants8090ReloadKeepsSettingsOnAMistake) {
+    QTemporaryDir tmp;
+    ants_test::XdgGuard envGuard;
+    const QString path = setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
+    Config cfg;
+    putConfig(path, R"({"font_size":15,)");
+    EXPECT_FALSE(cfg.reload());
+    EXPECT_EQ(cfg.fontSize(), 14);
+    EXPECT_FALSE(cfg.loadFailed()) << "later changes would not be saved";
+    putConfig(path, R"({"font_size":16})");
+    EXPECT_TRUE(cfg.reload());
+    EXPECT_EQ(cfg.fontSize(), 16);
+
+    // A file that was bad at launch and is mended: its values count, and saving resumes.
+    putConfig(path, "{");
+    Config late;
+    ASSERT_TRUE(late.loadFailed());
+    late.setFontSize(20);
+    putConfig(path, R"({"font_size":17})");
+    EXPECT_TRUE(late.reload());
+    EXPECT_EQ(late.fontSize(), 17);
+    late.setFontSize(18);
+    EXPECT_EQ(fontSizeOnDisk(path), 18);
+}
+
+TEST(ConfigParseFailureGuard, Ants8090ReloadKeepsASaveStillWaiting) {
+    QTemporaryDir tmp;
+    ants_test::XdgGuard envGuard;
+    const QString path =
+        setupSandbox(tmp, envGuard, R"({"font_size":14,"theme":"Dark"})") + "/config.json";
+    HeldFlock held(path);
+    ASSERT_GE(held.fd, 0);
+    Config cfg;
+    cfg.setSaveRetryDelayForTest(20);
+    cfg.setFontSize(15);
+    putConfig(path, R"({"font_size":14,"theme":"Light"})");
+    ASSERT_TRUE(cfg.reload());
+    EXPECT_EQ(cfg.fontSize(), 15) << "the waiting change was dropped";
+    EXPECT_EQ(cfg.theme(), QStringLiteral("Light"));
+    held.release();
+    QElapsedTimer t;
+    t.start();
+    while (fontSizeOnDisk(path) != 15 && t.elapsed() < 5000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        QThread::msleep(10);
+    }
+    EXPECT_EQ(fontSizeOnDisk(path), 15);
+}
+
+// ANTS-8090 — Invariant 11: a save that took in another writer's change is not
+// passed over as our own write.
+TEST(ConfigParseFailureGuard, Ants8090ATakenInChangeStillNeedsApplying) {
+    QTemporaryDir tmp;
+    ants_test::XdgGuard envGuard;
+    const QString path = setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
+    Config cfg;
+    cfg.setFontSize(15);
+    EXPECT_TRUE(cfg.isAppliedOwnWrite(configBytes(path)));
+    Config other;
+    other.setTheme(QStringLiteral("Light"));
+    cfg.setFontSize(16);
+    cfg.setFontSize(17);   // a second save must not hide it
+    EXPECT_FALSE(cfg.isAppliedOwnWrite(configBytes(path)));
+    ASSERT_TRUE(cfg.reload());
+    cfg.setFontSize(18);
+    EXPECT_TRUE(cfg.isAppliedOwnWrite(configBytes(path)));
+}
+
+TEST(ConfigParseFailureGuard, Ants8090AScratchConfigNeverWrites) {
+    QTemporaryDir tmp;
+    ants_test::XdgGuard envGuard;
+    const QString path = setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
+    Config c = Config::scratch({{QStringLiteral("font_size"), 20}});
+    c.setFontSize(21);
+    EXPECT_EQ(c.rawData().value(QStringLiteral("font_size")).toInt(), 21);
+    EXPECT_EQ(fontSizeOnDisk(path), 14);
 }

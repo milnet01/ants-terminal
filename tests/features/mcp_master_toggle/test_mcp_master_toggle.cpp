@@ -153,14 +153,14 @@ TEST(McpMasterToggle, INV6_SettingsMasterCheckbox) {
     EXPECT_TRUE(has(sd, "m_claudeMcpEnabled = new QCheckBox"));
     EXPECT_TRUE(has(sd, "{&D::m_claudeMcpEnabled, &C::claudeMcpEnabled, &C::setClaudeMcpEnabled}"));
     EXPECT_TRUE(has(sd, "mirrorMcpMaster"));
-    // Written in applySettings: it runs the table that row belongs to.
+    // Written by formValues: it runs the table that row belongs to.
     const std::string code = ants_test::stripComments(sd);
     EXPECT_TRUE(has(ants_test::slurpFunctionBody(code, "SettingsDialog::generalChecks()"),
                     "&D::m_claudeMcpEnabled"));
     const std::string apply =
-        ants_test::slurpFunctionBody(code, "void SettingsDialog::applySettings()");
+        ants_test::slurpFunctionBody(code, "QJsonObject SettingsDialog::formValues() const");
     EXPECT_TRUE(has(apply, "generalChecks()"));
-    EXPECT_TRUE(has(apply, "(m_config->*row.set)(now);"));
+    EXPECT_TRUE(has(apply, "(to.*row.set)("));
     const auto general = sd.find("void SettingsDialog::setupGeneralTab");
     const auto created = sd.find("m_claudeMcpEnabled = new QCheckBox");
     const auto nextTab = sd.find("void SettingsDialog::setupAppearanceTab");

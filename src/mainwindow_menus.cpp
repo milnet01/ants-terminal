@@ -968,6 +968,7 @@ void MainWindow::setupSettingsMenu() {
                 connect(sw, &ReplyPagesSwitch::finished, this,
                         &MainWindow::syncClaudeSessionListener, Qt::UniqueConnection);
             connect(m_settingsDialog, &QDialog::finished, this, [this]() {
+                if (m_settingsDialogStale) dropSettingsDialog();
                 if (auto *t = focusedTerminal()) t->setFocus();
             });
         }

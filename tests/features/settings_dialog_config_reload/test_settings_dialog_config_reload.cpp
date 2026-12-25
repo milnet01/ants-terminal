@@ -1,9 +1,9 @@
 // Feature-conformance test for spec.md —
 //
 // Invariant 1 — onConfigFileChanged invalidates m_settingsDialog.
-// Invariant 2 — an open/visible dialog is closed on reload.
+// Invariant 2 — an open/visible dialog stays, and is dropped when it closes.
 // Invariant 3 — destruction uses deleteLater, not raw delete.
-// Invariant 4 — invalidation lives only in onConfigFileChanged.
+// Invariant 4 — invalidation lives only in dropSettingsDialog.
 //
 // Source-grep only. MainWindow is far too heavy to instantiate here —
 // it wires a PTY, builds the tab bar, wires a dozen dialogs; the
@@ -59,35 +59,32 @@ static int runMain() {
            "precondition/onConfigFileChanged-located",
            QStringLiteral("could not locate onConfigFileChanged in the MainWindow sources"));
 
-    // Invariant 1 — cache is nulled.
-    expect(onCfgBody.contains(
-               QStringLiteral("m_settingsDialog = nullptr")),
-           "I1/cache-nulled-in-onConfigFileChanged",
-           QStringLiteral("onConfigFileChanged must set "
-                          "m_settingsDialog = nullptr after reload"));
+    // Invariant 1 — a hidden dialog is dropped.
+    expect(onCfgBody.contains(QStringLiteral(
+               "!m_settingsDialog->isVisible()) dropSettingsDialog();")),
+           "I1/hidden-dialog-dropped-in-onConfigFileChanged");
 
-    // Invariant 2 — if visible, close first.
-    expect(onCfgBody.contains(QStringLiteral("isVisible()")) &&
-               onCfgBody.contains(QStringLiteral("->close()")),
-           "I2/visible-dialog-closed-before-delete",
-           QStringLiteral("onConfigFileChanged must call isVisible() + "
-                          "->close() before scheduling deletion"));
+    // Invariant 2 — an open one is left alone, and dropped when it closes.
+    expect(!onCfgBody.contains(QStringLiteral("->close()"))
+               && onCfgBody.contains(QStringLiteral("m_settingsDialogStale =")),
+           "I2/visible-dialog-left-open");
+    expect(src.contains(QStringLiteral("if (m_settingsDialogStale) dropSettingsDialog();")),
+           "I2/stale-dialog-dropped-on-finish");
 
     // Invariant 3 — deleteLater, not raw delete.
-    expect(onCfgBody.contains(
+    const QString dropBody = extractFunctionBody(src,
+        QStringLiteral("void MainWindow::dropSettingsDialog"));
+    expect(dropBody.contains(
                QStringLiteral("m_settingsDialog->deleteLater()")),
            "I3/uses-deleteLater");
-    expect(!onCfgBody.contains(
+    expect(!src.contains(
                QStringLiteral("delete m_settingsDialog")),
            "I3/no-raw-delete",
-           QStringLiteral("onConfigFileChanged must not use raw "
-                          "`delete m_settingsDialog` — deleteLater() "
-                          "only"));
+           QStringLiteral("no raw `delete m_settingsDialog` — "
+                          "deleteLater() only"));
 
     // Invariant 4 — no other function in this file clears the cache.
-    // The dialog's own `finished` signal does *not* clear the pointer
-    // (see mainwindow.cpp:1578-1580) — it only refocuses the terminal.
-    // So a second `m_settingsDialog = nullptr` anywhere else would be
+    // A second `m_settingsDialog = nullptr` anywhere else would be
     // unexpected, likely a mistaken paste, and we call it out.
     int count = 0;
     int pos = 0;
@@ -97,9 +94,9 @@ static int runMain() {
         pos += needle.size();
     }
     expect(count == 1,
-           "I4/invalidation-scoped-to-onConfigFileChanged",
+           "I4/invalidation-scoped-to-dropSettingsDialog",
            QStringLiteral("expected exactly 1 site nulling "
-                          "m_settingsDialog (onConfigFileChanged), "
+                          "m_settingsDialog (dropSettingsDialog), "
                           "found %1").arg(count));
 
     // Invariant 5 (ANTS-6173) — one function re-applies the settings, and

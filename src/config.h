@@ -654,6 +654,24 @@ public:
     // Empty until the first successful save() of the session.
     const QByteArray &lastWrittenBytes() const { return m_lastWrittenBytes; }
 
+    // True when `onDisk` is what save() last wrote and the screen already
+    // shows it. False after a save that took in another writer's change
+    // (ANTS-8090): the bytes are ours, but nothing has applied that change.
+    bool isAppliedOwnWrite(const QByteArray &onDisk) const {
+        return !m_tookFileChanges && !onDisk.isEmpty() && onDisk == m_lastWrittenBytes;
+    }
+
+    // ANTS-8090 — reads config.json again. A change not saved yet (a busy
+    // lock) is kept and still saved later. False when the file cannot be read
+    // or has a mistake in it: every setting then stays as it is. A missing file
+    // gives the defaults, as a first run does.
+    bool reload();
+
+    // ANTS-8090 — a Config holding `data` that never writes config.json.
+    static Config scratch(const QJsonObject &data);
+    // Takes each top-level key that differs between `was` and `now`, and saves.
+    void takeChanges(const QJsonObject &was, const QJsonObject &now);
+
     // True when the on-disk config.json existed at construction time but
     // failed to parse as a JSON object. In that mode save() becomes a
     // no-op so the next setter doesn't overwrite the user's (corrupt
@@ -682,6 +700,7 @@ private:
     struct NoLoad {};
     explicit Config(NoLoad) {}   // defaults(): skips load()
     void load();
+    void adopt(const QJsonObject &fileData);   // m_data and m_base, migrated
     // Apply on-disk schema migrations from `from` to `to`. Empty
     // arms today; placeholder so a future rename has a canonical
     // home rather than ad-hoc per-getter compatibility shims.
@@ -713,7 +732,8 @@ private:
         ~SaveRetry();
     };
     void scheduleSaveRetry();
-    void mergeFileChanges(const QString &path);   // ANTS-6473; caller holds the write lock
+    // ANTS-6473; caller holds the write lock. False: do not write the file.
+    bool mergeFileChanges(const QString &path);
     SaveRetry m_saveRetry;
 
     QJsonObject m_data;
@@ -722,6 +742,8 @@ private:
     // another Ants process's change to that key survives.
     QJsonObject m_base;
     QByteArray m_lastWrittenBytes;  // bytes of the last successful save() — self-write detection
+    bool m_tookFileChanges = false;   // see isAppliedOwnWrite
+    bool m_scratch = false;
     bool m_loadFailed = false;
     // ANTS-1138 — see autoProfileRulesGeneration().
     quint64 m_autoProfileRulesGen = 0;

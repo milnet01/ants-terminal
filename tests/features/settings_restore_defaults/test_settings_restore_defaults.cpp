@@ -20,12 +20,14 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTemporaryDir>
 
 #include <functional>
@@ -221,7 +223,7 @@ TEST(SettingsRestoreDefaults, AddOnSwitchRowsFollowTheirRunner) {
 }
 
 // ANTS-7404 — Restore Defaults puts back every General-tab setting: change
-// every control, restore, apply, and the saved config matches an untouched one.
+// every control, restore, apply, and nothing is saved, as from an untouched one.
 TEST(SettingsRestoreDefaults, GeneralTabRestoresEverySetting) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -230,12 +232,12 @@ TEST(SettingsRestoreDefaults, GeneralTabRestoresEverySetting) {
     guard.setEnv("XDG_CONFIG_HOME", (tmp.path() + "/config").toUtf8());
     guard.setEnv("XDG_DATA_HOME", (tmp.path() + "/data").toUtf8());
 
-    const QJsonObject untouched = applyGeneral([](QWidget *) {});
-    ASSERT_FALSE(untouched.isEmpty()) << "no config written at " << Config::configPath().toStdString();
+    // ANTS-8090 — Apply saves only what was changed.
+    EXPECT_TRUE(applyGeneral([](QWidget *) {}).isEmpty());
 
     int changed = 0;
     bool sawSwitches = false;
-    const QJsonObject restored = applyGeneral([&](QWidget *general) {
+    const auto changeAll = [&](QWidget *general) {
         // These two install or remove Claude Code add-ons when toggled.
         const QStringList actions = {QStringLiteral("replyPagesSwitch"),
                                      QStringLiteral("workflowPackSwitch")};
@@ -259,19 +261,56 @@ TEST(SettingsRestoreDefaults, GeneralTabRestoresEverySetting) {
             combo->setCurrentIndex((combo->currentIndex() + 1) % combo->count());
             ++changed;
         }
+    };
+    EXPECT_GT(applyGeneral(changeAll).size(), 15) << "the changes are saved without the restore";
+    changed = 0;
+    const QJsonObject restored = applyGeneral([&](QWidget *general) {
+        changeAll(general);
         general->findChild<QPushButton *>(QStringLiteral("restoreDefaultsGeneral"))->click();
     });
     ASSERT_TRUE(sawSwitches) << "the add-on switches have no objectName; the test would toggle them";
     EXPECT_GT(changed, 20);
 
-    QStringList differ;
-    for (auto it = untouched.begin(); it != untouched.end(); ++it) {
-        if (restored.value(it.key()) != it.value()) differ << it.key();
+    EXPECT_TRUE(restored.isEmpty()) << "not restored: "
+                                    << restored.keys().join(", ").toStdString();
+}
+
+// ANTS-8090 — a dialog left open while config.json changes saves what the user
+// changed in it, and leaves the other change alone.
+TEST(SettingsRestoreDefaults, Ants8090ApplyKeepsAChangeMadeElsewhere) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("HOME", tmp.path().toUtf8());
+    guard.setEnv("XDG_CONFIG_HOME", (tmp.path() + "/config").toUtf8());
+    Config cfg;
+    cfg.setOpacity(0.9);
+    SettingsDialog dlg(&cfg);
+
+    Config otherWindow;
+    otherWindow.setOpacity(0.5);
+    otherWindow.setScrollbackLines(12345);
+    ASSERT_TRUE(cfg.reload());
+
+    // The user's own edit: the first shortcut is cleared.
+    auto *table = [&dlg]() -> QTableWidget * {
+        for (auto *t : dlg.findChildren<QTableWidget *>())
+            if (t->rowCount() == Config::defaultKeybindings().size()) return t;
+        return nullptr;
+    }();
+    ASSERT_NE(table, nullptr);
+    qobject_cast<QKeySequenceEdit *>(table->cellWidget(0, 1))->clear();
+    auto *apply = dlg.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply);
+    apply->click();
+
+    const QString action = Config::defaultKeybindings().at(0).first;
+    for (const Config &c : {Config(), cfg}) {
+        EXPECT_DOUBLE_EQ(c.opacity(), 0.5);
+        EXPECT_EQ(c.scrollbackLines(), 12345);
+        EXPECT_EQ(c.keybinding(action), QString()) << "the cleared shortcut came back";
     }
-    for (auto it = restored.begin(); it != restored.end(); ++it) {
-        if (!untouched.contains(it.key())) differ << it.key();
-    }
-    EXPECT_TRUE(differ.isEmpty()) << "not restored: " << differ.join(", ").toStdString();
+    EXPECT_EQ(cfg.rawData().value("keybindings").toObject().size(), 1)
+        << "shortcuts nobody touched were pinned";
 }
 
 // ANTS-8058 — Settings → Plugins turns a plugin off and on.

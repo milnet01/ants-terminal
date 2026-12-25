@@ -3089,6 +3089,12 @@ void MainWindow::syncClaudeSessionListener() {
         m_claudeSessionRequests->setListening(m_config.claudeReplyPagesEnabled());
 }
 
+void MainWindow::dropSettingsDialog() {
+    m_settingsDialogStale = false;
+    m_settingsDialog->deleteLater();
+    m_settingsDialog = nullptr;
+}
+
 void MainWindow::onConfigFileChanged(const QString &path) {
     // Re-entrancy guard. The 0.7.31 attempt at loop prevention was
     // m_configWatcher->blockSignals(true/false) bracketing this slot, but
@@ -3119,13 +3125,12 @@ void MainWindow::onConfigFileChanged(const QString &path) {
     // correct for a genuine EXTERNAL hand-edit. If the bytes on disk are
     // identical to what we last wrote, this event is our own echo — skip
     // the reload, the cached-dialog teardown, and the "Config reloaded"
-    // toast, so the open Settings dialog survives an Apply / tab-switch
-    // (ANTS-1981). A real external edit differs in bytes and falls through.
+    // toast (ANTS-1981). A real external edit differs in bytes and falls
+    // through, and so does a save of ours that took one in (ANTS-8090).
     {
         QFile cf(path);
         if (cf.open(QIODevice::ReadOnly)) {
-            const QByteArray onDisk = cf.readAll();
-            if (!onDisk.isEmpty() && onDisk == m_config.lastWrittenBytes()) {
+            if (m_config.isAppliedOwnWrite(cf.readAll())) {
                 QTimer::singleShot(0, this, [this]() { m_inConfigReload = false; });
                 return;
             }
@@ -3134,7 +3139,14 @@ void MainWindow::onConfigFileChanged(const QString &path) {
 
     // Reload config from disk
     const QString savedTheme = m_config.theme();
-    m_config = Config();
+    if (!m_config.reload()) {
+        showStatusMessage("config.json has a mistake in it, so nothing was changed. "
+                          "Fix the file and save it again.", 10000);
+        // Cleared now: nothing was saved here, and an editor that empties the
+        // file first sends its real change right behind this event.
+        m_inConfigReload = false;
+        return;
+    }
 
     // The cached Settings dialog was constructed with `&m_config` and
     // populated its widgets from the then-current values. `m_config`'s
@@ -3143,14 +3155,11 @@ void MainWindow::onConfigFileChanged(const QString &path) {
     // some tabs cache pre-edit values on sub-widgets that don't re-read
     // the Config pointer on every paint. Dropping the cached instance
     // forces a fresh construction on the next Preferences... open, which
-    // re-reads every field from the live m_config. If the dialog is
-    // currently visible, close it first so the user sees the transition
-    // instead of a silent swap on next show.
-    if (m_settingsDialog) {
-        if (m_settingsDialog->isVisible()) m_settingsDialog->close();
-        m_settingsDialog->deleteLater();
-        m_settingsDialog = nullptr;
-    }
+    // re-reads every field from the live m_config. One the user has open stays,
+    // since another window's save lands here too, and is dropped when it
+    // closes: its Apply saves only what was changed in it (ANTS-8090).
+    if (m_settingsDialog && !m_settingsDialog->isVisible()) dropSettingsDialog();
+    else m_settingsDialogStale = m_settingsDialog != nullptr;
 
     // Re-apply all settings. applyTheme is skipped when the value didn't
     // change because applyTheme rewrites the QSS, restyles every widget,

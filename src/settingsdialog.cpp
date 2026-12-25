@@ -32,6 +32,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QMessageBox>
+#include <vector>
 
 SettingsDialog::SettingsDialog(Config *config, QWidget *parent)
     : QDialog(parent), m_config(config) {
@@ -1397,6 +1398,9 @@ void SettingsDialog::loadSettings() {
         const int idx = m_profileCombo->findText(m_pendingActiveProfile);
         if (idx >= 0) m_profileCombo->setCurrentIndex(idx);
     }
+
+    m_loadedConfig = m_config->rawData();
+    m_loadedForm = formValues();
 }
 
 // ANTS-1178 — a Highlights or Triggers row is saved only when its pattern
@@ -1446,56 +1450,53 @@ bool SettingsDialog::patternsSaveable() {
     return false;
 }
 
-void SettingsDialog::applySettings() {
+QJsonObject SettingsDialog::formValues() const {
+    Config to = Config::scratch(m_loadedConfig);
     // General
     QString shell;   // index 0, the login shell, stores ""
     if (m_shellCombo->currentText() == QLatin1String(kCustomShell))
         shell = m_shellCustom->text().trimmed();
     else if (m_shellCombo->currentIndex() > 0)
         shell = m_shellCombo->currentText();
-    m_config->setShellCommand(shell);
-    m_config->setTabTitleFormat(m_tabTitleFormat->currentData().toString());
-    m_config->setEditorCommand(m_editorCmd->text().trimmed());
-    m_config->setImagePasteDir(m_imagePasteDir->text().trimmed());
-    m_config->setNotificationTimeoutMs(m_notificationTimeout->value() * 1000);
-    m_config->setClaudeContextWindowTokens(m_claudeContextWindow->value());
-    m_config->setClaudeAutoModelSwitch(m_claudeAutoModelSwitch->isChecked());
-    m_config->setClaudeAutoModelHomeTier(m_claudeAutoModelHomeTier->currentData().toString());
-    for (const GeneralCheck &row : generalChecks()) {
-        const bool was = (m_config->*row.get)();
-        const bool now = (this->*row.box)->isChecked();
-        (m_config->*row.set)(now);
-        if (row.applied) row.applied(*m_config, was, now);
-    }
+    to.setShellCommand(shell);
+    to.setTabTitleFormat(m_tabTitleFormat->currentData().toString());
+    to.setEditorCommand(m_editorCmd->text().trimmed());
+    to.setImagePasteDir(m_imagePasteDir->text().trimmed());
+    to.setNotificationTimeoutMs(m_notificationTimeout->value() * 1000);
+    to.setClaudeContextWindowTokens(m_claudeContextWindow->value());
+    to.setClaudeAutoModelSwitch(m_claudeAutoModelSwitch->isChecked());
+    to.setClaudeAutoModelHomeTier(m_claudeAutoModelHomeTier->currentData().toString());
+    for (const GeneralCheck &row : generalChecks())
+        (to.*row.set)((this->*row.box)->isChecked());
 
     // Appearance
-    m_config->setFontFamily(m_fontFamily->currentFont().family());
-    m_config->setFontSize(m_fontSize->value());
-    m_config->setTheme(m_themeCombo->currentText());
-    m_config->setOpacity(m_opacitySlider->value() / 100.0);
-    m_config->setBackgroundBlur(m_backgroundBlur->isChecked());
-    m_config->setTerminalPadding(m_paddingSpinner->value());
-    m_config->setWindowFixedSize(m_fixedWindowSize->isChecked());
-    m_config->setWindowColumns(m_windowColumns->value());
-    m_config->setWindowRows(m_windowRows->value());
-    m_config->setBadgeText(m_badgeEdit->text().trimmed());
-    m_config->setAutoColorScheme(m_autoColorScheme->isChecked());
-    m_config->setDarkTheme(m_darkThemeCombo->currentText());
-    m_config->setLightTheme(m_lightThemeCombo->currentText());
+    to.setFontFamily(m_fontFamily->currentFont().family());
+    to.setFontSize(m_fontSize->value());
+    to.setTheme(m_themeCombo->currentText());
+    to.setOpacity(m_opacitySlider->value() / 100.0);
+    to.setBackgroundBlur(m_backgroundBlur->isChecked());
+    to.setTerminalPadding(m_paddingSpinner->value());
+    to.setWindowFixedSize(m_fixedWindowSize->isChecked());
+    to.setWindowColumns(m_windowColumns->value());
+    to.setWindowRows(m_windowRows->value());
+    to.setBadgeText(m_badgeEdit->text().trimmed());
+    to.setAutoColorScheme(m_autoColorScheme->isChecked());
+    to.setDarkTheme(m_darkThemeCombo->currentText());
+    to.setLightTheme(m_lightThemeCombo->currentText());
 
     // Terminal
-    m_config->setScrollbackLines(m_scrollbackLines->value());
-    m_config->setScrollbackMaxMib(m_scrollbackMaxMib->value());
-    m_config->setShowCommandMarks(m_showCommandMarks->isChecked());
-    m_config->setQuakeMode(m_quakeMode->isChecked());
-    m_config->setQuakeHotkey(m_quakeHotkey->text().trimmed());
+    to.setScrollbackLines(m_scrollbackLines->value());
+    to.setScrollbackMaxMib(m_scrollbackMaxMib->value());
+    to.setShowCommandMarks(m_showCommandMarks->isChecked());
+    to.setQuakeMode(m_quakeMode->isChecked());
+    to.setQuakeHotkey(m_quakeHotkey->text().trimmed());
 
     // AI
-    m_config->setAiEnabled(m_aiEnabled->isChecked());
-    m_config->setAiEndpoint(m_aiEndpoint->text().trimmed());
-    m_config->setAiApiKey(m_aiApiKey->text().trimmed());
-    m_config->setAiModel(m_aiModel->text().trimmed());
-    m_config->setAiContextLines(m_aiContextLines->value());
+    to.setAiEnabled(m_aiEnabled->isChecked());
+    to.setAiEndpoint(m_aiEndpoint->text().trimmed());
+    to.setAiApiKey(m_aiApiKey->text().trimmed());
+    to.setAiModel(m_aiModel->text().trimmed());
+    to.setAiContextLines(m_aiContextLines->value());
 
     // Highlights. ANTS-1178: drop rows whose pattern is invalid or
     // matches the catastrophic-regex shape (`(.+)+`, alternation
@@ -1519,7 +1520,7 @@ void SettingsDialog::applySettings() {
         obj["enabled"] = check ? check->isChecked() : true;
         highlights.append(obj);
     }
-    m_config->setHighlightRules(highlights);
+    to.setHighlightRules(highlights);
 
     // Triggers. Same isUsablePattern gate as Highlights above.
     QJsonArray triggers;
@@ -1537,24 +1538,43 @@ void SettingsDialog::applySettings() {
         obj["enabled"] = check ? check->isChecked() : true;
         triggers.append(obj);
     }
-    m_config->setTriggerRules(triggers);
+    to.setTriggerRules(triggers);
 
     // Keybindings
     for (int row = 0; row < m_keybindingTable->rowCount(); ++row) {
         auto *actionItem = m_keybindingTable->item(row, 0);
         auto *keyEdit = qobject_cast<QKeySequenceEdit *>(m_keybindingTable->cellWidget(row, 1));
-        if (actionItem && keyEdit) {
-            m_config->setKeybinding(actionItem->text(), keyEdit->keySequence().toString());
-        }
+        if (!actionItem || !keyEdit) continue;
+        // Compared as keys: the edit can spell the same shortcut differently.
+        const QKeySequence key = keyEdit->keySequence();
+        if (key != QKeySequence(to.keybinding(actionItem->text())))
+            to.setKeybinding(actionItem->text(), key.toString());
     }
 
-    // Profiles — commit the pending state. Save/Delete/Load slots
+    // Profiles — the pending state. Save/Delete/Load slots
     // mutated m_pendingProfiles + m_pendingActiveProfile only; this
-    // is the single point where they reach m_config. Cancel skips
+    // is the single point where they reach the settings. Cancel skips
     // applySettings entirely so the pending edits are discarded with
     // the dialog.
-    m_config->setProfiles(m_pendingProfiles);
-    m_config->setActiveProfile(m_pendingActiveProfile);
+    to.setProfiles(m_pendingProfiles);
+    to.setActiveProfile(m_pendingActiveProfile);
+
+    return to.rawData();
+}
+
+// ANTS-8090 — only what the user changed here is saved. A setting changed
+// elsewhere while the dialog was open, in another window or by hand, stands.
+void SettingsDialog::applySettings() {
+    std::vector<bool> was;
+    for (const GeneralCheck &row : generalChecks()) was.push_back((m_config->*row.get)());
+    const QJsonObject form = formValues();
+    m_config->takeChanges(m_loadedForm, form);
+    m_loadedForm = form;
+    size_t i = 0;
+    for (const GeneralCheck &row : generalChecks()) {
+        if (row.applied) row.applied(*m_config, was[i], (m_config->*row.get)());
+        ++i;
+    }
 
     // Plugins — collect checked permissions per plugin and persist. We write
     // for every plugin we know about (including ones with zero checked boxes

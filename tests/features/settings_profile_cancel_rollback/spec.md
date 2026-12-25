@@ -26,8 +26,8 @@ QString     m_pendingActiveProfile;
 ```
 
 `loadSettings()` initializes them from `m_config`; the buttons
-mutate the pending pair only; `applySettings()` is the single
-point where they reach `m_config->setProfiles` /
+mutate the pending pair only; `formValues()`, which `applySettings()`
+saves, is the single point where they reach `setProfiles` /
 `setActiveProfile`. Cancel skips applySettings, so the dialog
 closes leaving `m_config` unchanged.
 
@@ -53,7 +53,7 @@ Clicking Load must set `m_pendingActiveProfile = name` but not
 
 ### Invariant 4 — applySettings commits the pending pair
 
-`applySettings()` must call both `setProfiles(m_pendingProfiles)`
+`formValues()` must call both `setProfiles(m_pendingProfiles)`
 and `setActiveProfile(m_pendingActiveProfile)`. Without both
 calls, OK / Apply leave the staged edits dangling.
 
@@ -73,8 +73,8 @@ Source-grep:
 2. The three button slots (Save / Delete / Load) mutate the
    pending pair, not `m_config->setProfiles` directly. Specifically
    the slots must NOT contain `m_config->setProfiles(` —
-   that call should appear ONLY inside applySettings.
-3. `applySettings` calls `setProfiles(m_pendingProfiles)` and
+   a `setProfiles` call should appear ONLY inside formValues.
+3. `formValues` calls `setProfiles(m_pendingProfiles)` and
    `setActiveProfile(m_pendingActiveProfile)`.
 4. `loadSettings` assigns to both pending members from m_config.
 

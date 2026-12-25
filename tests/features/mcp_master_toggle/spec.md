@@ -35,7 +35,7 @@ early return precedes the `/model` injection, the
 *Test:* source-grep ordering.
 
 **INV-6 — Settings master checkbox.** `m_claudeMcpEnabled` is created
-inside `setupGeneralTab`, written in `applySettings`, and drives the
+inside `setupGeneralTab`, saved through `formValues`, and drives the
 `mirrorMcpMaster` cascade. *Test:* source-grep `settingsdialog.cpp`.
 
 **INV-7 — Runtime propagation.** The `settingsChanged` handler calls

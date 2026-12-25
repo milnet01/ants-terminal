@@ -402,6 +402,10 @@ private:
 
     // Settings dialog
     SettingsDialog *m_settingsDialog = nullptr;
+    // ANTS-8090 — config.json changed while the dialog was open, so it is
+    // rebuilt the next time it is asked for.
+    bool m_settingsDialogStale = false;
+    void dropSettingsDialog();
 
     // Broadcast mode. ANTS-5223 — starts off on every launch; never saved.
     bool m_broadcastMode = false;

@@ -56,7 +56,7 @@ the user's prior bytes so they can hand-fix or copy back.
 ### Invariant 3 — save() is suppressed when loadFailed is latched
 
 Once `m_loadFailed == true`, every call to `save()` MUST be a no-op
-until the Config is re-constructed (app restart). This prevents the
+until a `reload()` succeeds or the app restarts. This prevents the
 next setter — which always calls save() — from overwriting the
 corrupt-but-intact config.json with fresh defaults and destroying
 the user's recovery path.
@@ -101,8 +101,10 @@ newer `_schema`. Test: `Ants5106SaveKeepsANewerSchemaStamp`.
 Inside the write lock, `save()` re-reads `config.json`. A top-level key
 this `Config` changed or removed since it last read or wrote the file
 keeps this process's value; every other key takes the file's, and the
-merged result is what this `Config` then holds. A missing file, or one
-that is not a JSON object, is written from memory as before. Test:
+merged result is what this `Config` then holds. A missing or empty file is
+written from memory. So is one that is not a JSON object, once it is copied
+aside as in Invariant 2; where the copy fails, or the file cannot be read, it
+is not written (ANTS-8090). Test:
 `Ants6473SaveKeepsAnotherProcessChange`.
 
 ### Invariant 9 — save() says whether it wrote (ANTS-7015)
@@ -112,6 +114,20 @@ when a latched load failure skips it, when a held lock defers it, and
 when the write fails. Test: `Ants7015SaveReportsWhetherItWrote` covers a
 written save, a skipped one, a deferred one, a failed flush and a failed
 rename.
+
+### Invariant 10 — reload() never loses a setting (ANTS-8090)
+
+`reload()` returns false and changes nothing when `config.json` cannot be read
+or is not a JSON object, and later saves still write. Otherwise it takes the
+file's values, but keeps a change whose save is still waiting for the lock.
+Tests: `Ants8090ReloadKeepsSettingsOnAMistake`,
+`Ants8090ReloadKeepsASaveStillWaiting`.
+
+### Invariant 11 — a change taken in by a save is still applied (ANTS-8090)
+
+After a `save()` that merged another writer's change, `isAppliedOwnWrite()` is
+false until `reload()`, so the window's file watcher applies that change. Test:
+`Ants8090ATakenInChangeStillNeedsApplying`.
 
 ## How this test anchors to reality
 

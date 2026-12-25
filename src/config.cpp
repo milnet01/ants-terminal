@@ -104,17 +104,7 @@ void Config::load() {
     QJsonParseError parseErr{};
     QJsonDocument doc = QJsonDocument::fromJson(raw, &parseErr);
     if (doc.isObject()) {
-        m_data = doc.object();
-        m_base = m_data;   // before migration, so migrated keys count as changed
-        // Schema migration. Pre-stamp configs (no
-        // `_schema` key) are v0; everything written by 0.7.78+
-        // carries the current version. Newer-than-current values
-        // are read as-is — the binary that wrote them owned the
-        // forward-compat decision.
-        const int onDisk = m_data.value(QStringLiteral("_schema")).toInt(0);
-        if (onDisk < kSchemaVersion) {
-            migrate(onDisk, kSchemaVersion);
-        }
+        adopt(doc.object());
         return;
     }
 
@@ -150,6 +140,63 @@ void Config::load() {
                  parseErr.offset,
                  qUtf8Printable(parseErr.errorString()));
     }
+}
+
+void Config::adopt(const QJsonObject &fileData) {
+    m_data = fileData;
+    m_base = m_data;   // before migration, so migrated keys count as changed
+    // Schema migration. Pre-stamp configs (no
+    // `_schema` key) are v0; everything written by 0.7.78+
+    // carries the current version. Newer-than-current values
+    // are read as-is — the binary that wrote them owned the
+    // forward-compat decision.
+    const int onDisk = m_data.value(QStringLiteral("_schema")).toInt(0);
+    if (onDisk < kSchemaVersion) migrate(onDisk, kSchemaVersion);
+}
+
+namespace {
+// `onto` with every top-level change between `was` and `now` made to it.
+QJsonObject withChanges(QJsonObject onto, const QJsonObject &was, const QJsonObject &now) {
+    for (auto it = now.constBegin(); it != now.constEnd(); ++it)
+        if (was.value(it.key()) != it.value()) onto[it.key()] = it.value();
+    for (auto it = was.constBegin(); it != was.constEnd(); ++it)
+        if (!now.contains(it.key())) onto.remove(it.key());
+    return onto;
+}
+}  // namespace
+
+bool Config::reload() {
+    const QString path = configPath();
+    QJsonObject fileData;
+    if (QFileInfo::exists(path)) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) return false;
+        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+        if (!doc.isObject()) return false;
+        fileData = doc.object();
+    }
+    const QJsonObject was = m_base, mine = m_data;
+    // After a failed load nothing here came from the file, so the file wins.
+    const bool keepMine = !m_loadFailed;
+    m_loadFailed = false;
+    m_loadFailureBackupPath.clear();
+    m_lastWrittenBytes.clear();
+    m_tookFileChanges = false;
+    ++m_autoProfileRulesGen;
+    adopt(fileData);
+    if (keepMine) m_data = withChanges(m_data, was, mine);
+    return true;
+}
+
+Config Config::scratch(const QJsonObject &data) {
+    Config c(NoLoad{});
+    c.m_data = data;
+    c.m_scratch = true;
+    return c;
+}
+
+void Config::takeChanges(const QJsonObject &was, const QJsonObject &now) {
+    setRawData(withChanges(m_data, was, now));
 }
 
 namespace {
@@ -193,6 +240,7 @@ void Config::scheduleSaveRetry() {
 }
 
 bool Config::save() {
+    if (m_scratch) return false;
     // Refuse to save when load() latched a parse failure — otherwise a
     // setter-triggered save would overwrite the user's (corrupt but
     // possibly hand-fixable) config.json with whatever empty/default
@@ -240,7 +288,7 @@ bool Config::save() {
     }
     m_saveRetry.pending = false;
     m_saveRetry.retries = 0;
-    mergeFileChanges(path);
+    if (!mergeFileChanges(path)) return false;
 
     // Stamp schema version on every save so the next load
     // can decide whether to migrate. Cheap; idempotent.
@@ -270,19 +318,30 @@ bool Config::save() {
 // ANTS-6473 — a three-way merge at top-level key granularity. A key m_data
 // changed or removed since m_base keeps this process's value; every other
 // key takes the file's, so another process's save since our load survives.
-// A missing file, or one that is not a JSON object, merges nothing: m_data
-// is written whole, as before.
-void Config::mergeFileChanges(const QString &path) {
+// A missing or empty file merges nothing: m_data is written whole. One that is
+// not a JSON object is a hand edit with a mistake in it, so it is copied aside
+// first, and left alone when it cannot be read or copied (ANTS-8090).
+bool Config::mergeFileChanges(const QString &path) {
+    if (!QFileInfo::exists(path)) return true;
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    if (!doc.isObject()) return;
-    QJsonObject merged = doc.object();
-    for (auto it = m_data.constBegin(); it != m_data.constEnd(); ++it)
-        if (m_base.value(it.key()) != it.value()) merged[it.key()] = it.value();
-    for (auto it = m_base.constBegin(); it != m_base.constEnd(); ++it)
-        if (!m_data.contains(it.key())) merged.remove(it.key());
-    m_data = std::move(merged);
+    if (!file.open(QIODevice::ReadOnly)) {
+        ANTS_LOG(DebugLog::Config, "save() skipped — config.json cannot be read");
+        return false;
+    }
+    const QByteArray raw = file.readAll();
+    if (raw.trimmed().isEmpty()) return true;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw);
+    if (!doc.isObject()) {
+        const QString kept = rotateCorruptFileAside(path);
+        ANTS_LOG(DebugLog::Config, "save() over a config.json that does not parse — %s",
+                 kept.isEmpty() ? "skipped, it could not be copied aside"
+                                : qUtf8Printable(QStringLiteral("kept as ") + kept));
+        return !kept.isEmpty();
+    }
+    if (doc.object() != m_base) m_tookFileChanges = true;
+    m_data = withChanges(doc.object(), m_base, m_data);
+    m_base = doc.object();
+    return true;
 }
 
 // Idempotent helper. Compare-then-assign on m_data; returns true only when
@@ -1157,8 +1216,9 @@ QString Config::keybinding(const QString &action, const QString &defaultKey) con
 }
 
 void Config::setKeybinding(const QString &action, const QString &key) {
+    // Against the shortcut in force, so clearing a default one is a change.
+    if (keybinding(action) == key) return;
     QJsonObject kb = m_data.value("keybindings").toObject();
-    if (kb.value(action).toString() == key) return;
     kb[action] = key;
     m_data["keybindings"] = kb;
     save();

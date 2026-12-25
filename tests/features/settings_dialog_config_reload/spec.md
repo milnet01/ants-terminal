@@ -55,13 +55,13 @@ After `onConfigFileChanged` reloads `m_config`, the cached
 so the next `settingsAction` open rebuilds it from the fresh
 `m_config`.
 
-### Invariant 2 — open dialogs are closed on reload
+### Invariant 2 — an open dialog stays open on reload
 
-If the Settings dialog is currently *visible* when
-`onConfigFileChanged` fires, it is closed (not silently swapped
-underneath the user's cursor). The user sees the transition and
-knows to reopen if they want to compare their widget state to the
-just-reloaded values.
+Another Ants window's save reaches `onConfigFileChanged` too, so a dialog that
+is *visible* when it fires is left alone (ANTS-8090). It is marked stale and
+dropped when it closes. Its Apply saves only the settings changed in it
+(`settings_restore_defaults`), so a value it still shows from before the reload
+is not written back.
 
 ### Invariant 3 — destruction routes through deleteLater, not raw delete
 
@@ -71,15 +71,12 @@ The dialog is scheduled for deletion via `deleteLater()`, not
 re-enters. `deleteLater()` defers destruction until the next event-
 loop tick, after any already-queued slots drain.
 
-### Invariant 4 — cache-invalidation is in `onConfigFileChanged`,
-not onConfigChanged
+### Invariant 4 — one function drops the cached dialog
 
-The external-edit reload path is the only place where `m_config` is
-wholesale-reassigned; internal setter mutations (`m_config.setX()`)
-leave the widget state consistent with the Config object because
-the dialog's setters are what wrote those values. The invalidation
-must live in the external-edit path only, or we'd needlessly
-destroy the dialog on every in-app config change.
+`dropSettingsDialog` is the only place that clears `m_settingsDialog`.
+`onConfigFileChanged` calls it for a hidden dialog, and the dialog's `finished`
+handler for a stale one. An in-app config change drops nothing: the dialog's own
+Apply wrote those values.
 
 ### Invariant 5 — one function re-applies the settings on both paths
 
@@ -102,23 +99,12 @@ AuditDialog and SettingsDialog are GUI-heavy Qt widgets; constructing
 a full MainWindow in a feature test is prohibitive. We source-grep
 `src/mainwindow.cpp` for the invariants:
 
-1. Inside `onConfigFileChanged`, the tokens
-   `m_settingsDialog->deleteLater()` and `m_settingsDialog = nullptr`
-   both appear, between the function opener and its closer.
-2. The cached dialog's visibility is checked via `isVisible()` and
-   closed if true (I2).
-3. `deleteLater` is used rather than `delete m_settingsDialog`
-   (I3 — negative grep for `delete m_settingsDialog`).
-4. The invalidation is scoped to `onConfigFileChanged` only —
-   confirmed by checking that no other function in `mainwindow.cpp`
-   contains the same `m_settingsDialog = nullptr` assignment
-   *except* where the dialog's own `finished` signal legitimately
-   clears it (0.7.12 code pattern; not the case here but guarded in
-   case it lands later).
-
-If the cache-invalidation is removed, the invariants 1–3 fail.
-If someone moves the invalidation to the wrong function, invariant
-4 fails.
+1. `onConfigFileChanged` calls `dropSettingsDialog()` for a hidden dialog.
+2. It never closes the dialog, sets `m_settingsDialogStale`, and the
+   `finished` handler drops a stale one.
+3. `dropSettingsDialog` uses `deleteLater`, and no `delete m_settingsDialog`
+   exists.
+4. `m_settingsDialog = nullptr` appears once in the MainWindow sources.
 
 ## Regression history
 

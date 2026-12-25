@@ -156,7 +156,7 @@ TEST(CommandMarkGutter, Main) {
             R"(m_showCommandMarks\s*->\s*setChecked\s*\(\s*m_config->showCommandMarks\s*\(\s*\)\s*\))")))
         fail("settingsdialog.cpp: load path must setChecked(m_config->showCommandMarks())");
     if (!std::regex_search(sdImp, std::regex(
-            R"(m_config->setShowCommandMarks\s*\(\s*m_showCommandMarks->isChecked\s*\(\s*\)\s*\))")))
+            R"(to\.setShowCommandMarks\s*\(\s*m_showCommandMarks->isChecked\s*\(\s*\)\s*\))")))
         fail("settingsdialog.cpp: save path must call setShowCommandMarks(isChecked())");
 
     // (7b) Portal status label uses GlobalShortcutsPortal::isAvailable().

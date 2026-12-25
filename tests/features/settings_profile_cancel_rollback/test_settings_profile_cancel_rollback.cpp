@@ -44,7 +44,7 @@ int countMatches(const std::string &h, const std::string &n) {
 // inside that function specifically (vs. applySettings or
 // loadSettings, which are allowed to call setProfiles).
 std::string extractFnBody(const std::string &src, const std::string &fnName) {
-    const size_t fnStart = src.find("void SettingsDialog::" + fnName);
+    const size_t fnStart = src.find(" SettingsDialog::" + fnName + "(");
     if (fnStart == std::string::npos) return {};
     const size_t openBrace = src.find('{', fnStart);
     if (openBrace == std::string::npos) return {};
@@ -86,11 +86,11 @@ static int runMain() {
 
     // Extract the relevant function bodies.
     const std::string profilesBody  = extractFnBody(cpp, "setupProfilesTab");
-    const std::string applyBody     = extractFnBody(cpp, "applySettings");
+    const std::string applyBody     = extractFnBody(cpp, "formValues");
     const std::string loadBody      = extractFnBody(cpp, "loadSettings");
 
     expect(!profilesBody.empty(), "extract/setupProfilesTab-body-found");
-    expect(!applyBody.empty(),    "extract/applySettings-body-found");
+    expect(!applyBody.empty(),    "extract/formValues-body-found");
     expect(!loadBody.empty(),     "extract/loadSettings-body-found");
 
     // I1+I2+I3 — setupProfilesTab body must NOT contain
@@ -109,11 +109,11 @@ static int runMain() {
     expect(contains(profilesBody, "m_pendingActiveProfile"),
            "I3/load-button-mutates-pending-active-profile");
 
-    // I4 — applySettings commits both pending fields.
+    // I4 — formValues, which applySettings saves, carries both pending fields.
     expect(contains(applyBody, "setProfiles(m_pendingProfiles)"),
-           "I4/applySettings-commits-pendingProfiles");
+           "I4/formValues-carries-pendingProfiles");
     expect(contains(applyBody, "setActiveProfile(m_pendingActiveProfile)"),
-           "I4/applySettings-commits-pendingActiveProfile");
+           "I4/formValues-carries-pendingActiveProfile");
 
     // I5 — loadSettings reinitializes pending state from m_config.
     expect(contains(loadBody, "m_pendingProfiles = m_config->profiles()"),
@@ -121,15 +121,15 @@ static int runMain() {
     expect(contains(loadBody, "m_pendingActiveProfile = m_config->activeProfile()"),
            "I5/loadSettings-reinits-pendingActiveProfile");
 
-    // Sanity — the only `m_config->setProfiles(` call across the
-    // whole file appears inside applySettings. countMatches across
+    // Sanity — the only `setProfiles(` call across the
+    // whole file appears inside formValues. countMatches across
     // the cpp should be 1.
-    int setProfilesCalls = countMatches(cpp, "m_config->setProfiles(");
+    int setProfilesCalls = countMatches(cpp, "to.setProfiles(");
     expect(setProfilesCalls == 1,
            "global/single-setProfiles-call-site",
            "expected 1, got " + std::to_string(setProfilesCalls));
 
-    int setActiveProfileCalls = countMatches(cpp, "m_config->setActiveProfile(");
+    int setActiveProfileCalls = countMatches(cpp, "to.setActiveProfile(");
     expect(setActiveProfileCalls == 1,
            "global/single-setActiveProfile-call-site",
            "expected 1, got " + std::to_string(setActiveProfileCalls));
