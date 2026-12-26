@@ -2241,6 +2241,18 @@ QJsonDocument RemoteControl::cmdProjectSettings(const QJsonObject &req) {
     if (op == QLatin1String("detect") || op == QLatin1String("get"))
         return psDescribe(rootCanonical, settingsPath, op);
 
+    // ANTS-8105 — both come from the repository, and QSaveFile writes through a
+    // link: a cloned project could aim this write at a file outside itself.
+    for (const QString &path : {rootCanonical + QStringLiteral("/.ants"), settingsPath}) {
+        if (QFileInfo(path).isSymLink()) {
+            QJsonObject o = psErr(QStringLiteral("settings_linked"),
+                QStringLiteral("project_settings: %1 is a link, so nothing was written; "
+                               "replace it with a real file or folder").arg(path)).object();
+            o[QStringLiteral("path")] = path;
+            return QJsonDocument(o);
+        }
+    }
+
     // ANTS-2227 — dry_run preview for the write ops (init/set).
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
 

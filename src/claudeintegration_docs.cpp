@@ -1192,7 +1192,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "roadmap, changelog) and the project's languages in `audit`. op:\"init\" writes the detected keys. "
                     "op:\"set\" creates or updates keys (null clears), including "
                     "id_format {prefix?, pattern?} and repo_root. Refusals: bad_args, bad_path, "
-                    "settings_exists, unrecognised_format, id_format_mismatch. "
+                    "settings_exists, settings_linked, unrecognised_format, id_format_mismatch. "
                     "caller_cwd required.");
                 psTool["detail"] = QStringLiteral(
                     "Detect a non-standard project layout and create/update the "

@@ -183,6 +183,7 @@ because source comments cite its section.
 | `no_roadmap_loaded` | The roadmap dialog has no roadmap loaded. | roadmap-tied verb during early startup. |
 | `plan_exists` | Conflicting state: an output file already exists. | `indie_review_dispatch` whose lane reports already exist under `reports_dir`. |
 | `settings_exists` | Conflicting state: a per-project settings file already exists, so a create-only op refuses rather than clobber. Envelope carries `path`. Sibling of `plan_exists` (ANTS-2161). | `project_settings op:"init"` when `<root>/.ants/project.json` is already present (use `op:"set"` to update). |
+| `settings_linked` | `.ants` or `.ants/project.json` is a symbolic link, which a write would follow, possibly out of the project (ANTS-8105). Nothing is written. Envelope carries `path`, the link. | `project_settings op:"init"` or `op:"set"` in a cloned project that ships such a link. |
 | `file_changed` | Apply-time mismatch: source bytes drifted between scan and fix. | `DebtSweepEngine::applyMechanicalFix` (the Audit dialog's debt-sweep tab) after the file was edited. |
 | `not_fixable` | The fix the caller asked for isn't a defined operation here. | `DebtSweepEngine::applyMechanicalFix` with an op the engine doesn't implement. |
 | `unrecognised_format` | The file shape isn't one the parser handles. Envelope additionally carries `expected_format[]` and standardised `hint` (ANTS-1463). | `roadmap_query` against a file that isn't ants-v1 or GFM. |

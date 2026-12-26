@@ -1183,3 +1183,39 @@ TEST(ProjectSettingsVerb, Ants7977DetectReportsTheLanguages) {
     }
     EXPECT_FALSE(settingsCall(root, QStringLiteral("get")).contains(QStringLiteral("audit")));
 }
+
+// INV-30 — a link at .ants or .ants/project.json is refused before anything is
+// written, dry run included, and what it points at is left alone.
+TEST(ProjectSettingsVerb, Ants8105RefusesALinkedSettingsFile) {
+    QTemporaryDir outside;
+    const QString target = canon(outside) + "/project.json";
+    const QString missing = canon(outside) + "/new.json";
+    const QByteArray before = "{\"note\":1}";
+    writeFile(target, QString::fromLatin1(before));
+
+    RemoteControl rc(nullptr);
+    const auto code = [&rc](const QString &root, const char *op, bool dryRun) {
+        QJsonObject req{{"caller_cwd", root}, {"op", op}, {"note", "x"},
+                        {"source_roots", QJsonArray{"src"}}};
+        if (dryRun) req["dry_run"] = true;
+        return rc.cmdProjectSettings(req).object().value("code").toString().toStdString();
+    };
+    for (const char *op : {"set", "init"}) {
+        for (bool dryRun : {true, false}) {
+            QTemporaryDir linkedFile, linkedFolder, dangling;
+            for (QTemporaryDir *d : {&linkedFile, &linkedFolder, &dangling})
+                writeFile(canon(*d) + "/src/a.cpp", QStringLiteral("int a;\n"));
+            ASSERT_TRUE(QDir(canon(linkedFile)).mkdir(QStringLiteral(".ants")));
+            ASSERT_TRUE(QFile::link(target, canon(linkedFile) + "/.ants/project.json"));
+            ASSERT_TRUE(QFile::link(canon(outside), canon(linkedFolder) + "/.ants"));
+            ASSERT_TRUE(QDir(canon(dangling)).mkdir(QStringLiteral(".ants")));
+            ASSERT_TRUE(QFile::link(missing, canon(dangling) + "/.ants/project.json"));
+            for (QTemporaryDir *d : {&linkedFile, &linkedFolder, &dangling})
+                EXPECT_EQ(code(canon(*d), op, dryRun), "settings_linked") << op << dryRun;
+        }
+    }
+    QFile f(target);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll(), before) << "the write went through the link";
+    EXPECT_FALSE(QFile::exists(missing)) << "the write created the link's target";
+}

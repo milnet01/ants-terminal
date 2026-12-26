@@ -145,6 +145,10 @@ the ANTS-2160 suite used for its consumer-wiring check.
   Skipped paths count for nothing. `get` has no `audit`; both echo the
   keys and name a skipped path that is gone.
   *Test:* `Ants7977DetectReportsTheLanguages`.
+- **INV-30** (ANTS-8105) — `op:"init"` and `op:"set"` refuse
+  `settings_linked` when `.ants` or `.ants/project.json` is a symbolic link,
+  dry run and dangling link included. Nothing is written.
+  *Test:* `Ants8105RefusesALinkedSettingsFile`.
 
 - **INV-5/6/10/13 (wiring)** — `project_settings` registered
   `CallerCwdContract::Required` in `claudeintegration.cpp`'s
