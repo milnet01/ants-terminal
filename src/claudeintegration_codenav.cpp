@@ -931,7 +931,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     "Return a structured outline of a file (header comment + "
                     "per-symbol {line, kind, name, signature}) instead of a full "
                     "Read. Languages by extension: cpp/c/glsl, py, md, json, html, "
-                    "sh, asm, cmake, yaml and the brace family. paths:[...] outlines several files; "
+                    "sh, asm, cmake, yaml, dockerfile and the brace family. paths:[...] outlines several files; "
                     "branch on files_found / files_missing, not ok. sizes:true adds "
                     "per-symbol bytes and lines; raw:true returns verbatim bytes. "
                     "caller_cwd required, or \"~global\". Does NOT satisfy the native "
@@ -944,7 +944,8 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     "to grep, which class lives in what file). "
                     "Languages (auto-picked by extension): cpp/c (+ glsl), "
                     "py, md, json, sh (and a shell shebang), asm, cmake "
-                    "(and CMakeLists.txt), yaml, and the brace family — "
+                    "(and CMakeLists.txt), yaml, dockerfile (stages and "
+                    "ENTRYPOINT), and the brace family — "
                     "rust, go, javascript, typescript, java, csharp, "
                     "kotlin, swift, scala, php, ruby, and html. ANTS-4361: a single "
                     "self-contained HTML page — the normal shape for a small "
@@ -1028,6 +1029,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     modeEnum.append("asm");      // ANTS-6801
                     modeEnum.append("cmake");
                     modeEnum.append("yaml");
+                    modeEnum.append("dockerfile");   // ANTS-6804
                     modeProp["enum"]    = modeEnum;
                     modeProp["default"] = "auto";
                     QJsonObject hdrProp;      hdrProp["type"]      = "boolean";

@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`file_outline` reads a Containerfile or Dockerfile: each build stage and the entry point** (ANTS-6804)
+  A review that splits a project into parts now assigns these files too, and `codebase_index` lists them.
+
 - **The File Map window has a "What it is for" column** (ANTS-4914)
   It shows one plain line on each file, read from the comment the file opens with. Claude can ask which files handle a topic and gets the same lines (`codebase_index` `topic`).
 

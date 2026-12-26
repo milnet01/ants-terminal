@@ -90,6 +90,8 @@ enum class Mode {
     Asm,
     Cmake,
     Yaml,
+    // ANTS-6804 — container build files: each FROM stage and the ENTRYPOINT.
+    Dockerfile,
 };
 
 Mode parseMode(const QString &s);
@@ -122,6 +124,9 @@ bool isAsmExt(const QString &ext);
 bool isCmakeExt(const QString &ext);
 bool isCmakeFileName(const QString &fileName);
 bool isYamlExt(const QString &ext);
+// ANTS-6804 — Containerfile or Dockerfile, with a tag after it
+// (Containerfile.android) or a name before it (web.Dockerfile).
+bool isContainerFileName(const QString &fileName);
 
 // True for a C or C++ extension (lowercase, no dot): outlined by the C++ set.
 // True for a brace-family extension (Rust, Go, JS/TS, … — genericLangName).

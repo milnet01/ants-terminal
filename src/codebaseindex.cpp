@@ -81,7 +81,9 @@ bool isIndexableSuffix(const QString &suffixLower) {
 // admits, keeping count and outline in step. The execute bit keeps an
 // extensionless data file such as LICENSE from being opened at all.
 bool isIndexableFile(const QFileInfo &fi) {
-    if (FileOutline::isCmakeFileName(fi.fileName())) return true;  // ANTS-6801
+    if (FileOutline::isCmakeFileName(fi.fileName())  // ANTS-6801
+        || FileOutline::isContainerFileName(fi.fileName()))
+        return true;
     const QString suffix = fi.suffix();
     if (!suffix.isEmpty()) return isIndexableSuffix(suffix.toLower());
     if (!fi.isExecutable()) return false;

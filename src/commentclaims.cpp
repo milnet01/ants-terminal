@@ -47,9 +47,9 @@ Family familyBySuffix(const QString &fileName) {
     // ANTS-6430 — a template reads as the file it makes.
     if (fileName.endsWith(QLatin1String(".in"))) return familyBySuffix(fileName.chopped(3));
     static const QSet<QString> kHashNames = {
-        QStringLiteral("CMakeLists.txt"), QStringLiteral("Makefile"), QStringLiteral("PKGBUILD"),
-        QStringLiteral("Dockerfile"), QStringLiteral("Containerfile")};
-    if (kHashNames.contains(fileName)) return Family::Hash;
+        QStringLiteral("CMakeLists.txt"), QStringLiteral("Makefile"), QStringLiteral("PKGBUILD")};
+    if (kHashNames.contains(fileName) || FileOutline::isContainerFileName(fileName))
+        return Family::Hash;
     static const QSet<QString> kOtherC = {
         QStringLiteral("qml"), QStringLiteral("m"), QStringLiteral("mm"), QStringLiteral("zig"),
         QStringLiteral("jsonc"), QStringLiteral("json5")};   // ANTS-6909 — JSON with comments

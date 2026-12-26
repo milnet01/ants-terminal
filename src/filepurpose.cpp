@@ -20,7 +20,8 @@ bool matches(const QRegularExpression &rx, const QString &text) {
 QString lineMarker(const QFileInfo &file, const QByteArray &head) {
     const QString ext = file.suffix().toLower();
     const QString name = file.fileName();
-    if (FileOutline::isCmakeFileName(name) || FileOutline::isCmakeExt(ext)
+    if (FileOutline::isCmakeFileName(name) || FileOutline::isContainerFileName(name)
+        || FileOutline::isCmakeExt(ext)
         || FileOutline::isShExt(ext) || FileOutline::isYamlExt(ext)
         || ext == QLatin1String("py") || ext == QLatin1String("rb")
         || ext == QLatin1String("toml"))
@@ -54,7 +55,7 @@ bool isEditorLine(const QString &line) {
 bool isDirective(const QString &line) {
     static const QRegularExpression rx(
         QStringLiteral(R"(^(vim?|ex):|^coding[:=]|^shellcheck \w+=|)"
-                       R"(^clang-format (on|off)|^eslint-|^NOLINT|^\$Id|^go:|^\+build |)"
+                       R"(^(syntax|escape)=|^clang-format (on|off)|^eslint-|^NOLINT|^\$Id|^go:|^\+build |)"
                        R"(^(pylint|mypy|flake8|ruff|pyright|type|fmt|isort): |)"
                        R"(^(authors?|date|version): |^[@\\]\w+)"),
         QRegularExpression::CaseInsensitiveOption);

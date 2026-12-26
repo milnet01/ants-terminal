@@ -95308,11 +95308,14 @@ measured Ants adding about 5,250 tokens to every request.
   Source: ANTS-6801 fix, 2026-11-17.
   Lanes: mcp-tools.
 
-- 📋 [ANTS-6804] **file_outline reads a Containerfile or Dockerfile, so the review partition assigns it.**
+- ✅ [ANTS-6804] **file_outline reads a Containerfile or Dockerfile, so the review partition assigns it.**
   DeFragR's Containerfile stayed unassigned after ANTS-6801: file_outline
   has no mode for it, and isIndexableFile admits only what the outline
   reads. Landmarks would be each FROM stage (`AS name`) and ENTRYPOINT.
   Match by file name (Containerfile, Dockerfile, *.Dockerfile).
+  New dockerfile mode in file_outline; isContainerFileName is the one
+  name rule, used by the file filter, the purpose line and
+  comment_claims.
   **Layman:** Container build files are still left out when a review splits a project into parts.
   Kind: enhancement.
   Source: ANTS-6801 fix, 2026-11-17.

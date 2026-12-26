@@ -67,6 +67,13 @@ bool isCmakeFileName(const QString &fileName) {
 bool isYamlExt(const QString &ext) {
     return ext == QLatin1String("yml") || ext == QLatin1String("yaml");
 }
+bool isContainerFileName(const QString &fileName) {
+    // Not a note, an ignore list or a backup beside one.
+    static const QRegularExpression rx(QStringLiteral(
+        R"(^(?:Container|Docker)file(?:\.(?!(?:md|markdown|txt|dockerignore|containerignore|bak|orig)$)[\w.-]+)?$)"
+        R"(|\.(?:container|docker|Container|Docker)file$)"));
+    return rx.match(fileName).hasMatch();
+}
 
 // ANTS-4826 — reads the direct form (`#!/bin/sh`) and the env form
 // (`#!/usr/bin/env bash`), which is what these scripts are actually written with.
@@ -638,6 +645,7 @@ namespace {
 Mode pickModeByExt(const QString &absPath) {
     const QFileInfo fi(absPath);
     if (isCmakeFileName(fi.fileName())) return Mode::Cmake;  // before `.txt` → md
+    if (isContainerFileName(fi.fileName())) return Mode::Dockerfile;
     const QString ext = fi.suffix().toLower();
     if (isCFamilyExt(ext)) return Mode::Cpp;
     if (ext == QLatin1String("py"))  return Mode::Py;
@@ -667,6 +675,7 @@ const char *modeToLanguageString(Mode m) {
         case Mode::Asm:     return "asm";      // ANTS-6801
         case Mode::Cmake:   return "cmake";
         case Mode::Yaml:    return "yaml";
+        case Mode::Dockerfile: return "dockerfile";  // ANTS-6804
         case Mode::Auto:    return "unknown";
     }
     return "unknown";
@@ -684,6 +693,7 @@ QString headerCommentMarker(Mode m) {
         // NOLINTNEXTLINE(bugprone-branch-clone): deliberate
         case Mode::Cmake:   return QStringLiteral("#");
         case Mode::Yaml:    return QStringLiteral("#");
+        case Mode::Dockerfile: return QStringLiteral("#");
         case Mode::Py:      return QStringLiteral("#");
         case Mode::Md:      return QStringLiteral("<!--");
         default:            return QString();
@@ -1250,7 +1260,7 @@ void scanShLine(const QString &line, int lineNo, SymbolSink &out) {
     }
 }
 
-// ANTS-6801 — the NASM, CMake and YAML landmarks below. Captures name=group1.
+// ANTS-6801, ANTS-6804 — the NASM, CMake, YAML and Dockerfile landmarks below. Captures name=group1.
 QRegularExpression landmark(const char *pattern, bool caseless) {
     return cppre::optimized(QString::fromLatin1(pattern),
                             caseless ? QRegularExpression::CaseInsensitiveOption
@@ -1290,6 +1300,20 @@ void scanYamlLine(const QString &line, int lineNo, SymbolSink &out) {
     static const QRegularExpression key = landmark(R"(^([A-Za-z_][\w.-]*)\s*:(?:\s|$))", false);
     const QRegularExpressionMatch m = key.match(line);
     if (m.hasMatch()) out.offer(lineNo, "const", m.captured(1), line);
+}
+
+// A Dockerfile: each stage, by its AS name or else its image, and the
+// ENTRYPOINT. Nothing may follow a FROM, so `from os import path` in a heredoc
+// is not one.
+void scanDockerfileLine(const QString &line, int lineNo, SymbolSink &out) {
+    static const QRegularExpression from =
+        landmark(R"(^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$)", true);
+    static const QRegularExpression entry = landmark(R"(^\s*ENTRYPOINT\b)", true);
+    const QRegularExpressionMatch m = from.match(line);
+    if (m.hasMatch())
+        out.offer(lineNo, "type", m.captured(m.hasCaptured(2) ? 2 : 1), line);
+    else if (entry.match(line).hasMatch())
+        out.offer(lineNo, "const", QStringLiteral("ENTRYPOINT"), line);
 }
 
 // The brace family. Try the typed-function form, then keyword decl, then
@@ -1380,6 +1404,7 @@ Mode parseMode(const QString &s) {
     if (s == QLatin1String("asm"))   return Mode::Asm;   // ANTS-6801
     if (s == QLatin1String("cmake")) return Mode::Cmake;
     if (s == QLatin1String("yaml"))  return Mode::Yaml;
+    if (s == QLatin1String("dockerfile")) return Mode::Dockerfile;
     return Mode::Auto;
 }
 
@@ -1508,6 +1533,7 @@ QJsonObject compute(const QString &absPath,
         case Mode::Asm:     scanAsmLine(line, totalLines, sink);        break;
         case Mode::Cmake:   scanCmakeLine(line, totalLines, sink);      break;
         case Mode::Yaml:    scanYamlLine(line, totalLines, sink);       break;
+        case Mode::Dockerfile: scanDockerfileLine(line, totalLines, sink); break;
         case Mode::Generic: scanGenericLine(line, totalLines, sink);    break;
         case Mode::Auto:
         case Mode::Json:                                                break;

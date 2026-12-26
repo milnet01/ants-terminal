@@ -1,9 +1,10 @@
-// Feature-conformance test for ANTS-6801 — NASM, CMake and YAML in the
-// code-reading verbs. See spec.md.
+// Feature-conformance test for ANTS-6801 and ANTS-6804 — NASM, CMake, YAML and
+// container files in the code-reading verbs. See spec.md.
 
 #include "codebaseindex.h"
 #include "commentclaims.h"
 #include "fileoutline.h"
+#include "filepurpose.h"
 #include "functionsizes.h"
 
 #include <gtest/gtest.h>
@@ -137,11 +138,11 @@ TEST(FileOutlineAsmCmakeYaml, Inv3YamlOutline) {
 TEST(FileOutlineAsmCmakeYaml, Inv4FileFilter) {
     QTemporaryDir dir;
     for (const char *name : {"a.asm", "a.nasm", "a.inc", "a.cmake", "CMakeLists.txt",
-                             "a.yml", "a.yaml"}) {
+                             "a.yml", "a.yaml", "Containerfile"}) {
         writeFile(dir, QString::fromLatin1(name), "x\n");
         EXPECT_TRUE(CodebaseIndex::isIndexableFile(QFileInfo(dir.path() + "/" + name))) << name;
     }
-    for (const char *name : {"Containerfile", "notes.txt"}) {
+    for (const char *name : {"notes.txt", "Dockerfile.md", "Dockerfile.dockerignore"}) {
         writeFile(dir, QString::fromLatin1(name), "x\n");
         EXPECT_FALSE(CodebaseIndex::isIndexableFile(QFileInfo(dir.path() + "/" + name))) << name;
     }
@@ -151,6 +152,7 @@ TEST(FileOutlineAsmCmakeYaml, Inv5ExplicitMode) {
     EXPECT_EQ(FileOutline::parseMode(QStringLiteral("asm")), FileOutline::Mode::Asm);
     EXPECT_EQ(FileOutline::parseMode(QStringLiteral("cmake")), FileOutline::Mode::Cmake);
     EXPECT_EQ(FileOutline::parseMode(QStringLiteral("yaml")), FileOutline::Mode::Yaml);
+    EXPECT_NE(FileOutline::parseMode(QStringLiteral("dockerfile")), FileOutline::Mode::Auto);
 }
 
 TEST(FileOutlineAsmCmakeYaml, Inv6FunctionSizes) {
@@ -179,4 +181,34 @@ TEST(FileOutlineAsmCmakeYaml, Inv7NasmComments) {
     EXPECT_TRUE(texts.contains("Copy engine.")) << texts.join('|').toStdString();
     EXPECT_TRUE(texts.contains("entry point")) << texts.join('|').toStdString();
     EXPECT_FALSE(texts.join('|').contains("b\"")) << texts.join('|').toStdString();
+}
+
+TEST(FileOutlineAsmCmakeYaml, Inv8ContainerFiles) {
+    const char *body =
+        "# syntax=docker/dockerfile:1.7\n"
+        "\n"
+        "# Builds and runs the site.\n"
+        "ARG BASE=node:22\n"
+        "FROM --platform=linux/amd64 ${BASE} AS build\n"
+        "RUN <<EOF python3\n"
+        "from os import path\n"
+        "EOF\n"
+        "from docker.io/library/nginx:1.29\n"
+        "ENTRYPOINT [\"/entry.sh\"]\n";
+    QTemporaryDir dir;
+    for (const char *name : {"Containerfile", "Dockerfile", "Containerfile.android",
+                             "web.Dockerfile"}) {
+        const QString path = writeFile(dir, QString::fromLatin1(name), body);
+        const QJsonObject o = outline(path);
+        EXPECT_EQ(o.value("language").toString().toStdString(), "dockerfile") << name;
+        const auto k = kinds(o);
+        EXPECT_EQ(k.value("build").toStdString(), "type") << name;
+        EXPECT_EQ(k.value("docker.io/library/nginx:1.29").toStdString(), "type") << name;
+        EXPECT_EQ(k.value("ENTRYPOINT").toStdString(), "const") << name;
+        EXPECT_EQ(k.size(), 3) << name;
+        EXPECT_EQ(FilePurpose::fromHead(path, body).toStdString(), "Builds and runs the site") << name;
+    }
+    for (const char *name : {"Dockerfile.md", "Dockerfile.dockerignore"})
+        EXPECT_NE(outline(writeFile(dir, QString::fromLatin1(name), body))
+                      .value("language").toString().toStdString(), "dockerfile") << name;
 }

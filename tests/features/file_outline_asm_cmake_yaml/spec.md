@@ -1,4 +1,4 @@
-# Feature spec: NASM, CMake and YAML in the code-reading verbs (ANTS-6801)
+# Feature spec: NASM, CMake, YAML and container files in the code-reading verbs (ANTS-6801, ANTS-6804)
 
 Status: shipped
 Kind: fix
@@ -15,17 +15,14 @@ the two readability verbs read none of the NASM files.
 
 ## Surface
 
-- `FileOutline::Mode::Asm`, `Mode::Cmake` and `Mode::Yaml`, reached by
-  extension, by an explicit `mode`, and for CMake by the name
-  `CMakeLists.txt`.
+- `FileOutline::Mode::Asm`, `Mode::Cmake`, `Mode::Yaml` and
+  `Mode::Dockerfile`, reached by extension, by an explicit `mode`, for CMake
+  by the name `CMakeLists.txt`, and for a container file by its name.
 - `CodebaseIndex::isIndexableSuffix` and `isIndexableFile` admit the same
   files, so the partition, `codebase_index`, `function_sizes` and
   `comment_claims` all see them.
 - `function_sizes` measures a NASM label and a CMake function.
 - `comment_claims` reads `;` comments in a NASM file.
-
-A `Containerfile` stays out: `file_outline` has no mode for it, and the
-predicate admits only what the outline reads.
 
 ## Invariants
 
@@ -40,14 +37,22 @@ predicate admits only what the outline reads.
 - **INV-3 YAML outline.** A `.yml` or `.yaml` file reports
   `language:"yaml"`. A top-level key is kind `const`; an indented key is not.
 - **INV-4 the file filter.** `isIndexableFile` admits `.asm`, `.nasm`,
-  `.inc`, `.cmake`, `CMakeLists.txt`, `.yml` and `.yaml`. A `Containerfile`
-  and a plain `.txt` file stay out (the control).
-- **INV-5 explicit mode.** `parseMode` accepts `asm`, `cmake` and `yaml`.
+  `.inc`, `.cmake`, `CMakeLists.txt`, `.yml`, `.yaml` and a container file. A
+  plain `.txt` file stays out (the control).
+- **INV-5 explicit mode.** `parseMode` accepts `asm`, `cmake`, `yaml` and
+  `dockerfile`.
 - **INV-6 function sizes.** A NASM label's body runs to the last non-blank
   line before the next symbol. A CMake function's body runs to its
   `endfunction()` line.
 - **INV-7 NASM comments.** `comment_claims` harvests a `;` comment, and a `;`
   inside a quoted string is not one.
+- **INV-8 container files.** `Containerfile`, `Dockerfile`, either one with a
+  tag (`Containerfile.android`) and `web.Dockerfile` report
+  `language:"dockerfile"`. Each `FROM` stage is kind `type`, named by its
+  `AS` name or else its image. `ENTRYPOINT` is kind `const`. A line inside a
+  heredoc such as `from os import path` is not a stage. A note or an ignore
+  list beside one (`Dockerfile.md`, `Dockerfile.dockerignore`) is not a
+  container file. The purpose line skips a `# syntax=` line.
 
 ## Test
 
