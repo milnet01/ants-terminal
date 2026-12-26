@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Opening a second copy of Ants no longer replaces the first copy's saved tabs. The second copy opens without them, shows "Tabs not saved", and does not keep its own tabs when you close it.** (ANTS-8089)
+
 - **Settings keep changes another window or program makes** (ANTS-8090)
   Apply saves only what you changed, and the Settings window stays open when
   config.json changes. A config.json with a mistake in it is not applied, and a

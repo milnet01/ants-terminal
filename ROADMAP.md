@@ -68281,6 +68281,7 @@ the next run.
   .ants/project.json, and the audit block of project_settings
   op:"detect". Ants' own audit window does not apply audit_quiet_rules
   yet; that is its own item.
+  User decision 2026-12-26: a skip Claude adds keeps applying at once.
   **Layman:** One place in a project lists which languages it uses and which folders are third-party, so the audit tools here and in Hearth agree.
   Kind: feature.
   Source: peer-hearth-2026-12-18 (owner idea).
@@ -70924,7 +70925,7 @@ minor tag (next: pre-0.8.0).
   Release note (2026-09-09): no CHANGELOG entry, deliberately — a stale
   source comment. No behaviour.
 
-- 📋 [ANTS-3843] **Make `layman` a mandatory roadmap-item field, at the verb and in the store.**
+- ✅ [ANTS-3843] **Make `layman` a mandatory roadmap-item field, at the verb and in the store.**
   User-decided 2026-08-06, after being shown that the seven other item
   fields (id, id_origin, status, headline, kind, source, project_id) are
   already mandatory at BOTH layers and layman is the only one that is not.
@@ -70957,6 +70958,8 @@ minor tag (next: pre-0.8.0).
   lacks one. What is left is the NOT NULL column, which needs a
   kSchemaVersion bump and so locks older builds out. Waits on the user:
   close as it stands (recommended), or bump.
+  User decision 2026-12-26: closed as it stands. The verb enforces the
+  line; the NOT NULL column is not worth locking older builds out.
   **Layman:** Every roadmap entry will have to carry its plain-English one-liner; right now that line is optional and often missing.
   Kind: implement.
   Source: user-request-2026-08-06.
@@ -128172,7 +128175,7 @@ reader before it was filed.
   Priority: 2 — a broken build could be pushed.
   Lanes: tools, packaging.
 
-- 📋 [ANTS-8089] **Two copies of Ants share and overwrite the same saved tabs.**
+- ✅ [ANTS-8089] **Two copies of Ants share and overwrite the same saved tabs.**
   Waiting-on: user (may a second copy of Ants open without your saved tabs?,
   2026-12-24). Recommended: yes. The first copy takes a lock and owns the
   saved tabs; a later copy neither restores, saves nor deletes them, so its
@@ -128181,6 +128184,10 @@ reader before it was filed.
 
   From the full review:- C229, sessionmanager.cpp: two Ants processes share and overwrite the
     same session files and tab order.
+  Shipped 2026-12-26, as the user decided that day. The first copy holds
+  sessions/owner.lock; a later one opens without the saved tabs and says
+  so. A closing copy marks the lock, so a quick relaunch waits for its
+  save.
   **Layman:** Running Ants twice does not lose tabs or their history.
   Kind: fix.
   Source: review-code 2026-12-23.
@@ -150417,7 +150424,7 @@ reports are asked for separately, each time.
   Kind: ux.
   Source: user-request-2026-06-27 (deferred: "much later").
 
-- 📋 [ANTS-5606] **Roadmap store holds a section's label, heading text, date kind and date as fields, so the dialog stops parsing them out of the title.**
+- 💭 [ANTS-5606] **Roadmap store holds a section's label, heading text, date kind and date as fields, so the dialog stops parsing them out of the title.**
   User decision 2026-10-01: ship ANTS-5604's grid on the parser
   (RoadmapDialog::splitHeadingDate), then move to fields. Add section
   columns (label, title text, date kind, date); split existing headings once
@@ -150432,6 +150439,8 @@ reports are asked for separately, each time.
   builds out of every project, while the dialog already derives them
   with splitHeadingDate. Waits on the user: keep deriving them
   (recommended), or bump, together with ANTS-3843.
+  User decision 2026-12-26: keep deriving the fields with
+  splitHeadingDate; no kSchemaVersion bump for this alone.
   **Layman:** The roadmap database stores each section's version, title and date separately, so the roadmap window shows them without guessing.
   Kind: feature.
   Source: user-request-2026-10-01.
