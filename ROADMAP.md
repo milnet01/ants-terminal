@@ -76891,12 +76891,15 @@ ops; the residual read-path is intentional per ANTS-1372 INV-7
 
 Framework: ctest · Files scanned: 416 · Dimensions: isolation, duplication, assertions, accuracy, splitting, flakiness, hardcoded_data, naming · Raw: 371 · Actionable: 10
 
-- 📋 [ANTS-2061] **Source-grep test helpers (slurp/contains/between/functionBody/writeFile/readFile) copy-pasted across dozens of feature t ….**
+- ✅ [ANTS-2061] **Source-grep test helpers (slurp/contains/between/functionBody/writeFile/readFile) copy-pasted across dozens of feature t ….**
   - File: tests/features/roadmap_log_annotate/test_roadmap_log_annotate.cpp:98
   - Dimension: duplication
   - Severity: MEDIUM
   - Fix: Consolidate the duplicated helpers into tests/_support/ (extend srcgrep.h; add expect/roadmap/xdg helper headers) and include them, instead of re-declaring per file. Pairs with the std::exit migration above (same call sites).
   Progress (2026-06-11): the dominant duplication — the per-file `slurp` helper (213 copies) — is consolidated to ants_test::slurpFile as part of ANTS-2060. srcgrep.h extended (std::string slurpFile overload + squashWhitespace) and tests/_support/xdg_guard.h added (ANTS-2062); expect.h already shared. Remaining: contains/has, writeFile/readFile, between, and the roadmap writeRoadmap/writeCounter helpers are still per-file. NOTE for the follow-up: a blind `contains(`->`ants_test::contains(` rename is UNSAFE — it collides with Qt's member `obj.contains(...)`; the free-function consolidation needs a guarded rename (only definitions + unqualified call sites), so it was deliberately deferred rather than mechanised here.
+  2026-12-26: shared readers, writers and contains in
+  tests/_support/testfiles.h. Copies left behave differently: they
+  assert, return a path, or set permissions.
   **Layman:** The same small test helpers are copy-pasted across dozens of files; move them somewhere shared.
   Kind: implement.
 
@@ -77471,11 +77474,14 @@ Framework: ctest · Files scanned: 284 · Dimensions: performance, flakiness, du
   **Layman:** Merge the duplicated text-scanning helpers into one shared version.
   Kind: implement.
 
-- 📋 [ANTS-1592] **Migrate ~14 monolithic-runMain tests to one TEST() per invariant + ANTS_TEST_SCOPE.**
+- ✅ [ANTS-1592] **Migrate ~14 monolithic-runMain tests to one TEST() per invariant + ANTS_TEST_SCOPE.**
   - File: tests/features (≈14 files):0
   - Dimension: splitting
   - Severity: medium
   - Fix: Migrate to one TEST() per invariant + ANTS_TEST_SCOPE() (the pattern ANTS-1217 / ANTS-1382 established). Mechanical per file.
+  2026-12-26: nineteen files split, one result per case. Splitting 65
+  more was tried and left out: it repeated each setup and added about
+  4,400 lines (branch fix-tests-split).
   **Layman:** Split about 14 large tests into one test per thing being checked, so a failure points somewhere specific.
   Kind: implement.
 
@@ -77587,12 +77593,14 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   **Layman:** About 30 test files each carry their own copy of the same small helper; use the shared one instead.
   Kind: implement.
 
-- 📋 [ANTS-1468] **~10 files inline a naive extractFunctionBody()/extractBody() brace-walker with no string/comment awareness; ants_test::slurpFunctionBody() in srcgrep.h handles string + line/block comment escapes..**
+- ✅ [ANTS-1468] **~10 files inline a naive extractFunctionBody()/extractBody() brace-walker with no string/comment awareness; ants_test::slurpFunctionBody() in srcgrep.h handles string + line/block comment escapes..**
   - File: tests/features/*:0
   - Dimension: duplication
   - Severity: MED
   - Fix: Migrate every local brace-extractor to ants_test::slurpFunctionBody(); delete the duplicates.
   Progress (2026-06-11): 14 local brace-walkers migrated to ants_test::slurpFunctionBody — 7 extractFunctionBody/extractBody (crash_safe_session_persist, config_reload_loop_safety, ui_state_persistence, command_mark_gutter, allowlist_add, scrollback_frozen_view, review_changes_clickable) + 7 functionBody-named (model_switch_deferred_chip, sync_output_snapshot, terminalgrid_image_budget_hardening, model_recommender, terminal_for_caller_isolation, claude_pid_replacement, claude_task_list_session_isolation). github_status_bar already delegated. NOT migrated (different pattern, not brace-walkers): claude_bg_tasks_button + scroll_snapshot_intent (delimiter-scanners); the 5 mcp_* RemoteControl cmd-family delimiter-scans; settings_dialog_config_reload (column-0 "\n}" scan). Residue remains: ~14 more files still inline ad-hoc brace-depth walks under other forms (styled_font_kerning_off, focus_redirect_menu_guard, plugin_manifest_safety, portal_session_close, audit_regex_dos_watchdog, tab_rename_pin, mcp_tool_prefix_tags, paste_dialog_custom, settings_restore_defaults, pty_dtor_off_main_thread, settings_profile_cancel_rollback, et al). LIMITATION discovered: slurpFunctionBody cannot extract a function whose signature carries `= {}` default-argument braces (it latches onto the first `{}` default) — keep a fixed window for those (cf. toolArgv in audit_run_scoped_check).
+  2026-12-26: function bodies are read by slurpFunctionBody; scans
+  anchored on something other than a function keep their own reader.
   **Layman:** Ten test files each hand-roll the same fragile text-scanning helper; use the shared one instead.
   Kind: implement.
 
@@ -77692,11 +77700,12 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   Resolved (2026-06-06): debt_sweep_engine writeFile — ASSERT_TRUE in a void helper only returned from the helper, leaving the calling TEST running on an unwritten file. Replaced with ADD_FAILURE() (attributed to the current TEST → it definitively fails with a clear message) + early return; zero call-site churn across the 15 callers. DebtSweepEngine green.
   Kind: implement.
 
-- 📋 [ANTS-1480] **~30 files use TEST(..., Main) which gives no behavioural signal at the ctest level — fixed once splitting cleanup lands..**
+- ✅ [ANTS-1480] **~30 files use TEST(..., Main) which gives no behavioural signal at the ctest level — fixed once splitting cleanup lands..**
   - File: tests/features/*:0
   - Dimension: naming
   - Severity: LOW
   - Fix:
+  2026-12-26: done with ANTS-1592.
   **Layman:** Many tests are named so generically that a failure does not tell you what actually broke.
   Kind: implement.
 
@@ -77713,13 +77722,14 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   **Layman:** A list of specific things the tests do not currently cover.
   Kind: implement.
 
-- 📋 [ANTS-1482] **Several tests use a 29-test boilerplate pattern, dead PASS-on-success stderr prints, hardcoded machine paths in encode tests.**
+- ✅ [ANTS-1482] **Several tests use a 29-test boilerplate pattern, dead PASS-on-success stderr prints, hardcoded machine paths in encode tests.**
   And comments that have drifted from the asserted counts (e.g. "six
   connects" but asserts 7).
   - File: tests/features/*:0
   - Dimension: verbosity
   - Severity: LOW
   - Fix:
+  2026-12-26: tests print nothing when they pass.
   **Layman:** Tidy up repetitive boilerplate, leftover print statements and hardcoded machine paths in the tests.
   Kind: implement.
 
