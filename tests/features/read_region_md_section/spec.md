@@ -59,6 +59,13 @@ it is unique.
   and `4.2` do not compete. Two headings with the same leading number refuse
   `section_ambiguous`.
 
+- **MD-16 a bolded name (ANTS-4770)** — when no heading matches,
+  `section:"INV-21"` resolves the list item or paragraph that opens with
+  `**INV-21**` or `**INV-21 — …**`, an exact name first. The body is a whole
+  list item, its nested lines included, or a paragraph up to the next bolded
+  one; a heading ends either. A heading that matches always wins, a fenced
+  example never does, and two equal matches refuse `section_ambiguous`.
+
 - **MD-9 inline fence example (ANTS-3674)** — a heading following an inline
   code span that *demonstrates* a fence (```` ```cpp ```` on one line) still
   resolves. CommonMark forbids a backtick inside a backtick fence's info

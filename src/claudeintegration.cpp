@@ -2478,7 +2478,7 @@ const QHash<QString, QString> kArgSummary = {
     {QStringLiteral("file_outline/paths"), QStringLiteral("Several paths in one call; returns files[].")},
     {QStringLiteral("file_outline/sizes"), QStringLiteral("Add bytes and lines to each symbol.")},
     {QStringLiteral("read_region/max_line_bytes"), QStringLiteral("Clip each line to N bytes.")},
-    {QStringLiteral("read_region/section"), QStringLiteral("Markdown heading text or slug; returns that section.")},
+    {QStringLiteral("read_region/section"), QStringLiteral("Markdown heading text or slug, or a bolded name such as \"INV-3\"; returns that section.")},
     {QStringLiteral("find_definition/include_body"), QStringLiteral("Return each definition's body inline.")},
     {QStringLiteral("find_definition/include_locals"), QStringLiteral("Keep local-variable rows when a definition exists.")},
     {QStringLiteral("file_outline/path"), QStringLiteral("File path, repo-relative or absolute, under the project.")},

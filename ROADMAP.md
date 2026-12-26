@@ -87675,7 +87675,7 @@ shipped note, which is the staleness discipline ANTS-4741 exists to prompt.
   Source: Charls_Site_Ants_MCP_Feedback.md 2026-08-31.
   Lanes: mcp.
 
-- 📋 [ANTS-4770] **read_region section mode cannot address a bolded list-item anchor, which is how per-feature test contracts number invariants.**
+- ✅ [ANTS-4770] **read_region section mode cannot address a bolded list-item anchor, which is how per-feature test contracts number invariants.**
   FILED AS CONSIDERED, not planned, because the reporter explicitly scoped it
   low and named the condition under which it should be declined.
 
@@ -87705,6 +87705,8 @@ shipped note, which is the staleness discipline ANTS-4741 exists to prompt.
   2026-12-26: Moved to planned as a fallback only: when no heading
   matches, a bolded list-item anchor (- **INV-N**) is tried, so the
   heading contract does not change.
+  Fallback only: any heading match wins, so the heading contract is
+  unchanged. Two equal matches refuse section_ambiguous.
   **Layman:** A tool that reads one named part of a document cannot address invariants written as bulleted list items.
   Kind: enhancement.
   Source: finbreak_Ants_MCP_Feedback.md 2026-08-31.

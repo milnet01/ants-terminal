@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`read_region` finds a rule by its bold name, such as `section:"INV-3"`** (ANTS-4770)
+  It tries this only when no heading matches, and returns the whole list item or paragraph.
+
 - **`file_outline` reads a Containerfile or Dockerfile: each build stage and the entry point** (ANTS-6804)
   A review that splits a project into parts now assigns these files too, and `codebase_index` lists them.
 

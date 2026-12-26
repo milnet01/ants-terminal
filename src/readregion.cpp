@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <climits>
 #include <functional>
+#include <utility>
 
 // ANTS-4700 — see readregion.h. The body is ANTS-1876's, moved here so the
 // per-line clip and workspace_search's `max_match_bytes` cannot drift on the
@@ -576,6 +577,85 @@ static bool takeUnique(const QVector<int> &cands, const QVector<MarkdownScan::He
     return false;
 }
 
+// ANTS-4770 — the names in bold that open a list item or a paragraph
+// (`- **INV-1**`), which is how a test contract numbers its rules. Fed every
+// line in order, as HeadingScanner is.
+class BoldNameScanner {
+public:
+    void feed(const QString &line) {
+        ++m_lineNo;
+        const bool afterBlank = std::exchange(m_afterBlank, false);
+        if (m_fence.feed(line)) {
+            m_lastText = m_lineNo;
+            return;
+        }
+        static const QRegularExpression rx(QStringLiteral(
+            R"(^( *)((?:[-*+]|\d+[.)]) +)?(?:\*\*(.+?)\*\*)?)"));
+        const QRegularExpressionMatch m = rx.match(line);
+        const bool item = m.hasCaptured(2), named = m.hasCaptured(3);
+        const qsizetype indent = m.capturedLength(1);
+        if (line.trimmed().isEmpty()) {
+            m_afterBlank = true;
+            return;
+        }
+        const bool heading = MarkdownScan::atxHeading(line).level > 0;
+        // A list item ends at its sibling or at a paragraph outside it; a
+        // paragraph's text runs to the next name.
+        erase_if(m_open, [&](const Open &o) {
+            const bool ends = heading
+                || (indent <= o.indent && (o.item ? item || afterBlank : named));
+            if (ends) m_out[o.index].endLine = m_lastText;
+            return ends;
+        });
+        m_lastText = m_lineNo;
+        if (!named) return;
+        const QString text = m.captured(3);
+        m_open.push_back({m_out.size(), indent, item});
+        m_out.push_back({m_lineNo, 0, text, headingSlug(text), 0, 0});
+    }
+
+    QVector<MarkdownScan::Heading> finish() {
+        for (const Open &o : m_open) m_out[o.index].endLine = m_lastText;
+        return m_out;
+    }
+
+private:
+    struct Open {
+        qsizetype index;
+        qsizetype indent;
+        bool item;
+    };
+    MarkdownScan::FenceTracker m_fence;
+    QVector<MarkdownScan::Heading> m_out;
+    QVector<Open> m_open;     // names whose text is still running
+    int m_lineNo = 0;
+    int m_lastText = 0;       // the last line that was not blank
+    bool m_afterBlank = false;
+};
+
+// The bolded name `wantSlug` means, an exact one first. False when none does;
+// true with *r ambiguous when several do.
+bool resolveBoldName(const QVector<MarkdownScan::Heading> &names, const QString &wantSlug,
+                     SecRange *r) {
+    if (wantSlug.isEmpty()) return false;
+    for (const bool exact : {true, false}) {
+        QVector<int> cands;
+        for (int i = 0; i < names.size(); ++i)
+            if (exact ? names[i].slug == wantSlug
+                      : names[i].slug.startsWith(wantSlug + QLatin1Char('-')))
+                cands.push_back(i);
+        int idx = -1;
+        if (takeUnique(cands, names, &idx, r)) return true;
+        if (idx < 0) continue;
+        r->found = true;
+        r->start = names[idx].line;
+        r->end = names[idx].endLine;
+        r->slug = names[idx].slug;
+        return true;
+    }
+    return false;
+}
+
 SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
     SecRange r;
     QFile f(absPath);
@@ -594,11 +674,14 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
     // ANTS-6502 — streamed: the scanner holds the headings, never the
     // document, and sees at most kScanLineBytes of any one line.
     MarkdownScan::HeadingScanner scan;
+    BoldNameScanner nameScan;
     QByteArray scratch;
     while (!f.atEnd()) {
         QByteArray raw = BoundedReadLine::readKeep(f, kScanLineBytes, scratch);
         if (raw.endsWith('\n')) raw.chop(1);
-        scan.feed(QString::fromUtf8(raw));
+        const QString line = QString::fromUtf8(raw);
+        scan.feed(line);
+        nameScan.feed(line);
     }
     const QVector<MarkdownScan::Heading> heads = scan.finish();
 
@@ -645,6 +728,7 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
             if (idx >= 0) break;
         }
     }
+    if (idx < 0 && resolveBoldName(nameScan.finish(), wantSlug, &r)) return r;
     if (idx < 0) {
         // ANTS-4350 — not found, but not a dead end: the headings are already
         // parsed at this point and the old code discarded them.
@@ -865,7 +949,7 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
             env["ok"] = false;
             env["code"] = QStringLiteral("section_not_found");
             env["error"] = QStringLiteral(
-                "read_region: no markdown heading matches section: %1")
+                "read_region: no markdown heading or bolded name matches section: %1")
                     .arg(opts.section);
             // ANTS-4350 — same field and shape the ambiguous branch emits, so
             // a caller handles both refusals with one code path.

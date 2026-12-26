@@ -599,3 +599,49 @@ TEST(ReadRegionMdSection, Ants4520FencedQuotedHeadingIsStillNotAHeading) {
     EXPECT_FALSE(env.value("ok").toBool())
         << "a quoted heading inside a fence is sample text, not syntax";
 }
+
+// ANTS-4770 — MD-16. A test contract numbers its rules in bold, not by heading.
+TEST(ReadRegionMdSection, Ants4770BoldedNameResolvesWhenNoHeadingDoes) {
+    QTemporaryDir dir;
+    static const char *kContract =
+        "# Contract\n"                            // 1
+        "\n"                                      // 2
+        "- **INV-1** — the first.\n"              // 3
+        "  More of it.\n"                         // 4
+        "  - nested item\n"                       // 5
+        "\n"                                      // 6
+        "  A second paragraph.\n"                 // 7
+        "- plain item\n"                          // 8
+        "- **INV-10 — a title.** Ten.\n"          // 9
+        "\n"                                      // 10
+        "Prose after the list.\n"                 // 11
+        "\n"                                      // 12
+        "**RULE-1 — the listing.** Text.\n"       // 13
+        "\n"                                      // 14
+        "- its own list\n"                        // 15
+        "\n"                                      // 16
+        "**RULE-2.** Next.\n"                     // 17
+        "\n"                                      // 18
+        "```\n"                                  // 19
+        "- **INV-7** sample\n"                    // 20
+        "```\n"                                  // 21
+        "## Setup notes\n"                        // 22
+        "- **Setup** — an item.\n"                // 23
+        "- **TWICE** — one.\n"                    // 24
+        "- **TWICE** — two.\n";                   // 25
+    const QString path = writeDoc(dir, "spec.md");
+    const auto lines = [&](const char *want) {
+        const QJsonObject env = extractFrom(path, kContract, want);
+        return env.value("ok").toBool()
+            ? std::to_string(env.value("start_line").toInt()) + "-"
+                + std::to_string(env.value("end_line").toInt())
+            : env.value("code").toString().toStdString();
+    };
+    EXPECT_EQ(lines("INV-1"), "3-7") << "not INV-10, and with its nested lines";
+    EXPECT_EQ(lines("INV-10"), "9-9");
+    EXPECT_EQ(lines("RULE-1"), "13-15");
+    EXPECT_EQ(lines("rule-2"), "17-21");
+    EXPECT_EQ(lines("Setup"), "22-25") << "a heading wins";
+    EXPECT_EQ(lines("INV-7"), "section_not_found") << "a fenced example";
+    EXPECT_EQ(lines("TWICE"), "section_ambiguous");
+}

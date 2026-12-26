@@ -1592,7 +1592,10 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                             "the next heading that is less deeply quoted, or "
                             "equally quoted at the same-or-higher level, so a "
                             "quoted block cannot swallow the plain section "
-                            "after it. Mutually exclusive with the other "
+                            "after it. ANTS-4770: when no heading matches, a "
+                            "list item or paragraph that opens with the name in "
+                            "bold (`- **INV-21** …`) resolves by that name. "
+                            "Mutually exclusive with the other "
                             "selectors. Echoes section + the resolved "
                             "section_slug.");
                     QJsonObject mbProp; mbProp["type"] = "integer";
@@ -1765,7 +1768,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     { QJsonObject p; p["type"] = "string";
                       p["description"] = QStringLiteral(
                           "Markdown section selector (.md): a heading slug or "
-                          "text (ANTS-2221).");
+                          "text, or a bolded name such as INV-3.");
                       ip["section"] = p; }
                     { QJsonObject p; p["type"] = "string";
                       p["description"] = QStringLiteral(
