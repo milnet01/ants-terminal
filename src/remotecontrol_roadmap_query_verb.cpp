@@ -2118,6 +2118,10 @@ auto RemoteControl::RoadmapQueryCall::parseMode() -> std::optional<QJsonDocument
     // closed as ANTS-3698 — and the reporter framed this as the last known
     // member of it, which is why it was taken despite being self-correcting.
     if (mode == QLatin1String("sections")) mode = QStringLiteral("section_index");
+    // ANTS-5284 — with an id named, "by_id" is the bullets lookup by another
+    // name. Without one there is nothing to look up, and it refuses below.
+    if (mode == QLatin1String("by_id") && !(idArg.isEmpty() && idsArg.isEmpty()))
+        mode = QStringLiteral("bullets");
     // ANTS-3617 — one list, used both to validate and to tell the caller
     // what was allowed. Previously the four modes were spelled out as a
     // chain of `!=` and the refusal named only the rejected value, so a

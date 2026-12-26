@@ -24,9 +24,10 @@ worth closing.
 
 | # | Asserts |
 |---|---------|
-| G1 | `mode:"by_id"` still refuses `bad_mode`, still carries `accepted`, and now carries a `hint` naming both `id` and `ids`. |
+| G1 | `mode:"by_id"` without an `id` or `ids` still refuses `bad_mode`, still carries `accepted`, and now carries a `hint` naming both `id` and `ids`. |
 | G2 | The hint is a property of `bad_mode`, not of the string `"by_id"` — `by-id`, `byId`, `single` and `item` all get it. |
 | G3 | A valid mode (`headline_only`) carries **no** hint. |
+| G4 | (ANTS-5284) `mode:"by_id"` with `id` or `ids` answers as `mode:"bullets"` does. |
 
 **Behavioural, not a source-scrape, deliberately.** The sibling
 `roadmap_query_id_body_cap` exists because ANTS-3402 shipped with
