@@ -67,7 +67,8 @@ TEST_F(McpResultOffload, Inv1EligibilityAndRequestResolution) {
     // tree, the largest at 1.76 MB, with no handle to hand back.
     for (const char *t : {"source_scrapes", "comment_claims", "doc_lint",
                           "doc_symbols", "doc_integrity", "duplicate_blocks",
-                          "trace", "find_caller", "subsystem", "session_returns"})
+                          "trace", "find_caller", "subsystem", "session_returns",
+                          "function_sizes"})   // ANTS-6427 — 99 KB at top:500
         EXPECT_TRUE(mcp::isOffloadEligible(QString::fromUtf8(t))) << t;
     for (const char *t : {"apply_edits", "roadmap_log", "get_session_info",
                           "token_usage", "tool_info", "read_spill"})

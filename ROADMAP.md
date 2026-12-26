@@ -96597,11 +96597,14 @@ measured Ants adding about 5,250 tokens to every request.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
-- 📋 [ANTS-6427] **Let `duplicate_blocks`, `function_sizes` and `comment_claims` write a whole-tree result to a spill file and return only a summary.**
+- ✅ [ANTS-6427] **Let `duplicate_blocks`, `function_sizes` and `comment_claims` write a whole-tree result to a spill file and return only a summary.**
   The readability orchestrator ran these three verbs over all of src/ through a
   scripted stdio client of build/ants-mcpd, because their replies were too
   large to take into its context. A spill-to-file option (read back with
   read_spill) would make that route unnecessary.
+  2026-12-26: Shipped. ANTS-6351 had already made duplicate_blocks and
+  comment_claims spill; function_sizes now does too. comment_claims with
+  offload:true is no longer cut to one page, so the whole list is in the file.
   **Layman:** Whole-project scans can save their big results to a file instead of flooding the session.
   Kind: enhancement.
   Source: self-found 2026-11-06 codebase review run.

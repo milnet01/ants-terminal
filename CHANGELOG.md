@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`function_sizes` and `comment_claims` can save a whole-project scan to a file** (ANTS-6427)
+  The reply is a short summary with a handle that `read_spill` pages. `comment_claims` needs `offload:true` for the uncut list.
+
 - **audit_dismiss can hide one kind of false warning across many files** (ANTS-6363)
   Give `rule`, `path_glob`, `line_regex` and `reason`: it adds the entry to `.audit_allowlist.json` and says how many findings of the last run it covers.
 

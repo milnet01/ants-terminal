@@ -434,7 +434,9 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "unless asked; paths defaults to source_roots, else src, else the "
                         "root. Findings "
                         "are never cut to fit; candidates are cut to the reply's size cap "
-                        "(ANTS-7813), and warning and next_offset say how to page the rest.");
+                        "(ANTS-7813), and warning and next_offset say how to page the rest. "
+                        "offload:true with a limit above scanned.candidates_total puts the "
+                        "whole list in one file (ANTS-6427).");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -460,6 +462,10 @@ void appendToolSchemasReports(QJsonArray &tools) {
                             "Candidates to skip (default 0): pass back next_offset for the rest.");
                         props["offset"] = p;
                     }
+                    props["offload"] = QJsonObject{   // ANTS-6427
+                        {"type", "boolean"},
+                        {"description", QStringLiteral(
+                             "true: every row up to limit, none cut for size; a large reply goes to a file for read_spill.")}};
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));
                     schema["properties"] = props;

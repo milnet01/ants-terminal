@@ -45,7 +45,7 @@ QJsonDocument RemoteControl::cmdCommentClaims(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("comment_claims"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(CommentClaims::run(
-        root, ants::pickPresentKeys(req, {"paths", "exclude", "limit", "offset",
+        root, ants::pickPresentKeys(req, {"paths", "exclude", "limit", "offset", "offload",
                                           "include_tests", "include_generated"})));
 }
 

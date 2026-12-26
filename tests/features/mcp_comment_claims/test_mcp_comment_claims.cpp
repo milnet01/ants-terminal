@@ -336,6 +336,18 @@ TEST(CommentClaims, Ants7813FindingsSurviveACandidateFlood) {
     }
     EXPECT_EQ(seen, 400);
 
+    // ANTS-6427 — offload:true sends the reply to a file, so nothing is cut
+    // for size; `limit` still caps. offload:false keeps the size cut.
+    const QJsonObject whole = call(dir, {{QStringLiteral("offload"), true}});
+    EXPECT_EQ(whole.value(QStringLiteral("candidates")).toArray().size(), 400);
+    EXPECT_FALSE(whole.contains(QStringLiteral("warning")));
+    EXPECT_FALSE(whole.value(QStringLiteral("scanned")).toObject()
+                     .value(QStringLiteral("rows_truncated")).toBool());
+    EXPECT_EQ(call(dir, {{QStringLiteral("offload"), true}, {QStringLiteral("limit"), 300}})
+                  .value(QStringLiteral("candidates")).toArray().size(), 300);
+    EXPECT_LT(call(dir, {{QStringLiteral("offload"), false}})
+                  .value(QStringLiteral("candidates")).toArray().size(), 400);
+
     // A reply under the cap is untouched: no warning, nothing marked cut.
     std::unique_ptr<QTemporaryDir> small(fixture());
     const QJsonObject s2 = call(*small);

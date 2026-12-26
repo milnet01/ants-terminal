@@ -9,6 +9,7 @@
 #include "commentclaims.h"
 #include "digitseparator.h"
 #include "mcprefusal.h"
+#include "mcpspill.h"
 
 #include "codewalk.h"
 #include "fileoutline.h"
@@ -753,12 +754,14 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     // are leads. A reply over the soft cap spills, and the spill previews one
     // array and dropped the findings beside it, so candidates are cut to fit.
     // Findings alone over the cap still spill, as the previewed array.
+    // ANTS-6427 — a caller naming offload:true wants the whole list in a file.
+    const bool toFile = args.contains(QStringLiteral("offload")) && mcp::offloadRequested(args);
     const int cap = PaginationEngine::softCapBytes();
     const auto bytes = [](const QJsonValue &v) {
         return v.isArray() ? QJsonDocument(v.toArray()).toJson(QJsonDocument::Compact).size()
                            : QJsonDocument(v.toObject()).toJson(QJsonDocument::Compact).size();
     };
-    if (bytes(env) > cap) {
+    if (!toFile && bytes(env) > cap) {
         constexpr qint64 kHintRoom = 384;
         QJsonObject bare = env;
         bare[QStringLiteral("candidates")] = QJsonArray();
