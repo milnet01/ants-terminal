@@ -37,11 +37,6 @@ QByteArray ba(std::initializer_list<unsigned char> bytes) {
     return out;
 }
 
-
-// ---- Engine tests --------------------------------------------------
-
-// ---- Wiring tests (source-grep) -----------------------------------
-
 }  // namespace
 
 TEST(RcC1ByteFilter, PV1EmptyInput) {

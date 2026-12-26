@@ -28,7 +28,6 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-
 // Build a scrollback fixture: N lines of `length` ASCII chars each
 // (plus a trailing newline per line). Lines are numbered so trim
 // direction (head vs tail) is verifiable: line 0 is oldest, line
@@ -45,10 +44,6 @@ QString fixture(int lines, int chars_per_line) {
     }
     return out;
 }
-
-// ---- Engine tests --------------------------------------------------
-
-// ---- Wiring tests (source-grep) -----------------------------------
 
 }  // namespace
 

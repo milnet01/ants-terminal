@@ -41,7 +41,6 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-
 // Quick check of dir mode bits. Returns -1 on failure, mode-bits
 // masked with 0777 on success.
 int dirMode(const QString &path) {
@@ -50,10 +49,6 @@ int dirMode(const QString &path) {
     if (!S_ISDIR(st.st_mode)) return -1;
     return st.st_mode & 0777;
 }
-
-// ---- Engine tests --------------------------------------------------
-
-// ---- Wiring tests (source-grep) -----------------------------------
 
 }  // namespace
 
