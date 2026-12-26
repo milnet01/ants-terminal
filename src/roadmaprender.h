@@ -203,10 +203,9 @@ struct Outcome {
 };
 
 // ANTS-3808 § 2.4 — one bullet's markdown, byte-identical to what the file
-// writer below emits for this item. Exported for ANTS-3793's reader seam, whose
-// `BulletRecord::body` is defined as this text and which cannot reach a
-// file-local function; the alternative is a second renderer that has to be kept
-// in step by hand.
+// writer below emits for this item. ANTS-3793's reader seam parses the same
+// lines into its `BulletRecord`, through bulletLines() with plainLaymanAt
+// cleared: a record shows a stored Layman label as stored, not bold (ANTS-4685).
 //
 // ANTS-4977 superseded ANTS-3820's precondition: every status has a marker
 // now, `dropped` included (🚫), so the head line always re-parses.
@@ -242,6 +241,9 @@ struct TrailerLines {
     QStringList keys() const;
 };
 TrailerLines trailerLines(const RoadmapStore::ItemWrite &it);
+// The reverse of that bolding: `text` with a `**Layman:**` that opens a line
+// made plain, for finding text copied from the file in a stored body.
+QString withPlainLaymanLabel(const QString &text);
 // bulletText() with `emitted` already computed by trailerLines(it), for a
 // caller that needs both (ANTS-6049: the store read paid for it twice).
 QString bulletText(const RoadmapStore::ItemWrite &it, const TrailerLines &emitted);

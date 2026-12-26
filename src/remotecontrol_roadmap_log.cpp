@@ -3417,6 +3417,22 @@ QJsonDocument rlAmendHeadlineInStore(const RlAmendCall &c, const RlAmendTarget &
     return QJsonDocument(env);
 }
 
+// ANTS-4685 — WrapMatch::patchOnce on a stored body, retried with a bold
+// Layman label made plain: the file shows a stored plain one bold, so text
+// copied from the file misses. The label in `newText` follows, so the body
+// keeps the form it had.
+WrapMatch::Patch rlPatchStoredBody(const QString &body, const QString &oldText,
+                                   const QString &newText) {
+    const WrapMatch::Patch patch =
+        WrapMatch::patchOnce(body, oldText, newText, WrapMatch::Indent::None);
+    const QString plainOld = RoadmapRender::withPlainLaymanLabel(oldText);
+    if (patch.hits > 0 || patch.structuredBlock || plainOld == oldText)
+        return patch;
+    return WrapMatch::patchOnce(body, plainOld,
+                                RoadmapRender::withPlainLaymanLabel(newText),
+                                WrapMatch::Indent::None);
+}
+
 // The miss refusal of amend_body's store path, with every hint that applies.
 QJsonDocument rlStoreBodyMiss(const QString &oldText, const QString &matchedHeadline,
                               const RoadmapStore::ItemWrite &before) {
@@ -3432,14 +3448,18 @@ QJsonDocument rlStoreBodyMiss(const QString &oldText, const QString &matchedHead
     // roadmap_query include_body:true returns them INSIDE `body`.
     // So a caller reads one back verbatim, passes it as old_text,
     // and is told it is not there. Name the op that does reach it
-    // rather than leaving a dead end.
+    // rather than leaving a dead end. Not for a label the stored body holds:
+    // amend_field refuses that one as field_shadowed_by_body.
     static const QStringList kTrailerLabels = {
         QStringLiteral("Layman:"), QStringLiteral("Kind:"),
         QStringLiteral("Source:"), QStringLiteral("Lanes:"),
         QStringLiteral("Evidence:")};
     QString hitLabel;
     for (const QString &lbl : kTrailerLabels)
-        if (oldText.contains(lbl)) { hitLabel = lbl; break; }
+        if (oldText.contains(lbl) && !before.body.contains(lbl)) {
+            hitLabel = lbl;
+            break;
+        }
     if (!hitLabel.isEmpty()) {
         QJsonObject tenv;
         tenv[QStringLiteral("ok")]    = false;
@@ -3527,8 +3547,8 @@ QJsonDocument rlAmendBodyInStore(const RlAmendCall &c, const RlAmendTarget &t,
     // paths cannot answer one old_text differently. Indent::None:
     // the store holds the body as an UNINDENTED residual the render
     // indents on the way out, so prefixing here would double it.
-    const WrapMatch::Patch patch = WrapMatch::patchOnce(
-        before.body, oldText, newText, WrapMatch::Indent::None);
+    const WrapMatch::Patch patch =
+        rlPatchStoredBody(before.body, oldText, newText);
     const int hits = patch.hits;
     if (patch.structuredBlock) return rlWrappedBlockErr();  // ANTS-4612
     if (hits == 0)
@@ -4287,9 +4307,7 @@ void rlPutFieldValues(QJsonObject &row, const RlFieldChange &c, const QString &o
 //
 // The workaround was one-way: declaring `Layman:` at a line start in the body
 // does set the column, last-wins, and cannot be withdrawn, because the write
-// path recomputes the column by re-parsing the amended body. It also renders
-// plain where a column-sourced one renders bold, so a project that corrected
-// one Layman carried two styles it could not reconcile.
+// path recomputes the column by re-parsing the amended body.
 //
 // Store-only and id-only, both deliberate. The column is the store's, so a
 // markdown project has nothing here to edit — there the trailer line IS body
@@ -4705,8 +4723,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBatch(const QJsonObject &req) {
             edited.append({*pk, *before, before->body});
         }
         RlBodyEdit &slot = edited[slotOf.value(*pk)];
-        const WrapMatch::Patch patch = WrapMatch::patchOnce(
-            slot.body, oldText, newText, WrapMatch::Indent::None);
+        const WrapMatch::Patch patch =
+            rlPatchStoredBody(slot.body, oldText, newText);
         if (patch.structuredBlock) {
             const QJsonObject r = rlWrappedBlockErr().object();
             skip(i, id, r.value(QStringLiteral("code")).toString(),

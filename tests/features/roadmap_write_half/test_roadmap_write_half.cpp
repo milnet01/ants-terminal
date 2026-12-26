@@ -4768,3 +4768,51 @@ TEST(RoadmapWriteHalf, Ants4685QueryBodyIsStillTheStoredText) {
     ASSERT_TRUE(f.open(QIODevice::ReadOnly));
     EXPECT_TRUE(f.readAll().contains("\n  **Layman:** Another thing.\n"));
 }
+
+// ANTS-4685 — the file shows a stored plain Layman label bold, so text copied
+// from it must still find its place, in amend_body and amend_batch alike.
+TEST(RoadmapWriteHalf, Ants4685AmendTakesTheBoldLineTheFileShows) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    qint64 projectId = 0;
+    const QByteArray md = fixture().replace(
+        "  Layman: A thing.\n", "  Layman: A thing.\n  Run it with:\n      a command\n");
+    const QString root = seedMigrated(guard, tmp, md, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    const auto text = [](const char *value) {
+        return QStringLiteral("**Layman:** %1.").arg(QString::fromLatin1(value));
+    };
+    const auto edit = [&](const char *from, const char *to, bool batch) {
+        QJsonObject e{{QStringLiteral("id"), QStringLiteral("DEMO-0007")},
+                      {QStringLiteral("old_text"), text(from)},
+                      {QStringLiteral("new_text"), text(to)}};
+        QJsonObject req = batch ? QJsonObject{{QStringLiteral("locators"), QJsonArray{e}}} : e;
+        req[QStringLiteral("op")] = batch ? QStringLiteral("amend_batch")
+                                          : QStringLiteral("amend_body");
+        req[QStringLiteral("caller_cwd")] = root;
+        return rc.cmdRoadmapLog(req).object();
+    };
+    const auto shown = [&](const char *value) {
+        QFile f(root + QStringLiteral("/ROADMAP.md"));
+        return f.open(QIODevice::ReadOnly)
+            && QString::fromUtf8(f.readAll()).contains(text(value));
+    };
+    const QJsonObject one = edit("A thing", "Second thing", false);
+    EXPECT_TRUE(one.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(one).toJson().toStdString();
+    EXPECT_TRUE(shown("Second thing"));
+    EXPECT_EQ(laymanOf(QStringLiteral("DEMO-0007"), projectId), QStringLiteral("Second thing"));
+    const QJsonObject many = edit("Second thing", "Third thing", true);
+    EXPECT_TRUE(shown("Third thing")) << QJsonDocument(many).toJson().toStdString();
+
+    // A real miss on a label the body holds must not name amend_field, which
+    // refuses exactly there.
+    const QJsonObject miss = edit("Not there", "x", false);
+    EXPECT_EQ(miss.value(QStringLiteral("code")).toString(),
+              QStringLiteral("body_match_not_found"));
+    EXPECT_FALSE(miss.value(QStringLiteral("hint")).toString().contains(
+        QStringLiteral("amend_field"))) << QJsonDocument(miss).toJson().toStdString();
+    EXPECT_TRUE(miss.contains(QStringLiteral("body_tail")));
+}
