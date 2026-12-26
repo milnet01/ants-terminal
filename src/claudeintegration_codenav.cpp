@@ -574,6 +574,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                         "file-outline scan per distinct matched file, so it "
                         "is off by default. A match before the first symbol "
                         "(e.g. in includes) carries no `enclosing`. "
+                        "Each `also_at` place gets its own (ANTS-5310). "
                         "ANTS-4901 — the envelope says what the annotation "
                         "managed: `enclosing_annotated` counts the rows that "
                         "got one, and `enclosing_symbol_unavailable` names the "

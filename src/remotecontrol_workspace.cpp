@@ -1869,19 +1869,27 @@ struct OutlineCache {
     }
 };
 
-// Annotates each row with its enclosing symbol; returns how many it annotated.
+// Annotates each row, and each place folded into its also_at (ANTS-5310), with
+// its enclosing symbol; returns how many ROWS it annotated.
 int annotateEnclosing(QJsonArray &matches, OutlineCache &outlines) {
-    int enclosingAnnotated = 0;
-    for (qsizetype i = 0; i < matches.size(); ++i) {
-        QJsonObject m = matches.at(i).toObject();
+    const auto annotate = [&outlines](QJsonObject &m) {
         const QString enclosing = RemoteControl::enclosingSymbolForLine(
             outlines.symbolsFor(m.value("file").toString()),
             m.value("line").toInt());
-        if (!enclosing.isEmpty()) {
-            m["enclosing"] = enclosing;
-            matches.replace(i, m);
-            ++enclosingAnnotated;
+        if (!enclosing.isEmpty()) m["enclosing"] = enclosing;
+        return !enclosing.isEmpty();
+    };
+    int enclosingAnnotated = 0;
+    for (qsizetype i = 0; i < matches.size(); ++i) {
+        QJsonObject row = matches.at(i).toObject();
+        if (annotate(row)) ++enclosingAnnotated;
+        QJsonArray also = row.value("also_at").toArray();
+        for (qsizetype k = 0; k < also.size(); ++k) {
+            QJsonObject place = also.at(k).toObject();
+            if (annotate(place)) also.replace(k, place);
         }
+        if (!also.isEmpty()) row["also_at"] = also;
+        matches.replace(i, row);
     }
     return enclosingAnnotated;
 }
