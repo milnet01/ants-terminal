@@ -201,10 +201,14 @@ SpecParse::FieldExtent findStatus(const QStringList &lines) {
 
 // Adds `**Status:** text` to a spec that has no Status: after the header's
 // first run of fields, in their form, else under the `# ` title. Returns its
-// 0-based line, or -1 when the header has neither.
+// 0-based line, or -1 when the header has neither. Where the run's last field
+// owns a list or a fence, the Status goes above that field: after it, the block
+// would read as the Status's own value and the next set_status would delete it.
 int insertStatus(QStringList &lines, const QString &text) {
     static const QRegularExpression fieldRe(QStringLiteral(R"(^\*\*[^*:]+:\*\*)"));
     static const QRegularExpression titleRe(QStringLiteral(R"(^#\s)"));
+    static const QRegularExpression itemRe(
+        QStringLiteral(R"(^(?:>[ \t]?)?([ \t]*)(?:[-*+]|\d+[.)])[ \t])"));
     const QVector<bool> fence = MarkdownScan::fenceMask(lines);
     const QStringList view = plainHeaderView(lines);
     const auto isField = [&](int i) {
@@ -216,14 +220,32 @@ int insertStatus(QStringList &lines, const QString &text) {
         if (SpecParse::isHeaderBlockEnd(lines.at(i))) break;
         if (title < 0 && titleRe.match(lines.at(i)).hasMatch()) title = i;
         if (!isField(i)) continue;
-        int end = i + 1;
-        while (end < lines.size() && !fence.at(end)
-               && (isField(end) || !SpecParse::endsFieldValue(view.at(end))))
-            ++end;
         const QString prefix =
             lines.at(i).left(lines.at(i).indexOf(QStringLiteral("**")));
-        lines.insert(end, prefix + QStringLiteral("**Status:** ") + text);
-        return end;
+        // Among fields that are list items themselves, only an indented item
+        // belongs to one.
+        const bool fieldsAreItems = itemRe.match(lines.at(i)).hasMatch();
+        const auto isBlock = [&](int k) {
+            const auto item = itemRe.match(lines.at(k));
+            return fence.at(k)
+                   || (item.hasMatch()
+                       && !(fieldsAreItems && item.captured(1).isEmpty()));
+        };
+        int last = i, end = i + 1;
+        for (; end < lines.size() && !isBlock(end)
+               && (isField(end) || !SpecParse::endsFieldValue(view.at(end)));
+             ++end)
+            if (isField(end)) last = end;
+        // The block may follow a blank line when the text before it ends "…:".
+        const QString tail = view.at(end - 1).trimmed();
+        int next = end;
+        if (tail.endsWith(QLatin1Char(':')) || tail.endsWith(QStringLiteral(":**")))
+            while (next < lines.size() && view.at(next).trimmed().isEmpty()
+                   && !isBlock(next))
+                ++next;
+        const int at = next < lines.size() && isBlock(next) ? last : end;
+        lines.insert(at, prefix + QStringLiteral("**Status:** ") + text);
+        return at;
     }
     if (title < 0) return -1;
     if (title + 1 < lines.size() && !lines.at(title + 1).trimmed().isEmpty())
@@ -782,6 +804,27 @@ EditResult appendLoop(const QString &content, const QString &label,
                            bullet, ewn);
 }
 
+LoopLogRefs loopLogRefs(const QString &text) {
+    static const QRegularExpression linkRe(
+        QStringLiteral(R"(\[[^\]]*\]\(([^)\s]+)\))"));
+    static const QRegularExpression codeRe(QStringLiteral("`([^`\\s]+)`"));
+    const auto targets = [&text](const QRegularExpression &re, QLatin1String ending) {
+        QStringList out;
+        auto it = re.globalMatch(text);
+        while (it.hasNext()) {
+            const QString t =
+                it.next().captured(1).section(QLatin1Char('#'), 0, 0);
+            if (t.endsWith(ending) && !t.startsWith(QLatin1Char('/')) &&
+                !t.startsWith(QLatin1Char('~')) && !t.contains(QStringLiteral("://")))
+                out.append(t);
+        }
+        out.removeDuplicates();
+        return out;
+    };
+    return {targets(linkRe, QLatin1String(".md")),
+            targets(codeRe, QLatin1String("loop-log.md"))};
+}
+
 QString loopLogPointer(const QString &content) {
     bool ewn = false;
     const QStringList lines = toLines(content, ewn);
@@ -790,42 +833,18 @@ QString loopLogPointer(const QString &content) {
     if (hdr < 0) return {};
     const int end = sectionEnd(lines, hdr);
     const QVector<bool> fence = MarkdownScan::fenceMask(lines);
-    static const QRegularExpression linkRe(
-        QStringLiteral(R"(\[[^\]]*\]\(([^)\s]+)\))"));
-    static const QRegularExpression namedRe(
-        QStringLiteral("`((?![/~])[^`\\s]*\\.md)(?:#[^`\\s]*)?`"));
-    QSet<QString> targets;
-    QSet<QString> named;   // ANTS-5797 — backticked paths, used when none is linked
+    QString prose;
     for (int i = hdr + 1; i < end; ++i) {
         if (fence.at(i)) continue;
-        const QString &line = lines.at(i);
         // A row of any shape appendLoop writes means the log is here.
-        if (isLoopLogRow(line))
+        if (isLoopLogRow(lines.at(i)))
             return {};
-        auto it = linkRe.globalMatch(line);
-        while (it.hasNext()) {
-            QString target = it.next().captured(1);
-            const int hash = target.indexOf(QLatin1Char('#'));
-            if (hash >= 0) target.truncate(hash);
-            if (target.endsWith(QStringLiteral(".md")) &&
-                !target.startsWith(QLatin1Char('/')) &&
-                !target.contains(QStringLiteral("://")))
-                targets.insert(target);
-        }
-        it = namedRe.globalMatch(line);
-        while (it.hasNext()) {
-            const QString target = it.next().captured(1);
-            if (!target.contains(QStringLiteral("://")) &&
-                target.section(QLatin1Char('/'), -1)
-                    .contains(QStringLiteral("loop"), Qt::CaseInsensitive))
-                named.insert(target);
-        }
+        prose += lines.at(i) + QLatin1Char('\n');
     }
-    if (targets.isEmpty()) targets = named;
+    const LoopLogRefs refs = loopLogRefs(prose);
+    const QStringList &targets = refs.links.isEmpty() ? refs.named : refs.links;
     // Two different files linked: which one is the log is a guess.
-    if (targets.size() != 1) return {};
-    const auto only = targets.constBegin();   // checked: GCC cannot prove it
-    return only != targets.constEnd() ? *only : QString();
+    return targets.size() == 1 ? targets.first() : QString();
 }
 
 EditResult appendInv(const QString &content, const QString &invId,

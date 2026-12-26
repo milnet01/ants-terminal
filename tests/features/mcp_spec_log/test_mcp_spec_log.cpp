@@ -1744,3 +1744,60 @@ TEST(McpSpecLog, Ants5797BacktickedPathIsAPointer) {
                              "- **Loop 1** — see `X-loop-log.md`\n"})
         EXPECT_TRUE(pointer(none).isEmpty()) << none;
 }
+
+// T30 — an added Status never comes between a field and the list or fence it
+// owns: read back with those lines as its value, a second set_status would
+// delete them.
+TEST(McpSpecLog, InsertedStatusLeavesAFieldsOwnBlockAlone) {
+    const QString first = QStringLiteral("draft");
+    const QString second = QStringLiteral("accepted");
+    const char *headers[] = {
+        "**Kind:** fix.\n**Depends on:**\n- ANTS-1\n- ANTS-2\n",
+        "**Depends on:**\n\n- ANTS-1\n\n- ANTS-2\n",
+        "**Depends on:** these:\n1. ANTS-1\n2. ANTS-2\n",
+        "**Example:**\n```\nANTS-1\n```\n",
+        "- **Kind:** fix.\n- **Depends on:**\n  - ANTS-1\n",
+        "> **Depends on:**\n> - ANTS-1\n"};
+    for (const char *header : headers) {
+        const QString before =
+            QStringLiteral("# T\n\n") + QString::fromUtf8(header) + QStringLiteral("\n## 1. A\n");
+        const SpecLog::EditResult one = SpecLog::setStatus(before, first);
+        ASSERT_TRUE(one.ok) << header;
+        EXPECT_EQ(one.newValue, first) << one.content.toStdString();
+        const SpecLog::EditResult two = SpecLog::setStatus(one.content, second);
+        ASSERT_TRUE(two.ok) << header;
+        QStringList left = two.content.split(QLatin1Char('\n'));
+        EXPECT_EQ(left.removeIf([](const QString &l) {
+                      return l.contains(QStringLiteral("**Status:** accepted")); }), 1);
+        EXPECT_EQ(left.join(QLatin1Char('\n')).toStdString(), before.toStdString())
+            << two.content.toStdString();
+        EXPECT_TRUE(two.content.contains(QStringLiteral("**Status:** accepted\n")
+                                         + (header[0] == '*' ? "**" : header[0] == '-' ? "- **" : "> **")))
+            << "the Status is not above the field that owns the block:\n"
+            << two.content.toStdString();
+    }
+}
+
+// T31 — a loop log named in backticks ends `loop-log.md`, the form
+// spec_query's gate_drift reads, and may be named from the project root.
+TEST(McpSpecLog, BacktickedLoopLogMayBeRootRelative) {
+    EXPECT_TRUE(SpecLog::loopLogPointer(QStringLiteral(
+        "# T\n\n## Loop log\n\nThe loop is in `main-loop.md`.\n")).isEmpty());
+
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    const QString spec = seedSpec(dir, "ANTS-9999", QStringLiteral(
+        "# T\n\n## Loop log\n\nSee `docs/reviews/X-loop-log.md`.\n"));
+    const QByteArray specBefore = readAll(spec);
+    ASSERT_TRUE(QDir(dir.path()).mkpath("docs/reviews"));
+    const QString log = dir.path() + "/docs/reviews/X-loop-log.md";
+    { QFile f(log); ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+      f.write("# X\n\n## Loop log\n\n- **Loop 1** — a.\n"); }
+    RemoteControl rc(nullptr);
+    const QJsonObject r = rc.cmdSpecLog(QJsonObject{
+        {"caller_cwd", dir.path()}, {"id", "ANTS-9999"}, {"op", "append_loop"},
+        {"loop_label", "Loop 2"}, {"body", "b."}}).object();
+    ASSERT_TRUE(r.value("ok").toBool()) << r.value("error").toString().toStdString();
+    EXPECT_EQ(r.value("path").toString(), QStringLiteral("docs/reviews/X-loop-log.md"));
+    EXPECT_TRUE(readAll(log).contains("- **Loop 2**"));
+    EXPECT_EQ(readAll(spec), specBefore);
+}

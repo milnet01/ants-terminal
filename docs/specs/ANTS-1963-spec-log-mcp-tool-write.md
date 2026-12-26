@@ -109,7 +109,8 @@ EditResult appendInv(const QString &content, const QString &invId,
   the literal text that follows `**Status:** ` (e.g. `accepted (2026-06-03)`
   or `spec draft, cold-eyes loops 1–4 folded (2026-06-03)`). The verb
   rewrites the header's Status field, plain or written as a list item or a
-  quote. An absent one is added after the header's first run of fields, else
+  quote. An absent one is added after the header's first run of fields, above
+  the last of them where that field owns a list or a fence, else
   under the `# ` title, and the reply carries `inserted:true` (ANTS-5690); a
   spec with neither refuses `unrecognised_format`. No
   lifecycle-enum validation — the caller owns the wording (specs.md § 5.6

@@ -964,5 +964,9 @@ std::optional<qint64> colonyProject(const RoadmapStore &store, const ColonyCalle
 // arrive together; empty otherwise. Canonical name first in `names`.
 QJsonObject aliasClash(const QJsonObject &req, const QString &verb,
                        std::initializer_list<const char *> names);
+// The absolute path of a loop log a spec in `specDir` names as `target`:
+// relative to the spec, or to the project root when only that file exists.
+QString loopLogPath(const QString &rootCanonical, const QString &specDir,
+                    const QString &target);
 
 }  // namespace rcdetail

@@ -1832,8 +1832,8 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
         QString logContent = content;
         const QString pointer = SpecLog::loopLogPointer(content);
         if (!pointer.isEmpty()) {
-            const QString target = QDir::cleanPath(
-                QFileInfo(full).absolutePath() + QLatin1Char('/') + pointer);
+            const QString target = loopLogPath(
+                rootCanonical, QFileInfo(full).absolutePath(), pointer);
             const QString targetRel = QDir(rootCanonical).relativeFilePath(target);
             if (targetRel == QStringLiteral("..") ||
                 targetRel.startsWith(QStringLiteral("../")))
