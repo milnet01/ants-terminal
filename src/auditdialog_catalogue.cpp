@@ -685,7 +685,7 @@ void AuditDialog::addSecurityChecks() {
     // args remain hot — those are the real injection vectors.
     addGrepCheck("cmd_injection", "Command Injection Patterns",
                  "system(), popen(), exec*() with dynamic arguments", "Security",
-                 "'\\b(system|popen|execlp|execvp|execl|execv|execle)\\s*\\('",
+                 "'\\b(system|popen|execlp|execvp|execl|execv|execle|execve|execvpe)\\s*\\('",
                  CheckType::Hotspot, Severity::Critical, true,
                  { .dropIfContains = {".exec(", "app.exec", "menu.exec",
                                       "dialog.exec", "QApplication",
