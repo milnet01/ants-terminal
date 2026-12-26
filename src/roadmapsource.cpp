@@ -124,8 +124,11 @@ std::optional<BulletRecord> recordFor(const RoadmapStore::ItemWrite &it,
                                       const QString &dialect) {
     const bool passHeadings = RoadmapRender::isPassHeadings(dialect);
     // Asked once: the render and composedTrailers below both need it.
-    const RoadmapRender::TrailerLines emitted =
+    RoadmapRender::TrailerLines emitted =
         passHeadings ? RoadmapRender::TrailerLines{} : RoadmapRender::trailerLines(it);
+    // ANTS-4685 — the bold label is the file's. A record shows the stored
+    // text, which is what amend_body matches.
+    emitted.plainLaymanAt = -1;
     std::optional<BulletRecord> rec;
     if (passHeadings) {
         // An `internal` item stays a record here on purpose — INV-2 decides

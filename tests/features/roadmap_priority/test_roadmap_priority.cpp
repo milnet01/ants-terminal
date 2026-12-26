@@ -320,7 +320,11 @@ TEST(RoadmapPriority, Inv8AStoredBodyLineStaysWhereItIs) {
     ASSERT_TRUE(ants_test::migrateDefaultStore(p.dir.path()));
     const auto after = p.stored("DEMO-0008");
     ASSERT_TRUE(after);
-    EXPECT_EQ(after->body, before->body);
+    // The file shows the body's own Layman label bold (ANTS-4685), and the
+    // import takes it as written; nothing else moved.
+    EXPECT_EQ(QString(after->body).replace(QStringLiteral("**Layman:**"),
+                                           QStringLiteral("Layman:")),
+              before->body);
     EXPECT_FALSE(after->priority.has_value());
 }
 

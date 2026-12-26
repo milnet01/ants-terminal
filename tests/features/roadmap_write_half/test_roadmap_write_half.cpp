@@ -4713,3 +4713,58 @@ TEST(RoadmapWriteHalf, Ants5880InProgressAcrossALineBreak) {
     EXPECT_EQ(env.value(QStringLiteral("discarded_text_lines")).toInt(), 1)
         << QJsonDocument(env).toJson().toStdString();
 }
+
+// ANTS-4685 — a Layman line held in the body renders as the column's does,
+// bold. A quoted or already bold one is left alone, and the value read back is
+// the same.
+TEST(RoadmapWriteHalf, Ants4685BodyLaymanLineRendersBold) {
+    RoadmapStore::ItemWrite it;
+    it.id       = QStringLiteral("DEMO-0001");
+    it.status   = QStringLiteral("planned");
+    it.headline = QStringLiteral("An item.");
+    it.kind     = QStringLiteral("fix");
+    it.layman   = QStringLiteral("Plain words");
+    it.body     = QStringLiteral("Write `Layman: quoted` here.\nLayman: Plain words.\nMore prose.");
+    const QString text = RoadmapRender::bulletText(it);
+    EXPECT_TRUE(text.contains(QStringLiteral("\n  **Layman:** Plain words.\n")))
+        << text.toStdString();
+    EXPECT_TRUE(text.contains(QStringLiteral("`Layman: quoted`"))) << text.toStdString();
+    EXPECT_EQ(RoadmapParse::trailerValuesIn(text).layman.value, it.layman);
+
+    it.body = QStringLiteral("Prose.\n**Layman:** Plain words.");
+    EXPECT_TRUE(RoadmapRender::bulletText(it).contains(
+        QStringLiteral("\n  **Layman:** Plain words.")));
+    EXPECT_FALSE(RoadmapRender::bulletText(it).contains(QStringLiteral("****")));
+}
+
+// ANTS-4685 — only the file is bold: roadmap_query's body still shows the
+// stored text, so an amend_body quoting it finds its place.
+TEST(RoadmapWriteHalf, Ants4685QueryBodyIsStillTheStoredText) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    qint64 projectId = 0;
+    // Prose after the label keeps it in the stored body.
+    const QByteArray md = fixture().replace(
+        "  Layman: A thing.\n", "  Layman: A thing.\n  Run it with:\n      a command\n");
+    const QString root = seedMigrated(guard, tmp, md, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    QJsonObject q{{QStringLiteral("caller_cwd"), root},
+                  {QStringLiteral("id"), QStringLiteral("DEMO-0007")},
+                  {QStringLiteral("include_body"), true}};
+    const QString shown = QString::fromUtf8(QJsonDocument(rc.cmdRoadmapQuery(q)).toJson());
+    EXPECT_TRUE(shown.contains(QStringLiteral("Layman: A thing."))) << shown.toStdString();
+    EXPECT_FALSE(shown.contains(QStringLiteral("**Layman:**"))) << shown.toStdString();
+
+    q.remove(QStringLiteral("include_body"));
+    q[QStringLiteral("op")]       = QStringLiteral("amend_body");
+    q[QStringLiteral("old_text")] = QStringLiteral("Layman: A thing.");
+    q[QStringLiteral("new_text")] = QStringLiteral("Layman: Another thing.");
+    const QJsonObject r = rc.cmdRoadmapLog(q).object();
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(r).toJson().toStdString();
+    QFile f(root + QStringLiteral("/ROADMAP.md"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(f.readAll().contains("\n  **Layman:** Another thing.\n"));
+}
