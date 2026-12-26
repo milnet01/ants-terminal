@@ -281,6 +281,12 @@ QString transcriptPathFor(const QString &folder, const QString &id) {
 
 QSet<QString> agentToolUses(const QStringList &projectsDirs, const QString &cwd,
                             const QString &agent, QJsonObject *refusal) {
+    if (cwd.isEmpty()) {
+        *refusal = mcp::refusal("caller_cwd_required",
+            QStringLiteral("mcp_trace: `agent` needs `caller_cwd`, the project the helper "
+                           "agent worked in"));
+        return {};
+    }
     const QString id = agent.startsWith(QLatin1String("agent-"))
         ? agent : QStringLiteral("agent-") + agent;
     if (!isSessionId(id)) {

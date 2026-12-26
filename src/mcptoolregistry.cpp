@@ -25,7 +25,6 @@
 #endif
 
 #include <QDateTime>
-#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -658,7 +657,8 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // ring buffer of last tool/call dispatches. Does NOT delegate
     // to RemoteControl — the ring lives inside ClaudeIntegration.
     // ANTS-4682 — STAYS. Reads ClaudeIntegration's trace ring; no project
-    // file, so it is outside the § 5 hazard.
+    // file, so it is outside the § 5 hazard. `agent` also reads that helper's
+    // transcript (ANTS-4937), and refuses without a caller_cwd.
     sink.registerToolProvider("mcp_trace",
         ClaudeIntegration::CallerCwdContract::ProcessGlobal,
         [ci = host.ci](const QJsonObject &args) -> QString {
@@ -672,7 +672,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             if (!agent.isEmpty())
                 toolUses = SessionCost::agentToolUses(
                     SessionCost::projectsDirs(),
-                    args.value("caller_cwd").toString(QDir::currentPath()), agent, &refusal);
+                    args.value("caller_cwd").toString(), agent, &refusal);
             return QString::fromUtf8(
                 QJsonDocument(refusal.isEmpty()
                                   ? ci->queryMcpTrace(since, limit,

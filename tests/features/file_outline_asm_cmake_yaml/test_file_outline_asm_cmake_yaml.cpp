@@ -252,6 +252,8 @@ TEST(FileOutlineAsmCmakeYaml, Inv9SpecFilesAreReadByContent) {
     EXPECT_TRUE(admitted("app.spec"));
     EXPECT_EQ(FilePurpose::fromHead("app.spec", "# Builds the one-folder Linux app.\nimport os\n")
                   .toStdString(), "Builds the one-folder Linux app");
+    EXPECT_EQ(FilePurpose::fromHead("app.spec", "# -*- mode: python -*-\n\"\"\"Builds the macOS app.\"\"\"\nimport os\n")
+                  .toStdString(), "Builds the macOS app");
 
     EXPECT_EQ(language(outline("app-rpm.spec",
         "# Built with PyInstaller's Analysis(...) in %build\nName: app\n%define x 1\n"

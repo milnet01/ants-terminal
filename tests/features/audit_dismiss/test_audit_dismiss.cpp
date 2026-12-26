@@ -813,10 +813,33 @@ TEST(AuditDismiss, Inv16SaysWhatTheClassCovers) {
     QJsonObject reply = rc.cmdAuditDismiss(req).object();
     EXPECT_EQ(reply.value("covers_last_run").toInt(), 2);
     EXPECT_FALSE(reply.contains("hint"));
+    EXPECT_FALSE(reply.contains("cut_short"));
     req["path_glob"] = QStringLiteral("lib/**");
     reply = rc.cmdAuditDismiss(req).object();
     EXPECT_EQ(reply.value("covers_last_run").toInt(-1), 0);
     EXPECT_TRUE(reply.value("hint").toString().contains("path_glob"));
+
+    // The run keeps long messages cut short, so a match on the end is unknown,
+    // not absent.
+    AuditCache::recordRun(tmp.path(), {{"iso_timestamp", "2026-01-02T00:00:00Z"}, {"commit", "abc1235"}}, &prior,
+                          QJsonArray{QJsonObject{{"file", "src/a.py"}, {"line", 1}, {"rule", "vulture"},
+                              {"tool", "vulture"}, {"fp", "f1"},
+                              {"message", AuditRunner::internal::capMessage(
+                                   QString(400, QLatin1Char('x')) + QStringLiteral(" [tail]"))}}});
+    req["path_glob"] = QStringLiteral("src/**");
+    req["line_regex"] = QStringLiteral("\\[tail\\]");
+    reply = rc.cmdAuditDismiss(req).object();
+    EXPECT_EQ(reply.value("covers_last_run").toInt(-1), 0);
+    EXPECT_EQ(reply.value("cut_short").toInt(), 1);
+    EXPECT_FALSE(reply.value("hint").toString().contains("spelled"));
+
+    // An entry already there has nothing to misspell: the last run hid its findings.
+    req.remove("dry_run");
+    req["path_glob"] = QStringLiteral("lib/**");
+    EXPECT_TRUE(rc.cmdAuditDismiss(req).object().contains("hint"));
+    reply = rc.cmdAuditDismiss(req).object();
+    EXPECT_EQ(reply.value("outcome").toString(), "already_recorded");
+    EXPECT_FALSE(reply.contains("hint"));
 }
 
 // INV-17 — what the class form refuses, leaving the file as it was.
@@ -850,4 +873,42 @@ TEST(AuditDismiss, Inv17ClassFormRefusals) {
     broken.close();
     EXPECT_EQ(code("rule", QStringLiteral("vulture")), "read_failed");
     EXPECT_EQ(bytesOf(path), QByteArray("{ not json"));
+}
+
+// INV-17 — the project's own file only: a link that leaves the project, or one
+// to a device, is refused and its target left alone.
+TEST(AuditDismiss, Inv17RefusesALinkOutOfTheProject) {
+    QTemporaryDir tmp, other;
+    ASSERT_TRUE(tmp.isValid() && other.isValid());
+    RemoteControl rc(nullptr);
+    const QString path = allowlistPath(tmp.path());
+    const QString target = other.path() + QStringLiteral("/settings.json");
+    QFile f(target);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("{\"mine\":1}");
+    f.close();
+    const auto code = [&] {
+        return rc.cmdAuditDismiss(classReq(tmp.path())).object().value("code").toString().toStdString();
+    };
+    ASSERT_TRUE(QFile::link(target, path));
+    EXPECT_EQ(code(), "read_failed");
+    EXPECT_EQ(bytesOf(target), QByteArray("{\"mine\":1}"));
+    // Dangling: following it would create the target.
+    ASSERT_TRUE(QFile::remove(path));
+    ASSERT_TRUE(QFile::link(other.path() + QStringLiteral("/none.json"), path));
+    EXPECT_EQ(code(), "read_failed");
+    EXPECT_FALSE(QFile::exists(other.path() + QStringLiteral("/none.json")));
+
+    QByteArray bytes;
+    EXPECT_FALSE(AuditEngine::readAuditStateFile(QStringLiteral("/dev/null"), &bytes))
+        << "a device has no size to cap";
+    // A link inside the project still works.
+    ASSERT_TRUE(QFile::remove(path));
+    QFile inside(tmp.path() + QStringLiteral("/shared.json"));
+    ASSERT_TRUE(inside.open(QIODevice::WriteOnly));
+    inside.write("{}");
+    inside.close();
+    ASSERT_TRUE(QFile::link(inside.fileName(), path));
+    EXPECT_EQ(code(), "");
+    EXPECT_EQ(AuditEngine::loadAllowlist(path).size(), 1);
 }

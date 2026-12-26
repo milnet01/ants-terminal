@@ -501,6 +501,10 @@ TEST(McpTraceRingBuffer, Ants4937HelperIdsComeFromItsTranscript) {
     EXPECT_TRUE(ok.isEmpty());
     EXPECT_TRUE(ids("agent-zzz999", &missing).isEmpty());
     EXPECT_EQ(missing.value(QStringLiteral("code")).toString(), QStringLiteral("not_found"));
+    QJsonObject nowhere;
+    EXPECT_TRUE(SessionCost::agentToolUses({tmp.path()}, QString(), QStringLiteral("agent-abc123"),
+                                           &nowhere).isEmpty());
+    EXPECT_EQ(nowhere.value(QStringLiteral("code")).toString(), QStringLiteral("caller_cwd_required"));
     EXPECT_TRUE(ids("../../etc/passwd", &bad).isEmpty());
     EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
 }

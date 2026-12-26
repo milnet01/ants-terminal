@@ -13,7 +13,7 @@ multi-gigabyte file stalls or exhausts the process when the dialog opens.
 ## Surface
 
 Every read of those files goes through `readAuditStateFile`, which refuses a
-file larger than `kMaxAuditStateFileBytes`. A refused file is treated as
+file larger than `kMaxAuditStateFileBytes`, and anything but a regular file. A refused file is treated as
 absent, with a warning on stderr.
 
 ## Invariants

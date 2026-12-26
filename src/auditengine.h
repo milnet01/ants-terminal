@@ -321,7 +321,8 @@ enum class AllowlistAdd {
     Added,        // written; on a dry run, would be
     AlreadyThere, // an entry with the same rule, glob and regex exists
     BadPattern,   // loadAllowlist would drop this line_regex
-    Unreadable,   // too large, or not the JSON object loadAllowlist reads
+    Unreadable,   // too large, not the JSON object loadAllowlist reads, or a
+                  // link that leaves the file's own folder
     WriteFailed,  // includes another writer holding the file's lock
 };
 AllowlistAdd addAllowlistEntry(const QString &allowlistPath, const QString &rule,
@@ -330,8 +331,8 @@ AllowlistAdd addAllowlistEntry(const QString &allowlistPath, const QString &rule
 
 // ANTS-5083 — a project controls its audit state files (audit_rules.json,
 // .audit_suppress, .audit_allowlist.json, the .audit_cache ones), and each is
-// read whole. False for one that cannot be opened or is past a generous size
-// cap; callers treat it as absent.
+// read whole. False for one that cannot be opened, is no regular file or is past
+// a generous size cap; callers treat it as absent.
 bool readAuditStateFile(const QString &path, QByteArray *out);
 
 // True when `checkId`/`file`/`message` match any entry. Empty list → false.

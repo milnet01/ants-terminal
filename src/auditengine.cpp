@@ -140,6 +140,14 @@ QList<AllowlistEntry> loadAllowlist(const QString &allowlistPath) {
 AllowlistAdd addAllowlistEntry(const QString &allowlistPath, const QString &rule,
                                const QString &pathGlob, const QString &lineRegex,
                                const QString &reason, bool dryRun) {
+    // A repository can ship this file as a link to one of the user's own, and
+    // the write below would follow it.
+    const QFileInfo file(allowlistPath);
+    if (file.isSymLink()
+        && !file.canonicalFilePath().startsWith(QFileInfo(file.path()).canonicalFilePath()
+                                                + QLatin1Char('/')))
+        return AllowlistAdd::Unreadable;
+
     // The two tests loadAllowlist drops an entry on.
     if (isCatastrophicRegex(lineRegex)
         || !QRegularExpression(hardenUserRegex(lineRegex)).isValid())
@@ -189,6 +197,8 @@ AllowlistAdd addAllowlistEntry(const QString &allowlistPath, const QString &rule
 bool readAuditStateFile(const QString &path, QByteArray *out) {
     // Generous: a baseline holds one fingerprint per finding.
     constexpr qint64 kMaxAuditStateFileBytes = 16LL * 1024 * 1024;
+    // A device or pipe reports no size, and its read may never end.
+    if (!QFileInfo(path).isFile()) return false;
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return false;
     if (f.size() > kMaxAuditStateFileBytes) {

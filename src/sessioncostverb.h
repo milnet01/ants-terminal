@@ -43,7 +43,7 @@ QString transcriptPathFor(const QString &folder, const QString &id);
 
 // ANTS-4937 — the tool-use ids in helper agent `agent`'s transcript
 // ("agent-<id>" or the bare id), for the project at `cwd`. Empty with *refusal
-// set when `agent` is no id or has no transcript.
+// set when `cwd` is empty, or `agent` is no id or has no transcript.
 QSet<QString> agentToolUses(const QStringList &projectsDirs, const QString &cwd,
                             const QString &agent, QJsonObject *refusal);
 

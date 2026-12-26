@@ -92,7 +92,7 @@ ANTS-1400's `caller_cwd_info` added in the same bundle):
 | `Required`      | `get_git_status`, `last_audit_summary`, `git_state`, `verify_changes` |
 | `Optional`      | `roadmap_query`, `subsystem`, `workspace_search`, `file_outline`, `plan_template`, `cold_eyes_partition`, `cold_eyes_brief`, `cold_eyes_cross_doc_diff`, `cold_eyes_fold_in`, `indie_review_partition`, `indie_review_brief`, `indie_review_corroborate`, `indie_review_synthesis_prompt`, `indie_review_fold_in`, `debt_sweep_scan`, `debt_sweep_apply_fix`, `debt_sweep_defer`, `debt_sweep_triage_prompt`, `session_memory`, `caller_cwd_info` |
 | `TabSpecific`   | `get_scrollback`, `get_text`, `get_last_command`, `get_environment`, `get_cwd` |
-| `ProcessGlobal` | `mcp_trace`, `token_usage`, `tab_list`, `get_session_info` |
+| `ProcessGlobal` | `mcp_trace` (its `agent` argument needs one, ANTS-4937), `token_usage`, `tab_list`, `get_session_info` |
 
 Notes:
 - `verify_changes` is in `Required` because it already enforces

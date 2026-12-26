@@ -330,7 +330,8 @@ instructions by the consuming assistant.
   128 characters and absent when the client sent none. `agent:"agent-<id>"`
   returns only the calls whose id is in that helper agent's own transcript
   under `caller_cwd`; `limit` counts the calls returned. An agent with no
-  transcript refuses `not_found`, a malformed id `bad_args`. A session and its
+  transcript refuses `not_found`, a malformed id `bad_args`, and no
+  `caller_cwd` `caller_cwd_required`. A session and its
   helpers share one connection, so nothing else in a call tells them apart.
 
 ### 2.9 RAM budget detail

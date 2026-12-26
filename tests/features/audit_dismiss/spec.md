@@ -84,11 +84,12 @@ writes the **fingerprint** ledger the audit *engine* filters on.
   which `audit_run` and the Audit dialog apply, and write no ledger row. Every
   other entry and field of the file stays. The same rule, glob and regex again
   is `already_recorded` and writes nothing. `covers_last_run` counts the
-  findings of the last `audit_run` the entry matches; a `hint` says when that
-  is none of several.
+  findings of the last `audit_run` the entry matches, and `cut_short` those of the
+  same rule and files whose saved message was shortened, so may match. For a
+  new entry that covers none, a `hint` says to check the spelling.
 - **INV-17 / the class form's refusals.** A missing or blank one of the four, a
   `line_regex` the loader would drop, or an argument naming one finding
   refuses `bad_args`. `op:"revoke"` refuses `bad_op_combo`: an entry is
-  lifted by editing the file. A file that is not the JSON the loader reads
-  refuses `read_failed`, and one another writer holds `write_failed`. Each
+  lifted by editing the file. A file that is not the JSON the loader reads,
+  or a link that leaves the project, refuses `read_failed`, and one another writer holds `write_failed`. Each
   leaves the file as it was.

@@ -397,7 +397,8 @@ ClaudeIntegration::callerCwdContractFor(const QString &toolName) {
     if (toolName == QStringLiteral("get_last_command"))   return C::TabSpecific;
     if (toolName == QStringLiteral("get_environment"))    return C::TabSpecific;
     if (toolName == QStringLiteral("get_cwd"))            return C::TabSpecific;
-    // ProcessGlobal — caller_cwd accepted and ignored.
+    // ProcessGlobal — caller_cwd accepted and ignored, but for mcp_trace's
+    // `agent`, which refuses without it (ANTS-4937).
     if (toolName == QStringLiteral("mcp_trace"))          return C::ProcessGlobal;
     if (toolName == QStringLiteral("token_usage"))        return C::ProcessGlobal;
     if (toolName == QStringLiteral("tab_list"))           return C::ProcessGlobal;

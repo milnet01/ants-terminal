@@ -2452,16 +2452,27 @@ QJsonObject adAllowClass(const QJsonObject &req, const QString &root, bool revok
     const QList<AuditEngine::AllowlistEntry> one{
         {rule, AuditEngine::globToRegex(glob),
          QRegularExpression(AuditEngine::hardenUserRegex(regex)), QString()}};
+    const QList<AuditEngine::AllowlistEntry> anyMessage{
+        {rule, one.first().pathRegex, QRegularExpression(QString()), QString()}};
     int covers = 0;
+    int cutShort = 0;   // may match in the part of the message the run did not keep
     const QJsonArray last = AdLastRun(root).findings();
     for (const QJsonValue v : last) {
         const QJsonObject f = v.toObject();
-        if (AuditEngine::allowlisted(one, f.value("rule").toString(), f.value("file").toString(),
-                                     f.value("message").toString()))
+        const QString file = f.value("file").toString();
+        const QString message = f.value("message").toString();
+        if (AuditEngine::allowlisted(one, f.value("rule").toString(), file, message))
             ++covers;
+        else if (message.endsWith(QStringLiteral("…"))
+                 && AuditEngine::allowlisted(anyMessage, f.value("rule").toString(), file, message))
+            ++cutShort;
     }
     out["covers_last_run"] = covers;
-    if (covers == 0 && !last.isEmpty())
+    if (cutShort > 0) {
+        out["cut_short"] = cutShort;
+        out["hint"] = QStringLiteral("`cut_short` findings of the last audit_run were kept with "
+                                     "a shortened message, so the entry may cover them too");
+    } else if (covers == 0 && !last.isEmpty() && added == AllowlistAdd::Added)
         out["hint"] = QStringLiteral("the last audit_run reported nothing this covers; check that "
                                      "`rule` and `path_glob` are spelled as audit_run reports them");
     return out;

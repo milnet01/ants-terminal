@@ -249,7 +249,8 @@ QString fromHead(const QString &path, const QByteArray &head) {
     if (FileOutline::isHtmlExt(ext)) return htmlTitle(text);
     const QString marker = lineMarker(file, head);
     if (marker.isEmpty()) return {};
-    const bool python = ext == QLatin1String("py")
+    // A PyInstaller .spec may open with a docstring; an RPM one never does.
+    const bool python = ext == QLatin1String("py") || ext == QLatin1String("spec")
         || FileOutline::isPythonShebang(head.left(head.indexOf('\n')));
     const QList<QStringList> all = openingComment(text, file.fileName(), marker, python);
     for (const QStringList &paragraph : all) {

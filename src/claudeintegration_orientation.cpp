@@ -2721,7 +2721,11 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["since"] = sinceProp;
                     props["limit"] = limitProp;
                     props["agent"] = agentProp;
-                    props["caller_cwd"] = makeCallerCwdReadProp();
+                    props["caller_cwd"] = QJsonObject{
+                        {"type", "string"},
+                        {"description", QStringLiteral(
+                             "The project the helper agent worked in. Needed with "
+                             "`agent`, unused without it.")}};
                     schema["properties"] = props;
                     setInputSchema(t, schema, {});
                     tools.append(t);
