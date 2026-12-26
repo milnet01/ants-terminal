@@ -540,8 +540,8 @@ TEST(CodebaseIndex, NoiseDirsPrunedUnderDotRoot) {
 // ANTS-3390 (INV-18) — a "." source_root must key files by their bare
 // repo-relative path (`app.cpp`), NOT `./app.cpp`. The walk base `<root>/.`
 // makes QDirIterator yield `./`-prefixed paths; walkSubtree strips the single
-// leading `./`. Without the strip, findFile's exact `fe.path == rel` match
-// (the file_path lookup) returns found:false for a bare `app.cpp` query — the
+// leading `./`. Without the strip, the exact path match of
+// the file_path lookup returns found:false for a bare `app.cpp` query — the
 // exact RetroArch-class gap ANTS-3390 closes — and classifyRole/tests/ detection
 // misses a `./tests/…` path. Retroactively repairs shipped ANTS-3393 keys.
 TEST(CodebaseIndex, DotRootKeysBareRelativePath) {
@@ -560,7 +560,7 @@ TEST(CodebaseIndex, DotRootKeysBareRelativePath) {
         if (fe.path.startsWith(QStringLiteral("./"))) anyDotPrefixed = true;
     }
     EXPECT_TRUE(exactRoot)
-        << "root file must key as 'app.cpp' (findFile is exact-match), not './app.cpp'";
+        << "root file must key as 'app.cpp' (file_path is an exact match), not './app.cpp'";
     EXPECT_TRUE(exactSub)  << "subdir file must key as 'sub/lib.cpp'";
     EXPECT_FALSE(anyDotPrefixed) << "no './'-prefixed keys under a '.' source_root";
 }
@@ -786,4 +786,59 @@ TEST(CodebaseIndex, Ants7285CFamilyLaneAndDeclaredTestRoot) {
     const QJsonObject e = query(idx, q, 0, QStringLiteral("/c")).value("entry").toObject();
     EXPECT_EQ(e.value("role").toString().toStdString(), "test")
         << QJsonDocument(e).toJson().toStdString();
+}
+
+// INV-22 — ANTS-4914: each file's purpose, and the files found by topic.
+TEST(CodebaseIndex, Inv22PurposeAndTopic) {
+    QTemporaryDir dir;
+    const QString cache = dir.path() + "/cache.json";
+    writeFile(dir.path() + "/src/logs.h", "// The session log's age sweep.\n#pragma once\n");
+    writeFile(dir.path() + "/src/logs.cpp", "#include \"logs.h\"\n");
+    writeFile(dir.path() + "/src/session.cpp", "// Restores a session.\nint x;\n");
+    writeFile(dir.path() + "/src/bare.cpp", "int y;\n");
+    const auto ask = [&](const QueryParams &q, const Options &o = {}) {
+        return serve(dir.path(), 1000, q, o, cache);
+    };
+    const auto paths = [](const QJsonObject &env) {
+        std::string out;
+        for (const auto files = env.value("files").toArray(); const QJsonValue &f : files)
+            out += f.toObject().value("path").toString().toStdString() + ' ';
+        return out;
+    };
+    QueryParams topic;
+    topic.topic = QStringLiteral("Session LOG");
+    // Asked twice: the second answer comes from the cache.
+    for (int i = 0; i < 2; ++i) {
+        const QJsonObject env = ask(topic);
+        EXPECT_TRUE(env.value("found").toBool());
+        EXPECT_EQ(env.value("words_matched").toInt(), 2);
+        EXPECT_EQ(paths(env), "src/logs.cpp src/logs.h ") << "the files with both words only";
+        EXPECT_EQ(env.value("files").toArray().at(0).toObject().value("purpose").toString(),
+                  "The session log's age sweep");
+    }
+    topic.topic = QStringLiteral("session nowhere");
+    QJsonObject env = ask(topic);
+    EXPECT_EQ(env.value("words_asked").toInt(), 2);
+    EXPECT_EQ(env.value("words_matched").toInt(), 1);
+    EXPECT_EQ(env.value("matched_files").toInt(), 3);
+    Options one;
+    one.maxTopicFiles = 1;
+    env = ask(topic, one);
+    EXPECT_EQ(env.value("files").toArray().size(), 1);
+    EXPECT_EQ(env.value("matched_files").toInt(), 3);
+    EXPECT_TRUE(env.value("topic_truncated").toBool());
+    topic.topic = QStringLiteral("age");
+    EXPECT_EQ(paths(ask(topic)), "src/logs.cpp src/logs.h ");
+    topic.topic = QStringLiteral("ore");
+    EXPECT_FALSE(ask(topic).value("found").toBool()) << "Restores holds it, but no word starts so";
+    topic.topic = QStringLiteral("nowhere");
+    EXPECT_FALSE(ask(topic).value("found").toBool());
+
+    QueryParams oneFile;
+    oneFile.filePath = QStringLiteral("src/logs.cpp");
+    EXPECT_EQ(ask(oneFile).value("entry").toObject().value("purpose").toString(),
+              "The session log's age sweep");
+    EXPECT_EQ(ask(summaryQ()).value("files_without_purpose").toInt(), 1);
+    oneFile.topic = QStringLiteral("x");
+    EXPECT_EQ(ask(oneFile).value("code").toString(), "bad_args");
 }

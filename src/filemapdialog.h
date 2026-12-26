@@ -1,5 +1,5 @@
 // ANTS-7900 — the project file map window: a folder tree of a project's files
-// with line counts, sizes and folder totals.
+// with line counts, sizes, folder totals and a line on what each file is for.
 
 #pragma once
 
@@ -15,11 +15,11 @@ class QLabel;
 class QPushButton;
 class QTreeView;
 
-// FileMap's tree as a model. Columns: name, lines, size, files.
+// FileMap's tree as a model.
 class FileMapModel : public QAbstractItemModel {
     Q_OBJECT
 public:
-    enum Column { Name, Lines, Size, Files, ColumnCount };
+    enum Column { Name, Lines, Size, Files, Purpose, ColumnCount };
 
     explicit FileMapModel(QObject *parent = nullptr);
 

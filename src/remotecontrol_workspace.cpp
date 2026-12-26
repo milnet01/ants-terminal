@@ -4706,6 +4706,7 @@ QJsonDocument RemoteControl::cmdCodebaseIndex(const QJsonObject &req) {
     CodebaseIndex::QueryParams params;
     params.symbol = req.value(QStringLiteral("symbol")).toString();
     params.lane   = req.value(QStringLiteral("lane")).toString();
+    params.topic  = req.value(QStringLiteral("topic")).toString().trimmed();
     // ANTS-3468 — summary-only opt-in: a per-lane source-file digest so the
     // caller (notably the session_orient bundle) gets a navigable map, not
     // just counts. Ignored when a selector is set (query() emits it only in

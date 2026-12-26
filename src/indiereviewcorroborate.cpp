@@ -1,3 +1,6 @@
+// Finds the places several review reports agree on, and writes the text that
+// merges their findings.
+
 #include "indiereviewengine.h"
 
 #include "codebaseindex.h"

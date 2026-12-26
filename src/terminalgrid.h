@@ -1,3 +1,6 @@
+// The terminal's screen and scrollback: applies what the parser reads, and
+// holds the cells, cursor and modes.
+
 #pragma once
 
 #include "vtparser.h"

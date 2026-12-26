@@ -1,3 +1,6 @@
+// Where the program starts: reads the command line, sets up Qt and opens the
+// window.
+
 #include "mainwindow.h"
 #include "antsversion.h"
 #include "appimagedesktop.h"

@@ -1,3 +1,6 @@
+// The command text shown in the header that stays at the top while its output
+// scrolls.
+
 #pragma once
 
 #include <QChar>

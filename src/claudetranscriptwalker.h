@@ -1,3 +1,6 @@
+// Walks a Claude Code transcript event by event, skipping what does not belong
+// to the session itself.
+
 #pragma once
 
 #include <QByteArray>

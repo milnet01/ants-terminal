@@ -1,3 +1,6 @@
+// The tab bar: each tab's colour, and a dot for what Claude Code is doing in
+// it.
+
 #pragma once
 
 #include <QColor>

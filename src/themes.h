@@ -1,3 +1,5 @@
+// The colour themes: the built-in ones and those loaded from the user's files.
+
 #pragma once
 
 #include <QColor>

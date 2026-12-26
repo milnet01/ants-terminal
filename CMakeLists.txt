@@ -669,6 +669,7 @@ add_library(ants_mcpcore_lib STATIC
     src/appimageenv.cpp          # ANTS-5574, ANTS-8059: ants-mcpd calls it too
     src/jsonlayout.cpp           # ANTS-5561
     src/fileoutline.cpp
+    src/filepurpose.cpp          # ANTS-4914
     src/mutationprobe.cpp        # ANTS-4398
     src/processdrain.cpp         # ANTS-6497
     src/mutationjournal.cpp      # ANTS-5096
@@ -3287,6 +3288,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_apply_edits/test_mcp_apply_edits.cpp
                 # ANTS-1637 — codebase_index structural-map verb.
                 tests/features/mcp_codebase_index/test_mcp_codebase_index.cpp
+                # ANTS-4914 — one line saying what each file is for.
+                tests/features/file_purpose/test_file_purpose.cpp
                 # ANTS-2139 — docs_index documentation-map verb.
                 tests/features/mcp_docs_index/test_mcp_docs_index.cpp
                 # ANTS-3786 — docs_index reads Status with the shared

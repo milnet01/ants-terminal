@@ -1,3 +1,5 @@
+// Sorts names the way people read them: file9 before file10.
+
 #pragma once
 
 #include <QCollator>

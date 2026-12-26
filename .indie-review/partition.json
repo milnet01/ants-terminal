@@ -524,6 +524,8 @@
         "src/rawstring.h",
         "src/fileoutline.cpp",
         "src/fileoutline.h",
+        "src/filepurpose.cpp",
+        "src/filepurpose.h",
         "src/findsources.cpp",
         "src/findsources.h",
         "src/functionsizes.cpp",

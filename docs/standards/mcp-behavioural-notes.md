@@ -530,8 +530,12 @@ call made before dispatching verbs in parallel.
 - **`codebase_index`** — serves a pre-computed project structural map
   (symbols-per-file + lane→files) so a session stops re-deriving shape
   with grep / `file_outline` / CLAUDE.md reads. One verb, selectors
-  `symbol` / `lane` / `file_path` / none→summary (≥2 → `bad_args`; a
-  miss is `ok:true,found:false`, never a code). Lazy disk cache at
+  `symbol` / `lane` / `file_path` / `topic` / none→summary (≥2 →
+  `bad_args`; a miss is `ok:true,found:false`, never a code). **`topic`
+  (ANTS-4914)** finds files by what they are for: each file's `purpose` is
+  the first sentence of the comment it opens with
+  (`src/filepurpose.h`), and the reply lists the files holding the most of
+  the topic's words. Lazy disk cache at
   `~/.cache/ants-terminal/codebase-index/<cwdHash>.json` (cold-built on
   absent / unparseable / version|root-mismatch, mtime-incremental
   refresh); reuses `FileOutline` + `SubsystemMap`; ETag-304 + `fields`;

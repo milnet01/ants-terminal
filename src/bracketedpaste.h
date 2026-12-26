@@ -1,3 +1,6 @@
+// Strips bracketed-paste markers from pasted text, so a paste cannot end early
+// and run as typed input.
+
 #pragma once
 
 #include <QByteArray>

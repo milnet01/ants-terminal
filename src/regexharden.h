@@ -1,3 +1,6 @@
+// Guards against a regular expression from the user that could hang the
+// program.
+
 #pragma once
 
 #include <QString>

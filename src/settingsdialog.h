@@ -1,3 +1,5 @@
+// The Settings window.
+
 #pragma once
 
 #include <QDialog>

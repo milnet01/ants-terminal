@@ -57,8 +57,8 @@ source-scrapes the MCP wiring sites. It maps to the spec invariants:
 - **INV-20** — (ANTS-3390) a `source_roots:["."]` walk keys files by their
   bare repo-relative path (`app.cpp`, `sub/lib.cpp`), NOT `./app.cpp`. The
   walk base `<root>/.` makes `QDirIterator` yield `./`-prefixed `rel`, so
-  `walkSubtree` strips a single leading `./`; without it, `findFile`'s exact
-  `fe.path == rel` match (the `file_path` lookup) returns `found:false` for a
+  `walkSubtree` strips a single leading `./`; without it, the exact
+  path match of the `file_path` lookup returns `found:false` for a
   bare query — the RetroArch-class gap ANTS-3390 closes — and `classifyRole`'s
   `tests/`-prefix detection misses a `./tests/…` path. Retroactively repairs
   shipped ANTS-3393's `["."]` keys.
@@ -82,6 +82,13 @@ source-scrapes the MCP wiring sites. It maps to the spec invariants:
   byte-identical; the gate is `query()`'s own `empty` flag, which is set only
   on the summary path. Every field is a deterministic function of the tree, so
   a warm re-serve stays 304-stable.
+- **INV-22** — (ANTS-4914) a file's entry carries `purpose`, the line
+  `src/filepurpose.h` makes, left out when there is none; the summary counts
+  `files_without_purpose`. `topic=` returns the files whose purpose or path
+  holds the most of its words, case aside, each with its purpose. A word of
+  up to three letters must start a word there.
+  `words_matched` against `words_asked` says whether any file had them all.
+  The list is capped (`topic_truncated`); `matched_files` counts every match.
 
 The test must fail against pre-implementation source (no `codebaseindex.*`,
 no `codebase_index` wiring) and pass after the feature lands.

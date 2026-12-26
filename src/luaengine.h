@@ -1,3 +1,5 @@
+// Runs one plugin's Lua code in a sandbox, on its own thread.
+
 #pragma once
 
 #include <QString>

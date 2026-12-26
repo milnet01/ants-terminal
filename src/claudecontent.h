@@ -1,3 +1,6 @@
+// Gets the text of a Claude Code message, whichever of its two shapes the
+// content has.
+
 #pragma once
 
 #include <QJsonArray>

@@ -1,3 +1,5 @@
+// The window that keeps SSH bookmarks and connects to one.
+
 #pragma once
 
 #include <QDialog>

@@ -33,6 +33,7 @@ FileMap::SortBy sortKey(int column) {
         case FileMapModel::Lines: return FileMap::SortBy::Lines;
         case FileMapModel::Size:  return FileMap::SortBy::Bytes;
         case FileMapModel::Files: return FileMap::SortBy::Files;
+        case FileMapModel::Purpose: return FileMap::SortBy::Purpose;
         default:                  return FileMap::SortBy::Name;
     }
 }
@@ -74,7 +75,10 @@ int FileMapModel::columnCount(const QModelIndex &) const { return ColumnCount; }
 QVariant FileMapModel::data(const QModelIndex &index, int role) const {
     if (!index.isValid()) return {};
     const FileMap::Node &node = *nodeAt(index);
-    if (role == Qt::TextAlignmentRole && index.column() != Name)
+    // The line is often wider than its column.
+    if (role == Qt::ToolTipRole && index.column() == Purpose && !node.purpose.isEmpty())
+        return QStringLiteral("<qt>%1</qt>").arg(node.purpose.toHtmlEscaped());
+    if (role == Qt::TextAlignmentRole && index.column() != Name && index.column() != Purpose)
         return int(Qt::AlignRight | Qt::AlignVCenter);
     if (role != Qt::DisplayRole) return {};
     switch (index.column()) {
@@ -82,6 +86,7 @@ QVariant FileMapModel::data(const QModelIndex &index, int role) const {
         case Lines: return node.lines < 0 ? QStringLiteral("—") : QLocale().toString(node.lines);
         case Size:  return node.bytes < 0 ? QStringLiteral("—") : sizeText(node.bytes);
         case Files: return node.folder ? QLocale().toString(node.files) : QString();
+        case Purpose: return node.purpose;
         default:    return {};
     }
 }
@@ -93,6 +98,7 @@ QVariant FileMapModel::headerData(int section, Qt::Orientation orientation, int 
         case Lines: return tr("Lines");
         case Size:  return tr("Size");
         case Files: return tr("Files");
+        case Purpose: return tr("What it is for");
         default:    return {};
     }
 }
@@ -118,7 +124,7 @@ FileMapDialog::FileMapDialog(const QString &root, const QString &themeName, QWid
     setObjectName(QStringLiteral("fileMapDialog"));
     setWindowTitle(tr("Project File Map — %1").arg(QFileInfo(root).fileName()));
     setMinimumSize(500, 350);
-    resize(800, 650);
+    resize(1100, 650);
     auto chrome = DialogChrome::install(this, themeName, /*resizable=*/true,
                                         QStringLiteral("FileMapDialog"));
 
@@ -131,8 +137,7 @@ FileMapDialog::FileMapDialog(const QString &root, const QString &themeName, QWid
     m_view->setAlternatingRowColors(false);
     m_view->setSortingEnabled(true);
     m_view->sortByColumn(FileMapModel::Lines, Qt::DescendingOrder);
-    m_view->header()->setStretchLastSection(false);
-    m_view->header()->setSectionResizeMode(FileMapModel::Name, QHeaderView::Stretch);
+    m_view->header()->resizeSection(FileMapModel::Name, 340);
     for (const int column : {FileMapModel::Lines, FileMapModel::Size, FileMapModel::Files})
         m_view->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
 

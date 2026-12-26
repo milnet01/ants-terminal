@@ -1,3 +1,5 @@
+// The window that shows a Claude Code session's transcript.
+
 #pragma once
 
 #include <QDialog>

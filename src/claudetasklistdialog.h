@@ -1,3 +1,5 @@
+// The window that shows the active tab's Claude Code task list.
+
 #pragma once
 
 #include <QDialog>

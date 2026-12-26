@@ -1,3 +1,6 @@
+// Decides from git's status whether the Review Changes button shows, and
+// whether it can be clicked.
+
 #pragma once
 
 #include <QByteArray>

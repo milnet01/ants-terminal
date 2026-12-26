@@ -1,3 +1,6 @@
+// The AI Assistant window: sends the terminal's recent text to an
+// OpenAI-compatible API and shows the reply.
+
 #pragma once
 
 #include <QDialog>

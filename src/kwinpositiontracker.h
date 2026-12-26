@@ -1,3 +1,5 @@
+// Moves and centres Ants' window through KWin, KDE's window manager.
+
 #pragma once
 
 #include <QByteArray>

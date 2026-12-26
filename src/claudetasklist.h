@@ -1,3 +1,5 @@
+// Reads a Claude Code session's task list from its transcript.
+
 #pragma once
 
 #include <QString>

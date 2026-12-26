@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **The File Map window has a "What it is for" column** (ANTS-4914)
+  It shows one plain line on each file, read from the comment the file opens with. Claude can ask which files handle a topic and gets the same lines (`codebase_index` `topic`).
+
 - **`find_definition`, `find_caller` and `similar_code` take `max_body_bytes` (default 8192).** (ANTS-5234)
 
 - **Attached code bodies report how many secrets were redacted.** (ANTS-7127)

@@ -1,3 +1,5 @@
+// The window that lists Claude Code projects and resumes their sessions.
+
 #pragma once
 
 #include <QDialog>

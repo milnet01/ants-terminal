@@ -1,3 +1,6 @@
+// Finds, loads and unloads Lua plugins, and asks the user about their
+// permissions.
+
 #pragma once
 
 #include "luaengine.h"

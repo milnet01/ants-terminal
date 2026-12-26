@@ -1,3 +1,6 @@
+// What the background-task and task-list trackers share: following a transcript
+// file as it grows.
+
 #pragma once
 
 #include <QList>

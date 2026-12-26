@@ -1,3 +1,5 @@
+// Tracks what Claude Code is doing in every tab at once.
+
 #pragma once
 
 #include "claudebgtasks.h"

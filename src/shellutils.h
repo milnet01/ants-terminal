@@ -1,3 +1,5 @@
+// Quotes text so a shell reads it as one plain word.
+
 #pragma once
 
 #include <QFileInfo>

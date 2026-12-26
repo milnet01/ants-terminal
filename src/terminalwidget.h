@@ -1,3 +1,6 @@
+// The terminal view: draws the grid, and handles keys, mouse, selection and
+// search.
+
 #pragma once
 
 #include "terminalgrid.h"

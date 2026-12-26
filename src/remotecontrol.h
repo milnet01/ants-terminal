@@ -1,3 +1,6 @@
+// The --remote control socket, and the class whose methods handle the MCP
+// tools' requests.
+
 #pragma once
 
 #include <QObject>

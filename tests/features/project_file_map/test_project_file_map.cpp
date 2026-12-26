@@ -51,7 +51,7 @@ Numbers numbers(const FileMap::Listing &listing) {
 }
 
 FileMap::Entry entry(const char *path, qint64 bytes, qint64 lines) {
-    return {QString::fromUtf8(path), bytes, lines};
+    return {QString::fromUtf8(path), bytes, lines, {}};
 }
 
 // A folder's children, in order: "src/ a.txt b.txt".
@@ -206,6 +206,41 @@ TEST(ProjectFileMap, Inv8AConvertedFileIsReadItself) {
     EXPECT_EQ(listing.filesOpened, 1);
 }
 
+TEST(ProjectFileMap, Inv9EachFileSaysWhatItIsFor) {
+    if (!haveGit()) GTEST_SKIP() << "git not in PATH";
+    Repo repo;
+    ASSERT_TRUE(repo.ok);
+    ASSERT_TRUE(writeFile(repo.at("src/a.h"), "// The tab bar.\n"));
+    ASSERT_TRUE(writeFile(repo.at("src/a.cpp"), "// see a.h\n"));
+    ASSERT_TRUE(writeFile(repo.at("run.sh"), "# Starts it.\n"));
+    // The same contents under a name that reads them differently.
+    ASSERT_TRUE(writeFile(repo.at("run.txt"), "# Starts it.\n"));
+    ASSERT_TRUE(writeFile(repo.at("gone.c"), "// Gone.\n"));
+    ASSERT_TRUE(git(repo.dir, {"add", "-A"}));
+    ASSERT_TRUE(QFile::remove(repo.at("gone.c")));
+    ASSERT_TRUE(writeFile(repo.at("new.py"), "\"\"\"New here.\"\"\"\n"));
+    const std::map<std::string, std::string> want{{"src/a.h", "The tab bar"},
+                                                  {"src/a.cpp", "The tab bar"},
+                                                  {"run.sh", "Starts it"},
+                                                  {"run.txt", ""},
+                                                  {"new.py", "New here"}};
+    const std::atomic_bool stop{false};
+    // The second time from what is remembered.
+    for (int i = 0; i < 2; ++i) {
+        std::map<std::string, std::string> got;
+        const FileMap::Listing listing = FileMap::read(repo.dir, stop);
+        for (const FileMap::Entry &e : listing.files)
+            got[e.path.toStdString()] = e.purpose.toStdString();
+        EXPECT_EQ(got, want);
+    }
+
+    FileMapModel model;
+    model.setTree(FileMap::tree({{QStringLiteral("a.h"), 5, 1, QStringLiteral("The <b> tag")}}));
+    const QModelIndex cell = model.index(0, FileMapModel::Purpose);
+    EXPECT_EQ(cell.data().toString().toStdString(), "The <b> tag");
+    EXPECT_EQ(cell.data(Qt::ToolTipRole).toString().toStdString(), "<qt>The &lt;b&gt; tag</qt>");
+}
+
 TEST(ProjectFileMap, Inv3FolderTotals) {
     const auto root = FileMap::tree({entry("a/b/one.c", 10, 2), entry("a/two.c", 5, 1),
                                      entry("a/pic.png", 100, -1), entry("top.txt", 1, 1)});
@@ -237,6 +272,14 @@ TEST(ProjectFileMap, Inv4FoldersFirstAndUncountedLast) {
     EXPECT_EQ(children(*root), "m/ z/ pic.png big.c icon.png file9.c file10.c small.c");
     FileMap::sort(*root, SortBy::Name, false);
     EXPECT_EQ(children(*root), "m/ z/ big.c file9.c file10.c icon.png pic.png small.c");
+
+    const auto lines = FileMap::tree({{QStringLiteral("a.c"), 1, 1, QStringLiteral("Zebra")},
+                                      {QStringLiteral("b.c"), 1, 1, QString()},
+                                      {QStringLiteral("c.c"), 1, 1, QStringLiteral("Ant")}});
+    FileMap::sort(*lines, SortBy::Purpose, false);
+    EXPECT_EQ(children(*lines), "c.c a.c b.c");
+    FileMap::sort(*lines, SortBy::Purpose, true);
+    EXPECT_EQ(children(*lines), "a.c c.c b.c");
 }
 
 TEST(ProjectFileMap, Inv5SortingKeepsAnOpenFolderOpen) {

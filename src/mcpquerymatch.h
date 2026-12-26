@@ -1,3 +1,5 @@
+// How roadmap_query matches its search words against an item's text.
+
 #pragma once
 
 #include <QRegularExpression>

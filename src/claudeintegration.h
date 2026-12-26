@@ -1,3 +1,6 @@
+// Follows Claude Code in the active tab, and defines and dispatches the MCP
+// tools.
+
 #pragma once
 
 #include <QObject>

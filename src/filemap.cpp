@@ -2,6 +2,7 @@
 
 #include "filemap.h"
 
+#include "filepurpose.h"
 #include "gitwrap.h"
 #include "hostexec.h"
 #include "naturalorder.h"
@@ -75,15 +76,21 @@ struct Pending {
     ino_t inode = 0;
 };
 
-// The size and lines of git's copies, by blob id. The id is made from the
-// contents, so an entry never goes stale; it is kept until Ants closes. The
-// project's file can still differ from the copy, so its size is compared.
+// What git's copies held, by blob id and file name (the purpose is read by the
+// name). The id is made from the contents, so an entry never goes stale; it is
+// kept until Ants closes. The project's file can still differ from the copy, so
+// its size is compared.
 struct Counted {
     qint64 bytes = -1;
     qint64 lines = kUncounted;
+    QString purpose;
 };
 QMutex s_countsMutex;
 QHash<QByteArray, Counted> s_counts;
+
+QByteArray countedKey(const Pending &file) {
+    return file.blob + ' ' + file.entry.path.section(QLatin1Char('/'), -1).toUtf8();
+}
 
 // Runs `work(0)` to `work(jobs - 1)`, `threads` at once, and waits.
 void runAll(int jobs, int threads, const std::function<void(int)> &work) {
@@ -107,7 +114,7 @@ bool measure(const QString &path, Pending &file) {
     return true;
 }
 
-// Fills in the lines of `files` from git's copies. A file whose copy is missing
+// Fills in the lines and purpose of `files` from git's copies. A file whose copy is missing
 // or of another size is left uncounted.
 void countBlobs(const QString &root, const std::vector<Pending *> &files,
                 const std::atomic_bool &stop, const QDeadlineTimer &deadline) {
@@ -131,6 +138,7 @@ void countBlobs(const QString &root, const std::vector<Pending *> &files,
     qint64 left = -1;   // contents still to come; -1 while in a header
     bool wanted = false;
     LineCounter counter;
+    QByteArray start;   // of the contents, for the purpose
     const auto onStdout = [&](const QByteArray &chunk) {
         const char *at = chunk.constData();
         const char *const end = at + chunk.size();
@@ -149,14 +157,22 @@ void countBlobs(const QString &root, const std::vector<Pending *> &files,
                 left = size;
                 wanted = size == files[next]->entry.bytes;
                 counter = {};
+                start.clear();
             }
             const qint64 n = std::min<qint64>(left, end - at);
-            if (wanted) counter.add(at, n);
+            if (wanted) {
+                counter.add(at, n);
+                start.append(at, std::min<qint64>(n, FilePurpose::kHeadBytes - start.size()));
+            }
             at += n;
             left -= n;
             if (left > 0 || at == end) break;
             ++at;   // the newline after the contents
-            if (wanted) files[next]->entry.lines = counter.lines();
+            if (wanted) {
+                Entry &entry = files[next]->entry;
+                entry.lines = counter.lines();
+                entry.purpose = FilePurpose::fromHead(entry.path, start);
+            }
             ++next;
             left = -1;
         }
@@ -177,13 +193,15 @@ void countFile(const QString &path, Entry &entry) {
     struct stat st{};
     QFile f;
     if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)
-        && f.open(fd, QIODevice::ReadOnly, QFileDevice::DontCloseHandle))
+        && f.open(fd, QIODevice::ReadOnly, QFileDevice::DontCloseHandle)) {
+        entry.purpose = FilePurpose::fromHead(entry.path, f.peek(FilePurpose::kHeadBytes));
         entry.lines = countLines(f);
+    }
     ::close(fd);
 }
 
-// Fills in every line count still wanted: remembered, from git, or by reading
-// the file.
+// Fills in every line count still wanted, and what each file is for: remembered,
+// from git, or by reading the file.
 void countAll(const QString &root, std::vector<Pending> &files, Listing &out,
               const std::atomic_bool &stop) {
     const QDeadlineTimer deadline(kReadBudgetMs);
@@ -197,8 +215,10 @@ void countAll(const QString &root, std::vector<Pending> &files, Listing &out,
     {
         QMutexLocker lock(&s_countsMutex);
         for (Pending *file : uncounted(true)) {
-            const Counted known = s_counts.value(file->blob);
-            if (known.bytes == file->entry.bytes) file->entry.lines = known.lines;
+            const Counted known = s_counts.value(countedKey(*file));
+            if (known.bytes != file->entry.bytes) continue;
+            file->entry.lines = known.lines;
+            file->entry.purpose = known.purpose;
         }
     }
     const std::vector<Pending *> blobs = uncounted(true);
@@ -213,7 +233,8 @@ void countAll(const QString &root, std::vector<Pending> &files, Listing &out,
         if (s_counts.size() + out.askedOfGit > kMaxRemembered) s_counts.clear();
         for (const Pending *file : blobs)
             if (file->entry.lines != kUncounted)
-                s_counts.insert(file->blob, {file->entry.bytes, file->entry.lines});
+                s_counts.insert(countedKey(*file),
+                                {file->entry.bytes, file->entry.lines, file->entry.purpose});
     }
 
     std::vector<Pending *> rest = uncounted(false);
@@ -321,8 +342,16 @@ Listing read(const QString &root, const std::atomic_bool &stop) {
     });
     countAll(root, files, out, stop);
     if (stop) return out;
+    QHash<QString, QString> purposes;
+    for (const Pending &file : files)
+        if (!file.entry.purpose.isEmpty()) purposes.insert(file.entry.path, file.entry.purpose);
+    const auto purposeOf = [&purposes](const QString &path) { return purposes.value(path); };
     out.files.reserve(static_cast<qsizetype>(files.size()));
-    for (const Pending &file : files) out.files.append(file.entry);
+    for (const Pending &file : files) {
+        out.files.append(file.entry);
+        out.files.last().purpose =
+            FilePurpose::resolved(file.entry.path, file.entry.purpose, purposeOf);
+    }
     if (tooMany) {
         if (!out.notice.isEmpty()) out.notice += QStringLiteral(". ");
         out.notice += QStringLiteral("Only the first %1 files are shown").arg(out.files.size());
@@ -357,6 +386,7 @@ std::unique_ptr<Node> tree(const QVector<Entry> &files) {
         Node *leaf = add(at, parts.last());
         leaf->bytes = file.bytes;
         leaf->lines = file.lines;
+        leaf->purpose = file.purpose;
         leaf->files = 1;
     }
     finish(*root);
@@ -365,10 +395,11 @@ std::unique_ptr<Node> tree(const QVector<Entry> &files) {
 
 void sort(Node &root, SortBy by, bool descending) {
     const QCollator collator = naturalCollator();
-    // The numbers compared, in turn; none when sorting by name.
+    // The numbers compared, in turn; none when sorting by name or purpose.
     const auto key = [by](const Node &n) -> std::pair<qint64, qint64> {
         switch (by) {
-            case SortBy::Name:  return {0, 0};
+            case SortBy::Name:
+            case SortBy::Purpose: return {0, 0};
             case SortBy::Lines: return {n.lines, n.bytes};
             case SortBy::Bytes: return {n.bytes, 0};
             case SortBy::Files: return {n.files, 0};
@@ -380,6 +411,11 @@ void sort(Node &root, SortBy by, bool descending) {
         if (by == SortBy::Lines && (a->lines < 0) != (b->lines < 0)) return b->lines < 0;
         const auto x = key(*a), y = key(*b);
         if (x != y) return descending ? x > y : x < y;
+        if (by == SortBy::Purpose && a->purpose != b->purpose) {
+            if (a->purpose.isEmpty() || b->purpose.isEmpty()) return b->purpose.isEmpty();
+            const int p = naturalCompare(a->purpose, b->purpose, collator);
+            if (p != 0) return descending ? p > 0 : p < 0;
+        }
         const int n = naturalCompare(a->name, b->name, collator);
         // Equal sizes read A to Z in either direction.
         return by == SortBy::Name && descending ? n > 0 : n < 0;

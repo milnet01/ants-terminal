@@ -1,3 +1,5 @@
+// Starts a tab's shell, and reads and writes its pseudo-terminal.
+
 #pragma once
 
 #include <QByteArray>

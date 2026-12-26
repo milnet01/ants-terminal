@@ -1,3 +1,5 @@
+// Keeps Ants' files and sockets readable by their owner only.
+
 #pragma once
 
 #include "configpaths.h"

@@ -1,3 +1,5 @@
+// Background threads that quitting waits for, up to a limit.
+
 #pragma once
 
 #include <QCoreApplication>

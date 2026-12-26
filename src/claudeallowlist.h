@@ -1,3 +1,6 @@
+// The window that edits Claude Code's permission rules in
+// .claude/settings.local.json.
+
 #pragma once
 
 #include <QDialog>

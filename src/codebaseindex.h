@@ -3,7 +3,7 @@
 // mirrors findsources.h). Builds {symbols-per-file, lane→files} by walking
 // the declared source_roots + test_roots (default src/ + tests/) and reusing FileOutline + SubsystemMap, caches the
 // result to ~/.cache/ants-terminal/codebase-index/<hash>.json, and serves
-// symbol / lane / file_path / summary queries so a session stops re-deriving
+// symbol / lane / file_path / topic / summary queries so a session stops re-deriving
 // the project shape with grep / file_outline / CLAUDE.md reads.
 //
 // The thin cmdCodebaseIndex wrapper (remotecontrol.cpp) resolves the project
@@ -21,11 +21,12 @@
 
 namespace CodebaseIndex {
 
-constexpr int    kIndexVersion    = 3;  // 3: unions are outlined
+constexpr int    kIndexVersion    = 4;  // 4: each file's purpose
 constexpr int    kMaxIndexFiles   = 5000;             // INV-11 file-count ceiling
 constexpr qint64 kMaxCacheBytes   = 16 * 1024 * 1024; // INV-15 hard cache/heap ceiling
 constexpr int    kMaxQuerySymbols = 2000;             // INV-14 lane= response cap
 constexpr int    kMaxLaneDigestFiles = 400;           // ANTS-3468 lane-digest global cap
+constexpr int    kMaxTopicFiles   = 60;               // topic= response cap
 
 // A subset of FileOutline's symbol entry (signature dropped — INV/§2.1).
 struct Symbol {
@@ -39,6 +40,7 @@ struct FileEntry {
     QString         language;   // FileOutline's `language` verbatim
     QString         role;       // "impl" | "header" | "test"
     QString         lane;       // "" when no lane resolves
+    QString         purpose;    // the file's own line (filepurpose.h); "" when none
     int             lines = 0;
     qint64          mtimeMs = 0;
     QVector<Symbol> symbols;
@@ -60,6 +62,7 @@ struct Options {
     qint64 maxCacheBytes      = kMaxCacheBytes;
     int    maxQuerySymbols    = kMaxQuerySymbols;
     int    maxLaneDigestFiles = kMaxLaneDigestFiles;  // ANTS-3468
+    int    maxTopicFiles      = kMaxTopicFiles;
 };
 
 // At most one member non-empty: that one picks the filter; none → summary;
@@ -68,6 +71,7 @@ struct QueryParams {
     QString symbol;
     QString lane;
     QString filePath;   // project-relative (validated by the handler)
+    QString topic;      // words to find in the files' purposes and paths (ANTS-4914)
     // ANTS-3468 — summary-only opt-in: emit a compact per-lane `source_files`
     // digest (non-test paths, sorted, globally capped) so the session_orient
     // bundle's first-call map is navigable. Ignored under a selector.

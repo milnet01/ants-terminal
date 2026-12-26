@@ -1,3 +1,6 @@
+// Ants' settings: reads and writes config.json, and holds each setting's
+// default.
+
 #pragma once
 
 #include <QString>

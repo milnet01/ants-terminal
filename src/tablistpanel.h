@@ -1,3 +1,5 @@
+// The side panel that lists the tabs.
+
 #pragma once
 
 #include "coloredtabbar.h"

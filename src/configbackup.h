@@ -1,3 +1,5 @@
+// Moves a corrupt settings file aside, so the next save does not overwrite it.
+
 #pragma once
 
 #include <QDateTime>

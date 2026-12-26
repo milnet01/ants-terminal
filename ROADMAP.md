@@ -131956,7 +131956,7 @@ merit whether or not the rest is built.
   Source: user-request-2026-09-06.
   Lanes: mcp.
 
-- 📋 [ANTS-4914] **A source-code glossary: one generated line per file saying what it handles, and Colony's partition input.**
+- ✅ [ANTS-4914] **A source-code glossary: one generated line per file saying what it handles, and Colony's partition input.**
   Raised by the project lead as the consequence of splitting big files: many
   small files need a glossary, or nobody can find anything -- and it should
   change how apps are built here in future, not only how this one is
@@ -131990,6 +131990,9 @@ merit whether or not the rest is built.
   Sequencing: after the structural refactors it describes, and after
   ANTS-4913 measures whether more workers pay -- both change what the
   glossary has to cover.
+  Built from each file's opening comment, so there is no second copy to
+  go stale. Asked for on demand and not preloaded into sessions:
+  ANTS-5314 measured that a preloaded map costs more than it saves.
   **Layman:** A map of the codebase that says in one line what every file is for, kept up to date automatically.
   Kind: feature.
   Source: user-request-2026-09-06.

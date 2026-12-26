@@ -1,3 +1,5 @@
+// Runs work on a background thread and calls back with the result.
+
 #pragma once
 
 #include <QFuture>

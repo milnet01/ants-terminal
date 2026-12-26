@@ -1,3 +1,5 @@
+// The window that shows Claude Code's background tasks and their live output.
+
 #pragma once
 
 #include <QHash>

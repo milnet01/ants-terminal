@@ -1,3 +1,6 @@
+// Finds a Claude Code session's background tasks (shells, agents, monitors) in
+// its transcript.
+
 #pragma once
 
 #include <QString>

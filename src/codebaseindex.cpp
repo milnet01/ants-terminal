@@ -7,9 +7,11 @@
 #include "mcprefusal.h"
 
 #include "fileoutline.h"
+#include "filepurpose.h"
 #include "findsources.h"   // ANTS-6824 — classifyRole
 #include "subsystemmap.h"
 #include "projectsettings.h"   // ANTS-2160 — source_roots / test_roots override
+#include "pathvalidation.h"
 
 #include <QDir>
 #include <QFile>
@@ -21,6 +23,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <vector>
 
 namespace CodebaseIndex {
 
@@ -130,7 +133,7 @@ QStringList laneNamesFor(const QString &rootCanonical) {
 // One root's indexable files: relative paths, sorted.
 // ANTS-7443 — CodeWalk::walkTree prunes the
 // vendored / build-output / virtualenv trees (ANTS-3393) and gives a "."
-// source_root (ANTS-3390) paths with no "./" in front, which findFile's exact
+// source_root (ANTS-3390) paths with no "./" in front, which filesByPath's exact
 // match and classifyRole's tests/ prefix both need.
 QStringList walkSubtree(const QString &rootCanonical, const QString &sub) {
     QStringList out = CodeWalk::walkTree(rootCanonical, sub,
@@ -183,6 +186,9 @@ FileEntry outlineFile(const QString &rootCanonical, const QString &rel,
         /*containRoot=*/rootCanonical);   // ANTS-6454
     fe.language = ol.value(QStringLiteral("language")).toString();
     fe.lines = ol.value(QStringLiteral("total_lines")).toInt();
+    QFile f(abs);
+    if (PathValidation::openInsideProject(f, rootCanonical, abs))
+        fe.purpose = FilePurpose::fromHead(rel, f.read(FilePurpose::kHeadBytes));
     const QJsonArray syms = ol.value(QStringLiteral("symbols")).toArray();
     fe.symbols.reserve(syms.size());
     for (const QJsonValue &v : syms) {
@@ -199,7 +205,7 @@ FileEntry outlineFile(const QString &rootCanonical, const QString &rel,
 // Rough serialised-byte estimate for the incremental cache ceiling (INV-15).
 qint64 estimateEntryBytes(const FileEntry &fe) {
     qint64 n = fe.path.size() + fe.language.size() + fe.role.size()
-             + fe.lane.size() + 80;
+             + fe.lane.size() + fe.purpose.size() + 80;
     for (const Symbol &s : fe.symbols) n += s.name.size() + s.kind.size() + 40;
     return n;
 }
@@ -212,10 +218,23 @@ void rebuildLaneToFiles(Index &idx) {
         it.value().sort();
 }
 
-const FileEntry *findFile(const Index &idx, const QString &rel) {
+// The index's files by path. ANTS-7370 — one per query, not a scan of every
+// file for each of a lane's files.
+using FilesByPath = QHash<QString, const FileEntry *>;
+
+FilesByPath filesByPath(const Index &idx) {
+    FilesByPath out;
+    out.reserve(idx.files.size());
     for (const FileEntry &fe : idx.files)
-        if (fe.path == rel) return &fe;
-    return nullptr;
+        if (!out.contains(fe.path)) out.insert(fe.path, &fe);
+    return out;
+}
+
+QString purposeOf(const FileEntry &fe, const FilesByPath &byPath) {
+    return FilePurpose::resolved(fe.path, fe.purpose, [&byPath](const QString &path) {
+        const FileEntry *other = byPath.value(path);
+        return other ? other->purpose : QString();
+    });
 }
 
 QJsonObject symbolJson(const Symbol &s) {
@@ -234,14 +253,60 @@ QJsonArray symbolsJson(const QVector<Symbol> &syms) {
 
 // ANTS-7463 (F443) — one file's query entry; the lane digest passes its
 // capped symbol list, the file_path query the whole one.
-QJsonObject fileEntryJson(const FileEntry &fe, const QJsonArray &symbols) {
+QJsonObject fileEntryJson(const FileEntry &fe, const QJsonArray &symbols,
+                          const FilesByPath &byPath) {
     QJsonObject o;
+    const QString purpose = purposeOf(fe, byPath);
+    if (!purpose.isEmpty()) o[QStringLiteral("purpose")] = purpose;
     o[QStringLiteral("path")]     = fe.path;
     o[QStringLiteral("role")]     = fe.role;
     o[QStringLiteral("language")] = fe.language;
     o[QStringLiteral("lines")]    = fe.lines;
     o[QStringLiteral("symbols")]  = symbols;
     return o;
+}
+
+// ANTS-4914 — the files whose purpose or path holds the most of the topic's
+// words, in index order: source before tests.
+void addTopic(QJsonObject &env, const Index &idx, const QString &topic, int cap) {
+    const QStringList words = topic.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    std::vector<QRegularExpression> wanted;
+    for (const QString &word : words) {
+        // A short word must start one: "age" is not in "message".
+        const QString start = word.size() < 4 ? QStringLiteral("(?<![a-z0-9])") : QString();
+        wanted.emplace_back(start + QRegularExpression::escape(word),
+                            QRegularExpression::CaseInsensitiveOption);
+    }
+    const FilesByPath byPath = filesByPath(idx);
+    int best = 1;
+    int matched = 0;
+    QJsonArray files;
+    for (const FileEntry &fe : idx.files) {
+        const QString purpose = purposeOf(fe, byPath);
+        const QString text = purpose + QLatin1Char('\n') + fe.path;
+        const int hits = static_cast<int>(std::count_if(wanted.cbegin(), wanted.cend(),
+            [&text](const QRegularExpression &rx) { return text.contains(rx); }));
+        if (hits < best) continue;
+        if (hits > best) {
+            best = hits;
+            matched = 0;
+            files = {};
+        }
+        if (++matched > cap) continue;
+        QJsonObject o;
+        o[QStringLiteral("path")]    = fe.path;
+        o[QStringLiteral("purpose")] = purpose;
+        o[QStringLiteral("lines")]   = fe.lines;
+        if (!fe.lane.isEmpty()) o[QStringLiteral("lane")] = fe.lane;
+        files.append(o);
+    }
+    env[QStringLiteral("topic")]           = topic;
+    env[QStringLiteral("found")]           = matched > 0;
+    env[QStringLiteral("words_asked")]     = words.size();
+    env[QStringLiteral("words_matched")]   = matched > 0 ? best : 0;
+    env[QStringLiteral("matched_files")]   = matched;
+    env[QStringLiteral("files")]           = files;
+    env[QStringLiteral("topic_truncated")] = matched > cap;
 }
 
 // ANTS-3503 — no-module-map fallback. When the lane digest is requested
@@ -273,12 +338,14 @@ bool addFlatSourceDigest(QJsonObject &env, const Index &idx, int cap) {
     return truncated;
 }
 
-// The reply when no symbol, lane or file_path is asked for: lane, language
-// and role counts, with the opt-in source-file digest.
+// The reply when no selector is given: lane, language and role counts, with the opt-in source-file digest.
 void addSummary(QJsonObject &env, const Index &idx, const QueryParams &params,
                 const Options &opts) {
     QMap<QString, int> laneCounts, langCounts, roleCounts;
+    const FilesByPath byPath = filesByPath(idx);
+    int withoutPurpose = 0;
     for (const FileEntry &fe : idx.files) {
+        if (purposeOf(fe, byPath).isEmpty()) ++withoutPurpose;
         if (!fe.lane.isEmpty()) laneCounts[fe.lane]++;
         langCounts[fe.language.isEmpty() ? QStringLiteral("unknown") : fe.language]++;
         roleCounts[fe.role]++;
@@ -349,6 +416,7 @@ void addSummary(QJsonObject &env, const Index &idx, const QueryParams &params,
     env[QStringLiteral("lanes")]      = lanes;
     env[QStringLiteral("languages")]  = langs;
     env[QStringLiteral("roles")]      = roles;
+    env[QStringLiteral("files_without_purpose")] = withoutPurpose;
     // ANTS-2148 — soft empty-signal. An empty map (file_count:0) is
     // otherwise indistinguishable from a tiny project, so a consuming
     // session can't tell "no source admitted" from "nothing here" and
@@ -483,10 +551,11 @@ QJsonObject query(const Index &idx, const QueryParams &params,
                   const Options &opts) {
     const int n = (!params.symbol.isEmpty() ? 1 : 0)
                 + (!params.lane.isEmpty()   ? 1 : 0)
-                + (!params.filePath.isEmpty() ? 1 : 0);
+                + (!params.filePath.isEmpty() ? 1 : 0)
+                + (!params.topic.isEmpty() ? 1 : 0);
     if (n >= 2) {
         return mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
-            "codebase_index: at most one of {symbol, lane, file_path}"));
+            "codebase_index: at most one of {symbol, lane, file_path, topic}"));
     }
 
     QJsonObject env;
@@ -513,6 +582,8 @@ QJsonObject query(const Index &idx, const QueryParams &params,
                 }
         env[QStringLiteral("found")]   = !matches.isEmpty();
         env[QStringLiteral("matches")] = matches;
+    } else if (!params.topic.isEmpty()) {
+        addTopic(env, idx, params.topic, opts.maxTopicFiles);
     } else if (!params.lane.isEmpty()) {
         if (!idx.laneToFiles.contains(params.lane)) {
             QJsonArray names;
@@ -526,12 +597,7 @@ QJsonObject query(const Index &idx, const QueryParams &params,
             env[QStringLiteral("lane")]  = params.lane;
             QJsonArray files;
             int emitted = 0;
-            // ANTS-7370 — one path index per query, not a scan of every
-            // file for each of the lane's files.
-            QHash<QString, const FileEntry *> byPath;
-            byPath.reserve(idx.files.size());
-            for (const FileEntry &e : idx.files)
-                if (!byPath.contains(e.path)) byPath.insert(e.path, &e);   // first wins, as findFile
+            const FilesByPath byPath = filesByPath(idx);
             for (const auto elems = idx.laneToFiles.value(params.lane);
                  const QString &rel : elems) {
                 const FileEntry *fe = byPath.value(rel);
@@ -542,15 +608,16 @@ QJsonObject query(const Index &idx, const QueryParams &params,
                     syms.append(symbolJson(s));
                     ++emitted;
                 }
-                files.append(fileEntryJson(*fe, syms));
+                files.append(fileEntryJson(*fe, syms, byPath));
             }
             env[QStringLiteral("files")] = files;
         }
     } else {  // file_path
-        const FileEntry *fe = findFile(idx, params.filePath);
+        const FilesByPath byPath = filesByPath(idx);
+        const FileEntry *fe = byPath.value(params.filePath);
         env[QStringLiteral("found")] = fe != nullptr;
         if (fe) {
-            QJsonObject entry = fileEntryJson(*fe, symbolsJson(fe->symbols));
+            QJsonObject entry = fileEntryJson(*fe, symbolsJson(fe->symbols), byPath);
             entry[QStringLiteral("lane")] = fe->lane;
             env[QStringLiteral("entry")] = entry;
         }
@@ -574,6 +641,7 @@ QJsonObject toJson(const Index &idx) {
         f[QStringLiteral("language")] = fe.language;
         f[QStringLiteral("role")]     = fe.role;
         f[QStringLiteral("lane")]     = fe.lane;
+        if (!fe.purpose.isEmpty()) f[QStringLiteral("purpose")] = fe.purpose;
         f[QStringLiteral("lines")]    = fe.lines;
         f[QStringLiteral("mtime_ms")] = fe.mtimeMs;
         f[QStringLiteral("symbols")]  = symbolsJson(fe.symbols);
@@ -600,6 +668,7 @@ Index fromJson(const QJsonObject &obj) {
         fe.language = f.value(QStringLiteral("language")).toString();
         fe.role     = f.value(QStringLiteral("role")).toString();
         fe.lane     = f.value(QStringLiteral("lane")).toString();
+        fe.purpose  = f.value(QStringLiteral("purpose")).toString();
         fe.lines    = f.value(QStringLiteral("lines")).toInt();
         fe.mtimeMs  = static_cast<qint64>(f.value(QStringLiteral("mtime_ms")).toDouble());
         for (const auto symbolArr = f.value(QStringLiteral("symbols")).toArray();

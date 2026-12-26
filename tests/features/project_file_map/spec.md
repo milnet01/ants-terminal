@@ -2,7 +2,7 @@
 
 ANTS-7900. A **File Map** button in the status bar, and Tools → Project File
 Map, open a window with every file and folder of the active tab's git
-repository: lines, size and, for a folder, totals.
+repository: lines, size, what a file is for and, for a folder, totals.
 
 ## Contract
 
@@ -24,7 +24,8 @@ FIFO does not hang the reading.
 **INV-3 — a folder's numbers are the totals of what is below it.**
 
 **INV-4 — folders come first in every order.** By lines, files with no count
-come last, whichever way the sort runs.
+come last, whichever way the sort runs. So do files with no line saying what
+they are for, when sorted by it.
 
 **INV-5 — sorting keeps an open folder open.**
 
@@ -39,6 +40,10 @@ thousands of small ones. The count is remembered by the copy's id while Ants
 runs. A changed or new file is read itself. So is one whose copy is missing or
 of another size, as for Git LFS and converted line endings. Git never downloads
 a missing copy for this.
+
+**INV-9 — each file says what it is for.** The line comes from the file itself
+(`tests/features/file_purpose/spec.md`), read along with the count. Pointing at
+it shows the whole line.
 
 ## Not tested
 

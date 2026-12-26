@@ -1,3 +1,5 @@
+// Stops a tool together with every process it started.
+
 #pragma once
 
 #include <QProcess>

@@ -1,3 +1,5 @@
+// Lets a screen reader read the terminal's text and caret.
+
 #pragma once
 
 #include <QAccessible>

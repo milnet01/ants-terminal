@@ -1,3 +1,5 @@
+// Moves a project's saved terminal state when the project's folder moves.
+
 #pragma once
 
 #include <QJsonObject>

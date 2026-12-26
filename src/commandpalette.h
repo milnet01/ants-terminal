@@ -1,3 +1,5 @@
+// The command palette: type to find an action, and run it.
+
 #pragma once
 
 #include <QWidget>

@@ -1,3 +1,6 @@
+// The window's own title bar, with its minimise, maximise, close and centre
+// buttons.
+
 #pragma once
 
 #include "elidedlabel.h"

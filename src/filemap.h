@@ -1,5 +1,6 @@
 // ANTS-7900 — the project file map: every file git lists in a project with its
-// size and line count, as a folder tree with totals. FileMapDialog shows it.
+// size, line count and what it is for, as a folder tree with totals.
+// FileMapDialog shows it.
 
 #pragma once
 
@@ -19,6 +20,7 @@ struct Entry {
     QString path;        // relative to the project folder
     qint64 bytes = -1;   // -1: not a regular file, or unreadable
     qint64 lines = -1;   // -1: no count (as above, binary, or too large)
+    QString purpose;     // one line, from the file itself (filepurpose.h)
 };
 
 struct Listing {
@@ -46,6 +48,7 @@ struct Node {
     bool folder = false;
     qint64 bytes = -1;
     qint64 lines = -1;
+    QString purpose;     // a file's
     int files = 0;
     Node *parent = nullptr;
     int row = 0;         // its place among parent->children
@@ -55,10 +58,11 @@ struct Node {
 // The folder tree of `files`; the returned node is the project folder.
 std::unique_ptr<Node> tree(const QVector<Entry> &files);
 
-enum class SortBy { Name, Lines, Bytes, Files };
+enum class SortBy { Name, Lines, Bytes, Files, Purpose };
 
 // Sorts every folder in the tree. Folders always come before files. By lines,
-// files with no count come after those with one, by size among themselves.
+// files with no count come after those with one, by size among themselves. By
+// purpose, files without one come last.
 void sort(Node &root, SortBy by, bool descending);
 
 }  // namespace FileMap

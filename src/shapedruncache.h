@@ -1,3 +1,6 @@
+// Remembers the drawn layout of text that has not changed, so painting is
+// faster.
+
 #pragma once
 
 #include <QFont>

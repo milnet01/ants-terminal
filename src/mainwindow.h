@@ -1,3 +1,5 @@
+// The main window: its tabs, panes, menus and status bar.
+
 #pragma once
 
 #include <memory>

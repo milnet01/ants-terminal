@@ -1,3 +1,5 @@
+// Shapes an MCP tool's reply and checks a call's arguments.
+
 #pragma once
 
 #include <QJsonArray>

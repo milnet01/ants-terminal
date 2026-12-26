@@ -1,3 +1,5 @@
+// An on/off switch, drawn as a sliding button.
+
 #pragma once
 
 #include <QAbstractButton>

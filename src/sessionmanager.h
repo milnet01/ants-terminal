@@ -1,3 +1,5 @@
+// Saves each tab's screen and history, and restores them at the next start.
+
 #pragma once
 
 #include <QString>

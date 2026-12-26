@@ -1,3 +1,5 @@
+// Logs every window that opens, to find where an unexpected one comes from.
+
 #pragma once
 
 #include <QObject>

@@ -1,3 +1,5 @@
+// The debug log: which categories are on, and writing their lines to a file.
+
 #pragma once
 
 #include <QByteArray>

@@ -1,3 +1,5 @@
+// Splits a program's output into text and terminal escape sequences.
+
 #pragma once
 
 #include <cstdint>

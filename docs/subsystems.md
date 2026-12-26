@@ -177,6 +177,9 @@ Listed only where behavior isn't obvious from the name.
   verb reads: `paths[]` under the project root resolved into files, leaving
   out tests and generated files unless asked. Holds the shared
   generated-file predicate (ANTS-4120). ANTS-5787.
+- `filepurpose` (Qt6::Core, `ants_mcpcore_lib`) — one line on what a file
+  is for, from the comment it opens with. `codebase_index` and the File Map
+  window show it. ANTS-4914.
 - `indexcache` (header only) — the on-disk cache `codebase_index` and
   `docs_index` share: its path, its read and its atomic write (ANTS-6592).
 - `functionsizes` (Qt6::Core, `ants_mcpcore_lib`) — the `function_sizes`
@@ -292,7 +295,8 @@ Listed only where behavior isn't obvious from the name.
   `ReplyPagesSwitch`, the Settings switch that installs the plugin. Spec
   ANTS-7912.
 - `filemap` (`ants_dialogs_lib`) — lists a project's files from git with
-  their sizes and line counts, and builds the folder tree with totals.
+  their sizes, line counts and purpose, and builds the folder tree with
+  totals.
   `filemapdialog` is the window the File Map button opens. ANTS-7900.
 - `claudefreshstart` (`ants_dialogs_lib`) — types `/clear` into a Claude
   tab, waits for Claude Code to record a new idle session, then sends the

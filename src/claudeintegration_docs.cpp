@@ -19,7 +19,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "Pre-computed project structural map, cached and lazily "
                     "refreshed. No selector returns a summary; symbol=Foo::bar its "
                     "definitions; lane=<name> a lane's files and symbols; "
-                    "file_path=<rel> one file's outline. At most one selector (else "
+                    "file_path=<rel> one file's outline; topic=<words> the files for "
+                    "it, a line on each. At most one selector (else "
                     "bad_args); a miss is ok:true, found:false. A summary with "
                     "empty:true carries empty_reason: on project_not_registered or "
                     "declared_roots_hold_no_source the index is inapplicable, not "
@@ -33,7 +34,14 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "→ every {path,line,kind} defining it (pre-indexed "
                     "find_definition, no re-grep). lane=<name> → that lane's "
                     "files + their symbols. file_path=<rel> → one file's cached "
-                    "outline. At most one selector (≥2 → bad_args). A miss is "
+                    "outline. topic=<words> → the files whose purpose or path "
+                    "holds the most of those words, each {path, purpose, lines, "
+                    "lane} (words_matched of words_asked; at most 60, "
+                    "matched_files counts all). A file's purpose is the first "
+                    "sentence of the comment it opens with, or its header's; "
+                    "lane= and file_path= carry it too, and the summary counts "
+                    "files_without_purpose (ANTS-4914). "
+                    "At most one selector (≥2 → bad_args). A miss is "
                     "ok:true,found:false (not an error). Symbol coverage = "
                     "file_outline coverage. ANTS-4419: a summary with "
                     "file_count:0 carries empty:true PLUS empty_reason — "
@@ -59,15 +67,20 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     QJsonObject symProp; symProp["type"] = "string";
                         symProp["description"] = QStringLiteral(
                             "Exact, case-sensitive symbol name. Mutually "
-                            "exclusive with lane / file_path.");
+                            "exclusive with lane / file_path / topic.");
                     QJsonObject laneProp; laneProp["type"] = "string";
                         laneProp["description"] = QStringLiteral(
                             "Subsystem lane name. Mutually exclusive with "
-                            "symbol / file_path.");
+                            "symbol / file_path / topic.");
                     QJsonObject fpProp; fpProp["type"] = "string";
                         fpProp["description"] = QStringLiteral(
                             "Project file path (under caller_cwd). Mutually "
-                            "exclusive with symbol / lane.");
+                            "exclusive with symbol / lane / topic.");
+                    QJsonObject topicProp; topicProp["type"] = "string";
+                        topicProp["description"] = QStringLiteral(
+                            "Words for what a file handles, such as \"session "
+                            "log\"; finds files by purpose or path. Mutually exclusive "
+                            "with symbol / lane / file_path.");
                     QJsonObject laneFilesProp; laneFilesProp["type"] = "boolean";
                         laneFilesProp["description"] = QStringLiteral(
                             "Summary-only opt-in: also emit a compact per-lane "
@@ -82,6 +95,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["symbol"]     = symProp;
                     props["lane"]       = laneProp;
                     props["file_path"]  = fpProp;
+                    props["topic"]      = topicProp;
                     props["lane_files"] = laneFilesProp;   // ANTS-3468
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     props["etag_match"] = makeEtagMatchProp();   // ANTS-1499
