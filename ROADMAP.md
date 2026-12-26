@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8103 -->
+<!-- ants-roadmap-id-high-water: ANTS=8104 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -71627,7 +71627,7 @@ minor tag (next: pre-0.8.0).
 
 ### 🎨 Undo for accidental tab close (user request 2026-04-30)
 
-- 💭 [ANTS-1103] **Generic UI-action undo / redo stack (deferred).**
+- 🚫 [ANTS-1103] **Generic UI-action undo / redo stack (deferred).**
   A wider mechanism beyond tab-close: font-size
   changes, theme-pick, layout splits, etc. Not recommended —
   Settings dialog already has Cancel/OK for everything it owns;
@@ -71637,6 +71637,9 @@ minor tag (next: pre-0.8.0).
   need of undo. If reopened, the design likely splits per-domain
   (tabs, themes, panes — each its own LIFO) rather than one
   global stack so `Ctrl+Z` doesn't ambiguously cross domains.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: tab close already has its undo (ANTS-1101,
+  ANTS-1102) and Settings has Cancel.
   **Layman:** A general undo for interface actions. Currently not recommended, since the settings screen already has Cancel.
   Kind: implement.
   Source: user-2026-04-30.
@@ -72339,7 +72342,7 @@ extends an existing item, that item carries it instead.
   Source: code-quality-review-2026-09-11 perf pass (lane mainwindow-a), split from ANTS-5079.
   Lanes: mainwindow, sessions.
 
-- 💭 [ANTS-5228] **On a project with more findings than the audit cap, a chain of since-last-run audits never reports a delta.**
+- 📋 [ANTS-5228] **On a project with more findings than the audit cap, a chain of since-last-run audits never reports a delta.**
   docs/specs/ANTS-1870-audit-run-precise-since-last.md section 2.5 bounds the recorded findings
   sidecar at kSarifFindingsMax and marks a cut sidecar truncated;
   section 2.7 then withholds the delta while the prior sidecar is
@@ -72352,6 +72355,9 @@ extends an existing item, that item carries it instead.
   change to ANTS-1870: for example, a separate sidecar cap above the
   SARIF cap, or a delta that tolerates shed carried-forward findings on
   files it did not re-scan.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both. Try a delta that skips carried-forward
+  findings on files it did not re-scan, before a larger cap.
   **Layman:** For very large projects, the "what changed since the last audit" comparison stays switched off until a full audit runs.
   Kind: investigate.
   Source: code-quality-review-2026-09-11 perf pass (lane audit-engine), split from ANTS-5085.
@@ -73450,12 +73456,16 @@ larger than a one-loop fix. Tiered: 🔒 security/data-loss · ⚡ hardening
   Kind: refactor.
   Source: in-session-2026-05-22.
 
-- 💭 [ANTS-1795] **Plugin process isolation — run each Lua VM in a SIGKILL-able helper process to fully reclaim a runaway plugin's CPU + RAM.**
+- 📋 [ANTS-1795] **Plugin process isolation — run each Lua VM in a SIGKILL-able helper process to fully reclaim a runaway plugin's CPU + RAM.**
   Follow-up to ANTS-1750 (per-plugin worker thread). ANTS-1750 stops a runaway plugin freezing the UI and neuters the plugin, but cannot reclaim resources from a deliberately-infinite pure-C call: the detached worker thread + its ≤10MB VM + one core's CPU leak until app exit (no thread-based design can safely kill mid-C-call). The only design that fully contains a malicious uninterruptible loop is running each plugin VM in a separate OS process the host can SIGKILL. Cost is large: marshal the entire ants.* API surface + all ~16 PluginEvent types across an IPC boundary (effectively a second IPC subsystem alongside remotecontrol/MCP), per-process RAM (Lua runtime + state, tens of MB each), crash-recovery + lifecycle. Own spec cycle + threading/IPC-model decision. Deferred deliberately: post-ANTS-1750 the residual harm is a bounded, session-scoped, non-escalating DoS (no fs/net/exec — sandbox already strips those), which does not justify a permanent IPC subsystem under the project's shortest-correct-implementation + RAM-discipline rules. Revisit if the plugin marketplace (0.8.0) ships third-party plugins where the trust assumption weakens.
   User decided 2026-11-05: keep parked until the plugin marketplace
   (ANTS-1074) ships third-party plugins. Not a step-5 blocker until then.
   Triaged 2026-11-25: live, but parked behind ANTS-1074 by the user
   (2026-11-05); kind changed to feature.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Can be built. It fits the rule that every feature
+  can be stopped on its own; build it before the plugin marketplace
+  (ANTS-1074) opens to other authors.
   **Layman:** A stronger sandbox where a misbehaving plugin runs in a separate program the terminal can force-quit instantly, instead of letting a runaway one tie up a CPU core until you close the app.
   Kind: feature.
   Source: in-session-2026-05-22 (ANTS-1750 follow-up).
@@ -73659,12 +73669,15 @@ class; the deferrals below cover the rest.
 
 #### 🐛 Tier 3 — small fixes & cleanup
 
-- 💭 [ANTS-2106] **MCP-assisted audit triage + false-positive rooting — server-side per-finding triage brief, trust-model auto-suppression, and an FP-capture write verb.**
+- 📋 [ANTS-2106] **MCP-assisted audit triage + false-positive rooting — server-side per-finding triage brief, trust-model auto-suppression, and an FP-capture write verb.**
   This session triaged ~280 audit findings by hand; ~95% were false positives the codebase already 'knows' about (same-UID trust per ADR-0004, parented Qt objects, aggregate-init structs, loopback SSRF guards, intentional GTEST_SKIP). Ideas to let Ants/MCP do the heavy lifting:\n(1) `audit_triage` MCP verb — given the latest SARIF (or a finding id), return per-finding: code context (±N lines), git blame, confidence, rule class, AND any matching `.ants_review_falsepos.jsonl` / `.audit_suppress` / learned-fp ledger rationale, so a CC session triages without 20-30 Read/Grep round-trips (this session spent most of its tool budget re-deriving context the engine already has).\n(2) Trust-model auto-suppression — a project trust doc (ADR-0004 same-UID) the engine reads to auto-downgrade whole rule classes to 'suppressed-by-trust-model: <reason>' (command-injection on PTY exec, secrets-from-own-config, sh -c on user config). Surface the reason to MCP callers rather than re-emitting each as CRITICAL every run.\n(3) FP-capture write verb — let a triaging session append a confirmed FP to `.ants_review_falsepos.jsonl` via MCP (write side, like feedback_log), closing the /audit step-10.5 loop so future audits inherit it. Pair with fingerprint dedup so the same FP is suppressed even after line shifts (auditfpledger already does code-grain fingerprints; expose append + query to MCP).\n(4) Cross-run novelty signal — annotate each finding with 'seen in N prior runs, dismissed M times' so sessions prioritise novel findings over re-litigated noise.\n(5) Confidence already exists (0-100); expose it + the ★ corroboration flag through audit_run's top_findings so a session sorts by it without parsing SARIF. Depends on ANTS-2105 (channel fix) so cppcheck findings actually reach the SARIF first.
   **Layman:** Make Ants do the boring part of sorting real bugs from false alarms: when Claude triages an audit, Ants hands over each finding already wrapped with its code context, history, and any past "this is a known false alarm" notes — and lets Claude record new false alarms so they never resurface.
   Kind: feature.
   Source: user-request-2026-06-11 (triaging this session's audit by hand was ~280 findings, ~95% FPs).
   Carve (2026-06-15): idea (3) — the FP-capture write verb for `.ants_review_falsepos.jsonl` — carved into [[ANTS-2129]] as `audit_falsepos_log` and taken to spec+implement (re-confirmed by DOOM 2026-06-12). Ideas (1) audit_triage, (2) trust-model auto-suppression, (4) cross-run novelty signal, (5) confidence/corroboration in audit_run top_findings remain open here. Note: idea (3)'s "fingerprint dedup via auditfpledger" clause concerns the OTHER ledger (.audit_suppress, code-grain); ANTS-2129 scopes only the prose `.ants_review_falsepos.jsonl` append.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both, for what is left: ideas 1, 2, 4 and 5.
+  Idea 3 shipped as ANTS-2129.
 
 - ✅ [ANTS-2124] **Drop dead <fstream>/<sstream> includes in test_audit_engine_extraction.cpp.**
   tests/features/audit_engine_extraction/test_audit_engine_extraction.cpp includes <fstream> (line 18) and <sstream> (line 20) but uses neither (verified by grep). clangd flags both as unused-includes. Pre-existing (not introduced by the ANTS-2118 merge-test addition); left in place rather than drive-by-removed. Trivial: delete the two lines next time the file is touched.
@@ -75702,7 +75715,7 @@ indie-review finding.
   Source: in-session-clangd-warning-2026-05-29.
   Resolved 2026-06-01: stale — ANTS-1924 already replaced csignal with signal.h (used by ::kill). Nothing to drop.
 
-- 💭 [ANTS-1923] **Auto-model-switcher: investigate dominant ticks_target_stable_insufficient near-miss blocker + 100% regret on measured downgrades.**
+- 🚫 [ANTS-1923] **Auto-model-switcher: investigate dominant ticks_target_stable_insufficient near-miss blocker + 100% regret on measured downgrades.**
   model_switch_stats (project scope, 2026-05-29): switches=17, downgrades=10 (measured=2, inconclusive=8), regret_count=2, regret_rate=100, opus_turns_avoided=0, clean_end_count=0, weighted_avoided=0. near_misses.total_24h=96, ALL blocked by ticks_target_stable_insufficient. Two signals: (1) one gate dominates 96/96 near-misses — is the "target tier stable for N ticks" threshold too strict to ever pass? (2) both measured downgrades regretted — tiny sample (calibrating 2/10) but watch. Action: instrument why ticks_target_stable_insufficient fires so often; consider whether dwell + stability gates double-count. No config change yet — gather more data first.
   **Layman:** The auto model-picker is constantly evaluating but almost never allowed to act, and the few times it did downgrade in this project, both were later regretted. Worth checking whether the safety gate is mistuned — too strict to ever help, yet still firing the wrong picks when it does.
   Kind: investigate.
@@ -75713,6 +75726,10 @@ indie-review finding.
   Parked 2026-11-05 (user, session 217) with ANTS-1979 and ANTS-1935:
   its premise was answered 2026-06-03; it stayed open only as 1935's
   data anchor.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
 
 - ✅ [ANTS-1929] **Auto-switcher scope expanded — Claude Code auto-mode now works on Sonnet + Opus (was Opus-only).**
   As of 2026-05-29, Claude Code's auto-mode feature works on Sonnet and Opus, not just Opus. This expands the auto-switcher's useful range: Haiku (never auto-switch into, floor-only) → Sonnet (auto-switch available) → Opus (auto-switch available).
@@ -75726,7 +75743,7 @@ indie-review finding.
   Source: user-feedback-2026-05-29.
   Resolved 2026-06-03: no Ants Terminal code required. The switcher already routes among all tiers >= floor (modelautoswitch decide() + ModelRecommender), so CC's auto-mode expansion to Sonnet+Opus is covered with no change. Closing as documented.
 
-- 💭 [ANTS-1935] **Auto-switcher post-fix re-baseline — measure effectiveness after ANTS-1912/1916/1918/1924/1930 fixes.**
+- 🚫 [ANTS-1935] **Auto-switcher post-fix re-baseline — measure effectiveness after ANTS-1912/1916/1918/1924/1930 fixes.**
   Pre-fix ledger (28 records, all 2026-05-29) showed 100% regret and rapid\nthrash — both artefacts of the ANTS-1916 stale-model-read bug and the\nANTS-1912 CR/LF actuator bug. After a fresh session accumulates ≥10\nmeasured downgrades, re-read model_switch_stats to see whether:\n  (a) regret_rate drops below 50%\n  (b) auto upgrades (by_trigger.auto.upgrades) are non-zero\n  (c) composer_not_empty near-misses stay low\nIf regret_rate is still high, re-open ANTS-1923 for deeper scoring analysis.
   **Layman:** Check whether the auto-switcher is working well now that the bugs from May 29 have been fixed — look at regret rate, upgrades, and near-misses after a fresh batch of sessions.
   Kind: investigate.
@@ -75737,6 +75754,10 @@ indie-review finding.
   Parked 2026-11-05 (user, session 217) with ANTS-1979: with
   auto-switching parked, measured downgrades no longer accrue, so the
   floor cannot be reached.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
 
 - ✅ [ANTS-1943] **roadmap-format.md Kind taxonomy table is out of sync with the roadmap_log tool's kind enum (12 documented vs 21 accepted).**
   roadmap-format.md §3.5.3 (lines 217-232) lists 12 Kind values (implement, fix, audit-fix, review-fix, doc, doc-fix, refactor, test, chore, release, research, ux). The roadmap_log MCP tool's `kind` enum accepts 21 (adds perf, security, feature, enhancement, investigate, accessibility, optimize, package, marketing). specs.md §3 points Kind at the roadmap-format table, so specs using enhancement/feature/etc. are tool-valid but standard-undocumented. Reconcile: either extend the doc table to the full enum or narrow the enum; then sweep existing specs/bullets. Surfaced when ANTS-1941 used Kind: enhancement (corrected to implement).
@@ -75746,10 +75767,14 @@ indie-review finding.
   Source: cold-eyes-2026-06-02 (ANTS-1941 review).
   Shipped 2026-06-02. roadmap-format.md §3.5.3 table extended from 12 to 22 Kind values to match the live roadmap_log/validKinds enum (added feature, enhancement, perf, security, investigate, accessibility, optimize, package, marketing). specs.md §3 references this table, so no separate edit needed.
 
-- 💭 [ANTS-1968] **Auto-switcher: investigate whether `composer_not_empty` over-blocks safe downgrades during long ToolUse grinds.**
+- 🚫 [ANTS-1968] **Auto-switcher: investigate whether `composer_not_empty` over-blocks safe downgrades during long ToolUse grinds.**
   model_switch_stats (2026-06-03, this project) shows 47 near-misses in 24 h with composer_not_empty dominating at 87% (41/47), the rest ticks_target_stable_insufficient (26; gates can co-fire per ANTS-1947). composer_not_empty is the billing-safety gate (don't switch while input is pending), but if it blocks the bulk of evaluations during active grinding it may be suppressing the long-ToolUse safe-downgrade window ANTS-1959 added — the composer often holds a queued continuation or CC spinner text mid-grind. Investigate: (1) is the 87% legitimate caution or over-blocking? (2) should the gate treat a composer holding only a queued/continuation prompt during a demonstrable long-ToolUse grind as switch-safe? (3) instrument near-miss outcomes (did a blocked downgrade window later turn into a real Opus turn that could have been Haiku?). Pairs with ANTS-1959. No code change yet — measurement first.
   2026-12-26: Moved to considered: it tunes automatic model switching,
   parked by the user on 2026-11-05.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
   **Layman:** Check if the safety rule that stops model-switching while you're typing is also blocking good chances to downgrade while Claude is busy working.
   Kind: investigate.
   Source: in-session-2026-06-03 (model_switch_stats near_misses observation).
@@ -76664,7 +76689,7 @@ mostly closed by ANTS-1372's `RcGate::checkCallerCwd` on mutating
 ops; the residual read-path is intentional per ANTS-1372 INV-7
 (legitimate cross-project survey).
 
-- 💭 [ANTS-1403] **Wrap-overhead framing compression — v3 on ANTS-1294.**
+- 🚫 [ANTS-1403] **Wrap-overhead framing compression — v3 on ANTS-1294.**
   With ANTS-1355 v2 shipped, the
   `total_wrap_bytes` envelope field now exposes how much of
   cumulative `bytes_out` is `<ants_mcp_data tool="…">…
@@ -76726,6 +76751,10 @@ ops; the residual read-path is intentional per ANTS-1372 INV-7
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
   2026-12-03: the user decided it stays an idea until its 10 % trigger
   fires (last measured 1.8 %).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the wrapper was 1.8 % of the bytes on
+  2026-11-21, against a 10 % trigger, and changing it breaks every
+  client that reads it.
 
 ---
 
@@ -78083,8 +78112,11 @@ template / mutate this state atomically" → movable. If it's
   Kind: optimize.
   Source: in-session-2026-06-11 (token-saving brainstorm).
 
-- 💭 [ANTS-2084] **Cross-tool read multiplex verb (mcp_bundle): run N independent read calls in one request/response.**
+- 🚫 [ANTS-2084] **Cross-tool read multiplex verb (mcp_bundle): run N independent read calls in one request/response.**
   The *_batch ops (append_batch, flip_batch, add_batch) only batch within ONE verb. A read-only bundle verb that runs N independent read calls (file_outline + read_region + roadmap_query ...) in one request -> one response amortises the per-call <ants_mcp_data> wrapper + round-trip framing, and lets the server dedupe overlapping file content (e.g. file_outline + read_region on the same file). Read-only allowlist; per-sub-call error isolation like append_batch's skipped[]. Pairs with session_orient / current_state which already hand-bundle a fixed set.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: ANTS-3542 measured the same idea at about
+  60 to 90 tokens saved per call.
   **Layman:** Let the assistant ask several cheap questions in a single round-trip instead of one at a time.
   Kind: feature.
   Source: in-session-2026-06-11 (token-saving brainstorm).
@@ -78117,18 +78149,24 @@ template / mutate this state atomically" → movable. If it's
   within-tool repeat (~5.5 KB, 2.6% of tools/list), and its largest
   part, read_regions' aliases, is ANTS-7820, which needs no $ref.
 
-- 💭 [ANTS-2095] **task_priors plan replay — cache a completed skill/workflow's tool-call sequence and surface it on a similar task.**
+- 🚫 [ANTS-2095] **task_priors plan replay — cache a completed skill/workflow's tool-call sequence and surface it on a similar task.**
   'Plan reuse' (reported 41-80% agentic cost cut): after a skill/workflow completes, store its tool-call sequence + retrieval pattern keyed by a task signature; on a similar task, surface the prior plan so the agent skips rediscovery. task_priors already bundles task-start context (conventions + recent changes) — extend it to also serve a matching prior plan. Needs a task-signature scheme + a bounded on-disk plan store (RAM/disk cap + eviction policy per the consider-RAM-in-feature-design rule).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: skills and the know-how store already keep
+  the steps that worked.
   **Layman:** Remember the steps that worked last time for a similar job, so Claude doesn't re-figure-out the plan from scratch.
   Kind: enhancement.
   Source: in-session-2026-06-11 (plan-reuse research, 41-80% agentic cost cut).
 
-- 💭 [ANTS-3534] **Changed-since-etag DELTA mode for the append-only query verbs (roadmap / changelog / feedback).**
+- 🚫 [ANTS-3534] **Changed-since-etag DELTA mode for the append-only query verbs (roadmap / changelog / feedback).**
   ETag-304 is all-or-nothing: a re-poll with a stale etag re-reads the ENTIRE body. For append-only corpora (ROADMAP, CHANGELOG, feedback files) a long-running session that re-queries could instead get only the entries added/changed since the supplied etag — a delta — not a full re-read. Design questions to settle before building: etag->content-offset mapping; handling in-place edits/status-flips (not just tail appends) so a delta can't miss a mutation above the watermark; interaction with the 100ms parser-cache TTL; whether the delta is worth it below the offload threshold. Complements ANTS-2232 (section pins) via a different mechanism. Investigate feasibility + payload-shape first.
   **Layman:** Instead of re-sending the whole list when you ask again, send just what changed since last time.
   Kind: investigate.
   Source: in-session-2026-07-16 (token-saving sweep).
   Shelved 2026-07-19 with the delta trio (see ANTS-3578 §10). Append-verb deltas need per-entry content hashing for ALL corpora (roadmap reorders/flips, feedback compacts/migrates, changelog normalizes [Unreleased]) — no safe tail cursor. Marginal saving over the existing headline_only/fields=/304/offset, and roadmap payoff below the offload threshold is unproven.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped with ANTS-3578: the existing 304, fields and
+  paging replies already save most of it.
 
 - ✅ [ANTS-3536] **Review-loop token accounting — estimate the subagent read cost token_usage can't see.**
   token_usage reports only orchestrator MCP-wrap savings; the DOMINANT review-loop cost (subagent whole-file / region reads x lanes x loops, ANTS-3521) is invisible to the server because it runs in the harness Read tool. Add an estimator that, from a review run's brief manifest (the files + regions each lane is instructed to read) x lane/loop counts, projects the read-token cost — so we can MEASURE whether the ANTS-352x levers (3522/3526/3529/3530/3531) moved the needle rather than inferring it. Observability, not a saver itself, but the prerequisite for prioritising any further review-loop work (currently we ship levers blind to their effect). Distinct from ANTS-1245 (tracking/reports of MCP calls, not subagent reads).
@@ -78145,26 +78183,35 @@ template / mutate this state atomically" → movable. If it's
   Kind: investigate.
   Source: in-session-2026-07-16 (token-saving sweep, wave 2).
 
-- 💭 [ANTS-3542] **`batch` verb — run N read sub-calls in one round-trip, compacted as one envelope.**
+- 🚫 [ANTS-3542] **`batch` verb — run N read sub-calls in one round-trip, compacted as one envelope.**
   The common orient/triage sequences (git_state + roadmap_query + codebase_index; or several read_region calls across files) pay the per-call envelope + wrap + caller_cwd overhead N times, and each result lands separately in context. Investigate a `batch` verb taking calls:[{tool, args}, ...] and returning results:[...] in ONE envelope — one compaction/offload pass over the whole set, shared-prelude dedup, one wrap. Distinct from session_orient (a fixed bootstrap set) and read_regions (single-verb multi-path). Gate: only read/idempotent verbs eligible; cap N; per-sub-call error isolation (one failure -> that slot errors, rest apply). Investigate the token saving vs the added dispatch complexity before committing.
   **Layman:** Add a way to ask several read questions in a single request instead of one-at-a-time, so we pay the per-call overhead once and the server can trim the combined answer together.
   Kind: investigate.
   Source: in-session-2026-07-16 (token-saving sweep, wave 3).
   Shelved (2026-07-19, user decision) after an evidence-backed payoff investigation. Findings: (1) per-call fixed framing (JSON-RPC envelope + <ants_mcp_data> wrapper + socket handshake) is only ~60-90 tokens/call — batching a realistic 3-5 heterogeneous-call mix saves ~200-450 tokens of framing against sub-call payloads of 500-5000 tokens each (single-digit %). (2) The two common repeat-patterns are ALREADY collapsed: session_orient (cmdSessionOrient, remotecontrol.cpp:15652) bundles state+layout+roadmap+codebase_index+git in one envelope; read_regions (cmdReadRegions, :11188) does same-verb multi-slice. The only uncovered niche is heterogeneous read mixes (find_definition + workspace_search + roadmap_query in one shot). (3) High cost: every dispatch stage (idempotent-cache, ETag-304, fields=, compact, tabularize, raw, offload — claudeintegration.cpp:10580-10696) is keyed per sub-call, so a batch verb must re-implement the dispatch loop internally (stages 1-8 run N times); only the outer wrap + one socket handshake are shared. No read-only verb registry exists to gate it (isIdempotentReadTool is a 4-tool cache allowlist; isEtagSupportedTool ~15; kindForName buckets by UI category, not read/write) — a new allowlist would be needed. Verdict: marginal, niche win at high complexity — same shelve pattern as the ANTS-3578 delta trio. Un-shelve only if real sessions show a recurring heterogeneous-mix pattern that session_orient/read_regions don't cover. Companion lesson: memory feedback_validate_token_saver_payoff_first.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: its own investigation measured about 60 to
+  90 tokens saved per call, for a second dispatch loop to maintain.
 
-- 💭 [ANTS-3544] **`codebase_index` changed-since-etag incremental delta — don't re-send the whole map after a one-file edit.**
+- 🚫 [ANTS-3544] **`codebase_index` changed-since-etag incremental delta — don't re-send the whole map after a one-file edit.**
   codebase_index returns the whole symbol/lane map; after a small edit (or at each session bootstrap, which eagerly refreshes it — ANTS-2140) the caller re-pays the full map even though almost nothing changed. Investigate a changed-since-etag delta: return only symbols in files whose mtime/content-hash changed since a prior index etag (added / removed / changed entries + the unchanged-file list), so an incremental re-orient is cheap. Distinct from ANTS-3534 (delta for the APPEND-ONLY query verbs roadmap/changelog/feedback) — codebase_index is a rebuilt map, so this needs per-file change tracking + a stable per-file sub-etag, not an append watermark. Investigate the index's existing mtime bookkeeping first.
   **Layman:** After editing a single file, asking for the project's code map re-sends the entire map; add a way to send back only what changed since last time.
   Kind: investigate.
   Source: in-session-2026-07-16 (token-saving sweep, wave 3).
   Shelved 2026-07-19 with the delta trio (see ANTS-3578 §10). codebase_index's 'nearly free' premise was wrong: serve()'s StaleSet is anchored to a shared cache serve() overwrites every call (not the caller's etag), and the high-value session_orient summary response has no files[] array to diff. Would need a purpose-made delta response mode; payoff smaller than it looked (summary already compact, full-symbol case infrequent).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped with ANTS-3578: the existing 304, fields and
+  paging replies already save most of it.
 
-- 💭 [ANTS-3546] **Server-side 'already-emitted' auto-304 — a repeat identical read body returns a pointer, not the bytes.**
+- 🚫 [ANTS-3546] **Server-side 'already-emitted' auto-304 — a repeat identical read body returns a pointer, not the bytes.**
   Offload already content-addresses every body by sha256 (the spill handle). Keep a small session/process-scoped LRU of recently-emitted content hashes; when a verb is about to return bytes whose hash is already in the set AND the spill file still exists, return {unchanged:true, handle, emitted_recently} instead of the full body — like offload, but triggered by REPETITION not size. Targets the subagent review-loop re-read cost token_usage can't see (ties ANTS-3536). Open Qs: cross-subagent scope (all sessions share one Ants server, so dedup spans subagents — a plus); staleness (evict on file-mtime change, bound the LRU); correctness (only 304 when the caller can re-fetch via read_spill). RAM: bounded LRU of hashes only, no bodies held.
   **Layman:** When a review loop reads the same file region five times, send the actual text once and just say 'same as before' the other four times.
   Kind: investigate.
   Source: in-session-2026-07-16.
   Shelved 2026-07-19 with the delta trio (see ANTS-3578 §10). Auto-304 on repetition is defeated by volatile envelope fields (generated_at_ms etc. → no byte-identical repeat → never fires) and its motivating small-repeat case isn't spilled (spill is >=16KB only); the existing idempotent-read cache already dedups identical reads within its window.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped with ANTS-3578: the existing 304, fields and
+  paging replies already save most of it.
 
 - ✅ [ANTS-3574] **Convert brittle exact source-count test assertions to `>=` floors or a generated manifest (recurring source-scrape drift).**
   Split from ANTS-2178's "consider" clause. The 9 tests it named are green again (verified 2769/2769), but the root cause of the recurring red — exact-equality source-count assertions (`EXPECT_EQ(count, N)` over a call-site scrape) — remains a debt class every feature addition re-triggers (source-scrape-window drift). Candidates with genuine floor semantics ("at least N call-sites present, one per handler"): RcLaunchCwdAnchor validatePath count, Ants1372SourceGrep checkCallerCwd floor, roadmap_query_pagination pageBullets count. Convert those exact `==` to `>=` floors (keeps the "every handler is wired" guarantee, drops the additive-drift churn). LEAVE true-equality locks that must catch a REMOVAL as-is (e.g. McpProjection one-fields-prop-per-tool) — a floor there would miss a dropped prop; for those prefer a generated manifest or an explicit "bump me when you add a tool" comment. Per-test judgment, not a blanket sed. Bounded, test-only, no runtime change.
@@ -78172,7 +78219,7 @@ template / mutate this state atomically" → movable. If it's
   Kind: test.
   Source: in-session-2026-07-19 (split from ANTS-2178 durable-fix clause).
 
-- 💭 [ANTS-3578] **Delta-envelope shared foundation — partial "changed-since" responses for the don't-re-send trio (ANTS-3534/3544/3546).**
+- 🚫 [ANTS-3578] **Delta-envelope shared foundation — partial "changed-since" responses for the don't-re-send trio (ANTS-3534/3544/3546).**
   Umbrella/foundation for the three "don't re-send unchanged bytes" items, designed jointly per user direction. Spec: docs/specs/ANTS-3578-delta-envelope-foundation-content-hash.md (cold-eyes pending).
   SHARED FOUNDATION (build once): (a) a delta-envelope contract {unchanged | delta:{added,changed,removed}, base_etag, new_etag} layered on the EXISTING all-or-nothing etag; (b) the etag_match input arg reused as a CURSOR (not just a 304 gate); (c) the single-process shared cache home next to m_idempotentReadCache (one QLocalServer per process → all CC subagents share it). Reuses etagFor=hex16(sha256) (claudeintegration.cpp:11309), applyEtagPattern (:11316), the offload/spill sha256 content-store (mcpspill.cpp).
   THREE ADAPTERS (only the KEYING differs): 3544 codebase_index per-file sub-etag — NEARLY FREE, serve() already computes StaleSet{changed,added,removed} (codebaseindex.h:75, .cpp:646) and throws it away; expose it gated on caller's prior etag = flagship, build first. 3546 server-side auto-304 — add m_emittedHashLru sibling to m_idempotentReadCache, populated on offloadBody spill, return {unchanged:true,handle} on byte-identical repetition (not size); reuses spill re-fetch. 3534 append-verb delta — per-corpus cursor: feedback ALREADY has a line watermark (feedbackfile.cpp:1066, easy), changelog has dated-section boundaries (easy), roadmap is HARD (position-is-priority reordering + status-flips mutate ABOVE any tail watermark → needs per-entry sub-hashing, converging with 3544's per-file approach). Recommend phasing 3544 → 3546 → 3534(feedback/changelog first, roadmap sub-hash last or defer).
@@ -78181,6 +78228,10 @@ template / mutate this state atomically" → movable. If it's
   Kind: implement.
   Source: in-session-2026-07-19 (ANTS-3543 follow-on; user asked to design the caching trio jointly).
   Shelved 2026-07-19 (user decision) after cold-eyes loops 1-2 (docs/specs/ANTS-3578-delta-envelope-foundation-content-hash.md §10). The uniform content-hash delta model is sound in the abstract but fights each verb's real response shape: codebase_index's session_orient summary emits no files[] array; feedback_query returns a text delta not a keyed findings[] (and already only the un-triaged tail); deltas silently drop non-array envelope fields (paging/counts); volatile generated_at_ms defeats both the 304 and the auto-304. Net: heavy invasive cross-cutting change for a payoff the EXISTING caching (ETag-304 + idempotent-read cache + headline_only + fields= + offload + ANTS-3547 offset) largely already captures. Spec retained as the durable rationale. Un-shelve only with a focused single-verb scope + a measured payoff.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: its design review found a large change for
+  a saving the existing caches already make. The spec stays as the
+  record.
 
 - ✅ [ANTS-7820] **Stop read_regions repeating its 980-byte item schema under each of its three aliases (paths, regions, requests).**
   paths, regions and requests each copy the full items shape (980
@@ -78302,7 +78353,7 @@ template / mutate this state atomically" → movable. If it's
      from RetroArch Bundles 62-68 + RetroDB Pass 47.1 + MAME Curator
      late session + Music Production audit. -->
 
-- 💭 [ANTS-1544] **`mcp__ants__current_bullet` — one-call session-start state resolver.**
+- 🚫 [ANTS-1544] **`mcp__ants__current_bullet` — one-call session-start state resolver.**
   MAME Curator P10 chunk-3 (late) §Suggestion. Today's recipe for
   a session-start state recovery is three tool calls: (1) Read
   `.claude/workflow.md` § 1 for the active item ID; (2)
@@ -78327,6 +78378,8 @@ template / mutate this state atomically" → movable. If it's
   Lanes: mcp-roadmap-query, mcp-current-bullet, mcp-workflow.
   Source: MAME_Curator cross-session report 2026-05-18 P10 chunk-3
   (late).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: session_orient answers this in one call.
 
 - 🚫 [ANTS-1582] **Investigate consolidating `cold_eyes_*` / `indie_review_*` / `test_audit_*` MCP surfaces into a single `review_*` quartet with `kind:` discriminator.**
   MAME Curator + Music_Production both flagged the three near-parallel review-tool surfaces — each with `_brief` / `_partition` / `_synthesis_prompt` / `_fold_in` / (some) `_cross_doc_diff` / `_corroborate` quartets. Today: 15 MCP tools across three families. Proposal: collapse into one `mcp__ants__review_{brief,partition,synthesis_prompt,fold_in,cross_doc_diff,corroborate}` sextet plus a `kind: "cold_eyes" | "indie" | "test_audit"` discriminator on every call. Compresses surface 3× and removes the "which family matches my task?" guess. Marked `considered` not `planned` because (a) needs a spec-first design pass — internal engines differ in subtle ways (cold_eyes partitions docs, indie_review partitions subsystems, test_audit partitions test files); (b) timing-wise, ANTS-1411..1414 are mid-flight inside the existing family namespace — convergence after those land, not during; (c) backwards-compat: the existing 15 names would need a one-release deprecation shim. Composes with ANTS-1414 (cross_doc_diff refactor — natural starting point) and ANTS-1581 (skill wiring — would update skills to call `review_*` from day one).
@@ -78467,8 +78520,11 @@ on roadmap); Music_Production + RetroArch surfaced four small
 follow-ups below. Items ordered by severity within this
 subsection.
 
-- 💭 [ANTS-1715] **`verify_reexport` MCP verb — confirm a public symbol still aliases its internal definition.**
+- 🚫 [ANTS-1715] **`verify_reexport` MCP verb — confirm a public symbol still aliases its internal definition.**
   Speculative idea from the MAME_Curator FP31 /test-audit session (2026-05-18, overnight). That repo added a top-of-file `assert MediaFetchError is _MediaFetchError_public` runtime fence that fails at import time if a public re-export silently breaks — the same "is the surface still the surface?" check `verify_changes` does for build/test contracts. Proposed verb: `verify_reexport({module:"mame_curator.media", symbol:"MediaFetchError", internal_module:"mame_curator.media.cache"})` → `{exported:true, identity_match:true, last_changed_commit:"…"}`, so the ~5-line in-test guard doesn't get copy-pasted as re-exports accumulate. Considered (not planned): demand is single-project + speculative, and the Python-import-introspection surface is non-trivial to do safely from the MCP server. Revisit if a second project asks.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: one project asked, once, and a short test
+  there does it.
   **Layman:** An idea (not committed): a tool that checks a library's public name still points at the real internal thing it's supposed to, so a broken re-export is caught automatically instead of via hand-written test guards.
   Kind: feature.
   Source: cross-session-report-2026-05-18 (MAME_Curator FP31 sweep).
@@ -78607,7 +78663,7 @@ subsection.
   ctest 1600/1600 green. Spec at docs/specs/ANTS-1883-session-orient-bundle-verb.md folded 2
   cold-eyes loops.
 
-- 💭 [ANTS-1948] **Auto-switcher target-recommendation hysteresis — `ticks_target_stable_insufficient` is now the dominant near-miss blocker.**
+- 🚫 [ANTS-1948] **Auto-switcher target-recommendation hysteresis — `ticks_target_stable_insufficient` is now the dominant near-miss blocker.**
   Post-ANTS-1939 the session-active gates (composer_not_empty, focused_state_not_idle) dropped from ~86% dominant to mid-pack; the bottleneck moved to the target-SELECTION layer. On an ideal-downgrade mechanical session the switcher fired 0×, blocked by ticks_target_stable_insufficient (34/58, 59%) + target_equals_current (32/58). Root: the per-tick target recommendation flickers as the session oscillates between mechanical stretches and short reasoning bursts, so it never holds the required consecutive-tick window. Ideas: (1) hysteresis/smoothing — require N-of-M ticks agreeing (not N consecutive), or EMA the per-tick tier score and switch on a band crossing, so brief reasoning blips don't reset the stable-tick counter; natural pairing with ANTS-1940's subagent-dispatch-rate signal (dispatch-rate flags the bursts, hysteresis stops them poisoning the counter); (2) observability — surface the last-K recommended tiers or a target_flip_count_24h in model_switch_stats so flickering-vs-just-short-of-dwell is observable, not inferred. Extends ANTS-1940 (which targets the downgrade-decision/regret layer); this is the target-recommendation layer.
   **Layman:** Now that the session-busy blocks are mostly handled, the auto-switcher still won't fire because it keeps changing its mind tick-to-tick about which model to pick. Smooth that out so it can commit during a sustained stretch of simple work.
   Kind: enhancement.
@@ -78616,9 +78672,17 @@ subsection.
   Observed 2026-06-02: after ANTS-1946 ships, the true dominant blocker\n  should surface more clearly. User had to manually /model sonnet this\n  session (auto-switcher did not fire). Re-evaluate once the new build\n  has accumulated 24h of near-miss data with target_equals_current\n  suppressed.
   Still deferred (re-checked 2026-06-02). The premise — "ticks_target_stable_insufficient is the dominant near-miss blocker" — is the pre-ANTS-1946 telemetry artifact (target_equals_current records dragging the stable token along). The 1946 fix is committed and verified in source (maybeEmitNearMiss early-returns on target_equals_current), but the live MCP server is still the stale pre-1946 binary (model_switch_stats this session: 205 near-misses/24h, dominant ticks_target_stable_insufficient — the old shape). Do NOT implement hysteresis speculatively: it risks re-introducing the churn ANTS-1928 tier-lock was added to prevent. Gate: rebuild + relaunch so the MCP server runs the 1946 fix, let it accumulate ~24h of near-miss data with target_equals_current suppressed, then re-read the true dominant blocker. If ticks_target_stable_insufficient is still >20% sole-blocker post-1946, implement the N-of-M / EMA hysteresis; otherwise close as obsoleted by 1946. Blocked on ANTS-1952 (build-identity stamp) would make the stale-binary detection automatic.
   Re-evaluated 2026-06-03 post ANTS-1941 (epoch filter) + ANTS-1946 (target_equals_current no longer emitted as a near-miss). Current-epoch near-misses (project + global): 2 total, dominant composer_not_empty (100%); ticks_target_stable_insufficient = 0 sole-blocks (1 co-fire alongside composer_not_empty only); 775 pre-epoch records excluded. The item's own gate — "implement hysteresis only if ticks_target_stable_insufficient is still >20% sole-blocker post-1946" — is NOT met (it is 0%). Do NOT implement N-of-M / EMA hysteresis: it risks the churn ANTS-1928's tier-lock was added to prevent (per the ANTS-1945 conclusion). Demoted to considered; revisit only if a future epoch shows ticks_target_stable as a sustained SOLE blocker. Observability sub-part (target_flip_count_24h) deferred as low-value while the blocker is non-dominant.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
 
-- 💭 [ANTS-2034] **Auto-switcher firing-design feedback (turn-boundary eval, regret task-signature, calibration counterfactual) — deferred under the parked switcher.**
+- 🚫 [ANTS-2034] **Auto-switcher firing-design feedback (turn-boundary eval, regret task-signature, calibration counterfactual) — deferred under the parked switcher.**
   RetroDB (heavy real-work project) reports: (1) `composer_not_empty` dominated near-misses (33/24h) — a half-typed *next* prompt doesn't mean the *current* turn needs a bigger model; evaluate the switch at turn boundaries (on submit/on idle) not continuously against composer state; (2) regret records should carry a coarse task signature (tool-mix / diff-size / file-count bucket) so a 50%-on-n=4 regret rate is diagnosable, not just visible; (3) a calibration mode that evaluates+logs the counterfactual without switching, to grow the sample safely. All blocked by the auto-switcher parking (keystroke injection is the only firing mechanism and is unsafe). Captured so the design input isn't lost; revisit when a real non-interactive model-switch API ships.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
   **Layman:** Useful ideas for the auto-model-picker, saved for when we can safely turn it back on.
   Kind: enhancement.
   Source: cross-session-report-2026-06-05 (RetroDB sessions 1+2).
@@ -78649,8 +78713,11 @@ corroborated) are recorded in the feedback files, not re-roadmapped.
   Source: cross-session-feedback-2026-06-10 RetroArch HIGH + Album Builder.
   Resolved (2026-06-10): walkAntsV1Bullets (remotecontrol.cpp) now treats the `[PROJ-NNNN]` bracket as OPTIONAL — a fully id-less `- emoji **Headline.**` bullet parses with an empty id, so flip/flip_batch/annotate resolve it by headline/line_range like the read path. Append path untouched (own detector). Regression test tests/features/roadmap_log_flip_idless_antsv1/ (flip-by-headline, flip_batch-by-line_range, mixed id-ful+id-less). Full test_claude bundle 1036/1036 green.
 
-- 💭 [ANTS-2153] **Decide scope: gettext-aware i18n_status read verb (likely out-of-lane) — document the decision.**
+- 🚫 [ANTS-2153] **Decide scope: gettext-aware i18n_status read verb (likely out-of-lane) — document the decision.**
   RetroDB (i18n project) has asked ~10× for an i18n_status MCP verb exposing per-locale untranslated/fuzzy counts, new-since-.pot msgids, and .po/.mo sync — explicitly flagged 'do NOT implement without confirming scope'. Ants MCP is oriented to roadmap/docs/audit/review/terminal-state, not per-ecosystem build tooling (gettext/Flask-Babel); a gettext-specific verb is arguably out-of-lane (RetroDB already has scripts/check_i18n_fresh.py). The generalisable kernel, if any, is a generic file-stat/diff read verb, not a gettext one. Decide + record the call (likely: decline, point at their own script).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Decided and dropped: translation counts belong to
+  the project's own script, not to Ants.
   **Layman:** Decide whether the assistant-helper should learn to report translation progress for other apps, or whether that's outside its job — then write the decision down so it stops coming up.
   Kind: investigate.
   Source: cross-session-reports-2026-06-17 (RetroDB).
@@ -78700,8 +78767,11 @@ server build id so clients can self-diagnose this.
   lists "generic" for find_definition/find_caller, and file_outline's
   mode enum carries it.
 
-- 💭 [ANTS-3385] **settings-schema-bump advisor — given a new settings field + how it deserializes, advise whether a schema-version bump is needed.**
+- 🚫 [ANTS-3385] **settings-schema-bump advisor — given a new settings field + how it deserializes, advise whether a schema-version bump is needed.**
   Vestige (LOW/niche): additive + tolerant default ⟹ no bump; non-tolerant read ⟹ bump + migration arm. Settings-heavy projects only. Logged as considered.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: one project, and the rule fits in a
+  sentence.
   **Layman:** A niche helper that tells you whether adding a new setting needs a data-format version bump.
   Kind: investigate.
   Source: cc-feedback-2026-06-30 (Vestige Sug-D, niche).
@@ -78738,12 +78808,15 @@ not re-filed here.
   Source: 3D_Engine (Vestige) feedback 2026-07-02.
   Duplicate of ANTS-3391 (shipped 2026-07-01), which already added the case-insensitive `query` keyword filter over headline/headline_full/body — mcp::bulletMatchesQuery in mcpprojection.cpp + cmdRoadmapQuery. Filed in error (I created this before checking existing roadmap; Vestige's finding predated their build carrying the fix). NOTE: the ANTS-3391 feature is currently INERT end-to-end — tracked as the fix item ANTS-3420. So the feature exists (this request satisfied) but needs the ANTS-3420 defect fixed to actually work.
 
-- 💭 [ANTS-3431] **compact_shipped v2: collapse id-less self-resolved closures and multi-finding session blocks.**
+- 🚫 [ANTS-3431] **compact_shipped v2: collapse id-less self-resolved closures and multi-finding session blocks.**
   v1 (ANTS-3421) only compacts a block that is BOTH a single finding AND shipped under an explicit ANTS-NNNN marked ✅. A survey of all 10 *_Ants_MCP_Feedback.md files (2026-07-03) found this qualifies for almost nothing: the dominant closed forms are (a) id-less closures — `(self-resolved)`, `(schema fix)`, empty resolution — and (b) multi-finding dated session blocks (`## Addendum: <date>` wrapping several `### Issue #N`). Both are out of v1 scope by design, so compact_shipped reclaims near-zero bytes on the real corpus. v2 must handle: (1) id-less closures that are otherwise confirmed-shipped (gate on a maintainer tracking-row mapping the heading to a shipped ANTS id, since the block itself carries no id); (2) multi-finding session blocks where EVERY child finding is confirmed-shipped (collapse the whole block to a one-line stub; refuse if any child is still open — the v1 multi_finding gate stays for mixed blocks). Keep the v1 safety posture: verbatim-heading match, ✅-gated, above-watermark, idempotent, batch + atomic + dry_run byte report. Spec: docs/specs/ANTS-3421-feedback-log-op-compact-shipped.md §5 (deferred scope) is the starting contract.
   **Layman:** The trim feature only tidies a tiny slice of these shared notes files today; almost every closed note is written in a form it refuses to touch, so it reclaims very little.
   Kind: enhancement.
   Source: in-session-2026-07-03.
   Superseded (2026-07-10) by the v2 feedback-file redesign (ANTS-3443, committed 2026-07-05), which removed maintainer tracking tables — the gating mechanism this item's whole design rests on. ANTS-3431's useful half (collapse a fully-shipped multi-finding session block) shipped as ANTS-3443 op:compact_resolved, gated on each finding's inline **Proposed ID:** + live ROADMAP ✅ rather than a tracking row. Row-dedup shipped as ANTS-3442 op:prune_tracking; v1→v2 migration as ANTS-3446 op:migrate_v2. Remaining sliver = collapsing id-less (self-resolved)/(schema fix)/empty closures: under v2 these carry no Proposed-ID and no ROADMAP ✅, so compact_resolved correctly leaves them alone; collapsing them would need a new gate resting on the (self-resolved) text marker alone (weaker than the rest of the family) for near-zero corpus bytes. Left as a design question, not scheduled. Do NOT implement the original tracking-row design.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the useful half shipped as ANTS-3443; the
+  rest would save almost no bytes.
 
 ### Ants-MCP feedback from CC sessions — 2026-07-04 triage
 
@@ -78924,7 +78997,7 @@ the shared root. Ten files were clean; claude-config, DOOM Ants and Fin Break
 carried the input. Three of Fin Break's entries are positive datapoints
 requesting no action and are closed in place rather than filed.
 
-- 💭 [ANTS-3715] **A per-loop findings ledger with a novelty check — the only way to suppress repeat review findings without warm-briefing.**
+- 🚫 [ANTS-3715] **A per-loop findings ledger with a novelty check — the only way to suppress repeat review findings without warm-briefing.**
   The `/cold-eyes` cold re-brief rule forbids telling a loop-2+ reviewer what loop 1
   fixed, because a fix that held is proved by nobody raising it again. That rule is
   correct, but it leaves the orchestrator with no mechanical way to tell a genuinely
@@ -78976,6 +79049,9 @@ requesting no action and are closed in place rather than filed.
   at most, so a document is rarely reviewed twice and the cross-run case
   is rare too. Revisit if claude-config reports repeat re-litigation
   across runs; told them (session_message, 2026-11-12).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: documents are rarely reviewed twice now, so
+  there are few repeats to catch.
 
 - 🚫 [ANTS-3717] **Loop-health metrics — the collateral ratio and per-doc size delta, the stopping signals review currently lacks.**
   The `/cold-eyes` fix-ledger reference records a measured loop where five of nine
@@ -80995,7 +81071,7 @@ against current source before filing.
   Kind: investigate.
   Source: in-session-2026-08-09.
 
-- 💭 [ANTS-4083] **A `Covers:` trailer, so a roadmap item can declare what it subsumes.**
+- 🚫 [ANTS-4083] **A `Covers:` trailer, so a roadmap item can declare what it subsumes.**
   SHELVED at the user's request on 2026-08-10 — "please don't build it yet"
   — after a cost breakdown, not before one. Recorded so the idea is not
   re-proposed from scratch.
@@ -81018,6 +81094,9 @@ against current source before filing.
 
   Blocked in practice by ANTS-4079 (the trailer carrier) and by the ID
   scheme.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: item links (ANTS-4079) cover what a gate
+  needs.
   **Layman:** Idea for later: let an item say which other work it absorbs, and ask what is left uncovered.
   Kind: feature.
   Source: user-request-2026-08-10 (global roadmap-format rebuild), deferred same day.
@@ -84008,7 +84087,7 @@ it. The second is PAST-TENSE FIELDS ON A PREVIEW OR A REFUSAL: a field whose
 name asserts a completed action, emitted on a path where the action did not
 happen.
 
-- 💭 [ANTS-4476] **A body line that exactly equals one of the verb's own enum argument values is a near-zero-false-positive corruption signal.**
+- 🚫 [ANTS-4476] **A body line that exactly equals one of the verb's own enum argument values is a near-zero-false-positive corruption signal.**
   Recorded as CONSIDERED because the write-path defect is already fixed and the
   contributor asks for nothing on it.
   History: four OneUp bullets carried a bare indented line reading
@@ -84032,6 +84111,9 @@ happen.
   verb's own enum argument values. Near-zero false positives, and it is the
   only thing that would have surfaced this without a manual grep. Decide
   whether it earns its keep before building it.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the write bug behind it is fixed and no
+  file holds the text any more.
   **Layman:** An old bug wrote a stray setting name into roadmap entries; nothing would catch it happening again except noticing by eye.
   Kind: enhancement.
   Source: OneUp_Ants_MCP_Feedback.md 2026-08-18.
@@ -84313,7 +84395,7 @@ are closed inline in the feedback files rather than filed here.
   Source: user-request-2026-08-19.
   Lanes: roadmap-store, mcp.
 
-- 💭 [ANTS-4514] **Consider centralising the per-project audit suppression and false-positive ledgers into the store.**
+- 🚫 [ANTS-4514] **Consider centralising the per-project audit suppression and false-positive ledgers into the store.**
   CONSIDERED, not planned -- the win is real but modest, and it is filed so
   the reasoning is on record rather than re-derived.
 
@@ -84346,6 +84428,9 @@ are closed inline in the feedback files rather than filed here.
   one project (ruff B905, clang-tidy incorrect-roundings, clazy
   lambda-in-connect, contract_doc_drift, a gitleaks key hit). Too few
   for a shared table.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped on a measurement: of 987 dismissed findings
+  across the projects on this machine, none was shared by two projects.
   **Layman:** Each project separately remembers which code warnings it has dismissed; one shared memory would let all of them benefit.
   Kind: feature.
   Source: user-request-2026-08-19.
@@ -87632,7 +87717,7 @@ no shell family (three projects), changelog_log reuses a defect-phrased roadmap
 headline (three), and a transport timeout returns no envelope at all (two verbs,
 two projects).
 
-- 💭 [ANTS-4827] **file_outline auto maps a .spec file to unknown, though it is Python syntax.**
+- 📋 [ANTS-4827] **file_outline auto maps a .spec file to unknown, though it is Python syntax.**
   mode:"py" works, but only for a caller who already knows the file is Python, which is what the outline was going to tell them.
   Declined as proposed (2026-09-03), on evidence rather than cost.
 
@@ -87643,6 +87728,10 @@ two projects).
   The workaround stands and is what the reporter already found: `mode:"py"` parses a PyInstaller spec correctly. Their objection to it is fair -- it only helps a caller who already knows the file is Python -- but the alternative on offer gives a confidently WRONG outline to a different set of callers, which is worse than an honest `unknown`.
 
   Reopen only with a content sniff that can tell the two apart (an RPM spec opens with `Name:` / `%define` / a `#` comment block; a PyInstaller spec is Python statements), and only if the misfire rate is measured rather than assumed. Not worth it for one extension on current evidence.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes, by looking inside the file: a PyInstaller spec
+  calls Analysis(...), an RPM spec has Name: and % sections. Neither
+  match keeps the honest unknown.
   **Layman:** A PyInstaller build file is Python but the outliner does not recognise the extension.
   Kind: enhancement.
   Source: cc-feedback-2026-09-03 RetroDB.
@@ -87696,7 +87785,7 @@ two projects).
   Kind: enhancement.
   Source: cc-feedback-2026-09-03 LottoTracker.
 
-- 💭 [ANTS-4840] **fields_unmatched cannot distinguish an unknown name from a field the response conditionally omits.**
+- 🚫 [ANTS-4840] **fields_unmatched cannot distinguish an unknown name from a field the response conditionally omits.**
   Observed on feedback_query's server_build_date and server_build_commit, which are echoed only alongside possibly_stale_binary. The envelope was right and the call was wrong, but a caller reading the schema cannot tell a conditional field from an unconditional one before making the call. An unknown name is a typo; a conditional absence is information, and the two currently read the same.
   Parked 2026-11-12. ANTS-4930 shipped fields_available, so a
   misspelling now shows the right name beside it, and the fields
@@ -87707,6 +87796,9 @@ two projects).
   return conforming structuredContent, so it is not a drop-in. A
   one-verb table would leave every other verb ambiguous. Revisit if
   output schemas are taken on as a project.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: fields_available now shows the right name
+  beside a misspelling; more needs a declared field list for every verb.
   **Layman:** Asking for a field that is only sometimes present looks the same as a typo.
   Kind: enhancement.
   Source: cc-feedback-2026-09-03 OneUp.
@@ -88231,7 +88323,7 @@ plus two gaps hit while sweeping stale spec citations under ANTS-4757.
   Source: in-session-2026-09-07, found while fixing ANTS-4848.
   Lanes: mcp, roadmap-store, tests.
 
-- 💭 [ANTS-4937] **mcp_trace records argument shape but no caller, so a lane's brief-required argument cannot be verified.**
+- 📋 [ANTS-4937] **mcp_trace records argument shape but no caller, so a lane's brief-required argument cannot be verified.**
   `McpTraceRecord` carries no caller identity: `ClaudeIntegration::recordToJson` (src/claudeintegration.cpp) emits id, ts_ms, tool, arg_keys, arg_bytes, raw_bytes, args_sha16, resp_bytes, duration_us, cache_hit and result — and nothing naming the caller. The ring is
   server-wide, so a parent session's calls, its subagents' and another tab's
   interleave with nothing separating them.
@@ -88266,6 +88358,9 @@ plus two gaps hit while sweeping stale spec citations under ANTS-4757.
   run lanes one at a time and read the ring by id range between them.
   Re-open when Claude Code sends agentId to third-party servers; the
   change is then to copy that one key into each record.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both. Each Claude Code session now has its
+  own ants-mcpd, so the caller can be named without the old bridge.
   **Layman:** The call log shows which settings each tool call carried but not who made it, so you cannot check that a dispatched reviewer actually obeyed its instructions.
   Kind: enhancement.
   Source: cc-session-feedback claude-config 2026-08-28.
@@ -89291,7 +89386,7 @@ than re-filed; everything else lands here.
   Source: in-session-2026-11-03, push gate on 8697fec1.
   Lanes: mcp.
 
-- 💭 [ANTS-6363] **No verb writes a .audit_allowlist.json entry, so a class-wide dismissal is a hand-edit of a JSON file.**
+- 📋 [ANTS-6363] **No verb writes a .audit_allowlist.json entry, so a class-wide dismissal is a hand-edit of a JSON file.**
   ANTS-4966 found the class-wide form already exists: an
   .audit_allowlist.json entry {rule, path_glob, line_regex, reason},
   applied by audit_run and the Audit dialog. audit_dismiss's detail and
@@ -89300,6 +89395,9 @@ than re-filed; everything else lands here.
   taking path_glob + line_regex, reusing AuditDialog's
   appendAllowlistEntry logic (atomic QSaveFile) moved into AuditEngine.
   Build it when a session reports the hand-edit as a cost.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both: move appendAllowlistEntry into
+  AuditEngine and give audit_dismiss the class-wide form.
   **Layman:** Hiding one kind of wrong warning across many files means editing a settings file by hand.
   Kind: enhancement.
   Source: in-session-2026-11-03, split from ANTS-4966.
@@ -90253,7 +90351,7 @@ work headless (ANTS-4734). ANTS-4932 is what unblocks the hook callers.
   Kind: feature.
   Source: claude-config-session-2026-09-21.
 
-- 💭 [ANTS-5297] **A required-sections check per declared genre, behind doc_lint.**
+- 🚫 [ANTS-5297] **A required-sections check per declared genre, behind doc_lint.**
   spec_lint covers the spec genre only and selects by directory. The lean
   workflow states required sections per genre in the project's own declaration
   file.
@@ -90267,6 +90365,9 @@ work headless (ANTS-4734). ANTS-4932 is what unblocks the hook callers.
   already runs this check. A seventh doc_lint checker would amend
   ANTS-3663's six-checker contract and owe a review-contract gate.
   Reopen when a project declares sections.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: ~/.claude/tools/check-doc.py already runs
+  this check, and no project declares sections.
   **Layman:** Tell an author which section their document is missing.
   Kind: feature.
   Source: claude-config-session-2026-09-21.
@@ -90431,9 +90532,12 @@ work headless (ANTS-4734). ANTS-4932 is what unblocks the hook callers.
   Source: claude-config joint review 2026-09-27 (tier C).
   Lanes: mcp.
 
-- 💭 [ANTS-5514] **A closed-list claim in a document is diffed against what the code enumerates.**
+- 🚫 [ANTS-5514] **A closed-list claim in a document is diffed against what the code enumerates.**
   Needs a way to name the code-side enumeration per claim; parked
   until a first real case picks the shape.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: no real case has turned up since it was
+  filed.
   **Layman:** A document that says "the three modes are ..." goes stale when the code adds a fourth.
   Kind: feature.
   Source: claude-config joint review 2026-09-27 (tier C; CFG-0562).
@@ -90983,12 +91087,15 @@ project. Reported causes are claims until checked in source.
   Source: feedback-UT_Ants-2026-09-12.
   Lanes: mcp, spec.
 
-- 💭 [ANTS-5347] **No verb searches a file in a remote GitHub repository at a tag.**
+- 📋 [ANTS-5347] **No verb searches a file in a remote GitHub repository at a tag.**
   Reported by UT_Ants (UTA-0016, pinning SDL3): the session used
   `gh api .../contents/<path>?ref=<tag> | base64 -d | grep`. Suggested: a
   remote mode on workspace_search or read_region taking repo, ref and path.
   Considered, not planned: it needs network access and credentials, which no
   verb has today.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes: ci_report already calls gh, so network access
+  through the user's own login is no longer new. Read-only.
   **Layman:** Checking a library's files at a release version means dropping to hand-written shell commands.
   Kind: feature.
   Source: feedback-UT_Ants-2026-09-12.
@@ -91280,12 +91387,15 @@ project. Reported causes are claims until checked in source.
   Source: claude_config_Ants_MCP_Feedback.md 2026-09-26.
   Lanes: docs.
 
-- 💭 [ANTS-5472] **docs_index could report whether a document has a history file and a loop log.**
+- 🚫 [ANTS-5472] **docs_index could report whether a document has a history file and a loop log.**
   documentation.md § 3.4 moves pedigree to docs/history/<doc>.md and
   review history to docs/reviews/<doc>-loop-log.md. read_region plus
   workspace_search already reach them in two calls; the reporter asks
   only whether convention awareness belongs in docs_index. Considered,
   not planned, until a session is seen to miss a history file.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the history file's name follows from the
+  document's own.
   **Layman:** Claude could find where a rule's history lives in one step instead of knowing the naming convention.
   Kind: enhancement.
   Source: claude_config_Ants_MCP_Feedback.md 2026-09-26.
@@ -94032,10 +94142,13 @@ measured Ants adding about 5,250 tokens to every request.
   Source: feedback-vestige-2026-10-31.
   Lanes: mcp.
 
-- 💭 [ANTS-6341] **source_scrapes reads getsource of a variable, Python and shell anchors, and text pins outside tests.**
+- 🚫 [ANTS-6341] **source_scrapes reads getsource of a variable, Python and shell anchors, and text pins outside tests.**
   Split from ANTS-6338, and all named in not_covered. The anchors were left out on
   purpose by ANTS-6180: these tests look for text in too many ways to read one off a
   line. Build only on a report that a reader row was not enough.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: left out on purpose, and nobody has missed
+  it.
   **Layman:** The tool that lists which tests read a file could also say what text they look for in Python and shell tests.
   Kind: enhancement.
   Source: session-2026-11-01-ANTS-6338.
@@ -94498,12 +94611,15 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config session message 2026-11-06.
   Lanes: mcp-ci.
 
-- 💭 [ANTS-6707] **session_cost attributes hook text to the tool or project that owns the hook.**
+- 🚫 [ANTS-6707] **session_cost attributes hook text to the tool or project that owns the hook.**
   ANTS-6697 reports hook rent per hookName (the event, such as
   UserPromptSubmit). A hook_success line also carries `command`; its
   script path could map a hook to an owner (Ants, ~/.claude). Only
   hook_success has it; hook_additional_context does not, so the mapping
   would be partial. Decide whether a partial owner split is worth it.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: only one kind of hook line names its
+  script, so the split would mislead.
   **Layman:** The cost report could say how much of the hook text a session carries comes from Ants.
   Kind: enhancement.
   Source: self-found 2026-11-07 (ANTS-6697 build).
@@ -105910,11 +106026,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session 413 observation, 2026-12-08.
   Lanes: tests.
 
-- 💭 [ANTS-7893] **Close the gap a folded command leaves, so later output moves up under the fold bar.**
+- 📋 [ANTS-7893] **Close the gap a folded command leaves, so later output moves up under the fold bar.**
   ANTS-7253 made folding hide a block's output rows; they paint blank.
   Closing the gap means view rows no longer map one to one to grid lines:
   scrolling, selection, clicks, search jumps and the sticky header would
   all need the folded ranges. Ideas only until the user picks it.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both. A folded command that leaves blank rows
+  does not look folded.
   **Layman:** Folding a command hides its output but leaves blank lines where it was; this would close that gap.
   Kind: ux.
   Source: self: session 417 (ANTS-7253) 2026-12-09.
@@ -109504,7 +109623,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-7349-followup-2026-12-16.
   Lanes: roadmapsource, roadmapstore.
 
-- 💭 [ANTS-7949] **`roadmap_log op:flip_batch` on a pass-headings roadmap locates every pass first, then splices the file once.**
+- 🚫 [ANTS-7949] **`roadmap_log op:flip_batch` on a pass-headings roadmap locates every pass first, then splices the file once.**
   Finding A-15b-L4 from ANTS-7349, not built there. The pass-headings
   batch path (rcFlipBatchPassHeadings) calls
   PassHeadingWrite::flipPassStatus and annotatePass once per locator, and
@@ -109513,6 +109632,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   No pass-headings project on this machine was measured slow. Doing it
   needs a locate-then-splice API in PassHeadingWrite, so the effort is
   large for a small gain.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: no such roadmap was measured slow, and the
+  change is large.
   **Layman:** Closing many items at once on a pass-style roadmap rewrites the file once per item. This rewrites it once.
   Kind: perf.
   Source: ANTS-7349-followup-2026-12-16.
@@ -109673,10 +109795,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: session-458.
 
-- 💭 [ANTS-7960] **Replace the per-write store content digest with a cheaper store-changed witness.**
+- 📋 [ANTS-7960] **Replace the per-write store content digest with a cheaper store-changed witness.**
   Measured 2026-12-16 (ANTS-7390) on a copy of the store: contentDigest hashes about 10 MB for this project and takes 75 ms (after the forward-only change). A roadmap_log write runs it twice (step 0 and the publish stamp), about 150 ms of a 700 ms annotate. A per-project revision counter bumped by every write would make the check near-free. But it needs a new column or table, and a kSchemaVersion bump locks every older build out of every project, so this needs the user's yes first. Ask first whether the value can be derived instead.
   User decision 2026-12-16 (session 458): leave this as an idea; bundle
   it with the next schema change made for another reason.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Can be built without a kSchemaVersion bump: a side
+  table and triggers, as the colony queue did (ANTS-4908). Triggers live
+  in the database, so an older build's writes count too. Prove that
+  first.
   **Layman:** Each roadmap change spends about a fifth of its time checking whether the database changed. A cheaper check needs a database format change, which older versions could not read, so it waits for a decision.
   Kind: perf.
   Source: session-458.
@@ -130169,7 +130296,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
   Source: user-suggestion-2026-05-29 ("driven by the CC session itself instead of Ants Terminal").
   Lanes: modelautoswitch, claudeintegration.
 
-- 💭 [ANTS-1931] **Composer-state exposure dependency — Ants can't see Claude Code's input buffer (blocks ANTS-1914 full fix + ANTS-1915 typed-/model case).**
+- 🚫 [ANTS-1931] **Composer-state exposure dependency — Ants can't see Claude Code's input buffer (blocks ANTS-1914 full fix + ANTS-1915 typed-/model case).**
   Two auto-switcher features are partially blocked on the same gap: Ants Terminal cannot read the live content of Claude Code's TUI composer (input buffer).
 
   **What's blocked:**
@@ -130191,6 +130318,10 @@ partition (11 lanes) is documented in this fold-in for reuse.
   Source: in-session-2026-05-29.
   2026-12-26: Moved to considered: both features waiting on it belong to
   automatic model switching, parked by the user on 2026-11-05.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
 
 - 🚫 [ANTS-1945] **Auto-switcher `ticks_target_stable_insufficient` — dominant near-miss blocker investigation and tuning.**
   model_switch_stats (2026-06-02) shows 107 of 186 near-miss events (57%)
@@ -132210,13 +132341,16 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5178] **Record small design decisions with the rejected alternative, surfaced for the files being touched.**
+- 🚫 [ANTS-5178] **Record small design decisions with the rejected alternative, surfaced for the files being touched.**
   Research rank 17 of 24; memory management. A decision verb appends
   one row (choice, alternative rejected, reason, files) to the store;
   task_priors returns rows for the files at hand and Review Changes
   shows them. Overlaps the lesson and per-turn timeline items in this
   section; decide the three together.
   Research links — https://dev.to/rakbro/ai-code-review-in-2026-the-hard-part-isnt-the-code-457c
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: ANTS-5167 (lessons shown when a task
+  matches) and commit messages cover it.
   **Layman:** Keeps a short note of why something was done a certain way, shown when someone works on that code again.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132272,12 +132406,15 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5183] **Teach focused_test which tests an edit tends to break, for files with no coverage mapping.**
+- 📋 [ANTS-5183] **Teach focused_test which tests an edit tends to break, for files with no coverage mapping.**
   Research rank 22 of 24. focused_test covers mapped files; for
   unmapped ones, learn edit-to-failing-test links from the command
   ledger and the flaky-test history items in this section, which it
   depends on.
   Research links — https://qaskills.sh/blog/test-impact-analysis-ci-guide-2026
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes, after the two items it learns from: ANTS-5163
+  (command ledger) and ANTS-5175 (per-test history).
   **Layman:** Run only the tests likely to be affected by a change, learned from past failures.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -132672,7 +132809,7 @@ that extend an earlier perf-pass bundle name it.
   Source: memory-perf-pass-2026-09-14.
   Lanes: chrome, dialogs, claude.
 
-- 💭 [ANTS-5635] **The per-project cache files under ~/.cache/ants-terminal are never removed once their project is gone.**
+- 📋 [ANTS-5635] **The per-project cache files under ~/.cache/ants-terminal are never removed once their project is gone.**
   Moved out of ANTS-2205 part (5). codebase-index, docs-index,
   mcp-state and the test-results cache keep one file per project
   root and never delete one. docs/standards/mcp-caches.md
@@ -132683,6 +132820,9 @@ that extend an earlier perf-pass bundle name it.
   any one of them passes 50 MB. The fix shape is the "Stale-entry
   GC" bullet in that section: a session-start sweep of files not
   touched for N days.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both: a small sweep of cache files whose
+  project folder is gone.
   **Layman:** Small index files for old or moved projects stay on disk forever; today they add up to a few megabytes.
   Kind: chore.
   Source: indie-review-8 2026-06-26 (LOW cluster, part 5 of ANTS-2205).
@@ -132782,7 +132922,7 @@ protocol.
   Kind: fix.
   Source: in-session-2026-09-26.
 
-- 💭 [ANTS-7191] **Check whether a repaint's scrollback de-duplication window can close mid-replay and copy earlier output into scrollback.**
+- 📋 [ANTS-7191] **Check whether a repaint's scrollback de-duplication window can close mid-replay and copy earlier output into scrollback.**
   ANTS-1220's read-only review named a second candidate after the
   cursor reflow fix. After a full-screen clear with scrollback kept
   (2J 3J H), TerminalGrid drops replayed lines that scroll off for
@@ -132795,6 +132935,9 @@ protocol.
   assert scrollback does not grow. Unverified: no sighting points here.
   2026-12-01: the user chose to leave this an idea until someone sees a
   duplicated reply that points here.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes: the test described here can be built now, and
+  it decides whether any code changes.
   **Layman:** A second, less likely way the terminal could show part of a reply twice; worth a timed test before anyone changes code.
   Kind: investigate.
   Source: split from ANTS-1220, 2026-12-01.
@@ -134218,16 +134361,22 @@ a modern terminal" release.
   [CHANGELOG.md §0.7.1](CHANGELOG.md#071--2026-04-19).
   Kind: implement.
 
-- 💭 [ANTS-1066] **Domain abstraction.**
+- 📋 [ANTS-1066] **Domain abstraction.**
   à la WezTerm: `DockerDomain` lists
   `docker ps`, opens a tab via `docker exec -it`; `KubeDomain` lists
   pods, opens via `kubectl exec`. Reuses the SSH bookmark UI shell.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both. Include podman, which this machine
+  uses.
   **Layman:** Open tabs straight inside Docker containers or Kubernetes pods, picked from a list.
   Kind: implement.
 
-- 💭 [ANTS-1067] **Persistent workspaces.**
+- 📋 [ANTS-1067] **Persistent workspaces.**
   Save/restore entire tab+split layout +
   scrollback to disk; one-click "resume yesterday's dev session."
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both. Session restore already saves tabs,
+  splits and scrollback; this adds named layouts.
   **Layman:** Save your whole layout of tabs and splits, scrollback included, and reopen it later.
   Kind: implement.
 
@@ -134326,12 +134475,15 @@ zero-click, purely suggestive. Proposed in two scopes:
   **Layman:** As you type, show a greyed-out suggestion from your command history that you can accept with one key.
   Kind: implement.
 
-- 💭 [ANTS-1069] **Frequency-ranked completion source.**
+- 📋 [ANTS-1069] **Frequency-ranked completion source.**
   Either form benefits
   from "show the most-used match first, not just the alphabetically-
   first match." The Command Palette could track selection counts;
   the terminal form can lean on shell history ordering. Worth a
   mention but not a blocker for the initial implementation.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both: the command palette keeps no usage
+  counts today.
   **Layman:** Put the commands you use most at the top of the suggestion list, instead of sorting them alphabetically.
   Kind: implement.
 
@@ -135659,7 +135811,7 @@ here.)
   Kind: chore.
   Source: user-request-2026-08-24.
 
-- 💭 [ANTS-4747] **maxDeclaredId counts a nested body sub-bullet as a declaration, leaving the ANTS-4406 trap open on a narrower path.**
+- 📋 [ANTS-4747] **maxDeclaredId counts a nested body sub-bullet as a declaration, leaving the ANTS-4406 trap open on a narrower path.**
   Found while verifying ANTS-4406/4410/4430, all three of which are
   genuinely fixed. This is the residue.
 
@@ -135738,6 +135890,9 @@ here.)
   Triaged 2026-11-25: still live and latent; the 2026-10-21 decision to
   reopen only on a live false warning stands.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes to both: the wrong case is known and a test can
+  show it.
   **Layman:** The check that spots a roadmap file running ahead of the database can still be fooled by an example id written as an indented sub-point inside an entry.
   Kind: fix.
   Source: in-session-2026-08-28, closing ANTS-4406/4410/4430.
@@ -146746,12 +146901,16 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   MSIX" needs a code-signing certificate, which is also a purchase. It is
   already deferred beyond 1.0, so nothing is owed today.
 
-- 💭 [ANTS-1077] **H12 — Windows port.**
+- 📋 [ANTS-1077] **H12 — Windows port.**
   ConPTY via `CreatePseudoConsole`
   replaces PTY; `xcbpositiontracker` becomes a no-op. Qt6's
   Windows platform plugin handles the rest. Sign + ship MSI /
   MSIX. Moved to Beyond 1.0 in practice — gating on macOS port
   completing first.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Can be built once the macOS port (ANTS-1076) has
+  separated the Linux-only parts; GitHub's Windows runners can build and
+  test it.
   **Layman:** Make the app run on Windows.
   Kind: implement.
 
@@ -146819,9 +146978,12 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   window's user-visible strings in tr() (menu labels, "Theme: %1",
   "Failed to start shell!" and others in src/mainwindow*.cpp).
 
-- 💭 [ANTS-1081] **Right-to-left text support.**
+- 📋 [ANTS-1081] **Right-to-left text support.**
   Bidirectional text in the grid.
   Non-trivial; defer until demand is concrete.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Can be built, and pairs with translating the app
+  (ANTS-1080).
   **Layman:** Display right-to-left languages such as Arabic and Hebrew correctly.
   Kind: implement.
 
@@ -146961,41 +147123,56 @@ contributors don't duplicate research.
 
 ### 🔌 Plugins
 
-- 💭 [ANTS-1090] **WebAssembly plugins.**
+- 🚫 [ANTS-1090] **WebAssembly plugins.**
   via `wasmtime` or `wasmer`. Same `ants.*`
   API exposed as WASI imports. Lua plugins continue to work — WASM is
   additive for authors who want Rust/Go/AssemblyScript. Stronger
   sandbox than Lua's removed-globals model; language-agnostic. Ghostty
   is experimenting with a WASM-targeting VT library today.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: it adds a large runtime, against the rule
+  that Qt is the only one, and nobody has asked for a second plugin
+  language.
   **Layman:** Let people write plugins in languages other than Lua, inside a stronger safety sandbox.
   Kind: implement.
 
-- 💭 [ANTS-1091] **Inter-plugin pub/sub.**
+- 🚫 [ANTS-1091] **Inter-plugin pub/sub.**
   `ants.bus.publish(topic, data)` /
   `ants.bus.subscribe(topic, handler)`. Needs careful permission
   modeling — a "read_bus: <topic>" capability.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: no plugin needs to talk to another.
   **Layman:** Let plugins send messages to each other through a channel you control with permissions.
   Kind: implement.
 
 ### 🎨 Features
 
-- 💭 [ANTS-1092] **AI command composer.**
+- 🚫 [ANTS-1092] **AI command composer.**
   (Warp-style). Dialog over the prompt
   accepts natural language, returns a shell command + explanation.
   Uses the existing OpenAI-compatible config; opt-in per invocation.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the AI Assistant window already suggests a
+  command and inserts it.
   **Layman:** Describe what you want in plain English and get a shell command back, with an explanation.
   Kind: implement.
 
-- 💭 [ANTS-1093] **Collaborative sessions.**
+- 🚫 [ANTS-1093] **Collaborative sessions.**
   Real-time shared terminal with a
   second user via an end-to-end encrypted relay. The "share
   terminal with a colleague" feature tmate popularized.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: it needs a server run by this project;
+  tmate does this today inside any terminal.
   **Layman:** Share a live terminal session with someone else, encrypted end to end.
   Kind: implement.
 
-- 💭 [ANTS-1094] **Workspace sync.**
+- 🚫 [ANTS-1094] **Workspace sync.**
   Mirror `config.json`, plugins, and SSH
   bookmarks across devices via a user-configurable git remote.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the settings are plain files, which any
+  dotfile tool syncs, and they can hold an API key.
   **Layman:** Keep your settings, plugins and saved connections in sync across your machines.
   Kind: implement.
 
@@ -147039,7 +147216,7 @@ contributors don't duplicate research.
   enhancement.
   Source: user-2026-05-10.
 
-- 💭 [ANTS-1735] **Automatic model selection — opt-in auto-switch (Shape B of ANTS-1226).**
+- 🚫 [ANTS-1735] **Automatic model selection — opt-in auto-switch (Shape B of ANTS-1226).**
   ANTS-1226 shipped the passive recommender
   chip (Shape A). This item ships the active tier: when the user opts
   in, Ants Terminal auto-switches Claude Code to the recommended model
@@ -147083,46 +147260,69 @@ contributors don't duplicate research.
   Progress (2026-05-26): §2.7 Settings UI + §8 OQ-3 first-run nudge landed. NEW: SettingsDialog General-tab toggle "Let Ants pick the Claude model for me" (m_claudeAutoModelSwitch QCheckBox + load/apply + Restore-Defaults reset to off); Config::setClaudeAutoModelSwitch(bool) + Config::claudeAutoModelNudgeShown()/setClaudeAutoModelNudgeShown(bool) (new claude.auto_model_nudge_shown latch, default false). NEW signal ClaudeStatusBarController::firstRunNudgeRequested — fires at most once per process when the focused tab has Claude Code running, switch_enabled is false, and nudge_shown is false; wired in mainwindow.cpp to MainWindow::showClaudeAutoModelNudge (QMessageBox with Enable / Not now buttons, either answer persists nudge_shown, Enable additionally flips switch_enabled). INV-7 of ANTS-1146 bumped from 7→8 connects; new PMF added to kSignalPmfs. Cross-doc: CHANGELOG full Layman body, README "Let Ants pick the Claude model for you" bullet, CLAUDE.md behavioral-notes entry for model_switch_stats + the four claude.auto_model_* config keys. Full ctest: 1641/1641 pass. STILL PENDING from this item: S2 live spike (user opted in 2026-05-26, switch_enabled=true in their config — keystroke-timing composerEmpty proxy now validated in the wild over the coming sessions); §8 OQ-3 default-ON flip gate (regret_rate + under_route_rate < 15% over ≥50 switches across ≥10 sessions — measured via model_switch_stats once the ledger accumulates). Once both clear, this item flips to shipped.</note>
   2026-12-26, user decision: parked with ANTS-1979 until Anthropic offers a
   model-switch API. The setting stays available, off by default.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
   Source: user-2026-05-21.
 
-- 💭 [ANTS-1871] **Upstream ask — Claude Code "pause-for-switch" model handshake.**
+- 🚫 [ANTS-1871] **Upstream ask — Claude Code "pause-for-switch" model handshake.**
   Research for ANTS-1735 found the cooperative session-pause (pause -> external model change -> resume) infeasible on the interactive Claude Code CLI: no hook output sets the model; the CLI exposes no pause/resume; input-queue ordering during a blocking hook is undocumented. The Agent SDK (Managed Agents) HAS interrupt + session.update(model), but the CLI doesn't surface it. File a feature request for a turn-boundary handshake with defined ordering. If it lands, ANTS-1735 adopts it as the primary mechanism and demotes idle-window /model injection to fallback, removing the residual injection race (OQ-1).
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
   **Layman:** Ask the Claude Code team for a clean way to pause Claude, switch its model, then resume — so the auto-switcher never has to time its move around your typing.
   Kind: research.
   Source: in-session-2026-05-25 (ANTS-1735 cooperative-handshake research).
 
-- 💭 [ANTS-1894] **Near-miss telemetry: log gate-hit-but-blocked decisions to diagnose why switches don't fire.**
+- ✅ [ANTS-1894] **Near-miss telemetry: log gate-hit-but-blocked decisions to diagnose why switches don't fire.**
   The current ledger only records *firings*: when `ModelAutoSwitch::decide` returns `Switch`. There is no observable record of decisions where the gate evaluated, the recommender disagreed with the current tier, the dwell was satisfied, but a specific INV blocked the switch (focusedState != Idle, composerEmpty=false, ticksTargetStable<2, override cool-down active, floor clamp produced no change). Without near-miss data, neither the user nor we can answer "why doesn't it switch in this project?" — it's indistinguishable from "the recommender silently agrees with the current tier" vs "the recommender disagrees but every tick gets blocked by composer-non-empty" vs "the override cool-down has been active for the last 30 minutes." Add a separate near-miss line written to a sibling JSONL (`~/.cache/ants-terminal/model-switch-nearmiss.jsonl`, same 256 KB cap, same per-process throttle to ≤1 line per 30 s per project) with `{ts, project, current_tier, recommended_tier, blocked_by:[…], dwell_ms, composer_empty, focused_state, ticks_stable}`. Surface via a new `mode:"near_misses"` arm of `model_switch_stats` (count by blocked_by reason, last 24 h window). Pairs with ANTS-1893 (visibility on firings) — together they fully observe the switcher's decision loop.
   Parked 2026-11-05 (user, session 217) with ANTS-1979: auto-injection
   of /model stays parked until Anthropic offers a model-switch API.
+  2026-12-26: Already built: src/modelnearmissledger.h, commit 975231cf2
+  of 2026-05-27, and model_switch_stats shows it. The status was never
+  changed.
   **Layman:** Even when Ants *doesn't* switch the model, we should record *why* it almost did but held back — so you (and we) can tell whether the switcher is silently happy with the current model, or whether it keeps wanting to switch but is blocked every time by, say, "the user is typing." Without this we're guessing.
   Kind: feature.
   Source: in-session-2026-05-26 (ANTS-1891 brainstorm; diagnostic gap).
   Lanes: modelautoswitch, modelswitchledger.
 
-- 💭 [ANTS-1895] **Dry-run / phantom mode: run the switcher without injecting `/model`, just record what it would have done.**
+- 🚫 [ANTS-1895] **Dry-run / phantom mode: run the switcher without injecting `/model`, just record what it would have done.**
   Trust-building feature. Today the auto-switcher is binary: either default-OFF (no records ever accumulate, §8 OQ-3 flip never trips) or default-ON (real `/model` injection on the user's live sessions, which is precisely the action they don't trust yet). Add a third state: `dry_run` (config: `claude.auto_model_switch_mode: "off" | "on" | "dry_run"`, default "off"; the existing `claude.auto_model_switch:bool` is a derived view for back-compat). In `dry_run`, the decide gate runs exactly as in "on" but `claudestatuswidgets.cpp:1429` (post-ANTS-1894) skips the PTY injection and instead writes a ledger record with `trigger:"dry_run"`. The outcome backfill (`computeOutcome`) still runs, but `turnsOnToTier` measures what *would have happened* on the current tier (the user's actual session) as a proxy. The `model_switch_stats` headline distinguishes the two: "dry-run: would have avoided 3 Opus turns, 0 regretted (regret 0.0%)" vs the live "on" headline. Lets the user audit the switcher's judgement for a week without disrupting their workflow before flipping to "on". Pairs with ANTS-1891 (honest trust signal) + ANTS-1893 (visibility): dry-run gives the user data without behavioural risk.
   Parked 2026-11-05 (user, session 217) with ANTS-1979: auto-injection
   of /model stays parked until Anthropic offers a model-switch API.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
   **Layman:** A "preview mode" for the auto-switcher: it watches your sessions, decides what it *would* switch to, but never actually changes the model. After a few days you can look at the scorecard and decide whether to turn the real switcher on. Like watching the cruise control's recommendations on a road trip before letting it take the wheel.
   Kind: feature.
   Source: in-session-2026-05-26 (ANTS-1891 brainstorm; trust-building gap).
   Lanes: modelautoswitch, claudestatuswidgets, modelswitchledger.
 
-- 💭 [ANTS-1896] **Recommender confidence + top_signals — `score()` returns `{tier, confidence, top_signals[]}` instead of bare `Tier`.**
+- 🚫 [ANTS-1896] **Recommender confidence + top_signals — `score()` returns `{tier, confidence, top_signals[]}` instead of bare `Tier`.**
   `ModelRecommender::score` (`modelrecommender.cpp`) returns a discrete `Tier` enum with no measure of *how confident* the recommendation is or *which signals drove it*. Two follow-on costs: (a) the decide gate can't skip a low-confidence switch — every recommendation is treated equally, contributing to noise in the regret signal; (b) the user can't see *why* the recommender picked what it picked (today the score_reason is one string like "mechanical" / "plan_keyword" / "commit_intent" — the first matching rule, not a ranked breakdown). Refactor `score()` to return `Recommendation{tier, confidence:0-100, top_signals:[{name, weight, contribution}]}`. Compute confidence as the margin between the chosen tier's aggregate score and the runner-up tier's aggregate score, normalised to 0-100. Wire `decide()` to skip switches with confidence < 60 (configurable; default chosen from a week of dry-run data per ANTS-1895). Wire the ANTS-1888 chip tooltip to show the top 3 signals with their contribution percentages — passive surface, no extra clicks. Invasive: changes the `score()` signature used by `claudestatuswidgets`, `modelautoswitch`, and the ANTS-1888 chip refresh path. Land after ANTS-1893/1894/1895 so the confidence threshold has dry-run data to calibrate against.
   Parked 2026-11-05 (user, session 217) with ANTS-1979: auto-injection
   of /model stays parked until Anthropic offers a model-switch API.
   Triaged 2026-11-25: live, blocked by ANTS-1894 and ANTS-1895; new
   behaviour, so kind changed to feature.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
   **Layman:** The recommender currently says "use Haiku" with no measure of how sure it is. This change makes it say "use Haiku — I'm 78% sure, mostly because your last 5 turns are all small file edits" — letting Ants skip switches when it's only barely confident, and letting you see in the status-bar tooltip *why* it picked what it picked.
   Kind: feature.
   Source: in-session-2026-05-26 (ANTS-1891 brainstorm; recommender opacity).
   Lanes: modelrecommender, modelautoswitch, claudestatuswidgets.
   Blocked-by: ANTS-1894, ANTS-1895.
 
-- 💭 [ANTS-1872] **Auto thinking-level control (extends the ANTS-1735 auto-switcher).**
+- 🚫 [ANTS-1872] **Auto thinking-level control (extends the ANTS-1735 auto-switcher).**
   Blocked by ANTS-1735. Once the effectiveness ledger shows a low regret+under-route rate, extend the controller to also tune the thinking budget per turn. Caveat (from the ANTS-1735 spec § 5): thinking level is a per-turn decision, but the model switcher is debounced to task boundaries (90 s dwell) — the extension needs a separate finer cadence and its own mechanism+cache research, so "reuse the same controller" understates the work.
+  2026-12-26: Dropped by the user with the whole automatic
+  model-switching idea: Claude Code offers no safe way to do it, and a
+  new model has to read the whole conversation again, which costs more
+  tokens than it saves.
   **Layman:** Once the auto model-switcher is trusted, also let Ants pick how hard Claude thinks (think / think-hard / ultrathink) for the task at hand — so a hard turn gets both the big model and deeper thinking, automatically.
   Kind: feature.
   Source: user-request-2026-05-25 (ANTS-1735 expansion).
@@ -147539,6 +147739,19 @@ contributors don't duplicate research.
   Kind: fix.
   Source: sibling review of ANTS-5570, 2026-12-18.
 
+- 📋 [ANTS-8104] **Remove the automatic model switcher, its settings and its statistics.**
+  The user dropped automatic switching on 2026-12-26 (ANTS-1735). What is
+  left is dormant code: modelautoswitch, modelswitchledger,
+  modelnearmissledger, claudestatuswidgets_modelswitch.cpp, the
+  claude.auto_model_* settings and the model_switch_stats verb.
+  Decide in the same change whether the recommender chip stays: a click on
+  it is a manual switch, with the same re-read cost, so say that in its
+  tooltip or remove it too. An old config key must be ignored, not an error.
+  Hot reload: the terminal's own code, so a relaunch, like any removal.
+  **Layman:** The part of Ants that could change Claude's model by itself goes away, since it never saves anything.
+  Kind: refactor.
+  Source: user-request-2026-12-26.
+
 ### Opt-in usage telemetry and crash reports (user request 2026-09-27)
 
 Off by default. What it may collect: feature and MCP verb use counts, crash and
@@ -147649,7 +147862,7 @@ reports are asked for separately, each time.
 
 ### 🔒 Security
 
-- 💭 [ANTS-1095] **Confidential computing.**
+- 🚫 [ANTS-1095] **Confidential computing.**
   Run the PTY in an SGX/SEV enclave,
   with the renderer as the untrusted host. Meaningful for people who
   type secrets into the terminal — every keystroke lives only in
@@ -147657,6 +147870,9 @@ reports are asked for separately, each time.
   concentrated in a small user set.
   Triaged 2026-11-25: a research idea, not a fix; kind changed to
   research.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the screen would still show what the
+  protected memory hides.
   **Layman:** Keep secrets you type inside a protected area of the processor, hidden from the rest of the system.
   Kind: research.
 
@@ -147675,23 +147891,29 @@ reports are asked for separately, each time.
 
 ### 📦 Distribution & community (H15–H16)
 
-- 💭 [ANTS-1097] **H15 — conference presence.**
+- 🚫 [ANTS-1097] **H15 — conference presence.**
   FOSDEM lightning talk or a
   devroom slot (the Linux desktop devroom is where distro
   maintainers converge). Other options: LinuxFest Northwest,
   Everything Open, SCaLE. One talk reaches more maintainers than
   a hundred issues. Submit in the CFP window for whatever
   conference the project is scope-ready for at the time.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: nothing to build; giving a talk is the
+  user's own choice.
   **Layman:** Give a talk at a Linux conference, where the people who package software for distributions gather.
   Kind: chore.
 
-- 💭 [ANTS-1098] **H16 — sponsorship / funding model.**
+- 🚫 [ANTS-1098] **H16 — sponsorship / funding model.**
   GitHub Sponsors + Open
   Collective. Even small recurring funding signals project
   longevity to distro security teams (they care about "who pays
   for the 30-day CVE response?"). Tiered: individual ($5/mo),
   plugin-author ($20/mo with logo on docs site), corporate
   ($250/mo with logo + priority issue triage).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the Sponsor button is live
+  (.github/FUNDING.yml); price tiers are the user's own choice.
   **Layman:** Set up recurring funding, so the project can credibly promise ongoing security response.
   Kind: chore.
 
@@ -150613,7 +150835,7 @@ reports are asked for separately, each time.
 
 ---
 
-- 💭 [ANTS-2215] **Roadmap dialog layman-usability overhaul (future — user flagged 2026-06-27).**
+- 📋 [ANTS-2215] **Roadmap dialog layman-usability overhaul (future — user flagged 2026-06-27).**
   User noted the Roadmap dialog "still isn't very usable by a layman but it is
   better than it was" and intends to target it again — explicitly much later, not
   now. Placeholder to capture the intent so it isn't lost. When picked up: treat
@@ -150622,11 +150844,15 @@ reports are asked for separately, each time.
   piecemeal tweaks; gather the user's specific pain points first. Recent
   incremental fixes: ANTS-1350 (deterministic tab order), ANTS-2211 (Compact 11px
   / Cozy 12px meta-label readability).
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Yes: a plain-language pass over the Roadmap window.
+  Start with an off-screen picture and the user's own list of what is
+  hard.
   **Layman:** The roadmap window is better than it was but still not easy for a non-programmer to use; revisit its UX as a dedicated pass later.
   Kind: ux.
   Source: user-request-2026-06-27 (deferred: "much later").
 
-- 💭 [ANTS-5606] **Roadmap store holds a section's label, heading text, date kind and date as fields, so the dialog stops parsing them out of the title.**
+- 🚫 [ANTS-5606] **Roadmap store holds a section's label, heading text, date kind and date as fields, so the dialog stops parsing them out of the title.**
   User decision 2026-10-01: ship ANTS-5604's grid on the parser
   (RoadmapDialog::splitHeadingDate), then move to fields. Add section
   columns (label, title text, date kind, date); split existing headings once
@@ -150643,6 +150869,9 @@ reports are asked for separately, each time.
   (recommended), or bump, together with ANTS-3843.
   User decision 2026-12-26: keep deriving the fields with
   splitHeadingDate; no kSchemaVersion bump for this alone.
+  2026-12-26: Reviewed on the user's rule of today: can it be built now,
+  and should it be? Dropped: the user decided today to keep reading the
+  fields from the heading.
   **Layman:** The roadmap database stores each section's version, title and date separately, so the roadmap window shows them without guessing.
   Kind: feature.
   Source: user-request-2026-10-01.
