@@ -110,13 +110,13 @@ TEST(McpTerminalVerbsLive, EachReadsTheCallersTab) {
     EXPECT_EQ(last["exit_code"].toInt(), 3);
     EXPECT_TRUE(last["failed"].toBool());
     EXPECT_EQ(last["mode"].toString(), QStringLiteral("full"));
-    EXPECT_TRUE(last["output"].toString().contains(QStringLiteral("first-line")));
-    EXPECT_TRUE(last["output"].toString().contains(QStringLiteral("second-line")));
+    // ANTS-8103 — no line is padded to the terminal width.
+    EXPECT_EQ(last["output"].toString(), QStringLiteral("first-line\nsecond-line"));
 
     const QJsonObject summary = callJson(QStringLiteral("get_last_command"),
                                          {{"caller_cwd", proj}, {"mode", "summary"}});
     EXPECT_EQ(summary["exit_code"].toInt(), 3);
-    EXPECT_TRUE(summary["last_20"].toArray().contains(QStringLiteral("second-line")));
+    EXPECT_EQ(summary["last_20"].toArray(), (QJsonArray{"first-line", "second-line"}));
     EXPECT_FALSE(summary.contains(QStringLiteral("output")));
 
     EXPECT_TRUE(call(QStringLiteral("get_cwd"), mine).contains(proj));

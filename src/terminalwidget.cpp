@@ -7095,7 +7095,9 @@ QString TerminalWidget::lastCommandOutput() const {
     QString output;
     for (int gl = startLine; gl < endLine; ++gl) {
         output += lineText(gl);
-        if (!rowWrapped(gl)) output += '\n';
+        if (rowWrapped(gl)) continue;
+        chopTrailingSpaces(output);  // ANTS-8103 — a row is padded to the width
+        output += '\n';
     }
     return output.trimmed();
 }
