@@ -134,6 +134,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`audit_run` obeys the project's own audit settings: rules it keeps quiet count as suppressed, and findings in paths it skips are not counted.** (ANTS-1449)
+
 - **A click anywhere on the command line moves the cursor there, however long the command is.** (ANTS-7087)
 
 - **While Ants follows the system's light or dark mode, the Theme picker in Settings is greyed and says why, and a new Dark or Light theme applies at once.** (ANTS-7047)

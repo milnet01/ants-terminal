@@ -10379,7 +10379,6 @@ for the rotation contract.
   Kind: implement.
   Lanes: mcp-roadmap-drift, remotecontrol, claudeintegration.
   Source: cross-session-report-2026-05-18 (RetroArch Bundle 67).
-  Source: line or a trailing reference like `(2faa000)`), run `git branch --contains <sha>` for the current HEAD, and emit a warning when a claimed-shipped commit isn't reachable. Envelope: `{ok:true, drift_count, drift:[{bullet_id, cited_sha, reason:"sha_not_in_HEAD"}], scanned_bullets, current_branch}`. Composes with ANTS-1576's branch-capture work — once `last_audit_summary` records the branch SARIF was generated on, this verb's "audit-branch fixes not in fixes-branch HEAD" case becomes a clean cross-check. Low-priority feature; works around a project-workflow class issue cheaply.
 
 - ✅ [ANTS-1584] **`test-audit-chunk` subagent — verify report file exists on disk before returning success.**
   Dup-closed 2026-05-18 (pull 12). Already shipped as
@@ -19480,8 +19479,7 @@ for the rotation contract.
   **Layman:** Quoting the roadmap's own field names inside an item's text makes the reader think they are that item's real fields.
   Kind: fix.
   Source: in-session-2026-07-28 (hit reading ANTS-3696's own body)..
-  Source: z.` inline on one line — so anchoring would have fixed this and silently reverted that. The backtick is the narrowest thing separating the two: a bullet that QUOTES a trailer key is talking about it, never declaring it. INV-12 asserts both halves; the inline-trailer half stayed green through the red-check, which is what proves the fix did not re-anchor.
-  Lanes: y.
+  Lanes: roadmap.
 
 - ✅ [ANTS-3723] **`changelog_log`'s `bytes_written` is the whole file, the sibling verb's is the delta.**
   Measured this session: one `op:"add"` of a ~700-byte entry returned
@@ -68231,7 +68229,7 @@ the next run.
   Source: peer-hearth-2026-12-18.
   Lanes: auditdialog.
 
-- 💭 [ANTS-7976] **Audit dismissals tied to the flagged code, tool timeouts that scale with project size, and per-check "not run because" reasons.**
+- 📋 [ANTS-7976] **Audit dismissals tied to the flagged code, tool timeouts that scale with project size, and per-check "not run because" reasons.**
   Ideas from Hearth's audit (HRTH-0287 and its dialog), for the owner
   to pick:
   - Key a dismissal on the flagged line plus one line either side, so it
@@ -68246,6 +68244,10 @@ the next run.
   .ants/project.json with the owner's OK and is hidden from then on (shape
   on ANTS-7977). Ants would read it; whether Ants writes it is the owner's
   call.
+  2026-12-26: Moved to planned. Size-scaled timeouts and the reasons a
+  check did not run have shipped, and audit_run obeys quiet rules
+  (ANTS-1449). Left: a dismissal that lapses when the flagged code
+  changes.
   **Layman:** Three ideas borrowed from Hearth to make audit results steadier and easier to understand; waiting for your choice.
   Kind: enhancement.
   Source: peer-hearth-2026-12-18.
@@ -72426,7 +72428,7 @@ extends an existing item, that item carries it instead.
   Source: in-session-2026-09-18 (measured while fixing ANTS-5087).
   Lanes: roadmap.
 
-- 📋 [ANTS-5232] **Accept the greyed-out suggested prompt with a key, the way Konsole accepts its inline suggestion.**
+- ✅ [ANTS-5232] **Accept the greyed-out suggested prompt with a key, the way Konsole accepts its inline suggestion.**
   Konsole shows an inline suggestion as dimmed text at the cursor and accepts
   it on a keypress. Claude Code frequently prints a suggested prompt in the
   same dimmed style, and today it can only be retyped.
@@ -72443,6 +72445,11 @@ extends an existing item, that item carries it instead.
 
   Filed 2026-09-18 on a user request, with a screenshot of the case; not yet
   investigated.
+  2026-12-26: closed: it already works. Tab or Right arrow accepts
+  Claude Code's suggestion (its interactive-mode documentation), and
+  Ants takes Right only for its own shell-history suggestion, which
+  cannot show while Claude Code runs. Read from the code and the
+  documentation, not tried on screen.
   **Layman:** When Claude Code shows a faded suggested message at the prompt, one key should accept it instead of retyping it.
   Kind: feature.
   Source: user-request-2026-09-18.
@@ -73818,7 +73825,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   ants-mcpd has no GUI library in its link closure (spec INV-1).
   Narrowing ants_core_lib itself would buy nothing further.
 
-- 📋 [ANTS-1449] **`audit_run` v2 — AuditDialog config-table integration + per-tool SARIF parsers.**
+- ✅ [ANTS-1449] **`audit_run` v2 — AuditDialog config-table integration + per-tool SARIF parsers.**
   ANTS-1351 v1 ships:
   - QProcess + QEventLoop multiplexer (working)
   - Path validation, env scrub, absolute-path tool resolution (working)
@@ -73845,6 +73852,10 @@ fixes don't address. Roadmapped here as their own design tasks.
   pool so concurrent build/verify isn't blocked.
 
   Pairs with: ANTS-1351 v1 (shipped).
+  2026-12-26: closed. The parsers, allowlist, top findings and
+  concurrency cap had shipped; the last part, the project's quiet rules
+  and skipped paths, shipped in 538c5bb42. .audit_suppress stays with
+  the window: the learned-false-positive ledger replaces it here.
   **Layman:** v1 of the audit-runner MCP verb ships infrastructure (tools run, output captured, SARIF emitted) but uses a heuristic line counter. v2 plugs in the real per-tool parsers so finding counts match what the GUI audit dialog shows.
   Kind: implement.
   Source: deferred from ANTS-1351 v1 (in-session 2026-05-17).
@@ -74238,8 +74249,11 @@ fixes don't address. Roadmapped here as their own design tasks.
   Release note (2026-09-04): no CHANGELOG entry, deliberately — states
   an emission order two verbs already had. Internal document.
 
-- 📋 [ANTS-4916] **Teach the deterministic doc pre-pass to call `doc_lint` instead of its five parts.**
+- 🚫 [ANTS-4916] **Teach the deterministic doc pre-pass to call `doc_lint` instead of its five parts.**
   ANTS-3663 shipped `doc_lint`, which composes doc_integrity, doc_citations, doc_dedup, doc_symbols and spec_lint over one enumeration and one shared read. Nothing calls it yet: the global deterministic doc pre-pass still invokes the five verbs separately, so the saving the verb exists for is unrealised. ANTS-3663 § 7 names this as the caller-side follow-up. Two things to get right. The skill lives under ~/.claude, which the global config-lock hook blocks from a project session, so this needs a ~/.claude session or the documented bypass. And ANTS-1581's caveat is load-bearing: those skills are global while these verbs are not, so the skill may name `doc_lint` only alongside a stated hand-rolled fallback, or every non-Ants project regresses. Confirm which skill owns the pre-pass before editing: the global rules record that `check-doc-facts` replaced `/doc-lint` as the deterministic half, and ANTS-3663 § 7 still refers to the retired `/cold-eyes` § 1e by its old name.
+  2026-12-26: closed here. check-doc-facts calls doc_lint for a large
+  tree and for doc_facts; which verbs its other steps call is
+  claude-config's choice, not this project's.
   **Layman:** The new one-call document checker exists but nothing calls it yet; the review skill still runs the five separate checks.
   Kind: enhancement.
   Source: in-session-2026-09-07, ANTS-3663 § 7.
@@ -75500,7 +75514,7 @@ indie-review finding.
   and roadmap-format.md § 3.9 rotates a minor only once it is closed.
   Duplicate-of: ANTS-3749.
 
-- 📋 [ANTS-1376] **Claude Code ghost-suggestion auto-submits on Enter — verify Ants Terminal behavior.**
+- ✅ [ANTS-1376] **Claude Code ghost-suggestion auto-submits on Enter — verify Ants Terminal behavior.**
   Claude Code
   renders a faded next-step suggestion in its prompt area
   (terminal cells, drawn via SGR-faded text the cursor sits
@@ -75522,6 +75536,12 @@ indie-review finding.
   Enter in Konsole sends it as a real prompt even though
   you never typed anything. Check whether Ants does the
   same and decide what we want.
+  2026-12-26: answered. Claude Code's own documentation
+  (interactive-mode, Prompt suggestions) says Tab or Right arrow places
+  a suggestion in the prompt, Enter then submits it, and typing
+  dismisses it. Ants sends all three keys unchanged and recognises no
+  Claude Code suggestion, so an Enter on a faded suggestion is Claude
+  Code's to handle. No change here.
   Kind: investigate.
   Source: user-request-2026-05-15.
 
@@ -78184,7 +78204,7 @@ template / mutate this state atomically" → movable. If it's
   Source: RetroDB cross-session report 2026-05-17.
   Lanes: mcp-test-audit.
 
-- 💭 [ANTS-1495] **git_state — include worktrees[] + feature_branches[] for projects with branch-role conventions.**
+- 📋 [ANTS-1495] **git_state — include worktrees[] + feature_branches[] for projects with branch-role conventions.**
   RetroArch Issue 3: deliberately uses two long-lived local branches
   (local/audit-2026-04 = roadmap/docs, local/fixes-2026-04 = source
   in /tmp/ra-fixes worktree). The agent has to learn this split from
@@ -78204,6 +78224,9 @@ template / mutate this state atomically" → movable. If it's
   Considered, not planned — only matters for projects with branch-role
   conventions, which is rare; the workaround (read git output once) is
   cheap.
+  2026-12-26: Moved to planned, part (a) only: worktrees[] in git_state.
+  Work in separate worktrees is now routine. Part (b), a remembered
+  branch map, is not wanted: session_memory already holds free notes.
   **Layman:** Report extra git working folders and what each branch is for, so an assistant does not have to work it out again every session.
   Kind: enhancement.
   Source: RetroArch cross-session report 2026-05-17.
@@ -79937,7 +79960,7 @@ against current source before filing.
   Source: in-session-2026-08-02 (noticed while implementing ANTS-3786).
   Resolved (2026-08-15): the figure is replaced by a citation of the tool at all four sites — `src/specparse.h`, `src/speclog.cpp`, `src/specparse.cpp` and ANTS-3785 § 2. The bullet's own numbers demonstrate the point better than the argument does: the code said 49 of 172, the bullet said 50 of 173 on 2026-08-02, and `tools/spec-header-survey.py` measures **65 of 190** today. Three values, one fact. The prose now states the shape of the claim (a wrapped Status is the common case) and names the command; where a number survives — ANTS-3785's worked example — it carries a measurement date and a re-run instruction beside it, which is the rung `documentation.md` asks for.
 
-- 📋 [ANTS-3811] **Decide whether `Source:` / `Lanes:` stay un-anchored, now that a residual body can shadow a column.**
+- ✅ [ANTS-3811] **Decide whether `Source:` / `Lanes:` stay un-anchored, now that a residual body can shadow a column.**
   `rxSource` and `rxLanes` are deliberately un-anchored: ANTS-2058
   measured inline `Lanes:` values, and ANTS-3764 measured 157 inline
   `Source:` occurrences plus 24 bold `**Source:**` lines, so anchoring
@@ -79958,7 +79981,10 @@ against current source before filing.
   **Layman:** A roadmap bullet can mention "Source:" in the middle of a sentence, and the parser deliberately treats that as real metadata — this asks whether that is still the right call.
   Kind: investigate.
   Source: cold-eyes ANTS-3808 loop 1, 2026-08-04 — the spec's own §5 recorded this as "owed and not yet filed".
-  Source: " in the middle of a sentence, and the parser deliberately treats that as real metadata — this asks whether that is still the right call.
+  2026-12-26: decided: no grammar change. A key at the start of a line
+  now wins over one mid-sentence (ANTS-4086), and a shadowed field is
+  reported (ANTS-3809). The three damaged Source values this misreading
+  left (ANTS-1583, ANTS-3722 and this item) are corrected.
 
 - ✅ [ANTS-3818] **Document order is a C++ comparator a consumer can silently forget.**
   Verified 2026-08-04. `listSections()` deliberately returns
@@ -82074,10 +82100,13 @@ in each bullet, not just the reporter's symptom.
   Kind: feature.
   Source: user-request-2026-11-05.
 
-- 📋 [ANTS-6401] **Extend `ci_report` to the local push gate, so a project with no GitHub CI also learns when its gate legs run near their budget.**
+- ✅ [ANTS-6401] **Extend `ci_report` to the local push gate, so a project with no GitHub CI also learns when its gate legs run near their budget.**
   Deferred from ANTS-6399 by the user, 2026-11-05: the first version covers
   GitHub Actions only. Needs somewhere the local gate saves each leg's
   timing, which does not exist yet. ~/.claude is one project this serves.
+  2026-12-26: closed: shipped as ANTS-6701. ci_report op:"gate" reads
+  the push gate's own record and gives each step's time per run. The
+  local steps carry no time budget to compare with.
   **Layman:** The CI checker also looks at the checks that run on this computer before a push, not only GitHub's.
   Kind: feature.
   Source: user-request-2026-11-05.
@@ -85421,7 +85450,7 @@ are closed inline in the feedback files rather than filed here.
   Source: peer-sessions finbreak-65 and doom-ants-3b, in-session-2026-09-21.
   Lanes: mcp, docs.
 
-- 💭 [ANTS-5284] **roadmap_query rejects by_id, which is the natural guess when you hold an id.**
+- 📋 [ANTS-5284] **roadmap_query rejects by_id, which is the natural guess when you hold an id.**
   Reported by peer session localwebservermanager-28. Filed as CONSIDERED
   rather than planned, because the reporter's own verdict is that the
   existing hint already does the job and this is low priority.
@@ -85443,6 +85472,8 @@ are closed inline in the feedback files rather than filed here.
   better than a silent acceptance that hides the real shape.
 
   Decide deliberately. Do not ship the alias just because it is easy.
+  2026-12-26: Moved to planned: small, nothing blocks it, and an id with
+  mode "by_id" has only one possible meaning.
   **Layman:** Looking up one item by its number is done with a different argument than people expect, so the first attempt fails.
   Kind: enhancement.
   Source: peer-session-localwebservermanager-28, in-session-2026-09-21.
@@ -86682,7 +86713,7 @@ it.
   Source: in-session-2026-08-25, derived while answering how to clear the backlog.
   Lanes: mcp, process.
 
-- 💭 [ANTS-4675] **Make every verb report what it silently dropped, and a whole class of reports stops arriving.**
+- ✅ [ANTS-4675] **Make every verb report what it silently dropped, and a whole class of reports stops arriving.**
   CONSIDERED, not planned -- this is a proposal awaiting a decision, filed
   so the reasoning does not die with the session that produced it.
 
@@ -86751,6 +86782,8 @@ it.
 
   Sequencing: not now. mcp-tools.md is mid-gate as of this note, and its
   subject is frozen. Do this after the run closes.
+  2026-12-26: shipped in edd47f946 as an extension of mcp-tools.md step
+  5a.
   **Layman:** Most complaints we get are a tool quietly doing nothing; a general rule that tools always say what they ignored would prevent them.
   Kind: enhancement.
   Source: in-session-2026-08-25, proposed while answering how to clear the backlog.
@@ -87533,7 +87566,7 @@ shipped note, which is the staleness discipline ANTS-4741 exists to prompt.
   Source: Charls_Site_Ants_MCP_Feedback.md 2026-08-31.
   Lanes: mcp.
 
-- 💭 [ANTS-4770] **read_region section mode cannot address a bolded list-item anchor, which is how per-feature test contracts number invariants.**
+- 📋 [ANTS-4770] **read_region section mode cannot address a bolded list-item anchor, which is how per-feature test contracts number invariants.**
   FILED AS CONSIDERED, not planned, because the reporter explicitly scoped it
   low and named the condition under which it should be declined.
 
@@ -87560,6 +87593,9 @@ shipped note, which is the staleness discipline ANTS-4741 exists to prompt.
   carry candidates and an ambiguity code, and a second namespace of
   addressable names sharing one argument is where that gets harder to keep
   honest. Decide that before building.
+  2026-12-26: Moved to planned as a fallback only: when no heading
+  matches, a bolded list-item anchor (- **INV-N**) is tried, so the
+  heading contract does not change.
   **Layman:** A tool that reads one named part of a document cannot address invariants written as bulleted list items.
   Kind: enhancement.
   Source: finbreak_Ants_MCP_Feedback.md 2026-08-31.
@@ -93709,7 +93745,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: frameledger-feedback-2026-10-26.
   Lanes: mcp.
 
-- 💭 [ANTS-6294] **session_cost include_descendants: total a helper agent with the helpers it dispatched.**
+- 📋 [ANTS-6294] **session_cost include_descendants: total a helper agent with the helpers it dispatched.**
   Follow-up to ANTS-6189. An opt-in include_descendants:true adds
   every helper whose .meta.json parentAgentId chain reaches the asked-for
   agent, and reports summed totals plus a per-helper list (id,
@@ -93720,6 +93756,8 @@ measured Ants adding about 5,250 tokens to every request.
   (message 862); most of their lanes run as separate claude -p sessions
   that report their own cost, so this helps only lanes that fall back to
   the Agent tool.
+  2026-12-26: Moved to planned: the helper transcripts it needs are
+  already read by session_cost (ANTS-6189).
   **Layman:** One call could report the whole cost of a review, the coordinating helper plus every helper it started.
   Kind: enhancement.
   Source: claude_config_Ants_MCP_Feedback.md 2026-10-29.
