@@ -206,7 +206,6 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: 7/7 MCP extra-tool wiring invariants present\n");
     return 0;
 }
 

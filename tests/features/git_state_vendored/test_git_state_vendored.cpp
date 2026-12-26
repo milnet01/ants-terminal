@@ -15,6 +15,7 @@
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -27,9 +28,7 @@ bool git(const QString &cwd, const QStringList &args) {
 
 bool put(const QString &root, const QString &rel, const QByteArray &text) {
     const QString path = QDir(root).filePath(rel);
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    return ants_test::writeFile(path, text);
 }
 
 // A repository with old_name in src/a.cpp and third_party/b.c, both

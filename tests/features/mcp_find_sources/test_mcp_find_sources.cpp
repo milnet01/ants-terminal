@@ -73,10 +73,7 @@ struct Sandbox {
         ok = true;
     }
     void write(const QString &rel, const QByteArray &body) {
-        QFile f(root + QLatin1Char('/') + rel);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
-        f.write(body);
-        f.close();
+        ants_test::writeFile(root + QLatin1Char('/') + rel, body);
     }
 };
 

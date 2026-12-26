@@ -312,10 +312,6 @@ void runA5(const QString &dir) {
     engine.shutdown();
 }
 
-// Source checks operate on the post-fix source. Pre-fix code lacks
-// every grep target below; each check fails individually with a clear
-// label so a regression points at the missing piece.
-
 }  // namespace
 
 TEST(LuaPcallNestingTimeout, A1CatchInsideLoopStillTimesOut) {
@@ -374,6 +370,9 @@ TEST(LuaPcallNestingTimeout, A5HandlersRunAfterSelfCaughtKill) {
     EXPECT_EQ(0, expect_finish());
 }
 
+// Source checks operate on the post-fix source. Pre-fix code lacks
+// every grep target below; each check fails individually with a clear
+// label so a regression points at the missing piece.
 void verifyS1MKilledDeclaredLuaEngine() {
     const QString hPath = QStringLiteral(SRC_LUAENGINE_H_PATH);
     QFile hFile(hPath);

@@ -947,8 +947,7 @@ TEST(McpFeedbackLog, Ants7403CommentsMatchTheCode) {
     const QString src = QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
                       + QStringLiteral("/../../../src/");
     const auto read = [&src](const char *name) {
-        QFile f(src + QString::fromUtf8(name));
-        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        return ants_test::slurpQString(src + QString::fromUtf8(name));
     };
     const QString h = read("feedbackfile.h");
     const QString cpp = read("feedbackfile.cpp");

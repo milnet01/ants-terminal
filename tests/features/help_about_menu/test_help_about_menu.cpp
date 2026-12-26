@@ -456,6 +456,5 @@ TEST(HelpAboutMenu, Main) {    auto loadFile = [](const QString &path) -> QStrin
                           "dispatches to xdg-open / the platform handler)."));
 
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }

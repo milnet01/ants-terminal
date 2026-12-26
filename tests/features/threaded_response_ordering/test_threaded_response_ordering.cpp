@@ -114,8 +114,6 @@ TEST(ThreadedResponseOrdering, Main) {
         std::fprintf(stderr, "\n%d assertion(s) failed\n", failures);
         FAIL();
     }
-    std::printf("threaded_response_ordering: OK (%zu responses across 3 feed strategies)\n",
-                expected.size());
     return;
 
 }

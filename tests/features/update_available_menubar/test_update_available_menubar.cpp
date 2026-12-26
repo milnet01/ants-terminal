@@ -103,8 +103,6 @@ TEST(UpdateAvailableMenubar, Main) {
         fail("INV-8",
             "m_updateAvailableAction does not start hidden");
 
-    std::fprintf(stderr,
-        "OK — update-available menubar migration INVs hold.\n");
     return;
 }
 

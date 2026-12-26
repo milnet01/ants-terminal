@@ -374,7 +374,6 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
                 "quit is committed");
     }
 
-    std::puts("OK github_status_bar: 17/17 invariants");
     return;
 }
 

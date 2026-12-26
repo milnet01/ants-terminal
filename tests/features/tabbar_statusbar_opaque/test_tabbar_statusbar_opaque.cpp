@@ -165,7 +165,6 @@ TEST(TabbarStatusbarOpaque, Main) {
             "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: tab bar + status bar opacity invariants present\n");
     return;
 }
 

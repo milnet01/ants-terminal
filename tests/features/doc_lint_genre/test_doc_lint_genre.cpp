@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -27,9 +28,7 @@ struct Tree {
 
     void write(const QString &rel, const QString &body) const {
         const QString a = root + QLatin1Char('/') + rel;
-        QDir().mkpath(QFileInfo(a).path());
-        QFile f(a);
-        if (f.open(QIODevice::WriteOnly)) { f.write(body.toUtf8()); f.close(); }
+        ants_test::writeFile(a, body.toUtf8());
     }
 };
 

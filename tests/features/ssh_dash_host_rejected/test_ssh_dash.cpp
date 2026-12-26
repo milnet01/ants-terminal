@@ -134,6 +134,5 @@ TEST(SshDashHostRejected, Main) {
         }
     }
 
-    std::printf("ssh_dash_host_rejected: 5 scenarios hold the `--` invariant\n");
 }
 

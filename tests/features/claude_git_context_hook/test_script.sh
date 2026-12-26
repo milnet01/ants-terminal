@@ -352,4 +352,4 @@ if (( fail > 0 )); then
     exit 1
 fi
 
-echo "OK: claude-git-context.sh — all behavioral invariants"
+exit 0

@@ -16,15 +16,12 @@
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include "../../_support/testfiles.h"
 
 namespace {
 
 bool writeFile(const QString &absPath, const QString &body) {
-    QFileInfo fi(absPath);
-    if (!fi.dir().exists() && !QDir().mkpath(fi.absolutePath())) return false;
-    QFile f(absPath);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(body.toUtf8()) == body.toUtf8().size();
+    return ants_test::writeFile(absPath, body.toUtf8());
 }
 
 struct Workspace {

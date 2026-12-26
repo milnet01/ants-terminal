@@ -77,6 +77,5 @@ TEST(SigpipeIgnore, Main) {
             failures);
         FAIL();
     }
-    std::printf("OK: SIGPIPE is ignored process-wide before QApplication\n");
     return;
 }

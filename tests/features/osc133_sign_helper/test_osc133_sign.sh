@@ -42,7 +42,7 @@ exec "$tmp/helperbin/ants-osc133-sign" "\$@"
 EOF
 chmod +x "$tmp/stubbin/openssl" "$tmp/stubbin/python3" "$tmp/countbin/ants-osc133-sign"
 
-ok()   { echo "ok   $1"; }
+ok()   { :; }
 bad()  { echo "FAIL $1"; fail=1; }
 
 key=test-key

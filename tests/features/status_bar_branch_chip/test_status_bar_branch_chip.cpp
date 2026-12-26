@@ -159,8 +159,6 @@ TEST(StatusBarBranchChip, Main) {
                 "expected ≥ 2 branch-chip setStyleSheet sites (applyTheme + updateStatusBar restyle)");
     }
 
-    std::fprintf(stderr,
-        "OK — status bar branch chip styling INVs hold.\n");
     return;
 }
 

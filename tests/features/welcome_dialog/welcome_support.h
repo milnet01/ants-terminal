@@ -19,20 +19,16 @@
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 namespace welcome_test {
 
 inline bool writeFile(const QString &path, const QByteArray &bytes) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(bytes) == bytes.size();
+    return ants_test::writeFile(path, bytes);
 }
 
 inline QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
+    return ants_test::slurpBytes(path);
 }
 
 // A tiny executable, for "the registered command exists" fixtures.

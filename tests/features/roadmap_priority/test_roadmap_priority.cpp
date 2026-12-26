@@ -43,8 +43,9 @@ struct Project {
               QByteArray("<!-- ants-roadmap-format: 1 -->\n\n# Demo\n\n")
                   + QByteArray("Preamble prose. ").repeated(80) + "\n\n## Work\n\n" + items);
         write(QStringLiteral(".roadmap-counter"), "20\n");
-        if (migrated)
+        if (migrated) {
             EXPECT_TRUE(ants_test::migrateDefaultStore(dir.path()));
+        }
     }
 
     void write(const QString &name, const QByteArray &bytes) const {
@@ -352,8 +353,9 @@ TEST(RoadmapPriority, Inv10PassHeadings) {
         Project p(false);
         p.write(QStringLiteral("ROADMAP.md"),
                 QByteArray(kPasses).replace("# Demo\n", "# Demo\n\n" + QByteArray("Preamble prose. ").repeated(80) + "\n"));
-        if (migrated)
+        if (migrated) {
             ASSERT_TRUE(ants_test::migrateDefaultStore(p.dir.path()));
+        }
         QJsonObject out = p.append({{QStringLiteral("pass"), QStringLiteral("1.3")},
                                     {kPriority, 2}, {kReason, QStringLiteral("often met")}});
         ASSERT_TRUE(okOf(out)) << dump(out);

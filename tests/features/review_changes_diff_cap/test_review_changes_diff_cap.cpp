@@ -60,6 +60,7 @@
 #include <utility>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -90,13 +91,7 @@ bool runGit(const QString &cwd, const QStringList &args) {
 }
 
 bool writeTextFile(const QString &path, const QString &content) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-        return false;
-    QTextStream out(&f);
-    out << content;
-    f.close();
-    return true;
+    return ants_test::writeFile(path, content);
 }
 
 // git init + local identity + first commit of `relPath` == `content1`.
@@ -369,7 +364,6 @@ TEST(ReviewChangesDiffCap, GenerationCheckGatesStaleRender) {
             "\n%d invariant(s) failed — see spec.md INV-3\n", failures);
         FAIL();
     }
-    std::printf("OK: generation-guard invariant present\n");
 }
 
 // ---------------------------------------------------------------------

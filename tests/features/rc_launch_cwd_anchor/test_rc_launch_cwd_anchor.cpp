@@ -28,10 +28,6 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-// ---- Engine tests --------------------------------------------------
-
-// ---- Wiring tests (source-grep) -----------------------------------
-
 }  // namespace
 
 TEST(RcLaunchCwdAnchor, CB1EmptyInputFalseCallerTreatsAbsence) {

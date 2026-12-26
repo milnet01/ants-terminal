@@ -160,8 +160,6 @@ static int runMain() {
             fail("INV-6", "Kind: row label missing in dialog setup");
     }
 
-    std::fprintf(stderr,
-        "OK — roadmap Kind-facet filter INVs hold.\n");
     return 0;
 }
 

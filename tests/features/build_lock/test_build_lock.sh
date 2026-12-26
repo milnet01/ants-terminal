@@ -11,7 +11,7 @@ trap 'chmod -R u+w "$T"; rm -rf "$T"' EXIT
 fails=0
 check() {  # check <description> <command...>
     local what=$1; shift
-    if "$@"; then echo "ok   - $what"; else echo "FAIL - $what"; fails=$((fails + 1)); fi
+    if ! "$@"; then echo "FAIL - $what"; fails=$((fails + 1)); fi
 }
 export ANTS_BUILD_LOCK="$T/state/ants-terminal/build.lock"
 
@@ -125,4 +125,4 @@ check "INV-7 it names the lock inside the mount" \
     grep -qx "ANTS_BUILD_LOCK=/ants-build-lock/build.lock" "$T/podman.args"
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; tail -20 "$T/run.out" "$T/guard.out" 2>/dev/null; exit 1; }
-echo "all checks passed"
+exit 0

@@ -37,6 +37,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_MAINWINDOW_SOURCES) || !defined(ANTS_RC_SOURCES) || \
     !defined(ANTS_CLAUDEINTEGRATION_SOURCES)
@@ -57,9 +58,7 @@ struct Tree {
     Tree() : root(QFileInfo(dir.path()).canonicalFilePath()) {}
     void write(const QString &rel, const QByteArray &body) const {
         const QString abs = root + QLatin1Char('/') + rel;
-        QDir().mkpath(QFileInfo(abs).path());
-        QFile f(abs);
-        if (f.open(QIODevice::WriteOnly)) { f.write(body); f.close(); }
+        ants_test::writeFile(abs, body);
     }
 };
 
@@ -490,8 +489,7 @@ TEST(DocLintVerb, Ants7810DocIntegrityOutOfScopeAnchorAndExclude) {
     const QString proj = tmp.filePath(QStringLiteral("p7810"));
     ASSERT_TRUE(QDir().mkpath(proj + QStringLiteral("/docs/archive")));
     const auto put = [&](const QString &rel, const QByteArray &text) {
-        QFile f(proj + QLatin1Char('/') + rel);
-        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+        return ants_test::writeFile(proj + QLatin1Char('/') + rel, text);
     };
     ASSERT_TRUE(put(QStringLiteral("CLAUDE.md"), "# Rules\n"));
     ASSERT_TRUE(put(QStringLiteral("docs/a.md"), "# A\n\nSee [rules](../CLAUDE.md#key-rules).\n"));

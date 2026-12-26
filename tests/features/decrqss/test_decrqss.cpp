@@ -181,7 +181,6 @@ TEST(Decrqss, Main) {
     }
 
     if (failures == 0) {
-        std::fprintf(stdout, "OK: decrqss invariants hold\n");
         return;
     }
     std::fprintf(stderr, "\ndecrqss: %d failure(s)\n", failures);

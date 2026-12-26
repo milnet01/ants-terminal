@@ -176,7 +176,6 @@ TEST(TabRenamePersist, Main) {    checkI1();
     checkI4I5();
 
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 

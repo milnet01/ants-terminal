@@ -32,6 +32,7 @@
 #include <QTemporaryDir>
 
 #include <memory>
+#include "../../_support/testfiles.h"
 
 using RoadmapMigrate::MigrationPlan;
 using RoadmapMigrate::Note;
@@ -90,11 +91,7 @@ QString notesDump(const QVector<Note> &notes) {
 }
 
 bool writeFile(const QString &path, const QString &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(text.toUtf8()) >= 0;
+    return ants_test::writeFile(path, text.toUtf8());
 }
 
 // A store on an explicit path, on the Bulk connection a migration load requires.

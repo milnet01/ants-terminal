@@ -523,10 +523,7 @@ struct FeedbackFixture {
         return true;
     }
     bool write(const QString &rel) {
-        QFile f(shared + QLatin1Char('/') + rel);
-        if (!f.open(QIODevice::WriteOnly)) return false;
-        f.write("x");
-        return true;
+        return ants_test::writeFile(shared + QLatin1Char('/') + rel, "x");
     }
 };
 }  // namespace

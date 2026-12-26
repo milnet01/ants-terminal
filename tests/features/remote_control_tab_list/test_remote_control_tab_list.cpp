@@ -123,7 +123,6 @@ static int runMain() {
         fail("INV-7",
                     "tabListForRemote must remain (additive, not replacing)");
 
-    std::puts("OK remote_control_tab_list: 8/8 invariants");
     return 0;
 }
 

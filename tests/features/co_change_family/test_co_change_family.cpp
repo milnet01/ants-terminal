@@ -268,8 +268,8 @@ TEST(CoChangeFamily, Ants5096LongLinesAreNotScanned) {
     ASSERT_TRUE(tmp.isValid());
     // Returns bool: an ASSERT in here would only leave the lambda.
     const auto put = [&](const char *name, const QByteArray &body) {
-        QFile f(QDir(tmp.path()).filePath(QString::fromLatin1(name)));
-        return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
+        return ants_test::writeFile(
+            QDir(tmp.path()).filePath(QString::fromLatin1(name)), body);
     };
     ASSERT_TRUE(put("a.cpp", "  claudeMcpEnabled();\n"));
     ASSERT_TRUE(put("b.cpp", QByteArray(600, 'x') + " claudeMcpEnabled();\n"));

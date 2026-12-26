@@ -82,11 +82,7 @@ QString roadmapPath(const QString &root) {
 }
 
 QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    const QString s = QString::fromUtf8(f.readAll());
-    f.close();
-    return s;
+    return ants_test::slurpQString(path);
 }
 
 // 1-based line number of the first line containing `needle` (0 if absent).

@@ -245,7 +245,6 @@ static int runMain() {
                     "add_executable(ants-helper) must sit inside "
                     "if(ANTS_ENABLE_HELPER_CLI)");
 
-    std::puts("OK local_subagent_framework: all invariants");
     return 0;
 }
 

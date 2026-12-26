@@ -199,7 +199,6 @@ TEST(A11yChromeNames, Main) {
     // pass/fail decision below — so the widgets are reclaimed even on
     // FAIL.
     if (g_fails == 0) {
-        std::printf("a11y_chrome_names: OK\n");
         return;
     }
     std::fprintf(stderr, "a11y_chrome_names: %d failure(s)\n", g_fails);

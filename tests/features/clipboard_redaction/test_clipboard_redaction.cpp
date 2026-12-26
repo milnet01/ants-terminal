@@ -149,8 +149,6 @@ TEST(ClipboardRedaction, Main) {
                 "copySelectionRich puts unsanitised text on the clipboard");
     }
 
-    std::fprintf(stderr,
-        "OK — clipboard redaction funnel INVs hold.\n");
     return;
 }
 

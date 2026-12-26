@@ -288,8 +288,7 @@ TEST(McpGitState, Ants8087StatusPathsAreTheNamesOnDisk) {
         return p.waitForFinished(60000) && p.exitCode() == 0;
     };
     const auto put = [&root](const QString &name) {
-        QFile f(root + QLatin1Char('/') + name);
-        return f.open(QIODevice::WriteOnly) && f.write("x\n") == 2;
+        return ants_test::writeFile(root + QLatin1Char('/') + name, "x\n");
     };
     ASSERT_TRUE(git({QStringLiteral("init"), QStringLiteral("-q")}));
     ASSERT_TRUE(put(QStringLiteral("old name.txt")));

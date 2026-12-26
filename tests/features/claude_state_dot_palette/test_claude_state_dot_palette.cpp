@@ -202,7 +202,6 @@ TEST(ClaudeStateDotPalette, Main) {
         failures += fail("INV-8", "apply() does not read its glyph from stateFace()");
 
     ASSERT_EQ(failures, 0);
-    std::puts("OK claude_state_dot_palette: 8/8 invariants");
 }
 
 // INV-9 / INV-10 (ANTS-1847) — behavioural contrast + ring guarantees.

@@ -10,8 +10,7 @@ command -v python3 >/dev/null 2>&1 || { echo "SKIP: python3 not available"; exit
 
 failures=0
 check() {
-    if [[ "$2" == 0 ]]; then echo "  ok   — $1"
-    else echo "  FAIL — $1"; failures=$((failures + 1)); fi
+    if [[ "$2" != 0 ]]; then echo "  FAIL — $1"; failures=$((failures + 1)); fi
 }
 
 tmp=$(mktemp -d)

@@ -45,5 +45,4 @@ for bundle in $(setting ANTS_TEST_BUNDLES | tr ';' ' '); do
 done
 (( found )) || fail "INV-4: $wired names no bundle that exists in its folder"
 
-(( fails == 0 )) && echo "bundle_listing_check: all invariants hold"
 exit $(( fails > 0 ))

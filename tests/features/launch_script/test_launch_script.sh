@@ -18,7 +18,7 @@ chmod +x "$tmp/data/ants-terminal/bin/ants-terminal"
 mkdir -p "$tmp/run/ants-terminal-$(id -u).log"
 out="$(XDG_RUNTIME_DIR="$tmp/run" XDG_DATA_HOME="$tmp/data" timeout 20 bash "$tmp/launch.sh" 2>/dev/null)"
 if [ "$out" = stub-ran ]; then
-    echo "ok   INV-1 (the terminal starts without a log)"
+    :
 else
     echo "FAIL INV-1: an unwritable log stopped the launcher: '$out'"
     exit 1
@@ -48,5 +48,4 @@ done
 refreshed "$tmp/main" build ON && { echo "FAIL INV-2: a sanitizer tree refreshed"; fail=1; }
 refreshed "$tmp/main" build-asan OFF && { echo "FAIL INV-2: build-asan refreshed"; fail=1; }
 refreshed "$tmp/linked" build OFF && { echo "FAIL INV-2: a linked worktree refreshed"; fail=1; }
-[ "$fail" -eq 0 ] && echo "ok   INV-2 (only launch.sh's trees refresh ants-mcpd)"
 exit "$fail"

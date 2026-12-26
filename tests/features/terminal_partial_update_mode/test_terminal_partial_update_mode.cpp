@@ -109,7 +109,6 @@ TEST(TerminalPartialUpdateMode, Main) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: TerminalWidget is plain QWidget (0.7.4 refactor)\n");
     return;
 }
 

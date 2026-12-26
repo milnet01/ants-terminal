@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 failures=0
 fail() { failures=$((failures + 1)); printf '[FAIL] %s\n' "$*" >&2; }
-pass() { printf '[ ok ] %s\n' "$*"; }
+pass() { :; }
 
 T="$(mktemp -d -t ants-commit-msg-reload.XXXXXX)"
 trap 'rm -rf "$T"' EXIT
@@ -77,4 +77,4 @@ if [[ $failures -gt 0 ]]; then
     printf '%d check(s) failed\n' "$failures" >&2
     exit 1
 fi
-echo "all checks passed"
+exit 0

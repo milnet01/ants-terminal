@@ -43,8 +43,8 @@ TEST(VerifyTrustPrompt, ShowsGatesAndCheckedReprompt) {
 TEST(VerifyTrustPrompt, ShowsHiddenCharactersVisibly) {
     // A raw U+202E RIGHT-TO-LEFT OVERRIDE and U+200B ZERO WIDTH SPACE, and
     // an ESC the JSON writes as \u001b.
-    QByteArray config = QStringLiteral(
-        "{\"build\":{\"command\":\"echo ok‮#​x\\u001b\"}}").toUtf8();
+    QByteArray config(
+        "{\"build\":{\"command\":\"echo ok\xE2\x80\xAE#\xE2\x80\x8Bx\\u001b\"}}");
     // U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR, as UTF-8 bytes.
     config.replace("#", "#\xE2\x80\xA8\xE2\x80\xA9");
     QMessageBox box;

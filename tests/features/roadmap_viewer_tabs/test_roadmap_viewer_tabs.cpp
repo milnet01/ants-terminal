@@ -255,7 +255,6 @@ static int runMain() {
         fail("INV-13",
                     "Custom preset must default to Document sort");
 
-    std::puts("OK roadmap_viewer_tabs: 12 invariants (INV-8 withdrawn)");
     return 0;
 }
 

@@ -127,7 +127,6 @@ TEST(Osc133LastCommand, Main) {
         fail("mainwindow.cpp: rerun_last_command handler missing failure toast");
 
     if (failures == 0) {
-        std::fprintf(stdout, "OK: osc133_last_command invariants hold\n");
         return;
     }
     std::fprintf(stderr, "osc133_last_command: %d failure(s)\n", failures);

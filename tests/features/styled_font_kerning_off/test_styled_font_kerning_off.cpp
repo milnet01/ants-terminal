@@ -56,7 +56,6 @@ TEST(StyledFontKerningOff, Main) {
     }
 
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 

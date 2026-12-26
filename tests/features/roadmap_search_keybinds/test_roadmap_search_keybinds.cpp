@@ -247,8 +247,6 @@ static int runMain() {
                 "be render-time only.");
     }
 
-    std::fprintf(stderr,
-        "OK — RoadmapDialog `/`-focus + Esc-clear + auto-expand INVs hold.\n");
     return 0;
 }
 

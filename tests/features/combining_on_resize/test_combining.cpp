@@ -128,7 +128,6 @@ TEST(CombiningOnResize, Main) {
         }
     }
 
-    std::printf("combining_on_resize: 3 invariants held across 3 scenarios\n");
     return;
 
 }

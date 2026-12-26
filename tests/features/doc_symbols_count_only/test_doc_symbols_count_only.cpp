@@ -20,6 +20,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 ANTS_TEST_SCOPE();
 
@@ -127,8 +128,7 @@ TEST(DocSymbolsCountOnly, Ants7393DefaultListsUnresolvedRowsOnly) {
     ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("docs")));
     ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("src")));
     auto put = [&](const QString &rel, const QByteArray &text) {
-        QFile f(tmp.path() + QLatin1Char('/') + rel);
-        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+        return ants_test::writeFile(tmp.path() + QLatin1Char('/') + rel, text);
     };
     ASSERT_TRUE(put(QStringLiteral("src/a.cpp"), "void realFunction() {}\n"));
     ASSERT_TRUE(put(QStringLiteral("docs/x.md"),

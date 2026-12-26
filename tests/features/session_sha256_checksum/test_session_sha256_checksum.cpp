@@ -127,7 +127,6 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: V4 envelope writes & verifies SHA-256 over payload\n");
     return 0;
 }
 

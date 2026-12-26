@@ -31,7 +31,6 @@
 #include <sstream>
 #include <string>
 
-
 #include <gtest/gtest.h>
 ANTS_TEST_SCOPE();
 
@@ -97,17 +96,6 @@ void expectIdempotent(const char *name, Setter &&apply) {
     expect(t1 == t2, name, "second call rewrote the file");
 }
 
-// INV-1b: every setter shape is idempotent — sample one of each
-// representative shape (bool, int with qBound, double, QString,
-// QStringList, QJsonArray, QJsonObject, compound sub-object). If a
-// future setter regresses to unconditional save(), this catches the
-// shape if it matches one of these. The 0.7.51 inotify-loop bug came
-// from setTheme being non-idempotent; INV-3's runtime guard catches
-// re-entry but only after the slot already woke up.
-// INV-1c: storeIfChanged returns false for matching value, true for
-// differing value, and leaves m_data correctly updated only in the
-// differing-value path. Tested via observable side-effect — the file
-// rewrite — since storeIfChanged is private.
 }  // namespace
 
 TEST(ConfigReloadLoopSafety, Inv1_setThemeIdempotent_callShape) {
@@ -173,6 +161,17 @@ TEST(ConfigReloadLoopSafety, Inv1_setThemeIdempotent_functional) {
     EXPECT_EQ(0, expect_finish());
 }
 
+// INV-1b: every setter shape is idempotent — sample one of each
+// representative shape (bool, int with qBound, double, QString,
+// QStringList, QJsonArray, QJsonObject, compound sub-object). If a
+// future setter regresses to unconditional save(), this catches the
+// shape if it matches one of these. The 0.7.51 inotify-loop bug came
+// from setTheme being non-idempotent; INV-3's runtime guard catches
+// re-entry but only after the slot already woke up.
+// INV-1c: storeIfChanged returns false for matching value, true for
+// differing value, and leaves m_data correctly updated only in the
+// differing-value path. Tested via observable side-effect — the file
+// rewrite — since storeIfChanged is private.
 TEST(ConfigReloadLoopSafety, Inv1b_setterShapesIdempotent) {
     expect_reset();
     expectIdempotent("INV-1b: setSessionLogging idempotent (bool)",

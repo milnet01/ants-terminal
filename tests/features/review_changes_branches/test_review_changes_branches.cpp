@@ -44,7 +44,6 @@ void verifyI1ProbeStateDeclaresNewFields() {
     expect(contains(src, "int pending = "),
            "I1/probestate-pending-counter-initialised",
            "expected `int pending = <baseline probe count>;`");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -69,7 +68,6 @@ void verifyI2RunAsyncCallsBothNewProbes() {
            "I2/runAsync-log-remotes-flag");
     expect(contains(src, "&ProbeState::crossUnpushed"),
            "I2/runAsync-targets-crossUnpushed-slot");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -88,7 +86,6 @@ void verifyI3FinalizeRendersBothNewSections() {
            "I3/finalizer-emits-cross-branch-section");
     expect(contains(src, "section(QStringLiteral(\"Unpushed commits (current branch)\"))"),
            "I3/finalizer-renames-current-branch-section");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -105,7 +102,6 @@ void verifyI4CopyHandlerIncludesBothNewSections() {
            "I4/copy-handler-includes-branches");
     expect(contains(src, "# Unpushed across all branches\\n"),
            "I4/copy-handler-includes-cross-branch");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -123,7 +119,6 @@ void verifyI5EmptyStateGuardMentionsAll5() {
                     "state->unpushed.isEmpty() && state->branches.isEmpty() && "
                     "state->crossUnpushed.isEmpty()) {"),
            "I5/empty-state-guard-checks-new-fields");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -148,7 +143,6 @@ void verifyI6RunProbesLambdaExistsReconstructsFreshProbeState() {
            "I6/runProbes-lambda-defined");
     expect(contains(src, "auto state = std::make_shared<ProbeState>();"),
            "I6/runProbes-constructs-fresh-state-per-call");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -183,7 +177,6 @@ void verifyI7LiveRefreshRunsRawInotifyDirTreeWatcher() {
            "I7/watch-git-metadata-dirs");
     expect(contains(src, "DirTreeWatcher::changed"),
            "I7/connect-changed");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -205,7 +198,6 @@ void verifyI8ReProbeAnyChangeReSeeding() {
            "I8/refresh-reseeds-and-reprobes");
     expect(contains(src, "GIT_OPTIONAL_LOCKS"),
            "I8/probes-disable-optional-index-locks");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -224,7 +216,6 @@ void verifyI9ManualRefreshButtonBypassesDebounceCalling() {
            "I9/refresh-button-objectName");
     expect(contains(src, "connect(refreshBtn, &QPushButton::clicked"),
            "I9/refresh-button-connected");
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 
@@ -245,7 +236,6 @@ void verifyI10LiveStatusLabel() {
     expect(contains(src, "● refreshing…"),
            "I10/live-status-refreshing-text");
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 

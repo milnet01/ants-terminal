@@ -13,13 +13,12 @@
 #include <QtGlobal>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 namespace {
 
 bool writeTheme(const QString &dir, const QString &name, const QByteArray &body) {
-    QFile f(dir + QLatin1Char('/') + name);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(body) == body.size();
+    return ants_test::writeFile(dir + QLatin1Char('/') + name, body);
 }
 
 const Theme *findTheme(const std::vector<Theme> &themes, const QString &name) {

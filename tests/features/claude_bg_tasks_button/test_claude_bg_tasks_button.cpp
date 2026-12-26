@@ -506,8 +506,6 @@ TEST(ClaudeBgTasksButton, Main) {
             "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: claude background-tasks button invariants present "
-                "(14/14)\n");
 }
 
 // --- ANTS-1840 arm-2: sweepLiveness un-latch (behavioral) ---------------
@@ -702,9 +700,6 @@ TEST(ClaudeBgTasksButton, DialogClosesWhenTrackerDestroyed) {
             "(`delete tracker;`) — expected the dialog to close or hide; "
             "instead ClaudeBgTasksDialog::m_tracker is left dangling. "
             "saw: deleted=false visible=true";
-    } else {
-        std::printf("OK: INV-16 — dialog %s once its tracker was destroyed\n",
-                    deleted ? "was deleted" : "was hidden");
     }
     if (!deleted) delete dlg;  // test cleanup if the dialog survived
 }
@@ -727,8 +722,6 @@ TEST(ClaudeBgTasksButton, RefreshAfterTrackerDestroyedDoesNotCrash) {
     QApplication::processEvents();
 
     if (dlgGuard.isNull()) {
-        std::printf("OK: INV-17 — dialog already gone, Refresh is "
-                    "unreachable, cannot dereference the dead tracker\n");
         return;
     }
 

@@ -160,6 +160,5 @@ TEST(TabRenamePin, Main) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: tab_rename_pin invariants present\n");
     return;
 }

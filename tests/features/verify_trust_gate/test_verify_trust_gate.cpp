@@ -74,10 +74,6 @@ constexpr char kSampleConfig[] =
     "  \"build\": {\"command\": \"echo bespoke-build\"}\n"
     "}\n";
 
-// ---- VT-* engine tests --------------------------------------------
-
-// ---- TF-L* default location (ANTS-6768) ---------------------------
-
 // Points XDG_CONFIG_HOME at a fresh directory, with QStandardPaths' test
 // mode off so it is honoured, and puts both back on destruction.
 struct ConfigHome {
@@ -115,21 +111,11 @@ QByteArray legacyTrustJson() {
     return "{\"version\":1,\"trusted_shas\":{\"" + sha + "\":{}},\"trusted_repos\":{}}";
 }
 
-// ---- TF-* trust-file format tests ---------------------------------
-
-// ---- MD-* trust prompt (ANTS-1337 § 4.3) ---------------------------
-// MD-1 and MD-2's checkbox are checked on the built dialog in
-// test_verify_trust_prompt.cpp (ANTS-5480). What a click does is decided
-// after exec(), which a unit test cannot drive, so that half stays a
-// source scrape of showPrompt alone.
-
-// ---- MCP envelope wiring (Phase 2) --------------------------------
-
-// TF-14 (ANTS-8082) — a corrupt file replaced by a good one between the read
-// and the move is kept, and read.
 QString g_replacedPath;
 }  // namespace
 
+// TF-14 (ANTS-8082) — a corrupt file replaced by a good one between the read
+// and the move is kept, and read.
 void verifyCorruptReplacedMidRead() {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -848,6 +834,10 @@ TEST(VerifyTrustGate, TFL1DefaultFileSitsSettings) {
     EXPECT_EQ(0, expect_finish());
 }
 
+// MD-1 and MD-2's checkbox are checked on the built dialog in
+// test_verify_trust_prompt.cpp (ANTS-5480). What a click does is decided
+// after exec(), which a unit test cannot drive, so that half stays a
+// source scrape of showPrompt alone.
 TEST(VerifyTrustGate, ModalPrompt) {
     expect_reset();
     const QString srcPath =

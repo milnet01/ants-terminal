@@ -306,8 +306,6 @@ TEST(SyncOutputSnapshot, Main) {
                 "blinkCursor body still contains direct cursor reads");
     }
 
-    std::fprintf(stderr,
-        "OK — DEC mode 2026 sync output snapshot INVs hold.\n");
     return;
 }
 

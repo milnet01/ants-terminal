@@ -215,7 +215,6 @@ TEST(OscColorQuery, Main) {
     }
 
     if (failures == 0) {
-        std::fprintf(stdout, "OK: osc_color_query invariants hold\n");
         return;
     }
     std::fprintf(stderr, "\nosc_color_query: %d failure(s)\n", failures);

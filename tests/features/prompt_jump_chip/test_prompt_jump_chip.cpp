@@ -135,5 +135,4 @@ TEST(PromptJumpChip, Main) {
            "INV-7/next-glyph-and-tooltip");
 
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall prompt-jump-chip invariants hold\n");
 }

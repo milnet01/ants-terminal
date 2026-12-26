@@ -812,8 +812,7 @@ TEST(TerminalWidgetReviewFixes, AFileGoesToItsDefaultAppOnlyOnceAgreed) {
     const QString target = dir.filePath(QStringLiteral("run.txt"));
     const QString opened = dir.filePath(QStringLiteral("opened"));
     const auto put = [](const QString &path, const QByteArray &data) {
-        QFile f(path);
-        return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+        return ants_test::writeFile(path, data);
     };
     ASSERT_TRUE(put(target, "x"));
     const QString fake = dir.filePath(QStringLiteral("xdg-open"));

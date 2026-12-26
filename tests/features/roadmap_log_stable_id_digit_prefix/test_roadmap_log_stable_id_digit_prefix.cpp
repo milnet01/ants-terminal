@@ -23,6 +23,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 ANTS_TEST_SCOPE();
 
@@ -49,11 +50,8 @@ QString seedRoadmap() {
 }
 
 bool seed(const QTemporaryDir &tmp) {
-    QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    f.write(seedRoadmap().toUtf8());
-    f.close();
-    return true;
+    return ants_test::writeFile(
+        tmp.path() + QStringLiteral("/ROADMAP.md"), seedRoadmap().toUtf8());
 }
 
 QJsonObject appendReq(const QString &root, const QString &stableId) {

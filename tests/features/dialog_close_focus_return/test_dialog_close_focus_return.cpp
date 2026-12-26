@@ -178,7 +178,6 @@ TEST(DialogCloseFocusReturn, Main) {    const std::string source = ants_test::sl
         fail("INV-6",
             "eventFilter body missing the Close or the mouse/key branch");
 
-    std::fprintf(stderr, "OK — dialog close focus-return INVs hold.\n");
     return;
 }
 

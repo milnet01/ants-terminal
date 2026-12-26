@@ -23,7 +23,7 @@ check() {  # <shell-label> <sequence and trace>
     elif ! grep -q '^XTRACE_STILL_ON$' <<<"$2"; then
         echo "FAIL $1: tracing was off after the prompt"; fail=1
     else
-        echo "ok   $1"
+        :
     fi
 }
 

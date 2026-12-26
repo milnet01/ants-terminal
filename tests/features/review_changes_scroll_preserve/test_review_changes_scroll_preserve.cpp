@@ -181,6 +181,5 @@ TEST(ReviewChangesScrollPreserve, Main) {
             "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: review-changes scroll-preservation invariants present\n");
     return;
 }

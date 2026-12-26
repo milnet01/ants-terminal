@@ -39,8 +39,9 @@ struct Project {
         EXPECT_TRUE(counter.open(QIODevice::WriteOnly));
         counter.write("7\n");
         counter.close();
-        if (migrated)
+        if (migrated) {
             EXPECT_TRUE(ants_test::migrateDefaultStore(dir.path()));
+        }
     }
 
     QString path() const { return dir.path() + QStringLiteral("/ROADMAP.md"); }

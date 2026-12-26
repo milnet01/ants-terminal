@@ -257,7 +257,6 @@ TEST(DialogPseudoModal, Main) {    const std::string focusHdr = ants_test::slurp
     // Dialog returns false on Close (covered by INV-2d). No additional
     // assertion needed; this is documented for the spec reader.
 
-    std::fprintf(stderr, "OK — pseudo-modal INVs hold.\n");
     return;
 }
 

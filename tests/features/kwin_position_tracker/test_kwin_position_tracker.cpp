@@ -332,7 +332,6 @@ TEST(KwinPositionTracker, Main) {
             << "[INV-5c] the script file outlived a failed dbus-send";
     }
 
-    std::fprintf(stderr, "OK — KWinPositionTracker INVs hold.\n");
     return;
 }
 

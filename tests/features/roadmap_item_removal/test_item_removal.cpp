@@ -24,9 +24,7 @@ namespace {
 const char *kDupHeadline = "The widget cache grows without bound during long sessions.";
 
 bool writeText(const QString &path, const QString &text) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    return f.write(text.toUtf8()) >= 0;
+    return ants_test::writeFile(path, text.toUtf8());
 }
 // An unmigrated project: roadmap_log's markdown path.
 bool markdownProject(const QString &dir) {

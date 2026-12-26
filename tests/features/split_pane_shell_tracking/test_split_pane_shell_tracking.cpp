@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 
 namespace {
@@ -22,9 +23,7 @@ QString source() {
 #endif
 
 QString readFile(const char *path) {
-    QFile f(QString::fromUtf8(path));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(QString::fromUtf8(path));
 }
 
 // Brace-balanced body from the first `{` after the signature.

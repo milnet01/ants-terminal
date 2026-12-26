@@ -33,7 +33,7 @@ check() {  # <label> <output> <expected key>
     elif ! grep -q '^child:0$' <<<"$2"; then
         echo "FAIL $1: a child process inherits a key variable ($(printf '%s' "$2" | grep '^child:'))"; fail=1
     else
-        echo "ok   $1"
+        :
     fi
 }
 

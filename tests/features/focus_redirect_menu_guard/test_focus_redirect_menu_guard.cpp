@@ -115,7 +115,6 @@ TEST(FocusRedirectMenuGuard, Main) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: all focus-redirect menu/popup guards present\n");
     return;
 }
 

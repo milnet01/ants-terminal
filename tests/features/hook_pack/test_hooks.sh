@@ -21,9 +21,7 @@ fail() {
     failures=$((failures + 1))
     printf '[FAIL] %s\n' "$*" >&2
 }
-pass() {
-    printf '[ ok ] %s\n' "$*"
-}
+pass() { :; }
 skip() {
     printf '[skip] %s\n' "$*"
 }
@@ -1797,5 +1795,4 @@ if [ "$failures" -gt 0 ]; then
     printf '\n%d assertion(s) failed.\n' "$failures" >&2
     exit "$failures"
 fi
-echo "all hook-pack assertions passed"
 exit 0

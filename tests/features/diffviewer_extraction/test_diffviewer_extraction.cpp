@@ -195,9 +195,6 @@ static int runMain() {
                 << m << "` — extraction incomplete";
     }
 
-    std::fprintf(stderr,
-        "OK — DiffViewerDialog extraction INVs hold "
-        "(showDiffViewer body shrunk to %d meaningful LoC).\n", loc);
     return 0;
 }
 

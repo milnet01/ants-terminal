@@ -31,6 +31,7 @@
 #include <unistd.h>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SRC_DIR
 #  error "ANTS_SRC_DIR compile definition required"
@@ -39,10 +40,7 @@
 namespace {
 
 bool writeFile(const QString &path, const QByteArray &bytes) {
-    if (!QDir().mkpath(QFileInfo(path).absolutePath())) return false;
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly | QIODevice::Truncate)
-           && f.write(bytes) == bytes.size();
+    return ants_test::writeFile(path, bytes);
 }
 
 QByteArray demoRoadmap() {

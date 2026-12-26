@@ -30,6 +30,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_SECUREIO_H_PATH
 #error "SRC_SECUREIO_H_PATH compile definition required"
@@ -300,8 +301,7 @@ TEST(LocalPersistenceHardening, Ants8053APlantedLinkIsNotWrittenThrough) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     const auto contents = [](const QString &path) {
-        QFile f(path);
-        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        return ants_test::slurpBytes(path);
     };
     const QString victim = tmp.filePath(QStringLiteral("victim"));
     QFile v(victim);

@@ -127,5 +127,4 @@ TEST(ReviewChangesNav, Main) {
             "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: review-changes in-dialog navigation invariants present\n");
 }

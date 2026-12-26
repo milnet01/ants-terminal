@@ -47,9 +47,7 @@ TEST(roadmap_log_stable_prefix_hint, Inv1FileMissingVsUnreadable) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     const auto put = [&tmp](const char *name, const QByteArray &body) {
-        QFile f(tmp.filePath(QString::fromLatin1(name)));
-        return f.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-               f.write(body) == body.size();
+        return ants_test::writeFile(tmp.filePath(QString::fromLatin1(name)), body);
     };
     RemoteControl rc(nullptr);
     const auto appendCode = [&] {

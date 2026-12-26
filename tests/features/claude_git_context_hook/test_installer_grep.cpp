@@ -206,6 +206,5 @@ TEST(ClaudeGitContextHook, Main) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md\n", failures);
         FAIL();
     }
-    std::printf("OK: claude_git_context_hook installer invariants present\n");
 }
 

@@ -260,10 +260,6 @@ TEST(ThemedstylesheetExtraction, Main) {
             { fail("INV-8", "buildChipStylesheet didn't render leftMarginPx=0 (visibility-badge variant)"); }
     }
 
-    std::fprintf(stderr,
-        "OK — themedstylesheet extraction INVs hold "
-        "(themedstylesheet.cpp = %zu LoC).\n",
-        tssLoc);
 }
 
 namespace {

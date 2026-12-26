@@ -52,9 +52,7 @@ struct Tree {
 
     void write(const QString &rel, const QString &body) const {
         const QString a = abs(rel);
-        QDir().mkpath(QFileInfo(a).path());
-        QFile f(a);
-        if (f.open(QIODevice::WriteOnly)) { f.write(body.toUtf8()); f.close(); }
+        ants_test::writeFile(a, body.toUtf8());
     }
 
     QString read(const QString &rel) const { return ants_test::slurpQString(abs(rel)); }

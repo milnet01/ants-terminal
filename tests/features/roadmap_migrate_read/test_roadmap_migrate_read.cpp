@@ -28,6 +28,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include "../../_support/testfiles.h"
 
 using RoadmapMigrate::MigrationPlan;
 using RoadmapMigrate::PlannedElement;
@@ -438,11 +439,7 @@ TEST(roadmap_migrate_read, Ants4693HonoursTheDeclaredRoadmapKey) {
     ASSERT_TRUE(QDir(root).mkpath(QStringLiteral(".ants")));
 
     const auto put = [&](const QString &rel, const QByteArray &body) {
-        QFile f(root + QLatin1Char('/') + rel);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-        const bool ok = f.write(body) == body.size();
-        f.close();
-        return ok;
+        return ants_test::writeFile(root + QLatin1Char('/') + rel, body);
     };
 
     ASSERT_TRUE(put(QStringLiteral("docs/11-roadmap.md"),
@@ -478,8 +475,7 @@ TEST(roadmap_migrate_read, Ants6452SymlinkedRootRoadmapMustStayInProject) {
         "# Roadmap\n\n## Work\n\n"
         "- \xF0\x9F\x93\x8B [PERCH-0001] **A bullet.**\n  Kind: fix.\n  Source: seed.\n";
     const auto put = [&](const QString &path) {
-        QFile f(path);
-        return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
+        return ants_test::writeFile(path, body);
     };
     ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("docs")));
     ASSERT_TRUE(put(tmp.path() + QStringLiteral("/docs/11-roadmap.md")));
@@ -506,8 +502,7 @@ TEST(roadmap_migrate_read, Ants6733ArchiveOutsideProjectIsNotRead) {
     QTemporaryDir tmp, outside;
     ASSERT_TRUE(tmp.isValid() && outside.isValid());
     const auto put = [](const QString &path, const QByteArray &body) {
-        QFile f(path);
-        return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
+        return ants_test::writeFile(path, body);
     };
     ASSERT_TRUE(put(tmp.path() + QStringLiteral("/ROADMAP.md"),
                     "# Roadmap\n\n## Work\n\n"
@@ -539,11 +534,7 @@ TEST(roadmap_migrate_read, Ants4693StaleDeclarationFallsBackToTheScan) {
     ASSERT_TRUE(QDir(root).mkpath(QStringLiteral(".ants")));
 
     const auto put = [&](const QString &rel, const QByteArray &body) {
-        QFile f(root + QLatin1Char('/') + rel);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-        const bool ok = f.write(body) == body.size();
-        f.close();
-        return ok;
+        return ants_test::writeFile(root + QLatin1Char('/') + rel, body);
     };
 
     ASSERT_TRUE(put(QStringLiteral("ROADMAP.md"),
