@@ -1180,6 +1180,15 @@ The contract is `docs/specs/ANTS-6399-ci-report-verb.md`.
 - **Log calls pass `--allow-escape-sequences`.** Without it `gh` refuses a
   job log holding terminal escape codes.
 
+### `github_file` (ANTS-5347)
+
+- **It reads GitHub through your own `gh` login, and only reads.** Each call
+  asks again; nothing is cached.
+- **`not_found` covers a missing repository, ref or path, and a private
+  repository the login cannot read.** GitHub answers all four alike.
+- **Slices are `read_region`'s**, secrets redacted the same way. Contract:
+  [`tests/features/mcp_github_file/spec.md`](../../tests/features/mcp_github_file/spec.md).
+
 ## `model_switch_stats`
 
 (ANTS-1735, extended by ANTS-1889, sharpened by ANTS-1891.) Required

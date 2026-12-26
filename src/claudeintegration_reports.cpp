@@ -49,6 +49,58 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     tools.append(t);
                 }
 
+                // ANTS-5347 — github_file: a file of a GitHub repository at a
+                // revision. Every property below is read by GithubFile::run.
+                {
+                    QJsonObject t;
+                    t["name"] = "github_file";
+                    t["selection_hint"] = QStringLiteral(
+                        "Use instead of gh api … | base64 -d | grep: read or search one file of "
+                        "another GitHub repository at a tag, with no clone.");
+                    t["description"] = QStringLiteral(
+                        "Read one file of a GitHub repository at a tag, branch or commit, "
+                        "through gh and your own login; read-only. Give one of pattern "
+                        "(matching lines as matches[{line, text}]), start_line/end_line, symbol "
+                        "or section, or none for the whole file. A folder path lists its "
+                        "entries. Refusals: bad_args, bad_path, not_found, too_large, "
+                        "symbol_not_found, section_not_found, runner_missing, "
+                        "github_unavailable. caller_cwd Required.");
+                    t["detail"] = QStringLiteral(
+                        "ANTS-5347. Contract: tests/features/mcp_github_file/spec.md. Nothing is "
+                        "kept between calls: each asks GitHub once, twice for a file over 1 MB. "
+                        "Slices are read_region's, so symbol and section work as they do there, "
+                        "and the reply adds the blob's sha and size. pattern is a case-sensitive "
+                        "regular expression; (?i) at its start ignores case. A file over 4 MiB "
+                        "refuses too_large. not_found cannot tell a missing repository, ref or "
+                        "path from a private one, since GitHub does not say.");
+                    QJsonObject schema;
+                    schema["type"] = "object";
+                    QJsonObject props;
+                    props["caller_cwd"] = makeCallerCwdReadProp();
+                    const auto text = [](const char *what) {
+                        return QJsonObject{{"type", "string"}, {"description", QString::fromUtf8(what)}};
+                    };
+                    const auto count = [](int min, int max, const char *what) {
+                        QJsonObject p{{"type", "integer"}, {"minimum", min}, {"description", QString::fromUtf8(what)}};
+                        if (max > 0) p["maximum"] = max;
+                        return p;
+                    };
+                    props["repo"] = text("The repository as owner/name, such as libsdl-org/SDL.");
+                    props["ref"] = text("A tag, branch or commit. Default: the repository's default branch.");
+                    props["path"] = text("The file from the repository's top folder; a folder, or \".\", lists its entries.");
+                    props["pattern"] = text("Return only the lines this regular expression matches; case-sensitive.");
+                    props["context"] = count(0, 20, "pattern: lines to add either side of a match, marked context:true (default 0).");
+                    props["max_results"] = count(1, 2000, "pattern: matches to return (default 200); matches_total is the whole count.");
+                    props["start_line"] = count(1, 0, "First line, from 1.");
+                    props["end_line"] = count(1, 0, "Last line, inclusive. Default: start_line.");
+                    props["symbol"] = text("Return this function, class or type's body.");
+                    props["section"] = text("Return this Markdown heading's body, by its text or slug.");
+                    props["max_bytes"] = count(1, 0, "Cap on the text returned (default 512 KiB, at most 4 MiB).");
+                    schema["properties"] = props;
+                    setInputSchema(t, schema, {"caller_cwd", "repo", "path"});
+                    tools.append(t);
+                }
+
                 // ANTS-6399 — ci_report: CI run history through gh, analysed.
                 {
                     QJsonObject t;

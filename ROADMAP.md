@@ -91098,7 +91098,7 @@ project. Reported causes are claims until checked in source.
   Source: feedback-UT_Ants-2026-09-12.
   Lanes: mcp, spec.
 
-- 📋 [ANTS-5347] **No verb searches a file in a remote GitHub repository at a tag.**
+- ✅ [ANTS-5347] **No verb searches a file in a remote GitHub repository at a tag.**
   Reported by UT_Ants (UTA-0016, pinning SDL3): the session used
   `gh api .../contents/<path>?ref=<tag> | base64 -d | grep`. Suggested: a
   remote mode on workspace_search or read_region taking repo, ref and path.
@@ -91107,6 +91107,9 @@ project. Reported causes are claims until checked in source.
   2026-12-26: Reviewed on the user's rule of today: can it be built now,
   and should it be? Yes: ci_report already calls gh, so network access
   through the user's own login is no longer new. Read-only.
+  2026-12-26: Shipped as its own verb, github_file: repo, ref and path, with
+  pattern, a line range, symbol or section, or a folder's listing. Read-only,
+  through gh. A search across a whole remote repository is not in it.
   **Layman:** Checking a library's files at a release version means dropping to hand-written shell commands.
   Kind: feature.
   Source: feedback-UT_Ants-2026-09-12.

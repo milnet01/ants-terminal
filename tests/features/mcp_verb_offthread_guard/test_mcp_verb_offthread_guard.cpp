@@ -326,7 +326,7 @@ TEST(McpVerbOffthreadGuard, Main) {
     // elsewhere (registerMcpdOnlyVerbs). The read lane's list is INV-24's too.
     const std::map<std::string, std::set<std::string>> laneVerbs = {
         {"Bulk", {"roadmap_migrate", "focused_test", "mutation_probe", "ci_report",
-                  "indie_review_partition"}},
+                  "indie_review_partition", "github_file"}},
         {"Verify", {"verify_changes"}},
         {"Read", {"workspace_search", "cited_by", "file_outline", "read_log",
                   "read_region", "read_regions"}},

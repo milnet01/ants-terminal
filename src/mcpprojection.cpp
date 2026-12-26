@@ -236,6 +236,7 @@ bool isOffloadEligible(const QString &toolName) {
         || toolName == QStringLiteral("doc_integrity")
         || toolName == QStringLiteral("duplicate_blocks")
         || toolName == QStringLiteral("function_sizes")   // ANTS-6427
+        || toolName == QStringLiteral("github_file")      // ANTS-5347
         // ANTS-4746 — the list grows with every helper the session ran.
         || toolName == QStringLiteral("session_returns")
         // Eligible, but mcp::offloadThresholdFor never spills trace.

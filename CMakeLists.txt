@@ -705,6 +705,9 @@ add_library(ants_mcpcore_lib STATIC
     src/ciworkflows.cpp
     src/cireport.cpp
     src/cihistory.cpp
+    # ANTS-5347 — the github_file seam, and the gh runner it shares with cihistory.
+    src/githubfile.cpp
+    src/ghcli.cpp
     # ANTS-5510 — the version_check seam; its handler is in remotecontrol_docs.cpp.
     src/versioncheck.cpp
     # ANTS-5502 — the quotation_check seam, its own TU for the same reason;
@@ -3876,6 +3879,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_dependency_inventory/test_mcp_dependency_inventory.cpp
                 # ANTS-6399 — ci_report: the seams, and its handler through RemoteControl.
                 tests/features/mcp_ci_report/test_mcp_ci_report.cpp
+                # ANTS-5347 — github_file: the seam against a fake gh, and its wiring.
+                tests/features/mcp_github_file/test_mcp_github_file.cpp
                 # ANTS-7426 — the kind and category enums follow the writers' lists.
                 tests/features/mcp_schema_canonical_enums/test_mcp_schema_canonical_enums.cpp
                 # ANTS-5510 — version_check: the seam, and its handler through RemoteControl.

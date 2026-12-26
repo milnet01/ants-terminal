@@ -1959,6 +1959,7 @@ QString kindForName(const QString &name) {
         name == QLatin1String("version_check") ||   // ANTS-5510
         name == QLatin1String("dependency_inventory") ||   // ANTS-5515
         name == QLatin1String("ci_report") ||   // ANTS-6399
+        name == QLatin1String("github_file") ||   // ANTS-5347
         name == QLatin1String("doc_symbols") ||
         name == QLatin1String("spec_lint") ||   // ANTS-3662
         // ANTS-4108 — spec_conformance: spec_lint's executable

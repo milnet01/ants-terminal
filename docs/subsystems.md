@@ -439,6 +439,10 @@ Listed only where behavior isn't obvious from the name.
   `ci_report` block (ANTS-6399). Its seams follow.
 - `ciworkflows` — reads budgets and cache steps from `.github/workflows`.
 - `cihistory` — every `gh` call `ci_report` makes, bounded.
+- `githubfile` — `github_file`: a file of a GitHub repository at a tag, branch
+  or commit; its handler is in `remotecontrol_ci` (ANTS-5347).
+- `ghcli` — the environment, result and single call that `cihistory` and
+  `githubfile` share for running `gh`.
 - `cireport` — the pure analyser: run history in, findings out.
 - `versioncheck` — `version_check`: does each file `.claude/bump.json` lists hold
   the source's version; its handler is in `remotecontrol_docs` (ANTS-5510).

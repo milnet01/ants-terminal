@@ -1260,6 +1260,10 @@ public:
     // src/ciworkflows.h. Handler: src/remotecontrol_ci.cpp.
     QJsonDocument cmdCiReport(const QJsonObject &req);
 
+    // ANTS-5347 — github_file: one file of a GitHub repository at a tag, branch
+    // or commit, through gh. Seam: src/githubfile.h.
+    QJsonDocument cmdGithubFile(const QJsonObject &req);
+
     // ANTS-5510 — version_check: lockstep against .claude/bump.json. Seam:
     // src/versioncheck.h.
     QJsonDocument cmdVersionCheck(const QJsonObject &req);

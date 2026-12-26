@@ -793,6 +793,12 @@ void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdCiReport, ClaudeIntegration::DispatchLane::Bulk));
 
+    // ANTS-5347 — github_file: a file of a GitHub repository at a revision.
+    // Bulk: it waits on the network, for up to two 20 s calls.
+    sink.registerToolProvider("github_file",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdGithubFile, ClaudeIntegration::DispatchLane::Bulk));
+
     // ANTS-5510 — version_check: lockstep against the project's bump recipe.
     // Required: the recipe and the files it lists resolve against the project.
     sink.registerToolProvider("version_check",

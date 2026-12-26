@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`github_file` reads or searches one file of another GitHub repository at a tag, branch or commit** (ANTS-5347)
+  No clone needed: give `repo`, `ref` and `path`, and a `pattern`, line range, `symbol` or `section`. A folder path lists its files. It uses your own `gh` login and only reads.
+
 - **`source_scrapes` can say which text a test looks for was removed by an edit** (ANTS-6280)
   Pass `lost_since:"HEAD"` before a build. A test that searches several files now has each string charged to the file that holds it, not to all of them.
 

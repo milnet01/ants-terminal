@@ -1,5 +1,5 @@
-// ANTS-6399 TU 29/31 — the `ci_report` handler, and session_orient's `ci_report`
-// block. Contract: docs/specs/ANTS-6399-ci-report-verb.md.
+// ANTS-6399 TU 29/31 — the `ci_report` handler, session_orient's `ci_report`
+// block, and `github_file`'s handler (ANTS-5347), the other verb that runs gh. Contract: docs/specs/ANTS-6399-ci-report-verb.md.
 //
 // The work is in three seams: CiWorkflows reads the workflow files, CiHistory
 // runs `gh`, CiReport analyses. What lives here is the verb's own: its
@@ -16,6 +16,7 @@
 #include "cireport.h"
 #include "ciworkflows.h"
 #include "fileturn.h"
+#include "githubfile.h"
 #include "gitorigin.h"
 #include "gitrepo.h"
 #include "mcprefusal.h"
@@ -303,6 +304,15 @@ QJsonDocument gateReply(const QString &root) {
 }
 
 }  // namespace
+
+// ANTS-5347 — thin: GithubFile::run does everything below the root. The call
+// names its repository, so the folder gh runs in decides nothing.
+QJsonDocument RemoteControl::cmdGithubFile(const QJsonObject &req) {
+    QJsonObject refusal;
+    const QString root = ants::requiredCallerCwd(m_roots, req, QStringLiteral("github_file"), &refusal);
+    if (root.isEmpty()) return QJsonDocument(refusal);
+    return QJsonDocument(GithubFile::run(root, req, rcRedactSecrets()));
+}
 
 QJsonDocument RemoteControl::cmdCiReport(const QJsonObject &req) {
     QJsonObject refusal;

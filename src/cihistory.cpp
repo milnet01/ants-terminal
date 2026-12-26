@@ -4,12 +4,12 @@
 
 #include "cihistory.h"
 
+#include "ghcli.h"
 #include "hostexec.h"
 
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QProcess>
-#include <QProcessEnvironment>
 #include <QSet>
 
 #include <algorithm>
@@ -22,20 +22,13 @@ namespace CiHistory {
 
 namespace {
 
-constexpr int kStartMs = 5000;
-constexpr int kTailChars = 2000;
+using GhCli::Call;
+
 constexpr int kErrBytes = 16 * 1024;  // stderr kept per call; its tail is all that is read
 constexpr int kMaxJobPages = 10;   // 1 000 jobs a run attempt
 // Jobs calls in flight at once. Each takes most of a second, nearly all of
 // it waiting on GitHub; four stay far inside GitHub's concurrency limit.
 constexpr int kJobsWidth = 4;
-
-struct Call {
-    bool started = false;
-    bool timedOut = false;
-    int exitCode = -1;   // -1: not started, killed at its time limit, or crashed
-    QByteArray out, err;
-};
 
 // The two limits shared by every call of one fetch.
 class Session {
@@ -99,16 +92,12 @@ private:
     void start(Running &r, const QStringList &args) {
         ++m_calls;
         r.p.setWorkingDirectory(m_root);
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert(QStringLiteral("GH_PROMPT_DISABLED"), QStringLiteral("1"));
-        env.insert(QStringLiteral("GH_NO_UPDATE_NOTIFIER"), QStringLiteral("1"));
-        env.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
-        r.p.setProcessEnvironment(env);
+        r.p.setProcessEnvironment(GhCli::environment());
         // The start wait counts against the call's own limit and the deadline.
         r.budget = std::min<qint64>(m_opts.perCallMs, m_opts.deadlineMs - m_clock.elapsed());
         r.t.start();
         HostExec::start(r.p, QStringLiteral("gh"), args);
-        r.c.started = r.p.waitForStarted(int(std::clamp<qint64>(r.budget, 1, kStartMs)));
+        r.c.started = r.p.waitForStarted(int(std::clamp<qint64>(r.budget, 1, GhCli::kStartMs)));
     }
 
     // Waits up to `waitMs` and keeps what the call wrote; kills it at its
@@ -156,18 +145,13 @@ private:
     int m_calls = 0;
 };
 
-QString errorTail(const Call &c) {
-    const QString s = QString::fromUtf8(c.err.isEmpty() ? c.out : c.err).trimmed();
-    return s.right(kTailChars);
-}
-
 // Sets `res`'s refusal when `c` failed. The caller decides which calls refuse.
 template <class R>
 bool refuseOn(const Call &c, R &res) {
     if (!c.started) { res.refusal = QStringLiteral("runner_missing"); return true; }
     if (c.exitCode != 0) {
         res.refusal = QStringLiteral("github_unavailable");
-        res.stderrTail = errorTail(c);
+        res.stderrTail = GhCli::errorTail(c);
         return true;
     }
     return false;
