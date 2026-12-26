@@ -18,11 +18,11 @@ class Config;
 namespace auditdialogdetail {
 
 // find(1) and grep(1) exclude expressions, defined in auditdialog.cpp.
-extern const QString kFindExcl;
+const QString &kFindExcl();
 // ANTS-7412 — the extensions the general source checks read: grep's default
 // includes, line_stats, long_files and encoding_check. A check that reads
 // another set says why beside its own list.
-extern const QStringList kSourceExtensions;
+const QStringList &kSourceExtensions();
 // ANTS-7978 — a check that reads its files in groups prints
 // "<marker>N of M files" after each, so a timeout says how far it got. Its
 // filter drops the lines.
@@ -31,7 +31,7 @@ inline const QString kFilesCheckedMarker = QStringLiteral("ants-audit: checked "
 QString grepIncludes(const QStringList &exts);
 // "-type f \( -name '*.<ext>' -o … \)", for find.
 QString findNames(const QStringList &exts);
-extern const QString kGrepExcl;
+const QString &kGrepExcl();
 
 // Display labels, defined in auditdialog.cpp. severityColor: each severity's
 // one colour, for the filter pills, summary, trend line and HTML export.

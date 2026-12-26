@@ -9,8 +9,11 @@ using namespace auditdialogdetail;
 
 namespace {
 
-const QStringList kJsAndTs =
-    AuditProject::extensions({QStringLiteral("javascript"), QStringLiteral("typescript")});
+const QStringList &kJsAndTs() {
+    static const QStringList exts =
+        AuditProject::extensions({QStringLiteral("javascript"), QStringLiteral("typescript")});
+    return exts;
+}
 
 // ANTS-7176 — each engine skip regex, single-quoted, after `flag`, for the
 // tools that read a path regex (trufflehog, checkov).
@@ -27,7 +30,7 @@ QString filesFromFind(const QString &expr, int limit = 0) {
     return QStringLiteral("mapfile -d ''")
            + (limit > 0 ? QStringLiteral(" -n %1").arg(limit) : QString())
            // The excludes come first, so a test in `expr` never opens those files.
-           + QStringLiteral(" -t f < <(find .") + kFindExcl + QLatin1Char(' ') + expr
+           + QStringLiteral(" -t f < <(find .") + kFindExcl() + QLatin1Char(' ') + expr
            + QStringLiteral(" -print0 2>/dev/null); ");
 }
 
@@ -86,7 +89,7 @@ void AuditDialog::addGeneralChecks() {
 
     addFindCheck("line_stats", "Line Count Statistics",
                  "Lines of code by file (top 25)", "General",
-                 findNames(kSourceExtensions) + " | xargs wc -l | sort -rn | head -25",
+                 findNames(kSourceExtensions()) + " | xargs wc -l | sort -rn | head -25",
                  CheckType::Info, Severity::Info, false);
 
     m_checks.append({
@@ -258,10 +261,10 @@ void AuditDialog::addCoverageLaneChecks() {
             "  [ -d \"$d\" ] || continue; "
             "  grep -rnIE"
             " --include='*.cpp' --include='*.h' --include='*.c' --include='*.hpp'"
-            " --include='*.py'" + grepIncludes(kJsAndTs) +
+            " --include='*.py'" + grepIncludes(kJsAndTs()) +
             " --include='*.go' --include='*.rs' --include='*.java' --include='*.kt'"
             " --include='*.scala' --include='*.rb'"
-            + kGrepExcl +
+            + kGrepExcl() +
             " '(GTEST_SKIP[[:space:]]*\\(|QSKIP[[:space:]]*\\(|\\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\\([^)]*\\bDISABLED_|@Disabled|@Ignore|pytest\\.mark\\.(skip|xfail)|unittest\\.skip|skipIf\\(|skipUnless\\(|(^|[^[:alnum:]_$])(it|describe|test)\\.(skip|only)[[:space:]\\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\\(|\\btodo\\.only)'"
             " \"$d\" 2>/dev/null; "
             "done",
@@ -445,7 +448,7 @@ void AuditDialog::addProjectHygieneChecks() {
         // never reported as a duplicate of a third-party one.
         QString("( git ls-files -z --cached --others --exclude-standard 2>/dev/null | tr '\\0' '\\n'"
                 " | grep -E '\\.(" + kDupExts.join(QLatin1Char('|')) + ")$'"
-                " || find ." + kFindExcl + " " + findNames(kDupExts) + " 2>/dev/null )"
+                " || find ." + kFindExcl() + " " + findNames(kDupExts) + " 2>/dev/null )"
                 " | grep -vE '" + m_skipEre + "'"
                 " | while read f; do [ -s \"$f\" ] && [ $(wc -c < \"$f\") -gt 100 ]"
                 " && md5sum \"$f\"; done"
@@ -479,7 +482,7 @@ void AuditDialog::addProjectHygieneChecks() {
         "binary_in_repo", "Binary Files in Source",
         "Non-text files tracked alongside source", "General",
         QString("( git ls-files --cached --others --exclude-standard 2>/dev/null"
-                " || find ." + kFindExcl + " -type f 2>/dev/null )"
+                " || find ." + kFindExcl() + " -type f 2>/dev/null )"
                 " | grep -vE '" + m_skipEre + "'"
                 " | grep -E '\\.(exe|dll|dylib|bin|dat|db|sqlite|class|pyc|pyo)$'"
                 " | head -30"),
@@ -490,7 +493,7 @@ void AuditDialog::addProjectHygieneChecks() {
 
     addFindCheck("encoding_check", "Source Encoding Check",
                  "Non-UTF-8 or BOM-prefixed source files", "General",
-                 findNames(kSourceExtensions) + " -exec file {} \\;"
+                 findNames(kSourceExtensions()) + " -exec file {} \\;"
                  " | grep -viE '(UTF-8|ASCII|empty)' | head -20",
                  CheckType::Bug, Severity::Minor, false);
 
@@ -499,7 +502,7 @@ void AuditDialog::addProjectHygieneChecks() {
     // triage flagged this as a severity leak.)
     addFindCheck("long_files", "Overly Long Source Files",
                  "Source files exceeding 1000 lines", "General",
-                 findNames(kSourceExtensions) + " -exec awk 'END{if(NR>1000)print NR\" \"FILENAME}' {} \\;"
+                 findNames(kSourceExtensions()) + " -exec awk 'END{if(NR>1000)print NR\" \"FILENAME}' {} \\;"
                  " | sort -rn | head -20",
                  CheckType::Info, Severity::Info, false);
 
@@ -513,11 +516,11 @@ void AuditDialog::addProjectHygieneChecks() {
     m_checks.append({
         "debug_leftovers", "Debug / Temp Code",
         "console.log, print(), debug statements left in source", "General",
-        "grep -rnI" + kGrepExcl +
-        grepIncludes(kJsAndTs) +
+        "grep -rnI" + kGrepExcl() +
+        grepIncludes(kJsAndTs()) +
         " -E '\\bconsole\\.(log|debug|trace)\\(' . 2>/dev/null | head -20;"
-        " grep -rnI" + kGrepExcl + " --include='*.py' -E '^\\s*(print\\(|pdb\\.|breakpoint\\()' . 2>/dev/null | head -20;"
-        " grep -rnI" + kGrepExcl + " --include='*.cpp' --include='*.c' --include='*.h'"
+        " grep -rnI" + kGrepExcl() + " --include='*.py' -E '^\\s*(print\\(|pdb\\.|breakpoint\\()' . 2>/dev/null | head -20;"
+        " grep -rnI" + kGrepExcl() + " --include='*.cpp' --include='*.c' --include='*.h'"
         " -E '\\b(qDebug|std::cerr|std::cout)\\s*(<{2}|\\()' . 2>/dev/null | head -20",
         CheckType::CodeSmell, Severity::Minor,
         OutputFilter{
@@ -703,9 +706,9 @@ void AuditDialog::addSecurityChecks() {
         m_checks.append({
             "cmd_injection_dyn", "Dynamic Process Spawn",
             "subprocess shell=True, child_process.exec, os.system", "Security",
-            "grep -rnI" + kGrepExcl + " --include='*.py' -E "
+            "grep -rnI" + kGrepExcl() + " --include='*.py' -E "
             "'(subprocess\\.(call|run|Popen).*shell\\s*=\\s*True|os\\.system)' . 2>/dev/null | head -20;"
-            " grep -rnI" + kGrepExcl + grepIncludes(kJsAndTs) +
+            " grep -rnI" + kGrepExcl() + grepIncludes(kJsAndTs()) +
             " -E 'child_process\\.exec[^F]' . 2>/dev/null | head -20",
             CheckType::Vulnerability, Severity::Critical,
             { .maxLines = 40 },
@@ -771,12 +774,12 @@ void AuditDialog::addSecurityChecks() {
     m_checks.append({
         "unsafe_deser", "Unsafe Deserialization",
         "eval(), pickle.loads, yaml.load without SafeLoader", "Security",
-        "grep -rnI" + kGrepExcl + " --include='*.py' -E "
+        "grep -rnI" + kGrepExcl() + " --include='*.py' -E "
         "'\\b(pickle\\.loads?|yaml\\.load|marshal\\.loads?|eval)\\s*\\(' . 2>/dev/null"
         " | grep -viE '(SafeLoader|safe_load|ast\\.literal_eval)' | head -20;"
-        " grep -rnI" + kGrepExcl + grepIncludes(kJsAndTs) +
+        " grep -rnI" + kGrepExcl() + grepIncludes(kJsAndTs()) +
         " -E '\\beval\\s*\\(' . 2>/dev/null | head -20;"
-        " grep -rnI" + kGrepExcl + " --include='*.php' -E '\\b(unserialize|eval)\\s*\\(' . 2>/dev/null | head -20",
+        " grep -rnI" + kGrepExcl() + " --include='*.php' -E '\\b(unserialize|eval)\\s*\\(' . 2>/dev/null | head -20",
         CheckType::Vulnerability, Severity::Critical,
         { .maxLines = 40 },
         /*autoSelect=*/true, /*available=*/true, /*toggle=*/nullptr
@@ -1468,7 +1471,7 @@ void AuditDialog::addScannerChecks() {
                         : "(hadolint not installed)",
             "Security",
             "find . -type f \\( -name 'Dockerfile' -o -name 'Dockerfile.*' "
-            "-o -name '*.Dockerfile' \\)" + kFindExcl +
+            "-o -name '*.Dockerfile' \\)" + kFindExcl() +
             " -print0 2>/dev/null | xargs -0 -r hadolint --no-color 2>&1 | head -80",
             CheckType::CodeSmell, Severity::Minor, { .maxLines = 80 },
             /*autoSelect=*/hasHadolint, /*available=*/hasHadolint, /*toggle=*/nullptr
@@ -1696,7 +1699,7 @@ process.stdin.on("data", d => s += d).on("end", () => {
             "spotbugs", "SpotBugs Analysis",
             hasSpotbugs ? "Find bug patterns in Java code" : "(spotbugs not installed)", "Java",
             // ANTS-7260 — a test of find's output: "| head -1" exited 0 with none.
-            "[ -n \"$(find . -name '*.class'" + kFindExcl + " -print -quit 2>/dev/null)\" ]"
+            "[ -n \"$(find . -name '*.class'" + kFindExcl() + " -print -quit 2>/dev/null)\" ]"
             " && spotbugs -textui -effort:max . 2>&1 | head -80 || echo 'No compiled .class files found'",
             CheckType::Bug, Severity::Major, { .maxLines = 80 },
             /*autoSelect=*/false, /*available=*/hasSpotbugs, /*toggle=*/nullptr

@@ -3792,6 +3792,8 @@ if(ANTS_TESTS)
                 tests/features/plaintext_prompt_warning/test_plaintext_prompt_warning.cpp
                 # ANTS-7412 — one copy of each audit-dialog shared step.
                 tests/features/auditdialog_shared_helpers/test_auditdialog_shared_helpers.cpp
+                # ANTS-1679, ANTS-1789 — start-up constants stay inside their file.
+                tests/features/static_init_order/test_static_init_order.cpp
                 # ANTS-7413 — the audit catalogue's family functions.
                 tests/features/audit_catalogue_families/test_audit_catalogue_families.cpp
                 # ANTS-7300 — the AI Assistant dialog's setup hint.

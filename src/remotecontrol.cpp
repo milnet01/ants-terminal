@@ -696,12 +696,17 @@ QString rlDetectCounterPrefix(const QString &markdown,
 // a letter-free prefix (2026) is still rejected. {0,15} cap unchanged.
 // ANTS-3498 — the same grammar as RoadmapParse::isIdPrefix, which
 // RoadmapFoldIn::isValidIdPrefix asks; both are built from idPrefixPattern.
-const QRegularExpression kIdPrefixShape(QLatin1Char('^')
-    + RoadmapParse::idPrefixPattern(QLatin1String("{0,15}")) + QLatin1Char('$'));
+// A function, not a constant: idPrefixPattern lives in another file, so a
+// constant could be built before that file's own data.
+const QRegularExpression &kIdPrefixShape() {
+    static const QRegularExpression shape(QLatin1Char('^')
+        + RoadmapParse::idPrefixPattern(QLatin1String("{0,15}")) + QLatin1Char('$'));
+    return shape;
+}
 
 std::optional<QJsonDocument> rlValidateIdPrefix(const QString &arg,
                                                 const QString &label) {
-    if (arg.isEmpty() || kIdPrefixShape.match(arg).hasMatch())
+    if (arg.isEmpty() || kIdPrefixShape().match(arg).hasMatch())
         return std::nullopt;
     return rlErr(QStringLiteral("bad_args"),
         QStringLiteral("roadmap_log: %1 \"%2\" must contain a letter and be "
@@ -2337,8 +2342,11 @@ void applyGfmFlip(QStringList &lines,
 // does (RoadmapParse::idTokenPattern()), so the prefix comes from the same
 // source. The one deliberate difference is the {1,8} digit bound, a sanity
 // ceiling.
-static const QRegularExpression rxAntsV1IdBracket(QStringLiteral("\\[(")
-    + RoadmapParse::idPrefixPattern() + QStringLiteral("-S?\\d{1,8})\\]"));
+static const QRegularExpression &rxAntsV1IdBracket() {
+    static const QRegularExpression rx(QStringLiteral("\\[(")
+        + RoadmapParse::idPrefixPattern() + QStringLiteral("-S?\\d{1,8})\\]"));
+    return rx;
+}
 
 QVector<AntsV1Bullet> walkAntsV1Bullets(const QStringList &lines) {
     QVector<AntsV1Bullet> out;
@@ -2373,7 +2381,7 @@ QVector<AntsV1Bullet> walkAntsV1Bullets(const QStringList &lines) {
         int headStart = afterEmoji + 1;
         if (ln.at(afterEmoji + 1) == QLatin1Char('[')) {
             const QRegularExpressionMatch m =
-                rxAntsV1IdBracket.match(ln, afterEmoji);
+                rxAntsV1IdBracket().match(ln, afterEmoji);
             if (m.hasMatch() && m.capturedStart(0) == afterEmoji + 1) {
                 b.id      = m.captured(1);
                 headStart = m.capturedEnd(0);
