@@ -337,6 +337,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **An example id written in a sub-point of a roadmap entry no longer makes the file look newer than the database** (ANTS-4747)
+  The scan for the highest id used now skips a sub-bullet inside an entry unless it opens with an id, as a nested entry does.
+
 - **`get_last_command` returns each output line without padding spaces, so its replies are smaller.** (ANTS-8103)
 
 - **The cursor covers both halves of a double-width character and keeps its bold or italic.** (ANTS-4286)

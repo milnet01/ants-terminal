@@ -41,6 +41,8 @@ and AuditEngine::templateRoadmapFoldInBlock.
   `CorpusHighWaterCountsOnlyDeclaringLines`, whose fixture puts a sample id
   in all three excluded positions beside one real bullet. It adds a bullet
   indented four spaces, which pins the three-space cap.
+  A bullet inside an item's body is text too, unless it opens with an id as an
+  item does (`Ants4747NestedBulletCitesItsIds`).
 
   This is the **un-migrated** path only. A migrated project allocates from
   the store's own id columns with no text scan at all

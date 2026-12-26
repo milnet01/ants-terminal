@@ -243,6 +243,24 @@ TEST(RoadmapFoldIn, CorpusHighWaterCountsOnlyDeclaringLines) {
     EXPECT_EQ(ids[0], 151);
 }
 
+// ANTS-4747 — a sub-bullet in an item's body that names an id cites it. One
+// that opens with an id, and any bullet outside an item's body, declares it:
+// missing a real declaration would hand out an id twice.
+TEST(RoadmapFoldIn, Ants4747NestedBulletCitesItsIds) {
+    const auto high = [](const char *body) {
+        return RoadmapFoldIn::maxDeclaredId(QString::fromUtf8(body), QStringLiteral("ANTS"));
+    };
+    EXPECT_EQ(high("- 📋 [ANTS-0150] **Item.**\n"
+                   "  - a later id, such as ANTS-9999, would pin it\n"
+                   "\n"
+                   "  * See ANTS-9998.\n"), 150);
+    EXPECT_EQ(high("- **Group.**\n  - 📋 [ANTS-0160] **Nested item.**\n"), 160);
+    EXPECT_EQ(high("- [ ] Group\n  - [x] **ANTS-0161** Nested task.\n"), 161);
+    EXPECT_EQ(high("- **What shipped** (ANTS-0170)\n- **Next** (ANTS-0171)\n"), 171);
+    EXPECT_EQ(high("- Item.\n\n## Heading\n\n  - **Shipped** (ANTS-0180)\n"), 180);
+    EXPECT_EQ(high("  - **Shipped** (ANTS-0181)\n  - **Shipped** (ANTS-0182)\n"), 182);
+}
+
 // ANTS-7265 — a fence opened in an item's body closes where that item ends,
 // as the roadmap reader treats it (RoadmapIndex::bulletScopedFenceMask). Under
 // the document-wide fence rule, one unclosed fence hid every later line, so a

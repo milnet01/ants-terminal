@@ -135846,7 +135846,7 @@ here.)
   Kind: chore.
   Source: user-request-2026-08-24.
 
-- 📋 [ANTS-4747] **maxDeclaredId counts a nested body sub-bullet as a declaration, leaving the ANTS-4406 trap open on a narrower path.**
+- ✅ [ANTS-4747] **maxDeclaredId counts a nested body sub-bullet as a declaration, leaving the ANTS-4406 trap open on a narrower path.**
   Found while verifying ANTS-4406/4410/4430, all three of which are
   genuinely fixed. This is the residue.
 
@@ -135928,6 +135928,10 @@ here.)
   2026-12-26: Reviewed on the user's rule of today: can it be built now,
   and should it be? Yes to both: the wrong case is known and a test can
   show it.
+  2026-12-26: Fixed. A bullet inside an item's body no longer raises the
+  high water, unless it opens with an id as an item does. Bullets outside
+  an item's body, CHANGELOG lines included, count as before, so the
+  allocator's floor cannot fall below an id already given out.
   **Layman:** The check that spots a roadmap file running ahead of the database can still be fooled by an example id written as an indented sub-point inside an entry.
   Kind: fix.
   Source: in-session-2026-08-28, closing ANTS-4406/4410/4430.

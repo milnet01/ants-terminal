@@ -404,11 +404,30 @@ qint64 maxDeclaredId(const QString &text, const QString &prefix) {
     const QStringList lines = text.split(QChar('\n'));
     const QVector<bool> fence = RoadmapIndex::bulletScopedFenceMask(lines);
 
+    // `- [ID]`, `- <emoji> [ID]`, `- [x] **ID**`.
+    const QRegularExpression opensWithId(
+        QStringLiteral("^ *[-*+] +(?:\\[[ xX]\\] +|[^\\sA-Za-z0-9]+ +)?[\\[*]+")
+        + QRegularExpression::escape(prefix) + QStringLiteral("-[0-9]{1,8}\\b"));
+    qsizetype itemColumn = -1;   // the open item's text column; -1 outside one
+
     qint64 maxN = 0;
     for (int i = 0; i < lines.size(); ++i) {
         if (fence.value(i)) continue;   // fence syntax and its content
         const QString &line = lines.at(i);
-        if (!rfIsTopLevelListItem(line)) continue;
+        qsizetype indent = 0;
+        while (indent < line.size() && line.at(indent) == QLatin1Char(' ')) ++indent;
+        if (!rfIsTopLevelListItem(line)) {
+            // Text back at the margin ends the item above it.
+            if (indent == 0 && !line.trimmed().isEmpty()) itemColumn = -1;
+            continue;
+        }
+        // ANTS-4747 — a bullet inside an item's body cites ids, as its prose
+        // does, unless it opens with one as an item does.
+        if (itemColumn >= 0 && indent >= itemColumn) {
+            if (!opensWithId.match(line).hasMatch()) continue;
+        } else {
+            itemColumn = indent + 2;   // where this item's own text starts
+        }
         auto it = idRe.globalMatch(line);
         while (it.hasNext()) {
             bool ok = false;
