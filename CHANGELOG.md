@@ -298,6 +298,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`get_last_command` returns each output line without padding spaces, so its replies are smaller.** (ANTS-8103)
+
 - **The cursor covers both halves of a double-width character and keeps its bold or italic.** (ANTS-4286)
 
 - **Resizing the window stays smooth while a program prints heavily.** (ANTS-1781)

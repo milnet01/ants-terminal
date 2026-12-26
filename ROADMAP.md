@@ -1063,7 +1063,7 @@ for the rotation contract.
   (carve-out + test rewires + audit re-baseline), low user-visible
   value. Re-evaluate when the file crosses 7000 LoC or when a
   feature touches three of the four extraction lanes at once.
-  Layman: Split the largest source file into smaller ones so it is easier to work on.
+  **Layman:** Split the largest source file into smaller ones so it is easier to work on.
   Kind: review-fix.
   Source: indie-review-2026-04-27.
   Colony link (2026-09-06, project lead): this is a Colony ENABLER, not
@@ -2177,7 +2177,7 @@ for the rotation contract.
   **Deferred to post-1.0** alongside ANTS-1043 — same rationale.
   Subsumes ANTS-1049 (audit-pipeline `populateChecks`-as-data-table)
   per the structural-tier note above.
-  Layman: Split the code-checking screen's oversized source file into smaller pieces.
+  **Layman:** Split the code-checking screen's oversized source file into smaller pieces.
   Kind: review-fix.
   Source: indie-review-2026-04-27.
   Colony link (2026-09-06, project lead): a Colony ENABLER for the same
@@ -2932,7 +2932,7 @@ for the rotation contract.
   Source: indie-review-2026-05-01 (L6).
 
 - ✅ [ANTS-1154] **RoadmapDialog v2 — card-style rendering with layman summaries, collapsible sections, and strict tab-relevance.**
-  Layman: the roadmap dialog now shows each item as a scannable
+  **Layman:** the roadmap dialog now shows each item as a scannable
   card with a big state icon, type chip, and one-sentence summary
   instead of a wall of prose — so you can see at a glance what's
   done, what's in progress, and what's next.
@@ -9648,7 +9648,7 @@ for the rotation contract.
   the default `bullets[]` query uses, so the two response modes
   agree on what they count. If the silent-filter is intentional, at
   minimum keep the counters consistent.
-  Layman: when a project's roadmap uses an older format without
+  **Layman:** when a project's roadmap uses an older format without
   per-bullet IDs, the MCP's roadmap-query tool returns "0 items"
   even when the section index shows N. We'll either warn explicitly,
   auto-detect the older format, or keep the two counters in sync —
@@ -9674,7 +9674,7 @@ for the rotation contract.
   "local/audit-2026-04"`, `commit: "1b400e930a"`, `working_tree_dirty:
   false`. Distinct from ANTS-1406 (which scopes to since-commit cache
   reuse, not metadata exposure).
-  Layman: audit results don't say which branch they were captured
+  **Layman:** audit results don't say which branch they were captured
   on. When a project keeps audit and fix work on different branches,
   the same finding can be a real bug on one and already-fixed on
   the other. Surfacing branch + commit in the audit-summary envelope
@@ -9695,7 +9695,7 @@ for the rotation contract.
   source XML's schema. Implementation note: keep the filter
   case-sensitive (cppcheck rule IDs are camelCase / snake_case in
   practice); document that.
-  Layman: when a session is following up on one specific kind of
+  **Layman:** when a session is following up on one specific kind of
   warning, the audit-summary tool can't slice the results by rule
   name. Adding a `rule_ids` filter saves a couple of grep calls
   per follow-up.
@@ -9730,7 +9730,7 @@ for the rotation contract.
   RcGate refusal codes (cf. mcp-error-codes.md taxonomy) — apply
   uniformly. ~10-line code fix per refusal site; tiny test
   surface.
-  Layman: when a tool refuses with "you forgot caller_cwd", the
+  **Layman:** when a tool refuses with "you forgot caller_cwd", the
   error message tells you it's required but doesn't show a
   concrete example. Adding one will help sessions correct
   themselves faster.
@@ -9755,7 +9755,7 @@ for the rotation contract.
   audit-cache at query time, and note which inputs it accepts.
   (b) matches today's behaviour and is one description-string
   edit — preferred unless / until (a) materialises.
-  Layman: the tool that reads the last audit's summary doesn't
+  **Layman:** the tool that reads the last audit's summary doesn't
   explain where it pulls the data from. Some projects expect a
   separate write tool to populate it; we'll clarify the
   read-vs-write split in the tool's description.
@@ -14078,7 +14078,7 @@ for the rotation contract.
 
 - ✅ [ANTS-2011] **Review-dialog family polish.**
   `m_foldInBtn` is never disabled after a fold-in → a double-click inserts two identical blocks (wasted IDs); `testauditdialog` resume (`loadResume`/`unreviewedChunkIds`, ANTS-1722 §2.5) and `coldeyesdialog` `markFindingFixed` / loop-log (ANTS-1721 §2.4) are zombie — fully implemented but no button wires them, so every re-dispatch re-raises fixed findings; `QTextEdit` leak on re-partition (`QTabWidget::clear()` doesn't delete pages); status-label hardcoded `"color: gray"` violates dialogs.md D1.
-  Layman: Fixes for the review screens: a button that can be double-clicked into doing the work twice, plus two half-finished features.
+  **Layman:** Fixes for the review screens: a button that can be double-clicked into doing the work twice, plus two half-finished features.
   Kind: fix. Lanes: reviewdialogbase, testauditdialog, coldeyesdialog, indiereviewdialog. Source: indie-review-2026-06-04.
   Progress (2026-06-05): 3 of 4 sub-issues fixed — (a) m_foldInBtn is disabled after a successful fold-in (re-enabled on a fresh partition) so a double-click can't insert two identical blocks; (b) the QTextEdit lane pages are deleted before the tab rebuild (was a leak on every re-partition — QTabWidget::clear() leaves pages parented); (c) the status label drops its hard-coded "color: gray" for the theme-derived PlaceholderText role (dialogs.md D1). STILL OPEN: wiring the zombie resume / markFindingFixed / loop-log buttons (testauditdialog loadResume/unreviewedChunkIds ANTS-1722 §2.5; coldeyesdialog markFindingFixed + loop-log ANTS-1721 §2.4) — fully-implemented logic with no button, so re-dispatch re-raises fixed findings. That is feature-wiring, deferred to a focused pass.
   Re-measured (2026-09-10). The test-audit resume half is done:
@@ -42306,7 +42306,7 @@ for the rotation contract.
   index. Plus 4 mediums: stale search highlights after scrollback
   growth, asciicast raw-byte loss via `QString::fromUtf8`, re-run
   bypassing the paste safety guard, span cache without LRU eviction.
-  Layman: Searching scrollback checks up to 50,000 lines on every keypress, which freezes the window for seconds.
+  **Layman:** Searching scrollback checks up to 50,000 lines on every keypress, which freezes the window for seconds.
   Kind: perf. Lanes: terminalwidget. Source: indie-review-2026-06-04.
   Progress (2026-09-04, 3a560db7) — the HEADLINE defect is fixed; the four
   bundled items are not, and the item stays open for them.
@@ -48560,7 +48560,7 @@ for the rotation contract.
   Source: in-session-2026-09-04.
 
 - ✅ [ANTS-4273] **[ANTS-1737] Connect `PluginManager::showNotification` to `MainWindow` so `ants.notify()` is functional.**
-  Layman: `ants.notify()` is the plugin API for desktop notifications but is currently a complete no-op — calling it from a plugin does nothing. The function exists and is documented; it just needs to be wired to the notification path in MainWindow.
+  **Layman:** `ants.notify()` is the plugin API for desktop notifications but is currently a complete no-op — calling it from a plugin does nothing. The function exists and is documented; it just needs to be wired to the notification path in MainWindow.
   Kind: fix.
   Source: cold-eyes-2026-05-21.
   Shipped 2026-09-09. `MainWindow` now connects `PluginManager::showNotification`.
@@ -70839,7 +70839,7 @@ in each named file carry the original indie-review citation.
   `packaging/check-*.sh` shell-fragment extraction. Entry preserved
   per `docs/standards/roadmap-format.md` § 3.5.1 (stable-ID
   immutability); tracked under ANTS-1044's structural lane.
-  Layman: Turn a long hand-written list of audit checks into a simple data table.
+  **Layman:** Turn a long hand-written list of audit checks into a simple data table.
   Kind: review-fix.
   Source: indie-review-2026-04-27.
   Colony link (2026-09-06): turning populateChecks into a data table
@@ -71924,7 +71924,7 @@ minor tag (next: pre-0.8.0).
   results. `verification-before-completion`, `brainstorming`,
   `frontend-design`, and the other judgment-heavy rows stay 💭
   unless / until the user explicitly pulls them in.
-  Layman: A retired plan, kept on the record so the reasoning behind reversing it is not lost.
+  **Layman:** A retired plan, kept on the record so the reasoning behind reversing it is not lost.
   Kind: research. Source: ADR-0002-2026-04-30.
   Roadmap audit 2026-10-19: retired by ADR-0002; kept as a record.
   Source: ADR-0002-2026-04-30.
@@ -71954,7 +71954,7 @@ minor tag (next: pre-0.8.0).
   mode, Auto-commit on safe changes, `.claude/projects/*/memory/`
   editor, `.claude/skills/` library browser) only land if the user
   explicitly asks for them; this bullet is not auto-promoted.
-  Layman: A retired wishlist, kept on the record so the reasoning behind reversing it is not lost.
+  **Layman:** A retired wishlist, kept on the record so the reasoning behind reversing it is not lost.
   Kind: research. Source: ADR-0002-2026-04-30.
   Roadmap audit 2026-10-19: retired by ADR-0002; kept as a record.
   Source: ADR-0002-2026-04-30.
@@ -72043,7 +72043,7 @@ minor tag (next: pre-0.8.0).
   `bench_*.cpp` regression test. Nothing in this bullet is
   one big refactor; it's ten small, measurable, individually
   shippable wins.
-  Layman: Spend a whole release cycle making the ten slowest areas faster, measured properly rather than guessed at.
+  **Layman:** Spend a whole release cycle making the ten slowest areas faster, measured properly rather than guessed at.
   Kind: refactor.
   Source: user-2026-04-30.
   Lanes: VtParser, TerminalGrid, TerminalWidget,
@@ -72701,7 +72701,7 @@ they are one change.
   rules in the spec. Bullet doesn't ship code; deliverable is a
   journal artifact + measured ROADMAP edits. Spec:
   `docs/specs/ANTS-1120-companion-instrumentation-gate.md`.
-  Layman: Measure whether the token-saving features actually save tokens, before building any more of them.
+  **Layman:** Measure whether the token-saving features actually save tokens, before building any more of them.
   Kind: research. Source: cold-eyes-review-2026-04-30.
   Serves SIGN-1 (docs/discovery.md, 2026-09-28): token-spend
   measurement. The bench is ANTS-5545.
@@ -73396,7 +73396,7 @@ larger than a one-loop fix. Tiered: 🔒 security/data-loss · ⚡ hardening
   Deferred (verified 2026-05-22): both confirmed present — wholesale `m_urlSpanCache.clear()` + `m_hlSpanCache.clear()` on any `scrollbackPushed()` advance (`terminalwidget.cpp:3540`), and the `Qt::BlockingQueuedConnection` resize hops to `m_vtStream` (`:555`/`:568`/`:2903`). NOT a bounded fix: the wholesale-clear is currently CORRECT (a scrollback push re-keys every cached `globalLine`); shift-reindexing it risks stale URL/highlight spans landing on the wrong line (a visible correctness bug) and needs the eviction/shift direction proven against the ring-buffer indexing. The `BlockingQueuedConnection` is load-bearing (resize must complete on the VT worker before the next paint reads the resized grid). Coalescing resize + a correct shift-reindex is its own perf spec with a regression test.
   Progress (2026-07-09): folded into the freeze-focused hot-path sweep (user-request-2026-07-09). Span-cache half being implemented as ANTS-3452 (band-erase instead of wholesale clear on scrollback push). Resize BlockingQueuedConnection half stays here; the reflow-cost sibling is ANTS-3456.
   Update (2026-07-09): span-cache half SHIPPED as ANTS-3452 (band-erase instead of wholesale wipe on every scrollback push; commit 69ec5885). This item stays OPEN for the remaining half — the resize BlockingQueuedConnection to the parse worker (terminalwidget.cpp:576,:3027) — whose reflow-cost sibling is ANTS-3456.
-  Layman: Link detection re-scans every visible line on every frame, and resizing the window blocks the interface while it works.
+  **Layman:** Link detection re-scans every visible line on every frame, and resizing the window blocks the interface while it works.
   Kind: implement.
   Performance pass (2026-09-11): the resize BlockingQueuedConnection
   half is now also a freeze while the PTY read loop floods, because the
@@ -75721,7 +75721,7 @@ indie-review finding.
 
   No code change needed in Ants Terminal — the switcher already multi-tier (it just switches among tiers >= floor). The constraint was a CC-side limitation, now lifted.
 
-  Layman: Claude Code's auto model-switcher now works more broadly — you can use it on Sonnet as well as Opus, which makes the automatic switching feature available more often.
+  **Layman:** Claude Code's auto model-switcher now works more broadly — you can use it on Sonnet as well as Opus, which makes the automatic switching feature available more often.
   Kind: enhancement.
   Source: user-feedback-2026-05-29.
   Resolved 2026-06-03: no Ants Terminal code required. The switcher already routes among all tiers >= floor (modelautoswitch decide() + ModelRecommender), so CC's auto-mode expansion to Sonnet+Opus is covered with no change. Closing as documented.
@@ -76374,7 +76374,7 @@ under one guard). The deferrals below.
   Do as one tracked mechanical pass with a build+test gate — not
   piecemeal mid-feature (mass rewrite in hot terminal paths is riskier
   than the latent micro-inefficiency).
-  Layman: A large batch of code-modernisation fixes, to run as one tracked pass rather than piecemeal during other work.
+  **Layman:** A large batch of code-modernisation fixes, to run as one tracked pass rather than piecemeal during other work.
   Kind: chore. Lanes: all. Source: audit-2026-06-04.
   Dropped by the user (2026-10-13): style-only, the audit found no bugs in
   these sites, and a mass rewrite of hot-path code risks new defects for
@@ -76925,7 +76925,7 @@ Framework: ctest · Files scanned: 416 · Dimensions: isolation, duplication, as
   - Dimension: flakiness
   - Severity: HIGH
   - Fix: Replace wall-clock bounds and fixed sleeps with VerifyEngine test-doubles, readiness polling (lua_threading:101), and write-count/mock-clock side-channels (config_reload_loop_safety:146 mtime idempotency, token_usage_engine:50). Keep semantic checks; drop timing-dependent assertions or gate them behind a clock abstraction.
-  Layman: Tests that rely on real pauses and stopwatch timings fail at random on a busy machine.
+  **Layman:** Tests that rely on real pauses and stopwatch timings fail at random on a busy machine.
   Kind: implement.
   Resolved (2026-09-04, 6067e0d1). The wall-clock upper bound
   `EXPECT_LT(g->durationSec, 3.0)` is removed.
@@ -77014,7 +77014,7 @@ Deferred (code-side, not doc): wire 7 legacy plugin events (output, line, prompt
 ### 🔌 Plugin event wiring (cold-eyes deferred 2026-05-21)
 
 - ✅ [ANTS-4272] **[ANTS-1736] Wire 7 unwired plugin events to `fireEvent` call sites.**
-  Layman: Seven plugin events (`output`, `line`, `prompt`, `keypress`, `title_changed`, `tab_created`, `tab_closed`) are accepted by `ants.on()` and documented in PLUGINS.md (marked †) but have no `fireEvent` call site in `luaengine` / `pluginmanager` — handlers registered for them will never fire in the current build.
+  **Layman:** Seven plugin events (`output`, `line`, `prompt`, `keypress`, `title_changed`, `tab_created`, `tab_closed`) are accepted by `ants.on()` and documented in PLUGINS.md (marked †) but have no `fireEvent` call site in `luaengine` / `pluginmanager` — handlers registered for them will never fire in the current build.
   Kind: implement.
   Source: cold-eyes-2026-05-21.
   Cross-ref (ANTS-1750 § 2.6): events are now delivered async on a worker thread. The only veto-capable event is `keypress` (swallow a key by returning `false`); when wired it MUST use a `Qt::BlockingQueuedConnection` with a bounded ~5–10 ms timeout (`QSemaphore::tryAcquire`/wait-condition — Qt has no native timeout), and on timeout proceed un-vetoed + demote the plugin to observe-only, so a slow keypress handler degrades to a single sub-frame hiccup rather than re-introducing the freeze. The other six stay fire-and-forget.
@@ -77635,7 +77635,7 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   - Dimension: flakiness
   - Severity: HIGH
   - Fix:
-  Layman: Two tests depend on the real clock and a tight time limit, so they can fail on a slow machine for no real reason.
+  **Layman:** Two tests depend on the real clock and a tight time limit, so they can fail on a slow machine for no real reason.
   Kind: implement.
   Resolved (2026-09-04, 6067e0d1). One half fixed, and the other half is not a
   defect -- checked rather than taken from the headline.
@@ -78319,7 +78319,7 @@ template / mutate this state atomically" → movable. If it's
   recipe (similar to ANTS-1523's resume-audit doc) rather than a
   new verb. Logged 💭 considered for that reason — re-promote to
   📋 if a second cross-session report endorses the verb shape.
-  Layman: sessions waste a couple of tool calls at the start to
+  **Layman:** sessions waste a couple of tool calls at the start to
   figure out "what bullet am I on, where's the spec, what's next."
   One MCP call that returns all three would save that overhead —
   but only if the convention it relies on is broadly applicable.
@@ -78432,7 +78432,7 @@ template / mutate this state atomically" → movable. If it's
   remaining doc-tree edits (ROADMAP header, README, CLAUDE.md
   prefix-agnostic phrasing) still need to land. Bundle as one
   doc-fix commit when the next format change ships.
-  Layman: Seven documentation files still describe the old ID format and need bringing up to date.
+  **Layman:** Seven documentation files still describe the old ID format and need bringing up to date.
   Kind: doc-fix.
   Lanes: roadmap-format, claude-md, readme.
   Source: Cold-eyes 2026-05-18 (spec/ANTS-1160 lane).
@@ -82719,7 +82719,7 @@ collision are different strengths of evidence.
   Lanes: symbolquery, mcp.
 
 - ✅ [ANTS-4370] **`spec_conformance` returns an all-empty envelope on a spec whose patterns sit in ```` ```python ```` fences, so "cannot read this" is byte-identical to "nothing to check".** It executes only ```` ```regex ```` fences tagged `pcre2`. A spec prescribing patterns as ```` ```python ```` with `re.compile(...)` — which is what the corpus that motivated ANTS-4108 actually looks like — yields `{findings:[], candidates:[], observations:[], refusals:[], cases_run:0}`. Every bucket empty, `refusals` included. LWSM pointed it at a spec containing 6 python fences, 6 `re.compile`/ `search`/`match` occurrences and 13 `| input | expected |` rows — including the very `\d{1,5}(?![0-9])` defect quoted in ANTS-4108's original write-up — and it reported nothing at all. **This defeats the specific thing the original proposal asked for**: "report any fenced pattern with NO table beside it — an unexercised prescription IS the finding". Unexercised is now silent, provided it is unexercised because of the tag. Why their specs are not simply retagged: every spec there writes patterns in ```` ```python ```` because that is what `ruff format` formats and CI gates; a ```` ```regex ```` fence is invisible to the formatter and would drift. They had also just deleted a 605-line hand-rolled conformance script (which had caught 7 defects) on the strength of this verb being its standing replacement — and on the first spec it is pointed at, it is a no-op that reads as a pass. Fix, first part far more important: **(1) never return silently empty** — a `skipped_fences[]` naming each fence seen and declined with its tag and line, or an `executable_fences: 0` counter beside `cases_run`. The existing `refusals[]` bucket is the natural home; it already fires per-fence on `unsupported_engine`, one tag-mismatch away from this. **(2) optionally read `re.compile` out of a python fence** — extracting the raw pattern from `NAME = re.compile(r"…", flags)` is a bounded parse and the result is still a pattern run as a pattern, so the exec objection does not apply; Python `re` and PCRE2 differ, so either run it under Python or report the non-porting constructs. If (2) is not worth it, (1) alone is actionable: "6 patterns found, 0 executable, tag them ```` ```regex ```` " beats silence.**
-  Layman:** Point the pattern-checker at a document full of patterns it cannot read, and it says everything is fine.
+  **Layman:**** Point the pattern-checker at a document full of patterns it cannot read, and it says everything is fine.
   Kind: fix.
   Lanes: mcp, speclint.
   Source: cc-feedback-2026-08-14 (LocalWebServerManager).
@@ -129745,7 +129745,7 @@ GUI/PTY end to end. Item 2 depends on item 1.
   auto-save); and a plugin-load path (Lua sandbox: strips globals,
   instruction-count timeout). Alt-screen (1049) is automatable now via raw
   escapes — a cheap early win.
-  Layman: keep growing the automated QA checklist so more of the app is
+  **Layman:** keep growing the automated QA checklist so more of the app is
   checked by the robot instead of by hand.
   Kind: enhancement.
   Source: in-session-2026-07-17.
@@ -130958,7 +130958,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Spec location (when written): `docs/specs/ANTS-1162.md`.
   Note from user: do not start now — user needs to reboot;
   this is a road-map placeholder for later prioritisation.
-  Layman: Have the terminal create the Claude Code hooks, skills and helpers the two need in order to work together.
+  **Layman:** Have the terminal create the Claude Code hooks, skills and helpers the two need in order to work together.
   Kind: implement. Source: user-2026-05-07.
   Lanes: new (claudeintegrationwizard), settingsdialog,
   mcp_server (new binary).
@@ -131603,8 +131603,10 @@ write-code skill already run on every edit.
   Source: user-request-2026-12-26.
   Lanes: chrome.
 
-- 📋 [ANTS-8103] **get_last_command pads every output line with spaces to the terminal width.**
+- ✅ [ANTS-8103] **get_last_command pads every output line with spaces to the terminal width.**
   Noticed by the ANTS-1604 live test. Trim trailing spaces from each line of the reply.
+  Fixed 2026-12-26 in 87dc7bad7: lastCommandOutput() drops each line's
+  trailing spaces.
   **Layman:** Reading back the last command sends a lot of empty spaces, which wastes tokens.
   Kind: fix.
   Source: helper-noticed-2026-12-26.
@@ -131733,7 +131735,7 @@ merit whether or not the rest is built.
   Source: user-request-2026-09-06, ADR-0005 D3.
   Lanes: mcp, remotecontrol, terminal.
 
-- 💭 [ANTS-4910] **Phase 3: the worker protocol -- claim, work, report, exit.**
+- 🚫 [ANTS-4910] **Phase 3: the worker protocol -- claim, work, report, exit.**
   A skill, not code: claim the task named in the brief (or the next queued
   one), work only inside the lane it names, run the local gate, report the
   outcome to the store, exit.
@@ -131748,12 +131750,14 @@ merit whether or not the rest is built.
   substitute for them.
   Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
   two workers no faster than one.
+  2026-12-26, user decision: closed unbuilt. Helpers in separate worktrees
+  do this job, and ANTS-4913 measured two workers no faster than one.
   **Layman:** The instructions a worker session follows, so it does one job and hands it back cleanly.
   Kind: implement.
   Source: user-request-2026-09-06, ADR-0005 D3, D7.
   Lanes: skills, mcp.
 
-- 💭 [ANTS-4911] **Phase 4: the orchestrator -- partition, deal, verify on evidence, merge serially.**
+- 🚫 [ANTS-4911] **Phase 4: the orchestrator -- partition, deal, verify on evidence, merge serially.**
   Per task before merge: the branch builds, the suite is green, and the
   diff stays inside the lane the task named. The worker's report routes the
   checks; it never replaces them.
@@ -131771,12 +131775,14 @@ merit whether or not the rest is built.
   is too coarse in places applies here too.
   Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
   two workers no faster than one.
+  2026-12-26, user decision: closed unbuilt. Helpers in separate worktrees
+  do this job, and ANTS-4913 measured two workers no faster than one.
   **Layman:** The coordinating session: hand out work that cannot collide, check it really works, and merge it one at a time.
   Kind: implement.
   Source: user-request-2026-09-06, ADR-0005 D5.
   Lanes: skills, mcp.
 
-- 💭 [ANTS-4912] **Phase 5: see the fleet -- worker state, spend and queue depth without reading four tabs.**
+- 🚫 [ANTS-4912] **Phase 5: see the fleet -- worker state, spend and queue depth without reading four tabs.**
   tab_list already reports per-tab claude_state (idle / thinking /
   tool_use / compacting), awaiting_input and the active tool, and
   token_usage already reports spend. What is missing is one view that puts
@@ -131790,6 +131796,8 @@ merit whether or not the rest is built.
   would mean designing a dashboard for a workflow nobody has run yet.
   Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
   two workers no faster than one.
+  2026-12-26, user decision: closed unbuilt. Helpers in separate worktrees
+  do this job, and ANTS-4913 measured two workers no faster than one.
   **Layman:** One place to see what every session is doing, what it has cost, and what is waiting.
   Kind: feature.
   Source: user-request-2026-09-06, ADR-0005.
@@ -131856,7 +131864,7 @@ merit whether or not the rest is built.
   Source: user-request-2026-09-06.
   Lanes: mcp, workspace, docs.
 
-- 💭 [ANTS-4915] **A Colony standard: what a worker must declare, what the orchestrator must verify, and who owns what.**
+- 🚫 [ANTS-4915] **A Colony standard: what a worker must declare, what the orchestrator must verify, and who owns what.**
   Asked for directly by the project lead: the arrangement needs standards
   that manage it, not only an ADR recording the decisions. ADR-0005 decides;
   this is what a worker and an orchestrator CONFORM to, and it belongs where
@@ -131892,6 +131900,8 @@ merit whether or not the rest is built.
   executed. Not before phase 0-2, which are plumbing no worker reads.
   Parked 2026-12-25 under ADR-0005 D8: the ANTS-4913 measurement found
   two workers no faster than one.
+  2026-12-26, user decision: closed unbuilt. Helpers in separate worktrees
+  do this job, and ANTS-4913 measured two workers no faster than one.
   **Layman:** Write down the rules the parallel sessions follow, so they cannot quietly break each other's work.
   Kind: doc.
   Source: user-request-2026-09-06.
@@ -131968,7 +131978,7 @@ merit whether or not the rest is built.
   newline_stream cost — any fix here that reduces scroll
   pushes will also help throughput.
 
-  Layman: Claude Code's progress spinner repeats down the screen instead of updating in place.
+  **Layman:** Claude Code's progress spinner repeats down the screen instead of updating in place.
   Kind: fix. Source: user-2026-05-08.
   Lanes: terminalgrid (`scrollUp` / scrollback push,
   suppression window), terminalwidget.
@@ -132812,6 +132822,9 @@ protocol.
   main screen `/iui grab` reads the placeholder cells, which composeCols
   copies with their row and column marks. Close once the user confirms that a
   drag and the Copy button both work in a tab.
+  2026-12-26: the user confirms that copying text works in fullscreen
+  mode, as they do it daily. The screen they showed had text replies, so a
+  drag and the Copy button on a reply drawn as a picture still need one try.
   **Layman:** In the terminal you could not copy text from a Claude reply shown as a picture, or press its Copy button.
   Kind: fix.
   Source: claude-config session message 2026-12-07 (user report).
@@ -133631,7 +133644,7 @@ a modern terminal" release.
   Source: user-request-2026-10-15.
   Lanes: claude-status, ui.
 
-- 📋 [ANTS-5720] **Heavy jobs (builds, full test suites) take turns, so several sessions do not run them at once.**
+- 🚫 [ANTS-5720] **Heavy jobs (builds, full test suites) take turns, so several sessions do not run them at once.**
   Split from ANTS-5719 (user decision 2026-10-15: a second step after the
   session manager). cc-job (packaging/cc-job/cc-job) has no queue or
   concurrency limit today; tools/safe-build.sh already caps one build's
@@ -133653,6 +133666,8 @@ a modern terminal" release.
   request: one project runs heavy work at a time, on a 10-minute lease
   renewed while the command runs. When this item replaces it, tell
   claude-config so it retires `run`.
+  2026-12-26, user decision: closed unbuilt. quiet-machine already queues
+  heavy jobs for every project; its run command stays.
   **Layman:** Builds and big test runs wait in line instead of all starting at once and freezing the machine.
   Kind: feature.
   Source: user-request-2026-10-15.
@@ -133827,7 +133842,7 @@ a modern terminal" release.
   watcher fire). The detector fingerprints which one on the
   next reproduction — log line shape is `STALL: main-thread
   blocked for Nms (gap=..., interval=..., count=..., worst=...)`.
-  Layman: Track down the occasional stutter that happens when a lot of text is printing at once.
+  **Layman:** Track down the occasional stutter that happens when a lot of text is printing at once.
   Kind: refactor.
   Source: user-2026-04-20.
   Parked (2026-09-07) behind ANTS-4921. Verified today: the
@@ -133846,7 +133861,7 @@ a modern terminal" release.
   Don't pre-allocate the full `Vec<Vec<Cell>>` scrollback; lazily
   allocate row buffers; intern empty rows to a single shared sentinel.
   Alacritty's own data: 191 MB → 34 MB (20k-line scrollback).
-  Layman: Use far less memory for scrollback by not reserving space for lines that are empty.
+  **Layman:** Use far less memory for scrollback by not reserving space for lines that are empty.
   Kind: refactor.
   Parked (2026-09-07) behind ANTS-4921. Verified today: this item
   assumes a pre-allocated grid whose memory could be reclaimed, and
@@ -134183,7 +134198,7 @@ a modern terminal" release.
   over a Unix socket; `ants-terminal --attach <socket>` reconnects.
   Panes survive window close. Sparse scrollback fetched on demand via
   `GetLines` RPC.
-  Layman: Run the terminal as a background service you can disconnect from and reconnect to, so your sessions survive closing the window.
+  **Layman:** Run the terminal as a background service you can disconnect from and reconnect to, so your sessions survive closing the window.
   Kind: implement. Source: prior-art-WezTerm.
   Source: prior-art-WezTerm.
 
@@ -134439,7 +134454,7 @@ distro." Each sub-bullet can ship independently once H1–H4 land.
   distro packages anywhere" entry in the
   [Distribution-adoption overview](#distribution-adoption-overview)
   from "H5 + H6 unblock this" to "unblocked".
-  Layman: Publish the app on Flathub so Linux users can install it in one click.
+  **Layman:** Publish the app on Flathub so Linux users can install it in one click.
   Kind: chore.
   Progress (2026-09-04). Read the body above as HISTORY, not as current state: it names `org.ants.Terminal` and `packaging/linux/org.ants.Terminal.metainfo.xml`, a path that has not existed since ANTS-3424 renamed the app ID to `za.co.antsprojectshub.AntsTerminal`, and its stated blocker is a v0.7.3 shakedown when the shipped release is 0.7.107.
 
@@ -134862,7 +134877,7 @@ here.)
   Lanes: auditdialog, auditengine, mainwindow (Project Audit
   menu wiring), claudeintegration (sidecar-JSON consumption),
   remotecontrol (audit-history-query IPC verb), docs/standards/.
-  Layman: Show the history of code-quality checks over time and across projects, instead of only the most recent run.
+  **Layman:** Show the history of code-quality checks over time and across projects, instead of only the most recent run.
   Kind: implement.
   Source: user-2026-05-02.
 
@@ -146711,7 +146726,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   addressable audience — a terminal that only runs on Linux is not
   a "Linux terminal project", it's a "Linux-only terminal" —
   distinction matters for cross-platform press coverage.
-  Layman: Make the app run on macOS as well as Linux.
+  **Layman:** Make the app run on macOS as well as Linux.
   Kind: implement.
   Cost note (2026-08-25), found while retracting [[ANTS-1087]]'s paid-audit
   wording. "sign+notarize the `.app`" is not free: Apple notarisation
@@ -146769,7 +146784,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `assets/i18n/`. Today we have zero `tr()` usage. Start with
   English → Spanish, French, German as a proof of concept. Some
   distros gate review on this.
-  Layman: Set the app up so it can be translated into other languages.
+  **Layman:** Set the app up so it can be translated into other languages.
   Kind: implement.
   User-requested again 2026-06-12 ("support for multiple languages") — confirms appetite for UI localisation. Scope stands: wrap UI strings in tr(), wire lupdate/lrelease, ship .qm under assets/i18n/, seed ES/FR/DE. (RTL text is the separate [[ANTS-1081]].)
   Status correction (2026-06-17): the "zero tr() usage" line is stale — src/ already has ~222 tr() call-sites (partial groundwork). What is genuinely absent is the RUNTIME machinery: no QTranslator / installTranslator wiring, no lupdate/lrelease step, and no shipped .qm files (assets/i18n/ does not exist), so the app still only renders English. Remaining scope: complete tr() coverage, wire QTranslator + a language setting, add lupdate/lrelease to the build, ship .qm for the ES/FR/DE seed. User re-confirmed appetite 2026-06-17 ("make Ants Terminal usable to as wide a base as possible").
@@ -146868,7 +146883,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   behavioural test." Pairs naturally with ANTS-1085's perf-
   regression suite as the "what does CI actually catch?"
   audit.
-  Layman: Re-check the roughly 190 automated tests, to be sure they test the behaviour that was promised rather than just the code as it happens to be written.
+  **Layman:** Re-check the roughly 190 automated tests, to be sure they test the behaviour that was promised rather than just the code as it happens to be written.
   Kind: audit-fix. Source: user-2026-05-02.
   Deferred (2026-09-07, project lead) until the fix queue is clear. This
   is a review pass, not a fix: it produces NEW findings, so running it
@@ -147022,7 +147037,7 @@ contributors don't duplicate research.
   enhancement.
   Source: user-2026-05-10.
 
-- 📋 [ANTS-1735] **Automatic model selection — opt-in auto-switch (Shape B of ANTS-1226).**
+- 💭 [ANTS-1735] **Automatic model selection — opt-in auto-switch (Shape B of ANTS-1226).**
   ANTS-1226 shipped the passive recommender
   chip (Shape A). This item ships the active tier: when the user opts
   in, Ants Terminal auto-switches Claude Code to the recommended model
@@ -147064,6 +147079,8 @@ contributors don't duplicate research.
   default-ON flip gate (§8 OQ-3).
   Progress (2026-05-26): §2.5 outcome fill-in landed. NEW pure helpers in modelswitchledger.{h,cpp} — aliasFromModelId() (modelId→tier alias, no claude_lib dep), TranscriptTurn projection, computeOutcome() (settlement = subsequent auto OR ≥5 post-switch assistant turns OR divergent assistant model id; turns_on_to_tier counts contiguous on-tier turns; INV-11 author correlation; INV-12 under-route only on downgrades; correction soft signal only on downgrades). NEW ClaudeStatusBarController::fillPendingLedgerOutcomes() — wired to the 2s status timer next to refreshAutoModelSwitch, internally throttled to ≥30s, early-returns when ledger empty or no pending records, calls ModelRecommender::score() once per pending record to feed under-route detection, persists via writeRecords only when fill.changed. Tests: 14 new gtests in tests/features/model_switch_ledger/ (aliasFromModelId, computeOutcome 13 cases covering settlement/turns/override/correction/under-route/upgrade-vs-downgrade gating/pre-switch ignored) + tests/features/model_auto_switch_outcome_fillin/ source-grep bundle (throttle, computeOutcome delegation, writeRecords gated on anyChanged, m_statusTimer wiring). Full ctest: 1616/1616 pass. STILL PENDING from this item: S2 live spike (still default-OFF), the §8 OQ-3 default-ON flip gate. Spec §2.5 now fully reflected in code.</note>
   Progress (2026-05-26): §2.7 Settings UI + §8 OQ-3 first-run nudge landed. NEW: SettingsDialog General-tab toggle "Let Ants pick the Claude model for me" (m_claudeAutoModelSwitch QCheckBox + load/apply + Restore-Defaults reset to off); Config::setClaudeAutoModelSwitch(bool) + Config::claudeAutoModelNudgeShown()/setClaudeAutoModelNudgeShown(bool) (new claude.auto_model_nudge_shown latch, default false). NEW signal ClaudeStatusBarController::firstRunNudgeRequested — fires at most once per process when the focused tab has Claude Code running, switch_enabled is false, and nudge_shown is false; wired in mainwindow.cpp to MainWindow::showClaudeAutoModelNudge (QMessageBox with Enable / Not now buttons, either answer persists nudge_shown, Enable additionally flips switch_enabled). INV-7 of ANTS-1146 bumped from 7→8 connects; new PMF added to kSignalPmfs. Cross-doc: CHANGELOG full Layman body, README "Let Ants pick the Claude model for you" bullet, CLAUDE.md behavioral-notes entry for model_switch_stats + the four claude.auto_model_* config keys. Full ctest: 1641/1641 pass. STILL PENDING from this item: S2 live spike (user opted in 2026-05-26, switch_enabled=true in their config — keystroke-timing composerEmpty proxy now validated in the wild over the coming sessions); §8 OQ-3 default-ON flip gate (regret_rate + under_route_rate < 15% over ≥50 switches across ≥10 sessions — measured via model_switch_stats once the ledger accumulates). Once both clear, this item flips to shipped.</note>
+  2026-12-26, user decision: parked with ANTS-1979 until Anthropic offers a
+  model-switch API. The setting stays available, off by default.
   Source: user-2026-05-21.
 
 - 💭 [ANTS-1871] **Upstream ask — Claude Code "pause-for-switch" model handshake.**
