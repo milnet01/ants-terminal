@@ -2070,16 +2070,15 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "<project>/.audit_cache/learned-fp.jsonl, which audit_run and "
                         "the Audit dialog filter on, so a finding stays suppressed. "
                         "Pass `rule` plus EITHER `fingerprint` OR `file`+`message` "
-                        "(or `file`+`line` of a finding in the last audit_run), or "
-                        "`entries[]` for many. Re-dismissing is a no-op unless "
+                        "(or `file`+`line` from the last audit_run), or "
+                        "`entries[]`. Re-dismissing is a no-op unless "
                         "`replace_reason` is set. op:\"revoke\" lifts a wrong "
                         "dismissal, so the finding is reported again. Returns {ok, "
                         "path, fingerprint, rule, reason, outcome, hint?}; with "
                         "entries {applied[], skipped[], changed}. Refusals: bad_args, "
                         "bad_mode, bad_op_combo, no_project, read_failed, "
                         "write_failed. caller_cwd required. Not audit_falsepos_log "
-                        "(reviewers' prose). Many files, one rule: "
-                        ".audit_allowlist.json.");
+                        "(reviewers' prose). Many files: `path_glob`+`line_regex`.");
                     t["detail"] = QStringLiteral(
                         "Record learned-false-positive verdicts into "
                         "<project>/.audit_cache/learned-fp.jsonl — the "
@@ -2135,20 +2134,19 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "removed from that file. The reply's `hint` says so "
                         "when the file is not empty. "
                         "`entries[]` revokes many. "
-                        // ANTS-4966 — the class-wide form already exists, so
-                        // point at it rather than add a second matcher.
+                        // ANTS-6363 — the class-wide form.
                         "A false positive that is a property of the rule, "
                         "repeated across many files, needs no entry per site: "
-                        "add ONE object to the \"allowlist\" array in "
-                        "<project>/.audit_allowlist.json, "
-                        "{\"rule\", \"path_glob\", \"line_regex\", \"reason\"}. "
+                        "pass `rule`, `path_glob`, `line_regex` and `reason` "
+                        "to add ONE entry to <project>/.audit_allowlist.json. "
                         "`path_glob` matches the file as the tool reports it "
                         "(`*` stays within a folder, `**` crosses folders); "
-                        "`line_regex` matches the message. All three of rule, "
-                        "path_glob and line_regex are required. audit_run and "
+                        "`line_regex` matches the message. All four are required, and "
+                        "`covers_last_run` counts the last audit_run's findings it "
+                        "matches: a broad glob can hide a real one. audit_run and "
                         "the Audit dialog both apply it, and it also covers "
-                        "files added later. This verb does not write that "
-                        "file.");
+                        "files added later. To lift it, remove the entry from "
+                        "that file.");
                     t["selection_hint"] = QStringLiteral(
                         "Use when an audit finding is verified as a "
                         "false positive and audit_run and the Audit dialog "
@@ -2216,6 +2214,16 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props = std::move(entryProps);
                     props["op"]          = opProp;
                     props["entries"]     = entriesProp;
+                    props["path_glob"]   = QJsonObject{
+                        {"type", "string"},
+                        {"description", QStringLiteral(
+                             "With `line_regex`: hide the rule in every file this "
+                             "matches. `*` stays in a folder, `**` crosses folders.")}};
+                    props["line_regex"]  = QJsonObject{
+                        {"type", "string"},
+                        {"description", QStringLiteral(
+                             "With `path_glob`: the finding messages to hide, as a "
+                             "regular expression.")}};
                     props["dry_run"]     = makeDryRunProp();
                     props["caller_cwd"]  = makeCallerCwdReadProp();
                     schema["properties"] = props;

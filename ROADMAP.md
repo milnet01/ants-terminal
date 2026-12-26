@@ -89395,7 +89395,7 @@ than re-filed; everything else lands here.
   Source: in-session-2026-11-03, push gate on 8697fec1.
   Lanes: mcp.
 
-- 📋 [ANTS-6363] **No verb writes a .audit_allowlist.json entry, so a class-wide dismissal is a hand-edit of a JSON file.**
+- ✅ [ANTS-6363] **No verb writes a .audit_allowlist.json entry, so a class-wide dismissal is a hand-edit of a JSON file.**
   ANTS-4966 found the class-wide form already exists: an
   .audit_allowlist.json entry {rule, path_glob, line_regex, reason},
   applied by audit_run and the Audit dialog. audit_dismiss's detail and
@@ -89407,6 +89407,8 @@ than re-filed; everything else lands here.
   2026-12-26: Reviewed on the user's rule of today: can it be built now,
   and should it be? Yes to both: move appendAllowlistEntry into
   AuditEngine and give audit_dismiss the class-wide form.
+  Shipped: class form on audit_dismiss; the writer moved from
+  AuditDialog to AuditEngine::addAllowlistEntry.
   **Layman:** Hiding one kind of wrong warning across many files means editing a settings file by hand.
   Kind: enhancement.
   Source: in-session-2026-11-03, split from ANTS-4966.

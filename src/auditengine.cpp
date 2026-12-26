@@ -8,6 +8,8 @@
 #include "regexharden.h"  // ANTS-1665 — isCatastrophicRegex / hardenUserRegex
 #include "secretredact.h"  // ANTS-4448 — strip credentials from the remote URL
 #include "auditscope.h"  // AuditScope::runGit
+#include "configbackup.h"  // ConfigWriteLock
+#include "secureio.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -24,12 +26,14 @@
 #include <QJsonParseError>
 #include <QJsonValue>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QTextStream>
 #include <QXmlStreamReader>
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 
 namespace AuditEngine {
 
@@ -96,11 +100,10 @@ QRegularExpression globToRegex(const QString &glob) {
 
 QList<AllowlistEntry> loadAllowlist(const QString &allowlistPath) {
     QList<AllowlistEntry> out;
-    QFile f(allowlistPath);
-    if (!f.open(QIODevice::ReadOnly)) return out;
+    QByteArray bytes;
+    if (!readAuditStateFile(allowlistPath, &bytes)) return out;
     QJsonParseError err;
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
-    f.close();
+    const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
         qWarning(".audit_allowlist.json: %s", qPrintable(err.errorString()));
         return out;
@@ -132,6 +135,69 @@ QList<AllowlistEntry> loadAllowlist(const QString &allowlistPath) {
         out.append(e);
     }
     return out;
+}
+
+AllowlistAdd addAllowlistEntry(const QString &allowlistPath, const QString &rule,
+                               const QString &pathGlob, const QString &lineRegex,
+                               const QString &reason, bool dryRun) {
+    // The two tests loadAllowlist drops an entry on.
+    if (isCatastrophicRegex(lineRegex)
+        || !QRegularExpression(hardenUserRegex(lineRegex)).isValid())
+        return AllowlistAdd::BadPattern;
+
+    // ANTS-6478 — held across the read and the write, and a file that exists
+    // but cannot be read or parsed is refused: the entry alone would replace
+    // every entry it holds. A dry run leaves no lock file behind.
+    std::optional<ConfigWriteLock> lock;
+    if (!dryRun) {
+        lock.emplace(allowlistPath, ConfigWriteLock::kGuiTimeoutMs);
+        if (!lock->acquired()) return AllowlistAdd::WriteFailed;
+    }
+    QJsonObject root;
+    if (QFileInfo::exists(allowlistPath)) {
+        QByteArray bytes;
+        if (!readAuditStateFile(allowlistPath, &bytes)) return AllowlistAdd::Unreadable;
+        const QJsonDocument doc = QJsonDocument::fromJson(bytes);
+        if (!doc.isObject()) return AllowlistAdd::Unreadable;
+        root = doc.object();
+    }
+    const QJsonValue held = root.value("allowlist");
+    if (!held.isUndefined() && !held.isArray()) return AllowlistAdd::Unreadable;
+    QJsonArray entries = held.toArray();
+    for (const QJsonValue &v : std::as_const(entries)) {
+        const QJsonObject o = v.toObject();
+        if (o.value("rule").toString() == rule && o.value("path_glob").toString() == pathGlob
+            && o.value("line_regex").toString() == lineRegex)
+            return AllowlistAdd::AlreadyThere;
+    }
+    if (dryRun) return AllowlistAdd::Added;
+
+    entries.append(QJsonObject{{"rule", rule}, {"path_glob", pathGlob},
+                               {"line_regex", lineRegex}, {"reason", reason}});
+    if (!root.contains("version")) root["version"] = 1;
+    root["allowlist"] = entries;
+
+    QSaveFile sf(allowlistPath);
+    if (!sf.open(QIODevice::WriteOnly)) return AllowlistAdd::WriteFailed;
+    if (!setOwnerOnlyPerms(sf)) warnNotOwnerOnly(allowlistPath, "audit allowlist");
+    const QByteArray body = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (sf.write(body) != body.size() || !sf.commit()) return AllowlistAdd::WriteFailed;
+    if (!setOwnerOnlyPerms(allowlistPath)) warnNotOwnerOnly(allowlistPath, "audit allowlist");
+    return AllowlistAdd::Added;
+}
+
+bool readAuditStateFile(const QString &path, QByteArray *out) {
+    // Generous: a baseline holds one fingerprint per finding.
+    constexpr qint64 kMaxAuditStateFileBytes = 16LL * 1024 * 1024;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    if (f.size() > kMaxAuditStateFileBytes) {
+        qWarning("audit: skipping %s — larger than %lld bytes",
+                 qPrintable(path), static_cast<long long>(kMaxAuditStateFileBytes));
+        return false;
+    }
+    *out = f.readAll();
+    return true;
 }
 
 bool allowlisted(const QList<AllowlistEntry> &allowlist,

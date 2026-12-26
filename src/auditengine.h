@@ -315,6 +315,25 @@ struct AllowlistEntry {
 // noise filter, not a contract.
 QList<AllowlistEntry> loadAllowlist(const QString &allowlistPath);
 
+// ANTS-6363 — adds one entry to the file, for the Audit dialog and
+// audit_dismiss. Every other field and entry of the file is kept.
+enum class AllowlistAdd {
+    Added,        // written; on a dry run, would be
+    AlreadyThere, // an entry with the same rule, glob and regex exists
+    BadPattern,   // loadAllowlist would drop this line_regex
+    Unreadable,   // too large, or not the JSON object loadAllowlist reads
+    WriteFailed,  // includes another writer holding the file's lock
+};
+AllowlistAdd addAllowlistEntry(const QString &allowlistPath, const QString &rule,
+                               const QString &pathGlob, const QString &lineRegex,
+                               const QString &reason, bool dryRun = false);
+
+// ANTS-5083 — a project controls its audit state files (audit_rules.json,
+// .audit_suppress, .audit_allowlist.json, the .audit_cache ones), and each is
+// read whole. False for one that cannot be opened or is past a generous size
+// cap; callers treat it as absent.
+bool readAuditStateFile(const QString &path, QByteArray *out);
+
 // True when `checkId`/`file`/`message` match any entry. Empty list → false.
 // `file` is matched as the tool spelled it (the GUI's path-rule
 // normalisation is a separate, path_rules-only concern).

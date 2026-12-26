@@ -29,6 +29,7 @@
 #include "auditfpledger.h"
 #include "auditcachedir.h"
 #include "auditcache.h"
+#include "auditengine.h"   // ANTS-6363 — the allowlist writer
 
 using namespace rcdetail;  // ANTS-3833
 
@@ -2204,23 +2205,28 @@ class AdLastRun {
 public:
     explicit AdLastRun(const QString &root) : m_root(root) {}
 
-    // The one finding `rule` names in `file` (at `line`, when not 0), as the
-    // run recorded it. `rule` is the finding's own rule, its tool, or the id a
-    // line-based tool writes in brackets after its message. Empty with *error
-    // set when none or several match.
-    QJsonObject find(const QString &rule, const QString &file, int line, QString *error) {
+    QJsonArray findings() {
         if (!m_loaded) {
             const QJsonObject run = AuditCache::loadManifest(m_root).lastRun;
             m_findings = AuditCache::loadFindingsSidecar(
                 m_root, run.value(QStringLiteral("findings_file")).toString());
             m_loaded = true;
         }
+        return m_findings;
+    }
+
+    // The one finding `rule` names in `file` (at `line`, when not 0), as the
+    // run recorded it. `rule` is the finding's own rule, its tool, or the id a
+    // line-based tool writes in brackets after its message. Empty with *error
+    // set when none or several match.
+    QJsonObject find(const QString &rule, const QString &file, int line, QString *error) {
         const QDir root(m_root);
         const auto relative = [&root](const QString &path) {
             return QDir::cleanPath(QDir::isAbsolutePath(path) ? root.relativeFilePath(path) : path);
         };
         QMap<QString, QJsonObject> byFingerprint;   // one finding may repeat on many lines
-        for (const QJsonValue v : std::as_const(m_findings)) {
+        const QJsonArray all = findings();
+        for (const QJsonValue v : all) {
             const QJsonObject f = v.toObject();
             const QString message = f.value(QStringLiteral("message")).toString();
             if (f.value(QStringLiteral("rule")).toString() != rule
@@ -2390,6 +2396,77 @@ QJsonObject adWriteFailed(const QString &path) {
         QStringLiteral("audit_dismiss: could not append to %1").arg(path));
 }
 
+// ANTS-6363 — path_glob + line_regex: one .audit_allowlist.json entry that
+// hides a class of findings, in files added later too.
+QJsonObject adAllowClass(const QJsonObject &req, const QString &root, bool revoke, bool dryRun) {
+    const auto refuse = [](const char *code, const QString &why) {
+        return mcp::refusal(QLatin1String(code), QStringLiteral("audit_dismiss: ") + why);
+    };
+    const QString path = root + QStringLiteral("/.audit_allowlist.json");
+    if (revoke)
+        return refuse("bad_op_combo", QStringLiteral("op \"revoke\" lifts one finding's dismissal; "
+                                                     "to lift a class, remove its entry from %1").arg(path));
+    for (const char *key : {"fingerprint", "file", "message", "line", "entries", "replace_reason"}) {
+        if (req.contains(QLatin1String(key)))
+            return refuse("bad_args", QStringLiteral("`%1` does not go with `path_glob` and "
+                                                     "`line_regex`, which name a class of findings")
+                                          .arg(QLatin1String(key)));
+    }
+    QMap<QString, QString> given;
+    for (const char *key : {"rule", "path_glob", "line_regex", "reason"}) {
+        const QString value = req.value(QLatin1String(key)).toString();
+        if (value.trimmed().isEmpty())
+            return refuse("bad_args", QStringLiteral("a class of findings needs a non-empty `%1`; "
+                                                     "`rule`, `path_glob`, `line_regex` and "
+                                                     "`reason` are all required")
+                                          .arg(QLatin1String(key)));
+        given[QLatin1String(key)] = value;
+    }
+    const QString rule = given.value("rule").trimmed();
+    const QString glob = given.value("path_glob");
+    const QString regex = given.value("line_regex");
+
+    using AuditEngine::AllowlistAdd;
+    const AllowlistAdd added = AuditEngine::addAllowlistEntry(path, rule, glob, regex,
+                                                              given.value("reason"), dryRun);
+    switch (added) {
+    case AllowlistAdd::BadPattern:
+        return refuse("bad_args", QStringLiteral("`line_regex` does not compile, or could take "
+                                                 "exponential time: %1").arg(regex));
+    case AllowlistAdd::Unreadable:
+        return refuse("read_failed", QStringLiteral("%1 is not a readable allowlist, so it was "
+                                                    "left alone").arg(path));
+    case AllowlistAdd::WriteFailed:
+        return refuse("write_failed", QStringLiteral("could not write %1; another writer may "
+                                                     "hold it").arg(path));
+    case AllowlistAdd::Added:
+    case AllowlistAdd::AlreadyThere:
+        break;
+    }
+
+    QJsonObject out{{"ok", true}, {"path", path}, {"rule", rule}, {"path_glob", glob},
+                    {"line_regex", regex},
+                    {"outcome", added == AllowlistAdd::Added ? QStringLiteral("recorded")
+                                                             : QStringLiteral("already_recorded")}};
+    if (dryRun) out["dry_run"] = true;
+    const QList<AuditEngine::AllowlistEntry> one{
+        {rule, AuditEngine::globToRegex(glob),
+         QRegularExpression(AuditEngine::hardenUserRegex(regex)), QString()}};
+    int covers = 0;
+    const QJsonArray last = AdLastRun(root).findings();
+    for (const QJsonValue v : last) {
+        const QJsonObject f = v.toObject();
+        if (AuditEngine::allowlisted(one, f.value("rule").toString(), f.value("file").toString(),
+                                     f.value("message").toString()))
+            ++covers;
+    }
+    out["covers_last_run"] = covers;
+    if (covers == 0 && !last.isEmpty())
+        out["hint"] = QStringLiteral("the last audit_run reported nothing this covers; check that "
+                                     "`rule` and `path_glob` are spelled as audit_run reports them");
+    return out;
+}
+
 // ANTS-5603 — entries[]: N findings in one lock, one read and one write. A bad
 // entry lands in skipped[] and costs only itself; a batch that applied nothing
 // is a refusal, as on feedback_log's assign_id_batch. The skipped rows differ:
@@ -2516,6 +2593,8 @@ QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
             QStringLiteral("audit_dismiss: could not read %1").arg(path)));
     }
 
+    if (req.contains(QStringLiteral("path_glob")) || req.contains(QStringLiteral("line_regex")))
+        return QJsonDocument(adAllowClass(req, root, revoke, dryRun));
     if (req.contains(QStringLiteral("entries")))
         return QJsonDocument(adRecordBatch(req, root, path, revoke, dryRun));
 

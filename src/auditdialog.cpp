@@ -945,27 +945,7 @@ QString AuditDialog::suppressionPath() const {
     return m_projectPath + "/.audit_suppress";
 }
 
-namespace {
-
-// ANTS-5083 — the project controls audit_rules.json, .audit_suppress and the
-// .audit_cache files, and each is read whole on the GUI thread. Refuse one
-// past this size and treat it as absent. Generous: a baseline holds one
-// fingerprint per finding.
-constexpr qint64 kMaxAuditStateFileBytes = 16LL * 1024 * 1024;
-
-bool readAuditStateFile(const QString &path, QByteArray *out) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return false;
-    if (f.size() > kMaxAuditStateFileBytes) {
-        qWarning("audit: skipping %s — larger than %lld bytes",
-                 qPrintable(path), static_cast<long long>(kMaxAuditStateFileBytes));
-        return false;
-    }
-    *out = f.readAll();
-    return true;
-}
-
-}  // namespace
+using AuditEngine::readAuditStateFile;
 
 // ---------------------------------------------------------------------------
 // User-defined rule loader — <project>/audit_rules.json
@@ -1192,45 +1172,17 @@ bool AuditDialog::allowlisted(const Finding &f) const {
 // escaped message) so loadAllowlist()/allowlisted() drops exactly this
 // finding (and others sharing all three) on the next run. INV-13.
 bool AuditDialog::appendAllowlistEntry(const Finding &f, const QString &reason) {
-    const QString path = m_projectPath + "/.audit_allowlist.json";
-
-    // ANTS-6478 — held across the read and the write, and a file that
-    // exists but cannot be read or parsed is refused: the entry alone
-    // would replace every entry it holds.
-    ConfigWriteLock lock(path, ConfigWriteLock::kGuiTimeoutMs);
-    if (!lock.acquired()) return false;
-    QJsonObject rootObj;
-    if (QFileInfo::exists(path)) {
-        QByteArray bytes;   // ANTS-7260 — size-capped like every state file
-        if (!readAuditStateFile(path, &bytes)) return false;
-        const QJsonDocument doc = QJsonDocument::fromJson(bytes);
-        if (!doc.isObject()) return false;
-        rootObj = doc.object();
-    }
-    QJsonArray arr = rootObj.value("allowlist").toArray();
-
-    QJsonObject entry;
-    entry["rule"] = f.checkId.isEmpty() ? QStringLiteral("unknown") : f.checkId;
-    entry["path_glob"] = f.file.isEmpty() ? QStringLiteral("*") : f.file;
     // Escape the message so it matches literally; an empty message falls
     // back to ".*" (allow this rule on this file regardless of message).
-    entry["line_regex"] = f.message.isEmpty()
-        ? QStringLiteral(".*")
-        : QRegularExpression::escape(f.message.left(200));
-    entry["reason"] = reason;
-    arr.append(entry);
-    if (!rootObj.contains("version")) rootObj["version"] = 1;
-    rootObj["allowlist"] = arr;
-
-    QSaveFile sf(path);
-    if (!sf.open(QIODevice::WriteOnly)) return false;
-    if (!setOwnerOnlyPerms(sf))  // 0600 — matches every other state writer here (indie-review-2026-05-21)
-        warnNotOwnerOnly(path, "audit allowlist");
-    const QByteArray body = QJsonDocument(rootObj).toJson(QJsonDocument::Indented);
-    if (sf.write(body) != body.size()) return false;
-    if (!sf.commit()) return false;
-    if (!setOwnerOnlyPerms(path))
-        warnNotOwnerOnly(path, "audit allowlist");
+    using AuditEngine::AllowlistAdd;
+    const AllowlistAdd added = AuditEngine::addAllowlistEntry(
+        m_projectPath + "/.audit_allowlist.json",
+        f.checkId.isEmpty() ? QStringLiteral("unknown") : f.checkId,
+        f.file.isEmpty() ? QStringLiteral("*") : f.file,
+        f.message.isEmpty() ? QStringLiteral(".*")
+                            : QRegularExpression::escape(f.message.left(200)),
+        reason);
+    if (added != AllowlistAdd::Added && added != AllowlistAdd::AlreadyThere) return false;
 
     loadAllowlist();   // refresh so the running session also hides it on re-render
     return true;

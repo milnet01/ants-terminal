@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **audit_dismiss can hide one kind of false warning across many files** (ANTS-6363)
+  Give `rule`, `path_glob`, `line_regex` and `reason`: it adds the entry to `.audit_allowlist.json` and says how many findings of the last run it covers.
+
 - **file_outline reads PyInstaller build files as Python** (ANTS-4827)
   A `.spec` file that calls `Analysis(` is outlined and indexed as Python. An RPM package's stays unknown.
 

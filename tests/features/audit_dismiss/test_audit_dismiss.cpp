@@ -5,6 +5,7 @@
 // null MainWindow (the seam mcp_roadmap_log_atomicity established).
 
 #include "auditcache.h"
+#include "auditengine.h"
 #include "auditfpledger.h"
 #include "auditrunner.h"
 #include "remotecontrol.h"
@@ -721,4 +722,132 @@ TEST(AuditDismiss, Inv15FindsTheMessageInTheLastRun) {
     EXPECT_TRUE(several.contains("line 42") && several.contains("line 90")) << several.toStdString();
     EXPECT_EQ(dismiss("memleak", 42).value("code").toString(), "bad_args");
     EXPECT_EQ(dismiss("nullPointer", 0).value("code").toString(), "bad_args");
+}
+
+namespace {
+
+QString allowlistPath(const QString &root) {
+    return root + QStringLiteral("/.audit_allowlist.json");
+}
+
+QByteArray bytesOf(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+QJsonObject classReq(const QString &root) {
+    return {{QStringLiteral("caller_cwd"), root},
+            {QStringLiteral("rule"), QStringLiteral("vulture")},
+            {QStringLiteral("path_glob"), QStringLiteral("src/**")},
+            {QStringLiteral("line_regex"), QStringLiteral("unused function")},
+            {QStringLiteral("reason"), QStringLiteral("Flask calls these")}};
+}
+
+}  // namespace
+
+// INV-16 — path_glob + line_regex hide a class of findings, in one entry of
+// .audit_allowlist.json that audit_run's own filter then applies.
+TEST(AuditDismiss, Inv16AClassOfFindings) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const QString path = allowlistPath(tmp.path());
+
+    QJsonObject dry = classReq(tmp.path());
+    dry[QStringLiteral("dry_run")] = true;
+    const QJsonObject would = rc.cmdAuditDismiss(dry).object();
+    EXPECT_TRUE(would.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(would.value(QStringLiteral("outcome")).toString(), QStringLiteral("recorded"));
+    EXPECT_FALSE(QFile::exists(path)) << "a dry run writes nothing";
+
+    // Entries already there stay, and so does a field this verb does not know.
+    QFile seed(path);
+    ASSERT_TRUE(seed.open(QIODevice::WriteOnly));
+    seed.write(R"({"note":"ours","version":1,"allowlist":[{"rule":"typos","path_glob":"*","line_regex":"teh"}]})");
+    seed.close();
+    const QJsonObject done = rc.cmdAuditDismiss(classReq(tmp.path())).object();
+    ASSERT_TRUE(done.value(QStringLiteral("ok")).toBool())
+        << done.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_FALSE(done.contains(QStringLiteral("hint"))) << "no audit_run to compare with";
+    EXPECT_EQ(done.value(QStringLiteral("path")).toString(), path);
+    EXPECT_TRUE(bytesOf(path).contains("\"note\": \"ours\""));
+    EXPECT_FALSE(QFile::exists(ledgerPath(tmp.path()))) << "no fingerprint row";
+
+    const auto list = AuditEngine::loadAllowlist(path);
+    ASSERT_EQ(list.size(), 2);
+    const auto hidden = [&](const char *rule, const char *file, const char *message) {
+        return AuditEngine::allowlisted(list, QLatin1String(rule), QLatin1String(file),
+                                        QLatin1String(message));
+    };
+    EXPECT_TRUE(hidden("vulture", "src/web/app.py", "unused function 'index'"));
+    EXPECT_FALSE(hidden("vulture", "tests/app.py", "unused function 'index'"));
+    EXPECT_FALSE(hidden("vulture", "src/web/app.py", "unused import 'os'"));
+
+    // Again: already there, whatever its reason.
+    const QByteArray before = bytesOf(path);
+    QJsonObject again = classReq(tmp.path());
+    again[QStringLiteral("reason")] = QStringLiteral("other words");
+    EXPECT_EQ(rc.cmdAuditDismiss(again).object().value(QStringLiteral("outcome")).toString(),
+              QStringLiteral("already_recorded"));
+    EXPECT_EQ(bytesOf(path), before);
+}
+
+// INV-16 — the reply counts what the entry covers in the last audit_run, so a
+// glob that matches nothing shows at once.
+TEST(AuditDismiss, Inv16SaysWhatTheClassCovers) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const auto finding = [](const char *file, const char *message) {
+        return QJsonObject{{"file", file}, {"line", 1}, {"rule", "vulture"},
+                           {"tool", "vulture"}, {"message", message}, {"fp", message}};
+    };
+    QJsonObject prior;
+    AuditCache::recordRun(tmp.path(), {{"iso_timestamp", "2026-01-01T00:00:00Z"}, {"commit", "abc1234"}}, &prior,
+                          QJsonArray{finding("src/a.py", "unused function 'x'"),
+                                     finding("src/b/c.py", "unused function 'y'"),
+                                     finding("src/a.py", "unused import 'os'"),
+                                     finding("tests/a.py", "unused function 'z'")});
+    QJsonObject req = classReq(tmp.path());
+    req["dry_run"] = true;
+    QJsonObject reply = rc.cmdAuditDismiss(req).object();
+    EXPECT_EQ(reply.value("covers_last_run").toInt(), 2);
+    EXPECT_FALSE(reply.contains("hint"));
+    req["path_glob"] = QStringLiteral("lib/**");
+    reply = rc.cmdAuditDismiss(req).object();
+    EXPECT_EQ(reply.value("covers_last_run").toInt(-1), 0);
+    EXPECT_TRUE(reply.value("hint").toString().contains("path_glob"));
+}
+
+// INV-17 — what the class form refuses, leaving the file as it was.
+TEST(AuditDismiss, Inv17ClassFormRefusals) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const QString path = allowlistPath(tmp.path());
+    const auto code = [&](const char *key, const QJsonValue &value) {
+        QJsonObject req = classReq(tmp.path());
+        if (value.isUndefined()) req.remove(QLatin1String(key));
+        else req[QLatin1String(key)] = value;
+        return rc.cmdAuditDismiss(req).object().value(QStringLiteral("code")).toString().toStdString();
+    };
+    const QJsonValue gone(QJsonValue::Undefined);
+    for (const char *needed : {"rule", "path_glob", "line_regex", "reason"})
+        EXPECT_EQ(code(needed, gone), "bad_args") << needed;
+    EXPECT_EQ(code("reason", QStringLiteral("  ")), "bad_args");
+    EXPECT_EQ(code("line_regex", QStringLiteral("unused (")), "bad_args");
+    EXPECT_EQ(code("line_regex", QStringLiteral("(a+)+$")), "bad_args");
+    EXPECT_EQ(code("file", QStringLiteral("src/a.py")), "bad_args");
+    EXPECT_EQ(code("fingerprint", QStringLiteral("00112233445566aa")), "bad_args");
+    EXPECT_EQ(code("entries", QJsonArray{QJsonObject{}}), "bad_args");
+    EXPECT_EQ(code("op", QStringLiteral("revoke")), "bad_op_combo");
+    EXPECT_FALSE(QFile::exists(path));
+    EXPECT_FALSE(QFile::exists(ledgerPath(tmp.path())));
+
+    QFile broken(path);
+    ASSERT_TRUE(broken.open(QIODevice::WriteOnly));
+    broken.write("{ not json");
+    broken.close();
+    EXPECT_EQ(code("rule", QStringLiteral("vulture")), "read_failed");
+    EXPECT_EQ(bytesOf(path), QByteArray("{ not json"));
 }
