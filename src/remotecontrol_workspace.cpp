@@ -1558,6 +1558,7 @@ std::optional<QJsonDocument> WsSearch::classifyRun(const RgRun &run,
                 .arg(budgetSec));
         o["timeout_sec"] = budgetSec;
         o["hint"] = QStringLiteral(
+            "Repeat the search, since the first pass warms the disk cache; or "
             "try a narrower lane= or glob= filter, raise timeout_sec "
             "(max %1), or fall back to `Bash rg` for one-off queries")
                 .arg(kWorkspaceSearchMaxBudgetMs / 1000);

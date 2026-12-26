@@ -1347,7 +1347,7 @@ void DockerfileScanner::scan(const QString &line, int lineNo, SymbolSink &out) {
     static const QRegularExpression entry = landmark(R"(^\s*ENTRYPOINT\b)", true);
     const QRegularExpressionMatch m = from.match(line);
     if (m.hasMatch())
-        out.offer(lineNo, "type", m.captured(m.hasCaptured(2) ? 2 : 1), line);
+        out.offer(lineNo, "type", m.captured(m.capturedStart(2) >= 0 ? 2 : 1), line);
     else if (entry.match(line).hasMatch())
         out.offer(lineNo, "const", QStringLiteral("ENTRYPOINT"), line);
 }

@@ -91208,7 +91208,7 @@ project. Reported causes are claims until checked in source.
   Source: feedback-finbreak-2026-09-21.
   Lanes: mcp.
 
-- 📋 [ANTS-5372] **workspace_search over this repo hit its wall budget while a pre-push hook was building.**
+- ✅ [ANTS-5372] **workspace_search over this repo hit its wall budget while a pre-push hook was building.**
   Seen 2026-09-25 during a push hook. A whole-repo literal search
   was hard-killed at 5 s and again at 25 s, and a glob of src, docs and
   tests took about 20 s. The same kind of search normally returns in
@@ -91221,6 +91221,11 @@ project. Reported causes are claims until checked in source.
   build trees are gitignored and skipped. Raw rg: 1.6 s cold, 0.06 s
   warm. Not reproduced. Untested: a reading during the gate's ASan
   build/test phase (page-cache pressure, build-asan is 12 GB).
+  Cause found 2026-12-26 during a gate build: the project is on a
+  spinning disk and the build pushes its files out of the memory cache.
+  First search 8-10 s and cut off at 5 s, reading about 115 MB; every
+  later one 0.3 s. ANTS-6245 and ANTS-6270 already rescan and say to
+  repeat; the reply with no partial result now says so too.
   **Layman:** Code search in the terminal's tools sometimes times out when the machine is busy building.
   Kind: investigate.
   Source: in-session-2026-09-25.

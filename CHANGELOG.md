@@ -172,6 +172,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **A search that ran out of time says to repeat it** (ANTS-5372)
+  The first pass loads the files from disk, so the second is usually quick.
+
 - **The File Map counts unchanged files from git's own copies and remembers the counts, so a first opening on a hard disk takes seconds and lists every file.** (ANTS-8102)
 
 - **The command-injection audit check also reports `execve` and `execvpe`.** (ANTS-1481)

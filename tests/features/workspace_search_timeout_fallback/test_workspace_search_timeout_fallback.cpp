@@ -427,6 +427,10 @@ TEST(workspace_search_timeout_fallback, skippedReasons) {
             << "case " << r.name << ": timeout_fallback_skipped missing or "
             << "not a string; reply " << dump(resp);
         EXPECT_EQ(v.toString(), r.want) << "case " << r.name;
+        // ANTS-5372 — the usual cause is a cold disk cache, which the refused
+        // pass has warmed.
+        EXPECT_TRUE(resp.value(QStringLiteral("hint")).toString().startsWith(QStringLiteral("Repeat the search")))
+            << dump(resp);
         EXPECT_FALSE(resp.contains(QStringLiteral("timeout_fallback")))
             << "case " << r.name << ": a skipped fallback is not a completed "
             << "one; reply " << dump(resp);

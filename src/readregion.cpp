@@ -603,12 +603,12 @@ public:
             R"(^( *)((?:[-*+]|\d+[.)]) +)?(\*\*(?=[^\s*]))?)"));
         const QRegularExpressionMatch m = rx.match(line);
         const bool heading = !m_fenced && MarkdownScan::atxHeading(line).level > 0;
-        const bool item = !m_fenced && m.hasCaptured(2);
+        const bool item = !m_fenced && m.capturedStart(2) >= 0;
         // A line that starts a block of its own, rather than going on with the
         // paragraph above it.
         const bool starts = std::exchange(m_blockStart, heading) || m_fenced || wasFenced
                             || heading || item;
-        const bool named = starts && !m_fenced && m.hasCaptured(3);
+        const bool named = starts && !m_fenced && m.capturedStart(3) >= 0;
         const qsizetype indent = m.capturedLength(1);
         // A list item ends at its sibling or at a block outside it; a
         // paragraph's text runs to the next name.
