@@ -2256,6 +2256,28 @@ public:
         return {};
     }
 
+    // ANTS-7976 — the code at each place the finding `fingerprint` was
+    // reported, or only at `line` when not 0: as the last run read it, else
+    // as `file` holds it now. Empty when that is not known for every place.
+    QStringList contexts(const QString &fingerprint, const QString &file, int line) {
+        QStringList out;
+        const QJsonArray all = findings();
+        for (const QJsonValue v : all) {
+            const QJsonObject f = v.toObject();
+            if (f.value(QStringLiteral("fp")).toString() != fingerprint) continue;
+            if (line > 0 && f.value(QStringLiteral("line")).toInt() != line) continue;
+            const QString context = f.value(QStringLiteral("ctx")).toString();
+            if (context.isEmpty()) {
+                out.clear();
+                break;
+            }
+            if (!out.contains(context)) out << context;
+        }
+        if (!out.isEmpty()) return out;
+        const QString now = ants::auditfp::Ledger(m_root).contextAt(file, line);
+        return now.isEmpty() ? QStringList{} : QStringList{now};
+    }
+
 private:
     QString m_root;
     bool m_loaded = false;
@@ -2285,6 +2307,8 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, bool revoke,
     // from which the server computes it. Computing server-side is the
     // preferred form — it guarantees the same hash the engine will look up.
     static const QRegularExpression rxFp(QStringLiteral("^[0-9a-f]{16}$"));
+    const QString file = item.value(QStringLiteral("file")).toString();
+    const int line = item.value(QStringLiteral("line")).toInt();
     if (!fingerprint.isEmpty()) {
         if (!rxFp.match(fingerprint).hasMatch()) {
             return QStringLiteral("audit_dismiss: `fingerprint` must be 16 "
@@ -2292,7 +2316,6 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, bool revoke,
                 .arg(fingerprint);
         }
     } else {
-        const QString file = item.value(QStringLiteral("file")).toString();
         const QString message =
             item.value(QStringLiteral("message")).toString();
         if (file.isEmpty()) {
@@ -2303,8 +2326,7 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, bool revoke,
         }
         if (message.isEmpty()) {
             QString error;
-            const QJsonObject found =
-                lastRun.find(rule, file, item.value(QStringLiteral("line")).toInt(), &error);
+            const QJsonObject found = lastRun.find(rule, file, line, &error);
             if (found.isEmpty()) return error;
             fingerprint  = found.value(QStringLiteral("fp")).toString();
             rule         = found.value(QStringLiteral("rule")).toString();
@@ -2315,6 +2337,8 @@ QString adParse(const QJsonObject &item, const QJsonObject &req, bool revoke,
         out->computed = true;
     }
 
+    if (!revoke)
+        out->request.entry.contexts = lastRun.contexts(fingerprint, file, line);
     out->request.entry.fingerprint = std::move(fingerprint);
     out->request.entry.rule        = rule;
     out->request.entry.reason      = shared(QStringLiteral("reason")).toString();
@@ -2357,17 +2381,31 @@ QJsonObject adResultFields(const AdParsed &parsed,
     o["rule"]        = result.entry.rule;
     o["reason"]      = result.entry.reason;
     o["timestamp"]   = result.entry.timestamp;
+    const bool lapses = !result.entry.contexts.isEmpty();
+    if (!parsed.request.revoke) o["lapses_on_change"] = lapses;   // ANTS-7976
+    const bool keptReason = !parsed.request.entry.reason.isEmpty()
+        && parsed.request.entry.reason != result.entry.reason;
+    const QString keptReasonHint = QStringLiteral(
+        "the stored reason was kept; pass replace_reason:true to replace it");
     switch (result.outcome) {
     case RecordOutcome::Recorded:
         o["outcome"] = QStringLiteral("recorded");
+        if (!lapses)
+            o["hint"] = QStringLiteral("this stays hidden even if the code changes: the last "
+                                       "audit_run does not say which code it was reported on. "
+                                       "To have it lapse then, revoke it and dismiss it again "
+                                       "with `file` and `line`");
+        else if (keptReason)
+            o["hint"] = keptReasonHint;
         break;
     case RecordOutcome::AlreadyRecorded:
         o["outcome"] = QStringLiteral("already_recorded");
-        if (!parsed.request.entry.reason.isEmpty()
-            && parsed.request.entry.reason != result.entry.reason) {
-            o["hint"] = QStringLiteral("the stored reason was kept; pass "
-                                       "replace_reason:true to replace it");
-        }
+        if (keptReason)
+            o["hint"] = keptReasonHint;
+        else if (lapses && parsed.request.entry.contexts.isEmpty())
+            o["hint"] = QStringLiteral("only the places dismissed before stay hidden: the last "
+                                       "audit_run does not say where this was reported. If it "
+                                       "is reported again, dismiss it with `file` and `line`");
         break;
     case RecordOutcome::ReasonReplaced:
         o["outcome"] = QStringLiteral("reason_replaced");
@@ -2387,7 +2425,8 @@ QJsonObject adResultFields(const AdParsed &parsed,
 QString adDialogStillHidesHint(const QString &root) {
     if (QFileInfo(root + QStringLiteral("/.audit_suppress")).size() <= 0) return {};
     return QStringLiteral("a finding suppressed in the Audit dialog stays hidden "
-                          "there until its entry is removed from .audit_suppress; "
+                          "there until its code changes or its entry is removed "
+                          "from .audit_suppress; "
                           "audit_run does not read that file");
 }
 

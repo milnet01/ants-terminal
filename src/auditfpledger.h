@@ -5,7 +5,8 @@
 // file:line:checkId:title) breaks the moment code shifts lines — the same
 // drift that produced the 43 "spec↔code line-number" findings. This ledger
 // keys on a *line-independent* content fingerprint so a learned false-positive
-// stays suppressed across edits above it.
+// stays suppressed across edits above it. ANTS-7976 — an entry also names the
+// code it was judged on, so it lapses when that code changes.
 //
 // Distinct from:
 //   - `.audit_suppress`        — line-grain, per-finding (auditdialog owns).
@@ -22,9 +23,12 @@
 
 #pragma once
 
+#include "auditlinecache.h"
+
+#include <QHash>
 #include <QList>
-#include <QSet>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <optional>
@@ -37,6 +41,9 @@ struct Entry {
     QString rule;         // audit rule / check id the finding came from
     QString reason;       // optional human note
     QString timestamp;    // ISO-8601; stamped on append
+    // ANTS-7976 — Ledger::contextAt() of each place dismissed. Empty: the
+    // finding is hidden whatever its code says, as in every older row.
+    QStringList contexts;
 
     bool isValid() const;  // 16-hex fingerprint present
 };
@@ -59,12 +66,39 @@ QString computeFingerprint(const QString &file,
 // again.
 QList<Entry> loadEntries(const QString &projectPath);
 
-QSet<QString> fingerprintSet(const QList<Entry> &entries);
+// The dismissals in force for one project, and the test whether one of them
+// hides a finding.
+class Ledger {
+public:
+    Ledger() = default;
+    explicit Ledger(const QString &projectPath) : m_root(projectPath) {}
+    static Ledger load(const QString &projectPath);
+
+    void add(const QString &fingerprint, const QStringList &contexts = {});
+    // `context` is the finding's own contextAt().
+    bool hides(const QString &file, const QString &checkId,
+               const QString &message, const QString &context) const;
+
+    // ANTS-7976 — 16 hex chars for the code at `line` (1-based): that line and
+    // one either side, each trimmed, so a re-indent keeps it. Empty when those
+    // are blank or cannot be read, or the file is outside the project. Reads
+    // each file once, until forgetFiles().
+    QString contextAt(const QString &file, int line) const;
+
+    // Read each file afresh from now on; an audit run starts with this.
+    void forgetFiles() { m_files.clear(); }
+
+private:
+    QString m_root;
+    QHash<QString, QStringList> m_contexts;   // fingerprint → Entry::contexts
+    mutable AuditLineCache m_files;
+};
 
 // Append one learned-FP entry. mkpath's `.audit_cache`, sets 0600 on first
 // write, and stamps `timestamp` when the caller left it empty. Dedups: if the
-// fingerprint is already in the ledger this is a no-op that still returns
-// true. Returns false only on a real write failure or an invalid entry.
+// ledger already hides this fingerprint at these contexts this is a no-op that
+// still returns true. Returns false only on a real write failure or an invalid
+// entry.
 bool appendEntry(const QString &projectPath, Entry e);
 
 // ANTS-5603 — what recordEntries should do with one entry.
@@ -89,7 +123,9 @@ struct RecordResult {
 };
 
 // Applies `requests` in order, under one lock, with one read and one write, so
-// a repeat inside the batch behaves as it would across calls. With `dryRun` it
+// a repeat inside the batch behaves as it would across calls. A dismissal at a
+// new place joins the places already held for its fingerprint; one with no
+// contexts leaves them as they are. With `dryRun` it
 // reports the same results and touches nothing. Returns nullopt on a write
 // failure or an invalid entry, having written nothing for the invalid case.
 std::optional<QList<RecordResult>> recordEntries(

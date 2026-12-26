@@ -45,8 +45,9 @@ ledger is prose-grain and review-kind-keyed. Both coexist.
 headless `audit_run` apply them:
 
 - `.audit_cache/learned-fp.jsonl` — one finding, keyed by a
-  line-independent fingerprint. The `audit_dismiss` verb writes it, and its
-  `op:"revoke"` lifts a dismissal that proved wrong (ANTS-5410).
+  line-independent fingerprint. It lapses when the flagged line, or one either
+  side, changes (ANTS-7976); a row with no `contexts` never lapses. The
+  `audit_dismiss` verb writes it, and its `op:"revoke"` lifts a dismissal that proved wrong (ANTS-5410).
 - `.audit_allowlist.json` — a class of findings: one
   `{rule, path_glob, line_regex, reason}` entry covers every file the
   glob matches, files added later included. Use it when the false
@@ -347,7 +348,8 @@ entries whose `rationale` references deleted paths.
 ## Cross-references
 
 - `.audit_suppress` schema lives in `auditdialog.cpp` (JSONL v2:
-  `{key, rule, reason, timestamp}`). See the CLAUDE.md "Module
+  `{key, rule, reason, timestamp}`, and `context` where the flagged code
+  could be read). See the CLAUDE.md "Module
   map" entry for `auditdialog`. The two ledgers do NOT share
   schema or storage — they coexist.
 - ANTS-1295 `PathValidation::validatePath` is **not** applied to

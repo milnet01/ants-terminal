@@ -591,7 +591,7 @@ QString AuditDialog::claudeReviewHandoff() const {
                      "Detected: " + detectedText() + "\n";
     if (m_hasBaseline) header += "Baseline: loaded\n";
     if (!m_suppressedKeys.isEmpty())
-        header += QString("Suppressions: %1 loaded from .audit_suppress\n")
+        header += QString("Suppressions: %1 entries loaded from .audit_suppress\n")
                     .arg(m_suppressedKeys.size());
     if (m_recentOnly)
         header += QString("Scope: files touched in last %1 commits (%2 file(s))\n")

@@ -105,7 +105,8 @@ Listed only where behavior isn't obvious from the name.
   `docs/standards/audit-false-positives.md`.
 - `auditfpledger` (Qt6::Core, `ants_core_lib`) — fingerprint-keyed
   learned-FP ledger for static-audit findings (`learned-fp.jsonl`);
-  fingerprint is line-INDEPENDENT so a learned FP survives line shifts.
+  fingerprint is line-INDEPENDENT so a learned FP survives line shifts, and
+  lapses when the flagged code changes (ANTS-7976).
   `applyLearnedFpSuppressions` MARKs (not drops). Code-grain sibling of
   `falseposledger`. ANTS-1708.
 - `featurecoverage` — in-process audit lanes via

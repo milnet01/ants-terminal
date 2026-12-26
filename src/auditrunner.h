@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include "auditfpledger.h"
+
 #include <QByteArray>
 #include <QHash>
 #include <QList>
@@ -405,6 +407,7 @@ struct ParsedCounts {
     // ANTS-6540 — every finding's `tool` names the tool that parsed it.
     bool allFindingsNameTheirTool = false;
     QStringList fingerprints;   // each finding's fp, in order
+    QStringList contexts;       // each finding's ctx, in order
     // ANTS-3395 — true when a JSON tool logged a fatal abort and produced no
     // parseable findings (the runner promotes this to a "crashed" status).
     bool aborted = false;
@@ -424,7 +427,7 @@ struct ParsedCounts {
 // `.audit_allowlist.json` filter without spawning a tool.
 ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
                                   int sampleCap,
-                                  const QSet<QString> &learnedFps,
+                                  const ants::auditfp::Ledger &learnedFps,
                                   const QString &allowlistPath = {},
                                   // ANTS-7154 — parseToolOutput's
                                   // git-ignored folders and root.

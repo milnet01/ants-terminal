@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8104 -->
+<!-- ants-roadmap-id-high-water: ANTS=8106 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -68229,7 +68229,7 @@ the next run.
   Source: peer-hearth-2026-12-18.
   Lanes: auditdialog.
 
-- 📋 [ANTS-7976] **Audit dismissals tied to the flagged code, tool timeouts that scale with project size, and per-check "not run because" reasons.**
+- ✅ [ANTS-7976] **Audit dismissals tied to the flagged code, tool timeouts that scale with project size, and per-check "not run because" reasons.**
   Ideas from Hearth's audit (HRTH-0287 and its dialog), for the owner
   to pick:
   - Key a dismissal on the flagged line plus one line either side, so it
@@ -71132,7 +71132,7 @@ minor tag (next: pre-0.8.0).
   Source: in-session-2026-11-24, found during ANTS-6224.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-6915] **Find why the Review Changes memory probe stalls on openSUSE's OBS workers, then run it there again.**
+- ✅ [ANTS-6915] **Find why the Review Changes memory probe stalls on openSUSE's OBS workers, then run it there again.**
   ReviewChangesDiffCap.Ants6515DiffProbeMemoryIsBounded took 46 s on
   openSUSE_Leap_16.0 and passed ctest's 60 s limit on openSUSE_Tumbleweed
   (twice), against 2 s on Fedora_44 and Mageia_10 and about 1 s locally on
@@ -91361,6 +91361,29 @@ project. Reported causes are claims until checked in source.
   Kind: doc-fix.
   Source: doc_integrity table_columns first run 2026-11-12.
   Lanes: docs.
+
+- ✅ [ANTS-8105] **project_settings refuses to write through a linked .ants folder or project.json.**
+  op:"set" follows a symbolic link at .ants/project.json and changes the
+  file it points to, outside the project included, and replies ok
+  (Hearth, tried on ants-mcpd 0.7.117). Refuse a link at .ants or at
+  .ants/project.json with its own code, checked in the write itself, and
+  look at the other writers under .ants for the same gap.
+  Hot reload: a reconnect to ants-mcpd.
+  **Layman:** A downloaded project can no longer trick Ants into changing a file somewhere else on the computer.
+  Kind: security.
+  Source: peer-hearth-2026-12-26.
+  Priority: 1 — A cloned project can make a caller write outside itself.
+  Lanes: mcp.
+
+- 📋 [ANTS-8106] **project_settings adds or removes single entries of a list setting.**
+  op:"set" replaces a list whole, so two callers that each add an
+  audit_skip entry lose one of them. Add and remove arguments for the list
+  keys, applied under the store's lock.
+  Hot reload: a reconnect to ants-mcpd.
+  **Layman:** Two programs changing the same project setting at once no longer undo each other.
+  Kind: enhancement.
+  Source: peer-hearth-2026-12-26.
+  Lanes: mcp.
 
 ### Ants MCP feedback from CC sessions — 2026-09-26 triage
 

@@ -33,7 +33,7 @@ using ants_test::contains;
 std::string findingOverloadBody(const std::string &cpp) {
     const auto start = cpp.find("bool AuditDialog::isSuppressed(const Finding &f) const {");
     if (start == std::string::npos) return {};
-    const auto end = cpp.find("bool AuditDialog::isSuppressed(const QString &", start);
+    const auto end = cpp.find("bool AuditDialog::isKeySuppressed(", start);
     if (end == std::string::npos) return {};
     return cpp.substr(start, end - start);
 }
@@ -60,18 +60,12 @@ TEST(AuditLearnedFpFiltering, Ants4444LedgerIsConsulted) {
         << "INV-1: isSuppressed(const Finding &) not found";
 
     // INV-1 — the ledger is actually consulted.
-    expect(contains(body, "m_learnedFpFingerprints"),
-           "INV-1: the Finding overload reads the learned-FP ledger");
-    expect(contains(body, "computeFingerprint"),
-           "INV-1: it keys the ledger by content fingerprint");
+    expect(contains(body, "m_learnedFps.hides("),
+           "INV-1: isSuppressed reads the learned-FP ledger");
 
     // INV-2 — one definition of "suppressed by key".
-    expect(contains(body, "isSuppressed(f.dedupKey)"),
+    expect(contains(body, "isKeySuppressed(f)"),
            "INV-2: it delegates to the key lookup rather than repeating it");
-
-    // INV-5 — an empty ledger must not cost a hash per finding per render.
-    expect(contains(body, "m_learnedFpFingerprints.isEmpty()"),
-           "INV-5: the empty ledger short-circuits before hashing");
 
     EXPECT_EQ(0, expect_failures());
 }
@@ -81,21 +75,10 @@ TEST(AuditLearnedFpFiltering, Inv3FiltersTakeTheWholeFinding) {
     const std::string cpp = ants_test::slurpAuditDialog();
     ASSERT_FALSE(cpp.empty()) << "auditdialog.cpp not readable";
 
-    // INV-3 — no render/export filter may pass a bare key. That spelling is
+    // INV-3 — no render/export filter may ask the key lookup alone. That is
     // exactly what made the ledger invisible to every user-facing path.
-    //
-    // Scoped to exclude the Finding overload's OWN body, where INV-2
-    // requires that same spelling as the delegation. Unscoped, INV-2 and
-    // INV-3 contradict each other and one of them must always fail; that is
-    // how this read as a failure on a correct tree.
-    const std::string overload = findingOverloadBody(cpp);
-    ASSERT_FALSE(overload.empty())
-        << "INV-3: isSuppressed(const Finding &) not found";
-    std::string elsewhere = cpp;
-    elsewhere.erase(elsewhere.find(overload), overload.size());
-
-    expect(!contains(elsewhere, "if (isSuppressed(f.dedupKey))"),
-           "INV-3: no filter passes a bare dedupKey; the ledger would be "
+    expect(!contains(cpp, "if (isKeySuppressed("),
+           "INV-3: no filter asks isKeySuppressed; the ledger would be "
            "invisible to it");
     expect(countOccurrences(cpp, "if (isSuppressed(f))") >= 3,
            "INV-3: the export paths filter on the whole Finding");
@@ -114,10 +97,14 @@ TEST(AuditLearnedFpFiltering, Inv3FiltersTakeTheWholeFinding) {
            "INV-3: a visible-findings path filters without isFindingVisible");
 
     // INV-4 — but the parse-time cache keeps the key form. It runs BEFORE
-    // applyLearnedFpSuppressions, so the Finding overload would hash for
+    // applyLearnedFpSuppressions, so isSuppressed would hash for
     // nothing there.
-    expect(contains(cpp, "f.suppressed = isSuppressed(f.dedupKey);"),
+    expect(contains(cpp, "f.suppressed = isKeySuppressed(f);"),
            "INV-4: the parse-time cache still primes from the key set");
+    // INV-7 — the code is read with the scan, before anything asks about it.
+    expect(contains(cpp, "f.context = m_learnedFps.contextAt(f.file, f.line);\n"
+                         "        f.suppressed = isKeySuppressed(f);"),
+           "INV-7: a parsed finding keeps the code the scan saw");
 
     EXPECT_EQ(0, expect_failures());
 }

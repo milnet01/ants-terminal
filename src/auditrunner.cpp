@@ -906,20 +906,6 @@ struct ParsedOutput {
     QHash<QString, QString> parseFailureReasons;
 };
 
-// ANTS-1820 — learned-FP suppression for the headless path. The GUI's
-// `applyLearnedFpSuppressions` works on `Finding` objects, which this runner
-// does not build; it reads the same ledger through the shared content
-// fingerprint. Line-based tools (cppcheck/clazy/clang-tidy/mypy) key on the
-// tool name, which is the GUI's `Finding::checkId`, so their entries match
-// across both paths. JSON tools (isJsonFindingTool) key on the tool's own
-// `check_id`, a different namespace, so their entries match only here.
-bool isLearnedFp(const QSet<QString> &learnedFps, const QString &file,
-                 const QString &checkId, const QString &message) {
-    if (learnedFps.isEmpty()) return false;
-    return learnedFps.contains(
-        ants::auditfp::computeFingerprint(file, checkId, message));
-}
-
 // ANTS-3395 — tools whose findings are a single JSON document. Their output
 // must be parsed as JSON ONLY: the line-based fallback would mis-read a
 // progress bar (bandit's Rich bar) or a log line (trivy's FATAL) as a
@@ -1109,7 +1095,7 @@ struct ProjectRules {
 ParsedOutput parseToolOutput(const QString &tool,
                              const QString &raw,
                              int sampleCap,
-                             const QSet<QString> &learnedFps,
+                             const ants::auditfp::Ledger &learnedFps,
                              // ANTS-3615 — project-local `.audit_allowlist.json`
                              // entries, empty when suppressions:"none". Applied
                              // at the same seam as the learned-FP ledger so both
@@ -1153,31 +1139,34 @@ ParsedOutput parseToolOutput(const QString &tool,
     // learned-FP ledger (ANTS-1820), the `.audit_allowlist.json` match
     // (ANTS-3615) and the fingerprint (ANTS-1870): a JSON tool's own check
     // id, or the tool name for a line-based tool, as the GUI's
-    // Finding::checkId does.
+    // Finding::checkId does. So a line-based tool's ledger entries match in
+    // the GUI too, and a JSON tool's only here.
     const auto suppressed = [&](const QString &checkId, const QString &fileStr,
-                                const QString &msg) {
+                                const QString &msg, const QString &context) {
         Finding f;
         f.source  = tool;
         f.checkId = checkId;
         f.message = msg;
         // A ledger entry may name the file either way.
         if (!AuditProject::isQuiet(f, project.quiet)
-            && !isLearnedFp(learnedFps, fileStr, checkId, msg)
-            && !isLearnedFp(learnedFps, relPath(fileStr), checkId, msg)
+            && !learnedFps.hides(fileStr, checkId, msg, context)
+            && !learnedFps.hides(relPath(fileStr), checkId, msg, context)
             && !AuditEngine::allowlisted(allowlist, checkId, fileStr, msg))
             return false;
         ++out.suppressedCount;
         return true;
     };
-    // Every finding goes into `findings` with its line-insensitive
-    // fingerprint, up to kSarifFindingsMax; only the first sampleCap become
-    // samples.
+    // Every finding, up to kSarifFindingsMax, goes into `findings` with its
+    // line-insensitive fingerprint and the code it was reported on
+    // (ANTS-7976); only the first sampleCap become samples.
     const auto record = [&](const QJsonObject &s, const QString &checkId,
-                            const QString &fileStr, const QString &msg) {
+                            const QString &fileStr, const QString &msg,
+                            const QString &context) {
         if (out.findings.size() < kSarifFindingsMax) {
             QJsonObject f = s;
             f["fp"] = ants::auditfp::computeFingerprint(relPath(fileStr), checkId, msg);
             f["tool"] = tool;   // ANTS-6540 — computeDelta's toolsRanOk
+            if (!context.isEmpty()) f["ctx"] = context;
             out.findings.append(f);
         } else {
             out.findingsTruncated = true;
@@ -1268,16 +1257,17 @@ ParsedOutput parseToolOutput(const QString &tool,
                     continue;
                 }
                 // rawCount keeps the tool's raw total, suppressions included.
-                if (suppressed(ruleStr, fileStr, msg)) continue;
-                QJsonObject s;
-                if (!fileStr.isEmpty()) s["file"] = fileStr;
                 const QJsonValue lineVal =
                     jsonFindingField(e, keys.line, {"line_number", "start.line"});
+                const QString context = learnedFps.contextAt(fileStr, lineVal.toInt());
+                if (suppressed(ruleStr, fileStr, msg, context)) continue;
+                QJsonObject s;
+                if (!fileStr.isEmpty()) s["file"] = fileStr;
                 if (lineVal.isDouble()) s["line"] = lineVal;
                 s["message"]  = internal::capMessage(msg);
                 s["rule"]     = ruleStr;
                 s["severity"] = jsonText(jsonFindingField(e, keys.severity, {"severity"}));
-                record(s, ruleStr, fileStr, msg);
+                record(s, ruleStr, fileStr, msg, context);
             }
             // ANTS-3590 — exclude the dropped placeholder entries from the raw
             // total so a clean scan reports 0, not 1.
@@ -1369,7 +1359,8 @@ ParsedOutput parseToolOutput(const QString &tool,
         // The line-based tools (cppcheck/clazy/clang-tidy/mypy) key on the
         // tool name. (shellcheck is NOT one of them — isJsonFindingTool
         // routes it down the JSON branch above.)
-        if (suppressed(tool, fileStr, msg)) continue;
+        const QString context = learnedFps.contextAt(fileStr, loc->line);
+        if (suppressed(tool, fileStr, msg, context)) continue;
         QJsonObject s;
         s["file"]    = fileStr;
         s["line"]    = loc->line;
@@ -1384,7 +1375,7 @@ ParsedOutput parseToolOutput(const QString &tool,
             const QString sev = internal::severityFromMessagePrefix(msg);
             s["severity"] = sev.isEmpty() ? QStringLiteral("UNKNOWN") : sev;
         }
-        record(s, tool, fileStr, msg);
+        record(s, tool, fileStr, msg, context);
     }
     out.rawCount = located;
     return out;
@@ -2380,7 +2371,7 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
 // ANTS-1820 — test hook delegating to the anonymous-namespace parser.
 ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
                                   int sampleCap,
-                                  const QSet<QString> &learnedFps,
+                                  const ants::auditfp::Ledger &learnedFps,
                                   const QString &allowlistPath,
                                   const QStringList &ignoredDirs,
                                   const QString &root) {
@@ -2407,8 +2398,10 @@ ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
         if (v.toObject().value(QStringLiteral("tool")).toString() != tool) allTagged = false;
     ParsedCounts c{};
     c.allFindingsNameTheirTool = allTagged;   // ANTS-6540
-    for (const QJsonValue &v : p.findings)
+    for (const QJsonValue &v : p.findings) {
         c.fingerprints << v.toObject().value(QStringLiteral("fp")).toString();
+        c.contexts << v.toObject().value(QStringLiteral("ctx")).toString();
+    }
     c.rawCount              = p.rawCount;
     c.afterFilterCount      = p.rawCount - p.suppressedCount;
     c.sampleCount           = static_cast<int>(p.samples.size());
@@ -2500,12 +2493,13 @@ QList<internal::InProcessLane> inProcessLanes() {
 
 // The envelope's preview of a findings array: at most
 // kSamplesPerToolDefault entries (NOT the caller's top_findings_count, which
-// defaults to 0), without the internal `fp`. Callers keep exact counts.
+// defaults to 0), without the internal `fp` and `ctx`. Callers keep exact counts.
 QJsonArray previewFindings(const QJsonArray &src) {
     QJsonArray out;
     for (int i = 0; i < src.size() && out.size() < kSamplesPerToolDefault; ++i) {
         QJsonObject o = src.at(i).toObject();
         o.remove(QStringLiteral("fp"));
+        o.remove(QStringLiteral("ctx"));
         out.append(o);
     }
     return out;
@@ -3300,7 +3294,7 @@ struct FindingFilters {
     // ANTS-1820 — the drift-resilient learned-FP ledger. The GUI dialog
     // records FPs into `.audit_cache/learned-fp.jsonl`; without this the
     // headless MCP/CI sweep re-surfaces every learned false positive.
-    QSet<QString> learnedFps;
+    ants::auditfp::Ledger learnedFps;
     // ANTS-3615 — the project-local cross-detector allowlist, shared with
     // the GUI dialog via AuditEngine. Compiled once per run (each entry's
     // line_regex goes through isCatastrophicRegex + hardenUserRegex inside
@@ -3320,10 +3314,10 @@ FindingFilters loadFindingFilters(const RunRequest &req, const QString &canonPro
     // A call that names its paths asked for them, skipped or not.
     if (!settings.auditSkip.isEmpty() && req.paths.isEmpty())
         f.project.skipped.emplace(AuditEngine::projectSkipEre(settings.auditSkip));
+    f.learnedFps = supp.on ? ants::auditfp::Ledger::load(canonProject)
+                           : ants::auditfp::Ledger(canonProject);
     if (supp.on) {
         f.project.quiet = settings.auditQuietRules;
-        f.learnedFps = ants::auditfp::fingerprintSet(
-            ants::auditfp::loadEntries(canonProject));
         f.allowlist = AuditEngine::loadAllowlist(supp.allowlistPath);
     }
     f.gitIgnored = AuditEngine::gitIgnoredDirs(canonProject);

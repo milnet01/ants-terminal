@@ -154,6 +154,10 @@ TEST(AuditRunBaseline, Inv2LaterRunReportsOnlyNewFindings) {
     ASSERT_TRUE(run(proj.path(), true).ok);
 
     mypy.prints(QStringLiteral("a.py:7: error: alpha\nb.py:2: error: beta\n"));
+    QFile source(proj.filePath(QStringLiteral("b.py")));   // gives beta a `ctx`
+    ASSERT_TRUE(source.open(QIODevice::WriteOnly));
+    source.write("one\ntwo\nthree\n");
+    source.close();
     const AuditRunner::RunResult r = run(proj.path(), false);
     ASSERT_TRUE(r.ok) << r.code.toStdString() << ": " << r.error.toStdString();
 
@@ -168,6 +172,7 @@ TEST(AuditRunBaseline, Inv2LaterRunReportsOnlyNewFindings) {
               QStringLiteral("b.py"));
     EXPECT_FALSE(fresh.at(0).toObject().contains("fp"))
         << "INV-2: the preview drops the internal fp";
+    EXPECT_FALSE(fresh.at(0).toObject().contains("ctx"));
     EXPECT_TRUE(sb.value("baseline_saved_at").isString());
     EXPECT_TRUE(sb.value("baseline_commit").isString());
     EXPECT_FALSE(sb.contains("unavailable_reason"));

@@ -32,8 +32,7 @@ writes the **fingerprint** ledger the audit *engine* filters on.
   created.
 - **INV-5 / the dismissal actually suppresses.** After `audit_dismiss`, the
   headless parse path (`parseWithSuppression` fed from
-  `ants::auditfp::loadEntries` + `fingerprintSet` — exactly what `runAudit`
-  does) drops that finding from `afterFilterCount` while `rawCount` keeps the
+  `ants::auditfp::Ledger::load`, as `runAudit` does) drops that finding from `afterFilterCount` while `rawCount` keeps the
   tool's true raw total. This is the end-to-end proof, not just that a line
   was appended.
 - **INV-6 / re-dismissing is a no-op, not an error.** Recording the same
@@ -93,3 +92,11 @@ writes the **fingerprint** ledger the audit *engine* filters on.
   lifted by editing the file. A file that is not the JSON the loader reads,
   or a link that leaves the project, refuses `read_failed`, and one another writer holds `write_failed`. Each
   leaves the file as it was.
+- **INV-18 / a dismissal lapses when its code changes (ANTS-7976).** The row
+  keeps `Ledger::contextAt` of each place dismissed, and hides the finding only
+  where one still matches. With `line` it covers that place; without it, every
+  place the last `audit_run` reported the fingerprint. The code is the run's
+  own reading (`ctx` in its saved findings), else `file` at `line` as it is
+  now. Where one place's code is not known, a new row covers every place: the
+  reply's `lapses_on_change` is false and it carries a `hint`. A repeat whose
+  code is not known leaves a held row as it is, with a `hint`.

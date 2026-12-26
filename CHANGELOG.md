@@ -184,6 +184,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **A dismissed audit warning comes back when the code it was about changes** (ANTS-7976)
+  Moving or re-indenting the code keeps it hidden. A dismissal covers the places you dismissed, not every copy of the same warning in the file. Dismissals made before this stay hidden until you revoke them. `audit_dismiss` says which kind you have in `lapses_on_change`.
+
 - **A search that ran out of time says to repeat it** (ANTS-5372)
   The first pass loads the files from disk, so the second is usually quick.
 
@@ -674,6 +677,9 @@ for security-relevant changes.
   one list, so a new setting cannot be left out of either.
 
 ### Security
+
+- **`project_settings` refuses to write through a linked `.ants` folder or `project.json`** (ANTS-8105)
+  A downloaded project cannot use such a link to change a file somewhere else. The refusal is `settings_linked` and names the link.
 
 - **An audit names the project's own ignore files** (ANTS-8098)
   `project_ignore_files` lists each file that makes a tool leave findings out, and

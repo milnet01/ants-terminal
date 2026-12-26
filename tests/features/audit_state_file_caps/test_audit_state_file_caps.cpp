@@ -90,6 +90,37 @@ TEST_F(AuditStateFileCaps, OversizedSuppressFileIsAppendedToNotRewritten) {
         << "the entry was not appended";
 }
 
+// INV-6 of audit_learned_fp_filtering — a .audit_suppress entry with a context
+// hides its finding only while the code is the same; one without always does.
+TEST_F(AuditStateFileCaps, SuppressionLapsesWhenItsCodeChanges) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(tmp.filePath(QStringLiteral("a.c")), "one\ntwo\nthree\n"));
+    Finding f;
+    f.checkId = QStringLiteral("rule");
+    f.file = QStringLiteral("a.c");
+    f.line = 2;
+    f.message = QStringLiteral("bad");
+    f.dedupKey = QString(24, QLatin1Char('a'));
+    const QByteArray context =
+        ants::auditfp::Ledger(tmp.path()).contextAt(f.file, f.line).toLatin1();
+    ASSERT_FALSE(context.isEmpty());
+
+    const auto hidden = [&](const QByteArray &source, const QByteArray &extra) {
+        EXPECT_TRUE(writeFile(tmp.filePath(QStringLiteral("a.c")), source));
+        EXPECT_TRUE(writeFile(tmp.filePath(QStringLiteral(".audit_suppress")),
+                              "{\"key\":\"" + f.dedupKey.toLatin1() + "\"" + extra + "}\n"));
+        f.context = ants::auditfp::Ledger(tmp.path()).contextAt(f.file, f.line);
+        Config cfg;
+        AuditDialog dlg(tmp.path(), nullptr, &cfg);
+        return dlg.isSuppressedForTest(f);
+    };
+    const QByteArray held = ",\"context\":\"" + context + "\"";
+    EXPECT_TRUE(hidden("one\ntwo\nthree\n", held));
+    EXPECT_FALSE(hidden("one\nTWO\nthree\n", held)) << "the code changed";
+    EXPECT_TRUE(hidden("one\nTWO\nthree\n", "")) << "an older entry";
+}
+
 // INV-3
 TEST_F(AuditStateFileCaps, EveryReaderUsesTheCappedRead) {
     const QString src = QString::fromStdString(

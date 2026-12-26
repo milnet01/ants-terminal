@@ -46,21 +46,13 @@ plus a backward-compatibility helper that lets existing 16-char keys in
 chain. The pre-fix `.left(16)` MUST NOT appear in `computeDedup`'s
 body.
 
-> **ANTS-4444 note.** The render sites now call `isSuppressed(f)` with the
-> whole `Finding` rather than `isSuppressed(f.dedupKey)`, and a second
-> overload taking a `Finding` sits above the one described below. Both
-> invariants here are unchanged in substance — the helper still owns the
-> legacy-key lookup, and the render sites still go through it rather than
-> touching `m_suppressedKeys` directly. Only the anchor and the argument
-> spelling moved, and the test was re-fixtured to match.
-
 **INV-2 — A backward-compatibility lookup helper exists.** Source-grep
 against `src/auditdialog.h` or `src/auditdialog.cpp`: a member
 function whose body queries `m_suppressedKeys` AND extracts a 16-char
 prefix (`.left(16)` substring lookup) of an input key — i.e. the
 helper accepts both a full 24-char match and the legacy 16-char prefix
-match. The helper name should reflect the role (`isSuppressed`,
-hasSuppression, etc.).
+match. It is `isKeySuppressed(f)`; the render sites reach it through
+`isSuppressed(f)`, which also asks the learned-false-positive ledger.
 
 **INV-3 — Render-pipeline call sites use the helper, not raw `contains`.**
 Source-grep against `src/auditdialog.cpp`: at least four call sites
@@ -81,7 +73,7 @@ export can't surface why a finding was suppressed.
 
 ### In scope
 - `computeDedup` width increase.
-- `isSuppressed` helper for backward-compat lookup.
+- `isKeySuppressed` helper for backward-compat lookup.
 - Transparent rewrite of seven `m_suppressedKeys.contains(f.dedupKey)`
   call sites to use the helper.
 - Reasons map populated alongside the keys set.

@@ -5,6 +5,7 @@
 #include "auditcachedir.h"
 #include "secureio.h"
 #include "configbackup.h"  // ConfigWriteLock — ANTS-1989
+#include "pathvalidation.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -12,6 +13,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -39,6 +41,24 @@ QString stripLocation(const QString &message) {
     return trimmed;
 }
 
+QString hash16(const QString &text) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256)
+            .toHex()
+            .left(16));
+}
+
+// The places a dismissal covers once `added` joins it. `held` empty covers
+// every place already. `added` empty names none, so it changes nothing: a
+// repeat whose code is not known must not make the dismissal permanent.
+QStringList mergedContexts(const QStringList &held, const QStringList &added) {
+    if (held.isEmpty()) return {};
+    QStringList out = held;
+    for (const QString &c : added)
+        if (!out.contains(c)) out.append(c);
+    return out;
+}
+
 }  // namespace
 
 bool Entry::isValid() const {
@@ -53,12 +73,8 @@ QString computeFingerprint(const QString &file,
     // "%2"/"%3" inside `file` is never re-read as a placeholder. The
     // chained single-arg form is the one that would be, which is the
     // opposite of what this comment used to say. Mirrors computeDedup.
-    const QString raw = QString(QStringLiteral("%1|%2|%3"))
-                            .arg(file, checkId, stripLocation(message));
-    return QString::fromLatin1(
-        QCryptographicHash::hash(raw.toUtf8(), QCryptographicHash::Sha256)
-            .toHex()
-            .left(16));
+    return hash16(QString(QStringLiteral("%1|%2|%3"))
+                      .arg(file, checkId, stripLocation(message)));
 }
 
 QList<Entry> loadEntries(const QString &projectPath) {
@@ -87,6 +103,8 @@ QList<Entry> loadEntries(const QString &projectPath) {
         e.rule        = o.value(QStringLiteral("rule")).toString();
         e.reason      = o.value(QStringLiteral("reason")).toString();
         e.timestamp   = o.value(QStringLiteral("timestamp")).toString();
+        const QJsonArray contexts = o.value(QStringLiteral("contexts")).toArray();
+        for (const QJsonValue &c : contexts) e.contexts.append(c.toString());
         if (!e.isValid()) continue;
 
         const auto seen = positions.constFind(e.fingerprint);
@@ -110,11 +128,44 @@ QList<Entry> loadEntries(const QString &projectPath) {
     return out;
 }
 
-QSet<QString> fingerprintSet(const QList<Entry> &entries) {
-    QSet<QString> s;
-    s.reserve(entries.size());
-    for (const Entry &e : entries) s.insert(e.fingerprint);
-    return s;
+Ledger Ledger::load(const QString &projectPath) {
+    Ledger ledger(projectPath);
+    const QList<Entry> entries = loadEntries(projectPath);
+    for (const Entry &e : entries) ledger.add(e.fingerprint, e.contexts);
+    return ledger;
+}
+
+void Ledger::add(const QString &fingerprint, const QStringList &contexts) {
+    const auto held = m_contexts.find(fingerprint);
+    if (held == m_contexts.end())
+        m_contexts.insert(fingerprint, contexts);
+    else
+        *held = mergedContexts(*held, contexts);
+}
+
+bool Ledger::hides(const QString &file, const QString &checkId,
+                   const QString &message, const QString &context) const {
+    if (m_contexts.isEmpty()) return false;   // no hash per finding
+    const auto held =
+        m_contexts.constFind(computeFingerprint(file, checkId, message));
+    if (held == m_contexts.constEnd()) return false;
+    return held->isEmpty() || held->contains(context);
+}
+
+QString Ledger::contextAt(const QString &file, int line) const {
+    if (m_root.isEmpty() || file.isEmpty() || line <= 0) return {};
+    const QString path = QDir(m_root).absoluteFilePath(file);
+    QFile inside;   // a tool may name a file outside the project
+    if (!PathValidation::openInsideProject(inside, m_root, path)) return {};
+    const QStringList lines = m_files.lines(path);
+    if (line > lines.size()) return {};
+    QStringList shown;
+    for (qsizetype i = line - 2; i <= line; ++i)
+        shown.append(lines.value(i).trimmed());
+    const QString code = shown.join(QLatin1Char('\n'));
+    // Blank lines, or a file past AuditLineCache's size limit, tell nothing.
+    if (code.trimmed().isEmpty()) return {};
+    return hash16(code);
 }
 
 namespace {
@@ -148,16 +199,22 @@ QByteArray planRecords(QList<Entry> stored, const QList<RecordRequest> &requests
             positions.erase(at);
         } else if (at != positions.constEnd()) {
             const Entry &held = stored.at(*at);
-            if (!request.replaceReason || held.reason == e.reason) {
+            const bool newReason = request.replaceReason
+                && !e.reason.isEmpty() && held.reason != e.reason;
+            const QStringList contexts = mergedContexts(held.contexts, e.contexts);
+            if (!newReason && contexts == held.contexts) {
                 result.outcome = RecordOutcome::AlreadyRecorded;
                 result.entry = held;
                 results->append(result);
                 continue;
             }
-            // A correction to the reason, so the finding keeps the rule it was
-            // recorded under: a fingerprint alone does not prove a new one.
+            // The finding keeps the rule it was recorded under: a fingerprint
+            // alone does not prove a new one.
             e.rule = held.rule;
-            result.outcome = RecordOutcome::ReasonReplaced;
+            e.contexts = contexts;
+            if (!newReason && !held.reason.isEmpty()) e.reason = held.reason;
+            result.outcome = newReason ? RecordOutcome::ReasonReplaced
+                                       : RecordOutcome::Recorded;
             stored[*at] = e;
         } else {
             result.outcome = RecordOutcome::Recorded;
@@ -172,6 +229,8 @@ QByteArray planRecords(QList<Entry> stored, const QList<RecordRequest> &requests
         o[QStringLiteral("rule")]        = e.rule;
         o[QStringLiteral("reason")]      = e.reason;
         o[QStringLiteral("timestamp")]   = e.timestamp;
+        if (!e.contexts.isEmpty())
+            o[QStringLiteral("contexts")] = QJsonArray::fromStringList(e.contexts);
         if (request.revoke) o[QStringLiteral("revoked")] = true;
         // ANTS-1824 — one write() for record + newline. The file is opened
         // O_APPEND, so a single write lands atomically at EOF; the pre-fix

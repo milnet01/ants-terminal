@@ -173,8 +173,7 @@ TEST(AuditDismiss, Inv5DismissalSuppressesInHeadlessParse) {
     ASSERT_TRUE(tmp.isValid());
     RemoteControl rc(nullptr);
 
-    const QSet<QString> before = ants::auditfp::fingerprintSet(
-        ants::auditfp::loadEntries(tmp.path()));
+    const auto before = ants::auditfp::Ledger::load(tmp.path());
     const AuditRunner::internal::ParsedCounts pre =
         AuditRunner::internal::parseWithSuppression(kRule, kRaw, 10, before);
     ASSERT_EQ(pre.rawCount, 1) << "fixture must parse as one finding";
@@ -183,8 +182,7 @@ TEST(AuditDismiss, Inv5DismissalSuppressesInHeadlessParse) {
     ASSERT_TRUE(rc.cmdAuditDismiss(dismissReq(tmp.path())).object()
                     .value(QStringLiteral("ok")).toBool());
 
-    const QSet<QString> after = ants::auditfp::fingerprintSet(
-        ants::auditfp::loadEntries(tmp.path()));
+    const auto after = ants::auditfp::Ledger::load(tmp.path());
     const AuditRunner::internal::ParsedCounts post =
         AuditRunner::internal::parseWithSuppression(kRule, kRaw, 10, after);
     EXPECT_EQ(post.rawCount, 1)
@@ -218,7 +216,8 @@ TEST(AuditDismiss, Inv6RepeatReportsTheStoredReason) {
     const QJsonObject first = rc.cmdAuditDismiss(dismissReq(tmp.path())).object();
     EXPECT_EQ(first.value(QStringLiteral("outcome")).toString(),
               QStringLiteral("recorded"));
-    EXPECT_FALSE(first.contains(QStringLiteral("hint")));
+    EXPECT_FALSE(first.value(QStringLiteral("hint")).toString()
+                     .contains(QStringLiteral("replace_reason")));
 
     QJsonObject again = dismissReq(tmp.path());
     const QJsonObject same = rc.cmdAuditDismiss(again).object();
@@ -502,8 +501,7 @@ TEST(AuditDismiss, Inv12RevokeLiftsTheSuppression) {
     const auto shown = [&tmp] {
         return AuditRunner::internal::parseWithSuppression(
                    kRule, kRaw, 10,
-                   ants::auditfp::fingerprintSet(
-                       ants::auditfp::loadEntries(tmp.path())))
+                   ants::auditfp::Ledger::load(tmp.path()))
             .afterFilterCount;
     };
     ASSERT_TRUE(rc.cmdAuditDismiss(dismissReq(tmp.path())).object()
@@ -722,6 +720,120 @@ TEST(AuditDismiss, Inv15FindsTheMessageInTheLastRun) {
     EXPECT_TRUE(several.contains("line 42") && several.contains("line 90")) << several.toStdString();
     EXPECT_EQ(dismiss("memleak", 42).value("code").toString(), "bad_args");
     EXPECT_EQ(dismiss("nullPointer", 0).value("code").toString(), "bad_args");
+}
+
+// INV-18 — a dismissal lapses when the code it was made on changes, survives an
+// edit elsewhere, and with `line` covers that place alone.
+TEST(AuditDismiss, Inv18LapsesWhenTheFlaggedCodeChanges) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const auto writeSource = [&tmp](const QByteArray &body) {
+        ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("src")));
+        QFile f(tmp.path() + QStringLiteral("/src/foo.cpp"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(body);
+    };
+    // How many of the findings reported at `lines` audit_run would show.
+    const auto shown = [&tmp](const QList<int> &lines) {
+        QString raw;
+        for (int line : lines)
+            raw += QStringLiteral("src/foo.cpp:%1:7: warning: bogus thing here "
+                                  "[uselessAssignment]\n").arg(line);
+        return AuditRunner::internal::parseWithSuppression(
+                   kRule, raw, 10, ants::auditfp::Ledger::load(tmp.path()))
+            .afterFilterCount;
+    };
+    const auto dismiss = [&](int line) {
+        QJsonObject req = dismissReq(tmp.path());
+        if (line) req[QStringLiteral("line")] = line;
+        return rc.cmdAuditDismiss(req).object();
+    };
+
+    writeSource("a\nint x = 1;\nb\nc\nint y = 2;\nd\n");
+    const QJsonObject first = dismiss(2);
+    EXPECT_TRUE(first.value(QStringLiteral("lapses_on_change")).toBool());
+    EXPECT_EQ(shown({2}), 0);
+    EXPECT_EQ(shown({5}), 1) << "the other place was not dismissed";
+    EXPECT_EQ(dismiss(2).value(QStringLiteral("outcome")).toString(),
+              QStringLiteral("already_recorded"));
+
+    // A second place joins the first, and a line added above moves both.
+    EXPECT_EQ(dismiss(5).value(QStringLiteral("outcome")).toString(),
+              QStringLiteral("recorded"));
+    writeSource("new\na\n    int x = 1;\nb\nc\nint y = 2;\nd\n");
+    EXPECT_EQ(shown({3, 6}), 0) << "moved and re-indented, not changed";
+
+    writeSource("new\na\nint x = 9;\nb\nc\nint y = 2;\nd\n");
+    EXPECT_EQ(shown({3}), 1) << "the flagged line changed";
+    EXPECT_EQ(shown({6}), 0) << "this one did not";
+
+    // A repeat with no line, and no run to say where it was reported, does not
+    // make the dismissal permanent.
+    const QJsonObject repeat = dismiss(0);
+    EXPECT_EQ(repeat.value(QStringLiteral("outcome")).toString(),
+              QStringLiteral("already_recorded"));
+    EXPECT_TRUE(repeat.value(QStringLiteral("lapses_on_change")).toBool());
+    EXPECT_FALSE(repeat.value(QStringLiteral("hint")).toString().isEmpty());
+    EXPECT_EQ(shown({3}), 1);
+
+    // A first dismissal like that holds everywhere, and says so.
+    ASSERT_TRUE(QFile::remove(ledgerPath(tmp.path())));
+    const QJsonObject everywhere = dismiss(0);
+    EXPECT_FALSE(everywhere.value(QStringLiteral("lapses_on_change")).toBool(true));
+    EXPECT_FALSE(everywhere.value(QStringLiteral("hint")).toString().isEmpty());
+    EXPECT_EQ(shown({3, 6}), 0);
+}
+
+// INV-18 — a run saves the code of each finding it reports, for the verb.
+TEST(AuditDismiss, Inv18ARunSavesTheCodeOfEachFinding) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile f(tmp.path() + QStringLiteral("/a.c"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("one\ntwo\nthree\n");
+    f.close();
+    const ants::auditfp::Ledger ledger(tmp.path());
+    const auto saved = [&ledger](const QString &tool, const QString &raw) {
+        return AuditRunner::internal::parseWithSuppression(tool, raw, 10, ledger).contexts;
+    };
+    const QString code = ledger.contextAt(QStringLiteral("a.c"), 2);
+    ASSERT_FALSE(code.isEmpty());
+    EXPECT_EQ(saved(kRule, QStringLiteral("a.c:2:1: warning: x\na.c:9:1: warning: y\n")),
+              (QStringList{code, QString()}));
+    EXPECT_EQ(saved(QStringLiteral("shellcheck"),
+                    QStringLiteral(R"([{"file":"a.c","line":2,"code":1,"level":"error","message":"x"}])")),
+              QStringList{code});
+}
+
+// INV-18 — with no `line`, the last run says which places and what their code was.
+TEST(AuditDismiss, Inv18TakesTheCodeFromTheLastRun) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    RemoteControl rc(nullptr);
+    const QString fp = ants::auditfp::computeFingerprint(kFile, kRule, kMessage);
+    const auto finding = [&fp](int line, const QString &context) {
+        QJsonObject f{{"file", kFile}, {"line", line}, {"rule", kRule}, {"tool", kRule},
+                      {"message", kMessage}, {"fp", fp}};
+        if (!context.isEmpty()) f["ctx"] = context;
+        return f;
+    };
+    const QString a(16, QLatin1Char('a')), b(16, QLatin1Char('b'));
+    const auto dismissAfter = [&](const QJsonArray &run, int line) {
+        QJsonObject prior;
+        AuditCache::recordRun(tmp.path(), {{"iso_timestamp", "2026-01-01T00:00:00Z"},
+                                           {"commit", "abc1234"}}, &prior, run);
+        QFile::remove(ledgerPath(tmp.path()));
+        QJsonObject req{{"caller_cwd", tmp.path()}, {"rule", kRule}, {"fingerprint", fp}};
+        if (line) req["line"] = line;
+        EXPECT_TRUE(rc.cmdAuditDismiss(req).object().value("ok").toBool());
+        const auto entries = ants::auditfp::loadEntries(tmp.path());
+        return entries.isEmpty() ? QStringList{QStringLiteral("none")} : entries.first().contexts;
+    };
+    EXPECT_EQ(dismissAfter({finding(2, a), finding(5, b)}, 0), (QStringList{a, b}));
+    EXPECT_EQ(dismissAfter({finding(2, a), finding(5, b)}, 5), QStringList{b});
+    EXPECT_EQ(dismissAfter({finding(2, a), finding(5, {})}, 0), QStringList{})
+        << "a place whose code is unknown would otherwise stay reported";
 }
 
 namespace {

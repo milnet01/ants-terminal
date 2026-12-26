@@ -29,6 +29,8 @@ TEST(AuditSuppressionSave, RunClearsTheLineCache) {
     ASSERT_FALSE(body.isEmpty()) << "runAudit not found";
     EXPECT_TRUE(body.contains(QStringLiteral("m_fileLineCache.clear()")))
         << "a run reuses the last run's cached lines, missing new inline suppressions";
+    EXPECT_TRUE(body.contains(QStringLiteral("m_learnedFps.forgetFiles()")))
+        << "a run checks dismissals against the last run's code";
 }
 
 // INV-2
@@ -39,7 +41,7 @@ TEST(AuditSuppressionSave, UnsavedSuppressionDoesNotHide) {
     EXPECT_TRUE(body.contains(QStringLiteral("&& sf.commit()")))
         << "the rewrite ignores QSaveFile::commit()";
     const int guard = body.indexOf(QStringLiteral("if (!saved)"));
-    const int insert = body.indexOf(QStringLiteral("m_suppressedKeys.insert(dedupKey)"));
+    const int insert = body.indexOf(QStringLiteral("m_suppressedKeys.insert(dedupKey, context)"));
     ASSERT_GE(guard, 0) << "saveSuppression never checks whether the save worked";
     ASSERT_GE(insert, 0);
     EXPECT_LT(guard, insert)
@@ -137,7 +139,7 @@ TEST(AuditSuppressionSave, FailedSaveStopsTheCaller) {
         QStringLiteral("void AuditDialog::onResultAnchorClicked("));
     ASSERT_FALSE(caller.isEmpty()) << "onResultAnchorClicked not found";
     const int stop = caller.indexOf(
-        QStringLiteral("if (!saveSuppression(key, ruleId, reason)) return;"));
+        QStringLiteral("if (!saveSuppression(key, ruleId, reason, f.context)) return;"));
     const int learned = caller.indexOf(QStringLiteral("ants::auditfp::appendEntry("));
     ASSERT_GE(stop, 0) << "the caller reports Suppressed after a failed save";
     ASSERT_GE(learned, 0);

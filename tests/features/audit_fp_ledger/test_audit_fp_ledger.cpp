@@ -53,7 +53,74 @@ TEST(AuditFpLedger, AppendLoadRoundTrip) {
     EXPECT_EQ(loaded.first().fingerprint, e.fingerprint);
     EXPECT_EQ(loaded.first().rule, e.rule);
     EXPECT_FALSE(loaded.first().timestamp.isEmpty()) << "timestamp auto-stamped";
-    EXPECT_TRUE(ants::auditfp::fingerprintSet(loaded).contains(e.fingerprint));
+    EXPECT_TRUE(loaded.first().contexts.isEmpty());
+}
+
+// INV-11 — contexts round-trip, a new place joins the held ones, correcting a
+// reason keeps them, and an entry without any covers every place.
+TEST(AuditFpLedger, ContextsMergePerFingerprint) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto record = [&dir](const QStringList &contexts, const char *reason,
+                               bool replaceReason) {
+        ants::auditfp::RecordRequest r;
+        r.entry.fingerprint = "00112233445566aa";
+        r.entry.reason = QString::fromLatin1(reason);
+        r.entry.contexts = contexts;
+        r.replaceReason = replaceReason;
+        const auto results = ants::auditfp::recordEntries(dir.path(), {r});
+        return results ? results->first().entry : Entry{};
+    };
+    const auto held = [&dir] { return ants::auditfp::loadEntries(dir.path()).value(0); };
+
+    record({"a"}, "first", false);
+    EXPECT_EQ(held().contexts, QStringList{"a"});
+    record({"b"}, "other", false);
+    EXPECT_EQ(held().contexts, (QStringList{"a", "b"}));
+    EXPECT_EQ(held().reason, QStringLiteral("first")) << "replace_reason was not given";
+    record({}, "second", true);
+    record({}, "third", false);
+    EXPECT_EQ(held().contexts, (QStringList{"a", "b"})) << "code not known widens nothing";
+    EXPECT_EQ(held().reason, QStringLiteral("second"));
+}
+
+// INV-11 — an entry with no contexts already covers every place.
+TEST(AuditFpLedger, AnEntryWithNoContextsStaysThatWay) {
+    ants::auditfp::Ledger ledger;
+    const QString fp = ants::auditfp::computeFingerprint("a.c", "rule", "bad");
+    ledger.add(fp);
+    ledger.add(fp, {"a"});
+    EXPECT_TRUE(ledger.hides("a.c", "rule", "bad", "b"));
+    EXPECT_TRUE(ledger.hides("a.c", "rule", "bad", {}));
+}
+
+// INV-12 — the context of a line, and where there is none.
+TEST(AuditFpLedger, ContextIsTheLineAndItsNeighbours) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.path() + QStringLiteral("/a.c");
+    ants::auditfp::Ledger ledger(dir.path());
+    const auto contextOf = [&](const QByteArray &body, int line) {
+        QFile f(path);
+        EXPECT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(body);
+        f.close();
+        ledger.forgetFiles();
+        return ledger.contextAt(QStringLiteral("a.c"), line);
+    };
+    const QString base = contextOf("w\nx\ny\nz\n", 2);
+    EXPECT_EQ(base.size(), 16);
+    EXPECT_EQ(contextOf("0\nw\n\tx \r\ny\nQ\n", 3), base) << "moved, re-indented";
+    EXPECT_NE(contextOf("W\nx\ny\nz\n", 2), base) << "the line above";
+    EXPECT_NE(contextOf("w\nX\ny\nz\n", 2), base);
+    EXPECT_NE(contextOf("w\nx\nY\nz\n", 2), base) << "the line below";
+    EXPECT_FALSE(contextOf("only", 1).isEmpty());
+    EXPECT_TRUE(contextOf("\n \n\nx\n", 2).isEmpty()) << "blank lines tell nothing";
+    EXPECT_TRUE(contextOf(QByteArray(AuditLineCache::kMaxFileBytes, 'x'), 1).isEmpty())
+        << "too large to read";
+    for (int line : {-1, 0, 9}) EXPECT_TRUE(ledger.contextAt(path, line).isEmpty()) << line;
+    EXPECT_TRUE(ledger.contextAt(QStringLiteral("absent.c"), 1).isEmpty());
+    EXPECT_TRUE(ledger.contextAt(QStringLiteral("/etc/passwd"), 1).isEmpty());
 }
 
 // INV-4 — missing file empty; malformed line skipped.
@@ -130,8 +197,8 @@ TEST(AuditFpLedger, FilterMarksMatchingSuppressed) {
     miss.message = "src/bar.cpp:9:1: warning: different thing";
 
     QList<Finding> findings = {hit, miss};
-    QSet<QString> learned;
-    learned.insert(ants::auditfp::computeFingerprint(
+    ants::auditfp::Ledger learned;
+    learned.add(ants::auditfp::computeFingerprint(
         hit.file, hit.checkId, hit.message));
 
     const int marked = AuditEngine::applyLearnedFpSuppressions(findings, learned);
@@ -146,8 +213,8 @@ TEST(AuditFpLedger, FilterMarksMatchingSuppressed) {
 // FP recorded via the GUI (keyed on the full-line Finding::message) suppresses
 // the matching finding the runner sees in raw tool output (stripped message).
 TEST(AuditFpLedger, HeadlessRunnerSuppressesLearnedFp) {
-    QSet<QString> learned;
-    learned.insert(ants::auditfp::computeFingerprint(
+    ants::auditfp::Ledger learned;
+    learned.add(ants::auditfp::computeFingerprint(
         "src/foo.cpp", "cppcheck",
         "src/foo.cpp:42:7: warning: bogus thing [-Wunused]"));
 
@@ -229,8 +296,8 @@ TEST(AuditFpLedger, GuiAndRunnerParseToolLinesAlike) {
         EXPECT_TRUE(gui.first().file.endsWith(QLatin1String(".cpp")))
             << "the GUI found no file in: " << line.toStdString();
 
-        QSet<QString> learned;
-        learned.insert(ants::auditfp::computeFingerprint(
+        ants::auditfp::Ledger learned;
+        learned.add(ants::auditfp::computeFingerprint(
             gui.first().file, check.id, gui.first().message));
         const auto counts = AuditRunner::internal::parseWithSuppression(
             QStringLiteral("cppcheck"), line, 10, learned);

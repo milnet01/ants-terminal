@@ -210,7 +210,7 @@ TEST(AuditRunDelta, Ants6622AbsoluteFindingPathMatchesChangedFile) {
 TEST(AuditRunDelta, Ants6622AfterFilterCountPastTheFindingsCap) {
     const int total = 10005;
     QJsonArray arr;
-    QSet<QString> learned;
+    ants::auditfp::Ledger learned;
     for (int i = 0; i < total; ++i) {
         const QString msg = QStringLiteral("leak %1").arg(i);
         QJsonObject e;
@@ -219,7 +219,7 @@ TEST(AuditRunDelta, Ants6622AfterFilterCountPastTheFindingsCap) {
         e["check_id"] = QStringLiteral("r1");
         arr.append(e);
         if (i < 10)
-            learned.insert(ants::auditfp::computeFingerprint(
+            learned.add(ants::auditfp::computeFingerprint(
                 QStringLiteral("a.py"), QStringLiteral("r1"), msg));
     }
     const QString raw = QString::fromUtf8(

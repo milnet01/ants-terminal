@@ -20,6 +20,8 @@
 #include <functional>
 #include <optional>
 
+namespace ants::auditfp { class Ledger; }
+
 class ToggleSwitch;  // Forward decl only — declared here for the
                      // AuditCheck.toggle pointer field. The widget
                      // type itself is GUI-side; engine consumers
@@ -102,6 +104,9 @@ struct Finding {
     QString source;
     QString file;
     int     line = -1;
+    // ANTS-7976 — auditfp::Ledger::contextAt() of file and line, as the scan
+    // read them. The Audit dialog sets it once the finding is parsed.
+    QString context;
     QString message;
     QString dedupKey;
     // Cross-tool corroboration flag: AuditDialog::enrichFindings sets it
@@ -227,14 +232,13 @@ QString computeDedup(const QString &file, int line,
 // TRUE_POSITIVE ≥80; clamped to [0, 100].
 int computeConfidence(const Finding &f);
 
-// ANTS-1708 — mark findings whose line-independent content fingerprint
-// (ants::auditfp::computeFingerprint) is in the learned-FP ledger set as
-// `suppressed = true`, recording `aiReasoning` as a "learned FP" note when it
+// ANTS-1708 — mark findings a dismissal in the learned-FP ledger hides
+// (ants::auditfp::Ledger::hides) as `suppressed = true`, recording `aiReasoning` as a "learned FP" note when it
 // is otherwise empty. Mirrors the .audit_suppress mark semantics (surfaces in
 // SARIF suppressions[] rather than dropping). Returns the count newly marked.
 // Shared by the GUI dialog and the headless audit_run path (ANTS-1706).
 int applyLearnedFpSuppressions(QList<Finding> &findings,
-                               const QSet<QString> &learnedFingerprints);
+                               const ants::auditfp::Ledger &learnedFps);
 
 // ANTS-3506 — pure inline-suppress-token predicate (moved here from
 // AuditDialog, where it was trapped in the QDialog TU). Does

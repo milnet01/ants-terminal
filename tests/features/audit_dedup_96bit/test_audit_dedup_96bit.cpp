@@ -72,33 +72,20 @@ TEST(AuditDedup96Bit, Main) {
         fail("INV-1: computeDedup still truncates with the pre-fix .left(16).");
     }
 
-    // INV-2 — backward-compat helper exists. Try the canonical name
-    // first (isSuppressed); fall back to any *Suppressed* helper. Body
-    // must reference both m_suppressedKeys AND a `.left(16)` legacy
-    // prefix lookup.
-    // ANTS-4444 added an isSuppressed(const Finding &) overload ABOVE this
-    // one, and extractFnBody takes the FIRST match — so an unqualified
-    // extract began scraping the wrong body and this invariant failed on a
-    // tree that still satisfies it. Anchor on the QString overload, which
-    // is the one carrying the legacy-key contract.
-    const auto qsOverloadAt =
-        cpp.find("bool AuditDialog::isSuppressed(const QString &");
-    const std::string helperBody =
-        (qsOverloadAt == std::string::npos)
-            ? std::string()
-            : extractFnBody(cpp.substr(qsOverloadAt),
-                            "AuditDialog::isSuppressed");
+    // INV-2 — the backward-compat helper reads m_suppressedKeys and tries the
+    // `.left(16)` legacy prefix.
+    const std::string helperBody = extractFnBody(cpp, "AuditDialog::isKeySuppressed");
     if (helperBody.empty()) {
-        fail("INV-2: no `bool AuditDialog::isSuppressed(...) const` "
+        fail("INV-2: no `bool AuditDialog::isKeySuppressed(...) const` "
              "helper found. Render sites need a single point that "
              "encapsulates the legacy-key backward-compat lookup.");
     } else {
         if (helperBody.find("m_suppressedKeys") == std::string::npos)
-            fail("INV-2: isSuppressed body does not reference "
+            fail("INV-2: isKeySuppressed body does not reference "
                  "m_suppressedKeys — the helper isn't the suppression "
                  "lookup it claims to be.");
         if (helperBody.find(".left(16)") == std::string::npos)
-            fail("INV-2: isSuppressed body lacks a `.left(16)` legacy-prefix "
+            fail("INV-2: isKeySuppressed body lacks a `.left(16)` legacy-prefix "
                  "fallback path. Without it, existing user "
                  "~/.audit_suppress 16-char keys won't match new 24-char "
                  "findings.");
@@ -106,8 +93,8 @@ TEST(AuditDedup96Bit, Main) {
 
     // INV-3 — render sites use the helper, not raw m_suppressedKeys.contains
     // on a Finding's dedupKey. Tighten by counting only `f.dedupKey` field
-    // accesses, which excludes bare `dedupKey` parameter accesses inside
-    // isSuppressed itself and saveSuppression's de-dup-on-insert.
+    // accesses, which excludes bare `dedupKey` parameter accesses in
+    // saveSuppression's de-dup-on-insert.
     std::regex rawFieldContains(
         R"(m_suppressedKeys\.contains\(\s*f\.dedupKey)");
     int rawCount = 0;

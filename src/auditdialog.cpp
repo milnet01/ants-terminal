@@ -1490,8 +1490,7 @@ void AuditDialog::loadSuppressions() {
     // ANTS-1708 — drift-resilient learned-FP ledger, loaded alongside the
     // line-grain .audit_suppress. Keyed by content fingerprint so a learned
     // false positive stays hidden after edits shift its line number.
-    m_learnedFpFingerprints = ants::auditfp::fingerprintSet(
-        ants::auditfp::loadEntries(m_projectPath));
+    m_learnedFps = ants::auditfp::Ledger::load(m_projectPath);
 
     QByteArray suppressBytes;
     if (!readAuditStateFile(suppressionPath(), &suppressBytes)) return;
@@ -1507,7 +1506,7 @@ void AuditDialog::loadSuppressions() {
                 const QJsonObject o = doc.object();
                 const QString key = o.value("key").toString();
                 if (!key.isEmpty()) {
-                    m_suppressedKeys.insert(key);
+                    m_suppressedKeys.insert(key, o.value("context").toString());
                     const QString reason = o.value("reason").toString();
                     if (!reason.isEmpty())
                         m_suppressionReasons.insert(key, reason);
@@ -1519,29 +1518,29 @@ void AuditDialog::loadSuppressions() {
 
         // v1 legacy: first whitespace-delimited token is the key.
         static const QRegularExpression reWs(R"(\s+)");  // ANTS-1647
-        m_suppressedKeys.insert(line.section(reWs, 0, 0));
+        m_suppressedKeys.insert(line.section(reWs, 0, 0), QString());
     }
 }
 
 // ANTS-4444 — checked LIVE, for the same reason the dedupKey lookup is:
 // a false positive learned after this audit ran must take effect without a
-// re-run, which the cached `f.suppressed` flag cannot express. The empty
-// check keeps the common case free of a SHA-256 per finding per render.
+// re-run, which the cached `f.suppressed` flag cannot express.
 bool AuditDialog::isSuppressed(const Finding &f) const {
-    if (isSuppressed(f.dedupKey) || AuditProject::isQuiet(f, m_project.quietRules)) return true;
-    if (m_learnedFpFingerprints.isEmpty()) return false;
-    return m_learnedFpFingerprints.contains(
-        ants::auditfp::computeFingerprint(f.file, f.checkId, f.message));
+    return isKeySuppressed(f) || AuditProject::isQuiet(f, m_project.quietRules)
+        || m_learnedFps.hides(f.file, f.checkId, f.message, f.context);
 }
 
-bool AuditDialog::isSuppressed(const QString &dedupKey) const {
-    if (dedupKey.isEmpty()) return false;
-    if (m_suppressedKeys.contains(dedupKey)) return true;
+bool AuditDialog::isKeySuppressed(const Finding &f) const {
+    if (f.dedupKey.isEmpty() || m_suppressedKeys.isEmpty()) return false;
     // Legacy 0.7.28-and-earlier keys are 16 hex chars; new keys are 24.
     // Match the legacy prefix so existing user suppressions keep working
     // after the dedup-width upgrade.
-    if (dedupKey.size() >= 16 && m_suppressedKeys.contains(dedupKey.left(16)))
-        return true;
+    for (const QString &key : {f.dedupKey, f.dedupKey.left(16)}) {
+        const auto held = m_suppressedKeys.constFind(key);
+        if (held != m_suppressedKeys.constEnd()
+            && (held->isEmpty() || *held == f.context))
+            return true;
+    }
     return false;
 }
 
@@ -1560,9 +1559,14 @@ QString AuditDialog::hardenUserRegex(const QString &pattern) {
 
 bool AuditDialog::saveSuppression(const QString &dedupKey,
                                   const QString &ruleId,
-                                  const QString &reason) {
+                                  const QString &reason,
+                                  const QString &context) {
     if (dedupKey.isEmpty()) return false;
-    if (m_suppressedKeys.contains(dedupKey)) return true;
+    // ANTS-7976 — an entry made on other code hides nothing now, so a new one
+    // supersedes it.
+    if (const auto held = m_suppressedKeys.constFind(dedupKey);
+        held != m_suppressedKeys.constEnd() && (held->isEmpty() || *held == context))
+        return true;
 
     // Build the new JSONL entry.
     QJsonObject entry;
@@ -1570,6 +1574,7 @@ bool AuditDialog::saveSuppression(const QString &dedupKey,
     entry["rule"]      = ruleId;
     entry["reason"]    = reason;
     entry["timestamp"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    if (!context.isEmpty()) entry["context"] = context;
 
     const QString path = suppressionPath();
     // ANTS-5083 — lock the read and the rewrite against another instance
@@ -1663,7 +1668,7 @@ bool AuditDialog::saveSuppression(const QString &dedupKey,
                 QStringLiteral("Could not save the suppression to %1").arg(path));
         return false;
     }
-    m_suppressedKeys.insert(dedupKey);
+    m_suppressedKeys.insert(dedupKey, context);
     if (!reason.isEmpty())
         m_suppressionReasons.insert(dedupKey, reason);
     return true;
@@ -1747,7 +1752,7 @@ void AuditDialog::onResultAnchorClicked(const QUrl &url) {
 
     const QString ruleId = f.checkId.isEmpty() ? QStringLiteral("unknown") : f.checkId;
     // ANTS-6384 — a failed save has already said so; record nothing more.
-    if (!saveSuppression(key, ruleId, reason)) return;
+    if (!saveSuppression(key, ruleId, reason, f.context)) return;
 
     // ANTS-1708 — also record a drift-resilient learned-FP entry keyed by the
     // line-independent content fingerprint, so the suppression survives later
@@ -1758,8 +1763,9 @@ void AuditDialog::onResultAnchorClicked(const QUrl &url) {
             f.file, f.checkId, f.message);
         e.rule   = ruleId;
         e.reason = reason;
+        if (!f.context.isEmpty()) e.contexts = {f.context};
         if (ants::auditfp::appendEntry(m_projectPath, e))
-            m_learnedFpFingerprints.insert(e.fingerprint);
+            m_learnedFps.add(e.fingerprint, e.contexts);
     }
 
     // 0.6.31 self-learning — record the suppression in the rule-quality
@@ -2726,6 +2732,7 @@ void AuditDialog::runAudit() {
     // during the run; left over from the last run, it missed an inline
     // suppression added in between.
     m_fileLineCache.clear();
+    m_learnedFps.forgetFiles();   // ANTS-7976
     m_cancelled = false;
     ++m_runGeneration;  // ANTS-5067 — a lane result from an earlier run is dropped
     // ANTS-5084 — reset before the git wait too: a Cancel during it must not
@@ -3195,7 +3202,8 @@ void AuditDialog::handleCheckOutput(int index, const QString &output,
     // paths (results pane, HTML export, summary) continue to filter on
     // isSuppressed and never display them.
     for (Finding &f : parsed) {
-        f.suppressed = isSuppressed(f.dedupKey);
+        f.context = m_learnedFps.contextAt(f.file, f.line);
+        f.suppressed = isKeySuppressed(f);
         if (!f.suppressed && AuditProject::isQuiet(f, m_project.quietRules)) {
             f.suppressed = true;
             f.aiReasoning = QStringLiteral("kept quiet in the project's settings");
@@ -3205,7 +3213,7 @@ void AuditDialog::handleCheckOutput(int index, const QString &output,
     // ledger, keyed by line-independent content fingerprint. Route through
     // the shared AuditEngine filter rather than inlining its body so the
     // GUI and the headless audit_run path stay in lockstep.
-    AuditEngine::applyLearnedFpSuppressions(parsed, m_learnedFpFingerprints);
+    AuditEngine::applyLearnedFpSuppressions(parsed, m_learnedFps);
     for (Finding &f : parsed) {
         if (!applyPathRules(f)) continue;       // generated files + path rules
         if (allowlisted(f)) continue;           // project-local allowlist

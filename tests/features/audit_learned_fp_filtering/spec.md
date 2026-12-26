@@ -7,7 +7,7 @@ fingerprint to the learned-FP ledger, and
 `AuditEngine::applyLearnedFpSuppressions` sets `suppressed` on any finding
 matching one.
 
-Every render and export path filtered on `isSuppressed(f.dedupKey)` instead,
+Every render and export path filtered on the dedup key instead,
 which consults the suppressed-**key** set and never the fingerprint set. So
 a learned false positive was still listed in the results pane, counted in
 the summary, written to HTML and SARIF, offered to the ROADMAP fold, and —
@@ -25,29 +25,35 @@ to `f.suppressed`.
 
 ## Invariants
 
-**INV-1 — the Finding overload consults the learned-FP ledger.**
+**INV-1 — `isSuppressed` consults the learned-FP ledger.**
 Source-grep against `src/auditdialog.cpp`: `isSuppressed(const Finding &)`
-must reference `m_learnedFpFingerprints` and `computeFingerprint`.
+must call `m_learnedFps.hides`.
 
 **INV-2 — it delegates to the key lookup rather than duplicating it.**
-Source-grep: its body must call `isSuppressed(f.dedupKey)`, so the legacy
+Source-grep: its body must call `isKeySuppressed(f)`, so the legacy
 16-character prefix match keeps working for learned findings too, and there
 is one definition of "suppressed by key".
 
-**INV-3 — every render and export filter takes the whole Finding.**
-Source-grep: no `if (isSuppressed(` may be passed a bare `dedupKey`. That
-spelling is what made the ledger invisible. Scoped to exclude the Finding
-overload's own body, where INV-2 requires exactly that spelling as the
-delegation — unscoped, INV-2 and INV-3 contradict each other and one must
-always fail.
+**INV-3 — every render and export filter asks `isSuppressed`.**
+Source-grep: no `if (isKeySuppressed(`. Asking the key lookup alone is what
+made the ledger invisible.
 
 **INV-4 — the parse-time cache still primes from the key set.**
-Source-grep: the `f.suppressed = isSuppressed(...)` assignment must keep the
-`dedupKey` form. It runs *before* `applyLearnedFpSuppressions`, which is
-what sets the flag for learned findings; routing it through the Finding
-overload would compute a fingerprint for nothing. This invariant exists
+Source-grep: the parse path assigns `f.suppressed = isKeySuppressed(f)`.
+It runs *before* `applyLearnedFpSuppressions`, which is
+what sets the flag for learned findings; routing it through `isSuppressed`
+would compute a fingerprint for nothing. This invariant exists
 because a bulk edit of INV-3's spelling silently rewrites this line too.
 
-**INV-5 — the empty ledger costs nothing.** Source-grep: the overload must
-return before hashing when the fingerprint set is empty. The filters run per
+**INV-5 — the empty ledger costs nothing.** `Ledger::hides`
+returns before hashing when it holds no dismissal. The filters run per
 finding on every render, and the fingerprint is a SHA-256.
+
+**INV-6 — a `.audit_suppress` entry with a `context` lapses when the code
+changes** (ANTS-7976). One without a `context` never does.
+*Test:* `AuditStateFileCaps.SuppressionLapsesWhenItsCodeChanges`.
+
+**INV-7 — a finding keeps the code the scan saw** (ANTS-7976). Source-grep:
+the parse path sets `Finding::context` before it asks whether the finding is
+suppressed. A dismissal clicked after a later edit then covers the code that
+was reported.

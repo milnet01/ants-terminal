@@ -923,14 +923,11 @@ void capFindings(CheckResult &r, int cap) {
 }
 
 int applyLearnedFpSuppressions(QList<Finding> &findings,
-                               const QSet<QString> &learnedFingerprints) {
-    if (learnedFingerprints.isEmpty()) return 0;
+                               const ants::auditfp::Ledger &learnedFps) {
     int marked = 0;
     for (Finding &f : findings) {
         if (f.suppressed) continue;
-        const QString fp = ants::auditfp::computeFingerprint(
-            f.file, f.checkId, f.message);
-        if (!learnedFingerprints.contains(fp)) continue;
+        if (!learnedFps.hides(f.file, f.checkId, f.message, f.context)) continue;
         f.suppressed = true;
         if (f.aiReasoning.isEmpty())
             f.aiReasoning = QStringLiteral(

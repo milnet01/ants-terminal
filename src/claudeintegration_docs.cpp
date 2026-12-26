@@ -2086,7 +2086,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "Audit dialog filter on, so a dismissed finding stays "
                         "suppressed on every later sweep (and survives edits "
                         "that shift its line: the fingerprint is "
-                        "line-independent). Pass `rule` plus EITHER "
+                        "line-independent). It lapses when the flagged line, or one "
+                        "either side, changes (ANTS-7976): the code is taken from the "
+                        "last audit_run, or from `file` at `line`. `line` dismisses "
+                        "that one place; without it, every place the run reported. "
+                        "`lapses_on_change:false` says the code was not known, so the "
+                        "finding stays hidden whatever it becomes. Pass `rule` plus EITHER "
                         "`fingerprint` OR `file`+`message` (preferred — the "
                         "server hashes them the same way the engine will look "
                         "them up). Without `message` (ANTS-7923) the finding is taken "
@@ -2101,7 +2106,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "appends a row that supersedes it, keeping the stored "
                         "rule (`reason_replaced`). Returns {ok, path, "
                         "fingerprint, computed, rule, reason, timestamp, "
-                        "outcome, hint?}. `entries[]` records many in one "
+                        "lapses_on_change, outcome, hint?}. `entries[]` records many in one "
                         "write: each takes its own fingerprint or file+message, "
                         "and rule, reason and replace_reason fall back to the "
                         "call's. Returns {ok, path, applied[], applied_count, "
@@ -2196,7 +2201,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     entryProps["line"] = QJsonObject{   // ANTS-7923
                         {"type", "integer"}, {"minimum", 1},
                         {"description", QStringLiteral(
-                             "Without `message`: the line the last audit_run gave the finding.")}};
+                             "The finding's line. Dismisses only that place; without "
+                             "it, every place the last audit_run reported.")}};
                     QJsonObject entryItem;
                     entryItem["type"]       = "object";
                     entryItem["properties"] = entryProps;

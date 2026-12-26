@@ -4,6 +4,7 @@
 // only) per ANTS-1119. Re-exported here transitively so existing call
 // sites that include auditdialog.h continue to compile unchanged.
 #include "auditengine.h"
+#include "auditfpledger.h"
 #include "auditlinecache.h"
 #include "auditproject.h"
 #include "elidedlabel.h"
@@ -65,8 +66,9 @@ public:
     // ANTS-6894 — applyPathRules() on a copy: false when `f` would be dropped.
     bool keepsFindingForTest(Finding f) const { return applyPathRules(f); }
     bool saveSuppressionForTest(const QString &dedupKey) {
-        return saveSuppression(dedupKey, QStringLiteral("rule"), QString());
+        return saveSuppression(dedupKey, QStringLiteral("rule"), QString(), QString());
     }
+    bool isSuppressedForTest(const Finding &f) const { return isSuppressed(f); }
     QString sarifForTest() const { return exportSarif(); }
     QString htmlForTest() const { return exportHtml(); }
     // ANTS-6855 — the Review-with-Claude text for `results`, which replace
@@ -456,15 +458,18 @@ private:
     // Format evolution:
     //   v1 (legacy): one dedup-key per line, '#' comments allowed.
     //   v2 (current): one JSON object per line — JSONL with fields
-    //     {"key", "rule", "reason", "timestamp"}. Loader auto-detects.
+    //     {"key", "rule", "reason", "timestamp"} and an optional "context"
+    //     (ANTS-7976). Loader auto-detects.
     void loadSuppressions();
     QString suppressionPath() const;
 
     // Append a suppression entry — always writes JSONL v2. If the file is
-    // still in v1 format it's converted in-place on first write.
+    // still in v1 format it's converted in-place on first write. `context`
+    // is the finding's Finding::context.
     bool saveSuppression(const QString &dedupKey,
                          const QString &ruleId,
-                         const QString &reason);
+                         const QString &reason,
+                         const QString &context);
 
     // Slot wired to QTextBrowser::anchorClicked in the results pane —
     // interprets ants-suppress://<key> links, shows the reason prompt, and
@@ -562,8 +567,10 @@ private:
 
     // Persistent per-project suppressions (by Finding::dedupKey) — read from
     // <project>/.audit_suppress at load time, suppressed findings are hidden
-    // from results.
-    QSet<QString> m_suppressedKeys;
+    // from results. The value is the code the entry was made on (ANTS-7976):
+    // the key names a line number, so once that line's code changes the entry
+    // hides nothing. Empty, as in older entries: hidden whatever the code.
+    QHash<QString, QString> m_suppressedKeys;
 
     // Parallel map: dedupKey → user-supplied "reason" text, populated by
     // loadSuppressions / saveSuppression. SARIF v2.1.0 §3.34 requires a
@@ -572,23 +579,20 @@ private:
     // JSONL file at export time.
     QHash<QString, QString> m_suppressionReasons;
 
-    // ANTS-1708 — learned-FP fingerprints from
-    // <project>/.audit_cache/learned-fp.jsonl. Line-INDEPENDENT (survive line
-    // shifts that break the dedupKey-grain m_suppressedKeys). Loaded alongside
-    // .audit_suppress; a finding whose content fingerprint is in this set is
-    // marked suppressed regardless of which line it now sits on.
-    QSet<QString> m_learnedFpFingerprints;
+    // ANTS-1708 — the dismissals in <project>/.audit_cache/learned-fp.jsonl.
+    // Line-INDEPENDENT (survive line shifts that break the dedupKey-grain
+    // m_suppressedKeys). Loaded alongside .audit_suppress.
+    ants::auditfp::Ledger m_learnedFps;
 
-    // Backward-compatibility lookup. Pre-0.7.29 dedup keys were 16 hex
+    // Whether .audit_suppress hides it. Pre-0.7.29 dedup keys were 16 hex
     // chars (64-bit SHA-256 prefix); new keys are 24 hex chars (96 bits).
     // Match either: full key (post-0.7.29 saves) OR leading-16 prefix
     // (legacy saves still in the project's .audit_suppress file).
-    bool isSuppressed(const QString &dedupKey) const;
-    // ANTS-4444 — the whole-Finding form, which every render and export path
-    // uses. The key-set lookup above cannot see the learned false-positive
-    // ledger: that is keyed by a line-independent content fingerprint, so a
-    // learned FP was marked `suppressed` and then rendered, exported and
-    // re-sent to the AI anyway.
+    bool isKeySuppressed(const Finding &f) const;
+    // ANTS-4444 — what every render and export path uses. The lookup above
+    // cannot see the learned false-positive ledger: that is keyed by a
+    // line-independent content fingerprint, so a learned FP was marked
+    // `suppressed` and then rendered, exported and re-sent to the AI anyway.
     bool isSuppressed(const Finding &f) const;
 
     // 0.6.31 self-learning layer — tracks per-rule fire and suppression
