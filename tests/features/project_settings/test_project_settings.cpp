@@ -21,6 +21,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
@@ -30,9 +31,6 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 std::string srcPath(const char *rel) {
     return std::string(ANTS_SOURCE_DIR) + "/" + rel;
 }
@@ -343,10 +341,10 @@ TEST(ProjectSettings, ConsumerWiring) {
     const std::string di = ants_test::slurpFile(srcPath("src/docsindex.cpp"));
     const std::string rc = ants_test::slurpRemoteControl();
     const std::string pl = ants_test::slurpFile(srcPath("src/projectlayoutengine.cpp"));
-    EXPECT_TRUE(has(ci, "ProjectSettings::load"));   // candidates()
-    EXPECT_TRUE(has(di, "ProjectSettings::load"));   // walkDocs()
-    EXPECT_TRUE(has(rc, "ProjectSettings::load"));   // finders + spec routing
-    EXPECT_TRUE(has(pl, "ProjectSettings::load"));   // scanLayout()
+    EXPECT_TRUE(ants_test::contains(ci, "ProjectSettings::load"));   // candidates()
+    EXPECT_TRUE(ants_test::contains(di, "ProjectSettings::load"));   // walkDocs()
+    EXPECT_TRUE(ants_test::contains(rc, "ProjectSettings::load"));   // finders + spec routing
+    EXPECT_TRUE(ants_test::contains(pl, "ProjectSettings::load"));   // scanLayout()
 }
 
 // ANTS-3353 — an off-default aux path is PROPOSED, and a conventional one is
@@ -568,8 +566,8 @@ TEST(ProjectSettings, Ants5728EveryLaunchUsesTheHelper) {
     const std::string menus = ants_test::slurpFile(srcPath("src/mainwindow_menus.cpp"));
     ASSERT_FALSE(mw.empty());
     ASSERT_FALSE(menus.empty());
-    EXPECT_FALSE(has(mw, "&& claude")) << "a Projects-dialog launch bypasses claudeLaunch";
-    EXPECT_FALSE(has(menus, "QStringLiteral(\"claude \")")) << "the audit launch bypasses claudeLaunch";
+    EXPECT_FALSE(ants_test::contains(mw, "&& claude")) << "a Projects-dialog launch bypasses claudeLaunch";
+    EXPECT_FALSE(ants_test::contains(menus, "QStringLiteral(\"claude \")")) << "the audit launch bypasses claudeLaunch";
     size_t n = 0;
     for (const std::string &s : {mw, menus})
         for (size_t at = s.find("claudeLaunch("); at != std::string::npos;

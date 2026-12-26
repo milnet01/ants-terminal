@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_CI_WORKFLOW_PATH
 #error "SRC_CI_WORKFLOW_PATH compile definition required"
@@ -27,10 +28,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // Each top-level job's text, heading to next heading. Slicing, as in
 // ci_asan_budget: a rename defeats it loudly rather than passing silently.
@@ -145,40 +142,40 @@ TEST(CiCachePrune, Inv1EverySaveIsFollowedByAPrune) {
     const std::string key = "${{ inputs.prefix }}${{ github.sha }}";
     const std::string save = actionStepWith(action, "actions/cache/save@");
     ASSERT_FALSE(save.empty()) << "the action never saves";
-    EXPECT_TRUE(has(save, "key: " + key)) << "save key not per-SHA:\n" << save;
-    EXPECT_TRUE(has(save, "if: always()")) << save;
+    EXPECT_TRUE(ants_test::contains(save, "key: " + key)) << "save key not per-SHA:\n" << save;
+    EXPECT_TRUE(ants_test::contains(save, "if: always()")) << save;
 
     const std::string prune = actionStepWith(action, "tools/ci-prune-caches.sh");
     ASSERT_FALSE(prune.empty())
         << "no prune in the action\n  Each push saves a new per-SHA entry and keys "
            "cannot be overwritten, so without a prune the job's entries pile up "
            "until GitHub evicts another job's cache (ANTS-5532).";
-    EXPECT_TRUE(has(prune, "CACHE_KEY: " + key))
+    EXPECT_TRUE(ants_test::contains(prune, "CACHE_KEY: " + key))
         << "the prune keeps a different key than the save:\n" << prune;
-    EXPECT_TRUE(has(prune, "CACHE_PREFIX: ${{ inputs.prefix }}\n"))
+    EXPECT_TRUE(ants_test::contains(prune, "CACHE_PREFIX: ${{ inputs.prefix }}\n"))
         << "the prune names a different prefix than the save:\n" << prune;
-    EXPECT_TRUE(has(prune, "if: always()"))
+    EXPECT_TRUE(ants_test::contains(prune, "if: always()"))
         << "the prune is skipped on a failed build, though the save runs:\n" << prune;
-    EXPECT_TRUE(has(prune, "inputs.mode == 'save'")) << prune;
-    EXPECT_TRUE(has(save, "inputs.mode == 'save'")) << save;
+    EXPECT_TRUE(ants_test::contains(prune, "inputs.mode == 'save'")) << prune;
+    EXPECT_TRUE(ants_test::contains(save, "inputs.mode == 'save'")) << save;
 
     int saves = 0;
     std::vector<std::string> prefixes;
     for (const std::string &job : jobBlocks(wf)) {
-        EXPECT_FALSE(has(job, "actions/cache")) << "a job keeps a cache step of its own:\n" << job;
+        EXPECT_FALSE(ants_test::contains(job, "actions/cache")) << "a job keeps a cache step of its own:\n" << job;
         for (std::size_t at = job.find("uses: ./.github/actions/ci-cache");
              at != std::string::npos;
              at = job.find("uses: ./.github/actions/ci-cache", at + 1)) {
             const std::string step = stepAt(job, at);
-            if (!has(step, "mode: save")) continue;
+            if (!ants_test::contains(step, "mode: save")) continue;
             ++saves;
             std::smatch m;
             ASSERT_TRUE(std::regex_search(step, m, std::regex(R"(prefix:\s*(\S[^\n]*))")))
                 << "a cache save with no prefix:\n" << step;
             prefixes.push_back(m[1].str());
-            EXPECT_TRUE(has(step, "if: always()"))
+            EXPECT_TRUE(ants_test::contains(step, "if: always()"))
                 << "the save call is skipped on a failed build:\n" << step;
-            EXPECT_TRUE(has(job, "actions: write"))
+            EXPECT_TRUE(ants_test::contains(job, "actions: write"))
                 << "the job saving " << m[1].str() << " cannot delete caches without "
                    "`actions: write`";
         }
@@ -196,7 +193,7 @@ TEST(CiCachePrune, Inv2NeverDeletesTheOnlyCache) {
     EXPECT_EQ(r.exitCode, 0) << r.out;
     EXPECT_TRUE(r.deletes.empty())
         << "deleted with the kept key unsaved:\n" << r.deletes;
-    EXPECT_TRUE(has(r.out, "deleting nothing")) << r.out;
+    EXPECT_TRUE(ants_test::contains(r.out, "deleting nothing")) << r.out;
 }
 
 // INV-3 — with the kept key present, every other entry is deleted by id.
@@ -228,8 +225,8 @@ TEST(CiCachePrune, Ants6753KeptKeyFoundInALongListing) {
         listing += std::to_string(i) + " 2026-01-01T00:00:00Z P-entry-" + std::to_string(i) + "\n";
     const PruneRun r = runPrune(listing, "P-c", "delete");
     EXPECT_EQ(r.exitCode, 0) << r.out;
-    EXPECT_FALSE(has(r.out, "deleting nothing")) << r.out;
-    EXPECT_TRUE(has(r.out, "could not delete")) << r.out;
+    EXPECT_FALSE(ants_test::contains(r.out, "deleting nothing")) << r.out;
+    EXPECT_TRUE(ants_test::contains(r.out, "could not delete")) << r.out;
 }
 
 // INV-4 — a listing or delete failure warns and exits 0.
@@ -237,6 +234,6 @@ TEST(CiCachePrune, Inv4FailureWarnsAndDoesNotFail) {
     for (const char *fail : {"list", "delete"}) {
         const PruneRun r = runPrune("1 2026-01-01T00:00:00Z P-a\n2 2026-01-02T00:00:00Z P-c\n", "P-c", fail);
         EXPECT_EQ(r.exitCode, 0) << fail << ": " << r.out;
-        EXPECT_TRUE(has(r.out, "::warning::")) << fail << ": " << r.out;
+        EXPECT_TRUE(ants_test::contains(r.out, "::warning::")) << fail << ": " << r.out;
     }
 }

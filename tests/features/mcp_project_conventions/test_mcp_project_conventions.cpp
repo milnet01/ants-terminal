@@ -33,6 +33,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -54,10 +55,6 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 std::string fnBody(const std::string &src, const char *decl) {
     const auto pos = src.find(decl);
@@ -110,33 +107,33 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
         fnBody(rcCpp, "QJsonDocument RemoteControl::cmdProjectConventions(");
 
     // INV-1 — declaration + definition + anchor.
-    expect(has(rcHdr, "cmdProjectConventions(const QJsonObject &req)"),
+    expect(ants_test::contains(rcHdr, "cmdProjectConventions(const QJsonObject &req)"),
            "INV-1", "decl missing from remotecontrol.h");
     expect(!body.empty(),
            "INV-1", "definition missing from remotecontrol.cpp");
-    expect(has(rcCpp, "ANTS-1307"),
+    expect(ants_test::contains(rcCpp, "ANTS-1307"),
            "INV-1", "ANTS-1307 anchor comment missing");
 
     // INV-2 — task_type enum validation.
-    expect(has(body, "feature") && has(body, "bugfix") &&
-           has(body, "refactor") && has(body, "docs") &&
-           has(body, "test"),
+    expect(ants_test::contains(body, "feature") && ants_test::contains(body, "bugfix") &&
+           ants_test::contains(body, "refactor") && ants_test::contains(body, "docs") &&
+           ants_test::contains(body, "test"),
            "INV-2", "task_type enum incomplete");
-    expect(has(body, "bad_args"),
+    expect(ants_test::contains(body, "bad_args"),
            "INV-2", "bad_args refusal missing");
 
     // INV-3 — no_project refusal.
-    expect(has(body, "no_project"),
+    expect(ants_test::contains(body, "no_project"),
            "INV-3", "no_project refusal missing");
 
     // INV-4 — common rows + per-type branches.
-    expect(has(body, "docs/standards/commits.md") &&
-           has(body, "docs/standards/coding.md"),
+    expect(ants_test::contains(body, "docs/standards/commits.md") &&
+           ants_test::contains(body, "docs/standards/coding.md"),
            "INV-4", "common rows (commits.md / coding.md) missing");
-    expect(has(body, "taskType == QLatin1String(\"feature\")") &&
-           has(body, "taskType == QLatin1String(\"bugfix\")") &&
-           has(body, "taskType == QLatin1String(\"refactor\")") &&
-           has(body, "taskType == QLatin1String(\"docs\")"),
+    expect(ants_test::contains(body, "taskType == QLatin1String(\"feature\")") &&
+           ants_test::contains(body, "taskType == QLatin1String(\"bugfix\")") &&
+           ants_test::contains(body, "taskType == QLatin1String(\"refactor\")") &&
+           ants_test::contains(body, "taskType == QLatin1String(\"docs\")"),
            "INV-4", "per-task-type branches missing");
 
     // INV-5 — DRIFT GUARD: every curated source path exists on disk.
@@ -152,7 +149,7 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
     }
 
     // INV-6 — sources[] existence check via QFileInfo.
-    expect(has(body, "QFileInfo") && has(body, "exists"),
+    expect(ants_test::contains(body, "QFileInfo") && ants_test::contains(body, "exists"),
            "INV-6", "sources[] existence check missing");
 
     // INV-7 — envelope keys.
@@ -160,11 +157,11 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
                           "\"conventions_count\"", "\"sources\"",
                           "\"sources_count\""}) {
         std::string msg = std::string("INV-7 envelope key ") + k;
-        expect(has(body, k), "INV-7", msg.c_str());
+        expect(ants_test::contains(body, k), "INV-7", msg.c_str());
     }
 
     // INV-8 — MainWindow registration, Required contract.
-    expect(has(mwCpp, "registerToolProvider(\"project_conventions\""),
+    expect(ants_test::contains(mwCpp, "registerToolProvider(\"project_conventions\""),
            "INV-8", "project_conventions not registered");
     {
         // ANTS-3681 — the registration entry, bounded by the next one;
@@ -172,7 +169,7 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
         const std::string window = ants_test::regionBetween(
             mwCpp, "registerToolProvider(\"project_conventions\"",
             "registerToolProvider(");
-        expect(has(window, "CallerCwdContract::Required"),
+        expect(ants_test::contains(window, "CallerCwdContract::Required"),
                "INV-8", "registration not Required");
     }
 
@@ -183,18 +180,18 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
            "INV-9", "callerCwdContractFor missing Required branch");
 
     // INV-10 — kindForName "convention".
-    expect(has(ants_test::regionBetween(
+    expect(ants_test::contains(ants_test::regionBetween(
                    ciCpp, "if (name == QLatin1String(\"project_conventions\"))", ";"),
                "\"convention\""),
            "INV-10", "kindForName missing project_conventions -> convention");
 
     // INV-11 — token-cost ledger.
-    expect(has(ants_test::squashWhitespace(ciCpp),
+    expect(ants_test::contains(ants_test::squashWhitespace(ciCpp),
                "{QStringLiteral(\"project_conventions\"),{400, 1500}}"),
            "INV-11", "token-cost {400,1500} for project_conventions missing");
 
     // INV-12 — tools/list schema with enum + selection_hint.
-    expect(has(ciCpp, "t[\"name\"] = \"project_conventions\""),
+    expect(ants_test::contains(ciCpp, "t[\"name\"] = \"project_conventions\""),
            "INV-12", "tools/list schema entry missing");
     {
         const auto pos = ciCpp.find("t[\"name\"] = \"project_conventions\"");
@@ -203,9 +200,9 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
             (pos == std::string::npos || endp == std::string::npos)
                 ? std::string()
                 : ciCpp.substr(pos, endp - pos);
-        expect(has(block, "selection_hint"),
+        expect(ants_test::contains(block, "selection_hint"),
                "INV-12", "schema missing selection_hint");
-        expect(has(block, "typeEnum") || has(block, "\"enum\""),
+        expect(ants_test::contains(block, "typeEnum") || ants_test::contains(block, "\"enum\""),
                "INV-12", "task_type enum missing from schema");
         expect(ants_test::mcpRequiresArg(block, "task_type") &&
                ants_test::mcpRequiresArg(block, "caller_cwd"),

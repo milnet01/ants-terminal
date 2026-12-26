@@ -43,10 +43,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME.
 std::unique_ptr<RoadmapStore> openStore(RoadmapStore::Access access) {
@@ -198,7 +194,7 @@ TEST(RoadmapLogAmendField, Inv1SetsColumnAndRenders) {
     ASSERT_TRUE(item.has_value());
     // ANTS-4955 — the column holds the value without its closing stop.
     EXPECT_EQ(item->layman, QStringLiteral("A corrected sentence for the card face"));
-    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
                     "A corrected sentence for the card face."))
         << "and the render published it";
 }
@@ -217,7 +213,7 @@ TEST(RoadmapLogAmendField, Inv2ShadowedByBodyRefuses) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("field_shadowed_by_body"))
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "amend_body"))
         << "the refusal names the route that works";
 
@@ -237,7 +233,7 @@ TEST(RoadmapLogAmendField, Inv3UnknownFieldRefused) {
                  QStringLiteral("nope"))).object();
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "amend_headline"))
         << "headline has its own op and the refusal says so";
 }
@@ -285,7 +281,7 @@ TEST(RoadmapLogAmendField, Inv5DryRunWritesNothing) {
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->layman, QStringLiteral("A column-only thing"))
         << "a preview must not write the column";
-    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "Previewed only."));
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "Previewed only."));
 }
 
 // ---------------------------------------------------------------- INV-6 -----
@@ -327,7 +323,7 @@ TEST(RoadmapLogAmendField, Inv7AmendBodyRedirectsToAmendField) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("body_match_not_found"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("hint")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("hint")).toString().toStdString(),
                     "amend_field"))
         << "a composed trailer line is not in the body; the hint must say where "
            "it is: " << QJsonDocument(resp).toJson().toStdString();
@@ -361,12 +357,12 @@ TEST(RoadmapLogAmendField, Ants4807NotFoundShowsWhatItMatchedAgainst) {
               QStringLiteral("body_match_not_found"));
 
     const QString tail = resp.value(QStringLiteral("body_tail")).toString();
-    EXPECT_TRUE(has(tail.toStdString(), "Some prose about it."))
+    EXPECT_TRUE(ants_test::contains(tail.toStdString(), "Some prose about it."))
         << "body_tail must be the stored body: "
         << QJsonDocument(resp).toJson().toStdString();
     // The assertion that carries the point: what the caller READ is not what
     // was searched, and the echo is what makes that visible in one call.
-    EXPECT_FALSE(has(tail.toStdString(), "Layman:"))
+    EXPECT_FALSE(ants_test::contains(tail.toStdString(), "Layman:"))
         << "body_tail must be the STORED body, not the rendered one";
     EXPECT_GT(resp.value(QStringLiteral("body_chars")).toInt(), 0);
 }
@@ -478,7 +474,7 @@ TEST(RoadmapLogSetBody, Ants4808OldTextIsRefusedNotIgnored) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_op_combo"));
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "amend_body"))
         << "the refusal must name the op that DOES take old_text";
 }
@@ -504,7 +500,7 @@ TEST(RoadmapLogSetBody, Ants4808StrippingAnOpenItemsLaymanIsRefused) {
               QStringLiteral("render_gate_unmet"));
     // The refusal names the remedy and says it can ride along in the same
     // call, which is what keeps the op usable in the case it exists for.
-    EXPECT_TRUE(has(resp.value(QStringLiteral("error")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("error")).toString().toStdString(),
                     "Layman"));
 }
 
@@ -675,7 +671,7 @@ TEST(RoadmapLogAmendField, Ants5094ValuesSanitisedLikeAppend) {
     ASSERT_TRUE(item.has_value());
     EXPECT_FALSE(item->layman.contains(QChar('\n')))
         << "a newline in layman reaches the column and the published file";
-    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "\nSecond half"))
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "\nSecond half"))
         << "the render published the layman's second line on a line of its own";
 
     resp = rc.cmdRoadmapLogAmendFieldForTest(
@@ -1063,7 +1059,7 @@ TEST(RoadmapLogAmendFieldBatch, SetsSeveralColumnsInOneCall) {
     const auto b = itemOf(QStringLiteral("DEMO-0009"), fx.projectId);
     ASSERT_TRUE(b.has_value());
     EXPECT_EQ(b->layman, QStringLiteral("A plain sentence for the card"));
-    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
                     "A plain sentence for the card."))
         << "and the render published it";
 }
@@ -1227,7 +1223,7 @@ TEST(RoadmapLogAmendBatch, EditsSeveralBodiesInOneCall) {
     ASSERT_TRUE(b.has_value());
     EXPECT_TRUE(b->body.contains(QStringLiteral("Other prose, second pass, about it.")))
         << b->body.toStdString();
-    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "Closing line, reworded."))
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "Closing line, reworded."))
         << "and the render published it";
 }
 
@@ -1313,7 +1309,7 @@ TEST(RoadmapLogReplaceText, ReplacesInEveryMatchingBody) {
     EXPECT_TRUE(a->body.contains(QStringLiteral("Closing text line.")))
         << a->body.toStdString();
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_FALSE(has(md, "prose")) << "and the render published every edit";
+    EXPECT_FALSE(ants_test::contains(md, "prose")) << "and the render published every edit";
 }
 
 TEST(RoadmapLogReplaceText, SectionAndStatusNarrowTheScope) {

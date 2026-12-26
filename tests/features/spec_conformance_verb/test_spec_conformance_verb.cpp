@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_MAINWINDOW_SOURCES) || !defined(ANTS_RC_SOURCES) || \
     !defined(ANTS_CLAUDEINTEGRATION_SOURCES)
@@ -58,10 +59,6 @@ QString rel() { return QStringLiteral("docs/specs/x.md"); }
 std::string ciSource() {
     return ants_test::stripComments(
         ants_test::slurpClaudeIntegration());
-}
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
 }
 
 }  // namespace
@@ -117,7 +114,7 @@ TEST(spec_conformance_verb, Inv9EtagShortCircuitIsHandlerLocal) {
     const std::string etagFn = ants_test::slurpFunctionBody(
         ciSource(), "ClaudeIntegration::isEtagSupportedTool");
     ASSERT_FALSE(etagFn.empty()) << "isEtagSupportedTool body not located";
-    EXPECT_FALSE(has(etagFn, "spec_conformance"))
+    EXPECT_FALSE(ants_test::contains(etagFn, "spec_conformance"))
         << "the central etag hashes observations[]; wiring both mechanisms "
            "kills the 304 silently";
 }
@@ -144,7 +141,7 @@ TEST(spec_conformance_verb, VerbContractMinimums) {
     const std::string reg = ants_test::regionBetween(
         mw, "registerToolProvider(\"spec_conformance\"", ";");
     ASSERT_FALSE(reg.empty()) << "verb is not registered";
-    EXPECT_TRUE(has(reg, "CallerCwdContract::Required"));
+    EXPECT_TRUE(ants_test::contains(reg, "CallerCwdContract::Required"));
 
     const std::string ci = ciSource();
     ASSERT_FALSE(ci.empty());
@@ -152,8 +149,8 @@ TEST(spec_conformance_verb, VerbContractMinimums) {
     const std::string cc = ants_test::regionBetween(
         ci, "toolName == QStringLiteral(\"spec_conformance\")", ";");
     ASSERT_FALSE(cc.empty()) << "no explicit CallerCwdContract entry";
-    EXPECT_TRUE(has(cc, "C::Required"));
-    EXPECT_TRUE(has(ci, "specConf[\"name\"] = \"spec_conformance\""))
+    EXPECT_TRUE(ants_test::contains(cc, "C::Required"));
+    EXPECT_TRUE(ants_test::contains(ci, "specConf[\"name\"] = \"spec_conformance\""))
         << "no tools/list schema";
 
     // `path` is required — this verb runs one document, so an absent path has
@@ -168,16 +165,16 @@ TEST(spec_conformance_verb, VerbContractMinimums) {
     const std::string required =
         ants_test::regionBetween(block, "setInputSchema(specConf, schema,", ";");
     ASSERT_FALSE(required.empty());
-    EXPECT_TRUE(has(required, "caller_cwd"));
-    EXPECT_TRUE(has(required, "path"));
-    EXPECT_TRUE(has(block, "max_cases"));
-    EXPECT_TRUE(has(block, "etag_match"));
+    EXPECT_TRUE(ants_test::contains(required, "caller_cwd"));
+    EXPECT_TRUE(ants_test::contains(required, "path"));
+    EXPECT_TRUE(ants_test::contains(block, "max_cases"));
+    EXPECT_TRUE(ants_test::contains(block, "etag_match"));
 
     // Every registered verb has a kindForName bucket (ANTS-1567); this one is
     // asserted here as well so the requirement is visible from its own lane.
     const std::size_t kind = ci.find("QString kindForName(const QString &name)");
     ASSERT_NE(kind, std::string::npos);
-    EXPECT_TRUE(has(ants_test::slurpFunctionBody(ci, "QString kindForName("),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFunctionBody(ci, "QString kindForName("),
                     "spec_conformance"));
 
 }
@@ -192,15 +189,15 @@ TEST(spec_conformance_verb, VerbContractHandler) {
         ants_test::stripComments(ants_test::slurpRemoteControl()),
         "RemoteControl::cmdSpecConformance");
     ASSERT_FALSE(handler.empty()) << "handler not found in any RC source";
-    EXPECT_TRUE(has(handler, "validatePath("));
+    EXPECT_TRUE(ants_test::contains(handler, "validatePath("));
     const auto validate = handler.find("validatePath(");
     const auto run = handler.find("SpecConformance::run(");
     EXPECT_NE(run, std::string::npos);
     EXPECT_LT(validate, run) << "path must be validated before the engine runs";
-    EXPECT_TRUE(has(handler, "check.err"));
-    EXPECT_TRUE(has(handler, "path is required"));
-    EXPECT_TRUE(has(handler, "max_cases"));
-    EXPECT_FALSE(has(handler, "qBound"))
+    EXPECT_TRUE(ants_test::contains(handler, "check.err"));
+    EXPECT_TRUE(ants_test::contains(handler, "path is required"));
+    EXPECT_TRUE(ants_test::contains(handler, "max_cases"));
+    EXPECT_FALSE(ants_test::contains(handler, "qBound"))
         << "max_cases must refuse out of range, not clamp";
 }
 

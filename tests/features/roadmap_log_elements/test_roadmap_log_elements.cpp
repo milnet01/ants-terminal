@@ -35,10 +35,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME.
 std::unique_ptr<RoadmapStore> openStore(RoadmapStore::Access access) {
@@ -223,8 +219,8 @@ TEST(RoadmapLogElements, AmendReplacesNarration) {
                     {QStringLiteral("new_text"), QStringLiteral("A corrected note.")}});
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_TRUE(has(md, "A corrected note.")) << md;
-    EXPECT_FALSE(has(md, "A loose note about the work.")) << md;
+    EXPECT_TRUE(ants_test::contains(md, "A corrected note.")) << md;
+    EXPECT_FALSE(ants_test::contains(md, "A loose note about the work.")) << md;
 }
 
 TEST(RoadmapLogElements, AmendRefusals) {
@@ -282,8 +278,8 @@ TEST(RoadmapLogElements, DeleteRemovesNarrationNotItems) {
     EXPECT_TRUE(resp.value(QStringLiteral("removed_text")).toString()
                     .contains(QStringLiteral("loose note")));
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_FALSE(has(md, "A loose note about the work.")) << md;
-    EXPECT_TRUE(has(md, "DEMO-0007")) << md;
+    EXPECT_FALSE(ants_test::contains(md, "A loose note about the work.")) << md;
+    EXPECT_TRUE(ants_test::contains(md, "DEMO-0007")) << md;
     EXPECT_EQ(positionOf(listSection(rc, fx.root, QStringLiteral("work")),
                          QStringLiteral("narration"), QStringLiteral("loose note")), -1);
 }
@@ -295,12 +291,12 @@ TEST(RoadmapLogElements, DeleteRemovesATable) {
     const int table = positionOf(listSection(rc, fx.root, QStringLiteral("later")),
                                  QStringLiteral("table"), QString());
     ASSERT_GE(table, 0);
-    ASSERT_TRUE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
+    ASSERT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
     const QJsonObject resp = call(rc, fx.root, QStringLiteral("delete_element"),
         QJsonObject{{QStringLiteral("section"), QStringLiteral("later")},
                     {QStringLiteral("element_position"), table}});
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
-    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
 }
 
 TEST(RoadmapLogElements, DeleteDryRunWritesNothing) {
@@ -358,7 +354,7 @@ TEST(RoadmapLogElements, PromoteFilesItemInPlace) {
     EXPECT_EQ(run.value(QStringLiteral("count")).toInt(), 2);
     EXPECT_EQ(positionOf(after, QStringLiteral("narration"), QStringLiteral("Promote me")), -1);
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_TRUE(has(md, "**Promote me to an item")) << md;
+    EXPECT_TRUE(ants_test::contains(md, "**Promote me to an item")) << md;
 }
 
 // ANTS-5615 — the status legend is not an element, so list_elements names it
@@ -367,7 +363,7 @@ TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
     const std::string before = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    ASSERT_TRUE(has(before, "Planned (next up for this phase)")) << before;
+    ASSERT_TRUE(ants_test::contains(before, "Planned (next up for this phase)")) << before;
 
     const QJsonObject listed = call(rc, fx.root, QStringLiteral("list_elements"),
         QJsonObject{{QStringLiteral("preamble"), true}});
@@ -384,9 +380,9 @@ TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
                                   QStringLiteral("Planned (next up)")}}}});
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_TRUE(has(md, "\xF0\x9F\x93\x8B Planned (next up)\n")) << md;
-    EXPECT_FALSE(has(md, "next up for this phase")) << md;
-    EXPECT_TRUE(has(md, "\xE2\x9C\x85 Done")) << "an unnamed status lost its line\n" << md;
+    EXPECT_TRUE(ants_test::contains(md, "\xF0\x9F\x93\x8B Planned (next up)\n")) << md;
+    EXPECT_FALSE(ants_test::contains(md, "next up for this phase")) << md;
+    EXPECT_TRUE(ants_test::contains(md, "\xE2\x9C\x85 Done")) << "an unnamed status lost its line\n" << md;
 
     // An empty string removes that status's line.
     const QJsonObject removed = call(rc, fx.root, QStringLiteral("set_legend"),
@@ -394,8 +390,8 @@ TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
                      QJsonObject{{QStringLiteral("planned"), QString()}}}});
     ASSERT_TRUE(removed.value(QStringLiteral("ok")).toBool()) << dump(removed);
     const std::string after = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_FALSE(has(after, "Planned (next up)")) << after;
-    EXPECT_TRUE(has(after, "\xE2\x9C\x85 Done")) << after;
+    EXPECT_FALSE(ants_test::contains(after, "Planned (next up)")) << after;
+    EXPECT_TRUE(ants_test::contains(after, "\xE2\x9C\x85 Done")) << after;
 }
 
 TEST(RoadmapLogElements, SetLegendRefusalsAndDryRunWriteNothing) {

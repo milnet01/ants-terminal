@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -45,22 +46,18 @@ std::string cards(unsigned filter) {
         .toStdString();
 }
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 }  // namespace
 
 TEST(RoadmapDroppedStatusDialog, Inv9DroppedObeysTheFilter) {
     const unsigned allButDropped = RD::ShowDone | RD::ShowPlanned
                                  | RD::ShowInProgress | RD::ShowConsidered;
     const std::string off = cards(allButDropped);
-    EXPECT_TRUE(has(off, "ANTS-9001"));
-    EXPECT_FALSE(has(off, "ANTS-9002"))
+    EXPECT_TRUE(ants_test::contains(off, "ANTS-9001"));
+    EXPECT_FALSE(ants_test::contains(off, "ANTS-9002"))
         << "a 🚫 card rendered with Dropped unticked";
 
     const std::string on = cards(allButDropped | RD::ShowDropped);
-    EXPECT_TRUE(has(on, "ANTS-9002")) << "a 🚫 card is missing with Dropped ticked";
+    EXPECT_TRUE(ants_test::contains(on, "ANTS-9002")) << "a 🚫 card is missing with Dropped ticked";
 }
 
 TEST(RoadmapDroppedStatusDialog, Inv9HistoryIsDoneAndDropped) {

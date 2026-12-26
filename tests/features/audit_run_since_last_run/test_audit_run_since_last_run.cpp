@@ -27,6 +27,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -79,10 +80,6 @@ bool commitAll(const QString &dir, const QString &msg) {
     return runGit(dir, {QStringLiteral("add"), QStringLiteral("-A")})
         && runGit(dir, {QStringLiteral("commit"), QStringLiteral("-q"),
                         QStringLiteral("-m"), msg});
-}
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
 }
 
 // ANTS-5043 — one line naming what each base-ref resolution actually did,
@@ -337,12 +334,12 @@ TEST(AuditScopeSinceLastRun, Inv9PureHelpersDoNotSpawnGit) {
     ASSERT_NE(impure, std::string::npos);
     ASSERT_LT(pureStart, impure);
     const std::string pureRegion = src.substr(pureStart, impure - pureStart);
-    EXPECT_FALSE(has(pureRegion, "runGit"))
+    EXPECT_FALSE(ants_test::contains(pureRegion, "runGit"))
         << "pure helpers must not call git";
-    EXPECT_FALSE(has(pureRegion, "QProcess"))
+    EXPECT_FALSE(ants_test::contains(pureRegion, "QProcess"))
         << "pure helpers must not spawn a process";
     // The impure resolver does shell out.
-    EXPECT_TRUE(has(src.substr(impure), "runGit"));
+    EXPECT_TRUE(ants_test::contains(src.substr(impure), "runGit"));
 }
 
 // ── INV-2/INV-5 — runAudit wires the resolver + path-safety drop ──────
@@ -350,12 +347,12 @@ TEST(AuditScopeSinceLastRun, Inv9PureHelpersDoNotSpawnGit) {
 TEST(AuditScopeSinceLastRun, Inv2And5RunAuditWiring) {
     const std::string src = ants_test::slurpFile(SRC_AUDITRUNNER_CPP_PATH);
     ASSERT_FALSE(src.empty());
-    EXPECT_TRUE(has(src, "AuditScope::resolveChangedFiles"))
+    EXPECT_TRUE(ants_test::contains(src, "AuditScope::resolveChangedFiles"))
         << "runAudit must call the narrowing resolver";
-    EXPECT_TRUE(has(src, "isFileScopedTool"))
+    EXPECT_TRUE(ants_test::contains(src, "isFileScopedTool"))
         << "repo-global tools must be classified";
-    EXPECT_TRUE(has(src, "not_file_scoped"));
-    EXPECT_TRUE(has(src, "no_changed_files_for_languages"));
+    EXPECT_TRUE(ants_test::contains(src, "not_file_scoped"));
+    EXPECT_TRUE(ants_test::contains(src, "no_changed_files_for_languages"));
     // INV-5: git-derived paths re-validated before argv. Read resolveScope
     // alone: validateRequest checks the caller's own paths the same way. Its
     // full-sweep arm and its narrowed arm each drop unsafe paths.

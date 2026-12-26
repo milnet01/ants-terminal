@@ -41,10 +41,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store under XDG_DATA_HOME. Every case redirects XDG_DATA_HOME first.
 std::unique_ptr<RoadmapStore> openStore(RoadmapStore::Access access) {
@@ -199,8 +195,8 @@ TEST(RoadmapLogTrailerUndeclare, Inv1KindDeclarationDeletedKeepsColumn) {
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->kind, QStringLiteral("implement"))
         << "an un-declared NOT NULL column keeps its value";
-    EXPECT_TRUE(has(item->body.toStdString(), "The kind is unchanged."));
-    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "Kind: implement."))
+    EXPECT_TRUE(ants_test::contains(item->body.toStdString(), "The kind is unchanged."));
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "Kind: implement."))
         << "the render re-emits the line canonically, so the file still declares it";
 }
 
@@ -256,7 +252,7 @@ TEST(RoadmapLogTrailerUndeclare, Inv3LanesDeletedEmptiesToDefault) {
     ASSERT_TRUE(item.has_value());
     EXPECT_TRUE(item->lanes.isEmpty())
         << "lanes: " << item->lanes.join(QStringLiteral(",")).toStdString();
-    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "Lanes: vt, core."));
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "Lanes: vt, core."));
 }
 
 TEST(RoadmapLogTrailerUndeclare, Inv3bEvidenceDeletedEmptiesToDefault) {
@@ -335,9 +331,9 @@ TEST(RoadmapLogTrailerUndeclare, Inv5NoRawConstraintStringEscapes) {
                 .object();
         const std::string err =
             resp.value(QStringLiteral("error")).toString().toStdString();
-        EXPECT_FALSE(has(err, "constraint failed"))
+        EXPECT_FALSE(ants_test::contains(err, "constraint failed"))
             << "raw engine string for: " << decl << " -> " << err;
-        EXPECT_FALSE(has(err, "Unable to fetch row")) << decl;
+        EXPECT_FALSE(ants_test::contains(err, "Unable to fetch row")) << decl;
     }
 }
 
@@ -364,9 +360,9 @@ TEST(RoadmapLogTrailerUndeclare, Inv5bUnrecognisedKindRefusesInWords) {
         << QJsonDocument(resp).toJson().toStdString();
     const std::string err =
         resp.value(QStringLiteral("error")).toString().toStdString();
-    EXPECT_FALSE(has(err, "constraint failed")) << err;
-    EXPECT_TRUE(has(err, "banana")) << "the refusal quotes the rejected value: " << err;
-    EXPECT_TRUE(has(err, "kind")) << err;
+    EXPECT_FALSE(ants_test::contains(err, "constraint failed")) << err;
+    EXPECT_TRUE(ants_test::contains(err, "banana")) << "the refusal quotes the rejected value: " << err;
+    EXPECT_TRUE(ants_test::contains(err, "kind")) << err;
     // ANTS-4577 — the CODE has to agree with the message. ANTS-4576 gave this
     // refusal words a caller can act on while it still travelled as
     // `store_failed`, so a caller branching on `code` read an engine fault for
@@ -556,8 +552,8 @@ TEST(RoadmapLogTrailerUndeclare, Inv7MidLineKeyInNewTextRefuses) {
     const std::string err =
         (resp.value(QStringLiteral("error")).toString() +
          resp.value(QStringLiteral("hint")).toString()).toStdString();
-    EXPECT_TRUE(has(err, "kind")) << err;
-    EXPECT_TRUE(has(err, "new_text")) << "the refusal names the argument: " << err;
+    EXPECT_TRUE(ants_test::contains(err, "kind")) << err;
+    EXPECT_TRUE(ants_test::contains(err, "new_text")) << "the refusal names the argument: " << err;
     EXPECT_EQ(ants_test::slurpBytes(roadmapPath(root)), before) << "nothing written";
     const auto after = itemOf(QStringLiteral("DEMO-0007"), projectId);
     ASSERT_TRUE(after.has_value());

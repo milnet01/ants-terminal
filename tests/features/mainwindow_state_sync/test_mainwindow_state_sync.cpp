@@ -6,6 +6,7 @@
 
 #include <regex>
 #include <string>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -15,10 +16,6 @@ std::string source() {
 
 std::string body(const std::string &signature) {
     return ants_test::slurpFunctionBody(source(), signature);
-}
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
 }
 
 }  // namespace
@@ -37,7 +34,7 @@ TEST(MainwindowStateSync, PromotedPaneKeepsTheCurrentTab) {
         << "INV-1: the current tab is not restored after the promotion";
     EXPECT_LT(saved, removed);
     EXPECT_LT(removed, restored);
-    EXPECT_FALSE(has(b, "setCurrentIndex(tabIdx)"))
+    EXPECT_FALSE(ants_test::contains(b, "setCurrentIndex(tabIdx)"))
         << "INV-1: a shell exiting in a background tab switches the user to it";
 }
 
@@ -58,9 +55,9 @@ TEST(MainwindowStateSync, ThemeReloadRebuildsThePalette) {
 TEST(MainwindowStateSync, AutoProfileCacheGenerationIsPerWindow) {
     const std::string b = body("void MainWindow::checkAutoProfileRules(");
     ASSERT_FALSE(b.empty()) << "checkAutoProfileRules not found";
-    EXPECT_TRUE(has(b, "m_autoProfileRulesGenSeen"))
+    EXPECT_TRUE(ants_test::contains(b, "m_autoProfileRulesGenSeen"))
         << "INV-3: the last-seen rules generation is not per window";
-    EXPECT_TRUE(has(b, "currentGen != m_autoProfileRulesGenSeen"))
+    EXPECT_TRUE(ants_test::contains(b, "currentGen != m_autoProfileRulesGenSeen"))
         << "INV-3: the generation is not compared with the window's member";
     // The only statics allowed: the property name and the pattern caches. Any
     // other one, however its type is spelled, is state two windows share.
@@ -75,11 +72,11 @@ TEST(MainwindowStateSync, AutoProfileCacheGenerationIsPerWindow) {
 TEST(MainwindowStateSync, ColourSchemeSignalAlwaysConnected) {
     const std::string ctor = body("MainWindow::MainWindow(bool quakeMode");
     ASSERT_FALSE(ctor.empty()) << "MainWindow constructor not found";
-    EXPECT_TRUE(has(ctor, "&QStyleHints::colorSchemeChanged"));
-    EXPECT_FALSE(has(ctor, "autoColorScheme()"))
+    EXPECT_TRUE(ants_test::contains(ctor, "&QStyleHints::colorSchemeChanged"));
+    EXPECT_FALSE(ants_test::contains(ctor, "autoColorScheme()"))
         << "INV-4: the signal is wired only when the setting was on at start";
     const std::string slot = body("void MainWindow::onSystemColorSchemeChanged(");
-    EXPECT_TRUE(has(slot, "if (!m_config.autoColorScheme()) return;"))
+    EXPECT_TRUE(ants_test::contains(slot, "if (!m_config.autoColorScheme()) return;"))
         << "INV-4: the slot must check the setting itself";
 }
 
@@ -87,18 +84,18 @@ TEST(MainwindowStateSync, ColourSchemeSignalAlwaysConnected) {
 TEST(MainwindowStateSync, ChangedAutoThemesApplyNow) {
     const std::string reapply = body("void MainWindow::reapplyConfig(");
     ASSERT_FALSE(reapply.empty()) << "reapplyConfig not found";
-    EXPECT_TRUE(has(reapply, "if (autoThemes() != m_autoThemesSeen) onSystemColorSchemeChanged();"))
+    EXPECT_TRUE(ants_test::contains(reapply, "if (autoThemes() != m_autoThemesSeen) onSystemColorSchemeChanged();"))
         << "INV-5: a changed setting, Dark or Light theme must run the slot at once";
     EXPECT_EQ(ants_test::countOccurrences(reapply, "onSystemColorSchemeChanged("), 1u)
         << "INV-5: an unrelated config.json edit overwrites an auto-profile's theme";
     const std::string themes = body("QStringList MainWindow::autoThemes(");
-    EXPECT_TRUE(has(themes, "m_config.darkTheme()") && has(themes, "m_config.lightTheme()"));
+    EXPECT_TRUE(ants_test::contains(themes, "m_config.darkTheme()") && ants_test::contains(themes, "m_config.lightTheme()"));
     const std::string slot = body("void MainWindow::onSystemColorSchemeChanged(");
     const std::size_t seen = slot.find("m_autoThemesSeen = autoThemes();");
     ASSERT_NE(seen, std::string::npos) << "INV-5: the slot must record what it applied";
     EXPECT_LT(seen, slot.find("if (!m_config.autoColorScheme()) return;"))
         << "INV-5: the slot records the setting before it returns when off";
-    EXPECT_TRUE(has(slot, "retireSettingsDialog();"))
+    EXPECT_TRUE(ants_test::contains(slot, "retireSettingsDialog();"))
         << "INV-5: a cached Settings window keeps naming the old theme";
     EXPECT_TRUE(std::regex_search(source(), std::regex(
         R"(reapplyConfig\(\);\s*onSystemColorSchemeChanged\(\);)")))
@@ -109,11 +106,11 @@ TEST(MainwindowStateSync, ChangedAutoThemesApplyNow) {
 TEST(MainwindowStateSync, ZoomUsesTheConfigFontBounds) {
     const std::string zoom = body("void MainWindow::changeFontSize(");
     ASSERT_FALSE(zoom.empty()) << "changeFontSize not found";
-    EXPECT_TRUE(has(zoom, "Config::kMinFontSize") && has(zoom, "Config::kMaxFontSize"))
+    EXPECT_TRUE(ants_test::contains(zoom, "Config::kMinFontSize") && ants_test::contains(zoom, "Config::kMaxFontSize"))
         << "INV-6: Zoom clamps to bounds of its own, not Config's";
     const std::string src = source();
-    EXPECT_FALSE(has(src, "setFontSize(11)")) << "INV-6: Reset Zoom hard-codes 11";
-    EXPECT_TRUE(has(src, "setFontSize(Config::kDefaultFontSize)"))
+    EXPECT_FALSE(ants_test::contains(src, "setFontSize(11)")) << "INV-6: Reset Zoom hard-codes 11";
+    EXPECT_TRUE(ants_test::contains(src, "setFontSize(Config::kDefaultFontSize)"))
         << "INV-6: Reset Zoom does not use Config's default size";
 }
 
@@ -121,7 +118,7 @@ TEST(MainwindowStateSync, ZoomUsesTheConfigFontBounds) {
 TEST(MainwindowStateSync, UpdateDialogTakesTheShownTheme) {
     const std::string b = body("void MainWindow::handleUpdateClicked(");
     ASSERT_FALSE(b.empty()) << "handleUpdateClicked not found";
-    EXPECT_FALSE(has(b, "m_config.theme()"))
+    EXPECT_FALSE(ants_test::contains(b, "m_config.theme()"))
         << "INV-7: the dialog takes the saved theme, not the one on screen";
     std::size_t shown = 0;
     for (std::size_t p = b.find("UpdateDialog(m_currentTheme"); p != std::string::npos;
@@ -134,9 +131,9 @@ TEST(MainwindowStateSync, UpdateDialogTakesTheShownTheme) {
 TEST(MainwindowStateSync, AutoProfileIsRememberedPerTerminal) {
     const std::string b = body("void MainWindow::checkAutoProfileRules(");
     ASSERT_FALSE(b.empty()) << "checkAutoProfileRules not found";
-    EXPECT_FALSE(has(source(), "m_lastAutoProfile"))
+    EXPECT_FALSE(ants_test::contains(source(), "m_lastAutoProfile"))
         << "INV-8: one window-wide record keeps a second matching tab unchanged";
-    EXPECT_TRUE(has(b, "terminal->property(kAutoProfileProperty)"))
+    EXPECT_TRUE(ants_test::contains(b, "terminal->property(kAutoProfileProperty)"))
         << "INV-8: the applied profile is not read from the terminal";
     std::size_t sets = 0;
     for (std::size_t p = b.find("terminal->setProperty(kAutoProfileProperty"); p != std::string::npos;

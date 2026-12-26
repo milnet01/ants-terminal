@@ -25,6 +25,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -43,10 +44,6 @@ QJsonObject mk(const QString &file, int line, const QString &rule,
 
 // ANTS-6540 — the tool every finding above comes from, as having run ok.
 const QSet<QString> kRanOk{QStringLiteral("cppcheck")};
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 }  // namespace
 
@@ -399,9 +396,9 @@ TEST(AuditRunDelta, Inv5ReaperDeletesSidecars) {
 TEST(AuditRunDelta, Inv9DeltaModulePure) {
     const std::string src = ants_test::slurpFile(SRC_AUDITDELTA_CPP_PATH);
     ASSERT_FALSE(src.empty());
-    EXPECT_FALSE(has(src, "QProcess")) << "delta must not spawn a process";
-    EXPECT_FALSE(has(src, "runGit"))   << "delta must not call git";
-    EXPECT_FALSE(has(src, "QFile"))    << "delta must not touch the filesystem";
+    EXPECT_FALSE(ants_test::contains(src, "QProcess")) << "delta must not spawn a process";
+    EXPECT_FALSE(ants_test::contains(src, "runGit"))   << "delta must not call git";
+    EXPECT_FALSE(ants_test::contains(src, "QFile"))    << "delta must not touch the filesystem";
 }
 
 // ── INV-6/7/8 — runAudit delta wiring (source-scrape) ─────────────────
@@ -410,16 +407,16 @@ TEST(AuditRunDelta, Inv678RunAuditWiring) {
     const std::string src = ants_test::slurpFile(SRC_AUDITRUNNER_CPP_PATH);
     ASSERT_FALSE(src.empty());
     // INV-6 carry-forward SARIF: merged set + tagged carried-forward run.
-    EXPECT_TRUE(has(src, "computeDelta"));
-    EXPECT_TRUE(has(src, "carried_forward"));
-    EXPECT_TRUE(has(src, "carried-forward"));
+    EXPECT_TRUE(ants_test::contains(src, "computeDelta"));
+    EXPECT_TRUE(ants_test::contains(src, "carried_forward"));
+    EXPECT_TRUE(ants_test::contains(src, "carried-forward"));
     // INV-7 chain integrity: the whole-tree merged set is recorded.
-    EXPECT_TRUE(has(src, "mergedForRecord"));
-    EXPECT_TRUE(has(src, "readFindingsSidecar"));
+    EXPECT_TRUE(ants_test::contains(src, "mergedForRecord"));
+    EXPECT_TRUE(ants_test::contains(src, "readFindingsSidecar"));
     // INV-8 honest fallback: the three reasons, data-dependency ordered.
-    EXPECT_TRUE(has(src, "no_prior_findings"));
-    EXPECT_TRUE(has(src, "prior_findings_unreadable"));
-    EXPECT_TRUE(has(src, "findings_truncated"));
+    EXPECT_TRUE(ants_test::contains(src, "no_prior_findings"));
+    EXPECT_TRUE(ants_test::contains(src, "prior_findings_unreadable"));
+    EXPECT_TRUE(ants_test::contains(src, "findings_truncated"));
     const std::string record = ants_test::stripComments(
         ants_test::slurpFunctionBody(src, "RecordedFindings recordedFindings(const"));
     ASSERT_FALSE(record.empty());

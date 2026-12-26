@@ -36,10 +36,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 std::unique_ptr<RoadmapStore> openStore(RoadmapStore::Access access) {
     auto store = std::make_unique<RoadmapStore>(
         RoadmapStore::defaultPath(), RoadmapStore::kDefaultHistoryCapBytes, access);
@@ -173,15 +169,15 @@ TEST(RoadmapBodyIndent, Inv1MarkdownReadKeepsRelativeIndent) {
     RemoteControl rc(nullptr);
     const std::string body = bodyOf(rc, root, QStringLiteral("DEMO-0007")).toStdString();
 
-    EXPECT_TRUE(has(body, "\n  - a nested sub-bullet at four spaces"))
+    EXPECT_TRUE(ants_test::contains(body, "\n  - a nested sub-bullet at four spaces"))
         << "the nested bullet must keep its depth relative to the body: " << body;
-    EXPECT_TRUE(has(body, "\n    cmake --build build --target demo"))
+    EXPECT_TRUE(ants_test::contains(body, "\n    cmake --build build --target demo"))
         << "the command line must keep its deeper indent: " << body;
     // ANTS-4528: a numbered item's own continuation sits deeper than the item.
-    EXPECT_TRUE(has(body, "\n  1. a numbered step at four spaces\n"
+    EXPECT_TRUE(ants_test::contains(body, "\n  1. a numbered step at four spaces\n"
                           "    whose continuation sits at six"))
         << "a numbered sub-list must keep its continuation depth: " << body;
-    EXPECT_TRUE(has(body, "The steps, and their shape is the point:"));
+    EXPECT_TRUE(ants_test::contains(body, "The steps, and their shape is the point:"));
 }
 
 // ---------------------------------------------------------------- INV-2 -----
@@ -200,8 +196,8 @@ TEST(RoadmapBodyIndent, Inv2BodyExcludesTheHeadLine) {
     const QString bodyQ = bodyOf(rc, root, QStringLiteral("DEMO-0007"));
     const std::string body = bodyQ.toStdString();
 
-    EXPECT_FALSE(has(body, "[DEMO-0007]")) << body;
-    EXPECT_FALSE(has(body, "**An open item.**")) << body;
+    EXPECT_FALSE(ants_test::contains(body, "[DEMO-0007]")) << body;
+    EXPECT_FALSE(ants_test::contains(body, "**An open item.**")) << body;
     EXPECT_TRUE(bodyQ.startsWith(QStringLiteral("Layman: A thing.")))
         << "the body begins at the first continuation line: " << body;
 }
@@ -263,12 +259,12 @@ TEST(RoadmapBodyIndent, Inv4RerenderKeepsNestedDepth) {
     const std::string md =
         ants_test::slurpBytes(QDir(root).filePath(QStringLiteral("ROADMAP.md"))).toStdString();
     // The seed already holds the lines below, so prove this is a new render.
-    ASSERT_TRUE(has(md, "Progress: an unrelated write.")) << md;
-    EXPECT_TRUE(has(md, "\n    - a nested sub-bullet at four spaces"))
+    ASSERT_TRUE(ants_test::contains(md, "Progress: an unrelated write.")) << md;
+    EXPECT_TRUE(ants_test::contains(md, "\n    - a nested sub-bullet at four spaces"))
         << "the re-render flattened a nested sub-bullet into the parent";
-    EXPECT_TRUE(has(md, "\n      cmake --build build --target demo"))
+    EXPECT_TRUE(ants_test::contains(md, "\n      cmake --build build --target demo"))
         << "the re-render flattened an indented command line";
-    EXPECT_TRUE(has(md, "\n    1. a numbered step at four spaces\n"
+    EXPECT_TRUE(ants_test::contains(md, "\n    1. a numbered step at four spaces\n"
                         "      whose continuation sits at six"))
         << "the re-render broke a numbered item's continuation out of its list";
 }
@@ -288,8 +284,8 @@ TEST(RoadmapBodyIndent, Inv5TrailerLinesStayInTheBody) {
 
     RemoteControl rc(nullptr);
     const std::string body = bodyOf(rc, root, QStringLiteral("DEMO-0007")).toStdString();
-    EXPECT_TRUE(has(body, "Kind: implement."));
-    EXPECT_TRUE(has(body, "Source: seed."));
+    EXPECT_TRUE(ants_test::contains(body, "Kind: implement."));
+    EXPECT_TRUE(ants_test::contains(body, "Source: seed."));
 }
 
 // ---------------------------------------------------------------- INV-6 -----
@@ -342,9 +338,9 @@ TEST(RoadmapBodyIndent, Inv6ComposesATrailerTheBodyDoesNotDeclare) {
     ASSERT_FALSE(id.isEmpty()) << QJsonDocument(resp).toJson().toStdString();
 
     const std::string body = bodyOf(rc, root, id).toStdString();
-    EXPECT_TRUE(has(body, "A note whose prose never names that key."))
+    EXPECT_TRUE(ants_test::contains(body, "A note whose prose never names that key."))
         << "the submitted prose is missing from the body";
-    EXPECT_TRUE(has(body, "Lanes: alpha, beta."))
+    EXPECT_TRUE(ants_test::contains(body, "Lanes: alpha, beta."))
         << "the read dropped a trailer line the render composes; body was:\n"
         << body;
 
@@ -353,6 +349,6 @@ TEST(RoadmapBodyIndent, Inv6ComposesATrailerTheBodyDoesNotDeclare) {
     // reads the composed line as an ordinary continuation line.
     const std::string md =
         ants_test::slurpBytes(QDir(root).filePath(QStringLiteral("ROADMAP.md"))).toStdString();
-    EXPECT_TRUE(has(md, "\n  Lanes: alpha, beta."))
+    EXPECT_TRUE(ants_test::contains(md, "\n  Lanes: alpha, beta."))
         << "the re-render did not emit the composed trailer line";
 }

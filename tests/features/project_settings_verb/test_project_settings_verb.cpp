@@ -25,6 +25,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
@@ -34,9 +35,6 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 std::string srcPath(const char *rel) {
     return std::string(ANTS_SOURCE_DIR) + "/" + rel;
 }
@@ -627,23 +625,23 @@ TEST(ProjectSettingsVerb, Inv20DetectEchoesDeclaration) {
     const std::string rc = ants_test::slurpRemoteControl();
     const std::string ci = ants_test::slurpClaudeIntegration();
 
-    EXPECT_TRUE(has(rc, "\"declared\""));
-    EXPECT_TRUE(has(rc, "\"declared_missing\""));
+    EXPECT_TRUE(ants_test::contains(rc, "\"declared\""));
+    EXPECT_TRUE(ants_test::contains(rc, "\"declared_missing\""));
     // Existence is judged with the same anchor check the loader uses, so the
     // echo and the drop cannot disagree.
-    EXPECT_TRUE(has(rc, "PathValidation::isInsideProject(rootCanonical, abs)"));
+    EXPECT_TRUE(ants_test::contains(rc, "PathValidation::isInsideProject(rootCanonical, abs)"));
     // Documented on the verb, else a caller never learns the field is there.
-    EXPECT_TRUE(has(ci, "declared_missing"));
+    EXPECT_TRUE(ants_test::contains(ci, "declared_missing"));
 
     // INV-21 (ANTS-4093) — `undeclared[]` names every recognised key with no
     // declaration, and the description says detect covers all six keys. A
     // reply that lists only what IS set is what got read as "nothing to do".
-    EXPECT_TRUE(has(rc, "\"undeclared\""));
-    EXPECT_TRUE(has(ci, "detect suggests ALL SIX recognised keys"));
+    EXPECT_TRUE(ants_test::contains(rc, "\"undeclared\""));
+    EXPECT_TRUE(ants_test::contains(ci, "detect suggests ALL SIX recognised keys"));
     // INV-22 (ANTS-4092) — the gitignore probe, and its documentation.
-    EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/projectsettings.cpp")),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFile(srcPath("src/projectsettings.cpp")),
                     "check-ignore"));
-    EXPECT_TRUE(has(ci, "gitignored directories are excluded"));
+    EXPECT_TRUE(ants_test::contains(ci, "gitignored directories are excluded"));
 }
 
 TEST(ProjectSettingsVerb, VerbAndRegistrationWiring) {
@@ -653,10 +651,10 @@ TEST(ProjectSettingsVerb, VerbAndRegistrationWiring) {
 
     // INV-13 — Required contract registered in callerCwdContractFor(), and
     // registered as a tool provider; the write target is .ants/project.json.
-    EXPECT_TRUE(has(ci, "if (toolName == QStringLiteral(\"project_settings\"))"));
-    EXPECT_TRUE(has(ci, "C::Required"));
-    EXPECT_TRUE(has(mw, "registerToolProvider(\"project_settings\""));
-    EXPECT_TRUE(has(rc, "/.ants/project.json"));
+    EXPECT_TRUE(ants_test::contains(ci, "if (toolName == QStringLiteral(\"project_settings\"))"));
+    EXPECT_TRUE(ants_test::contains(ci, "C::Required"));
+    EXPECT_TRUE(ants_test::contains(mw, "registerToolProvider(\"project_settings\""));
+    EXPECT_TRUE(ants_test::contains(rc, "/.ants/project.json"));
 
 }
 

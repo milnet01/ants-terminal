@@ -39,10 +39,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME.
 std::unique_ptr<RoadmapStore> openStore(RoadmapStore::Access access) {
@@ -214,7 +210,7 @@ TEST(RoadmapLogSectionOps, DeleteEmptySectionReturnsWhatItHeld) {
         rc.cmdRoadmapLogDeleteSectionForTest(sectionReq(fx.root, QStringLiteral("empty"))).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_TRUE(has(resp.value(QStringLiteral("removed_intro")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("removed_intro")).toString().toStdString(),
                     "The emptied section's intro."));
     const QByteArray removed = QJsonDocument(
         resp.value(QStringLiteral("removed_elements")).toArray())
@@ -222,8 +218,8 @@ TEST(RoadmapLogSectionOps, DeleteEmptySectionReturnsWhatItHeld) {
     for (const char *cell : {"left", "right", "one", "two"})
         EXPECT_TRUE(removed.contains(cell)) << cell << " in " << removed.toStdString();
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_FALSE(has(md, "## Empty"));
-    EXPECT_TRUE(has(md, "## Parent")) << "a neighbour went with it";
+    EXPECT_FALSE(ants_test::contains(md, "## Empty"));
+    EXPECT_TRUE(ants_test::contains(md, "## Parent")) << "a neighbour went with it";
 }
 
 TEST(RoadmapLogSectionOps, DeleteRefusedWhileAnItemIsFiled) {
@@ -323,7 +319,7 @@ TEST(RoadmapLogSectionOps, MoveAfterStepsPastAnotherFilesSection) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_FALSE(has(md, "## Elsewhere")) << "the other file's section is not in ROADMAP.md";
+    EXPECT_FALSE(ants_test::contains(md, "## Elsewhere")) << "the other file's section is not in ROADMAP.md";
     EXPECT_LT(at(md, "### Child"), at(md, "## Later"))
         << "the move stopped at the other file's section and adopted Child";
 }

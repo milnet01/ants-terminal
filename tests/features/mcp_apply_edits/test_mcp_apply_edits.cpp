@@ -34,14 +34,6 @@
 
 ANTS_TEST_SCOPE();
 
-namespace {
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
-}  // namespace
-
 // W1 — wiring across the registration sites.
 TEST(McpApplyEdits, WiringContract) {
     expect_reset();
@@ -56,21 +48,21 @@ TEST(McpApplyEdits, WiringContract) {
         ants_test::slurpFunctionBody(ciCpp, "ClaudeIntegration::callerCwdContractFor");
     const std::string::size_type row = contract.find("\"apply_edits\"");
 
-    expect(has(rcHdr, "cmdApplyEdits(const QJsonObject &req)"), "W1 decl",
+    expect(ants_test::contains(rcHdr, "cmdApplyEdits(const QJsonObject &req)"), "W1 decl",
            "remotecontrol.h missing cmdApplyEdits declaration");
-    expect(has(handler, "ApplyEdits::applyToContent"),
+    expect(ants_test::contains(handler, "ApplyEdits::applyToContent"),
            "W1 impl", "remotecontrol.cpp cmdApplyEdits must call ApplyEdits::applyToContent");
-    expect(has(handler, "validatePath"),
+    expect(ants_test::contains(handler, "validatePath"),
            "W1 pathvalidation", "cmdApplyEdits must validate each path arg");
-    expect(has(handler, "QSaveFile") && has(handler, "fsyncParentDir"),
+    expect(ants_test::contains(handler, "QSaveFile") && ants_test::contains(handler, "fsyncParentDir"),
            "W1 atomic", "cmdApplyEdits must write atomically (QSaveFile + fsyncParentDir)");
-    expect(has(ciCpp, "\"apply_edits\""), "W1 schema",
+    expect(ants_test::contains(ciCpp, "\"apply_edits\""), "W1 schema",
            "claudeintegration.cpp missing apply_edits registration");
-    expect(row != std::string::npos && has(contract.substr(row, 100), "C::Required"),
+    expect(row != std::string::npos && ants_test::contains(contract.substr(row, 100), "C::Required"),
            "W1 Required", "apply_edits must be callerCwdContractFor → Required");
-    expect(has(ciCpp, "\"edits\""), "W1 prop edits",
+    expect(ants_test::contains(ciCpp, "\"edits\""), "W1 prop edits",
            "apply_edits schema missing the edits property");
-    expect(has(ants_test::regionBetween(mwCpp, "registerToolProvider(\"apply_edits\"",
+    expect(ants_test::contains(ants_test::regionBetween(mwCpp, "registerToolProvider(\"apply_edits\"",
                                         "registerToolProvider("),
                "cmdApplyEdits"), "W1 dispatch",
            "mainwindow.cpp must register apply_edits → cmdApplyEdits");

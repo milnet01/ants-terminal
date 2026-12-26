@@ -27,6 +27,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 namespace FT = FocusedTest;
 
@@ -39,10 +40,6 @@ void writeFile(const QString &path, const QByteArray &body) {
     f.write(body);
 }
 
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // A valid coverage map with one entry + an ignore for *.md.
 FT::CoverageMap mapWith(QHash<QString, QStringList> entries,
@@ -248,39 +245,39 @@ TEST(McpFocusedTest, WiringContract) {
     const std::string ci    = ants_test::slurpClaudeIntegration();
 
     // INV-10
-    EXPECT_TRUE(has(rcHdr, "cmdFocusedTest(const QJsonObject &req)"));
-    EXPECT_TRUE(has(rcHdr, "m_focusedTestInFlight"));
-    EXPECT_TRUE(has(rcCpp, "RemoteControl::cmdFocusedTest("));
-    EXPECT_TRUE(has(rcCpp, "ANTS-1302"));
-    EXPECT_TRUE(has(rcCpp, "focused_test_in_flight"));
-    EXPECT_TRUE(has(rcCpp, "no_build_dir"));
-    EXPECT_TRUE(has(rcCpp, "downgraded_to_full"));
-    EXPECT_TRUE(has(rcCpp, "TestResCache::parseCtestOutput"));
+    EXPECT_TRUE(ants_test::contains(rcHdr, "cmdFocusedTest(const QJsonObject &req)"));
+    EXPECT_TRUE(ants_test::contains(rcHdr, "m_focusedTestInFlight"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "RemoteControl::cmdFocusedTest("));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "ANTS-1302"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "focused_test_in_flight"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "no_build_dir"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "downgraded_to_full"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "TestResCache::parseCtestOutput"));
     // ANTS-3449 — ctest runs in parallel (-j, capped) so a broad-change
     // full-suite downgrade finishes inside the MCP transport budget instead
     // of surfacing as a spurious -32000 timeout.
-    EXPECT_TRUE(has(rcCpp, "ANTS-3449"));
-    EXPECT_TRUE(has(rcCpp, "qBound(1, QThread::idealThreadCount(), 4)"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "ANTS-3449"));
+    EXPECT_TRUE(ants_test::contains(rcCpp, "qBound(1, QThread::idealThreadCount(), 4)"));
 
     // INV-11
-    EXPECT_TRUE(has(mwCpp, "registerToolProvider(\"focused_test\""));
+    EXPECT_TRUE(ants_test::contains(mwCpp, "registerToolProvider(\"focused_test\""));
     {
         // ANTS-3681 — the registration entry, bounded by the next one.
         const std::string entry = ants_test::regionBetween(
             mwCpp, "registerToolProvider(\"focused_test\"", "registerToolProvider(");
         EXPECT_FALSE(entry.empty());
-        EXPECT_TRUE(has(entry, "CallerCwdContract::Required"));
+        EXPECT_TRUE(ants_test::contains(entry, "CallerCwdContract::Required"));
     }
 
     // INV-12 — each table is asked for focused_test's own entry.
     const QString verb = QStringLiteral("focused_test");
-    EXPECT_TRUE(has(ci, "t[\"name\"] = \"focused_test\""));
-    EXPECT_TRUE(has(ci, "focused_test"));
+    EXPECT_TRUE(ants_test::contains(ci, "t[\"name\"] = \"focused_test\""));
+    EXPECT_TRUE(ants_test::contains(ci, "focused_test"));
     const std::string kind = ants_test::regionBetween(
         ants_test::slurpFunctionBody(ci, "QString kindForName("),
         "\"focused_test\"", ";");
-    EXPECT_TRUE(has(kind, "\"test\""));       // kindForName bucket
-    EXPECT_TRUE(has(ants_test::squashWhitespace(ci),
+    EXPECT_TRUE(ants_test::contains(kind, "\"test\""));       // kindForName bucket
+    EXPECT_TRUE(ants_test::contains(ants_test::squashWhitespace(ci),
                     "{QStringLiteral(\"focused_test\"), {800, 4000}}"));  // kCosts
     EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(verb),
               ClaudeIntegration::CallerCwdContract::Required);
@@ -292,8 +289,8 @@ TEST(McpFocusedTest, WiringContract) {
             ? std::string::npos : ci.find("tools.append(t);", p);
         const std::string block = end == std::string::npos
             ? std::string() : ci.substr(p, end - p);
-        EXPECT_TRUE(has(block, "selection_hint"));
-        EXPECT_TRUE(has(block, "changed_files"));
+        EXPECT_TRUE(ants_test::contains(block, "selection_hint"));
+        EXPECT_TRUE(ants_test::contains(block, "changed_files"));
         EXPECT_TRUE(ants_test::mcpRequiresArg(block, "caller_cwd"));
     }
 #else

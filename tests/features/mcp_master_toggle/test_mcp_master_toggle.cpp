@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -37,10 +38,6 @@
 namespace {
 
 std::string slurp(const char *path) { return ants_test::slurpFile(path); }
-
-bool has(const std::string &s, const std::string &needle) {
-    return s.find(needle) != std::string::npos;
-}
 
 size_t countOccurrences(const std::string &s, const std::string &needle) {
     size_t c = 0, p = 0;
@@ -83,19 +80,19 @@ TEST(McpMasterToggle, INV2_StartupGate) {
               std::string::npos);
     const std::string gated =
         ants_test::slurpFunctionBody(code, "if (mcpOn)");
-    EXPECT_TRUE(has(gated, "startMcpServer(")) << "the bind left the gated block";
-    EXPECT_TRUE(has(gated, "qputenv(\"ANTS_MCP_SOCKET\""))
+    EXPECT_TRUE(ants_test::contains(gated, "startMcpServer(")) << "the bind left the gated block";
+    EXPECT_TRUE(ants_test::contains(gated, "qputenv(\"ANTS_MCP_SOCKET\""))
         << "the socket export left the gated block";
 }
 
 // INV-3 — orientation install gated on the master; master-off uninstalls.
 TEST(McpMasterToggle, INV3_OrientationGatedOnMaster) {
     const std::string mw = ants_test::slurpMainWindow();
-    EXPECT_TRUE(has(mw, "mcpOn && m_config.claudeMcpOrientationEnabled()"))
+    EXPECT_TRUE(ants_test::contains(mw, "mcpOn && m_config.claudeMcpOrientationEnabled()"))
         << "orientation install must require the master gate too";
-    EXPECT_TRUE(has(mw, "ants::mcp_orientation::uninstall()"));
+    EXPECT_TRUE(ants_test::contains(mw, "ants::mcp_orientation::uninstall()"));
     // the live settingsChanged handler removes the hook when master is off
-    EXPECT_TRUE(has(mw, "if (!m_config.claudeMcpEnabled())"));
+    EXPECT_TRUE(ants_test::contains(mw, "if (!m_config.claudeMcpEnabled())"));
 }
 
 // INV-4 — auto-switcher early return precedes the /model injection.
@@ -150,17 +147,17 @@ TEST(McpMasterToggle, INV5_DispatcherRefusal) {
 // INV-6 — Settings master checkbox on the General tab + cascade.
 TEST(McpMasterToggle, INV6_SettingsMasterCheckbox) {
     const std::string sd = slurp(SRC_SETTINGSDIALOG_CPP_PATH);
-    EXPECT_TRUE(has(sd, "m_claudeMcpEnabled = new QCheckBox"));
-    EXPECT_TRUE(has(sd, "{&D::m_claudeMcpEnabled, &C::claudeMcpEnabled, &C::setClaudeMcpEnabled}"));
-    EXPECT_TRUE(has(sd, "mirrorMcpMaster"));
+    EXPECT_TRUE(ants_test::contains(sd, "m_claudeMcpEnabled = new QCheckBox"));
+    EXPECT_TRUE(ants_test::contains(sd, "{&D::m_claudeMcpEnabled, &C::claudeMcpEnabled, &C::setClaudeMcpEnabled}"));
+    EXPECT_TRUE(ants_test::contains(sd, "mirrorMcpMaster"));
     // Written by formValues: it runs the table that row belongs to.
     const std::string code = ants_test::stripComments(sd);
-    EXPECT_TRUE(has(ants_test::slurpFunctionBody(code, "SettingsDialog::generalChecks()"),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFunctionBody(code, "SettingsDialog::generalChecks()"),
                     "&D::m_claudeMcpEnabled"));
     const std::string apply =
         ants_test::slurpFunctionBody(code, "QJsonObject SettingsDialog::formValues() const");
-    EXPECT_TRUE(has(apply, "generalChecks()"));
-    EXPECT_TRUE(has(apply, "(to.*row.set)("));
+    EXPECT_TRUE(ants_test::contains(apply, "generalChecks()"));
+    EXPECT_TRUE(ants_test::contains(apply, "(to.*row.set)("));
     const auto general = sd.find("void SettingsDialog::setupGeneralTab");
     const auto created = sd.find("m_claudeMcpEnabled = new QCheckBox");
     const auto nextTab = sd.find("void SettingsDialog::setupAppearanceTab");
@@ -182,7 +179,7 @@ TEST(McpMasterToggle, Ants6620AutoSwitchHandlerKeepsMasterGreying) {
     const auto close = sd.find("});", conn);
     ASSERT_NE(close, std::string::npos);
     const std::string handler = sd.substr(conn, close - conn);
-    EXPECT_TRUE(has(handler, "mirrorMaster(m_claudeMcpEnabled->isChecked())"))
+    EXPECT_TRUE(ants_test::contains(handler, "mirrorMaster(m_claudeMcpEnabled->isChecked())"))
         << "the handler must pass the MCP master's state to mirrorMaster; got: "
         << handler;
 }
@@ -190,7 +187,7 @@ TEST(McpMasterToggle, Ants6620AutoSwitchHandlerKeepsMasterGreying) {
 // INV-7 — settingsChanged propagates the value at runtime.
 TEST(McpMasterToggle, INV7_RuntimePropagation) {
     const std::string mw = ants_test::slurpMainWindow();
-    EXPECT_TRUE(has(mw,
+    EXPECT_TRUE(ants_test::contains(mw,
         "m_claudeIntegration->setMcpEnabled(m_config.claudeMcpEnabled())"));
 }
 

@@ -38,10 +38,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME. Every case redirects
 // XDG_DATA_HOME first, via XdgGuard.
@@ -202,10 +198,10 @@ TEST(RoadmapLogAmendHeadlineStore, Inv1StoreAmendWritesColumn) {
 
     const auto item = itemOf(QStringLiteral("DEMO-0007"), projectId);
     ASSERT_TRUE(item.has_value());
-    EXPECT_TRUE(has(item->headline.toStdString(), "fired five times"))
+    EXPECT_TRUE(ants_test::contains(item->headline.toStdString(), "fired five times"))
         << "the store COLUMN carries the amendment, not just the file";
-    EXPECT_FALSE(has(item->headline.toStdString(), "fired twice"));
-    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "fired five times"))
+    EXPECT_FALSE(ants_test::contains(item->headline.toStdString(), "fired twice"));
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "fired five times"))
         << "and the render published it";
 }
 
@@ -262,7 +258,7 @@ TEST(RoadmapLogAmendHeadlineStore, Inv3AbsentRefusesAndHintsAtBody) {
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("headline_match_not_found"))
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_TRUE(has(resp.value(QStringLiteral("hint")).toString().toStdString(),
+    EXPECT_TRUE(ants_test::contains(resp.value(QStringLiteral("hint")).toString().toStdString(),
                     "amend_body"))
         << "the caller is redirected rather than left concluding the text is absent";
 }
@@ -321,6 +317,6 @@ TEST(RoadmapLogAmendHeadlineStore, Inv5DryRunWritesNothing) {
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->headline, QString::fromUtf8(kOriginalHeadline))
         << "a preview must not write the column";
-    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "fired five times"))
+    EXPECT_FALSE(ants_test::contains(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "fired five times"))
         << "nor the file";
 }

@@ -27,10 +27,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 // ants-v1 seed padded past the 1 KiB minimum-parseable-size gate, with a
 // body whose phrases straddle the ~70-col hard wrap.
 QByteArray seedRoadmap() {
@@ -213,13 +209,13 @@ TEST(wrapped_quote_match, Inv6AmendBodyAcrossHardWrap) {
     EXPECT_TRUE(resp.value(QStringLiteral("wrapped_match")).toBool())
         << "the envelope must say the match spanned a line break";
     const std::string md = ants_test::slurpBytes(path).toStdString();
-    EXPECT_TRUE(has(md, "the store owns the floor and appends"));
-    EXPECT_FALSE(has(md, "allocates: the counter appends"));
+    EXPECT_TRUE(ants_test::contains(md, "the store owns the floor and appends"));
+    EXPECT_FALSE(ants_test::contains(md, "allocates: the counter appends"));
     // The bullet is still a bullet: headline, trailer and the sibling
     // below all survive the re-flow.
-    EXPECT_TRUE(has(md, "[ANTS-0042] **Seed bullet headline.**"));
-    EXPECT_TRUE(has(md, "  Kind: feature."));
-    EXPECT_TRUE(has(md, "[ANTS-0043] **Twice-wrapped bullet.**"));
+    EXPECT_TRUE(ants_test::contains(md, "[ANTS-0042] **Seed bullet headline.**"));
+    EXPECT_TRUE(ants_test::contains(md, "  Kind: feature."));
+    EXPECT_TRUE(ants_test::contains(md, "[ANTS-0043] **Twice-wrapped bullet.**"));
 }
 
 // INV-6 — the exact match is tried first: a wrapped twin of the phrase does
@@ -253,7 +249,7 @@ TEST(wrapped_quote_match, Inv7WrappedAmbiguityStillRefuses) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("body_match_ambiguous"));
-    EXPECT_TRUE(has(ants_test::slurpBytes(path).toStdString(),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(path).toStdString(),
                     "  A shared clause that wraps across the\n"))
         << "an ambiguous match must leave the file untouched";
 }
@@ -368,7 +364,7 @@ TEST(wrapped_quote_match, Inv11HardWrappedAmendStillLands) {
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << "INV-11 guard: a real hard wrap must still amend";
-    EXPECT_TRUE(has(ants_test::slurpBytes(path).toStdString(), "the store appends"));
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(path).toStdString(), "the store appends"));
 }
 
 // INV-7 tail — the store path runs the same seam rather than its own copy.
@@ -379,7 +375,7 @@ TEST(wrapped_quote_match, Inv7StorePathSharesTheSeam) {
     ASSERT_FALSE(src.empty());
     const std::string store = ants_test::stripComments(ants_test::slurpFunctionBody(
         src, "QJsonDocument rlAmendBodyInStore(const RlAmendCall &c,"));
-    EXPECT_TRUE(has(store, "WrapMatch::patchOnce("))
+    EXPECT_TRUE(ants_test::contains(store, "WrapMatch::patchOnce("))
         << "the store path of amend_body must go through the shared seam";
 }
 

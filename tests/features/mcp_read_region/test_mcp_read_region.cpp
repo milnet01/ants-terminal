@@ -22,6 +22,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -42,10 +43,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 // Write `lines` (each gets a trailing \n) to a fresh file; return path.
 QString writeFile(const QTemporaryDir &dir, const QString &name,
@@ -107,11 +104,11 @@ TEST(McpReadRegion, WiringContract) {
         mwCpp, "registerToolProvider(\"read_region\"", "registerToolProvider(");
     const QString verb = QStringLiteral("read_region");
 
-    expect(has(rcHdr, "cmdReadRegion(const QJsonObject &req)"), "W1 decl",
+    expect(ants_test::contains(rcHdr, "cmdReadRegion(const QJsonObject &req)"), "W1 decl",
            "remotecontrol.h missing cmdReadRegion declaration");
-    expect(has(handler, "ReadRegion::extract("),
+    expect(ants_test::contains(handler, "ReadRegion::extract("),
            "W1 impl", "cmdReadRegion must call ReadRegion::extract");
-    expect(has(handler, "PathValidation::validatePath("),
+    expect(ants_test::contains(handler, "PathValidation::validatePath("),
            "W1 pathvalidation", "cmdReadRegion must validate the path arg");
     expect(!schema.empty(), "W1 contract+schema",
            "claudeintegration.cpp missing read_region registration");
@@ -126,13 +123,13 @@ TEST(McpReadRegion, WiringContract) {
     };
     for (const char *p : props) {
         char label[64]; std::snprintf(label, sizeof label, "W1 prop %s", p);
-        expect(has(schema, p), label, "read_region schema missing a property");
+        expect(ants_test::contains(schema, p), label, "read_region schema missing a property");
     }
     // ANTS-4524 — `fields=` needs no enrolment now; what read_region is still
     // a member of is the compaction table in mcpprojection.cpp.
     expect(mcp::isDefaultCompactTool(verb), "W1 compact",
            "mcpprojection.cpp's compaction table must include read_region");
-    expect(has(entry, "&RemoteControl::cmdReadRegion"), "W1 dispatch",
+    expect(ants_test::contains(entry, "&RemoteControl::cmdReadRegion"), "W1 dispatch",
            "the read_region registration must delegate to cmdReadRegion");
     EXPECT_EQ(0, expect_failures());
 }

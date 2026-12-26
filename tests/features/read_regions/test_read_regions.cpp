@@ -21,6 +21,7 @@
 #include <string>
 
 #include <sys/stat.h>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
@@ -35,10 +36,6 @@
 ANTS_TEST_SCOPE();
 
 namespace {
-
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 
 QString writeFile(const QString &root, const QString &name,
                   const QString &content) {
@@ -218,13 +215,13 @@ TEST(ReadRegions, WiringContract) {
     const std::string ci =
         ants_test::slurpClaudeIntegration();
     const std::string mw = ants_test::slurpMainWindow();
-    expect(has(rc, "RemoteControl::cmdReadRegions") &&
-               has(rc, "ReadRegion::extractBatch("),
+    expect(ants_test::contains(rc, "RemoteControl::cmdReadRegions") &&
+               ants_test::contains(rc, "ReadRegion::extractBatch("),
            "RR-6a",
            "remotecontrol.cpp missing cmdReadRegions/extractBatch delegation");
-    expect(has(ci, "\"read_regions\""),
+    expect(ants_test::contains(ci, "\"read_regions\""),
            "RR-6b", "claudeintegration.cpp does not register read_regions");
-    expect(has(mw, "registerToolProvider(\"read_regions\""),
+    expect(ants_test::contains(mw, "registerToolProvider(\"read_regions\""),
            "RR-6c", "mainwindow.cpp does not register the read_regions provider");
     EXPECT_EQ(0, expect_failures())
         << expect_failures() << " ANTS-2219 wiring invariant(s) failed";

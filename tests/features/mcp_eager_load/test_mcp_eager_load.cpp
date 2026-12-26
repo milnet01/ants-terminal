@@ -17,14 +17,9 @@
 #include <QJsonObject>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 ANTS_TEST_SCOPE();
-
-namespace {
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-}  // namespace
 
 TEST(McpEagerLoad, AlwaysLoadMarkingWired) {
     const std::string ci =
@@ -32,9 +27,9 @@ TEST(McpEagerLoad, AlwaysLoadMarkingWired) {
 
     // The exact, version-honoured field name + placement (Claude Code
     // v2.1.121+, code.claude.com/docs/en/mcp.md).
-    EXPECT_TRUE(has(ci, "anthropic/alwaysLoad"))
+    EXPECT_TRUE(ants_test::contains(ci, "anthropic/alwaysLoad"))
         << "eager-load _meta field missing from tools/list builder";
-    EXPECT_TRUE(has(ci, "kEagerVerbs"));
+    EXPECT_TRUE(ants_test::contains(ci, "kEagerVerbs"));
 
     // The curated set itself, read from its initializer: the grep / Read
     // substitutes are in it, and the rarely called write verbs are not —
@@ -46,10 +41,10 @@ TEST(McpEagerLoad, AlwaysLoadMarkingWired) {
     const std::string set = ci.substr(open, close - open);
     for (const char *verb : {"\"workspace_search\"", "\"find_definition\"",
                              "\"file_outline\"", "\"read_region\""}) {
-        EXPECT_TRUE(has(set, verb)) << "missing eager verb: " << verb;
+        EXPECT_TRUE(ants_test::contains(set, verb)) << "missing eager verb: " << verb;
     }
     for (const char *verb : {"\"roadmap_log\"", "\"changelog_log\""}) {
-        EXPECT_FALSE(has(set, verb))
+        EXPECT_FALSE(ants_test::contains(set, verb))
             << "always-loaded but rarely called: " << verb;
     }
 }

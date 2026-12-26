@@ -36,10 +36,6 @@ namespace {
 
 using ants_test::writeFile;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL machine-global store under XDG_DATA_HOME.
 std::unique_ptr<RoadmapStore> openStore(RoadmapStore::Access access) {
@@ -174,7 +170,7 @@ TEST(RoadmapAmendBodyRewrap, WrappedMatchIsRewrappedToTheBodysWidth) {
     ASSERT_TRUE(resp.value(QStringLiteral("wrapped_match")).toBool());
     EXPECT_TRUE(resp.value(QStringLiteral("rewrapped")).toBool());
     const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
-    EXPECT_TRUE(has(md, "keep every one of its words,"));
+    EXPECT_TRUE(ants_test::contains(md, "keep every one of its words,"));
     EXPECT_LE(longestBodyLine(md), before)
         << "a line is wider than any the body had before:\n" << md;
 }
@@ -213,7 +209,7 @@ TEST(RoadmapAmendBodyRewrap, Ants7001ReplySizesTheWholeBody) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_FALSE(resp.contains(QStringLiteral("rewrapped")));
-    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
                     "  One more perfectly ordinary line closes the paragraph off neatly here.\n"));
     const int before = resp.value(QStringLiteral("body_chars_before")).toInt(-1);
     const int after  = resp.value(QStringLiteral("body_chars")).toInt(-1);

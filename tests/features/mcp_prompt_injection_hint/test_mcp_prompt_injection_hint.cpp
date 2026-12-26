@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #  error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -29,10 +30,6 @@ std::string between(const std::string &s, const std::string &from,
     const std::size_t b = s.find(to, a + from.size());
     if (b == std::string::npos) return {};
     return s.substr(a, b - a);
-}
-
-bool has(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
 }
 
 std::string verbBody(const std::string &name) {
@@ -109,7 +106,7 @@ TEST(McpPromptInjectionHint, Inv3EveryVerbReports) {
     for (const char *verb : {"cmdGetText", "cmdRecentErrors", "cmdLastSelection"}) {
         const std::string body = verbBody(verb);
         ASSERT_FALSE(body.empty()) << verb;
-        EXPECT_TRUE(has(body, "addInjectionWarning(")) << verb;
+        EXPECT_TRUE(ants_test::contains(body, "addInjectionWarning(")) << verb;
     }
 
     // ANTS-7332 — get_scrollback's reply is built by scrollbackreply::build.

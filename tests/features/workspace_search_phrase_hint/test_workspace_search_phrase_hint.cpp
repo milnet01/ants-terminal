@@ -21,6 +21,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 // ANTS-5139 — declared here rather than by including remotecontrol_internal.h,
 // which only the remotecontrol sources may include (its INV-5). The definition
@@ -29,23 +30,17 @@ namespace rcdetail {
 QStringList rcShortBareAltTerms(const QString &pattern);
 }
 
-namespace {
-bool has(const std::string &h, const char *n) {
-    return h.find(n) != std::string::npos;
-}
-}  // namespace
-
 TEST(WorkspaceSearchPhraseHint, Inv1ZeroMatchPhraseHint) {
     const std::string src = ants_test::slurpRemoteControl();
     ASSERT_FALSE(src.empty());
     // The hint fires only on an empty result set with a whitespace query.
-    EXPECT_TRUE(has(src, "nothingFound && pattern.trimmed().contains"))
+    EXPECT_TRUE(ants_test::contains(src, "nothingFound && pattern.trimmed().contains"))
         << "hint must gate on zero matches + a whitespace-bearing query";
-    EXPECT_TRUE(has(src, "out[\"hint\"]"))
+    EXPECT_TRUE(ants_test::contains(src, "out[\"hint\"]"))
         << "the advisory hint must land on the envelope";
     // Both literal + regex phrasings present (isRegex branch).
-    EXPECT_TRUE(has(src, "matched as one literal phrase"));
-    EXPECT_TRUE(has(src, "matched as one regex pattern"));
+    EXPECT_TRUE(ants_test::contains(src, "matched as one literal phrase"));
+    EXPECT_TRUE(ants_test::contains(src, "matched as one regex pattern"));
 }
 
 // ANTS-2181 — a regex alternation carrying very short bare terms (e.g.
@@ -56,16 +51,16 @@ TEST(WorkspaceSearchPhraseHint, Ants2181RegexShortBareTermAdvisory) {
     const std::string src = ants_test::slurpRemoteControl();
     ASSERT_FALSE(src.empty());
     // The detector helper exists.
-    EXPECT_TRUE(has(src, "rcShortBareAltTerms"))
+    EXPECT_TRUE(ants_test::contains(src, "rcShortBareAltTerms"))
         << "the short-bare-alternation-term detector must exist";
     // It gates on a top-level alternation and a purely [A-Za-z]{1,3} piece
     // (anchored / metacharacter-bearing pieces are exempt).
-    EXPECT_TRUE(has(src, "^[A-Za-z]{1,3}$"))
+    EXPECT_TRUE(ants_test::contains(src, "^[A-Za-z]{1,3}$"))
         << "detector must match only short bare word terms";
     // The advisory is emitted under the isRegex branch on a distinct key.
-    EXPECT_TRUE(has(src, "out[\"regex_advisory\"]"))
+    EXPECT_TRUE(ants_test::contains(src, "out[\"regex_advisory\"]"))
         << "the regex advisory must land on the envelope";
-    EXPECT_TRUE(has(src, "anchor "))   // the \\b suggestion text
+    EXPECT_TRUE(ants_test::contains(src, "anchor "))   // the \\b suggestion text
         << "the advisory must suggest anchoring with \\b";
 }
 
@@ -77,20 +72,20 @@ TEST(WorkspaceSearchPhraseHint, Ants3466MetacharRegexFalseHint) {
     const std::string src = ants_test::slurpRemoteControl();
     ASSERT_FALSE(src.empty());
     // The high-precision metachar detector helper exists.
-    EXPECT_TRUE(has(src, "rcLooksLikeRegexButLiteral"))
+    EXPECT_TRUE(ants_test::contains(src, "rcLooksLikeRegexButLiteral"))
         << "the metacharacter-intent detector must exist";
     // It fires only on the no-whitespace, regex:false, zero-match path (an
     // else-if off the ANTS-2045 whitespace branch so `hint` is never
     // double-set).
-    EXPECT_TRUE(has(src, "rcLooksLikeRegexButLiteral(pattern))"))
+    EXPECT_TRUE(ants_test::contains(src, "rcLooksLikeRegexButLiteral(pattern))"))
         << "hint must gate on the metachar detector";
-    EXPECT_TRUE(has(src, "nothingFound && !isRegex"))
+    EXPECT_TRUE(ants_test::contains(src, "nothingFound && !isRegex"))
         << "hint must gate on zero matches + regex:false";
     // The hint steers the caller to regex:true.
-    EXPECT_TRUE(has(src, "did you mean regex:true?"))
+    EXPECT_TRUE(ants_test::contains(src, "did you mean regex:true?"))
         << "the advisory must suggest regex:true";
     // Detector is deliberately narrow — alternation is the canonical signal.
-    EXPECT_TRUE(has(src, "pattern.contains(QChar('|'))"))
+    EXPECT_TRUE(ants_test::contains(src, "pattern.contains(QChar('|'))"))
         << "alternation must be a detected metacharacter";
 }
 
@@ -126,22 +121,22 @@ TEST(WorkspaceSearchPhraseHint, Ants6346EscapedPunctuationIsARegexSign) {
 TEST(WorkspaceSearchPhraseHint, Ants4420HtmlEntityHint) {
     const std::string src = ants_test::slurpRemoteControl();
     ASSERT_FALSE(src.empty());
-    EXPECT_TRUE(has(src, "rcContainsHtmlEntity"))
+    EXPECT_TRUE(ants_test::contains(src, "rcContainsHtmlEntity"))
         << "the HTML-entity detector must exist";
-    EXPECT_TRUE(has(src, "nothingFound && rcContainsHtmlEntity(pattern)"))
+    EXPECT_TRUE(ants_test::contains(src, "nothingFound && rcContainsHtmlEntity(pattern)"))
         << "the hint must gate on zero matches + an entity-bearing pattern";
     // Ordered FIRST: an entity-bearing pattern that ALSO has whitespace must
     // be diagnosed as an entity problem, not sent to fix its spacing. The
     // ANTS-2045 branch is therefore an else-if off this one.
-    EXPECT_TRUE(has(src, "else if (nothingFound && pattern.trimmed()"))
+    EXPECT_TRUE(ants_test::contains(src, "else if (nothingFound && pattern.trimmed()"))
         << "the phrase branch must chain off the entity branch, so the more "
            "specific diagnosis wins and `hint` is still set at most once";
-    EXPECT_TRUE(has(src, "did you \"\n            \"mean the literal characters")
-                || has(src, "mean the literal characters"))
+    EXPECT_TRUE(ants_test::contains(src, "did you \"\n            \"mean the literal characters")
+                || ants_test::contains(src, "mean the literal characters"))
         << "the advisory must point at the literal characters";
     // Narrow by construction: `&` + a name + `;`. A bare `&` is ubiquitous in
     // real code (`a && b`) and carries no terminator, so it must not qualify.
-    EXPECT_TRUE(has(src, "&(lt|gt|amp|quot|apos|nbsp|#[0-9]+|#x[0-9A-Fa-f]+);"))
+    EXPECT_TRUE(ants_test::contains(src, "&(lt|gt|amp|quot|apos|nbsp|#[0-9]+|#x[0-9A-Fa-f]+);"))
         << "the detector must require a terminated entity, not a bare &";
 }
 
@@ -165,30 +160,30 @@ TEST(WorkspaceSearchPhraseHint, Ants4420HtmlEntityHint) {
 TEST(WorkspaceSearchPhraseHint, Ants4753HiddenGlobHint) {
     const std::string src = ants_test::slurpRemoteControl();
     ASSERT_FALSE(src.empty());
-    EXPECT_TRUE(has(src, "rcGlobNamesHiddenPath"))
+    EXPECT_TRUE(ants_test::contains(src, "rcGlobNamesHiddenPath"))
         << "the hidden-path glob detector must exist";
     // Gated on include_hidden being off — with it on, nothing was skipped.
-    EXPECT_TRUE(has(src, "!include_hidden && std::any_of(globs.cbegin(), globs.cend(), rcGlobNamesHiddenPath)"))
+    EXPECT_TRUE(ants_test::contains(src, "!include_hidden && std::any_of(globs.cbegin(), globs.cend(), rcGlobNamesHiddenPath)"))
         << "the advisory must gate on include_hidden:false + a dotted glob";
-    EXPECT_TRUE(has(src, "out[\"hidden_paths_skipped\"] = true"))
+    EXPECT_TRUE(ants_test::contains(src, "out[\"hidden_paths_skipped\"] = true"))
         << "the flag must land on the envelope";
     // Ordered FIRST in the zero-match chain: when the walk never reached the
     // path, no hint about the PATTERN can be the right diagnosis.
-    EXPECT_TRUE(has(src, "if (hiddenGlobZero) {"))
+    EXPECT_TRUE(ants_test::contains(src, "if (hiddenGlobZero) {"))
         << "the hidden-path branch must lead the zero-match hint chain";
-    EXPECT_TRUE(has(src, "else if (nothingFound && rcContainsHtmlEntity(pattern))"))
+    EXPECT_TRUE(ants_test::contains(src, "else if (nothingFound && rcContainsHtmlEntity(pattern))"))
         << "the entity branch must chain off it, so `hint` is set at most once";
     // ANTS-6958 — one zero for every mode, stamped where every mode's reply
     // ends. Ants6958HiddenGlobHintNeedsATrueZero runs the modes themselves.
-    EXPECT_TRUE(has(src, "hiddenGlobZero = nothingFound && hiddenGlobSkipped;"))
+    EXPECT_TRUE(ants_test::contains(src, "hiddenGlobZero = nothingFound && hiddenGlobSkipped;"))
         << "the advisory's zero must be the one no-match-event test";
-    EXPECT_TRUE(has(src, "if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);"))
+    EXPECT_TRUE(ants_test::contains(src, "if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);"))
         << "echoEffectiveArgs must stamp it, so every mode's reply carries it";
     // The hint names the argument that lifts the filter.
-    EXPECT_TRUE(has(src, "include_hidden:true"))
+    EXPECT_TRUE(ants_test::contains(src, "include_hidden:true"))
         << "the advisory must name include_hidden:true as the fix";
     // A lane is descended even when hidden, so it must not trigger this.
-    EXPECT_FALSE(has(src, "rcGlobNamesHiddenPath(laneRaw)"))
+    EXPECT_FALSE(ants_test::contains(src, "rcGlobNamesHiddenPath(laneRaw)"))
         << "a lane naming a hidden directory is searched anyway — no advisory";
 }
 

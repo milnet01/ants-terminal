@@ -7,12 +7,7 @@
 #include "../../_support/srcgrep.h"
 
 #include <string>
-
-namespace {
-bool has(const std::string &h, const char *n) {
-    return h.find(n) != std::string::npos;
-}
-}  // namespace
+#include "../../_support/testfiles.h"
 
 TEST(SessionOrientLegacyActive, Inv1FallbackReissuesWithNarrators) {
     // Only the orient handler's own code: the query verb and the comments
@@ -22,13 +17,13 @@ TEST(SessionOrientLegacyActive, Inv1FallbackReissuesWithNarrators) {
         "QJsonDocument RemoteControl::cmdSessionOrient("));
     ASSERT_FALSE(src.empty());
     // section_index's raw_active_count is captured for the orient bundle.
-    EXPECT_TRUE(has(src, "legacyRawActive"))
+    EXPECT_TRUE(ants_test::contains(src, "legacyRawActive"))
         << "orient must capture the legacy raw active count";
     // active_bullets re-issues including narrator bullets on the legacy case.
-    EXPECT_TRUE(has(src, "include_narrator_bullets"))
+    EXPECT_TRUE(ants_test::contains(src, "include_narrator_bullets"))
         << "the fallback must re-issue with narrator bullets";
-    EXPECT_TRUE(has(src, "legacy_format_fallback"))
+    EXPECT_TRUE(ants_test::contains(src, "legacy_format_fallback"))
         << "the recovery must be flagged on the envelope";
     // Gated on zero active_bullets AND a non-zero legacy raw count.
-    EXPECT_TRUE(has(src, "legacyRawActive > 0"));
+    EXPECT_TRUE(ants_test::contains(src, "legacyRawActive > 0"));
 }

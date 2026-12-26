@@ -19,6 +19,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
@@ -30,9 +31,6 @@ namespace {
 
 using namespace DocsIndex;
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
 std::string srcPath(const char *rel) {
     return std::string(ANTS_SOURCE_DIR) + "/" + rel;
 }
@@ -355,23 +353,23 @@ TEST(DocsIndex, WiringRegistered) {
     // caller_cwd Required (INV-9): in the registration and in the table.
     const std::string reg = ants_test::regionBetween(
         mw, "registerToolProvider(\"docs_index\"", "registerToolProvider(");
-    EXPECT_TRUE(has(reg, "CallerCwdContract::Required"));
-    EXPECT_TRUE(has(reg, "&RemoteControl::cmdDocsIndex"));
+    EXPECT_TRUE(ants_test::contains(reg, "CallerCwdContract::Required"));
+    EXPECT_TRUE(ants_test::contains(reg, "&RemoteControl::cmdDocsIndex"));
     EXPECT_EQ(ClaudeIntegration::callerCwdContractFor(verb),
               ClaudeIntegration::CallerCwdContract::Required);
     // ETag-304 (INV-10) — registered, handler emits no etag.
     EXPECT_TRUE(ClaudeIntegration::isEtagSupportedTool(verb));
-    EXPECT_FALSE(has(di, "\"etag\""));
+    EXPECT_FALSE(ants_test::contains(di, "\"etag\""));
     // Compaction table (INV-11). `fields=` needs no enrolment since
     // ANTS-4524 — every verb honours it; this row is the compaction answer.
     EXPECT_TRUE(mcp::isDefaultCompactTool(verb));
     // handler routes doc_path through PathValidation (INV-9 path defence).
-    EXPECT_TRUE(has(ants_test::slurpFunctionBody(
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFunctionBody(
                         rc, "QJsonDocument RemoteControl::cmdDocsIndex("),
                     "PathValidation::validatePath("));
     // atomic cache write (INV-13), through the cache both indexes share.
-    EXPECT_TRUE(has(di, "IndexCache::loadRefreshWrite("));
-    EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/indexcache.h")), "QSaveFile"));
+    EXPECT_TRUE(ants_test::contains(di, "IndexCache::loadRefreshWrite("));
+    EXPECT_TRUE(ants_test::contains(ants_test::slurpFile(srcPath("src/indexcache.h")), "QSaveFile"));
 }
 
 // INV-10 (behavioural) — warm serve stability.

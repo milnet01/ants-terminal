@@ -15,6 +15,7 @@
 #include <string>
 #include "auditrunner.h"
 #include "claudeintegration.h"
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #  error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -30,9 +31,6 @@ std::string mainwindowSrc() {
 }
 std::string ciSrc() {
     return ants_test::slurpClaudeIntegration();
-}
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
 }
 // Whitespace-insensitive containment — robust against column-alignment
 // spacing in the source (e.g. the `return C::Required;` table).
@@ -100,7 +98,7 @@ TEST(McpAuditRunAsync, Inv1SyncPathUnchanged) {
 
 TEST(McpAuditRunAsync, Inv2AsyncBranchNoJoin) {
     const std::string mw = mainwindowSrc();
-    EXPECT_TRUE(has(mw, "auditJobRegister(canon, startedMs)"))
+    EXPECT_TRUE(ants_test::contains(mw, "auditJobRegister(canon, startedMs)"))
         << "async branch registers a job keyed by the canonical root";
     EXPECT_TRUE(hasWs(mw, "env[\"async\"] = true;"))
         << "async envelope carries async:true";
@@ -300,14 +298,14 @@ TEST(McpAuditRunAsync, Inv4AllRunningSaturationRefuses) {
 
 TEST(McpAuditRunAsync, Inv5QueuedCompletionAndGuardDismiss) {
     const std::string mw = mainwindowSrc();
-    EXPECT_TRUE(has(mw, "Qt::QueuedConnection"))
+    EXPECT_TRUE(ants_test::contains(mw, "Qt::QueuedConnection"))
         << "completion must be a queued post to the main thread";
-    EXPECT_TRUE(has(mw, "inFlightGuard.dismiss()"))
+    EXPECT_TRUE(ants_test::contains(mw, "inFlightGuard.dismiss()"))
         << "async branch must hand the in-flight release to the completion slot";
-    EXPECT_TRUE(has(mw, "ci->verbInFlightRelease("))
+    EXPECT_TRUE(ants_test::contains(mw, "ci->verbInFlightRelease("))
         << "completion slot releases the in-flight slot";
     const std::string ci = ciSrc();
-    EXPECT_TRUE(has(ci, "QMutexLocker lk(&m_auditJobsMutex)"))
+    EXPECT_TRUE(ants_test::contains(ci, "QMutexLocker lk(&m_auditJobsMutex)"))
         << "registry is mutated only under its mutex";
 }
 
@@ -319,11 +317,11 @@ TEST(McpAuditRunAsync, Inv8RefusalWiring) {
         "QStringLiteral(\"audit_poll\")) return C::Required"))
         << "audit_poll must be Required in callerCwdContractFor";
     const std::string mw = mainwindowSrc();
-    EXPECT_TRUE(has(mw, "\"audit_poll\""))
+    EXPECT_TRUE(ants_test::contains(mw, "\"audit_poll\""))
         << "audit_poll provider must be registered";
-    EXPECT_TRUE(has(mw, "QStringLiteral(\"bad_args\")"))
+    EXPECT_TRUE(ants_test::contains(mw, "QStringLiteral(\"bad_args\")"))
         << "audit_poll must refuse a missing job_id with bad_args";
-    EXPECT_TRUE(has(mw, "QStringLiteral(\"too_many_jobs\")"))
+    EXPECT_TRUE(ants_test::contains(mw, "QStringLiteral(\"too_many_jobs\")"))
         << "async saturation must refuse with too_many_jobs";
 }
 
@@ -332,10 +330,10 @@ TEST(McpAuditRunAsync, Inv8RefusalWiring) {
 TEST(McpAuditRunAsync, Inv9NoNewConfigKey) {
     const std::string mw = mainwindowSrc();
     // The async / audit_poll paths introduce no new claude.* config read.
-    EXPECT_FALSE(has(mw, "claude.audit_async"));
-    EXPECT_FALSE(has(mw, "claude.mcp_audit_poll"));
+    EXPECT_FALSE(ants_test::contains(mw, "claude.audit_async"));
+    EXPECT_FALSE(ants_test::contains(mw, "claude.mcp_audit_poll"));
     const std::string ci = ciSrc();
-    EXPECT_FALSE(has(ci, "claude.audit_async"));
+    EXPECT_FALSE(ants_test::contains(ci, "claude.audit_async"));
 }
 
 // ---- INV-10 (ANTS-5080) — the async worker frees itself ------------------
@@ -353,7 +351,7 @@ TEST(McpAuditRunAsync, Inv10WorkerFreesItself) {
     EXPECT_TRUE(hasWs(wiring,
         "connect(worker, &QThread::finished, worker, &QObject::deleteLater)"))
         << "INV-10: the async worker must delete itself when it finishes";
-    EXPECT_FALSE(has(wiring, "worker->deleteLater()"))
+    EXPECT_FALSE(ants_test::contains(wiring, "worker->deleteLater()"))
         << "INV-10: the ClaudeIntegration completion slot must not free the worker";
 }
 
@@ -361,7 +359,7 @@ TEST(McpAuditRunAsync, Ants8074WorkerExceptionBecomesARefusal) {
     const std::string body = ants_test::stripComments(
         ants_test::slurpFunctionBody(mainwindowSrc(), "void startAuditWorker("));
     ASSERT_FALSE(body.empty()) << "startAuditWorker was not found";
-    EXPECT_TRUE(has(body, "try {"));
-    EXPECT_TRUE(has(body, "catch (...)"));
-    EXPECT_TRUE(has(body, "handler_failed"));
+    EXPECT_TRUE(ants_test::contains(body, "try {"));
+    EXPECT_TRUE(ants_test::contains(body, "catch (...)"));
+    EXPECT_TRUE(ants_test::contains(body, "handler_failed"));
 }

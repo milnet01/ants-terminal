@@ -82,10 +82,6 @@ QJsonArray warningsWith(const QJsonObject &reply, const char *code) {
 
 std::string dump(const QJsonObject &o) { return QJsonDocument(o).toJson().toStdString(); }
 
-bool has(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
 constexpr const char *kKindCode    = "kind_ignores_review_provenance";
 constexpr const char *kFixedCode   = "source_normalized";
 constexpr const char *kUnknownCode = "unknown_review_source";
@@ -103,7 +99,7 @@ TEST(RoadmapLogReviewKindAdvisory, Inv1RetiredKindWarnsAndIsWritten) {
             ASSERT_EQ(hits.size(), 1) << dump(out);
             EXPECT_EQ(hits.at(0).toObject().value(QStringLiteral("suggested_kind")).toString(),
                       QStringLiteral("fix"));
-            EXPECT_TRUE(has(p.text(), (std::string("Kind: ") + kind + ".").c_str())) << p.text();
+            EXPECT_TRUE(ants_test::contains(p.text(), (std::string("Kind: ") + kind + ".").c_str())) << p.text();
         }
     }
 }
@@ -134,8 +130,8 @@ TEST(RoadmapLogReviewKindAdvisory, Inv3OldSpellingIsCorrected) {
                           QStringLiteral("review-code-2026-11-20"));
             }
             EXPECT_EQ(hits.last().toObject().contains(QStringLiteral("in")), bool(*body));
-            EXPECT_TRUE(has(p.text(), "Source: review-code-2026-11-20.")) << p.text();
-            EXPECT_FALSE(has(p.text(), "indie-review")) << p.text();
+            EXPECT_TRUE(ants_test::contains(p.text(), "Source: review-code-2026-11-20.")) << p.text();
+            EXPECT_FALSE(ants_test::contains(p.text(), "indie-review")) << p.text();
         }
     }
 }
@@ -147,7 +143,7 @@ TEST(RoadmapLogReviewKindAdvisory, Inv4UnknownReviewNameIsKept) {
         ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
         EXPECT_EQ(warningsWith(out, kUnknownCode).size(), 1) << dump(out);
         EXPECT_TRUE(warningsWith(out, kFixedCode).isEmpty()) << dump(out);
-        EXPECT_TRUE(has(p.text(), "Source: full-review-2026-11-20.")) << p.text();
+        EXPECT_TRUE(ants_test::contains(p.text(), "Source: full-review-2026-11-20.")) << p.text();
     }
 }
 
@@ -195,7 +191,7 @@ TEST(RoadmapLogReviewKindAdvisory, Inv6BatchWarnsOncePerFindingNamingIds) {
         EXPECT_EQ(bulletsOf(kKindCode), ids);
         EXPECT_EQ(bulletsOf(kFixedCode), (QJsonArray{ids.at(0), ids.at(1)}));
         EXPECT_EQ(bulletsOf(kUnknownCode), (QJsonArray{ids.at(2)}));
-        EXPECT_TRUE(has(p.text(), "Source: review-contract-2026-11-20.")) << p.text();
+        EXPECT_TRUE(ants_test::contains(p.text(), "Source: review-contract-2026-11-20.")) << p.text();
     }
 }
 
@@ -210,7 +206,7 @@ TEST(RoadmapLogReviewKindAdvisory, Inv7FieldEditCorrectsAndWarns) {
     const QJsonObject single = rc.cmdRoadmapLogAmendFieldForTest(one).object();
     ASSERT_TRUE(single.value(QStringLiteral("ok")).toBool()) << dump(single);
     EXPECT_EQ(warningsWith(single, kFixedCode).size(), 1) << dump(single);
-    EXPECT_TRUE(has(p.text(), "Source: check-code-2026-11-20.")) << p.text();
+    EXPECT_TRUE(ants_test::contains(p.text(), "Source: check-code-2026-11-20.")) << p.text();
 
     QJsonObject amendment;
     amendment[QStringLiteral("id")]    = QStringLiteral("DEMO-0007");
@@ -224,7 +220,7 @@ TEST(RoadmapLogReviewKindAdvisory, Inv7FieldEditCorrectsAndWarns) {
     ASSERT_EQ(hits.size(), 1) << dump(batch);
     EXPECT_EQ(hits.at(0).toObject().value(QStringLiteral("bullets")).toArray(),
               (QJsonArray{QStringLiteral("DEMO-0007")}));
-    EXPECT_TRUE(has(p.text(), "Source: review-tests-2026-11-20.")) << p.text();
+    EXPECT_TRUE(ants_test::contains(p.text(), "Source: review-tests-2026-11-20.")) << p.text();
 
     // A retired kind on an item that exists is a correction of the record.
     one[QStringLiteral("field")] = QStringLiteral("kind");
@@ -241,8 +237,8 @@ TEST(RoadmapLogReviewKindAdvisory, Inv8ProseIsLeftAlone) {
                                          "The first note gave Source: indie-review-2026-11-20.");
         ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
         EXPECT_EQ(warningsWith(out, kFixedCode).size(), 1) << dump(out);
-        EXPECT_TRUE(has(p.text(), "gave Source: indie-review-2026-11-20.")) << p.text();
-        EXPECT_TRUE(has(p.text(), "  Source: review-code-2026-11-20.")) << p.text();
+        EXPECT_TRUE(ants_test::contains(p.text(), "gave Source: indie-review-2026-11-20.")) << p.text();
+        EXPECT_TRUE(ants_test::contains(p.text(), "  Source: review-code-2026-11-20.")) << p.text();
     }
 }
 
@@ -254,7 +250,7 @@ TEST(RoadmapLogReviewKindAdvisory, Inv9AWrappedBodyLineIsCorrected) {
                      "Prose.\nSource: indie-review-2026-11-20 (lane 4,\nthe parser).");
         ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump(out);
         EXPECT_EQ(warningsWith(out, kFixedCode).size(), 2) << dump(out);
-        EXPECT_TRUE(has(p.text(), "Source: review-code-2026-11-20 (lane 4,\n")) << p.text();
-        EXPECT_FALSE(has(p.text(), "indie-review")) << p.text();
+        EXPECT_TRUE(ants_test::contains(p.text(), "Source: review-code-2026-11-20 (lane 4,\n")) << p.text();
+        EXPECT_FALSE(ants_test::contains(p.text(), "indie-review")) << p.text();
     }
 }

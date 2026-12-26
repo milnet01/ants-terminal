@@ -5,16 +5,13 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 namespace {
 
 std::string body(const char *signature) {
     return ants_test::slurpFunctionBody(ants_test::slurpMainWindow(),
                                         signature);
-}
-
-bool has(const std::string &text, const char *needle) {
-    return text.find(needle) != std::string::npos;
 }
 
 }  // namespace
@@ -44,11 +41,11 @@ TEST(PluginTabTitleEvents, NewTabsAndPanesFireCreated) {
                             "void MainWindow::restoreSessions("}) {
         const std::string b = body(sig);
         ASSERT_FALSE(b.empty()) << sig << " not found";
-        EXPECT_TRUE(has(b, "firePluginTabEvent(true,")) << sig;
+        EXPECT_TRUE(ants_test::contains(b, "firePluginTabEvent(true,")) << sig;
     }
     for (const char *sig : {"void MainWindow::newTab()",
                             "int MainWindow::newTabForRemote("}) {
-        EXPECT_TRUE(has(body(sig), "openShellTab(")) << sig;
+        EXPECT_TRUE(ants_test::contains(body(sig), "openShellTab(")) << sig;
     }
     // A restored tab's index is read after the default tab is removed.
     const std::string r = body("void MainWindow::restoreSessions(");
@@ -65,7 +62,7 @@ TEST(PluginTabTitleEvents, ClosedTabsAndPanesFireClosed) {
                             "void MainWindow::removePane("}) {
         const std::string b = body(sig);
         ASSERT_FALSE(b.empty()) << sig << " not found";
-        EXPECT_TRUE(has(b, "firePluginTabEvent(false,")) << sig;
+        EXPECT_TRUE(ants_test::contains(b, "firePluginTabEvent(false,")) << sig;
     }
     // ANTS-7410 — a closed pane, by shortcut or shell exit, goes through
     // removePane.
@@ -73,7 +70,7 @@ TEST(PluginTabTitleEvents, ClosedTabsAndPanesFireClosed) {
                             "void MainWindow::connectTerminal("}) {
         const std::string b = body(sig);
         ASSERT_FALSE(b.empty()) << sig << " not found";
-        EXPECT_TRUE(has(b, "removePane(")) << sig;
+        EXPECT_TRUE(ants_test::contains(b, "removePane(")) << sig;
     }
 }
 
@@ -81,7 +78,7 @@ TEST(PluginTabTitleEvents, ClosedTabsAndPanesFireClosed) {
 TEST(PluginTabTitleEvents, TabEventPayload) {
     const std::string b = body("void MainWindow::firePluginTabEvent(");
     ASSERT_FALSE(b.empty()) << "firePluginTabEvent not found";
-    EXPECT_TRUE(has(b, "PluginEvent::TabCreated"));
-    EXPECT_TRUE(has(b, "PluginEvent::TabClosed"));
-    EXPECT_TRUE(has(b, "\"index=%1&split=%2\""));
+    EXPECT_TRUE(ants_test::contains(b, "PluginEvent::TabCreated"));
+    EXPECT_TRUE(ants_test::contains(b, "PluginEvent::TabClosed"));
+    EXPECT_TRUE(ants_test::contains(b, "\"index=%1&split=%2\""));
 }
