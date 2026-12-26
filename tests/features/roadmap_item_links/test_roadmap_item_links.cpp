@@ -7,6 +7,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -37,20 +38,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 std::string dump(const QJsonObject &o) {
     return QJsonDocument(o).toJson().toStdString();
@@ -258,7 +246,7 @@ TEST(RoadmapItemLinks, LinkIsReadBothWaysAndUnlinkRemovesIt) {
 TEST(RoadmapItemLinks, UnfiledTargetsSplitByProject) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
-    const QByteArray before = readAll(fx.roadmap());
+    const QByteArray before = ants_test::slurpBytes(fx.roadmap());
 
     QJsonObject r = link(rc, fx.root, "link", "DEMO-0002", "blocked-by", {"DEMO-0999"});
     EXPECT_EQ(r.value(QStringLiteral("code")).toString(),
@@ -266,7 +254,7 @@ TEST(RoadmapItemLinks, UnfiledTargetsSplitByProject) {
     EXPECT_TRUE(r.value(QStringLiteral("error")).toString().contains(QStringLiteral("DEMO-0999")))
         << dump(r);
     EXPECT_FALSE(fetch(rc, fx.root, "DEMO-0002").contains(QStringLiteral("links")));
-    EXPECT_EQ(readAll(fx.roadmap()), before);
+    EXPECT_EQ(ants_test::slurpBytes(fx.roadmap()), before);
 
     r = link(rc, fx.root, "link", "DEMO-0002", "blocked-by", {"VEST-0040"});
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
@@ -309,7 +297,7 @@ TEST(RoadmapItemLinks, SameTypeCycleRefusesOtherTypeDoesNot) {
 TEST(RoadmapItemLinks, LinkArgumentRefusals) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
-    const QByteArray before = readAll(fx.roadmap());
+    const QByteArray before = ants_test::slurpBytes(fx.roadmap());
 
     EXPECT_EQ(link(rc, fx.root, "link", "DEMO-0001", "blocked-by", {"DEMO-0001"})
                   .value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
@@ -330,7 +318,7 @@ TEST(RoadmapItemLinks, LinkArgumentRefusals) {
     EXPECT_TRUE(dry.value(QStringLiteral("ok")).toBool()) << dump(dry);
     EXPECT_FALSE(fetch(rc, fx.root, "DEMO-0001").contains(QStringLiteral("links")))
         << "dry_run wrote";
-    EXPECT_EQ(readAll(fx.roadmap()), before);
+    EXPECT_EQ(ants_test::slurpBytes(fx.roadmap()), before);
 }
 
 namespace {
@@ -596,7 +584,7 @@ TEST(RoadmapItemLinks, TrailersRoundTripOnAntsV1) {
         << "a prose line became a row: " << dump(rowsBefore);
 
     ASSERT_TRUE(render(rc, fx.root).value(QStringLiteral("ok")).toBool());
-    const QByteArray f1 = readAll(fx.roadmap());
+    const QByteArray f1 = ants_test::slurpBytes(fx.roadmap());
     EXPECT_TRUE(f1.contains("  Blocked-by: DEMO-0004, VEST-0001, VEST-0040.")) << f1.toStdString();
     EXPECT_TRUE(f1.contains("  Blocked-by: DEMO-0999.")) << "unresolved id lost";
     EXPECT_TRUE(f1.contains("  Splits-from: DEMO-0001."));
@@ -616,7 +604,7 @@ TEST(RoadmapItemLinks, TrailersRoundTripOnAntsV1) {
     ASSERT_TRUE(migrate(fx.vestRoot, QStringLiteral("Vest"), QStringLiteral("vest")));
     ASSERT_TRUE(migrate(fx.root, QStringLiteral("Demo"), QStringLiteral("demo")));
     ASSERT_TRUE(render(rc, fx.root).value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(readAll(fx.roadmap()), f1) << "the file moved on re-import";
+    EXPECT_EQ(ants_test::slurpBytes(fx.roadmap()), f1) << "the file moved on re-import";
     EXPECT_EQ(allLinks(rc, fx.root, ids), rowsBefore) << "the rows moved on re-import";
 }
 
@@ -653,14 +641,14 @@ TEST(RoadmapItemLinks, TrailersRoundTripOnPassHeadings) {
 
     const QJsonObject r = render(rc, root);
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
-    const QByteArray f1 = readAll(QDir(root).filePath(QStringLiteral("ROADMAP.md")));
+    const QByteArray f1 = ants_test::slurpBytes(QDir(root).filePath(QStringLiteral("ROADMAP.md")));
     EXPECT_TRUE(f1.contains("- **Status**: todo\n- **Splits-from**: PASS-1-1\n")) << f1.toStdString();
     EXPECT_TRUE(f1.contains("- **Blocked-by**: PASS-1-1, PASS-9-9\n")) << "unresolved id lost";
     EXPECT_EQ(occurrences(f1, "**Blocked-by**"), 1) << f1.toStdString();
 
     ASSERT_TRUE(migrate(root, QStringLiteral("Passes"), QStringLiteral("passes")));
     ASSERT_TRUE(render(rc, root).value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(readAll(QDir(root).filePath(QStringLiteral("ROADMAP.md"))), f1);
+    EXPECT_EQ(ants_test::slurpBytes(QDir(root).filePath(QStringLiteral("ROADMAP.md"))), f1);
     EXPECT_EQ(allLinks(rc, root, ids), rows);
 }
 
@@ -669,7 +657,7 @@ TEST(RoadmapItemLinks, TrailersRoundTripOnPassHeadings) {
 TEST(RoadmapItemLinks, BodyWriteDeclaringALinkLineRefuses) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
-    const QByteArray before = readAll(fx.roadmap());
+    const QByteArray before = ants_test::slurpBytes(fx.roadmap());
 
     QJsonObject req;
     req[QStringLiteral("caller_cwd")] = fx.root;
@@ -680,7 +668,7 @@ TEST(RoadmapItemLinks, BodyWriteDeclaringALinkLineRefuses) {
     EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("body_shadowed")) << dump(r);
     EXPECT_TRUE(r.value(QStringLiteral("error")).toString().contains(QStringLiteral("op:\"link\"")))
         << dump(r);
-    EXPECT_EQ(readAll(fx.roadmap()), before);
+    EXPECT_EQ(ants_test::slurpBytes(fx.roadmap()), before);
 
     QJsonObject note;
     note[QStringLiteral("caller_cwd")] = fx.root;
@@ -766,7 +754,7 @@ TEST(RoadmapItemLinks, MigrationConvertsDependenciesAndSpec) {
     req[QStringLiteral("caller_cwd")] = root;
     req[QStringLiteral("op")]         = QStringLiteral("render");
     ASSERT_TRUE(rc.cmdRoadmapLog(req).object().value(QStringLiteral("ok")).toBool());
-    const QByteArray md = readAll(QDir(root).filePath(QStringLiteral("ROADMAP.md")));
+    const QByteArray md = ants_test::slurpBytes(QDir(root).filePath(QStringLiteral("ROADMAP.md")));
     EXPECT_EQ(occurrences(md, "  Dependencies: DEMO-0002, not-an-id.\n"), 1) << md.toStdString();
     EXPECT_EQ(occurrences(md, "  Spec: `docs/specs/X.md` (accepted).\n"), 1) << md.toStdString();
     EXPECT_EQ(occurrences(md, "Relates-to"), 0) << "the render composed a converted type";

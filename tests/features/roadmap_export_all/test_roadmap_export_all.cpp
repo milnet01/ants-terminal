@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "roadmapexport.h"
 #include "roadmapstore.h"
@@ -21,11 +22,6 @@
 #endif
 
 namespace {
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
 
 // A store at `storePath` holding one project per slug. Returned open, so a
 // test can call exportAllProjects() on it directly.
@@ -60,7 +56,7 @@ QStringList sorted(QStringList l) {
 TEST(RoadmapExportAll, Inv1FlagHandledBeforeQApplication) {
     // The handling call, comments stripped; a mention of the flag is not it.
     const QString src = QString::fromStdString(ants_test::stripComments(
-        readAll(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp"))
+        ants_test::slurpBytes(QStringLiteral(ANTS_SRC_DIR) + QStringLiteral("/main.cpp"))
             .toStdString()));
     ASSERT_FALSE(src.isEmpty());
     ASSERT_TRUE(src.contains(QStringLiteral("\"--export-roadmaps\"")));
@@ -88,9 +84,9 @@ TEST(RoadmapExportAll, Inv2OneFilePerProjectMatchingExportProject) {
         const QString ref = tmp.path() + QStringLiteral("/ref-") + slug + QStringLiteral(".jsonl");
         QString err;
         ASSERT_TRUE(RoadmapExport::exportProject(*store, slug, ref, &err)) << err.toStdString();
-        const QByteArray got = readAll(dir + QStringLiteral("/") + slug + QStringLiteral(".jsonl"));
+        const QByteArray got = ants_test::slurpBytes(dir + QStringLiteral("/") + slug + QStringLiteral(".jsonl"));
         EXPECT_FALSE(got.isEmpty()) << slug.toStdString();
-        EXPECT_EQ(got, readAll(ref)) << slug.toStdString();
+        EXPECT_EQ(got, ants_test::slurpBytes(ref)) << slug.toStdString();
     }
 }
 
@@ -109,7 +105,7 @@ TEST(RoadmapExportAll, Inv3OneFailureDoesNotStopTheOthers) {
         EXPECT_TRUE(r.failed.first().startsWith(QStringLiteral("alpha:")))
             << r.failed.first().toStdString();
         EXPECT_EQ(r.written, QStringList{QStringLiteral("beta")});
-        EXPECT_FALSE(readAll(dir + QStringLiteral("/beta.jsonl")).isEmpty());
+        EXPECT_FALSE(ants_test::slurpBytes(dir + QStringLiteral("/beta.jsonl")).isEmpty());
     }
     QString out;
     QTextStream ts(&out);
@@ -141,7 +137,7 @@ TEST(RoadmapExportAll, Inv5EmptyStoreTouchesNothing) {
     EXPECT_FALSE(r.error.isEmpty()) << "an empty project list must be reported";
     EXPECT_TRUE(r.written.isEmpty());
     EXPECT_TRUE(r.removed.isEmpty());
-    EXPECT_EQ(readAll(dir + QStringLiteral("/a.jsonl")), QByteArray("keep\n"));
+    EXPECT_EQ(ants_test::slurpBytes(dir + QStringLiteral("/a.jsonl")), QByteArray("keep\n"));
 }
 
 // INV-6 — orphans go only after a clean run; other files never.

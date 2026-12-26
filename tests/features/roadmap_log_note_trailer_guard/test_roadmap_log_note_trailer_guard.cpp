@@ -16,19 +16,11 @@
 
 #include <string>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(bytes) == bytes.size();
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -86,7 +78,7 @@ TEST(roadmap_log_note_trailer_guard, Inv1AnnotateRefusesTrailerInNote) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seed()));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     QJsonObject r = req(tmp.path(), QStringLiteral("annotate"));
@@ -108,7 +100,7 @@ TEST(roadmap_log_note_trailer_guard, Inv1AnnotateRefusesTrailerInNote) {
         << "INV-6: the refusal quotes the text: " << err;
     EXPECT_TRUE(has(err, "backtick")) << "INV-6: first remedy: " << err;
     EXPECT_TRUE(has(err, "own line")) << "INV-6: second remedy: " << err;
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "INV-1: the file must be untouched";
 }
 
@@ -129,7 +121,7 @@ TEST(roadmap_log_note_trailer_guard, Inv2BacktickedKeyIsAccepted) {
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    EXPECT_TRUE(has(readFile(roadmapPath(tmp.path())).toStdString(),
+    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString(),
                     "prose about the trailer"));
 }
 
@@ -150,7 +142,7 @@ TEST(roadmap_log_note_trailer_guard, Inv3FlipWithNoteRefusesAndDoesNotFlip) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("body_shadowed"));
-    EXPECT_TRUE(has(readFile(roadmapPath(tmp.path())).toStdString(),
+    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString(),
                     "\xF0\x9F\x93\x8B [ANTS-0042]"))
         << "INV-3: one op, one outcome — the status must not flip";
 }
@@ -188,7 +180,7 @@ TEST(roadmap_log_note_trailer_guard, Inv4FlipBatchSkipsOnlyTheOffender) {
     EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
               QStringLiteral("body_shadowed"));
     EXPECT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 1);
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(has(md, "\xF0\x9F\x93\x8B [ANTS-0042]")) << "offender unflipped";
     EXPECT_TRUE(has(md, "\xE2\x9C\x85 [ANTS-0043]"))     << "sibling flipped";
 }
@@ -279,7 +271,7 @@ TEST(roadmap_log_note_trailer_guard, Ants4532SingleLineNoteIsWrapped) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seed()));
-    ASSERT_LT(longestLine(readFile(roadmapPath(tmp.path()))), 70)
+    ASSERT_LT(longestLine(ants_test::slurpBytes(roadmapPath(tmp.path()))), 70)
         << "fixture drift: the seed must already be wrapped, or the assertion "
            "below proves nothing about the note";
 
@@ -295,7 +287,7 @@ TEST(roadmap_log_note_trailer_guard, Ants4532SingleLineNoteIsWrapped) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson(QJsonDocument::Compact).toStdString();
 
-    const QByteArray after = readFile(roadmapPath(tmp.path()));
+    const QByteArray after = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_LE(longestLine(after), 74)
         << "the note must be hard-wrapped, not written as one long line";
     // Wrapping must not lose or reorder the prose.
@@ -322,7 +314,7 @@ TEST(roadmap_log_note_trailer_guard, Ants4532MultiLineNoteIsVerbatim) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson(QJsonDocument::Compact).toStdString();
 
-    const std::string s = QString::fromUtf8(readFile(roadmapPath(tmp.path()))).toStdString();
+    const std::string s = QString::fromUtf8(ants_test::slurpBytes(roadmapPath(tmp.path()))).toStdString();
     EXPECT_TRUE(has(s, "- a bullet that must stay on its own line"))
         << "an authored line break must survive; re-flowing it would join the "
            "bullets into a paragraph";

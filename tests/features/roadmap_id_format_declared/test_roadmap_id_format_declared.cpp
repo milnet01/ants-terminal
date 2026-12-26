@@ -9,6 +9,7 @@
 // that are about the parser alone do that, and they say so.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "projectsettings.h"
 #include "remotecontrol.h"
@@ -51,13 +52,7 @@ using RoadmapParse::IdFormat;
 // would get wrong); prose does not match.
 const char *kPattern = "^([A-Za-z]{1,4}\\d+)(?:\\.|$)";
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return false;
-    return f.write(text) == text.size();
-}
+using ants_test::writeFile;
 
 // A Vestige-shaped GFM roadmap. Padded past kRoadmapMinParseableSize so the
 // write verbs' unrecognised_format gate does not fire on a short fixture.

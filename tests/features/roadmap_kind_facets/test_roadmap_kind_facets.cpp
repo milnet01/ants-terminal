@@ -22,12 +22,11 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/roadmap_cards.h"
+#include "../../_support/testfiles.h"
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 int fail(const char *label, const char *why) {
     ADD_FAILURE_AT(__FILE__, __LINE__) << "[" << label << "] " << why;

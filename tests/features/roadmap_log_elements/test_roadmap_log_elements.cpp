@@ -6,6 +6,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -32,20 +33,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -234,7 +222,7 @@ TEST(RoadmapLogElements, AmendReplacesNarration) {
                     {QStringLiteral("element_position"), note},
                     {QStringLiteral("new_text"), QStringLiteral("A corrected note.")}});
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "A corrected note.")) << md;
     EXPECT_FALSE(has(md, "A loose note about the work.")) << md;
 }
@@ -247,7 +235,7 @@ TEST(RoadmapLogElements, AmendRefusals) {
     const int note = positionOf(work, QStringLiteral("narration"), QStringLiteral("loose note"));
     ASSERT_GE(item, 0);
     ASSERT_GE(note, 0);
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
 
     const auto amend = [&](int pos, const QString &text) {
         return call(rc, fx.root, QStringLiteral("amend_element"),
@@ -271,7 +259,7 @@ TEST(RoadmapLogElements, AmendRefusals) {
                                {QStringLiteral("new_text"), QStringLiteral("x")}})
                   .value(QStringLiteral("code")).toString(),
               QStringLiteral("element_kind_refused"));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before) << "a refused amend changed the file";
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before) << "a refused amend changed the file";
 }
 
 TEST(RoadmapLogElements, DeleteRemovesNarrationNotItems) {
@@ -293,7 +281,7 @@ TEST(RoadmapLogElements, DeleteRemovesNarrationNotItems) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
     EXPECT_TRUE(resp.value(QStringLiteral("removed_text")).toString()
                     .contains(QStringLiteral("loose note")));
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_FALSE(has(md, "A loose note about the work.")) << md;
     EXPECT_TRUE(has(md, "DEMO-0007")) << md;
     EXPECT_EQ(positionOf(listSection(rc, fx.root, QStringLiteral("work")),
@@ -307,12 +295,12 @@ TEST(RoadmapLogElements, DeleteRemovesATable) {
     const int table = positionOf(listSection(rc, fx.root, QStringLiteral("later")),
                                  QStringLiteral("table"), QString());
     ASSERT_GE(table, 0);
-    ASSERT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
+    ASSERT_TRUE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
     const QJsonObject resp = call(rc, fx.root, QStringLiteral("delete_element"),
         QJsonObject{{QStringLiteral("section"), QStringLiteral("later")},
                     {QStringLiteral("element_position"), table}});
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
-    EXPECT_FALSE(has(readAll(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
+    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(), "| Phase | State |"));
 }
 
 TEST(RoadmapLogElements, DeleteDryRunWritesNothing) {
@@ -321,13 +309,13 @@ TEST(RoadmapLogElements, DeleteDryRunWritesNothing) {
     const int note = positionOf(listSection(rc, fx.root, QStringLiteral("work")),
                                 QStringLiteral("narration"), QStringLiteral("loose note"));
     ASSERT_GE(note, 0);
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     const QJsonObject resp = call(rc, fx.root, QStringLiteral("delete_element"),
         QJsonObject{{QStringLiteral("section"), QStringLiteral("work")},
                     {QStringLiteral("element_position"), note},
                     {QStringLiteral("dry_run"), true}});
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
     EXPECT_GE(positionOf(listSection(rc, fx.root, QStringLiteral("work")),
                          QStringLiteral("narration"), QStringLiteral("loose note")), 0);
 }
@@ -369,7 +357,7 @@ TEST(RoadmapLogElements, PromoteFilesItemInPlace) {
         << QJsonDocument(after).toJson().toStdString();
     EXPECT_EQ(run.value(QStringLiteral("count")).toInt(), 2);
     EXPECT_EQ(positionOf(after, QStringLiteral("narration"), QStringLiteral("Promote me")), -1);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "**Promote me to an item")) << md;
 }
 
@@ -378,7 +366,7 @@ TEST(RoadmapLogElements, PromoteFilesItemInPlace) {
 TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
-    const std::string before = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string before = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     ASSERT_TRUE(has(before, "Planned (next up for this phase)")) << before;
 
     const QJsonObject listed = call(rc, fx.root, QStringLiteral("list_elements"),
@@ -395,7 +383,7 @@ TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
                      QJsonObject{{QStringLiteral("planned"),
                                   QStringLiteral("Planned (next up)")}}}});
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "\xF0\x9F\x93\x8B Planned (next up)\n")) << md;
     EXPECT_FALSE(has(md, "next up for this phase")) << md;
     EXPECT_TRUE(has(md, "\xE2\x9C\x85 Done")) << "an unnamed status lost its line\n" << md;
@@ -405,7 +393,7 @@ TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
         QJsonObject{{QStringLiteral("legend"),
                      QJsonObject{{QStringLiteral("planned"), QString()}}}});
     ASSERT_TRUE(removed.value(QStringLiteral("ok")).toBool()) << dump(removed);
-    const std::string after = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string after = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_FALSE(has(after, "Planned (next up)")) << after;
     EXPECT_TRUE(has(after, "\xE2\x9C\x85 Done")) << after;
 }
@@ -413,7 +401,7 @@ TEST(RoadmapLogElements, SetLegendChangesOneStatusWording) {
 TEST(RoadmapLogElements, SetLegendRefusalsAndDryRunWriteNothing) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     const auto setLegend = [&](const QJsonObject &legend, bool dryRun) {
         QJsonObject req{{QStringLiteral("legend"), legend}};
         if (dryRun) req[QStringLiteral("dry_run")] = true;
@@ -430,5 +418,5 @@ TEST(RoadmapLogElements, SetLegendRefusalsAndDryRunWriteNothing) {
     const QJsonObject dry =
         setLegend(QJsonObject{{QStringLiteral("planned"), QStringLiteral("Planned soon")}}, true);
     EXPECT_TRUE(dry.value(QStringLiteral("ok")).toBool()) << dump(dry);
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before) << "a refusal or dry run changed the file";
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before) << "a refusal or dry run changed the file";
 }

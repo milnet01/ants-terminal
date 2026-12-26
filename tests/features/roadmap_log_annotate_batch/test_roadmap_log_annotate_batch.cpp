@@ -9,6 +9,7 @@
 // temp project, then rewrite the file underneath it.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -74,20 +75,7 @@ QByteArray seedV1() {
         "\n");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
@@ -109,9 +97,7 @@ QJsonObject batchReq(const QString &root, const QString &op,
     return o;
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store under XDG_DATA_HOME. Every store case here redirects that first.
@@ -185,7 +171,7 @@ TEST(roadmap_log_annotate_batch, Inv1AppendsEveryNoteAndFlipsNothing) {
     EXPECT_FALSE(resp.contains(QStringLiteral("flipped")));
     EXPECT_FALSE(resp.contains(QStringLiteral("flipped_count")));
 
-    const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "Note one."));
     EXPECT_TRUE(contains(md, "Note two."));
     EXPECT_TRUE(contains(md, "Note three."));
@@ -228,7 +214,7 @@ TEST(roadmap_log_annotate_batch, Inv3RefusesToStatus) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     QJsonArray locs;
@@ -242,7 +228,7 @@ TEST(roadmap_log_annotate_batch, Inv3RefusesToStatus) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_op_combo"));
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before)
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before)
         << "a refused annotate_batch must not touch the file";
 }
 
@@ -268,7 +254,7 @@ TEST(roadmap_log_annotate_batch, Inv4NotelessLocatorSkippedNotBatch) {
               QStringLiteral("missing_field"));
     EXPECT_EQ(s.value(QStringLiteral("locator_index")).toInt(), 1);
 
-    EXPECT_TRUE(contains(readFile(roadmapPath(tmp.path())).toStdString(),
+    EXPECT_TRUE(contains(ants_test::slurpBytes(roadmapPath(tmp.path())).toStdString(),
                          "Kept note."));
 }
 
@@ -320,7 +306,7 @@ TEST(roadmap_log_annotate_batch, Inv4AllNotelessRefusesWholeCall) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
 
     RemoteControl rc(nullptr);
     QJsonArray locs;
@@ -334,7 +320,7 @@ TEST(roadmap_log_annotate_batch, Inv4AllNotelessRefusesWholeCall) {
               QStringLiteral("missing_field"));
     EXPECT_EQ(resp.value(QStringLiteral("op")).toString(),
               QStringLiteral("annotate_batch"));
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before);
 }
 
 // INV-7 — the markdown path names itself.
@@ -360,7 +346,7 @@ TEST(roadmap_log_annotate_batch, DryRunTakesHeadlineAndLineRange) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
-    const QByteArray before = readFile(roadmapPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(tmp.path()));
     const int third = before.left(before.indexOf("[ANTS-0044]")).count('\n') + 1;
 
     RemoteControl rc(nullptr);
@@ -378,7 +364,7 @@ TEST(roadmap_log_annotate_batch, DryRunTakesHeadlineAndLineRange) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("write_path")).toString(),
               QStringLiteral("patch"));
-    EXPECT_EQ(readFile(roadmapPath(tmp.path())), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(tmp.path())), before);
 }
 
 // INV-1 — an `anchor` locator names a GFM bullet by its caret anchor.
@@ -402,7 +388,7 @@ TEST(roadmap_log_annotate_batch, AnchorLocatorAnnotatesThatBullet) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("annotated_count")).toInt(), 1);
-    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_GT(md.indexOf("By anchor."), md.indexOf("^demo-0002"))
         << md.constData();
 }
@@ -592,7 +578,7 @@ TEST(roadmap_log_annotate_batch, Inv1StorePathBatchLeavesStatusAlone) {
               QStringLiteral("render"));
     EXPECT_FALSE(resp.contains(QStringLiteral("to_status")));
 
-    const std::string md = readFile(roadmapPath(root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(root)).toStdString();
     EXPECT_TRUE(contains(md, "Store note A."));
     EXPECT_TRUE(contains(md, "Store note B."));
     EXPECT_FALSE(contains(md, "\xE2\x9C\x85 [ANTS-00"))
@@ -612,7 +598,7 @@ TEST(roadmap_log_annotate_batch, Inv9StorePathAllFailedRefuses) {
     // it, so the call reaches the store path, where the lookup fails. An id in
     // neither is refused by the markdown walk first and never tests this.
     {
-        QByteArray md = readFile(roadmapPath(root));
+        QByteArray md = ants_test::slurpBytes(roadmapPath(root));
         md += "- \xF0\x9F\x93\x8B [ANTS-0999] **Hand-added, never imported.**\n"
               "  Kind: chore.\n"
               "  Layman: One plain sentence.\n"

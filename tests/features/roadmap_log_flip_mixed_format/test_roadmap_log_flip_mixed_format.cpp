@@ -10,6 +10,7 @@
 // roadmap_id_format_guard / roadmap_log_flip_idless_antsv1).
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -71,13 +72,7 @@ QString emojiHeadline() {
         "(replace the flat-colour placeholder).");
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));

@@ -18,6 +18,7 @@
 #include "roadmapstore.h"
 #include "../../_support/roadmap_migrated_store.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include <QDir>
 #include <QFileInfo>
 
@@ -70,9 +71,7 @@ qint64 readCounter(const QString &dir) {
     return QString::fromUtf8(f.readAll().trimmed()).toLongLong();
 }
 QString readRoadmap(const QString &dir) {
-    QFile f(dir + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(dir + QStringLiteral("/ROADMAP.md"));
 }
 
 QJsonObject appendReq(const QString &dir, const QString &headline) {

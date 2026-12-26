@@ -28,20 +28,11 @@
 
 #include <memory>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(text) == text.size();
-}
-
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore — it resolves defaultPath(), the
 // developer's REAL store under XDG_DATA_HOME, and every case here would write
@@ -118,7 +109,7 @@ QString roundTrip(QTemporaryDir &dir, const QByteArray &body) {
                       << outcome->gateFailures.join(QStringLiteral(", ")).toStdString();
         return QString();
     }
-    return readAll(root + QStringLiteral("/ROADMAP.md"));
+    return ants_test::slurpQString(root + QStringLiteral("/ROADMAP.md"));
 }
 
 // The body's own lines, with the roadmap's 2-space continuation indent

@@ -15,6 +15,8 @@
 #include <QTemporaryDir>
 #include "remotecontrol.h"
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // A fresh roadmap: one id-LESS ants-v1 bullet so parseBullets returns a
@@ -67,9 +69,7 @@ qint64 readCounter(const QString &dir) {
     return QString::fromUtf8(f.readAll().trimmed()).toLongLong();
 }
 QString readRoadmap(const QString &dir) {
-    QFile f(dir + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(dir + QStringLiteral("/ROADMAP.md"));
 }
 
 // Build a project dir with a deterministic leaf name so the leaf-derived

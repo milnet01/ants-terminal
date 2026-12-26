@@ -24,6 +24,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 using RD = RoadmapDialog;
@@ -31,9 +33,7 @@ using RD = RoadmapDialog;
 constexpr unsigned kAllOn = RD::ShowDone | RD::ShowPlanned
                           | RD::ShowInProgress | RD::ShowConsidered;
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // One ✅ bullet under one section, which is all three rows need: the label
 // span is emitted per card, and the status is what the legend is keyed by.

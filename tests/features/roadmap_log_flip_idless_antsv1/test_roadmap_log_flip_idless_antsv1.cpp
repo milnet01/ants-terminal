@@ -6,6 +6,7 @@
 // against the *ForTest seams; mirrors roadmap_log_flip_batch's harness.
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 #include "remotecontrol.h"
 
 #include <gtest/gtest.h>
@@ -103,19 +104,7 @@ QByteArray seedDashlessBracket() {
     return b;
 }
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 QString roadmapPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
@@ -153,7 +142,7 @@ TEST(roadmap_log_flip_idless_antsv1, Inv1FlipByHeadline) {
     EXPECT_TRUE(resp.value(QStringLiteral("id")).toString().isEmpty())
         << "INV-1: an id-less bullet has no id to report";
 
-    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 **Second id-less bullet.**"))
         << "the located bullet's emoji flipped to ✅";
     EXPECT_TRUE(contains(md, "- \xF0\x9F\x93\x8B **First id-less bullet.**"))
@@ -183,7 +172,7 @@ TEST(roadmap_log_flip_idless_antsv1, Inv2FlipBatchByLineRange) {
     EXPECT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 3)
         << "all three id-less bullets in [1,9999] flip";
 
-    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_FALSE(contains(md, "\xF0\x9F\x93\x8B **"))
         << "no planned emoji remains on any id-less bullet";
 }
@@ -215,7 +204,7 @@ TEST(roadmap_log_flip_idless_antsv1, Inv3MixedFilePreservesIdfulPath) {
                     .object().value(QStringLiteral("ok")).toBool())
         << "id-less bullet resolves by headline in the same file";
 
-    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [ANTS-0042] **Id-ful bullet.**"));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 **Id-less bullet.**"));
 }
@@ -243,7 +232,7 @@ TEST(roadmap_log_flip_idless_antsv1, Inv4FlipBoldIdById) {
               QStringLiteral("LOTTO-0019"))
         << "the envelope reports the id it resolved, not an empty string";
 
-    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 **LOTTO-0019** Persist"));
     EXPECT_TRUE(contains(md, "- \xF0\x9F\x93\x8B **LOTTO-0020** Export"))
         << "siblings untouched";
@@ -332,7 +321,7 @@ TEST(roadmap_log_flip_idless_antsv1, Inv6DashlessBracketIdResolves) {
                     .object().value(QStringLiteral("ok")).toBool())
         << "the headline excludes the [Cl10] bracket";
 
-    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(roadmapPath(tmp.path()));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [Cl9] **Dash-less bracket bullet.**"));
     EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [Cl10] **Its sibling.**"));
 }

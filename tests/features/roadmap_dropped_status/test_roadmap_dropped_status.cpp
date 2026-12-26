@@ -7,6 +7,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "coldeyesengine.h"
 #include "passheadingwrite.h"
@@ -40,18 +41,7 @@ namespace {
 
 #define kDrop QString::fromUtf8("\xF0\x9F\x9A\xAB")   // 🚫
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(body) == body.size();
-}
-
-QString readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 std::string dump(const QJsonObject &o) {
     return QJsonDocument(o).toJson().toStdString();
@@ -234,7 +224,7 @@ TEST(RoadmapDroppedStatus, Inv1RenderPublishesDroppedAndDefaultLegend) {
     o.liveRoadmapPath = QStringLiteral("ROADMAP.md");
     const auto out = RoadmapRender::render(store, *pid, dir.path(), o, &err);
     ASSERT_TRUE(out) << err.toStdString();
-    const QString text = readAll(dir.filePath(QStringLiteral("ROADMAP.md")));
+    const QString text = ants_test::slurpQString(dir.filePath(QStringLiteral("ROADMAP.md")));
     EXPECT_TRUE(text.contains(QStringLiteral("- ") + kDrop + QStringLiteral(" [D-1] **")))
         << text.toStdString();
     EXPECT_FALSE(text.contains(QStringLiteral("D-2"))) << "an internal item was published";
@@ -252,7 +242,7 @@ TEST(RoadmapDroppedStatus, Inv2MigratedDroppedBulletRoundTrips) {
     EXPECT_EQ(it->status, QStringLiteral("dropped"));
 
     // Take the seeded line out, so only the render can put it back.
-    QString seeded = readAll(fx.roadmap());
+    QString seeded = ants_test::slurpQString(fx.roadmap());
     seeded.remove(QString::fromUtf8(kDroppedLine));
     ASSERT_FALSE(seeded.contains(QStringLiteral("[DEMO-0009]")));
     ASSERT_TRUE(writeFile(fx.roadmap(), seeded.toUtf8()));
@@ -262,9 +252,9 @@ TEST(RoadmapDroppedStatus, Inv2MigratedDroppedBulletRoundTrips) {
     r[QStringLiteral("caller_cwd")] = fx.root;
     const QJsonObject resp = rc.cmdRoadmapLogRenderForTest(r).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
-    const QStringList lines = readAll(fx.roadmap()).split(QLatin1Char('\n'));
+    const QStringList lines = ants_test::slurpQString(fx.roadmap()).split(QLatin1Char('\n'));
     EXPECT_TRUE(lines.contains(QString::fromUtf8(kDroppedLine)))
-        << readAll(fx.roadmap()).toStdString();
+        << ants_test::slurpQString(fx.roadmap()).toStdString();
 }
 
 // ------------------------------------------------------------------ INV-3 --
@@ -309,9 +299,9 @@ TEST(RoadmapDroppedStatus, Inv4GfmFlipWritesCheckedDroppedBox) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(
         flipReq(fx.root, QStringLiteral("G1"), QStringLiteral("dropped"))).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
-    EXPECT_TRUE(readAll(fx.roadmap()).contains(
+    EXPECT_TRUE(ants_test::slurpQString(fx.roadmap()).contains(
         QStringLiteral("- [x] ") + kDrop + QString::fromUtf8(" **G1.** \xE2\x80\x94 a task.")))
-        << readAll(fx.roadmap()).toStdString();
+        << ants_test::slurpQString(fx.roadmap()).toStdString();
     EXPECT_EQ(idsOf(query(rc, fx.root, QStringLiteral("dropped"))).size(), 1)
         << "the flipped GFM bullet did not read back as 🚫";
 }

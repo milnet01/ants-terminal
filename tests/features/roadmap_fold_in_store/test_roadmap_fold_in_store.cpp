@@ -2,6 +2,7 @@
 // Contract: tests/features/roadmap_fold_in_store/spec.md.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "roadmapclock.h"
 #include "roadmapfoldin.h"
@@ -53,16 +54,7 @@ const char *kBlock =
     "  Source: audit-2026-10-31.\n"
     "  Lanes: a.\n";
 
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
-
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(body) == body.size();
-}
+using ants_test::writeFile;
 
 // NEVER default-construct RoadmapStore: defaultPath() resolves the developer's
 // REAL store under XDG_DATA_HOME. SetUp redirects that first.
@@ -164,7 +156,7 @@ TEST_F(RoadmapFoldInStore, Inv2BulletsAreStoreRows) {
     EXPECT_EQ(w->lanes, QStringList{QStringLiteral("a")});
     EXPECT_EQ(w->created, QStringLiteral("2026-03-01"));
     EXPECT_TRUE(w->body.contains(QStringLiteral("src/a.cpp:3")));
-    EXPECT_TRUE(readFile(roadmap).contains("[DEMO-0010]"));
+    EXPECT_TRUE(ants_test::slurpBytes(roadmap).contains("[DEMO-0010]"));
 }
 
 // INV-3
@@ -198,7 +190,7 @@ TEST_F(RoadmapFoldInStore, Inv4Placement) {
         "- \xF0\x9F\x93\x8B [DEMO-0013] **No heading.**\n"
         "  Kind: audit-fix.\n"
         "  Source: audit-2026-10-31.\n")));
-    const QByteArray text = readFile(roadmap);
+    const QByteArray text = ants_test::slurpBytes(roadmap);
     const auto at = [&](const char *needle) { return text.indexOf(needle); };
     ASSERT_GE(at("## To Do"), 0);
     EXPECT_EQ(text.count("### Audit fold-in"), 1) << text.constData();
@@ -217,7 +209,7 @@ TEST_F(RoadmapFoldInStore, Inv5ProseIsKept) {
     ASSERT_TRUE(foldIn(kHeading, QString::fromUtf8(
         "### Test Audit\n\nClosed inline, nothing deferred.\n")));
     EXPECT_EQ(nextWrite(), RoadmapWrite::Result::Ok);
-    const QByteArray text = readFile(roadmap);
+    const QByteArray text = ants_test::slurpBytes(roadmap);
     EXPECT_TRUE(text.contains("### Test Audit"));
     EXPECT_TRUE(text.contains("Closed inline, nothing deferred."));
 }
@@ -225,9 +217,9 @@ TEST_F(RoadmapFoldInStore, Inv5ProseIsKept) {
 // INV-6
 TEST_F(RoadmapFoldInStore, Inv6ARefusalWritesNothing) {
     migrate();
-    const QByteArray before = readFile(roadmap);
+    const QByteArray before = ants_test::slurpBytes(roadmap);
     EXPECT_FALSE(foldIn(QStringLiteral("## No Such Heading"), kBlock));
-    EXPECT_EQ(readFile(roadmap), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), before);
     EXPECT_FALSE(item(QStringLiteral("DEMO-0010")));
 
     EXPECT_FALSE(foldIn(kHeading, QString::fromUtf8(
@@ -238,7 +230,7 @@ TEST_F(RoadmapFoldInStore, Inv6ARefusalWritesNothing) {
         "- \xF0\x9F\x93\x8B [DEMO-0001] **Already held.**\n"
         "  Kind: audit-fix.\n"
         "  Source: audit-2026-10-31.\n")));
-    EXPECT_EQ(readFile(roadmap), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), before);
     EXPECT_FALSE(item(QStringLiteral("DEMO-0014")));
 }
 
@@ -260,13 +252,13 @@ TEST_F(RoadmapFoldInStore, Inv8IdPastIntMaxKeepsItsWidth) {
         "  Kind: audit-fix.\n"
         "  Source: audit-2026-10-31.\n")));
     EXPECT_TRUE(item(QStringLiteral("DEMO-2147483648")));
-    EXPECT_TRUE(readFile(roadmap).contains("[DEMO-2147483648]"));
+    EXPECT_TRUE(ants_test::slurpBytes(roadmap).contains("[DEMO-2147483648]"));
 }
 
 // INV-9 (ANTS-7025)
 TEST_F(RoadmapFoldInStore, Inv9AnUnreadableFloorRefuses) {
     migrate();
-    const QByteArray before = readFile(roadmap);
+    const QByteArray before = ants_test::slurpBytes(roadmap);
     struct Reset {
         ~Reset() { RoadmapFoldIn::testing::forceStoreFloorFail = false; }
     } reset;
@@ -275,13 +267,13 @@ TEST_F(RoadmapFoldInStore, Inv9AnUnreadableFloorRefuses) {
         "- \xF0\x9F\x93\x8B **No id given.**\n"
         "  Kind: audit-fix.\n"
         "  Source: audit-2026-10-31.\n")));
-    EXPECT_EQ(readFile(roadmap), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmap), before);
 }
 
 // INV-7
 TEST_F(RoadmapFoldInStore, Inv7MarkdownProjectIsSpliced) {
     ASSERT_TRUE(foldIn(kHeading, kBlock));
-    const QByteArray text = readFile(roadmap);
+    const QByteArray text = ants_test::slurpBytes(roadmap);
     EXPECT_LT(text.indexOf("## To Do"), text.indexOf("[DEMO-0010]"));
     EXPECT_LT(text.indexOf("[DEMO-0010]"), text.indexOf("[DEMO-0001]"));
 }
@@ -303,12 +295,12 @@ TEST_F(RoadmapFoldInStore, Inv10AWorktreeOfAServedProjectRefuses) {
     EXPECT_TRUE(RoadmapFoldIn::insertBlock(wt, QString::fromLatin1(kHeading),
                                            QString::fromUtf8(kBlock)))
         << "a worktree of a project served from markdown keeps the splice";
-    EXPECT_TRUE(readFile(wtRoadmap).contains("DEMO-0010"));
+    EXPECT_TRUE(ants_test::slurpBytes(wtRoadmap).contains("DEMO-0010"));
 
     ASSERT_TRUE(writeFile(wtRoadmap, kRoadmap));
     ASSERT_NO_FATAL_FAILURE(migrate());
     EXPECT_FALSE(RoadmapFoldIn::insertBlock(wt, QString::fromLatin1(kHeading),
                                             QString::fromUtf8(kBlock)));
-    EXPECT_EQ(readFile(wtRoadmap), QByteArray(kRoadmap));
+    EXPECT_EQ(ants_test::slurpBytes(wtRoadmap), QByteArray(kRoadmap));
     EXPECT_FALSE(item(QStringLiteral("DEMO-0010")));
 }

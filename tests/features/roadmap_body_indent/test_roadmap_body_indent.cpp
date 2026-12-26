@@ -7,6 +7,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -33,20 +34,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -273,7 +261,7 @@ TEST(RoadmapBodyIndent, Inv4RerenderKeepsNestedDepth) {
         << QJsonDocument(resp).toJson().toStdString();
 
     const std::string md =
-        readAll(QDir(root).filePath(QStringLiteral("ROADMAP.md"))).toStdString();
+        ants_test::slurpBytes(QDir(root).filePath(QStringLiteral("ROADMAP.md"))).toStdString();
     // The seed already holds the lines below, so prove this is a new render.
     ASSERT_TRUE(has(md, "Progress: an unrelated write.")) << md;
     EXPECT_TRUE(has(md, "\n    - a nested sub-bullet at four spaces"))
@@ -364,7 +352,7 @@ TEST(RoadmapBodyIndent, Inv6ComposesATrailerTheBodyDoesNotDeclare) {
     // backend answers this fetch the same way (INV-3): a walk of that file
     // reads the composed line as an ordinary continuation line.
     const std::string md =
-        readAll(QDir(root).filePath(QStringLiteral("ROADMAP.md"))).toStdString();
+        ants_test::slurpBytes(QDir(root).filePath(QStringLiteral("ROADMAP.md"))).toStdString();
     EXPECT_TRUE(has(md, "\n  Lanes: alpha, beta."))
         << "the re-render did not emit the composed trailer line";
 }

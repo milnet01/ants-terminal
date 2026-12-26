@@ -6,6 +6,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -33,20 +34,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -196,7 +184,7 @@ TEST(RoadmapLogSetIntro, ReplacesVerbatimAndRenders) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_GT(resp.value(QStringLiteral("replaced_intro_chars")).toInt(), 0);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "## Work\n\nNew work intro.\n  - an indented point\n"))
         << "the intro was not stored verbatim:\n" << md;
     EXPECT_FALSE(has(md, "The old work intro."));
@@ -207,19 +195,19 @@ TEST(RoadmapLogSetIntro, ReplacesVerbatimAndRenders) {
                  QStringLiteral("\n\nTrimmed intro.   \n\n\n")), false).object();
     ASSERT_TRUE(padded.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(padded).toJson().toStdString();
-    const std::string trimmed = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string trimmed = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(trimmed, "## Work\n\nTrimmed intro.\n\n- ")) << trimmed;
 }
 
 TEST(RoadmapLogSetIntro, HeadingLineRefused) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLogSetIntroForTest(
         introReq(fx.root, QStringLiteral("work"),
                  QStringLiteral("Text.\n## Sneaky\n")), false).object();
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_intro"));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 TEST(RoadmapLogSetIntro, MissingSectionNamesSetPreamble) {
@@ -246,13 +234,13 @@ TEST(RoadmapLogSetIntro, UnknownSectionOffersCandidates) {
 
 TEST(RoadmapLogSetIntro, DryRunWritesNothing) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     QJsonObject req = introReq(fx.root, QStringLiteral("work"), QStringLiteral("Preview."));
     req[QStringLiteral("dry_run")] = true;
     const QJsonObject resp = rc.cmdRoadmapLogSetIntroForTest(req, false).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 
     // The file is only a rendering of the store, so an unrelated write must
     // publish the old intro still.
@@ -264,7 +252,7 @@ TEST(RoadmapLogSetIntro, DryRunWritesNothing) {
     const QJsonObject later = rc.cmdRoadmapLogFlipForTest(note).object();
     ASSERT_TRUE(later.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(later).toJson().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "## Work\n\nThe old work intro.\n")) << md;
     EXPECT_FALSE(has(md, "Preview.")) << md;
 }
@@ -278,7 +266,7 @@ TEST(RoadmapLogSetPreamble, ReplacesTheTitle) {
         true).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_EQ(md.rfind("<!-- ants-roadmap-format: 1 -->", 0), 0u)
         << "the render must still open on the format marker";
     EXPECT_TRUE(has(md, "# Right Project \xE2\x80\x94 Roadmap\n\nA fresh preamble."));
@@ -313,7 +301,7 @@ TEST(RoadmapLogSetPreamble, Ants4555GeneratedNoticeAppearsOnce) {
             introReq(fx.root, QString(), text), true).object();
         ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
             << QJsonDocument(resp).toJson().toStdString();
-        const QString md = QString::fromUtf8(readAll(roadmapPath(fx.root)));
+        const QString md = QString::fromUtf8(ants_test::slurpBytes(roadmapPath(fx.root)));
         const QStringList lines = md.split(QLatin1Char('\n'));
         ASSERT_GE(lines.size(), 2);
         EXPECT_TRUE(lines.at(0).contains(QStringLiteral("ants-roadmap-format")));
@@ -350,7 +338,7 @@ TEST(RoadmapLogSetIntro, Ants5373DeepHeadingsAccepted) {
         false).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "## Work\n\nGoal.\n\n#### Phase 11A\n\n##### Camera Shake\n")) << md;
 }
 
@@ -368,7 +356,7 @@ TEST(RoadmapLogSetIntro, Ants5373AmendIntroKeepsTheRest) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("op")).toString(), QStringLiteral("amend_intro"));
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "## Work\n\nBetter line.\n\n#### Phase\n\nPhase text.\n")) << md;
     // ANTS-5474 — it counts what was replaced: the match, not the whole intro.
     EXPECT_EQ(resp.value(QStringLiteral("replaced_intro_chars")).toInt(),
@@ -379,7 +367,7 @@ TEST(RoadmapLogSetIntro, Ants5373AmendIntroKeepsTheRest) {
 // The match must be unique, and a refusal writes nothing.
 TEST(RoadmapLogSetIntro, Ants5373AmendIntroNeedsOneMatch) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject none = rc.cmdRoadmapLogSetIntroForTest(
         amendReq(fx.root, QStringLiteral("absent"), QStringLiteral("x")), false).object();
@@ -393,7 +381,7 @@ TEST(RoadmapLogSetIntro, Ants5373AmendIntroNeedsOneMatch) {
         amendReq(fx.root, QString(), QStringLiteral("x")), false).object();
     EXPECT_EQ(noOld.value(QStringLiteral("code")).toString(),
               QStringLiteral("missing_field"));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 // A preview echoes the intro that replaced_intro_chars counts.
@@ -423,7 +411,7 @@ TEST(RoadmapLogSetIntro, Ants5493FencedHashLinesAreNotHeadings) {
         introReq(fx.root, QStringLiteral("work"), intro), false).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "```bash\n# Allocate the next ID:\nnext-id\n```\n")) << md;
 
     // amend_intro over the same intro, touching an unrelated line.
@@ -490,7 +478,7 @@ TEST(RoadmapLogSetIntro, Ants5369RepeatedDiscardIsNamed) {
             false).object();
     };
     const auto handRestore = [&] {
-        QString md = QString::fromUtf8(readAll(roadmapPath(fx.root)));
+        QString md = QString::fromUtf8(ants_test::slurpBytes(roadmapPath(fx.root)));
         const int title = md.indexOf(QStringLiteral("\n# "));
         const int eol = md.indexOf(QLatin1Char('\n'), title + 1);
         md.insert(eol + 1, QStringLiteral("\nA hand-restored preamble line.\n"));
@@ -600,7 +588,7 @@ TEST(RoadmapLogSetPreamble, Ants5523AmendPreambleKeepsTheRest) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("op")).toString(), QStringLiteral("amend_preamble"));
     EXPECT_EQ(resp.value(QStringLiteral("replaced_intro_chars")).toInt(), 13);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_EQ(md.rfind("<!-- ants-roadmap-format: 1 -->", 0), 0u);
     EXPECT_TRUE(has(md, "# Right Project \xE2\x80\x94 Roadmap"));
     EXPECT_FALSE(has(md, "Wrong Project"));
@@ -642,7 +630,7 @@ TEST(RoadmapLogSetIntro, Ants5608ArchiveRootIntroKeepsItsTitle) {
     const QJsonObject resp = rc.cmdRoadmapLogSetIntroForTest(amend, false).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    std::string md = readAll(archivePath).toStdString();
+    std::string md = ants_test::slurpBytes(archivePath).toStdString();
     EXPECT_TRUE(has(md, "# 0.5.x archive\n\nThis file is the archive that a commit moved here.\n"))
         << md;
 
@@ -652,17 +640,17 @@ TEST(RoadmapLogSetIntro, Ants5608ArchiveRootIntroKeepsItsTitle) {
                  QStringLiteral("# 0.5.x archive\n\nRewritten.\n")), false).object();
     ASSERT_TRUE(set.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(set).toJson().toStdString();
-    md = readAll(archivePath).toStdString();
+    md = ants_test::slurpBytes(archivePath).toStdString();
     EXPECT_TRUE(has(md, "# 0.5.x archive\n\nRewritten.\n")) << md;
     EXPECT_EQ(countLinesStarting(md, "# "), 1) << md;
 
     // A second title or a section heading is still refused, and nothing moves.
-    const QByteArray before = readAll(archivePath);
+    const QByteArray before = ants_test::slurpBytes(archivePath);
     for (const char *t : {"# One\n\n# Two\n", "# One\n\n## Sneaky\n"}) {
         const QJsonObject bad = rc.cmdRoadmapLogSetIntroForTest(
             introReq(fx.root, QStringLiteral("0-5"), QString::fromUtf8(t)), false).object();
         EXPECT_EQ(bad.value(QStringLiteral("code")).toString(),
                   QStringLiteral("bad_intro")) << t;
     }
-    EXPECT_EQ(readAll(archivePath), before);
+    EXPECT_EQ(ants_test::slurpBytes(archivePath), before);
 }

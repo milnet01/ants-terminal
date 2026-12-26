@@ -9,6 +9,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -35,20 +36,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -217,7 +205,7 @@ TEST(RoadmapLogAmendHeadlineStore, Inv1StoreAmendWritesColumn) {
     EXPECT_TRUE(has(item->headline.toStdString(), "fired five times"))
         << "the store COLUMN carries the amendment, not just the file";
     EXPECT_FALSE(has(item->headline.toStdString(), "fired twice"));
-    EXPECT_TRUE(has(readAll(roadmapPath(root)).toStdString(), "fired five times"))
+    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "fired five times"))
         << "and the render published it";
 }
 
@@ -333,6 +321,6 @@ TEST(RoadmapLogAmendHeadlineStore, Inv5DryRunWritesNothing) {
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->headline, QString::fromUtf8(kOriginalHeadline))
         << "a preview must not write the column";
-    EXPECT_FALSE(has(readAll(roadmapPath(root)).toStdString(), "fired five times"))
+    EXPECT_FALSE(has(ants_test::slurpBytes(roadmapPath(root)).toStdString(), "fired five times"))
         << "nor the file";
 }

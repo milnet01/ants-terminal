@@ -12,6 +12,7 @@
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
+#include "../../_support/testfiles.h"
 
 #include <gtest/gtest.h>
 
@@ -36,20 +37,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -233,14 +221,14 @@ TEST(RoadmapLogSectionOps, DeleteEmptySectionReturnsWhatItHeld) {
         .toJson(QJsonDocument::Compact);
     for (const char *cell : {"left", "right", "one", "two"})
         EXPECT_TRUE(removed.contains(cell)) << cell << " in " << removed.toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_FALSE(has(md, "## Empty"));
     EXPECT_TRUE(has(md, "## Parent")) << "a neighbour went with it";
 }
 
 TEST(RoadmapLogSectionOps, DeleteRefusedWhileAnItemIsFiled) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     const QJsonObject resp =
         rc.cmdRoadmapLogDeleteSectionForTest(sectionReq(fx.root, QStringLiteral("work"))).object();
@@ -249,7 +237,7 @@ TEST(RoadmapLogSectionOps, DeleteRefusedWhileAnItemIsFiled) {
     // ANTS-7274 — the stored id, not its lower-cased fold.
     EXPECT_EQ(resp.value(QStringLiteral("item_ids")).toArray().at(0).toString(),
               QStringLiteral("DEMO-0007"));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 TEST(RoadmapLogSectionOps, DeleteRefusedWithSubsections) {
@@ -269,7 +257,7 @@ TEST(RoadmapLogSectionOps, MoveAfterStepsPastTheAnchorsSubsections) {
     const QJsonObject resp = rc.cmdRoadmapLogMoveSectionForTest(req).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_LT(at(md, "## Work"), at(md, "## Empty"));
     EXPECT_LT(at(md, "### Child"), at(md, "## Later"))
         << "the move landed inside the anchor's subsections";
@@ -285,7 +273,7 @@ TEST(RoadmapLogSectionOps, MoveBeforeTakesSubsectionsAlong) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("sections_moved")).toInt(), 2);
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_LT(at(md, "## Parent"), at(md, "### Child"));
     EXPECT_LT(at(md, "### Child"), at(md, "## Work"));
     EXPECT_LT(at(md, "## Work"), at(md, "## Later"));
@@ -293,7 +281,7 @@ TEST(RoadmapLogSectionOps, MoveBeforeTakesSubsectionsAlong) {
 
 TEST(RoadmapLogSectionOps, MoveRefusals) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const QByteArray before = readAll(roadmapPath(fx.root));
+    const QByteArray before = ants_test::slurpBytes(roadmapPath(fx.root));
     RemoteControl rc(nullptr);
     struct Case { const char *section, *key, *anchor; };
     for (const Case c : {Case{"later", "before_section", "child"},   // would adopt
@@ -309,7 +297,7 @@ TEST(RoadmapLogSectionOps, MoveRefusals) {
     both[QStringLiteral("before_section")] = QStringLiteral("work");
     EXPECT_EQ(rc.cmdRoadmapLogMoveSectionForTest(both).object()
                   .value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
-    EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
+    EXPECT_EQ(ants_test::slurpBytes(roadmapPath(fx.root)), before);
 }
 
 // ---- ANTS-6951: INV-3 and INV-4 skip another file's section inside a subtree
@@ -334,7 +322,7 @@ TEST(RoadmapLogSectionOps, MoveAfterStepsPastAnotherFilesSection) {
     const QJsonObject resp = rc.cmdRoadmapLogMoveSectionForTest(req).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_FALSE(has(md, "## Elsewhere")) << "the other file's section is not in ROADMAP.md";
     EXPECT_LT(at(md, "### Child"), at(md, "## Later"))
         << "the move stopped at the other file's section and adopted Child";
@@ -351,7 +339,7 @@ TEST(RoadmapLogSectionOps, MoveTakesSubsectionsPastAnotherFilesSection) {
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_EQ(resp.value(QStringLiteral("sections_moved")).toInt(), 2)
         << "Parent and Child move; the other file's section stays";
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_LT(at(md, "## Parent"), at(md, "### Child"));
     EXPECT_LT(at(md, "### Child"), at(md, "## Work")) << "Child was left behind";
 }
@@ -369,7 +357,7 @@ TEST(RoadmapLogSectionOps, CreateSectionStepsPastAnotherFilesSection) {
     const QJsonObject resp = rc.cmdRoadmapLogCreateSectionForTest(req).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_LT(at(md, "### Child"), at(md, "## Added"))
         << "the new section stopped at the other file's section and adopted Child";
 }
@@ -444,7 +432,7 @@ TEST(RoadmapLogCreateSectionStore, Ants5563LowestGoesBeforeTheFirstRelease) {
         << QJsonDocument(out).toJson().toStdString();
     EXPECT_EQ(out.value(QStringLiteral("before_section")).toString(),
               QStringLiteral("0-8-0-later"));
-    const QString md = QString::fromUtf8(readAll(roadmapPath(fx.root)));
+    const QString md = QString::fromUtf8(ants_test::slurpBytes(roadmapPath(fx.root)));
     const qsizetype first = md.indexOf(QStringLiteral("## 0.1.0"));
     const qsizetype later = md.indexOf(QStringLiteral("## 0.8.0"));
     ASSERT_GE(first, 0) << md.toStdString();
