@@ -24,6 +24,7 @@
 #include <QTextBrowser>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -49,8 +50,7 @@ struct Harness {
         path = dir.filePath(QStringLiteral("ROADMAP.md"));
     }
     bool write(const QString &file, const QByteArray &bytes) const {
-        QFile f(dir.filePath(file));
-        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        return ants_test::writeFile(dir.filePath(file), bytes);
     }
 };
 

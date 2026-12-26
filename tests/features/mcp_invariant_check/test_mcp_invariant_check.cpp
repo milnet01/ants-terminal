@@ -171,15 +171,8 @@ namespace {
 // enough that its presence or absence is unmistakable in the envelope.
 void seedSpec(const QString &root, const QString &id, const QString &mentions) {
     QDir(root).mkpath(QStringLiteral("docs/specs"));
-    QFile f(root + QStringLiteral("/docs/specs/") + id + QStringLiteral(".md"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
-    f.write((QStringLiteral("# ") + id + QStringLiteral(" — seeded\n\n"
-            "**Status:** accepted.\n\n## 2. Surface\n\nTouches `") + mentions +
-            QStringLiteral("` in anger.\n\n## 3. Invariants\n\n"
-            "- **INV-1** — ") + QString(400, QLatin1Char('x')) +
-            QStringLiteral(". *Test:* T1.\n"
-            "- **INV-2** — ") + QString(400, QLatin1Char('y')) +
-            QStringLiteral(". *Test:* T2.\n")).toUtf8());
+    ants_test::writeFile(
+        root + QStringLiteral("/docs/specs/") + id + QStringLiteral(".md"), (QStringLiteral("# ") + id + QStringLiteral(" — seeded\n\n" "**Status:** accepted.\n\n## 2. Surface\n\nTouches `") + mentions + QStringLiteral("` in anger.\n\n## 3. Invariants\n\n" "- **INV-1** — ") + QString(400, QLatin1Char('x')) + QStringLiteral(". *Test:* T1.\n" "- **INV-2** — ") + QString(400, QLatin1Char('y')) + QStringLiteral(". *Test:* T2.\n")).toUtf8());
 }
 
 QJsonObject runCheck(const QString &root, const QString &file,

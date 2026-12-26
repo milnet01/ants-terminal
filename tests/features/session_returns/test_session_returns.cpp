@@ -16,6 +16,7 @@
 
 #include <fstream>
 #include <sstream>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -78,9 +79,7 @@ struct Fixture {
     QTemporaryDir dir;
     bool write(const QString &id, const QByteArray &bytes) const {
         const QString path = dir.filePath(kFolder + '/' + id + QStringLiteral(".jsonl"));
-        QDir().mkpath(QFileInfo(path).absolutePath());
-        QFile f(path);
-        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        return ants_test::writeFile(path, bytes);
     }
     QJsonObject run(const QJsonObject &args = {}) const {
         return SessionReturns::run({dir.path()}, kCwd, args,

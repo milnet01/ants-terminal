@@ -20,6 +20,7 @@
 #include <QWidget>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -119,9 +120,7 @@ bool runGit(const QString &cwd, const QStringList &args) {
 }
 
 bool writeFile(const QString &path, const QString &text) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return f.write(text.toUtf8()) >= 0;
+    return ants_test::writeFile(path, text.toUtf8());
 }
 
 const QString kRoadmap = QStringLiteral(

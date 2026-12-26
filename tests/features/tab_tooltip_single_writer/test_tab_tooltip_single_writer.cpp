@@ -8,15 +8,14 @@
 #include <gtest/gtest.h>
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 
 namespace {
 
 QString sibling(const char *name) {
     const QDir src = QDir(QStringLiteral(SRC_DIR));
-    QFile f(src.filePath(QString::fromLatin1(name)));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(src.filePath(QString::fromLatin1(name)));
 }
 
 QString functionBody(const QString &src, const QString &signature) {

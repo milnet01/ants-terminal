@@ -27,11 +27,7 @@ using ants_test::contains;
 bool writeFile(const QString &dir, const QString &rel,
                const QByteArray &body) {
     const QString abs = QDir(dir).filePath(rel);
-    QDir().mkpath(QFileInfo(abs).absolutePath());
-    QFile f(abs);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body);
-    return true;
+    return ants_test::writeFile(abs, body);
 }
 
 // A one-entry DB whose compile line carries `args`, a JSON array tail.

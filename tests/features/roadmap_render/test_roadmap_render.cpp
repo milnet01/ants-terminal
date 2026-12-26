@@ -26,6 +26,7 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -108,10 +109,7 @@ RoadmapRender::Options liveOpts(const Fixture &f) {
 }
 
 QString readAll(const QString &path) {
-    QFile fh(path);
-    if (!fh.open(QIODevice::ReadOnly | QIODevice::Text))
-        return QString();
-    return QString::fromUtf8(fh.readAll());
+    return ants_test::slurpQString(path);
 }
 
 } // namespace

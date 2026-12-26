@@ -58,9 +58,7 @@ QString freshRoadmap() {
 using ants_test::writeFile;
 
 QString readRoadmap(const QString &dir) {
-    QFile f(dir + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(dir + QStringLiteral("/ROADMAP.md"));
 }
 
 // Assert not a single line in the written document ends in a space/tab.

@@ -494,10 +494,7 @@ TEST(RunTrace, TranscriptIsNamedNeverGuessed) {
 // INV-14
 TEST(RunTrace, RegisteredRequiredWithStrictSchema) {
     const auto slurp = [](const char *rel) {
-        std::ifstream f(std::string(ANTS_SRC_DIR) + rel);
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return ss.str();
+        return ants_test::slurpFile(std::string(ANTS_SRC_DIR) + rel);
     };
     // ANTS-4932 § 2.3 — project-scoped verbs are registered in the shared list.
     const std::string mw = slurp("/mcptoolregistry.cpp");

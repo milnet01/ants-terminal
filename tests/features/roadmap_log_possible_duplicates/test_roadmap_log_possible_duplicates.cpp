@@ -52,18 +52,11 @@ QString roadmapWith() {
 // the call site; a void helper's ASSERT_TRUE only aborts the helper and
 // leaves the TEST running on a half-built fixture.
 bool writeRoadmap(const QString &dir, const QString &content) {
-    QFile f(dir + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    f.write(content.toUtf8());
-    f.close();
-    return true;
+    return ants_test::writeFile(dir + QStringLiteral("/ROADMAP.md"), content.toUtf8());
 }
 bool writeCounter(const QString &dir, qint64 value) {
-    QFile f(dir + QStringLiteral("/.roadmap-counter"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    f.write((QString::number(value) + QChar('\n')).toUtf8());
-    f.close();
-    return true;
+    return ants_test::writeFile(
+        dir + QStringLiteral("/.roadmap-counter"), (QString::number(value) + QChar('\n')).toUtf8());
 }
 qint64 readCounter(const QString &dir) {
     QFile f(dir + QStringLiteral("/.roadmap-counter"));

@@ -16,6 +16,7 @@
 #include "../../_support/xdg_guard.h"
 #include "remotecontrol.h"
 #include "roadmapdialog.h"
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -32,25 +33,16 @@ QString freshRoadmap() {
 }
 
 bool writeRoadmap(const QString &dir, const QString &content) {
-    QFile f(dir + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    f.write(content.toUtf8());
-    f.close();
-    return true;
+    return ants_test::writeFile(dir + QStringLiteral("/ROADMAP.md"), content.toUtf8());
 }
 
 bool writeCounter(const QString &dir, qint64 value) {
-    QFile f(dir + QStringLiteral("/.roadmap-counter"));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-    f.write((QString::number(value) + QChar('\n')).toUtf8());
-    f.close();
-    return true;
+    return ants_test::writeFile(
+        dir + QStringLiteral("/.roadmap-counter"), (QString::number(value) + QChar('\n')).toUtf8());
 }
 
 QString readRoadmap(const QString &dir) {
-    QFile f(dir + QStringLiteral("/ROADMAP.md"));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(dir + QStringLiteral("/ROADMAP.md"));
 }
 
 QJsonObject appendReq(const QString &dir, const QString &headline) {

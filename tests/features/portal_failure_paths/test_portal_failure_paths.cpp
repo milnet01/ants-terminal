@@ -16,15 +16,14 @@
 #include <gtest/gtest.h>
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 
 namespace {
 
 QString readSrc(const QString &name) {
     const QDir src = QDir(QStringLiteral(SRC_DIR));
-    QFile f(src.filePath(name));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(src.filePath(name));
 }
 
 QString portalSource() {

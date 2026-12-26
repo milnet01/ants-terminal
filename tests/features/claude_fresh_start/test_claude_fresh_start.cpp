@@ -15,6 +15,7 @@
 #include <QThread>
 
 #include <unistd.h>
+#include "../../_support/testfiles.h"
 
 using ClaudeFreshStart::Session;
 
@@ -90,8 +91,8 @@ TEST(ClaudeFreshStart, Inv5RecordIsReadFromTheProcessesOwnFile) {
     ASSERT_TRUE(dir.isValid());
     const pid_t pid = ::getpid();
     const auto record = [&](const QByteArray &json) {
-        QFile f(QStringLiteral("%1/%2.json").arg(dir.path()).arg(pid));
-        return f.open(QIODevice::WriteOnly) && f.write(json) == json.size();
+        return ants_test::writeFile(
+            QStringLiteral("%1/%2.json").arg(dir.path()).arg(pid), json);
     };
     EXPECT_TRUE(ClaudeIntegration::recordedSession(pid, dir.path()).id.isEmpty());
     ASSERT_TRUE(record(R"({"sessionId":"abc-1","status":"idle"})"));

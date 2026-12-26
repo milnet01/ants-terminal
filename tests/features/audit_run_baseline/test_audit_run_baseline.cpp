@@ -55,11 +55,8 @@ public:
         m_env.setEnv("PATH", next);
     }
     void prints(const QString &text) const {
-        QFile f(toolDir().path() + QStringLiteral("/out.txt"));
-        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            f.write(text.toUtf8());
-            f.close();
-        }
+        ants_test::writeFile(
+            toolDir().path() + QStringLiteral("/out.txt"), text.toUtf8());
     }
 
 private:

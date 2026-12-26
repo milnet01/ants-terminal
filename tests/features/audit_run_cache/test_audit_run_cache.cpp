@@ -46,11 +46,7 @@ bool seedManifest(const QString &root, const QJsonObject &obj) {
 bool touch(const QString &path) {
     const QString parent = QFileInfo(path).absolutePath();
     QDir().mkpath(parent);
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write("{\"runs\":[]}");
-    f.close();
-    return true;
+    return ants_test::writeFile(path, "{\"runs\":[]}");
 }
 
 }  // namespace

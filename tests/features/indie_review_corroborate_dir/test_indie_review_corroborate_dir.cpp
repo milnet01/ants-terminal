@@ -17,16 +17,13 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 namespace {
 
 bool writeMd(const QString &dir, const QString &name,
              const QByteArray &body) {
-    QFile f(dir + QChar('/') + name);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(body);
-    f.close();
-    return true;
+    return ants_test::writeFile(dir + QChar('/') + name, body);
 }
 
 // Build a 3-lane minimal fake project with one shared (file, line)

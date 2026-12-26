@@ -179,8 +179,7 @@ TEST(RoadmapMigrateBackup, Inv9RefusesToReplaceAFileThatIsNotADatabase) {
 
     const QByteArray precious("notes the user wanted to keep\n");
     const auto plant = [&](const QString &path, const QByteArray &bytes) {
-        QFile f(path);
-        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        return ants_test::writeFile(path, bytes);
     };
     const auto contents = [](const QString &path) {
         QFile f(path);

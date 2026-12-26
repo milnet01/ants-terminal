@@ -30,6 +30,7 @@
 
 #include <functional>
 #include <optional>
+#include "../../_support/testfiles.h"
 
 #ifndef TRACE_FIXTURE_DIR
 #error "test_trace_serve needs TRACE_FIXTURE_DIR"
@@ -70,9 +71,7 @@ protected:
     }
     bool write(const QString &rel, const QByteArray &text) const {
         const QString p = m_root + QLatin1Char('/') + rel;
-        QDir().mkpath(QFileInfo(p).absolutePath());
-        QFile f(p);
-        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+        return ants_test::writeFile(p, text);
     }
 
     QTemporaryDir m_project;

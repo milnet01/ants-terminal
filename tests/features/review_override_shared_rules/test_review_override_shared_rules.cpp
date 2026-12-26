@@ -23,9 +23,7 @@ QString source(const char *rel) {
 
 bool writeRel(const QString &root, const QString &rel, const QByteArray &body) {
     const QString abs = root + QLatin1Char('/') + rel;
-    QDir().mkpath(QFileInfo(abs).absolutePath());
-    QFile f(abs);
-    return f.open(QIODevice::WriteOnly) && f.write(body) == body.size();
+    return ants_test::writeFile(abs, body);
 }
 
 // One kept entry, then one of each kind both readers must drop.

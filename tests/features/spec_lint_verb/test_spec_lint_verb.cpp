@@ -25,6 +25,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_MAINWINDOW_SOURCES) || !defined(ANTS_RC_SOURCES) || \
     !defined(ANTS_CLAUDEINTEGRATION_SOURCES) || !defined(SRC_SPECLINT_CPP_PATH)
@@ -877,13 +878,7 @@ namespace {
 const QString kSpecRel = QStringLiteral("docs/specs/ANTS-1.md");
 
 bool writeText(const QString &path, const QString &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const QByteArray b = text.toUtf8();
-    const bool ok = f.write(b) == b.size();
-    f.close();
-    return ok;
+    return ants_test::writeFile(path, text.toUtf8());
 }
 
 // Resolved once, before any test shims PATH, so fixture setup always runs the

@@ -68,12 +68,7 @@ bool initRepo(const QString &dir) {
 // site, not silently inside the helper.
 bool writeFile(const QString &dir, const QString &rel, const QString &body) {
     const QString abs = dir + QLatin1Char('/') + rel;
-    QDir().mkpath(QFileInfo(abs).absolutePath());
-    QFile f(abs);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(body.toUtf8());
-    f.close();
-    return true;
+    return ants_test::writeFile(abs, body.toUtf8());
 }
 
 bool commitAll(const QString &dir, const QString &msg) {

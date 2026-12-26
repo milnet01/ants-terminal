@@ -17,6 +17,7 @@
 #include "../../_support/expect.h"
 #include "commandpalette.h"
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 #ifndef COMMANDPALETTE_CPP_PATH
 #error "COMMANDPALETTE_CPP_PATH must be defined by CMake (full path to commandpalette.cpp)"
@@ -41,10 +42,7 @@ void sendKey(QWidget *target, int key) {
 }
 
 QString readFile(const char *path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    QTextStream in(&f);
-    return in.readAll();
+    return ants_test::slurpQString(path);
 }
 
 int countSubstr(const QString &haystack, const QString &needle) {

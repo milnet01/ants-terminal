@@ -26,6 +26,7 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 ANTS_TEST_SCOPE();
 
@@ -56,11 +57,7 @@ bool runGit(const QString &dir, const QStringList &args) {
 
 bool writeFile(const QString &dir, const QString &rel, const QString &body) {
     const QString abs = dir + QLatin1Char('/') + rel;
-    QDir().mkpath(QFileInfo(abs).absolutePath());
-    QFile f(abs);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(body.toUtf8());
-    return true;
+    return ants_test::writeFile(abs, body.toUtf8());
 }
 
 bool initRepoWith(const QString &dir, const QStringList &relPaths) {

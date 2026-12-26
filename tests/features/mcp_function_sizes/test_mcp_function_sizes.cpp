@@ -14,6 +14,7 @@
 
 #include <fstream>
 #include <sstream>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -360,10 +361,7 @@ TEST(FunctionSizes, Inv7Refusals) {
 
 TEST(FunctionSizes, Inv8Wiring) {
     const auto slurp = [](const char *rel) {
-        std::ifstream f(std::string(ANTS_SRC_DIR) + rel);
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return ss.str();
+        return ants_test::slurpFile(std::string(ANTS_SRC_DIR) + rel);
     };
     const std::string reg = slurp("/mcptoolregistry.cpp");
     const std::string ci = ants_test::slurpClaudeIntegration();

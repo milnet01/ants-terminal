@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
+#include "../../_support/testfiles.h"
 
 // INV-1
 TEST(IndexReadPagingGuards, OversizedFirstLineIsClipped) {
@@ -53,10 +54,8 @@ TEST(IndexReadPagingGuards, AutoPageAlwaysAdvances) {
 // INV-3
 TEST(IndexReadPagingGuards, CodebaseIndexChecksCacheCommit) {
     const auto src = [](const char *rel) {
-        QFile f(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
-                + QStringLiteral("/../../../src/") + QString::fromUtf8(rel));
-        return f.open(QIODevice::ReadOnly | QIODevice::Text)
-            ? QString::fromUtf8(f.readAll()) : QString();
+        return ants_test::slurpQString(
+            QFileInfo(QString::fromUtf8(__FILE__)).absolutePath() + QStringLiteral("/../../../src/") + QString::fromUtf8(rel));
     };
     const auto code = [&src](const char *rel) {
         return ants_test::stripComments(src(rel).toStdString());

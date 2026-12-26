@@ -15,6 +15,7 @@
 
 #include <fstream>
 #include <sstream>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -542,10 +543,7 @@ TEST(SourceScrapes, Ants6005TestRootsThatAreNotFoldersFallBackToTests) {
 // CodeWalk::isTestPath; neither keeps a copy of its own.
 TEST(SourceScrapes, Ants7443OneTestRootRule) {
     const auto slurp = [](const char *rel) {
-        std::ifstream f(std::string(ANTS_SRC_DIR) + rel);
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return ss.str();
+        return ants_test::slurpFile(std::string(ANTS_SRC_DIR) + rel);
     };
     const std::string trace = slurp("/trace/trace.cpp");
     const std::string scrapes = slurp("/sourcescrapes.cpp");
@@ -561,10 +559,7 @@ TEST(SourceScrapes, Ants7443OneTestRootRule) {
 
 TEST(SourceScrapes, Inv9Wiring) {
     const auto slurp = [](const char *rel) {
-        std::ifstream f(std::string(ANTS_SRC_DIR) + rel);
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return ss.str();
+        return ants_test::slurpFile(std::string(ANTS_SRC_DIR) + rel);
     };
     const std::string reg = slurp("/mcptoolregistry.cpp");
     const std::string ci = ants_test::slurpClaudeIntegration();

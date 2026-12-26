@@ -16,6 +16,7 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -44,9 +45,7 @@ QString buildProject(QTemporaryDir &dir,
 }
 
 QString readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(f.readAll());
+    return ants_test::slurpQString(path);
 }
 
 qint64 readCounter(const QString &root) {

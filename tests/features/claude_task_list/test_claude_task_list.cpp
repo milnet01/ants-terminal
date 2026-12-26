@@ -39,11 +39,7 @@ std::string readFile(const char *path) {
         path = fullpath.c_str();
     }
 #endif
-    std::ifstream f(path);
-    if (!f) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
+    return ants_test::slurpFile(path);
 }
 
 using ants_test::contains;
