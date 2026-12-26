@@ -14,6 +14,10 @@ for security-relevant changes.
 
 ### Added
 
+- **Review Changes shows the date and time of every commit not pushed yet.** (ANTS-4745)
+
+- **Settings, General: turn off "Alt keys open the menus" so Alt+F, Alt+E and the rest reach the shell.** (ANTS-6813)
+
 - **`ci_report` with `op:"gate"` lists this machine's runs of the checks before a push, newest first, with how long each step took.** (ANTS-6701)
 
 - **Other programs can read how many tokens each `ants-mcpd` has saved, from a documented read-only file that names the client.** (ANTS-7802)
@@ -129,6 +133,10 @@ for security-relevant changes.
   Claude Code sessions pick it up.
 
 ### Changed
+
+- **A click anywhere on the command line moves the cursor there, however long the command is.** (ANTS-7087)
+
+- **While Ants follows the system's light or dark mode, the Theme picker in Settings is greyed and says why, and a new Dark or Light theme applies at once.** (ANTS-7047)
 
 - **The daily roadmap backup keeps each project's edit history in one file a month, so no backup file nears GitHub's size limit. `--import-roadmap` restores from both the new and the old layout.** (ANTS-5622)
 
@@ -263,6 +271,8 @@ for security-relevant changes.
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
 
 ### Fixed
+
+- **Greyed-out pickers, number boxes, tick boxes and option buttons look greyed out.**
 
 - **Opening a second copy of Ants no longer replaces the first copy's saved tabs. The second copy opens without them, shows "Tabs not saved", and does not keep its own tabs when you close it.** (ANTS-8089)
 

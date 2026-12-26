@@ -71664,7 +71664,7 @@ minor tag (next: pre-0.8.0).
 > to triage, ask Claude to update the file" into one button
 > click. That's the win.
 
-- 📋 [ANTS-1107] **Adopt App-Build documentation folder structure.**
+- 🚫 [ANTS-1107] **Adopt App-Build documentation folder structure.**
   **Deferred — paired with ANTS-1108** (native App-
   Build runner). The five new doc files this bullet creates
   (`docs/glossary.md`, `docs/known-issues.md`,
@@ -71695,6 +71695,7 @@ minor tag (next: pre-0.8.0).
   `RULES.md` (per ANTS-1105) — their content was already
   duplicated by `docs/standards/coding.md`. Each new file gets
   one commit. Kind: doc. Source: user-2026-04-30. Lanes: docs.
+  2026-12-26: closed. The template it copies was replaced.
   **Layman:** Add the standard set of project documentation files used by the App-Build workflow.
   Kind: doc.
   Source: user-2026-04-30.
@@ -71811,7 +71812,7 @@ minor tag (next: pre-0.8.0).
   Kind: implement.
   Lanes: MainWindow, new `WorkflowDialog`, AuditDialog, Config, build/CMake.
 
-- 📋 [ANTS-1887] **First-run wizard: detect a fresh install and offer to install Claude Code hooks + MCP integration.**
+- ✅ [ANTS-1887] **First-run wizard: detect a fresh install and offer to install Claude Code hooks + MCP integration.**
   **Layman:** On the very first launch (or first launch after a fresh user account), Ants Terminal should notice it has never been set up and ask the user whether to wire up the bits that make the Ants × Claude Code experience work: the hook scripts under `~/.claude/hooks/`, the MCP server registration in `~/.claude.json` (or whichever Claude Code config the runtime version uses), the `.claude/settings.json` template, etc. A single "Set up Claude Code integration" dialog with a checkbox per feature beats today's "read the README and copy these files by hand" path.
   First-run detection should probably key on `~/.config/ants-terminal/config.json` absence (or an explicit `first_run_completed` flag inside it). The wizard then offers (defaults all ON, each individually opt-out): (1) install/refresh the hook pack into `~/.claude/hooks/` (matches `tests/hook_pack/`); (2) register the Ants MCP server in `~/.claude.json` so the `mcp__ants__*` tools light up in fresh Claude Code…
   Kind: feature.
@@ -71826,6 +71827,8 @@ minor tag (next: pre-0.8.0).
   language, an everyday analogy per feature) per the layman-docs
   preference. Pairs with the new post-update "What's New" popup item
   (returning-user counterpart to this fresh-install wizard).
+  2026-12-26: closed. The welcome window with one-click Claude Code
+  setup shipped as ANTS-5558.
 
 - 📋 [ANTS-2171] **Post-update "What's New" popup — show a layman-friendly changelog on first launch after an upgrade.**
   Detection: store the last-seen version in config (e.g.
@@ -73356,9 +73359,12 @@ larger than a one-loop fix. Tiered: 🔒 security/data-loss · ⚡ hardening
   `focusedtest.cpp:28` — `ignore:["build"]` also swallows `build_config.cpp`. Require a path-segment prefix or true glob; document the limited glob support.
   Kind: implement.
 
-- 📋 [ANTS-1776] **`TerminalGrid` RIS does `*this = TerminalGrid(...)` mid-dispatch (reentrancy hazard).**
+- 🚫 [ANTS-1776] **`TerminalGrid` RIS does `*this = TerminalGrid(...)` mid-dispatch (reentrancy hazard).**
   `terminalgrid.cpp:943` — self-reassign tears down state a callback's frame may still alias. Factor a `resetState()` that zeroes fields explicitly.
   Deferred (verified 2026-05-22): structural. The current `*this = TerminalGrid(...)` GUARANTEES a complete reset (every member + in-class default). A hand-written `resetState()` for this large class risks member-drift (a missed field → stale state leaks across RIS — a real bug), and the reentrancy is theoretical (RIS `ESC c` doesn't run inside a member-aliasing callback frame; callbacks are signal-emit / flag-set / grid-mutate per the ANTS-1208 audit). If pursued: needs a member-by-member audit + a stale-state regression test.
+  2026-12-26: closed, not a fault. No callback can see the grid during a
+  reset, and the proposed reset function would add the drift it warns
+  of.
   **Layman:** The terminal-reset path replaces its own state while other code may still be using it.
   Kind: implement.
 
@@ -74735,7 +74741,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: in-session-2026-10-15 (found while working ANTS-4413).
   Lanes: mcp-spec.
 
-- 📋 [ANTS-5763] **workspace_search's rate cap leaves room for a session that fans out read-only subagents.**
+- ✅ [ANTS-5763] **workspace_search's rate cap leaves room for a session that fans out read-only subagents.**
   Seen 2026-10-19: with 12 read-only ants-explore subagents running a
   roadmap audit, the parent session's own workspace_search refused
   rate_limited (10 calls in the last 60 s, cap 10). Not measured: whether
@@ -74744,6 +74750,8 @@ fixes don't address. Roadmapped here as their own design tasks.
   cap (or a per-caller budget) so one fan-out does not starve the
   session that dispatched it. Hot reload: workspace_search is served by
   ants-mcpd; a rebuild reaches clients on their next /mcp reconnect.
+  2026-12-26: closed. workspace_search allows 480 calls a minute per
+  tool and folder (ANTS-7306, ANTS-7815).
   **Layman:** When Claude splits a big search across many helpers, the search tool's speed limit slows them all down.
   Kind: enhancement.
   Source: in-session-2026-10-19 (roadmap audit fan-out).
@@ -75709,15 +75717,19 @@ indie-review finding.
   Source: cold-eyes-2026-06-02 (ANTS-1941 review).
   Shipped 2026-06-02. roadmap-format.md §3.5.3 table extended from 12 to 22 Kind values to match the live roadmap_log/validKinds enum (added feature, enhancement, perf, security, investigate, accessibility, optimize, package, marketing). specs.md §3 references this table, so no separate edit needed.
 
-- 📋 [ANTS-1968] **Auto-switcher: investigate whether `composer_not_empty` over-blocks safe downgrades during long ToolUse grinds.**
+- 💭 [ANTS-1968] **Auto-switcher: investigate whether `composer_not_empty` over-blocks safe downgrades during long ToolUse grinds.**
   model_switch_stats (2026-06-03, this project) shows 47 near-misses in 24 h with composer_not_empty dominating at 87% (41/47), the rest ticks_target_stable_insufficient (26; gates can co-fire per ANTS-1947). composer_not_empty is the billing-safety gate (don't switch while input is pending), but if it blocks the bulk of evaluations during active grinding it may be suppressing the long-ToolUse safe-downgrade window ANTS-1959 added — the composer often holds a queued continuation or CC spinner text mid-grind. Investigate: (1) is the 87% legitimate caution or over-blocking? (2) should the gate treat a composer holding only a queued/continuation prompt during a demonstrable long-ToolUse grind as switch-safe? (3) instrument near-miss outcomes (did a blocked downgrade window later turn into a real Opus turn that could have been Haiku?). Pairs with ANTS-1959. No code change yet — measurement first.
+  2026-12-26: Moved to considered: it tunes automatic model switching,
+  parked by the user on 2026-11-05.
   **Layman:** Check if the safety rule that stops model-switching while you're typing is also blocking good chances to downgrade while Claude is busy working.
   Kind: investigate.
   Source: in-session-2026-06-03 (model_switch_stats near_misses observation).
   Lanes: claudeintegration, modelautoswitch.
 
-- 📋 [ANTS-2133] **Verb in-flight stale-slot reaper: 270s recovery after a worker SIGKILL is too slow — add proactive liveness check.**
+- 🚫 [ANTS-2133] **Verb in-flight stale-slot reaper: 270s recovery after a worker SIGKILL is too slow — add proactive liveness check.**
   claudeintegration.cpp verbInFlightTryAcquire reaps entries older than kVerbInFlightReapMs (270s). If a worker is SIGKILLed mid-verb the slot stays held until that window elapses, blocking the same (verb, projectRoot) pair. Add a cheap worker-liveness probe (/proc/<pid> existence, or a stored QThread* isRunning check) on tryAcquire so a dead worker's slot frees in seconds. Low-priority hardening; current reaper already bounds the worst case.
+  2026-12-26: closed, not a fault. The workers are threads, so a kill
+  ends the whole process and the slot with it.
   **Layman:** If a background job dies unexpectedly, free its lock faster instead of waiting ~4.5 minutes.
   Kind: enhancement.
   Source: in-session-2026-06-15 (threading survey).
@@ -76158,7 +76170,7 @@ indie-review finding.
   Source: user-request-2026-11-21.
   Lanes: terminalwidget.
 
-- 📋 [ANTS-7952] **Rebuild the stale precompiled headers in build/ so compiles use them again.**
+- ✅ [ANTS-7952] **Rebuild the stale precompiled headers in build/ so compiles use them again.**
   Every build of test_core and test_claude (2026-12-16) warns
   "cmake_pch.hxx.gch: created by a different GCC executable
   [-Winvalid-pch]": the compiler was upgraded, ninja does not track that, so
@@ -76166,6 +76178,8 @@ indie-review finding.
   .gch files makes ninja rebuild them, at the cost of one rebuild of every
   object that uses them; do it when a full rebuild is due anyway, and check
   whether tools/safe-build.sh or the push gate should detect it.
+  2026-12-26: closed. Precompiled headers are keyed on the compiler, so
+  a compiler change rebuilds them (ANTS-7986).
   **Layman:** Builds have been slower since the compiler update, because a saved shortcut file no longer matches it.
   Kind: chore.
   Source: session-458-2026-12-16.
@@ -76175,7 +76189,7 @@ indie-review finding.
 Navigation + scroll affordances for the Review Changes dialog, requested
 2026-06-03.
 
-- 📋 [ANTS-4745] **Review Changes dialog — show a date and time against every commit.**
+- ✅ [ANTS-4745] **Review Changes dialog — show a date and time against every commit.**
   Both commit lists in the dialog render `git log --oneline
   --decorate` output, so a row is `<sha> (<decoration>) <subject>` with
   no timestamp at all. Two probes:
@@ -76200,6 +76214,7 @@ Navigation + scroll affordances for the Review Changes dialog, requested
   so both need updating in the same change. `Copy Diff`
   (`diffviewer.cpp:673`) emits the same raw text and inherits the new
   format for free.
+  2026-12-26: shipped in 822986582.
   **Layman:** The Review Changes window lists unpushed commits with only a short code and a message — this adds when each one was made, so you can tell a commit from five minutes ago from one from last week.
   Kind: enhancement.
   Source: user-request-2026-08-28.
@@ -77265,12 +77280,16 @@ gets one CHANGELOG section + one drift cycle + one push.
 
 ### 🏗 Tier 3 — structural
 
-- 📋 [ANTS-1676] **remotecontrol.cpp is 7656 LoC in one TU.**
+- ✅ [ANTS-1676] **remotecontrol.cpp is 7656 LoC in one TU.**
   Extract verb registry pattern; consolidate 12 refusal-envelope lambdas (`rlErr`, `wsErr`, `gitErr`, `rbdErr`, …) into one chokepoint enforcing the mcp-error-codes taxonomy. Lane: remotecontrol.
+  2026-12-26: closed. remotecontrol.cpp is split over 32 files, refusals
+  go through mcp::refusal, and MCP verbs are registered. The refusals
+  still built by hand in roadmap_query are correct today and have no
+  fault to fix.
   **Layman:** Split a 7,656-line source file, and replace its dozen near-identical error helpers with one.
   Kind: implement.
 
-- 📋 [ANTS-1677] **mainwindow.cpp + claudeintegration.cpp + auditdialog.cpp all >5000 LoC; the trio holds 60% of the codebase's churn.**
+- ✅ [ANTS-1677] **mainwindow.cpp + claudeintegration.cpp + auditdialog.cpp all >5000 LoC; the trio holds 60% of the codebase's churn.**
   Defer to 0.8.x. Cross-cutting.
   Progress (2026-09-14): the shared decomposition spec is accepted at
   docs/specs/ANTS-1677-large-file-decomposition.md and covers ANTS-1043,
@@ -77298,11 +77317,15 @@ gets one CHANGELOG section + one drift cycle + one push.
   Progress (2026-10-09): ANTS-1043 shipped, the second item under the
   spec; mainwindow is split and capped. Next: ANTS-4919,
   claudeintegration.cpp, which needs the INV-6 capture harness first.
+  2026-12-26: closed. All three files are under 5,000 lines (ANTS-1043,
+  ANTS-1044, ANTS-4919).
   **Layman:** Three oversized source files account for most of the project's changes; split them up.
   Kind: implement.
 
-- 📋 [ANTS-1678] **claude-statusbar refresh asymmetry (`refreshTasksButton` vs `refreshBgTasksButton`).**
+- ✅ [ANTS-1678] **claude-statusbar refresh asymmetry (`refreshTasksButton` vs `refreshBgTasksButton`).**
   Extract shared helper. Lane: claude-statusbar.
+  2026-12-26: closed. Both buttons find the transcript through one
+  shared helper.
   **Layman:** Two nearly identical status-bar refresh functions should share one helper.
   Kind: implement.
 
@@ -77313,8 +77336,9 @@ gets one CHANGELOG section + one drift cycle + one push.
 
 ### 🔬 /audit static-analysis residue (deferred from 2026-05-19 run)
 
-- 📋 [ANTS-1680] **Cppcheck `useStlAlgorithm` style suggestions (~40 sites).**
+- 🚫 [ANTS-1680] **Cppcheck `useStlAlgorithm` style suggestions (~40 sites).**
   Mostly `for (...) { if (...) break; }` patterns that cppcheck wants as `std::find_if` / `std::any_of`. Refactor-class noise; cluster sweep. Lane: cross-cutting.
+  2026-12-26: closed. Decided in ANTS-4782: suppressed, not swept.
   **Layman:** About 40 hand-written loops could be shorter, clearer standard library calls.
   Kind: implement.
 
@@ -77350,8 +77374,10 @@ gets one CHANGELOG section + one drift cycle + one push.
   union + drop empty-paths entries server-side. Lane: mcp-ants.
   Kind: implement.
 
-- 📋 [ANTS-1686] **Ants MCP `indie_review_brief` could accept a `lanes:[]` array and return all briefs in one call instead of 1 per lane.**
+- 🚫 [ANTS-1686] **Ants MCP `indie_review_brief` could accept a `lanes:[]` array and return all briefs in one call instead of 1 per lane.**
   With 11 lanes the round-trip cost is meaningful (~1.5 MCP turns per lane). Server-side change; same caller_cwd. Lane: mcp-ants.
+  2026-12-26: closed. The verb was retired in favour of the review-code
+  skill.
   **Layman:** Let one request fetch all the review briefs at once, instead of one request per lane.
   Kind: implement.
 
@@ -77359,14 +77385,17 @@ gets one CHANGELOG section + one drift cycle + one push.
   Currently the standards file is referenced but the recipe isn't surfaced at the triage step. After triage, orchestrator should append confirmed FPs via the documented `printf '\n%s\n' "$record" >>` recipe. Add a step 10.5 between triage and roadmap fold-in. Lane: skill.
   Kind: implement.
 
-- 📋 [ANTS-2206] **Make `/indie-review` cheaper: lane-digest cache + since-last-run scope — skip lanes whose source is unchanged since their last clean review.**
+- ✅ [ANTS-2206] **Make `/indie-review` cheaper: lane-digest cache + since-last-run scope — skip lanes whose source is unchanged since their last clean review.**
   This run cost ~1.5M subagent tokens for 13 lanes (~115k/lane); lane SOURCE reads dominate, and most lanes returned 0 CRITICAL/0 HIGH. Mirror audit_run's since-last-run scope: store a per-lane content hash + last-clean-review commit in .indie-review/digest.json; a re-run reviews only lanes whose hash changed (or whose files appear in `git diff <last-review>..HEAD`). indie_review_partition gains a `since` arg returning changed lanes only. Biggest single win for the re-run cadence.
+  2026-12-26: closed. The review-code skill reviews only what changed
+  with --since.
   **Layman:** A full independent review re-reads every file every time, even files nobody touched since last week's review. Remember a fingerprint of each subsystem's source after a clean review and skip the unchanged ones next time — the single biggest cost cut, because most subsystems don't change between reviews.
   Kind: enhancement.
   Source: in-session-2026-06-26 /indie-review #8 cost analysis.
 
-- 📋 [ANTS-2207] **Make `/indie-review` cheaper: bundle FP-ledger + CLAUDE.md threat-model slice + per-lane ROADMAP slice into the `indie_review_brief` response (one read vs 3–4 per agent).**
+- 🚫 [ANTS-2207] **Make `/indie-review` cheaper: bundle FP-ledger + CLAUDE.md threat-model slice + per-lane ROADMAP slice into the `indie_review_brief` response (one read vs 3–4 per agent).**
   Each of the 13 agents this run independently Read CLAUDE.md (large preamble), .ants_review_falsepos.jsonl, and re-derived context. The skill notes a per-lane ROADMAP slice cuts agent OUTPUT 30-50% but the brief verb doesn't assemble it. Extend indie_review_brief / indie_review_orchestrate to embed: (a) the FP-ledger entries matching the lane's files, (b) the relevant CLAUDE.md threat-model slice, (c) the grep'd ROADMAP slice of still-open items for the lane's basenames. Cuts N× redundant Reads + biases agents to dedup during review.
+  2026-12-26: closed. The brief verbs it extends are retired.
   **Layman:** Every reviewer agent separately re-reads the big project guide, the false-positives list, and re-derives which roadmap items touch its files. Hand each agent one pre-assembled bundle instead, so it does one read, not four.
   Kind: enhancement.
   Source: in-session-2026-06-26 /indie-review #8 cost analysis.
@@ -77419,12 +77448,14 @@ Framework: ctest · Files scanned: 284 · Dimensions: performance, flakiness, du
   **Layman:** Split about 14 large tests into one test per thing being checked, so a failure points somewhere specific.
   Kind: implement.
 
-- 📋 [ANTS-1593] **Move classifyAuditScope() into AuditEngine namespace so mcp_last_audit_summary tests call production, not a replica.**
+- ✅ [ANTS-1593] **Move classifyAuditScope() into AuditEngine namespace so mcp_last_audit_summary tests call production, not a replica.**
   - File: tests/features/mcp_last_audit_summary/test_mcp_last_audit_summary.cpp:496
   - Dimension: accuracy
   - Severity: medium
   - Fix: Move classifyAuditScope() into the AuditEngine namespace (or a new ant_remote helper) so it can be called directly in the test.
   Deferred (2026-06-10, test-audit surgical bundle): `classifyAuditScope` + `ScopeClassification` are free symbols in the ~9k-line remotecontrol.cpp with no header declaration. Making mcp_last_audit_summary call production (not its replica) means either (a) declaring them in a header + linking remotecontrol's heavy closure into the test bundle, or (b) extracting them into a small standalone TU (e.g. src/auditscope.{h,cpp}) that both remotecontrol.cpp and the test link. Both are real refactors touching production + CMakeLists, not a surgical test edit — and (a) cuts against the project's established reference-reimplementation pattern (cf. audit_path_traversal's resolveProjectPathRef). Better as its own focused item with an audit-scope-classifier extraction; left open.
+  2026-12-26: closed. The tests now drive the production handler
+  (ANTS-6984), so no copy of the classifier is left.
   **Layman:** A test re-implements its own copy of production logic instead of calling it, so the two can quietly drift apart.
   Kind: implement.
 
@@ -77512,13 +77543,15 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   Resolved (2026-06-11): source-file-open slurp + std::exit eliminated. 0 `static std::string slurp` defs remain; 224 files use ants_test::slurpFile. Residual std::exit sites are in non-source-open helpers (writeFile/die/must) and legitimate fork-child exits, not source slurps. Closed by ANTS-2060 + this session's verification.
   Kind: implement.
 
-- 📋 [ANTS-1466] **~30 test files inline a near-identical local slurp() helper despite ants_test::slurpFile() existing in tests/_support/srcgrep.h..**
+- 🚫 [ANTS-1466] **~30 test files inline a near-identical local slurp() helper despite ants_test::slurpFile() existing in tests/_support/srcgrep.h..**
   - File: tests/features/*:0
   - Dimension: duplication
   - Severity: MED
   - Fix: Extract: include srcgrep.h, replace local slurp() with ants_test::slurpFile(); delete the duplicates. Batch in lane order so review diffs stay coherent.
   Progress (2026-06-11): the per-file `slurp()` duplication is gone (0 `static std::string slurp` defs; closed under ANTS-1465). But near-identical local file-readers under OTHER names remain and are NOT yet consolidated: e.g. a global `slurpFile` in model_recommender, `readFile` in crash_safe_session_persist / config_reload_loop_safety / ui_state_persistence, etc. These should include srcgrep.h and call ants_test::slurpFile instead. Folds into the broader helper-dedup tracked by ANTS-2061 (contains/writeFile/readFile/between). Kept open.
   Note 2026-07-01: NOT a safe blanket sed. Audited the 20 files with local readFile/slurp/readAll helpers — they are NOT uniform. Most (cold_eyes_dialog, debt_sweep_engine, origin_mode, review_dialog_base, …) are plain QFile/ifstream reads that CAN reduce to a one-line delegate (std::string: `return ants_test::slurpFile(path);`; QString: `return QString::fromStdString(ants_test::slurpFile(path.toStdString()));`). BUT some carry extra behaviour ants_test::slurpFile lacks — e.g. claude_task_list::readFile prefixes ANTS_SOURCE_DIR for relative paths; slurpFile opens the raw path only, so a blind delegate would break relative-path resolution. Correct dedup keeps the prefix logic and delegates only the read. Do this per-file (13 QString + 7 std::string), verifying each helper is a plain read before full-delegating; build + run each owning bundle after.
+  2026-12-26: closed as a duplicate of ANTS-2061, which now holds the
+  remaining work.
   **Layman:** About 30 test files each carry their own copy of the same small helper; use the shared one instead.
   Kind: implement.
 
@@ -77657,11 +77690,13 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   **Layman:** Tidy up repetitive boilerplate, leftover print statements and hardcoded machine paths in the tests.
   Kind: implement.
 
-- 📋 [ANTS-1483] **Several fixture good.cpp files have misleading or incomplete comments about which regex blind-spots they cover..**
+- 🚫 [ANTS-1483] **Several fixture good.cpp files have misleading or incomplete comments about which regex blind-spots they cover..**
   - File: tests/audit_fixtures:0
   - Dimension: doc_strings
   - Severity: LOW
   - Fix:
+  2026-12-26: closed. It names no file, its report is gone, and sampled
+  fixture comments are correct.
   **Layman:** Some test fixture comments describe the wrong thing, which misleads whoever reads them next.
   Kind: implement.
 
@@ -78052,14 +78087,17 @@ template / mutate this state atomically" → movable. If it's
   Source: in-session-2026-07-16 (token-saving sweep).
   Shelved 2026-07-19 with the delta trio (see ANTS-3578 §10). Append-verb deltas need per-entry content hashing for ALL corpora (roadmap reorders/flips, feedback compacts/migrates, changelog normalizes [Unreleased]) — no safe tail cursor. Marginal saving over the existing headline_only/fields=/304/offset, and roadmap payoff below the offload threshold is unproven.
 
-- 📋 [ANTS-3536] **Review-loop token accounting — estimate the subagent read cost token_usage can't see.**
+- ✅ [ANTS-3536] **Review-loop token accounting — estimate the subagent read cost token_usage can't see.**
   token_usage reports only orchestrator MCP-wrap savings; the DOMINANT review-loop cost (subagent whole-file / region reads x lanes x loops, ANTS-3521) is invisible to the server because it runs in the harness Read tool. Add an estimator that, from a review run's brief manifest (the files + regions each lane is instructed to read) x lane/loop counts, projects the read-token cost — so we can MEASURE whether the ANTS-352x levers (3522/3526/3529/3530/3531) moved the needle rather than inferring it. Observability, not a saver itself, but the prerequisite for prioritising any further review-loop work (currently we ship levers blind to their effect). Distinct from ANTS-1245 (tracking/reports of MCP calls, not subagent reads).
+  2026-12-26: closed. session_cost measures helper transcripts
+  (ANTS-6189).
   **Layman:** We can't currently see how many tokens the review helpers spend reading files — add an estimate so we know if the recent savings actually worked.
   Kind: investigate.
   Source: in-session-2026-07-16 (token-saving sweep).
 
-- 📋 [ANTS-3539] **Auto-capture the last build/test result (OSC 133) so build_status/test_results read without a prior op=record.**
+- 🚫 [ANTS-3539] **Auto-capture the last build/test result (OSC 133) so build_status/test_results read without a prior op=record.**
   build_status / test_results only return data the model explicitly op=record'd; if a build or ctest ran WITHOUT that step (common), a later gate has to RE-RUN the command — dumping thousands of output lines back into context. Ants already parses OSC 133 command boundaries (get_last_command / recent_errors), so investigate auto-capturing the most recent `cmake --build` / `ctest` invocation into the build_status / test_results cache on completion — op=read then returns it with no prior op=record and no re-run. Gate on OSC 133 shell integration; degrade cleanly to today's manual-record behaviour when absent. Aligns with the project's "token-saving features default ON" posture. Investigate the capture hook + command-classification reliability (distinguishing a build from an arbitrary command) before implementing.
+  2026-12-26: closed. Superseded by ANTS-5163.
   **Layman:** Remember the last build/test result automatically, so we don't have to re-run the build just to read what happened.
   Kind: investigate.
   Source: in-session-2026-07-16 (token-saving sweep, wave 2).
@@ -78893,7 +78931,7 @@ requesting no action and are closed in place rather than filed.
   is rare too. Revisit if claude-config reports repeat re-litigation
   across runs; told them (session_message, 2026-11-12).
 
-- 📋 [ANTS-3717] **Loop-health metrics — the collateral ratio and per-doc size delta, the stopping signals review currently lacks.**
+- 🚫 [ANTS-3717] **Loop-health metrics — the collateral ratio and per-doc size delta, the stopping signals review currently lacks.**
   The `/cold-eyes` fix-ledger reference records a measured loop where five of nine
   HIGH findings had been introduced by the previous loops' own fixes. That ratio is
   the most useful number in a run — it separates a document still being reviewed from
@@ -78940,6 +78978,8 @@ requesting no action and are closed in place rather than filed.
   figure. Re-file a much smaller item if a number is still wanted, or close
   this as superseded — it is the asking project's call, not ours, since they
   are the consumer.
+  2026-12-26: closed. The review skills cap their loops, as the item's
+  own re-check found.
 
 - ✅ [ANTS-3720] **Replace the fixed-byte scrape window in the MCP schema tests with a self-sizing block bound.**
   The schema-wiring tests anchor on a literal and then take a FIXED byte window
@@ -88171,7 +88211,7 @@ plus two gaps hit while sweeping stale spec citations under ANTS-4757.
   Source: cc-session-feedback claude-config 2026-08-28.
   Lanes: mcp.
 
-- 💭 [ANTS-4940] **The stdio bridge has no server-to-client path, so a new verb needs a full Claude Code relaunch.**
+- 🚫 [ANTS-4940] **The stdio bridge has no server-to-client path, so a new verb needs a full Claude Code relaunch.**
   Verified 2026-09-07 by reading tools/mcp-bridge.py: `main()` is
   `for line in sys.stdin:` and every `sys.stdout.write` sits inside that loop, so
   the bridge only ever writes in REPLY to something it read. There is no channel
@@ -88329,6 +88369,8 @@ plus two gaps hit while sweeping stale spec citations under ANTS-4757.
   Not closed as wrong. The transport finding stands: the bridge has no server-to-client path, the panel reports the tools capability without listChanged, and nothing would be pushed even if the bridge could carry it. What changed is who pays, which is nobody.
 
   REOPEN TRIGGER, unchanged from this body and now the whole of what to watch: a new HOST, not a new verb. If Claude Code is ever run outside the Ants instance being restarted — an editor's integrated terminal, a detached session, a remote or cloud one — the defect becomes reachable and testable at the same moment, and the three-step Reconnect procedure recorded above is the first thing to run. The user's answer was "not at present", which is a statement about now rather than forever.
+  2026-12-26: closed. The Python bridge is gone; a reconnect to
+  ants-mcpd picks up a new verb (ANTS-4932).
   **Layman:** Claude Code learns the tool list once when it starts. There is no way for Ants to tell it the list changed, so a brand-new tool stays invisible until Claude Code itself is restarted.
   Kind: investigate.
   Source: cc-session-feedback claude-config 2026-09-07.
@@ -98842,7 +98884,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: found-while-fixing-ANTS-6530.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-6813] **A setting turns off the menu access keys so Alt+F, Alt+E, Alt+V, Alt+S and Alt+T reach the shell.**
+- ✅ [ANTS-6813] **A setting turns off the menu access keys so Alt+F, Alt+E, Alt+V, Alt+S and Alt+T reach the shell.**
   The menu bar's mnemonics (&File, &Edit, &View, &Split, &Tools in
   mainwindow_menus.cpp) take Alt+F/E/V/S/T as shortcuts before the
   terminal widget sees the key, so readline's forward-word (Alt+F) and
@@ -98851,6 +98893,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   default on or off, and where the setting lives.
   User decided 2026-12-16: add the setting; menus keep the Alt keys by
   default.
+  2026-12-26: shipped in ddc8b843a: Settings, General, "Alt keys open
+  the menus".
   **Layman:** Some Alt shortcuts open menus instead of reaching the shell; a setting could hand them to the shell.
   Kind: ux.
   Source: found-while-fixing-ANTS-6531.
@@ -101214,7 +101258,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6986 helper follow-up 2026-11-28.
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-7047] **While automatic light/dark switching is on, the system's scheme decides the theme, and Settings says so.**
+- ✅ [ANTS-7047] **While automatic light/dark switching is on, the system's scheme decides the theme, and Settings says so.**
   The user chose (2026-11-28): while autoColorScheme is on, follow the
   system. Grey out the main Theme picker (the Dark and Light pickers
   are already greyed when it is off) and re-run the switch on every
@@ -101222,6 +101266,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   at once. ANTS-6989 made turning the setting on apply at once
   (m_autoColorSchemeSeen in reapplyConfig). Hot reload: Settings
   Apply and the config.json watcher; no relaunch.
+  2026-12-26: shipped in ddc8b843a, with greyed fields now looking
+  greyed. A theme picked from the View menu while the switch is on still
+  gives way to the system at the next Apply.
   **Layman:** With auto-switch on, Ants always follows your system's light or dark mode; the main theme picker is greyed out.
   Kind: ux.
   Source: user decision 2026-11-28 (ANTS-6989).
@@ -103078,9 +103125,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7087] **Remove or keep the 200-character limit on click-to-move (kMaxClickMoveArrows).**
+- ✅ [ANTS-7087] **Remove or keep the 200-character limit on click-to-move (kMaxClickMoveArrows).**
   From ANTS-6690. A click farther than 200 characters from the cursor stops short. Recommendation: remove the cap. The user's call.
   2026-11-30: the user decided to remove the 200-character cap.
+  2026-12-26: shipped in 714c1a35e.
   **Layman:** Clicking to move the cursor stops after 200 characters; decide whether it should go all the way.
   Kind: enhancement.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -103435,8 +103483,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7140] **Check HostExec::hostStartFailed against flatpak-spawn on a real Flatpak.**
+- ✅ [ANTS-7140] **Check HostExec::hostStartFailed against flatpak-spawn on a real Flatpak.**
   ANTS-7028's match (exit 1; stderr starting "Portal call failed: " and containing "Failed to start command") was recalled, not seen. Run `flatpak-spawn --host nosuchcmd; echo $?` inside the Flatpak and fix the rule if it differs.
+  2026-12-26: closed. Probed the installed Flatpak: a missing host
+  command exits 1 with exactly the message hostStartFailed matches. No
+  code change.
   **Layman:** Confirm a Flatpak fix against the real thing.
   Kind: investigate.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -129439,7 +129490,7 @@ that needs them.
   Kind: implement.
   Source: in-session-2026-07-26 (ANTS-3636 spec, cold-eyes loop 1 deferral).
 
-- 💭 [ANTS-3646] **Support the `~:N` approximate-citation spelling in doc_citations.**
+- 🚫 [ANTS-3646] **Support the `~:N` approximate-citation spelling in doc_citations.**
   ANTS-3636 s 2.2 handles the approximate form `file.cpp:~197` but not
   `file.cpp ~:11985` (tilde BEFORE the colon). The corpus holds 10 such
   tokens across 4 files (docs/specs/ANTS-2161-auto-detect-non-standard-layout.md x3, ANTS-3579-scope-tokens-saved-status-bar.md,
@@ -129471,6 +129522,8 @@ that needs them.
   The corpus tokens that prompted it are being handled the way § 1.7 prescribes rather than by the checker: ANTS-3596 already converted the drift-prone ones in `docs/specs/ANTS-2161-auto-detect-non-standard-layout.md` to symbol references. What remains sits mostly in cold-eyes loop-log rows and dated progress notes, which are historical records and are deliberately left as written.
 
   Reopen only if § 1.7 is reversed.
+  2026-12-26: closed. The project standard forbids the spelling this
+  would support.
 
 - ✅ [ANTS-3651] **`spec_log op:append_loop` can create a SECOND `## Cold-eyes loop log` section instead of appending to the existing one.**
   Observed on `docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md`: after appending loop 7 the file
@@ -129569,13 +129622,15 @@ before the big build.
   Source: user-request-2026-07-16.
   Resolved (2026-07-16): edited ~/.claude/skills/cold-eyes/SKILL.md (Phase 1b + Phase 2) and references/review-brief.md with an accuracy-preserving reading discipline — read docs in full; for cited CODE outline first (file_outline, all symbols visible) then read cited path:line regions (read_region), expand only when the outline flags a nearby gap; keep the verbatim base brief first + byte-stable so prompt-caching can serve it to sibling/loop reviewers. Cold-eyes ONLY (user choice 2026-07-16); indie-review left whole-file. Global-skill edit — not part of the product release, no CHANGELOG entry.
 
-- 💭 [ANTS-3524] **Indie-review: dedup the per-lane contract-doc + base-brief re-reads across lanes.**
+- 🚫 [ANTS-3524] **Indie-review: dedup the per-lane contract-doc + base-brief re-reads across lanes.**
   indie_review_brief inlines a ROADMAP slice + FP ledger but lists 3 docs/standards/*.md as paths each lane re-reads, plus the ~8KB base brief re-ships per lane×loop. Provide the contract docs as outline/summary or a shared once-per-run block, and lean on the deterministic cacheable-prefix layout (ANTS-3520). Also the refactor anchor: assembleBriefForDispatch (indiereviewengine.cpp, decl indiereviewengine.h:125) is the only body-inlining path and is uncapped (ties to ANTS-1648) — a shared content-addressed pack would cap + dedup it in one move.
   **Layman:** Every code-review helper currently re-reads the same three standards documents and the same instructions; share them once instead.
   Kind: investigate.
   Source: user-request-2026-07-16.
   Scoped against the ANTS-3521 measurement (2026-07-16): this is now the ONLY actionable review-loop token item, and the only MCP-controllable indie-review lever — reduce what the brief INLINES. The ~10KB base brief is re-shipped per lane x loop; the FP-ledger block (~4KB), the ROADMAP slice, and the standards-ref list are largely byte-identical across all ~34 lanes. The owned-source full reads that dominate indie-review cost happen in the subagent's Read tool and are accuracy-load-bearing (user chose "indie-review stays whole-file"), so they are deliberately OUT of scope — and no MCP-layer cache can touch them anyway (see ANTS-3520 parking note). Actionable: fold the shared FP-ledger/ROADMAP-slice/standards-ref into a once-per-run block and keep the byte-stable cacheable prefix so prompt-caching serves the repeat. Bounded win (~10KB/lane) but cheap + safe; assembleBriefForDispatch is uncapped (ties ANTS-1648, cap it in the same move).
   Correction + park (2026-07-16, on inspection). The original body named the wrong anchor: assembleBriefForDispatch (indiereviewengine.cpp:259) INLINES whole sources + standards because it feeds cmdIndieReviewDispatch + the native IndieReviewDialog, whose upstream LLM has NO Read tool — inlining is correct-by-necessity there, and its uncapped-ness is the ANTS-1648 robustness debt, not a token lever. The SKILL path uses the OTHER builder, assembleBriefManifest (indiereviewengine.cpp:~365), which is paths-only and already marks standards "not inlined; reviewer fetches if needed" — and the dispatched brief tells the reviewer to read them ONLY on a violation. So the standards re-read this item wanted to dedupe is already lazy. The only residue is the ~10KB base brief (per-lane ROADMAP slice, which cannot dedupe, + the shared FP-ledger block) re-shipped per lane x loop — and that sits behind the same wall as ANTS-3520: the subagent reads/receives it in the harness, so the dedupe home is prompt-caching (byte-stable prefix), which the /indie-review skill already keeps. Net: no accuracy-preserving, MCP-controllable saving remains here beyond what ANTS-3522 + ANTS-3526 already shipped. Un-park if the base-brief re-ship is proven (harness-side) to miss the prompt cache.
+  2026-12-26: closed. The verb it targets is retired, and per-source
+  text is capped (ANTS-1648).
 
 - ✅ [ANTS-3530] **/cold-eyes: skip re-reviewing lanes whose brief input is byte-identical to a prior clean loop.**
   /cold-eyes loops until clean, re-reviewing ALL lanes every loop for cold independence. But a lane whose FULL brief input (doc bodies + cross-ref + cited-code regions) content-hashes identical to the loop where it last reviewed clean cannot surface a NEW finding on re-read — same bytes in. Gate loop N>=2: skip a lane iff (input-hash unchanged) AND (last verdict clean); re-review every lane whose docs the fix step touched. Log skipped-vs-reviewed (never silently drop a lane). RIGOR TRADEOFF: forgoes the nondeterministic re-roll on unchanged clean lanes (a finding missed by loop-1's dice is not re-attempted), weakening the loop-to-re-verify guarantee for unchanged lanes. Big saving on 4-8 loop runs (usually only 1-2 lanes change per loop). Recommend user sign-off (rigor-adjacent). Kind: perf. Source: skill-review-2026-07-16.
@@ -130044,7 +130099,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
   Source: user-suggestion-2026-05-29 ("driven by the CC session itself instead of Ants Terminal").
   Lanes: modelautoswitch, claudeintegration.
 
-- 📋 [ANTS-1931] **Composer-state exposure dependency — Ants can't see Claude Code's input buffer (blocks ANTS-1914 full fix + ANTS-1915 typed-/model case).**
+- 💭 [ANTS-1931] **Composer-state exposure dependency — Ants can't see Claude Code's input buffer (blocks ANTS-1914 full fix + ANTS-1915 typed-/model case).**
   Two auto-switcher features are partially blocked on the same gap: Ants Terminal cannot read the live content of Claude Code's TUI composer (input buffer).
 
   **What's blocked:**
@@ -130064,6 +130119,8 @@ partition (11 lanes) is documented in this fold-in for reuse.
   **Layman:** Ants can't see what you're typing into Claude Code's text box until you press Enter, which blocks recognising a queued /model command. We shipped button-based workarounds; the typed-command versions need Claude Code to expose its input state.
   Kind: research.
   Source: in-session-2026-05-29.
+  2026-12-26: Moved to considered: both features waiting on it belong to
+  automatic model switching, parked by the user on 2026-11-05.
 
 - 🚫 [ANTS-1945] **Auto-switcher `ticks_target_stable_insufficient` — dominant near-miss blocker investigation and tuning.**
   model_switch_stats (2026-06-02) shows 107 of 186 near-miss events (57%)
@@ -130253,7 +130310,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
 
 ### 🔥 Cross-cutting themes (patterns caught by ≥2 reviewers)
 
-- 📋 [ANTS-4274] **Trust-model gaps in IPC sockets.**
+- ✅ [ANTS-4274] **Trust-model gaps in IPC sockets.**
   Two independent
   reviewers found different sockets with overlapping gaps:
   Claude hook/MCP (claudeintegration.cpp:653, 748) misses
@@ -130265,6 +130322,9 @@ partition (11 lanes) is documented in this fold-in for reuse.
   match`. The comment overstates what the code does; either the
   comment shrinks to "UID-scoped + 0700 perms" or the code grows
   to match. Bundled into ANTS-1132 below.
+  2026-12-26: closed. Every part shipped: the hook and MCP sockets are
+  owner-only and checked before removal, and all three sockets, remote
+  control included, check the peer user (ANTS-1132, ANTS-1151).
   **Layman:** The channels the terminal uses to talk to its helper programs do not check strictly enough who is connecting.
   Kind: implement.
 
@@ -130284,7 +130344,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
   **Layman:** Four areas where the documentation describes behaviour the code no longer has.
   Kind: implement.
 
-- 📋 [ANTS-4276] **Per-poll work without caching.**
+- ✅ [ANTS-4276] **Per-poll work without caching.**
   MainWindow chrome runs
   `QDir::entryInfoList` on the active CWD every 2 s
   (refreshRoadmapButton); refreshRepoVisibility has no in-flight
@@ -130294,20 +130354,25 @@ partition (11 lanes) is documented in this fold-in for reuse.
   full archived markdown on every History-mode render;
   `featurecoverage` slurps the entire project tree into one
   sourceBlob on every spec-drift run. ANTS-1137 + ANTS-1140 below.
+  2026-12-26: closed. The Roadmap button, repo visibility probe and
+  Roadmap window parts shipped (ANTS-1137, ANTS-5667, ANTS-7316);
+  featurecoverage runs only in an audit, capped and indexed (ANTS-7319).
   **Layman:** Several background checks redo the same expensive work every couple of seconds instead of remembering the answer.
   Kind: implement.
 
-- 📋 [ANTS-4277] **Resource-lifecycle leaks across long sessions.**
+- ✅ [ANTS-4277] **Resource-lifecycle leaks across long sessions.**
   `m_planModeByPid` (claudeintegration) never pruned on tab
   close — Linux PID reuse poisons the cache. `m_repoVisibilityCache`
   unbounded. Orphan `.tmp` files from rename failures never
   swept. `m_pending` queue in `GlobalShortcutsPortal` wedged
   after `sessionFailed` from BindShortcuts. ANTS-1131 + ANTS-1141
   + ANTS-1142 below.
+  2026-12-26: closed. Plan-mode and visibility records are dropped on
+  tab close and capped; the other parts shipped too.
   **Layman:** Several internal caches and leftover temporary files are never cleaned up, so a long session slowly accumulates junk.
   Kind: implement.
 
-- 📋 [ANTS-4278] **Async-signal-safety violations.**
+- ✅ [ANTS-4278] **Async-signal-safety violations.**
   Post-fork `setenv`
   ×5 in `Pty::start` (ptyhandler.cpp:197-202) is not on POSIX's
   async-signal-safe list; CLAUDE.md and the flatpak path comment
@@ -130316,10 +130381,12 @@ partition (11 lanes) is documented in this fold-in for reuse.
   log file create perms applied AFTER `s_file.open()` —
   same-UID race window between create and chmod. ANTS-1135 +
   ANTS-1142 below.
+  2026-12-26: closed. The child environment is built before the fork,
+  and the debug log opens owner-only (ANTS-1135, ANTS-5075, ANTS-1142).
   **Layman:** Code that runs immediately after starting a child process does things that are not guaranteed to be safe there.
   Kind: implement.
 
-- 📋 [ANTS-4279] **VT alt-screen + scroll-region invariants drift.**
+- ✅ [ANTS-4279] **VT alt-screen + scroll-region invariants drift.**
   DECSET 47 / 1047 / 1049 are silently coalesced into one
   branch (different specs per xterm ctlseqs); `resize()`
   unconditionally resets `m_scrollTop` / `m_scrollBottom` to
@@ -130329,6 +130396,9 @@ partition (11 lanes) is documented in this fold-in for reuse.
   (latent UB → crash); `CSI 3J` / `RIS` clears scrollback even
   when the user is scrolled-up viewing it. Bundled into
   ANTS-1130 below.
+  2026-12-26: closed. Leaving the alternate screen and resizing keep the
+  right cursor and scroll region (ANTS-1130, ANTS-1194). Clearing
+  scrollback on CSI 3J is the asked-for behaviour.
   **Layman:** Three bugs in how full-screen programs are handled, including losing a program's scroll region every time you resize the window.
   Kind: implement.
 
@@ -130822,20 +130892,23 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   mcp_server (new binary).
   Source: user-2026-05-07.
 
-- 📋 [ANTS-1718] **Integrate the `/claude-tidy` capability into Ants Terminal / Ants MCP.**
+- 🚫 [ANTS-1718] **Integrate the `/claude-tidy` capability into Ants Terminal / Ants MCP.**
   User request 2026-05-20. A new `/claude-tidy` skill exists that streamlines/audits Claude Code config files — global + per-project CLAUDE.md, settings.json / settings.local.json, skills, commands, agents, hooks — flagging duplication, contradictions, and drift. Ants Terminal is the "terminal-as-workshop for hooks/skills/sub-agents/MCP" (this section), so the tidy capability belongs in its surface. Two integration tracks to evaluate: (a) **MCP** — an Ants MCP verb (e.g. `claude_config_audit` / `config_tidy_scan`) that surfaces the same drift/duplication/contradiction findings structurally so a CC session can act on them, mirroring the existing `debt_sweep_*` / `audit_run` pattern (read-only scan + structured findings; writes gated through RcGate); and/or wiring `/claude-tidy` into the discoverability layer alongside the other review skills. (b) **Terminal UI** — a status-bar / panel affordance that runs the tidy review on the focused project's `.claude/` + CLAUDE.md and shows results, like the Project Audit dialog. First step is a short design spec deciding scope (MCP-only vs UI vs both) and whether Ants ships its own scanner or shells out to the skill. Also: run `/claude-tidy` on this repo's OWN Claude config (global CLAUDE.md, .claude/settings, the project skills) as the first consumer. Open question for the user: which track (MCP verb, terminal UI, or both) is the priority?
+  2026-12-26: closed. The skill it wraps is retired.
   **Layman:** There's a new helper that tidies up and de-duplicates Claude's own setup files (CLAUDE.md, settings, skills). Wire that same tidy-up power into Ants Terminal — either as a Claude-callable tool, a button/panel in the terminal, or both — and run it on Ants' own config first.
   Kind: feature.
   Source: user-request-2026-05-20.
   Lanes: claudeintegration, mcp, auditdialog.
 
-- 📋 [ANTS-3527] **Cross-session messaging: let CC sessions in different tabs of the same Ants terminal talk to each other.**
+- ✅ [ANTS-3527] **Cross-session messaging: let CC sessions in different tabs of the same Ants terminal talk to each other.**
   Ants already has the substrate: one shared hook UDS (claudeintegration, one socket across all tabs), the remotecontrol UDS (JSON-over-Unix-socket), per-tab session tracking (tab_list, sessionPathForCwd project-scoped resolver), and a send-text verb that writes into a tab's composer. Build a same-terminal cross-session channel on top. Design surface (investigate first): TRANSPORT — new remotecontrol verb pair (session_send / session_inbox) vs a shared mailbox file under XDG_RUNTIME_DIR; ADDRESSING — by tab id / by project root / broadcast to all sessions; DELIVERY — a CC session cannot receive an async push, so either (a) an MCP inbox verb the target session polls on its own turn, or (b) inject a visible line into the target tab via the existing send-text path (more intrusive, interrupts the target); PERSISTENCE + RAM — bounded per-session ring buffer (e.g. last N messages, evict on read or age-out), state the budget at design time; TRUST — same-UID + same-terminal only, reuse the SO_PEERCRED/0700 model, no cross-machine. Concrete first use surfaced today: two sessions (DOOM Ants, finbreak) running /cold-eyes loops in parallel could coordinate ("done with my lane", "found X, check your side"). Ties to the terminal-as-workshop platform theme and the 0.8.0 multiplexing lane. Kind: feature. Source: user-request-2026-07-16.
+  2026-12-26: closed. Sessions message each other through
+  session_message and directly.
   **Layman:** When you have two Claude sessions open in two tabs, give them a way to pass notes to each other — "I'm done, your turn" or "here's what I found" — instead of you copy-pasting between them.
   Kind: feature.
   Source: user-request-2026-07-16.
 
-- 📋 [ANTS-4881] **Let several Claude Code sessions work one project at once, instead of quietly losing each other's writes.**
+- ✅ [ANTS-4881] **Let several Claude Code sessions work one project at once, instead of quietly losing each other's writes.**
   Today the safe pattern is one session per project, enforced by nothing.
   Deliver a design first: this is an investigation, not a lock to bolt on.
 
@@ -130885,6 +130958,9 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   which matters because a bump is a one-way door across every project on
   the machine. Status left planned: the ADR is Proposed and owes its
   rule-14 gate before anything is built under it.
+  2026-12-26: closed. ADR-0005 holds the design; writes are serialised
+  by locks and the queue and spawn parts shipped. The remaining Colony
+  phases have their own items.
   **Layman:** Two Claude sessions on the same project can overwrite each other's work; this is about making that safe.
   Kind: investigate.
   Source: user-request-2026-09-05.
@@ -131037,7 +131113,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Source: user-report-2026-10-13.
   Lanes: claudeintegration, statusbar.
 
-- 📋 [ANTS-5684] **Check what /clear does to the context gauge, and bind a new session's transcript from the SessionStart hook only where it can be tied to this tab.**
+- ✅ [ANTS-5684] **Check what /clear does to the context gauge, and bind a new session's transcript from the SessionStart hook only where it can be tied to this tab.**
   Split from ANTS-5683, which shipped the reset on a Claude exit or a
   process change. Two open questions, read 2026-10-13 in
   src/claudeintegration.cpp:
@@ -131051,6 +131127,9 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   isFocusedTabSession accepts any session, so binding from it could pick
   up a sibling tab's session. A fix needs a way to tie the hook to this
   tab's Claude (the hook's parent pid, or the payload's cwd plus a check).
+  2026-12-26: closed. /clear is followed through the per-process session
+  file (ANTS-6751, claude_context_meter INV-14); that file also ties a
+  new session to its tab, so no SessionStart binding is needed.
   **Layman:** After typing /clear in Claude Code, the context gauge may keep showing the old conversation's number; this item checks that and fixes it if so.
   Kind: investigate.
   Source: in-session-2026-10-13 (split from ANTS-5683).
@@ -132477,8 +132556,10 @@ that extend an earlier perf-pass bundle name it.
   Source: memory-perf-pass-2026-09-14.
   Lanes: terminal-core.
 
-- 📋 [ANTS-5212] **Finish the memory pass over the paths this pass did not reach.**
+- ✅ [ANTS-5212] **Finish the memory pass over the paths this pass did not reach.**
   Not examined: the paint and timer paths of the tab bar, title bar and status bar; the roadmap dialog's internals; theme application in the dialog chrome; the app-entry dialogs; the Claude transcript, projects and task-list dialogs. The windows and dialogs lane stopped short when its search was rate-limited.
+  2026-12-26: closed. The 2026-12-03 whole-code performance review
+  covered the named areas.
   **Layman:** Some parts of the app were not checked in this pass and still need a look.
   Kind: investigate.
   Source: memory-perf-pass-2026-09-14.
@@ -132706,11 +132787,13 @@ screen mode. Comments survive but their truth conditions don't.
   **Layman:** Several gaps in handling wide characters, input methods and right-to-left text.
   Kind: implement.
 
-- 📋 [ANTS-4287] **Resource-exhaustion gaps in input handlers (Lane B).**
+- ✅ [ANTS-4287] **Resource-exhaustion gaps in input handlers (Lane B).**
   OSC
   133 unbounded HMAC verification per attacker payload (CPU DOS);
   REP `m_cols * m_rows` cap (16k handlePrint calls per CSI byte).
   Both parse-thread-only — GUI unaffected — but pin the worker.
+  2026-12-26: closed. The repeat count is capped at two lines and
+  unknown OSC 133 markers are dropped before the check (ANTS-1209).
   **Layman:** Two places where a hostile stream of input could pin a background thread at full CPU.
   Kind: implement.
 
@@ -134101,7 +134184,7 @@ zero-click, purely suggestive. Proposed in two scopes:
   source.
   Kind: implement.
 
-- 💭 [ANTS-1068] **In-terminal shell ghost-suggestion (fish-shell style, bigger scope).**
+- ✅ [ANTS-1068] **In-terminal shell ghost-suggestion (fish-shell style, bigger scope).**
   As the user types at the shell prompt, ghost-suggest
   from shell history — fish's killer UX feature. Requires two
   pieces: (a) prompt detection (OSC 133 already provides this —
@@ -134123,6 +134206,8 @@ zero-click, purely suggestive. Proposed in two scopes:
   (new OSC dispatch if shell plugin ships), new config keys
   (`ghost_completion_enabled`, `ghost_completion_source`). Defer to
   beyond 1.0 unless users ask.
+  2026-12-26: closed. The greyed history suggestion ships: Right arrow
+  accepts it; needs shell integration.
   **Layman:** As you type, show a greyed-out suggestion from your command history that you can accept with one key.
   Kind: implement.
 
