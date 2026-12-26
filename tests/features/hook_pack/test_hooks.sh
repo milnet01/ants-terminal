@@ -275,6 +275,15 @@ if [ "$have_jq" -eq 1 ]; then
     # block assertion moved to the warn-class section below. ANTS-7229 moved
     # git there too; the roadmap read stays block-class.
     check_reason_size cat-roadmap '{"tool_input":{"command":"cat ROADMAP.md | grep foo"}}'
+    # ANTS-5235: the deny covers the whole command, so the reason says so.
+    if printf '%s' '{"tool_input":{"command":"touch x; grep foo ROADMAP.md"}}' \
+            | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null \
+            | jq -r '.hookSpecificOutput.permissionDecisionReason' \
+            | grep -q 'nothing in this command ran'; then
+        pass "ANTS-5235 block reason says nothing in the command ran"
+    else
+        fail "ANTS-5235 block reason does not say nothing in the command ran"
+    fi
 
     # Negative: unrelated command must produce empty stdout.
     if [ -z "$(printf '%s' '{"tool_input":{"command":"ls -la"}}' | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
