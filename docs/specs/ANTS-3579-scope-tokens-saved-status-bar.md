@@ -87,7 +87,7 @@ MCP usage actually saved.
 You want it to show just the project you're looking at right now — with the old
 grand total kept as one extra line so nothing disappears.
 
-## 2. Surface / design
+## 2. Surface
 
 ### 2.1 Attribution (in-process, live)
 
@@ -551,6 +551,10 @@ per test-first.
 - No marker-walk to a common project root — attribution keys on the canonical
   `caller_cwd` dir (§ 2.2 accepted divergence).
 - No new user-facing setting; the existing enable toggle governs the whole pill.
+
+## Reload
+
+The status-bar chip is terminal code: a new build reaches it on the next terminal start.
 
 ## 9. Cold-eyes loop log
 

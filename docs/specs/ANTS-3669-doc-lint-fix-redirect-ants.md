@@ -1,5 +1,7 @@
 # ANTS-3669 — `doc_lint --fix`: redirect to ANTS-3663 § 2.3
 
+<!-- spec-lint: no-required-sections -->
+
 **Status:** superseded (2026-07-28) — merged into ANTS-3663.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3669 (cold-eyes-2026-07-28, split from ANTS-3663).

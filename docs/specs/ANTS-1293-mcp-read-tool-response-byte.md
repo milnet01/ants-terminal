@@ -79,3 +79,11 @@ layer afterwards). The simpler "drop + flag" model (as in `get_text`) is
 used rather than `roadmap_query`'s offset/continuation pagination — these
 tools have no stable cross-call cursor and the leading items are the
 high-value ones.
+
+## Reload
+
+`file_outline` and `workspace_search` are `ants-mcpd` verbs: a new build reaches a client on its next reconnect.
+
+## Cold-eyes loop log
+
+A cold-eyes review ran on this spec (commit `435a6e550`, 5 passes, converged); its rows were not recorded.

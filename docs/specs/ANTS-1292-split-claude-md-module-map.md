@@ -81,3 +81,11 @@ invariants above:
 when a session calls the `subsystem` tool. The mtime cache (ANTS-1251
 INV-2) keys on the resolved source file, so edits to `docs/subsystems.md`
 invalidate correctly.
+
+## Reload
+
+The `subsystem` verb re-reads `docs/subsystems.md` when its modification time changes. A new build of the verb reaches a client on its next `ants-mcpd` reconnect.
+
+## Cold-eyes loop log
+
+A cold-eyes review ran on this spec (commit `435a6e550`, 5 passes, converged); its rows were not recorded.

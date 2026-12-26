@@ -162,6 +162,10 @@ prefix-only) and live across four libs. Each is widened in place with the
 identical documented sub-pattern; consolidating the pre-existing drift into
 one module is noted as a separate follow-up (not this fix).
 
+## Surface
+
+Roadmap IDs with a digit-led prefix, such as `3D_E-0042`, are recognised by the roadmap verbs and the roadmap viewer. The sites are listed above.
+
 ## Invariants
 
 - **INV-1** — A digit-led, letter-containing id token (`3D_E-0042`,
@@ -208,6 +212,10 @@ New feature test `roadmap_id_digit_led_prefix`:
 
 Existing suites (roadmap_query_by_id, roadmap_log_flip_*, foldin_id_prefix,
 roadmap_index_engine) must stay green — INV-3 guards the no-regression.
+
+## Reload
+
+A bug fix. The `ants-mcpd` verbs take a new build on the client's next reconnect; the roadmap viewer on the next terminal start.
 
 ## Cold-eyes loop log
 

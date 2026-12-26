@@ -106,3 +106,11 @@ composing existing engine functions.
 same day resolve to the same directory. The tool only *names* the dir; the
 parent's subagents create and write the report files, so same-day overwrite
 vs. append is a parent-side concern outside this tool's contract.
+
+## Reload
+
+The verb was removed (ANTS-5485); there is nothing to reload.
+
+## Cold-eyes loop log
+
+A cold-eyes review ran on this spec (commit `435a6e550`, 5 passes, converged); its rows were not recorded.

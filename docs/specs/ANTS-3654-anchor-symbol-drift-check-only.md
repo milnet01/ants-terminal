@@ -163,6 +163,10 @@ a calibrated score. Neither is tunable away: widening the search past the cited
 range would silently convert real drift into "found", which is the failure
 direction this verb must never take.
 
+## Surface
+
+The `doc_citations` verb: an anchored `ok` citation carries `anchor_symbol` and `anchor_found`, and `only:"stale"` narrows the rows to the stale ones.
+
 ## 3. Invariants
 
 **The ids start at 13 by design.** They keep the numbers they held in
@@ -254,6 +258,10 @@ feature-absent code is not locking anything.
   changes.** The `only` filter currently keeps an entry iff `only == All` or its
   status is not `ok`; the anchor verdict widens that predicate. Every other
   surface here is additive, which is why this is the only line worth naming.
+
+## Reload
+
+An `ants-mcpd` verb: a new build reaches a client on its next reconnect.
 
 ## Cold-eyes loop log
 

@@ -117,6 +117,10 @@ set/delete, `workflow_state` set/clear, `verify_changes`, `plan_template`,
 real-working-tree side effects where focused-tab match remains the right
 guard. Only the two fold-in verbs migrate off it.
 
+## Surface
+
+None today: ANTS-5485 removed both verbs this spec changed.
+
 ## 3. Invariants
 
 - **INV-1 — non-focused fold-in succeeds.** When `caller_cwd` resolves to a
@@ -207,6 +211,10 @@ Zero new allocations, no cache, no member state. `resolveCallerCwdRoot` walks
 open tabs once (O(tabCount)) and canonicalises `caller_cwd` — the same work
 the pre-fix path did (`resolveRootCanonical(m_main)` focused walk + the gate's
 own caller canonicalisation), so no added cost. RAM budget: nil.
+
+## Reload
+
+A bug fix to verbs since removed (ANTS-5485); there is nothing to reload.
 
 ## 6. Cold-eyes loop log
 

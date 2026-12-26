@@ -455,7 +455,7 @@ calls `TokenUsageEngine::humanizeCount(...)`.
   deliberate approximation, since the engine holds only a session total, not
   per-call timestamps.
 
-## 5. Test plan
+## 5. Tests
 
 `tests/features/token_usage_engine/` (existing bundle `test_audit`) gains
 pure-function cases for the new helpers:
@@ -529,6 +529,9 @@ Config-accessor round-trip is covered by extending the existing
 new test must FAIL against pre-implementation `main` (verified by running RED
 before wiring), per test-first.
 
+Tests in the tree: `tests/features/token_usage_engine/`, `tests/features/tokens_saved_chip/` and
+`tests/features/tokens_saved_by_project/`.
+
 ## 6. Performance / RAM budget
 
 - **Per MCP call:** one extra `buildReport(false)` (O(distinct tools) ~≤ 80
@@ -580,6 +583,11 @@ before wiring), per test-first.
   `[Unreleased]` in CHANGELOG.
 - No new ID allocations.
 
-## 10. Cold-eyes review log
+## Reload
+
+The status-bar chip and the `token_usage` figures are terminal code (`ants-mcpd` forwards that verb to
+the terminal): a new build reaches them on the next terminal start.
+
+## 10. Cold-eyes loop log
 
 Rows live in [`../reviews/ANTS-3572-mcp-tokens-saved-status-bar-loop-log.md`](../reviews/ANTS-3572-mcp-tokens-saved-status-bar-loop-log.md).

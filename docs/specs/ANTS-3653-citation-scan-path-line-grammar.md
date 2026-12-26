@@ -219,6 +219,10 @@ Further rules:
   `examplesSuppressed` alongside `unterminatedFence`; ANTS-3659 § 2 owns the
   contract and this layer's invariants are unchanged.
 
+## Surface
+
+`DocCitations::scan(lines, opts)` in `src/doccitations.{h,cpp}`: document text in, citation tokens out, no filesystem. The `doc_citations` verb consumes it.
+
 ## 4. Invariants
 
 **The ids are non-contiguous by design.** They keep the numbers they held in
@@ -334,3 +338,11 @@ per the project convention.
 - **ANTS-3646** tracks the known-unsupported `~:N` spelling named in § 2.
 - **`docs/subsystems.md`** — no change: the scan lives in `ants_core_lib`
   beside `MarkdownScan`, which that catalogue already covers.
+
+## Reload
+
+Reached through the `doc_citations` verb of `ants-mcpd`: a new build reaches a client on its next reconnect.
+
+## Cold-eyes loop log
+
+No review rows are recorded for this spec. It was split out of ANTS-3636, whose loops before the split are in [that record](../reviews/ANTS-3636-doc-citations-resolve-doc-s-loop-log.md).
