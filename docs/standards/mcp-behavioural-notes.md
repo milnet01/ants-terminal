@@ -592,7 +592,9 @@ call made before dispatching verbs in parallel.
 - **`similar_code`** — `include_bodies:true` (ANTS-2156) makes each
   (top-N, score-ranked) match additionally carry the FULL enclosing
   definition — `symbol`, `body` lines, `body_start_line`/`body_end_line`,
-  `body_truncated` — extracted via `ReadRegion::extract`, so a session
+  `body_truncated`, and `redacted` when secrets were blanked — extracted via
+  `ReadRegion::extract` and cut at `max_body_bytes` (default 8192, ANTS-5234;
+  `find_definition` and `find_caller` share it), so a session
   copying an in-repo idiom gets the complete exemplar in ONE call instead
   of N follow-up Reads. A match whose signature doesn't resolve to an
   outline symbol carries `body_unavailable:true` (file:line still given).

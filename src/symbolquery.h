@@ -138,6 +138,8 @@ struct CallResult {
     int  filesScanned = 0;
     bool truncated  = false;
     bool walkCapped = false;
+    QString     walkStoppedIn;   // as in DefResult
+    QStringList walkUnreached;
 };
 
 // Both take an already-canonical project root; both refuse with

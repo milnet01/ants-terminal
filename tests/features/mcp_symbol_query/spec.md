@@ -133,4 +133,19 @@ is scraped as INV-9/10/11 are):
     `Auto`. `prepare()` and `parseLang()` loop over the enum and
     `langStr()`, so a new family needs no line in either.
 
+**Attached bodies** (ANTS-5234, ANTS-7127 — `Ants5234IncludeBodyIsCapped` and
+the `Ants7016` cases):
+
+18. `include_body` cuts each body at 8192 bytes, or at `max_body_bytes`, and
+    marks a cut one `body_truncated`. `max_body_bytes:0` leaves
+    `read_region`'s own cap. A body with a blanked secret carries `redacted`,
+    the count `read_region` reports.
+
+**A capped find_caller names what it did not reach** (ANTS-7003 —
+`Ants7003CappedFindCallerNamesWhatItDidNotReach`):
+
+19. When the walk hits its file cap, `find_caller` carries `walk_stopped_in`,
+    `walk_unreached` and `walk_unreached_count` as `find_definition` does,
+    under `files_only` too.
+
 Exit 0 = every invariant holds.

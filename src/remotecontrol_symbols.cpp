@@ -85,6 +85,13 @@ static QJsonObject defMatchToJson(const SymbolQuery::DefMatch &d) {
     return o;
 }
 
+// ANTS-5234 — the byte cap on each attached body: max_body_bytes, or a default
+// that keeps several bodies in one reply. 0 or less leaves read_region's own.
+static int bodyByteCap(const QJsonObject &req) {
+    constexpr int kDefaultBodyBytes = 8192;
+    return qMax(0, req.value(QStringLiteral("max_body_bytes")).toInt(kDefaultBodyBytes));
+}
+
 // ANTS-2087 — opt-in symbol body. Reuses read_region's symbol-body
 // extractor (FileOutline-resolved range + head-anchored byte cap) so the
 // "where is Foo and what does it do" question is one call, not a
@@ -94,14 +101,17 @@ static QJsonObject defMatchToJson(const SymbolQuery::DefMatch &d) {
 // body. `d.file` is project-relative; the abs path is root + '/' + file,
 // trusted (it came from our own in-root scan), so no PathValidation here.
 // ANTS-7016 — `redactSecrets` blanks secrets as read_region does; callers
-// pass claude.mcp_redact_secrets, read once per call.
+// pass claude.mcp_redact_secrets, read once per call. `maxBytes` is
+// bodyByteCap()'s.
 static void sqAttachBody(QJsonObject &defJson, const QString &root,
-                         const QString &symbol, bool redactSecrets) {
+                         const QString &symbol, bool redactSecrets,
+                         int maxBytes) {
     const QString rel = defJson.value(QStringLiteral("file")).toString();
     if (rel.isEmpty() || root.isEmpty()) return;
     ReadRegion::Options o;
     o.symbol = symbol;
     o.redactSecrets = redactSecrets;
+    o.maxBytes = maxBytes;
     const QJsonObject r =
         ReadRegion::extract(root + QLatin1Char('/') + rel, o);
     if (!r.value(QStringLiteral("ok")).toBool()) return;
@@ -116,6 +126,25 @@ static void sqAttachBody(QJsonObject &defJson, const QString &root,
     defJson[QStringLiteral("body_end_line")]   = r.value(QStringLiteral("end_line"));
     if (r.value(QStringLiteral("truncated")).toBool())
         defJson[QStringLiteral("body_truncated")] = true;
+    if (const QJsonValue n = r.value(QStringLiteral("redacted")); !n.isUndefined())
+        defJson[QStringLiteral("redacted")] = n;   // ANTS-7127
+}
+
+// ANTS-5478 — a capped walk says what it did not reach, so an empty result is
+// not read as "not here". find_definition and find_caller share it (ANTS-7003).
+static void sqAddWalkCap(QJsonObject &out, const QString &symbol,
+                         const QString &stoppedIn, const QStringList &unreached,
+                         int filesScanned, bool nothingFound) {
+    constexpr int kMaxUnreached = 20;
+    if (!stoppedIn.isEmpty()) out["walk_stopped_in"] = stoppedIn;
+    out["walk_unreached"] =
+        QJsonArray::fromStringList(unreached.mid(0, kMaxUnreached));
+    out["walk_unreached_count"] = int(unreached.size());
+    if (nothingFound && !out.contains(QStringLiteral("hint")))
+        out["hint"] = QStringLiteral(
+            "the walk stopped at %1 files before reaching every directory; "
+            "workspace_search has no file cap and finds '%2' if it is here")
+            .arg(filesScanned).arg(symbol);
 }
 
 }  // namespace rcdetail
@@ -153,7 +182,7 @@ QJsonDocument RemoteControl::cmdFindDefinition(const QJsonObject &req) {
             continue;
         }
         QJsonObject dj = defMatchToJson(d);
-        if (includeBody) sqAttachBody(dj, root, symbol, redact);
+        if (includeBody) sqAttachBody(dj, root, symbol, redact, bodyByteCap(req));
         defs.append(dj);
     }
 
@@ -178,20 +207,9 @@ QJsonDocument RemoteControl::cmdFindDefinition(const QJsonObject &req) {
         out["hint"] = QStringLiteral("no symbol named '%1'; did you mean the "
                                      "file '%2'?").arg(symbol, res.fileStemHint);
     }
-    // ANTS-5478 — a capped walk says what it did not reach, so an empty
-    // result is not read as "not defined here".
-    if (res.walkCapped) {
-        constexpr int kMaxUnreached = 20;
-        if (!res.walkStoppedIn.isEmpty()) out["walk_stopped_in"] = res.walkStoppedIn;
-        out["walk_unreached"] = QJsonArray::fromStringList(
-            res.walkUnreached.mid(0, kMaxUnreached));
-        out["walk_unreached_count"] = int(res.walkUnreached.size());
-        if (res.definitions.isEmpty() && !out.contains(QStringLiteral("hint")))
-            out["hint"] = QStringLiteral(
-                "the walk stopped at %1 files before reaching every directory; "
-                "workspace_search has no file cap and finds '%2' if it is here")
-                .arg(res.filesScanned).arg(symbol);
-    }
+    if (res.walkCapped)
+        sqAddWalkCap(out, symbol, res.walkStoppedIn, res.walkUnreached,
+                     res.filesScanned, res.definitions.isEmpty());
     return QJsonDocument(out);
 }
 
@@ -227,7 +245,7 @@ QJsonDocument RemoteControl::cmdFindCaller(const QJsonObject &req) {
         QJsonObject dj = defMatchToJson(res.definition.value());
         if (req.value(QStringLiteral("include_body")).toBool())
             sqAttachBody(dj, root, symbol,
-                         rcRedactSecrets());   // ANTS-7016
+                         rcRedactSecrets(), bodyByteCap(req));   // ANTS-7016
         out["definition"] = dj;
         addTypeNoCallersHint(out, symbol, res.definition.value(),
                              res.callersTotal);
@@ -235,6 +253,9 @@ QJsonDocument RemoteControl::cmdFindCaller(const QJsonObject &req) {
     out["files_scanned"] = res.filesScanned;
     out["truncated"]     = res.truncated;
     out["walk_capped"]   = res.walkCapped;
+    if (res.walkCapped)
+        sqAddWalkCap(out, symbol, res.walkStoppedIn, res.walkUnreached,
+                     res.filesScanned, res.callers.isEmpty());
 
     // ANTS-3555 — files_only manifest mode: return the distinct set of files
     // that call the symbol (per-file call count + the exact line numbers) and
@@ -413,6 +434,7 @@ QJsonDocument RemoteControl::cmdSimilarCode(const QJsonObject &req) {
                 ReadRegion::Options ro;
                 ro.symbol = sym;
                 ro.redactSecrets = redact;
+                ro.maxBytes = bodyByteCap(req);
                 const QJsonObject body =
                     ReadRegion::extract(root + QLatin1Char('/') + m.file, ro);
                 // An ambiguous name may resolve to another overload's body,
@@ -424,6 +446,9 @@ QJsonDocument RemoteControl::cmdSimilarCode(const QJsonObject &req) {
                     o["body_start_line"] = body.value(QStringLiteral("start_line"));
                     o["body_end_line"]   = body.value(QStringLiteral("end_line"));
                     o["body_truncated"]  = body.value(QStringLiteral("truncated"));
+                    if (const QJsonValue n = body.value(QStringLiteral("redacted"));
+                        !n.isUndefined())
+                        o["redacted"] = n;   // ANTS-7127
                     got = true;
                 }
             }

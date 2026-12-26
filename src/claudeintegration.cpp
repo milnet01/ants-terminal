@@ -1572,6 +1572,17 @@ QJsonObject makeEtagMatchProp() {
     return p;
 }
 
+// ANTS-5234 — max_body_bytes, for the verbs that attach a symbol's body.
+QJsonObject makeBodyCapProp() {
+    QJsonObject p;
+    p["type"]        = "integer";
+    p["default"]     = 8192;
+    p["description"] = QStringLiteral(
+        "Byte cap on each attached body (default 8192; 0 = read_region's own "
+        "512 KiB). A cut body carries body_truncated.");
+    return p;
+}
+
 // find_definition's and find_caller's `lang`: the language
 // families their scan supports (ANTS-2150 / ANTS-3558).
 QJsonObject makeSymbolLangProp() {

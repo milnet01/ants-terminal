@@ -28,6 +28,7 @@ QJsonObject makeCallerCwdReadProp();
 QString     callerCwdSuffix();
 QJsonObject makeEtagMatchProp();
 QJsonObject makeSymbolLangProp();
+QJsonObject makeBodyCapProp();
 QJsonObject makeFieldsProp();
 QJsonObject makeCompactProp();
 QJsonObject makeRawProp();

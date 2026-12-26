@@ -1309,7 +1309,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         p["description"] = QStringLiteral(
                             "When true, each definition carries its body "
                             "inline (`body`, `body_start_line`, "
-                            "`body_end_line`, `body_truncated?`) via "
+                            "`body_end_line`, `body_truncated?`, "
+                            "`redacted?`) via "
                             "read_region's symbol-body extractor — answers "
                             "\"where is Foo AND what does it do\" in one "
                             "call instead of a follow-up read_region. Off "
@@ -1319,6 +1320,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "returned without a body (ANTS-2087).");
                         props["include_body"] = p;
                     }
+                    props["max_body_bytes"] = makeBodyCapProp();   // ANTS-5234
                     {
                         // ANTS-7368 — local rows are opt-in once anything
                         // else names the symbol.
@@ -1348,7 +1350,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "and brace-family (generic) source. "
                         "Returns {ok, symbol, lang, callers:[{file, line, context, "
                         "lang}], callers_count, definition?, files_scanned, truncated, "
-                        "walk_capped}; the definition line is excluded from callers. "
+                        "walk_capped (+ walk_unreached)}; the definition line is excluded from callers. "
                         "files_only:true returns files:[{file, count, lines[]}] "
                         "instead; `lane` scopes the scan to one subdirectory. Refusals: "
                         "bad_args (symbol missing or not a valid identifier), "
@@ -1361,7 +1363,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "(generic) source. "
                         "Returns {ok, symbol, lang, callers:[{file, line, context, "
                         "lang}], callers_count, definition?, "
-                        "files_scanned, truncated, walk_capped}. The "
+                        "files_scanned, truncated, walk_capped}. A capped "
+                        "walk adds `walk_stopped_in`, `walk_unreached[]` and "
+                        "`walk_unreached_count` (ANTS-7003). The "
                         "symbol's own definition line is excluded from "
                         "callers; `definition` carries the best-guess "
                         "definition so you get \"where + who\" in one "
@@ -1432,13 +1436,15 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "When true, the `definition` (the called "
                             "symbol's own definition) carries its body "
                             "inline (`body`, `body_start_line`, "
-                            "`body_end_line`, `body_truncated?`) via "
+                            "`body_end_line`, `body_truncated?`, "
+                            "`redacted?`) via "
                             "read_region's symbol-body extractor. The "
                             "call sites in `callers[]` already carry "
                             "context lines and are unaffected. Off by "
                             "default (ANTS-2087).");
                         props["include_body"] = p;
                     }
+                    props["max_body_bytes"] = makeBodyCapProp();   // ANTS-5234
                     {
                         // ANTS-3555 — files_only: manifest mode. Drop the
                         // quoted per-call `context` windows; return the
@@ -1560,7 +1566,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "When true, each match also carries the FULL "
                             "enclosing definition (`symbol`, `body` lines, "
                             "`body_start_line`/`body_end_line`, "
-                            "`body_truncated`) extracted via read_region — "
+                            "`body_truncated`, `redacted?`) extracted via read_region — "
                             "so you copy the canonical in-repo idiom in ONE "
                             "call instead of opening each file. A match whose "
                             "signature doesn't resolve to an outline symbol "
@@ -1569,6 +1575,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "default 3).");
                         props["include_bodies"] = p;
                     }
+                    props["max_body_bytes"] = makeBodyCapProp();   // ANTS-5234
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
                     setInputSchema(t, schema, {"shape", "caller_cwd"});
