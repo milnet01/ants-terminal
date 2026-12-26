@@ -32,29 +32,7 @@ bool contains(const std::string &h, const std::string &n) {
 // Slice from "GlobalShortcutsPortal::~GlobalShortcutsPortal()" up
 // to the matched closing brace.
 std::string extractDtor(const std::string &src) {
-    const size_t at = src.find(
-        "GlobalShortcutsPortal::~GlobalShortcutsPortal()");
-    if (at == std::string::npos) return {};
-    const size_t openBrace = src.find('{', at);
-    if (openBrace == std::string::npos) return {};
-    int depth = 1;
-    size_t i = openBrace + 1;
-    while (i < src.size() && depth > 0) {
-        char c = src[i];
-        if (c == '"') {
-            ++i;
-            while (i < src.size() && src[i] != '"') {
-                if (src[i] == '\\') ++i;
-                if (i < src.size()) ++i;
-            }
-            if (i < src.size()) ++i;
-            continue;
-        }
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-        ++i;
-    }
-    return src.substr(openBrace, i - openBrace);
+    return ants_test::slurpFunctionBody(src, "GlobalShortcutsPortal::~GlobalShortcutsPortal()");
 }
 
 }  // namespace

@@ -27,17 +27,7 @@ static std::string extractFnBody(const std::string &src, const char *qualName) {
     std::regex re(pat);
     std::smatch m;
     if (!std::regex_search(src, m, re)) return {};
-    size_t start = m.position(0) + m.length(0);
-    int depth = 1;
-    size_t i = start;
-    while (i < src.size() && depth > 0) {
-        char c = src[i];
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-        ++i;
-    }
-    if (depth != 0) return {};
-    return src.substr(start, i - start - 1);
+    return ants_test::slurpFunctionBody(src.substr(m.position(0)), m.str());
 }
 
 TEST(AuditPerToolTimeout, Main) {

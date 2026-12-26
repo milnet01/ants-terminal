@@ -32,16 +32,7 @@ std::string memberBody(const std::string &src, const char *qualName) {
     std::regex re(pat);
     std::smatch m;
     if (!std::regex_search(src, m, re)) return {};
-    size_t i = static_cast<size_t>(m.position(0)) + m.length(0);
-    int depth = 1;
-    while (i < src.size() && depth > 0) {
-        if (src[i] == '{') ++depth;
-        else if (src[i] == '}') --depth;
-        ++i;
-    }
-    if (depth != 0) return {};
-    const size_t start = static_cast<size_t>(m.position(0)) + m.length(0);
-    return src.substr(start, i - start - 1);
+    return ants_test::slurpFunctionBody(src.substr(m.position(0)), m.str());
 }
 
 // The Record Session menu handler in mainwindow.cpp: from the action's

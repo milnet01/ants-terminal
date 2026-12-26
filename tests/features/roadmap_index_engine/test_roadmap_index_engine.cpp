@@ -10,6 +10,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "../../_support/srcgrep.h"
+
 namespace {
 
 QString sampleDoc() {
@@ -36,22 +38,8 @@ QString sampleDoc() {
 
 // Brace-balanced body of the named function from a source file.
 QString functionBody(const QString &path, const QString &signature) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    const QString src = QString::fromUtf8(f.readAll());
-    const int start = src.indexOf(signature);
-    if (start < 0) return QString();
-    const int braceStart = src.indexOf(QChar('{'), start);
-    if (braceStart < 0) return QString();
-    int depth = 1;
-    int i = braceStart + 1;
-    while (i < src.size() && depth > 0) {
-        const QChar c = src.at(i);
-        if (c == QChar('{')) ++depth;
-        else if (c == QChar('}')) --depth;
-        ++i;
-    }
-    return src.mid(braceStart, i - braceStart);
+    return QString::fromStdString(
+        ants_test::slurpFunctionBody(path.toStdString().c_str(), signature.toStdString()));
 }
 
 }  // namespace

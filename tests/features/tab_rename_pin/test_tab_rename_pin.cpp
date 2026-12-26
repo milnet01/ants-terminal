@@ -17,40 +17,6 @@
 #endif
 
 
-// Extract the body enclosed by `{ ... }` starting at `openBracePos`
-// (which must point at the `{`). Tracks brace nesting, ignores braces
-// inside "string literals" and // line comments.
-static std::string extractBracedBody(const std::string &src, size_t openBracePos) {
-    if (openBracePos >= src.size() || src[openBracePos] != '{') return {};
-    int depth = 0;
-    bool inStr = false;
-    bool inLineComment = false;
-    char strQuote = 0;
-    for (size_t i = openBracePos; i < src.size(); ++i) {
-        char c = src[i];
-        char next = (i + 1 < src.size()) ? src[i + 1] : '\0';
-        if (inLineComment) {
-            if (c == '\n') inLineComment = false;
-            continue;
-        }
-        if (inStr) {
-            if (c == '\\' && i + 1 < src.size()) { ++i; continue; }
-            if (c == strQuote) inStr = false;
-            continue;
-        }
-        if (c == '/' && next == '/') { inLineComment = true; continue; }
-        if (c == '"' || c == '\'') { inStr = true; strQuote = c; continue; }
-        if (c == '{') { ++depth; continue; }
-        if (c == '}') {
-            --depth;
-            if (depth == 0) {
-                return src.substr(openBracePos, i - openBracePos + 1);
-            }
-        }
-    }
-    return {};
-}
-
 TEST(TabRenamePin, Main) {
     const std::string mw = ants_test::slurpMainWindow();
 
@@ -117,7 +83,7 @@ TEST(TabRenamePin, Main) {
                      "within the expected window — source shape has changed, "
                      "update the parser");
             } else {
-                lambdaBody = extractBracedBody(mw, openBody);
+                lambdaBody = ants_test::slurpFunctionBody(mw.substr(openBody), "{");
                 if (lambdaBody.empty()) {
                     fail("INV-4e: editingFinished lambda body brace matching "
                          "failed — source is malformed or this parser needs fixing");

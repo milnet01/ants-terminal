@@ -45,37 +45,12 @@ bool contains(const std::string &h, const std::string &n) {
     return h.find(n) != std::string::npos;
 }
 
-std::string extractFn(const std::string &src, const std::string &fnSig) {
-    const size_t at = src.find(fnSig);
-    if (at == std::string::npos) return {};
-    const size_t openBrace = src.find('{', at);
-    if (openBrace == std::string::npos) return {};
-    int depth = 1;
-    size_t i = openBrace + 1;
-    while (i < src.size() && depth > 0) {
-        char c = src[i];
-        if (c == '"') {
-            ++i;
-            while (i < src.size() && src[i] != '"') {
-                if (src[i] == '\\') ++i;
-                if (i < src.size()) ++i;
-            }
-            if (i < src.size()) ++i;
-            continue;
-        }
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-        ++i;
-    }
-    return src.substr(openBrace, i - openBrace);
-}
-
 }  // namespace
 
 static int runMain() {
     expect_reset();
     const std::string src = ants_test::slurpFile(SRC_PLUGINMANAGER_CPP_PATH);
-    const std::string body = extractFn(src,
+    const std::string body = ants_test::slurpFunctionBody(src,
         "void PluginManager::scanOnce(const QStringList &enabledList,");
     expect(!body.empty(), "extract/scanAndLoad-body-found");
 
@@ -83,7 +58,7 @@ static int runMain() {
     // readManifestInto, which holds the cap.
     expect(contains(body, "readManifestInto(info, manifestPath)"),
            "I1/scanAndLoad-reads-manifest-via-helper");
-    const std::string manifest = extractFn(src,
+    const std::string manifest = ants_test::slurpFunctionBody(src,
         "static void readManifestInto(PluginInfo &info, const QString &manifestPath)");
     expect(!manifest.empty(), "extract/readManifestInto-body-found");
     expect(contains(manifest, "kMaxManifestBytes"),

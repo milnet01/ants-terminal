@@ -64,26 +64,7 @@ std::string extractResetLambda(const std::string &src,
     // lambda body.
     const size_t lambda = src.find("[this]() {", a);
     if (lambda == std::string::npos) return {};
-    const size_t openBrace = src.find('{', lambda);
-    if (openBrace == std::string::npos) return {};
-    int depth = 1;
-    size_t i = openBrace + 1;
-    while (i < src.size() && depth > 0) {
-        const char c = src[i];
-        if (c == '"') {
-            ++i;
-            while (i < src.size() && src[i] != '"') {
-                if (src[i] == '\\') ++i;
-                if (i < src.size()) ++i;
-            }
-            if (i < src.size()) ++i;
-            continue;
-        }
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-        ++i;
-    }
-    return src.substr(openBrace, i - openBrace);
+    return ants_test::slurpFunctionBody(src.substr(lambda), "[this]() {");
 }
 
 }  // namespace

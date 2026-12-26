@@ -12,24 +12,6 @@
 #endif
 
 
-// Balanced-brace extractor — see focus_redirect_menu_guard for rationale.
-static std::string extractBlockAfter(const std::string &src,
-                                     const std::string &needle) {
-    auto needlePos = src.find(needle);
-    if (needlePos == std::string::npos) return {};
-    auto bracePos = src.find('{', needlePos);
-    if (bracePos == std::string::npos) return {};
-    int depth = 1;
-    size_t i = bracePos + 1;
-    for (; i < src.size() && depth > 0; ++i) {
-        char c = src[i];
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-    }
-    if (depth != 0) return {};
-    return src.substr(bracePos, i - bracePos);
-}
-
 TEST(PasteDialogCustom, Main) {
     const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     int failures = 0;
@@ -38,7 +20,7 @@ TEST(PasteDialogCustom, Main) {
         ++failures;
     };
 
-    const std::string body = extractBlockAfter(
+    const std::string body = ants_test::slurpFunctionBody(
         src, "TerminalWidget::pasteToTerminal(const QByteArray");
     if (body.empty()) {
         fail("pasteToTerminal() body not found — signature changed?");
@@ -47,7 +29,7 @@ TEST(PasteDialogCustom, Main) {
     // ANTS-5029 — the dialog itself moved into showSendConfirmation(), which
     // an unsigned re-run shares. INV-1 to INV-7 read that helper's body;
     // INV-4 and INV-8 still read pasteToTerminal's.
-    const std::string dlgBody = extractBlockAfter(
+    const std::string dlgBody = ants_test::slurpFunctionBody(
         src, "TerminalWidget::showSendConfirmation(const QString");
     if (dlgBody.empty()) {
         // No early return: INV-4, INV-7, INV-8, INV-9 and INV-10 do not all

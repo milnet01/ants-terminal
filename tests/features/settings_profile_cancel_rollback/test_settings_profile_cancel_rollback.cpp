@@ -44,29 +44,7 @@ int countMatches(const std::string &h, const std::string &n) {
 // inside that function specifically (vs. applySettings or
 // loadSettings, which are allowed to call setProfiles).
 std::string extractFnBody(const std::string &src, const std::string &fnName) {
-    const size_t fnStart = src.find(" SettingsDialog::" + fnName + "(");
-    if (fnStart == std::string::npos) return {};
-    const size_t openBrace = src.find('{', fnStart);
-    if (openBrace == std::string::npos) return {};
-    int depth = 1;
-    size_t i = openBrace + 1;
-    while (i < src.size() && depth > 0) {
-        const char c = src[i];
-        if (c == '"') {
-            // Skip string literal.
-            ++i;
-            while (i < src.size() && src[i] != '"') {
-                if (src[i] == '\\') ++i;
-                if (i < src.size()) ++i;
-            }
-            if (i < src.size()) ++i;
-            continue;
-        }
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-        ++i;
-    }
-    return src.substr(openBrace, i - openBrace);
+    return ants_test::slurpFunctionBody(src, " SettingsDialog::" + fnName + "(");
 }
 
 }  // namespace

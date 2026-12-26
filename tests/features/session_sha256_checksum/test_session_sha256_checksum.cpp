@@ -31,43 +31,7 @@ static std::string extractFnBody(const std::string &src, const char *qualName) {
     std::regex re(pat);
     std::smatch m;
     if (!std::regex_search(src, m, re)) return {};
-    size_t start = m.position(0) + m.length(0);
-    int depth = 1;
-    size_t i = start;
-    while (i < src.size() && depth > 0) {
-        char c = src[i];
-        if (c == '\'') {
-            ++i;
-            if (i < src.size() && src[i] == '\\') i += 2;
-            else ++i;
-            if (i < src.size() && src[i] == '\'') ++i;
-            continue;
-        }
-        if (c == 'R' && i + 1 < src.size() && src[i + 1] == '"') {
-            i += 2;
-            std::string delim;
-            while (i < src.size() && src[i] != '(') { delim += src[i]; ++i; }
-            ++i;
-            std::string close = ")" + delim + "\"";
-            size_t end = src.find(close, i);
-            i = (end == std::string::npos) ? src.size() : end + close.size();
-            continue;
-        }
-        if (c == '"') {
-            ++i;
-            while (i < src.size() && src[i] != '"') {
-                if (src[i] == '\\' && i + 1 < src.size()) i += 2;
-                else ++i;
-            }
-            if (i < src.size()) ++i;
-            continue;
-        }
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-        ++i;
-    }
-    if (depth != 0) return {};
-    return src.substr(start, i - start - 1);
+    return ants_test::slurpFunctionBody(src.substr(m.position(0)), m.str());
 }
 
 static int runMain() {

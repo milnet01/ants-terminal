@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/srcgrep.h"
+
 namespace {
 
 void writeFile(const QString &path, const QByteArray &bytes) {
@@ -26,18 +28,8 @@ QString readSource(const QString &path) {
 
 // Brace-balanced body from the first `{` after the signature.
 QString functionBody(const QString &src, const QString &signature) {
-    const int start = src.indexOf(signature);
-    if (start < 0) return QString();
-    const int braceStart = src.indexOf(QChar('{'), start);
-    if (braceStart < 0) return QString();
-    int depth = 1;
-    int i = braceStart + 1;
-    while (i < src.size() && depth > 0) {
-        if (src.at(i) == QChar('{')) ++depth;
-        else if (src.at(i) == QChar('}')) --depth;
-        ++i;
-    }
-    return src.mid(braceStart, i - braceStart);
+    return QString::fromStdString(
+        ants_test::slurpFunctionBody(src.toStdString(), signature.toStdString()));
 }
 
 }  // namespace

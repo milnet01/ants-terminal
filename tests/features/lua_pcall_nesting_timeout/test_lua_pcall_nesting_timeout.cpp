@@ -356,28 +356,8 @@ void runSourceChecks() {
            "S1/m_killed-declared",
            QStringLiteral("luaengine.h must declare `bool m_killed`"));
 
-    // Locate startPcallBudget body. The function starts at
-    // `void LuaEngine::startPcallBudget() {` and ends at the matching
-    // closing brace.
-    const int budgetStart = cppSrc.indexOf(
-        QStringLiteral("void LuaEngine::startPcallBudget()"));
-    int budgetEnd = budgetStart;
-    if (budgetStart > 0) {
-        // Walk to the closing brace at column 0 — the function's `}`.
-        int braceDepth = 0;
-        bool entered = false;
-        for (int i = budgetStart; i < cppSrc.size(); ++i) {
-            const QChar c = cppSrc.at(i);
-            if (c == QChar('{')) { ++braceDepth; entered = true; }
-            else if (c == QChar('}')) {
-                --braceDepth;
-                if (entered && braceDepth == 0) { budgetEnd = i; break; }
-            }
-        }
-    }
-    const QString budgetBody = (budgetStart > 0 && budgetEnd > budgetStart)
-        ? cppSrc.mid(budgetStart, budgetEnd - budgetStart + 1)
-        : QString();
+    const QString budgetBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::startPcallBudget()"));
     expect(!budgetBody.isEmpty(),
            "source/startPcallBudget-body-found",
            QStringLiteral("could not locate startPcallBudget body in cpp"));
@@ -409,22 +389,8 @@ void runSourceChecks() {
                           "named static (Invariant 5)"));
 
     // Body of instructionHook.
-    int hookEnd = hookDeclLine;
-    if (hookDeclLine > 0) {
-        int braceDepth = 0;
-        bool entered = false;
-        for (int i = hookDeclLine; i < cppSrc.size(); ++i) {
-            const QChar c = cppSrc.at(i);
-            if (c == QChar('{')) { ++braceDepth; entered = true; }
-            else if (c == QChar('}')) {
-                --braceDepth;
-                if (entered && braceDepth == 0) { hookEnd = i; break; }
-            }
-        }
-    }
-    const QString hookBody = (hookDeclLine > 0 && hookEnd > hookDeclLine)
-        ? cppSrc.mid(hookDeclLine, hookEnd - hookDeclLine + 1)
-        : QString();
+    const QString hookBody = QString::fromStdString(ants_test::slurpFunctionBody(
+        cppSrc.toStdString(), "void LuaEngine::instructionHook("));
 
     // S3 — m_killed = true inside instructionHook.
     expect(hookBody.contains(QStringLiteral("m_killed = true")),

@@ -31,21 +31,7 @@ bool contains(const std::string &hay, const std::string &needle) {
 // Extract the body of the `kindForName` function (claudeintegration.cpp)
 // from its opening brace to the matching close.
 std::string extractKindForNameBody(const std::string &src) {
-    const std::string marker = "QString kindForName(const QString &name)";
-    const size_t open = src.find(marker);
-    if (open == std::string::npos) return std::string();
-    const size_t brace = src.find('{', open);
-    if (brace == std::string::npos) return std::string();
-    // Walk braces to find the matching close.
-    int depth = 1;
-    size_t i = brace + 1;
-    while (i < src.size() && depth > 0) {
-        if (src[i] == '{') ++depth;
-        else if (src[i] == '}') --depth;
-        ++i;
-    }
-    if (depth != 0) return std::string();
-    return src.substr(brace, i - brace);
+    return ants_test::slurpFunctionBody(src, "QString kindForName(const QString &name)");
 }
 
 // Walk `registerToolProvider("<name>"` calls and collect every name

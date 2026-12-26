@@ -25,16 +25,7 @@ std::string memberBody(const std::string &src, const char *qualName) {
     std::regex re(pat);
     std::smatch m;
     if (!std::regex_search(src, m, re)) return {};
-    const size_t start = static_cast<size_t>(m.position(0)) + m.length(0);
-    size_t i = start;
-    int depth = 1;
-    while (i < src.size() && depth > 0) {
-        if (src[i] == '{') ++depth;
-        else if (src[i] == '}') --depth;
-        ++i;
-    }
-    if (depth != 0) return {};
-    return src.substr(start, i - start - 1);
+    return ants_test::slurpFunctionBody(src.substr(m.position(0)), m.str());
 }
 
 bool clearsCache(const std::string &body) {
