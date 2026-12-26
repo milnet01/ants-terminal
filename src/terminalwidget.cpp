@@ -3815,12 +3815,9 @@ void TerminalWidget::clickToMoveCursor(int col, int row) {
     const bool appCursor = m_grid->applicationCursorKeys();
     const char *arrow = (delta > 0) ? (appCursor ? "\x1BOC" : "\x1B[C")
                                     : (appCursor ? "\x1BOD" : "\x1B[D");
-    // Caps one click's PTY write. The click is on the cursor's own line, so
-    // the move is at most a pane width already; on a wider pane, a click
-    // more than kMaxClickMoveArrows characters away stops short.
-    constexpr int kMaxClickMoveArrows = 200;
-    const int count = std::min(std::abs(delta), kMaxClickMoveArrows);
-    for (int i = 0; i < count; ++i)
+    // The click is on the cursor's own line, so the move is at most a pane
+    // width.
+    for (int i = 0; i < std::abs(delta); ++i)
         arrows += arrow;
 
     ptyWrite(arrows);

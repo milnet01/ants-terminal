@@ -350,6 +350,8 @@ TEST(TerminalWidgetReviewFixes, ClickToMoveCountsCharacters) {
     ASSERT_FALSE(b.empty()) << "clickToMoveCursor not found";
     EXPECT_TRUE(has(b, ".isWideCont")) << "wide-character halves are counted as characters";
     EXPECT_FALSE(has(b, "int delta = col - cursorCol;"));
+    EXPECT_TRUE(has(b, "for (int i = 0; i < std::abs(delta); ++i)"))
+        << "ANTS-7087: a click far along a wide pane stops short of the character";
 }
 
 // INV-8
