@@ -80,11 +80,20 @@ QString stripStyleBlock(QString html) {
     return html;
 }
 
+// A temp XDG_CONFIG_HOME for the cases that build a Config. ANTS-2062 — the
+// guard restores it and test mode, so neither leaks into sibling tests.
+struct ConfigHome {
+    QTemporaryDir dir;
+    ants_test::XdgGuard xdg;
+    ConfigHome() {
+        xdg.setEnv("XDG_CONFIG_HOME", dir.path().toUtf8());
+        xdg.setTestMode(false);   // reset Qt's cached config location
+    }
+};
+
 }  // namespace
 
-constexpr int kRootSkip = -2;
-
-static int runMain() {
+TEST(RoadmapDensity, Inv1DefaultOptionsRenderAsCozy) {
     // ----- INV-1: default CardRenderOptions{} == explicit Cozy -----
     {
         RoadmapDialog::CardRenderOptions def;  // default-ctor
@@ -108,7 +117,9 @@ static int runMain() {
                 "to explicit Density::Cozy render — the default field "
                 "value drifted away from Cozy.");
     }
+}
 
+TEST(RoadmapDensity, Inv2Inv8ThreeTiersDifferAndKeepThePixelFloor) {
     // ----- INV-2 + INV-8: three tiers pairwise distinct + sentinels -----
     {
         const QString hCompact     = renderAt(RoadmapDialog::Density::Compact);
@@ -201,7 +212,9 @@ static int runMain() {
         checkFloor(hCozy,        "Cozy");
         checkFloor(hComfortable, "Comfortable");
     }
+}
 
+TEST(RoadmapDensity, Inv6DensityChangesOnlyTheStyleBlock) {
     // ----- INV-6: content unaffected (strip <style>, compare rest) -----
     {
         const QString sCompact = stripStyleBlock(
@@ -220,18 +233,12 @@ static int runMain() {
                 "<style> block — density is leaking into card "
                 "content.");
     }
+}
 
+TEST(RoadmapDensity, Inv3Inv4ConfigRoundTripAndFallback) {
     // ----- INV-3 + INV-4: Config round-trip + fallback -----
-    // Redirect XDG_CONFIG_HOME so Config writes into a temp dir.
-    QTemporaryDir tempCfg;
-    if (!tempCfg.isValid())
-        fail("INV-3", "could not create QTemporaryDir for Config");
-    // ANTS-2062 — guard restores XDG_CONFIG_HOME + test mode on scope exit
-    // so neither leaks into sibling tests in this gtest bundle.
-    ants_test::XdgGuard xdg;
-    xdg.setEnv("XDG_CONFIG_HOME", tempCfg.path().toUtf8());
-    // Reset Qt's cached config location.
-    xdg.setTestMode(false);
+    ConfigHome home;
+    ASSERT_TRUE(home.dir.isValid());
     {
         Config cfg;
         // Default before any write should be "cozy".
@@ -268,7 +275,11 @@ static int runMain() {
                     << "\" — expected \"cozy\".";
         }
     }
+}
 
+TEST(RoadmapDensity, Inv5Inv7DensityComboNamedAndKeepsState) {
+    ConfigHome home;
+    ASSERT_TRUE(home.dir.isValid());
     // ----- INV-7: density combo accessibleName -----
     // Construct a RoadmapDialog with the temp Config; verify combo
     // a11y. The dialog needs a ROADMAP.md on disk to start its
@@ -336,19 +347,25 @@ static int runMain() {
                 "filter-done checkbox state was lost across a "
                 "density change — rebuild() is resetting filters.");
     }();
+}
 
+TEST(RoadmapDensity, Inv9FailedSaveLeavesTheFileOnDisk) {
     // ----- INV-9: persistence-failure path -----
     // Make the parent directory read-only (0500) — Config::save()
     // writes via tmpfile + rename, both of which require write
     // permission on the *directory*, not just the target file. A
     // chmod 0400 on the file alone is insufficient: rename(2)
     // respects directory perms, not file perms.
-    if (geteuid() == 0) return kRootSkip;  // root writes through 0500
+    if (geteuid() == 0)
+        GTEST_SKIP() << "INV-9 needs a non-root user: root ignores 0500";
+    ConfigHome home;
+    ASSERT_TRUE(home.dir.isValid());
     {
         Config cfg;
-        cfg.setRoadmapDensity(QStringLiteral("cozy"));  // last
-                                                        // successful disk write
-        const QString cfgDir = tempCfg.path()
+        // Two changes, so "cozy" is written even though it is the default.
+        cfg.setRoadmapDensity(QStringLiteral("compact"));
+        cfg.setRoadmapDensity(QStringLiteral("cozy"));  // last successful write
+        const QString cfgDir = home.dir.path()
             + QStringLiteral("/ants-terminal");
         const QString cfgPath = cfgDir
             + QStringLiteral("/config.json");
@@ -395,15 +412,4 @@ static int runMain() {
         QFile::setPermissions(cfgDir, QFileDevice::ReadOwner
             | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     }
-
-    std::fprintf(stderr,
-        "OK — ANTS-1238 RoadmapDialog density-toggle INVs hold.\n");
-    return 0;
-}
-
-TEST(RoadmapDensity, Main) {
-    const int rc = runMain();
-    if (rc == kRootSkip)
-        GTEST_SKIP() << "INV-9 needs a non-root user: root ignores 0500";
-    ASSERT_EQ(0, rc);
 }

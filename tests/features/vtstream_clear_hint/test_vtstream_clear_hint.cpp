@@ -23,7 +23,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-struct Run {
+struct ScriptRun {
     bool started = false;
     bool finished = false;
     int batches = 0;
@@ -36,8 +36,8 @@ constexpr qint64 kHangGuardMs = 30000;
 // The script runs in its own directory, beside a fifo named `gate`. A line is
 // written there once a batch has delivered `ESC [ 2`, so a script that reads the
 // gate goes on only after its first half was read.
-Run runScript(const QByteArray &body) {
-    Run r;
+ScriptRun runScript(const QByteArray &body) {
+    ScriptRun r;
     QTemporaryDir dir;
     if (!dir.isValid()) return r;
     const QByteArray gate = QFile::encodeName(dir.path() + "/gate");
@@ -75,11 +75,12 @@ Run runScript(const QByteArray &body) {
     return r;
 }
 
-int runMain() {
-    expect_reset();
+}  // namespace
 
+TEST(VtstreamClearHint, Inv1GateMakesTwoHalvesArriveSeparate) {
+    expect_reset();
     // INV-1 — the gate makes the two halves arrive as separate reads.
-    const Run split = runScript("#!/bin/sh\n"
+    const ScriptRun split = runScript("#!/bin/sh\n"
                                 "printf '\\033[2'\n"
                                 "read -r _ < gate\n"
                                 "printf 'J'\n"
@@ -92,9 +93,13 @@ int runMain() {
                std::to_string(split.batches));
     expect(split.hint, "ANTS-5075-clear-INV-1",
            "ESC[2 then J in a later read set no clearSelectionHint");
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VtstreamClearHint, Inv2PlainOutputSetsNoHint) {
+    expect_reset();
     // INV-2
-    const Run plain = runScript("#!/bin/sh\nprintf 'hello\\n'\nexit 0\n");
+    const ScriptRun plain = runScript("#!/bin/sh\nprintf 'hello\\n'\nexit 0\n");
     expect(plain.started && plain.finished, "ANTS-5075-clear-setup",
            "the plain-output child did not start and finish");
     // Without a batch, "no hint" would pass having looked at nothing.
@@ -102,20 +107,17 @@ int runMain() {
            "the plain-output child delivered no batch");
     expect(!plain.hint, "ANTS-5075-clear-INV-2",
            "plain output set clearSelectionHint");
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VtstreamClearHint, Inv3GridErasesCSI2JDoes) {
+    expect_reset();
     // INV-3 (ANTS-5784) — the grid erases on CSI ? 2 J as it does on ED 2, so
     // the selection goes with it.
-    const Run decsed = runScript("#!/bin/sh\nprintf '\\033[?2J'\nsleep 0.05\nexit 0\n");
+    const ScriptRun decsed = runScript("#!/bin/sh\nprintf '\\033[?2J'\nsleep 0.05\nexit 0\n");
     expect(decsed.started && decsed.finished, "ANTS-5075-clear-setup",
            "the DECSED child did not start and finish");
     expect(decsed.hint, "ANTS-5075-clear-INV-3",
            "CSI ? 2 J set no clearSelectionHint");
-
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(VtstreamClearHint, Main) {
-    ASSERT_EQ(0, runMain());
+    EXPECT_EQ(0, expect_finish());
 }

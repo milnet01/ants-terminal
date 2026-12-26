@@ -71,36 +71,6 @@ std::string extractBody(const std::string &source, const std::string &signature)
     return source.substr(sigPos, source.find('{', sigPos) - sigPos) + body;
 }
 
-void testInv1_setThemeIdempotent_callShape() {
-    const std::string config = readFile(SRC_CONFIG_CPP_PATH);
-    expect(!config.empty(), "INV-1: src/config.cpp readable");
-
-    const std::string body = extractBody(config, "void Config::setTheme(");
-    expect(!body.empty(), "INV-1: Config::setTheme body found");
-
-    // Guard must precede save(). Two shapes are valid:
-    //   (a) inline: `if (m_data.value("theme").toString() == name) return;`
-    //   (b) helper: `if (!storeIfChanged("theme", ...)) return;`
-    // Either is correct as long as the early-return precedes save().
-    const auto returnPos = body.find("return");
-    const auto savePos   = body.find("save()");
-    expect(returnPos != std::string::npos,
-           "INV-1: Config::setTheme contains an early return");
-    expect(savePos != std::string::npos,
-           "INV-1: Config::setTheme retains a save() call");
-    expect(returnPos != std::string::npos && savePos != std::string::npos
-               && returnPos < savePos,
-           "INV-1: early return precedes save()");
-
-    const bool inlineGuard =
-        contains(body, "m_data.value(\"theme\").toString() == name");
-    const bool helperGuard =
-        contains(body, "storeIfChanged(\"theme\"");
-    expect(inlineGuard || helperGuard,
-           "INV-1: setTheme uses an idempotent guard "
-           "(inline value-compare OR storeIfChanged helper)");
-}
-
 // Drive a setter twice with the same value in a fresh sandbox. Assert the
 // second call does NOT rewrite the file (mtime unchanged), proving the
 // setter is idempotent. The bounce sleep is past most filesystems' mtime
@@ -136,7 +106,49 @@ void expectIdempotent(const char *name, Setter &&apply) {
     expect(t1 == t2, name, "second call rewrote the file");
 }
 
-void testInv1_setThemeIdempotent_functional() {
+// INV-1b: every setter shape is idempotent — sample one of each
+// representative shape (bool, int with qBound, double, QString,
+// QStringList, QJsonArray, QJsonObject, compound sub-object). If a
+// future setter regresses to unconditional save(), this catches the
+// shape if it matches one of these. The 0.7.51 inotify-loop bug came
+// from setTheme being non-idempotent; INV-3's runtime guard catches
+// re-entry but only after the slot already woke up.
+// INV-1c: storeIfChanged returns false for matching value, true for
+// differing value, and leaves m_data correctly updated only in the
+// differing-value path. Tested via observable side-effect — the file
+// rewrite — since storeIfChanged is private.
+}  // namespace
+
+TEST(ConfigReloadLoopSafety, Inv1_setThemeIdempotent_callShape) {
+    expect_reset();
+    const std::string config = readFile(SRC_CONFIG_CPP_PATH);
+    expect(!config.empty(), "INV-1: src/config.cpp readable");
+    const std::string body = extractBody(config, "void Config::setTheme(");
+    expect(!body.empty(), "INV-1: Config::setTheme body found");
+    // Guard must precede save(). Two shapes are valid:
+    //   (a) inline: `if (m_data.value("theme").toString() == name) return;`
+    //   (b) helper: `if (!storeIfChanged("theme", ...)) return;`
+    // Either is correct as long as the early-return precedes save().
+    const auto returnPos = body.find("return");
+    const auto savePos   = body.find("save()");
+    expect(returnPos != std::string::npos,
+           "INV-1: Config::setTheme contains an early return");
+    expect(savePos != std::string::npos,
+           "INV-1: Config::setTheme retains a save() call");
+    expect(returnPos != std::string::npos && savePos != std::string::npos
+               && returnPos < savePos,
+           "INV-1: early return precedes save()");
+    const bool inlineGuard =
+        contains(body, "m_data.value(\"theme\").toString() == name");
+    const bool helperGuard =
+        contains(body, "storeIfChanged(\"theme\"");
+    expect(inlineGuard || helperGuard,
+           "INV-1: setTheme uses an idempotent guard "
+           "(inline value-compare OR storeIfChanged helper)");
+    EXPECT_EQ(0, expect_finish());
+}
+
+void verifyInv1_setThemeIdempotent_functional() {
     QTemporaryDir tmp;
     if (!tmp.isValid()) {
         expect(false, "INV-1 (functional): QTemporaryDir construction");
@@ -147,52 +159,43 @@ void testInv1_setThemeIdempotent_functional() {
     const QString antsDir = tmp.path() + "/ants-terminal";
     QDir().mkpath(antsDir);
     const QString cfgPath = antsDir + "/config.json";
-
     Config cfg;
     cfg.setTheme(QStringLiteral("Dark"));
     expect(QFile::exists(cfgPath),
            "INV-1 (functional): first setTheme writes config.json");
-
     const qint64 mtimeAfterFirst = backdateMtime(cfgPath);
     expect(mtimeAfterFirst >= 0,
            "INV-1 (functional): could not back-date config.json");
-
     cfg.setTheme(QStringLiteral("Dark"));
     expect(QFileInfo(cfgPath).lastModified().toMSecsSinceEpoch() == mtimeAfterFirst,
            "INV-1 (functional): second setTheme(\"Dark\") does not rewrite "
            "the file (mtime unchanged)");
-
     // Sanity: a setTheme to a different value DOES rewrite.
     cfg.setTheme(QStringLiteral("Solarized"));
     expect(QFileInfo(cfgPath).lastModified().toMSecsSinceEpoch() > mtimeAfterFirst,
            "INV-1 (functional): setTheme to a NEW value rewrites the file");
 }
 
-// INV-1b: every setter shape is idempotent — sample one of each
-// representative shape (bool, int with qBound, double, QString,
-// QStringList, QJsonArray, QJsonObject, compound sub-object). If a
-// future setter regresses to unconditional save(), this catches the
-// shape if it matches one of these. The 0.7.51 inotify-loop bug came
-// from setTheme being non-idempotent; INV-3's runtime guard catches
-// re-entry but only after the slot already woke up.
-void testInv1b_setterShapesIdempotent() {
+TEST(ConfigReloadLoopSafety, Inv1_setThemeIdempotent_functional) {
+    expect_reset();
+    verifyInv1_setThemeIdempotent_functional();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(ConfigReloadLoopSafety, Inv1b_setterShapesIdempotent) {
+    expect_reset();
     expectIdempotent("INV-1b: setSessionLogging idempotent (bool)",
                      [](Config &c) { c.setSessionLogging(true); });
-
     expectIdempotent("INV-1b: setScrollbackLines idempotent (int + qBound)",
                      [](Config &c) { c.setScrollbackLines(20000); });
-
     expectIdempotent("INV-1b: setOpacity idempotent (double + qBound)",
                      [](Config &c) { c.setOpacity(0.85); });
-
     expectIdempotent("INV-1b: setEditorCommand idempotent (QString)",
                      [](Config &c) {
                          c.setEditorCommand(QStringLiteral("/usr/bin/nvim"));
                      });
-
     expectIdempotent("INV-1b: setPluginEnabled idempotent (QStringList)",
                      [](Config &c) { c.setPluginEnabled(QStringLiteral("foo"), false); });
-
     {
         QJsonArray rules;
         QJsonObject r;
@@ -209,31 +212,25 @@ void testInv1b_setterShapesIdempotent() {
         expectIdempotent("INV-1b: setTabGroups idempotent (QJsonObject)",
                          [groups](Config &c) { c.setTabGroups(groups); });
     }
-
     expectIdempotent("INV-1b: setKeybinding idempotent (compound sub-object)",
                      [](Config &c) {
                          c.setKeybinding(QStringLiteral("new_tab"),
                                          QStringLiteral("Ctrl+T"));
                      });
-
     expectIdempotent("INV-1b: setPluginSetting idempotent (compound nested)",
                      [](Config &c) {
                          c.setPluginSetting(QStringLiteral("git_status"),
                                             QStringLiteral("interval_ms"),
                                             QStringLiteral("3000"));
                      });
-
     expectIdempotent("INV-1b: setWindowGeometry idempotent (4-tuple)",
                      [](Config &c) {
                          c.setWindowGeometry(100, 100, 1024, 768);
                      });
+    EXPECT_EQ(0, expect_finish());
 }
 
-// INV-1c: storeIfChanged returns false for matching value, true for
-// differing value, and leaves m_data correctly updated only in the
-// differing-value path. Tested via observable side-effect — the file
-// rewrite — since storeIfChanged is private.
-void testInv1c_storeIfChangedSemantics() {
+void verifyInv1c_storeIfChangedSemantics() {
     QTemporaryDir tmp;
     if (!tmp.isValid()) {
         expect(false, "INV-1c: QTemporaryDir construction"); return;
@@ -244,33 +241,35 @@ void testInv1c_storeIfChangedSemantics() {
     QDir().mkpath(antsDir);
     const QString cfgPath = antsDir + "/config.json";
     Config cfg;
-
     // First write of a non-default — must write.
     cfg.setFontSize(14);
     expect(QFile::exists(cfgPath),
            "INV-1c: setFontSize(14) on default config writes the file");
     const qint64 t1 = backdateMtime(cfgPath);
     expect(t1 >= 0, "INV-1c: could not back-date config.json");
-
     // Same value again — must not write.
     cfg.setFontSize(14);
     expect(QFileInfo(cfgPath).lastModified().toMSecsSinceEpoch() == t1,
            "INV-1c: setFontSize(14) when value already 14 does not write");
-
     // Different value — must write.
     cfg.setFontSize(16);
     expect(QFileInfo(cfgPath).lastModified().toMSecsSinceEpoch() > t1,
            "INV-1c: setFontSize(16) when value was 14 writes the file");
 }
 
-void testInv2_onConfigFileChanged_skipsNoOpApplyTheme() {
+TEST(ConfigReloadLoopSafety, Inv1c_storeIfChangedSemantics) {
+    expect_reset();
+    verifyInv1c_storeIfChangedSemantics();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(ConfigReloadLoopSafety, Inv2_onConfigFileChanged_skipsNoOpApplyTheme) {
+    expect_reset();
     const std::string source = ants_test::slurpMainWindow();
     expect(!source.empty(), "INV-2: src/mainwindow.cpp readable");
-
     const std::string body = extractBody(
         source, "void MainWindow::onConfigFileChanged(");
     expect(!body.empty(), "INV-2: onConfigFileChanged body found");
-
     expect(contains(body, "m_currentTheme"),
            "INV-2: onConfigFileChanged compares against m_currentTheme");
     expect(contains(body, "applyTheme("),
@@ -287,19 +286,19 @@ void testInv2_onConfigFileChanged_skipsNoOpApplyTheme() {
                    || window.find("if(") != std::string::npos,
                "INV-2: applyTheme call is gated by an `if` (no-op skip path)");
     }
+    EXPECT_EQ(0, expect_finish());
 }
 
-void testInv3_reentrancyGuard() {
+TEST(ConfigReloadLoopSafety, Inv3_reentrancyGuard) {
+    expect_reset();
     const std::string header = readFile(SRC_MAINWINDOW_H_PATH);
     expect(!header.empty(), "INV-3: src/mainwindow.h readable");
     expect(contains(header, "bool m_inConfigReload"),
            "INV-3: m_inConfigReload member declared in mainwindow.h");
-
     const std::string source = ants_test::slurpMainWindow();
     const std::string body = extractBody(
         source, "void MainWindow::onConfigFileChanged(");
     expect(!body.empty(), "INV-3: onConfigFileChanged body found");
-
     // Early return when the flag is set.
     expect(contains(body, "if (m_inConfigReload) return;"),
            "INV-3: onConfigFileChanged returns early when m_inConfigReload");
@@ -316,35 +315,18 @@ void testInv3_reentrancyGuard() {
                       != std::string::npos,
            "INV-3: m_inConfigReload cleared via QTimer::singleShot(0) after "
            "the settings are re-applied");
+    EXPECT_EQ(0, expect_finish());
 }
 
-void testInv4_failedBlockSignalsRemoved() {
+TEST(ConfigReloadLoopSafety, Inv4_failedBlockSignalsRemoved) {
+    expect_reset();
     const std::string source = ants_test::slurpMainWindow();
     const std::string body = extractBody(
         source, "void MainWindow::onConfigFileChanged(");
     expect(!body.empty(), "INV-4: onConfigFileChanged body found");
-
     expect(!contains(body, "m_configWatcher->blockSignals(true)"),
            "INV-4: failed 0.7.31 blockSignals(true) attempt is gone");
     expect(!contains(body, "m_configWatcher->blockSignals(false)"),
            "INV-4: failed 0.7.31 blockSignals(false) attempt is gone");
-}
-
-}  // namespace
-
-static int runMain() {
-    expect_reset();
-    // QCoreApplication app(argc, argv);  // ANTS-1217: bundle_main creates the app
-    testInv1_setThemeIdempotent_callShape();
-    testInv1_setThemeIdempotent_functional();
-    testInv1b_setterShapesIdempotent();
-    testInv1c_storeIfChangedSemantics();
-    testInv2_onConfigFileChanged_skipsNoOpApplyTheme();
-    testInv3_reentrancyGuard();
-    testInv4_failedBlockSignalsRemoved();
-    return expect_finish();
-}
-
-TEST(ConfigReloadLoopSafety, Main) {
-    ASSERT_EQ(0, runMain());
+    EXPECT_EQ(0, expect_finish());
 }

@@ -41,7 +41,10 @@ struct CountingLineSource {
     }
 };
 
-void runChecks() {
+}  // namespace
+
+TEST(StickyHeaderBound, Inv1aBoundedReadOverLargeText) {
+    expect_reset();
     // ANTS-5027-INV-1a — bounded read over a large non-empty span.
     {
         QStringList lines;
@@ -58,7 +61,11 @@ void runChecks() {
                    .arg(maxChars + 2)
                    .arg(result.length()));
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(StickyHeaderBound, Inv1bBoundedReadOverLargeBlankText) {
+    expect_reset();
     // ANTS-5027-INV-1b — bounded read over a large blank span; result empty.
     {
         QStringList lines;
@@ -78,7 +85,11 @@ void runChecks() {
                    .arg(result)
                    .arg(result.length()));
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(StickyHeaderBound, Inv2FittingTextUnchanged) {
+    expect_reset();
     // ANTS-5027-INV-2 — output unchanged for text that fits (and for the
     // same text truncated), independent of the bound.
     {
@@ -109,7 +120,11 @@ void runChecks() {
                    QStringLiteral("got=[%1] want=[%2]").arg(result, want));
         }
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(StickyHeaderBound, Inv3TrailingBlankLinesIgnored) {
+    expect_reset();
     // ANTS-5027-INV-3 — trailing blank lines do not change the result, and
     // reading them stays bounded.
     {
@@ -128,7 +143,11 @@ void runChecks() {
                    .arg(src.calls)
                    .arg(maxChars + 2));
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(StickyHeaderBound, Inv4LinesTrimmedAndSingleSpaced) {
+    expect_reset();
     // ANTS-5027-INV-4 — each line trimmed, lines join with exactly one
     // space.
     {
@@ -141,7 +160,6 @@ void runChecks() {
         expect(result == want, "ANTS-5027-INV-4",
                QStringLiteral("got=[%1] want=[%2]").arg(result, want));
     }
-
     // ANTS-5027-INV-5 — a non-positive maxChars reads nothing and returns
     // empty: no text fits, so a long span must not be walked.
     for (const int mc : {0, -5}) {
@@ -155,14 +173,5 @@ void runChecks() {
         expect(src.calls == 0, "ANTS-5027-INV-5/no-read",
                QStringLiteral("maxChars=%1 calls=%2").arg(mc).arg(src.calls));
     }
+    EXPECT_EQ(0, expect_finish());
 }
-
-int runMain() {
-    expect_reset();
-    runChecks();
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(StickyHeaderBound, Main) { ASSERT_EQ(0, runMain()); }

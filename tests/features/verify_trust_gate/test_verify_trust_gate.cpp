@@ -75,120 +75,6 @@ constexpr char kSampleConfig[] =
 
 // ---- VT-* engine tests --------------------------------------------
 
-void testEngine() {
-    // VT-1 trusted SHA → bespoke gates honoured; verifyUntrusted=false.
-    [&] {
-        QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-        const QString root = makeProject(tmp, kSampleConfig);
-
-        VerifyTrust::AlwaysTrustClient client;
-        QString source;
-        bool untrusted = false;
-        const auto gates = VerifyEngine::loadGateConfig(
-            root, &source, &client, &untrusted);
-
-        expect(gates.size() == 1, "VT-1 one bespoke gate returned");
-        expect(source == QStringLiteral(".ants/verify.json"),
-               (std::string("VT-1 configSource bespoke, got ")
-                + source.toStdString()).c_str());
-        expect(!untrusted, "VT-1 verifyUntrusted=false");
-        if (!gates.isEmpty()) {
-            expect(gates.first().command.contains(
-                       QStringLiteral("bespoke-build")),
-                   "VT-1 command is the bespoke one");
-        }
-    }();
-
-    // VT-2 untrusted SHA → auto-detect fallback;
-    //      verifyUntrusted=true; configSource=untrusted-bespoke.
-    [&] {
-        QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-        const QString root = makeProject(tmp, kSampleConfig);
-
-        VerifyTrust::AlwaysDenyClient client;
-        QString source;
-        bool untrusted = false;
-        const auto gates = VerifyEngine::loadGateConfig(
-            root, &source, &client, &untrusted);
-
-        expect(untrusted, "VT-2 verifyUntrusted=true");
-        expect(source == QStringLiteral("auto (untrusted-bespoke)"),
-               (std::string("VT-2 configSource flagged, got ")
-                + source.toStdString()).c_str());
-        // Bespoke command must NOT appear in the returned gates.
-        bool bespokeLeaked = false;
-        for (const auto &g : gates) {
-            if (g.command.contains(QStringLiteral("bespoke-build"))) {
-                bespokeLeaked = true; break;
-            }
-        }
-        expect(!bespokeLeaked, "VT-2 bespoke command did not leak");
-        bool autoDetected = false;
-        for (const auto &g : gates)
-            autoDetected = autoDetected
-                || g.command.contains(QStringLiteral("cmake --build build"));
-        expect(autoDetected, "VT-2 the auto-detected build gate came back");
-    }();
-
-    // VT-6 nullptr trust client → bespoke honoured (Phase-1 back-compat).
-    [&] {
-        QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-        const QString root = makeProject(tmp, kSampleConfig);
-
-        QString source;
-        bool untrusted = false;
-        const auto gates = VerifyEngine::loadGateConfig(
-            root, &source, /*trustClient*/ nullptr, &untrusted);
-
-        expect(gates.size() == 1, "VT-6 one bespoke gate returned");
-        expect(source == QStringLiteral(".ants/verify.json"),
-               "VT-6 configSource bespoke (back-compat)");
-        expect(!untrusted, "VT-6 verifyUntrusted=false (back-compat)");
-    }();
-
-    // VT-3 trusted repo with SHA-pin matching → bespoke honoured.
-    // Uses FilePersistedTrustClient with explicit-path ctor to avoid
-    // touching the real ~/.config dir.
-    [&] {
-        QTemporaryDir trustHome; ASSERT_TRUE(trustHome.isValid());
-        QTemporaryDir projTmp; ASSERT_TRUE(projTmp.isValid());
-        const QString root = makeProject(projTmp, kSampleConfig);
-        const QString rootCanon = QFileInfo(root).canonicalFilePath();
-
-        const QString trustPath =
-            trustHome.path() + QStringLiteral("/verify-trust.json");
-        VerifyTrust::FilePersistedTrustClient client(trustPath);
-        // Pre-trust the repo with the current SHA.
-        const QByteArray cfgBytes = kSampleConfig;
-        // Compute SHA via the same helper the engine will use.
-        // We trust the SHA directly here (simpler than computing in
-        // the test).
-        QFile cfg(root + QStringLiteral("/.ants/verify.json"));
-        ASSERT_TRUE(cfg.open(QIODevice::ReadOnly));
-        const QByteArray actualBytes = cfg.readAll();
-        cfg.close();
-        const QByteArray shaBin =
-            QCryptographicHash::hash(actualBytes,
-                                     QCryptographicHash::Sha256);
-        const QString shaHex = QString::fromLatin1(shaBin.toHex());
-        ASSERT_TRUE(client.addTrustedRepo(rootCanon, shaHex,
-                                          /*untilShaChanges*/ true));
-
-        QString source; bool untrusted = false;
-        const auto gates = VerifyEngine::loadGateConfig(
-            root, &source, &client, &untrusted);
-        expect(gates.size() == 1, "VT-3 repo-trust honours bespoke");
-        // Auto-detect also yields one gate here, so name what came back.
-        expect(source == QStringLiteral(".ants/verify.json"),
-               "VT-3 configSource is the bespoke file");
-        expect(!gates.isEmpty()
-                   && gates.first().command.contains(QStringLiteral("bespoke-build")),
-               "VT-3 command is the bespoke one");
-        expect(!untrusted, "VT-3 verifyUntrusted=false");
-        (void)cfgBytes;
-    }();
-}
-
 // ---- TF-L* default location (ANTS-6768) ---------------------------
 
 // Points XDG_CONFIG_HOME at a fresh directory, with QStandardPaths' test
@@ -238,59 +124,183 @@ QByteArray legacyTrustJson() {
     return "{\"version\":1,\"trusted_shas\":{\"" + sha + "\":{}},\"trusted_repos\":{}}";
 }
 
-void testDefaultLocation() {
-    // TF-L1 the default file sits in the settings folder.
-    [&] {
-        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
-        VerifyTrust::FilePersistedTrustClient client;
-        expect(client.trustFilePath() == home.target(),
-               ("TF-L1 default path is <config>/ants-terminal/verify-trust.json, got "
-                + client.trustFilePath().toStdString()).c_str());
-    }();
-    // TF-L2 an old file is carried across whole, at mode 0600, and trusted.
-    [&] {
-        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
-        ASSERT_TRUE(writeFile(home.legacy(), legacyTrustJson()));
-        ::chmod(home.legacy().toLocal8Bit().constData(), 0644);
-        VerifyTrust::FilePersistedTrustClient client;
-        expect(readFile(home.target()) == legacyTrustJson(),
-               "TF-L2 the old file's bytes are at the new path");
-        expect(!QFile::exists(home.legacy()), "TF-L2 the old file is moved, not copied");
-        struct stat st{};
-        expect(::lstat(home.target().toLocal8Bit().constData(), &st) == 0
-                   && (st.st_mode & 0777) == 0600,
-               "TF-L2 the carried file is mode 0600");
-        expect(client.outcomeForConfig(QStringLiteral("/nowhere"), QByteArray(kLegacyConfig))
-                       .outcome == VerifyTrust::Outcome::Trusted,
-               "TF-L2 what the old file trusted is still trusted");
-    }();
-    // TF-L3 both exist: the new file wins and the old one stays.
-    [&] {
-        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
-        const QByteArray current("{\"version\":1,\"trusted_shas\":{},\"trusted_repos\":{}}");
-        ASSERT_TRUE(writeFile(home.legacy(), legacyTrustJson()));
-        ASSERT_TRUE(writeFile(home.target(), current));
-        VerifyTrust::FilePersistedTrustClient client;
-        expect(readFile(home.target()) == current, "TF-L3 the new file is untouched");
-        expect(readFile(home.legacy()) == legacyTrustJson(), "TF-L3 the old file stays");
-    }();
-    // TF-L4 a symlinked old file is not followed.
-    [&] {
-        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
-        const QString elsewhere = home.dir.path() + QStringLiteral("/elsewhere.json");
-        ASSERT_TRUE(writeFile(elsewhere, legacyTrustJson()));
-        QDir().mkpath(QFileInfo(home.legacy()).absolutePath());
-        ASSERT_EQ(0, ::symlink(elsewhere.toLocal8Bit().constData(),
-                               home.legacy().toLocal8Bit().constData()));
-        VerifyTrust::FilePersistedTrustClient client;
-        expect(!QFile::exists(home.target()), "TF-L4 a symlinked old file is not carried");
-        expect(QFileInfo(home.legacy()).isSymLink(), "TF-L4 the symlink is left alone");
-    }();
-}
-
 // ---- TF-* trust-file format tests ---------------------------------
 
-void testTrustFile() {
+// ---- MD-* trust prompt (ANTS-1337 § 4.3) ---------------------------
+// MD-1 and MD-2's checkbox are checked on the built dialog in
+// test_verify_trust_prompt.cpp (ANTS-5480). What a click does is decided
+// after exec(), which a unit test cannot drive, so that half stays a
+// source scrape of showPrompt alone.
+
+// ---- MCP envelope wiring (Phase 2) --------------------------------
+
+// TF-14 (ANTS-8082) — a corrupt file replaced by a good one between the read
+// and the move is kept, and read.
+QString g_replacedPath;
+}  // namespace
+
+void verifyCorruptReplacedMidRead() {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    g_replacedPath = tmp.path() + QStringLiteral("/verify-trust.json");
+    {
+        QFile f(g_replacedPath);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("{ not json");
+    }
+    VerifyTrust::g_afterCorruptReadForTest = [] {
+        VerifyTrust::g_afterCorruptReadForTest = nullptr;
+        // A new file renamed into place, as a save by another process is.
+        QFile f(g_replacedPath + QStringLiteral(".next"));
+        if (!f.open(QIODevice::WriteOnly)) return;
+        f.write("{\"version\":1,\"trusted_shas\":{\"abc\":{}},\"trusted_repos\":{}}\n");
+        f.close();
+        std::rename(QFile::encodeName(f.fileName()).constData(),
+                    QFile::encodeName(g_replacedPath).constData());
+    };
+    VerifyTrust::FilePersistedTrustClient client(g_replacedPath);
+    VerifyTrust::g_afterCorruptReadForTest = nullptr;
+    QFile f(g_replacedPath);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly)) << "TF-14 the newer file stays in place";
+    expect(f.readAll().contains("abc"), "TF-14 the newer file is not moved aside");
+}
+
+TEST(VerifyTrustGate, CorruptReplacedMidRead) {
+    expect_reset();
+    verifyCorruptReplacedMidRead();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(VerifyTrustGate, VT1TrustedSHABespokeGatesHonoured) {
+    expect_reset();
+    // VT-1 trusted SHA → bespoke gates honoured; verifyUntrusted=false.
+    [&] {
+        QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+        const QString root = makeProject(tmp, kSampleConfig);
+
+        VerifyTrust::AlwaysTrustClient client;
+        QString source;
+        bool untrusted = false;
+        const auto gates = VerifyEngine::loadGateConfig(
+            root, &source, &client, &untrusted);
+
+        expect(gates.size() == 1, "VT-1 one bespoke gate returned");
+        expect(source == QStringLiteral(".ants/verify.json"),
+               (std::string("VT-1 configSource bespoke, got ")
+                + source.toStdString()).c_str());
+        expect(!untrusted, "VT-1 verifyUntrusted=false");
+        if (!gates.isEmpty()) {
+            expect(gates.first().command.contains(
+                       QStringLiteral("bespoke-build")),
+                   "VT-1 command is the bespoke one");
+        }
+    }();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(VerifyTrustGate, VT2UntrustedSHAAutoDetectFallback) {
+    expect_reset();
+    // VT-2 untrusted SHA → auto-detect fallback;
+    //      verifyUntrusted=true; configSource=untrusted-bespoke.
+    [&] {
+        QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+        const QString root = makeProject(tmp, kSampleConfig);
+
+        VerifyTrust::AlwaysDenyClient client;
+        QString source;
+        bool untrusted = false;
+        const auto gates = VerifyEngine::loadGateConfig(
+            root, &source, &client, &untrusted);
+
+        expect(untrusted, "VT-2 verifyUntrusted=true");
+        expect(source == QStringLiteral("auto (untrusted-bespoke)"),
+               (std::string("VT-2 configSource flagged, got ")
+                + source.toStdString()).c_str());
+        // Bespoke command must NOT appear in the returned gates.
+        bool bespokeLeaked = false;
+        for (const auto &g : gates) {
+            if (g.command.contains(QStringLiteral("bespoke-build"))) {
+                bespokeLeaked = true; break;
+            }
+        }
+        expect(!bespokeLeaked, "VT-2 bespoke command did not leak");
+        bool autoDetected = false;
+        for (const auto &g : gates)
+            autoDetected = autoDetected
+                || g.command.contains(QStringLiteral("cmake --build build"));
+        expect(autoDetected, "VT-2 the auto-detected build gate came back");
+    }();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(VerifyTrustGate, VT6NullptrTrustClientBespokeHonouredPhase) {
+    expect_reset();
+    // VT-6 nullptr trust client → bespoke honoured (Phase-1 back-compat).
+    [&] {
+        QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+        const QString root = makeProject(tmp, kSampleConfig);
+
+        QString source;
+        bool untrusted = false;
+        const auto gates = VerifyEngine::loadGateConfig(
+            root, &source, /*trustClient*/ nullptr, &untrusted);
+
+        expect(gates.size() == 1, "VT-6 one bespoke gate returned");
+        expect(source == QStringLiteral(".ants/verify.json"),
+               "VT-6 configSource bespoke (back-compat)");
+        expect(!untrusted, "VT-6 verifyUntrusted=false (back-compat)");
+    }();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(VerifyTrustGate, VT3TrustedRepoSHAPinMatchingBespoke) {
+    expect_reset();
+    // VT-3 trusted repo with SHA-pin matching → bespoke honoured.
+    // Uses FilePersistedTrustClient with explicit-path ctor to avoid
+    // touching the real ~/.config dir.
+    [&] {
+        QTemporaryDir trustHome; ASSERT_TRUE(trustHome.isValid());
+        QTemporaryDir projTmp; ASSERT_TRUE(projTmp.isValid());
+        const QString root = makeProject(projTmp, kSampleConfig);
+        const QString rootCanon = QFileInfo(root).canonicalFilePath();
+
+        const QString trustPath =
+            trustHome.path() + QStringLiteral("/verify-trust.json");
+        VerifyTrust::FilePersistedTrustClient client(trustPath);
+        // Pre-trust the repo with the current SHA.
+        const QByteArray cfgBytes = kSampleConfig;
+        // Compute SHA via the same helper the engine will use.
+        // We trust the SHA directly here (simpler than computing in
+        // the test).
+        QFile cfg(root + QStringLiteral("/.ants/verify.json"));
+        ASSERT_TRUE(cfg.open(QIODevice::ReadOnly));
+        const QByteArray actualBytes = cfg.readAll();
+        cfg.close();
+        const QByteArray shaBin =
+            QCryptographicHash::hash(actualBytes,
+                                     QCryptographicHash::Sha256);
+        const QString shaHex = QString::fromLatin1(shaBin.toHex());
+        ASSERT_TRUE(client.addTrustedRepo(rootCanon, shaHex,
+                                          /*untilShaChanges*/ true));
+
+        QString source; bool untrusted = false;
+        const auto gates = VerifyEngine::loadGateConfig(
+            root, &source, &client, &untrusted);
+        expect(gates.size() == 1, "VT-3 repo-trust honours bespoke");
+        // Auto-detect also yields one gate here, so name what came back.
+        expect(source == QStringLiteral(".ants/verify.json"),
+               "VT-3 configSource is the bespoke file");
+        expect(!gates.isEmpty()
+                   && gates.first().command.contains(QStringLiteral("bespoke-build")),
+               "VT-3 command is the bespoke one");
+        expect(!untrusted, "VT-3 verifyUntrusted=false");
+        (void)cfgBytes;
+    }();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(VerifyTrustGate, TF1TrustFileWrittenMode0600) {
+    expect_reset();
     // TF-1 trust file written with mode 0600.
     [&] {
         QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
@@ -308,7 +318,11 @@ void testTrustFile() {
                (std::string("TF-1 mode 0600 expected, got 0")
                 + std::to_string(mode)).c_str());
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF2Atomic) {
+    expect_reset();
     // TF-2 atomic — the .tmp sibling doesn't linger after success.
     // (We can't easily SIGKILL mid-write in a unit test; the
     // post-rename check is the best proxy.)
@@ -329,7 +343,11 @@ void testTrustFile() {
                                     QStringLiteral("verify-trust.json.lock")}),
                "TF-2 no temp file lingers");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF3CorruptJSONEmptyTrustSet) {
+    expect_reset();
     // TF-3 corrupt JSON → empty trust set; subsequent write replaces.
     [&] {
         QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
@@ -363,7 +381,11 @@ void testTrustFile() {
         expect(doc.object().value(QStringLiteral("trusted_shas")).toObject().contains(sha3),
                "TF-3 the replacement holds the added SHA");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF5SaveToDiskChecksWriteFlushClosePermissions) {
+    expect_reset();
     // TF-5 (ANTS-5082) — saveToDisk checks the write, flush, close and
     // permissions before renaming. Source-scrape: a full disk cannot be
     // simulated here.
@@ -396,7 +418,11 @@ void testTrustFile() {
                    && save.count(QStringLiteral("setAutoRemove(")) == 1,
                "TF-5 a failed save removes its temp file");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF6CorruptTrustFileMovedAsideDestroyed) {
+    expect_reset();
     // TF-6 (ANTS-5082) — a corrupt trust file is moved aside, not destroyed.
     [&] {
         QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
@@ -418,7 +444,11 @@ void testTrustFile() {
                    "TF-6 moved-aside copy keeps the original bytes");
         }
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF4TrustFileStampedFUTURESchemaVersion) {
+    expect_reset();
     // TF-4 (ANTS-1825) — a trust file stamped with a FUTURE schema
     // version is refused: the v1 reader honours none of its entries
     // (fail-closed) and a subsequent write no-ops, leaving the newer
@@ -490,7 +520,11 @@ void testTrustFile() {
                    .outcome != VerifyTrust::Outcome::Trusted,
                "TF-9 a repo whose save failed is not trusted afterwards");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF10ClientSeesTrustAnotherProcessWrote) {
+    expect_reset();
     // TF-10 (ANTS-5411) — a client sees a trust another process wrote after
     // it loaded, and a revocation the same way. `a` is ants-mcpd's long-lived
     // client; `b` stands in for the terminal granting trust from its prompt.
@@ -520,7 +554,10 @@ void testTrustFile() {
                    != VerifyTrust::Outcome::Trusted,
                "TF-10 a trust revoked after load is no longer honoured");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+void verifyTF13TrustFileCannotReadReplaced() {
     // TF-13 (ANTS-5846) — a trust file that cannot be read is not replaced.
     [&] {
         if (::geteuid() == 0) return;   // root reads it anyway
@@ -545,7 +582,16 @@ void testTrustFile() {
         expect(onDisk.contains(first.toLatin1()) && onDisk.contains(second.toLatin1()),
                "TF-13 both entries are kept once the file is readable");
     }();
+}
 
+TEST(VerifyTrustGate, TF13TrustFileCannotReadReplaced) {
+    expect_reset();
+    verifyTF13TrustFileCannotReadReplaced();
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(VerifyTrustGate, TF12FileVersionReadsCurrentSchema) {
+    expect_reset();
     // TF-12 — a file with no `version` reads as the current schema.
     [&] {
         QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
@@ -559,7 +605,11 @@ void testTrustFile() {
                    == VerifyTrust::Outcome::Trusted,
                "TF-12 a trust file with no version is honoured");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF7FirstTrustedDateEntryWasFirst) {
+    expect_reset();
     // TF-7 (ANTS-5082) — first_trusted is the date an entry was first
     // trusted: a later save keeps it, and only a new entry gets a new date.
     [&] {
@@ -603,7 +653,11 @@ void testTrustFile() {
                     .toString().isEmpty(),
                "TF-7 a new SHA gets a first_trusted date");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF8SharedTrustFileWarnedButHonoured) {
+    expect_reset();
     // TF-8 (ANTS-5082) — ANTS-1337 § 6: a trust file other users can read
     // is warned about on load, and its entries are still honoured.
     [&] {
@@ -656,7 +710,11 @@ void testTrustFile() {
                    && (narrowed.st_mode & 0777) == 0600,
                "TF-8 the next save narrows the file to 0600");
     }();
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(VerifyTrustGate, TF11TwoProcessesWritingTrustFileOnce) {
+    expect_reset();
     // TF-11 (ANTS-6475) — two processes writing the trust file at once.
     const QByteArray cfgA = "{\"build\":{\"command\":\"echo tf11\"}}";
     const QString shaA = QString::fromLatin1(
@@ -744,15 +802,63 @@ void testTrustFile() {
                 + std::to_string(kProcs * kEach) + ", got "
                 + std::to_string(shas.size())).c_str());
     }();
+    EXPECT_EQ(0, expect_finish());
 }
 
-// ---- MD-* trust prompt (ANTS-1337 § 4.3) ---------------------------
-// MD-1 and MD-2's checkbox are checked on the built dialog in
-// test_verify_trust_prompt.cpp (ANTS-5480). What a click does is decided
-// after exec(), which a unit test cannot drive, so that half stays a
-// source scrape of showPrompt alone.
+TEST(VerifyTrustGate, TFL1DefaultFileSitsSettings) {
+    expect_reset();
+    // TF-L1 the default file sits in the settings folder.
+    [&] {
+        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
+        VerifyTrust::FilePersistedTrustClient client;
+        expect(client.trustFilePath() == home.target(),
+               ("TF-L1 default path is <config>/ants-terminal/verify-trust.json, got "
+                + client.trustFilePath().toStdString()).c_str());
+    }();
+    // TF-L2 an old file is carried across whole, at mode 0600, and trusted.
+    [&] {
+        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
+        ASSERT_TRUE(writeFile(home.legacy(), legacyTrustJson()));
+        ::chmod(home.legacy().toLocal8Bit().constData(), 0644);
+        VerifyTrust::FilePersistedTrustClient client;
+        expect(readFile(home.target()) == legacyTrustJson(),
+               "TF-L2 the old file's bytes are at the new path");
+        expect(!QFile::exists(home.legacy()), "TF-L2 the old file is moved, not copied");
+        struct stat st{};
+        expect(::lstat(home.target().toLocal8Bit().constData(), &st) == 0
+                   && (st.st_mode & 0777) == 0600,
+               "TF-L2 the carried file is mode 0600");
+        expect(client.outcomeForConfig(QStringLiteral("/nowhere"), QByteArray(kLegacyConfig))
+                       .outcome == VerifyTrust::Outcome::Trusted,
+               "TF-L2 what the old file trusted is still trusted");
+    }();
+    // TF-L3 both exist: the new file wins and the old one stays.
+    [&] {
+        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
+        const QByteArray current("{\"version\":1,\"trusted_shas\":{},\"trusted_repos\":{}}");
+        ASSERT_TRUE(writeFile(home.legacy(), legacyTrustJson()));
+        ASSERT_TRUE(writeFile(home.target(), current));
+        VerifyTrust::FilePersistedTrustClient client;
+        expect(readFile(home.target()) == current, "TF-L3 the new file is untouched");
+        expect(readFile(home.legacy()) == legacyTrustJson(), "TF-L3 the old file stays");
+    }();
+    // TF-L4 a symlinked old file is not followed.
+    [&] {
+        ConfigHome home; ASSERT_TRUE(home.dir.isValid());
+        const QString elsewhere = home.dir.path() + QStringLiteral("/elsewhere.json");
+        ASSERT_TRUE(writeFile(elsewhere, legacyTrustJson()));
+        QDir().mkpath(QFileInfo(home.legacy()).absolutePath());
+        ASSERT_EQ(0, ::symlink(elsewhere.toLocal8Bit().constData(),
+                               home.legacy().toLocal8Bit().constData()));
+        VerifyTrust::FilePersistedTrustClient client;
+        expect(!QFile::exists(home.target()), "TF-L4 a symlinked old file is not carried");
+        expect(QFileInfo(home.legacy()).isSymLink(), "TF-L4 the symlink is left alone");
+    }();
+    EXPECT_EQ(0, expect_finish());
+}
 
-void testModalPrompt() {
+TEST(VerifyTrustGate, ModalPrompt) {
+    expect_reset();
     const QString srcPath =
         QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
         + QStringLiteral("/../../../src/verifytrustmodal.cpp");
@@ -763,17 +869,16 @@ void testModalPrompt() {
     const QString body = QString::fromStdString(ants_test::slurpFunctionBody(
         code.toStdString(), "ModalClient::showPrompt("));
     ASSERT_FALSE(body.isEmpty());
-
     expect(body.contains(QStringLiteral(
                "addTrustedRepo(projectPath, shaHex, c.reprompt->isChecked())")),
            "MD-2 Trust this repo passes the checkbox's state");
+    EXPECT_EQ(0, expect_finish());
 }
 
-// ---- MCP envelope wiring (Phase 2) --------------------------------
-
-void testMcpWiring() {
+TEST(VerifyTrustGate, MissingDefineMustFailBuildDrop) {
+    expect_reset();
     // A missing define must fail the build, not drop MC-1 to MC-4 unseen.
-#ifndef ANTS_RC_SOURCES
+    #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
 #endif
     const std::string rc = ants_test::slurpRemoteControl();
@@ -805,47 +910,5 @@ void testMcpWiring() {
                    R"(qgetenv\(\s*"ANTS_VERIFY_TRUST_AUTOTRUST"\))")),
                "MC-4 ANTS_VERIFY_TRUST_AUTOTRUST env-var bypass present");
     }
+    EXPECT_EQ(0, expect_finish());
 }
-
-// TF-14 (ANTS-8082) — a corrupt file replaced by a good one between the read
-// and the move is kept, and read.
-QString g_replacedPath;
-void testCorruptReplacedMidRead() {
-    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-    g_replacedPath = tmp.path() + QStringLiteral("/verify-trust.json");
-    {
-        QFile f(g_replacedPath);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write("{ not json");
-    }
-    VerifyTrust::g_afterCorruptReadForTest = [] {
-        VerifyTrust::g_afterCorruptReadForTest = nullptr;
-        // A new file renamed into place, as a save by another process is.
-        QFile f(g_replacedPath + QStringLiteral(".next"));
-        if (!f.open(QIODevice::WriteOnly)) return;
-        f.write("{\"version\":1,\"trusted_shas\":{\"abc\":{}},\"trusted_repos\":{}}\n");
-        f.close();
-        std::rename(QFile::encodeName(f.fileName()).constData(),
-                    QFile::encodeName(g_replacedPath).constData());
-    };
-    VerifyTrust::FilePersistedTrustClient client(g_replacedPath);
-    VerifyTrust::g_afterCorruptReadForTest = nullptr;
-    QFile f(g_replacedPath);
-    ASSERT_TRUE(f.open(QIODevice::ReadOnly)) << "TF-14 the newer file stays in place";
-    expect(f.readAll().contains("abc"), "TF-14 the newer file is not moved aside");
-}
-
-int runMain() {
-    expect_reset();
-    testCorruptReplacedMidRead();
-    testEngine();
-    testTrustFile();
-    testDefaultLocation();
-    testModalPrompt();
-    testMcpWiring();
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(VerifyTrustGate, Main) { ASSERT_EQ(0, runMain()); }

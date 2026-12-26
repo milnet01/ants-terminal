@@ -243,29 +243,61 @@ void checkOneUpdate(Sandbox &s) {
     ::close(lock);
 }
 
-int runMain() {
-    expect_reset();
+// A sandbox with the fake claude, the tab's driver shell and the environment
+// every case runs under. With `install` the wrapper is already in place.
+struct Harness {
     Sandbox s;
-    if (!s.tmp.isValid()) {
-        expect(false, "ANTS-7844-setup", "could not create QTemporaryDir");
-        return expect_finish();
-    }
-    s.wrapDir = s.tmp.path() + "/wrap";
-    s.fakeBin = s.tmp.path() + "/fake";
-    s.log = s.tmp.path() + "/log";
-    s.driver = s.tmp.path() + "/driver.sh";
-    s.cfgDir = s.tmp.path() + "/cfg";
-    QDir().mkpath(s.fakeBin);
-    QDir().mkpath(s.cfgDir + "/ants-terminal");
-    if (!writeScript(s.fakeBin + "/claude", kFakeClaude) ||
-        !writeScript(s.driver, kDriver)) {
-        expect(false, "ANTS-7844-setup", "could not write the fake claude or driver");
-        return expect_finish();
-    }
+    ants_test::XdgGuard env;
+    QString wrapper;
+    QByteArray first;   // the driver's first log line
 
+    bool setUp(bool install = true) {
+        if (!s.tmp.isValid()) {
+            expect(false, "ANTS-7844-setup", "could not create QTemporaryDir");
+            return false;
+        }
+        s.wrapDir = s.tmp.path() + "/wrap";
+        s.fakeBin = s.tmp.path() + "/fake";
+        s.log = s.tmp.path() + "/log";
+        s.driver = s.tmp.path() + "/driver.sh";
+        s.cfgDir = s.tmp.path() + "/cfg";
+        QDir().mkpath(s.fakeBin);
+        QDir().mkpath(s.cfgDir + "/ants-terminal");
+        if (!writeScript(s.fakeBin + "/claude", kFakeClaude) ||
+            !writeScript(s.driver, kDriver)) {
+            expect(false, "ANTS-7844-setup", "could not write the fake claude or driver");
+            return false;
+        }
+        wrapper = s.wrapDir + "/claude";
+        if (install && !ClaudeUpdateWrapper::install(s.wrapDir)) {
+            expect(false, "ANTS-7844-setup", "install() into an empty folder failed");
+            return false;
+        }
+        env.setEnv("ANTS_CLAUDE_WRAPPER_DIR", s.wrapDir.toLocal8Bit());
+        env.setEnv("PATH", "/usr/bin:/bin");
+        env.setEnv("FAKE_BIN", s.fakeBin.toLocal8Bit());
+        env.setEnv("FAKE_LOG", s.log.toLocal8Bit());
+        env.setEnv("XDG_CONFIG_HOME", s.cfgDir.toLocal8Bit());
+        // ANTS-7877 — no roadmap store and no Claude Code sessions until the
+        // naming cases make them.
+        env.setEnv("XDG_DATA_HOME", (s.tmp.path() + "/data").toLocal8Bit());
+        env.setEnv("CLAUDE_CONFIG_DIR", (s.tmp.path() + "/cc").toLocal8Bit());
+        env.setEnv("ANTS_CLAUDE_UPDATE_TIMEOUT", "1");
+        first = "first=" + s.wrapDir.toLocal8Bit() + "|type=function\n";
+        return true;
+    }
+};
+
+}  // namespace
+
+TEST(ClaudeUpdateWrapper, InstallWritesTheBuiltInWrapperOnce) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp(/*install=*/false));
+    Sandbox &s = h.s;
+    const QString &wrapper = h.wrapper;
     // INV-8 — install writes the built-in wrapper, executable, and leaves an
     // identical copy untouched.
-    const QString wrapper = s.wrapDir + "/claude";
     QFile builtIn(":/claude-wrapper/claude");
     const bool haveBuiltIn = builtIn.open(QIODevice::ReadOnly);
     const QByteArray builtInText = builtIn.readAll();
@@ -280,24 +312,18 @@ int runMain() {
     expect(ClaudeUpdateWrapper::install(s.wrapDir) &&
                QFileInfo(wrapper).lastModified().toSecsSinceEpoch() == 1000000000,
            "ANTS-7844-INV-8", "re-installing an identical wrapper rewrote it");
+    EXPECT_EQ(0, expect_finish());
+}
 
-    ants_test::XdgGuard env;
-    env.setEnv("ANTS_CLAUDE_WRAPPER_DIR", s.wrapDir.toLocal8Bit());
-    env.setEnv("PATH", "/usr/bin:/bin");
-    env.setEnv("FAKE_BIN", s.fakeBin.toLocal8Bit());
-    env.setEnv("FAKE_LOG", s.log.toLocal8Bit());
-    env.setEnv("XDG_CONFIG_HOME", s.cfgDir.toLocal8Bit());
-    // ANTS-7877 — no roadmap store and no Claude Code sessions until the
-    // naming cases below make them.
-    env.setEnv("XDG_DATA_HOME", (s.tmp.path() + "/data").toLocal8Bit());
-    env.setEnv("CLAUDE_CONFIG_DIR", (s.tmp.path() + "/cc").toLocal8Bit());
-    env.setEnv("ANTS_CLAUDE_UPDATE_TIMEOUT", "1");
-    const QByteArray first = "first=" + s.wrapDir.toLocal8Bit() + "|type=function\n";
-
+TEST(ClaudeUpdateWrapper, BareAndOptionLaunchesUpdateThenRun) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
     // INV-7 + INV-1 — the bash function wins over a PATH that puts the real
     // claude first; a bare launch updates, then runs.
     QByteArray log = runCase(s, "");
-    check(log == first + "update\nrun:|X=\n", "ANTS-7844-INV-7",
+    check(log == h.first + "update\nrun:|X=\n", "ANTS-7844-INV-7",
           "a tab must start with the wrapper first on PATH and a bash claude "
           "function, and a bare claude must update then run", log);
     log = runCase(s, "--chrome");
@@ -306,32 +332,61 @@ int runMain() {
     log = runCase(s, "--resume abc 'fix the mcp'");
     check(log.endsWith("update\nrun:--resume abc fix the mcp|X=\n"), "ANTS-7844-INV-1",
           "options and a prompt are a session", log);
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ClaudeUpdateWrapper, SubcommandsAndOneShotsDoNotUpdate) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
     // INV-2 — subcommands and one-shot flags do not update.
     const std::pair<const char *, const char *> oneShot[] = {
         {"mcp list", "run:mcp list|X=\n"}, {"update", "update\n"},
         {"-p hi", "run:-p hi|X=\n"},       {"--version", "run:--version|X=\n"},
         {"--help", "run:--help|X=\n"},     {"--model opus -p hi", "run:--model opus -p hi|X=\n"},
         {"remote-control", "run:remote-control|X=\n"}};
+    QByteArray log;
     for (const auto &[args, expected] : oneShot) {
         log = runCase(s, args);
-        check(log == first + expected, "ANTS-7844-INV-2",
+        check(log == h.first + expected, "ANTS-7844-INV-2",
               std::string("claude ") + args + " must run once, with no update first", log);
     }
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ClaudeUpdateWrapper, VariableSetInFrontReachesClaude) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
     // INV-5 — a variable set in front reaches the real claude.
-    log = runCase(s, "", "bashrc", "X=1");
+    QByteArray log = runCase(s, "", "bashrc", "X=1");
     check(log.endsWith("update\nrun:|X=1\n"), "ANTS-7844-INV-5",
           "X=1 claude must pass X=1 through", log);
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ClaudeUpdateWrapper, CommandClaudeThroughPathSkipsItsOwnFolder) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
     // INV-6 — through PATH alone, the wrapper skips its own folder.
-    log = runCase(s, "--chrome", "path");
+    QByteArray log = runCase(s, "--chrome", "path");
     check(log.endsWith("update\nrun:--chrome|X=\n"), "ANTS-7844-INV-6",
           "command claude must reach the wrapper on PATH, which must find the "
           "real claude after it", log);
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ClaudeUpdateWrapper, FailedOrHungUpdateStillStartsTheSession) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
     // INV-4 — a failed or hung update still starts the session.
-    log = runCase(s, "", "bashrc", {}, "fail");
+    QByteArray log = runCase(s, "", "bashrc", {}, "fail");
     check(log.endsWith("update\nrun:|X=\n"), "ANTS-7844-INV-4",
           "a failed update must still start claude", log);
     QElapsedTimer hung;
@@ -339,21 +394,49 @@ int runMain() {
     log = runCase(s, "", "bashrc", {}, "hang");
     check(log.endsWith("update\nrun:|X=\n") && hung.elapsed() < 6000, "ANTS-7844-INV-4",
           "an update past ANTS_CLAUDE_UPDATE_TIMEOUT must be cut short", log);
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ClaudeUpdateWrapper, ConfigSwitchTurnsUpdatingOff) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
     // INV-3 — the switch in config.json turns updating off.
     {
         QFile cfg(s.cfgDir + "/ants-terminal/config.json");
         if (cfg.open(QIODevice::WriteOnly))
             cfg.write("{\n    \"claude.update_before_session\": false\n}\n");
     }
-    log = runCase(s, "");
-    check(log == first + "run:|X=\n", "ANTS-7844-INV-3",
+    const QByteArray log = runCase(s, "");
+    check(log == h.first + "run:|X=\n", "ANTS-7844-INV-3",
           "\"claude.update_before_session\": false must skip the update", log);
     QFile::remove(s.cfgDir + "/ants-terminal/config.json");
+    EXPECT_EQ(0, expect_finish());
+}
 
-    checkOneUpdate(s);
-    checkSessionNames(s);
+TEST(ClaudeUpdateWrapper, OneUpdatePerTenMinutesAcrossTabs) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    checkOneUpdate(h.s);
+    EXPECT_EQ(0, expect_finish());
+}
 
+TEST(ClaudeUpdateWrapper, SessionIsNamedAfterItsProject) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    checkSessionNames(h.s);
+    EXPECT_EQ(0, expect_finish());
+}
+
+TEST(ClaudeUpdateWrapper, NoTerminalNoUpdate) {
+    expect_reset();
+    Harness h;
+    ASSERT_TRUE(h.setUp());
+    Sandbox &s = h.s;
+    const QString &wrapper = h.wrapper;
     // INV-2 — no terminal, no update.
     QFile::remove(s.log);
     QProcess p;
@@ -362,15 +445,8 @@ int runMain() {
     p.setProcessEnvironment(pe);
     p.start(wrapper, {"--chrome"});
     p.waitForFinished(5000);
-    log = readLog(s.log);
+    const QByteArray log = readLog(s.log);
     check(log == "run:--chrome|X=\n", "ANTS-7844-INV-2",
           "without a terminal the wrapper must not update", log);
-
-    return expect_finish();
-}
-
-}  // namespace
-
-TEST(ClaudeUpdateWrapper, Main) {
-    ASSERT_EQ(0, runMain());
+    EXPECT_EQ(0, expect_finish());
 }

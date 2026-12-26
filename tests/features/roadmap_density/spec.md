@@ -32,10 +32,9 @@ ANTS-1238-INV-9.
 
 ## Invariants tested
 
-The test source uses one `TEST(RoadmapDensity, Main)` block that
-calls `runMain()`; each invariant lives behind a `fail("<label>", …)`
-exit point. The label is what surfaces on stderr on failure and
-is the grep handle for re-implementers.
+The test source has one `TEST` per invariant or group of them; each
+failure goes through `fail("<label>", …)`. The label is what surfaces in
+the failure message and is the grep handle for re-implementers.
 
 | INV    | Statement                                                                                                                                                                                | `fail()` label |
 |--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------|
@@ -54,11 +53,9 @@ INV-2's sentinels: `docs/specs/ANTS-1238-roadmapdialog-v2-density-toggle-compact
 
 ## Exit shape
 
-Exit 0 if all invariants hold. Non-zero exit with a `FAIL: <why>`
-diagnostic to stderr on the first failed invariant — the
-diagnostic names the invariant ID and the specific failure mode
-so a re-implementer can diagnose without re-reading the test
-source.
+Each test passes when its invariants hold. A failed one is reported with
+the invariant ID and the specific failure mode, and the other tests still
+run.
 
 ## Re-open conditions
 
