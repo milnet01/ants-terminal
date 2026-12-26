@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -77,9 +78,7 @@ QStringList bundleIds(const QJsonObject &env, const QString &id) {
     return out;
 }
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 const int kCap = 20480;   // PaginationEngine::kSoftCapBytes default
 

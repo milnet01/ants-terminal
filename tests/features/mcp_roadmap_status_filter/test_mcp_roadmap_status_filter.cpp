@@ -18,6 +18,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <string>
 
@@ -52,9 +53,7 @@ QStringList roadmapQueryStatusEnum() {
     return {};
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 int countOccurrences(const std::string &hay, const std::string &needle) {
     int n = 0;

@@ -7,6 +7,7 @@
 #include "terminalgrid.h"
 #include "vtparser.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <cstdio>
 #include <gtest/gtest.h>
@@ -41,14 +42,6 @@ void expectPos(const char *label, Harness &h, int wantRow, int wantCol) {
                       wantRow, wantCol, h.row(), h.col());
         fail(label, buf);
     }
-}
-
-std::string readFile(const char *path) {
-    std::ifstream f(path);
-    if (!f.good()) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
 }
 
 }  // namespace
@@ -188,7 +181,7 @@ TEST(OriginModeCorrectness, Main) {
     }
 
     // ---------- Source-grep checks: lock the implementation shape ----------
-    const std::string src = readFile(SRC_TERMINALGRID_CPP_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALGRID_CPP_PATH);
     if (src.empty()) {
         fail("SRC", "could not read terminalgrid.cpp at "
                     SRC_TERMINALGRID_CPP_PATH);

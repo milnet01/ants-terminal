@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "../../_support/expect.h"
+#include "../../_support/testfiles.h"
 
 ANTS_TEST_SCOPE();
 
@@ -41,19 +42,13 @@ QStringList rcSources() {
         .split(QLatin1Char(';'), Qt::SkipEmptyParts);
 }
 
-QByteArray readBytes(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
-
 // Byte-for-byte what ants_test::slurpRemoteControl() returns: every listed
 // source, in list order, joined with a newline.
 QByteArray concatenation() {
     QByteArray out;
     for (const QString &p : rcSources()) {
         if (!out.isEmpty()) out += '\n';
-        out += readBytes(p);
+        out += ants_test::slurpBytes(p);
     }
     return out;
 }
@@ -65,7 +60,7 @@ std::vector<qsizetype> tuHeadOffsets() {
     qsizetype off = 0;
     for (const QString &p : rcSources()) {
         heads.push_back(off);
-        off += readBytes(p).size() + 1;   // +1 for the '\n' join
+        off += ants_test::slurpBytes(p).size() + 1;   // +1 for the '\n' join
     }
     return heads;
 }
@@ -194,7 +189,7 @@ TEST(RcTuSplit, NoSingleTuPathMacro) {
 
     QStringList offenders;
     for (const QString &path : filesUnder(testsDir)) {
-        const QByteArray body = readBytes(path);
+        const QByteArray body = ants_test::slurpBytes(path);
         for (const QByteArray &needle : banned) {
             if (body.contains(needle)) {
                 offenders << QDir(QStringLiteral(ANTS_RC_ROOT_DIR)).relativeFilePath(path)
@@ -211,7 +206,7 @@ TEST(RcTuSplit, NoSingleTuPathMacro) {
                .arg(offenders.mid(0, 10).join(QStringLiteral(", "))));
 
     // Arm 2 — CMakeLists.txt: the two macro NAMES only. Not the literal.
-    const QByteArray cmake = readBytes(rootPath("CMakeLists.txt"));
+    const QByteArray cmake = ants_test::slurpBytes(rootPath("CMakeLists.txt"));
     ASSERT_FALSE(cmake.isEmpty());
     expect(!cmake.contains(banned[0]) && !cmake.contains(banned[1]),
            "INV-4/cmake",
@@ -241,7 +236,7 @@ TEST(RcTuSplit, InternalHeaderStaysInternal) {
     for (const QString &dir : {rootPath("src"), rootPath("tests")}) {
         ASSERT_TRUE(QFileInfo::exists(dir)) << dir.toStdString();
         for (const QString &path : filesUnder(dir)) {
-            if (!readBytes(path).contains(include)) continue;
+            if (!ants_test::slurpBytes(path).contains(include)) continue;
             if (permitted.contains(QFileInfo(path).canonicalFilePath())) continue;
             offenders << QDir(QStringLiteral(ANTS_RC_ROOT_DIR)).relativeFilePath(path);
         }
@@ -266,7 +261,7 @@ TEST(RcTuSplit, NoTuExceedsLineCap) {
     constexpr qsizetype kMaxLines = 6000;
 
     for (const QString &path : rcSources()) {
-        const QByteArray body = readBytes(path);
+        const QByteArray body = ants_test::slurpBytes(path);
         expect(!body.isEmpty(), "INV-6/readable",
                QStringLiteral("listed source is empty or unreadable: %1").arg(path));
         if (body.isEmpty()) continue;
@@ -319,7 +314,7 @@ TEST(RcTuSplit, NoSeamInsideAScrapeWindow) {
 
     for (const QString &path : filesUnder(rootPath("tests"))) {
         if (!path.endsWith(QStringLiteral(".cpp"))) continue;
-        const QString text = QString::fromUtf8(readBytes(path));
+        const QString text = QString::fromUtf8(ants_test::slurpBytes(path));
         if (!text.contains(QStringLiteral("slurpRemoteControl"))) continue;
         const QString rel = QDir(QStringLiteral(ANTS_RC_ROOT_DIR)).relativeFilePath(path);
 
@@ -456,7 +451,7 @@ TEST(RcTuSplit, NoSeamInsideAScrapeWindow) {
 TEST(RcTuSplit, LibraryConsumesTheList) {
     expect_reset();
 
-    const QString cmake = QString::fromUtf8(readBytes(rootPath("CMakeLists.txt")));
+    const QString cmake = QString::fromUtf8(ants_test::slurpBytes(rootPath("CMakeLists.txt")));
     ASSERT_FALSE(cmake.isEmpty());
 
     const qsizetype blockStart = cmake.indexOf(QStringLiteral("set(ANTS_RC_SOURCES_REL"));
@@ -558,8 +553,8 @@ TEST(RcTuSplit, Ants7431EachMovedJobHasItsOwnFile) {
     };
 
     for (const Move &m : moves) {
-        const QByteArray to = readBytes(rootPath(m.to));
-        const QByteArray from = readBytes(rootPath(m.from));
+        const QByteArray to = ants_test::slurpBytes(rootPath(m.to));
+        const QByteArray from = ants_test::slurpBytes(rootPath(m.from));
         expect(!from.isEmpty(), "ANTS-7431/readable",
                QStringLiteral("%1 is empty or unreadable").arg(QString::fromUtf8(m.from)));
         expect(to.contains(m.definition), "ANTS-7431/moved-in",

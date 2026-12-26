@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "claudeintegration.h"
 #include "roadmapparse.h"
 
@@ -41,9 +42,7 @@ QStringList roadmapLogEnum(const QString &property) {
     return words;
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // cmdRoadmapLogAppend's body, comments kept (the anchors are comments) or not.
 std::string appendBody(const std::string &cpp) {

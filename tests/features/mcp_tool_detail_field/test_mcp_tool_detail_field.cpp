@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <array>
 #include <cstddef>
@@ -23,9 +24,7 @@ namespace {
 using ants_test::slurpFile;
 using ants_test::squashWhitespace;
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 const std::string &ciSource() {
     static const std::string s =

@@ -1,6 +1,7 @@
 // ANTS-7900 — the project file map. Contract: spec.md beside this file.
 
 #include "../../_support/app_sheet.h"
+#include "../../_support/testfiles.h"
 #include "filemap.h"
 #include "filemapdialog.h"
 
@@ -30,11 +31,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &data) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
-}
+using ants_test::writeFile;
 
 bool git(const QString &dir, const QStringList &args) {
     QProcess p;

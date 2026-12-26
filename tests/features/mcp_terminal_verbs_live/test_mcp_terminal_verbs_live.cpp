@@ -2,6 +2,7 @@
 // real window, through its MCP socket. Contract: spec.md.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "mainwindow.h"
 #include "terminalwidget.h"
@@ -34,11 +35,7 @@ bool waitUntil(const std::function<bool()> &done) {
     return true;
 }
 
-bool writeFile(const QString &path, const QByteArray &text) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
-}
+using ants_test::writeFile;
 
 // The verb's reply text; the server answers one request per connection.
 QString call(const QString &tool, const QJsonObject &args) {

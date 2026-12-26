@@ -26,6 +26,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 bool gitOnPath() {
@@ -44,12 +46,6 @@ bool runGit(const QString &cwd, const QStringList &args) {
     return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
 }
 
-bool writeBytes(const QString &path, const QByteArray &bytes) {
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-           f.write(bytes) == bytes.size();
-}
-
 // git init + a LOCAL identity (never the host's config) + one commit of
 // `relPath`.
 bool makeRepoAndCommit(const QString &dir, const QString &relPath,
@@ -59,7 +55,7 @@ bool makeRepoAndCommit(const QString &dir, const QString &relPath,
                         QStringLiteral("Test")})
         && runGit(dir, {QStringLiteral("config"), QStringLiteral("user.email"),
                         QStringLiteral("test@example.com")})
-        && writeBytes(dir + QLatin1Char('/') + relPath, content)
+        && ants_test::writeFile(dir + QLatin1Char('/') + relPath, content)
         && runGit(dir, {QStringLiteral("add"), relPath})
         && runGit(dir, {QStringLiteral("commit"), QStringLiteral("-q"),
                         QStringLiteral("-m"), QStringLiteral("initial")});
@@ -97,11 +93,11 @@ TEST(ReviewChangesProbeRounds, Ants6620QuotedStatusPathsResolve) {
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("c d.txt"),
                                   "one\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("c d.txt")),
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("c d.txt")),
                            "one\ntwo\nthree\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("a b.txt")),
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("a b.txt")),
                            "spaced-content\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QString::fromUtf8("\xc3\xa9.txt")),
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QString::fromUtf8("\xc3\xa9.txt")),
                            "accent-content\n"));
 
     const QString text = renderOnce(tmp.path());
@@ -169,13 +165,13 @@ TEST(ReviewChangesProbeRounds, Ants6983SubfolderStatusLinksToItsHunk) {
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(QDir().mkpath(tmp.filePath(QStringLiteral("sub"))));
     ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("top.txt"), "t1\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("sub/x.txt")), "x1\n"));
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("sub/x.txt")), "x1\n"));
     ASSERT_TRUE(runGit(tmp.path(), {QStringLiteral("add"), QStringLiteral("sub/x.txt")}));
     ASSERT_TRUE(runGit(tmp.path(), {QStringLiteral("commit"), QStringLiteral("-q"),
                                     QStringLiteral("-m"), QStringLiteral("sub")}));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("top.txt")), "t1\nt2\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("sub/x.txt")), "x1\nx2\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("sub/new.txt")),
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("top.txt")), "t1\nt2\n"));
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("sub/x.txt")), "x1\nx2\n"));
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("sub/new.txt")),
                            "sub-new-content\n"));
 
     const QString html = renderOnce(tmp.filePath(QStringLiteral("sub")), true);
@@ -197,7 +193,7 @@ TEST(ReviewChangesProbeRounds, Ants7117QuotedHeaderPathKeysItsHunk) {
     ASSERT_TRUE(tmp.isValid());
     const QString name = QString::fromUtf8("q\"\xc3\xa9.txt");
     ASSERT_TRUE(makeRepoAndCommit(tmp.path(), name, "one\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(name), "one\ntwo\n"));
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(name), "one\ntwo\n"));
 
     const QString html = renderOnce(tmp.path(), true);
     ASSERT_FALSE(html.isEmpty()) << "the dialog never rendered";
@@ -218,7 +214,7 @@ TEST(ReviewChangesProbeRounds, Ants6983HeaderPathHoldingSpaceBSlashKeysRight) {
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(QDir().mkpath(tmp.filePath(QStringLiteral("x b"))));
     ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("x b/y.txt"), "one\n"));
-    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("x b/y.txt")), "one\ntwo\n"));
+    ASSERT_TRUE(ants_test::writeFile(tmp.filePath(QStringLiteral("x b/y.txt")), "one\ntwo\n"));
 
     const QString html = renderOnce(tmp.path(), true);
     ASSERT_FALSE(html.isEmpty()) << "the dialog never rendered";

@@ -40,6 +40,8 @@
 #include <memory>
 #include <vector>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // Minimal concrete subclass exposing the protected services the test
@@ -97,12 +99,6 @@ QPushButton *findDispatchButton(QWidget *w) {
     return nullptr;
 }
 
-QString readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
-
 // ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
 // event loop delivers it. Pump until `pred()` holds or `budgetMs` elapses.
 template <typename Pred>
@@ -114,12 +110,7 @@ bool pumpUntil(Pred pred, int budgetMs = 5000) {
     return pred();
 }
 
-bool writeFile(const QString &path, const QString &content) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(content.toUtf8());
-    return true;
-}
+using ants_test::writeFile;
 
 }  // namespace
 
@@ -148,7 +139,7 @@ TEST(ReviewDialogBase, INV13_AllocateFoldInIdsCounterFailure) {
                 && reason.contains(QStringLiteral("not-a-number")))
         << "not the corrupt-counter reason: " << reason.toStdString();
     // No write: corrupt counter is left intact.
-    EXPECT_EQ(readFile(counter), QStringLiteral("not-a-number\n"));
+    EXPECT_EQ(ants_test::slurpQString(counter), QStringLiteral("not-a-number\n"));
 }
 
 // INV-29 (ANTS-7259) — a counter that reads fine but cannot be written is
@@ -172,7 +163,7 @@ TEST(ReviewDialogBase, INV29_UnwritableCounterIsNotContention) {
     EXPECT_TRUE(ids.isEmpty());
     EXPECT_FALSE(reason.isEmpty()) << "reason not surfaced";
     EXPECT_FALSE(reason.contains(QStringLiteral("contention"))) << reason.toStdString();
-    EXPECT_EQ(readFile(counter), QStringLiteral("5\n"));
+    EXPECT_EQ(ants_test::slurpQString(counter), QStringLiteral("5\n"));
 }
 
 // INV-31 (ANTS-7340) — a fold-in's id allocation and roadmap write run on a
@@ -203,7 +194,7 @@ TEST(ReviewDialogBase, INV31_FoldInDoesNotWaitOnTheGuiThread) {
         << dlg.lastFoldInError().toStdString();
     ::flock(held, LOCK_UN);
     ::close(held);
-    EXPECT_EQ(readFile(counter), QStringLiteral("5\n"));
+    EXPECT_EQ(ants_test::slurpQString(counter), QStringLiteral("5\n"));
 }
 
 // INV-15 — dispatchOne invokes its callback once and never enters

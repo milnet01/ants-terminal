@@ -14,6 +14,7 @@
 #include <QString>
 #include <csignal>
 #include <string>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -767,8 +768,7 @@ QJsonObject probeBuilt(const QTemporaryDir &tmp, const QJsonValue &build,
 }
 
 QByteArray readProjectFile(const QTemporaryDir &tmp, const char *name) {
-    QFile f(QDir(tmp.path()).filePath(QString::fromLatin1(name)));
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    return ants_test::slurpBytes(QDir(tmp.path()).filePath(QString::fromLatin1(name)));
 }
 
 }  // namespace
@@ -906,11 +906,6 @@ TEST(MutationProbe, Ants5512UnrestoredFileIsNotRebuilt) {
 
 namespace {
 
-QByteArray slurp(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
-
 void spit(const QString &path, const QByteArray &bytes) {
     QFile f(path);
     ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -932,7 +927,7 @@ void orphanJournals(const QString &dir) {
     const qint64 pid = deadPid();
     for (const QString &n : QDir(dir).entryList({QStringLiteral("*.json")}, QDir::Files)) {
         const QString p = QDir(dir).filePath(n);
-        QJsonObject o = QJsonDocument::fromJson(slurp(p)).object();
+        QJsonObject o = QJsonDocument::fromJson(ants_test::slurpBytes(p)).object();
         o[QStringLiteral("pid")] = pid;
         spit(p, QJsonDocument(o).toJson(QJsonDocument::Compact));
     }
@@ -963,7 +958,7 @@ TEST(MutationProbe, Ants5096JournalRestoresALeftoverMutant) {
     const auto rec = MutationJournal::recover(dir);
     ASSERT_EQ(rec.size(), 1);
     EXPECT_EQ(rec.first().outcome.toStdString(), "restored");
-    EXPECT_EQ(slurp(src), QByteArray("original\n"));
+    EXPECT_EQ(ants_test::slurpBytes(src), QByteArray("original\n"));
     EXPECT_EQ(journalCount(dir), 0);
 }
 
@@ -981,7 +976,7 @@ TEST(MutationProbe, Ants5096JournalLeavesAnEditedFile) {
     const auto rec = MutationJournal::recover(dir);
     ASSERT_EQ(rec.size(), 1);
     EXPECT_EQ(rec.first().outcome.toStdString(), "left_edited");
-    EXPECT_EQ(slurp(src), QByteArray("edited by hand\n"));
+    EXPECT_EQ(ants_test::slurpBytes(src), QByteArray("edited by hand\n"));
 }
 
 // ANTS-6486 — a file that exists but cannot be opened is not a missing file:
@@ -1021,7 +1016,7 @@ TEST(MutationProbe, Ants5096JournalSkipsALiveWriter) {
     EXPECT_FALSE(MutationJournal::claim(dir, src, &held));
     EXPECT_TRUE(held);
     EXPECT_TRUE(MutationJournal::recover(dir).isEmpty());
-    EXPECT_EQ(slurp(src), QByteArray("mutant\n"));
+    EXPECT_EQ(ants_test::slurpBytes(src), QByteArray("mutant\n"));
     EXPECT_EQ(journalCount(dir), 1);
 
     // ANTS-8095 — once unclaimed, this process's own journal is a restore that
@@ -1030,7 +1025,7 @@ TEST(MutationProbe, Ants5096JournalSkipsALiveWriter) {
     const auto rec = MutationJournal::recover(dir);
     ASSERT_EQ(rec.size(), 1);
     EXPECT_EQ(rec.first().outcome.toStdString(), "restored");
-    EXPECT_EQ(slurp(src), QByteArray("original\n"));
+    EXPECT_EQ(ants_test::slurpBytes(src), QByteArray("original\n"));
 }
 
 // ANTS-6975 — a crash mid-write() leaves <sha>.json.tmp behind. Recovery
@@ -1104,7 +1099,7 @@ TEST(MutationProbe, Ants5096ProbeRecoversBeforeReadingItsBaseline) {
     EXPECT_EQ(rec.at(0).toObject().value(QStringLiteral("outcome")).toString().toStdString(),
               "restored");
     EXPECT_TRUE(env.value(QStringLiteral("restored_clean")).toBool());
-    EXPECT_EQ(slurp(src), original) << "the probe restored to the leftover mutant";
+    EXPECT_EQ(ants_test::slurpBytes(src), original) << "the probe restored to the leftover mutant";
     EXPECT_EQ(journalCount(dir), 0) << "a clean run left its journal behind";
 }
 
@@ -1129,7 +1124,7 @@ TEST(MutationProbe, Ants5096NoJournalNoMutant) {
     EXPECT_EQ(onlyResult(env).value(QStringLiteral("outcome")).toString().toStdString(),
               std::string("write_failed"));
     EXPECT_FALSE(QFileInfo::exists(sentinel)) << "a test ran against no mutant";
-    EXPECT_EQ(slurp(src), QByteArray(kTwoSiteSource));
+    EXPECT_EQ(ants_test::slurpBytes(src), QByteArray(kTwoSiteSource));
 }
 
 // ANTS-6210 — ctest with a filter that selects nothing is an empty run, not an
@@ -1755,7 +1750,7 @@ TEST(MutationProbe, Ants8095LeftoverJournalRefusesTheProbe) {
     ASSERT_TRUE(child.waitForStarted());
     const QString j = QDir(dir).filePath(
         QDir(dir).entryList({QStringLiteral("*.json")}, QDir::Files).first());
-    QJsonObject o = QJsonDocument::fromJson(slurp(j)).object();
+    QJsonObject o = QJsonDocument::fromJson(ants_test::slurpBytes(j)).object();
     o[QStringLiteral("pid")] = child.processId();
     const QByteArray held = QJsonDocument(o).toJson(QJsonDocument::Compact);
     spit(j, held);
@@ -1765,8 +1760,8 @@ TEST(MutationProbe, Ants8095LeftoverJournalRefusesTheProbe) {
     child.waitForFinished();
     EXPECT_EQ(codeOf(env).rfind("file_busy", 0), 0u)
         << QJsonDocument(env).toJson().toStdString();
-    EXPECT_EQ(slurp(src), mutant);
-    EXPECT_EQ(slurp(j), held);
+    EXPECT_EQ(ants_test::slurpBytes(src), mutant);
+    EXPECT_EQ(ants_test::slurpBytes(j), held);
 }
 
 // ANTS-8095 — an edit saved while the baseline ran survives.
@@ -1783,7 +1778,7 @@ TEST(MutationProbe, Ants8095EditAfterBaselineIsNotWrittenOver) {
          {QStringLiteral("allow_exit_code_baseline"), true}});
     EXPECT_TRUE(env.value(QStringLiteral("concurrent_edit")).toBool())
         << QJsonDocument(env).toJson().toStdString();
-    EXPECT_EQ(slurp(src), QByteArray(kTwoSiteSource) + "# edit\n");
+    EXPECT_EQ(ants_test::slurpBytes(src), QByteArray(kTwoSiteSource) + "# edit\n");
 }
 
 // ANTS-8095 — cached bytecode of the target does not outlive a write.
@@ -1819,7 +1814,7 @@ TEST(MutationProbe, Ants8095TimeoutKillsTheWholeGroup) {
         {{QStringLiteral("timeout_sec"), 5}});
     EXPECT_EQ(onlyResult(env).value(QStringLiteral("outcome")).toString().toStdString(),
               "timed_out");
-    const qint64 pid = slurp(tmp.filePath(QStringLiteral("pid"))).trimmed().toLongLong();
+    const qint64 pid = ants_test::slurpBytes(tmp.filePath(QStringLiteral("pid"))).trimmed().toLongLong();
     ASSERT_GT(pid, 0);
     EXPECT_FALSE(ProcessGroup::pidAlive(pid));
 }
@@ -1837,7 +1832,7 @@ TEST(MutationProbe, Ants8095NonUtf8TargetIsRefused) {
     const QJsonObject env = shProbe(tmp, QStringLiteral("true"));
     EXPECT_EQ(codeOf(env).rfind("not_utf8", 0), 0u)
         << QJsonDocument(env).toJson().toStdString();
-    EXPECT_EQ(slurp(src), latin1);
+    EXPECT_EQ(ants_test::slurpBytes(src), latin1);
 }
 
 // ANTS-8095 — every cargo result line counts, and an empty exit-0 run is not
@@ -1873,7 +1868,7 @@ TEST(MutationProbe, Ants8095UnrestorableLeftoverRefusesTheProbe) {
     orphanJournals(dir);
     const QString j = QDir(dir).filePath(
         QDir(dir).entryList({QStringLiteral("*.json")}, QDir::Files).first());
-    const QByteArray before = slurp(j);
+    const QByteArray before = ants_test::slurpBytes(j);
     // The journal's folder sits under tmp/data, so only new files in tmp fail.
     ASSERT_TRUE(QFile::setPermissions(
         tmp.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
@@ -1883,8 +1878,8 @@ TEST(MutationProbe, Ants8095UnrestorableLeftoverRefusesTheProbe) {
                                           | QFileDevice::ExeOwner);
     EXPECT_EQ(codeOf(env).rfind("write_failed", 0), 0u)
         << QJsonDocument(env).toJson().toStdString();
-    EXPECT_EQ(slurp(src), mutant);
-    EXPECT_EQ(slurp(j), before);
+    EXPECT_EQ(ants_test::slurpBytes(src), mutant);
+    EXPECT_EQ(ants_test::slurpBytes(j), before);
 }
 
 // ANTS-8097 — a missing or non-text `new` reads as empty, which would delete
@@ -1906,7 +1901,7 @@ TEST(MutationProbe, Ants8097MissingOrMistypedNewRefuses) {
         EXPECT_EQ(codeOf(env).rfind("bad_args", 0), 0u)
             << QJsonDocument(env).toJson().toStdString();
         EXPECT_FALSE(QFile::exists(ran));
-        EXPECT_EQ(slurp(src), QByteArray(kTwoSiteSource));
+        EXPECT_EQ(ants_test::slurpBytes(src), QByteArray(kTwoSiteSource));
     }
     // An empty string is a deletion the caller asked for.
     QJsonObject empty = mutation(0);
@@ -1969,7 +1964,7 @@ TEST(MutationProbe, Ants8097UnreadableFileIsNotOverwritten) {
         tmp, QStringLiteral("echo edited > palettes.py; chmod 000 palettes.py"));
     QFile::setPermissions(src, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     EXPECT_FALSE(env.value(QStringLiteral("restored_clean")).toBool(true));
-    EXPECT_EQ(slurp(src), QByteArray("edited\n"));
+    EXPECT_EQ(ants_test::slurpBytes(src), QByteArray("edited\n"));
     EXPECT_EQ(journalCount(MutationJournal::defaultDir()), 1);
 
     QTemporaryDir gone;
@@ -1977,7 +1972,7 @@ TEST(MutationProbe, Ants8097UnreadableFileIsNotOverwritten) {
     const QString other = seedProject(gone);
     const QJsonObject env2 = shProbe(gone, QStringLiteral("rm palettes.py"));
     EXPECT_TRUE(env2.value(QStringLiteral("restored_clean")).toBool());
-    EXPECT_EQ(slurp(other), QByteArray(kTwoSiteSource));
+    EXPECT_EQ(ants_test::slurpBytes(other), QByteArray(kTwoSiteSource));
 }
 
 // ANTS-8097 — the restored source is built once more after the batch, so that

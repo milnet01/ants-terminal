@@ -6,6 +6,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -33,20 +34,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
+using ants_test::writeFile;
 
 bool has(const std::string &hay, const char *needle) {
     return hay.find(needle) != std::string::npos;
@@ -174,7 +162,7 @@ int longestBodyLine(const std::string &md) {
 
 TEST(RoadmapAmendBodyRewrap, WrappedMatchIsRewrappedToTheBodysWidth) {
     Fx fx; ASSERT_TRUE(fx.ok());
-    const int before = longestBodyLine(readAll(roadmapPath(fx.root)).toStdString());
+    const int before = longestBodyLine(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString());
     ASSERT_GT(before, 60);
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(amendReq(fx.root,
@@ -185,7 +173,7 @@ TEST(RoadmapAmendBodyRewrap, WrappedMatchIsRewrappedToTheBodysWidth) {
         << QJsonDocument(resp).toJson().toStdString();
     ASSERT_TRUE(resp.value(QStringLiteral("wrapped_match")).toBool());
     EXPECT_TRUE(resp.value(QStringLiteral("rewrapped")).toBool());
-    const std::string md = readAll(roadmapPath(fx.root)).toStdString();
+    const std::string md = ants_test::slurpBytes(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "keep every one of its words,"));
     EXPECT_LE(longestBodyLine(md), before)
         << "a line is wider than any the body had before:\n" << md;
@@ -225,7 +213,7 @@ TEST(RoadmapAmendBodyRewrap, Ants7001ReplySizesTheWholeBody) {
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
     EXPECT_FALSE(resp.contains(QStringLiteral("rewrapped")));
-    EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
+    EXPECT_TRUE(has(ants_test::slurpBytes(roadmapPath(fx.root)).toStdString(),
                     "  One more perfectly ordinary line closes the paragraph off neatly here.\n"));
     const int before = resp.value(QStringLiteral("body_chars_before")).toInt(-1);
     const int after  = resp.value(QStringLiteral("body_chars")).toInt(-1);

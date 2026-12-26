@@ -25,14 +25,9 @@
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 namespace {
-
-QString readSource(const char *path) {
-    QFile f(QString::fromUtf8(path));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
 
 // A test fixture that isolates the spill cache under a unique per-test
 // QTemporaryDir (ANTS-2154). The default cache root (GenericCacheLocation)
@@ -506,7 +501,7 @@ TEST_F(McpResultOffload, Inv10ReadSpillWiring) {
 // INV-11 — fail-open: offloadBody returns the original body on a write
 // failure (no error, no dangling pointer). Source-scrape the fail-open path.
 TEST_F(McpResultOffload, Inv11FailOpenWiring) {
-    const QString src = readSource(SRC_MCPSPILL_CPP_PATH);
+    const QString src = ants_test::slurpQString(SRC_MCPSPILL_CPP_PATH);
     ASSERT_FALSE(src.isEmpty());
     // All four fail-open exits — ensurePrivateDir / open / short-write /
     // commit — return the original body unchanged.
@@ -526,7 +521,7 @@ TEST_F(McpResultOffload, Inv11FailOpenWiring) {
 // pinned by Ants4397, Ants4474 and Ants4519, which this change leaves passing;
 // this scrape pins the shape of the loop, since time is not asserted here.
 TEST_F(McpResultOffload, Ants5104PreviewLadderIsLinearPerRung) {
-    const QString src = readSource(SRC_MCPSPILL_CPP_PATH);
+    const QString src = ants_test::slurpQString(SRC_MCPSPILL_CPP_PATH);
     ASSERT_FALSE(src.isEmpty());
     EXPECT_FALSE(src.contains(QStringLiteral("QJsonArray probeShape = acc;")))
         << "the ladder copies and re-serialises the whole preview for each row";

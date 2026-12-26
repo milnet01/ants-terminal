@@ -18,13 +18,9 @@
 #include <QString>
 #include <QTemporaryDir>
 
-namespace {
+#include "../../_support/testfiles.h"
 
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
+namespace {
 
 // Seed a project root with docs/specs/<id>.md containing `body`.
 QString seedSpec(const QTemporaryDir &dir, const QString &id,
@@ -353,7 +349,7 @@ TEST(McpSpecLog, HandlerSetStatus) {
     EXPECT_EQ(env.value("id").toString(), "ANTS-9999");
     EXPECT_EQ(env.value("path").toString(), "docs/specs/ANTS-9999.md");
     EXPECT_GT(env.value("line").toInt(), 0);
-    EXPECT_TRUE(QString::fromUtf8(readAll(p)).contains(
+    EXPECT_TRUE(QString::fromUtf8(ants_test::slurpBytes(p)).contains(
         "**Status:** accepted (2026-06-04)"));
 
     // ANTS-4114 — the envelope names the value that was replaced, so a caller
@@ -413,7 +409,7 @@ TEST(McpSpecLog, Refusals) {
 TEST(McpSpecLog, AtomicWriteFailure) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = seedSpec(dir, "ANTS-9999", QString::fromUtf8(kSpec));
-    const QByteArray before = readAll(p);
+    const QByteArray before = ants_test::slurpBytes(p);
 
     RemoteControl rc(nullptr);
     QJsonObject req;
@@ -426,14 +422,14 @@ TEST(McpSpecLog, AtomicWriteFailure) {
 
     EXPECT_FALSE(env.value("ok").toBool());
     EXPECT_EQ(env.value("code").toString(), "write_failed");
-    EXPECT_EQ(readAll(p), before) << "spec must be byte-identical";
+    EXPECT_EQ(ants_test::slurpBytes(p), before) << "spec must be byte-identical";
 }
 
 // T4 — the malformed inv_id half lives in the handler.
 TEST(McpSpecLog, HandlerRefusesMalformedInvId) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = seedSpec(dir, "ANTS-9999", QString::fromUtf8(kSpec));
-    const QByteArray before = readAll(p);
+    const QByteArray before = ants_test::slurpBytes(p);
     RemoteControl rc(nullptr);
     for (const char *bad : {"NOTANINV", "FOO", "INV-x"}) {
         QJsonObject req;
@@ -442,7 +438,7 @@ TEST(McpSpecLog, HandlerRefusesMalformedInvId) {
         const QJsonObject env = rc.cmdSpecLog(req).object();
         EXPECT_EQ(env.value("code").toString(), "bad_args") << bad;
     }
-    EXPECT_EQ(readAll(p), before);
+    EXPECT_EQ(ants_test::slurpBytes(p), before);
 }
 
 // T11 (ANTS-2136) — dry_run previews the landing line + bytes without
@@ -450,7 +446,7 @@ TEST(McpSpecLog, HandlerRefusesMalformedInvId) {
 TEST(McpSpecLog, HandlerDryRunWritesNothing) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = seedSpec(dir, "ANTS-9999", QString::fromUtf8(kSpec));
-    const QByteArray before = readAll(p);
+    const QByteArray before = ants_test::slurpBytes(p);
 
     RemoteControl rc(nullptr);
     auto base = [&]() {
@@ -500,7 +496,7 @@ TEST(McpSpecLog, HandlerDryRunWritesNothing) {
       EXPECT_GT(env.value("bytes").toInt(), 0); }
 
     // None of the three previews touched the spec.
-    EXPECT_EQ(readAll(p), before) << "dry_run must not write the spec";
+    EXPECT_EQ(ants_test::slurpBytes(p), before) << "dry_run must not write the spec";
 }
 
 // ANTS-4364 — the shipped spec skeleton's loop log is a TABLE; this verb only
@@ -1192,7 +1188,7 @@ TEST(McpSpecLog, Ants4959AppendStatusHandler) {
     ASSERT_TRUE(env.value("ok").toBool()) << env.value("error").toString().toStdString();
     EXPECT_EQ(env.value("op").toString(), "append_status");
     EXPECT_EQ(env.value("previous_status").toString(), "spec draft (2026-06-03).");
-    EXPECT_TRUE(QString::fromUtf8(readAll(p)).contains(
+    EXPECT_TRUE(QString::fromUtf8(ants_test::slurpBytes(p)).contains(
         "**Status:** spec draft (2026-06-03). Built 2026-11-03."));
 
     // An empty addition refuses rather than writing a trailing space.
@@ -1489,7 +1485,7 @@ TEST(McpSpecLog, IdRouteRefusesASymlinkOutOfTheRoot) {
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         f.write(kSpec);
     }
-    const QByteArray before = readAll(target);
+    const QByteArray before = ants_test::slurpBytes(target);
 
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     ASSERT_TRUE(QDir(dir.path()).mkpath("docs/specs"));
@@ -1504,7 +1500,7 @@ TEST(McpSpecLog, IdRouteRefusesASymlinkOutOfTheRoot) {
     const QJsonObject env = rc.cmdSpecLog(req).object();
     EXPECT_FALSE(env.value("ok").toBool());
     EXPECT_EQ(env.value("code").toString(), "bad_path");
-    EXPECT_EQ(readAll(target), before) << "the outside file must be untouched";
+    EXPECT_EQ(ants_test::slurpBytes(target), before) << "the outside file must be untouched";
 
     QJsonObject q;
     q["caller_cwd"] = dir.path();
@@ -1551,7 +1547,7 @@ TEST(McpSpecLog, Ants5346AppendLoopFollowsAPointerToASeparateLog) {
 
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString spec = seedSpec(dir, "ANTS-9999", pointerSpec);
-    const QByteArray specBefore = readAll(spec);
+    const QByteArray specBefore = ants_test::slurpBytes(spec);
     ASSERT_TRUE(QDir(dir.path()).mkpath("docs/reviews"));
     const QString log = dir.path() + "/docs/reviews/ANTS-9999-loop-log.md";
     {
@@ -1576,15 +1572,15 @@ TEST(McpSpecLog, Ants5346AppendLoopFollowsAPointerToASeparateLog) {
     EXPECT_EQ(env.value("followed_from").toString(),
               QStringLiteral("docs/specs/ANTS-9999.md"));
     EXPECT_EQ(env.value("row_shape").toString(), QStringLiteral("table"));
-    EXPECT_TRUE(readAll(log).contains("| 2 | 2026-08-02 | y |"));
-    EXPECT_EQ(readAll(spec), specBefore) << "the spec holding the pointer is untouched";
+    EXPECT_TRUE(ants_test::slurpBytes(log).contains("| 2 | 2026-08-02 | y |"));
+    EXPECT_EQ(ants_test::slurpBytes(spec), specBefore) << "the spec holding the pointer is untouched";
 
     // A pointer naming no file refuses not_found and names the file.
     QFile::remove(log);
     const QJsonObject missing = rc.cmdSpecLog(base()).object();
     EXPECT_EQ(missing.value("code").toString(), QStringLiteral("not_found"));
     EXPECT_TRUE(missing.value("error").toString().contains("ANTS-9999-loop-log.md"));
-    EXPECT_EQ(readAll(spec), specBefore);
+    EXPECT_EQ(ants_test::slurpBytes(spec), specBefore);
 
     // A pointer leaving the project refuses bad_path.
     QString escaping = QString::fromUtf8(pointerSpec);
@@ -1670,7 +1666,7 @@ TEST(McpSpecLog, Ants5412AppendInvScrubsLeakedToolMarkup) {
     const QJsonObject env = rc.cmdSpecLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool()) << "append_inv should succeed";
     EXPECT_EQ(env.value("scrubbed_params").toArray(), QJsonArray{"kind"});
-    const QByteArray on = readAll(p);
+    const QByteArray on = ants_test::slurpBytes(p);
     EXPECT_TRUE(on.contains("third invariant."));
     EXPECT_FALSE(on.contains("<parameter"));
     EXPECT_FALSE(on.contains("</invoke>"));

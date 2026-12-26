@@ -22,6 +22,8 @@
 #include <QStringLiteral>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // A pass-headings roadmap (≥2 `#### Pass` + ≥2 `- **Status**:`), section
@@ -106,25 +108,13 @@ const char *kV1 =
     "\n"
     "- \xF0\x9F\x93\x8B [ANTS-0099] **Seed bullet.** Kind: chore.\n";
 
-bool writeFile(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
+using ants_test::writeFile;
 
 QString rmPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral("ROADMAP.md"));
 }
 QString counterPath(const QString &root) {
     return QDir(root).filePath(QStringLiteral(".roadmap-counter"));
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
 }
 
 // Pass roadmaps have no .roadmap-counter by default (INV-10).
@@ -146,7 +136,7 @@ bool okOf(const QJsonObject &o) {
 
 // Find the parsed record for `id` in the on-disk roadmap.
 RoadmapDialog::BulletRecord recById(const QString &root, const QString &id) {
-    const QString md = QString::fromUtf8(readFile(rmPath(root)));
+    const QString md = QString::fromUtf8(ants_test::slurpBytes(rmPath(root)));
     for (const auto &r : RoadmapDialog::parseBullets(md))
         if (r.id == id) return r;
     return {};
@@ -179,7 +169,7 @@ TEST(McpRoadmapLogPassWriter, Inv2AppendWritesPassBlock) {
     EXPECT_EQ(out.value(QStringLiteral("format")).toString(),
               QStringLiteral("pass-headings"));
 
-    const QByteArray after = readFile(rmPath(tmp.path()));
+    const QByteArray after = ants_test::slurpBytes(rmPath(tmp.path()));
     EXPECT_TRUE(after.contains("#### Pass 1.3 Third pass."));
     EXPECT_TRUE(after.contains("- **Status**: done"));
 
@@ -194,7 +184,7 @@ TEST(McpRoadmapLogPassWriter, Inv3AppendRefusals) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(seed(tmp.path(), kPass));
-    const QByteArray before = readFile(rmPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(rmPath(tmp.path()));
     RemoteControl rc(nullptr);
 
     auto base = [&]() {
@@ -220,7 +210,7 @@ TEST(McpRoadmapLogPassWriter, Inv3AppendRefusals) {
     EXPECT_EQ(code(rc.cmdRoadmapLogAppendForTest(noStatus).object()),
               QStringLiteral("bad_args"));
 
-    EXPECT_EQ(readFile(rmPath(tmp.path())), before) << "file untouched";
+    EXPECT_EQ(ants_test::slurpBytes(rmPath(tmp.path())), before) << "file untouched";
 }
 
 // ---- ANTS-7428 — an unknown section is refused as every other roadmap_log
@@ -230,7 +220,7 @@ TEST(McpRoadmapLogPassWriter, Ants7428SectionRefusalRanksCandidates) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(seed(tmp.path(), kPass));
-    const QByteArray before = readFile(rmPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(rmPath(tmp.path()));
     RemoteControl rc(nullptr);
 
     QJsonObject req = baseReq(tmp.path());
@@ -256,7 +246,7 @@ TEST(McpRoadmapLogPassWriter, Ants7428SectionRefusalRanksCandidates) {
     EXPECT_EQ(cased.value(QStringLiteral("format")).toString(),
               QStringLiteral("pass-headings"));
 
-    EXPECT_EQ(readFile(rmPath(tmp.path())), before) << "file untouched";
+    EXPECT_EQ(ants_test::slurpBytes(rmPath(tmp.path())), before) << "file untouched";
 }
 
 // ---- INV-4 — flip by id rewrites only the Status line (byte-diff).
@@ -264,7 +254,7 @@ TEST(McpRoadmapLogPassWriter, Inv4FlipByIdSurgical) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(seed(tmp.path(), kPass));
-    const QByteArray before = readFile(rmPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(rmPath(tmp.path()));
     RemoteControl rc(nullptr);
 
     QJsonObject flip = baseReq(tmp.path());
@@ -274,7 +264,7 @@ TEST(McpRoadmapLogPassWriter, Inv4FlipByIdSurgical) {
     const QJsonObject out = rc.cmdRoadmapLogFlipForTest(flip).object();
     ASSERT_TRUE(okOf(out)) << "code=" << code(out).toStdString();
 
-    const QByteArray after = readFile(rmPath(tmp.path()));
+    const QByteArray after = ants_test::slurpBytes(rmPath(tmp.path()));
     EXPECT_EQ(QString::fromUtf8(after),
               QString::fromUtf8(before).replace(
                   QStringLiteral("- **Status**: todo"),
@@ -302,7 +292,7 @@ TEST(McpRoadmapLogPassWriter, Inv5FlipPreservesStyle) {
     f2[QStringLiteral("to_status")] = QStringLiteral("considered");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(f2).object()));
 
-    const QString after = QString::fromUtf8(readFile(rmPath(tmp.path())));
+    const QString after = QString::fromUtf8(ants_test::slurpBytes(rmPath(tmp.path())));
     // emoji-only stays emoji-only
     EXPECT_TRUE(after.contains(QStringLiteral("- **Status**: ") + kInProgress
                                + QStringLiteral("\n")));
@@ -326,7 +316,7 @@ TEST(McpRoadmapLogPassWriter, Inv6FlipInsertsMissingStatus) {
     flip[QStringLiteral("to_status")] = QStringLiteral("shipped");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(flip).object()));
 
-    const QString after = QString::fromUtf8(readFile(rmPath(tmp.path())));
+    const QString after = QString::fromUtf8(ants_test::slurpBytes(rmPath(tmp.path())));
     EXPECT_TRUE(after.contains(
         QStringLiteral("#### Pass 3.3 NoStatus\n- **Status**: done")));
     EXPECT_EQ(recById(tmp.path(), QStringLiteral("PASS-3-3")).status, kDone);
@@ -347,14 +337,14 @@ TEST(McpRoadmapLogPassWriter, Inv7FlipBatchPartial) {
     fb[QStringLiteral("locators")] = locs;
 
     // A dry run previews the same flips and writes nothing.
-    const QByteArray before = readFile(rmPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(rmPath(tmp.path()));
     QJsonObject preview = fb;
     preview[QStringLiteral("dry_run")] = true;
     const QJsonObject would = rc.cmdRoadmapLogFlipBatchForTest(preview).object();
     EXPECT_TRUE(would.value(QStringLiteral("dry_run")).toBool());
     EXPECT_EQ(would.value(QStringLiteral("would_flip_count")).toInt(), 1);
     EXPECT_FALSE(would.contains(QStringLiteral("flipped_count")));
-    EXPECT_EQ(readFile(rmPath(tmp.path())), before);
+    EXPECT_EQ(ants_test::slurpBytes(rmPath(tmp.path())), before);
 
     const QJsonObject out = rc.cmdRoadmapLogFlipBatchForTest(fb).object();
 
@@ -377,7 +367,7 @@ TEST(McpRoadmapLogPassWriter, Inv8Annotate) {
     ann[QStringLiteral("note")] = QStringLiteral("- **Decision**: keep it.");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(ann).object()));
 
-    const QString after = QString::fromUtf8(readFile(rmPath(tmp.path())));
+    const QString after = QString::fromUtf8(ants_test::slurpBytes(rmPath(tmp.path())));
     EXPECT_TRUE(after.contains(QStringLiteral("- **Decision**: keep it.")));
     // status unchanged
     EXPECT_EQ(recById(tmp.path(), QStringLiteral("PASS-1-1")).status, kInProgress);
@@ -416,7 +406,7 @@ TEST(McpRoadmapLogPassWriter, Ants6928WriterDatesReadTheRoadmapClock) {
     ann[QStringLiteral("note")] = QStringLiteral("plain words");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(ann).object()));
 
-    const QString after = QString::fromUtf8(readFile(rmPath(tmp.path())));
+    const QString after = QString::fromUtf8(ants_test::slurpBytes(rmPath(tmp.path())));
     EXPECT_TRUE(after.contains(
         QStringLiteral("- **Status**: done (2031-05-06). Lanes: a.")))
         << after.toStdString();
@@ -440,7 +430,7 @@ TEST(McpRoadmapLogPassWriter, Inv10NoCounterMutation) {
     req[QStringLiteral("pass")]     = QStringLiteral("1.7");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogAppendForTest(req).object()));
 
-    EXPECT_EQ(readFile(counterPath(tmp.path())), QByteArray("100\n"))
+    EXPECT_EQ(ants_test::slurpBytes(counterPath(tmp.path())), QByteArray("100\n"))
         << "INV-10: .roadmap-counter byte-identical";
 }
 
@@ -457,7 +447,7 @@ TEST(McpRoadmapLogPassWriter, Inv13FirstStatusOnly) {
     flip[QStringLiteral("to_status")] = QStringLiteral("shipped");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogFlipForTest(flip).object()));
 
-    const QString after = QString::fromUtf8(readFile(rmPath(tmp.path())));
+    const QString after = QString::fromUtf8(ants_test::slurpBytes(rmPath(tmp.path())));
     EXPECT_TRUE(after.contains(QStringLiteral(
         "#### Pass 4.1 Two\n- **Status**: done\n- **Status**: todo")))
         << "first Status rewritten, second left as-is";
@@ -489,10 +479,10 @@ TEST(McpRoadmapLogPassWriter, Inv14AppendBatchPartial) {
     ASSERT_TRUE(okOf(out)) << "code=" << code(out).toStdString();
     EXPECT_EQ(out.value(QStringLiteral("applied_count")).toInt(), 1);
     EXPECT_EQ(out.value(QStringLiteral("skipped_count")).toInt(), 1);
-    EXPECT_TRUE(readFile(rmPath(tmp.path())).contains("#### Pass 1.5 Valid."));
+    EXPECT_TRUE(ants_test::slurpBytes(rmPath(tmp.path())).contains("#### Pass 1.5 Valid."));
 
     // all-invalid batch → file untouched.
-    const QByteArray before = readFile(rmPath(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(rmPath(tmp.path()));
     QJsonObject allBad = baseReq(tmp.path());
     allBad[QStringLiteral("section")] = QStringLiteral("active");
     QJsonArray bad;
@@ -500,7 +490,7 @@ TEST(McpRoadmapLogPassWriter, Inv14AppendBatchPartial) {
     allBad[QStringLiteral("bullets")] = bad;
     const QJsonObject out2 = rc.cmdRoadmapLogAppendBatchForTest(allBad).object();
     EXPECT_EQ(out2.value(QStringLiteral("applied_count")).toInt(), 0);
-    EXPECT_EQ(readFile(rmPath(tmp.path())), before) << "all-invalid: untouched";
+    EXPECT_EQ(ants_test::slurpBytes(rmPath(tmp.path())), before) << "all-invalid: untouched";
 
     // ANTS-7273 — an all-invalid dry run still says it was a dry run, as the
     // store path's reply does.
@@ -547,7 +537,7 @@ TEST(McpRoadmapLogPassWriter, Inv14DuplicatePassInOneBatch) {
     ASSERT_EQ(skipped.size(), 1);
     EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("code")).toString(),
               QStringLiteral("id_taken"));
-    EXPECT_FALSE(readFile(rmPath(tmp.path())).contains("Second."));
+    EXPECT_FALSE(ants_test::slurpBytes(rmPath(tmp.path())).contains("Second."));
 }
 
 // ---- INV-15 — append into an empty section lands under its heading.
@@ -564,7 +554,7 @@ TEST(McpRoadmapLogPassWriter, Inv15EmptySection) {
     req[QStringLiteral("pass")]     = QStringLiteral("7.1");
     ASSERT_TRUE(okOf(rc.cmdRoadmapLogAppendForTest(req).object()));
 
-    const QString after = QString::fromUtf8(readFile(rmPath(tmp.path())));
+    const QString after = QString::fromUtf8(ants_test::slurpBytes(rmPath(tmp.path())));
     const int emptyPos = after.indexOf(QStringLiteral("## Empty"));
     const int passPos  = after.indexOf(QStringLiteral("#### Pass 7.1 Into empty."));
     const int otherPos = after.indexOf(QStringLiteral("## Other"));
@@ -652,7 +642,7 @@ TEST(McpRoadmapLogPassWriter, Inv17SeparatorConformsAndBulletEcho) {
     EXPECT_TRUE(bullet.endsWith(QStringLiteral("\n\n---")))
         << "the appended block closes the way this file closes its others";
 
-    const QByteArray after = readFile(rmPath(tmp.path()));
+    const QByteArray after = ants_test::slurpBytes(rmPath(tmp.path()));
     EXPECT_EQ(static_cast<int>(after.count("---")), 3)
         << "one separator per block — the new one included";
     // The reader still synthesises the id, so the round-trip is unaffected.
@@ -673,7 +663,7 @@ TEST(McpRoadmapLogPassWriter, Inv17SeparatorConformsAndBulletEcho) {
     ASSERT_TRUE(okOf(out2));
     EXPECT_FALSE(out2.value(QStringLiteral("bullet")).toString()
                      .contains(QStringLiteral("---")));
-    EXPECT_FALSE(readFile(rmPath(plain.path())).contains("---"));
+    EXPECT_FALSE(ants_test::slurpBytes(rmPath(plain.path())).contains("---"));
 }
 
 // ---- Pure helper — id synthesis strips leading zeros, keeps sub-pass.
@@ -728,7 +718,7 @@ TEST(McpRoadmapLogPassWriter, Ants4354CallLevelPassIsTheBatchFallback) {
     EXPECT_EQ(out.value(QStringLiteral("applied_count")).toInt(), 3);
     EXPECT_EQ(out.value(QStringLiteral("skipped_count")).toInt(), 0);
 
-    const QByteArray md = readFile(rmPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(rmPath(tmp.path()));
     EXPECT_TRUE(md.contains("#### Pass 2.1 Takes the call's pass."));
     EXPECT_TRUE(md.contains("#### Pass 2.2 Names its own."))
         << "a per-bullet pass must override the call-level fallback";
@@ -774,7 +764,7 @@ TEST(McpRoadmapLogPassWriter, Ants6372CallLevelStatusIsTheBatchFallback) {
     ASSERT_TRUE(okOf(out)) << "code=" << code(out).toStdString();
     EXPECT_EQ(out.value(QStringLiteral("applied_count")).toInt(), 2)
         << QJsonDocument(out).toJson().toStdString();
-    const QByteArray md = readFile(rmPath(tmp.path()));
+    const QByteArray md = ants_test::slurpBytes(rmPath(tmp.path()));
     EXPECT_TRUE(md.contains("#### Pass 2.1 Takes the call's status.\n- **Status**: todo"))
         << md.toStdString();
     EXPECT_TRUE(md.contains("#### Pass 2.2 Names its own.\n- **Status**: in-progress"))
