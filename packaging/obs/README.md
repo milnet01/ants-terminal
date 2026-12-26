@@ -95,10 +95,15 @@ spec, `obs-setup.sh` or a release note named in it.
 | SQLite driver package | `qt6-sql-sqlite`, named in the spec | inside `qt6-qtbase` | already in the build root |
 | Test font | `liberation-fonts` | none named | `fonts-ttf-liberation` |
 | Debuginfo flag | on | on | off |
-| Skipped test | `ReviewChangesDiffCap.Ants6515DiffProbeMemoryIsBounded` | none | none |
+| `MALLOC_PERTURB_` | set | not set | not set |
 
 - **SQLite:** Mageia's build lowercases accented letters; most others do not
   (ANTS-5304).
+- **`MALLOC_PERTURB_`:** openSUSE's `aaa_base-malloccheck` sets it, so glibc
+  overwrites each block it allocates or frees. That finds memory bugs, and
+  makes a test that grows a large string slowly run out of time. To see it
+  here, run the test with `MALLOC_PERTURB_=69`. `tests/_support/heapfill.h`
+  turns the fill off for one test (ANTS-6915).
 - **Locale:** `%check` sets `LC_ALL=C.UTF-8` on every target, because a build
   root usually has none (ANTS-3792).
 - **ctest summary:** newer releases print `100% tests passed out of N`, without

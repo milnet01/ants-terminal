@@ -9,6 +9,7 @@
 #include "trace/queries.h"
 #include "trace/trace.h"
 #include "../../_support/peak_memory.h"
+#include "../../_support/heapfill.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 
@@ -964,6 +965,7 @@ TEST_F(TraceServe, Ants6503ManyHitsHoldOnlyAPagesRows) {
 // A Python file's rows are `kind:"code"`, short enough that the held rows fit
 // under the 4 MiB ceiling with room to spare.
 TEST_F(TraceServe, Ants6503PageEndsWhereTheHeldRowsDo) {
+    ants_test::stopHeapFill();   // took 41 s of ctest's 60 s on openSUSE
     constexpr int kLines = 70000;   // past the most rows one page holds
     constexpr int kMaxBytes = 4 * 1024 * 1024;
     QByteArray many;

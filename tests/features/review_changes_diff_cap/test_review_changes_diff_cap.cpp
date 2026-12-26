@@ -26,6 +26,7 @@
 #include "diffviewer.h"
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/heapfill.h"
 #include "../../_support/xdg_guard.h"
 
 #include <QCoreApplication>
@@ -621,13 +622,12 @@ TEST(ReviewChangesDiffCap, Ants6515DiffProbeMemoryIsBounded) {
     GTEST_SKIP() << "ASan keeps freed blocks resident, so the peak measures its quarantine";
 #endif
     if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    ants_test::stopHeapFill();   // ANTS-6915
     QTemporaryDir justOverCap, huge;
     ASSERT_TRUE(makeBigDiff(justOverCap, 2));
     ASSERT_TRUE(makeBigDiff(huge, 30));
     // Warm: first-call allocations, fonts, styles. Timed, because the probe
-    // renders three times inside ctest's 60 s hang limit: an OBS build host
-    // took longer than that (openSUSE_Tumbleweed, 0.7.116 staging) where this
-    // machine takes about a second. Memory is the subject, not speed.
+    // renders three times inside ctest's 60 s hang limit. Memory is the subject, not speed.
     QElapsedTimer warm;
     warm.start();
     if (renderOnce(huge.path(), kRenderBudgetMs).isEmpty() || warm.elapsed() > kRenderBudgetMs / 2)
