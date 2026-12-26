@@ -36,8 +36,8 @@ what it restates, which is what ANTS-4680 removed.
 - **Which thread the verb runs on (ANTS-2132)** — step 2a.
 - **Path validation (ANTS-1295)** — step 4.
 - **Response wrap (ANTS-1294)**, **raw reads (ANTS-2218)** — step 5.
-- **A verb reporting ZERO must say what it looked at (ANTS-4374)** —
-  step 5a.
+- **A verb says what it skipped, and a ZERO says what it looked at
+  (ANTS-4374, ANTS-4675)** — step 5a.
 - **A reply that grows with the project (ANTS-5292)** — step 5b.
 - **Refusal codes** — step 6; the taxonomy itself is
   [mcp-error-codes.md](mcp-error-codes.md).
@@ -221,7 +221,8 @@ place when it saves a Claude session real tokens or round-trips
    membership is a hardcoded list, and `makeRawProp()` on its own ships a
    `raw` argument that is silently inert.
 
-   **5a. A verb reporting ZERO must say what it looked at (ANTS-4374).**
+   **5a. A verb says what it ignored, skipped or dropped, and a ZERO says
+   what it looked at (ANTS-4374, ANTS-4675).**
    The envelope for *"checked, and it is clean"* must not be
    byte-identical to the envelope for *"could not check"*. Every zero a
    verb can emit — `cases_run:0`, `total_raw:0`, `sections_checked:false`,
@@ -248,6 +249,15 @@ place when it saves a Claude session real tokens or round-trips
    independently from three directions in one session; the instances are
    ANTS-4366, ANTS-4370, ANTS-4371, ANTS-4373, and the refusal side of
    ANTS-4350 / ANTS-4368 / ANTS-4387.
+
+   **The same holds for anything the verb ignored, skipped or dropped**, zero
+   or not: an argument, a file, a check, rows past a cap. It names or counts
+   them.
+
+   **Test the disclosure on two runs**: one where something was skipped, where
+   the field names exactly that, and one where nothing was. A caller acts on
+   the field, so a wrong one is worse than none (ANTS-4666, ANTS-4673). Only
+   review checks this rule.
 
    **5b. A read verb whose reply grows with the project must have an answer
    when it gets too big (ANTS-5292).** List it in `mcp::isOffloadEligible`, so
