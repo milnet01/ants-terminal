@@ -45,11 +45,13 @@
 #include "auditdelta.h"     // ANTS-1870 since-last-run findings delta
 #include "auditscope.h"     // ANTS-1504 changed-file resolver
 #include "auditengine.h"    // ANTS-1576 buildVcsProvenanceBlock
+#include "auditproject.h"   // ANTS-1449 the project's quiet rules
 #include "auditfpledger.h"  // ANTS-1820 learned-FP ledger (headless gap)
 #include "featurecoverage.h"  // ANTS-3605 in-process drift lanes (GUI parity)
 #include "secureio.h"       // setOwnerOnlyPerms — 0600 on SARIF/HTML
 #include "secretredact.h"   // ANTS-2188 scrub secret shapes from raw output
 #include "processgroup.h"   // ANTS-5038 stop a tool's whole process tree
+#include "projectsettings.h"
 #include "utf8cut.h"
 #include "workerthread.h"   // kQuitWaitMs
 
@@ -881,8 +883,8 @@ QString allocFallbackPath(const QString &ext) {
 // their document, plain-text tools go line by line.
 struct ParsedOutput {
     int        rawCount = 0;
-    int        suppressedCount = 0;  // ANTS-1820 — learned-FP matches
-    int        outOfScopeCount = 0;  // findings in folders git ignores
+    int        suppressedCount = 0;  // ledger, allowlist and quiet-rule matches
+    int        outOfScopeCount = 0;  // in a path git ignores or the project skips
     QJsonArray samples;  // first N matching lines as {file,line,message,severity}
     // ANTS-1870 — the FULL per-finding set (every non-suppressed finding,
     // not just the `sampleCap` preview), each carrying its `fp`. Bounded at
@@ -1097,6 +1099,12 @@ bool hasUsageBannerMarker(const QString &raw) {
     return false;
 }
 
+// ANTS-1449 — what .ants/project.json says about the audit.
+struct ProjectRules {
+    QList<ProjectSettings::QuietRule> quiet;  // counted as suppressed
+    std::optional<QRegularExpression> skipped;  // paths not counted at all
+};
+
 ParsedOutput parseToolOutput(const QString &tool,
                              const QString &raw,
                              int sampleCap,
@@ -1111,7 +1119,8 @@ ParsedOutput parseToolOutput(const QString &tool,
                              // ignores (AuditEngine::gitIgnoredDirs) and the
                              // root a tool's absolute paths start with.
                              const QStringList &ignoredDirs = {},
-                             const QString &root = {}) {
+                             const QString &root = {},
+                             const ProjectRules &project = {}) {
     ParsedOutput out;
     // ANTS-7860 — ESLint reports even a clean run, so no report means it
     // stopped before checking anything, as on a config it cannot load.
@@ -1132,6 +1141,8 @@ ParsedOutput parseToolOutput(const QString &tool,
         return fileStr.startsWith(QLatin1String("./")) ? fileStr.mid(2) : fileStr;
     };
     const auto outOfScope = [&](const QString &fileStr) {
+        if (project.skipped && project.skipped->match(relPath(fileStr)).hasMatch())
+            return true;
         return !ignoredDirs.isEmpty()
             && AuditEngine::inIgnoredDir(relPath(fileStr), ignoredDirs);
     };
@@ -1142,8 +1153,13 @@ ParsedOutput parseToolOutput(const QString &tool,
     // Finding::checkId does.
     const auto suppressed = [&](const QString &checkId, const QString &fileStr,
                                 const QString &msg) {
+        Finding f;
+        f.source  = tool;
+        f.checkId = checkId;
+        f.message = msg;
         // A ledger entry may name the file either way.
-        if (!isLearnedFp(learnedFps, fileStr, checkId, msg)
+        if (!AuditProject::isQuiet(f, project.quiet)
+            && !isLearnedFp(learnedFps, fileStr, checkId, msg)
             && !isLearnedFp(learnedFps, relPath(fileStr), checkId, msg)
             && !AuditEngine::allowlisted(allowlist, checkId, fileStr, msg))
             return false;
@@ -3290,12 +3306,18 @@ struct FindingFilters {
     // drop findings in them. Not a suppression, so suppressions:"none"
     // leaves it on.
     QStringList gitIgnored;
+    ProjectRules project;
 };
 
-FindingFilters loadFindingFilters(const QString &canonProject,
+FindingFilters loadFindingFilters(const RunRequest &req, const QString &canonProject,
                                   const Suppressions &supp) {
     FindingFilters f;
+    const ProjectSettings::Settings settings = ProjectSettings::load(canonProject);
+    // A call that names its paths asked for them, skipped or not.
+    if (!settings.auditSkip.isEmpty() && req.paths.isEmpty())
+        f.project.skipped.emplace(AuditEngine::skippedPathEre(settings.auditSkip));
     if (supp.on) {
+        f.project.quiet = settings.auditQuietRules;
         f.learnedFps = ants::auditfp::fingerprintSet(
             ants::auditfp::loadEntries(canonProject));
         f.allowlist = AuditEngine::loadAllowlist(supp.allowlistPath);
@@ -3417,10 +3439,10 @@ bool ToolRecorder::record(const QString &tool, const QString &status,
         parseToolOutput(tool, scrubbed, kSamplesPerToolDefault,
                         m_filters.learnedFps, m_filters.allowlist,
                         tr.wholeProject ? m_filters.gitIgnored : QStringList{},
-                        m_canonProject);
+                        m_canonProject, m_filters.project);
     tr.rawCount         = parsed.rawCount;
-    // ANTS-1820 / ANTS-3615 — the runner's two suppression sources (the
-    // learned-FP ledger and `.audit_allowlist.json`) both drop into
+    // The runner's suppression sources (the learned-FP ledger,
+    // `.audit_allowlist.json` and the project's quiet rules) all drop into
     // suppressedCount; afterFilterCount is the raw total minus them.
     tr.afterFilterCount = parsed.rawCount - parsed.suppressedCount;
     tr.samples          = parsed.samples;
@@ -3904,7 +3926,7 @@ RunResult runAudit(const RunRequest &given) {
     }
     slot.held = true;
 
-    const FindingFilters filters = loadFindingFilters(canonProject, suppressions);
+    const FindingFilters filters = loadFindingFilters(req, canonProject, suppressions);
     QHash<QString, QString> toolAbsPath;
     if (!resolveToolPaths(req, canonProject, wantedTools, toolAbsPath, r)) return r;
     ScopePlan scope;

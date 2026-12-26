@@ -144,6 +144,50 @@ TEST(AuditRunAllowlist, Inv3bMissingAndMalformedAreEmpty) {
         << "INV-3: malformed file → empty";
 }
 
+// INV-8 — a headless run obeys .ants/project.json: a rule kept quiet counts as
+// suppressed, and a finding in a path the project skips is not counted.
+TEST(AuditRunAllowlist, Inv8TheProjectsAuditSettingsApply) {
+    QTemporaryDir dir;
+    QTemporaryDir bin;
+    ASSERT_TRUE(dir.isValid() && bin.isValid());
+    ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral(".ants")));
+    ASSERT_TRUE(writeAllowlist(dir.path() + "/.ants/project.json", QStringLiteral(
+        R"({"audit_skip":[{"path":"ext/","by":"owner","at":"2026-12-26"}],)"
+        R"("audit_quiet_rules":[)"
+        R"({"checker":"cppcheck","rule":"unreadVariable","by":"owner","at":"2026-12-26"},)"
+        R"({"checker":"ruff","rule":"UP031","by":"owner","at":"2026-12-26"}]})")));
+    const auto fake = [&bin](const char *tool, const char *script) {
+        const QString path = bin.filePath(QLatin1String(tool));
+        return writeAllowlist(path, QStringLiteral("#!/bin/sh\n") + QLatin1String(script))
+            && QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                           | QFileDevice::ExeOwner);
+    };
+    ASSERT_TRUE(fake("cppcheck",
+        "echo 'src/a.cpp:1:1: style: unused [unreadVariable]' >&2\n"
+        "echo 'src/a.cpp:2:1: error: null [nullPointer]' >&2\n"
+        "echo 'ext/b.cpp:3:1: error: null [nullPointer]' >&2\n"));
+    ASSERT_TRUE(fake("ruff",
+        "echo '[{\"filename\":\"a.py\",\"code\":\"UP031\",\"message\":\"old format\"},"
+        "{\"filename\":\"a.py\",\"code\":\"F401\",\"message\":\"unused\"}]'\n"));
+    ants_test::XdgGuard env;
+    env.setEnv("PATH", bin.path().toLocal8Bit() + ":" + qgetenv("PATH"));
+
+    const auto counts = [&dir](const QString &mode) {
+        AuditRunner::RunRequest req;
+        req.projectRoot      = dir.path();
+        req.tools            = {QStringLiteral("cppcheck"), QStringLiteral("ruff")};
+        req.suppressionsMode = mode;
+        const AuditRunner::RunResult r = AuditRunner::runAudit(req);
+        const auto c = r.byTool.value(QStringLiteral("cppcheck"));
+        const auto p = r.byTool.value(QStringLiteral("ruff"));
+        return QStringLiteral("%1/%2 %3/%4 %5").arg(c.afterFilterCount).arg(c.rawCount)
+            .arg(p.afterFilterCount).arg(p.rawCount).arg(r.error).trimmed().toStdString();
+    };
+    EXPECT_EQ(counts(QStringLiteral("auto")), "1/2 1/2");
+    EXPECT_EQ(counts(QStringLiteral("none")), "2/2 2/2")
+        << "\"none\" kept a rule quiet, or counted a skipped path";
+}
+
 // INV-4 — an unrecognised `suppressions` value refuses bad_args rather than
 // being silently ignored. Refusal lands before any tool is resolved.
 TEST(AuditRunAllowlist, Inv4UnknownSuppressionsModeRefuses) {

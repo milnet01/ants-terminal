@@ -55,6 +55,12 @@ rather than duplicating the matcher.
   delegate. `AuditDialog::AllowlistEntry` is an alias of
   `AuditEngine::AllowlistEntry`.
 
+- **INV-8 / The project's audit settings apply (ANTS-1449).** A finding of a
+  rule in `.ants/project.json`'s `audit_quiet_rules` counts as suppressed,
+  matched as the audit window does (`AuditProject::isQuiet`);
+  `suppressions:"none"` shows it. A finding in an `audit_skip` path is not
+  counted in any mode, unless the call names `paths` itself.
+
 - **INV-7 / `formats` is honoured or refused, never ignored (ANTS-3626).**
   The same silent-no-op class as INV-4, found by the ANTS-1351 cold-eyes
   pass. `formats` was only ever probed via `contains("sarif")` /
