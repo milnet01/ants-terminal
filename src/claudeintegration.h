@@ -2,7 +2,6 @@
 
 #include <QObject>
 #include <QTimer>
-#include <QProcessEnvironment>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFileSystemWatcher>
@@ -742,9 +741,6 @@ public:
     static QString projectMemory(const QString &projectEncoded);
     static QString decodeProjectPath(const QString &encoded);
     static QString encodeProjectPath(const QString &path);
-
-    // Environment setup
-    static QProcessEnvironment claudeEnv();
 
     // Exposed for tests/features/claude_status_bar/. Driving the transcript
     // parser directly with a synthetic .jsonl file is how the feature test
