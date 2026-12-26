@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -332,12 +333,6 @@ QString seedDoc(const QTemporaryDir &dir, const char *body = kDoc) {
     return p;
 }
 
-QString slurp(const QString &p) {
-    QFile f(p);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
-
 // One range edit over doc.txt, with whatever fields the caller supplies.
 QJsonObject runEdit(const QString &root, const QJsonObject &edit) {
     RemoteControl rc(nullptr);
@@ -375,7 +370,7 @@ TEST(McpApplyEdits, Ants3711RangeReplacesAndKeepsTrailingNewline) {
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_EQ(env.value("edits_applied").toInt(), 1);
     EXPECT_EQ(env.value("edits_skipped").toInt(), 0);
-    EXPECT_EQ(slurp(p), QStringLiteral("alpha\nBETA\nDELTA\nepsilon\n"));
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("alpha\nBETA\nDELTA\nepsilon\n"));
 }
 
 // INV-10 — an empty `new` DELETES the range. A blank line left behind would be
@@ -389,7 +384,7 @@ TEST(McpApplyEdits, Ants3711EmptyNewDeletesTheRange) {
                               QStringLiteral("delta"), QString()));
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_EQ(env.value("edits_applied").toInt(), 1);
-    EXPECT_EQ(slurp(p), QStringLiteral("alpha\nepsilon\n"));
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("alpha\nepsilon\n"));
 }
 
 // INV-11 — the staleness guard. A number that no longer names the line the
@@ -398,7 +393,7 @@ TEST(McpApplyEdits, Ants3711EmptyNewDeletesTheRange) {
 TEST(McpApplyEdits, Ants3711StaleRangeRefusesAndLeavesFileIntact) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = seedDoc(dir); ASSERT_FALSE(p.isEmpty());
-    const QString before = slurp(p);
+    const QString before = ants_test::slurpQString(p);
 
     // Right shape, wrong coordinates — the range has drifted by one.
     const QJsonObject env = runEdit(
@@ -411,7 +406,7 @@ TEST(McpApplyEdits, Ants3711StaleRangeRefusesAndLeavesFileIntact) {
     EXPECT_EQ(env.value("skipped").toArray().at(0).toObject()
                   .value("reason").toString(),
               QStringLiteral("range_mismatch"));
-    EXPECT_EQ(slurp(p), before) << "a refused range must not write";
+    EXPECT_EQ(ants_test::slurpQString(p), before) << "a refused range must not write";
 
     // Past EOF is a distinct reason — out of bounds, not a mismatch.
     const QJsonObject oob = runEdit(
@@ -421,7 +416,7 @@ TEST(McpApplyEdits, Ants3711StaleRangeRefusesAndLeavesFileIntact) {
     EXPECT_EQ(oob.value("skipped").toArray().at(0).toObject()
                   .value("reason").toString(),
               QStringLiteral("range_out_of_bounds"));
-    EXPECT_EQ(slurp(p), before);
+    EXPECT_EQ(ants_test::slurpQString(p), before);
 
     // ANTS-6628 — the empty text after the final '\n' is not a line 6: a
     // range naming it is out of bounds, and the file keeps its newline.
@@ -431,7 +426,7 @@ TEST(McpApplyEdits, Ants3711StaleRangeRefusesAndLeavesFileIntact) {
     EXPECT_EQ(phantom.value("skipped").toArray().at(0).toObject()
                   .value("reason").toString(),
               QStringLiteral("range_out_of_bounds"));
-    EXPECT_EQ(slurp(p), before);
+    EXPECT_EQ(ants_test::slurpQString(p), before);
 }
 
 // INV-12 — the selectors are mutually exclusive, and a range without its
@@ -511,7 +506,7 @@ TEST(McpApplyEdits, Ants3711EarlierEditShiftsLaterRangeAndTheGuardCatchesIt) {
                   .value("reason").toString(),
               QStringLiteral("range_mismatch"));
     // Line 4 after the deletion is "epsilon", not "delta" — and it survives.
-    EXPECT_EQ(slurp(p), QStringLiteral("alpha\ngamma\ndelta\nepsilon\n"));
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("alpha\ngamma\ndelta\nepsilon\n"));
 }
 
 // ANTS-4427 — the skip above names its cause. An earlier edit in the same call
@@ -558,7 +553,7 @@ TEST(McpApplyEdits, Ants4427RangeMismatchNamesTheEarlierEditThatShiftedIt) {
     EXPECT_EQ(gone.value("reason").toString(), QStringLiteral("range_mismatch"));
     EXPECT_FALSE(gone.contains(QStringLiteral("shifted_by")));
     // Diagnosis only: nothing beyond the deletion is written.
-    EXPECT_EQ(slurp(p), QStringLiteral("alpha\ngamma\ndelta\nepsilon\n"));
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("alpha\ngamma\ndelta\nepsilon\n"));
 }
 
 // ANTS-4473 — an `ambiguous` skip names WHERE the occurrences are. Filed off a
@@ -786,7 +781,7 @@ TEST(McpApplyEdits, Ants4936OldTextNewTextAreAcceptedAliases) {
         << "ANTS-4936: old_text/new_text must apply, not refuse: "
         << QJsonDocument(env).toJson(QJsonDocument::Compact).constData();
     EXPECT_EQ(env.value("edits_applied").toInt(), 1);
-    EXPECT_EQ(slurp(p), QStringLiteral("alpha\nbeta\nGAMMA\ndelta\nepsilon\n"));
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("alpha\nbeta\nGAMMA\ndelta\nepsilon\n"));
 }
 
 // ANTS-6365 — two spellings of `old` or `new` in one edit refuse
@@ -806,7 +801,7 @@ TEST(McpApplyEdits, Ants6365TwoSpellingsRefuseAndLeaveTheFile) {
     const QJsonObject env = runEdit(dir.path(), e);
     EXPECT_FALSE(env.value("ok").toBool(true));
     EXPECT_EQ(env.value("code").toString(), QStringLiteral("bad_op_combo"));
-    EXPECT_EQ(slurp(p), QStringLiteral("alpha\nbeta\ngamma\ndelta\nepsilon\n"))
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("alpha\nbeta\ngamma\ndelta\nepsilon\n"))
         << "ANTS-6365: a refused edit must not touch the file";
 }
 
@@ -835,7 +830,7 @@ TEST(McpApplyEdits, Ants4936TopLevelPathSuppliesTheTarget) {
         << "ANTS-4936: a batch-level path must supply the target: "
         << QJsonDocument(env).toJson(QJsonDocument::Compact).constData();
     EXPECT_EQ(env.value("edits_applied").toInt(), 2);
-    EXPECT_EQ(slurp(p), QStringLiteral("ALPHA\nbeta\ngamma\ndelta\nEPSILON\n"));
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("ALPHA\nbeta\ngamma\ndelta\nEPSILON\n"));
 }
 
 // A per-edit path still wins over the batch-level one, so the default can never
@@ -859,8 +854,8 @@ TEST(McpApplyEdits, Ants4936PerEditPathWinsOverTheBatchDefault) {
 
     const QJsonObject env = rc.cmdApplyEdits(req).object();
     ASSERT_TRUE(env.value("ok").toBool());
-    EXPECT_EQ(slurp(other), QStringLiteral("ZETA\n"));
-    EXPECT_EQ(slurp(p), QStringLiteral("alpha\nbeta\ngamma\ndelta\nepsilon\n"))
+    EXPECT_EQ(ants_test::slurpQString(other), QStringLiteral("ZETA\n"));
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("alpha\nbeta\ngamma\ndelta\nepsilon\n"))
         << "ANTS-4936: the batch default must not touch a file the edit "
            "named away from";
 }
@@ -1069,13 +1064,13 @@ TEST(McpApplyEdits, Ants5414EditsPastTheCapRefuseAndWriteNothing) {
             EXPECT_TRUE(env.value(QStringLiteral("error")).toString()
                             .contains(QStringLiteral("100")))
                 << "the refusal names the cap";
-            EXPECT_EQ(slurp(p), QString::fromUtf8(kDoc))
+            EXPECT_EQ(ants_test::slurpQString(p), QString::fromUtf8(kDoc))
                 << "a refused batch writes nothing";
         } else {
             EXPECT_NE(env.value(QStringLiteral("code")).toString(),
                       QStringLiteral("bad_args"))
                 << "100 edits is inside the cap";
-            EXPECT_TRUE(slurp(p).startsWith(QStringLiteral("ALPHA")));
+            EXPECT_TRUE(ants_test::slurpQString(p).startsWith(QStringLiteral("ALPHA")));
         }
     }
 }
@@ -1130,9 +1125,9 @@ TEST(McpApplyEdits, Ants5155AllOrNothingRefusesAndWritesNothing) {
     ASSERT_EQ(skipped.size(), 1);
     EXPECT_EQ(skipped.at(0).toObject().value(QStringLiteral("index")).toInt(), 1);
     EXPECT_EQ(r.value(QStringLiteral("would_apply_count")).toInt(), 1);
-    EXPECT_EQ(slurp(dir.path() + QStringLiteral("/first.txt")),
+    EXPECT_EQ(ants_test::slurpQString(dir.path() + QStringLiteral("/first.txt")),
               QStringLiteral("one\ntwo\n")) << "nothing may be written";
-    EXPECT_EQ(slurp(dir.path() + QStringLiteral("/doc.txt")),
+    EXPECT_EQ(ants_test::slurpQString(dir.path() + QStringLiteral("/doc.txt")),
               QString::fromUtf8(kDoc));
 }
 
@@ -1148,9 +1143,9 @@ TEST(McpApplyEdits, Ants5155AllOrNothingWritesAWholeBatch) {
         << QJsonDocument(r).toJson().toStdString();
     EXPECT_EQ(r.value(QStringLiteral("files_written")).toInt(), 2);
     EXPECT_EQ(r.value(QStringLiteral("edits_applied")).toInt(), 2);
-    EXPECT_EQ(slurp(dir.path() + QStringLiteral("/first.txt")),
+    EXPECT_EQ(ants_test::slurpQString(dir.path() + QStringLiteral("/first.txt")),
               QStringLiteral("ONE\ntwo\n"));
-    EXPECT_TRUE(slurp(dir.path() + QStringLiteral("/doc.txt"))
+    EXPECT_TRUE(ants_test::slurpQString(dir.path() + QStringLiteral("/doc.txt"))
                     .contains(QLatin1String("BETA")));
 }
 
@@ -1165,7 +1160,7 @@ TEST(McpApplyEdits, Ants5155DryRunPreviewsTheRefusal) {
     EXPECT_EQ(r.value(QStringLiteral("code")).toString().toStdString(),
               "all_or_nothing_refused");
     EXPECT_TRUE(r.value(QStringLiteral("dry_run")).toBool());
-    EXPECT_EQ(slurp(dir.path() + QStringLiteral("/first.txt")),
+    EXPECT_EQ(ants_test::slurpQString(dir.path() + QStringLiteral("/first.txt")),
               QStringLiteral("one\ntwo\n"));
 }
 
@@ -1177,7 +1172,7 @@ TEST(McpApplyEdits, Ants5155NonBooleanFlagRefuses) {
     edits.append(ants5155Edit("first.txt", "one", "ONE"));
     const QJsonObject r = ants5155Run(dir, edits, QStringLiteral("yes"));
     EXPECT_EQ(r.value(QStringLiteral("code")).toString().toStdString(), "bad_args");
-    EXPECT_EQ(slurp(dir.path() + QStringLiteral("/first.txt")),
+    EXPECT_EQ(ants_test::slurpQString(dir.path() + QStringLiteral("/first.txt")),
               QStringLiteral("one\ntwo\n"));
 }
 
@@ -1200,7 +1195,7 @@ TEST(McpApplyEdits, Ants6467ConcurrentEditIsNotOverwritten) {
     const QJsonObject env = runEdit(dir.path(), e);
     ApplyEdits::setBeforeWriteHookForTest({});
 
-    EXPECT_EQ(slurp(p), QStringLiteral("another session\n"))
+    EXPECT_EQ(ants_test::slurpQString(p), QStringLiteral("another session\n"))
         << "the other session's edit was overwritten";
     EXPECT_EQ(env.value("edits_applied").toInt(), 0);
     ASSERT_EQ(env.value("skipped").toArray().size(), 1);

@@ -18,6 +18,8 @@
 
 
 #include <gtest/gtest.h>
+
+#include "../../_support/testfiles.h"
 using FeatureCoverage::SpecToken;
 using FeatureCoverage::ChangelogBullet;
 
@@ -311,13 +313,7 @@ void testMatchEmptyTitleList() {
 // On-disk runners (invariants 18-22)
 // ---------------------------------------------------------------------------
 
-bool writeFile(const QString &path, const QString &content) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(content.toUtf8());
-    return true;
-}
+using ants_test::writeFile;
 
 // INV-18 / INV-19 — a spec citing its own sibling test file is not drift,
 // but a symbol that exists nowhere still is. Models the ANTS-4098 report:

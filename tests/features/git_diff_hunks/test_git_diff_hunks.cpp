@@ -20,6 +20,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/testfiles.h"
+
 using GitWrap::DiffFile;
 using GitWrap::DiffHunk;
 
@@ -235,12 +237,6 @@ bool git6650(const QString &cwd, const QStringList &args) {
            p.exitCode() == 0;
 }
 
-bool write6650(const QString &path, const QByteArray &bytes) {
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-           f.write(bytes) == bytes.size();
-}
-
 }  // namespace
 
 // INV-10 (ANTS-6650) — git_state op:diff names files as they are on disk
@@ -255,8 +251,8 @@ TEST(GitDiffHunks, Ants6650GitStateDiffIgnoresUserDiffSettings) {
                                QStringLiteral("true")}));
     const QString spaced = QStringLiteral("my file.txt");
     const QString accented = QString::fromUtf8("caf\xc3\xa9.txt");
-    ASSERT_TRUE(write6650(root + QLatin1Char('/') + spaced, "one\n"));
-    ASSERT_TRUE(write6650(root + QLatin1Char('/') + accented, "one\n"));
+    ASSERT_TRUE(ants_test::writeFile(root + QLatin1Char('/') + spaced, "one\n"));
+    ASSERT_TRUE(ants_test::writeFile(root + QLatin1Char('/') + accented, "one\n"));
     ASSERT_TRUE(git6650(root, {QStringLiteral("add"), QStringLiteral("-A")}));
 
     RemoteControl rc(nullptr);

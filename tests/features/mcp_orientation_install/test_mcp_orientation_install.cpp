@@ -20,6 +20,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "antsversion.h"
 
 #include <sys/stat.h>
@@ -47,12 +48,6 @@
 namespace MO = ants::mcp_orientation;
 
 namespace {
-
-QByteArray readFileBytes(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
-    return f.readAll();
-}
 
 bool writeFileBytes(const QString &path, const QByteArray &body) {
     QFileInfo fi(path);
@@ -124,7 +119,7 @@ TEST(McpOrientation_Inv2, FirstLaunchWritesFresh) {
     EXPECT_TRUE(r.ok) << r.warning.toStdString();
     EXPECT_TRUE(QFile::exists(scriptPathIn(tmp.path())));
 
-    const QByteArray got = readFileBytes(scriptPathIn(tmp.path()));
+    const QByteArray got = ants_test::slurpBytes(scriptPathIn(tmp.path()));
     const QByteArray want = MO::orientationScriptTemplate()
                                 .arg(QStringLiteral(ANTS_VERSION)).toUtf8();
     EXPECT_EQ(got, want);
@@ -136,7 +131,7 @@ TEST(McpOrientation_Inv1, IdempotentRewrite) {
     auto r1 = MO::installAt(tmp.path());
     ASSERT_TRUE(r1.ok);
 
-    const QByteArray before = readFileBytes(scriptPathIn(tmp.path()));
+    const QByteArray before = ants_test::slurpBytes(scriptPathIn(tmp.path()));
     const QByteArray path = QFile::encodeName(scriptPathIn(tmp.path()));
     struct stat stBefore{};
     ASSERT_EQ(::stat(path.constData(), &stBefore), 0);
@@ -147,7 +142,7 @@ TEST(McpOrientation_Inv1, IdempotentRewrite) {
     auto r2 = MO::installAt(tmp.path());
     ASSERT_TRUE(r2.ok);
 
-    const QByteArray after = readFileBytes(scriptPathIn(tmp.path()));
+    const QByteArray after = ants_test::slurpBytes(scriptPathIn(tmp.path()));
     EXPECT_EQ(before, after);
     // Marker version matched AND body byte-identical → no rewrite: a
     // replaced file has a new inode, one written in place a new change time.
@@ -183,7 +178,7 @@ TEST(McpOrientation_Inv1, InVersionBodyRefresh) {
     auto r = MO::installAt(tmp.path());
     ASSERT_TRUE(r.ok) << r.warning.toStdString();
 
-    const QByteArray after = readFileBytes(scriptPathIn(tmp.path()));
+    const QByteArray after = ants_test::slurpBytes(scriptPathIn(tmp.path()));
     EXPECT_EQ(after, canonical)
         << "ANTS-2038: a marker-present file with a stale body (same "
            "version) must be rewritten to the canonical template";
@@ -205,7 +200,7 @@ TEST(McpOrientation_Inv2, UserOwnedPreserved) {
     EXPECT_TRUE(r.ok);
     EXPECT_FALSE(r.warning.isEmpty()) << "expected user-owned warning";
 
-    EXPECT_EQ(readFileBytes(p), userBody) << "user-owned script overwritten";
+    EXPECT_EQ(ants_test::slurpBytes(p), userBody) << "user-owned script overwritten";
 }
 
 // INV-3 — settings merge is idempotent on the marker substring.
@@ -228,7 +223,7 @@ TEST(McpOrientation_Inv3, NoOpInstallLeavesSettingsUntouched) {
         QJsonDocument(readSettings(tmp.path())).toJson(QJsonDocument::Compact);
     ASSERT_TRUE(writeFileBytes(sp, compact));
     ASSERT_TRUE(MO::installAt(tmp.path()).ok);
-    EXPECT_EQ(readFileBytes(sp), compact)
+    EXPECT_EQ(ants_test::slurpBytes(sp), compact)
         << "an install with nothing to change rewrote settings.json";
 }
 
@@ -251,7 +246,7 @@ TEST(McpOrientation_Inv3, CanonicalEntryKeepsItsPlace) {
     ASSERT_TRUE(writeFileBytes(sp, before));
 
     ASSERT_TRUE(MO::installAt(tmp.path()).ok);
-    EXPECT_EQ(readFileBytes(sp), before)
+    EXPECT_EQ(ants_test::slurpBytes(sp), before)
         << "an install moved an entry that was already right";
 }
 
@@ -316,7 +311,7 @@ TEST(McpOrientation_Inv3, SweepsExistingDuplicates) {
     const auto sessions = root.value("hooks").toObject()
                               .value("SessionStart").toArray();
     // Dump the file content for diagnostics.
-    const QByteArray dump = readFileBytes(sp);
+    const QByteArray dump = ants_test::slurpBytes(sp);
     EXPECT_EQ(sessions.size(), 1)
         << "stale duplicates not swept: " << sessions.size()
         << " SessionStart entries remain. File content:\n"
@@ -411,7 +406,7 @@ TEST(McpOrientation_Inv4, SettingsMergeKeepsTheLayout) {
     ASSERT_TRUE(writeFileBytes(sp, head + tail));
 
     ASSERT_TRUE(MO::installAt(tmp.path()).ok);
-    const QByteArray merged = readFileBytes(sp);
+    const QByteArray merged = ants_test::slurpBytes(sp);
     EXPECT_EQ(countAntsEntries(readSettings(tmp.path())), 1);
     EXPECT_TRUE(merged.startsWith(head + ",\n  \"hooks\": {\n    \"SessionStart\": ["))
         << merged.constData();
@@ -644,7 +639,7 @@ TEST(McpOrientation_Inv13, BadJsonNoClobber) {
     EXPECT_FALSE(r.ok);
     EXPECT_FALSE(r.warning.isEmpty());
     // File still on disk + byte-identical to garbage.
-    EXPECT_EQ(readFileBytes(sp), garbage);
+    EXPECT_EQ(ants_test::slurpBytes(sp), garbage);
 }
 
 // ANTS-5104 — valid JSON whose hooks value has the wrong type is refused the
@@ -661,7 +656,7 @@ TEST(McpOrientation_Inv13, WrongTypedHooksNoClobber) {
         auto r = MO::installAt(tmp.path());
         EXPECT_FALSE(r.ok) << body.constData();
         EXPECT_FALSE(r.warning.isEmpty()) << body.constData();
-        EXPECT_EQ(readFileBytes(sp), body) << "overwrote " << body.constData();
+        EXPECT_EQ(ants_test::slurpBytes(sp), body) << "overwrote " << body.constData();
     }
 }
 
@@ -677,7 +672,7 @@ TEST(McpOrientation_Inv15, ConcurrentEditIsNotOverwritten) {
     MO::setBeforeCommitHookForTest({});
     EXPECT_FALSE(r.ok);
     EXPECT_FALSE(r.warning.isEmpty());
-    EXPECT_EQ(readFileBytes(sp), theirs) << "the other writer's edit was lost";
+    EXPECT_EQ(ants_test::slurpBytes(sp), theirs) << "the other writer's edit was lost";
 }
 
 // INV-15 (ANTS-6471) — another Ants writer holding the settings.json lock
@@ -691,7 +686,7 @@ TEST(McpOrientation_Inv15, HeldLockRefusesTheMerge) {
     ASSERT_TRUE(held.acquired());
     const auto r = MO::installAt(tmp.path());
     EXPECT_FALSE(r.ok);
-    EXPECT_EQ(readFileBytes(sp), before) << "merged while another writer held the lock";
+    EXPECT_EQ(ants_test::slurpBytes(sp), before) << "merged while another writer held the lock";
 }
 
 // INV-6 / INV-7 / INV-14 — source-grep contracts.
@@ -701,14 +696,6 @@ TEST(McpOrientation_Inv15, HeldLockRefusesTheMerge) {
 //           m_claudeIntegration->startMcpServer(mcpSocket) in mainwindow.cpp.
 
 // Helper: read whole file as QString.
-namespace {
-QString slurp(const char *path) {
-    QFile f(QString::fromUtf8(path));
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
-}  // namespace
-
 // Project source paths are baked in via CMake -D defines; provide a
 // fallback so the file compiles outside the bundle for development
 // convenience.
@@ -726,7 +713,7 @@ QString slurp(const char *path) {
 // run would touch the real ~/.claude, so this is a source-grep contract:
 // the guard, its home-tree comparison, and the ok:true skip must be present.
 TEST(McpOrientation_Ants3562, SplitTreeInstallGuardPresent) {
-    const QString src = slurp(SRC_MCPORIENTATION_CPP);
+    const QString src = ants_test::slurpQString(SRC_MCPORIENTATION_CPP);
     ASSERT_FALSE(src.isEmpty()) << "could not read " SRC_MCPORIENTATION_CPP;
     EXPECT_TRUE(src.contains(QStringLiteral("ANTS-3562")))
         << "split-tree guard anchor missing from installAt";
@@ -746,7 +733,7 @@ TEST(McpOrientation_Ants3562, SplitTreeInstallGuardPresent) {
 // ANTS-7445 (F477) — the merge is named steps: read, shape check, write, and
 // the outcome of a write, not one long body.
 TEST(McpOrientation_Ants7445, MergeSettingsSplitIntoNamedSteps) {
-    const QString src = slurp(SRC_MCPORIENTATION_CPP);
+    const QString src = ants_test::slurpQString(SRC_MCPORIENTATION_CPP);
     ASSERT_FALSE(src.isEmpty()) << "could not read " SRC_MCPORIENTATION_CPP;
     for (const char *name : {"readSettingsFile(", "hooksShapeIsMergeable(",
                              "canonicalSessionStartEntry(",
@@ -926,7 +913,7 @@ TEST(McpOrientation_Ants5730, LegacyManagedScriptMovesAndTheHookFollows) {
     auto r = MO::installAt(tmp.path());
     ASSERT_TRUE(r.ok) << r.warning.toStdString();
 
-    EXPECT_EQ(readFileBytes(scriptPathIn(tmp.path())), managedBody());
+    EXPECT_EQ(ants_test::slurpBytes(scriptPathIn(tmp.path())), managedBody());
     EXPECT_FALSE(QFile::exists(legacy)) << "the legacy script was left behind";
     EXPECT_FALSE(QDir(QFileInfo(legacy).absolutePath()).exists())
         << "the emptied legacy hooks folder was left behind";
@@ -946,7 +933,7 @@ TEST(McpOrientation_Ants5730, LegacyUserOwnedScriptMovesIntact) {
     auto r = MO::installAt(tmp.path());
     ASSERT_TRUE(r.ok) << r.warning.toStdString();
 
-    EXPECT_EQ(readFileBytes(scriptPathIn(tmp.path())), userBody)
+    EXPECT_EQ(ants_test::slurpBytes(scriptPathIn(tmp.path())), userBody)
         << "the user's script did not arrive unchanged";
     EXPECT_FALSE(QFile::exists(legacy));
 }
@@ -962,8 +949,8 @@ TEST(McpOrientation_Ants5730, LegacyUserOwnedScriptStaysWhenTheNewPathIsTaken) {
     auto r = MO::installAt(tmp.path());
     ASSERT_TRUE(r.ok) << r.warning.toStdString();
 
-    EXPECT_EQ(readFileBytes(legacy), userBody) << "a user's file was deleted";
-    EXPECT_EQ(readFileBytes(scriptPathIn(tmp.path())), managedBody());
+    EXPECT_EQ(ants_test::slurpBytes(legacy), userBody) << "a user's file was deleted";
+    EXPECT_EQ(ants_test::slurpBytes(scriptPathIn(tmp.path())), managedBody());
 }
 
 // INV-5 — ANTS-6006: with no Ants entry to remove, uninstall writes nothing.
@@ -972,7 +959,7 @@ TEST(McpOrientation_Inv5, UninstallWithNoEntryLeavesTheFile) {
     const QByteArray mine = R"({"theme":"custom"})";
     ASSERT_TRUE(writeFileBytes(settingsPathIn(tmp.path()), mine));
     ASSERT_TRUE(MO::uninstallAt(tmp.path()).ok);
-    EXPECT_EQ(readFileBytes(settingsPathIn(tmp.path())), mine);
+    EXPECT_EQ(ants_test::slurpBytes(settingsPathIn(tmp.path())), mine);
 }
 
 // INV-16 — ANTS-6007
@@ -985,6 +972,6 @@ TEST(McpOrientation_Inv16, FailedFirstWriteInstallsNoHook) {
     const auto r = MO::installAt(tmp.path());
     EXPECT_FALSE(r.ok);
     EXPECT_FALSE(r.warning.isEmpty());
-    EXPECT_EQ(readFileBytes(settingsPathIn(tmp.path())), mine)
+    EXPECT_EQ(ants_test::slurpBytes(settingsPathIn(tmp.path())), mine)
         << "a hook entry was added for a script that does not exist";
 }

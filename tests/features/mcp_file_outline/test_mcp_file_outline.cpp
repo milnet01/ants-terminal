@@ -26,6 +26,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -69,11 +70,7 @@ QJsonObject fileOutlineProps() {
 }
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
-
-
+using ants_test::contains;
 
 }  // namespace
 

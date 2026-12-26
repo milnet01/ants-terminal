@@ -23,6 +23,7 @@
 #include <sstream>
 #include <string>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -70,20 +71,6 @@ const QString kH2 =
     QString::fromUtf8("### Issue #2 \xE2\x80\x94 still blank");
 const QString kH3 =
     QString::fromUtf8("### Issue #3 \xE2\x80\x94 no id line");
-
-bool writeStr(const QString &path, const QString &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const QByteArray u = body.toUtf8();
-    const bool ok = (f.write(u) == u.size());
-    f.close();
-    return ok;
-}
-QString readStr(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
 
 FeedbackFile::AssignTarget mk(const QString &heading, const QString &value,
                               bool isClosure = false, int headingLine = -1) {
@@ -306,7 +293,7 @@ TEST(FeedbackAssignId, NoMarkerChange) {
 TEST(FeedbackAssignId, LiveBadArgs) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v2()));
+    ASSERT_TRUE(ants_test::writeFile(p, v2()));
     RemoteControl rc(nullptr);
     auto base = [&]() {
         QJsonObject req;
@@ -342,7 +329,7 @@ TEST(FeedbackAssignId, LiveBadArgs) {
 TEST(FeedbackAssignId, LiveEmptyIdsPlusClosureIsClosure) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v2()));
+    ASSERT_TRUE(ants_test::writeFile(p, v2()));
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["op"] = "assign_id";
@@ -361,7 +348,7 @@ TEST(FeedbackAssignId, LiveEmptyIdsPlusClosureIsClosure) {
 TEST(FeedbackAssignId, LiveClosureNewlineFolded) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v2()));
+    ASSERT_TRUE(ants_test::writeFile(p, v2()));
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["op"] = "assign_id";
@@ -371,7 +358,7 @@ TEST(FeedbackAssignId, LiveClosureNewlineFolded) {
     req["closure"] = QStringLiteral("foo\nbar");
     const QJsonObject env = rc.cmdFeedbackLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool());
-    const QString md = readStr(p);
+    const QString md = ants_test::slurpQString(p);
     EXPECT_TRUE(md.contains(QString::fromUtf8("n/a \xE2\x80\x94 foo bar")));
     // No spurious second line: the finding gains exactly one Proposed-ID line.
     EXPECT_EQ(md.count(QStringLiteral("**Proposed ID:**")), 2);  // Issue #1 + Issue #2
@@ -381,8 +368,8 @@ TEST(FeedbackAssignId, LiveClosureNewlineFolded) {
 TEST(FeedbackAssignId, LiveDryRunAndNoOpSkipWrite) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v2()));
-    const QString before = readStr(p);
+    ASSERT_TRUE(ants_test::writeFile(p, v2()));
+    const QString before = ants_test::slurpQString(p);
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["op"] = "assign_id";
@@ -394,14 +381,14 @@ TEST(FeedbackAssignId, LiveDryRunAndNoOpSkipWrite) {
     QJsonObject env = rc.cmdFeedbackLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_TRUE(env.value("changed").toBool());
-    EXPECT_EQ(readStr(p), before);   // dry_run: untouched
+    EXPECT_EQ(ants_test::slurpQString(p), before);   // dry_run: untouched
 
     // Real write.
     req.remove("dry_run");
     env = rc.cmdFeedbackLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_TRUE(env.value("changed").toBool());
-    const QString after = readStr(p);
+    const QString after = ants_test::slurpQString(p);
     EXPECT_TRUE(after.contains(QStringLiteral("- **Proposed ID:** ANTS-1525")));
 
     // Re-assign the same value → changed:false, file byte-identical and not
@@ -416,7 +403,7 @@ TEST(FeedbackAssignId, LiveDryRunAndNoOpSkipWrite) {
     ASSERT_TRUE(env.value("ok").toBool());
     EXPECT_FALSE(env.value("changed").toBool());
     EXPECT_EQ(env.value("bytes_delta").toInt(), 0);
-    EXPECT_EQ(readStr(p), after);   // byte-identical
+    EXPECT_EQ(ants_test::slurpQString(p), after);   // byte-identical
     EXPECT_EQ(QFileInfo(p).lastModified(), old) << "the no-op rewrote the file";
 }
 
@@ -449,7 +436,7 @@ TEST(FeedbackAssignId, LiveAmbiguousCandidates) {
         "\n"
         "### Dup\n"
         "- **What:** b.\n";
-    ASSERT_TRUE(writeStr(p, QString::fromUtf8(fix)));
+    ASSERT_TRUE(ants_test::writeFile(p, QString::fromUtf8(fix)));
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["op"] = "assign_id";
@@ -507,7 +494,7 @@ TEST(FeedbackAssignId, Ants7437OneFunctionPerOpAndOneOpList) {
 TEST(FeedbackAssignId, Ants3631ExactlyOneOfThreeDispositions) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, v2()));
+    ASSERT_TRUE(ants_test::writeFile(p, v2()));
     RemoteControl rc(nullptr);
     auto base = [&]() {
         QJsonObject req;
@@ -544,7 +531,7 @@ TEST(FeedbackAssignId, Ants3631ExactlyOneOfThreeDispositions) {
     req["awaiting"] = QStringLiteral("which project layout?");
     QJsonObject env = rc.cmdFeedbackLog(req).object();
     EXPECT_TRUE(env.value("ok").toBool()) << QJsonDocument(env).toJson().toStdString();
-    const QString after = readStr(p);
+    const QString after = ants_test::slurpQString(p);
     EXPECT_TRUE(after.contains(QString::fromUtf8(
         "- **Proposed ID:** _(awaiting reporter \xE2\x80\x94 which project layout?)_")))
         << after.toStdString();
@@ -555,12 +542,12 @@ TEST(FeedbackAssignId, Ants3631ExactlyOneOfThreeDispositions) {
     // ANTS-4513 — a fresh file: the first is now the store's read-only
     // export, and a hand re-seed of it would be drift.
     const QString p2 = dir.path() + "/TEST2_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p2, v2()));
+    ASSERT_TRUE(ants_test::writeFile(p2, v2()));
     req = base();
     req["path"] = p2;
     req["awaiting"] = QStringLiteral("");
     env = rc.cmdFeedbackLog(req).object();
     EXPECT_TRUE(env.value("ok").toBool());
-    EXPECT_TRUE(readStr(p2).contains(
+    EXPECT_TRUE(ants_test::slurpQString(p2).contains(
         QStringLiteral("- **Proposed ID:** _(awaiting reporter)_")));
 }

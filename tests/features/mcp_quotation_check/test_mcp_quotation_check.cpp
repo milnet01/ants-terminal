@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "jsonpresentkeys.h"
 #include "quotationcheckverb.h"
@@ -27,20 +28,7 @@ namespace {
 const QString kVectors =
     QStringLiteral(ANTS_SRC_DIR "/../tests/features/mcp_quotation_check/vectors");
 
-bool writeFile(const QString &path, const QByteArray &bytes)
-{
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly))
-        return false;
-    return f.write(bytes) == bytes.size();
-}
-
-QByteArray readFile(const QString &path)
-{
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
+using ants_test::writeFile;
 
 QJsonObject item(const QString &path, const QString &text)
 {
@@ -74,7 +62,7 @@ QJsonObject findingFor(const QJsonObject &env, int index)
 QList<QPair<QString, QString>> expectations()
 {
     QList<QPair<QString, QString>> out;
-    const QList<QByteArray> rows = readFile(kVectors + QStringLiteral("/expected.tsv")).split('\n');
+    const QList<QByteArray> rows = ants_test::slurpBytes(kVectors + QStringLiteral("/expected.tsv")).split('\n');
     for (const QByteArray &row : rows) {
         const QList<QByteArray> cols = row.split('\t');
         if (cols.size() == 2)
@@ -120,7 +108,7 @@ TEST(QuotationCheck, Inv1VectorsMatchCommittedExpectations)
     const auto rows = expectations();
     ASSERT_GE(rows.size(), 14) << "expected.tsv not found under " << kVectors.toStdString();
     for (const auto &[name, want] : rows) {
-        const QString quote = QString::fromUtf8(readFile(kVectors + "/" + name + ".quote"));
+        const QString quote = QString::fromUtf8(ants_test::slurpBytes(kVectors + "/" + name + ".quote"));
         const QJsonObject env = call(kVectors, QJsonArray{item(name + ".subject", quote)});
         EXPECT_EQ(scriptVerdict(resultAt(env, 0)), want) << name.toStdString();
     }

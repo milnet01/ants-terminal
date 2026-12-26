@@ -22,6 +22,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QFile>
 #include <QObject>
@@ -59,9 +60,7 @@ bool logHas(const QStringList &log, const char *needle) {
     return false;
 }
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 }  // namespace
 

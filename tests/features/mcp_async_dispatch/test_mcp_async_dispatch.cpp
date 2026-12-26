@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "claudeintegration.h"
 #include "guithread.h"
 #include "localsockethub.h"
@@ -913,11 +914,6 @@ QString seedBusyProject(const QString &root) {
     return QFileInfo(root).canonicalFilePath();
 }
 
-QByteArray slurp(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
-
 }  // namespace
 
 // INV-21 (a) (ANTS-5086) — a root held exclusively refuses a writer
@@ -942,13 +938,13 @@ TEST(McpAsyncDispatch, Ants5086Inv21ExclusiveHoldRefusesWriters) {
     req[QStringLiteral("to_status")]  = QStringLiteral("in-progress");
 
     ASSERT_TRUE(RemoteControl::tryHoldRoadmapExclusive(root, 0));
-    const QByteArray before = slurp(file);
+    const QByteArray before = ants_test::slurpBytes(file);
     const QJsonObject busy = rc.cmdRoadmapLog(req).object();
     RemoteControl::releaseRoadmapExclusive(root);
     EXPECT_EQ(busy.value(QStringLiteral("code")).toString(), QStringLiteral("roadmap_busy"))
         << QJsonDocument(busy).toJson().constData();
     EXPECT_GT(busy.value(QStringLiteral("retry_after_ms")).toInt(), 0);
-    EXPECT_EQ(slurp(file), before) << "a refused write changed the roadmap file";
+    EXPECT_EQ(ants_test::slurpBytes(file), before) << "a refused write changed the roadmap file";
 
     const QJsonObject ok = rc.cmdRoadmapLog(req).object();
     EXPECT_TRUE(ok.value(QStringLiteral("ok")).toBool())
@@ -1032,7 +1028,7 @@ TEST(McpAsyncDispatch, Ants5420Inv22ConcurrentWritersLoseNoUpdate) {
         for (auto &t : writers) t.join();
 
         EXPECT_EQ(okCount.load(), kWriters) << "round " << round << ": a writer was refused: " << firstRefusal.constData();
-        const int flipped = slurp(file).count("\xF0\x9F\x9A\xA7");   // the in-progress emoji
+        const int flipped = ants_test::slurpBytes(file).count("\xF0\x9F\x9A\xA7");   // the in-progress emoji
         EXPECT_EQ(flipped, okCount.load())
             << "round " << round << ": " << okCount.load() << " flips reported ok and "
             << flipped << " are in the file";

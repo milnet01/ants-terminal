@@ -6,6 +6,7 @@
 
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "knowhowstore.h"
 #include "remotecontrol.h"
@@ -99,8 +100,7 @@ QStringList roadmapShape() {
 }
 
 QString readSource(const char *rel) {
-    QFile f(QStringLiteral(ANTS_SOURCE_DIR "/") + QString::fromLatin1(rel));
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    return ants_test::slurpQString(QStringLiteral(ANTS_SOURCE_DIR "/") + QString::fromLatin1(rel));
 }
 
 QString toolBlock() {

@@ -5,6 +5,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "doccitations.h"
 #include "mcpprojection.h"
 #include "remotecontrol.h"
@@ -24,13 +25,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool writeFile(const QString &path, const QByteArray &content) {
-    QDir().mkpath(QFileInfo(path).path());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) return false;
-    f.write(content);
-    return true;
-}
+using ants_test::writeFile;
 
 QString codeOf(const QJsonObject &o) { return o.value(QStringLiteral("code")).toString(); }
 

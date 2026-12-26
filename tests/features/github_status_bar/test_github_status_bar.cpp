@@ -27,6 +27,7 @@
 #include <gtest/gtest.h>
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "selfupdate.h"
 
 #ifndef ANTS_MAINWINDOW_SOURCES
@@ -42,9 +43,7 @@
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 void fail(const char *label, const char *why) {
     ADD_FAILURE_AT(__FILE__, __LINE__) << "[" << label << "] " << why;

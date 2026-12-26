@@ -25,6 +25,8 @@
 
 #include <thread>
 
+#include "../../_support/testfiles.h"
+
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
 #endif
@@ -34,11 +36,6 @@ namespace {
 QString fixture(const char *name) {
     return QStringLiteral(ANTS_SOURCE_DIR "/tests/features/feedback_store/fixtures/")
            + QString::fromLatin1(name);
-}
-
-QByteArray readBytes(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
 bool writeBytes(const QString &path, const QByteArray &bytes) {
@@ -52,7 +49,7 @@ bool writeBytes(const QString &path, const QByteArray &bytes) {
 QString copyIn(const QTemporaryDir &dir, const char *fixtureName,
                const QString &as = QStringLiteral("Fx_Ants_MCP_Feedback.md")) {
     const QString to = dir.path() + QLatin1Char('/') + as;
-    return writeBytes(to, readBytes(fixture(fixtureName))) ? to : QString();
+    return writeBytes(to, ants_test::slurpBytes(fixture(fixtureName))) ? to : QString();
 }
 
 QString sha256Hex(const QByteArray &b) {
@@ -129,14 +126,14 @@ TEST(FeedbackStore, Inv1ImportLosesNothing) {
         RoadmapStore store(dir.path() + "/s.sqlite");
         ASSERT_TRUE(store.open());
         const QString p = copyIn(dir, name);
-        const QByteArray original = readBytes(p);
+        const QByteArray original = ants_test::slurpBytes(p);
         ASSERT_FALSE(original.isEmpty()) << name;
 
         const FeedbackStore::Result r = FeedbackStore::load(store, p);
         ASSERT_TRUE(r.code.isEmpty()) << name << ": " << r.message.toStdString();
         EXPECT_TRUE(r.imported);
         EXPECT_EQ(r.content.toUtf8(), original) << name;
-        EXPECT_EQ(readBytes(p), original) << "import must not rewrite the file";
+        EXPECT_EQ(ants_test::slurpBytes(p), original) << "import must not rewrite the file";
 
         // Write it out: drop the file, then make the smallest real edit.
         ASSERT_TRUE(QFile::remove(p));
@@ -144,7 +141,7 @@ TEST(FeedbackStore, Inv1ImportLosesNothing) {
             store, p, QString(), false,
             [](const QString &in, bool, QString *out) { *out = in + "\n"; return true; });
         ASSERT_TRUE(w.code.isEmpty()) << name << ": " << w.message.toStdString();
-        EXPECT_EQ(readBytes(p), original + "\n") << name;
+        EXPECT_EQ(ants_test::slurpBytes(p), original + "\n") << name;
     }
 }
 
@@ -176,7 +173,7 @@ TEST(FeedbackStore, Ants6527OversizedFileIsRefused) {
     ASSERT_TRUE(store.open());
     const QString p = copyIn(dir, "corpus_mixed.md");
     ASSERT_FALSE(p.isEmpty());
-    QByteArray bytes = readBytes(p);
+    QByteArray bytes = ants_test::slurpBytes(p);
     while (bytes.size() <= FeedbackStore::kMaxImportBytes) bytes += QByteArray(4095, 'x') + '\n';
     ASSERT_TRUE(writeBytes(p, bytes));
     const FeedbackStore::Result r = FeedbackStore::load(store, p);
@@ -241,7 +238,7 @@ TEST(FeedbackStore, Inv3Inv5RowsAndExportFollowEveryWrite) {
         ASSERT_TRUE(rows);
         EXPECT_TRUE(sameRows(*rows, FeedbackStore::rowsFor(row->content)))
             << name.toStdString();
-        const QByteArray file = readBytes(p);
+        const QByteArray file = ants_test::slurpBytes(p);
         EXPECT_EQ(file, row->content.toUtf8()) << name.toStdString();
         EXPECT_EQ(sha256Hex(file), row->exportSha256) << name.toStdString();
         const QFileDevice::Permissions mode = QFile::permissions(p);
@@ -260,7 +257,7 @@ TEST(FeedbackStore, Inv4QueryAnswersAsParse) {
         QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
         const QString p = copyIn(dir, name);
         const FeedbackFile::ParseResult pr =
-            FeedbackFile::parse(QString::fromUtf8(readBytes(p)));
+            FeedbackFile::parse(QString::fromUtf8(ants_test::slurpBytes(p)));
         RemoteControl rc(nullptr);
         const QJsonObject env = rc.cmdFeedbackQuery(req(p, QString())).object();
         ASSERT_TRUE(env.value("ok").toBool()) << name;
@@ -288,7 +285,7 @@ TEST(FeedbackStore, Inv6DriftRefusesAndChangesNothing) {
     RemoteControl rc(nullptr);
     ASSERT_TRUE(rc.cmdFeedbackLog(appendReq(p, "First")).object().value("ok").toBool());
 
-    const QByteArray edited = readBytes(p) + "\nA hand edit.\n";
+    const QByteArray edited = ants_test::slurpBytes(p) + "\nA hand edit.\n";
     ASSERT_TRUE(writeBytes(p, edited));
     LiveStore before;
     const auto rowBefore = before.row(p);
@@ -298,7 +295,7 @@ TEST(FeedbackStore, Inv6DriftRefusesAndChangesNothing) {
     for (const auto &[name, request] : writeOps(p)) {
         const QJsonObject env = rc.cmdFeedbackLog(request).object();
         EXPECT_EQ(env.value("code").toString(), "export_drift") << name.toStdString();
-        EXPECT_EQ(readBytes(p), edited) << name.toStdString();
+        EXPECT_EQ(ants_test::slurpBytes(p), edited) << name.toStdString();
         LiveStore live;
         const auto row = live.row(p);
         ASSERT_TRUE(row);
@@ -335,7 +332,7 @@ TEST(FeedbackStore, Ants6487HandEditDuringAWriteSurvives) {
         if (!imported) {
             ASSERT_TRUE(FeedbackStore::load(store, p).imported);
         }
-        const QByteArray handEdit = readBytes(p) + "\nA hand edit.\n";
+        const QByteArray handEdit = ants_test::slurpBytes(p) + "\nA hand edit.\n";
         const FeedbackStore::Result r = FeedbackStore::write(
             store, p, QString(), false, [&](const QString &in, bool, QString *out) {
                 writeBytes(p, handEdit);
@@ -343,7 +340,7 @@ TEST(FeedbackStore, Ants6487HandEditDuringAWriteSurvives) {
                 return true;
             });
         EXPECT_EQ(r.code, QStringLiteral("export_drift")) << imported;
-        EXPECT_TRUE(readBytes(p) == handEdit)
+        EXPECT_TRUE(ants_test::slurpBytes(p) == handEdit)
             << "the write overwrote the hand edit; imported=" << imported;
         const auto row = store.feedbackReporter(FeedbackStore::exportKey(p));
         if (imported) {
@@ -384,7 +381,7 @@ TEST(FeedbackStore, Inv7ConcurrentAppendsBothLand) {
         RoadmapStore s(db);
         ASSERT_TRUE(s.open());
         const QString content = s.feedbackReporter(FeedbackStore::exportKey(p))->content;
-        const QByteArray file = readBytes(p);
+        const QByteArray file = ants_test::slurpBytes(p);
         for (int i = 0; i < 2; ++i) {
             const QString mark = QStringLiteral("writer-%1-%2").arg(round).arg(i);
             EXPECT_TRUE(content.contains(mark)) << mark.toStdString();
@@ -444,7 +441,7 @@ TEST(FeedbackStore, Inv9FirstFilingMatchesTheGolden) {
     const QJsonObject env = rc.cmdFeedbackLog(r).object();
     ASSERT_TRUE(env.value("ok").toBool()) << QJsonDocument(env).toJson().constData();
     EXPECT_TRUE(env.value("created").toBool());
-    EXPECT_EQ(readBytes(p), readBytes(fixture("golden_create.md")));
+    EXPECT_EQ(ants_test::slurpBytes(p), ants_test::slurpBytes(fixture("golden_create.md")));
     LiveStore live;
     EXPECT_TRUE(live.row(p));
 }
@@ -456,7 +453,7 @@ TEST(FeedbackStore, Inv10RetiredOpsWriteNothing) {
     const QString p = copyIn(dir, "corpus_mixed.md");
     RemoteControl rc(nullptr);
     ASSERT_TRUE(rc.cmdFeedbackQuery(req(p, QString())).object().value("ok").toBool());
-    const QByteArray file = readBytes(p);
+    const QByteArray file = ants_test::slurpBytes(p);
     LiveStore before;
     const auto row = before.row(p);
     ASSERT_TRUE(row);
@@ -464,7 +461,7 @@ TEST(FeedbackStore, Inv10RetiredOpsWriteNothing) {
                            "append_tracking", "migrate_v2", "set_format_version"}) {
         const QJsonObject env = rc.cmdFeedbackLog(req(p, op)).object();
         EXPECT_EQ(env.value("code").toString(), "retired") << op;
-        EXPECT_EQ(readBytes(p), file) << op;
+        EXPECT_EQ(ants_test::slurpBytes(p), file) << op;
         LiveStore live;
         EXPECT_EQ(live.row(p)->revision, row->revision) << op;
         EXPECT_EQ(live.row(p)->content, row->content) << op;
@@ -522,7 +519,7 @@ TEST(FeedbackStore, Ants6985FailedChmodLeavesNoDrift) {
     const QString p = copyIn(dir, "corpus_mixed.md");
     ASSERT_FALSE(p.isEmpty());
     ASSERT_TRUE(FeedbackStore::load(store, p).imported);
-    const QByteArray before = readBytes(p);
+    const QByteArray before = ants_test::slurpBytes(p);
     const auto edit = [](const QString &in, bool, QString *out) {
         *out = in + QStringLiteral("\nAn edit.\n");
         return true;
@@ -532,7 +529,7 @@ TEST(FeedbackStore, Ants6985FailedChmodLeavesNoDrift) {
     const FeedbackStore::Result failed = FeedbackStore::write(store, p, QString(), false, edit);
     FeedbackStore::setForceChmodFailForTest(false);
     EXPECT_EQ(failed.code, QStringLiteral("write_failed")) << failed.message.toStdString();
-    EXPECT_EQ(readBytes(p), before) << "the failed write left its text in the file";
+    EXPECT_EQ(ants_test::slurpBytes(p), before) << "the failed write left its text in the file";
 
     const FeedbackStore::Result next = FeedbackStore::write(store, p, QString(), false, edit);
     EXPECT_TRUE(next.code.isEmpty()) << next.code.toStdString() << ": "

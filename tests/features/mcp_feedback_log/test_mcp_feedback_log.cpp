@@ -22,15 +22,11 @@
 #include <QTemporaryDir>
 #include <QVector>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 const char *kClip = "\xF0\x9F\x93\x8B";  // 📋
-
-QByteArray readAll(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return f.readAll();
-}
 
 // ANTS-4513 INV-13 — a refused path leaves no store row. The verbs' store is
 // RoadmapStore::defaultPath(), under the bundle main's XDG_DATA_HOME sandbox.
@@ -106,7 +102,7 @@ TEST(McpFeedbackLog, CreatesSkeleton) {
     const QJsonObject env = rc.cmdFeedbackLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool()) << "create should succeed";
     EXPECT_TRUE(env.value("created").toBool());
-    const QByteArray on = readAll(p);
+    const QByteArray on = ants_test::slurpBytes(p);
     // ANTS-3476 — a brand-new file is born v2 (inline-ID), not v1.
     EXPECT_TRUE(on.contains("<!-- ants-mcp-feedback: 2 -->"));
     EXPECT_FALSE(on.contains("<!-- ants-mcp-feedback: 1 -->"));
@@ -149,7 +145,7 @@ TEST(McpFeedbackLog, AppendTrackingIsRetired) {
         QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
         const QString p = writeMarked(dir.path(), "Proj_Ants_MCP_Feedback.md", ver);
         ASSERT_FALSE(p.isEmpty());
-        const QByteArray before = readAll(p);
+        const QByteArray before = ants_test::slurpBytes(p);
         RemoteControl rc(nullptr);
         QJsonObject req;
         req["path"] = p; req["caller_cwd"] = dir.path();
@@ -159,7 +155,7 @@ TEST(McpFeedbackLog, AppendTrackingIsRetired) {
         const QJsonObject env = rc.cmdFeedbackLog(req).object();
         EXPECT_FALSE(env.value("ok").toBool());
         EXPECT_EQ(env.value("code").toString().toStdString(), "retired");
-        EXPECT_EQ(readAll(p), before) << "version " << ver;
+        EXPECT_EQ(ants_test::slurpBytes(p), before) << "version " << ver;
     }
 }
 
@@ -211,7 +207,7 @@ TEST(McpFeedbackLog, AppendsBelowMaintainerBlock) {
     EXPECT_FALSE(env.value("created").toBool());
 
     const FeedbackFile::ParseResult r =
-        FeedbackFile::parse(QString::fromUtf8(readAll(p)));
+        FeedbackFile::parse(QString::fromUtf8(ants_test::slurpBytes(p)));
     EXPECT_TRUE(r.deltaPresent);
     EXPECT_TRUE(r.delta.contains("Brand new finding"))
         << "new finding must land in the delta (below the watermark)";
@@ -300,7 +296,7 @@ TEST(McpFeedbackLog, AtomicWriteFailure) {
 
     EXPECT_FALSE(env.value("ok").toBool());
     EXPECT_EQ(env.value("code").toString(), "write_failed");
-    EXPECT_EQ(readAll(p), seed) << "original must be byte-identical";
+    EXPECT_EQ(ants_test::slurpBytes(p), seed) << "original must be byte-identical";
 }
 
 // ANTS-3376 — append_finding with `path` omitted creates the conventional
@@ -325,7 +321,7 @@ TEST(McpFeedbackLog, DerivesDefaultPathOnCreate) {
     EXPECT_TRUE(env.value("path_derived").toBool());
     EXPECT_EQ(env.value("path").toString(), expect);
     EXPECT_TRUE(QFile::exists(expect));
-    EXPECT_TRUE(QString::fromUtf8(readAll(expect)).contains("First report"));
+    EXPECT_TRUE(QString::fromUtf8(ants_test::slurpBytes(expect)).contains("First report"));
 
     // No resolvable caller_cwd + no path → still bad_args.
     QJsonObject bad; bad["op"] = "append_finding";
@@ -525,7 +521,7 @@ TEST(McpFeedbackLog, Ants3695ColumnZeroHashKeepsBlockIntact) {
     req["findings"] = fs;
     ASSERT_TRUE(rc.cmdFeedbackLog(req).object().value("ok").toBool());
 
-    const QString body = QString::fromUtf8(readAll(p));
+    const QString body = QString::fromUtf8(ants_test::slurpBytes(p));
     const QStringList lines = body.split(QLatin1Char('\n'));
     // No pasted comment may sit at column 0 — that is what markdown reads
     // as a heading.
@@ -781,7 +777,7 @@ TEST(McpFeedbackLog, Ants4513SetFormatVersionIsRetired) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = writeMarked(dir.path(), "Proj_Ants_MCP_Feedback.md", 2);
     ASSERT_FALSE(p.isEmpty());
-    const QByteArray before = readAll(p);
+    const QByteArray before = ants_test::slurpBytes(p);
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["path"] = p; req["caller_cwd"] = dir.path();
@@ -789,7 +785,7 @@ TEST(McpFeedbackLog, Ants4513SetFormatVersionIsRetired) {
     const QJsonObject env = rc.cmdFeedbackLog(req).object();
     EXPECT_FALSE(env.value("ok").toBool());
     EXPECT_EQ(env.value("code").toString().toStdString(), "retired");
-    EXPECT_EQ(readAll(p), before);
+    EXPECT_EQ(ants_test::slurpBytes(p), before);
 }
 
 // ANTS-4900 — the corpus one level BELOW the derivation root.
@@ -980,7 +976,7 @@ TEST(McpFeedbackLog, Ants5412AppendFindingScrubsLeakedToolMarkup) {
     const QJsonObject env = rc.cmdFeedbackLog(req).object();
     ASSERT_TRUE(env.value("ok").toBool()) << "append should succeed";
     EXPECT_EQ(env.value("scrubbed_params").toArray(), QJsonArray{"kind"});
-    const QByteArray on = readAll(p);
+    const QByteArray on = ants_test::slurpBytes(p);
     EXPECT_TRUE(on.contains("What happened."));
     EXPECT_FALSE(on.contains("<parameter"));
     EXPECT_FALSE(on.contains("</invoke>"));

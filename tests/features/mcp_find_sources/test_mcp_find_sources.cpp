@@ -3,6 +3,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "findsources.h"
 
@@ -35,9 +36,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Build a tiny synthetic project tree under a QTemporaryDir for the
 // findSources() golden-path tests.

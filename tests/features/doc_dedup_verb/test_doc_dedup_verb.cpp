@@ -18,6 +18,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_MAINWINDOW_SOURCES) || !defined(ANTS_RC_SOURCES) || \
     !defined(ANTS_CLAUDEINTEGRATION_SOURCES) || !defined(SRC_DOCDEDUP_CPP_PATH)
@@ -25,12 +26,6 @@
 #endif
 
 namespace {
-
-QString slurp(const char *path) {
-    QFile f(QString::fromUtf8(path));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
 
 QString para(const QString &prefix, int n) {
     QStringList w;
@@ -68,7 +63,7 @@ TEST(DocDedupVerb, Inv5ReportOnly) {
         EXPECT_FALSE(v.toObject().contains(QStringLiteral("auto_fixable")));
 
     // The engine opens nothing for writing — and never opens anything at all.
-    const QString eng = slurp(SRC_DOCDEDUP_CPP_PATH);
+    const QString eng = ants_test::slurpQString(SRC_DOCDEDUP_CPP_PATH);
     ASSERT_FALSE(eng.isEmpty());
     for (const char *banned : {"WriteOnly", "QSaveFile", "QTextStream",
                                "ReadWrite", "Append"})

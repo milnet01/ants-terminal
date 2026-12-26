@@ -20,6 +20,7 @@
 #include <sstream>
 #include <string>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -61,15 +62,6 @@ const char *kFixture =
 
 QString fx() { return QString::fromUtf8(kFixture); }
 
-
-bool writeStr(const QString &path, const QString &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const QByteArray u = body.toUtf8();
-    const bool ok = (f.write(u) == u.size());
-    f.close();
-    return ok;
-}
 
 }  // namespace
 
@@ -115,14 +107,14 @@ TEST(FeedbackShipDate, ExtractorBothFormsAndMisses) {
 TEST(FeedbackShipDate, LiveQueryEmitsShippedDate) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, fx()));
+    ASSERT_TRUE(ants_test::writeFile(p, fx()));
     const char *rm =
         "# Roadmap\n\n"
         "- \xE2\x9C\x85 [ANTS-1525] **fixed.**\n"
         "  Resolved (2026-07-12): done.\n"
         "- \xF0\x9F\x9A\xA7 [ANTS-1600] **open.**\n"
         "  Progress (2026-07-01): wip.\n";
-    ASSERT_TRUE(writeStr(dir.path() + "/ROADMAP.md", QString::fromUtf8(rm)));
+    ASSERT_TRUE(ants_test::writeFile(dir.path() + "/ROADMAP.md", QString::fromUtf8(rm)));
     RemoteControl rc(nullptr);
     QJsonObject req;
     req["path"] = p;

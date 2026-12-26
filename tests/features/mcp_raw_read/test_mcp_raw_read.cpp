@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "claudeintegration.h"
 #include "mcpprojection.h"
@@ -15,9 +16,7 @@
 
 namespace {
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Extract the per-call nonce from a wrapMcpDataRaw frame: the run of chars
 // after "<ants_mcp_data_raw__" up to the following space (before tool=").

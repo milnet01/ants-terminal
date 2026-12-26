@@ -4,6 +4,7 @@
 // exact repro: assign_id{ids, note} used to drop the note silently).
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "feedbackfile.h"
 #include "remotecontrol.h"
 
@@ -44,20 +45,6 @@ FeedbackFile::AssignTarget target(const QString &value, const QString &note) {
     t.value   = value;
     t.note    = note;
     return t;
-}
-
-bool writeStr(const QString &path, const QString &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const QByteArray u = body.toUtf8();
-    const bool ok = (f.write(u) == u.size());
-    f.close();
-    return ok;
-}
-QString readStr(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
 }
 
 }  // namespace
@@ -128,7 +115,7 @@ TEST(FeedbackAssignIdNote, NoNoteLeavesBlockNoteFree) {
 TEST(FeedbackAssignIdNote, LiveIdsPlusNoteWritesNote) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-    ASSERT_TRUE(writeStr(p, fixture()));
+    ASSERT_TRUE(ants_test::writeFile(p, fixture()));
 
     RemoteControl rc(nullptr);
     QJsonObject req;
@@ -146,7 +133,7 @@ TEST(FeedbackAssignIdNote, LiveIdsPlusNoteWritesNote) {
         << env.value("error").toString().toStdString();
     EXPECT_TRUE(env.value("note_written").toBool());
 
-    const QString md = readStr(p);
+    const QString md = ants_test::slurpQString(p);
     EXPECT_TRUE(md.contains(QStringLiteral("- **Proposed ID:** ANTS-3571")));
     EXPECT_TRUE(md.contains(
         QStringLiteral("- **Note:** fixed — relaunch Ants to pick it up")));
@@ -159,7 +146,7 @@ TEST(FeedbackAssignIdNote, LiveBlankNoteIsNotReported) {
     for (const bool sendNote : {true, false}) {
         QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
         const QString p = dir.path() + "/TEST_Ants_MCP_Feedback.md";
-        ASSERT_TRUE(writeStr(p, fixture()));
+        ASSERT_TRUE(ants_test::writeFile(p, fixture()));
 
         RemoteControl rc(nullptr);
         QJsonObject req;
@@ -174,7 +161,7 @@ TEST(FeedbackAssignIdNote, LiveBlankNoteIsNotReported) {
         ASSERT_TRUE(env.value("ok").toBool())
             << env.value("error").toString().toStdString();
         EXPECT_FALSE(env.contains("note_written")) << "sendNote=" << sendNote;
-        EXPECT_FALSE(readStr(p).contains(QStringLiteral("- **Note:**")))
+        EXPECT_FALSE(ants_test::slurpQString(p).contains(QStringLiteral("- **Note:**")))
             << "sendNote=" << sendNote;
     }
 }

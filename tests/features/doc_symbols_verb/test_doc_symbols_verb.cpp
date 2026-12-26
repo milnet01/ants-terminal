@@ -13,21 +13,12 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"  // ANTS-3833 — slurpRemoteControl
+#include "../../_support/testfiles.h"
 
 #if !defined(ANTS_MAINWINDOW_SOURCES) || !defined(ANTS_RC_SOURCES) || \
     !defined(ANTS_CLAUDEINTEGRATION_SOURCES) || !defined(SRC_DOCSYMBOLS_CPP_PATH)
 #error "doc_symbols_verb test needs the test_claude source-path compile defs"
 #endif
-
-namespace {
-
-QString slurp(const char *path) {
-    QFile f(QString::fromUtf8(path));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    return QString::fromUtf8(f.readAll());
-}
-
-}  // namespace
 
 // INV-4 — doc_symbols emits no severity and no defect wording, and never marks
 // a finding auto-fixable. A behavioural test cannot hold a claim about
@@ -37,7 +28,7 @@ QString slurp(const char *path) {
 // header is not, because it states the rule in prose and a scrape that forbids
 // naming the rule forbids documenting it.
 TEST(DocSymbolsVerb, Inv4NoSeverityVocabulary) {
-    const QString eng = slurp(SRC_DOCSYMBOLS_CPP_PATH);
+    const QString eng = ants_test::slurpQString(SRC_DOCSYMBOLS_CPP_PATH);
     ASSERT_FALSE(eng.isEmpty());
     for (const char *banned : {"severity", "broken", "invalid", "autoFixable = true"})
         EXPECT_FALSE(eng.contains(QString::fromUtf8(banned), Qt::CaseInsensitive))

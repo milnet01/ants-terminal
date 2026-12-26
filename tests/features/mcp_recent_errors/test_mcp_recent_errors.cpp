@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_REMOTECONTROL_H_PATH
 #error "SRC_REMOTECONTROL_H_PATH compile definition required"
@@ -32,9 +33,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 const ScrollbackErrors::ErrorEntry *firstOf(
         const ScrollbackErrors::Result &r, const char *category) {
