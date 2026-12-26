@@ -1133,7 +1133,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "ctest_filter?, ctest_command?, hint?, candidate_targets?}. "
                         "found:false is an answer: a header, or a new test source not "
                         "yet in a bundle's SOURCES, where candidate_targets suggests "
-                        "bundles. Read-only. caller_cwd required.");
+                        "bundles. paths:[...] answers several files as files[]. "
+                        "Read-only. caller_cwd required.");
                     t["detail"] = QStringLiteral(
                         "Which build target owns this source file, "
                         "read statically from CMakeLists.txt — plus the "
@@ -1171,7 +1172,11 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "target. Multiple owners are possible and all are "
                         "returned. Read-only; opens the CMake file and (for "
                         "suites) the source, plus each bundle's sources when "
-                        "suggesting candidates. caller_cwd required.");
+                        "suggesting candidates. `paths` (ANTS-5421) answers "
+                        "1 to 100 files in one call: {ok, files:[<the reply "
+                        "each path gets alone>], count, files_found}, where "
+                        "ok means the call was well formed and files_found "
+                        "counts the files a target owns. caller_cwd required.");
                     t["selection_hint"] = QStringLiteral(
                         "Use right after editing or adding a test source and "
                         "before building — it answers what to build and what "
@@ -1185,8 +1190,19 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         p["type"] = "string";
                         p["description"] = QStringLiteral(
                             "Project-relative (or absolute in-root) source "
-                            "path to look up. Required.");
+                            "path to look up. This or `paths` is required.");
                         props["path"] = p;
+                    }
+                    {
+                        // ANTS-5421
+                        QJsonObject p, item;
+                        item["type"] = "string";
+                        p["type"]  = "array";
+                        p["items"] = item;
+                        p["description"] = QStringLiteral(
+                            "Several source paths in one call (at most 100); "
+                            "returns files[]. Instead of `path`.");
+                        props["paths"] = p;
                     }
                     {
                         QJsonObject p;
@@ -1217,7 +1233,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         props["suites"] = p;
                     }
                     schema["properties"] = props;
-                    setInputSchema(t, schema, {"caller_cwd", "path"});
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 

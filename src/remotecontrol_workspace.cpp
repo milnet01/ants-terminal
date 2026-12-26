@@ -4997,11 +4997,44 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
                 "build_target_for: no focused project"));
     }
 
+    // ANTS-5421 — paths[] answers each file as its own call would.
+    if (const QJsonObject clash =
+            aliasClash(req, "build_target_for", {"path", "paths"});
+        !clash.isEmpty())
+        return QJsonDocument(clash);
+    if (const QJsonValue pathsVal = req.value(QStringLiteral("paths"));
+        !pathsVal.isUndefined() && !pathsVal.isNull()) {
+        constexpr qsizetype kMaxPaths = 100;   // each entry reads files
+        const QJsonArray paths = pathsVal.toArray();
+        if (paths.isEmpty() || paths.size() > kMaxPaths
+            || std::any_of(paths.begin(), paths.end(), [](const QJsonValue &v) {
+                   return v.toString().isEmpty(); }))
+            return rlErr(QStringLiteral("bad_args"),
+                QStringLiteral("build_target_for: `paths` must be an array of 1 to "
+                               "%1 non-empty paths").arg(kMaxPaths));
+        QJsonObject one = req;
+        one.remove(QStringLiteral("paths"));
+        QJsonArray files;
+        int found = 0;
+        for (const QJsonValue &p : paths) {
+            one[QStringLiteral("path")] = p;
+            const QJsonObject answer = cmdBuildTargetFor(one).object();
+            if (answer.value(QStringLiteral("found")).toBool()) ++found;
+            files.append(answer);
+        }
+        QJsonObject out;
+        out[QStringLiteral("ok")]          = true;
+        out[QStringLiteral("files")]       = files;
+        out[QStringLiteral("count")]       = files.size();
+        out[QStringLiteral("files_found")] = found;
+        return QJsonDocument(out);
+    }
+
     const QString pathRaw = req.value(QStringLiteral("path")).toString();
     if (pathRaw.isEmpty()) {
         return rlErr(QStringLiteral("missing_field"),
             QStringLiteral(
-                "build_target_for: `path` is required"));
+                "build_target_for: `path` is required (or `paths` for several)"));
     }
     const auto pathCheck = PathValidation::validatePath(
         pathRaw, rootCanonical, QStringLiteral("build_target_for"),

@@ -270,6 +270,7 @@ TEST(BuildTargetFor, LiveCmakeSendsARemoteControlTestToTestClaude) {
 #include "../../_support/bounded_child.h"
 
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QTemporaryDir>
 
@@ -322,4 +323,50 @@ TEST(BuildTargetFor, QuotedHashAndParenStayInsideTheCall) {
     EXPECT_EQ(ts.first().sources,
               (QStringList{QStringLiteral("src/a#b.cpp"),
                            QStringLiteral("src/c.cpp")}));
+}
+
+// ANTS-5421 — paths[] answers several files in one call, each entry the reply
+// its path gets alone.
+TEST(BuildTargetFor, Ants5421PathsAnswersEachPath) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QFile cm(QDir(tmp.path()).filePath(QStringLiteral("CMakeLists.txt")));
+    ASSERT_TRUE(cm.open(QIODevice::WriteOnly));
+    cm.write("add_executable(app src/main.cpp)\nadd_library(core src/core.cpp)\n");
+    cm.close();
+    RemoteControl rc(nullptr);
+    const auto call = [&](const char *key, const QJsonValue &v) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        req[QLatin1String(key)]           = v;
+        return rc.cmdBuildTargetFor(req).object();
+    };
+    const QStringList paths{QStringLiteral("src/main.cpp"), QStringLiteral("src/core.cpp"),
+                            QStringLiteral("src/none.h"), QStringLiteral("../out.cpp")};
+    const QJsonObject r = call("paths", QJsonArray::fromStringList(paths));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << r.value(QStringLiteral("error")).toString().toStdString();
+    const QJsonArray files = r.value(QStringLiteral("files")).toArray();
+    ASSERT_EQ(files.size(), paths.size());
+    EXPECT_EQ(r.value(QStringLiteral("count")).toInt(), int(paths.size()));
+    for (int i = 0; i < paths.size(); ++i)
+        EXPECT_EQ(files.at(i).toObject(), call("path", paths.at(i))) << i;
+    EXPECT_EQ(files.at(1).toObject().value(QStringLiteral("targets")).toArray()
+                  .first().toObject().value(QStringLiteral("name")).toString(),
+              QStringLiteral("core"));
+    EXPECT_FALSE(files.at(3).toObject().value(QStringLiteral("ok")).toBool());
+
+    // An empty, mistyped or over-long paths refuses, and so does sending both.
+    QJsonArray many;
+    for (int i = 0; i < 101; ++i) many.append(QStringLiteral("src/main.cpp"));
+    for (const QJsonValue &bad : {QJsonValue(QJsonArray{}), QJsonValue(QStringLiteral("a")),
+                                  QJsonValue(QJsonArray{1}), QJsonValue(many)})
+        EXPECT_EQ(call("paths", bad).value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_args"));
+    QJsonObject both;
+    both[QStringLiteral("caller_cwd")] = tmp.path();
+    both[QStringLiteral("path")]       = paths.first();
+    both[QStringLiteral("paths")]      = QJsonArray{paths.first()};
+    EXPECT_EQ(rc.cmdBuildTargetFor(both).object().value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_op_combo"));
 }
