@@ -408,6 +408,8 @@ private:
     // rebuilt the next time it is asked for.
     bool m_settingsDialogStale = false;
     void dropSettingsDialog();
+    // A setting changed outside the dialog: drop it now, or on close if open.
+    void retireSettingsDialog();
 
     // Broadcast mode. ANTS-5223 — starts off on every launch; never saved.
     bool m_broadcastMode = false;
@@ -887,9 +889,11 @@ private:
 
     // Dark/light mode auto-switching
     void onSystemColorSchemeChanged();
-    // ANTS-6989 — autoColorScheme() at the slot's last call, so
-    // reapplyConfig runs the slot when the setting changes.
-    bool m_autoColorSchemeSeen = false;
+    // The Dark and Light themes while automatic switching is on, else empty.
+    QStringList autoThemes() const;
+    // autoThemes() at the slot's last call, so reapplyConfig runs the slot
+    // when the setting or either theme changes (ANTS-6989, ANTS-7047).
+    QStringList m_autoThemesSeen;
 
     // Auto-profile switching
     void checkAutoProfileRules(TerminalWidget *terminal);

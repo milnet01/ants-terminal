@@ -242,6 +242,8 @@ QString buildAppStylesheet(const Theme &theme) {
         // from the QLineEdit rule.
         "  selection-background-color: %5; selection-color: %7; }"
         "QSpinBox:focus, QDoubleSpinBox:focus { border-color: %5; }"
+        "QCheckBox:disabled, QRadioButton:disabled, QComboBox:disabled,"
+        "QSpinBox:disabled, QDoubleSpinBox:disabled { color: %6; }"
         "QGroupBox { color: %3; border: 1px solid %4; border-radius: 4px;"
         "  margin-top: 10px; padding-top: 8px; background: transparent; }"
         "QGroupBox::title { subcontrol-origin: margin; left: 10px;"

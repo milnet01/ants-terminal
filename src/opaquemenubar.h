@@ -39,7 +39,10 @@
 
 #include "opaquefill.h"
 
+#include <QAction>
+#include <QMenu>
 #include <QMenuBar>
+#include <QVariant>
 #include <QPaintEvent>
 #include <QColor>
 
@@ -48,6 +51,20 @@ public:
     explicit OpaqueMenuBar(QWidget *parent = nullptr) : QMenuBar(parent) {}
 
     void setBackgroundFill(const QColor &c) { setOpaqueFill(this, m_bg, c); }
+
+    // ANTS-6813 — the '&' in a title gives its menu an Alt key, which the bar
+    // takes before the terminal sees it. Off, the titles carry no '&', so
+    // Alt+F and the rest reach the shell; the menus still open by mouse.
+    // Only menus are touched: the update notice changes its own text.
+    void setAccessKeys(bool on) {
+        static constexpr char kTitle[] = "antsMenuTitle";
+        for (QAction *a : actions()) {
+            if (!a->menu()) continue;
+            if (!a->property(kTitle).isValid()) a->setProperty(kTitle, a->text());
+            const QString title = a->property(kTitle).toString();
+            a->setText(on ? title : QString(title).remove(QLatin1Char('&')));
+        }
+    }
 
 protected:
     void paintEvent(QPaintEvent *e) override {

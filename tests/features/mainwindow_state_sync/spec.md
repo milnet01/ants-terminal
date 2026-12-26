@@ -26,12 +26,15 @@ constructor connects `QStyleHints::colorSchemeChanged` whatever
 `autoColorScheme()` reads; `onSystemColorSchemeChanged` checks the setting.
 Turning the setting on later then takes effect without a restart.
 
-**INV-5 — turning the setting on applies the system's scheme at once
-(ANTS-6989).** The slot records `autoColorScheme()` in
-`m_autoColorSchemeSeen` before it checks the setting. `reapplyConfig`, which
-both Settings and a config.json reload run, calls the slot when the setting
-differs from that record, so turning it on switches the theme without
-waiting for the next system change. A theme picked while it stays on is kept.
+**INV-5 — while the setting is on, the system's scheme decides the theme
+(ANTS-6989, ANTS-7047).** The slot records `autoThemes()`, the Dark and Light
+themes while the setting is on, before it checks the setting. `reapplyConfig`,
+which both Settings and a config.json reload run, calls the slot when
+`autoThemes()` differs from that record, so turning the setting on or changing
+either theme takes effect without waiting for the next system change. Apply in
+Settings always calls it. A config.json edit of another setting does not, so an
+auto-profile's unsaved theme stays on screen. A switch retires a cached
+Settings window, whose picker would name the old theme.
 
 **INV-6 — Zoom uses Config's font bounds (ANTS-7258).** `changeFontSize`
 clamps to `Config::kMinFontSize` and `Config::kMaxFontSize`, the range
@@ -60,6 +63,7 @@ tabs, a palette, two windows, or a system colour-scheme change.
   Locked by this spec.
 - **ANTS-6989:** turning the setting on waited for the next system change.
   Locked by INV-5.
+- **ANTS-7047:** a new Dark or Light theme waited for it too. Locked by INV-5.
 - **ANTS-7258:** Zoom clamped to 8–32, Reset Zoom hard-coded 11, the update
   dialog took the saved theme, and one window-wide auto-profile record kept
   other tabs unchanged. Locked by INV-6 to INV-8.

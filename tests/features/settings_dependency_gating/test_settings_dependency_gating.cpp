@@ -69,6 +69,10 @@ static int runMain() {
            "I2/dark-combo-gated");
     expect(contains(color, "m_lightThemeCombo->setEnabled(on)"),
            "I2/light-combo-gated");
+    expect(contains(color, "m_themeCombo->setEnabled(!systemDecides)"),
+           "I2/main-theme-combo-greyed-while-the-system-decides");
+    expect(contains(color, "m_themeNote->setVisible(systemDecides)"),
+           "I2/settings-says-why-the-theme-is-greyed");
     expect(wired(R"(connect\(\s*m_autoColorScheme\s*,\s*&QCheckBox::toggled\s*,\s*this\s*,\s*syncAutoColor\s*\))",
                  "syncAutoColor();"),
            "I2/autocolor-toggled-connect-and-I4-initial-sync");

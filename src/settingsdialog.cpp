@@ -248,6 +248,12 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     m_autoCopy = new QCheckBox("Auto-copy text on selection", tab);
     layout->addRow(m_autoCopy);
 
+    m_menuAccessKeys = new QCheckBox("Alt keys open the menus (Alt+F for File)", tab);
+    m_menuAccessKeys->setToolTip(
+        "Turn this off to send Alt+F, Alt+E and the rest to the shell instead,\n"
+        "where Alt+F moves one word forward.");
+    layout->addRow(m_menuAccessKeys);
+
     m_confirmDangerousPaste = new QCheckBox(
         "Confirm multi-line / dangerous pastes (sudo, curl | sh, control chars)", tab);
     layout->addRow(m_confirmDangerousPaste);
@@ -628,6 +634,10 @@ void SettingsDialog::setupAppearanceTab(QWidget *tab) {
     for (const QString &name : Themes::names())
         m_themeCombo->addItem(name);
     layout->addRow("Theme:", m_themeCombo);
+    m_themeNote = new QLabel("Your system's light or dark mode picks the theme "
+                             "while auto-switch, below, is on.", tab);
+    m_themeNote->setWordWrap(true);
+    layout->addRow(QString(), m_themeNote);
 
     m_opacitySlider = new QSlider(Qt::Horizontal, tab);
     m_opacitySlider->setRange(10, 100);
@@ -693,10 +703,17 @@ void SettingsDialog::setupAppearanceTab(QWidget *tab) {
     // auto-switching is on. Disabled controls are visibly greyed but
     // keep their current value, so toggling auto-switch back on
     // restores the user's prior selection rather than resetting it.
+    // ANTS-7047 — the main picker is the other way round: while the system
+    // decides, a theme chosen there would not stay.
     auto syncAutoColor = [this]() {
         const bool on = m_autoColorScheme->isChecked();
         m_darkThemeCombo->setEnabled(on);
         m_lightThemeCombo->setEnabled(on);
+        // Before Qt 6.5 the system's mode cannot be read, so auto-switch
+        // does nothing and the main picker still decides.
+        const bool systemDecides = on && QT_VERSION >= QT_VERSION_CHECK(6, 5, 0);
+        m_themeCombo->setEnabled(!systemDecides);
+        m_themeNote->setVisible(systemDecides);
     };
     connect(m_autoColorScheme, &QCheckBox::toggled, this, syncAutoColor);
     syncAutoColor();
@@ -1260,6 +1277,7 @@ std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
         {&D::m_sessionPersistence, &C::sessionPersistence, &C::setSessionPersistence},
         {&D::m_sessionLogging, &C::sessionLogging, &C::setSessionLogging},
         {&D::m_autoCopy, &C::autoCopyOnSelect, &C::setAutoCopyOnSelect},
+        {&D::m_menuAccessKeys, &C::menuAccessKeys, &C::setMenuAccessKeys},
         {&D::m_confirmDangerousPaste, &C::confirmDangerousPaste, &C::setConfirmDangerousPaste},
         {&D::m_confirmCloseWithProcesses, &C::confirmCloseWithProcesses,
          &C::setConfirmCloseWithProcesses},
@@ -1598,6 +1616,11 @@ void SettingsDialog::applySettings() {
     }
 
     emit settingsChanged();
+
+    // ANTS-7047 — the system's light or dark mode may have picked another
+    // theme just now; the greyed picker names the one on screen.
+    m_themeCombo->setCurrentText(m_config->theme());
+    m_loadedForm = formValues();
 }
 
 // --- Claude Code hooks ---

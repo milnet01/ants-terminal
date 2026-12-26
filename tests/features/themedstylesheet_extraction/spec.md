@@ -68,3 +68,6 @@ exercised without instantiating any QWidget).
   the names of unselected tabs and the status bar's own text, both drawn in
   `mutedText`; `applyTheme` gives the tab bar that same colour.
   The selected tab alone has a line under it, at least 3:1 against the tab.
+- **INV-10** (ANTS-7047) A disabled combo box, number box, check box or radio
+  button looks different from an enabled one: its text takes the same colour
+  as a disabled button's.

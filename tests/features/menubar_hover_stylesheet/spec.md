@@ -126,9 +126,14 @@ translucency stack, which CI doesn't have.
   strip. If a future refactor is tempted to "simplify" by reverting
   to a bare `QMenuBar`, re-read this entry first.
 
+- **INV-9 (ANTS-6813):** `OpaqueMenuBar::setAccessKeys(false)` takes the
+  `&` out of each menu's title, so Alt+F and the rest reach the shell, and
+  `true` puts it back. An action with no menu, the update notice, keeps its
+  own text. The setting is `menu_access_keys`, on by default.
+
 ## Test scope
 
-The test in this directory is source-grep:
+INV-9 runs on a real `OpaqueMenuBar`. The rest of the test is source-grep:
 
 - It does not instantiate Qt — running a real translucent X11/Wayland
   surface in CI is fragile and wouldn't exercise the same compositor

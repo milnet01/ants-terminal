@@ -60,13 +60,18 @@ static int runMain() {
            QStringLiteral("could not locate onConfigFileChanged in the MainWindow sources"));
 
     // Invariant 1 — a hidden dialog is dropped.
-    expect(onCfgBody.contains(QStringLiteral(
+    const QString retireBody = extractFunctionBody(src,
+        QStringLiteral("void MainWindow::retireSettingsDialog"));
+    expect(onCfgBody.contains(QStringLiteral("retireSettingsDialog();")),
+           "I1/onConfigFileChanged-retires-the-dialog");
+    expect(retireBody.contains(QStringLiteral(
                "!m_settingsDialog->isVisible()) dropSettingsDialog();")),
-           "I1/hidden-dialog-dropped-in-onConfigFileChanged");
+           "I1/hidden-dialog-dropped-by-retireSettingsDialog");
 
     // Invariant 2 — an open one is left alone, and dropped when it closes.
     expect(!onCfgBody.contains(QStringLiteral("->close()"))
-               && onCfgBody.contains(QStringLiteral("m_settingsDialogStale =")),
+               && !retireBody.contains(QStringLiteral("->close()"))
+               && retireBody.contains(QStringLiteral("m_settingsDialogStale =")),
            "I2/visible-dialog-left-open");
     expect(src.contains(QStringLiteral("if (m_settingsDialogStale) dropSettingsDialog();")),
            "I2/stale-dialog-dropped-on-finish");

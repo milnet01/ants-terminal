@@ -1139,6 +1139,15 @@ void Config::setAutoCopyOnSelect(bool enabled) {
     save();
 }
 
+bool Config::menuAccessKeys() const {
+    return m_data.value("menu_access_keys").toBool(true);
+}
+
+void Config::setMenuAccessKeys(bool enabled) {
+    if (!storeIfChanged("menu_access_keys", enabled)) return;
+    save();
+}
+
 bool Config::confirmDangerousPaste() const {
     return m_data.value("confirm_multiline_paste").toBool(true);  // default on
 }

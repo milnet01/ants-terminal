@@ -379,6 +379,11 @@ public:
     bool autoCopyOnSelect() const;
     void setAutoCopyOnSelect(bool enabled);
 
+    // ANTS-6813 — Alt+F, Alt+E and the rest open the menus. Off, they reach
+    // the shell instead.
+    bool menuAccessKeys() const;
+    void setMenuAccessKeys(bool enabled);
+
     // Confirm pastes that look dangerous (multi-line, sudo, curl | sh, control
     // chars). Stored under the older key "confirm_multiline_paste".
     bool confirmDangerousPaste() const;

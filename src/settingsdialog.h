@@ -100,6 +100,7 @@ private:
     QCheckBox *m_sessionPersistence;
     QCheckBox *m_sessionLogging;
     QCheckBox *m_autoCopy;
+    QCheckBox *m_menuAccessKeys;  // ANTS-6813
     QCheckBox *m_confirmDangerousPaste;
     QCheckBox *m_confirmCloseWithProcesses;
     QCheckBox *m_updateCheckOnStartup = nullptr;  // ANTS-5560
@@ -151,6 +152,7 @@ private:
     QFontComboBox *m_fontFamily;
     QSpinBox *m_fontSize;
     QComboBox *m_themeCombo;
+    QLabel *m_themeNote;  // ANTS-7047 — why the theme picker is greyed
     QSlider *m_opacitySlider;
     QLabel *m_opacityLabel;
     QCheckBox *m_backgroundBlur;

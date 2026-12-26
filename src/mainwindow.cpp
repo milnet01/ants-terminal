@@ -3070,11 +3070,13 @@ void MainWindow::reapplyConfig() {
     applyTabListPanelConfig();  // ANTS-5645
     applyFixedWindowSize(false);  // ANTS-6742 — only if the size changed
 
-    // ANTS-6989 — turning automatic light/dark switching on applies the
-    // system's scheme now, not at the next system change. Only a change of
-    // the setting runs it, so a theme picked while it stays on is kept.
-    if (m_config.autoColorScheme() != m_autoColorSchemeSeen)
-        onSystemColorSchemeChanged();
+    // ANTS-7047 — turning automatic light/dark switching on, or changing the
+    // Dark or Light theme while it is on, applies now, not at the next system
+    // change. Nothing else runs it here, so a config.json edit of another
+    // setting keeps an auto-profile's unsaved theme on screen.
+    if (autoThemes() != m_autoThemesSeen) onSystemColorSchemeChanged();
+
+    m_menuBar->setAccessKeys(m_config.menuAccessKeys());  // ANTS-6813
 
 #ifdef ANTS_LUA_PLUGINS
     // Load and unload the plugins just turned on or off, then let plugins
@@ -3107,6 +3109,11 @@ void MainWindow::dropSettingsDialog() {
     m_settingsDialogStale = false;
     m_settingsDialog->deleteLater();
     m_settingsDialog = nullptr;
+}
+
+void MainWindow::retireSettingsDialog() {
+    if (m_settingsDialog && !m_settingsDialog->isVisible()) dropSettingsDialog();
+    else m_settingsDialogStale = m_settingsDialog != nullptr;
 }
 
 void MainWindow::onConfigFileChanged(const QString &path) {
@@ -3172,8 +3179,7 @@ void MainWindow::onConfigFileChanged(const QString &path) {
     // re-reads every field from the live m_config. One the user has open stays,
     // since another window's save lands here too, and is dropped when it
     // closes: its Apply saves only what was changed in it (ANTS-8090).
-    if (m_settingsDialog && !m_settingsDialog->isVisible()) dropSettingsDialog();
-    else m_settingsDialogStale = m_settingsDialog != nullptr;
+    retireSettingsDialog();
 
     // Re-apply all settings. applyTheme is skipped when the value didn't
     // change because applyTheme rewrites the QSS, restyles every widget,
@@ -3199,8 +3205,13 @@ void MainWindow::onConfigFileChanged(const QString &path) {
 
 // --- Dark/Light Mode Auto-Switching ---
 
+QStringList MainWindow::autoThemes() const {
+    if (!m_config.autoColorScheme()) return {};
+    return {m_config.darkTheme(), m_config.lightTheme()};
+}
+
 void MainWindow::onSystemColorSchemeChanged() {
-    m_autoColorSchemeSeen = m_config.autoColorScheme();  // ANTS-6989
+    m_autoThemesSeen = autoThemes();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     if (!m_config.autoColorScheme()) return;
 
@@ -3214,11 +3225,12 @@ void MainWindow::onSystemColorSchemeChanged() {
     if (!themeName.isEmpty() && themeName != m_currentTheme) {
         applyTheme(themeName);
         m_config.setTheme(themeName);
+        retireSettingsDialog();  // its theme picker still names the old theme
         showStatusMessage("Theme auto-switched to " + themeName, 3000);
     }
 #endif
-    // Before Qt 6.5 only the m_autoColorSchemeSeen line above runs: the
-    // signal is not wired, but reapplyConfig still calls this (ANTS-6989).
+    // Before Qt 6.5 the theme never changes here: the system's mode cannot be
+    // read.
 }
 
 // --- Auto-Profile Switching ---

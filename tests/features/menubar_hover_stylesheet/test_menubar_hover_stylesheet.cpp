@@ -1,11 +1,16 @@
 // Menubar opacity & hover-flicker source-grep regression test.
-// See spec.md for the full contract (INV-1 through INV-8).
+// See spec.md for the full contract (INV-1 through INV-9).
 
 #include <cstdio>
 #include <regex>
 #include <string>
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "opaquemenubar.h"
+
+#include <QAction>
+#include <QKeySequence>
+#include <QMenu>
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -225,4 +230,25 @@ TEST(MenubarHoverStylesheet, Main) {
     }
     std::printf("OK: menubar hover stylesheet invariants present\n");
     return;
+}
+
+// INV-9 (ANTS-6813)
+TEST(MenubarHoverStylesheet, AccessKeysCanBeTurnedOff) {
+    OpaqueMenuBar bar;
+    const QAction *file = bar.addMenu(QStringLiteral("&File"))->menuAction();
+    const QAction *settings = bar.addMenu(QStringLiteral("S&ettings"))->menuAction();
+    const QAction *notice = bar.addAction(QStringLiteral("Update &now"));
+    const auto key = [](const QAction *a) { return QKeySequence::mnemonic(a->text()); };
+    ASSERT_FALSE(key(file).isEmpty());
+
+    bar.setAccessKeys(false);
+    EXPECT_TRUE(key(file).isEmpty()) << "Alt+F still opens the File menu";
+    EXPECT_TRUE(key(settings).isEmpty());
+    EXPECT_EQ(settings->text(), QStringLiteral("Settings"));
+    EXPECT_EQ(notice->text(), QStringLiteral("Update &now")) << "not a menu";
+    bar.setAccessKeys(false);
+
+    bar.setAccessKeys(true);
+    EXPECT_EQ(key(file), QKeySequence(Qt::ALT | Qt::Key_F));
+    EXPECT_EQ(settings->text(), QStringLiteral("S&ettings"));
 }

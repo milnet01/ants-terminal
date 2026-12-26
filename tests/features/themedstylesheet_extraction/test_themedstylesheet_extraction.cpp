@@ -13,6 +13,7 @@
 #include <string>
 
 #include <QAbstractItemView>
+#include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -26,6 +27,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -45,6 +47,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <memory>
 
 #include "themedstylesheet.h"
@@ -650,4 +653,25 @@ TEST(ThemedstylesheetExtraction, Ants7885HighlightedAndMutedTextIsReadable) {
         check("decimal box selection", selectionContrast(decimal, theme.accent));
     }
     EXPECT_GT(measured, 0) << "no built-in theme was measured";
+}
+
+// INV-10 (ANTS-7047)
+TEST(ThemedstylesheetExtraction, Ants7047ADisabledFieldLooksDisabled) {
+    const QString sheet = themedstylesheet::buildAppStylesheet(
+        Themes::byName(QStringLiteral("Dark")));
+    QComboBox combo;
+    combo.addItem(kSampleText);
+    QSpinBox spin;
+    spin.setValue(88);
+    QDoubleSpinBox decimal;
+    decimal.setValue(88);
+    QCheckBox check(kSampleText);
+    QRadioButton radio(kSampleText);
+    for (QWidget *w : std::initializer_list<QWidget *>{&combo, &spin, &decimal, &check, &radio}) {
+        applySheet(*w, sheet);
+        const QImage on = w->grab().toImage();
+        w->setEnabled(false);
+        EXPECT_NE(w->grab().toImage(), on)
+            << w->metaObject()->className() << " looks the same enabled and disabled";
+    }
 }

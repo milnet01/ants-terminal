@@ -67,6 +67,7 @@ void MainWindow::setupMenus() {
     auto *stayOpen = new StayOpenOnToggleFilter(this);
     for (QMenu *m : m_menuBar->findChildren<QMenu *>())
         m->installEventFilter(stayOpen);
+    m_menuBar->setAccessKeys(m_config.menuAccessKeys());  // ANTS-6813
 }
 
 void MainWindow::setupFileMenu() {
@@ -963,6 +964,7 @@ void MainWindow::setupSettingsMenu() {
             connect(m_settingsDialog, &SettingsDialog::settingsChanged, this, [this]() {
                 applyTheme(m_config.theme());
                 reapplyConfig();
+                onSystemColorSchemeChanged();  // ANTS-7047 — every Apply
                 showStatusMessage("Settings applied", 3000);
             });
             // ANTS-7912 — the reply-pages switch (a child of this window, so

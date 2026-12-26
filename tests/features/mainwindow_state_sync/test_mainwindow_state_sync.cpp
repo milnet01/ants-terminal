@@ -83,26 +83,26 @@ TEST(MainwindowStateSync, ColourSchemeSignalAlwaysConnected) {
         << "INV-4: the slot must check the setting itself";
 }
 
-// INV-5 (ANTS-6989)
-TEST(MainwindowStateSync, TurningAutoColourSchemeOnAppliesItNow) {
+// INV-5 (ANTS-6989, ANTS-7047)
+TEST(MainwindowStateSync, ChangedAutoThemesApplyNow) {
     const std::string reapply = body("void MainWindow::reapplyConfig(");
     ASSERT_FALSE(reapply.empty()) << "reapplyConfig not found";
-    const std::size_t check =
-        reapply.find("if (m_config.autoColorScheme() != m_autoColorSchemeSeen)");
-    ASSERT_NE(check, std::string::npos)
-        << "INV-5: reapplyConfig must notice the setting changed";
-    EXPECT_TRUE(std::regex_search(reapply, std::regex(
-        R"(if \(m_config\.autoColorScheme\(\) != m_autoColorSchemeSeen\)\s*\{?\s*onSystemColorSchemeChanged\(\);)")))
-        << "INV-5: a changed setting must run the slot at once";
+    EXPECT_TRUE(has(reapply, "if (autoThemes() != m_autoThemesSeen) onSystemColorSchemeChanged();"))
+        << "INV-5: a changed setting, Dark or Light theme must run the slot at once";
     EXPECT_EQ(ants_test::countOccurrences(reapply, "onSystemColorSchemeChanged("), 1u)
-        << "INV-5: a theme picked while the setting stays on is overwritten";
+        << "INV-5: an unrelated config.json edit overwrites an auto-profile's theme";
+    const std::string themes = body("QStringList MainWindow::autoThemes(");
+    EXPECT_TRUE(has(themes, "m_config.darkTheme()") && has(themes, "m_config.lightTheme()"));
     const std::string slot = body("void MainWindow::onSystemColorSchemeChanged(");
-    const std::size_t seen =
-        slot.find("m_autoColorSchemeSeen = m_config.autoColorScheme();");
-    ASSERT_NE(seen, std::string::npos)
-        << "INV-5: the slot must record the setting it saw";
+    const std::size_t seen = slot.find("m_autoThemesSeen = autoThemes();");
+    ASSERT_NE(seen, std::string::npos) << "INV-5: the slot must record what it applied";
     EXPECT_LT(seen, slot.find("if (!m_config.autoColorScheme()) return;"))
         << "INV-5: the slot records the setting before it returns when off";
+    EXPECT_TRUE(has(slot, "retireSettingsDialog();"))
+        << "INV-5: a cached Settings window keeps naming the old theme";
+    EXPECT_TRUE(std::regex_search(source(), std::regex(
+        R"(reapplyConfig\(\);\s*onSystemColorSchemeChanged\(\);)")))
+        << "INV-5: Apply in Settings must always run the slot";
 }
 
 // INV-6 (ANTS-7258)

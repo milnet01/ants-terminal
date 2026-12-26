@@ -74,9 +74,10 @@ loop tick, after any already-queued slots drain.
 ### Invariant 4 — one function drops the cached dialog
 
 `dropSettingsDialog` is the only place that clears `m_settingsDialog`.
-`onConfigFileChanged` calls it for a hidden dialog, and the dialog's `finished`
-handler for a stale one. An in-app config change drops nothing: the dialog's own
-Apply wrote those values.
+`retireSettingsDialog` calls it for a hidden dialog, and the dialog's `finished`
+handler for a stale one. `onConfigFileChanged` retires the dialog, and so does a
+theme the system's light or dark mode picks (ANTS-7047). Any other in-app config
+change drops nothing: the dialog's own Apply wrote those values.
 
 ### Invariant 5 — one function re-applies the settings on both paths
 
@@ -99,8 +100,10 @@ AuditDialog and SettingsDialog are GUI-heavy Qt widgets; constructing
 a full MainWindow in a feature test is prohibitive. We source-grep
 `src/mainwindow.cpp` for the invariants:
 
-1. `onConfigFileChanged` calls `dropSettingsDialog()` for a hidden dialog.
-2. It never closes the dialog, sets `m_settingsDialogStale`, and the
+1. `onConfigFileChanged` calls `retireSettingsDialog()`, which calls
+   `dropSettingsDialog()` for a hidden dialog.
+2. Neither closes the dialog, `retireSettingsDialog` sets
+   `m_settingsDialogStale`, and the
    `finished` handler drops a stale one.
 3. `dropSettingsDialog` uses `deleteLater`, and no `delete m_settingsDialog`
    exists.

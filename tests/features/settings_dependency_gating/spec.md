@@ -40,6 +40,11 @@ After Settings opens with `auto_color_scheme=false`,
 `m_darkThemeCombo` and `m_lightThemeCombo` are disabled. Toggling
 `m_autoColorScheme` to checked enables both.
 
+While it is checked the system's light or dark mode decides the theme, so
+`m_themeCombo` is greyed and `m_themeNote` under it says why (ANTS-7047).
+Before Qt 6.5 Ants cannot read the system's mode, so there the main picker
+stays enabled.
+
 ### Invariant 3 — Quake hotkey gated
 
 After Settings opens with `quake_mode=false`, `m_quakeHotkey` is
