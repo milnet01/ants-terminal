@@ -369,7 +369,6 @@ TEST(ReviewChangesDiffCap, GenerationCheckGatesStaleRender) {
             "\n%d invariant(s) failed — see spec.md INV-3\n", failures);
         FAIL();
     }
-    std::printf("OK: generation-guard invariant present\n");
 }
 
 // ---------------------------------------------------------------------

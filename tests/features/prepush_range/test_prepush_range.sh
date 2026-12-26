@@ -14,7 +14,7 @@ have_global=1
 [[ -x "$GLOBAL_HOOKS/pre-push" ]] || have_global=0
 failures=0
 fail() { failures=$((failures + 1)); printf '[FAIL] %s\n' "$*" >&2; }
-pass() { printf '[ ok ] %s\n' "$*"; }
+pass() { :; }
 
 T="$(mktemp -d -t ants-prepush-range.XXXXXX)"
 WT="$(mktemp -d -t ants-prepush-range-wt.XXXXXX)"
@@ -144,4 +144,4 @@ else
 fi
 
 if [ "$failures" -gt 0 ]; then printf '%d assertion(s) failed.\n' "$failures" >&2; exit "$failures"; fi
-echo "all prepush-range assertions passed"
+exit 0

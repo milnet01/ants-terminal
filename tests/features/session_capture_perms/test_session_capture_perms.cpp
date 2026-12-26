@@ -155,7 +155,6 @@ int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: session log and session recording are owner-only\n");
     return 0;
 }
 

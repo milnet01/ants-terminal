@@ -79,7 +79,6 @@ TEST(PortalSessionClose, Main) {
            "I2/uses-asyncCall-fire-and-forget");
 
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 

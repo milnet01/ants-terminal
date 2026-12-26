@@ -158,7 +158,6 @@ TEST(GlobalShortcutsPortal, Main) {
         std::fprintf(stderr, "\n%d assertion(s) failed\n", failures);
         FAIL();
     }
-    std::printf("global_shortcuts_portal: OK\n");
     return;
 }
 

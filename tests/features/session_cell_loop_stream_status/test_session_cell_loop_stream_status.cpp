@@ -145,7 +145,6 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: readCells + readCombining short-circuit on bad status\n");
     return 0;
 }
 

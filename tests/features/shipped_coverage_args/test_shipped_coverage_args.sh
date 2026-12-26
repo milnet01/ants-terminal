@@ -15,7 +15,7 @@ command -v sqlite3 >/dev/null 2>&1 || { echo "SKIP: sqlite3 not available"; exit
 failures=0
 check() {  # check <description> <condition-result>
     if [[ "$2" == "0" ]]; then
-        echo "  ok   — $1"
+        :
     else
         echo "  FAIL — $1"
         failures=$((failures + 1))

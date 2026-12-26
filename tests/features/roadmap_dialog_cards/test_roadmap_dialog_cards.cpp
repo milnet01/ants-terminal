@@ -915,7 +915,6 @@ static int runMain(int argc, char **argv) {
                 "before inserting into the expanded-state sets");
     }
 
-    std::fprintf(stderr, "OK — RoadmapDialog v2 card INVs hold.\n");
     return 0;
 }
 

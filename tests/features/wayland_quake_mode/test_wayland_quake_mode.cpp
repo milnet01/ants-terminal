@@ -200,6 +200,5 @@ TEST(WaylandQuakeMode, Main) {
         std::fprintf(stderr, "\n%d assertion(s) failed\n", failures);
         FAIL();
     }
-    std::printf("wayland_quake_mode: OK\n");
     return;
 }

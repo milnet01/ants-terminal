@@ -22,7 +22,7 @@ command -v git >/dev/null 2>&1 || { echo "SKIP: git not available"; exit 77; }
 failures=0
 check() {  # check <description> <condition-result>
     if [[ "$2" == "0" ]]; then
-        echo "  ok   — $1"
+        :
     else
         echo "  FAIL — $1"
         failures=$((failures + 1))

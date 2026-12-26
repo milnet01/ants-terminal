@@ -171,7 +171,6 @@ TEST(CommandMarkGutter, Main) {
         fail("settingsdialog.cpp: missing 'Portal unavailable' fallback label");
 
     if (failures == 0) {
-        std::fprintf(stdout, "OK: command_mark_gutter invariants hold\n");
         return;
     }
     std::fprintf(stderr, "command_mark_gutter: %d failure(s)\n", failures);

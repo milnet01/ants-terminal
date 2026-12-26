@@ -21,7 +21,7 @@ trap 'rm -rf "$T"' EXIT
 fails=0
 check() {  # check <description> <command...>
     local what=$1; shift
-    if "$@"; then echo "ok   - $what"; else echo "FAIL - $what"; fails=$((fails + 1)); fi
+    if ! "$@"; then echo "FAIL - $what"; fails=$((fails + 1)); fi
 }
 
 # Isolation: no global or system git config (so no machine-wide hooks), a

@@ -33,7 +33,7 @@ elif grep -q 'syntax error' <<<"$out"; then
 elif ! grep -q 'rc=1 ' <<<"$out"; then
     echo "FAIL bash INV-1: the theme's \$? lost the exit code of false"; fail=1
 else
-    echo "ok   bash INV-1 ($b B markers, rc=1 shown)"
+    :
 fi
 
 # The end of each C marker in $1, after the signature, joined with |.
@@ -51,7 +51,7 @@ out="$(printf '%s\n' 'true "50%;x" Üœ日' 'true "50%;x" Üœ日' ' true hidden
 got="$(c_params "$out")"
 want=';cmd=true "50%25%3Bx" Üœ日|||;cmd=if true%3B then true%3B fi||;cmd=shopt -u cmdhist|||'
 if [ "$got" = "$want" ]; then
-    echo "ok   bash INV-3 (C carries the command)"
+    :
 else
     echo "FAIL bash INV-3: got $got"; fail=1
 fi
@@ -60,7 +60,7 @@ fi
 out="$(printf '%s\n' 'sleep 30 & mine=$!' '[ "$!" = "$mine" ] && echo same-"job"' 'kill "$mine"' 'exit' \
     | HOME="$tmp" timeout 20 bash --rcfile "$tmp/bashrc" -i 2>&1)"
 if grep -q 'same-job' <<<"$out"; then
-    echo "ok   bash INV-4 (\$! kept)"
+    :
 else
     echo "FAIL bash INV-4: the prompt replaced \$!"; fail=1
 fi
@@ -72,7 +72,7 @@ if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
         for c in "${PROMPT_COMMAND[@]}"; do eval "$c" >/dev/null; done
         printf "%s" "$PS1"' _ "$dir/ants-osc133.bash" 2>&1)"
     case "$out" in
-        *__ants_osc133_emit*) echo "ok   bash INV-5 (array PROMPT_COMMAND keeps B)" ;;
+        *__ants_osc133_emit*) : ;;
         *) echo "FAIL bash INV-5: PS1 lost the B marker: $out"; fail=1 ;;
     esac
 else
@@ -90,7 +90,7 @@ source "$dir/ants-osc133.zsh"
 EOF
     out="$(printf 'false\nexit\n' | HOME="$tmp" ZDOTDIR="$tmp/z" timeout 20 zsh -i 2>&1)"
     if grep -q $'\e]133;D;1;' <<<"$out"; then
-        echo "ok   zsh INV-2 (D carries 1)"
+        :
     else
         echo "FAIL zsh INV-2: no D with exit code 1"; fail=1
     fi
@@ -102,7 +102,7 @@ EOF
     got="$(c_params "$out")"
     want=';cmd=true "50%25%3Bx" Üœ日|;cmd=if true%0Athen true%3B fi|||;cmd=exit|'
     if [ "$got" = "$want" ]; then
-        echo "ok   zsh INV-3 (C carries the command)"
+        :
     else
         echo "FAIL zsh INV-3: got $got"; fail=1
     fi

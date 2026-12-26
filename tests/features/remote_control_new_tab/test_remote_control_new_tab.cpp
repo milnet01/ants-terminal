@@ -139,7 +139,6 @@ static int runMain() {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
         return 1;
     }
-    std::printf("OK: remote-control `new-tab` invariants present\n");
     return 0;
 }
 

@@ -180,7 +180,6 @@ TEST(ShellCommandWiring, Main) {    checkI1();
     checkI4();
 
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 

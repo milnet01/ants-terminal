@@ -91,7 +91,6 @@ TEST(VtbatchZeroCopy, Main) {
     if (!contains(vtsSource, "qRegisterMetaType<VtBatchPtr>(\"VtBatchPtr\")"))
         fail("I6", "qRegisterMetaType<VtBatchPtr>() missing");
 
-    std::puts("OK vtbatch_zero_copy: 5/5 invariants (I5 covered by threaded_parse_equivalence)");
     return;
 }
 

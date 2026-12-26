@@ -122,7 +122,6 @@ TEST(PtyDtorOffMainThread, Main) {
            "I7/no-thread-header-include");
 
     ASSERT_EQ(0, expect_finish());
-    std::fprintf(stderr, "\nall invariants hold\n");
     return;
 }
 

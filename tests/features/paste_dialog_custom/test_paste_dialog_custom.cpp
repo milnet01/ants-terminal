@@ -154,6 +154,5 @@ TEST(PasteDialogCustom, Main) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: paste-dialog async-pattern invariants present\n");
     return;
 }

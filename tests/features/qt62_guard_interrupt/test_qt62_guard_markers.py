@@ -225,4 +225,3 @@ with tempfile.TemporaryDirectory() as tmp:
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)
-print("\nall checks passed")

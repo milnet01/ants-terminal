@@ -121,8 +121,6 @@ TEST(ScrollSnapshotIntent, Main) {
             "regression: onVtBatch-side "
             "setDoublingGuardSuspended(m_scrollOffset > 0) lost");
 
-    std::fprintf(stderr,
-        "OK — scroll snapshot intent INVs hold.\n");
     return;
 }
 

@@ -288,7 +288,6 @@ static int runMain() {
         fail("INV-13",
              "roadmap_query schema does not declare the `max_results` alias");
 
-    std::puts("OK remote_control_roadmap_query: 13/13 invariants");
     return 0;
 }
 

@@ -493,10 +493,6 @@ TEST(AiContextRedaction, Main) {
         }
     }
 
-    if (expect_failures() == 0) {
-        std::printf("OK: ai_context_redaction — %zu positive + %zu negative + wiring grep\n",
-                    positives.size(), negatives.size());
-    }
     ASSERT_EQ(0, expect_finish());
 }
 

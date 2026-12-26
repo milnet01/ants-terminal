@@ -29,7 +29,7 @@ for f in "$SUBMIT_SH" "$SETUP_SH" "$SERVICE"; do
 done
 
 PASS=0; FAIL=0
-ok()  { echo "  ok   — $1"; PASS=$((PASS + 1)); }
+ok()  { PASS=$((PASS + 1)); }
 bad() { echo "  FAIL — $1"; FAIL=$((FAIL + 1)); }
 TMPROOT=$(mktemp -d)
 trap 'rm -rf "$TMPROOT"' EXIT
@@ -228,6 +228,5 @@ expect "INV-23 a refused project meta stops the script" test "$RC" -ne 0 -a ! -e
 new_case setup_no_osc; PATH_OVERRIDE="$TOOLS" setup
 check "INV-23 osc not installed → exit 1" 1 "osc not installed"
 
-echo
-echo "obs_submit behavioural: PASS=$PASS FAIL=$FAIL"
+[ "$FAIL" -eq 0 ] || echo "obs_submit behavioural: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -277,7 +277,6 @@ static int runMain() {
                     "Close button must wire clicked() directly to "
                     "QDialog::close");
 
-    std::puts("OK roadmap_viewer: 14/14 invariants");
     return 0;
 }
 

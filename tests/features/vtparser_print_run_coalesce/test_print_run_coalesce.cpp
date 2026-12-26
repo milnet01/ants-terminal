@@ -238,8 +238,6 @@ TEST(VtparserPrintRunCoalesce, Main) {
     }
 
     if (failures == 0) {
-        std::printf("vtparser_print_run_coalesce: all invariants hold "
-                    "(bulk feed ≡ byte-by-byte feed)\n");
         return;
     }
     std::fprintf(stderr, "vtparser_print_run_coalesce: %d failure(s)\n", failures);

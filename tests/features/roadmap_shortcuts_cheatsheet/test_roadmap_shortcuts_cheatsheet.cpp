@@ -356,7 +356,6 @@ static int runMain() {
             fail("Esc", "Esc did not close the cheatsheet");
     }();
 
-    std::fprintf(stderr, "OK — RoadmapDialog cheatsheet INVs hold.\n");
     return 0;
 }
 

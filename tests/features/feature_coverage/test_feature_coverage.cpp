@@ -537,7 +537,6 @@ static int runMain() {
         std::fprintf(stderr, "\n%d test(s) failed.\n", failures);
         return 1;
     }
-    std::fprintf(stderr, "All feature-coverage tests passed.\n");
     return 0;
 }
 

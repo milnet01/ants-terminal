@@ -162,9 +162,6 @@ TEST(CommandPaletteGhostCompletion, Main) {
 
     delete palette;
 
-    if (expect_failures() == 0) {
-        std::fprintf(stderr, "OK: command_palette_ghost_completion (10 invariants)\n");
-    }
     ASSERT_EQ(0, expect_finish());
 }
 

@@ -16,8 +16,6 @@ if [ -z "$want" ] || [ "$want" != "$have" ]; then
     echo "FAIL INV-10: LICENSE sha256 $have, UPSTREAM.md records '$want'"
     exit 1
 fi
-echo "ok INV-10: LICENSE matches UPSTREAM.md"
-
 for tool in typst claude; do
     if ! command -v "$tool" >/dev/null; then
         echo "SKIP: $tool not installed; INV-7 and INV-8 not run"
@@ -39,4 +37,4 @@ if [ $rc -ne 0 ] || ! printf '%s\n' "$out" | grep -qE '^ *[1-9][0-9]* pass$' \
     echo "FAIL INV-8 or ANTS-7925: claude plugin test exit $rc"
     exit 1
 fi
-echo "ok INV-7, INV-8, ANTS-7925"
+exit 0

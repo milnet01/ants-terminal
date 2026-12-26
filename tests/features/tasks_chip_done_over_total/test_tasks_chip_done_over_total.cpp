@@ -82,7 +82,6 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: 4/4 Tasks-chip progress-semantics invariants present\n");
     return 0;
 }
 

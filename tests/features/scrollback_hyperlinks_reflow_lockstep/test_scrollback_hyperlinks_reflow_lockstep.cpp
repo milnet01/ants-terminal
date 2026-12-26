@@ -255,6 +255,4 @@ TEST(ScrollbackHyperlinksReflowLockstep, Main) {
                         "once per pushed line (ANTS-2119 M1)");
     }
 
-    std::printf("scrollback_hyperlinks_reflow_lockstep: "
-                "7 invariants held\n");
 }

@@ -37,7 +37,7 @@ RELEASE_NOTES="${RELEASE_NOTES:-$ROOT/packaging/release-notes.sh}"
 [ -f "$RELEASE" ] || { echo "release.sh not found at $RELEASE" >&2; exit 2; }
 
 PASS=0; FAIL=0
-ok()  { echo "  ok   — $1"; PASS=$((PASS + 1)); }
+ok()  { PASS=$((PASS + 1)); }
 bad() { echo "  FAIL — $1"; FAIL=$((FAIL + 1)); }
 # expect <label> <expected> <actual>: prints both on a mismatch.
 expect() { [ "$2" = "$3" ] && ok "$1" || bad "$1 — expected [$2], actual [$3]"; }
@@ -744,6 +744,5 @@ run_tag_step $'v1.2.3\nversion=9.9.9'
 run_tag_step v1.2.3-rc1
 [ "$RC" -ne 0 ] && ok "INV-17 tag step refuses v1.2.3-rc1" || bad "INV-17 rc tag passed (rc=$RC)"
 
-echo
-echo "release_pipeline behavioural: PASS=$PASS FAIL=$FAIL"
+[ "$FAIL" -eq 0 ] || echo "release_pipeline behavioural: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

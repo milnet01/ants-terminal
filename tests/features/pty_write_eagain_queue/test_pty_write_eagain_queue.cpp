@@ -191,8 +191,6 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: PTY write queues on EAGAIN and drains via "
-                "QSocketNotifier::Write\n");
     return 0;
 }
 

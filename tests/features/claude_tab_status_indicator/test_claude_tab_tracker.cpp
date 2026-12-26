@@ -838,7 +838,6 @@ TEST(ClaudeTabStatusIndicator, Main) {
         std::fprintf(stderr, "\n%d check(s) failed\n", failures);
         FAIL();
     }
-    std::printf("\nAll invariants hold.\n");
 }
 
 // The checks that start processes and wait on timers, apart from Main so a

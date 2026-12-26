@@ -228,7 +228,6 @@ TEST(MenubarHoverStylesheet, Main) {
         std::fprintf(stderr, "\n%d invariant(s) failed — see spec.md for context\n", failures);
         FAIL();
     }
-    std::printf("OK: menubar hover stylesheet invariants present\n");
     return;
 }
 

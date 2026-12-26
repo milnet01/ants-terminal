@@ -126,7 +126,6 @@ TEST(Osc8InsertDeleteLines, Main) {
         // If we reach here without throwing, the guard held.
     }
 
-    std::printf("osc8_insert_delete_lines: 4 invariants held\n");
     return;
 
 }

@@ -505,7 +505,6 @@ static int runMain() {
                 "roadmap-format.md missing § Archive rotation");
     }
 
-    std::fprintf(stderr, "OK — all archive INVs hold.\n");
     return 0;
 }
 

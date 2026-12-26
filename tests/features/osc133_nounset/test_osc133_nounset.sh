@@ -14,7 +14,7 @@ check() {  # <shell-label> <output> <status>
     elif ! grep -q $'\033\\]133;A;aid=[^;]*;ahmac=[0-9a-f]\\{64\\}\a' <<<"$2"; then
         echo "FAIL $1: no OSC 133;A sequence in: $(printf '%s' "$2" | od -c | head -3)"; fail=1
     else
-        echo "ok   $1"
+        :
     fi
 }
 

@@ -121,7 +121,6 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: qUncompress length-prefix pre-flight in place\n");
     return 0;
 }
 

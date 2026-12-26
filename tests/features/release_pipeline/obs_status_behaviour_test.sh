@@ -24,7 +24,7 @@ STATUS_SH="${STATUS_SH:-$ROOT/packaging/obs/obs-status.sh}"
 [ -f "$STATUS_SH" ] || { echo "obs-status.sh not found at $STATUS_SH" >&2; exit 2; }
 
 PASS=0; FAIL=0
-ok()  { echo "  ok   — $1"; PASS=$((PASS + 1)); }
+ok()  { PASS=$((PASS + 1)); }
 bad() { echo "  FAIL — $1"; FAIL=$((FAIL + 1)); }
 TMPROOT=$(mktemp -d)
 trap 'rm -rf "$TMPROOT"' EXIT
@@ -143,6 +143,5 @@ new_case unreadable; source_rev 45      # no result.xml: osc exits 1 on every po
 jobhist "$TW" 45 succeeded
 run; check "INV-18 _result unreadable through every poll → exit 3" 3
 
-echo
-echo "obs_status behavioural: PASS=$PASS FAIL=$FAIL"
+[ "$FAIL" -eq 0 ] || echo "obs_status behavioural: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

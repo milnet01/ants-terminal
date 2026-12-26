@@ -131,8 +131,6 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: PTY child closes inherited FDs via close_range "
-                "with RLIMIT_NOFILE-bounded fallback\n");
     return 0;
 }
 

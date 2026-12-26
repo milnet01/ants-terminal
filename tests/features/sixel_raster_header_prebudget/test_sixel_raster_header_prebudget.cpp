@@ -82,5 +82,4 @@ TEST(SixelRasterHeaderPrebudget, Main) {
                         "pre-budget might be too aggressive");
     }
 
-    std::printf("sixel_raster_header_prebudget: 3 invariants held\n");
 }

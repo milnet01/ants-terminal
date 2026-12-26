@@ -210,9 +210,6 @@ static int runMain() {
     // Skip gracefully when git is not on PATH.
     // -----------------------------------------------------------------
     if (!gitOnPath()) {
-        std::fprintf(stderr,
-            "OK — renderer-layer INVs hold. Parser-layer tests "
-            "skipped (git not on PATH).\n");
         return kNoGit;
     }
 
@@ -370,8 +367,6 @@ static int runMain() {
             fail("INV-5", "a changed file was not parsed again");
     }
 
-    std::fprintf(stderr,
-        "OK — RoadmapDialog 🚧 'Updated N days ago' INVs hold.\n");
     return 0;
 }
 

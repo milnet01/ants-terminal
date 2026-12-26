@@ -83,7 +83,6 @@ static int runMain() {
         std::fprintf(stderr, "\n%d assertion(s) failed\n", failures);
         return 1;
     }
-    std::printf("threaded_resize_synchronous: OK\n");
     return 0;
 }
 

@@ -122,6 +122,4 @@ TEST(CombiningAtWideRightEdge, Main) {
                         "narrow-char combiner branch broken");
     }
 
-    std::printf("combining_at_wide_right_edge: "
-                "3 invariants held\n");
 }
