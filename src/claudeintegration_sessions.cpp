@@ -15,7 +15,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
-#include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -1734,13 +1733,4 @@ QString ClaudeIntegration::projectMemory(const QString &projectEncoded) {
     if (content.length() > 500)
         content = content.left(500) + "\n...";
     return content;
-}
-
-// --- Environment Setup ---
-
-QProcessEnvironment ClaudeIntegration::claudeEnv() {
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert("COLORTERM", "truecolor");
-    env.insert("TERM", "xterm-256color");
-    return env;
 }

@@ -151,8 +151,9 @@ Where:
 - **INV-10** Verb-handler invocation rate-limit:
   `roadmap-query` parses the file fresh on each call but the
   parsed model is cached for `≤ 100 ms` so a misbehaving caller
-  can't burn CPU at 1000-req/s. Cache invalidates on
-  `QFileSystemWatcher::fileChanged` for `m_roadmapPath`.
+  can't burn CPU at 1000-req/s. Each call re-reads the file when its
+  path or modification time differs from the cached one, or the cache
+  is older than 100 ms.
 - **INV-11** Both verbs respond inside `≤ 250 ms` on a
   3000-line ROADMAP.md / 20-tab MainWindow steady state — a
   perf invariant the roadmap viewer's existing benchmark

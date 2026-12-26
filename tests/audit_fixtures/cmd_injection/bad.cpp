@@ -10,3 +10,5 @@ void danger4(const char *cmd)  { (void)execlp("sh", "sh", "-c", cmd, nullptr); }
 void danger5(char *const v[])  { (void)execvp("sh", v); }                          // @expect cmd_injection
 void danger6(char *const v[])  { (void)execv("/bin/sh", v); }                      // @expect cmd_injection
 void danger7(char *const e[])  { (void)execle("/bin/sh", "sh", nullptr, e); }      // @expect cmd_injection
+void danger8(char *const v[], char *const e[]) { (void)execve("/bin/sh", v, e); }  // @expect cmd_injection
+void danger9(char *const v[], char *const e[]) { (void)execvpe("sh", v, e); }      // @expect cmd_injection

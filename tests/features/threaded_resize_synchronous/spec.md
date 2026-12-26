@@ -1,38 +1,29 @@
-# Threaded resize synchronous
+# Threaded resize
 
-**Status:** locked in 0.7.0.
+**Status:** locked in 0.7.0; reworked by ANTS-1781.
 
-## Invariant
+## Contract
 
-When the threaded parse path is active (`ANTS_PARSE_THREAD=1`), every
-`TerminalWidget::resizeEvent`-driven `VtStream::resize` invocation must
-use `Qt::BlockingQueuedConnection`, not `Qt::QueuedConnection`. The
-blocking variant guarantees the PTY winsize is updated before
-`resizeEvent` returns, so the next paint always sees consistent
-geometry.
+The parse worker owns the PTY, so the GUI thread asks it to set the PTY's
+window size. The grid takes its new size on the GUI thread first.
 
-A naive refactor might change this to `QueuedConnection` ("it's only a
-resize, who cares?") — and introduce a 1-frame flicker where the grid
-repaints at the new size while the child process is still writing at
-the old cols/rows. This test pins the guarantee at the source level.
+1. **An ordinary resize does not wait.** `recalcGridSize` queues the call, so
+   a worker busy with heavy output cannot freeze the window.
+2. **`forceRecalcSize` waits.** When it returns, the PTY has the grid's size,
+   also where an ordinary resize was still queued. `cmdResizeWindow` replies
+   only after it (ANTS-6864).
+3. **The first size is set before the first paint.** `startShell` calls
+   `start` with `Qt::BlockingQueuedConnection`.
+4. `VtStream::resize` and `write` are public slots, because `invokeMethod`
+   finds them by name.
 
-## What we test
+Queuing does not make the shell learn its size later: the worker reaches the
+call after the same work either way. Keys typed after a resize still reach
+the PTY after it, because both go through the worker's event queue in order.
 
-A source-level inspection of `src/terminalwidget.cpp`:
+## Test
 
-1. Every `QMetaObject::invokeMethod(m_vtStream, "resize", ...)` call
-   must use `Qt::BlockingQueuedConnection`.
-2. The `startShell` init path, which hands the first size over through its
-   `start` invocation, must also use
-   `Qt::BlockingQueuedConnection` — it's part of the same contract
-   (grid and PTY dimensions match before the widget first paints).
-3. Correspondingly, `VtStream::resize` itself must be declared as a
-   slot (`public slots:` block) in `src/vtstream.h` — otherwise
-   `invokeMethod` by string name would silently fail. Grep for the
-   declaration.
-
-## Scope
-
-Pure source-grep test. No Qt widgets, no thread — the contract lives
-at the source level, checkable by static inspection. Same pattern as
-`tests/features/shift_enter_bracketed_paste`.
+- `test_threaded_resize_live.cpp` (`test_chrome`): statements 1 and 2, with a
+  real shell and the worker held busy.
+- `test_threaded_resize_synchronous.cpp` (`test_core`): statements 3 and 4, a
+  source check.

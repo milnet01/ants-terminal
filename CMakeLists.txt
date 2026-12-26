@@ -2781,6 +2781,10 @@ if(ANTS_TESTS)
                 tests/features/list_row_hover_text/test_list_row_hover_text.cpp
                 # ANTS-3456 — a window drag re-sizes the grid once it settles.
                 tests/features/resize_reflow_coalesced/test_resize_reflow_coalesced.cpp
+                # ANTS-4286 — the cursor on a double-width character.
+                tests/features/cursor_wide_char/test_cursor_wide_char.cpp
+                # ANTS-1781 — a resize while the parse worker is busy.
+                tests/features/threaded_resize_synchronous/test_threaded_resize_live.cpp
                 # ANTS-3464 — output redraws only the rows it changed.
                 tests/features/output_damage_rows/test_output_damage_rows.cpp
                 # The scrolled-up viewport on a real headless widget.
@@ -3696,6 +3700,8 @@ if(ANTS_TESTS)
                 tests/features/colony_verb/test_colony_verb.cpp
                 # ANTS-4909 — the tab itself, in a real offscreen MainWindow.
                 tests/features/colony_spawn_tab/test_colony_spawn_tab.cpp
+                # ANTS-1604 — the terminal-reading MCP verbs, likewise.
+                tests/features/mcp_terminal_verbs_live/test_mcp_terminal_verbs_live.cpp
                 # ANTS-6295 — the open-work chip, likewise.
                 tests/features/repo_open_work/test_repo_open_work.cpp
                 # ANTS-6310 — know_how's handler, under an XdgGuard sandbox.
@@ -3788,6 +3794,8 @@ if(ANTS_TESTS)
                 tests/features/plaintext_prompt_warning/test_plaintext_prompt_warning.cpp
                 # ANTS-7412 — one copy of each audit-dialog shared step.
                 tests/features/auditdialog_shared_helpers/test_auditdialog_shared_helpers.cpp
+                # ANTS-1679, ANTS-1789 — start-up constants stay inside their file.
+                tests/features/static_init_order/test_static_init_order.cpp
                 # ANTS-7413 — the audit catalogue's family functions.
                 tests/features/audit_catalogue_families/test_audit_catalogue_families.cpp
                 # ANTS-7300 — the AI Assistant dialog's setup hint.

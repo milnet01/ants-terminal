@@ -72,9 +72,7 @@ public:
 
 public slots:
     // `write` and `resize` are slots so they can be invoked cross-thread
-    // via QMetaObject::invokeMethod with Qt::QueuedConnection (for writes)
-    // or Qt::BlockingQueuedConnection (for resize, which must synchronise
-    // with the next paint on the GUI side).
+    // via QMetaObject::invokeMethod.
     void write(const QByteArray &data);
     // ANTS-7203 — xpixel/ypixel: the text area in device pixels.
     void resize(int rows, int cols, int xpixel, int ypixel);

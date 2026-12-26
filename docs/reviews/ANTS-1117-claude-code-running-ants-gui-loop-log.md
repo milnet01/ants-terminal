@@ -21,3 +21,5 @@ Findings folded back in:
   ceiling) added.
 - 17-6 Resolved: open question 2 rewritten — the surface is
   determined by what's in tree, not picked from menu.
+- impl (2026-12-26, ANTS-4275): INV-10's cache rule reworded to what the code
+  does. No reviewer was dispatched.

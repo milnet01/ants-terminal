@@ -86,10 +86,19 @@ namespace auditdialogdetail {
 // project skips them too; in a git project applyPathRules() also drops
 // findings in any folder git ignores (ANTS-6894). See AuditEngine for the
 // per-tool formatter rationale.
-const QString kFindExcl = AuditEngine::findExcludeExpr();
+//
+// These are functions, not constants, because each calls into another file:
+// a constant could be built before that file's own data.
+const QString &kFindExcl() {
+    static const QString expr = AuditEngine::findExcludeExpr();
+    return expr;
+}
 
 // grep(1) exclude-dir list (bare, no file-include filter).
-const QString kGrepExcl = AuditEngine::grepExcludeExpr();
+const QString &kGrepExcl() {
+    static const QString expr = AuditEngine::grepExcludeExpr();
+    return expr;
+}
 
 // Every addGrepCheck() check skips the audit dialog's own sources: the
 // catalogue holds the very patterns being searched for (unsafe function
@@ -105,7 +114,10 @@ const QString kGrepFileExclSec =
     " --exclude=auditdialog.cpp --exclude=auditdialog.h"
     " --exclude=auditdialog_catalogue.cpp";
 
-const QStringList kSourceExtensions = AuditProject::extensions();
+const QStringList &kSourceExtensions() {
+    static const QStringList exts = AuditProject::extensions();
+    return exts;
+}
 
 QString grepIncludes(const QStringList &exts) {
     QString out;
@@ -120,7 +132,10 @@ QString findNames(const QStringList &exts) {
 }
 
 // Default set of source file globs
-const QString kGrepIncludeSource = grepIncludes(kSourceExtensions);
+const QString &kGrepIncludeSource() {
+    static const QString includes = grepIncludes(kSourceExtensions());
+    return includes;
+}
 
 // Noise substrings that almost always indicate a false positive. addGrepCheck()
 // adds both lists to every grep check but todo_scan and conflict_markers, whose
@@ -485,8 +500,8 @@ void AuditDialog::addGrepCheck(const QString &id, const QString &name,
     // silently disables --include when a file-level --exclude appears first.
     // See the kGrepFileExclSec comment for the regression history.
     const QString cmd =
-        "grep -rnI" + kGrepExcl +
-        (includeGlobs.isEmpty() ? kGrepIncludeSource : includeGlobs) + extra +
+        "grep -rnI" + kGrepExcl() +
+        (includeGlobs.isEmpty() ? kGrepIncludeSource() : includeGlobs) + extra +
         kGrepFileExclSec + " -E " + pattern + " . 2>/dev/null";
     AuditCheck c{id, name, desc, category, cmd, type, sev, filter, autoSelect, true, nullptr};
     c.light = true;
@@ -508,7 +523,7 @@ void AuditDialog::addFindCheck(const QString &id, const QString &name,
                                const QString &desc, const QString &category,
                                const QString &findArgs, CheckType type, Severity sev,
                                bool autoSelect, const OutputFilter &filter) {
-    const QString cmd = "find ." + kFindExcl + " " + findArgs + " 2>/dev/null";
+    const QString cmd = "find ." + kFindExcl() + " " + findArgs + " 2>/dev/null";
     AuditCheck c{id, name, desc, category, cmd, type, sev, filter, autoSelect, true, nullptr};
     c.light = true;
     m_checks.append(std::move(c));

@@ -115,7 +115,7 @@ extern const int kRoadmapQueryBodyCap;
 extern const int kRoadmapQueryBodyStoreCap;
 extern const int kRoadmapQueryBodyCacheCap;    // ANTS-4630 — cache keeps bodies whole
 extern const int kRoadmapQueryBodySingleIdCap; // ANTS-4630 — single-id emission ceiling
-extern const QRegularExpression kIdPrefixShape;
+const QRegularExpression &kIdPrefixShape();
 // ANTS-6875 — the bad_args refusal for a prefix argument (`label`: id_prefix
 // or prefix_hint) that fails kIdPrefixShape; nothing for an empty or valid one.
 std::optional<QJsonDocument> rlValidateIdPrefix(const QString &arg,

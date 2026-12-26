@@ -70,9 +70,9 @@ TEST(AuditdialogSharedHelpers, OneHasALineTest) {
 
 // INV-7
 TEST(AuditdialogSharedHelpers, OneSourceExtensionList) {
-    EXPECT_EQ(ants_test::countOccurrences(src(), "const QStringList kSourceExtensions"), 1u);
-    EXPECT_TRUE(has(src(), "kGrepIncludeSource = grepIncludes(kSourceExtensions)"));
-    EXPECT_GE(ants_test::countOccurrences(src(), "findNames(kSourceExtensions)"), 3u)
+    EXPECT_EQ(ants_test::countOccurrences(src(), "const QStringList &kSourceExtensions() {"), 1u);
+    EXPECT_TRUE(has(src(), "includes = grepIncludes(kSourceExtensions())"));
+    EXPECT_GE(ants_test::countOccurrences(src(), "findNames(kSourceExtensions())"), 3u)
         << "line_stats, long_files and encoding_check keep their own lists";
     const std::string dup = ants_test::regionBetween(src(), "\"dup_files\"", "CheckType::CodeSmell");
     ASSERT_FALSE(dup.empty());
