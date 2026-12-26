@@ -217,6 +217,7 @@ struct Stats {
     bool              sectionsChecked   = false;
     QMap<QString,int> lineCount;
     bool              specLintTruncated = false;
+    QMap<QString,QString> siblingTests;   // ANTS-5017 — document → test file
 
     // doc_dedup — RUN-SCOPED, taken verbatim and never combined. This engine
     // ingests every document into one index and produces these once per run;
@@ -281,5 +282,11 @@ struct Result {
 };
 
 [[nodiscard]] Result run(const QStringList &relDocs, const Options &opts);
+
+// ANTS-5017 — the project-relative path of the first test_* file in the folder
+// of `relDoc`, or empty. Such a document is that test's contract. spec_lint
+// and this engine both ask here, so they cannot disagree.
+[[nodiscard]] QString siblingTestFile(const QString &rootCanonical,
+                                      const QString &relDoc);
 
 }  // namespace DocLint

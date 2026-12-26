@@ -91,6 +91,11 @@ struct Options {
     // pre-ANTS-4110 behaviour exactly.
     QSet<int> siblingInvNumbers;
 
+    // ANTS-5017 — the document's own folder holds a test_* file, so the
+    // document is that test's contract and its invariants need no *Test:*
+    // clause. Per document; injected because this engine reads no folder.
+    bool siblingTest = false;
+
     // ANTS-4127 — the two filesystem facts behind test-surface resolution: the
     // `tests/features/<name>` directories that EXIST, and the subset of those
     // holding a `test_*.cpp` named in `CMakeLists.txt` (so it compiles into a
@@ -156,6 +161,10 @@ struct Result {
     // for both, because both answer "this number is not mine" and a caller
     // auditing the suppression wants the total.
     int idGapsSuppressed = 0;
+
+    // ANTS-5017 — Options::siblingTest stood in for a missing clause here, so
+    // the caller names the file.
+    bool siblingTestUsed = false;
 
     // ANTS-4127 — DISTINCT test surfaces this document cited that were found on
     // disk. Distinct is scoped PER DOCUMENT: a directory two invariants of one

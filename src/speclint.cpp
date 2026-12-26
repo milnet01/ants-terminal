@@ -801,6 +801,10 @@ void checkTestSurfaces(const QVector<InvId> &ids,
         const QString clause =
             o.value(QStringLiteral("test_surface")).toString().trimmed();
         if (clause.isEmpty()) {
+            if (opts.siblingTest) {
+                r.siblingTestUsed = true;
+                continue;
+            }
             add(QStringLiteral("invariant_no_test"), line,
                 QStringLiteral("%1 carries no test-surface clause").arg(id));
             continue;

@@ -54,7 +54,7 @@ Each check is deterministic and produces `DocFinding::Finding` (ANTS-3664) with
 | `kind` | Fires when |
 |---|---|
 | `missing_section` | a section the project's format standard requires is absent *(ships disabled — see below)* |
-| `invariant_no_test` | an `INV-N` carries no `*Test:*` clause |
+| `invariant_no_test` | an `INV-N` carries no `*Test:*` clause, and the spec's own folder holds no `test_*` file (ANTS-5017) |
 | `invariant_id_gap` | the doc's own `INV-N` sequence skips a number with no tombstone; a `- **INV-a to INV-b**` bullet accounts for its range (ANTS-6765) |
 | `loop_row_no_outcome` | a cold-eyes loop-log row has counts and an empty outcome cell |
 | `command_test_no_expectation` | *(candidate)* a `*Test:*` clause is a command but states nothing it should return |
@@ -567,7 +567,9 @@ by rebuilding `ants-mcpd` and reconnecting the client. It adds no call into
 - **INV-2** — Every `INV-N` carrying no test-surface clause produces exactly one
   `invariant_no_test`, in both the bullet and table forms — except a tombstoned
   invariant (INV-3's two marker forms), which is exempt because a withdrawn or
-  moved invariant has nothing left to test. *Test:* a spec with two bullet
+  moved invariant has nothing left to test, and except in a spec whose own
+  folder holds a `test_*` file, which is that test's contract: the reply names
+  the file in `sibling_tests` instead (ANTS-5017). *Test:* a spec with two bullet
   invariants (one with a clause, one without), two table rows likewise, and one
   `*moved to ANTS-3653*` tombstone → exactly two findings, none of them against
   the tombstone. The tombstone row is not decoration: `docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md`

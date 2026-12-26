@@ -1198,6 +1198,7 @@ QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
 
     QList<DocFinding::Finding> findings;
     QJsonObject lineCounts;
+    QJsonObject siblingTests;  // ANTS-5017 — document → the test beside it
     QJsonObject stampedDocs;   // ANTS-5537 — every checked doc, scoped runs only
     QStringList checked;
     bool truncated = false, sectionsChecked = false;
@@ -1238,7 +1239,10 @@ QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
         // reason doc_symbols decrements its needle budget: the engine is
         // per-document, and a per-document cap bounds nothing run-wide.
         opts.maxFindings = qMax(1, kScanCeiling - findings.size());
+        const QString testFile = DocLint::siblingTestFile(rootCanonical, rel);
+        opts.siblingTest = !testFile.isEmpty();
         const SpecLint::Result r = SpecLint::check(text, rel, opts);
+        if (r.siblingTestUsed) siblingTests[rel] = testFile;
         lineCounts[rel] = r.lineCount;
         stampedDocs[rel] = r.stamped;
         sectionsChecked = sectionsChecked || r.sectionsChecked;
@@ -1295,6 +1299,9 @@ QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
     // check declined to fire, and a constant 0 on every other project is noise.
     if (idGapsSuppressed > 0)
         out[QStringLiteral("id_gaps_suppressed")] = idGapsSuppressed;
+    // ANTS-5017 — name the test that stood in for a spec's *Test:* clauses.
+    if (!siblingTests.isEmpty())
+        out[QStringLiteral("sibling_tests")] = siblingTests;
     // ANTS-4739 — say how many documents exempted themselves. Emitted only when
     // non-zero, like the row above: an exemption nobody is told about is
     // indistinguishable from a clean structural pass, and a constant 0 on every
@@ -2790,10 +2797,17 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
         for (auto it = result.stats.lineCount.cbegin();
              it != result.stats.lineCount.cend(); ++it)
             lineCount[it.key()] = it.value();
-        stats[QStringLiteral("spec_lint")] = QJsonObject{
+        QJsonObject specStats{
             {QStringLiteral("sections_checked"), result.stats.sectionsChecked},
             {QStringLiteral("line_count"), lineCount},
             {QStringLiteral("truncated"), result.stats.specLintTruncated}};
+        QJsonObject siblingTests;   // ANTS-5017
+        for (auto it = result.stats.siblingTests.cbegin();
+             it != result.stats.siblingTests.cend(); ++it)
+            siblingTests[it.key()] = it.value();
+        if (!siblingTests.isEmpty())
+            specStats[QStringLiteral("sibling_tests")] = siblingTests;
+        stats[QStringLiteral("spec_lint")] = specStats;
     }
     if (run.contains(QStringLiteral("doc_dedup")))
         // RUN-scoped, taken verbatim. Summing these across documents would
