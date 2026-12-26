@@ -209,9 +209,9 @@ QJsonDocument sendToList(MailCall &c, const QJsonArray &to, const QString &body,
 // `message_id`, so a caller branching on either cannot read a preview as a
 // completed write.
 //
-// It runs the same two validations the real call runs — resolve the
-// recipient, then RoadmapStore::mailArgsError() — and stops before the
-// insert. Nothing here writes, and § 2.6's prune is skipped for the same
+// It runs the checks the real call runs — the recipient, the arguments
+// (RoadmapStore::mailArgsError()), a duplicate, the inbox cap — and stops
+// before the insert. Nothing here writes, and § 2.6's prune is skipped for the same
 // reason, so a preview cannot destroy aged mail to measure itself.
 QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
                           const QString &from, bool dedupe) {
@@ -235,6 +235,17 @@ QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
         if (!dup)
             return refuseStore(QString(), err);
         duplicate = *dup;
+    }
+    // The cap, which a duplicate does not meet: the list send's dry run counts it.
+    if (duplicate == 0) {
+        QVector<RoadmapStore::BroadcastOutcome> o;
+        QString code, err;
+        if (!c.store.sendToMany(c.self, {to}, body, from, c.now, true, &o, &code, &err))
+            return refuseStore(code, err);
+        if (!o.isEmpty() && !o.first().code.isEmpty())
+            return refuse(o.first().code.toLatin1().constData(),
+                          QStringLiteral("session_message: \"%1\" would refuse it: its "
+                                         "inbox is full").arg(to));
     }
     c.out[QStringLiteral("dry_run")]    = true;
     c.out[QStringLiteral("would_send")] = duplicate == 0;
@@ -415,9 +426,20 @@ QJsonDocument opSnooze(MailCall &c, qint64 id) {
                                      "message back now)"));
     if (c.dryRun)
         return markPreview(c, id, QStringLiteral("would_snooze"));
+    QString code, err;
+    // Nothing to bring back: a write here would only undo the sender's end date.
+    if (days == 0) {
+        RoadmapStore::Message m;
+        if (!c.store.messageFor(c.self, id, &m, &code, &err))
+            return refuseStore(code, err);
+        if (m.snoozedUntil.isEmpty()) {
+            c.out[QStringLiteral("message_id")]    = double(id);
+            c.out[QStringLiteral("already_acked")] = !m.ackedAt.isEmpty();
+            return QJsonDocument(c.out);
+        }
+    }
     const QString until = c.daysFromNow(days);
     bool already = false;
-    QString code, err;
     if (!c.store.snoozeMessage(c.self, id, until, &already, &code, &err))
         return refuseStore(code, err);
     c.pruneAfterWrite();

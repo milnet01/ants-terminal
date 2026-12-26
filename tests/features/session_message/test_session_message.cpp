@@ -1500,11 +1500,17 @@ TEST(SessionMessage, Ants6758UnreadMailLapsesOnlyWhenItsSenderSaidSo) {
     f.snooze(kept, kPast);
     EXPECT_TRUE(f.waiting().contains(QStringLiteral("kept")));
 
+    // Read and acked long after it lapsed: the ack is new, so the row stays.
+    const qint64 lateAck = f.send("late ack", kPast);
+    bool already = false;
+    QString code, err;
+    ASSERT_TRUE(f.store->ackMessage(f.bravo, lateAck, QString::fromLatin1(kNew), &already, &code, &err));
+
     // The prune takes the lapsed one, its timing row with it, and no other.
     EXPECT_EQ(f.store->pruneAckedMail(f.bravo, QString::fromLatin1(kCut)), 1);
     EXPECT_EQ(f.waiting(true), (QStringList{QStringLiteral("plain"), QStringLiteral("current"),
-                                            QStringLiteral("kept")}));
-    EXPECT_EQ(rowCount(*f.store, QStringLiteral("SELECT count(*) FROM message_timing")), 2);
+                                            QStringLiteral("kept"), QStringLiteral("late ack")}));
+    EXPECT_EQ(rowCount(*f.store, QStringLiteral("SELECT count(*) FROM message_timing")), 3);
 }
 
 TEST(SessionMessage, Ants6758CapAndDedupeCountOpenMail) {
@@ -1574,6 +1580,11 @@ TEST(SessionMessage, Ants6758TheVerbSnoozesExpiresAndPreviews) {
     }
     EXPECT_EQ(as("bravo", {}).value("unacked_count").toInt(), 4);
 
+    // days:0 on mail nobody put aside writes nothing, so it can still lapse.
+    EXPECT_FALSE(as("bravo", {{"op", "snooze"}, {"message_id", id}, {"days", 0}}).contains("snoozed_until"));
+    EXPECT_FALSE(as("bravo", {{"message_id", id}}).value("messages").toArray().first().toObject()
+                     .contains("snoozed_until"));
+
     EXPECT_TRUE(as("bravo", {{"op", "snooze"}, {"message_id", id}, {"days", 3}}).contains("snoozed_until"));
     QJsonObject after = as("bravo", {});
     EXPECT_EQ(after.value("unacked_count").toInt(), 3) << text(after);
@@ -1588,4 +1599,18 @@ TEST(SessionMessage, Ants6758TheVerbSnoozesExpiresAndPreviews) {
                                    QJsonObject{{"op", "snooze"}, {"message_id", id}, {"days", 366}},
                                    QJsonObject{{"op", "send"}, {"to", "alpha"}, {"body", "x"}, {"days", 0}}})
         EXPECT_EQ(as("bravo", bad).value("code").toString(), QStringLiteral("bad_args")) << text(bad);
+
+    // A preview refuses what the send would: here, a full inbox.
+    {
+        RoadmapStore store(RoadmapStore::defaultPath());
+        QString code, err;
+        ASSERT_TRUE(store.open(&err));
+        const auto alpha = store.projectIdForSlug(QStringLiteral("alpha"));
+        ASSERT_TRUE(alpha.has_value());
+        while (store.sendMessage(*alpha, QStringLiteral("bravo"), QStringLiteral("x"), QString(),
+                                 QString::fromLatin1(kT1), nullptr, &code, &err)) {}
+        ASSERT_EQ(code, QStringLiteral("inbox_full"));
+    }
+    EXPECT_EQ(as("alpha", {{"op", "send"}, {"to", "bravo"}, {"body", "x"}, {"dry_run", true}}).value("code").toString(),
+              QStringLiteral("inbox_full"));
 }

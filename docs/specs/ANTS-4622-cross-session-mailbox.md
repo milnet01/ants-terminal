@@ -375,12 +375,12 @@ lotto-tracker and mame-curator.
 - **`snooze`** takes `message_id` and `days`, 0 to 365. Until then the message
   is out of `inbox`, `unacked_count`, `session_orient` and the status-bar chip.
   It stays unacked. A second snooze moves the time, and `days:0` brings the
-  message back now. `inbox` reports `snoozed_count` when it is not zero, so mail
+  message back now; on mail never snoozed it writes nothing. `inbox` reports `snoozed_count` when it is not zero, so mail
   put aside is not forgotten. An acked message is left alone and answers
   `already_acked:true`.
 - **`send` with `days`**, 1 to 365, gives every copy an `expires_at`. An
   unacked copy past it leaves the same four places, and § 2.6's prune deletes it
-  30 days later. Without `days` a message never lapses.
+  30 days later. An acked one is kept from its ack, as any mail. Without `days` a message never lapses.
 - **A snooze stops a message lapsing**, because its reader asked to see it again.
 - **The inbox cap, `dedupe` and the sender's `unacked_count` count open mail**:
   unacked and not lapsed. A snoozed message is open, so a snooze frees no slot

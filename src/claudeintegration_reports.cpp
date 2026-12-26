@@ -424,7 +424,9 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "anchor charged to the files that hold it; scanned.held_elsewhere "
                         "counts the others. lost_since:\"HEAD\" is the check before a build "
                         "(ANTS-6280): the searched text an uncommitted edit removed, no "
-                        "readers, paths optional. An anchor the file still holds outside the "
+                        "readers, paths optional. still_in names another file the test "
+                        "reads that holds it too, so only a test that looks in each file "
+                        "fails. An anchor the file still holds outside the "
                         "function a test cuts out counts as held.");
                     QJsonObject schema;
                     schema["type"] = "object";

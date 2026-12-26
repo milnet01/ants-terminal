@@ -3429,9 +3429,10 @@ int RoadmapStore::pruneAckedMail(qint64 projectId, const QString &cutoff,
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "DELETE FROM message WHERE to_project_id = ? "
-        "AND ((acked_at IS NOT NULL AND acked_at < ?) OR message_id IN "
-        "(SELECT message_id FROM ") + timingSource(m_db)
-        + QStringLiteral(" WHERE snoozed_until IS NULL AND expires_at < ?))"));
+        "AND ((acked_at IS NOT NULL AND acked_at < ?) "
+        "OR (acked_at IS NULL AND message_id IN (SELECT message_id FROM ")
+        + timingSource(m_db)
+        + QStringLiteral(" WHERE snoozed_until IS NULL AND expires_at < ?)))"));
     q.addBindValue(projectId);
     q.addBindValue(cutoff);
     q.addBindValue(cutoff);

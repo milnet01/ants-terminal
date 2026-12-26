@@ -97,13 +97,17 @@ QJsonObject folderReply(const QJsonArray &listed) {
 }
 
 // Keeps the lines `re` matches, and `context` lines either side of each.
-void keepMatches(QJsonObject &env, const QRegularExpression &re, int context, int maxResults) {
+// Returns 0, or the line where the match engine gave up: a pattern that
+// backtracks too far would otherwise read as no match there.
+int keepMatches(QJsonObject &env, const QRegularExpression &re, int context, int maxResults) {
     const QJsonArray lines = env.take(QStringLiteral("lines")).toArray();
     const int n = int(lines.size());
     QList<int> hits;
     int total = 0;
     for (int i = 0; i < n; ++i) {
-        if (!re.match(lines.at(i).toString()).hasMatch()) continue;
+        const QRegularExpressionMatch m = re.match(lines.at(i).toString());
+        if (!m.isValid()) return i + 1;
+        if (!m.hasMatch()) continue;
         if (++total <= maxResults) hits.append(i);
     }
     QJsonArray matches;
@@ -123,13 +127,14 @@ void keepMatches(QJsonObject &env, const QRegularExpression &re, int context, in
     env[QStringLiteral("matches_total")] = total;
     env[QStringLiteral("lines_searched")] = n;
     if (total > maxResults) env[QStringLiteral("matches_truncated")] = true;
+    return 0;
 }
 
 } // namespace
 
 QJsonObject run(const QString &dir, const QJsonObject &args, bool redactSecrets) {
     static const QRegularExpression repoRe(
-        QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]*/(?!\\.{1,2}$)[A-Za-z0-9._-]+$"));
+        QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]*/(?!\\.{1,2}\\z)[A-Za-z0-9._-]+\\z"));
     const QString repo = args.value(QStringLiteral("repo")).toString();
     const QString ref = args.value(QStringLiteral("ref")).toString();
     const QString path = args.value(QStringLiteral("path")).toString();
@@ -150,7 +155,9 @@ QJsonObject run(const QString &dir, const QJsonObject &args, bool redactSecrets)
     opts.redactSecrets = redactSecrets;
     const QString pattern = args.value(QStringLiteral("pattern")).toString();
     const bool lines = args.contains(QStringLiteral("start_line")) || args.contains(QStringLiteral("end_line"));
-    if (int(lines) + int(!opts.symbol.isEmpty()) + int(!opts.section.isEmpty()) + int(!pattern.isEmpty()) > 1)
+    const int selectors =
+        int(lines) + int(!opts.symbol.isEmpty()) + int(!opts.section.isEmpty()) + int(!pattern.isEmpty());
+    if (selectors > 1)
         return refuse("bad_args", QStringLiteral("give one of pattern, start_line/end_line, symbol and section, or none"));
     const QRegularExpression re(pattern);
     if (!re.isValid())
@@ -183,7 +190,11 @@ QJsonObject run(const QString &dir, const QJsonObject &args, bool redactSecrets)
         env[QStringLiteral("path")] = path;
         return env;
     };
-    if (got.isArray()) return named(folderReply(got.array()));
+    if (got.isArray()) {
+        if (selectors > 0)
+            return refuse("bad_args", QStringLiteral("\"%1\" is a folder: give the path alone to list it").arg(path));
+        return named(folderReply(got.array()));
+    }
 
     const QJsonObject file = got.object();
     const QString type = file.value(QStringLiteral("type")).toString();
@@ -219,7 +230,15 @@ QJsonObject run(const QString &dir, const QJsonObject &args, bool redactSecrets)
                                            .replace(QLatin1String("read_region: "), QLatin1String("github_file: "));
         return named(env);
     }
-    if (!pattern.isEmpty()) keepMatches(env, re, context, maxResults);
+    if (!pattern.isEmpty()) {
+        // ReadRegion charges each line a little more than its bytes, so a file
+        // just under the limit can still be cut: a count of part of it is wrong.
+        if (env.value(QStringLiteral("truncated")).toBool())
+            return refuse("too_large", QStringLiteral("\"%1\" is too long to search whole").arg(path));
+        if (const int line = keepMatches(env, re, context, maxResults); line > 0)
+            return refuse("bad_args", QStringLiteral("\"pattern\" backtracks too far on line %1; make it simpler")
+                                          .arg(line));
+    }
     env[QStringLiteral("kind")] = QStringLiteral("file");
     env[QStringLiteral("sha")] = sha;
     env[QStringLiteral("size")] = size;

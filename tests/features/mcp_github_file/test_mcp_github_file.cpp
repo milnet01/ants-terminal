@@ -152,6 +152,13 @@ TEST(GithubFile, Inv3PatternKeepsMatchingLines) {
     const QJsonObject none = ask({{"pattern", "INT"}});
     EXPECT_TRUE(none.value("ok").toBool());
     EXPECT_EQ(none.value("matches_total").toInt(-1), 0);
+
+    // A count that would be wrong is refused: a cut file, or a pattern the
+    // match engine gives up on.
+    gh.putFile("repos_o_r_contents_long_ref_v1", QByteArray("a\n").repeated(1024 * 1024 + 8));
+    EXPECT_EQ(code(ask({{"path", "long"}, {"pattern", "a"}})), QStringLiteral("too_large"));
+    gh.putFile("repos_o_r_contents_slow_ref_v1", QByteArray(60, 'a') + "!\n");
+    EXPECT_EQ(code(ask({{"path", "slow"}, {"pattern", "^(a+)+$"}})), QStringLiteral("bad_args"));
 }
 
 TEST(GithubFile, Inv4FolderListsItsEntries) {
@@ -164,6 +171,7 @@ TEST(GithubFile, Inv4FolderListsItsEntries) {
     EXPECT_FALSE(r.value("truncated").toBool(true));
     EXPECT_EQ(r.value("entries").toArray(), (QJsonArray{QJsonObject{{"name", "src"}, {"type", "dir"}},
                                                         QJsonObject{{"name", "a.c"}, {"type", "file"}, {"size", 7}}}));
+    EXPECT_EQ(code(ask({{"path", "."}, {"pattern", "x"}})), QStringLiteral("bad_args")) << "a listing answers no search";
 }
 
 TEST(GithubFile, Inv5LargeFileIsReadByItsBlob) {
@@ -185,7 +193,7 @@ TEST(GithubFile, Inv5LargeFileIsReadByItsBlob) {
 
 TEST(GithubFile, Inv6BadArgumentsStartNoProcess) {
     const FakeGh gh;
-    for (const char *repo : {"", "o", "o/r/x", "-o/r", "o/..", "o/r?x", "o r/x"})
+    for (const char *repo : {"", "o", "o/r\n", "o/r/x", "-o/r", "o/..", "o/r?x", "o r/x"})
         EXPECT_EQ(code(ask({{"repo", repo}})), QStringLiteral("bad_args")) << repo;
     for (const char *ref : {"", "-x", "a..b", "a b"})
         EXPECT_EQ(code(ask({{"ref", ref}})), QStringLiteral("bad_args")) << ref;

@@ -1220,7 +1220,7 @@ public:
                             QString *error = nullptr, QString *aliasOf = nullptr,
                             const QString &expiresAt = QString());
 
-    // ANTS-6720 — the newest unacked message from `fromProjectId` to
+    // ANTS-6720 — the newest open (unacked, not lapsed) message from `fromProjectId` to
     // `toProjectId` whose body is exactly `body`: its id, 0 when there is none,
     // nullopt on a query failure. A read, for the dry-run preview.
     std::optional<qint64> unackedDuplicate(qint64 fromProjectId, qint64 toProjectId,
@@ -1285,7 +1285,7 @@ public:
     static constexpr int kMailPreviewChars = 120;
 
     // `toProjectId` 0 reads mail to every recipient. `limit <= 0` returns every
-    // row. Ordered newest first. `*unackedOut` is the true unacked total for
+    // row. Ordered newest first. `*unackedOut` is the true total of open mail (unacked, not lapsed) for
     // the same recipient filter, whatever the page.
     bool outboxFor(qint64 projectId, qint64 toProjectId, int limit, int offset,
                    QVector<SentMessage> *out, int *unackedOut,

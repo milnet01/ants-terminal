@@ -1,6 +1,7 @@
 #pragma once
 
-// What every `gh` call shares: CiHistory's many and GithubFile's one or two.
+// What the MCP verbs' `gh` calls share: CiHistory's many and GithubFile's one
+// or two. The status bar's own repository probe does not use it.
 // Runs through HostExec, so a Flatpak build uses the host's `gh`.
 
 #include <QByteArray>

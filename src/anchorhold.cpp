@@ -17,7 +17,7 @@ namespace {
 
 constexpr qsizetype kMaxHeldBytes = qsizetype{32} * 1024 * 1024;
 
-// The simple C escapes, and \xNN as a byte, so "\xE2\x80\x94" reads as the
+// The simple C escapes, \uNNNN, and \xNN as a byte, so "\xE2\x80\x94" reads as the
 // one character it spells. Any other escape keeps its backslash.
 QString decodeEscapes(const QString &s) {
     const QByteArray in = s.toUtf8();
@@ -45,11 +45,25 @@ QString decodeEscapes(const QString &s) {
             }
             break;
         }
+        case 'u': {
+            bool ok = false;
+            const ushort unit = in.mid(i + 1, 4).toUShort(&ok, 16);
+            if (ok && !QChar::isSurrogate(unit)) {
+                out += QString(QChar(unit)).toUtf8();
+                i += 4;
+            } else {
+                out += "\\u";
+            }
+            break;
+        }
         default: out += '\\'; out += c;
         }
     }
     return QString::fromUtf8(out);
 }
+
+// Git gave no answer, which is not the same as answering no.
+bool noAnswer(const GitWrap::Result &r) { return !r.started || r.timedOut || r.crashed; }
 
 } // namespace
 
@@ -74,13 +88,18 @@ Texts::Text &Texts::text(const QString &rel) {
     if (m_sha.isEmpty()) {
         QFile f(QDir(m_root).filePath(rel));
         if (f.open(QIODevice::ReadOnly)) t.bytes = f.read(CodeWalk::kMaxFileBytes + 1);
+        else t.unread = f.exists();
     } else {
         const GitWrap::Result r = GitWrap::run(
             m_root, {QStringLiteral("cat-file"), QStringLiteral("blob"), m_sha + QStringLiteral(":./") + rel},
             int(CodeWalk::kMaxFileBytes) + 1);
+        t.unread = noAnswer(r);   // another failure: no such file then
         if (r.exitCode == 0) t.bytes = r.stdoutBytes;
     }
-    if (t.bytes.size() > CodeWalk::kMaxFileBytes) t.bytes.clear();   // unread, as every walk treats it
+    if (t.bytes.size() > CodeWalk::kMaxFileBytes) {
+        t.unread = true;
+        t.bytes.clear();
+    }
     if (m_held + t.bytes.size() > kMaxHeldBytes) {
         m_texts.clear();
         m_held = 0;
@@ -91,6 +110,7 @@ Texts::Text &Texts::text(const QString &rel) {
 
 Held Texts::holds(const QString &rel, const Needle &needle) {
     Text &t = text(rel);
+    if (t.unread) return Held::Unknown;
     if (!needle.m_regex) {
         // memmem: a sweep makes tens of thousands of these searches, and
         // decoded text with QString::contains took several times as long.
@@ -119,11 +139,17 @@ Since since(const QString &root, const QString &ref, const QString &verb) {
         && std::none_of(ref.cbegin(), ref.cend(), [](QChar c) { return c.isSpace() || !c.isPrint(); });
     if (!shaped)
         return refuse(QStringLiteral("bad_args"), QStringLiteral("\"lost_since\" must be a git revision, such as HEAD"));
-    if (GitWrap::run(root, {QStringLiteral("rev-parse"), QStringLiteral("--git-dir")}).exitCode != 0)
+    const auto broken = [&refuse](const GitWrap::Result &r) {
+        return refuse(QStringLiteral("git_failed"), GitWrap::failureReason(r));
+    };
+    const GitWrap::Result inside = GitWrap::run(root, {QStringLiteral("rev-parse"), QStringLiteral("--git-dir")});
+    if (noAnswer(inside)) return broken(inside);
+    if (inside.exitCode != 0)
         return refuse(QStringLiteral("not_a_git_repo"), QStringLiteral("\"lost_since\" needs a git repository"));
     const GitWrap::Result commit = GitWrap::run(
         root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"), QStringLiteral("--quiet"),
                ref + QStringLiteral("^{commit}")});
+    if (noAnswer(commit)) return broken(commit);
     if (commit.exitCode != 0)
         return refuse(QStringLiteral("bad_args"), QStringLiteral("\"lost_since\": no commit \"%1\" here").arg(ref));
     s.sha = QString::fromLatin1(commit.stdoutBytes).trimmed();

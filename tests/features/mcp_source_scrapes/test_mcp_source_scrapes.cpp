@@ -539,6 +539,8 @@ TEST(SourceScrapes, Ants6280LostSinceNamesRemovedAnchors) {
               "    EXPECT_NE(src.find(\"int kept;\"), npos);\n"
               "    EXPECT_NE(src.find(\"int moved;\"), npos);\n"
               "}\n");
+    // In both files before, then in one: a test that looks in each file fails.
+    writeFile(dir->filePath("src/b.cpp"), "int b() { return 0; }\nint two\n  words;\n");
     ASSERT_TRUE(git({QStringLiteral("init"), QStringLiteral("-q")}));
     ASSERT_TRUE(git({QStringLiteral("add"), QStringLiteral("-A")}));
     ASSERT_TRUE(git({QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("one")}));
@@ -553,7 +555,7 @@ TEST(SourceScrapes, Ants6280LostSinceNamesRemovedAnchors) {
     EXPECT_EQ(clean.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("changed_files")).toInt(), 0);
 
     writeFile(dir->filePath("src/a.cpp"), "int z;\nint kept;\n");
-    writeFile(dir->filePath("src/b.cpp"), "int b() { return 0; }\nint moved;\n");
+    writeFile(dir->filePath("src/b.cpp"), "int b() { return 0; }\nint moved;\nint two\n  words;\n");
     ASSERT_TRUE(QFile::remove(dir->filePath("src/gone.cpp")));
     const QJsonObject r = lost();
     QStringList got;
@@ -562,6 +564,8 @@ TEST(SourceScrapes, Ants6280LostSinceNamesRemovedAnchors) {
         got << o.value(QStringLiteral("path")).toString() + QLatin1Char(' ')
                    + o.value(QStringLiteral("test")).toString() + QLatin1Char(' ')
                    + o.value(QStringLiteral("anchor")).toString();
+        EXPECT_EQ(o.value(QStringLiteral("still_in")).toString(),
+                  got.last().contains(QStringLiteral("G.List")) ? QStringLiteral("src/b.cpp") : QString());
     }
     got.sort();
     // "int moved;" left a.cpp for b.cpp: lost to G.One, still found by G.List.
@@ -576,6 +580,10 @@ TEST(SourceScrapes, Ants6280LostSinceNamesRemovedAnchors) {
     EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("changed_files")).toInt(), 3);
     EXPECT_TRUE(lost({{QStringLiteral("path"), QStringLiteral("src/b.cpp")}})
                     .value(QStringLiteral("scrapes")).toArray().isEmpty());
+    EXPECT_EQ(lost({{QStringLiteral("path"), QStringLiteral("src/gone.cpp")}})
+                  .value(QStringLiteral("scrapes")).toArray().size(), 1) << "a deleted file can be asked about";
+    EXPECT_EQ(call(*dir, {{QStringLiteral("path"), QStringLiteral("src/gone.cpp")}})
+                  .value(QStringLiteral("code")).toString(), QStringLiteral("bad_path"));
 
     for (const QJsonValue &bad : {QJsonValue(QStringLiteral("nosuchref")), QJsonValue(QStringLiteral("--all")),
                                   QJsonValue(QString()), QJsonValue(3)})

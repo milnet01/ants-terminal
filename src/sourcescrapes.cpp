@@ -1756,9 +1756,16 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
             PathValidation::validatePath(v.toString(), rootCanonical, verb, QStringLiteral("paths"));
         if (check.bad) return check.err;
         const QFileInfo fi(check.resolved);
-        if (check.resolved.isEmpty() || !fi.exists())
+        if (check.resolved.isEmpty() || !fi.exists()) {
+            // ANTS-6280 — a file deleted since the revision can be asked about.
+            const QString gone = QDir::cleanPath(v.toString());
+            if (since.changed.contains(gone)) {
+                wanted.append(gone);
+                continue;
+            }
             return mcp::refusal(QStringLiteral("bad_path"),
                            QStringLiteral("source_scrapes: \"%1\" does not exist").arg(v.toString()));
+        }
         wanted.append(root.relativeFilePath(fi.canonicalFilePath()));
     }
     const auto matching = [&](const QSet<QString> &paths) {
@@ -1911,23 +1918,35 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         heldElsewhere += int(among.size() - out.size());
         return out;
     };
-    // The changed files that held it at the revision, where no file its test
-    // reads holds it now.
-    const auto losers = [&](const Anchor &a, const QStringList &among) {
+    // The changed files that held it at the revision and do not now, where no
+    // file its test reads has gained it. Where another file held it then and
+    // still does, *stillIn names that file: a test that looks in both together
+    // still passes, and one that looks in each does not. Which it is cannot be
+    // told from here.
+    const auto losers = [&](const Anchor &a, const QStringList &among, QString *stillIn) {
         QStringList out;
         bool unknown = false;
         const AnchorHold::Needle needle(a.anchor, a.regex);
         for (const QString &p : among) {
             if (!since.changed.contains(p)) continue;
             const Held h = then.holds(p, needle);
-            if (h == Held::Yes) out.append(p);
-            if (h == Held::Unknown) unknown = true;
+            const Held kept = h == Held::Yes ? now.holds(p, needle) : Held::No;
+            if (h == Held::Yes && kept == Held::No) out.append(p);
+            if (h == Held::Unknown || kept == Held::Unknown) unknown = true;
         }
-        if (out.isEmpty()) {
-            if (unknown) ++undecided;
-            return out;
+        if (!out.isEmpty()) {
+            const Held held = heldNow(a.paths, needle);
+            if (held == Held::No) return out;
+            if (held == Held::Unknown) unknown = true;
+            for (const QString &p : a.paths)
+                if (now.holds(p, needle) == Held::Yes
+                    && (!since.changed.contains(p) || then.holds(p, needle) == Held::Yes)) {
+                    *stillIn = p;
+                    return out;
+                }
         }
-        return heldNow(a.paths, needle) == Held::Yes ? QStringList() : out;
+        if (unknown) ++undecided;
+        return QStringList();
     };
     struct Row {
         QString path, file;
@@ -1937,7 +1956,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     QList<Row> rows, readersAll;        // every reader row, before the cap
     QSet<QString> readerSeen;
     int listingsCapped = 0, filesCutShort = 0;   // ANTS-6628 — reported in `scanned`
-    const ListFiles listFiles = [&root, &listingsCapped](const QString &dir, const QString &glob,
+    const ListFiles listFiles = [&root, &listingsCapped, &since](const QString &dir, const QString &glob,
                                                          bool recurse) {
         constexpr int kMaxListed = 2000;
         QStringList found;
@@ -1949,6 +1968,13 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
             if (std::none_of(parts.cbegin(), parts.cend() - 1, ProjectSettings::isNoiseDir)) found << rel;
         }
         if (it.hasNext()) ++listingsCapped;
+        // A file deleted since the revision was in the listing (ANTS-6280).
+        const QString prefix = dir.isEmpty() || dir == QLatin1String(".") ? QString() : dir + QLatin1Char('/');
+        for (const QString &rel : since.changed)
+            if (rel.startsWith(prefix) && QDir::match(glob, rel.section(QLatin1Char('/'), -1))
+                && (recurse || !rel.mid(prefix.size()).contains(QLatin1Char('/')))
+                && !QFileInfo::exists(root.filePath(rel)))
+                found << rel;
         return found;
     };
     for (const QString &abs : std::as_const(files)) {
@@ -1962,7 +1988,8 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         for (const Anchor &a : fr.anchors) {
             const QStringList searched = matching(a.paths);
             for (const QString &p : searched) ++pins[pinKey(p, rel, a.test)];
-            for (const QString &p : lostOnly ? losers(a, searched) : holders(a, searched)) {
+            QString stillIn;
+            for (const QString &p : lostOnly ? losers(a, searched, &stillIn) : holders(a, searched)) {
                 QJsonObject o;
                 o[QStringLiteral("path")] = p;
                 o[QStringLiteral("test")] = a.test.isEmpty() ? QJsonValue() : QJsonValue(a.test);
@@ -1970,6 +1997,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                 o[QStringLiteral("line")] = a.line;
                 o[QStringLiteral("anchor")] = a.anchor;
                 o[QStringLiteral("kind")] = a.regex ? QStringLiteral("regex") : QStringLiteral("literal");
+                if (!stillIn.isEmpty()) o[QStringLiteral("still_in")] = stillIn;
                 rows.append({p, rel, a.line, o});
             }
         }
@@ -2069,6 +2097,8 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         QJsonArray gaps = env.value(QStringLiteral("not_covered")).toArray();
         gaps.prepend(QStringLiteral("an anchor its file still holds elsewhere, where the test searches one "
                                     "function or in order: it counts as held"));
+        gaps.prepend(QStringLiteral("a regex's own flags and dialect: it is matched as a Perl-style regex, "
+                                    "so a dot-matches-newline or basic grep pattern can be misread"));
         env[QStringLiteral("not_covered")] = gaps;
     }
     if (testFiles == 0) {
