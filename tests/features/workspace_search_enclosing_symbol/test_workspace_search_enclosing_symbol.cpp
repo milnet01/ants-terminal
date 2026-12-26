@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef SRC_REMOTECONTROL_H_PATH
 #error "SRC_REMOTECONTROL_H_PATH compile definition required"
@@ -30,9 +31,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // Build a file_outline-shaped symbols[] array from {line, name} pairs.
 QJsonArray symbols(std::initializer_list<std::pair<int, const char *>> items) {
@@ -155,25 +154,17 @@ TEST(WorkspaceSearchEnclosing, WiringContract) {
 
 namespace {
 
-bool writeSrc(const QString &path, const QByteArray &body) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    const bool ok = (f.write(body) == body.size());
-    f.close();
-    return ok;
-}
-
 // One outlined file and one whose language file_outline has no mode for.
 // `.lua` is the honest choice: SymbolQuery knows it, file_outline does not,
 // so it is exactly the reporter's situation and not a contrived extension.
 bool makeMixedTree(const QTemporaryDir &tmp) {
-    return writeSrc(QDir(tmp.path()).filePath(QStringLiteral("engine.cpp")),
+    return ants_test::writeFile(QDir(tmp.path()).filePath(QStringLiteral("engine.cpp")),
                     "#include <cstdio>\n"
                     "\n"
                     "void spawnWave() {\n"
                     "    // marker_token here\n"
                     "}\n")
-        && writeSrc(QDir(tmp.path()).filePath(QStringLiteral("hooks.lua")),
+        && ants_test::writeFile(QDir(tmp.path()).filePath(QStringLiteral("hooks.lua")),
                     "function on_load()\n"
                     "  -- marker_token here\n"
                     "end\n");
@@ -235,7 +226,7 @@ TEST(WorkspaceSearchEnclosing, Ants4901UnavailableListIsCapped) {
     ASSERT_TRUE(tmp.isValid());
     for (int i = 0; i < 21; ++i)
         // Distinct text, so the rows are not folded together as duplicates.
-        ASSERT_TRUE(writeSrc(
+        ASSERT_TRUE(ants_test::writeFile(
             QDir(tmp.path()).filePath(QStringLiteral("hook%1.lua").arg(i)),
             "-- marker_token " + QByteArray::number(i) + "\n"));
 
@@ -258,7 +249,7 @@ TEST(WorkspaceSearchEnclosing, Ants4901OutlinedFileNotListed) {
     ASSERT_TRUE(tmp.isValid());
     // The marker sits ABOVE the first symbol — outlined language, no
     // enclosing symbol for this row.
-    ASSERT_TRUE(writeSrc(QDir(tmp.path()).filePath(QStringLiteral("top.cpp")),
+    ASSERT_TRUE(ants_test::writeFile(QDir(tmp.path()).filePath(QStringLiteral("top.cpp")),
                          "// marker_token in the header comment\n"
                          "#include <cstdio>\n"
                          "\n"
@@ -301,7 +292,7 @@ TEST(WorkspaceSearchEnclosing, Ants7276MatchPastTheOutlineCapIsNotMisattributed)
     for (int i = 0; i < 1000; ++i)
         src += "void f" + QByteArray::number(i) + "() {}\n";
     src += "void past_the_cap() { int marker_token = 0; }\n";
-    ASSERT_TRUE(writeSrc(QDir(tmp.path()).filePath(QStringLiteral("big.cpp")), src));
+    ASSERT_TRUE(ants_test::writeFile(QDir(tmp.path()).filePath(QStringLiteral("big.cpp")), src));
 
     const QJsonObject env = searchTree(tmp, /*enclosing=*/true);
     ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())

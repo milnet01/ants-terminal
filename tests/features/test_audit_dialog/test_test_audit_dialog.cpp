@@ -29,6 +29,8 @@
 
 #include <sys/time.h>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
@@ -74,20 +76,7 @@ public:
     }
 };
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(body.toUtf8());
-    return true;
-}
-
-QString readFile(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
+using ants_test::writeFile;
 
 // Minimal pytest-shaped suite so partition detects a framework. The
 // pyproject.toml is the framework signal file (without it the engine
@@ -244,9 +233,9 @@ TEST(TestAuditDialog, INV5_FoldInIdAllocation) {
     dlg.setFoldInMode(TestAuditDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("## Closed inline\n- fixed flake\n"));
     foldInAndWait(dlg);
-    EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("100"));
-    EXPECT_TRUE(readFile(tmp.path() + "/ROADMAP.md")
+    EXPECT_TRUE(ants_test::slurpQString(tmp.path() + "/ROADMAP.md")
                     .contains(QStringLiteral("fixed flake")))
         << "the narrative text did not reach ROADMAP.md";
 
@@ -265,7 +254,7 @@ TEST(TestAuditDialog, INV5_FoldInIdAllocation) {
     dlg.setActionable(actionable);
     dlg.setFoldInMode(TestAuditDialog::FoldInMode::PerFinding);
     foldInAndWait(dlg);
-    EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("102"));
 }
 
@@ -292,7 +281,7 @@ TEST(TestAuditDialog, Inv15ResumedFoldInReadsReportsOnDisk) {
 
     dlg.setFoldInMode(TestAuditDialog::FoldInMode::PerFinding);
     foldInAndWait(dlg);
-    EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
+    EXPECT_EQ(ants_test::slurpQString(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("101"))
         << "the report from the earlier session must be folded in";
 }

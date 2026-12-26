@@ -17,16 +17,11 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    QTextStream ts(&f); ts << body;
-    return true;
-}
+using ants_test::writeFile;
 
 // Build a minimal ROADMAP + counter so foldIn() can write into a real
 // project. The release-heading regex requires either a `(target: YYYY-N)`

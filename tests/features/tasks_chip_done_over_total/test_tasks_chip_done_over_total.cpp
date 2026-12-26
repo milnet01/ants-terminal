@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
 #error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
@@ -18,9 +19,7 @@
 namespace {
 
 
-bool contains(const std::string &hay, const char *needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 int fail(const char *label, const char *why) {
     std::fprintf(stderr, "[%s] FAIL: %s\n", label, why);

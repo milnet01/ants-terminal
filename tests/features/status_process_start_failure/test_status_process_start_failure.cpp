@@ -8,21 +8,16 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 
 namespace {
-
-QString readText(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
-}
 
 QString mainwindowSource() { return QString::fromStdString(ants_test::slurpMainWindow()); }
 
 QString trackerSource() {
     const QDir src = QDir(QStringLiteral(SRC_DIR));
-    return readText(src.filePath(QStringLiteral("kwinpositiontracker.cpp")));
+    return ants_test::slurpQString(src.filePath(QStringLiteral("kwinpositiontracker.cpp")));
 }
 
 QString functionBody(const QString &src, const QString &signature) {

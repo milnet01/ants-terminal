@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 namespace {
 
@@ -18,12 +19,6 @@ void writeFile(const QString &path, const QByteArray &bytes) {
     QFile f(path);
     ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
     f.write(bytes);
-}
-
-QString readSource(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    return QString::fromUtf8(f.readAll());
 }
 
 // Brace-balanced body from the first `{` after the signature.
@@ -133,7 +128,7 @@ TEST(ShellHistoryTail, Inv6RepeatRanksByLatestUse) {
 
 // INV-4 — the widget hands the read to a worker.
 TEST(ShellHistoryTail, Inv4WidgetLoadsOnAWorker) {
-    const QString body = functionBody(readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)),
+    const QString body = functionBody(ants_test::slurpQString(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)),
                                       QStringLiteral("void TerminalWidget::loadHistory()"));
     ASSERT_FALSE(body.isEmpty()) << "loadHistory not found";
     EXPECT_TRUE(body.contains(QStringLiteral("runOnGlobalPool(")))

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <QString>
 
@@ -27,9 +28,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // The named RemoteControl verb's body, comments stripped and whitespace
 // squashed, so a comment or another function cannot satisfy a check.

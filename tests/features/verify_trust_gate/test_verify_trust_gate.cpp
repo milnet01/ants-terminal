@@ -10,6 +10,7 @@
 
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 #include "configbackup.h"
 #include "verifyengine.h"
 #include "verifytrust.h"
@@ -103,17 +104,7 @@ struct ConfigHome {
     }
 };
 
-bool writeFile(const QString &path, const QByteArray &bytes) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly | QIODevice::Truncate)
-           && f.write(bytes) == bytes.size();
-}
-
-QByteArray readFile(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
+using ants_test::writeFile;
 
 // A config the old file trusts by SHA.
 constexpr char kLegacyConfig[] = "{\"build\": {\"command\": \"echo legacy\"}}\n";
@@ -821,7 +812,7 @@ TEST(VerifyTrustGate, TFL1DefaultFileSitsSettings) {
         ASSERT_TRUE(writeFile(home.legacy(), legacyTrustJson()));
         ::chmod(home.legacy().toLocal8Bit().constData(), 0644);
         VerifyTrust::FilePersistedTrustClient client;
-        expect(readFile(home.target()) == legacyTrustJson(),
+        expect(ants_test::slurpBytes(home.target()) == legacyTrustJson(),
                "TF-L2 the old file's bytes are at the new path");
         expect(!QFile::exists(home.legacy()), "TF-L2 the old file is moved, not copied");
         struct stat st{};
@@ -839,8 +830,8 @@ TEST(VerifyTrustGate, TFL1DefaultFileSitsSettings) {
         ASSERT_TRUE(writeFile(home.legacy(), legacyTrustJson()));
         ASSERT_TRUE(writeFile(home.target(), current));
         VerifyTrust::FilePersistedTrustClient client;
-        expect(readFile(home.target()) == current, "TF-L3 the new file is untouched");
-        expect(readFile(home.legacy()) == legacyTrustJson(), "TF-L3 the old file stays");
+        expect(ants_test::slurpBytes(home.target()) == current, "TF-L3 the new file is untouched");
+        expect(ants_test::slurpBytes(home.legacy()) == legacyTrustJson(), "TF-L3 the old file stays");
     }();
     // TF-L4 a symlinked old file is not followed.
     [&] {

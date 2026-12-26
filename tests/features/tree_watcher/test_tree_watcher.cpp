@@ -14,16 +14,12 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
+#include "../../_support/testfiles.h"
+
 namespace {
 
 // Write `content` to `path`, truncating. Returns true on success.
-bool writeFile(const QString &path, const QByteArray &content) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(content);
-    f.close();
-    return true;
-}
+using ants_test::writeFile;
 
 // Pump the event loop until `pred()` is true or `budgetMs` elapses. Returns
 // the final pred() value. Needed because inotify delivery + the 300 ms

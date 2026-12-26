@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include <string>
 
@@ -40,9 +41,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // ANTS-7432 — workspace_search's code is the verb and the WsSearch phases above
 // it, in file order, so a scrape for what the verb does reads both.

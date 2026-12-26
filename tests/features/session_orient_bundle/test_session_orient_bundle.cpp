@@ -4,6 +4,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 
 #include "remotecontrol.h"
 #include "rootprovider.h"
@@ -31,9 +32,7 @@ ANTS_TEST_SCOPE();
 namespace {
 
 
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // current_state's active_bullet over a roadmap holding `cards` after enough
 // planned cards to overflow one roadmap_query page.

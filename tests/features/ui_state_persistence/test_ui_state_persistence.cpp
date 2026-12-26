@@ -27,6 +27,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
+#include "../../_support/testfiles.h"
 #include "config.h"
 
 #include <QDir>
@@ -71,17 +72,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-std::string readFile(const char *path) {
-    std::ifstream f(path);
-    if (!f) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
-
-bool contains(const std::string &hay, const std::string &needle) {
-    return hay.find(needle) != std::string::npos;
-}
+using ants_test::contains;
 
 // ANTS-1468 — delegate to the shared string/comment-aware extractor;
 // prepend the signature so the returned span matches the original
@@ -228,7 +219,7 @@ TEST(UiStatePersistence, Inv3_roadmapKindFilters) {
     // write-side `.sort()` actually fires.
     {
         const QString cfgPath = sb.configDir + "/config.json";
-        const std::string raw = readFile(cfgPath.toLocal8Bit().constData());
+        const std::string raw = ants_test::slurpFile(cfgPath.toLocal8Bit().constData());
         // Sorted ASCII: "audit-fix" < "fix" (lex), so the array on
         // disk must show "audit-fix" first.
         const auto a = raw.find("\"audit-fix\"");
@@ -425,7 +416,7 @@ TEST(UiStatePersistence, Inv8_firstLaunchDefaults) {
 
 TEST(UiStatePersistence, Inv9_settingsDialogWiring) {
     expect_reset();
-    const std::string sd = readFile(SRC_SETTINGSDIALOG_CPP_PATH);
+    const std::string sd = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     ASSERT_FALSE(sd.empty()) << "ANTS-1150-INV-9: read settingsdialog.cpp (" << SRC_SETTINGSDIALOG_CPP_PATH << ")";
 
     expect(contains(sd, "setSettingsDialogLastTab("),
@@ -450,7 +441,7 @@ TEST(UiStatePersistence, Inv9_settingsDialogWiring) {
 // are now a one-time seed, read and never written.
 TEST(UiStatePersistence, Inv10_roadmapDialogPresetWriteSites) {
     expect_reset();
-    const std::string rd = readFile(SRC_ROADMAPDIALOG_CPP_PATH);
+    const std::string rd = ants_test::slurpFile(SRC_ROADMAPDIALOG_CPP_PATH);
     ASSERT_FALSE(rd.empty()) << "INV-10: read roadmapdialog.cpp";
 
     // Both places the active tab or its filters change save the view.
@@ -466,7 +457,7 @@ TEST(UiStatePersistence, Inv10_roadmapDialogPresetWriteSites) {
 
 TEST(UiStatePersistence, Inv11_roadmapDialogKindStatusWiring) {
     expect_reset();
-    const std::string rd = readFile(SRC_ROADMAPDIALOG_CPP_PATH);
+    const std::string rd = ants_test::slurpFile(SRC_ROADMAPDIALOG_CPP_PATH);
     ASSERT_FALSE(rd.empty()) << "INV-11: read roadmapdialog.cpp";
 
     const std::string body = extractBody(rd, "void RoadmapDialog::saveViewState");
@@ -484,7 +475,7 @@ TEST(UiStatePersistence, Inv11_roadmapDialogKindStatusWiring) {
 
 TEST(UiStatePersistence, Inv12_roadmapDialogCtorRestore) {
     expect_reset();
-    const std::string rd = readFile(SRC_ROADMAPDIALOG_CPP_PATH);
+    const std::string rd = ants_test::slurpFile(SRC_ROADMAPDIALOG_CPP_PATH);
     ASSERT_FALSE(rd.empty()) << "INV-12: read roadmapdialog.cpp";
 
     expect(contains(rd, "roadmapViewState("), "INV-12: ctor reads roadmapViewState(");
@@ -508,7 +499,7 @@ TEST(UiStatePersistence, Inv12_roadmapDialogCtorRestore) {
 
 TEST(UiStatePersistence, Inv13_auditDialogCtorSignature) {
     expect_reset();
-    const std::string ah = readFile(SRC_AUDITDIALOG_H_PATH);
+    const std::string ah = ants_test::slurpFile(SRC_AUDITDIALOG_H_PATH);
     ASSERT_FALSE(ah.empty()) << "ANTS-1150-INV-13: read auditdialog.h";
 
     // Ctor must take Config* with no nullptr default (cold-eyes HIGH #3).

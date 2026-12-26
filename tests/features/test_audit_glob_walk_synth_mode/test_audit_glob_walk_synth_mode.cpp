@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/testfiles.h"
 
 #include "testauditengine.h"
 
@@ -21,15 +22,7 @@
 
 namespace {
 
-bool writeFile(const QString &path, const QString &body) {
-    QFileInfo fi(path);
-    QDir().mkpath(fi.absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    QTextStream ts(&f); ts << body;
-    return true;
-}
-
+using ants_test::writeFile;
 
 // Build a Flask-shaped project fixture per RetroDB's report:
 //   app.py                  ← production code (must NOT be walked)
