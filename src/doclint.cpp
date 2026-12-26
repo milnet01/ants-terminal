@@ -3,6 +3,7 @@
 #include "doclint.h"
 #include "docfacts.h"
 #include "markdownscan.h"
+#include "testauditengine.h"   // testSourceExtensions
 
 #include <QDir>
 #include <QFile>
@@ -350,8 +351,11 @@ bool patchTocRegion(QStringList &lines, const QList<DocFinding::Finding> &gaps,
 
 QString siblingTestFile(const QString &rootCanonical, const QString &relDoc) {
     const QString dir = QFileInfo(relDoc).path();
+    QStringList globs;
+    for (const QString &ext : TestAuditEngine::testSourceExtensions())
+        globs << QStringLiteral("test_*.") + ext;
     const QStringList tests = QDir(QDir(rootCanonical).filePath(dir)).entryList(
-        {QStringLiteral("test_*")}, QDir::Files, QDir::Name);
+        globs, QDir::Files | QDir::CaseSensitive, QDir::Name);
     return tests.isEmpty() ? QString()
                            : QDir::cleanPath(dir + QLatin1Char('/') + tests.first());
 }

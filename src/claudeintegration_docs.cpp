@@ -497,7 +497,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "explains test_surface_absent / test_surface_unresolved / "
                     "test_surface_unwired. ANTS-4666: invariant_no_test is NOT in that "
                     "list and never was gated — it fires for any INV-N with no *Test:* "
-                    "clause, unless the spec's own folder holds a test_* file, which "
+                    "clause, unless the spec's own folder holds a test_* source file, which "
                     "sibling_tests then names (ANTS-5017), so an envelope naming it as skipped while returning its "
                     "findings could be read neither way. ANTS-4679: what turns the "
                     "surface checks on is a `tests/features/<name>/` directory, the only "

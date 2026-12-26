@@ -283,7 +283,7 @@ struct Result {
 
 [[nodiscard]] Result run(const QStringList &relDocs, const Options &opts);
 
-// ANTS-5017 — the project-relative path of the first test_* file in the folder
+// ANTS-5017 — the project-relative path of the first test_* source in the folder
 // of `relDoc`, or empty. Such a document is that test's contract. spec_lint
 // and this engine both ask here, so they cannot disagree.
 [[nodiscard]] QString siblingTestFile(const QString &rootCanonical,

@@ -341,15 +341,6 @@ QString probedSignalFiles() {
 QStringList declaredTestGlobs(const QString &canon, const QString &scope) {
     const ProjectSettings::Settings s = ProjectSettings::load(canon);
     if (!s.testRoots) return {};
-    // Source extensions only — a declared root may also hold fixtures,
-    // golden files and READMEs, which are not test sources.
-    static const QStringList kExts = {
-        QStringLiteral("c"),   QStringLiteral("cc"),  QStringLiteral("cpp"),
-        QStringLiteral("cxx"), QStringLiteral("py"),  QStringLiteral("rs"),
-        QStringLiteral("go"),  QStringLiteral("js"),  QStringLiteral("jsx"),
-        QStringLiteral("ts"),  QStringLiteral("tsx"), QStringLiteral("lua"),
-        QStringLiteral("sh"),
-    };
     const QString sub = scopeSubdir(scope);
     QStringList out;
     for (const QString &root : *s.testRoots) {
@@ -368,7 +359,7 @@ QStringList declaredTestGlobs(const QString &canon, const QString &scope) {
         }
         const QString prefix = relToScope.isEmpty()
             ? QString() : relToScope + QLatin1Char('/');
-        for (const QString &ext : kExts)
+        for (const QString &ext : testSourceExtensions())
             out << prefix + QStringLiteral("**/*.") + ext;
     }
     return out;
@@ -1243,6 +1234,17 @@ const QStringList &kStyleDimensions() { return g_kStyleDimensions(); }
 const QStringList &kRetiredDimensions() { return g_kRetiredDimensions(); }
 
 const QVector<PrePassPattern> &prePassPatterns() { return g_kPrePatterns(); }
+
+const QStringList &testSourceExtensions() {
+    static const QStringList kExts = {
+        QStringLiteral("c"),   QStringLiteral("cc"),  QStringLiteral("cpp"),
+        QStringLiteral("cxx"), QStringLiteral("py"),  QStringLiteral("rs"),
+        QStringLiteral("go"),  QStringLiteral("js"),  QStringLiteral("jsx"),
+        QStringLiteral("ts"),  QStringLiteral("tsx"), QStringLiteral("lua"),
+        QStringLiteral("sh"),
+    };
+    return kExts;
+}
 
 bool isExcludedDir(const QString &name) {
     return pathIsExcluded(QLatin1Char('/') + name + QLatin1Char('/'));

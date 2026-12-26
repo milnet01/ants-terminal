@@ -91,7 +91,7 @@ struct Options {
     // pre-ANTS-4110 behaviour exactly.
     QSet<int> siblingInvNumbers;
 
-    // ANTS-5017 — the document's own folder holds a test_* file, so the
+    // ANTS-5017 — the document's own folder holds a test_* source, so the
     // document is that test's contract and its invariants need no *Test:*
     // clause. Per document; injected because this engine reads no folder.
     bool siblingTest = false;
