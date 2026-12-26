@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **file_outline reads PyInstaller build files as Python** (ANTS-4827)
+  A `.spec` file that calls `Analysis(` is outlined and indexed as Python. An RPM package's stays unknown.
+
 - **mcp_trace shows whose call each one was** (ANTS-4937)
   Each record carries the client's id for the call, and `agent:"agent-<id>"` returns only the calls one helper agent made.
 

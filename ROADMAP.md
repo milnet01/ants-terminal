@@ -87722,7 +87722,7 @@ no shell family (three projects), changelog_log reuses a defect-phrased roadmap
 headline (three), and a transport timeout returns no envelope at all (two verbs,
 two projects).
 
-- 📋 [ANTS-4827] **file_outline auto maps a .spec file to unknown, though it is Python syntax.**
+- ✅ [ANTS-4827] **file_outline auto maps a .spec file to unknown, though it is Python syntax.**
   mode:"py" works, but only for a caller who already knows the file is Python, which is what the outline was going to tell them.
   Declined as proposed (2026-09-03), on evidence rather than cost.
 
@@ -87737,6 +87737,8 @@ two projects).
   and should it be? Yes, by looking inside the file: a PyInstaller spec
   calls Analysis(...), an RPM spec has Name: and % sections. Neither
   match keeps the honest unknown.
+  Shipped: told apart by an Analysis( call at the start of a line; 32
+  real .spec files read, 8 as Python, none wrongly.
   **Layman:** A PyInstaller build file is Python but the outliner does not recognise the extension.
   Kind: enhancement.
   Source: cc-feedback-2026-09-03 RetroDB.

@@ -13,6 +13,8 @@
 #ifndef ANTS_FILEOUTLINE_H
 #define ANTS_FILEOUTLINE_H
 
+#include <QByteArray>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -149,6 +151,13 @@ bool isShShebang(const QByteArray &firstLine);
 
 // True when `firstLine` is a shebang naming a Python interpreter. ANTS-6352.
 bool isPythonShebang(const QByteArray &firstLine);
+
+// ANTS-4827 — a `.spec` file is Python when PyInstaller reads it, an RPM
+// package's or something else otherwise, and only the text says which: a
+// PyInstaller spec makes its Analysis( call at the start of a line.
+constexpr qint64 kSpecSniffBytes = 256 * 1024;
+bool isPyInstallerSpec(const QByteArray &body);
+bool isPyInstallerSpec(const QFileInfo &file);   // by name, then text
 
 // How a body ends in a language, by the outline's `language` string: Python
 // by indentation, Ruby by the keyword `end`, assembly at the next symbol (a

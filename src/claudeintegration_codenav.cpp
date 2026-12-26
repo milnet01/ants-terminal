@@ -945,7 +945,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     "Languages (auto-picked by extension): cpp/c (+ glsl), "
                     "py, md, json, sh (and a shell shebang), asm, cmake "
                     "(and CMakeLists.txt), yaml, dockerfile (stages and "
-                    "ENTRYPOINT), and the brace family — "
+                    "ENTRYPOINT), a PyInstaller .spec as py, and the brace family — "
                     "rust, go, javascript, typescript, java, csharp, "
                     "kotlin, swift, scala, php, ruby, and html. ANTS-4361: a single "
                     "self-contained HTML page — the normal shape for a small "

@@ -1,4 +1,4 @@
-// Feature-conformance test for ANTS-6801 and ANTS-6804 — NASM, CMake, YAML and
+// Feature-conformance test for ANTS-6801, ANTS-4827 and ANTS-6804 — NASM, CMake, YAML and
 // container files in the code-reading verbs. See spec.md.
 
 #include "codebaseindex.h"
@@ -218,4 +218,46 @@ TEST(FileOutlineAsmCmakeYaml, Inv8ContainerFiles) {
                              "Dockerfile.prod.dockerignore", "Containerfile.android.bak"})
         EXPECT_NE(outline(writeFile(dir, QString::fromLatin1(name), body))
                       .value("language").toString().toStdString(), "dockerfile") << name;
+}
+
+// INV-9 — a `.spec` file is Python when PyInstaller reads it, and unknown when
+// it is an RPM package's or anything else's.
+TEST(FileOutlineAsmCmakeYaml, Inv9SpecFilesAreReadByContent) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const auto outline = [&](const char *name, const QByteArray &body) {
+        const QString path = tmp.path() + QLatin1Char('/') + QLatin1String(name);
+        QFile f(path);
+        EXPECT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(body);
+        f.close();
+        return FileOutline::compute(path, FileOutline::Mode::Auto, true, 50);
+    };
+    const auto language = [](const QJsonObject &o) {
+        return o.value(QStringLiteral("language")).toString().toStdString();
+    };
+    const auto admitted = [&](const char *name) {
+        return CodebaseIndex::isIndexableFile(
+            QFileInfo(tmp.path() + QLatin1Char('/') + QLatin1String(name)));
+    };
+    // The call may come after a long preamble.
+    const QJsonObject py = outline("app.spec",
+        "# " + QByteArray(6000, 'x') + "\nimport os\n\ndef assets():\n    return []\n\n"
+        "a = Analysis(\n    ['app.py'],\n)\npyz = PYZ(a.pure)\n");
+    EXPECT_EQ(language(py), "py");
+    bool found = false;
+    for (const QJsonValue &v : py.value(QStringLiteral("symbols")).toArray())
+        found = found || v.toObject().value(QStringLiteral("name")).toString() == QLatin1String("assets");
+    EXPECT_TRUE(found);
+    EXPECT_TRUE(admitted("app.spec"));
+    EXPECT_EQ(FilePurpose::fromHead("app.spec", "# Builds the one-folder Linux app.\nimport os\n")
+                  .toStdString(), "Builds the one-folder Linux app");
+
+    EXPECT_EQ(language(outline("app-rpm.spec",
+        "# Built with PyInstaller's Analysis(...) in %build\nName: app\n%define x 1\n"
+        "%build\n    echo 'a = Analysis('\n%files\n")), "unknown");
+    EXPECT_FALSE(admitted("app-rpm.spec"));
+    EXPECT_EQ(language(outline("libgomp.spec", "*link_gomp: -lgomp\n")), "unknown");
+    // The call in another file type changes nothing.
+    EXPECT_EQ(language(outline("notes.xyz", "a = Analysis(\n")), "unknown");
 }

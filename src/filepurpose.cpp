@@ -24,7 +24,7 @@ QString lineMarker(const QFileInfo &file, const QByteArray &head) {
         || FileOutline::isCmakeExt(ext)
         || FileOutline::isShExt(ext) || FileOutline::isYamlExt(ext)
         || ext == QLatin1String("py") || ext == QLatin1String("rb")
-        || ext == QLatin1String("toml"))
+        || ext == QLatin1String("toml") || ext == QLatin1String("spec"))   // RPM or PyInstaller
         return QStringLiteral("#");
     if (FileOutline::isCFamilyExt(ext) || FileOutline::isGenericExt(ext)
         || FileOutline::isGlslExt(ext) || ext == QLatin1String("qml")

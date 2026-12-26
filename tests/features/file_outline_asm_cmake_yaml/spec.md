@@ -1,4 +1,4 @@
-# Feature spec: NASM, CMake, YAML and container files in the code-reading verbs (ANTS-6801, ANTS-6804)
+# Feature spec: NASM, CMake, YAML and container files in the code-reading verbs (ANTS-6801, ANTS-6804, ANTS-4827)
 
 Status: shipped
 Kind: fix
@@ -54,6 +54,10 @@ the two readability verbs read none of the NASM files.
   (`Dockerfile.prod.dockerignore`) is not a container file. The purpose line
   skips `# syntax=`, `# escape=` and `# check=`. `find_definition` does not
   read these files: a stage is named only inside its own.
+- **INV-9 `.spec` files (ANTS-4827).** One with an `Analysis(` call at the
+  start of a line, which PyInstaller's have, reports `language:"py"` and is
+  admitted by the file filter. An RPM package's, or any other, stays
+  `unknown` and out. `find_definition` does not read either kind.
 
 ## Test
 

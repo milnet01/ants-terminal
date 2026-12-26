@@ -85,7 +85,8 @@ bool isIndexableFile(const QFileInfo &fi) {
         || FileOutline::isContainerFileName(fi.fileName()))
         return true;
     const QString suffix = fi.suffix();
-    if (!suffix.isEmpty()) return isIndexableSuffix(suffix.toLower());
+    if (!suffix.isEmpty())
+        return isIndexableSuffix(suffix.toLower()) || FileOutline::isPyInstallerSpec(fi);
     if (!fi.isExecutable()) return false;
     QFile f(fi.filePath());
     if (!f.open(QIODevice::ReadOnly)) return false;

@@ -114,6 +114,18 @@ bool isPythonShebang(const QByteArray &firstLine) {
     return shebangInterpreter(firstLine).startsWith("python");
 }
 
+bool isPyInstallerSpec(const QByteArray &body) {
+    static const QRegularExpression rx(QStringLiteral(R"(^(?:\w+\s*=\s*)?Analysis\()"),
+                                       QRegularExpression::MultilineOption);
+    return rx.match(QString::fromUtf8(body)).hasMatch();
+}
+
+bool isPyInstallerSpec(const QFileInfo &file) {
+    if (file.suffix().toLower() != QLatin1String("spec")) return false;
+    QFile f(file.filePath());
+    return f.open(QIODevice::ReadOnly) && isPyInstallerSpec(f.read(kSpecSniffBytes));
+}
+
 // ANTS-4425 — see the header. `.htm` is the DOS-era spelling of the same thing
 // and pickModeByExt has always accepted both.
 bool isHtmlExt(const QString &ext) {
@@ -1473,6 +1485,10 @@ QJsonObject compute(const QString &absPath,
         const QByteArray firstLine = f.readLine(256);
         if (isShShebang(firstLine)) effective = Mode::Sh;
         else if (isPythonShebang(firstLine)) effective = Mode::Py;
+        else if (QFileInfo(absPath).suffix().toLower() == QLatin1String("spec")) {
+            f.seek(0);
+            if (isPyInstallerSpec(f.read(kSpecSniffBytes))) effective = Mode::Py;
+        }
     }
     f.seek(0);
     // Mode::Auto still here = unknown extension; treat as "unknown".
