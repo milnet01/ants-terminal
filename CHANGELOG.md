@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **`session_cost` totals a helper agent together with the helpers it started** (ANTS-6294)
+  Pass `include_descendants:true` for summed requests, tokens and cost, with a row for each helper.
+
 - **`git_state` lists the other working folders of a repository, with the branch each one holds** (ANTS-1495)
   A repository with a single folder gets the same reply as before.
 

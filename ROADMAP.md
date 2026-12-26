@@ -93884,7 +93884,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: frameledger-feedback-2026-10-26.
   Lanes: mcp.
 
-- 📋 [ANTS-6294] **session_cost include_descendants: total a helper agent with the helpers it dispatched.**
+- ✅ [ANTS-6294] **session_cost include_descendants: total a helper agent with the helpers it dispatched.**
   Follow-up to ANTS-6189. An opt-in include_descendants:true adds
   every helper whose .meta.json parentAgentId chain reaches the asked-for
   agent, and reports summed totals plus a per-helper list (id,
@@ -93897,6 +93897,9 @@ measured Ants adding about 5,250 tokens to every request.
   the Agent tool.
   2026-12-26: Moved to planned: the helper transcripts it needs are
   already read by session_cost (ANTS-6189).
+  include_descendants follows parentAgentId in the agent-<id>.meta.json
+  files. On a session it covers every helper. The asked-for agent's own
+  numbers stay separate.
   **Layman:** One call could report the whole cost of a review, the coordinating helper plus every helper it started.
   Kind: enhancement.
   Source: claude_config_Ants_MCP_Feedback.md 2026-10-29.

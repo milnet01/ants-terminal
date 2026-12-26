@@ -275,6 +275,57 @@ TEST(SessionCost, Inv16IncludeAgentsSumsHelpers) {
                      .contains("agents")) << "a helper has no helpers of its own";
 }
 
+// INV-20
+TEST(SessionCost, Inv20IncludeDescendantsFollowsTheParentChain) {
+    HelperFixture f;
+    ASSERT_TRUE(f.write(60, 60));
+    const QString folder = QFileInfo(f.helper).path();
+    // a7487c40babb started lane1; lane1 started lane2; other is the session's own.
+    const auto helper = [&](const char *id, const char *parent, int requests) {
+        QByteArray t;
+        for (int i = 0; i < requests; ++i)
+            t += line(assistant(QStringLiteral("%1-%2").arg(QLatin1String(id)).arg(i), 1, 10, 0, 1, {}, true));
+        QJsonObject meta{{"description", QStringLiteral("does %1").arg(QLatin1String(id))}};
+        if (*parent) meta["parentAgentId"] = QLatin1String(parent);
+        const QString base = folder + "/agent-" + QLatin1String(id);
+        return writeFile(base + ".jsonl", t) && writeFile(base + ".meta.json", line(meta));
+    };
+    ASSERT_TRUE(helper("lane1aaa", "a7487c40babb", 1));
+    ASSERT_TRUE(helper("lane2aaa", "lane1aaa", 3));
+    ASSERT_TRUE(helper("otheraaa", "", 5));
+    const auto run = [&f](const QString &id, int top) {
+        return SessionCost::run({f.dir.path()}, f.cwd,
+                                {{"session_id", id}, {"include_descendants", true}, {"top", top}},
+                                f.now.toMSecsSinceEpoch());
+    };
+    const auto ids = [](const QJsonObject &d) {
+        std::string out;
+        for (const QJsonValue v : d.value("helpers").toArray())
+            out += v.toObject().value("id").toString().toStdString() + " ";
+        return out;
+    };
+
+    const QJsonObject r = run("agent-a7487c40babb", 8);
+    ASSERT_TRUE(r.value("ok").toBool()) << r.value("error").toString().toStdString();
+    EXPECT_EQ(r.value("requests").toInt(), 2) << "its own numbers stay its own";
+    const QJsonObject d = r.value("descendants").toObject();
+    EXPECT_EQ(d.value("count").toInt(), 2);
+    EXPECT_EQ(d.value("requests").toInt(), 4);
+    EXPECT_EQ(d.value("totals").toObject().value("cache_read").toInt(), 40);
+    EXPECT_EQ(ids(d), "agent-lane2aaa agent-lane1aaa ") << "most requests first";
+    const QJsonObject first = d.value("helpers").toArray().at(0).toObject();
+    EXPECT_EQ(first.value("description").toString(), "does lane2aaa");
+    EXPECT_EQ(first.value("requests").toInt(), 3);
+    EXPECT_EQ(first.value("totals").toObject().value("cache_read").toInt(), 30);
+
+    const QJsonObject all = run("main1234", 1).value("descendants").toObject();
+    EXPECT_EQ(all.value("count").toInt(), 4) << "every helper of a session is its own";
+    EXPECT_EQ(ids(all), "agent-otheraaa ") << "top caps the list, not the sums";
+    EXPECT_EQ(all.value("requests").toInt(), 11);
+    EXPECT_EQ(run("agent-lane2aaa", 8).value("descendants").toObject().value("count").toInt(), 0);
+    EXPECT_FALSE(f.run("agent-a7487c40babb").contains("descendants"));
+}
+
 // ANTS-6697 — rent by tool, server and hook.
 namespace {
 

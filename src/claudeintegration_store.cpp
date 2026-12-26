@@ -3677,6 +3677,15 @@ void appendToolSchemasStore(QJsonArray &tools) {
                             "token totals and rent (ANTS-6697).");
                         props["include_agents"] = p;
                     }
+                    {
+                        QJsonObject p;
+                        p["type"] = "boolean";
+                        p["default"] = false;
+                        p["description"] = QStringLiteral(
+                            "Add the helpers this helper agent started, and theirs: "
+                            "sums and a row each (ANTS-6294).");
+                        props["include_descendants"] = p;
+                    }
                     schema["properties"] = props;
                     setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);

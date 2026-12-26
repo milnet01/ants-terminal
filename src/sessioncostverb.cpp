@@ -652,6 +652,93 @@ QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices
     return result;
 }
 
+namespace {
+
+QFileInfoList helpersIn(const QString &subagents) {
+    return QDir(subagents).entryInfoList({QStringLiteral("agent-*.jsonl")}, QDir::Files);
+}
+
+// What the harness records beside a helper's transcript when it starts one.
+QJsonObject helperMeta(const QFileInfo &transcript) {
+    QFile f(transcript.path() + QLatin1Char('/') + transcript.completeBaseName()
+            + QStringLiteral(".meta.json"));
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()
+                                       : QJsonObject();
+}
+
+// The helpers beside `helper`'s transcript that it started, or that one of
+// those started.
+QFileInfoList startedBy(const QString &helper) {
+    QMultiHash<QString, QFileInfo> byParent;
+    const QFileInfoList all = helpersIn(QFileInfo(helper).path());
+    for (const QFileInfo &h : all) {
+        const QString parent = helperMeta(h).value(QStringLiteral("parentAgentId")).toString();
+        if (!parent.isEmpty())
+            byParent.insert(QStringLiteral("agent-") + parent, h);
+    }
+    QFileInfoList out;
+    QStringList asked{QFileInfo(helper).completeBaseName()};
+    while (!asked.isEmpty()) {
+        // Each parent is looked up once, so records that name each other in a
+        // ring end.
+        const QString id = asked.takeLast();
+        const QList<QFileInfo> started = byParent.values(id);
+        byParent.remove(id);
+        for (const QFileInfo &h : started) {
+            out.append(h);
+            asked.append(h.completeBaseName());
+        }
+    }
+    return out;
+}
+
+// INV-16, INV-19 — the helpers' numbers, summed; `each` gets one row a helper.
+QJsonObject sumHelpers(const QFileInfoList &helpers, const Prices &prices,
+                       QList<QJsonObject> *each = nullptr) {
+    int count = 0, requests = 0;
+    qint64 rentTotal = 0;
+    QJsonObject totals;
+    QJsonValue usd = 0.0;  // INV-19: null once any helper's is
+    QSet<QString> unpriced;
+    for (const QFileInfo &h : helpers) {
+        const QJsonObject a = analyse(h.absoluteFilePath(), 1, prices);
+        if (!a.value(QStringLiteral("ok")).toBool())
+            continue;
+        ++count;
+        requests += a.value(QStringLiteral("requests")).toInt();
+        rentTotal += static_cast<qint64>(
+            a.value(QStringLiteral("rent")).toObject().value(QStringLiteral("total")).toDouble());
+        const QJsonValue helperUsd = a.value(QStringLiteral("cost_usd"));
+        usd = usd.isDouble() && helperUsd.isDouble()
+                  ? QJsonValue(usd.toDouble() + helperUsd.toDouble()) : QJsonValue();
+        for (const auto elems = a.value(QStringLiteral("cost")).toObject()
+                                    .value(QStringLiteral("unpriced")).toArray();
+             const auto &u : elems)
+            unpriced.insert(u.toString());
+        const QJsonObject t = a.value(QStringLiteral("totals")).toObject();
+        for (auto it = t.constBegin(); it != t.constEnd(); ++it)
+            totals[it.key()] = static_cast<qint64>(totals.value(it.key()).toDouble()
+                                                   + it.value().toDouble());
+        if (each)
+            each->append(QJsonObject{
+                {QStringLiteral("id"), h.completeBaseName()},
+                {QStringLiteral("description"), helperMeta(h).value(QStringLiteral("description"))},
+                {QStringLiteral("requests"), a.value(QStringLiteral("requests"))},
+                {QStringLiteral("totals"), t},
+                {QStringLiteral("cost_usd"), helperUsd}});
+    }
+    return QJsonObject{{QStringLiteral("count"), count},
+                       {QStringLiteral("requests"), requests},
+                       {QStringLiteral("totals"), totals},
+                       {QStringLiteral("rent_total"), rentTotal},
+                       {QStringLiteral("cost_usd"),
+                        usd.isDouble() ? QJsonValue(std::round(usd.toDouble() * 1e6) / 1e6)
+                                       : QJsonValue()},
+                       {QStringLiteral("unpriced"), sortedArray(unpriced)}};
+}
+
+}  // namespace
+
 QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
                 const QJsonObject &args, qint64 nowMs, const Prices &prices) {
     const QString sessionId = args.value(QStringLiteral("session_id")).toString();
@@ -710,46 +797,27 @@ QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
     r[QStringLiteral("session_inferred")] = inferred;
     if (inferred)
         r[QStringLiteral("other_active_sessions")] = othersActive;
-    // INV-16 — a session's helper agents, summed. A helper has none.
-    if (args.value(QStringLiteral("include_agents")).toBool()
-        && !r.contains(QStringLiteral("parent_session_id"))) {
-        const QFileInfoList helpers =
-            QDir(QDir(folder).filePath(QFileInfo(path).completeBaseName()
-                                       + QStringLiteral("/subagents")))
-                .entryInfoList({QStringLiteral("agent-*.jsonl")}, QDir::Files);
-        int count = 0, requests = 0;
-        qint64 rentTotal = 0;
-        QJsonObject totals;
-        QJsonValue usd = 0.0;  // INV-19: null once any helper's is
-        QSet<QString> unpriced;
-        for (const QFileInfo &h : helpers) {
-            const QJsonObject a = analyse(h.absoluteFilePath(), 1, prices);
-            if (!a.value(QStringLiteral("ok")).toBool())
-                continue;
-            ++count;
-            requests += a.value(QStringLiteral("requests")).toInt();
-            rentTotal += static_cast<qint64>(
-                a.value(QStringLiteral("rent")).toObject().value(QStringLiteral("total")).toDouble());
-            const QJsonValue helperUsd = a.value(QStringLiteral("cost_usd"));
-            usd = usd.isDouble() && helperUsd.isDouble()
-                      ? QJsonValue(usd.toDouble() + helperUsd.toDouble()) : QJsonValue();
-            for (const auto elems = a.value(QStringLiteral("cost")).toObject() .value(QStringLiteral("unpriced")).toArray();
-                 const auto &u : elems)
-                unpriced.insert(u.toString());
-            const QJsonObject t = a.value(QStringLiteral("totals")).toObject();
-            for (auto it = t.constBegin(); it != t.constEnd(); ++it)
-                totals[it.key()] = static_cast<qint64>(totals.value(it.key()).toDouble()
-                                                       + it.value().toDouble());
-        }
-        r[QStringLiteral("agents")] =
-            QJsonObject{{QStringLiteral("count"), count},
-                        {QStringLiteral("requests"), requests},
-                        {QStringLiteral("totals"), totals},
-                        {QStringLiteral("rent_total"), rentTotal},
-                        {QStringLiteral("cost_usd"),
-                         usd.isDouble() ? QJsonValue(std::round(usd.toDouble() * 1e6) / 1e6)
-                                        : QJsonValue()},
-                        {QStringLiteral("unpriced"), sortedArray(unpriced)}};
+    const bool helper = r.contains(QStringLiteral("parent_session_id"));
+    const QString subagents = helper
+        ? QFileInfo(path).path()
+        : QDir(folder).filePath(QFileInfo(path).completeBaseName() + QStringLiteral("/subagents"));
+    // INV-16 — a session's helper agents, summed.
+    if (args.value(QStringLiteral("include_agents")).toBool() && !helper)
+        r[QStringLiteral("agents")] = sumHelpers(helpersIn(subagents), prices);
+    // INV-20 — the helpers the asked-for agent started, however indirectly.
+    if (args.value(QStringLiteral("include_descendants")).toBool()) {
+        QList<QJsonObject> each;
+        QJsonObject sums = sumHelpers(helper ? startedBy(path) : helpersIn(subagents),
+                                      prices, &each);
+        std::stable_sort(each.begin(), each.end(), [](const QJsonObject &a, const QJsonObject &b) {
+            return a.value(QStringLiteral("requests")).toInt()
+                 > b.value(QStringLiteral("requests")).toInt();
+        });
+        QJsonArray list;
+        for (qsizetype i = 0; i < each.size() && i < top; ++i)
+            list.append(each.at(i));
+        sums[QStringLiteral("helpers")] = list;
+        r[QStringLiteral("descendants")] = sums;
     }
     return r;
 }

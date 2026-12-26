@@ -88,7 +88,8 @@ QString pricesFile();
 QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices = {});
 
 // Resolves the transcript from cwd and args (INV-4, INV-5), then analyse();
-// `include_agents` adds the helper agents (INV-16, INV-19).
+// `include_agents` adds the helper agents (INV-16, INV-19) and
+// `include_descendants` those the asked-for one started (INV-20).
 // `projectsDirs` are tried in order; `nowMs` dates "active".
 QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
                 const QJsonObject &args, qint64 nowMs, const Prices &prices = {});

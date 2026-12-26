@@ -23,6 +23,8 @@ on its next `/mcp` reconnect; no terminal relaunch.
 - `top` (optional, default 8, 1 to 50) caps each list.
 - `include_agents` (optional, default false) adds the session's helper
   agents' totals (INV-16).
+- `include_descendants` (optional, default false) adds the helpers the asked-for
+  agent started, and the ones they started (INV-20).
 
 ## Invariants
 
@@ -105,6 +107,13 @@ last request before the next compaction, or to the last request.
   `agents`: the `count` of its helper transcripts and their summed
   `requests`, `totals` and `rent_total`. *Test:*
   `SessionCost.Inv16IncludeAgentsSumsHelpers`.
+- **INV-20** — `include_descendants: true` adds `descendants` (ANTS-6294): the
+  sums INV-16 and INV-19 give, over every helper whose `parentAgentId` chain in
+  the `agent-<id>.meta.json` files reaches the asked-for helper, and over every
+  helper for a session. The asked-for transcript's own numbers are not in it.
+  `helpers` lists each one's `id`, `description`, `requests`, `totals` and
+  `cost_usd`, most requests first, capped by `top`.
+  *Test:* `SessionCost.Inv20IncludeDescendantsFollowsTheParentChain`.
 
 ### Estimated cost (ANTS-6826)
 
