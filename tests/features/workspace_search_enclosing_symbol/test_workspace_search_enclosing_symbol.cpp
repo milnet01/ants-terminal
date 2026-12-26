@@ -310,7 +310,7 @@ TEST(WorkspaceSearchEnclosing, Ants5310AlsoAtEntriesAreAnnotated) {
         GTEST_SKIP() << "ripgrep not installed";
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
-    ASSERT_TRUE(writeSrc(QDir(tmp.path()).filePath(QStringLiteral("two.cpp")),
+    ASSERT_TRUE(ants_test::writeFile(QDir(tmp.path()).filePath(QStringLiteral("two.cpp")),
                          "void first() {\n    marker_token();\n}\n"
                          "void second() {\n    marker_token();\n}\n"));
     const QJsonObject env = searchTree(tmp, /*enclosing=*/true);

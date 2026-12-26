@@ -375,7 +375,10 @@ TEST(wrapped_quote_match, Inv7StorePathSharesTheSeam) {
     ASSERT_FALSE(src.empty());
     const std::string store = ants_test::stripComments(ants_test::slurpFunctionBody(
         src, "QJsonDocument rlAmendBodyInStore(const RlAmendCall &c,"));
-    EXPECT_TRUE(ants_test::contains(store, "WrapMatch::patchOnce("))
+    const std::string helper = ants_test::stripComments(ants_test::slurpFunctionBody(
+        src, "WrapMatch::Patch rlPatchStoredBody("));
+    EXPECT_TRUE(ants_test::contains(store, "rlPatchStoredBody(")
+                && ants_test::contains(helper, "WrapMatch::patchOnce("))
         << "the store path of amend_body must go through the shared seam";
 }
 

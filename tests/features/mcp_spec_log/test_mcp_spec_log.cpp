@@ -1783,7 +1783,7 @@ TEST(McpSpecLog, BacktickedLoopLogMayBeRootRelative) {
     QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
     const QString spec = seedSpec(dir, "ANTS-9999", QStringLiteral(
         "# T\n\n## Loop log\n\nSee `docs/reviews/X-loop-log.md`.\n"));
-    const QByteArray specBefore = readAll(spec);
+    const QByteArray specBefore = ants_test::slurpBytes(spec);
     ASSERT_TRUE(QDir(dir.path()).mkpath("docs/reviews"));
     const QString log = dir.path() + "/docs/reviews/X-loop-log.md";
     { QFile f(log); ASSERT_TRUE(f.open(QIODevice::WriteOnly));
@@ -1794,6 +1794,6 @@ TEST(McpSpecLog, BacktickedLoopLogMayBeRootRelative) {
         {"loop_label", "Loop 2"}, {"body", "b."}}).object();
     ASSERT_TRUE(r.value("ok").toBool()) << r.value("error").toString().toStdString();
     EXPECT_EQ(r.value("path").toString(), QStringLiteral("docs/reviews/X-loop-log.md"));
-    EXPECT_TRUE(readAll(log).contains("- **Loop 2**"));
-    EXPECT_EQ(readAll(spec), specBefore);
+    EXPECT_TRUE(ants_test::slurpBytes(log).contains("- **Loop 2**"));
+    EXPECT_EQ(ants_test::slurpBytes(spec), specBefore);
 }
