@@ -174,7 +174,7 @@ void parseStatusHeader(const QString &headerLine, QJsonObject &out) {
 }
 
 // ANTS-1495 — the repository's working folders, when it has more than one:
-// the main one first, the rest by path. A second git runs only where the git
+// git's first one, then the rest by path. A second git runs only where the git
 // directory shows a linked one.
 static void addWorktrees(const QString &rootCanonical, QJsonObject &out) {
     const QString top = GitRepo::rootOf(rootCanonical);
@@ -200,6 +200,8 @@ static void addWorktrees(const QString &rootCanonical, QJsonObject &out) {
             all.append(w);
         } else if (!all.isEmpty() && line.startsWith(QLatin1String("branch refs/heads/"))) {
             all.last()["branch"] = line.mid(18);
+        } else if (!all.isEmpty() && line == QLatin1String("bare")) {
+            all.removeLast();   // it holds no working files
         }
     }
     if (all.size() < 2) return;

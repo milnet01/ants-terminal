@@ -49,10 +49,11 @@ the two readability verbs read none of the NASM files.
 - **INV-8 container files.** `Containerfile`, `Dockerfile`, either one with a
   tag (`Containerfile.android`) and `web.Dockerfile` report
   `language:"dockerfile"`. Each `FROM` stage is kind `type`, named by its
-  `AS` name or else its image. `ENTRYPOINT` is kind `const`. A line inside a
-  heredoc such as `from os import path` is not a stage. A note or an ignore
-  list beside one (`Dockerfile.md`, `Dockerfile.dockerignore`) is not a
-  container file. The purpose line skips a `# syntax=` line.
+  `AS` name or else its image. `ENTRYPOINT` is kind `const`. A heredoc's body
+  holds no stage. A note, an ignore list or a backup beside one
+  (`Dockerfile.prod.dockerignore`) is not a container file. The purpose line
+  skips `# syntax=`, `# escape=` and `# check=`. `find_definition` does not
+  read these files: a stage is named only inside its own.
 
 ## Test
 

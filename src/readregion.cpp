@@ -557,7 +557,8 @@ struct SecRange {
     int         end   = 0;   // 1-based last line (the file's last line at EOF)
     QString     slug;        // the RESOLVED heading slug (may differ from the query)
     bool        ambiguous = false;  // ANTS-2234 — >1 prefix candidate
-    QStringList candidates;         // the qualifying heading slugs when ambiguous
+    QStringList candidates;         // the qualifying slugs when ambiguous
+    QStringList candidateLines;     // and the line of each
 };
 
 // ANTS-7463 (F456) — the uniqueness rule every fallback tier shares: one
@@ -571,47 +572,62 @@ static bool takeUnique(const QVector<int> &cands, const QVector<MarkdownScan::He
     }
     if (cands.size() > 1) {
         r->ambiguous = true;
-        for (int i : cands) r->candidates << heads[i].slug;
+        for (int i : cands) {
+            r->candidates << heads[i].slug;
+            r->candidateLines << QString::number(heads[i].line);
+        }
         return true;
     }
     return false;
 }
 
 // ANTS-4770 — the names in bold that open a list item or a paragraph
-// (`- **INV-1**`), which is how a test contract numbers its rules. Fed every
-// line in order, as HeadingScanner is.
+// (`- **INV-1**`), which is how a test contract numbers its rules. A bold
+// phrase inside a paragraph is not a name. Fed every line in order, as
+// HeadingScanner is.
 class BoldNameScanner {
 public:
     void feed(const QString &line) {
         ++m_lineNo;
-        const bool afterBlank = std::exchange(m_afterBlank, false);
-        if (m_fence.feed(line)) {
+        const bool wasFenced = std::exchange(m_fenced, m_fence.feed(line));
+        if (m_fenced && wasFenced) {
             m_lastText = m_lineNo;
             return;
         }
-        static const QRegularExpression rx(QStringLiteral(
-            R"(^( *)((?:[-*+]|\d+[.)]) +)?(?:\*\*(.+?)\*\*)?)"));
-        const QRegularExpressionMatch m = rx.match(line);
-        const bool item = m.hasCaptured(2), named = m.hasCaptured(3);
-        const qsizetype indent = m.capturedLength(1);
-        if (line.trimmed().isEmpty()) {
-            m_afterBlank = true;
+        if (!m_fenced && line.trimmed().isEmpty()) {
+            m_blockStart = true;
+            m_titleOpen = false;
             return;
         }
-        const bool heading = MarkdownScan::atxHeading(line).level > 0;
-        // A list item ends at its sibling or at a paragraph outside it; a
+        static const QRegularExpression rx(QStringLiteral(
+            R"(^( *)((?:[-*+]|\d+[.)]) +)?(\*\*(?=[^\s*]))?)"));
+        const QRegularExpressionMatch m = rx.match(line);
+        const bool heading = !m_fenced && MarkdownScan::atxHeading(line).level > 0;
+        const bool item = !m_fenced && m.hasCaptured(2);
+        // A line that starts a block of its own, rather than going on with the
+        // paragraph above it.
+        const bool starts = std::exchange(m_blockStart, heading) || m_fenced || wasFenced
+                            || heading || item;
+        const bool named = starts && !m_fenced && m.hasCaptured(3);
+        const qsizetype indent = m.capturedLength(1);
+        // A list item ends at its sibling or at a block outside it; a
         // paragraph's text runs to the next name.
         erase_if(m_open, [&](const Open &o) {
-            const bool ends = heading
-                || (indent <= o.indent && (o.item ? item || afterBlank : named));
+            const bool ends = heading || (indent <= o.indent && (o.item ? starts : named));
             if (ends) m_out[o.index].endLine = m_lastText;
             return ends;
         });
         m_lastText = m_lineNo;
-        if (!named) return;
-        const QString text = m.captured(3);
-        m_open.push_back({m_out.size(), indent, item});
-        m_out.push_back({m_lineNo, 0, text, headingSlug(text), 0, 0});
+        if (named) {
+            m_open.push_back({m_out.size(), indent, item});
+            m_out.push_back({m_lineNo, 0, QString(), QString(), 0, 0});
+            m_titleOpen = true;
+            readTitle(line.mid(m.capturedLength()));
+        } else if (starts) {
+            m_titleOpen = false;
+        } else if (m_titleOpen) {
+            readTitle(line);
+        }
     }
 
     QVector<MarkdownScan::Heading> finish() {
@@ -625,12 +641,27 @@ private:
         qsizetype indent;
         bool item;
     };
+
+    // Takes a line of the newest name, up to its closing `**`. A name never
+    // closed keeps an empty slug, which matches nothing.
+    void readTitle(const QString &line) {
+        MarkdownScan::Heading &name = m_out.last();
+        const qsizetype end = line.indexOf(QLatin1String("**"));
+        name.text += (name.text.isEmpty() ? QString() : QStringLiteral(" "))
+                     + line.left(end).trimmed();
+        if (end < 0) return;
+        name.slug = headingSlug(name.text);
+        m_titleOpen = false;
+    }
+
     MarkdownScan::FenceTracker m_fence;
     QVector<MarkdownScan::Heading> m_out;
     QVector<Open> m_open;     // names whose text is still running
     int m_lineNo = 0;
     int m_lastText = 0;       // the last line that was not blank
-    bool m_afterBlank = false;
+    bool m_fenced = false;    // the last line was inside a fence
+    bool m_blockStart = true; // the next line starts a block
+    bool m_titleOpen = false; // the newest name's `**` is not closed yet
 };
 
 // The bolded name `wantSlug` means, an exact one first. False when none does;
@@ -939,9 +970,10 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
             env["ok"] = false;
             env["code"] = QStringLiteral("section_ambiguous");
             env["error"] = QStringLiteral(
-                "read_region: section: %1 matches %2 headings — pass a fuller "
-                "title or the slug")
-                    .arg(opts.section).arg(sec.candidates.size());
+                "read_region: section: %1 matches %2 headings or bolded names "
+                "(lines %3) — pass a fuller title or the slug, or read by line")
+                    .arg(opts.section).arg(sec.candidates.size())
+                    .arg(sec.candidateLines.join(QStringLiteral(", ")));
             env["candidates"] = QJsonArray::fromStringList(sec.candidates);
             return env;
         }

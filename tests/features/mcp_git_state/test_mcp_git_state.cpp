@@ -360,4 +360,9 @@ TEST(McpGitState, Ants1495StatusListsTheWorktrees) {
     EXPECT_EQ(text(root), "main=trunk current;gone=old missing;loose=;side one=fix/a;");
     EXPECT_EQ(text(base + QStringLiteral("/side one")),
               "main=trunk;gone=old missing;loose=;side one=fix/a current;");
+
+    // A bare repository is no working folder, so its one worktree is alone.
+    ASSERT_TRUE(gitIn(base, {"clone", "-q", "--bare", "main", "bare.git"}));
+    ASSERT_TRUE(gitIn(base + QStringLiteral("/bare.git"), {"worktree", "add", "-q", "../w", "trunk"}));
+    EXPECT_FALSE(status(base + QStringLiteral("/w")).contains("worktrees"));
 }

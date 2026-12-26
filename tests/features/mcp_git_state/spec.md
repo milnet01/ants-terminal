@@ -79,6 +79,6 @@ also carries `orig_path`. *Test:* `McpGitState.Ants8087StatusPathsAreTheNamesOnD
 
 `op:"status"` carries `worktrees[]` only when the repository has more than one
 working folder: each one's `path` and `branch` (empty when detached), sorted by
-path after the main one. `current:true` marks the caller's own, `missing:true`
+path after the main one. A bare repository is not one. `current:true` marks the caller's own, `missing:true`
 one whose folder is gone.
 *Test:* `McpGitState.Ants1495StatusListsTheWorktrees`.

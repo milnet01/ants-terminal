@@ -644,4 +644,46 @@ TEST(ReadRegionMdSection, Ants4770BoldedNameResolvesWhenNoHeadingDoes) {
     EXPECT_EQ(lines("Setup"), "22-25") << "a heading wins";
     EXPECT_EQ(lines("INV-7"), "section_not_found") << "a fenced example";
     EXPECT_EQ(lines("TWICE"), "section_ambiguous");
+    EXPECT_TRUE(extractFrom(path, kContract, "TWICE").value("error").toString()
+                    .contains("lines 24, 25"));
+}
+
+// MD-16 — a name opens its item or paragraph, may wrap, and an item ends where
+// Markdown ends it.
+TEST(ReadRegionMdSection, Ants4770NamesThatWrapOrOnlyMentionARule) {
+    QTemporaryDir dir;
+    static const char *kContract =
+        "- **INV-1** — a.\n"                      // 1
+        "- **INV-2** — unlike\n"                  // 2
+        "  **INV-1** it is late, and\n"           // 3
+        "**INV-1** opens no paragraph here.\n"    // 4
+        "- **INV-3 — the command registers a\n"   // 5
+        "  trap.** It runs.\n"                    // 6
+        "- **INV-4** — last.\n"                   // 7
+        "\n"                                      // 8
+        "```\n"                                  // 9
+        "code\n"                                  // 10
+        "```\n"                                  // 11
+        "Prose.\n"                                // 12
+        "\n"                                      // 13
+        "**RULE-1.** The reader must\n"           // 14
+        "**never** block.\n"                      // 15
+        "\n"                                      // 16
+        "**RULE-2 — a title\n"                    // 17
+        "over two lines.** Text.\n";              // 18
+    const QString path = writeDoc(dir, "spec.md");
+    const auto lines = [&](const char *want) {
+        const QJsonObject env = extractFrom(path, kContract, want);
+        return env.value("ok").toBool()
+            ? std::to_string(env.value("start_line").toInt()) + "-"
+                + std::to_string(env.value("end_line").toInt())
+            : env.value("code").toString().toStdString();
+    };
+    EXPECT_EQ(lines("INV-1"), "1-1");
+    EXPECT_EQ(lines("INV-2"), "2-4");
+    EXPECT_EQ(lines("INV-3"), "5-6");
+    EXPECT_EQ(lines("inv-3-the-command-registers-a-trap"), "5-6");
+    EXPECT_EQ(lines("INV-4"), "7-7");
+    EXPECT_EQ(lines("RULE-1"), "14-15");
+    EXPECT_EQ(lines("RULE-2"), "17-18");
 }

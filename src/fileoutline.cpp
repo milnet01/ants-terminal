@@ -68,11 +68,15 @@ bool isYamlExt(const QString &ext) {
     return ext == QLatin1String("yml") || ext == QLatin1String("yaml");
 }
 bool isContainerFileName(const QString &fileName) {
-    // Not a note, an ignore list or a backup beside one.
     static const QRegularExpression rx(QStringLiteral(
-        R"(^(?:Container|Docker)file(?:\.(?!(?:md|markdown|txt|dockerignore|containerignore|bak|orig)$)[\w.-]+)?$)"
-        R"(|\.(?:container|docker|Container|Docker)file$)"));
-    return rx.match(fileName).hasMatch();
+        R"(^(?:Container|Docker)file(?:\.[\w.-]+)?$|\.(?:container|docker|Container|Docker)file$)"));
+    // A note, an ignore list or a backup beside one.
+    static const QSet<QString> kNotOne{
+        QStringLiteral("md"), QStringLiteral("markdown"), QStringLiteral("txt"),
+        QStringLiteral("dockerignore"), QStringLiteral("containerignore"),
+        QStringLiteral("bak"), QStringLiteral("orig")};
+    return rx.match(fileName).hasMatch()
+        && !kNotOne.contains(QFileInfo(fileName).suffix().toLower());
 }
 
 // ANTS-4826 — reads the direct form (`#!/bin/sh`) and the env form
@@ -1303,9 +1307,29 @@ void scanYamlLine(const QString &line, int lineNo, SymbolSink &out) {
 }
 
 // A Dockerfile: each stage, by its AS name or else its image, and the
-// ENTRYPOINT. Nothing may follow a FROM, so `from os import path` in a heredoc
-// is not one.
-void scanDockerfileLine(const QString &line, int lineNo, SymbolSink &out) {
+// ENTRYPOINT. A heredoc's body is skipped: it is another language.
+struct DockerfileScanner {
+    void scan(const QString &line, int lineNo, SymbolSink &out);
+
+private:
+    QStringList m_heredocs;   // the end words still to come, in order
+};
+
+void DockerfileScanner::scan(const QString &line, int lineNo, SymbolSink &out) {
+    if (!m_heredocs.isEmpty()) {
+        // `<<-` lets tabs stand before the end word.
+        const bool tabs = m_heredocs.first().startsWith(QLatin1Char('-'));
+        qsizetype at = 0;
+        while (tabs && at < line.size() && line.at(at) == QLatin1Char('\t')) ++at;
+        if (line.mid(at) == m_heredocs.first().mid(tabs ? 1 : 0)) m_heredocs.removeFirst();
+        return;
+    }
+    if (line.trimmed().startsWith(QLatin1Char('#'))) return;
+    static const QRegularExpression heredoc(QStringLiteral(R"((?<!<)<<(-?)(["']?)([A-Za-z_]\w*)\2)"));
+    for (auto it = heredoc.globalMatch(line); it.hasNext();) {
+        const QRegularExpressionMatch h = it.next();
+        m_heredocs << h.captured(1) + h.captured(3);
+    }
     static const QRegularExpression from =
         landmark(R"(^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$)", true);
     static const QRegularExpression entry = landmark(R"(^\s*ENTRYPOINT\b)", true);
@@ -1475,6 +1499,7 @@ QJsonObject compute(const QString &absPath,
     md.maxHeadingLevel = maxHeadingLevel;
     md.levelByLine     = withSizes ? &mdLevelByLine : nullptr;
     HtmlScanner html;
+    DockerfileScanner dockerfile;
 
     const bool braceScan = effective == Mode::Cpp || effective == Mode::Glsl;
     QByteArray readScratch;
@@ -1533,7 +1558,7 @@ QJsonObject compute(const QString &absPath,
         case Mode::Asm:     scanAsmLine(line, totalLines, sink);        break;
         case Mode::Cmake:   scanCmakeLine(line, totalLines, sink);      break;
         case Mode::Yaml:    scanYamlLine(line, totalLines, sink);       break;
-        case Mode::Dockerfile: scanDockerfileLine(line, totalLines, sink); break;
+        case Mode::Dockerfile: dockerfile.scan(line, totalLines, sink); break;
         case Mode::Generic: scanGenericLine(line, totalLines, sink);    break;
         case Mode::Auto:
         case Mode::Json:                                                break;

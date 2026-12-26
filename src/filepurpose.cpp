@@ -55,7 +55,7 @@ bool isEditorLine(const QString &line) {
 bool isDirective(const QString &line) {
     static const QRegularExpression rx(
         QStringLiteral(R"(^(vim?|ex):|^coding[:=]|^shellcheck \w+=|)"
-                       R"(^(syntax|escape)=|^clang-format (on|off)|^eslint-|^NOLINT|^\$Id|^go:|^\+build |)"
+                       R"(^(syntax|escape|check)\s*=|^clang-format (on|off)|^eslint-|^NOLINT|^\$Id|^go:|^\+build |)"
                        R"(^(pylint|mypy|flake8|ruff|pyright|type|fmt|isort): |)"
                        R"(^(authors?|date|version): |^[@\\]\w+)"),
         QRegularExpression::CaseInsensitiveOption);

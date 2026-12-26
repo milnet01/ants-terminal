@@ -3682,8 +3682,8 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         p["type"] = "boolean";
                         p["default"] = false;
                         p["description"] = QStringLiteral(
-                            "Add the helpers this helper agent started, and theirs: "
-                            "sums and a row each (ANTS-6294).");
+                            "Add the helpers this helper agent started, and theirs; "
+                            "for a session, all of them. Sums and a row each.");
                         props["include_descendants"] = p;
                     }
                     schema["properties"] = props;

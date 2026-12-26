@@ -795,14 +795,14 @@ TEST(IndieReviewComputedPartition, Ants6182ReplyNamesWhatNoLaneCovers) {
     writeFile(root, QStringLiteral("CLAUDE.md"), "# Proj\n");
     writeFile(root, QStringLiteral("src/a/one.cpp"), "int x;\n");
     writeFile(root, QStringLiteral("src/b/two.cpp"), "int y;\n");
-    writeFile(root, QStringLiteral("src/a/Containerfile"), "FROM scratch\n");
+    writeFile(root, QStringLiteral("src/a/Makefile"), "all:\n");
     writeFile(root, QStringLiteral("scripts/run.sh"), "#!/bin/sh\n");
     writeFile(root, QStringLiteral(".githooks/pre-push"), "#!/bin/sh\n");
     writeFile(root, QStringLiteral("notes/readme.md"), "# no code\n");
     SubsystemMap::clearCacheForTests();
     IndieReviewEngine::UnassignedSources skipped;
     EXPECT_FALSE(IndieReviewEngine::deriveComputedPartition(root, &skipped).isEmpty());
-    EXPECT_EQ(skipped.sample, QStringList{QStringLiteral("src/a/Containerfile")});
+    EXPECT_EQ(skipped.sample, QStringList{QStringLiteral("src/a/Makefile")});
     const QMap<QString, int> outside = IndieReviewEngine::codeOutsideRoots(root);
     EXPECT_EQ(outside.value(QStringLiteral("scripts")), 1);
     EXPECT_EQ(outside.value(QStringLiteral(".githooks")), 1);

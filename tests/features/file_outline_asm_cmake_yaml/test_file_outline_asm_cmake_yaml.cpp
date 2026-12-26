@@ -185,7 +185,8 @@ TEST(FileOutlineAsmCmakeYaml, Inv7NasmComments) {
 
 TEST(FileOutlineAsmCmakeYaml, Inv8ContainerFiles) {
     const char *body =
-        "# syntax=docker/dockerfile:1.7\n"
+        "# syntax = docker/dockerfile:1.7\n"
+        "# check=skip=JSONArgsRecommended\n"
         "\n"
         "# Builds and runs the site.\n"
         "ARG BASE=node:22\n"
@@ -193,6 +194,11 @@ TEST(FileOutlineAsmCmakeYaml, Inv8ContainerFiles) {
         "RUN <<EOF python3\n"
         "from os import path\n"
         "EOF\n"
+        "COPY <<-'A' <<B /sql/\n"
+        "FROM users;\n"
+        "\tA\n"
+        "FROM orders\n"
+        "B\n"
         "from docker.io/library/nginx:1.29\n"
         "ENTRYPOINT [\"/entry.sh\"]\n";
     QTemporaryDir dir;
@@ -208,7 +214,8 @@ TEST(FileOutlineAsmCmakeYaml, Inv8ContainerFiles) {
         EXPECT_EQ(k.size(), 3) << name;
         EXPECT_EQ(FilePurpose::fromHead(path, body).toStdString(), "Builds and runs the site") << name;
     }
-    for (const char *name : {"Dockerfile.md", "Dockerfile.dockerignore"})
+    for (const char *name : {"Dockerfile.md", "Dockerfile.dockerignore", "Dockerfile.prod.md",
+                             "Dockerfile.prod.dockerignore", "Containerfile.android.bak"})
         EXPECT_NE(outline(writeFile(dir, QString::fromLatin1(name), body))
                       .value("language").toString().toStdString(), "dockerfile") << name;
 }
