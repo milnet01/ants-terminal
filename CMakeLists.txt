@@ -3700,6 +3700,8 @@ if(ANTS_TESTS)
                 tests/features/colony_verb/test_colony_verb.cpp
                 # ANTS-4909 — the tab itself, in a real offscreen MainWindow.
                 tests/features/colony_spawn_tab/test_colony_spawn_tab.cpp
+                # ANTS-1604 — the terminal-reading MCP verbs, likewise.
+                tests/features/mcp_terminal_verbs_live/test_mcp_terminal_verbs_live.cpp
                 # ANTS-6295 — the open-work chip, likewise.
                 tests/features/repo_open_work/test_repo_open_work.cpp
                 # ANTS-6310 — know_how's handler, under an XdgGuard sandbox.
