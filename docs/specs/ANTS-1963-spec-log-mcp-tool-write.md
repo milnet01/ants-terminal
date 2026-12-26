@@ -108,8 +108,10 @@ EditResult appendInv(const QString &content, const QString &invId,
 - **`set_status`** — arg `status` (required, non-empty, else `bad_args`):
   the literal text that follows `**Status:** ` (e.g. `accepted (2026-06-03)`
   or `spec draft, cold-eyes loops 1–4 folded (2026-06-03)`). The verb
-  rewrites the first line matching `^\*\*Status:\*\*` and refuses
-  `unrecognised_format` (with a hint) if the spec has no Status line. No
+  rewrites the header's Status field, plain or written as a list item or a
+  quote. An absent one is added after the header's first run of fields, else
+  under the `# ` title, and the reply carries `inserted:true` (ANTS-5690); a
+  spec with neither refuses `unrecognised_format`. No
   lifecycle-enum validation — the caller owns the wording (specs.md § 5.6
   lists several valid forms); the verb only requires it non-empty.
 - **`append_loop`** — args `loop_label` (required, e.g. `Loop 3
@@ -172,10 +174,11 @@ closed on the same fence char). `###`+ headings never end a `## ` section.
   ANTS-4959 added `append_status`: `status` is appended after one space at
   the end of the Status field's last line, nothing else changes, and
   `previous_status` is echoed as for `set_status`. *Test:* T16.
-- **INV-5** — `set_status` rewrites the first `^\*\*Status:\*\*` line's
-  trailing text to the supplied `status` (required, non-empty else
-  `bad_args`) and changes nothing else; a spec with no Status line →
-  `unrecognised_format`. *Test:* T1.
+- **INV-5** — `set_status` rewrites the header Status field's
+  text to the supplied `status` (required, non-empty else
+  `bad_args`), or adds the field where it is absent, and changes nothing else;
+  a spec with no Status, header field or title → `unrecognised_format`.
+  *Test:* T1.
 - **INV-6** — `append_loop` appends `- **<loop_label>** — <body>` at the
   end of the `Cold-eyes loop log` section; when that section is absent it
   appends a new `## Cold-eyes loop log` heading + the bullet at EOF.
@@ -229,8 +232,8 @@ Feature-conformance bundle `tests/features/mcp_spec_log/`
 fails against pre-fix source first.
 
 - **T1** — `set_status` rewrites only the Status line (response carries
-  `line`/`bytes_written`); a fixture with no Status line →
-  `unrecognised_format`.
+  `line`/`bytes_written`); a fixture with no Status line, header field or
+  title → `unrecognised_format`.
 - **T2** — `append_loop` appends a bullet at the end of an existing
   `Cold-eyes loop log` section, before any trailing `## ` section.
 - **T3** — `append_inv` appends `INV-N` at the end of the `Invariants`

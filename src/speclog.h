@@ -37,6 +37,8 @@ struct EditResult {
     // ANTS-6364 — the same two ops: the value after the edit, read back by
     // the parser readers use, so a dry run shows where the text landed.
     QString newValue;
+    // ANTS-5690 — set_status added a Status line the spec did not have.
+    bool    inserted = false;
     // ANTS-4353/4364 — append_loop only. `rowShape` is "table", "bullet",
     // "heading" or "paragraph", so a caller can see which form the section actually holds
     // rather than assuming. `rowOrder` is the direction INFERRED from the
@@ -52,8 +54,10 @@ struct EditResult {
 
 // op:"set_status" — replace the first `**Status:**` field's WHOLE extent
 // (its opener plus any continuation lines) with one new line. ANTS-3785.
-// `unrecognised_format` when the spec has no Status line; `bad_args` when
-// `newStatus` holds a line break (ANTS-6652).
+// ANTS-5690 — a field written as a list item (`- **Status:** …`) or a quote
+// keeps that form. An absent one is added after the header's other fields, or
+// under the `# ` title, and `inserted` is set; `unrecognised_format` when the
+// spec has neither. `bad_args` when `newStatus` holds a line break (ANTS-6652).
 // ANTS-4136 — `preserveBody` keeps the field's CONTINUATION LINES and
 // rewrites only the opener's value. A spec's Status is a wrapped field and
 // this corpus routinely carries a paragraph there (review-loop counts,
@@ -66,8 +70,8 @@ EditResult setStatus(const QString &content, const QString &newStatus,
 // op:"append_status" (ANTS-4959) — add `text` after a space at the END of the
 // Status field's last line, rewrapping nothing. For recording a later event
 // ("Built 2026-11-03.") without retyping the field or cutting it at a wrap.
-// `line` is the 1-based line the text landed on; `unrecognised_format` and
-// `bad_args` as for setStatus.
+// `line` is the 1-based line the text landed on; `unrecognised_format` when
+// the spec has no Status line, `bad_args` as for setStatus.
 EditResult appendStatus(const QString &content, const QString &text);
 
 // op:"append_loop" — append a `- **<label>** — <body>` bullet at the end
@@ -109,7 +113,9 @@ EditResult appendLoop(const QString &content, const QString &label,
 // Where the "Cold-eyes loop log" section holds no rows (no table, no `- **`
 // bullet, no `### ` heading) and its prose links exactly one relative `.md`
 // file, returns that link target as written (an `#anchor` dropped);
-// otherwise empty. The handler follows it one hop; the target is not
+// ANTS-5797 — with no such link, one backticked relative `.md` path whose file
+// name contains "loop" serves, so a document named in passing does not.
+// Otherwise empty. The handler follows it one hop; the target is not
 // searched for a pointer of its own.
 QString loopLogPointer(const QString &content);
 
