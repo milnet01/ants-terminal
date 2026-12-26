@@ -33,6 +33,14 @@ map.**
 
 **INV-7 — the list is painted in the theme's colours.**
 
+**INV-8 — an unchanged file is counted from git's own copy, once.** Git keeps
+those copies in a few large files, which a hard disk reads far faster than
+thousands of small ones. The count is remembered by the copy's id while Ants
+runs. A changed or new file is read itself. So is one whose copy is missing or
+of another size, as for Git LFS and converted line endings. Git never downloads
+a missing copy for this.
+
 ## Not tested
 
-The button's place in the status bar, and the limits on files and time.
+The button's place in the status bar, the limits on files and time, and that
+git does not download.

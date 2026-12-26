@@ -25,11 +25,14 @@ struct Listing {
     QVector<Entry> files;
     QString error;    // set: nothing could be listed, and why
     QString notice;   // set: the listing stopped early, and why
+    int askedOfGit = 0;    // files whose lines git's copy was read for
+    int filesOpened = 0;   // files read from the project folder itself
 };
 
 // Lists and measures the files under `root`, a git working tree: tracked and
-// new ones, not ignored ones. Runs git and reads every file, so call it on a
-// worker; setting `stop` ends it early.
+// new ones, not ignored ones. An unchanged file's lines are counted from git's
+// copy of it and remembered (ANTS-8102); the others are read. Slow, so call it
+// on a worker; setting `stop` ends it early.
 Listing read(const QString &root, const std::atomic_bool &stop);
 
 // The lines in the open file `f`, an unterminated last one included. -1 for a

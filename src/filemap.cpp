@@ -3,17 +3,23 @@
 #include "filemap.h"
 
 #include "gitwrap.h"
+#include "hostexec.h"
 #include "naturalorder.h"
+#include "processdrain.h"
 
 #include <QByteArray>
-#include <QElapsedTimer>
+#include <QDeadlineTimer>
 #include <QFile>
 #include <QHash>
-#include <QSet>
+#include <QMutex>
+#include <QProcess>
 #include <QStringList>
+#include <QThreadPool>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
+#include <vector>
 
 #include <cerrno>
 #include <fcntl.h>
@@ -28,23 +34,201 @@ constexpr int kMaxFiles = 50000;
 constexpr int kMaxListBytes = 16 * 1024 * 1024;
 constexpr int kGitBudgetMs = 10000;
 constexpr int kReadBudgetMs = 20000;
+constexpr qint64 kMaxScanBytes = 64LL * 1024 * 1024;
+constexpr qint64 kChunk = 64 * 1024;
+constexpr qint64 kUncounted = -2;   // no count yet; -1 is a file that has none
+// Requests a hard disk is given at once, so it can put them in its own order.
+constexpr int kReaders = 16;
+// One git process per this many files, up to kMaxGits.
+constexpr int kFilesPerGit = 1000;
+constexpr int kMaxGits = 4;
+constexpr int kMaxRemembered = 200000;
 
-// Measures `path`. False when nothing is there: a tracked file since deleted.
-bool measure(const QString &path, Entry &entry) {
-    // O_NOFOLLOW: a link is listed but not followed, so the map never reads
-    // outside the project. O_NONBLOCK: opening a FIFO does not hang.
+// Counts lines in text that arrives in pieces.
+class LineCounter {
+public:
+    void add(const char *data, qint64 n) {
+        if (m_binary || n <= 0) return;
+        // Only the start is checked: a NUL later is very rare in a file whose
+        // head is clean, and checking it all doubles the work.
+        const char *end = data + n;
+        const char *headEnd = data + std::clamp<qint64>(kChunk - m_seen, 0, n);
+        m_binary = std::find(data, headEnd, '\0') != headEnd;
+        m_seen += n;
+        m_lines += std::count(data, end, '\n');
+        m_last = end[-1];
+    }
+    // An unterminated last line counts; -1 for a binary file.
+    qint64 lines() const { return m_binary ? -1 : m_last == '\n' ? m_lines : m_lines + 1; }
+
+private:
+    qint64 m_seen = 0;
+    qint64 m_lines = 0;
+    char m_last = '\n';
+    bool m_binary = false;
+};
+
+// A listed file while its numbers are gathered.
+struct Pending {
+    Entry entry;
+    QByteArray blob;   // git's id for the contents; empty for a changed or new file
+    ino_t inode = 0;
+};
+
+// Line counts by blob id. The id is made from the contents, so a count never
+// goes stale; it is kept until Ants closes.
+QMutex s_countsMutex;
+QHash<QByteArray, qint64> s_counts;
+
+// Runs `work(0)` to `work(jobs - 1)`, `threads` at once, and waits.
+void runAll(int jobs, int threads, const std::function<void(int)> &work) {
+    if (jobs <= 0) return;
+    QThreadPool pool;
+    pool.setMaxThreadCount(std::min(jobs, threads));
+    for (int i = 0; i < jobs; ++i) pool.start([&work, i] { work(i); });
+    pool.waitForDone();
+}
+
+// Sets the size and inode of `path`. False when nothing is there: a tracked
+// file since deleted. Only a regular file is left to count.
+bool measure(const QString &path, Pending &file) {
+    struct stat st{};
+    if (::lstat(QFile::encodeName(path).constData(), &st) != 0)
+        return errno != ENOENT && errno != ENOTDIR;
+    if (!S_ISREG(st.st_mode)) return true;
+    file.entry.bytes = st.st_size;
+    file.inode = st.st_ino;
+    if (st.st_size <= kMaxScanBytes) file.entry.lines = kUncounted;
+    return true;
+}
+
+// Fills in the lines of `files` from git's copies. A file whose copy is missing
+// or of another size is left uncounted.
+void countBlobs(const QString &root, const std::vector<Pending *> &files,
+                const std::atomic_bool &stop, const QDeadlineTimer &deadline) {
+    QByteArray ids;
+    for (const Pending *file : files) ids += file->blob + '\n';
+    QProcess p;
+    p.setWorkingDirectory(root);
+    QProcessEnvironment env = GitWrap::readOnlyEnvironment();
+    // A partial clone would download each missing copy.
+    env.insert(QStringLiteral("GIT_NO_LAZY_FETCH"), QStringLiteral("1"));
+    p.setProcessEnvironment(env);
+    HostExec::start(p, QStringLiteral("git"),
+                    {QStringLiteral("cat-file"), QStringLiteral("--batch"),
+                     QStringLiteral("--buffer")});
+    if (!p.waitForStarted()) return;
+    p.write(ids);
+    p.closeWriteChannel();
+
+    // The reply, in the order asked: "<id> blob <size>\n<contents>\n", or
+    // "<id> missing\n".
+    size_t next = 0;
+    QByteArray header;
+    qint64 left = -1;   // contents still to come; -1 while in a header
+    bool wanted = false;
+    LineCounter counter;
+    const auto onStdout = [&](const QByteArray &chunk) {
+        const char *at = chunk.constData();
+        const char *const end = at + chunk.size();
+        while (at < end) {
+            if (left < 0) {
+                const char *newline = std::find(at, end, '\n');
+                header.append(at, newline - at);
+                if (newline == end) break;
+                at = newline + 1;
+                if (next == files.size()) return true;
+                const QList<QByteArray> words = header.split(' ');
+                header.clear();
+                bool ok = false;
+                const qint64 size = words.size() == 3 ? words.at(2).toLongLong(&ok) : -1;
+                if (!ok) { ++next; continue; }
+                left = size;
+                wanted = size == files[next]->entry.bytes;
+                counter = {};
+            }
+            const qint64 n = std::min<qint64>(left, end - at);
+            if (wanted) counter.add(at, n);
+            at += n;
+            left -= n;
+            if (left > 0 || at == end) break;
+            ++at;   // the newline after the contents
+            if (wanted) files[next]->entry.lines = counter.lines();
+            ++next;
+            left = -1;
+        }
+        return stop.load();
+    };
+    ProcessDrain::StreamOptions options;
+    options.termGraceMs = GitWrap::kKillGraceMs;
+    ProcessDrain::run(p, static_cast<int>(deadline.remainingTime()), onStdout, options);
+}
+
+void countFile(const QString &path, Entry &entry) {
+    entry.lines = -1;
+    // O_NOFOLLOW, O_NONBLOCK: the file may have become a link or a FIFO since
+    // it was measured.
     const int fd = ::open(QFile::encodeName(path).constData(),
                           O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-    if (fd < 0) return errno != ENOENT && errno != ENOTDIR;
+    if (fd < 0) return;
     struct stat st{};
-    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
-        entry.bytes = st.st_size;
-        QFile f;
-        if (f.open(fd, QIODevice::ReadOnly, QFileDevice::DontCloseHandle))
-            entry.lines = countLines(f);
-    }
+    QFile f;
+    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)
+        && f.open(fd, QIODevice::ReadOnly, QFileDevice::DontCloseHandle))
+        entry.lines = countLines(f);
     ::close(fd);
-    return true;
+}
+
+// Fills in every line count still wanted: remembered, from git, or by reading
+// the file.
+void countAll(const QString &root, std::vector<Pending> &files, Listing &out,
+              const std::atomic_bool &stop) {
+    const QDeadlineTimer deadline(kReadBudgetMs);
+    const auto uncounted = [&files](bool withBlob) {
+        std::vector<Pending *> some;
+        for (Pending &file : files)
+            if (file.entry.lines == kUncounted && (!withBlob || !file.blob.isEmpty()))
+                some.push_back(&file);
+        return some;
+    };
+    {
+        QMutexLocker lock(&s_countsMutex);
+        for (Pending *file : uncounted(true))
+            file->entry.lines = s_counts.value(file->blob, kUncounted);
+    }
+    const std::vector<Pending *> blobs = uncounted(true);
+    out.askedOfGit = static_cast<int>(blobs.size());
+    const int gits = std::min(kMaxGits, (out.askedOfGit + kFilesPerGit - 1) / kFilesPerGit);
+    runAll(gits, kMaxGits, [&](int i) {
+        const auto part = [&](int n) { return blobs.begin() + blobs.size() * n / gits; };
+        countBlobs(root, {part(i), part(i + 1)}, stop, deadline);
+    });
+    {
+        QMutexLocker lock(&s_countsMutex);
+        if (s_counts.size() + out.askedOfGit > kMaxRemembered) s_counts.clear();
+        for (const Pending *file : blobs)
+            if (file->entry.lines != kUncounted) s_counts.insert(file->blob, file->entry.lines);
+    }
+
+    std::vector<Pending *> rest = uncounted(false);
+    // About the order they lie on the disk.
+    std::sort(rest.begin(), rest.end(),
+              [](const Pending *a, const Pending *b) { return a->inode < b->inode; });
+    std::atomic_int opened{0};
+    runAll(static_cast<int>(rest.size()), kReaders, [&](int i) {
+        if (stop || deadline.hasExpired()) return;
+        countFile(root + QLatin1Char('/') + rest[i]->entry.path, rest[i]->entry);
+        ++opened;
+    });
+    out.filesOpened = opened;
+    int missed = 0;
+    for (Pending *file : uncounted(false)) {
+        file->entry.lines = -1;
+        ++missed;
+    }
+    if (missed > 0)
+        out.notice = QStringLiteral("Stopped after %1 seconds: %2 files have no line count")
+                         .arg(kReadBudgetMs / 1000).arg(missed);
 }
 
 // Adds each folder's totals from what is below it, and numbers its rows.
@@ -65,35 +249,23 @@ void finish(Node &node) {
 }  // namespace
 
 qint64 countLines(QFile &f) {
-    constexpr qint64 kMaxScanBytes = 64LL * 1024 * 1024;
     if (f.size() > kMaxScanBytes) return -1;
     // Read in chunks: a project holds multi-MiB files, and counting newlines
     // needs none of them whole.
-    constexpr int kChunk = 64 * 1024;
     QByteArray buf(kChunk, Qt::Uninitialized);
-    qint64 lines = 0;
-    bool sawAny = false;
-    char last = '\n';
-    while (true) {
-        const qint64 n = f.read(buf.data(), kChunk);
-        if (n <= 0) break;
-        const char *begin = buf.constData();
-        // Only the first chunk is checked: a NUL later is very rare in a file
-        // whose head is clean, and checking every chunk doubles the work.
-        if (!sawAny && std::find(begin, begin + n, '\0') != begin + n) return -1;
-        sawAny = true;
-        lines += std::count(begin, begin + n, '\n');
-        last = begin[n - 1];
-    }
-    return last == '\n' ? lines : lines + 1;
+    LineCounter counter;
+    for (qint64 n; (n = f.read(buf.data(), kChunk)) > 0 && counter.lines() >= 0;)
+        counter.add(buf.constData(), n);
+    return counter.lines();
 }
 
 Listing read(const QString &root, const std::atomic_bool &stop) {
     Listing out;
     const GitWrap::Result git = GitWrap::runWithin(
         root,
-        {QStringLiteral("ls-files"), QStringLiteral("--cached"), QStringLiteral("--others"),
-         QStringLiteral("--exclude-standard"), QStringLiteral("-z")},
+        {QStringLiteral("ls-files"), QStringLiteral("--cached"), QStringLiteral("--modified"),
+         QStringLiteral("--others"), QStringLiteral("--exclude-standard"),
+         QStringLiteral("--stage"), QStringLiteral("-t"), QStringLiteral("-z")},
         kMaxListBytes, kGitBudgetMs, /*cLocale=*/false);
     if (!git.started || git.timedOut || git.crashed || (git.exitCode != 0 && !git.stdoutTruncated)) {
         out.error = GitWrap::failureReason(git);
@@ -104,26 +276,40 @@ Listing read(const QString &root, const std::atomic_bool &stop) {
     if (git.stdoutTruncated) listed.truncate(listed.lastIndexOf('\0') + 1);
 
     bool tooMany = git.stdoutTruncated;
-    QSet<QByteArray> seen;   // a file in a merge conflict is listed once per side
-    QElapsedTimer clock;
-    clock.start();
-    const QList<QByteArray> names = listed.split('\0');
-    for (QByteArray name : names) {
+    // Each row is "<tag> <mode> <blob id> <stage>\t<name>", or "? <name>" for a
+    // new file. A changed file has a second row, tagged C, and a file in a
+    // merge conflict one row per side: neither is git's copy.
+    std::vector<Pending> files;
+    QHash<QByteArray, size_t> indexOf;
+    const QList<QByteArray> rows = listed.split('\0');
+    for (const QByteArray &row : rows) {
+        const bool isNew = row.startsWith("? ");
+        const QList<QByteArray> words = isNew ? QList<QByteArray>{}
+                                              : row.left(row.indexOf('\t')).split(' ');
+        QByteArray name = isNew ? row.mid(2) : row.mid(row.indexOf('\t') + 1);
         // A repository inside this one is listed as "name/".
         if (name.endsWith('/')) name.chop(1);
-        if (name.isEmpty() || seen.contains(name)) continue;
+        if (name.isEmpty()) continue;
         if (stop) return out;
-        if (out.files.size() == kMaxFiles) { tooMany = true; break; }
-        if (clock.elapsed() > kReadBudgetMs) {
-            out.notice = QStringLiteral("Stopped after %1 seconds: some files are missing")
-                             .arg(kReadBudgetMs / 1000);
-            break;
+        const auto known = indexOf.constFind(name);
+        if (known != indexOf.cend()) {
+            files[*known].blob.clear();
+            continue;
         }
-        seen.insert(name);
-        Entry entry;
-        entry.path = QFile::decodeName(name);
-        if (measure(root + QLatin1Char('/') + entry.path, entry)) out.files.append(entry);
+        if (files.size() == kMaxFiles) { tooMany = true; break; }
+        indexOf.insert(name, files.size());
+        Pending file;
+        file.entry.path = QFile::decodeName(name);
+        if (words.size() == 4) file.blob = words.at(2);
+        files.push_back(std::move(file));
     }
+    std::erase_if(files, [&root](Pending &file) {
+        return !measure(root + QLatin1Char('/') + file.entry.path, file);
+    });
+    countAll(root, files, out, stop);
+    if (stop) return out;
+    out.files.reserve(static_cast<qsizetype>(files.size()));
+    for (const Pending &file : files) out.files.append(file.entry);
     if (tooMany)
         out.notice = QStringLiteral("Only the first %1 files are shown").arg(out.files.size());
     return out;

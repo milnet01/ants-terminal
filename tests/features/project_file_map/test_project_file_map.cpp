@@ -132,6 +132,68 @@ TEST(ProjectFileMap, Inv1AConflictedFileIsListedOnce) {
     EXPECT_EQ(FileMap::read(repo.dir, stop).files.size(), 1);
 }
 
+TEST(ProjectFileMap, Inv8UnchangedFilesAreCountedFromGitOnce) {
+    if (!haveGit()) GTEST_SKIP() << "git not in PATH";
+    Repo repo;
+    ASSERT_TRUE(repo.ok);
+    // Enough files that more than one git process is asked.
+    constexpr int kMany = 1200;
+    Numbers want;
+    for (int i = 0; i < kMany; ++i) {
+        const std::string name = "many/" + std::to_string(i) + ".txt";
+        const QByteArray text = "a line\n" + QByteArray::number(i);   // no last newline
+        ASSERT_TRUE(writeFile(repo.at(name.c_str()), text));
+        want[name] = {text.size(), 2};
+    }
+    // Longer than one read, and holding what a reply's header looks like.
+    const QByteArray large = QByteArray("0123456789abcdef blob 12\n").repeated(20000);
+    const std::map<std::string, std::pair<QByteArray, qint64>> files{
+        {"empty", {"", 0}},          {"large.txt", {large, 20000}},
+        {"pic.bin", {QByteArray("ab\0\ncd", 6), -1}},
+        {"changed.txt", {"1\n", 1}}, {"lost.txt", {"only here 1\nonly here 2\n", 2}},
+    };
+    for (const auto &[name, file] : files) {
+        ASSERT_TRUE(writeFile(repo.at(name.c_str()), file.first));
+        want[name] = {file.first.size(), file.second};
+    }
+    ASSERT_TRUE(git(repo.dir, {"add", "-A"}));
+    ASSERT_TRUE(writeFile(repo.at("changed.txt"), "1\n2\n3\n"));
+    want["changed.txt"] = {6, 3};
+    ASSERT_TRUE(writeFile(repo.at("new.txt"), "n\n"));
+    want["new.txt"] = {2, 1};
+    // lost.txt's contents are gone from git, so the file itself is read.
+    QProcess p;
+    p.setWorkingDirectory(repo.dir);
+    p.start("git", {"hash-object", "lost.txt"});
+    ASSERT_TRUE(p.waitForFinished(30000));
+    const QString id = QString::fromLatin1(p.readAllStandardOutput().trimmed());
+    ASSERT_TRUE(QFile::remove(repo.at(".git/objects/") + id.left(2) + '/' + id.mid(2)));
+
+    const std::atomic_bool stop{false};
+    const FileMap::Listing first = FileMap::read(repo.dir, stop);
+    EXPECT_EQ(numbers(first), want);
+    EXPECT_EQ(first.filesOpened, 3) << "only changed.txt, new.txt and lost.txt are read";
+    const FileMap::Listing again = FileMap::read(repo.dir, stop);
+    EXPECT_EQ(numbers(again), want);
+    EXPECT_EQ(again.askedOfGit, 1) << "a count is remembered; only lost.txt has none";
+    EXPECT_EQ(again.filesOpened, 3);
+}
+
+TEST(ProjectFileMap, Inv8AConvertedFileIsReadItself) {
+    if (!haveGit()) GTEST_SKIP() << "git not in PATH";
+    Repo repo;
+    ASSERT_TRUE(repo.ok);
+    // What git LFS does: git holds a short pointer, the folder the real file.
+    ASSERT_TRUE(git(repo.dir, {"config", "filter.t.clean", "echo pointer"}));
+    ASSERT_TRUE(writeFile(repo.at(".gitattributes"), "*.big filter=t\n"));
+    ASSERT_TRUE(writeFile(repo.at("a.big"), "1\n2\n3\n4\n5\n"));
+    ASSERT_TRUE(git(repo.dir, {"add", "-A"}));
+    const std::atomic_bool stop{false};
+    const FileMap::Listing listing = FileMap::read(repo.dir, stop);
+    EXPECT_EQ(numbers(listing)["a.big"], (std::pair<qint64, qint64>{10, 5}));
+    EXPECT_EQ(listing.filesOpened, 1);
+}
+
 TEST(ProjectFileMap, Inv3FolderTotals) {
     const auto root = FileMap::tree({entry("a/b/one.c", 10, 2), entry("a/two.c", 5, 1),
                                      entry("a/pic.png", 100, -1), entry("top.txt", 1, 1)});
