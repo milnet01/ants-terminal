@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8102 -->
+<!-- ants-roadmap-id-high-water: ANTS=8103 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -73391,7 +73391,7 @@ larger than a one-loop fix. Tiered: 🔒 security/data-loss · ⚡ hardening
   Fixed (2026-05-22): `inputMethodEvent` now stores `event->preeditString()` in `m_preeditString` (cleared on commit via the IME's final empty-preedit event) and triggers `update()` on change; `paintEvent` renders it inline at the cursor with a background fill + underline (uncommitted-composition convention), clamped to the right padding edge. Baseline render only — per-segment IME format attributes (highlighted clause) are not honoured (enhancement). Visual confirmation with a live CJK IME not performed in this session; logic mirrors the existing autocomplete-ghost render path. `terminalwidget.{h,cpp}`.
   Kind: implement.
 
-- 📋 [ANTS-1781] **`detectUrls` URL/highlight caches wiped on every scrollback push + resize uses `BlockingQueuedConnection`.**
+- ✅ [ANTS-1781] **`detectUrls` URL/highlight caches wiped on every scrollback push + resize uses `BlockingQueuedConnection`.**
   `terminalwidget.cpp:3528`/`:2911` — re-runs two regexes per visible line each frame under high output, and blocks the GUI thread per resize step. Shift-reindex the cache; coalesce resize.
   Deferred (verified 2026-05-22): both confirmed present — wholesale `m_urlSpanCache.clear()` + `m_hlSpanCache.clear()` on any `scrollbackPushed()` advance (`terminalwidget.cpp:3540`), and the `Qt::BlockingQueuedConnection` resize hops to `m_vtStream` (`:555`/`:568`/`:2903`). NOT a bounded fix: the wholesale-clear is currently CORRECT (a scrollback push re-keys every cached `globalLine`); shift-reindexing it risks stale URL/highlight spans landing on the wrong line (a visible correctness bug) and needs the eviction/shift direction proven against the ring-buffer indexing. The `BlockingQueuedConnection` is load-bearing (resize must complete on the VT worker before the next paint reads the resized grid). Coalescing resize + a correct shift-reindex is its own perf spec with a regression test.
   Progress (2026-07-09): folded into the freeze-focused hot-path sweep (user-request-2026-07-09). Span-cache half being implemented as ANTS-3452 (band-erase instead of wholesale clear on scrollback push). Resize BlockingQueuedConnection half stays here; the reflow-cost sibling is ANTS-3456.
@@ -73402,6 +73402,7 @@ larger than a one-loop fix. Tiered: 🔒 security/data-loss · ⚡ hardening
   half is now also a freeze while the PTY read loop floods, because the
   worker cannot serve the resize until the loop ends; filed as
   ANTS-5026.
+  Built 2026-12-26. Tests named in its commit.
 
 - ✅ [ANTS-1782] **`setupClaudeMcpProviders()` is a 1000-line method registering ~45 byte-identical RC-delegate shims.**
   `mainwindow.cpp:3751` — add `registerRcDelegate(name, contract, &RemoteControl::cmdX)` to collapse them.
@@ -73433,9 +73434,10 @@ larger than a one-loop fix. Tiered: 🔒 security/data-loss · ⚡ hardening
   `pluginmanager.cpp:29` — the debounce timer fires `reloadAll` regardless of `devMode()` (inert today only because no paths are watched outside dev mode). Early-`return` when `!devMode()`.
   Kind: implement.
 
-- 📋 [ANTS-1789] **Clazy style sweep.**
+- ✅ [ANTS-1789] **Clazy style sweep.**
   `range-loop-detach` ×169 (add `qAsConst`/`std::as_const`), `non-pod-global-static` ×22 (Q_GLOBAL_STATIC / function-local statics), `qstring-arg` ×13 (multi-arg form), `qcolor-from-literal` ×10. Mechanical, batch with adjacent touches.
   Deferred (verified 2026-05-22): bulk mechanical (~214 sites across the four checks). Per the multi-loop methodology, bulk style sweeps stay deferred — each `range-loop-detach` needs a per-site judgment (is the container actually const-iterable, or is detach intended?), so a blind `std::as_const` wrap risks behaviour change on the few that mutate. Best done as a dedicated sweep batched with adjacent touches, not folded into a fix loop. Static-analysis residue, no runtime correctness impact.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** A batch of mechanical code-style fixes flagged by the analysis tool.
   Kind: implement.
 
@@ -74270,7 +74272,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: investigate.
   Source: in-session-2026-09-07, ANTS-3663 corpus calibration.
 
-- 📋 [ANTS-5017] **spec_lint reports invariant_no_test on every invariant of a test's own contract, whose paired test file is the test surface.**
+- ✅ [ANTS-5017] **spec_lint reports invariant_no_test on every invariant of a test's own contract, whose paired test file is the test surface.**
   Run on tests/features/llm_client/spec.md on 2026-09-10, spec_lint
   returned invariant_no_test for every invariant. That document is a
   test's own contract: the paired test file beside it is its test surface,
@@ -74287,6 +74289,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   That standard now tells readers to take spec_lint output on a feature
   contract as the tombstone check alone, until this item and ANTS-5293
   ship.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** The spec checker wrongly says every rule in a test's own notes has no test, though the test sits right beside it.
   Kind: enhancement.
   Source: in-session-2026-09-10.
@@ -74407,7 +74410,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: in-session-2026-09-17.
   Lanes: mcp.
 
-- 📋 [ANTS-5234] **find_definition include_body has no size bound, so one large symbol overflows the reply.**
+- ✅ [ANTS-5234] **find_definition include_body has no size bound, so one large symbol overflows the reply.**
   Measured 2026-09-18: find_definition symbol:onMcpConnection include_body:true
   returned the whole function body, over half a million characters. The
   harness spilled it to a file and the call answered nothing inline.
@@ -74415,12 +74418,13 @@ fixes don't address. Roadmapped here as their own design tasks.
   include_body has neither argument nor default cap. Add max_body_bytes
   with a default, set body_truncated, and report the body's line span so
   a caller can page it with read_region.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Asking where a very large function lives can return so much text that the answer is lost.
   Kind: enhancement.
   Source: in-session-2026-09-18 (ANTS-5089 work).
   Lanes: mcp.
 
-- 📋 [ANTS-5235] **The git veto blocks a whole compound command and does not say its other steps did not run.**
+- ✅ [ANTS-5235] **The git veto blocks a whole compound command and does not say its other steps did not run.**
   Measured 2026-09-18: a Bash call ran a python file edit followed by a
   `git diff --stat`. ants-bash-veto.sh blocked it with a reason naming
   git_state op:diff only. Nothing in the reason said the edit also did
@@ -74430,6 +74434,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   full-review-2026-12-03: HB-6 — hooks/ants-bash-veto.sh:155 — the deny
   reason does not say the whole command was refused and nothing ran; room
   remains under the 200 B cap (still holds at 6e46ef65).
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** When the terminal refuses a command, it should say that none of the command ran.
   Kind: enhancement.
   Source: in-session-2026-09-18 (ANTS-5089 work).
@@ -74726,18 +74731,19 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: code-audit-2026-09-26 (review-code RC-49).
   Lanes: roadmap.
 
-- 📋 [ANTS-5421] **build_target_for accepts paths[] and answers several files in one call.**
+- ✅ [ANTS-5421] **build_target_for accepts paths[] and answers several files in one call.**
   Passing paths:[...] is reported in ignored_args and only `path` is
   answered, so mapping four touched test files to their bundles took four
   calls (or a CMakeLists.txt awk fallback). file_outline already takes
   paths[]; mirror its shape: files:[{path, targets, ctest_filter}] plus one
   merged `cmake --build --target a b c` line.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Looking up which test build owns several files takes one call per file today; let it take a list.
   Kind: enhancement.
   Source: in-session-2026-09-26 (close-findings audit pass).
   Lanes: mcp.
 
-- 📋 [ANTS-5690] **spec_log op:"set_status" cannot add a Status line to a spec that has none.**
+- ✅ [ANTS-5690] **spec_log op:"set_status" cannot add a Status line to a spec that has none.**
   Measured 2026-10-15: dry-run set_status on ANTS-1633 (no Status line)
   and on ANTS-1014 (status written as a list item, `- **Status:**`)
   both refuse `unrecognised_format`: no "**Status:**" line found
@@ -74750,6 +74756,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   list-item or blockquote dialect line (`- **Status:**`,
   `> **Status:**`) should be rewritten in place rather than leaving a
   second, contradicting status beside it.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** The tool that updates a design document's status refuses when the document has no status yet, which is exactly when it is most needed.
   Kind: enhancement.
   Source: in-session-2026-10-15 (found while working ANTS-4413).
@@ -74851,7 +74858,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: ANTS-5315-spec-research-2026-10-19.
   Lanes: roadmap.
 
-- 📋 [ANTS-5797] **spec_log op:append_loop follows a spec's pointer to its loop log under docs/reviews/.**
+- ✅ [ANTS-5797] **spec_log op:append_loop follows a spec's pointer to its loop log under docs/reviews/.**
   Seen 2026-10-21: spec_log op:append_loop id:ANTS-5734 with cells refused
   bad_args ("this file's loop log is bullet-shaped"). The spec's
   "Cold-eyes loop log" section holds only the line "Rows live in
@@ -74859,12 +74866,13 @@ fixes don't address. Roadmapped here as their own design tasks.
   bullet log. Passing that file as `path` worked. Fix: when the section's
   only content is a link to a docs/reviews/ file, append there and say so
   in the reply.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Logging a review round against a spec works even when the spec keeps its review log in a separate file.
   Kind: enhancement.
   Source: in-session-2026-10-21.
   Lanes: mcp.
 
-- 📋 [ANTS-5798] **trace lists a C++ lambda bound to a name (`auto f = [](…){…}`) as a definition, as find_definition does.**
+- ✅ [ANTS-5798] **trace lists a C++ lambda bound to a name (`auto f = [](…){…}`) as a definition, as find_definition does.**
   Measured 2026-10-21 after ANTS-5748's walk fix: trace symbol:rlErr
   walks 2967 files uncapped and parses the 6 that name it, yet returns no
   definition. Every rlErr in src/ is `auto rlErr = [](const QString &code,
@@ -74873,6 +74881,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   for a declaration whose initializer is a lambda_expression, captured as
   @definition.function with the declarator's name; the query is data
   (§ 2.4), so a query edit reaches ants-mcpd with no rebuild.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** The code lookup tool finds small helper functions written inline, not only ordinary ones.
   Kind: enhancement.
   Source: in-session-2026-10-21.
@@ -75809,7 +75818,7 @@ indie-review finding.
   Kind: test.
   Source: in-session-2026-07-20 (ANTS-3576 CI red root-cause).
 
-- 📋 [ANTS-4685] **Render a body-declared trailer in the same bold form as a column one, so a corrected Layman stops being permanently marked.**
+- ✅ [ANTS-4685] **Render a body-declared trailer in the same bold form as a column one, so a corrected Layman stops being permanently marked.**
   ANTS-4667 shipped op:"amend_field" (the column editor) and the amend_body
   redirect. It did NOT close the damage already done by the one-way
   workaround it documented.
@@ -75838,6 +75847,7 @@ indie-review finding.
   project carrying a body-declared trailer, across a machine-global store.
   That wants its own verification pass and its own diff to look at, not a
   fold-in at the end of another item.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Items whose summary line was corrected the old way still look different from every other item; this makes them match.
   Kind: enhancement.
   Source: in-session-2026-08-26 (ANTS-4667 residue, option (a)).
@@ -77349,8 +77359,9 @@ gets one CHANGELOG section + one drift cycle + one push.
   **Layman:** Two nearly identical status-bar refresh functions should share one helper.
   Kind: implement.
 
-- 📋 [ANTS-1679] **Non-POD global static cleanup (clazy 25 sites).**
+- ✅ [ANTS-1679] **Non-POD global static cleanup (clazy 25 sites).**
   Wrap each in a `static const&` accessor function. Style smell; defer. Cross-cutting.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** 25 global variables are created in a way that can cause start-up ordering problems.
   Kind: implement.
 
@@ -77495,11 +77506,12 @@ Framework: ctest · Files scanned: 284 · Dimensions: performance, flakiness, du
   Resolved (2026-06-06): review_changes_branches I1 — the source-grep `int pending = 5;` exact-literal assertion now matches `int pending = ` (field-initialised), so adding a 6th baseline probe no longer breaks a correct build. The per-probe wirings (for-each-ref / branches / crossUnpushed) are already asserted by name below, so the count literal was the brittle, redundant part. ReviewChangesBranches green.
   Kind: implement.
 
-- 📋 [ANTS-1604] **Add runtime-coverage stubs to source-grep-only MCP tests (mcp_extra_tools, mcp_provider_registry, mcp_record_dispatch_unification, mcp_session_memory).**
+- ✅ [ANTS-1604] **Add runtime-coverage stubs to source-grep-only MCP tests (mcp_extra_tools, mcp_provider_registry, mcp_record_dispatch_unification, mcp_session_memory).**
   - File: tests/features (multiple):0
   - Dimension: coverage_gaps
   - Severity: medium
   - Fix: Add runtime-coverage stubs that drive the actual code-path (one EXPECT per test asserting a real call returns expected output); keep the source-grep checks as a defence-in-depth.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Four tests only read the source code rather than running it; make them actually run it.
   Kind: implement.
 
@@ -77688,7 +77700,7 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   **Layman:** Many tests are named so generically that a failure does not tell you what actually broke.
   Kind: implement.
 
-- 📋 [ANTS-1481] **Various per-file coverage gaps noted in chunk reports.**
+- ✅ [ANTS-1481] **Various per-file coverage gaps noted in chunk reports.**
   cmd_injection exec-variants, IndieReviewEngine::corroboratedFindings
   minLanes boundary, plan-mode signal arg, additionalProperties value
   check, etc. — see chunk JSON in /tmp/test-audit-c7ee2911 for the
@@ -77697,6 +77709,7 @@ Framework: ctest · Files scanned: 269 · Dimensions: performance, flakiness, du
   - Dimension: coverage_gaps
   - Severity: LOW
   - Fix:
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** A list of specific things the tests do not currently cover.
   Kind: implement.
 
@@ -85450,7 +85463,7 @@ are closed inline in the feedback files rather than filed here.
   Source: peer-sessions finbreak-65 and doom-ants-3b, in-session-2026-09-21.
   Lanes: mcp, docs.
 
-- 📋 [ANTS-5284] **roadmap_query rejects by_id, which is the natural guess when you hold an id.**
+- ✅ [ANTS-5284] **roadmap_query rejects by_id, which is the natural guess when you hold an id.**
   Reported by peer session localwebservermanager-28. Filed as CONSIDERED
   rather than planned, because the reporter's own verdict is that the
   existing hint already does the job and this is low priority.
@@ -85474,6 +85487,7 @@ are closed inline in the feedback files rather than filed here.
   Decide deliberately. Do not ship the alias just because it is easy.
   2026-12-26: Moved to planned: small, nothing blocks it, and an id with
   mode "by_id" has only one possible meaning.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Looking up one item by its number is done with a different argument than people expect, so the first attempt fails.
   Kind: enhancement.
   Source: peer-session-localwebservermanager-28, in-session-2026-09-21.
@@ -102661,9 +102675,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6642 helper, 2026-11-28.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-7003] **find_caller names where a capped walk stopped and the folders it never reached (walk_stopped_in, walk_unreached), as find_definition does.**
+- ✅ [ANTS-7003] **find_caller names where a capped walk stopped and the folders it never reached (walk_stopped_in, walk_unreached), as find_definition does.**
   Split from ANTS-6642 row 1406 (too big: SymbolQuery::findCaller plus the
   handler and schema).
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** A search for who calls a function says where it stopped looking when it hit its limit.
   Kind: enhancement.
   Source: ANTS-6642 helper, 2026-11-28.
@@ -103126,9 +103141,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7075] **changelog_log release reports max_body_bytes_effective when it moves the request into range.**
+- ✅ [ANTS-7075] **changelog_log release reports max_body_bytes_effective when it moves the request into range.**
   From ANTS-6674 row 954; the name roadmap_query uses. The user's call.
   2026-11-29: the user picked this to build.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Tell the caller when the changelog tool adjusts a size limit they asked for.
   Kind: enhancement.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -103414,8 +103430,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7127] **find_definition, find_caller and similar_code report how many secrets they blanked in a body.**
+- ✅ [ANTS-7127] **find_definition, find_caller and similar_code report how many secrets they blanked in a body.**
   Found by the ANTS-7016 helper. read_region reports a `redacted` count; the body options give only the [REDACTED:<kind>] marker inside the text. The include_body and include_bodies descriptions in claudeintegration_orientation.cpp could also say bodies are redacted (140-char cap; run McpEagerLoad).
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Code-lookup tools say when they hid a password, as file reads already do.
   Kind: enhancement.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -109292,8 +109309,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-7317-review-lane-2026-12-14.
 
-- 📋 [ANTS-7930] **Find why a cold cited_by call with 64 anchors refused at its 5 s budget while warm calls take about 1 s.**
+- ✅ [ANTS-7930] **Find why a cold cited_by call with 64 anchors refused at its 5 s budget while warm calls take about 1 s.**
   2026-12-14: build/ants-mcpd --call cited_by with 64 ANTS ids over the default scope (docs/, README.md, CLAUDE.md; 585 files) refused rg_failed, hard-killed on the 6th anchor after 5.28 s. The next two identical calls took 1.05 s each. Cause unknown: a cold page cache, machine load, or rg start cost. Reproduce cold (drop caches needs the user) before choosing a fix; a fix could be one shared walk (rejected for binary-mode reasons in ANTS-7318) or a larger default budget for many anchors.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** A search for where documents mention many names failed once on its first try and worked on the next; find out why.
   Kind: investigate.
   Source: session-442-measurement-2026-12-14.
@@ -130336,7 +130354,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
   durable state + fresh-invocation-per-task for the literal work→reset
   loop. Un-park this item only when Anthropic ships a compaction trigger.
 
-- 📋 [ANTS-5310] **workspace_search gives also_at rows no enclosing symbol, so a dedup group reads as one function.**
+- ✅ [ANTS-5310] **workspace_search gives also_at rows no enclosing symbol, so a dedup group reads as one function.**
   Seen 2026-09-24 in the ANTS-4932 review gate. With enclosing_symbol:true and
   dedup on, a search for `resolveRootCanonical(m_main, req)` returned one
   primary row annotated `RemoteControl::cmdMutationProbe` and twenty `also_at`
@@ -130345,6 +130363,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
 
   Fix: give each `also_at` entry its own `enclosing` when enclosing_symbol is
   set. The outline scan is already paid per matched file.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** When a code search groups identical lines together, only the first one says which function it is in, so the others look like they are in the same place.
   Kind: enhancement.
   Source: in-session-2026-09-24.
@@ -130370,7 +130389,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
   **Layman:** The channels the terminal uses to talk to its helper programs do not check strictly enough who is connecting.
   Kind: implement.
 
-- 📋 [ANTS-4275] **Doc/code drift across four lanes.**
+- ✅ [ANTS-4275] **Doc/code drift across four lanes.**
   Audit pipeline
   (CLAUDE.md says one pipeline order, code does another;
   Confidence formula in CLAUDE.md is missing the +10 floor and
@@ -130383,6 +130402,7 @@ partition (11 lanes) is documented in this fold-in for reuse.
   (`claudeEnv()` function name promises sanitisation that the
   body doesn't perform). Bundled by lane into ANTS-1136 / 1143
   below.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Four areas where the documentation describes behaviour the code no longer has.
   Kind: implement.
 
@@ -131555,7 +131575,7 @@ write-code skill already run on every edit.
   Kind: implement.
   Source: user request 2026-12-08 (via Hearth HRTH-0181), confirmed by the user 2026-12-09.
 
-- 🚧 [ANTS-8102] **The File Map opens in about a second on a project whose files are not in memory.**
+- ✅ [ANTS-8102] **The File Map opens in about a second on a project whose files are not in memory.**
   Measured 2026-12-26 on the /mnt/Games hard disk, first opening:
   RetroArch hit the 20 s limit with 9,628 of 11,400 files; Vestige took
   5 to 39 s. Reading the working files one at a time is the whole cost.
@@ -131564,10 +131584,21 @@ write-code skill already run on every edit.
   a second opening reads only what changed. Changed, new and converted
   files are still read directly, 16 at a time.
   Worked out with the hearth session, which measured the same disk.
+  Built 2026-12-26. Quiet machine, contents dropped, two runs each:
+  Vestige 1.2-1.7 s (was 16-20+), RetroDB 6-7 s (was 12-19), RetroArch
+  2.5-2.9 s (was 8.7), Ants 4-6 s (was 20, incomplete), xbased 1.8-2.7 s
+  (was 2.4-13).
   **Layman:** Opening the File Map the first time could take 20 seconds or more on a big project and still miss files; it now asks git for the line counts, which is far faster.
   Kind: perf.
   Source: user-request-2026-12-26.
   Lanes: chrome.
+
+- 📋 [ANTS-8103] **get_last_command pads every output line with spaces to the terminal width.**
+  Noticed by the ANTS-1604 live test. Trim trailing spaces from each line of the reply.
+  **Layman:** Reading back the last command sends a lot of empty spaces, which wastes tokens.
+  Kind: fix.
+  Source: helper-noticed-2026-12-26.
+  Lanes: mcp.
 
 ### Colony — multi-session orchestration (user-request 2026-09-06)
 
@@ -132835,11 +132866,12 @@ screen mode. Comments survive but their truth conditions don't.
   **Layman:** The drawing code rebuilds several objects on every single frame instead of reusing them.
   Kind: implement.
 
-- 📋 [ANTS-4286] **Unicode/i18n holes (3 lanes).**
+- ✅ [ANTS-4286] **Unicode/i18n holes (3 lanes).**
   Lane A M2 (rewrap splits
   wide-char on resize), Lane C M3 (IME cursor desync during BSU
   sync-output blocks), Lane D Low × 2 (block-cursor bypasses ligature/
   fallback path; no RTL handling). The Unicode story is incomplete.
+  Built 2026-12-26. Tests named in its commit.
   **Layman:** Several gaps in handling wide characters, input methods and right-to-left text.
   Kind: implement.
 

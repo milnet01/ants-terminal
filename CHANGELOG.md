@@ -14,6 +14,20 @@ for security-relevant changes.
 
 ### Added
 
+- **`find_definition`, `find_caller` and `similar_code` take `max_body_bytes` (default 8192).** (ANTS-5234)
+
+- **Attached code bodies report how many secrets were redacted.** (ANTS-7127)
+
+- **`find_caller` names the folders a capped search did not reach.** (ANTS-7003)
+
+- **`workspace_search` names the enclosing function of each `also_at` place.** (ANTS-5310)
+
+- **`changelog_log` release reports `max_body_bytes_effective`.** (ANTS-7075)
+
+- **`build_target_for` accepts `paths`, up to 100 files a call.** (ANTS-5421)
+
+- **`roadmap_query` accepts `mode:"by_id"` with `id` or `ids`.** (ANTS-5284)
+
 - **Review Changes shows the date and time of every commit not pushed yet.** (ANTS-4745)
 
 - **Settings, General: turn off "Alt keys open the menus" so Alt+F, Alt+E and the rest reach the shell.** (ANTS-6813)
@@ -133,6 +147,16 @@ for security-relevant changes.
   Claude Code sessions pick it up.
 
 ### Changed
+
+- **The File Map counts unchanged files from git's own copies and remembers the counts, so a first opening on a hard disk takes seconds and lists every file.** (ANTS-8102)
+
+- **The command-injection audit check also reports `execve` and `execvpe`.** (ANTS-1481)
+
+- **`cited_by` waits up to 20 seconds by default.** (ANTS-7930)
+
+- **The rendered roadmap shows every Layman line in bold.** (ANTS-4685)
+
+- **The ROADMAP.md read block says that nothing in the command ran.** (ANTS-5235)
 
 - **`audit_run` obeys the project's own audit settings: rules it keeps quiet count as suppressed, and findings in paths it skips are not counted.** (ANTS-1449)
 
@@ -273,6 +297,18 @@ for security-relevant changes.
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
 
 ### Fixed
+
+- **The cursor covers both halves of a double-width character and keeps its bold or italic.** (ANTS-4286)
+
+- **Resizing the window stays smooth while a program prints heavily.** (ANTS-1781)
+
+- **`trace` finds named lambdas inside C++ functions.** (ANTS-5798)
+
+- **`spec_lint` and `doc_lint` accept a test file beside a spec as its test.** (ANTS-5017)
+
+- **`spec_log` edits list and quoted Status lines and adds a missing one.** (ANTS-5690)
+
+- **`spec_log append_loop` follows a loop log named as a backticked path.** (ANTS-5797)
 
 - **Greyed-out pickers, number boxes, tick boxes and option buttons look greyed out.**
 
