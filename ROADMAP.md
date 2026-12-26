@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8101 -->
+<!-- ants-roadmap-id-high-water: ANTS=8102 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -129206,7 +129206,7 @@ defect from different angles.
   Source: in-session-2026-08-14 (surfaced by the ANTS-3368 spec's mechanical pass).
   Lanes: specs, remotecontrol.
 
-- 📋 [ANTS-4662] **Write ANTS-4348's decision into specs.md, then close the post-standard spec gaps.**
+- ✅ [ANTS-4662] **Write ANTS-4348's decision into specs.md, then close the post-standard spec gaps.**
   ANTS-4348 asked which specs are worth going back to. Decided there; this is
   the work, split out because two of the three parts change a contract and owe
   the cold gate.
@@ -129260,6 +129260,10 @@ defect from different angles.
 
   ANTS-3669 is the superseded redirect stub and is NOT in the nine -- it is the
   genre-exemption half above.
+  2026-12-26: shipped in 356f98911. The nine specs have every required
+  section, and the superseded redirect stub carries the existing
+  no-required-sections marker, so no lint rule changed. The standard
+  already allowed a one-line "no review ran".
   **Layman:** Record the agreed rule about older design documents, then fix the handful written since the rule that still miss a chapter.
   Kind: doc.
   Source: in-session-2026-08-25, the actionable half of ANTS-4348's decision.
@@ -131550,6 +131554,20 @@ write-code skill already run on every edit.
   **Layman:** See how big each file and folder in a project is, without asking Claude.
   Kind: implement.
   Source: user request 2026-12-08 (via Hearth HRTH-0181), confirmed by the user 2026-12-09.
+
+- 🚧 [ANTS-8102] **The File Map opens in about a second on a project whose files are not in memory.**
+  Measured 2026-12-26 on the /mnt/Games hard disk, first opening:
+  RetroArch hit the 20 s limit with 9,628 of 11,400 files; Vestige took
+  5 to 39 s. Reading the working files one at a time is the whole cost.
+  Unmodified files are read out of git's packs instead (git cat-file
+  --batch): 0.9 to 1.7 s cold. Line counts are remembered by blob id, so
+  a second opening reads only what changed. Changed, new and converted
+  files are still read directly, 16 at a time.
+  Worked out with the hearth session, which measured the same disk.
+  **Layman:** Opening the File Map the first time could take 20 seconds or more on a big project and still miss files; it now asks git for the line counts, which is far faster.
+  Kind: perf.
+  Source: user-request-2026-12-26.
+  Lanes: chrome.
 
 ### Colony — multi-session orchestration (user-request 2026-09-06)
 
