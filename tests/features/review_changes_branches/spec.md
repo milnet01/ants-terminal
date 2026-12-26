@@ -27,7 +27,7 @@ Two additional probes drop in alongside the existing three:
    %(upstream:track)\t%(subject)'` — every local branch with
   its upstream, ahead/behind track string, and tip-commit
   subject. Renders as a sortable summary.
-- `git log --branches --not --remotes --oneline --decorate` —
+- `git log --branches --not --remotes` —
   every commit reachable from any local branch but NOT from
   any remote-tracking branch. The git-native shape of "what
   haven't I pushed *anywhere*?"

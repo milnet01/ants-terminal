@@ -25,10 +25,12 @@ uncommitted diff adds. The lines come from `reviewwip::lines()`
   headline, and returns nothing for a missing file. `isCurrentFor()` is
   false once the file changes. The dialog reads the file on a worker, as one
   more probe of the round (ANTS-7956), so a round still renders once.
+- **INV-8** Each commit in the two unpushed lists shows its author date and
+  time, in local time, after its hash (ANTS-4745).
 
 ## Test
 
 `test_review_changes_wip.cpp`, in the `test_dialogs` bundle. INV-1 to
-INV-5 call `reviewwip::lines()` on a written diff. INV-6 and INV-7 build a
+INV-5 call `reviewwip::lines()` on a written diff. INV-6 to INV-8 build a
 real git repository with a `ROADMAP.md` and a `CHANGELOG.md`, edit it, and
 read the dialog's text.

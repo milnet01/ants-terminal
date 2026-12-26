@@ -991,7 +991,10 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
     runAsync({"-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
              &ProbeState::diff, state.get(),
              &ProbeState::diffTruncated);
-    runAsync({"log", "--oneline", "--decorate", "@{u}..HEAD"},   &ProbeState::unpushed, state.get());
+    // ANTS-4745 — hash, author date in local time, refs, subject.
+    const QString logFormat = QStringLiteral("--format=%h %ad%d %s");
+    const QString logDate = QStringLiteral("--date=format-local:%Y-%m-%d %H:%M");
+    runAsync({"log", logFormat, logDate, "@{u}..HEAD"}, &ProbeState::unpushed, state.get());
 
     // 0.7.32 — branch-aware sections. for-each-ref reports every
     // local branch with its upstream + ahead/behind. The
@@ -1006,7 +1009,7 @@ void startRound(const std::shared_ptr<ReviewView> &view) {
               "%(upstream:track)\t%(subject)"},
              &ProbeState::branches, state.get());
     runAsync({"log", "--branches", "--not", "--remotes",
-              "--oneline", "--decorate", "--max-count=200"},
+              logFormat, logDate, "--max-count=200"},
              &ProbeState::crossUnpushed, state.get());
 }
 

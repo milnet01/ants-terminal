@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QHash>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
@@ -213,6 +214,27 @@ TEST(ReviewChangesWip, DialogShowsTheSectionAboveStatus) {
         << between.toStdString();
     EXPECT_TRUE(between.contains(QStringLiteral("DEMO-2: Roadmap headline two")))
         << between.toStdString();
+}
+
+// ---- INV-8 -------------------------------------------------------------
+TEST(ReviewChangesWip, EveryUnpushedCommitShowsItsDateAndTime) {
+    if (QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty())
+        GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString dir = tmp.path();
+    ASSERT_TRUE(makeRepo(dir)) << "git fixture setup failed";
+    // No zone given, so git reads it as local time and the list prints it back.
+    ASSERT_TRUE(runGit(dir, {QStringLiteral("commit"), QStringLiteral("-q"),
+                             QStringLiteral("--allow-empty"),
+                             QStringLiteral("--date=2026-01-02T03:04:05"),
+                             QStringLiteral("-m"), QStringLiteral("dated work")}));
+
+    // No remote, so every commit is listed under "Unpushed across all branches".
+    const QString text = renderedText(dir, dir + QStringLiteral("/ROADMAP.md"));
+    static const QRegularExpression row(QStringLiteral(
+        "\\b[0-9a-f]{7,} 2026-01-02 03:04 \\(HEAD -> [^)]+\\) dated work"));
+    EXPECT_TRUE(row.match(text).hasMatch()) << text.toStdString();
 }
 
 TEST(ReviewChangesWip, NoRoadmapIdNoSection) {
